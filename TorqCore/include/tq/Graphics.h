@@ -94,6 +94,18 @@ namespace tq
             return { nx, ny, max (T (0), nr - nx), max (T (0), nb - ny) };
         }
 
+        [[nodiscard]] constexpr Rect<float> toFloat() const noexcept
+        {
+            return { static_cast<float> (x), static_cast<float> (y),
+                     static_cast<float> (w), static_cast<float> (h) };
+        }
+
+        [[nodiscard]] constexpr Rect<int> toNearestInt() const noexcept
+        {
+            return { roundToInt (static_cast<float> (x)), roundToInt (static_cast<float> (y)),
+                     roundToInt (static_cast<float> (w)), roundToInt (static_cast<float> (h)) };
+        }
+
         constexpr bool operator== (const Rect&) const noexcept = default;
     };
 

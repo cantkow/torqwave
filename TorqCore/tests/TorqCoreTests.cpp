@@ -3,9 +3,11 @@
 #include "tq/AudioFormats.h"
 #include "tq/AudioGraph.h"
 #include "tq/Deflate.h"
+#include "tq/Events.h"
 #include "tq/Fft.h"
 #include "tq/Font.h"
 #include "tq/Graphics.h"
+#include "tq/Gui.h"
 #include "tq/ImageCodec.h"
 #include "tq/Ipc.h"
 #include "tq/Json.h"
@@ -822,7 +824,205 @@ namespace
                 check (! state.empty() && au->setState (state), "au-host: Apple AUDelay XML plist state save/restore");
             }
         }
+
+        // Clean-room zero-SDK VST3 COM host against real installed VST3 bundle (if present)
+        const std::filesystem::path vst3Candidate ("/Library/Audio/Plug-Ins/VST3/Kilohearts/kHs Gain.vst3");
+        if (std::filesystem::exists (vst3Candidate))
+        {
+            std::string err;
+            const auto plugins = tq::scanVst3Bundle (vst3Candidate, &err);
+            check (! plugins.empty(), "vst3-host: scans real kHs Gain.vst3 without Steinberg SDK (" + err + ")");
+            if (! plugins.empty())
+            {
+                auto inst = tq::instantiateVst3Plugin (plugins[0], 48000.0, 256, &err);
+                check (inst != nullptr, "vst3-host: instantiates " + plugins[0].name + " (" + err + ")");
+                if (inst)
+                {
+                    tq::AudioBuffer<float> audio (2, 256);
+                    for (int i = 0; i < 256; ++i)
+                    {
+                        audio.setSample (0, i, static_cast<float> (0.4 * std::sin (tq::twoPi * 440.0 * i / 48000.0)));
+                        audio.setSample (1, i, static_cast<float> (0.4 * std::cos (tq::twoPi * 440.0 * i / 48000.0)));
+                    }
+                    tq::MidiBuffer mb;
+                    inst->processBlock (audio, mb);
+                    bool finite = true;
+                    float peak = 0.0f;
+                    for (int ch = 0; ch < 2; ++ch)
+                        for (int i = 0; i < 256; ++i)
+                        {
+                            const float s = audio.getSample (ch, i);
+                            if (! std::isfinite (s)) finite = false;
+                            peak = tq::max (peak, std::abs (s));
+                        }
+                    check (finite && peak > 0.01f, "vst3-host: live VST3 audio processing produces finite signal");
+                    const auto st = inst->getState();
+                    check (! st.empty() && inst->setState (st), "vst3-host: IBStream state save/restore round-trip");
+                }
+            }
+        }
        #endif
+    }
+
+    void testEvents()
+    {
+        // AbstractFifo wrap-around & SPSC verification
+        tq::AbstractFifo fifo (16);
+        std::vector<int> ring (16, 0);
+        int s1 = 0, n1 = 0, s2 = 0, n2 = 0;
+        fifo.prepareToWrite (10, s1, n1, s2, n2);
+        check (n1 == 10 && n2 == 0, "events: AbstractFifo initial write range");
+        for (int i = 0; i < n1; ++i) ring[static_cast<size_t> (s1 + i)] = i + 1;
+        fifo.finishedWrite (n1);
+        check (fifo.getNumReady() == 10 && fifo.getFreeSpace() == 5, "events: AbstractFifo ready/free counts");
+
+        fifo.prepareToRead (6, s1, n1, s2, n2);
+        int sum = 0;
+        for (int i = 0; i < n1; ++i) sum += ring[static_cast<size_t> (s1 + i)];
+        fifo.finishedRead (n1);
+        check (sum == 21 && fifo.getNumReady() == 4, "events: AbstractFifo read first 6");
+
+        // Write 9 more to force wrap-around across index 15 -> 0
+        fifo.prepareToWrite (9, s1, n1, s2, n2);
+        check (n1 == 6 && n2 == 3, "events: AbstractFifo wrap-around split");
+        for (int i = 0; i < n1; ++i) ring[static_cast<size_t> (s1 + i)] = 100 + i;
+        for (int i = 0; i < n2; ++i) ring[static_cast<size_t> (s2 + i)] = 200 + i;
+        fifo.finishedWrite (n1 + n2);
+        check (fifo.getNumReady() == 13, "events: AbstractFifo count after wrap");
+
+        // WaitableEvent
+        tq::WaitableEvent ev (false);
+        check (! ev.wait (2), "events: WaitableEvent timeout returns false");
+        std::thread signaler ([&] {
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+            ev.signal();
+        });
+        check (ev.wait (500), "events: WaitableEvent woken by worker thread");
+        signaler.join();
+        check (! ev.wait (1), "events: auto-reset WaitableEvent resets after wait");
+
+        // MessageLoop + Timer + AsyncUpdater + ChangeBroadcaster
+        int asyncCounter = 0;
+        tq::MessageLoop::instance().callAsync ([&] { asyncCounter += 7; });
+        tq::MessageLoop::instance().dispatchPending();
+        check (asyncCounter == 7, "events: MessageLoop::callAsync dispatches");
+
+        struct CountingTimer : tq::Timer
+        {
+            int ticks = 0;
+            void timerCallback() override { ++ticks; }
+        } timer;
+        timer.startTimer (5);
+        tq::MessageLoop::instance().runUntil (35);
+        timer.stopTimer();
+        check (timer.ticks >= 2, "events: Timer fires periodically under runUntil");
+
+        struct CountingUpdater : tq::AsyncUpdater
+        {
+            int calls = 0;
+            void handleAsyncUpdate() override { ++calls; }
+        } updater;
+        updater.triggerAsyncUpdate();
+        updater.triggerAsyncUpdate();
+        updater.triggerAsyncUpdate();
+        check (updater.isUpdatePending(), "events: AsyncUpdater marks pending");
+        tq::MessageLoop::instance().dispatchPending();
+        check (updater.calls == 1 && ! updater.isUpdatePending(), "events: AsyncUpdater coalesces multiple triggers");
+
+        // Safe destruction while async message is queued
+        {
+            CountingUpdater ephemeral;
+            ephemeral.triggerAsyncUpdate();
+        }
+        tq::MessageLoop::instance().dispatchPending();
+
+        struct Listener : tq::ChangeListener
+        {
+            int count = 0;
+            void changeListenerCallback (tq::ChangeBroadcaster*) override { ++count; }
+        } listener;
+        tq::ChangeBroadcaster bc;
+        bc.addChangeListener (&listener);
+        bc.sendSynchronousChangeMessage();
+        bc.sendChangeMessage();
+        tq::MessageLoop::instance().dispatchPending();
+        check (listener.count == 2, "events: ChangeBroadcaster sync + async delivery");
+    }
+
+    void testGuiAndNativeWindow()
+    {
+        struct Panel : tq::Component
+        {
+            void paint (tq::Canvas& g) override
+            {
+                tq::UiPalette pal;
+                g.setColour (pal.base);
+                g.fillRect (getLocalBounds().toFloat());
+            }
+        };
+
+        tq::FontFace font;
+        const std::vector<std::string> fontCandidates = {
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+            "/Library/Fonts/Arial.ttf"
+        };
+        for (const auto& p : fontCandidates)
+            if (std::filesystem::exists (p) && font.loadFromFile (p))
+                break;
+
+        Panel root;
+        tq::Label title ("TORQWAVE", font.isValid() ? &font : nullptr);
+        tq::TextButton btn ("Play", font.isValid() ? &font : nullptr);
+        tq::Slider sliderH (tq::Slider::Style::linearHorizontal);
+        tq::Slider knob (tq::Slider::Style::rotary);
+
+        root.addAndMakeVisible (&title);
+        root.addAndMakeVisible (&btn);
+        root.addAndMakeVisible (&sliderH);
+        root.addAndMakeVisible (&knob);
+
+        title.setBounds (12, 10, 160, 28);
+        btn.setBounds (12, 48, 90, 32);
+        sliderH.setBounds (12, 92, 200, 24);
+        knob.setBounds (230, 48, 64, 64);
+
+        btn.setClickingTogglesState (true);
+        int clicks = 0;
+        btn.onClick = [&] { ++clicks; };
+
+        sliderH.setRange (0.0, 100.0);
+        double lastVal = -1.0;
+        sliderH.onValueChange = [&] (double v) { lastVal = v; };
+        sliderH.setValue (50.0);
+        check (tq::approximatelyEqual (lastVal, 50.0, 1e-6), "gui: Slider setValue notifies callback");
+
+        // Headless NativeWindow rendering
+        tq::NativeWindow win ("Torqwave Test", 320, 140, /*headless=*/ true);
+        win.setContentComponent (&root);
+        check (root.getWidth() == 320 && root.getHeight() == 140, "gui: NativeWindow sizes content component");
+
+        // Hit-testing
+        check (root.findComponentAt ({ 50.0f, 60.0f }) == &btn, "gui: findComponentAt hits TextButton");
+        check (root.findComponentAt ({ 260.0f, 80.0f }) == &knob, "gui: findComponentAt hits rotary Slider");
+        check (root.findComponentAt ({ 310.0f, 130.0f }) == &root, "gui: findComponentAt falls back to root");
+
+        // Simulate button click
+        tq::MouseEvent clickEv;
+        clickEv.position = { 20.0f, 15.0f };
+        btn.mouseDown (clickEv);
+        btn.mouseUp (clickEv);
+        check (clicks == 1 && btn.getToggleState(), "gui: TextButton click toggles state and fires onClick");
+
+        // Render full subtree and verify non-empty pixels + Torqwave hot orange present
+        tq::ImageBuffer img;
+        root.renderToImage (img, 1.0f);
+        check (img.width == 320 && img.height == 140, "gui: renderToImage matches dimensions");
+        int orangePixels = 0;
+        for (size_t i = 0; i + 3 < img.rgba.size(); i += 4)
+            if (img.rgba[i] > 220 && img.rgba[i + 1] > 70 && img.rgba[i + 1] < 120 && img.rgba[i + 2] < 50)
+                ++orangePixels;
+        check (orangePixels > 200, "gui: Design G1 widgets render Torqwave hot orange (" + std::to_string (orangePixels) + " px)");
     }
 }
 
@@ -842,6 +1042,8 @@ int main()
     testDesignG1GraphicsAndFont();
     testIpcAndHardwareHal();
     testAudioGraphAndPluginHosts();
+    testEvents();
+    testGuiAndNativeWindow();
 
     std::cout << "TorqCoreTests: " << gPassed << " passed, " << gFailed << " failed.\n";
     return gFailed == 0 ? 0 : 1;

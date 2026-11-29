@@ -197,4 +197,24 @@ namespace tq
                                                                         int maxBlockSize,
                                                                         std::string* errorOut = nullptr);
    #endif
+
+    //==========================================================================
+    /** Clean-room VST3 binary ABI descriptor & host (zero third-party SDK code). */
+    struct Vst3PluginInfo
+    {
+        uint8_t classId[16] {};
+        std::string name;
+        std::string vendor;
+        std::string category;
+        std::string subCategories;
+        std::filesystem::path bundlePath;
+    };
+
+    [[nodiscard]] std::vector<Vst3PluginInfo> scanVst3Bundle (const std::filesystem::path& bundlePath,
+                                                              std::string* errorOut = nullptr);
+
+    [[nodiscard]] std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& info,
+                                                                         double sampleRate,
+                                                                         int maxBlockSize,
+                                                                         std::string* errorOut = nullptr);
 }

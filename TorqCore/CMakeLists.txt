@@ -27,17 +27,23 @@ if(APPLE)
         src/audio/hal/CoreAudioHal.mm
         src/audio/hal/CoreMidiHal.mm
         src/plugins/AuHostMac.mm
+        src/gui/CocoaPeer.mm
     )
 elseif(WIN32)
-    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpWin.cpp)
+    list(APPEND TORQCORE_PLATFORM_SOURCES
+        src/core/HttpWin.cpp
+        src/gui/HeadlessPeer.cpp
+    )
 else()
     list(APPEND TORQCORE_PLATFORM_SOURCES
         src/core/HttpLinux.cpp
         src/core/IpcPosix.cpp
+        src/gui/HeadlessPeer.cpp
     )
 endif()
 
 add_library(TorqCore STATIC
+    src/core/Events.cpp
     src/data/WireFormat.cpp
     src/data/Xml.cpp
     src/data/Json.cpp
@@ -53,8 +59,10 @@ add_library(TorqCore STATIC
     src/audio/Midi.cpp
     src/graphics/Rasterizer.cpp
     src/graphics/TrueType.cpp
+    src/gui/Component.cpp
     src/plugins/TurtleParser.cpp
     src/plugins/Lv2Host.cpp
+    src/plugins/Vst3Host.cpp
     ${TORQCORE_PLATFORM_SOURCES}
 )
 
@@ -91,6 +99,7 @@ if(APPLE)
         src/audio/hal/CoreAudioHal.mm
         src/audio/hal/CoreMidiHal.mm
         src/plugins/AuHostMac.mm
+        src/gui/CocoaPeer.mm
         PROPERTIES
             LANGUAGE CXX
             COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
