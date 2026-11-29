@@ -816,7 +816,7 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         const auto wrapped = wrapVst3State (pchk);
         mxPlugin->setStateInformation (wrapped.getData(), (int) wrapped.getSize());
         if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
-            mm->runDispatchLoopUntil (650);
+            mm->runDispatchLoopUntil (compared == 0 ? 900 : 650);
         const auto mxBuf = renderNote (*mxPlugin, note, 1.5, 1.0);
 
         // Load into Torqwave Synth

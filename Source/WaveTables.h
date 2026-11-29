@@ -86,7 +86,7 @@ namespace WaveTables
         holds: a table read back from a patch is the same table, sample for sample. */
     struct Sampled
     {
-        static constexpr int harmonics = 256, maxFrames = 64;
+        static constexpr int harmonics = 256, maxFrames = 128;
 
         int frames = 0;                    // 2 to maxFrames
         double rootHz = 0.0;               // the pitch whose harmonics the frames hold: played at it, the table has the sound's own spectrum
@@ -101,6 +101,11 @@ namespace WaveTables
 
     /** A table from each frame's harmonic amplitudes (frames * Sampled::harmonics, any scale). */
     std::shared_ptr<const Sampled> makeSampled (const std::vector<float>& amplitudes, int frames, double rootHz, const juce::String& name);
+
+    /** A phase-preserving table directly from single-cycle time-domain waveforms (`frames * cycleSize`
+        samples, power-of-two `cycleSize` up to 4096). Keeps exact harmonic phases across all band-limited
+        octave mip levels while also storing harmonic magnitudes for state persistence. */
+    std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& cycles, int frames, int cycleSize, double rootHz, const juce::String& name);
 
     /** A table from a sound (one channel): up to 64 frames spread evenly through it. `rootHz` is the
         pitch its harmonics are measured at; 0 finds the sound's own pitch, and takes a low root

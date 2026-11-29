@@ -114,6 +114,15 @@ namespace WaveSynth
         saved is found under its new name; any other name is given back as it is. */
     juce::String patchNamedNow (const juce::String& name);
 
+    /** A mono audio texture for the synth's sample-based Noise Player (optional; when null, the
+        built-in white/pink/crackle/digital generator plays instead). */
+    struct NoiseSample
+    {
+        std::vector<float> samples;
+        double sampleRate = 48000.0;
+        juce::String name;
+    };
+
     /** What the window reads as the synth plays: each destination's modulated value (normalised;
         negative when nothing sounds), each LFO's output, and envelope 1's level in the newest voice. */
     struct Readings
@@ -207,6 +216,11 @@ namespace BuiltInEffects
         void setSampledTable (int oscillator, std::shared_ptr<const WaveTables::Sampled>);
         std::shared_ptr<const WaveTables::Sampled> getSampledTable (int oscillator) const;
 
+        /** Optional mono audio sample for the Noise generator (pitch-tracked when noiseKeyTrack is on).
+            Nullptr reverts to the built-in noise generator. */
+        void setNoiseSample (std::shared_ptr<const WaveSynth::NoiseSample>);
+        std::shared_ptr<const WaveSynth::NoiseSample> getNoiseSample() const;
+
         /** What a preset carries besides its values: the patch's name ("patch"), the macros' names
             ("macro1Name" to "macro4Name", those named) and each Sampled table ("osc1Sampled" to
             "osc9Sampled", as the state keeps it). Applying a preset's texts sets all of them, a
@@ -258,6 +272,8 @@ namespace BuiltInEffects
         // away is kept until the voices have moved on from it.
         std::array<std::shared_ptr<const WaveTables::Sampled>, WaveSynth::numOscillators> sampled;
         std::vector<std::pair<juce::uint32, std::shared_ptr<const WaveTables::Sampled>>> retired;
+        std::shared_ptr<const WaveSynth::NoiseSample> noiseSample;
+        std::vector<std::pair<juce::uint32, std::shared_ptr<const WaveSynth::NoiseSample>>> retiredNoise;
         juce::SpinLock sampledLock;
         std::atomic<juce::uint32> sampledGeneration { 0 }, sampledSeen { 0 };
 

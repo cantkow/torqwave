@@ -708,13 +708,9 @@ namespace
         if (stride < 2049)
             return {};
 
-        constexpr int fftOrder = 11; // 2048 samples
-        constexpr int fftSize = 1 << fftOrder;
-        juce::dsp::FFT fft (fftOrder);
-        std::vector<float> fftBuf ((size_t) fftSize * 2, 0.0f);
-
-        const int outFrames = std::clamp (wtEntries, 2, 32);
-        std::vector<float> amplitudes ((size_t) outFrames * (size_t) WaveTables::Sampled::harmonics, 0.0f);
+        constexpr int cycleSize = 2048;
+        const int outFrames = std::clamp (wtEntries, 2, WaveTables::Sampled::maxFrames);
+        std::vector<float> cycles ((size_t) outFrames * (size_t) cycleSize, 0.0f);
 
         // Fast path: packed 5-byte msgpack float32 elements (0xca + 4-byte BE float) -> O(1) seek per frame.
         // Skip the leading 1-sample cubic guard sample (offset +1 -> samples [1..2048]).
@@ -737,39 +733,29 @@ namespace
             const int srcIdx = (wtEntries == 1) ? 0
                              : std::clamp ((int) std::lround ((double) f * (double) (wtEntries - 1) / (double) (outFrames - 1)), 0, wtEntries - 1);
 
-            std::fill (fftBuf.begin(), fftBuf.end(), 0.0f);
+            float* dst = cycles.data() + (size_t) f * (size_t) cycleSize;
             if (packedFloat32)
             {
                 const size_t baseOff = wtDataStart + ((size_t) srcIdx * stride + 1u) * 5u;
-                for (int s = 0; s < fftSize; ++s)
+                for (int s = 0; s < cycleSize; ++s)
                 {
                     const uint8* p = r.data + baseOff + (size_t) s * 5u;
                     if (p[0] != 0xca) break;
                     const uint32 bits = ((uint32) p[1] << 24) | ((uint32) p[2] << 16) | ((uint32) p[3] << 8) | (uint32) p[4];
                     float fv = 0.0f;
                     std::memcpy (&fv, &bits, 4);
-                    fftBuf[(size_t) s] = std::isfinite (fv) ? fv : 0.0f;
+                    dst[s] = std::isfinite (fv) ? fv : 0.0f;
                 }
             }
             else
             {
                 const float* cycle = fallbackAll.data() + (size_t) srcIdx * stride + 1u;
-                std::memcpy (fftBuf.data(), cycle, (size_t) fftSize * sizeof (float));
-            }
-
-            fft.performRealOnlyForwardTransform (fftBuf.data(), true);
-
-            float* dst = amplitudes.data() + (size_t) f * (size_t) WaveTables::Sampled::harmonics;
-            for (int h = 1; h <= WaveTables::Sampled::harmonics; ++h)
-            {
-                const float re = fftBuf[(size_t) h * 2];
-                const float im = fftBuf[(size_t) h * 2 + 1];
-                dst[h - 1] = std::hypot (re, im);
+                std::memcpy (dst, cycle, (size_t) cycleSize * sizeof (float));
             }
         }
 
         LoadedMxwt result;
-        result.sampled = WaveTables::makeSampled (amplitudes, outFrames, 261.625565, tableName);
+        result.sampled = WaveTables::makeSampledWaveforms (cycles, outFrames, cycleSize, 261.625565, tableName);
         result.transpositionSemis = hasTransposition ? transposition : 0.0;
         if (result.sampled != nullptr)
         {
@@ -777,6 +763,103 @@ namespace
             cachedSampledByHash[hash] = result;
         }
         return result;
+    }
+
+    //==========================================================================
+    // Local user-owned Massive X Noisetables (.wav) UUID index & in-place loader
+    // Strictly reads ONLY files already present on the user's machine; never bundles NI audio.
+    std::mutex noiseCacheMutex;
+    juce::String cachedNoiseFolder;
+    std::map<juce::String, juce::File> cachedNoiseByUuid;
+    std::map<juce::String, std::shared_ptr<const WaveSynth::NoiseSample>> cachedNoiseSampleByUuid;
+
+    juce::String readNoiseWavUuid (const juce::File& file)
+    {
+        juce::FileInputStream fis (file);
+        const auto total = fis.getTotalLength();
+        if (! fis.openedOk() || total < 64)
+            return {};
+
+        // NI stores the noise UUID in the trailing ID3 GEOB chunk (last 4 KB)
+        const int64 readLen = std::min<int64> (4096, total);
+        fis.setPosition (total - readLen);
+        std::vector<char> tail ((size_t) readLen, 0);
+        const int got = fis.read (tail.data(), (int) readLen);
+        if (got < 40) return {};
+
+        const juce::String s = juce::String::fromUTF8 (tail.data(), got);
+        const int idx = s.indexOf ("uuid");
+        if (idx < 0) return {};
+
+        // Scan forward from "uuid" for a 36-char hyphenated UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
+        for (int i = idx + 4; i + 36 <= s.length() && i < idx + 24; ++i)
+        {
+            if (s[i + 8] == '-' && s[i + 13] == '-' && s[i + 18] == '-' && s[i + 23] == '-')
+                return stripHyphensLower (s.substring (i, i + 36));
+        }
+        return {};
+    }
+
+    std::shared_ptr<const WaveSynth::NoiseSample> loadLocalNoiseSample (const juce::String& rawUuid, const juce::File& folder)
+    {
+        const auto id = stripHyphensLower (rawUuid);
+        if (id.isEmpty() || ! folder.isDirectory())
+            return nullptr;
+
+        juce::File targetFile;
+        {
+            const std::lock_guard<std::mutex> lock (noiseCacheMutex);
+            if (cachedNoiseFolder != folder.getFullPathName())
+            {
+                cachedNoiseFolder = folder.getFullPathName();
+                cachedNoiseByUuid.clear();
+                cachedNoiseSampleByUuid.clear();
+
+                for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*.wav", juce::File::findFiles))
+                {
+                    const auto u = readNoiseWavUuid (entry.getFile());
+                    if (u.isNotEmpty())
+                        cachedNoiseByUuid[u] = entry.getFile();
+                }
+            }
+
+            if (const auto hit = cachedNoiseSampleByUuid.find (id); hit != cachedNoiseSampleByUuid.end())
+                return hit->second;
+            if (const auto fIt = cachedNoiseByUuid.find (id); fIt != cachedNoiseByUuid.end())
+                targetFile = fIt->second;
+            else
+                return nullptr;
+        }
+
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (new juce::FileInputStream (targetFile), true));
+        if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+            return nullptr;
+
+        const int maxSamples = (int) std::min<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 8.0));
+        juce::AudioBuffer<float> buf ((int) std::min<unsigned int> (2u, reader->numChannels), maxSamples);
+        if (! reader->read (&buf, 0, maxSamples, 0, true, buf.getNumChannels() > 1))
+            return nullptr;
+
+        auto ns = std::make_shared<WaveSynth::NoiseSample>();
+        ns->sampleRate = reader->sampleRate;
+        ns->name = targetFile.getFileNameWithoutExtension();
+        ns->samples.resize ((size_t) maxSamples, 0.0f);
+        if (buf.getNumChannels() == 1)
+        {
+            std::memcpy (ns->samples.data(), buf.getReadPointer (0), (size_t) maxSamples * sizeof (float));
+        }
+        else
+        {
+            const float* l = buf.getReadPointer (0);
+            const float* r = buf.getReadPointer (1);
+            for (int i = 0; i < maxSamples; ++i)
+                ns->samples[(size_t) i] = 0.5f * (l[i] + r[i]);
+        }
+
+        const std::lock_guard<std::mutex> lock (noiseCacheMutex);
+        cachedNoiseSampleByUuid[id] = ns;
+        return ns;
     }
 
     //==========================================================================
@@ -1123,6 +1206,14 @@ namespace
         const double glideNorm = effectiveNorm (npPref + "Glide", 0.0);
         v["glideTime"] = glideNorm > 0.01 ? normToGlideMs (glideNorm) : 0.0;
 
+        // Unison Chord mode (NotePitchPlugin/Chord + ChordData when unison > 1)
+        const double chordAmt = effectiveNorm (npPref + "Chord", 0.0);
+        if (unisonVoices > 1 && chordAmt > 0.05)
+        {
+            const int cIdx = (int) t.integer (npPref + "ChordData/indexState/value", 0);
+            v["unisonChord"] = (double) std::clamp ((cIdx % 8) + 1, 1, 8);
+        }
+
         // Master pitch transpose in semitones (milli-semitones in NotePitchPlugin!)
         const double masterPitchSemis = (double) t.integer (npPref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0;
 
@@ -1179,6 +1270,11 @@ namespace
             v[oid + "Warp"] = (double) warpIdx;
             if (warpIdx != (int) WaveSynth::Warp::off)
                 v[oid + "WarpAmount"] = effectiveNorm (pref + "Alg2/Alg2_3", 0.35) * 100.0;
+
+            // Secondary formant/bend warp from Massive X Alg1_1 (1.0 = neutral, <1.0 = formant squeeze)
+            const double alg1 = effectiveNorm (pref + "Alg1/Alg1_1", 1.0);
+            if (alg1 < 0.96)
+                v[oid + "Warp2"] = std::clamp ((1.0 - alg1) * 70.0, 0.0, 95.0);
 
             // Combine oscillator pitch + NotePitch master transpose + wavetable transposition
             const double oscSemis = (double) t.integer (pref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0;
@@ -1274,20 +1370,48 @@ namespace
             out.oscsMapped = 1;
         }
 
-        // 4. Noise 1 & 2 (only when slot active AND wired to output!)
+        // 4. Noise 1 & 2 (only when slot active AND wired to output; loads user-owned local Noisetables .wav in place!)
         double noiseLvl = 0.0;
+        int bestNoiseIdx = 0;
         for (int ni = 1; ni <= 2; ++ni)
         {
             const juce::String nSlot = "Noise" + juce::String (ni) + "Slot";
             const juce::String nNode = "Noise" + juce::String (ni);
             if (! t.flag (u1 + "audioPluginSlots/" + nSlot + "/pluginSlotActive", false)) continue;
             if (! nodeReachesOutput (nNode)) continue;
-            const double nl = effectiveNorm (u1 + "audioPluginSlots/" + nSlot + "/audioPlugins/NoisePlayer/Level", 0.0);
-            noiseLvl = std::max (noiseLvl, nl);
+            const juce::String np = u1 + "audioPluginSlots/" + nSlot + "/audioPlugins/NoisePlayer/";
+            const double nl = effectiveNorm (np + "Level", 0.0);
+            if (nl > noiseLvl || (nl <= 0.01 && hasDynamicModOn (np + "Level") && bestNoiseIdx == 0))
+            {
+                noiseLvl = std::max (noiseLvl, nl);
+                bestNoiseIdx = ni;
+            }
         }
-        v["noiseLevel"] = noiseLvl > 0.01 ? std::clamp (std::sqrt (noiseLvl) * 32.0, 0.0, 70.0) : 0.0;
+        if (bestNoiseIdx > 0)
+        {
+            const juce::String np = u1 + "audioPluginSlots/Noise" + juce::String (bestNoiseIdx) + "Slot/audioPlugins/NoisePlayer/";
+            const juce::String ntUuid = t.str (np + "noisetable/noisetableId");
+            const auto noiseDir = defaultLocalNoisetablesFolder();
+            if (auto ns = loadLocalNoiseSample (ntUuid, noiseDir))
+            {
+                out.noiseSample = std::move (ns);
+                const bool keyTrk = t.str (np + "TrackingMode/selectedEntryName").equalsIgnoreCase ("Key");
+                const double rtio = effectiveNorm (np + "Rtio", 0.5);
+                v["noiseKeyTrack"] = keyTrk ? 1.0 : 0.0;
+                v["noisePitch"] = std::clamp ((rtio - 0.5) * 48.0, -36.0, 36.0);
+                v["noiseLevel"] = noiseLvl > 0.01 ? std::clamp (std::sqrt (noiseLvl) * 42.0, 0.0, 80.0) : 0.0;
+            }
+            else
+            {
+                v["noiseLevel"] = noiseLvl > 0.01 ? std::clamp (std::sqrt (noiseLvl) * 32.0, 0.0, 70.0) : 0.0;
+            }
+        }
+        else
+        {
+            v["noiseLevel"] = 0.0;
+        }
 
-        // 5. FilterSlot -> Filter 1 (with parallel bypass routing if any osc skips the filter!)
+        // 5. FilterSlot -> Filter 1 (+ Filter 2 for Comb Lowpass or SVParallel/SVSerial, plus Filter FM & Feedback!)
         bool combActive = false;
         if (filterEnabled && (anyOscFiltered || ! anyOscDirect))
         {
@@ -1298,7 +1422,6 @@ namespace
             if (filterPlugin.containsIgnoreCase ("Comb"))
             {
                 combActive = true;
-                // WaveSynth's Comb filter uses filter1Cutoff as comb pitch frequency (Hz) with KeyTrack=100%
                 const double combSemis = (double) t.integer (fPref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0 + masterPitchSemis;
                 const double combHz = std::clamp (261.625565 * std::exp2 (combSemis / 12.0), 20.0, 20000.0);
                 const double dec = effectiveNorm (fPref + "Decay", 0.65);
@@ -1308,7 +1431,6 @@ namespace
                 v["filter1Drive"] = 0.0;
                 v["filter1KeyTrack"] = 100.0;
 
-                // Model CombPlugin's built-in Lowpass damping on Filter 2 in Series when no osc bypasses Filter 1
                 if (! anyOscDirect)
                 {
                     v["filter2Type"] = (double) (int) WaveSynth::FilterType::ladder12;
@@ -1346,11 +1468,54 @@ namespace
 
                 v["filter1Cutoff"] = selfOscFallback ? std::max (500.0, mxCutoffHz (cutNorm)) : mxCutoffHz (cutNorm);
                 v["filter1Resonance"] = std::clamp (resNorm * 80.0, 0.0, 90.0);
-                // Massive X's Load knob is centered at 0.5 (unity gain); only drive above 0.5 adds saturation
                 v["filter1Drive"] = hasLoad
                                   ? std::clamp (std::max (0.0, (drvNorm - 0.5) * 2.0) * 55.0, 0.0, 75.0)
                                   : std::clamp (drvNorm * 55.0, 0.0, 75.0);
                 v["filter1KeyTrack"] = std::clamp (ktrNorm * 100.0, 0.0, 100.0);
+
+                // Dual-filter SVParallel / SVSerial -> engage Filter 2 cleanly when no osc bypasses Filter 1
+                if (! anyOscDirect && (filterPlugin.containsIgnoreCase ("SVParallel") || filterPlugin.containsIgnoreCase ("SVSerial")))
+                {
+                    const double bw = effectiveNorm (fPref + "Bandwidth", 0.5);
+                    const double cut2Norm = std::clamp (cutNorm + (bw - 0.5) * 0.6, 0.05, 0.98);
+                    v["filter2Type"] = (double) (int) (filterPlugin.containsIgnoreCase ("SVParallel") ? WaveSynth::FilterType::svfBand : WaveSynth::FilterType::svfLow);
+                    v["filter2Cutoff"] = mxCutoffHz (cut2Norm);
+                    v["filter2Resonance"] = std::clamp (resNorm * 65.0, 0.0, 80.0);
+                    v["filter2KeyTrack"] = std::clamp (ktrNorm * 100.0, 0.0, 100.0);
+                    v["filterRouting"] = filterPlugin.containsIgnoreCase ("SVParallel") ? 1.0 : 0.0;
+                }
+
+                // Audio-rate Filter FM (OscA/OscB -> FilterMod cable + FMA/FM knob)
+                auto hasDirectEdge = [&] (const juce::String& sNode, const juce::String& dNode)
+                {
+                    if (const auto it = graph.edges.find (sNode); it != graph.edges.end())
+                        return std::find (it->second.begin(), it->second.end(), dNode) != it->second.end();
+                    return false;
+                };
+                const bool oscAToFm = hasDirectEdge ("OscA", "FilterMod");
+                const bool oscBToFm = hasDirectEdge ("OscB", "FilterMod");
+                if (oscAToFm || oscBToFm)
+                {
+                    const double fmKnob = t.doubles.count (fPref + "FMA/Knob/parameterState/normalizedValue")
+                                        ? effectiveNorm (fPref + "FMA", 0.0)
+                                        : effectiveNorm (fPref + "FM", 0.0);
+                    // BlueMonark FMA is centered at 0.5 or 0..1; only apply audible FM when actively set
+                    const bool hasFma = t.doubles.count (fPref + "FMA/Knob/parameterState/normalizedValue") > 0;
+                    const double fmDepth = hasFma ? std::max (0.0, (fmKnob - 0.5) * 2.0) : fmKnob;
+                    if (fmDepth > 0.04)
+                    {
+                        v["filter1FmAmount"] = std::clamp (fmDepth * 32.0, 0.0, 65.0);
+                        v["filter1FmSource"] = oscBToFm && ! oscAToFm ? 1.0 : 0.0;
+                    }
+                }
+
+                // Post-filter feedback loop (Filter -> FbkIn & FbkOut -> Filter + FeedbackAmplifierPlugin/Level)
+                if (hasDirectEdge ("Filter", "FbkIn") && hasDirectEdge ("FbkOut", "Filter"))
+                {
+                    const double fbk = effectiveNorm (u1 + "audioPluginSlots/FeedbackAmplifierSlot/audioPlugins/FeedbackAmplifierPlugin/Level", 0.0);
+                    if (fbk > 0.02)
+                        v["filterFeedback"] = std::clamp (fbk * 75.0, 0.0, 90.0);
+                }
             }
 
             if (anyOscDirect)
@@ -1457,14 +1622,39 @@ namespace
                                       ? effectiveNorm (mPref + "Rate/Rate_1", 0.35)
                                       : effectiveNorm (mPref + "Rate", 0.35);
                 v[lid + "Rate"] = std::clamp (0.04 * std::pow (400.0, rateNorm), 0.04, 20.0);
-                v[lid + "Shape"] = plug.containsIgnoreCase ("Random") ? 5.0 : 0.0;
+
+                // Map real Massive X LFO Shape, LoopMode (Free / Retrigger / One Shot) and Sync
+                if (plug.containsIgnoreCase ("Random"))
+                {
+                    v[lid + "Shape"] = 5.0; // S&H
+                }
+                else
+                {
+                    const double shp = effectiveNorm (mPref + "Shape", 0.5);
+                    v[lid + "Shape"] = shp < 0.18 ? 3.0   // Saw Down
+                                     : shp < 0.38 ? 1.0   // Triangle
+                                     : shp < 0.65 ? 0.0   // Sine
+                                     : shp < 0.85 ? 2.0   // Saw Up
+                                                  : 4.0;  // Square
+                }
+                const auto loopMode = t.str (mPref + "LoopMode/selectedEntryName");
+                v[lid + "Mode"] = loopMode.containsIgnoreCase ("One") ? 2.0
+                                : loopMode.containsIgnoreCase ("RST") ? 1.0 : 0.0;
+                const bool synced = t.str (mPref + "RateMode/selectedEntryName").equalsIgnoreCase ("Sync");
+                v[lid + "Sync"] = synced ? 1.0 : 0.0;
+                if (synced)
+                {
+                    const double tSel = effectiveNorm (mPref + "TempoSelector/TempoSelector_1", 0.5);
+                    v[lid + "Division"] = (double) std::clamp ((int) std::lround (3.0 + tSel * 10.0), 2, 13);
+                }
+
                 modSlotToSource[slotName] = WaveSynth::lfoSource (nextLfo - 1);
                 modSlotLevel[slotName] = mLvl;
                 ++nextLfo;
             }
         }
 
-        // 7. Performers -> WaveSynth 16-node MSEG Curve LFOs (only when Performer Level > 0.02 & used!)
+        // 7. Performers -> WaveSynth 16-node MSEG Curve LFOs (interpolated by real X-time coordinate!)
         const int curveShapeIdx = WaveSynth::lfoShapeNames().indexOf ("Curve");
         for (int p = 0; p < 3 && nextLfo <= WaveSynth::numLfos; ++p)
         {
@@ -1486,13 +1676,27 @@ namespace
             if (curveShapeIdx >= 0)
                 v[lid + "Shape"] = (double) curveShapeIdx;
             v[lid + "Sync"] = 1.0;
-            v[lid + "Division"] = 3.0; // 1 bar (matches standard Massive X Performer page length)
+            const double pRate = effectiveNorm (u1 + "Performers/" + pSlot + "/PerformerPlugin/Rate", 0.5);
+            v[lid + "Division"] = pRate < 0.30 ? 2.0 : (pRate < 0.65 ? 3.0 : (pRate < 0.85 ? 4.0 : 7.0));
 
+            // Interpolate Y by actual X-time coordinate across [xMin .. xMax]
+            const double xMin = (double) pts[0];
+            const double xMax = std::max (xMin + 1.0, (double) pts[(numPts - 1) * 2]);
             for (int step = 0; step < WaveSynth::numSteps; ++step)
             {
-                const size_t idx = std::min (numPts - 1, (size_t) ((double) step * (double) (numPts - 1) / (double) (WaveSynth::numSteps - 1)));
-                const double yNorm = std::clamp ((double) pts[idx * 2 + 1] / 536870912.0, 0.0, 1.0);
-                // Massive X Performers are unipolar 0..1; store 0..+100 so they modulate upward cleanly
+                const double targetX = xMin + (xMax - xMin) * ((double) step / (double) (WaveSynth::numSteps - 1));
+                size_t seg = 0;
+                while (seg + 1 < numPts && (double) pts[(seg + 1) * 2] < targetX)
+                    ++seg;
+                double yRaw = (double) pts[seg * 2 + 1];
+                if (seg + 1 < numPts)
+                {
+                    const double xa = (double) pts[seg * 2], xb = (double) pts[(seg + 1) * 2];
+                    const double ya = (double) pts[seg * 2 + 1], yb = (double) pts[(seg + 1) * 2 + 1];
+                    const double f = xb > xa ? std::clamp ((targetX - xa) / (xb - xa), 0.0, 1.0) : 0.0;
+                    yRaw = ya + f * (yb - ya);
+                }
+                const double yNorm = std::clamp (yRaw / 536870912.0, 0.0, 1.0);
                 v[lid + "Step" + juce::String (step + 1)] = yNorm * 100.0;
             }
 
@@ -1584,6 +1788,8 @@ namespace
             double pct = (link.normAmt - 0.5) * 200.0 * srcScale;
             if (destId == "filter1Cutoff")
                 pct *= 1.129; // Massive X cutoff spans 11.255 oct vs WaveSynth 9.966 oct
+            else if (destId == "ampLevel")
+                pct *= 0.22;  // WaveSynth ampLevel spans 46 dB vs Massive X 0..1 linear mixdown gain
             addMod (src, destId, pct);
         }
 
@@ -1628,8 +1834,7 @@ namespace
             }
         }
 
-        // 10. Insert FX & Unit FX -> WaveSynth built-in Drive / Chorus / Phaser / Delay / Reverb
-        bool hasOtt = false;
+        // 10. Insert FX & Unit FX -> WaveSynth built-in Drive / Chorus / Phaser / Delay / Reverb / EQ / OTT / FreqShift
         for (const auto& slot : { "InsertFX1Slot", "InsertFX2Slot", "InsertFX3Slot", "UnitFX1Slot", "UnitFX2Slot", "UnitFX3Slot" })
         {
             const juce::String slotStr (slot);
@@ -1639,22 +1844,62 @@ namespace
             if (slotStr.startsWith ("InsertFX") && ! nodeReachesOutput (node)) continue;
 
             const juce::String plug = t.str (slotPref + "selectedPlugin");
-            if (plug.isEmpty() || plug.containsIgnoreCase ("Bypass") || plug == "InsertOscPlugin" || plug == "CorrectionFilterAndVca" || plug == "StandardEQ")
+            if (plug.isEmpty() || plug.containsIgnoreCase ("Bypass") || plug == "InsertOscPlugin" || plug == "CorrectionFilterAndVca")
                 continue;
 
-            if (plug.containsIgnoreCase ("OTT"))
+            const juce::String fxPref = slotPref + "audioPlugins/" + plug + "/";
+
+            if (plug == "StandardEQ" && v["fxEqOn"] == 0.0)
             {
-                hasOtt = true;
+                const double bass = (effectiveNorm (fxPref + "BassLev", 0.5) - 0.5) * 24.0;
+                const double peak = (effectiveNorm (fxPref + "PeakLev", 0.5) - 0.5) * 24.0;
+                const double hi   = (effectiveNorm (fxPref + "HiLev", 0.5) - 0.5) * 24.0;
+                if (std::abs (bass) > 0.3 || std::abs (peak) > 0.3 || std::abs (hi) > 0.3)
+                {
+                    v["fxEqOn"] = 1.0;
+                    v["fxEqLowGain"]  = std::clamp (bass, -15.0, 15.0);
+                    v["fxEqMidFreq"]  = std::clamp (100.0 * std::pow (80.0, effectiveNorm (fxPref + "PeakF", 0.5)), 100.0, 8000.0);
+                    v["fxEqMidGain"]  = std::clamp (peak, -15.0, 15.0);
+                    v["fxEqMidQ"]     = std::clamp (0.4 * std::pow (12.0, effectiveNorm (fxPref + "PeakQ", 0.3)), 0.3, 8.0);
+                    v["fxEqHighFreq"] = std::clamp (2000.0 * std::pow (8.0, effectiveNorm (fxPref + "HiF", 0.5)), 2000.0, 16000.0);
+                    v["fxEqHighGain"] = std::clamp (hi, -15.0, 15.0);
+                    ++out.fxMapped;
+                }
                 continue;
             }
 
-            const juce::String fxPref = slotPref + "audioPlugins/" + plug + "/";
+            if (plug.containsIgnoreCase ("OTT") && v["fxCompOn"] == 0.0)
+            {
+                const double amt = t.doubles.count (fxPref + "Amount/Knob/parameterState/normalizedValue")
+                                 ? effectiveNorm (fxPref + "Amount", 0.35)
+                                 : effectiveNorm (fxPref + "DW", 0.35);
+                if (amt > 0.02)
+                {
+                    v["fxCompOn"] = 1.0;
+                    v["fxCompAmount"] = std::clamp (amt * 85.0, 5.0, 90.0);
+                    v["fxCompGain"] = 0.0;
+                    ++out.fxMapped;
+                }
+                continue;
+            }
+
             const double dw = t.doubles.count (fxPref + "DW/Knob/parameterState/normalizedValue")
                             ? effectiveNorm (fxPref + "DW", 0.0)
                             : effectiveNorm (fxPref + "Mix", 0.0);
             if (dw <= 0.02) continue;
 
-            if ((plug.containsIgnoreCase ("Dist") || plug.containsIgnoreCase ("Folder") || plug.containsIgnoreCase ("BitCrusher") || plug.containsIgnoreCase ("NonLinear")) && v["fxDriveOn"] == 0.0)
+            if (plug.containsIgnoreCase ("FreqShifter") && v["fxFreqShiftOn"] == 0.0)
+            {
+                const double sh = (effectiveNorm (fxPref + "Shift", 0.5) - 0.5) * 400.0;
+                if (std::abs (sh) > 0.5)
+                {
+                    v["fxFreqShiftOn"] = 1.0;
+                    v["fxFreqShiftHz"] = std::clamp (sh, -500.0, 500.0);
+                    v["fxFreqShiftMix"] = std::clamp (dw * 100.0, 5.0, 100.0);
+                    ++out.fxMapped;
+                }
+            }
+            else if ((plug.containsIgnoreCase ("Dist") || plug.containsIgnoreCase ("Folder") || plug.containsIgnoreCase ("BitCrusher") || plug.containsIgnoreCase ("NonLinear")) && v["fxDriveOn"] == 0.0)
             {
                 const double drv = t.doubles.count (fxPref + "Drive/Drive/Knob/parameterState/normalizedValue")
                                  ? effectiveNorm (fxPref + "Drive/Drive", 0.4)
@@ -1703,7 +1948,6 @@ namespace
         }
 
         // 11. Calibrated master gain staging from Massive X output/Level, PolyphonicMixdown/Level, AmpEnvelope/Level
-        // Compensate for multi-oscillator linear summation, Drive saturation boost, high-wet Reverb energy, and Comb peak
         int audibleOscs = 0;
         for (int o = 1; o <= 3; ++o)
             if (v["osc" + juce::String (o) + "On"] > 0.5 && v["osc" + juce::String (o) + "Volume"] > 5.0)
@@ -1714,8 +1958,6 @@ namespace
         double gainDb = juce::Decibels::gainToDecibels (gainScale, -24.0) - 4.5;
         if (audibleOscs > 1)
             gainDb -= 3.0 * std::log2 ((double) audibleOscs);
-        if (hasOtt)
-            gainDb += 2.0;
         if (v["fxDriveOn"] > 0.5)
             gainDb -= 3.5;
         if (v["fxReverbOn"] > 0.5 && v["fxReverbMix"] > 45.0)
@@ -1734,6 +1976,19 @@ juce::File defaultLocalWavetablesFolder()
    #elif JUCE_WINDOWS
     const juce::File dir = juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
                                .getParentDirectory().getChildFile ("Program Files/Common Files/Native Instruments/Massive X/Wavetables");
+   #else
+    const juce::File dir;
+   #endif
+    return dir.isDirectory() ? dir : juce::File();
+}
+
+juce::File defaultLocalNoisetablesFolder()
+{
+   #if JUCE_MAC
+    const juce::File dir ("/Library/Application Support/Native Instruments/Massive X/Noisetables");
+   #elif JUCE_WINDOWS
+    const juce::File dir = juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
+                               .getParentDirectory().getChildFile ("Program Files/Common Files/Native Instruments/Massive X/Noisetables");
    #else
     const juce::File dir;
    #endif
@@ -1899,6 +2154,7 @@ bool applyToSynth (BuiltInEffects::BasicSynthProcessor& synth, const ImportResul
     for (int o = 0; o < WaveSynth::numOscillators; ++o)
         synth.setSampledTable (o, imported.sampledTables[(size_t) o]);
 
+    synth.setNoiseSample (imported.noiseSample);
     synth.setPresetValues (imported.values);
     synth.setPatchName (imported.info.name.isNotEmpty() ? imported.info.name : "Massive X Import");
 

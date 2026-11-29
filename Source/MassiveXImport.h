@@ -36,6 +36,7 @@ namespace MassiveXImport
         EffectPresets::Values values;
         std::array<juce::String, WaveSynth::numMacros> macroNames;
         std::array<std::shared_ptr<const WaveTables::Sampled>, WaveSynth::numOscillators> sampledTables;
+        std::shared_ptr<const WaveSynth::NoiseSample> noiseSample;
         int oscsMapped = 0;
         int modsMapped = 0;
         int macrosMapped = 0;
@@ -47,6 +48,10 @@ namespace MassiveXImport
     /** Returns the user's local Massive X Wavetables folder if installed on this machine,
         or an empty File otherwise. Never downloads or copies anything. */
     juce::File defaultLocalWavetablesFolder();
+
+    /** Returns the user's local Massive X Noisetables folder if installed on this machine,
+        or an empty File otherwise. Never downloads or copies anything. */
+    juce::File defaultLocalNoisetablesFolder();
 
     /** Quick header check: returns true if the file is an RIFF NIKS container for Massive X. */
     bool isMassiveXPreset (const juce::File& file);

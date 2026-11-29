@@ -412,6 +412,85 @@ std::shared_ptr<const Sampled> makeSampled (const std::vector<float>& amplitudes
     return finish (std::move (t));
 }
 
+std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& cycles, int frames, int cycleSize, double rootHz, const juce::String& name)
+{
+    if (frames < 1 || cycleSize < 64 || (cycleSize & (cycleSize - 1)) != 0 || cycleSize > 4096)
+        return nullptr;
+    if ((int) cycles.size() < frames * cycleSize)
+        return nullptr;
+
+    get (Table::analog); // ensure shared tables are built first
+
+    auto t = std::make_shared<Sampled>();
+    const bool single = frames == 1;
+    t->frames = juce::jlimit (2, Sampled::maxFrames, frames);
+    t->rootHz = rootHz;
+    t->name = name;
+    t->strengths.assign ((size_t) t->frames * Sampled::harmonics, 0);
+
+    for (int L = 0; L < numLevels; ++L)
+    {
+        auto& level = t->bank.levels[(size_t) L];
+        level.harmonics = maxHarmonics >> L;
+        level.size = L <= 1 ? 2048 : juce::jmax (1024, level.harmonics * 4);
+        level.frames = t->frames;
+        level.samples.assign ((size_t) t->frames * (size_t) (level.size + 1), 0.0f);
+    }
+
+    const int order = juce::roundToInt (std::log2 ((double) cycleSize));
+    juce::dsp::FFT fwd (order);
+    Builder builder;
+    std::vector<std::complex<float>> in ((size_t) cycleSize), out ((size_t) cycleSize);
+    std::vector<std::complex<float>> bins (maxHarmonics);
+    std::vector<float> full (2049);
+    const int availHarmonics = juce::jmin (maxHarmonics, cycleSize / 2 - 1);
+
+    for (int f = 0; f < t->frames; ++f)
+    {
+        const float* src = cycles.data() + (size_t) (single ? 0 : f) * (size_t) cycleSize;
+        for (int i = 0; i < cycleSize; ++i)
+            in[(size_t) i] = { std::isfinite (src[i]) ? src[i] : 0.0f, 0.0f };
+
+        fwd.perform (in.data(), out.data(), false);
+        bins.assign (maxHarmonics, {});
+
+        const float scale = 2.0f / (float) cycleSize;
+        float most = 0.0f;
+        for (int h = 0; h < availHarmonics; ++h)
+        {
+            bins[(size_t) h] = out[(size_t) (h + 1)] * scale;
+            if (h < Sampled::harmonics)
+                most = juce::jmax (most, std::abs (bins[(size_t) h]));
+        }
+
+        if (most > 0.0f && std::isfinite (most))
+        {
+            for (int h = 0; h < Sampled::harmonics && h < availHarmonics; ++h)
+            {
+                const auto db = juce::Decibels::gainToDecibels (std::abs (bins[(size_t) h]) / most, -200.0f);
+                const auto step = juce::roundToInt ((db + sampledRangeDb) / sampledRangeDb * 65535.0f);
+                t->strengths[(size_t) f * Sampled::harmonics + (size_t) h] = (juce::uint16) juce::jlimit (0, 65535, step);
+            }
+        }
+
+        builder.synthesise (bins, maxHarmonics, 2048, full.data());
+        float peak = 0.0f;
+        for (int i = 0; i < 2048; ++i)
+            peak = juce::jmax (peak, std::abs (full[(size_t) i]));
+        const float gain = peak > 1.0e-6f ? 1.0f / peak : 0.0f;
+
+        for (int L = 0; L < numLevels; ++L)
+        {
+            auto& level = t->bank.levels[(size_t) L];
+            auto* dest = level.samples.data() + (size_t) f * (size_t) (level.size + 1);
+            builder.synthesise (bins, level.harmonics, level.size, dest);
+            juce::FloatVectorOperations::multiply (dest, gain, level.size + 1);
+        }
+    }
+
+    return t;
+}
+
 juce::String Sampled::toText() const
 {
     juce::MemoryBlock block (strengths.size() * 2);

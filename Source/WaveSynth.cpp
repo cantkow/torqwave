@@ -501,6 +501,16 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
     juce::AudioParameterChoice *arpMode = nullptr, *arpDivision = nullptr, *sceneCount = nullptr;
     juce::AudioParameterFloat *arpOctaves = nullptr, *arpGate = nullptr, *arpSwing = nullptr, *evolve = nullptr;
 
+    // Added in 0.24.0: 3-Band EQ, Multiband OTT, Frequency Shifter, Filter FM, Filter Feedback,
+    // Sample Noise Pitch/KeyTrack, Secondary Warp (Osc 1-3), and Unison Chord — all off/0 by default.
+    juce::AudioParameterBool *eqOn = nullptr, *compOn = nullptr, *freqShiftOn = nullptr, *noiseKeyTrack = nullptr;
+    juce::AudioParameterFloat *eqLowGain = nullptr, *eqMidFreq = nullptr, *eqMidGain = nullptr, *eqMidQ = nullptr, *eqHighFreq = nullptr, *eqHighGain = nullptr;
+    juce::AudioParameterFloat *compAmount = nullptr, *compGain = nullptr;
+    juce::AudioParameterFloat *freqShiftHz = nullptr, *freqShiftMix = nullptr;
+    juce::AudioParameterFloat *filter1FmAmount = nullptr, *filterFeedback = nullptr, *noisePitch = nullptr;
+    juce::AudioParameterChoice *filter1FmSource = nullptr, *unisonChord = nullptr;
+    std::array<juce::AudioParameterFloat*, numFirstOscillators> oscWarp2 {};
+
     struct ArpNote { int pitch = 60; float velocity = 0.8f; };
     std::vector<ArpNote> arpHeld, arpOrder;
     int arpStep = 0, arpActivePitch = -1, arpOffCountdown = 0;
@@ -608,6 +618,28 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         arpSwing = find<juce::AudioParameterFloat> ("arpSwing");
         evolve = find<juce::AudioParameterFloat> ("evolve");
         sceneCount = find<juce::AudioParameterChoice> ("sceneCount");
+
+        eqOn = find<juce::AudioParameterBool> ("fxEqOn");
+        eqLowGain = find<juce::AudioParameterFloat> ("fxEqLowGain");
+        eqMidFreq = find<juce::AudioParameterFloat> ("fxEqMidFreq");
+        eqMidGain = find<juce::AudioParameterFloat> ("fxEqMidGain");
+        eqMidQ = find<juce::AudioParameterFloat> ("fxEqMidQ");
+        eqHighFreq = find<juce::AudioParameterFloat> ("fxEqHighFreq");
+        eqHighGain = find<juce::AudioParameterFloat> ("fxEqHighGain");
+        compOn = find<juce::AudioParameterBool> ("fxCompOn");
+        compAmount = find<juce::AudioParameterFloat> ("fxCompAmount");
+        compGain = find<juce::AudioParameterFloat> ("fxCompGain");
+        freqShiftOn = find<juce::AudioParameterBool> ("fxFreqShiftOn");
+        freqShiftHz = find<juce::AudioParameterFloat> ("fxFreqShiftHz");
+        freqShiftMix = find<juce::AudioParameterFloat> ("fxFreqShiftMix");
+        filter1FmAmount = find<juce::AudioParameterFloat> ("filter1FmAmount");
+        filter1FmSource = find<juce::AudioParameterChoice> ("filter1FmSource");
+        filterFeedback = find<juce::AudioParameterFloat> ("filterFeedback");
+        noisePitch = find<juce::AudioParameterFloat> ("noisePitch");
+        noiseKeyTrack = find<juce::AudioParameterBool> ("noiseKeyTrack");
+        for (int o = 0; o < numFirstOscillators; ++o)
+            oscWarp2[(size_t) o] = find<juce::AudioParameterFloat> ("osc" + juce::String (o + 1) + "Warp2");
+        unisonChord = find<juce::AudioParameterChoice> ("unisonChord");
     }
 
     //==========================================================================
@@ -644,6 +676,10 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         std::array<Slot, numSlots> slots {};
         std::array<float, numMacros> macros {};
         bool anyModulation = false;
+        float filter1FmAmount = 0.0f, filterFeedback = 0.0f, noisePitch = 0.0f;
+        int filter1FmSource = 0, unisonChord = 0;
+        bool noiseKeyTrack = false;
+        std::array<float, numFirstOscillators> oscWarp2 {};
     };
 
     Shared shared;
@@ -796,6 +832,15 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
 
         for (int m = 0; m < numMacros; ++m)
             s.macros[(size_t) m] = macroP[(size_t) m]->get() * 0.01f;
+
+        s.filter1FmAmount = filter1FmAmount->get() * 0.01f;
+        s.filter1FmSource = filter1FmSource->getIndex();
+        s.filterFeedback = filterFeedback->get() * 0.01f;
+        s.noisePitch = noisePitch->get();
+        s.noiseKeyTrack = noiseKeyTrack->get();
+        s.unisonChord = unisonChord->getIndex();
+        for (int o = 0; o < numFirstOscillators; ++o)
+            s.oscWarp2[(size_t) o] = oscWarp2[(size_t) o]->get() * 0.01f;
     }
 
     //==========================================================================
@@ -837,10 +882,13 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         std::array<Ramp, 2> cutoffG, resonance, drive;
         std::array<float, 2> combPeriod {};
         float noiseTilt = 0.0f;
+        float fbkL = 0.0f, fbkR = 0.0f;
+        double noiseSamplePhase = 0.0, noiseSampleInc = 1.0;
     };
 
     std::array<Voice, numVoices + numFadingVoices> voices;
     std::array<const WaveTables::Bank*, numOscillators> sampledBank {};   // each oscillator's own table, if it has one
+    const WaveSynth::NoiseSample* noiseSamplePtr = nullptr;
     std::vector<float> stringMemory;
     juce::uint32 counter = 0, notesStarted = 0;
     double rate = 48000.0, bpm = 120.0;
@@ -922,6 +970,9 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
             v.drive = {};
             v.combPeriod.fill (0.0f);
             v.dcL = v.dcR = v.dcInL = v.dcInR = 0.0f;
+            v.fbkL = v.fbkR = 0.0f;
+            v.noiseSamplePhase = 0.0;
+            v.noiseSampleInc = 1.0;
 
             for (auto& o : v.osc)
             {
@@ -1007,6 +1058,8 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         v.fade = 1.0f;
         v.fadeStep = 0.0f;
         v.sinceStart = 0;
+        v.fbkL = v.fbkR = 0.0f;
+        v.noiseSamplePhase = 0.0;
         v.serial = ++notesStarted;
         v.randomValue = hashNoise (v.serial * 7919u + 17u);
 
@@ -1091,6 +1144,11 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
                 v.lfoPhase[(size_t) l] = shared.lfo[(size_t) l].phase;
 
         v.sinceStart = 0;
+        if (fresh)
+        {
+            v.fbkL = v.fbkR = 0.0f;
+            v.noiseSamplePhase = 0.0;
+        }
 
         // The oscillators' level envelopes start again: from nothing on a fresh note, from where they are
         // otherwise. One that is off waits at full level, so switching it on in a note falls from there.
@@ -1602,7 +1660,22 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
                     un.drift = 0.0f;
 
                 const auto voiceCents = cents + position * detune + un.drift * drift * 25.0f;
-                const auto note = v.pitch + semis + bendSemis + voiceCents / 100.0;
+                double chordSemis = 0.0;
+                if (shared.unisonChord > 0 && n > 1)
+                {
+                    static constexpr int chords[8][4] = {
+                        { 0, 12,  0, 12 }, // Octave
+                        { 0,  7, 12,  7 }, // Fifth
+                        { 0,  4,  7, 12 }, // Major
+                        { 0,  3,  7, 12 }, // Minor
+                        { 0,  2,  7, 12 }, // Sus2
+                        { 0,  5,  7, 12 }, // Sus4
+                        { 0,  3,  7, 10 }, // Min7
+                        { 0,  4,  7, 11 }  // Maj7
+                    };
+                    chordSemis = (double) chords[juce::jlimit (0, 7, shared.unisonChord - 1)][u & 3];
+                }
+                const auto note = v.pitch + semis + chordSemis + bendSemis + voiceCents / 100.0;
                 const auto hz = 440.0 * std::exp2 ((note - 69.0) / 12.0);
                 un.increment = hz / rate;
                 un.period = (float) juce::jlimit (2.0, (double) un.lineSize - 4.0, rate / hz);
@@ -1625,6 +1698,11 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         v.subGain.to (sub * sub, jump);
         v.noiseGain.to (noise * noise * 0.5f, jump);
         v.noiseTilt = plain (dNoiseColour, value[(size_t) dNoiseColour]) * 0.01f;
+        if (noiseSamplePtr != nullptr && ! noiseSamplePtr->samples.empty())
+        {
+            const double semisShift = (double) shared.noisePitch + (shared.noiseKeyTrack ? (v.pitch - 60.0) : 0.0);
+            v.noiseSampleInc = (noiseSamplePtr->sampleRate / rate) * std::exp2 (semisShift / 12.0);
+        }
 
         // The filters: cutoff with key tracking (from middle C), resonance and drive.
         for (int f = 0; f < 2; ++f)
@@ -1653,6 +1731,15 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
     inline float oscillatorSample (Voice& v, int o, Unison& un, int warp, float warpAmount, float position, const WaveTables::Level& level) noexcept
     {
         auto phase = un.phase;
+
+        // Optional secondary formant/bend phase warp (Osc 1-3, off when 0 for bit-identity)
+        if (o < numFirstOscillators && shared.oscWarp2[(size_t) o] > 0.0f)
+        {
+            const auto w2 = shared.oscWarp2[(size_t) o];
+            const auto w = 0.5f - 0.45f * w2;
+            const auto p = (float) phase;
+            phase = p < w ? (double) (p * 0.5f / w) : (double) (0.5f + (p - w) * 0.5f / (1.0f - w));
+        }
 
         switch ((Warp) warp)
         {
@@ -1923,35 +2010,54 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
                 v.subPhase -= std::floor (v.subPhase);
             }
 
-            // Noise: white, pink, crackle or digital (held at the note's pitch), tilted dark or bright; its own on each side.
+            // Noise: optional pitch-tracked mono noise sample, or white/pink/crackle/digital tilted dark or bright.
             if (const auto noise = v.noiseGain.next(); noise > 0.0f || v.noiseGain.step != 0.0f)
             {
-                float nl = v.noiseL.next(), nr = v.noiseR.next();
+                float nl = 0.0f, nr = 0.0f;
 
-                switch (s.noiseType)
+                if (noiseSamplePtr != nullptr && ! noiseSamplePtr->samples.empty())
                 {
-                    case 1:
-                        v.pinkL[0] = 0.99765f * v.pinkL[0] + nl * 0.0990460f; v.pinkL[1] = 0.96300f * v.pinkL[1] + nl * 0.2965164f; v.pinkL[2] = 0.57000f * v.pinkL[2] + nl * 1.0526913f;
-                        v.pinkR[0] = 0.99765f * v.pinkR[0] + nr * 0.0990460f; v.pinkR[1] = 0.96300f * v.pinkR[1] + nr * 0.2965164f; v.pinkR[2] = 0.57000f * v.pinkR[2] + nr * 1.0526913f;
-                        nl = (v.pinkL[0] + v.pinkL[1] + v.pinkL[2] + nl * 0.1848f) * 0.25f;
-                        nr = (v.pinkR[0] + v.pinkR[1] + v.pinkR[2] + nr * 0.1848f) * 0.25f;
-                        break;
-                    case 2:
-                        v.crackle *= 0.995f;
-                        if (std::abs (nl) > 0.996f) v.crackle = nl > 0.0f ? 1.0f : -1.0f;
-                        nl = v.crackle * (0.5f + 0.5f * nr);
-                        nr = v.crackle * (0.5f - 0.5f * nr);
-                        break;
-                    case 3:
-                        v.holdPhase += v.subIncrement * 8.0 * std::exp2 (2.0 * v.noiseTilt);
-                        if (v.holdPhase >= 1.0) { v.holdPhase -= std::floor (v.holdPhase); v.holdL = nl; v.holdR = nr; }
-                        nl = v.holdL;
-                        nr = v.holdR;
-                        break;
-                    default: break;
+                    const auto& ns = noiseSamplePtr->samples;
+                    const auto len = (int) ns.size();
+                    if (v.noiseSamplePhase >= (double) len)
+                        v.noiseSamplePhase = std::fmod (v.noiseSamplePhase, (double) len);
+                    const int i0 = juce::jlimit (0, len - 1, (int) v.noiseSamplePhase);
+                    const int i1 = (i0 + 1 < len) ? i0 + 1 : 0;
+                    const float frac = (float) (v.noiseSamplePhase - (double) i0);
+                    const float smp = ns[(size_t) i0] + frac * (ns[(size_t) i1] - ns[(size_t) i0]);
+                    v.noiseSamplePhase += v.noiseSampleInc;
+                    nl = nr = smp * 0.75f;
+                }
+                else
+                {
+                    nl = v.noiseL.next();
+                    nr = v.noiseR.next();
+
+                    switch (s.noiseType)
+                    {
+                        case 1:
+                            v.pinkL[0] = 0.99765f * v.pinkL[0] + nl * 0.0990460f; v.pinkL[1] = 0.96300f * v.pinkL[1] + nl * 0.2965164f; v.pinkL[2] = 0.57000f * v.pinkL[2] + nl * 1.0526913f;
+                            v.pinkR[0] = 0.99765f * v.pinkR[0] + nr * 0.0990460f; v.pinkR[1] = 0.96300f * v.pinkR[1] + nr * 0.2965164f; v.pinkR[2] = 0.57000f * v.pinkR[2] + nr * 1.0526913f;
+                            nl = (v.pinkL[0] + v.pinkL[1] + v.pinkL[2] + nl * 0.1848f) * 0.25f;
+                            nr = (v.pinkR[0] + v.pinkR[1] + v.pinkR[2] + nr * 0.1848f) * 0.25f;
+                            break;
+                        case 2:
+                            v.crackle *= 0.995f;
+                            if (std::abs (nl) > 0.996f) v.crackle = nl > 0.0f ? 1.0f : -1.0f;
+                            nl = v.crackle * (0.5f + 0.5f * nr);
+                            nr = v.crackle * (0.5f - 0.5f * nr);
+                            break;
+                        case 3:
+                            v.holdPhase += v.subIncrement * 8.0 * std::exp2 (2.0 * v.noiseTilt);
+                            if (v.holdPhase >= 1.0) { v.holdPhase -= std::floor (v.holdPhase); v.holdL = nl; v.holdR = nr; }
+                            nl = v.holdL;
+                            nr = v.holdR;
+                            break;
+                        default: break;
+                    }
                 }
 
-                if (s.noiseType != 3)
+                if (s.noiseType != 3 && noiseSamplePtr == nullptr)
                 {
                     v.tiltL += 0.15f * (nl - v.tiltL);
                     v.tiltR += 0.15f * (nr - v.tiltR);
@@ -1966,23 +2072,42 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
             }
 
             // The filters, in series (filter 2 after filter 1, sources routed to 2 joining there) or side by side.
-            const auto g1 = v.cutoffG[0].next(), g2 = v.cutoffG[1].next();
+            auto g1 = v.cutoffG[0].next();
+            const auto g2 = v.cutoffG[1].next();
             const auto r1 = v.resonance[0].next(), r2 = v.resonance[1].next();
             const auto d1 = v.drive[0].next(), d2 = v.drive[1].next();
+
+            // Optional audio-rate Filter 1 cutoff FM & post-filter feedback loop (0 = exact bypass)
+            if (s.filter1FmAmount > 0.0f)
+            {
+                const int fmOsc = juce::jlimit (0, numFirstOscillators - 1, s.filter1FmSource);
+                const float fmSig = v.osc[(size_t) fmOsc].unison[0].last;
+                g1 = juce::jlimit (0.0008f, 6.0f, g1 * std::exp2 (fmSig * s.filter1FmAmount * 2.5f));
+            }
+            if (s.filterFeedback > 0.0f)
+            {
+                f1L += std::tanh (v.fbkL * 1.6f) * s.filterFeedback * 0.72f;
+                f1R += std::tanh (v.fbkR * 1.6f) * s.filterFeedback * 0.72f;
+            }
+
             auto& fs = v.filters;
             float l, r;
 
             if (serial)
             {
-                l = filterSample (fs[0][0], s.filterType[0], f1L, g1, r1, d1, v.combPeriod[0]) + f2L;
-                r = filterSample (fs[0][1], s.filterType[0], f1R, g1, r1, d1, v.combPeriod[0]) + f2R;
-                l = filterSample (fs[1][0], s.filterType[1], l, g2, r2, d2, v.combPeriod[1]);
-                r = filterSample (fs[1][1], s.filterType[1], r, g2, r2, d2, v.combPeriod[1]);
+                const auto f1OutL = filterSample (fs[0][0], s.filterType[0], f1L, g1, r1, d1, v.combPeriod[0]);
+                const auto f1OutR = filterSample (fs[0][1], s.filterType[0], f1R, g1, r1, d1, v.combPeriod[0]);
+                if (s.filterFeedback > 0.0f) { v.fbkL = f1OutL; v.fbkR = f1OutR; }
+                l = filterSample (fs[1][0], s.filterType[1], f1OutL + f2L, g2, r2, d2, v.combPeriod[1]);
+                r = filterSample (fs[1][1], s.filterType[1], f1OutR + f2R, g2, r2, d2, v.combPeriod[1]);
             }
             else
             {
-                l = filterSample (fs[0][0], s.filterType[0], f1L, g1, r1, d1, v.combPeriod[0]) + filterSample (fs[1][0], s.filterType[1], f2L, g2, r2, d2, v.combPeriod[1]);
-                r = filterSample (fs[0][1], s.filterType[0], f1R, g1, r1, d1, v.combPeriod[0]) + filterSample (fs[1][1], s.filterType[1], f2R, g2, r2, d2, v.combPeriod[1]);
+                const auto f1OutL = filterSample (fs[0][0], s.filterType[0], f1L, g1, r1, d1, v.combPeriod[0]);
+                const auto f1OutR = filterSample (fs[0][1], s.filterType[0], f1R, g1, r1, d1, v.combPeriod[0]);
+                if (s.filterFeedback > 0.0f) { v.fbkL = f1OutL; v.fbkR = f1OutR; }
+                l = f1OutL + filterSample (fs[1][0], s.filterType[1], f2L, g2, r2, d2, v.combPeriod[1]);
+                r = f1OutR + filterSample (fs[1][1], s.filterType[1], f2R, g2, r2, d2, v.combPeriod[1]);
             }
 
             l += directL;
@@ -2145,6 +2270,83 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
     float crushHoldL = 0.0f, crushHoldR = 0.0f, crushPhase = 0.0f;
     bool chorusLive = false, phaserLive = false, reverbLive = false;
 
+    // Tier 2 FX state: 3-Band RBJ EQ, 3-Band Multiband OTT Dynamics, and 8th-order Hilbert SSB Frequency Shifter
+    struct Biquad
+    {
+        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+        float z1 = 0.0f, z2 = 0.0f;
+        void reset() noexcept { z1 = z2 = 0.0f; }
+        inline float process (float x) noexcept
+        {
+            const float y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+        void setLowShelf (double sr, double hz, double db) noexcept
+        {
+            const double A = std::pow (10.0, db / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * juce::jlimit (20.0, sr * 0.45, hz) / sr;
+            const double cw = std::cos (w0), sw = std::sin (w0);
+            const double alpha = sw * 0.70710678;
+            const double twoSqrtA = 2.0 * std::sqrt (A) * alpha;
+            const double a0 = (A + 1.0) + (A - 1.0) * cw + twoSqrtA;
+            b0 = (float) (A * ((A + 1.0) - (A - 1.0) * cw + twoSqrtA) / a0);
+            b1 = (float) (2.0 * A * ((A - 1.0) - (A + 1.0) * cw) / a0);
+            b2 = (float) (A * ((A + 1.0) - (A - 1.0) * cw - twoSqrtA) / a0);
+            a1 = (float) (-2.0 * ((A - 1.0) + (A + 1.0) * cw) / a0);
+            a2 = (float) (((A + 1.0) + (A - 1.0) * cw - twoSqrtA) / a0);
+        }
+        void setHighShelf (double sr, double hz, double db) noexcept
+        {
+            const double A = std::pow (10.0, db / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * juce::jlimit (20.0, sr * 0.45, hz) / sr;
+            const double cw = std::cos (w0), sw = std::sin (w0);
+            const double alpha = sw * 0.70710678;
+            const double twoSqrtA = 2.0 * std::sqrt (A) * alpha;
+            const double a0 = (A + 1.0) - (A - 1.0) * cw + twoSqrtA;
+            b0 = (float) (A * ((A + 1.0) + (A - 1.0) * cw + twoSqrtA) / a0);
+            b1 = (float) (-2.0 * A * ((A - 1.0) + (A + 1.0) * cw) / a0);
+            b2 = (float) (A * ((A + 1.0) + (A - 1.0) * cw - twoSqrtA) / a0);
+            a1 = (float) (2.0 * ((A - 1.0) - (A + 1.0) * cw) / a0);
+            a2 = (float) (((A + 1.0) - (A - 1.0) * cw - twoSqrtA) / a0);
+        }
+        void setPeak (double sr, double hz, double q, double db) noexcept
+        {
+            const double A = std::pow (10.0, db / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * juce::jlimit (20.0, sr * 0.45, hz) / sr;
+            const double cw = std::cos (w0), sw = std::sin (w0);
+            const double alpha = sw / (2.0 * juce::jlimit (0.2, 12.0, q));
+            const double a0 = 1.0 + alpha / A;
+            b0 = (float) ((1.0 + alpha * A) / a0);
+            b1 = (float) ((-2.0 * cw) / a0);
+            b2 = (float) ((1.0 - alpha * A) / a0);
+            a1 = (float) ((-2.0 * cw) / a0);
+            a2 = (float) ((1.0 - alpha / A) / a0);
+        }
+    };
+    std::array<std::array<Biquad, 3>, 2> eqBands {}; // [ch][low/mid/high]
+
+    // 3-Band OTT crossover & envelope state (180 Hz / 2500 Hz)
+    std::array<float, 2> ottLp1 {}, ottLp2 {};
+    std::array<float, 3> ottEnv { 1e-4f, 1e-4f, 1e-4f };
+
+    // Hilbert SSB Frequency Shifter state (Olli Niemitalo 8th-order allpass pair)
+    struct Allpass2
+    {
+        double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+        void reset() noexcept { x1 = x2 = y1 = y2 = 0.0; }
+        inline double process (double x, double a2) noexcept
+        {
+            const double y = a2 * (x + y2) - x2;
+            x2 = x1; x1 = x; y2 = y1; y1 = y;
+            return y;
+        }
+    };
+    std::array<std::array<Allpass2, 4>, 2> fsApA {}, fsApB {};
+    std::array<double, 2> fsDelayB {};
+    double fsPhase = 0.0;
+
     void prepareEffects()
     {
         chorus.prepare (rate, 2);
@@ -2169,6 +2371,12 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         chorusLive = phaserLive = reverbLive = false;
         reverbSettings = {};
         reverbSettings.mixPercent = -1.0;
+        for (auto& ch : eqBands) for (auto& b : ch) b.reset();
+        ottLp1 = {}; ottLp2 = {}; ottEnv = { 1e-4f, 1e-4f, 1e-4f };
+        for (auto& ch : fsApA) for (auto& a : ch) a.reset();
+        for (auto& ch : fsApB) for (auto& a : ch) a.reset();
+        fsDelayB = {};
+        fsPhase = 0.0;
     }
 
     float fxPlain (int d) const   { return plain (d, fxValue[(size_t) d]); }
@@ -2228,6 +2436,18 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         const auto target = (float) (divisionBeats (delayDivision->getIndex()) * 60.0 / bpm * rate);
         delayTarget = juce::jlimit (1.0f, (float) delayL.size() - 4.0f, target);
         delaySamples = delaySamples < 0.0f ? delayTarget : delaySamples;   // the line's length at most, from the first block
+
+        if (eqOn->get())
+        {
+            const double lg = eqLowGain->get(), mf = eqMidFreq->get(), mg = eqMidGain->get(), mq = eqMidQ->get();
+            const double hf = eqHighFreq->get(), hg = eqHighGain->get();
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                eqBands[(size_t) ch][0].setLowShelf (rate, 120.0, lg);
+                eqBands[(size_t) ch][1].setPeak (rate, mf, mq, mg);
+                eqBands[(size_t) ch][2].setHighShelf (rate, hf, hg);
+            }
+        }
     }
 
     float delayTarget = 1.0f;
@@ -2367,6 +2587,101 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
                 r[i] += mix * wet[1][i];
             }
         }
+
+        // Frequency Shifter (Hilbert SSB, bypassed cleanly when off)
+        if (freqShiftOn->get())
+        {
+            const float mix = freqShiftMix->get() * 0.01f;
+            const double hz = (double) freqShiftHz->get();
+            if (mix > 0.001f && std::abs (hz) > 0.01)
+            {
+                static constexpr double cA2[4] { 0.47940086558884, 0.87621849353931, 0.9765975895082, 0.99749925593555 };
+                static constexpr double cB2[4] { 0.16175849836770, 0.73302893234149, 0.94534970032911, 0.99059915668453 };
+                const double phInc = juce::MathConstants<double>::twoPi * hz / rate;
+
+                for (int i = 0; i < n; ++i)
+                {
+                    const double cs = std::cos (fsPhase), sn = std::sin (fsPhase);
+                    fsPhase += phInc;
+                    if (fsPhase > juce::MathConstants<double>::twoPi) fsPhase -= juce::MathConstants<double>::twoPi;
+                    else if (fsPhase < -juce::MathConstants<double>::twoPi) fsPhase += juce::MathConstants<double>::twoPi;
+
+                    float* chPtr[2] = { l, r };
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const double x = (double) chPtr[ch][i];
+                        double a = x, b = x;
+                        for (int st = 0; st < 4; ++st) { a = fsApA[(size_t) ch][(size_t) st].process (a, cA2[st]); b = fsApB[(size_t) ch][(size_t) st].process (b, cB2[st]); }
+                        const double bDel = fsDelayB[(size_t) ch];
+                        fsDelayB[(size_t) ch] = b;
+                        const float shifted = (float) (a * cs - bDel * sn);
+                        chPtr[ch][i] += mix * (shifted - chPtr[ch][i]);
+                    }
+                }
+            }
+        }
+
+        // 3-Band EQ (bypassed cleanly when off)
+        if (eqOn->get())
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                float xl = l[i], xr = r[i];
+                for (int b = 0; b < 3; ++b)
+                {
+                    xl = eqBands[0][(size_t) b].process (xl);
+                    xr = eqBands[1][(size_t) b].process (xr);
+                }
+                l[i] = xl;
+                r[i] = xr;
+            }
+        }
+
+        // 3-Band Multiband OTT Dynamics (bypassed cleanly when off)
+        if (compOn->get())
+        {
+            const float amt = compAmount->get() * 0.01f;
+            if (amt > 0.001f)
+            {
+                const float makeup = juce::Decibels::decibelsToGain (compGain->get());
+                const float cLo = 1.0f - std::exp (-twoPiF * 180.0f / (float) rate);
+                const float cHi = 1.0f - std::exp (-twoPiF * 2500.0f / (float) rate);
+                const float att = 1.0f - std::exp (-1.0f / (0.005f * (float) rate));
+                const float rel = 1.0f - std::exp (-1.0f / (0.080f * (float) rate));
+
+                for (int i = 0; i < n; ++i)
+                {
+                    ottLp1[0] += cLo * (l[i] - ottLp1[0]);
+                    ottLp1[1] += cLo * (r[i] - ottLp1[1]);
+                    ottLp2[0] += cHi * (l[i] - ottLp2[0]);
+                    ottLp2[1] += cHi * (r[i] - ottLp2[1]);
+
+                    const float bandL[3] = { ottLp1[0], ottLp2[0] - ottLp1[0], l[i] - ottLp2[0] };
+                    const float bandR[3] = { ottLp1[1], ottLp2[1] - ottLp1[1], r[i] - ottLp2[1] };
+
+                    float sumL = 0.0f, sumR = 0.0f;
+                    for (int b = 0; b < 3; ++b)
+                    {
+                        const float lvl = std::max (std::abs (bandL[b]), std::abs (bandR[b]));
+                        const float coef = lvl > ottEnv[(size_t) b] ? att : rel;
+                        ottEnv[(size_t) b] += coef * (lvl - ottEnv[(size_t) b]);
+                        const float envDb = juce::Decibels::gainToDecibels (ottEnv[(size_t) b], -80.0f);
+                        float gainDb = 0.0f;
+                        if (envDb > -18.0f)
+                            gainDb = (-18.0f - envDb) * 0.72f; // downward squeeze above -18 dB
+                        else if (envDb > -60.0f && envDb < -30.0f)
+                            gainDb = std::min (12.0f, (-30.0f - envDb) * 0.48f); // upward OTT lift
+                        const float g = juce::Decibels::decibelsToGain (gainDb + 3.0f);
+                        sumL += bandL[b] * g;
+                        sumR += bandR[b] * g;
+                    }
+                    const float wl = std::tanh (sumL * makeup * 0.85f) / 0.85f;
+                    const float wr = std::tanh (sumR * makeup * 0.85f) / 0.85f;
+                    l[i] += amt * (wl - l[i]);
+                    r[i] += amt * (wr - r[i]);
+                }
+            }
+        }
     }
 
     std::array<float, 2 * controlInterval> scratch {};
@@ -2386,6 +2701,7 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
             {
                 for (int o = 0; o < numOscillators; ++o)
                     sampledBank[(size_t) o] = owner.sampled[(size_t) o] != nullptr ? &owner.sampled[(size_t) o]->bank : nullptr;
+                noiseSamplePtr = owner.noiseSample.get();
 
                 owner.sampledSeen.store (generation, std::memory_order_release);
             }
@@ -2819,6 +3135,30 @@ BasicSynthProcessor::BasicSynthProcessor()
     keep (addFloat  ("evolve", "Evolve", percent, 0.0f, "%"));
     keep (addChoice ("sceneCount", "Scenes", { "Off", "2 Scenes", "3 Scenes", "4 Scenes" }, 0));
 
+    // Added in 0.24.0: 3-Band EQ, Multiband OTT, Frequency Shifter, Filter FM & Feedback,
+    // Sample Noise Pitch/KeyTrack, Secondary Warp (Osc 1-3), and Unison Chord — all off/0 by default.
+    keep (addBool   ("fxEqOn", "EQ On", false));
+    keep (addFloat  ("fxEqLowGain", "EQ Low Gain", { -15.0f, 15.0f }, 0.0f, "dB"));
+    keep (addFloat  ("fxEqMidFreq", "EQ Mid Freq", { 100.0f, 8000.0f, 0.0f, 0.3f }, 1000.0f, "Hz"));
+    keep (addFloat  ("fxEqMidGain", "EQ Mid Gain", { -15.0f, 15.0f }, 0.0f, "dB"));
+    keep (addFloat  ("fxEqMidQ", "EQ Mid Q", { 0.3f, 8.0f, 0.0f, 0.4f }, 1.0f, ""));
+    keep (addFloat  ("fxEqHighFreq", "EQ High Freq", { 2000.0f, 16000.0f, 0.0f, 0.3f }, 6000.0f, "Hz"));
+    keep (addFloat  ("fxEqHighGain", "EQ High Gain", { -15.0f, 15.0f }, 0.0f, "dB"));
+    keep (addBool   ("fxCompOn", "OTT Comp On", false));
+    keep (addFloat  ("fxCompAmount", "OTT Amount", percent, 0.0f, "%"));
+    keep (addFloat  ("fxCompGain", "OTT Gain", { -12.0f, 12.0f }, 0.0f, "dB"));
+    keep (addBool   ("fxFreqShiftOn", "Freq Shift On", false));
+    keep (addFloat  ("fxFreqShiftHz", "Freq Shift", { -500.0f, 500.0f }, 0.0f, "Hz"));
+    keep (addFloat  ("fxFreqShiftMix", "Freq Shift Mix", percent, 50.0f, "%"));
+    keep (addFloat  ("filter1FmAmount", "Filter 1 FM", percent, 0.0f, "%"));
+    keep (addChoice ("filter1FmSource", "Filter 1 FM Source", { "Osc 1", "Osc 2", "Osc 3" }, 0));
+    keep (addFloat  ("filterFeedback", "Filter Feedback", percent, 0.0f, "%"));
+    keep (addFloat  ("noisePitch", "Noise Pitch", { -36.0f, 36.0f }, 0.0f, "st"));
+    keep (addBool   ("noiseKeyTrack", "Noise Key Track", false));
+    for (int o = 1; o <= numFirstOscillators; ++o)
+        keep (addFloat ("osc" + juce::String (o) + "Warp2", "Osc " + juce::String (o) + " Formant Warp", percent, 0.0f, "%"));
+    keep (addChoice ("unisonChord", "Unison Chord", { "Off", "Octave", "Fifth", "Major", "Minor", "Sus2", "Sus4", "Min7", "Maj7" }, 0));
+
     engine = std::make_unique<Engine> (*this);
     engine->bind();
     WaveTables::get (WaveTables::Table::analog);   // the tables, built now rather than on the audio thread
@@ -2911,6 +3251,29 @@ std::shared_ptr<const WaveTables::Sampled> BasicSynthProcessor::getSampledTable 
     return juce::isPositiveAndBelow (oscillator, WaveSynth::numOscillators) ? sampled[(size_t) oscillator] : nullptr;
 }
 
+void BasicSynthProcessor::setNoiseSample (std::shared_ptr<const WaveSynth::NoiseSample> sample)
+{
+    if (sample == noiseSample)
+        return;
+
+    juce::uint32 generation;
+    {
+        const juce::SpinLock::ScopedLockType lock (sampledLock);
+        std::swap (noiseSample, sample);
+        generation = sampledGeneration.fetch_add (1, std::memory_order_acq_rel) + 1;
+    }
+
+    const auto seen = sampledSeen.load (std::memory_order_acquire);
+    retiredNoise.erase (std::remove_if (retiredNoise.begin(), retiredNoise.end(), [seen] (const auto& r) { return (juce::int32) (seen - r.first) >= 0; }), retiredNoise.end());
+    if (sample != nullptr)
+        retiredNoise.emplace_back (generation, std::move (sample));
+}
+
+std::shared_ptr<const WaveSynth::NoiseSample> BasicSynthProcessor::getNoiseSample() const
+{
+    return noiseSample;
+}
+
 void BasicSynthProcessor::reset()
 {
     engine->reset();
@@ -2961,6 +3324,7 @@ void BasicSynthProcessor::setAllToDefault()
     for (int o = 0; o < WaveSynth::numOscillators; ++o)
         setSampledTable (o, nullptr);
 
+    setNoiseSample (nullptr);
     clearScenes();
 }
 
