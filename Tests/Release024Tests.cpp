@@ -562,6 +562,25 @@ namespace
             }
         check (applied && finite && peak > 0.01f && synth.getPatchName() == "Synthetic Acid Bass",
                "0.24 massive x: applied patch renders clean finite audio in Torqwave Synth (peak " + juce::String (peak, 3) + ")");
+
+        // Fast header scan & JSON index round-trip for "Massive X Imported" folder browser
+        const auto tmpDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-mx-index-test");
+        tmpDir.deleteRecursively();
+        tmpDir.createDirectory();
+        const auto tmpNksf = tmpDir.getChildFile ("Synthetic Acid Bass.nksf");
+        tmpNksf.replaceWithData (valid.data(), valid.size());
+
+        MassiveXImport::IndexedPreset hdr;
+        const bool hdrOk = MassiveXImport::scanPresetHeader (tmpNksf, hdr);
+        const auto scanned = MassiveXImport::scanPresetFolders ({ tmpDir });
+        const auto idxFile = tmpDir.getChildFile ("index.json");
+        const bool saved = MassiveXImport::saveIndexFile (idxFile, scanned);
+        const auto reloaded = MassiveXImport::loadIndexFile (idxFile);
+        check (hdrOk && hdr.name == "Synthetic Acid Bass" && scanned.size() == 1 && saved
+                   && reloaded.size() == 1 && reloaded[0].name == "Synthetic Acid Bass"
+                   && reloaded[0].path == tmpNksf.getFullPathName(),
+               "0.24 massive x: fast header scan, folder scan and JSON index round-trip cleanly");
+        tmpDir.deleteRecursively();
     }
 }
 

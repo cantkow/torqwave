@@ -423,7 +423,7 @@ std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& c
 
     auto t = std::make_shared<Sampled>();
     const bool single = frames == 1;
-    t->frames = juce::jlimit (2, Sampled::maxFrames, frames);
+    t->frames = juce::jlimit (2, Sampled::maxWaveformFrames, frames);
     t->rootHz = rootHz;
     t->name = name;
     t->strengths.assign ((size_t) t->frames * Sampled::harmonics, 0);
@@ -509,7 +509,7 @@ std::shared_ptr<const Sampled> Sampled::fromText (const juce::String& text, int 
 {
     juce::MemoryBlock block;
 
-    if (frames < 2 || frames > maxFrames || ! block.fromBase64Encoding (text) || block.getSize() != (size_t) frames * harmonics * 2)
+    if (frames < 2 || frames > maxWaveformFrames || ! block.fromBase64Encoding (text) || block.getSize() != (size_t) frames * harmonics * 2)
         return nullptr;
 
     auto t = std::make_shared<Sampled>();

@@ -2082,7 +2082,7 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
             {
                 const int fmOsc = juce::jlimit (0, numFirstOscillators - 1, s.filter1FmSource);
                 const float fmSig = v.osc[(size_t) fmOsc].unison[0].last;
-                g1 = juce::jlimit (0.0008f, 6.0f, g1 * std::exp2 (fmSig * s.filter1FmAmount * 2.5f));
+                g1 = juce::jlimit (0.0008f, 6.0f, g1 * std::exp2 (fmSig * s.filter1FmAmount * 1.4f));
             }
             if (s.filterFeedback > 0.0f)
             {

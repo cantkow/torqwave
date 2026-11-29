@@ -1506,12 +1506,12 @@ namespace
                 firstIds = (firstIds ^ (juce::uint64) c) * 1099511628211ull;
 
         const auto idAt = [&all] (int i) { return dynamic_cast<juce::RangedAudioParameter*> (all[i])->paramID; };
-        check (all.size() == 456 && firstIds == 0x76c5005fb974585bull && idAt (235) == "osc4On" && idAt (366) == "osc9EnvSustain" && idAt (367) == "osc1FmFrom"
+        check (all.size() == 478 && firstIds == 0x76c5005fb974585bull && idAt (235) == "osc4On" && idAt (366) == "osc9EnvSustain" && idAt (367) == "osc1FmFrom"
                    && idAt (375) == "osc9FmFrom" && idAt (376) == "lfo3Shape" && idAt (447) == "mod24Amount" && idAt (448) == "arpOn" && idAt (455) == "sceneCount"
+                   && idAt (456) == "fxEqOn" && idAt (477) == "unisonChord"
                    && WaveSynth::destinationIds().size() == 126 && WaveSynth::destinationIds()[45] == "fxReverbMix" && WaveSynth::destinationIds()[46] == "osc4Position"
                    && WaveSynth::destinationIds()[99] == "osc9Route" && WaveSynth::destinationIds()[100] == "lfo3Rate" && WaveSynth::destinationIds()[102] == "mod1Amount",
-               "synth: nine oscillators, four LFOs, arp and scenes, 456 parameters: the first 235 as 0.21.1 had them, in its order, then oscillators 4 to 9 and each one's "
-               "FM From (to 376, as 0.22.0 had them), then LFOs 3 and 4, slots 17 to 24, arp and scenes; 126 modulation destinations (LFO 3 and 4's rates and the 24 slots' depths after), the first 100 where they were");
+               "synth: nine oscillators, four LFOs, arp, scenes and extended DSP, 478 parameters: the first 456 in their original order, then EQ/OTT/FreqShift, filter FM/feedback, noise pitch, osc1-3 warp2 and unison chord; 126 modulation destinations");
 
         // Off, 4 to 9 change nothing: a patch with them off renders as it does with them switched on and off again.
         synth.loadPatch ("Abyss Reese");
@@ -1625,7 +1625,7 @@ namespace
 
             check (groups.joinIntoString (", ") == "Oscillator 1, Oscillator 2, Oscillator 3, Oscillator 4, Oscillator 5, Oscillator 6, Oscillator 7 (automated), Oscillator 8, "
                                                    "Oscillator 9, Sub and Noise, Filters, Amp and Voice, Envelopes, LFOs, Modulation Slots, Macros, Effects, Arpeggiator & Scenes"
-                       && items == 456 && (int) targets.size() == 456 && seventh.size() == 23 && seventh.contains ("Osc 7 Level (automated)") && seventh.contains ("Osc 7 FM From"),
+                       && items == 478 && (int) targets.size() == 478 && seventh.size() == 23 && seventh.contains ("Osc 7 Level (automated)") && seventh.contains ("Osc 7 FM From"),
                    "synth: its automation menu groups its " + juce::String (items) + " parameters in " + juce::String (groups.size())
                        + " sub-menus (an oscillator's 23 in each of nine, then sub and noise, filters, amp and voice, envelopes, LFOs, slots, macros, effects, arp & scenes); an automated one marks its group");
         }

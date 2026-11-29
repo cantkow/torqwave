@@ -709,7 +709,7 @@ namespace
             return {};
 
         constexpr int cycleSize = 2048;
-        const int outFrames = std::clamp (wtEntries, 2, WaveTables::Sampled::maxFrames);
+        const int outFrames = std::clamp (wtEntries, 2, WaveTables::Sampled::maxWaveformFrames);
         std::vector<float> cycles ((size_t) outFrames * (size_t) cycleSize, 0.0f);
 
         // Fast path: packed 5-byte msgpack float32 elements (0xca + 4-byte BE float) -> O(1) seek per frame.
@@ -983,7 +983,7 @@ namespace
 
     juce::String mapTargetPathToDestId (const juce::String& key)
     {
-        if (key.contains ("FilterSlot/") && key.contains ("/Cutoff/"))   return "filter1Cutoff";
+        if (key.contains ("FilterSlot/") && (key.contains ("/Cutoff/") || key.contains ("/Freq/") || key.contains ("/Pitch/"))) return "filter1Cutoff";
         if (key.contains ("FilterSlot/") && key.contains ("/Lowpass/"))  return "filter2Cutoff";
         if (key.contains ("FilterSlot/") && (key.contains ("/Res/") || key.contains ("/Decay/")))      return "filter1Resonance";
         if (key.contains ("FilterSlot/") && (key.contains ("/Load/") || key.contains ("/Drive/")))     return "filter1Drive";
@@ -995,7 +995,8 @@ namespace
         if (key.contains ("MainOsc2Slot/") && key.contains ("/Pitch/")) return "osc2Pitch";
         if (key.contains ("MainOsc2Slot/") && key.contains ("/Level/")) return "osc2Volume";
         if (key.contains ("MainOsc2Slot/") && key.contains ("/Alg"))    return "osc2WarpAmount";
-        if (key.contains ("Noise1Slot/") && key.contains ("/Level/"))   return "noiseLevel";
+        if ((key.contains ("Noise1Slot/") || key.contains ("Noise2Slot/")) && key.contains ("/Level/")) return "noiseLevel";
+        if (key.contains ("NotePitchPlugin/Spread/"))                   return "osc1UnisonSpread";
         if (key.contains ("PolyphonicMixdown/Pan/"))                    return "ampPan";
         if (key.contains ("output/Level/") || key.contains ("PolyphonicMixdown/Level/")) return "ampLevel";
         if (key.contains ("EcoReverb/DW/"))                             return "fxReverbMix";
@@ -1232,6 +1233,8 @@ namespace
         };
 
         // 2. Main Oscillators 1 & 2 (OscA / OscB)
+        double stdAlg1WeightedSum = 0.0;
+        double stdAlg1WeightTotal = 0.0;
         for (int o = 0; o < 2; ++o)
         {
             const juce::String slot = "MainOsc" + juce::String (o + 1) + "Slot";
@@ -1271,10 +1274,19 @@ namespace
             if (warpIdx != (int) WaveSynth::Warp::off)
                 v[oid + "WarpAmount"] = effectiveNorm (pref + "Alg2/Alg2_3", 0.35) * 100.0;
 
-            // Secondary formant/bend warp from Massive X Alg1_1 (1.0 = neutral, <1.0 = formant squeeze)
+            // In Massive X "Standard" mode, Alg1_1 is harmonic mellowing/damping (1.0 = full bright,
+            // <0.8 = gently damped highs) — NEVER phase-squeeze! Only use Warp2 for non-Standard warp modes.
             const double alg1 = effectiveNorm (pref + "Alg1/Alg1_1", 1.0);
-            if (alg1 < 0.96)
-                v[oid + "Warp2"] = std::clamp ((1.0 - alg1) * 70.0, 0.0, 95.0);
+            if (warpMode.equalsIgnoreCase ("Standard"))
+            {
+                const double w = std::max (0.1, level);
+                stdAlg1WeightedSum += alg1 * w;
+                stdAlg1WeightTotal += w;
+            }
+            else if (alg1 < 0.96)
+            {
+                v[oid + "Warp2"] = std::clamp ((1.0 - alg1) * 55.0, 0.0, 85.0);
+            }
 
             // Combine oscillator pitch + NotePitch master transpose + wavetable transposition
             const double oscSemis = (double) t.integer (pref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0;
@@ -1326,34 +1338,61 @@ namespace
         }
 
         // 3. Auxiliary PM Oscillators 1 & 2 -> WaveSynth Osc 4 & 5 FM modulators
+        // Check BOTH MainOsc1 and MainOsc2 for PM1 / PM2 routing, support Ratio tuning mode,
+        // and activate even when base Level == 0 if Level is dynamically modulated!
+        std::array<std::vector<int>, 2> pmDrivesMainOscs; // pmDrivesMainOscs[0] = main oscs (1..2) driven by PM1
         for (int a = 0; a < 2 && nextFreeOsc <= WaveSynth::numOscillators; ++a)
         {
             const juce::String slot = "AuxiliaryOsc" + juce::String (a + 1) + "Slot";
             const juce::String pref = u1 + "audioPluginSlots/" + slot + "/audioPlugins/PhaseModOscPlugin/";
-            const juce::String pmKey = u1 + "audioPluginSlots/MainOsc" + juce::String (a + 1) + "Slot/audioPlugins/Wavetable/PM" + juce::String (a + 1) + "/selectedEntryName";
+            const juce::String pmTag = "PM" + juce::String (a + 1);
             const double pmAmt = effectiveNorm (pref + "Level", 0.0);
-            const bool routed = t.str (pmKey) != "-" && t.str (pmKey).isNotEmpty();
+            const bool pmModDriven = hasDynamicModOn (pref + "Level");
+            if (pmAmt <= 0.02 && ! pmModDriven)
+                continue;
 
-            if (routed && pmAmt > 0.02 && v["osc" + juce::String (a + 1) + "On"] > 0.5)
+            std::vector<int> targets;
+            for (int mo = 1; mo <= 2; ++mo)
             {
-                const int targetOsc = nextFreeOsc++;
-                const juce::String oid = "osc" + juce::String (targetOsc);
-                v[oid + "On"] = 1.0;
-                v[oid + "Table"] = (double) (int) WaveTables::Table::analog;
-                v[oid + "Position"] = t.str (pref + "Mode/selectedEntryName").containsIgnoreCase ("Tri") ? 33.0 : 0.0;
-                v[oid + "Volume"] = 0.0; // modulator only
-                const double semisTotal = (double) t.integer (pref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0 + masterPitchSemis;
-                v[oid + "Pitch"] = std::clamp (std::round (semisTotal), -24.0, 24.0);
+                if (v["osc" + juce::String (mo) + "On"] <= 0.5) continue;
+                const juce::String mPref = u1 + "audioPluginSlots/MainOsc" + juce::String (mo) + "Slot/audioPlugins/Wavetable/";
+                const auto pm1 = t.str (mPref + "PM1/selectedEntryName");
+                const auto pm2 = t.str (mPref + "PM2/selectedEntryName");
+                if (pm1 == pmTag || pm2 == pmTag)
+                    targets.push_back (mo);
+            }
+            if (targets.empty())
+                continue;
 
-                const juce::String mainOid = "osc" + juce::String (a + 1);
+            const int modOscIdx = nextFreeOsc++;
+            const juce::String oid = "osc" + juce::String (modOscIdx);
+            v[oid + "On"] = 1.0;
+            v[oid + "Table"] = (double) (int) WaveTables::Table::analog;
+            v[oid + "Position"] = t.str (pref + "Mode/selectedEntryName").containsIgnoreCase ("Tri") ? 33.0 : 0.0;
+            v[oid + "Volume"] = 0.0; // modulator only
+            const bool ratioMode = t.str (pref + "Pitch/TuningKnob/tuningState/tuningMode").equalsIgnoreCase ("Ratio");
+            const double pmSemis = ratioMode
+                                 ? (double) t.integer (pref + "Pitch/TuningKnob/tuningState/rawValueRatioMode", 0) / 1000.0 * 12.0
+                                 : (double) t.integer (pref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0;
+            v[oid + "Pitch"] = std::clamp (std::round (pmSemis + masterPitchSemis), -24.0, 24.0);
+
+            bool anyWired = false;
+            for (int mo : targets)
+            {
+                const juce::String mainOid = "osc" + juce::String (mo);
                 if (v[mainOid + "Warp"] == 0.0)
                 {
                     v[mainOid + "Warp"] = (double) (int) WaveSynth::Warp::fm;
-                    v[mainOid + "FmFrom"] = (double) targetOsc;
-                    v[mainOid + "WarpAmount"] = pmAmt * 70.0;
+                    v[mainOid + "FmFrom"] = (double) modOscIdx;
+                    v[mainOid + "WarpAmount"] = std::clamp (pmAmt * 65.0, 0.0, 90.0);
+                    pmDrivesMainOscs[(size_t) a].push_back (mo);
+                    anyWired = true;
                 }
-                ++out.oscsMapped;
             }
+            if (anyWired)
+                ++out.oscsMapped;
+            else
+                v[oid + "On"] = 0.0;
         }
 
         // Guarantee at least Osc 1 is on if all oscs were completely off/disconnected
@@ -1504,7 +1543,7 @@ namespace
                     const double fmDepth = hasFma ? std::max (0.0, (fmKnob - 0.5) * 2.0) : fmKnob;
                     if (fmDepth > 0.04)
                     {
-                        v["filter1FmAmount"] = std::clamp (fmDepth * 32.0, 0.0, 65.0);
+                        v["filter1FmAmount"] = std::clamp (fmDepth * 20.0, 0.0, 50.0);
                         v["filter1FmSource"] = oscBToFm && ! oscAToFm ? 1.0 : 0.0;
                     }
                 }
@@ -1551,6 +1590,8 @@ namespace
             v["env1Decay"]   = std::clamp (mxDecayMs (dec) + h1 * 1200.0, 10.0, 10000.0);
             v["env1Sustain"] = effSus * 100.0;
             v["env1Release"] = std::max (10.0, mxDecayMs (rel));
+            if (t.str (aPref + "Mode/selectedEntryName").equalsIgnoreCase ("OneShot"))
+                v["env1Release"] = std::max (v["env1Release"], v["env1Decay"]);
             v["env1Curve"]   = std::clamp ((0.5 - dShape) * 120.0 + 75.0, -40.0, 95.0);
             v["ampVelocity"] = vel * 100.0;
             modSlotToSource["Mod1AmpEnvSlot"] = WaveSynth::env1;
@@ -1745,6 +1786,7 @@ namespace
             if (srcPath.contains ("/macros/macro4") && srcPath.endsWith ("macro4")) return WaveSynth::macro4;
             if (srcPath.contains ("Velocity")) return WaveSynth::velocity;
             if (srcPath.contains ("Keytracker") || srcPath.contains ("Keytrack")) return WaveSynth::key;
+            if (srcPath.contains ("VoiceDeviation")) return WaveSynth::random;
 
             for (const auto& [slotKey, wsSrc] : modSlotToSource)
             {
@@ -1782,6 +1824,18 @@ namespace
             }
 
             if (! link.hasNormAmt) continue;
+
+            // Route AuxiliaryOsc1/2 Level modulations to the main oscillators they FM-modulate!
+            if ((link.targetBase.contains ("AuxiliaryOsc1Slot/") || link.targetBase.contains ("AuxiliaryOsc2Slot/"))
+                && link.targetBase.contains ("/Level/"))
+            {
+                const int pmIdx = link.targetBase.contains ("AuxiliaryOsc2Slot/") ? 1 : 0;
+                const double pct = (link.normAmt - 0.5) * 130.0 * srcScale;
+                for (int mo : pmDrivesMainOscs[(size_t) pmIdx])
+                    addMod (src, "osc" + juce::String (mo) + "WarpAmount", pct);
+                continue;
+            }
+
             const auto destId = mapTargetPathToDestId (link.targetBase + "/");
             if (destId.isEmpty()) continue;
 
@@ -1835,6 +1889,7 @@ namespace
         }
 
         // 10. Insert FX & Unit FX -> WaveSynth built-in Drive / Chorus / Phaser / Delay / Reverb / EQ / OTT / FreqShift
+        double vcaGainScale = 1.0;
         for (const auto& slot : { "InsertFX1Slot", "InsertFX2Slot", "InsertFX3Slot", "UnitFX1Slot", "UnitFX2Slot", "UnitFX3Slot" })
         {
             const juce::String slotStr (slot);
@@ -1844,10 +1899,20 @@ namespace
             if (slotStr.startsWith ("InsertFX") && ! nodeReachesOutput (node)) continue;
 
             const juce::String plug = t.str (slotPref + "selectedPlugin");
-            if (plug.isEmpty() || plug.containsIgnoreCase ("Bypass") || plug == "InsertOscPlugin" || plug == "CorrectionFilterAndVca")
+            if (plug.isEmpty() || plug.containsIgnoreCase ("Bypass") || plug == "InsertOscPlugin")
                 continue;
 
             const juce::String fxPref = slotPref + "audioPlugins/" + plug + "/";
+
+            if (plug == "CorrectionFilterAndVca")
+            {
+                // Apply static VCA output trim only (utility filter bands use custom non-standard curves
+                // and frequently sit in feedback/parallel paths where a series Filter 2 chokes the signal)
+                const double kn3 = effectiveNorm (fxPref + "kn3", 1.0);
+                if (kn3 < 0.90 && ! hasDynamicModOn (fxPref + "kn3"))
+                    vcaGainScale *= std::max (0.20, kn3);
+                continue;
+            }
 
             if (plug == "StandardEQ" && v["fxEqOn"] == 0.0)
             {
@@ -1863,6 +1928,19 @@ namespace
                     v["fxEqMidQ"]     = std::clamp (0.4 * std::pow (12.0, effectiveNorm (fxPref + "PeakQ", 0.3)), 0.3, 8.0);
                     v["fxEqHighFreq"] = std::clamp (2000.0 * std::pow (8.0, effectiveNorm (fxPref + "HiF", 0.5)), 2000.0, 16000.0);
                     v["fxEqHighGain"] = std::clamp (hi, -15.0, 15.0);
+                    ++out.fxMapped;
+                }
+                continue;
+            }
+
+            if (plug == "BassEnhancer" && v["fxEqOn"] == 0.0)
+            {
+                const double bDw = effectiveNorm (fxPref + "DW", 0.0);
+                const double bIn = effectiveNorm (fxPref + "Input", 0.5);
+                if (bDw > 0.05)
+                {
+                    v["fxEqOn"] = 1.0;
+                    v["fxEqLowGain"] = std::clamp (bDw * std::max (0.4, bIn) * 8.0, 1.5, 8.0);
                     ++out.fxMapped;
                 }
                 continue;
@@ -1888,7 +1966,37 @@ namespace
                             : effectiveNorm (fxPref + "Mix", 0.0);
             if (dw <= 0.02) continue;
 
-            if (plug.containsIgnoreCase ("FreqShifter") && v["fxFreqShiftOn"] == 0.0)
+            if (plug == "Anima")
+            {
+                const double smear = effectiveNorm (fxPref + "Smear", 0.5);
+                const double fb    = effectiveNorm (fxPref + "FB", 0.3);
+                if (v["fxChorusOn"] == 0.0)
+                {
+                    v["fxChorusOn"] = 1.0;
+                    v["fxChorusMix"] = std::clamp (dw * 55.0, 8.0, 65.0);
+                    v["fxChorusDepth"] = std::clamp (30.0 + smear * 45.0, 20.0, 80.0);
+                    ++out.fxMapped;
+                }
+                if (v["fxReverbOn"] == 0.0 && fb > 0.25)
+                {
+                    v["fxReverbOn"] = 1.0;
+                    v["fxReverbMix"] = std::clamp (dw * 40.0, 6.0, 50.0);
+                    v["fxReverbSize"] = std::clamp (45.0 + smear * 45.0, 30.0, 95.0);
+                    v["fxReverbDecay"] = std::clamp (1.2 + fb * 3.0, 0.8, 5.5);
+                    ++out.fxMapped;
+                }
+            }
+            else if (plug == "InsertSnHPlugin" && v["fxDriveOn"] == 0.0)
+            {
+                const double pt = (double) t.integer (fxPref + "Pitch/TuningKnob/tuningState/rawValue", 0) / 1000.0;
+                const double ptNorm = std::clamp ((pt + 24.0) / 96.0, 0.0, 1.0);
+                v["fxDriveOn"] = 1.0;
+                v["fxDriveType"] = 5.0; // Crush
+                v["fxDriveAmount"] = std::clamp ((1.0 - ptNorm) * 30.0 + 8.0, 8.0, 42.0);
+                v["fxDriveMix"] = std::clamp (dw * 40.0, 8.0, 45.0);
+                ++out.fxMapped;
+            }
+            else if (plug.containsIgnoreCase ("FreqShifter") && v["fxFreqShiftOn"] == 0.0)
             {
                 const double sh = (effectiveNorm (fxPref + "Shift", 0.5) - 0.5) * 400.0;
                 if (std::abs (sh) > 0.5)
@@ -1947,6 +2055,26 @@ namespace
             }
         }
 
+        // Apply gentle high-shelf harmonic damping when Standard-mode oscillators have Alg1_1 < 0.78
+        if (stdAlg1WeightTotal > 0.0)
+        {
+            const double avgStdAlg1 = stdAlg1WeightedSum / stdAlg1WeightTotal;
+            if (avgStdAlg1 < 0.78)
+            {
+                const double dampDb = std::clamp ((avgStdAlg1 - 0.80) * 12.0, -8.5, 0.0);
+                if (v["fxEqOn"] == 0.0)
+                {
+                    v["fxEqOn"] = 1.0;
+                    v["fxEqHighFreq"] = 2400.0;
+                    v["fxEqHighGain"] = dampDb;
+                }
+                else
+                {
+                    v["fxEqHighGain"] = std::clamp (v["fxEqHighGain"] + dampDb * 0.65, -15.0, 15.0);
+                }
+            }
+        }
+
         // 11. Calibrated master gain staging from Massive X output/Level, PolyphonicMixdown/Level, AmpEnvelope/Level
         int audibleOscs = 0;
         for (int o = 1; o <= 3; ++o)
@@ -1954,7 +2082,7 @@ namespace
                 ++audibleOscs;
         const double outLvl = effectiveNorm ("root/engine/global/output/Level", 0.5);
         const double mixLvl = effectiveNorm (u1 + "audioPluginSlots/PolyphonicMixdownSlot/audioPlugins/PolyphonicMixdown/Level", 0.85);
-        const double gainScale = std::clamp (std::pow (std::max (0.05, outLvl * 2.0), 0.65) * mixLvl * std::max (0.15, ampEnvLevel), 0.10, 2.0);
+        const double gainScale = std::clamp (std::pow (std::max (0.05, outLvl * 2.0), 0.65) * mixLvl * std::max (0.15, ampEnvLevel) * vcaGainScale, 0.10, 2.0);
         double gainDb = juce::Decibels::gainToDecibels (gainScale, -24.0) - 4.5;
         if (audibleOscs > 1)
             gainDb -= 3.0 * std::log2 ((double) audibleOscs);
@@ -1993,6 +2121,249 @@ juce::File defaultLocalNoisetablesFolder()
     const juce::File dir;
    #endif
     return dir.isDirectory() ? dir : juce::File();
+}
+
+juce::Array<juce::File> defaultLocalPresetFolders()
+{
+    juce::Array<juce::File> folders;
+    auto addIfDir = [&] (const juce::File& d)
+    {
+        if (d.isDirectory() && ! folders.contains (d))
+            folders.add (d);
+    };
+
+   #if JUCE_MAC
+    // Auto-discover Massive X Factory Library & all installed Massive X Expansions under /Users/Shared
+    const juce::File sharedDir ("/Users/Shared");
+    if (sharedDir.isDirectory())
+    {
+        for (const auto& child : sharedDir.findChildFiles (juce::File::findDirectories, false, "*Massive X*"))
+        {
+            const auto p = child.getChildFile ("Presets");
+            addIfDir (p.isDirectory() ? p : child);
+        }
+    }
+    addIfDir (juce::File ("/Library/Application Support/Native Instruments/Massive X/Presets"));
+    addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                  .getChildFile ("Native Instruments/User Content/Massive X"));
+   #elif JUCE_WINDOWS
+    const juce::File pubDocs ("C:/Users/Public/Documents");
+    if (pubDocs.isDirectory())
+    {
+        for (const auto& child : pubDocs.findChildFiles (juce::File::findDirectories, false, "*Massive X*"))
+        {
+            const auto p = child.getChildFile ("Presets");
+            addIfDir (p.isDirectory() ? p : child);
+        }
+    }
+    addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                  .getChildFile ("Native Instruments/User Content/Massive X"));
+   #endif
+    return folders;
+}
+
+bool scanPresetHeader (const juce::File& file, IndexedPreset& out)
+{
+    if (! file.existsAsFile() || file.getSize() < 48)
+        return false;
+
+    juce::FileInputStream in (file);
+    if (! in.openedOk())
+        return false;
+
+    uint8 buf[8192];
+    const int n = in.read (buf, (int) sizeof (buf));
+    if (n < 24 || std::memcmp (buf, "RIFF", 4) != 0 || std::memcmp (buf + 8, "NIKS", 4) != 0)
+        return false;
+
+    const uint8* nisiPtr = nullptr; size_t nisiLen = 0;
+    const uint8* plidPtr = nullptr; size_t plidLen = 0;
+
+    size_t pos = 12;
+    while (pos + 8 <= (size_t) n)
+    {
+        const uint32 sz = (uint32) buf[pos + 4] | ((uint32) buf[pos + 5] << 8)
+                        | ((uint32) buf[pos + 6] << 16) | ((uint32) buf[pos + 7] << 24);
+        if (pos + 8 + sz > (size_t) n)
+            break;
+        if (std::memcmp (buf + pos, "NISI", 4) == 0)      { nisiPtr = buf + pos + 8; nisiLen = sz; }
+        else if (std::memcmp (buf + pos, "PLID", 4) == 0) { plidPtr = buf + pos + 8; plidLen = sz; }
+        pos += 8 + (size_t) sz + (sz & 1u);
+    }
+
+    if (plidPtr == nullptr || ! parsePlidIsMassiveX (plidPtr, plidLen))
+        return false;
+
+    PresetInfo info;
+    if (nisiPtr != nullptr)
+        parseNisi (nisiPtr, nisiLen, info);
+
+    out.name = info.name.isNotEmpty() ? info.name : file.getFileNameWithoutExtension();
+    out.bank = info.bank;
+    if (out.bank.isEmpty())
+    {
+        auto parent = file.getParentDirectory();
+        if (parent.getFileName().equalsIgnoreCase ("Presets") && parent.getParentDirectory().exists())
+            parent = parent.getParentDirectory();
+        out.bank = parent.getFileName().isNotEmpty() ? parent.getFileName() : "Massive X";
+    }
+    out.category = info.category.isNotEmpty() ? info.category
+                 : (info.types.size() > 0 ? info.types[0] : juce::String ("Uncategorized"));
+    out.author = info.author;
+    out.path = file.getFullPathName();
+    return true;
+}
+
+std::vector<IndexedPreset> scanPresetFolders (const juce::Array<juce::File>& folders)
+{
+    std::vector<IndexedPreset> results;
+    std::map<juce::String, bool> seenPaths;
+
+    for (const auto& folder : folders)
+    {
+        if (! folder.isDirectory())
+            continue;
+
+        const auto files = folder.findChildFiles (juce::File::findFiles, true, "*.nksf");
+        for (const auto& f : files)
+        {
+            const auto key = f.getFullPathName();
+            if (seenPaths.count (key))
+                continue;
+            seenPaths[key] = true;
+
+            IndexedPreset item;
+            if (scanPresetHeader (f, item))
+                results.push_back (std::move (item));
+        }
+    }
+
+    std::sort (results.begin(), results.end(), [] (const IndexedPreset& a, const IndexedPreset& b)
+    {
+        if (const int c = a.bank.compareNatural (b.bank); c != 0)         return c < 0;
+        if (const int c = a.category.compareNatural (b.category); c != 0) return c < 0;
+        return a.name.compareNatural (b.name) < 0;
+    });
+    return results;
+}
+
+juce::File importedIndexFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Torqwave")
+               .getChildFile ("MassiveXImported.json");
+}
+
+std::vector<IndexedPreset> loadIndexFile (const juce::File& indexFile)
+{
+    std::vector<IndexedPreset> results;
+    if (! indexFile.existsAsFile())
+        return results;
+
+    const auto parsed = juce::JSON::parse (indexFile);
+    if (auto* arr = parsed.getArray())
+    {
+        results.reserve ((size_t) arr->size());
+        for (const auto& entry : *arr)
+        {
+            if (auto* obj = entry.getDynamicObject())
+            {
+                IndexedPreset item;
+                item.name     = obj->getProperty ("n").toString();
+                item.bank     = obj->getProperty ("b").toString();
+                item.category = obj->getProperty ("c").toString();
+                item.author   = obj->getProperty ("a").toString();
+                item.path     = obj->getProperty ("p").toString();
+                if (item.name.isNotEmpty() && item.path.isNotEmpty())
+                    results.push_back (std::move (item));
+            }
+        }
+    }
+    return results;
+}
+
+bool saveIndexFile (const juce::File& indexFile, const std::vector<IndexedPreset>& presets)
+{
+    indexFile.getParentDirectory().createDirectory();
+    juce::Array<juce::var> arr;
+    arr.ensureStorageAllocated ((int) presets.size());
+    for (const auto& p : presets)
+    {
+        auto obj = new juce::DynamicObject();
+        obj->setProperty ("n", p.name);
+        obj->setProperty ("b", p.bank);
+        obj->setProperty ("c", p.category);
+        obj->setProperty ("a", p.author);
+        obj->setProperty ("p", p.path);
+        arr.add (juce::var (obj));
+    }
+    const auto text = juce::JSON::toString (juce::var (arr), true);
+    return indexFile.replaceWithText (text);
+}
+
+ImportedLibrary& ImportedLibrary::shared()
+{
+    static ImportedLibrary instance;
+    return instance;
+}
+
+void ImportedLibrary::ensureLoadedLocked()
+{
+    if (! loaded)
+    {
+        items = loadIndexFile (importedIndexFile());
+        loaded = true;
+    }
+}
+
+std::vector<IndexedPreset> ImportedLibrary::presets()
+{
+    std::lock_guard<std::mutex> lock (mutex);
+    ensureLoadedLocked();
+    return items;
+}
+
+int ImportedLibrary::importFolders (const juce::Array<juce::File>& folders, bool merge)
+{
+    auto scanned = scanPresetFolders (folders);
+    std::lock_guard<std::mutex> lock (mutex);
+    ensureLoadedLocked();
+
+    if (merge && ! items.empty())
+    {
+        std::map<juce::String, IndexedPreset> byPath;
+        for (const auto& existing : items)
+            byPath[existing.path] = existing;
+        for (const auto& added : scanned)
+            byPath[added.path] = added;
+
+        items.clear();
+        items.reserve (byPath.size());
+        for (auto& [k, v] : byPath)
+            items.push_back (std::move (v));
+
+        std::sort (items.begin(), items.end(), [] (const IndexedPreset& a, const IndexedPreset& b)
+        {
+            if (const int c = a.bank.compareNatural (b.bank); c != 0)         return c < 0;
+            if (const int c = a.category.compareNatural (b.category); c != 0) return c < 0;
+            return a.name.compareNatural (b.name) < 0;
+        });
+    }
+    else
+    {
+        items = std::move (scanned);
+    }
+
+    saveIndexFile (importedIndexFile(), items);
+    return (int) items.size();
+}
+
+void ImportedLibrary::clear()
+{
+    std::lock_guard<std::mutex> lock (mutex);
+    items.clear();
+    loaded = true;
+    importedIndexFile().deleteFile();
 }
 
 bool isMassiveXPreset (const juce::File& file)

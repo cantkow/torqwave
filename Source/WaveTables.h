@@ -86,9 +86,9 @@ namespace WaveTables
         holds: a table read back from a patch is the same table, sample for sample. */
     struct Sampled
     {
-        static constexpr int harmonics = 256, maxFrames = 128;
+        static constexpr int harmonics = 256, maxFrames = 64, maxWaveformFrames = 128;
 
-        int frames = 0;                    // 2 to maxFrames
+        int frames = 0;                    // 2 to maxFrames (or maxWaveformFrames for makeSampledWaveforms)
         double rootHz = 0.0;               // the pitch whose harmonics the frames hold: played at it, the table has the sound's own spectrum
         juce::String name;
         std::vector<juce::uint16> strengths;   // frames * harmonics

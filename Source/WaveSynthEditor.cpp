@@ -1162,7 +1162,9 @@ namespace
             arrow (r.removeFromRight (24.0f), true, hover == 1);
             const auto index = currentIndex();
             const auto favourite = index >= 0 && WaveSynth::Favourites::shared().contains (synth.getPatchName());
-            const auto category = favourite && synth.isBrowsingFavourites() ? juce::String ("Favourites")
+            const auto category = browsingMassiveX && massiveXCategory.isNotEmpty() ? ("MX • " + massiveXCategory)
+                                : browsingMassiveX ? juce::String ("Massive X")
+                                : favourite && synth.isBrowsingFavourites() ? juce::String ("Favourites")
                                 : index >= 0 ? WaveSynth::factoryPatches()[(size_t) index].category
                                 : onDecrypted() ? juce::String ("Decrypted")
                                 : complexIndex() >= 0 ? WaveSynth::complexPatches()[(size_t) complexIndex()].category : juce::String ("Patch");
@@ -1211,10 +1213,23 @@ namespace
         {
             const auto& all = WaveSynth::factoryPatches();
 
-            // The arrows: through what the arrow keys go through too (the synth's own list).
+            // The arrows: through Massive X Imported when browsing it, otherwise the synth's own list.
             if (e.position.x < 24.0f || e.position.x > (float) getWidth() - 24.0f)
             {
-                synth.stepPatch (e.position.x < 24.0f ? -1 : 1);
+                const int dir = e.position.x < 24.0f ? -1 : 1;
+                if (browsingMassiveX)
+                {
+                    const auto mxAll = MassiveXImport::ImportedLibrary::shared().presets();
+                    if (! mxAll.empty())
+                    {
+                        const int n = (int) mxAll.size();
+                        const int nextIdx = ((massiveXIndex < 0 ? 0 : massiveXIndex) + dir + n) % n;
+                        loadMassiveXIndex (nextIdx, mxAll);
+                        return;
+                    }
+                    browsingMassiveX = false;
+                }
+                synth.stepPatch (dir);
                 repaint();
                 if (onLoaded != nullptr) onLoaded();
                 return;
@@ -1226,7 +1241,9 @@ namespace
                 return;
             }
 
-            constexpr int decryptedIds = 2000000, renameId = 2900001, deleteId = 2900002, importMassiveXId = 2900003, complexIds = 3000000;
+            constexpr int decryptedIds = 2000000, renameId = 2900001, deleteId = 2900002, importMassiveXId = 2900003,
+                          importAllMassiveXId = 2900004, addMassiveXFolderId = 2900005, clearMassiveXId = 2900006,
+                          complexIds = 3000000, massiveXIds = 4000000;
 
             // A right-click on one of the user's own: its name and whether it stays.
             if (e.mods.isPopupMenu())
@@ -1245,9 +1262,10 @@ namespace
                 return;
             }
 
-            // The favourites first, by name; then the patches taken from Decrypt; then a sub-menu for each category, a large category's a list of pages by name.
+            // The favourites first, by name; then the patches taken from Decrypt; then Complex; then Massive X Imported; then factory categories.
             juce::PopupMenu menu;
             const auto current = synth.getPatchName();
+            const auto mxAll = MassiveXImport::ImportedLibrary::shared().presets();
             constexpr int favouriteIds = 1000000;
 
             {
@@ -1282,7 +1300,97 @@ namespace
                 }
 
                 menu.addSubMenu ("Complex", complexMenu, true, nullptr, complexTicked);
+
+                // Massive X Imported folder group (Bank -> Category -> A-Z pages, on-demand <2ms .nksf loading)
+                juce::PopupMenu mxMenu;
+                bool mxTicked = false;
+                if (mxAll.empty())
+                {
+                    mxMenu.addItem (-1, "None yet: click Import All Massive X Patches...", false);
+                }
+                else
+                {
+                    auto addPagedItems = [&] (juce::PopupMenu& target, const std::vector<int>& indices, bool& holdsCurrent)
+                    {
+                        constexpr int pageSize = 30;
+                        if ((int) indices.size() <= pageSize)
+                        {
+                            for (int idx : indices)
+                            {
+                                const bool isCur = browsingMassiveX && idx == massiveXIndex;
+                                holdsCurrent = holdsCurrent || isCur;
+                                target.addItem (massiveXIds + 1 + idx, mxAll[(size_t) idx].name, true, isCur);
+                            }
+                            return;
+                        }
+                        for (size_t p = 0; p < indices.size(); p += pageSize)
+                        {
+                            const size_t end = std::min (indices.size(), p + pageSize);
+                            juce::PopupMenu pageMenu;
+                            bool pageCur = false;
+                            for (size_t k = p; k < end; ++k)
+                            {
+                                const int idx = indices[k];
+                                const bool isCur = browsingMassiveX && idx == massiveXIndex;
+                                pageCur = pageCur || isCur;
+                                pageMenu.addItem (massiveXIds + 1 + idx, mxAll[(size_t) idx].name, true, isCur);
+                            }
+                            holdsCurrent = holdsCurrent || pageCur;
+                            const auto first = mxAll[(size_t) indices[p]].name.substring (0, 3).toUpperCase();
+                            const auto last  = mxAll[(size_t) indices[end - 1]].name.substring (0, 3).toUpperCase();
+                            target.addSubMenu (first + " - " + last + " (" + juce::String ((int) (end - p)) + ")", pageMenu, true, nullptr, pageCur);
+                        }
+                    };
+
+                    // Count unique banks (mxAll is pre-sorted by bank, category, name)
+                    int bankCount = 0;
+                    for (size_t i = 0; i < mxAll.size();)
+                    {
+                        ++bankCount;
+                        const auto& b = mxAll[i].bank;
+                        while (i < mxAll.size() && mxAll[i].bank == b) ++i;
+                    }
+
+                    for (size_t bf = 0; bf < mxAll.size();)
+                    {
+                        const auto& bankName = mxAll[bf].bank;
+                        size_t bt = bf;
+                        while (bt < mxAll.size() && mxAll[bt].bank == bankName) ++bt;
+
+                        juce::PopupMenu bankMenu;
+                        bool bankCur = false;
+                        for (size_t cf = bf; cf < bt;)
+                        {
+                            const auto& catName = mxAll[cf].category;
+                            std::vector<int> catIndices;
+                            while (cf < bt && mxAll[cf].category == catName)
+                                catIndices.push_back ((int) cf++);
+
+                            juce::PopupMenu catMenu;
+                            bool catCur = false;
+                            addPagedItems (catMenu, catIndices, catCur);
+                            bankCur = bankCur || catCur;
+                            (bankCount == 1 ? mxMenu : bankMenu).addSubMenu (catName + " (" + juce::String ((int) catIndices.size()) + ")", catMenu, true, nullptr, catCur);
+                        }
+                        mxTicked = mxTicked || bankCur;
+                        if (bankCount > 1)
+                            mxMenu.addSubMenu (bankName + " (" + juce::String ((int) (bt - bf)) + ")", bankMenu, true, nullptr, bankCur);
+                        bf = bt;
+                    }
+                }
+                mxMenu.addSeparator();
+                mxMenu.addItem (importAllMassiveXId, mxAll.empty() ? "Import All Massive X Patches..." : "Rescan All Massive X Patches...");
+                mxMenu.addItem (addMassiveXFolderId, "Add Massive X Folder...");
+                if (! mxAll.empty())
+                    mxMenu.addItem (clearMassiveXId, "Clear Massive X Imported");
+
+                const juce::String mxLabel = mxAll.empty()
+                    ? "Massive X Imported"
+                    : "Massive X Imported (" + juce::String ((int) mxAll.size()) + ")";
+                menu.addSubMenu (mxLabel, mxMenu, true, nullptr, mxTicked);
+
                 menu.addSeparator();
+                menu.addItem (importAllMassiveXId, "Import All Massive X Patches...");
                 menu.addItem (importMassiveXId, "Import Massive X Patch (.nksf)...");
                 menu.addSeparator();
             }
@@ -1327,14 +1435,36 @@ namespace
                         openOn = decryptedIds + 1 + (int) i;
             }
             juce::Component::SafePointer<PatchBrowser> safe (this);
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withInitiallySelectedItem (openOn), [safe] (int chosen)
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withInitiallySelectedItem (openOn), [safe, mxAll] (int chosen)
             {
                 if (safe == nullptr || chosen <= 0)
                     return;
 
-                if (chosen == renameId)     { safe->askRename(); return; }
-                if (chosen == deleteId)     { safe->askDelete(); return; }
-                if (chosen == importMassiveXId) { safe->askImportMassiveX(); return; }
+                if (chosen == renameId)            { safe->askRename(); return; }
+                if (chosen == deleteId)            { safe->askDelete(); return; }
+                if (chosen == importMassiveXId)    { safe->askImportMassiveX(); return; }
+                if (chosen == importAllMassiveXId) { safe->askImportAllMassiveX (false); return; }
+                if (chosen == addMassiveXFolderId) { safe->askImportAllMassiveX (true); return; }
+                if (chosen == clearMassiveXId)
+                {
+                    MassiveXImport::ImportedLibrary::shared().clear();
+                    safe->browsingMassiveX = false;
+                    safe->massiveXIndex = -1;
+                    safe->massiveXCategory.clear();
+                    safe->repaint();
+                    return;
+                }
+
+                // A Massive X Imported patch: loads on demand in <2 ms and puts the arrows on the Massive X library.
+                if (chosen > massiveXIds)
+                {
+                    safe->loadMassiveXIndex (chosen - massiveXIds - 1, mxAll);
+                    return;
+                }
+
+                safe->browsingMassiveX = false;
+                safe->massiveXIndex = -1;
+                safe->massiveXCategory.clear();
 
                 // A Complex patch: the arrows then go through those.
                 if (chosen > complexIds)
@@ -1384,6 +1514,74 @@ namespace
             if (onLoaded != nullptr) onLoaded();
         }
 
+        void loadMassiveXIndex (int idx, const std::vector<MassiveXImport::IndexedPreset>& list)
+        {
+            if (! juce::isPositiveAndBelow (idx, (int) list.size()))
+                return;
+            const auto& entry = list[(size_t) idx];
+            if (auto* ed = findParentComponentOfClass<WaveSynthEditor>())
+            {
+                if (ed->importMassiveXFile (juce::File (entry.path), false))
+                {
+                    browsingMassiveX = true;
+                    massiveXIndex = idx;
+                    massiveXCategory = entry.category;
+                    repaint();
+                    if (onLoaded != nullptr) onLoaded();
+                }
+            }
+        }
+
+        void askImportAllMassiveX (bool pickCustomFolder)
+        {
+            const auto runScan = [safe = juce::Component::SafePointer<PatchBrowser> (this)] (juce::Array<juce::File> folders, bool merge)
+            {
+                if (folders.isEmpty()) return;
+                juce::Thread::launch ([safe, folders, merge]()
+                {
+                    const int total = MassiveXImport::ImportedLibrary::shared().importFolders (folders, merge);
+                    const auto list = MassiveXImport::ImportedLibrary::shared().presets();
+                    std::set<juce::String> banks;
+                    for (const auto& p : list) banks.insert (p.bank);
+
+                    juce::MessageManager::callAsync ([safe, total, numBanks = (int) banks.size()]()
+                    {
+                        if (safe != nullptr)
+                            safe->repaint();
+                        const auto msg = total > 0
+                            ? "Indexed " + juce::String (total) + " Massive X patch" + (total == 1 ? "" : "es")
+                                + " across " + juce::String (numBanks) + " bank" + (numBanks == 1 ? "" : "s")
+                                + " into the \"Massive X Imported\" browser group.\n\nPatches load on demand directly from your local .nksf files."
+                            : "No Massive X (.nksf) presets were found in the selected folder.";
+                        juce::AlertWindow::showMessageBoxAsync (total > 0 ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+                                                                "Massive X Imported", msg);
+                    });
+                });
+            };
+
+            if (! pickCustomFolder)
+            {
+                const auto detected = MassiveXImport::defaultLocalPresetFolders();
+                if (! detected.isEmpty())
+                {
+                    runScan (detected, false);
+                    return;
+                }
+            }
+
+            const auto startDir = juce::File ("/Users/Shared").isDirectory()
+                                ? juce::File ("/Users/Shared")
+                                : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+            importChooser = std::make_unique<juce::FileChooser> ("Select Massive X Presets Folder", startDir);
+            importChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                        [runScan, pickCustomFolder] (const juce::FileChooser& chooser)
+            {
+                const auto dir = chooser.getResult();
+                if (dir.isDirectory())
+                    runScan ({ dir }, pickCustomFolder);
+            });
+        }
+
         void askImportMassiveX()
         {
             const auto startDir = juce::File ("/Users/Shared/Massive X Factory Library/Presets").isDirectory()
@@ -1404,6 +1602,9 @@ namespace
 
     private:
         std::unique_ptr<juce::FileChooser> importChooser;
+        bool browsingMassiveX = false;
+        int massiveXIndex = -1;
+        juce::String massiveXCategory;
         int currentIndex() const
         {
             const auto& all = WaveSynth::factoryPatches();

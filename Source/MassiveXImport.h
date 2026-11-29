@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <mutex>
 #include "WaveSynth.h"
 
 /** Clean-room Native Instruments Massive X (.nksf) preset importer for Torqwave Synth (WaveSynth).
@@ -52,6 +53,52 @@ namespace MassiveXImport
     /** Returns the user's local Massive X Noisetables folder if installed on this machine,
         or an empty File otherwise. Never downloads or copies anything. */
     juce::File defaultLocalNoisetablesFolder();
+
+    /** Returns all local Massive X preset folders installed on this machine (Factory Library,
+        Expansions, and User Content). Never copies or redistributes any files. */
+    juce::Array<juce::File> defaultLocalPresetFolders();
+
+    /** Lightweight metadata entry for a local Massive X preset indexed into the browser. */
+    struct IndexedPreset
+    {
+        juce::String name;
+        juce::String bank;
+        juce::String category;
+        juce::String author;
+        juce::String path;
+    };
+
+    /** Fast header-only scan of an .nksf file (reads only RIFF PLID + NISI chunks; no zlib).
+        Returns true iff the file is a valid Massive X preset. */
+    bool scanPresetHeader (const juce::File& file, IndexedPreset& out);
+
+    /** Recursively header-scans folders for local Massive X .nksf presets, sorted by bank, category, name. */
+    std::vector<IndexedPreset> scanPresetFolders (const juce::Array<juce::File>& folders);
+
+    /** Default local index file storing user-imported Massive X preset metadata (paths + tags only). */
+    juce::File importedIndexFile();
+
+    /** Load/save a lightweight JSON preset index file (paths + metadata only, zero audio assets). */
+    std::vector<IndexedPreset> loadIndexFile (const juce::File& indexFile);
+    bool saveIndexFile (const juce::File& indexFile, const std::vector<IndexedPreset>& presets);
+
+    /** Cached local index of Massive X presets for Torqwave Synth's "Massive X Imported" browser group.
+        Clicking any entry loads the user's local .nksf file on demand in <2 ms. */
+    class ImportedLibrary
+    {
+    public:
+        static ImportedLibrary& shared();
+
+        std::vector<IndexedPreset> presets();
+        int importFolders (const juce::Array<juce::File>& folders, bool merge = false);
+        void clear();
+
+    private:
+        void ensureLoadedLocked();
+        std::mutex mutex;
+        bool loaded = false;
+        std::vector<IndexedPreset> items;
+    };
 
     /** Quick header check: returns true if the file is an RIFF NIKS container for Massive X. */
     bool isMassiveXPreset (const juce::File& file);
