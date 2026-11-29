@@ -966,6 +966,19 @@ int main (int argc, char* argv[])
         return runMassiveXFiles (files);
     }
 
+    if (const auto list = valueOf ("--massivex-compare"); list.isNotEmpty())
+    {
+        juce::StringArray files;
+        const juce::File lf (list);
+        if (lf.hasFileExtension (".nksf"))
+            files.add (lf.getFullPathName());
+        else
+            files.addLines (lf.loadFileAsString());
+        files.removeEmptyStrings();
+        const auto outDir = valueOf ("--out");
+        return runMassiveXCompare (files, outDir.isNotEmpty() ? juce::File (outDir) : juce::File::getCurrentWorkingDirectory().getChildFile ("tmp/mx-ab"));
+    }
+
     if (args.contains ("--024"))
     {
         runMaschineKitTests();

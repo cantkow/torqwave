@@ -10,6 +10,7 @@
 #include "../Source/AiAssistant.h"
 #include "../Source/Theme.h"
 #include "../Source/MassiveXImport.h"
+#include "../Source/Decrypt.h"
 #include "TestUtils.h"
 #include <iostream>
 
@@ -604,6 +605,267 @@ int runMassiveXFiles (const juce::StringArray& files)
               << totalOsc << " oscs, " << totalMods << " mod routes, " << totalMacros << " macros, "
               << totalFx << " FX, " << totalLocalWt << " local .mxwt wavetables loaded in place." << std::endl;
     return failed == 0 ? 0 : 1;
+}
+
+int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir)
+{
+    outDir.createDirectory();
+    const juce::File vst3 ("/Library/Audio/Plug-Ins/VST3/Massive X.vst3");
+    if (! vst3.exists())
+    {
+        std::cout << "Massive X VST3 not found at " << vst3.getFullPathName() << std::endl;
+        return 1;
+    }
+
+    juce::AudioPluginFormatManager fm;
+    juce::addDefaultFormatsToManager (fm);
+
+    juce::OwnedArray<juce::PluginDescription> types;
+    for (int i = 0; i < fm.getNumFormats(); ++i)
+    {
+        auto* format = fm.getFormat (i);
+        if (format->getName().containsIgnoreCase ("VST3"))
+            format->findAllTypesForFile (types, vst3.getFullPathName());
+    }
+    if (types.isEmpty())
+    {
+        std::cout << "Could not discover Massive X VST3 plugin description." << std::endl;
+        return 1;
+    }
+
+    juce::String err;
+    constexpr double sr = 48000.0;
+    constexpr int blockSize = 512;
+    auto mxPlugin = fm.createPluginInstance (*types[0], sr, blockSize, err);
+    if (mxPlugin == nullptr)
+    {
+        std::cout << "Could not instantiate Massive X VST3: " << err << std::endl;
+        return 1;
+    }
+
+    // Provide a minimal 120 BPM playhead so tempo-synced synths (like Massive X) run cleanly
+    struct SimplePlayHead : juce::AudioPlayHead
+    {
+        juce::int64 samplePos = 0;
+        double sampleRate = 48000.0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo p;
+            p.setBpm (120.0);
+            p.setIsPlaying (true);
+            p.setTimeInSamples (samplePos);
+            p.setTimeInSeconds ((double) samplePos / sampleRate);
+            p.setPpqPosition (((double) samplePos / sampleRate) * 2.0);
+            p.setTimeSignature (TimeSignature { 4, 4 });
+            return p;
+        }
+    } playHead;
+    mxPlugin->setPlayHead (&playHead);
+    mxPlugin->setNonRealtime (false);
+    mxPlugin->enableAllBuses();
+    mxPlugin->prepareToPlay (sr, blockSize);
+
+    std::cout << "Massive X VST3 loaded (" << types[0]->name << ", params=" << mxPlugin->getParameters().size()
+              << ", inCh=" << mxPlugin->getTotalNumInputChannels()
+              << ", outCh=" << mxPlugin->getTotalNumOutputChannels() << ")" << std::endl;
+
+    auto wrapVst3State = [] (const juce::MemoryBlock& compBytes)
+    {
+        juce::XmlElement state ("VST3PluginState");
+        state.createNewChildElement ("IComponent")->addTextElement (compBytes.toBase64Encoding());
+        juce::MemoryBlock out;
+        juce::AudioProcessor::copyXmlToBinary (state, out);
+        return out;
+    };
+
+    // Helper: extract raw PCHK chunk from .nksf
+    auto extractPchk = [] (const juce::File& f, juce::MemoryBlock& out) -> bool
+    {
+        juce::MemoryBlock raw;
+        if (! f.loadFileAsData (raw) || raw.getSize() < 24) return false;
+        const auto* b = (const uint8_t*) raw.getData();
+        if (std::memcmp (b, "RIFF", 4) != 0 || std::memcmp (b + 8, "NIKS", 4) != 0) return false;
+        size_t pos = 12;
+        while (pos + 8 <= raw.getSize())
+        {
+            const uint32_t sz = (uint32_t) b[pos + 4] | ((uint32_t) b[pos + 5] << 8)
+                              | ((uint32_t) b[pos + 6] << 16) | ((uint32_t) b[pos + 7] << 24);
+            if (std::memcmp (b + pos, "PCHK", 4) == 0 && pos + 8 + sz <= raw.getSize() && sz > 4)
+            {
+                out.replaceAll (b + pos + 8 + 4, sz - 4); // skip 4-byte PCHK version (01 00 00 00)
+                return true;
+            }
+            pos += 8 + (size_t) sz + (sz & 1u);
+        }
+        return false;
+    };
+
+    auto renderNote = [&] (juce::AudioProcessor& proc, int midiNote, double holdSec, double tailSec)
+    {
+        const int holdFrames = (int) std::llround (holdSec * sr);
+        const int totalFrames = (int) std::llround ((holdSec + tailSec) * sr);
+        const int procCh = std::max ({ 2, proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels() });
+        juce::AudioBuffer<float> out (2, totalFrames);
+        out.clear();
+
+        // Warm-up / flush 48 blocks of silence (~0.5s) with all-notes-off so preset swap completes and old tails clear
+        playHead.samplePos = 0;
+        {
+            juce::AudioBuffer<float> z (procCh, blockSize);
+            juce::MidiBuffer m;
+            m.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+            m.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            z.clear();
+            proc.processBlock (z, m);
+            m.clear();
+            for (int w = 0; w < 48; ++w) { z.clear(); proc.processBlock (z, m); }
+        }
+
+        juce::AudioBuffer<float> block (procCh, blockSize);
+        for (int pos = 0; pos < totalFrames; pos += blockSize)
+        {
+            const int n = std::min (blockSize, totalFrames - pos);
+            playHead.samplePos = pos;
+            block.setSize (procCh, n, false, false, true);
+            block.clear();
+            juce::MidiBuffer midi;
+            if (pos == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, midiNote, (juce::uint8) 100), 0);
+            if (pos <= holdFrames && holdFrames < pos + n)
+                midi.addEvent (juce::MidiMessage::noteOff (1, midiNote), holdFrames - pos);
+            proc.processBlock (block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out.copyFrom (ch, pos, block, ch, 0, n);
+        }
+        return out;
+    };
+
+    auto writeWav = [] (const juce::File& f, const juce::AudioBuffer<float>& buf)
+    {
+        f.deleteFile();
+        juce::WavAudioFormat wav;
+        if (auto out = f.createOutputStream())
+        {
+            std::unique_ptr<juce::OutputStream> os (out.release());
+            if (auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (buf.getNumChannels()).withBitsPerSample (24)))
+                w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+        }
+    };
+
+    auto peakDb = [] (const juce::AudioBuffer<float>& b)
+    {
+        float pk = 0.0f;
+        for (int ch = 0; ch < b.getNumChannels(); ++ch)
+            pk = std::max (pk, b.getMagnitude (ch, 0, b.getNumSamples()));
+        return juce::Decibels::gainToDecibels (pk, -100.0f);
+    };
+
+    auto monoPitchHz = [] (const juce::AudioBuffer<float>& b)
+    {
+        const int n = std::min (b.getNumSamples(), (int) (sr * 1.2));
+        std::vector<float> mono ((size_t) n, 0.0f);
+        for (int i = 0; i < n; ++i)
+            mono[(size_t) i] = 0.5f * (b.getSample (0, i) + b.getSample (1, i));
+        return WaveTables::findPitch (mono.data(), n, sr);
+    };
+
+    // Wait up to 3 seconds for Massive X's async wavetable/engine loader to come online
+    if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+    {
+        for (int tries = 0; tries < 15; ++tries)
+        {
+            mm->runDispatchLoopUntil (200);
+            const auto probe = renderNote (*mxPlugin, 60, 0.2, 0.05);
+            if (peakDb (probe) > -60.0f)
+            {
+                std::cout << "  Massive X audio engine ready (" << (tries + 1) * 200 << " ms)" << std::endl;
+                break;
+            }
+        }
+    }
+
+    const auto wtDir = MassiveXImport::defaultLocalWavetablesFolder();
+    double sumLock = 0.0, sumTotal = 0.0, sumTone = 0.0, sumBright = 0.0, sumLoud = 0.0, sumMove = 0.0;
+    int compared = 0;
+
+    std::cout << "\nPatch                          | Note | Lock% | Total  | Tone  | Brgt  | Env   | Move  | Pitch(MX vs TW)      | Peak(MX vs TW)" << std::endl;
+    std::cout << "-------------------------------+------+-------+--------+-------+-------+-------+-------+----------------------+----------------" << std::endl;
+
+    for (const auto& path : files)
+    {
+        const juce::File f (path);
+        juce::MemoryBlock pchk;
+        if (! extractPchk (f, pchk))
+        {
+            std::cout << "SKIP (no PCHK): " << f.getFileName() << std::endl;
+            continue;
+        }
+
+        const auto imported = MassiveXImport::importFile (f, wtDir);
+        if (! imported.ok)
+        {
+            std::cout << "SKIP (import failed): " << f.getFileName() << ": " << imported.error << std::endl;
+            continue;
+        }
+
+        const bool isBass = imported.info.types.joinIntoString (" ").containsIgnoreCase ("Bass")
+                         || imported.info.name.containsIgnoreCase ("Bass");
+        const int note = isBass ? 48 : 60;
+
+        // Wrap raw PCHK[4:] into JUCE's <VST3PluginState><IComponent> container
+        const auto wrapped = wrapVst3State (pchk);
+        mxPlugin->setStateInformation (wrapped.getData(), (int) wrapped.getSize());
+        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+            mm->runDispatchLoopUntil (650);
+        const auto mxBuf = renderNote (*mxPlugin, note, 1.5, 1.0);
+
+        // Load into Torqwave Synth
+        BuiltInEffects::BasicSynthProcessor twSynth;
+        twSynth.prepareToPlay (sr, blockSize);
+        MassiveXImport::applyToSynth (twSynth, imported);
+        const auto twBuf = renderNote (twSynth, note, 1.5, 1.0);
+
+        const auto slug = f.getFileNameWithoutExtension().replaceCharacters (" /\\:*?\"<>|", "__________");
+        writeWav (outDir.getChildFile (slug + "_massive_x.wav"), mxBuf);
+        writeWav (outDir.getChildFile (slug + "_torqwave.wav"), twBuf);
+
+        const auto mMx = Decrypt::measureRender (mxBuf);
+        const auto mTw = Decrypt::measureRender (twBuf);
+        const auto dist = Decrypt::distance (mMx, mTw);
+        const float lock = Decrypt::lockOf (dist.total);
+        const double hzMx = monoPitchHz (mxBuf);
+        const double hzTw = monoPitchHz (twBuf);
+
+        sumLock += lock; sumTotal += dist.total; sumTone += dist.tone;
+        sumBright += dist.brightness; sumLoud += dist.loudness; sumMove += dist.movement;
+        ++compared;
+
+        std::cout << f.getFileNameWithoutExtension().substring (0, 30).paddedRight (' ', 30) << " | "
+                  << juce::String (note).paddedLeft (' ', 4) << " | "
+                  << juce::String (lock, 1).paddedLeft (' ', 5) << " | "
+                  << juce::String (dist.total, 2).paddedLeft (' ', 6) << " | "
+                  << juce::String (dist.tone, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (dist.brightness, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (dist.loudness, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (dist.movement, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (hzMx, 1).paddedLeft (' ', 6) << " vs " << juce::String (hzTw, 1).paddedLeft (' ', 6) << " Hz | "
+                  << juce::String (peakDb (mxBuf), 1).paddedLeft (' ', 5) << " vs " << juce::String (peakDb (twBuf), 1).paddedLeft (' ', 5) << " dB"
+                  << std::endl;
+    }
+
+    if (compared > 0)
+    {
+        std::cout << "-------------------------------+------+-------+--------+-------+-------+-------+-------+----------------------+----------------" << std::endl;
+        std::cout << juce::String ("MEAN (" + juce::String (compared) + " patches)").paddedRight (' ', 30) << " |      | "
+                  << juce::String (sumLock / compared, 1).paddedLeft (' ', 5) << " | "
+                  << juce::String (sumTotal / compared, 2).paddedLeft (' ', 6) << " | "
+                  << juce::String (sumTone / compared, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (sumBright / compared, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (sumLoud / compared, 2).paddedLeft (' ', 5) << " | "
+                  << juce::String (sumMove / compared, 2).paddedLeft (' ', 5) << " |" << std::endl;
+        std::cout << "A/B WAV pairs written to: " << outDir.getFullPathName() << std::endl;
+    }
+    return 0;
 }
 
 void saveRelease024Pictures (const juce::File& folder)
