@@ -492,6 +492,9 @@ if(WIN32)
     target_link_options(Torqwave PRIVATE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
 endif()
 
+# Clean-room zero-third-party TorqCore foundation (strictly isolated from JUCE).
+add_subdirectory(TorqCore)
+
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
 juce_add_console_app(TorqwaveTests PRODUCT_NAME "TorqwaveTests" PLUGINHOST_AU TRUE NEEDS_CURL TRUE)
 juce_generate_juce_header(TorqwaveTests)
