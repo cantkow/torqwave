@@ -1350,13 +1350,22 @@ void Engine::noteOn (int note, float velocity)
         if (v.active && ! v.dying && (settings.mono || (v.note == key && (v.down || v.held))))
             fade (v);
 
-    std::array<std::vector<const Zone*>, 16> rrGroups;
+    struct RrBucket
+    {
+        const Zone* items[maxZones] {};
+        int count = 0;
+    };
+    std::array<RrBucket, 16> rrGroups {};
 
     for (auto& zone : program->zones)
         if (zone.plays (key, struck) && ! zone.span().isEmpty())
         {
             if (zone.roundRobinGroup >= 1 && zone.roundRobinGroup <= 16)
-                rrGroups[(size_t) (zone.roundRobinGroup - 1)].push_back (&zone);
+            {
+                auto& b = rrGroups[(size_t) (zone.roundRobinGroup - 1)];
+                if (b.count < maxZones)
+                    b.items[b.count++] = &zone;
+            }
             else
             {
                 // A zone of a choke group cuts off the others of it, as a closed hat does an open one.
@@ -1373,10 +1382,10 @@ void Engine::noteOn (int note, float velocity)
     for (size_t g = 0; g < rrGroups.size(); ++g)
     {
         const auto& matches = rrGroups[g];
-        if (matches.empty())
+        if (matches.count == 0)
             continue;
 
-        const auto& chosen = *matches[(size_t) (rrCounters[g]++ % (juce::uint32) matches.size())];
+        const auto& chosen = *matches.items[(size_t) (rrCounters[g]++ % (juce::uint32) matches.count)];
         if (chosen.choke != 0)
             for (auto& v : voices)
                 if (v.active && ! v.dying && v.zone->choke == chosen.choke)
@@ -1839,6 +1848,38 @@ SamplerProcessor::SamplerProcessor()
     keep (addFloat ("lfoLevel", "LFO to Level", { 0.0f, 100.0f }, s.lfoLevel, "%"));
     keep (addFloat ("lfoPan", "LFO to Pan", { 0.0f, 100.0f }, s.lfoPan, "%"));
     keep (addFloat ("wheel", "Wheel Vibrato", { 0.0f, 200.0f }, s.wheel, "ct"));
+
+    cached.level            = parameter ("level");
+    cached.pan              = parameter ("pan");
+    cached.transpose        = parameter ("transpose");
+    cached.fine             = parameter ("fine");
+    cached.bendRange        = parameter ("bendRange");
+    cached.voices           = parameter ("voices");
+    cached.glide            = parameter ("glide");
+    cached.velocity         = parameter ("velocity");
+    cached.attack           = parameter ("attack");
+    cached.decay            = parameter ("decay");
+    cached.sustain          = parameter ("sustain");
+    cached.release          = parameter ("release");
+    cached.filter           = parameter ("filter");
+    cached.cutoff           = parameter ("cutoff");
+    cached.resonance        = parameter ("resonance");
+    cached.keyTrack         = parameter ("keyTrack");
+    cached.filterEnv        = parameter ("filterEnv");
+    cached.filterAttack     = parameter ("filterAttack");
+    cached.filterDecay      = parameter ("filterDecay");
+    cached.filterSustain    = parameter ("filterSustain");
+    cached.filterRelease    = parameter ("filterRelease");
+    cached.velocityToCutoff = parameter ("velocityToCutoff");
+    cached.lfoRate          = parameter ("lfoRate");
+    cached.lfoSync          = parameter ("lfoSync");
+    cached.lfoShape         = parameter ("lfoShape");
+    cached.lfoFade          = parameter ("lfoFade");
+    cached.lfoPitch         = parameter ("lfoPitch");
+    cached.lfoFilter        = parameter ("lfoFilter");
+    cached.lfoLevel         = parameter ("lfoLevel");
+    cached.lfoPan           = parameter ("lfoPan");
+    cached.wheel            = parameter ("wheel");
 }
 
 SamplerProcessor::~SamplerProcessor() = default;
@@ -1851,46 +1892,45 @@ juce::RangedAudioParameter* SamplerProcessor::parameter (const juce::String& id)
 
 Settings SamplerProcessor::currentSettings() const
 {
-    auto value = [this] (const char* id)
+    auto value = [] (const juce::RangedAudioParameter* p) noexcept
     {
-        auto* p = parameter (id);
         return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
     };
 
-    auto choice = [&] (const char* id)      { return juce::roundToInt (value (id)); };
+    auto choice = [&] (const juce::RangedAudioParameter* p) noexcept { return juce::roundToInt (value (p)); };
 
     Settings s;
-    s.level = value ("level");
-    s.pan = value ("pan");
-    s.transpose = value ("transpose");
-    s.fine = value ("fine");
-    s.bendRange = value ("bendRange");
-    s.mono = choice ("voices") == 1;
-    s.glide = value ("glide");
-    s.velocity = value ("velocity");
-    s.attack = value ("attack");
-    s.decay = value ("decay");
-    s.sustain = value ("sustain");
-    s.release = value ("release");
-    s.filter = (FilterType) choice ("filter");
-    s.cutoff = value ("cutoff");
-    s.resonance = value ("resonance");
-    s.keyTrack = value ("keyTrack");
-    s.filterEnvelope = value ("filterEnv");
-    s.filterAttack = value ("filterAttack");
-    s.filterDecay = value ("filterDecay");
-    s.filterSustain = value ("filterSustain");
-    s.filterRelease = value ("filterRelease");
-    s.velocityToCutoff = value ("velocityToCutoff");
-    s.lfoRate = value ("lfoRate");
-    s.lfoSync = choice ("lfoSync");
-    s.lfoShape = (LfoShape) choice ("lfoShape");
-    s.lfoFade = value ("lfoFade");
-    s.lfoPitch = value ("lfoPitch");
-    s.lfoFilter = value ("lfoFilter");
-    s.lfoLevel = value ("lfoLevel");
-    s.lfoPan = value ("lfoPan");
-    s.wheel = value ("wheel");
+    s.level            = value (cached.level);
+    s.pan              = value (cached.pan);
+    s.transpose        = value (cached.transpose);
+    s.fine             = value (cached.fine);
+    s.bendRange        = value (cached.bendRange);
+    s.mono             = choice (cached.voices) == 1;
+    s.glide            = value (cached.glide);
+    s.velocity         = value (cached.velocity);
+    s.attack           = value (cached.attack);
+    s.decay            = value (cached.decay);
+    s.sustain          = value (cached.sustain);
+    s.release          = value (cached.release);
+    s.filter           = (FilterType) choice (cached.filter);
+    s.cutoff           = value (cached.cutoff);
+    s.resonance        = value (cached.resonance);
+    s.keyTrack         = value (cached.keyTrack);
+    s.filterEnvelope   = value (cached.filterEnv);
+    s.filterAttack     = value (cached.filterAttack);
+    s.filterDecay      = value (cached.filterDecay);
+    s.filterSustain    = value (cached.filterSustain);
+    s.filterRelease    = value (cached.filterRelease);
+    s.velocityToCutoff = value (cached.velocityToCutoff);
+    s.lfoRate          = value (cached.lfoRate);
+    s.lfoSync          = choice (cached.lfoSync);
+    s.lfoShape         = (LfoShape) choice (cached.lfoShape);
+    s.lfoFade          = value (cached.lfoFade);
+    s.lfoPitch         = value (cached.lfoPitch);
+    s.lfoFilter        = value (cached.lfoFilter);
+    s.lfoLevel         = value (cached.lfoLevel);
+    s.lfoPan           = value (cached.lfoPan);
+    s.wheel            = value (cached.wheel);
     return s;
 }
 
@@ -1962,6 +2002,7 @@ std::vector<Zone> SamplerProcessor::getZones() const
 void SamplerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     const auto n = buffer.getNumSamples();
+    juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
     if (programChanged.load())

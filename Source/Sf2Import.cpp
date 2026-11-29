@@ -71,7 +71,7 @@ namespace
         int pan = 0;             // -500..+500 (tenths of a percent)
         int attenuationCb = 0;   // centibels (0..1440)
         int sampleModes = 0;     // 0 no loop, 1 continuous, 3 loop during sustain
-        int startOff = 0, endOff = 0, loopStartOff = 0, loopEndOff = 0;
+        int64_t startOff = 0, endOff = 0, loopStartOff = 0, loopEndOff = 0;
         int instrumentId = -1;
         int sampleId = -1;
     };
@@ -85,10 +85,10 @@ namespace
             case genEndAddrsOffset:             g.endOff += s; break;
             case genStartloopAddrsOffset:       g.loopStartOff += s; break;
             case genEndloopAddrsOffset:         g.loopEndOff += s; break;
-            case genStartAddrsCoarseOffset:     g.startOff += (int) s * 32768; break;
-            case genEndAddrsCoarseOffset:       g.endOff += (int) s * 32768; break;
-            case genStartloopAddrsCoarseOffset: g.loopStartOff += (int) s * 32768; break;
-            case genEndloopAddrsCoarseOffset:   g.loopEndOff += (int) s * 32768; break;
+            case genStartAddrsCoarseOffset:     g.startOff += (int64_t) s * 32768; break;
+            case genEndAddrsCoarseOffset:       g.endOff += (int64_t) s * 32768; break;
+            case genStartloopAddrsCoarseOffset: g.loopStartOff += (int64_t) s * 32768; break;
+            case genEndloopAddrsCoarseOffset:   g.loopEndOff += (int64_t) s * 32768; break;
             case genPan:                        g.pan = s; break;
             case genInstrument:                 g.instrumentId = raw; break;
             case genKeyRange:                   g.lowKey = raw & 0xff; g.highKey = (raw >> 8) & 0xff; break;

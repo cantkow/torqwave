@@ -33,13 +33,22 @@ juce::int64 DocumentSource::getTotalLength() const
 
 void DocumentSource::setStandIn (AudioDocument::Snapshot s)
 {
-    AudioDocument::Snapshot old;   // let go of after the lock, not under it
+    // Retain replaced snapshots until the audio thread has dropped its reference (use_count == 1),
+    // so sample buffers are never freed on the real-time audio thread.
+    pendingStandInRelease.erase (std::remove_if (pendingStandInRelease.begin(), pendingStandInRelease.end(),
+                                                 [] (const auto& p) { return p == nullptr || p.use_count() <= 1; }),
+                                 pendingStandInRelease.end());
+
+    AudioDocument::Snapshot old;
     {
         const juce::SpinLock::ScopedLockType lock (standInLock);
         old = std::exchange (standIn, std::move (s));
         standInSet = standIn != nullptr;
         ++standInVersion;
     }
+
+    if (old != nullptr)
+        pendingStandInRelease.push_back (std::move (old));
 }
 
 void DocumentSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
@@ -300,9 +309,9 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
                 return;
             }
 
-            // Back before what is kept, or too far ahead of it: the effects primed and warmed up
-            // on the mix before the window, which is then rendered on from there.
-            if (to < from || first < from || first > to + scrubWarmUp)
+            // Back before what is kept, too far ahead of it, or wider than what can stay contiguous
+            // with `to` in `capacity`: prime and warm up from scratch so `to - from - drop >= 0`.
+            if (to < from || first < from || first > to + scrubWarmUp || first + count - to > capacity)
             {
                 SessionMixer::prime (session, first - scrubWarmUp, owner.scrubBuffers, owner.inserts);
 
@@ -322,9 +331,11 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
             if (end - from > capacity)
             {
                 const auto drop = (int) (end - from - capacity);
+                const auto keep = juce::jmax ((juce::int64) 0, to - from - drop);
 
-                for (int ch = 0; ch < kept.getNumChannels(); ++ch)
-                    std::memmove (kept.getWritePointer (ch), kept.getReadPointer (ch) + drop, sizeof (float) * (size_t) (to - from - drop));
+                if (keep > 0)
+                    for (int ch = 0; ch < kept.getNumChannels(); ++ch)
+                        std::memmove (kept.getWritePointer (ch), kept.getReadPointer (ch) + drop, sizeof (float) * (size_t) keep);
 
                 from += drop;
             }
@@ -512,8 +523,8 @@ void SessionSource::renderRun (juce::int64 start, const juce::AudioSourceChannel
 
     SessionMixer::render (*state, start, *info.buffer, destStart, count, buffers, &inserts, takeLive (numFrames, true));
 
-    if (midiOut != nullptr)
-        midiOut->run (*state, start, destStart - info.startSample, count);
+    if (auto* mo = midiOut.load())
+        mo->run (*state, start, destStart - info.startSample, count);
 
     if (count < numFrames)
         info.buffer->clear (destStart + count, numFrames - count);
@@ -769,9 +780,12 @@ void DocumentPlayerProcessor::releaseResources()
 
 void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numFrames = buffer.getNumSamples();
-    const auto monitoring = mode == Mode::session && monitorLayout.count > 0 && monitorFrames == numFrames
-                            && juce::exactlyEqual (sourceRate, deviceRate);
+    const auto currentMode = mode.load();
+    const auto currentSourceRate = sourceRate.load();
+    const auto monitoring = currentMode == Mode::session && monitorLayout.count > 0 && monitorFrames == numFrames
+                            && juce::exactlyEqual (currentSourceRate, deviceRate);
     sessionSource.feedLive (monitoring ? monitorLayout : SessionMixer::Live(), monitorInput, numFrames);
     monitorFrames = 0;
 
@@ -784,7 +798,7 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     // Stopped (by hand or at the end): a clip's note sounding will get no off, so the instruments
     // end their notes the next time they run (at once, while an instrument's window is open or a
     // note was played live).
-    if (std::exchange (wasPlaying, playing) && ! playing && mode == Mode::session)
+    if (std::exchange (wasPlaying, playing) && ! playing && currentMode == Mode::session)
         inserts.endNotes();
 
     if (silenceAsked.exchange (false))
@@ -797,17 +811,17 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     const auto blockFrame = sessionSource.getNextReadPosition();
     inserts.setLiveMidi (liveMidi.getPlayingTrack(), &liveBlock);   // with the editor in front too: an instrument's window may be open over it
 
-    const auto atSessionFrames = playing && mode == Mode::session && juce::exactlyEqual (sourceRate, deviceRate);
+    const auto atSessionFrames = playing && currentMode == Mode::session && juce::exactlyEqual (currentSourceRate, deviceRate);
 
     // MIDI out: each message leaves when the audio it goes with is heard.
-    if (midiOut != nullptr)
+    if (auto* mo = midiOut.load())
     {
         const auto heardIn = (double) (outputLatency.load() + midiOutDelay.load()) / juce::jmax (1.0, deviceRate);
-        midiOut->beginBlock (juce::Time::getMillisecondCounterHiRes() + 1000.0 * heardIn, deviceRate,
-                             playing && mode == Mode::session, juce::exactlyEqual (sourceRate, deviceRate));
+        mo->beginBlock (juce::Time::getMillisecondCounterHiRes() + 1000.0 * heardIn, deviceRate,
+                        playing && currentMode == Mode::session, juce::exactlyEqual (currentSourceRate, deviceRate));
 
-        if (mode == Mode::session && liveAny)
-            midiOut->playLive (sessionSource.currentState(), liveMidi.getPlayingTrack(), liveBlock);
+        if (currentMode == Mode::session && liveAny)
+            mo->playLive (sessionSource.currentState(), liveMidi.getPlayingTrack(), liveBlock);
     }
 
     if (liveAny && atSessionFrames)
@@ -859,7 +873,7 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         buffer.clear (clickChannel, 0, numFrames);
         buffer.clear (clickChannel + 1, 0, numFrames);
 
-        if (playing && mode == Mode::session && juce::exactlyEqual (sourceRate, deviceRate))
+        if (playing && currentMode == Mode::session && juce::exactlyEqual (currentSourceRate, deviceRate))
             addClicks (buffer, playedFrame.load(), numFrames);
 
         if (auditioner.isPlaying() && numFrames <= auditionBuffer.getNumSamples())
@@ -2297,7 +2311,7 @@ bool AudioEngine::setInstrumentState (juce::uint32 trackId, const juce::MemoryBl
     if (plugin == nullptr)
         return false;
 
-    plugin->setStateInformation (state.getData(), (int) state.getSize());
+    trackEffects.setState (*plugin, state.getData(), (int) state.getSize());
     trackEffects.refreshCopies (*plugin);
     session.markEffectsChanged();
     return true;
@@ -2424,7 +2438,7 @@ void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juc
                             juce::MemoryBlock state;
 
                             if (state.fromBase64Encoding (stateXml->getAllSubText()))
-                                plugin->setStateInformation (state.getData(), (int) state.getSize());
+                                into.setState (*plugin, state.getData(), (int) state.getSize());
                         }
 
                         into.refreshCopies (*plugin);

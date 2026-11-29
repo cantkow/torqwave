@@ -592,6 +592,7 @@ void ParametricEqProcessor::reset()
 
 void ParametricEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto channels = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
 
     if (channels != channelsRunning)
@@ -876,6 +877,7 @@ void CompressorProcessor::refreshSettings()
 
 void CompressorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     refreshSettings();
     const auto channels = juce::jmin (buffer.getNumChannels(), getChannelCountOfBus (true, 0));
 
@@ -954,6 +956,7 @@ void LimiterProcessor::reset()
 
 void LimiterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     limit (buffer, juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()));
 }
 
@@ -1036,6 +1039,7 @@ void SweptDelayProcessor::prepareToPlay (double sampleRate, int)
 
 void SweptDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     core.set (getSettings());
     core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
@@ -1079,6 +1083,7 @@ void PhaserProcessor::prepareToPlay (double sampleRate, int)
 
 void PhaserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     core.set (getSettings());   // a high frequency below the low one sweeps the other way
     core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
@@ -1120,6 +1125,7 @@ void ReverbProcessor::prepareToPlay (double sampleRate, int)
 
 void ReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     // Set again only on a change: setting works out the lines' lengths and losses.
     const auto now = getSettings();
 
@@ -1179,7 +1185,10 @@ void ConvolutionProcessor::reset()
 
 void ConvolutionProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
-    const juce::SpinLock::ScopedLockType sl (coreLock);
+    juce::ScopedNoDenormals noDenormals;
+    const juce::SpinLock::ScopedTryLockType sl (coreLock);
+    if (! sl.isLocked())
+        return;
     core->setMix (coreHasImpulse ? (double) mix->get() : 0.0);
     core->process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
@@ -1360,6 +1369,7 @@ void GraphicEqProcessor::reset()
 
 void GraphicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto channels = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
     const auto& centres = GraphicEq::centres (getNumBands());
     const auto q = GraphicEq::bandQ (getNumBands());
@@ -1549,12 +1559,31 @@ juce::AudioProcessorEditor* MultibandProcessor::createEditor()
     return new MultibandEditor (*this);
 }
 
+std::array<float, 19> MultibandProcessor::currentValues() const noexcept
+{
+    std::array<float, 19> v {};
+    size_t k = 0;
+    v[k++] = lowCrossover->get();
+    v[k++] = highCrossover->get();
+    v[k++] = output->get();
+    for (auto& b : bands)
+    {
+        v[k++] = b.threshold->get();
+        v[k++] = b.ratio->get();
+        v[k++] = b.attack->get();
+        v[k++] = b.release->get();
+        v[k++] = b.makeup->get();
+    }
+    v[k++] = linearPhase->get() ? 1.0f : 0.0f;
+    return v;
+}
+
 void MultibandProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
     channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
-    applied = valuesOf (getParameterSettings());
+    applied = currentValues();
     core.set (getSettings());
     core.reset();
     setLatencySamples (core.getLatency());
@@ -1562,7 +1591,8 @@ void MultibandProcessor::prepareToPlay (double sampleRate, int)
 
 void MultibandProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
-    if (auto now = valuesOf (getParameterSettings()); now != applied)
+    juce::ScopedNoDenormals noDenormals;
+    if (const auto now = currentValues(); now != applied)
     {
         applied = now;
         core.set (getSettings());
@@ -1709,6 +1739,7 @@ void DeEsserProcessor::prepareToPlay (double sampleRate, int)
 
 void DeEsserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto now = getSettings();
 
     if (! juce::exactlyEqual (now.frequency, applied.frequency) || ! juce::exactlyEqual (now.thresholdDb, applied.thresholdDb)
@@ -1793,6 +1824,7 @@ void MultibandWidthProcessor::prepareToPlay (double sampleRate, int)
 
 void MultibandWidthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     if (const std::array<float, 6> now { lowCrossover->get(), highCrossover->get(), widths[0]->get(), widths[1]->get(), widths[2]->get(),
                                          linearPhase->get() ? 1.0f : 0.0f }; now != applied)
     {
@@ -1832,14 +1864,22 @@ ExciterProcessor::ExciterProcessor()
     linearPhase = addBool ("linearPhase", "Linear Phase", start.linearPhase);
 }
 
-std::vector<float> ExciterProcessor::valuesOfParameters() const
+std::array<float, 13> ExciterProcessor::valuesOfParameters() const noexcept
 {
-    std::vector<float> v { lowCrossover->get(), highCrossover->get(), output->get() };
+    std::array<float, 13> v {};
+    size_t k = 0;
+    v[k++] = lowCrossover->get();
+    v[k++] = highCrossover->get();
+    v[k++] = output->get();
 
     for (auto& b : bands)
-        v.insert (v.end(), { b.drive->get(), (float) b.curve->getIndex(), b.mix->get() });
+    {
+        v[k++] = b.drive->get();
+        v[k++] = (float) b.curve->getIndex();
+        v[k++] = b.mix->get();
+    }
 
-    v.push_back (linearPhase->get() ? 1.0f : 0.0f);
+    v[k++] = linearPhase->get() ? 1.0f : 0.0f;
     return v;
 }
 
@@ -1896,6 +1936,7 @@ void ExciterProcessor::prepareToPlay (double sampleRate, int)
 
 void ExciterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     if (auto now = valuesOfParameters(); now != applied)
     {
         applied = std::move (now);
@@ -1955,6 +1996,7 @@ void MaximizerProcessor::prepareToPlay (double sampleRate, int)
 
 void MaximizerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto now = getSettings();
 
     if (! juce::exactlyEqual (now.gainDb, applied.gainDb) || ! juce::exactlyEqual (now.ceilingDb, applied.ceilingDb) || now.character != applied.character
@@ -1998,14 +2040,21 @@ TransientShaperProcessor::TransientShaperProcessor()
     linearPhase = addBool ("linearPhase", "Linear Phase", start.linearPhase);
 }
 
-std::vector<float> TransientShaperProcessor::valuesOfParameters() const
+std::array<float, 10> TransientShaperProcessor::valuesOfParameters() const noexcept
 {
-    std::vector<float> v { lowCrossover->get(), highCrossover->get(), output->get() };
+    std::array<float, 10> v {};
+    size_t k = 0;
+    v[k++] = lowCrossover->get();
+    v[k++] = highCrossover->get();
+    v[k++] = output->get();
 
     for (auto& b : bands)
-        v.insert (v.end(), { b.first->get(), b.second->get() });
+    {
+        v[k++] = b.first->get();
+        v[k++] = b.second->get();
+    }
 
-    v.push_back (linearPhase->get() ? 1.0f : 0.0f);
+    v[k++] = linearPhase->get() ? 1.0f : 0.0f;
     return v;
 }
 
@@ -2061,6 +2110,7 @@ void TransientShaperProcessor::prepareToPlay (double sampleRate, int)
 
 void TransientShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     if (auto now = valuesOfParameters(); now != applied)
     {
         applied = std::move (now);
@@ -2177,19 +2227,44 @@ juce::AudioProcessorEditor* DynamicEqProcessor::createEditor()
     return new DynamicEqEditor (*this);
 }
 
+std::array<float, 1 + 11 * DynamicEq::numBands> DynamicEqProcessor::parameterValuesArray() const noexcept
+{
+    std::array<float, 1 + 11 * DynamicEq::numBands> v {};
+    size_t k = 0;
+    v[k++] = output->get();
+
+    for (auto& p : bands)
+    {
+        v[k++] = p.on->get() ? 1.0f : 0.0f;
+        v[k++] = (float) p.shape->getIndex();
+        v[k++] = (float) p.mode->getIndex();
+        v[k++] = (float) p.channel->getIndex();
+        v[k++] = p.frequency->get();
+        v[k++] = p.q->get();
+        v[k++] = p.gain->get();
+        v[k++] = p.threshold->get();
+        v[k++] = p.ratio->get();
+        v[k++] = p.attack->get();
+        v[k++] = p.release->get();
+    }
+
+    return v;
+}
+
 void DynamicEqProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
     channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
-    applied = parameterValues();
+    applied = parameterValuesArray();
     core.set (getSettings());
     core.reset();
 }
 
 void DynamicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
-    if (auto now = parameterValues(); now != applied)
+    juce::ScopedNoDenormals noDenormals;
+    if (const auto now = parameterValuesArray(); now != applied)
     {
         applied = now;
         core.set (getSettings());

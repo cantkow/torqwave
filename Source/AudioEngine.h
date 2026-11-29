@@ -53,6 +53,7 @@ private:
     juce::uint32 snapshotVersion = 0;
     juce::SpinLock standInLock;
     AudioDocument::Snapshot standIn;       // guarded by the lock
+    std::vector<AudioDocument::Snapshot> pendingStandInRelease;   // message thread: retired snapshots held until audio thread drops them
     std::atomic<juce::uint32> standInVersion { 0 };
     std::atomic<bool> standInSet { false };
     juce::uint32 takenStandIn = 0;         // audio thread: the stand-in version taken
@@ -145,7 +146,7 @@ private:
     Session& session;
     SessionMixer::Inserts& inserts;
     Session::State state;                  // audio thread's own reference
-    MidiOut::Player* midiOut = nullptr;
+    std::atomic<MidiOut::Player*> midiOut { nullptr };
     juce::uint32 stateVersion = 0;
     SessionMixer::Buffers buffers, scrubBuffers;
     juce::AudioBuffer<float> scrubMix;          // the mix with effects rendered for scrubbing: frames [scrubFrom, scrubTo)
@@ -323,7 +324,7 @@ private:
     MidiIn::Live& liveMidi;
     DocumentSource source { document };
     SessionSource sessionSource;
-    Mode mode = Mode::document;
+    std::atomic<Mode> mode { Mode::document };
     juce::MidiBuffer liveBlock;            // this block's live MIDI
     bool wasPlaying = false;               // the audio thread's: the transport played the last block
 
@@ -336,14 +337,14 @@ public:
 private:
     juce::AudioTransportSource transport;
     juce::int64 stopAt = -1, startedAt = 0;
-    int separateOutputs = -1;   // see setSeparateOutputs
-    double sourceRate = 0.0;
+    std::atomic<int> separateOutputs { -1 };   // see setSeparateOutputs
+    std::atomic<double> sourceRate { 0.0 };
     std::atomic<juce::int64> playedFrame { 0 }, playStart { 0 };   // playStart: where play() or a seek began
     std::atomic<bool> silenceAsked { false };  // silenceInstruments(): acted on at the audio thread's next block
     std::atomic<bool> loopChanged { false };   // the loop was changed while playing: the played frame is counted afresh from where the source is
     void countFromSource();
     std::atomic<int> outputLatency { 0 }, deviceLatency { 0 }, midiOutDelay { 0 };
-    MidiOut::Player* midiOut = nullptr;
+    std::atomic<MidiOut::Player*> midiOut { nullptr };
     juce::TimeSliceThread auditionThread { "Audition" };
     std::unique_ptr<juce::AudioFormatReaderSource> auditionSource;   // before the transport playing it
     juce::AudioTransportSource auditioner;

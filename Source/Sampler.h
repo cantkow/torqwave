@@ -504,6 +504,17 @@ namespace BuiltInEffects
         std::atomic<juce::uint32> version { 0 };
 
         std::map<juce::String, juce::RangedAudioParameter*> byId;
+        struct CachedParams
+        {
+            juce::RangedAudioParameter *level = nullptr, *pan = nullptr, *transpose = nullptr, *fine = nullptr, *bendRange = nullptr;
+            juce::RangedAudioParameter *voices = nullptr, *glide = nullptr, *velocity = nullptr;
+            juce::RangedAudioParameter *attack = nullptr, *decay = nullptr, *sustain = nullptr, *release = nullptr;
+            juce::RangedAudioParameter *filter = nullptr, *cutoff = nullptr, *resonance = nullptr, *keyTrack = nullptr;
+            juce::RangedAudioParameter *filterEnv = nullptr, *filterAttack = nullptr, *filterDecay = nullptr, *filterSustain = nullptr, *filterRelease = nullptr;
+            juce::RangedAudioParameter *velocityToCutoff = nullptr;
+            juce::RangedAudioParameter *lfoRate = nullptr, *lfoSync = nullptr, *lfoShape = nullptr, *lfoFade = nullptr;
+            juce::RangedAudioParameter *lfoPitch = nullptr, *lfoFilter = nullptr, *lfoLevel = nullptr, *lfoPan = nullptr, *wheel = nullptr;
+        } cached;
         Sampler::Engine engine;
 
         // The zones: swapped under the lock, which the audio thread only tries. Ones taken away are

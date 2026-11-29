@@ -1846,4 +1846,329 @@ void importBatteryKit (juce::Component& window, BuiltInEffects::BasicDrumsProces
             importRead (safe, drums, chooser, done, c.getResult());
     });
 }
+
+//==============================================================================
+namespace
+{
+    juce::String cleanBankName (juce::String name)
+    {
+        name = name.trim();
+        if (name.endsWithIgnoreCase (" Library"))
+            name = name.dropLastCharacters (8).trim();
+        if (name.endsWithIgnoreCase (" Expansion"))
+            name = name.dropLastCharacters (10).trim();
+        return name.isNotEmpty() ? name : juce::String ("Imported");
+    }
+
+    void inferBankAndCategory (LibraryKind kind, const juce::File& file, juce::String& outBank, juce::String& outCategory)
+    {
+        // Walk up parent directories looking for standard NI library anchors ("Groups", "Battery Kits", "Kits")
+        juce::StringArray parts;
+        auto cur = file.getParentDirectory();
+        for (int depth = 0; depth < 8 && cur != cur.getParentDirectory(); ++depth)
+        {
+            parts.add (cur.getFileName());
+            cur = cur.getParentDirectory();
+        }
+
+        const auto isRootAnchor = [] (const juce::String& s)
+        {
+            return s.equalsIgnoreCase ("Shared") || s.equalsIgnoreCase ("Documents")
+                || s.equalsIgnoreCase ("Native Instruments") || s.equalsIgnoreCase ("Users");
+        };
+
+        if (kind == LibraryKind::maschine)
+        {
+            for (int i = 0; i < parts.size(); ++i)
+            {
+                if (parts[i].equalsIgnoreCase ("Groups"))
+                {
+                    if (i + 1 < parts.size() && ! isRootAnchor (parts[i + 1]))
+                        outBank = cleanBankName (parts[i + 1]);
+                    if (i > 0)
+                        outCategory = parts[0];
+                    break;
+                }
+            }
+            if (outBank.isEmpty() && parts.size() > 0)
+                outBank = cleanBankName (parts[parts.size() > 1 && ! isRootAnchor (parts[1]) ? 1 : 0]);
+            if (outCategory.isEmpty())
+                outCategory = "Kits";
+        }
+        else
+        {
+            for (int i = 0; i < parts.size(); ++i)
+            {
+                if (parts[i].equalsIgnoreCase ("Battery Kits") || parts[i].equalsIgnoreCase ("Kits"))
+                {
+                    int bankIdx = i + 1;
+                    if (bankIdx < parts.size() && parts[bankIdx].equalsIgnoreCase ("Sounds"))
+                        ++bankIdx;
+                    if (bankIdx < parts.size() && ! isRootAnchor (parts[bankIdx]))
+                        outBank = cleanBankName (parts[bankIdx]);
+                    if (i > 0)
+                        outCategory = parts[0];
+                    break;
+                }
+            }
+            if (outBank.isEmpty() && parts.size() > 0)
+                outBank = cleanBankName (parts[parts.size() > 1 && ! isRootAnchor (parts[1]) ? 1 : 0]);
+            if (outCategory.isEmpty())
+                outCategory = "Kits";
+        }
+    }
+}
+
+juce::Array<juce::File> defaultLocalLibraryFolders (LibraryKind kind)
+{
+    juce::Array<juce::File> folders;
+    auto addIfDir = [&] (const juce::File& d)
+    {
+        if (d.isDirectory() && ! folders.contains (d))
+            folders.add (d);
+    };
+
+    auto scanRoot = [&] (const juce::File& root)
+    {
+        if (! root.isDirectory()) return;
+        for (const auto& child : root.findChildFiles (juce::File::findDirectories, false))
+        {
+            if (kind == LibraryKind::maschine)
+            {
+                const auto g = child.getChildFile ("Groups");
+                if (g.isDirectory())
+                    addIfDir (g);
+            }
+            else
+            {
+                const auto bk = child.getChildFile ("Sounds/Battery Kits");
+                if (bk.isDirectory())
+                    addIfDir (bk);
+                const auto kits = child.getChildFile ("Kits");
+                if (kits.isDirectory() && (child.getFileName().containsIgnoreCase ("Battery") || ! kits.findChildFiles (juce::File::findFiles, true, "*.nbkt").isEmpty()))
+                    addIfDir (kits);
+            }
+        }
+    };
+
+   #if JUCE_MAC
+    scanRoot (juce::File ("/Users/Shared"));
+    if (kind == LibraryKind::maschine)
+    {
+        addIfDir (juce::File ("/Library/Application Support/Native Instruments/Maschine 2/Groups"));
+        addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Native Instruments/Maschine 2/Groups"));
+    }
+    else
+    {
+        addIfDir (juce::File ("/Library/Application Support/Native Instruments/Battery 4/Kits"));
+        addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Native Instruments/Battery 4/Kits"));
+    }
+   #elif JUCE_WINDOWS
+    scanRoot (juce::File ("C:/Users/Public/Documents"));
+    if (kind == LibraryKind::maschine)
+        addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Native Instruments/Maschine 2/Groups"));
+    else
+        addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Native Instruments/Battery 4/Kits"));
+   #endif
+    return folders;
+}
+
+std::vector<IndexedKit> scanLibraryFolders (LibraryKind kind, const juce::Array<juce::File>& folders)
+{
+    std::vector<IndexedKit> results;
+    std::map<juce::String, bool> seenPaths;
+    const juce::String wildcard = (kind == LibraryKind::maschine) ? "*.mxgrp" : "*.nbkt";
+
+    for (const auto& folder : folders)
+    {
+        if (! folder.isDirectory())
+            continue;
+
+        const auto files = folder.findChildFiles (juce::File::findFiles, true, wildcard);
+        for (const auto& f : files)
+        {
+            if (f.getSize() < 64)
+                continue;
+            const auto key = f.getFullPathName();
+            if (seenPaths.count (key))
+                continue;
+            seenPaths[key] = true;
+
+            IndexedKit item;
+            item.name = f.getFileNameWithoutExtension();
+            item.path = key;
+            inferBankAndCategory (kind, f, item.bank, item.category);
+            results.push_back (std::move (item));
+        }
+    }
+
+    std::sort (results.begin(), results.end(), [] (const IndexedKit& a, const IndexedKit& b)
+    {
+        if (const int c = a.bank.compareNatural (b.bank); c != 0)         return c < 0;
+        if (const int c = a.category.compareNatural (b.category); c != 0) return c < 0;
+        return a.name.compareNatural (b.name) < 0;
+    });
+    return results;
+}
+
+juce::File importedIndexFile (LibraryKind kind)
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Torqwave")
+               .getChildFile (kind == LibraryKind::maschine ? "MaschineImported.json" : "Battery4Imported.json");
+}
+
+std::vector<IndexedKit> loadIndexFile (const juce::File& indexFile)
+{
+    std::vector<IndexedKit> results;
+    if (! indexFile.existsAsFile())
+        return results;
+
+    const auto parsed = juce::JSON::parse (indexFile);
+    if (auto* arr = parsed.getArray())
+    {
+        results.reserve ((size_t) arr->size());
+        for (const auto& entry : *arr)
+        {
+            if (auto* obj = entry.getDynamicObject())
+            {
+                IndexedKit item;
+                item.name     = obj->getProperty ("n").toString();
+                item.bank     = obj->getProperty ("b").toString();
+                item.category = obj->getProperty ("c").toString();
+                item.path     = obj->getProperty ("p").toString();
+                if (item.name.isNotEmpty() && item.path.isNotEmpty())
+                    results.push_back (std::move (item));
+            }
+        }
+    }
+    return results;
+}
+
+bool saveIndexFile (const juce::File& indexFile, const std::vector<IndexedKit>& kits)
+{
+    indexFile.getParentDirectory().createDirectory();
+    juce::Array<juce::var> arr;
+    arr.ensureStorageAllocated ((int) kits.size());
+    for (const auto& k : kits)
+    {
+        auto obj = new juce::DynamicObject();
+        obj->setProperty ("n", k.name);
+        obj->setProperty ("b", k.bank);
+        obj->setProperty ("c", k.category);
+        obj->setProperty ("p", k.path);
+        arr.add (juce::var (obj));
+    }
+    return indexFile.replaceWithText (juce::JSON::toString (juce::var (arr), true));
+}
+
+ImportedLibrary& ImportedLibrary::maschine()
+{
+    static ImportedLibrary instance (LibraryKind::maschine);
+    return instance;
+}
+
+ImportedLibrary& ImportedLibrary::battery()
+{
+    static ImportedLibrary instance (LibraryKind::battery);
+    return instance;
+}
+
+void ImportedLibrary::ensureLoadedLocked()
+{
+    if (! loaded)
+    {
+        items = loadIndexFile (importedIndexFile (kind));
+        loaded = true;
+    }
+}
+
+std::vector<IndexedKit> ImportedLibrary::kits()
+{
+    std::lock_guard<std::mutex> lock (mutex);
+    ensureLoadedLocked();
+    return items;
+}
+
+int ImportedLibrary::importFolders (const juce::Array<juce::File>& folders, bool merge)
+{
+    auto scanned = scanLibraryFolders (kind, folders);
+    std::lock_guard<std::mutex> lock (mutex);
+    ensureLoadedLocked();
+
+    if (merge && ! items.empty())
+    {
+        std::map<juce::String, IndexedKit> byPath;
+        for (const auto& existing : items)
+            byPath[existing.path] = existing;
+        for (const auto& added : scanned)
+            byPath[added.path] = added;
+
+        items.clear();
+        items.reserve (byPath.size());
+        for (auto& [k, v] : byPath)
+            items.push_back (std::move (v));
+
+        std::sort (items.begin(), items.end(), [] (const IndexedKit& a, const IndexedKit& b)
+        {
+            if (const int c = a.bank.compareNatural (b.bank); c != 0)         return c < 0;
+            if (const int c = a.category.compareNatural (b.category); c != 0) return c < 0;
+            return a.name.compareNatural (b.name) < 0;
+        });
+    }
+    else
+    {
+        items = std::move (scanned);
+    }
+
+    saveIndexFile (importedIndexFile (kind), items);
+    return (int) items.size();
+}
+
+void ImportedLibrary::clear()
+{
+    std::lock_guard<std::mutex> lock (mutex);
+    items.clear();
+    loaded = true;
+    importedIndexFile (kind).deleteFile();
+}
+
+juce::String loadImportedKitNow (BuiltInEffects::BasicDrumsProcessor& drums, LibraryKind kind,
+                                 const juce::File& kitFile, juce::String& outStatus, bool& outHasPattern)
+{
+    outHasPattern = false;
+    if (! kitFile.existsAsFile())
+        return "Kit file not found: " + kitFile.getFileName();
+
+    if (kind == LibraryKind::maschine)
+    {
+        MaschineKit::Kit kit;
+        if (const auto err = MaschineKit::read (kitFile, kit); err.isNotEmpty())
+            return kitFile.getFileName() + ": " + err;
+
+        auto plan = fromMaschine (kit, kitFile);
+        place (plan);
+        if (const auto err = apply (drums, plan); err.isNotEmpty())
+            return err;
+
+        outHasPattern = ! kit.patterns.empty() && ! kit.patterns.front().notes.empty();
+        outStatus = "Loaded Maschine kit " + plan.name + " (" + counted ((int) plan.pads.size(), "pad", "pads")
+                  + (plan.missing.isEmpty() ? "" : ", " + counted (plan.missing.size(), "missing sample", "missing samples"))
+                  + (outHasPattern ? ", pattern ready in Files" : "") + ").";
+        return {};
+    }
+
+    BatteryKit::Kit kit;
+    if (const auto err = BatteryKit::read (kitFile, kit); err.isNotEmpty())
+        return kitFile.getFileName() + ": " + err;
+
+    auto plan = fromBattery (kit, kitFile);
+    place (plan);
+    if (const auto err = apply (drums, plan); err.isNotEmpty())
+        return err;
+
+    outStatus = "Loaded Battery 4 kit " + plan.name + " (" + counted ((int) plan.pads.size(), "pad", "pads")
+              + (plan.missing.isEmpty() ? "" : ", " + counted (plan.missing.size(), "missing sample", "missing samples")) + ").";
+    return {};
+}
 }

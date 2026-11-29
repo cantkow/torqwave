@@ -4936,7 +4936,12 @@ void MainComponent::chooseMarkersToImport()
                           [this] (const juce::FileChooser& fc)
                           {
                               if (const auto file = fc.getResult(); file != juce::File())
-                                  importMarkers (file.loadFileAsString(), file.getFileName());
+                              {
+                                  if (file.getSize() > ((juce::int64) 16 << 20))
+                                      showError ("Import Markers", file.getFileName() + " is larger than the 16 MB CSV limit.");
+                                  else
+                                      importMarkers (file.loadFileAsString(), file.getFileName());
+                              }
                           });
 }
 

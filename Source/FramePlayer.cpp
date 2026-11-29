@@ -54,10 +54,11 @@ juce::Result FramePlayer::load (const juce::File& f)
     duration = picture.duration;
     frameRate = picture.frameRate > 0.0 && picture.frameRate <= 240.0 ? picture.frameRate : 25.0;
 
-    // Decoded at most 1280 wide, in even sizes (as ffmpeg's scaler wants for most picture formats).
-    const auto scale = juce::jmin (1.0, 1280.0 / nativeWidth);
-    width = juce::jmax (2, (int) std::lround (nativeWidth * scale / 2.0) * 2);
-    height = juce::jmax (2, (int) std::lround (nativeHeight * scale / 2.0) * 2);
+    // Decoded at most 1280x1280, in even sizes (as ffmpeg's scaler wants for most picture formats).
+    const auto scale = juce::jmin (1.0, 1280.0 / (double) juce::jmax (1, nativeWidth),
+                                        1280.0 / (double) juce::jmax (1, nativeHeight));
+    width  = juce::jlimit (2, 1280, (int) std::lround (nativeWidth  * scale / 2.0) * 2);
+    height = juce::jlimit (2, 1280, (int) std::lround (nativeHeight * scale / 2.0) * 2);
 
     playing = false;
     clockPosition = 0.0;
@@ -153,8 +154,12 @@ void FramePlayer::decode (double from, bool oneFrame)
 {
     const auto asked = request.load();
     const auto changed = [this, asked] { return threadShouldExit() || request.load() != asked; };
-    const auto frameBytes = width * height * 4;
-    juce::HeapBlock<char> buffer ((size_t) frameBytes);
+    const auto frameBytes64 = (juce::int64) width * (juce::int64) height * 4;
+    constexpr juce::int64 maxFrameBytes = 1280 * 1280 * 4;
+    if (width <= 0 || height <= 0 || frameBytes64 <= 0 || frameBytes64 > maxFrameBytes)
+        return;
+    const auto frameBytes = (int) frameBytes64;
+    juce::HeapBlock<char> buffer ((size_t) frameBytes64);
 
     // One frame past the last has nothing there: the last second's frames are read and the last kept.
     for (auto attempt = 0; attempt < 2; ++attempt)

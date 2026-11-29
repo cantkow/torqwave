@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include "DrumMachine.h"
 #include "BatteryKit.h"
 #include "MaschineKit.h"
@@ -149,4 +150,56 @@ namespace DrumKitImport
 
     /** Whether a file is one importMpcKit takes (.xpm). */
     bool isMpcKit (const juce::File&);
+
+    //==============================================================================
+    /** Fast clean-room local library indexing for licensed NI Maschine (.mxgrp) and
+        Battery 4 (.nbkt) users. Stores only lightweight metadata and local file paths in
+        user application data — zero audio samples or kits are copied or bundled. */
+    enum class LibraryKind { maschine, battery };
+
+    struct IndexedKit
+    {
+        juce::String name;
+        juce::String bank;
+        juce::String category;
+        juce::String path;
+    };
+
+    /** Auto-discovers standard local Maschine or Battery 4 kit folders on this machine. */
+    juce::Array<juce::File> defaultLocalLibraryFolders (LibraryKind kind);
+
+    /** Fast scan of local folders for Maschine (.mxgrp) or Battery 4 (.nbkt) kits, sorted by bank, category, name. */
+    std::vector<IndexedKit> scanLibraryFolders (LibraryKind kind, const juce::Array<juce::File>& folders);
+
+    /** Local JSON index path for MaschineImported.json or Battery4Imported.json. */
+    juce::File importedIndexFile (LibraryKind kind);
+
+    std::vector<IndexedKit> loadIndexFile (const juce::File& indexFile);
+    bool saveIndexFile (const juce::File& indexFile, const std::vector<IndexedKit>& kits);
+
+    /** Cached thread-safe local kit index for Basic Drums' "Maschine Imported" & "Battery 4 Imported" groups. */
+    class ImportedLibrary
+    {
+    public:
+        explicit ImportedLibrary (LibraryKind k) : kind (k) {}
+
+        static ImportedLibrary& maschine();
+        static ImportedLibrary& battery();
+
+        std::vector<IndexedKit> kits();
+        int importFolders (const juce::Array<juce::File>& folders, bool merge = false);
+        void clear();
+
+    private:
+        void ensureLoadedLocked();
+        LibraryKind kind;
+        std::mutex mutex;
+        bool loaded = false;
+        std::vector<IndexedKit> items;
+    };
+
+    /** Loads a single Maschine (.mxgrp) or Battery 4 (.nbkt) kit immediately onto Basic Drums without
+        modal popups (ideal for instant on-demand browsing). Returns error text or empty on success. */
+    juce::String loadImportedKitNow (BuiltInEffects::BasicDrumsProcessor& drums, LibraryKind kind,
+                                     const juce::File& kitFile, juce::String& outStatus, bool& outHasPattern);
 }

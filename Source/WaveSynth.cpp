@@ -512,7 +512,7 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
     std::array<juce::AudioParameterFloat*, numFirstOscillators> oscWarp2 {};
 
     struct ArpNote { int pitch = 60; float velocity = 0.8f; };
-    std::vector<ArpNote> arpHeld, arpOrder;
+    std::vector<ArpNote> arpHeld, arpOrder, arpBase;
     int arpStep = 0, arpActivePitch = -1, arpOffCountdown = 0;
     double arpNextStep = 0.0;
     juce::uint32 arpRng = 0x5f3759dfu;
@@ -1000,6 +1000,7 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         pedal = false;
         polyPressure.fill (0.0f);
         heldNotes.clear();
+        heldNotes.reserve (128);
         lastNote = -1;
         clock = 0;
         lastTick = -1;
@@ -1008,7 +1009,12 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
         globalLfoValue.fill (0.0f);
         outGain.to (1.0f, true);
         arpHeld.clear();
+        arpHeld.reserve (128);
         arpOrder.clear();
+        arpOrder.reserve (512);
+        arpBase.clear();
+        arpBase.reserve (128);
+        arpOut.ensureSize (4096);
         arpStep = 0;
         arpActivePitch = -1;
         arpOffCountdown = 0;
@@ -2729,11 +2735,11 @@ struct BuiltInEffects::BasicSynthProcessor::Engine
                 arpOrder.clear();
                 if (arpHeld.empty())
                     return;
-                auto base = arpHeld;
+                arpBase = arpHeld;
                 if (modeIdx != 4)
-                    std::sort (base.begin(), base.end(), [] (const ArpNote& a, const ArpNote& b) { return a.pitch < b.pitch; });
+                    std::sort (arpBase.begin(), arpBase.end(), [] (const ArpNote& a, const ArpNote& b) { return a.pitch < b.pitch; });
                 for (int o = 0; o < numOct; ++o)
-                    for (const auto& an : base)
+                    for (const auto& an : arpBase)
                         if (an.pitch + 12 * o <= 127)
                             arpOrder.push_back ({ an.pitch + 12 * o, an.velocity });
                 if (modeIdx == 1 || modeIdx == 3)

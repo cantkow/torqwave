@@ -2385,9 +2385,15 @@ bool isMassiveXPreset (const juce::File& file)
     {
         const uint32 sz = (uint32) buf[pos + 4] | ((uint32) buf[pos + 5] << 8)
                         | ((uint32) buf[pos + 6] << 16) | ((uint32) buf[pos + 7] << 24);
-        if (std::memcmp (buf + pos, "PLID", 4) == 0 && pos + 8 + sz <= (size_t) n)
-            return parsePlidIsMassiveX (buf + pos + 8, sz);
-        pos += 8 + sz + (sz & 1u);
+        const size_t bodySize = (size_t) sz;
+        if (bodySize > (size_t) n - (pos + 8))
+            break;
+        if (std::memcmp (buf + pos, "PLID", 4) == 0)
+            return parsePlidIsMassiveX (buf + pos + 8, bodySize);
+        const size_t step = 8 + bodySize + (bodySize & 1u);
+        if (step > (size_t) n - pos)
+            break;
+        pos += step;
     }
     return false;
 }
@@ -2503,6 +2509,12 @@ ImportResult importFile (const juce::File& nksfFile, const juce::File& localWave
     if (! nksfFile.existsAsFile())
     {
         out.error = "Preset file not found: " + nksfFile.getFullPathName();
+        return out;
+    }
+    constexpr juce::int64 maxNksfBytes = (juce::int64) 32 << 20;
+    if (nksfFile.getSize() > maxNksfBytes)
+    {
+        out.error = "Preset file exceeds 32 MB limit: " + nksfFile.getFileName();
         return out;
     }
     juce::MemoryBlock raw;

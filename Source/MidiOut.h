@@ -57,10 +57,16 @@ namespace MidiOut
         void run() override;
         bool queueMarker (int kind, int port, double ms) noexcept;
         void sendNow (const Event&);
+        int indexOfLocked (const juce::String& identifier) const noexcept;
+        void publishRtNames() noexcept;
+
+        struct PortName { char text[256] {}; };
 
         std::array<std::unique_ptr<juce::MidiOutput>, maxPorts> outputs;
         std::array<juce::String, maxPorts> identifiers;
         juce::CriticalSection portsLock;              // the message thread changing ports, against the sending thread
+        mutable juce::SpinLock rtNamesLock;           // wait-free try-lock snapshot for audio-thread indexOf()
+        std::array<PortName, maxPorts> rtNames {};
 
         juce::AbstractFifo fifo { 8192 };
         std::vector<Event> queued = std::vector<Event> (8192);

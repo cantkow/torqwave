@@ -514,8 +514,15 @@ namespace
                 size_t q = p;
                 juce::String rel;
 
-                if (readPString (d, modEnd, q, rel, 512) && looksLikeAudioPath (rel) && isPrintableString (d + p + 1 + (size_t) sz, (size_t) rel.getNumBytesAsUTF8()))
+                if (readPString (d, modEnd, q, rel, 512) && looksLikeAudioPath (rel))
                 {
+                    const auto rawStart = p + 1 + (size_t) sz;
+                    const auto rawLen = q > rawStart ? q - rawStart : (size_t) 0;
+                    if (! isPrintableString (d + rawStart, rawLen))
+                    {
+                        ++p;
+                        continue;
+                    }
                     Zone z;
                     z.relativePath = rel.replaceCharacter ('\\', '/');
 
@@ -1226,17 +1233,23 @@ juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::Fil
         dir = parent;
     }
 
-    // 2. Check the kit's stored basePath directly (if it happens to exist on this machine)
+    // 2. Check the kit's stored basePath directly only if it is a safe local absolute path (no UNC, no "..")
     if (zone.basePath.isNotEmpty())
     {
-        const juce::File base (zone.basePath.replaceCharacter ('\\', '/'));
-
-        if (base.isDirectory())
+        const auto baseNorm = zone.basePath.replaceCharacter ('\\', '/');
+        const bool isUnc = baseNorm.startsWith ("//");
+        const bool hasTraversal = baseNorm.contains ("/..") || baseNorm.startsWith ("../") || baseNorm == "..";
+        if (! isUnc && ! hasTraversal && juce::File::isAbsolutePath (baseNorm))
         {
-            const auto candidate = walkFrom (base);
+            const juce::File base (baseNorm);
 
-            if (candidate.existsAsFile())
-                return candidate;
+            if (base.isDirectory())
+            {
+                const auto candidate = walkFrom (base);
+
+                if (candidate.existsAsFile())
+                    return candidate;
+            }
         }
     }
 

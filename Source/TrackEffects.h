@@ -154,6 +154,10 @@ public:
         bypass and slot id), or null when it has none. */
     std::unique_ptr<juce::XmlElement> createXml (juce::uint32 trackId) const;
 
+    /** Message thread: restores a live plug-in's state while holding the audio-thread change lock,
+        so it never races processBlock. */
+    void setState (juce::AudioPluginInstance&, const void* data, int size);
+
     // SessionMixer::Inserts, for the audio thread
     void setLiveMidi (juce::uint32 trackId, const juce::MidiBuffer*) override;
     void setClipNotes (bool play) override   { clipNotes = play; }
@@ -237,6 +241,8 @@ private:
         std::map<juce::String, juce::AudioProcessorParameter*> parameters;
         std::map<juce::String, float> modBase; // unmodulated parameter base values for track modulators
         std::unique_ptr<Watcher> watcher;      // after the plug-in, so it goes first
+        bool cachedInstrument = false;         // cached at add() so audio thread never calls getPluginDescription()
+        bool cachedMidiFx = false;
     };
 
     void handleAsyncUpdate() override;

@@ -223,29 +223,34 @@ juce::uint32 SessionTrack::sidechainKey (juce::uint32 slotId) const
 
 bool SessionState::listensTo (const SessionTrack& track, juce::uint32 otherId) const
 {
-    // Depth first through the keys; no longer than the session, so a loop can't hang it.
-    std::vector<std::pair<const SessionTrack*, size_t>> stack { { &track, 0 } };
+    // Depth-first search with a visited set: explores every reachable key track at most once,
+    // guaranteeing O(V + E) termination and completeness even on high-fanout or cyclic graphs.
+    std::vector<const SessionTrack*> stack { &track };
+    std::set<juce::uint32> visited { track.id };
 
-    while (! stack.empty() && stack.size() <= tracks.size() + 1)
+    while (! stack.empty())
     {
-        auto [t, depth] = stack.back();
+        const auto* t = stack.back();
         stack.pop_back();
-        std::vector<juce::uint32> keys;
 
-        if (t->ducking.isOn())
-            keys.push_back (t->ducking.keyTrackId);
-
-        for (auto& s : t->sidechains)
-            keys.push_back (s.keyTrackId);
-
-        for (const auto k : keys)
+        const auto visit = [&] (juce::uint32 k)
         {
             if (k == otherId)
                 return true;
 
-            if (const auto* key = findTrack (k); key != nullptr && depth < tracks.size())
-                stack.push_back ({ key, depth + 1 });
-        }
+            if (visited.insert (k).second)
+                if (const auto* key = findTrack (k))
+                    stack.push_back (key);
+
+            return false;
+        };
+
+        if (t->ducking.isOn() && visit (t->ducking.keyTrackId))
+            return true;
+
+        for (auto& s : t->sidechains)
+            if (visit (s.keyTrackId))
+                return true;
     }
 
     return false;
@@ -747,8 +752,11 @@ namespace FadeShapes
 {
 float level (FadeShape shape, juce::int64 frame, juce::int64 length)
 {
-    if (frame >= length)
+    if (length <= 0 || frame >= length)
         return 1.0f;
+
+    if (frame <= 0)
+        return 0.0f;
 
     const auto t = (float) frame / (float) length;
 
@@ -5863,7 +5871,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     Sampler::setSessionFolder (file.getParentDirectory());
 
     auto& state = result.state;
-    state.sampleRate = root->getDoubleAttribute ("sampleRate", 48000.0);
+    const auto rawRate = root->getDoubleAttribute ("sampleRate", 48000.0);
+    state.sampleRate = std::isfinite (rawRate) && rawRate > 0.0 ? juce::jlimit (8000.0, 384000.0, rawRate) : 48000.0;
     state.tempo = juce::jlimit (20.0, 400.0, root->getDoubleAttribute ("tempo", 120.0));
     state.beatsPerBar = juce::jlimit (1, 16, root->getIntAttribute ("beatsPerBar", 4));
     state.surround = root->getBoolAttribute ("surround");
@@ -5893,12 +5902,19 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     };
 
     // The relative path first, so a session moved with its audio still finds it.
+    // Reject Windows UNC paths (`\\host\share` / `//host/share`) to prevent outbound SMB probing.
+    const auto isUnc = [] (const juce::String& p) { return p.replaceCharacter ('\\', '/').startsWith ("//"); };
     const auto locate = [&] (const juce::XmlElement& xml)
     {
-        auto source = file.getParentDirectory().getChildFile (xml.getStringAttribute ("file"));
+        const auto relPath = xml.getStringAttribute ("file");
+        const auto absPath = xml.getStringAttribute ("absolute");
+        juce::File source;
 
-        if (! source.existsAsFile())
-            source = juce::File (xml.getStringAttribute ("absolute"));
+        if (relPath.isNotEmpty() && ! isUnc (relPath))
+            source = file.getParentDirectory().getChildFile (relPath);
+
+        if (! source.existsAsFile() && absPath.isNotEmpty() && ! isUnc (absPath) && juce::File::isAbsolutePath (absPath))
+            source = juce::File (absPath);
 
         const auto key = source.getFullPathName();
 

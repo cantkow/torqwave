@@ -99,7 +99,10 @@ SessionState SequencerDocument::withSequence (const Built& b, const SequenceFile
 
     for (auto& t : s.tracks)
         if (t.id == b.trackId)
+        {
             t.noteClips = { std::move (clip) };
+            break;
+        }
 
     return s;
 }

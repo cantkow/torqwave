@@ -204,13 +204,16 @@ namespace SoundControls
         void setSections (std::vector<std::pair<int, juce::String>> s) { sections = std::move (s); }
         void setIndex (int, bool notify = true);
         int getIndex() const noexcept                                { return index; }
-        juce::String getText() const                                 { return choices[index]; }
+        void setDisplayText (const juce::String& t)                  { displayOverride = t; repaint(); }
+        juce::String getText() const                                 { return displayOverride.isNotEmpty() ? displayOverride : choices[index]; }
         /** The menu a click on the text opens: each choice (its id the index + 1), a heading before each section. */
         juce::PopupMenu makeMenu() const;
         void step (int by);
         void setColour (juce::Colour c)                              { tint = c; repaint(); }
 
         std::function<void (int)> onChange;
+        std::function<void()> onShowMenu;
+        std::function<bool (int)> onStep;
 
         void refresh();
         void paint (juce::Graphics&) override;
@@ -224,6 +227,7 @@ namespace SoundControls
         void showMenu();
 
         juce::StringArray choices;
+        juce::String displayOverride;
         std::vector<std::pair<int, juce::String>> sections;
         juce::AudioParameterChoice* parameter = nullptr;
         juce::Colour tint;

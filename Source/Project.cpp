@@ -22,15 +22,26 @@ namespace
             e.setAttribute (name + "Relative", file.getRelativePathFrom (folder));
     }
 
+    bool isUncPath (const juce::String& p)
+    {
+        const auto norm = p.replaceCharacter ('\\', '/');
+        return norm.startsWith ("//");
+    }
+
     /** A path as read: the relative one when it is there (the folder moved), otherwise the full one. */
     juce::File readPath (const juce::XmlElement& e, const juce::String& name, const juce::File& project)
     {
-        if (const auto relative = e.getStringAttribute (name + "Relative"); relative.isNotEmpty())
-            if (const auto f = project.getParentDirectory().getChildFile (relative); f.exists())
-                return f;
+        const auto parent = project.getParentDirectory();
+        if (const auto relative = e.getStringAttribute (name + "Relative"); relative.isNotEmpty() && ! isUncPath (relative))
+        {
+            const auto norm = relative.replaceCharacter ('\\', '/');
+            if (! norm.contains ("/..") && ! norm.startsWith ("../") && norm != ".." && ! norm.startsWith ("/"))
+                if (const auto f = parent.getChildFile (norm); f.isAChildOf (parent) && f.exists())
+                    return f;
+        }
 
         const auto full = e.getStringAttribute (name);
-        return full.isNotEmpty() && juce::File::isAbsolutePath (full) ? juce::File (full) : juce::File();
+        return full.isNotEmpty() && ! isUncPath (full) && juce::File::isAbsolutePath (full) ? juce::File (full) : juce::File();
     }
 
     juce::String int64Text (juce::int64 v)   { return juce::String (v); }
@@ -230,10 +241,12 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
 
     std::vector<std::shared_ptr<const juce::MemoryBlock>> covers;
 
+    constexpr juce::int64 maxCoverBytes = (juce::int64) 8 << 20;
     for (auto& f : h.coverFiles)
     {
         auto m = std::make_shared<juce::MemoryBlock>();
-        f.loadFileAsData (*m);
+        if (f.existsAsFile() && f.getSize() <= maxCoverBytes)
+            f.loadFileAsData (*m);
         covers.push_back (std::move (m));
     }
 
@@ -245,7 +258,9 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
 
         for (auto& p : s.pieces)
         {
-            if (! juce::isPositiveAndBelow (p.block, (int) blocks.size()) || p.offset < 0 || p.offset + p.length > blocks[(size_t) p.block]->getNumFrames()
+            if (! juce::isPositiveAndBelow (p.block, (int) blocks.size()) || p.offset < 0 || p.length < 0
+                || p.offset > blocks[(size_t) p.block]->getNumFrames()
+                || p.length > blocks[(size_t) p.block]->getNumFrames() - p.offset
                 || blocks[(size_t) p.block]->getNumChannels() != s.channels)
                 return {};
 

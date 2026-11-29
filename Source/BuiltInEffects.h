@@ -583,7 +583,8 @@ namespace BuiltInEffects
 
         Multiband::CompressorCore core;
         std::array<std::atomic<double>, 3> reductionDb {};   // the core's after the last block, for the window
-        std::vector<float> applied;   // the parameters' values the core was last set from
+        std::array<float, 19> applied {};   // the parameters' values the core was last set from (zero-alloc on RT)
+        std::array<float, 19> currentValues() const noexcept;
         double rate = 48000.0;
         int channelsPrepared = 0;
 
@@ -714,10 +715,10 @@ namespace BuiltInEffects
         juce::AudioParameterBool* linearPhase = nullptr;
         struct BandParameters { juce::AudioParameterFloat *drive, *mix; juce::AudioParameterChoice* curve; };
         std::array<BandParameters, 3> bands {};
-        std::vector<float> valuesOfParameters() const;
+        std::array<float, 13> valuesOfParameters() const noexcept;
 
         Exciter::Core core;
-        std::vector<float> applied;
+        std::array<float, 13> applied {};
         double rate = 48000.0;
         int channelsPrepared = 0;
 
@@ -775,13 +776,13 @@ namespace BuiltInEffects
         void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     private:
-        std::vector<float> valuesOfParameters() const;
+        std::array<float, 10> valuesOfParameters() const noexcept;
 
         juce::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr, *output = nullptr;
         juce::AudioParameterBool* linearPhase = nullptr;
         std::array<std::pair<juce::AudioParameterFloat*, juce::AudioParameterFloat*>, 3> bands {};   // attack, sustain
         TransientShaper::Core core;
-        std::vector<float> applied;
+        std::array<float, 10> applied {};
         double rate = 48000.0;
         int channelsPrepared = 0;
 
@@ -829,7 +830,8 @@ namespace BuiltInEffects
 
         DynamicEq::Core core;
         std::array<std::atomic<double>, DynamicEq::numBands> gainDb {}, levelDb {};
-        std::vector<float> applied;
+        std::array<float, 1 + 11 * DynamicEq::numBands> applied {};
+        std::array<float, 1 + 11 * DynamicEq::numBands> parameterValuesArray() const noexcept;
         double rate = 48000.0;
         int channelsPrepared = 0;
 

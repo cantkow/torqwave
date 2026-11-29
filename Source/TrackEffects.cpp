@@ -83,10 +83,11 @@ void TrackEffects::Watcher::report (ParameterTouch::Kind kind, int index, float 
     if (found == byIndex.end())
         return;
 
-    // Effects may report from any thread, the audio thread included: queue it briefly.
+    // Effects may report from any thread, the audio thread included: queue without blocking.
     {
-        const juce::SpinLock::ScopedLockType sl (owner.touchesLock);
-        owner.touches.push_back ({ kind, trackId, slotId, found->second.second, value });
+        const juce::SpinLock::ScopedTryLockType sl (owner.touchesLock);
+        if (sl.isLocked() && owner.touches.size() < 256)
+            owner.touches.push_back ({ kind, trackId, slotId, found->second.second, value });
     }
 
     owner.triggerAsyncUpdate();
@@ -320,9 +321,13 @@ void TrackEffects::prepare (double sampleRate)
     const juce::ScopedLock sl (lock);
     const juce::ScopedLock sr (readers);
     rate = sampleRate;
-    midi.ensureSize (256);
-    missedLive.ensureSize (1024);
+    midi.ensureSize (4096);
+    missedLive.ensureSize (4096);
     missedLive.clear();
+    {
+        const juce::SpinLock::ScopedLockType tsl (touchesLock);
+        touches.reserve (256);
+    }
 
     for (auto& [id, chain] : chains)
         for (auto& slot : chain)
@@ -432,6 +437,8 @@ juce::uint32 TrackEffects::add (juce::uint32 trackId, std::unique_ptr<juce::Audi
 
     const auto instrument = isInstrument (*slot->plugin);
     const auto midiFx = isMidiFx (*slot->plugin);
+    slot->cachedInstrument = instrument;
+    slot->cachedMidiFx = midiFx;
 
     if (count > 0 && ! instrument && ! midiFx)
         slot->copies = copiesOf (*slot, count);
@@ -499,7 +506,7 @@ bool TrackEffects::hasInstrument (juce::uint32 trackId)
     const auto* chain = find (trackId);
     return chain != nullptr && std::any_of (chain->begin(), chain->end(), [] (auto& s)
     {
-        return isInstrument (*s->plugin) || isMidiFx (*s->plugin);
+        return s->cachedInstrument || s->cachedMidiFx;
     });
 }
 
@@ -648,6 +655,12 @@ std::unique_ptr<juce::XmlElement> TrackEffects::createXml (juce::uint32 trackId)
     }
 
     return xml;
+}
+
+void TrackEffects::setState (juce::AudioPluginInstance& plugin, const void* data, int size)
+{
+    const juce::ScopedLock sl (lock);
+    plugin.setStateInformation (data, size);
 }
 
 //==============================================================================
@@ -902,7 +915,7 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
         const auto ins = juce::jmin (2, juce::jmax (1, p.getBusCount (true) > 0 ? p.getChannelCountOfBus (true, 0) : 0));
 
         // Live MIDI FX: transforms `midi` in place before any downstream MIDI FX or instrument.
-        if (isMidiFx (p))
+        if (s.cachedMidiFx)
         {
             if (! midiPrepared)
                 gatherMidi (s, n, at);
@@ -913,7 +926,7 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
         }
 
         // An instrument: receives the track's (possibly MIDI-FX-transformed) MIDI and adds its audio.
-        if (isInstrument (p))
+        if (s.cachedInstrument)
         {
             if (! midiPrepared)
                 gatherMidi (s, n, at);
@@ -1083,8 +1096,8 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
                         continue;
                 }
 
-            const auto slotMidiFx = isMidiFx (*s->plugin);
-            const auto slotInst = isInstrument (*s->plugin);
+            const auto slotMidiFx = s->cachedMidiFx;
+            const auto slotInst = s->cachedInstrument;
             if (slotMidiFx || slotInst)
             {
                 if (! midiPrepared)

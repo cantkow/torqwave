@@ -38,7 +38,10 @@ namespace
 {
     juce::int64 floorDiv (juce::int64 a, juce::int64 b)
     {
-        return a >= 0 ? a / b : -((-a + b - 1) / b);
+        // Overflow-free Euclidean floor division for all int64_t a and b > 0 (avoids -INT64_MIN).
+        const auto q = a / b;
+        const auto r = a % b;
+        return r < 0 ? q - 1 : q;
     }
 }
 

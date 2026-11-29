@@ -7,6 +7,7 @@
 {%- assign section = page.section -%}
 {%- if page.path contains 'guide/' or page.path == 'SHORTCUTS.md' -%}{%- assign section = 'guide' -%}{%- endif -%}
 {%- if page.path contains 'compare/' -%}{%- assign section = 'compare' -%}{%- endif -%}
+{%- if page.path contains 'verification/' or page.path == 'VERIFICATION.md' -%}{%- assign section = 'verification' -%}{%- endif -%}
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -45,6 +46,7 @@
       <a href="{{ root }}sounds/release-023.html">0.23 Demos</a>
       <a href="{{ root }}sounds/"{% if section == 'sounds' %} aria-current="page"{% endif %}>Sounds</a>
       <a href="{{ root }}quality/"{% if section == 'quality' %} aria-current="page"{% endif %}>Quality</a>
+      <a href="{{ root }}verification/"{% if section == 'verification' %} aria-current="page"{% endif %}>Verification</a>
       <a href="{{ root }}guide/"{% if section == 'guide' %} aria-current="page"{% endif %}>Guide</a>
       <a href="{{ root }}compare/"{% if section == 'compare' %} aria-current="page"{% endif %}>Compare</a>
       <a class="get" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download {{ site.version }}</a>

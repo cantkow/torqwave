@@ -662,9 +662,10 @@ void StepSelector::setIndex (int i, bool notify)
         parameter->endChangeGesture();
     }
 
-    if (i != index)
+    if (i != index || displayOverride.isNotEmpty())
     {
         index = i;
+        displayOverride.clear();
         repaint();
     }
 
@@ -674,6 +675,9 @@ void StepSelector::setIndex (int i, bool notify)
 
 void StepSelector::step (int by)
 {
+    if (onStep != nullptr && onStep (by))
+        return;
+
     if (choices.isEmpty())
         return;
 
@@ -728,7 +732,8 @@ void StepSelector::paint (juce::Graphics& g)
     drawArrow (r.removeFromRight (arrow), true, hoverPart == 1);
     g.setColour (isEnabled() ? Theme::textStrong : Theme::faintText);
     g.setFont (boldFont (11.0f));
-    g.drawFittedText (choices.isEmpty() ? juce::String() : choices[index], r.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    const auto shown = displayOverride.isNotEmpty() ? displayOverride : (choices.isEmpty() ? juce::String() : choices[index]);
+    g.drawFittedText (shown, r.toNearestInt(), juce::Justification::centred, 1, 0.75f);
 }
 
 void StepSelector::mouseMove (const juce::MouseEvent& e)
@@ -780,6 +785,12 @@ juce::PopupMenu StepSelector::makeMenu() const
 
 void StepSelector::showMenu()
 {
+    if (onShowMenu != nullptr)
+    {
+        onShowMenu();
+        return;
+    }
+
     juce::Component::SafePointer<StepSelector> safe (this);
     makeMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()), [safe] (int chosen)
     {

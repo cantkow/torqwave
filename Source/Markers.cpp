@@ -398,17 +398,24 @@ std::optional<Markers> fromCsv (const juce::String& csv, double sampleRate, juce
 
     endRow();
 
-    if (quoted || rows.empty() || rows[0].size() < 4 || rows[0][0] != "Name" || rows[0][1] != "Start (s)" || rows[0][2] != "End (s)")
+    constexpr size_t maxCsvRows = 100000;
+    if (quoted || rows.empty() || rows.size() > maxCsvRows || rows[0].size() < 4 || rows[0][0] != "Name" || rows[0][1] != "Start (s)" || rows[0][2] != "End (s)")
         return {};
 
     const auto seconds = [sampleRate] (const juce::String& text) -> std::optional<juce::int64>
     {
         const auto t = text.trim();
 
-        if (t.isEmpty() || ! t.containsOnly ("0123456789.") || t.indexOfChar ('.') != t.lastIndexOfChar ('.'))
+        if (t.isEmpty() || t == "." || ! t.containsOnly ("0123456789.") || t.indexOfChar ('.') != t.lastIndexOfChar ('.'))
             return {};
 
-        return (juce::int64) std::llround (t.getDoubleValue() * sampleRate);
+        const auto frames = t.getDoubleValue() * sampleRate;
+        constexpr double maxFrames = (double) (std::numeric_limits<juce::int64>::max() / 2);
+
+        if (! std::isfinite (frames) || frames < 0.0 || frames > maxFrames)
+            return {};
+
+        return (juce::int64) std::llround (frames);
     };
 
     Markers markers;

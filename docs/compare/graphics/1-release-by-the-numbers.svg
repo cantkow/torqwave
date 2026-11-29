@@ -26,52 +26,56 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.24.1</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.24.2</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.24.1: what it adds over 0.24.0</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.24.2: what it adds over 0.24.1</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">By the numbers, counted directly from the release&#x27;s build, tests and documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="50.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="290.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+22</text>
-<text x="74.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">478</text>
-<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Synth parameters</text>
-<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 456</text>
+<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+5</text>
+<text x="74.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">20</text>
+<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Z3 formal proofs</text>
+<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 15</text>
 <line x1="74.0" y1="374.0" x2="338.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">+EQ, OTT, FreqShift, Filter</text>
-<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">FM/Fbk, Sample Noise</text>
+<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">20/20 SMT invariants proved (0</text>
+<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">CSA true positives)</text>
 <rect x="382.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3,627</text>
-<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Bit-identity</text>
-<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 3,627</text>
+<rect x="622.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+15</text>
+<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">15</text>
+<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Security &amp; RT fixes</text>
+<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 0</text>
 <line x1="406.0" y1="374.0" x2="670.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% sample-for-sample on all</text>
-<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">existing patches</text>
+<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">7 audio-thread/concurrency + 8</text>
+<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">untrusted parser fixes</text>
 <rect x="714.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="954.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="981.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+25</text>
-<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">51</text>
-<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Massive X PoC</text>
-<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 26</text>
+<text x="981.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+2</text>
+<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3</text>
+<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Drum browser groups</text>
+<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 1</text>
 <line x1="738.0" y1="374.0" x2="1002.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">% mean 1:1 lock (novelty PoC;</text>
-<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">3,121/3,121 files)</text>
+<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Factory + Maschine Imported +</text>
+<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Battery 4 Imported</text>
 <rect x="50.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="74.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">36</text>
-<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Built-in plug-ins</text>
-<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 36</text>
+<rect x="255.5" y="516.0" width="88.5" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="299.8" y="535.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+11,634</text>
+<text x="74.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">11,634</text>
+<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Local drum kits</text>
+<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 0</text>
 <line x1="74.0" y1="704.0" x2="338.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Live audio FX, MIDI FX &amp; 4</text>
-<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">instruments</text>
+<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">6,420 Maschine + 5,214 Battery</text>
+<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">4 indexed in place</text>
 <rect x="382.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="406.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">48</text>
 <text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Matrix coverage</text>
-<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 48</text>
+<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 48</text>
 <line x1="406.0" y1="704.0" x2="670.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">of 53 rows across 15 competing</text>
 <text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">tools</text>
@@ -79,32 +83,32 @@
 <rect x="730.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="738.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
 <text x="738.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Telemetry calls</text>
-<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.0: 0</text>
+<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.1: 0</text>
 <line x1="738.0" y1="704.0" x2="1002.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="738.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% offline-first, no account,</text>
 <text x="738.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">no subscription</text>
 <rect x="1054.0" y="166.0" width="496.0" height="640.0" rx="14" fill="url(#panelGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1074.0" y="166.0" width="120.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.24.0</text>
+<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.24.1</text>
 <line x1="1082.0" y1="234.0" x2="1522.0" y2="234.0" stroke="#232d40" stroke-width="1" opacity="0.8"/>
 <polygon points="1088,256 1093,261 1088,266 1083,261" fill="url(#accentH)"/>
-<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Synth DSP: 3-band EQ, OTT, Freq</text>
-<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Shifter, Filter FM/Fbk</text>
+<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">20/20 Z3 SMT proofs + 216/216 Clang</text>
+<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Static Analyzer (0 TP)</text>
 <polygon points="1088,334 1093,339 1088,344 1083,339" fill="url(#accentH)"/>
-<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">128-frame phase-preserving WTs, sample</text>
-<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Noise &amp; Chord</text>
+<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">7 audio-thread RT/concurrency + 8</text>
+<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">parser security fixes</text>
 <polygon points="1088,412 1093,417 1088,422 1083,417" fill="url(#accentH)"/>
-<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">100% bit-identical across all 3,627</text>
-<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">existing patches</text>
+<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">One-click Maschine (.mxgrp) &amp; Battery</text>
+<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">4 (.nbkt) browsers</text>
 <polygon points="1088,490 1093,495 1088,500 1083,495" fill="url(#accentH)"/>
-<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">One-click Import All Massive X -&gt;</text>
-<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Massive X Imported</text>
+<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Expansion -&gt; Subfolder -&gt; A-Z browser</text>
+<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">+ &lt; &gt; arrow stepping</text>
 <polygon points="1088,568 1093,573 1088,578 1083,573" fill="url(#accentH)"/>
-<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Massive X PoC novelty for licensed</text>
-<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">owners (MX superior)</text>
+<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Samples stay in place on disk; zero NI</text>
+<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">assets bundled</text>
 <polygon points="1088,646 1093,651 1088,656 1083,651" fill="url(#accentH)"/>
 <text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Zero Telemetry &amp; Zero Tracking</text>
 <text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">(AGPL-3.0, no account)</text>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-29 · Torqwave 0.24.1 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-29 · Torqwave 0.24.2 (released) · Sources &amp; method: docs/compare</text>
 </svg>

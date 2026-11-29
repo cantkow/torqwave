@@ -1,0 +1,31 @@
+Torqwave 0.24.2 is out.
+
+Torqwave is a free, open-source audio editor and DAW in one program for macOS, Windows and Linux — spectral editing, repair and mastering alongside multitrack sessions, instruments, a sequencer, automation, surround and video. Zero telemetry, zero tracking, no account, no subscription — 100% offline-first.
+
+HERE IS WHAT IS NEW IN 0.24.2
+
+SIX-LAYER FORMAL VERIFICATION & HARDENING PASS
+• Z3 SMT Proofs (20 / 20 PROVED, up from 15 / 20): Fixed all 5 counterexamples uncovered in the audit (sidechain/ducking high-fanout cycle detection, ducking key PDC alignment, 64-bit SF2 generator offsets, fade totality, overflow-free metronome division) — reproduce locally in <1s with `uv run --with z3-solver python3 Scripts/formal_verify.py`.
+• Clang Static Analyzer: All 216 / 216 C++20 source files analyzed (0 failures, 0 true positives remaining after fixing `Sequencer.cpp:102`).
+• Audio-Thread RT-Safety & Concurrency: Fixed all 7 memory/concurrency bugs (scrub memmove wrap, AutoFilter Comb OOB, wait-free MidiOut port snapshot, atomic AudioEngine controls, locked live plugin state, CLAP 1.2 audio-thread lifecycle & lock-free FIFO) plus hot-path RT allocation & ScopedNoDenormals hardening across all DSP.
+• Untrusted-Input Parser Hardening: Fixed all 8 parser security defects across MaschineKit, MassiveX, FramePlayer, SFZ, Project, Markers CSV, and SessionFile — 2,811 / 2,811 Release --headless PASS, 2,706 post-fix ASan+UBSan checks with 0 Source/ hits, and 100% WaveSynth bit-identity on all 3,627 patches.
+• Interactive Verification Infographic: https://bobclawblaw.github.io/torqwave/verification/
+
+ONE-CLICK "MASCHINE IMPORTED" & "BATTERY 4 IMPORTED" BROWSER CATEGORIES IN BASIC DRUMS
+• Clean-room convenience library browsers for licensed Native Instruments Maschine and Battery 4 users (Maschine and Battery 4 remain the dedicated instruments; Torqwave bundles zero NI assets and never copies audio samples).
+• Click "Import All Maschine Kits..." (.mxgrp) or "Import All Battery 4 Kits..." (.nbkt) right from Basic Drums' Kit selector to index local Factory & Expansion kits by Expansion / Bank -> Subfolder -> A–Z pages with < / > stepping and instant on-demand loading.
+• One-click Files > "Drop Current Kit Pattern on Track" or "Export Current Kit Pattern to MIDI..." while browsing loaded Maschine kits.
+
+ZERO TELEMETRY & ZERO TRACKING
+• 100% offline-first by engineering rule and line-by-line source audit across all 202,297 LOC: no account, no subscription, no analytics, no crash beacons, no licence phone-home.
+
+WHAT IT STILL DOESN'T DO
+No Dolby Atmos, no ARA 2, no full neural stem export, no legacy VST2 (CLAP 1.2, VST3, AU and LV2 are native), no TSan/libFuzzer campaign yet, and installers aren't notarized with a Developer ID yet. Our Verification page and 15-product matrix list every gap as plainly as what's built.
+
+EXPLORE VERIFICATION, HEAR 1,243 CLIPS & COMPARE
+Verification Infographic: https://bobclawblaw.github.io/torqwave/verification/
+Site: https://bobclawblaw.github.io/torqwave/
+Full 15-product matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+GET TORQWAVE 0.24.2 (FREE, AGPL-3.0)
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.24.2

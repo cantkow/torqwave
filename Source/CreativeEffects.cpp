@@ -193,6 +193,7 @@ double DelayProcessor::getTailLengthSeconds() const
 
 void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = buffer.getNumChannels();
     if (numSamples <= 0 || numCh <= 0 || lines[0].empty())
@@ -342,6 +343,7 @@ void DistortionProcessor::reset()
 
 void DistortionProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
@@ -469,6 +471,7 @@ void AutoFilterProcessor::reset()
 
 void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     auto main = getBusBuffer (buffer, true, 0);
     const auto numSamples = main.getNumSamples();
     const auto numCh = juce::jmin (2, main.getNumChannels());
@@ -554,7 +557,8 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                     const auto period = juce::jlimit (2.0f, (float) (n - 3), (float) (rate / hz));
                     auto r = (float) combWrite[(size_t) ch] - period;
                     if (r < 0.0f) r += (float) n;
-                    const auto i0 = (int) r;
+                    if (r >= (float) n) r -= (float) n;
+                    const auto i0 = juce::jlimit (0, n - 1, (int) r);
                     const auto frac = r - (float) i0;
                     const auto delayed = line[(size_t) i0] + frac * (line[(size_t) ((i0 + 1) % n)] - line[(size_t) i0]);
                     combDamp[(size_t) ch] += 0.5f * (delayed - combDamp[(size_t) ch]);
@@ -651,6 +655,7 @@ float VolumeShaperProcessor::curveGainAt (double phase) const noexcept
 
 void VolumeShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
@@ -799,6 +804,7 @@ void NoiseGateProcessor::processInternal (juce::AudioBuffer<float>& main, const 
 
 void NoiseGateProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     auto main = getBusBuffer (buffer, true, 0);
     const bool hasKey = sidechain->get() && getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
     if (hasKey)
@@ -850,6 +856,7 @@ void TremoloProcessor::reset()
 
 void TremoloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
@@ -924,6 +931,7 @@ void FrequencyShifterProcessor::reset()
 
 void FrequencyShifterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
@@ -1043,6 +1051,7 @@ double ShimmerDelayProcessor::getTailLengthSeconds() const
 
 void ShimmerDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0 || delayLines[0].empty() || grainBuf[0].empty())
@@ -1290,6 +1299,7 @@ void VocoderProcessor::processInternal (juce::AudioBuffer<float>& main, const ju
 
 void VocoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     auto main = getBusBuffer (buffer, true, 0);
     const bool hasCarrier = carrier->getIndex() == 3 && getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
     if (hasCarrier)
@@ -1449,6 +1459,7 @@ void SpectralFreezeProcessor::processFrame (int ch, bool frozen, float blurCoeff
 
 void SpectralFreezeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numCh = juce::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)

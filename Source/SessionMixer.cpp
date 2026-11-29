@@ -44,16 +44,17 @@ SurroundGains surroundGains (const SurroundPan& pan, bool sevenOne)
         const auto x = juce::jlimit (-1.0, 1.0, (double) pan.x + (side == 0 ? -offset : offset));
         const auto y = juce::jlimit (-1.0, 1.0, (double) pan.y);
         const auto d = juce::jmin (1.0, std::hypot (x, y));
-        std::vector<double> p (angles.size(), 0.0);
+        std::array<double, 7> p {};
+        const auto count = angles.size();
 
         if (d > 0.0)
         {
             const auto theta = juce::radiansToDegrees (std::atan2 (x, y));
 
-            for (size_t i = 0; i < angles.size(); ++i)
+            for (size_t i = 0; i < count; ++i)
             {
                 const auto a = angles[i];
-                const auto b = i + 1 < angles.size() ? angles[i + 1] : angles[0] + 360.0;
+                const auto b = i + 1 < count ? angles[i + 1] : angles[0] + 360.0;
                 const auto t = theta < a ? theta + 360.0 : theta;
 
                 if (t < a || t > b)
@@ -61,7 +62,7 @@ SurroundGains surroundGains (const SurroundPan& pan, bool sevenOne)
 
                 // Within a millionth of the way of a speaker, that speaker alone.
                 const auto f = (t - a) / (b - a);
-                const auto next = (i + 1) % angles.size();
+                const auto next = (i + 1) % count;
 
                 if (f < 1.0e-6)
                     p[i] = 1.0;
@@ -77,9 +78,9 @@ SurroundGains surroundGains (const SurroundPan& pan, bool sevenOne)
             }
         }
 
-        const auto spread = (1.0 - d * d) / (double) angles.size();
+        const auto spread = (1.0 - d * d) / (double) count;
 
-        for (size_t k = 0; k < p.size(); ++k)
+        for (size_t k = 0; k < count; ++k)
             gains[(size_t) side][(size_t) channels[k]] = (float) (scale * std::sqrt (d * d * p[k] * p[k] + spread));
     }
 
@@ -302,7 +303,15 @@ namespace
 
         for (auto& t : state.tracks)
         {
-            if (t.isControl() || (! t.isBus && ! runsEffects (t)) || t.id == track.id)
+            if (t.isControl() || t.id == track.id)
+                continue;
+
+            // Ducking: key must be read at least as far ahead as any track ducking under it,
+            // so the ducking envelope aligns sample-accurately behind latent buses.
+            if (! t.isBus && t.ducking.isOn() && t.ducking.keyTrackId == track.id)
+                most = juce::jmax (most, aheadOf (state, t, inserts, depth + 1));
+
+            if (! t.isBus && ! runsEffects (t))
                 continue;
 
             for (auto& chain : t.sidechains)
@@ -1277,7 +1286,8 @@ void prime (const SessionState& state, juce::int64 start, Buffers& buffers, Inse
         delay.write = 0;
     }
 
-    buffers.ducks.clear();
+    for (auto& [id, duck] : buffers.ducks)
+        duck = {};
 
     // The longest path: a track's own latency plus that of the buses it feeds.
     int longest = 0;

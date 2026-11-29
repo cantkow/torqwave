@@ -39,7 +39,7 @@ namespace MidiOut
 
         for (auto& id : wanted)
         {
-            if (id.isEmpty() || indexOf (id) >= 0)
+            if (id.isEmpty() || indexOfLocked (id) >= 0)
                 continue;
 
             const auto free = std::find_if (identifiers.begin(), identifiers.end(), [] (auto& s) { return s.isEmpty(); });
@@ -59,6 +59,7 @@ namespace MidiOut
                 channel.reset();
         }
 
+        publishRtNames();
         return failed;
     }
 
@@ -73,6 +74,31 @@ namespace MidiOut
         const auto i = (size_t) (free - identifiers.begin());
         outputs[i] = std::move (output);
         identifiers[i] = identifier;
+        publishRtNames();
+    }
+
+    int Sender::indexOfLocked (const juce::String& identifier) const noexcept
+    {
+        if (identifier.isEmpty())
+            return -1;
+
+        for (int i = 0; i < maxPorts; ++i)
+            if (identifiers[(size_t) i] == identifier)
+                return i;
+
+        return -1;
+    }
+
+    void Sender::publishRtNames() noexcept
+    {
+        const juce::SpinLock::ScopedLockType sl (rtNamesLock);
+
+        for (int i = 0; i < maxPorts; ++i)
+        {
+            const auto* utf8 = identifiers[(size_t) i].toRawUTF8();
+            std::strncpy (rtNames[(size_t) i].text, utf8 != nullptr ? utf8 : "", sizeof (PortName::text) - 1);
+            rtNames[(size_t) i].text[sizeof (PortName::text) - 1] = '\0';
+        }
     }
 
     int Sender::indexOf (const juce::String& identifier) const noexcept
@@ -80,8 +106,18 @@ namespace MidiOut
         if (identifier.isEmpty())
             return -1;
 
+        const juce::SpinLock::ScopedTryLockType sl (rtNamesLock);
+
+        if (! sl.isLocked())
+            return -1;
+
+        const auto* utf8 = identifier.toRawUTF8();
+
+        if (utf8 == nullptr || utf8[0] == '\0')
+            return -1;
+
         for (int i = 0; i < maxPorts; ++i)
-            if (identifiers[(size_t) i] == identifier)
+            if (rtNames[(size_t) i].text[0] != '\0' && std::strcmp (rtNames[(size_t) i].text, utf8) == 0)
                 return i;
 
         return -1;

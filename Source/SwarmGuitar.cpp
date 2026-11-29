@@ -853,6 +853,7 @@ void SwarmGuitarProcessor::setAmps()
 
 void SwarmGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto n = buffer.getNumSamples();
     buffer.clear();
 

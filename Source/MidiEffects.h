@@ -48,6 +48,8 @@ namespace BuiltInEffects
         std::vector<HeldNote> held;
         std::vector<HeldNote> latched;
         std::vector<HeldNote> sequence;
+        std::vector<HeldNote> sortScratch;
+        juce::MidiBuffer outScratch;
         int stepIndex = 0;
         double samplesUntilStep = 0.0;
         int activePitch = -1, activeChannel = 1;
@@ -82,6 +84,7 @@ namespace BuiltInEffects
         double rate = 48000.0;
         std::array<std::vector<int>, 128> soundingForKey;
         std::vector<PendingNote> pending;
+        juce::MidiBuffer outScratch;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiChordProcessor)
     };
@@ -107,6 +110,7 @@ namespace BuiltInEffects
         juce::AudioParameterFloat* transpose = nullptr;
 
         std::array<int, 128> activeMapping {}; // -1: not held / filtered
+        juce::MidiBuffer outScratch;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiScaleProcessor)
     };
@@ -135,6 +139,7 @@ namespace BuiltInEffects
         double rate = 48000.0;
         juce::int64 sampleClock = 0;
         std::vector<Scheduled> queue;
+        juce::MidiBuffer outScratch;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiEchoProcessor)
     };

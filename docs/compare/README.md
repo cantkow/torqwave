@@ -111,3 +111,10 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 - Adds one-click **`Import All Massive X Patches...`** → **`Massive X Imported`** browser group (`Bank → Category → A–Z pages`, `<2 ms` on-demand `.nksf` loading) and major translation upgrades verified on 3,121/3,121 local files — explicitly framed as an experimental proof-of-concept novelty for licensed Native Instruments Massive X owners (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets).
 - Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.24.2
+
+- 0.24.2 is set against 0.24.1 (matrix coverage stays at **48 of 53** rows; updated Basic Drums kit browser notes reflect 0.24.2).
+- Adds one-click **`Import All Maschine Kits...`** (`.mxgrp`) and **`Import All Battery 4 Kits...`** (`.nbkt`) into dedicated **`Maschine Imported`** and **`Battery 4 Imported`** categories inside Basic Drums' Kit selector (Expansion / Bank → Subfolder → A–Z pages, `<`/`>` arrow stepping, instant on-demand loading with samples staying in place, plus one-click **Drop Current Kit Pattern on Track** for loaded Maschine kits) — clean-room convenience browsers for licensed Native Instruments users with zero NI assets bundled.
+- Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
+- The other products' cells were not read again for it: they are as read on 2026-11-23.

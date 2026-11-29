@@ -174,7 +174,7 @@ std::unique_ptr<juce::WebInputStream> Client::open (const juce::String& path, co
         headers << "Content-Type: application/json\r\n";
 
     if (key.isNotEmpty())
-        headers << "Authorization: Bearer " << key << "\r\n";
+        headers << "Authorization: Bearer " << key.removeCharacters ("\r\n") << "\r\n";
 
     stream->withExtraHeaders (headers).withConnectionTimeout (timeoutMs);
 

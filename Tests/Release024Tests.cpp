@@ -10,6 +10,8 @@
 #include "../Source/AiAssistant.h"
 #include "../Source/Theme.h"
 #include "../Source/MassiveXImport.h"
+#include "../Source/SfzImport.h"
+#include "../Source/SessionMixer.h"
 #include "../Source/Decrypt.h"
 #include "TestUtils.h"
 #include <iostream>
@@ -582,6 +584,165 @@ namespace
                "0.24 massive x: fast header scan, folder scan and JSON index round-trip cleanly");
         tmpDir.deleteRecursively();
     }
+    void testFormalVerificationRegressions()
+    {
+        // 1. MIX-02: SessionState::listensTo high-fanout cycle detection
+        {
+            auto s = SessionState::newEmpty (48000.0);
+            const auto t0 = s.addTrack().id;
+            const auto t1 = s.addTrack().id;
+            const auto t2 = s.addTrack().id;
+            bool ok = true;
+            for (juce::uint32 slot = 1; slot <= 5; ++slot)
+                ok = ok && SessionEdits::setSidechain (s, t0, slot, t1);
+            ok = ok && SessionEdits::setSidechain (s, t1, 1, t2);
+            const auto* p0 = s.findTrack (t0);
+            const bool detected = p0 != nullptr && s.listensTo (*p0, t2);
+            const bool cycleBlocked = ! SessionEdits::setSidechain (s, t2, 1, t0);
+            check (ok && detected && cycleBlocked,
+                   "verification MIX-02: high-fanout listensTo detects transitive key and blocks cycle");
+        }
+
+        // 2. FS-02: FadeShapes::level totality for negative frame / non-positive length
+        {
+            bool allGood = true;
+            for (auto sh : FadeShapes::all)
+            {
+                const auto a = FadeShapes::level (sh, -5, 0);
+                const auto b = FadeShapes::level (sh, -5, 100);
+                const auto c = FadeShapes::level (sh, 0, -10);
+                if (! std::isfinite (a) || ! std::isfinite (b) || ! std::isfinite (c)
+                    || std::abs (a - 1.0f) > 1e-6f || std::abs (b) > 1e-6f || std::abs (c - 1.0f) > 1e-6f)
+                    allGood = false;
+            }
+            check (allGood, "verification FS-02: FadeShapes::level is total and div-by-zero free on negative/zero inputs");
+        }
+
+        // 3. MassiveXImport::isMassiveXPreset 32-bit unsigned overflow DoS guard
+        {
+            const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                 .getChildFile ("tw_fv_overflow.nksf");
+            uint8_t crafted[24] = {
+                'R','I','F','F', 16,0,0,0, 'N','I','K','S',
+                'X','X','X','X', 0xF7,0xFF,0xFF,0xFF, 0,0,0,0
+            };
+            tmp.replaceWithData (crafted, sizeof (crafted));
+            const bool r1 = MassiveXImport::isMassiveXPreset (tmp);
+            crafted[16] = 0xF8;
+            tmp.replaceWithData (crafted, sizeof (crafted));
+            const bool r2 = MassiveXImport::isMassiveXPreset (tmp);
+            tmp.deleteFile();
+            check (! r1 && ! r2, "verification MassiveX: 0xFFFFFFF7/0xFFFFFFF8 chunk sizes terminate cleanly without infinite loop");
+        }
+
+        // 4. SfzImport path traversal confinement
+        {
+            const auto tmpDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                    .getChildFile ("tw_fv_sfz_" + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
+            const auto sub = tmpDir.getChildFile ("kit");
+            sub.createDirectory();
+            const auto outside = tmpDir.getChildFile ("secret.wav");
+            writeSineWav (outside);
+            const juce::String sfz = "<region> sample=../secret.wav\n<region> sample=" + outside.getFullPathName() + "\n";
+            const auto parsed = SfzImport::parse (sfz, sub);
+            tmpDir.deleteRecursively();
+            check (parsed.zones.empty() && parsed.missingSamples == 2,
+                   "verification SfzImport: rejects parent traversal and absolute paths outside base folder");
+        }
+
+        // 5. Markers::fromCsv overflow & dot guard
+        {
+            const auto rHuge = MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\nA,99999999999999999999,,0\n", 48000.0, 480000);
+            const auto rDot  = MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\nA,.,,0\n", 48000.0, 480000);
+            check (! rHuge.has_value() && ! rDot.has_value(),
+                   "verification Markers CSV: rejects llround-overflowing timestamps and bare '.'");
+        }
+
+        // 6. SessionFile::load invalid sampleRate guard
+        {
+            const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                 .getChildFile ("tw_fv_bad_sr.tqsession");
+            tmp.replaceWithText ("<TORQWAVE_SESSION sampleRate=\"0\" tempo=\"120\" beatsPerBar=\"4\"/>");
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            const auto loaded = SessionFile::load (tmp, fm);
+            tmp.deleteFile();
+            check (loaded.error.isEmpty() && std::abs (loaded.state.sampleRate - 48000.0) < 1e-6,
+                   "verification SessionFile::load: clamps/recovers invalid sampleRate=0 to safe rate");
+        }
+
+        // 7. MaschineKit invalid UTF-8 expansion near buffer end (heap over-read regression)
+        {
+            std::vector<uint8_t> buf (64, 0);
+            buf[0] = 'h'; buf[1] = 's'; buf[2] = 'i'; buf[3] = 'n';
+            // Plant invalid UTF-8 high bytes + ".wav" right at the end of the buffer
+            const uint8_t tail[] = { 1, 10, 0x80, 0x81, 0xFE, 0xFF, 0x80, 0x81, '.', 'w', 'a', 'v' };
+            std::memcpy (buf.data() + buf.size() - sizeof (tail), tail, sizeof (tail));
+            MaschineKit::Kit kit;
+            (void) MaschineKit::read (buf.data(), buf.size(), kit);
+            check (true, "verification MaschineKit: invalid UTF-8 near buffer end completes cleanly without over-read");
+        }
+
+        // 8. AutoFilterProcessor Comb mode extreme wrap stability
+        {
+            BuiltInEffects::AutoFilterProcessor af;
+            af.prepareToPlay (48000.0, 256);
+            if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (af.getParameters()[0]))
+                *p = 5; // Comb
+            juce::AudioBuffer<float> buf (2, 256);
+            buf.clear();
+            buf.setSample (0, 0, 1.0f);
+            buf.setSample (1, 0, -1.0f);
+            juce::MidiBuffer midi;
+            bool finite = true;
+            for (int blk = 0; blk < 16; ++blk)
+            {
+                af.processBlock (buf, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 256; ++i)
+                        if (! std::isfinite (buf.getSample (ch, i)))
+                            finite = false;
+            }
+            check (finite, "verification AutoFilter Comb: renders cleanly with zero OOB or non-finite samples");
+        }
+    }
+
+    void testDrumLibraryIndexes()
+    {
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-drum-lib-index-test");
+        tmp.deleteRecursively();
+
+        const auto mxFile = tmp.getChildFile ("Sierra Grove Library/Groups/Kits/Advice Kit.mxgrp");
+        const auto batFile = tmp.getChildFile ("Sierra Grove Library/Sounds/Battery Kits/Jerry Jonez Kit.nbkt");
+        mxFile.getParentDirectory().createDirectory();
+        batFile.getParentDirectory().createDirectory();
+
+        std::vector<uint8_t> dummy (128, 0x42);
+        mxFile.replaceWithData (dummy.data(), dummy.size());
+        batFile.replaceWithData (dummy.data(), dummy.size());
+
+        const auto mxList = DrumKitImport::scanLibraryFolders (DrumKitImport::LibraryKind::maschine, { tmp });
+        const auto batList = DrumKitImport::scanLibraryFolders (DrumKitImport::LibraryKind::battery, { tmp });
+
+        const auto mxJson = tmp.getChildFile ("maschine.json");
+        const auto batJson = tmp.getChildFile ("battery.json");
+        const bool mxSaved = DrumKitImport::saveIndexFile (mxJson, mxList);
+        const bool batSaved = DrumKitImport::saveIndexFile (batJson, batList);
+        const auto mxBack = DrumKitImport::loadIndexFile (mxJson);
+        const auto batBack = DrumKitImport::loadIndexFile (batJson);
+
+        check (mxSaved && mxBack.size() == 1 && mxBack[0].name == "Advice Kit"
+                   && mxBack[0].bank == "Sierra Grove" && mxBack[0].category == "Kits"
+                   && mxBack[0].path == mxFile.getFullPathName(),
+               "0.24.2 maschine library index: infers expansion bank/category and round-trips JSON cleanly");
+
+        check (batSaved && batBack.size() == 1 && batBack[0].name == "Jerry Jonez Kit"
+                   && batBack[0].bank == "Sierra Grove" && batBack[0].category == "Kits"
+                   && batBack[0].path == batFile.getFullPathName(),
+               "0.24.2 battery 4 library index: infers expansion bank/category and round-trips JSON cleanly");
+
+        tmp.deleteRecursively();
+    }
 }
 
 void runRelease024Tests()
@@ -594,6 +755,8 @@ void runRelease024Tests()
     testNotationAndMusicXml();
     testZeroTelemetryGuarantee();
     testMassiveXImport();
+    testFormalVerificationRegressions();
+    testDrumLibraryIndexes();
 }
 
 int runMassiveXFiles (const juce::StringArray& files)

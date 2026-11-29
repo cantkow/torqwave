@@ -159,12 +159,17 @@ namespace
             clap_event_param_gesture_t gesture;
         };
 
+        static constexpr size_t maxEvents = 1024;
         std::vector<AnyEvent> events;
 
-        void clear() { events.clear(); }
+        EventQueue() { events.reserve (maxEvents); }
 
-        void addNote (uint16_t type, uint32_t sampleOffset, int16_t channel, int16_t key, double velocity)
+        void clear() noexcept { events.clear(); }
+
+        void addNote (uint16_t type, uint32_t sampleOffset, int16_t channel, int16_t key, double velocity) noexcept
         {
+            if (events.size() >= events.capacity())
+                return;
             AnyEvent e {};
             e.note.header.size = sizeof (clap_event_note_t);
             e.note.header.time = sampleOffset;
@@ -179,9 +184,9 @@ namespace
             events.push_back (e);
         }
 
-        void addRawMidi (uint32_t sampleOffset, const uint8_t* bytes, int size)
+        void addRawMidi (uint32_t sampleOffset, const uint8_t* bytes, int size) noexcept
         {
-            if (size <= 0 || size > 3)
+            if (size <= 0 || size > 3 || events.size() >= events.capacity())
                 return;
             AnyEvent e {};
             e.midi.header.size = sizeof (clap_event_midi_t);
@@ -195,8 +200,10 @@ namespace
             events.push_back (e);
         }
 
-        void addParamValue (uint32_t sampleOffset, clap_id paramId, void* cookie, double plainValue)
+        void addParamValue (uint32_t sampleOffset, clap_id paramId, void* cookie, double plainValue) noexcept
         {
+            if (events.size() >= events.capacity())
+                return;
             AnyEvent e {};
             e.paramValue.header.size = sizeof (clap_event_param_value_t);
             e.paramValue.header.time = sampleOffset;
@@ -229,6 +236,8 @@ namespace
             if (ev == nullptr || ev->size > sizeof (AnyEvent))
                 return false;
             auto* q = static_cast<EventQueue*> (list->ctx);
+            if (q->events.size() >= q->events.capacity())
+                return false;
             AnyEvent copy {};
             std::memcpy (&copy, ev, ev->size);
             q->events.push_back (copy);
@@ -403,14 +412,13 @@ namespace
             currentRate = juce::jmax (8000.0, sampleRate);
             const auto block = (uint32_t) juce::jmax (1, maxBlockSize);
 
-            if (processing) { plugin->stop_processing (plugin); processing = false; }
-            if (activated)  { plugin->deactivate (plugin); activated = false; }
+            if (processing.exchange (false)) { plugin->stop_processing (plugin); }
+            if (activated.exchange (false))  { plugin->deactivate (plugin); }
 
+            // Per CLAP 1.2 specification, activate() runs on the main thread while
+            // start_processing() is deferred to the audio thread on the first processBlock().
             if (plugin->activate (plugin, currentRate, 1, block))
-            {
-                activated = true;
-                processing = plugin->start_processing (plugin);
-            }
+                activated.store (true);
 
             if (extLatency != nullptr && extLatency->get != nullptr)
                 setLatencySamples ((int) extLatency->get (plugin));
@@ -423,25 +431,26 @@ namespace
         {
             if (plugin != nullptr)
             {
-                if (processing) { plugin->stop_processing (plugin); processing = false; }
-                if (activated)  { plugin->deactivate (plugin); activated = false; }
+                if (processing.exchange (false)) { plugin->stop_processing (plugin); }
+                if (activated.exchange (false))  { plugin->deactivate (plugin); }
             }
         }
 
         void reset() override
         {
-            if (plugin != nullptr && plugin->reset != nullptr && activated)
+            if (plugin != nullptr && plugin->reset != nullptr && activated.load())
                 plugin->reset (plugin);
         }
 
         void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
         {
+            juce::ScopedNoDenormals noDenormals;
             const auto numSamples = buffer.getNumSamples();
-            if (plugin == nullptr || ! activated || numSamples <= 0)
+            if (plugin == nullptr || ! activated.load() || numSamples <= 0)
                 return;
 
-            if (! processing)
-                processing = plugin->start_processing (plugin);
+            if (! processing.load())
+                processing.store (plugin->start_processing (plugin));
 
             if (inCopy.getNumSamples() < numSamples)
             {
@@ -460,12 +469,22 @@ namespace
             inEvents.clear();
             outEvents.clear();
 
-            // Flush queued host parameter changes
+            // Drain lock-free FIFO of queued host parameter changes
             {
-                const juce::SpinLock::ScopedLockType sl (pendingParamLock);
-                for (const auto& pc : pendingParams)
+                int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+                const auto ready = paramFifo.getNumReady();
+                paramFifo.prepareToRead (ready, start1, size1, start2, size2);
+                for (int i = 0; i < size1; ++i)
+                {
+                    const auto& pc = paramRing[(size_t) (start1 + i)];
                     inEvents.addParamValue (0, pc.id, pc.cookie, pc.plain);
-                pendingParams.clear();
+                }
+                for (int i = 0; i < size2; ++i)
+                {
+                    const auto& pc = paramRing[(size_t) (start2 + i)];
+                    inEvents.addParamValue (0, pc.id, pc.cookie, pc.plain);
+                }
+                paramFifo.finishedRead (size1 + size2);
             }
 
             // Convert incoming JUCE MIDI to CLAP events
@@ -626,8 +645,14 @@ namespace
 
         void queueParamChange (clap_id id, void* cookie, double plain)
         {
-            const juce::SpinLock::ScopedLockType sl (pendingParamLock);
-            pendingParams.push_back ({ id, cookie, plain });
+            const juce::SpinLock::ScopedTryLockType sl (paramWriteLock);
+            if (! sl.isLocked())
+                return;
+            int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+            paramFifo.prepareToWrite (1, start1, size1, start2, size2);
+            if (size1 > 0)
+                paramRing[(size_t) start1] = { id, cookie, plain };
+            paramFifo.finishedWrite (size1);
         }
 
         static clap_host_t makeHost (void* hostData) noexcept
@@ -659,15 +684,17 @@ namespace
         const clap_plugin_tail_t*    extTail    = nullptr;
         const clap_plugin_gui_t*     extGui     = nullptr;
 
-        bool activated = false, processing = false;
+        std::atomic<bool> activated { false }, processing { false };
         double currentRate = 48000.0;
         int64_t steadyTime = 0;
 
         juce::AudioBuffer<float> inCopy, outCopy;
         EventQueue inEvents, outEvents;
         std::map<clap_id, ClapParameter*> paramMap;
-        juce::SpinLock pendingParamLock;
-        std::vector<ParamChange> pendingParams;
+        static constexpr int paramRingSize = 512;
+        juce::SpinLock paramWriteLock;
+        juce::AbstractFifo paramFifo { paramRingSize };
+        std::array<ParamChange, paramRingSize> paramRing {};
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginInstance)
     };

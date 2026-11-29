@@ -993,13 +993,38 @@ DrumMachineEditor::DrumMachineEditor (BuiltInEffects::BasicDrumsProcessor& p)
         kitNames.add (kit.name);
 
     kits.setChoices (kitNames);
-    kits.setIndex (juce::jmax (0, DrumMachine::kitIndex (drums.getKitName())), false);
+    if (const auto fi = DrumMachine::kitIndex (drums.getKitName()); fi >= 0)
+        kits.setIndex (fi, false);
+    else if (drums.getKitName().isNotEmpty())
+        kits.setDisplayText (drums.getKitName());
     kits.onChange = [this] (int i)
     {
+        browseGroup = BrowseGroup::factory;
+        browseIndex = -1;
+        currentMaschineFile = juce::File();
+        currentMaschineHasPattern = false;
         drums.applyKit (DrumMachine::kits()[(size_t) i]);
         showSelected();
     };
-    kits.setTooltip ("The factory kits: every sound's settings, its effects, and the bus and space at once");
+    kits.onShowMenu = [this] { showKitsMenu(); };
+    kits.onStep = [this] (int by) -> bool
+    {
+        if (browseGroup == BrowseGroup::factory)
+            return false;
+        const bool isMaschine = (browseGroup == BrowseGroup::maschine);
+        const auto list = (isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery()).kits();
+        if (list.empty())
+        {
+            browseGroup = BrowseGroup::factory;
+            browseIndex = -1;
+            return false;
+        }
+        const int n = (int) list.size();
+        const int next = ((browseIndex < 0 ? 0 : browseIndex) + by + n) % n;
+        loadImportedLibraryKit (isMaschine, next);
+        return true;
+    };
+    kits.setTooltip ("Factory kits, Maschine Imported, and Battery 4 Imported kits (arrows step through the active group)");
     kitPanel.addAndMakeVisible (kits);
     kitPanel.addAndMakeVisible (presets);
 
@@ -1665,17 +1690,273 @@ void DrumMachineEditor::importKit (const juce::File& from, bool folder, bool mas
         DrumKitImport::importBatteryKit (*this, drums, chooser, done, from);
 }
 
+void DrumMachineEditor::loadImportedLibraryKit (bool isMaschine, int index)
+{
+    auto& lib = isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery();
+    const auto list = lib.kits();
+    if (! juce::isPositiveAndBelow (index, (int) list.size()))
+        return;
+
+    const auto& entry = list[(size_t) index];
+    const auto kind = isMaschine ? DrumKitImport::LibraryKind::maschine : DrumKitImport::LibraryKind::battery;
+    const juce::File file (entry.path);
+
+    juce::String status;
+    bool hasPattern = false;
+    const auto err = DrumKitImport::loadImportedKitNow (drums, kind, file, status, hasPattern);
+    if (err.isNotEmpty())
+    {
+        say (err);
+        return;
+    }
+
+    browseGroup = isMaschine ? BrowseGroup::maschine : BrowseGroup::battery;
+    browseIndex = index;
+    currentMaschineFile = isMaschine ? file : juce::File();
+    currentMaschineHasPattern = isMaschine && hasPattern;
+    kits.setDisplayText (entry.name);
+    showSelected();
+    say (status);
+}
+
+void DrumMachineEditor::askImportAllLibraryKits (bool isMaschine, bool pickCustomFolder)
+{
+    const auto kind = isMaschine ? DrumKitImport::LibraryKind::maschine : DrumKitImport::LibraryKind::battery;
+    const juce::String label = isMaschine ? "Maschine" : "Battery 4";
+    const juce::String groupName = isMaschine ? "Maschine Imported" : "Battery 4 Imported";
+
+    const auto runScan = [safe = juce::Component::SafePointer<DrumMachineEditor> (this), isMaschine, label, groupName]
+                         (juce::Array<juce::File> folders, bool merge)
+    {
+        if (folders.isEmpty()) return;
+        if (safe != nullptr)
+            safe->say ("Scanning local " + label + " kits...");
+
+        juce::Thread::launch ([safe, isMaschine, label, groupName, folders, merge]()
+        {
+            auto& lib = isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery();
+            const int total = lib.importFolders (folders, merge);
+            const auto list = lib.kits();
+            std::set<juce::String> banks;
+            for (const auto& k : list) banks.insert (k.bank);
+
+            juce::MessageManager::callAsync ([safe, total, numBanks = (int) banks.size(), label, groupName]()
+            {
+                const auto msg = total > 0
+                    ? "Indexed " + juce::String (total) + " " + label + " kit" + (total == 1 ? "" : "s")
+                        + " across " + juce::String (numBanks) + " expansion" + (numBanks == 1 ? "" : "s")
+                        + " into \"" + groupName + "\".\n\nKits and samples stay in place on your drive and load on demand."
+                    : "No " + label + " kit files were found in the selected folder.";
+                if (safe != nullptr)
+                    safe->say (total > 0 ? ("Indexed " + juce::String (total) + " " + label + " kits into " + groupName + ".")
+                                         : ("No " + label + " kits found."));
+                juce::AlertWindow::showMessageBoxAsync (total > 0 ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+                                                        groupName, msg);
+            });
+        });
+    };
+
+    if (! pickCustomFolder)
+    {
+        const auto detected = DrumKitImport::defaultLocalLibraryFolders (kind);
+        if (! detected.isEmpty())
+        {
+            runScan (detected, false);
+            return;
+        }
+    }
+
+    const auto startDir = juce::File ("/Users/Shared").isDirectory()
+                        ? juce::File ("/Users/Shared")
+                        : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    chooser = std::make_unique<juce::FileChooser> ("Select " + label + " Kits Folder", startDir);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [runScan, pickCustomFolder] (const juce::FileChooser& c)
+    {
+        const auto dir = c.getResult();
+        if (dir.isDirectory())
+            runScan ({ dir }, pickCustomFolder);
+    });
+}
+
+void DrumMachineEditor::showKitsMenu()
+{
+    constexpr int maschineIds = 1000000, batteryIds = 2000000;
+    constexpr int importAllMaschineId = 3000001, addMaschineFolderId = 3000002, clearMaschineId = 3000003;
+    constexpr int importAllBatteryId  = 3000004, addBatteryFolderId  = 3000005, clearBatteryId  = 3000006;
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Factory Kits");
+    const auto& factory = DrumMachine::kits();
+    for (int i = 0; i < (int) factory.size(); ++i)
+        menu.addItem (i + 1, factory[(size_t) i].name, true, browseGroup == BrowseGroup::factory && i == kits.getIndex());
+
+    auto buildLibrarySubMenu = [&] (const std::vector<DrumKitImport::IndexedKit>& list, int idBase, BrowseGroup group,
+                                    int importAllId, int addFolderId, int clearId,
+                                    const juce::String& label, bool& outTicked)
+    {
+        juce::PopupMenu sub;
+        outTicked = false;
+        if (list.empty())
+        {
+            sub.addItem (-1, "None yet: click Import All " + label + " Kits...", false);
+        }
+        else
+        {
+            auto addPaged = [&] (juce::PopupMenu& target, const std::vector<int>& indices, bool& holdsCur)
+            {
+                constexpr int pageSize = 30;
+                if ((int) indices.size() <= pageSize)
+                {
+                    for (int idx : indices)
+                    {
+                        const bool isCur = (browseGroup == group && idx == browseIndex);
+                        holdsCur = holdsCur || isCur;
+                        target.addItem (idBase + 1 + idx, list[(size_t) idx].name, true, isCur);
+                    }
+                    return;
+                }
+                for (size_t p = 0; p < indices.size(); p += pageSize)
+                {
+                    const size_t end = std::min (indices.size(), p + pageSize);
+                    juce::PopupMenu pageMenu;
+                    bool pageCur = false;
+                    for (size_t k = p; k < end; ++k)
+                    {
+                        const int idx = indices[k];
+                        const bool isCur = (browseGroup == group && idx == browseIndex);
+                        pageCur = pageCur || isCur;
+                        pageMenu.addItem (idBase + 1 + idx, list[(size_t) idx].name, true, isCur);
+                    }
+                    holdsCur = holdsCur || pageCur;
+                    const auto first = list[(size_t) indices[p]].name.substring (0, 3).toUpperCase();
+                    const auto last  = list[(size_t) indices[end - 1]].name.substring (0, 3).toUpperCase();
+                    target.addSubMenu (first + " - " + last + " (" + juce::String ((int) (end - p)) + ")", pageMenu, true, nullptr, pageCur);
+                }
+            };
+
+            for (size_t bf = 0; bf < list.size();)
+            {
+                const auto& bankName = list[bf].bank;
+                size_t bt = bf;
+                while (bt < list.size() && list[bt].bank == bankName) ++bt;
+
+                // Count categories within this bank
+                int catCount = 0;
+                for (size_t i = bf; i < bt;)
+                {
+                    ++catCount;
+                    const auto& c = list[i].category;
+                    while (i < bt && list[i].category == c) ++i;
+                }
+
+                juce::PopupMenu bankMenu;
+                bool bankCur = false;
+                if (catCount == 1)
+                {
+                    std::vector<int> allInBank;
+                    allInBank.reserve (bt - bf);
+                    for (size_t i = bf; i < bt; ++i) allInBank.push_back ((int) i);
+                    addPaged (bankMenu, allInBank, bankCur);
+                }
+                else
+                {
+                    for (size_t cf = bf; cf < bt;)
+                    {
+                        const auto& catName = list[cf].category;
+                        std::vector<int> catIndices;
+                        while (cf < bt && list[cf].category == catName)
+                            catIndices.push_back ((int) cf++);
+
+                        juce::PopupMenu catMenu;
+                        bool catCur = false;
+                        addPaged (catMenu, catIndices, catCur);
+                        bankCur = bankCur || catCur;
+                        bankMenu.addSubMenu (catName + " (" + juce::String ((int) catIndices.size()) + ")", catMenu, true, nullptr, catCur);
+                    }
+                }
+                outTicked = outTicked || bankCur;
+                sub.addSubMenu (bankName + " (" + juce::String ((int) (bt - bf)) + ")", bankMenu, true, nullptr, bankCur);
+                bf = bt;
+            }
+        }
+        sub.addSeparator();
+        sub.addItem (importAllId, list.empty() ? ("Import All " + label + " Kits...") : ("Rescan All " + label + " Kits..."));
+        sub.addItem (addFolderId, "Add " + label + " Folder...");
+        if (! list.empty())
+            sub.addItem (clearId, "Clear " + label + " Imported");
+        return sub;
+    };
+
+    const auto maschineKits = DrumKitImport::ImportedLibrary::maschine().kits();
+    const auto batteryKits  = DrumKitImport::ImportedLibrary::battery().kits();
+
+    menu.addSeparator();
+    bool maschineTicked = false, batteryTicked = false;
+    const auto mSub = buildLibrarySubMenu (maschineKits, maschineIds, BrowseGroup::maschine,
+                                           importAllMaschineId, addMaschineFolderId, clearMaschineId, "Maschine", maschineTicked);
+    const auto bSub = buildLibrarySubMenu (batteryKits, batteryIds, BrowseGroup::battery,
+                                           importAllBatteryId, addBatteryFolderId, clearBatteryId, "Battery 4", batteryTicked);
+
+    menu.addSubMenu (maschineKits.empty() ? "Maschine Imported" : "Maschine Imported (" + juce::String ((int) maschineKits.size()) + ")",
+                     mSub, true, nullptr, maschineTicked);
+    menu.addSubMenu (batteryKits.empty() ? "Battery 4 Imported" : "Battery 4 Imported (" + juce::String ((int) batteryKits.size()) + ")",
+                     bSub, true, nullptr, batteryTicked);
+
+    menu.addSeparator();
+    menu.addItem (importAllMaschineId, "Import All Maschine Kits...");
+    menu.addItem (importAllBatteryId,  "Import All Battery 4 Kits...");
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (kits).withMinimumWidth (kits.getWidth()),
+                        [safe = juce::Component::SafePointer<DrumMachineEditor> (this)] (int chosen)
+    {
+        if (safe == nullptr || chosen <= 0)
+            return;
+        auto& self = *safe;
+        if (chosen == importAllMaschineId) { self.askImportAllLibraryKits (true, false); return; }
+        if (chosen == addMaschineFolderId) { self.askImportAllLibraryKits (true, true); return; }
+        if (chosen == clearMaschineId)
+        {
+            DrumKitImport::ImportedLibrary::maschine().clear();
+            if (self.browseGroup == BrowseGroup::maschine) { self.browseGroup = BrowseGroup::factory; self.browseIndex = -1; }
+            self.say ("Cleared Maschine Imported kit index.");
+            return;
+        }
+        if (chosen == importAllBatteryId)  { self.askImportAllLibraryKits (false, false); return; }
+        if (chosen == addBatteryFolderId)  { self.askImportAllLibraryKits (false, true); return; }
+        if (chosen == clearBatteryId)
+        {
+            DrumKitImport::ImportedLibrary::battery().clear();
+            if (self.browseGroup == BrowseGroup::battery) { self.browseGroup = BrowseGroup::factory; self.browseIndex = -1; }
+            self.say ("Cleared Battery 4 Imported kit index.");
+            return;
+        }
+        if (chosen > batteryIds)  { self.loadImportedLibraryKit (false, chosen - batteryIds - 1); return; }
+        if (chosen > maschineIds) { self.loadImportedLibraryKit (true, chosen - maschineIds - 1); return; }
+        self.kits.setIndex (chosen - 1, true);
+    });
+}
+
 void DrumMachineEditor::showFilesMenu()
 {
     juce::PopupMenu menu;
     menu.addItem (1, "Open Kit File...");
     menu.addItem (2, "Save Kit with Samples...");
     menu.addSeparator();
+    menu.addItem (10, "Import All Maschine Kits...");
+    menu.addItem (11, "Import All Battery 4 Kits...");
+    menu.addSeparator();
     menu.addItem (4, "Import Battery Kit...");
     menu.addItem (6, "Import Maschine Kit...");
     menu.addItem (7, "Import MPC Kit...");
     menu.addItem (5, "Import Folder of Sounds...");
     menu.addSeparator();
+    if (currentMaschineFile.existsAsFile() && currentMaschineHasPattern)
+    {
+        menu.addItem (12, "Drop Current Kit Pattern on Track", drums.onDropPattern != nullptr);
+        menu.addItem (13, "Export Current Kit Pattern to MIDI...");
+        menu.addSeparator();
+    }
     menu.addItem (9, "Drop Maschine Pattern on Track...", drums.onDropPattern != nullptr);
     menu.addItem (8, "Export Maschine Pattern to MIDI...");
     menu.addSeparator();
@@ -1718,6 +1999,30 @@ void DrumMachineEditor::showFilesMenu()
                 safe->say (error.isNotEmpty() ? error : missing.isEmpty() ? "Saved " + folder.getFileName() + " with its samples."
                                                                            : "Saved " + folder.getFileName() + ", without " + juce::String (missing.size()) + " samples that are not where the kit says.");
             });
+        }
+        else if (chosen == 10)
+        {
+            self.askImportAllLibraryKits (true, false);
+        }
+        else if (chosen == 11)
+        {
+            self.askImportAllLibraryKits (false, false);
+        }
+        else if (chosen == 12 && self.currentMaschineFile.existsAsFile())
+        {
+            DrumKitImport::dropMaschinePattern (self, self.drums, self.chooser, [safe] (const juce::String& said)
+            {
+                if (safe != nullptr)
+                    safe->say (said);
+            }, self.currentMaschineFile);
+        }
+        else if (chosen == 13 && self.currentMaschineFile.existsAsFile())
+        {
+            DrumKitImport::exportMaschineMidi (self, self.chooser, [safe] (const juce::String& said)
+            {
+                if (safe != nullptr)
+                    safe->say (said);
+            }, self.currentMaschineFile);
         }
         else if (chosen == 4 || chosen == 5 || chosen == 6 || chosen == 7)
         {
@@ -1839,8 +2144,19 @@ void DrumMachineEditor::timerCallback()
 
     refreshPicture (false);
 
-    if (const auto index = DrumMachine::kitIndex (drums.getKitName()); index >= 0 && index != kits.getIndex())
-        kits.setIndex (index, false);
+    if (const auto index = DrumMachine::kitIndex (drums.getKitName()); index >= 0)
+    {
+        if (browseGroup != BrowseGroup::factory || index != kits.getIndex())
+        {
+            browseGroup = BrowseGroup::factory;
+            browseIndex = -1;
+            kits.setIndex (index, false);
+        }
+    }
+    else if (drums.getKitName().isNotEmpty() && kits.getText() != drums.getKitName())
+    {
+        kits.setDisplayText (drums.getKitName());
+    }
 
     if (const auto modified = drums.kitModified(); modified != shownModified)
     {

@@ -1,0 +1,31 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.24.2 is out: free, open-source audio editor + DAW for macOS, Windows & Linux. Zero telemetry, zero tracking, no account.
+
+New: 20/20 Z3 formal proofs, 15 RT/security fixes & one-click Maschine/Battery 4 kit browsers.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.24.2
+
+--- POST 2 / 5 ---
+
+We formally verified 202k LOC of Torqwave C++20: 20/20 Z3 SMT invariants proved, 216/216 Clang Static Analyzer files (0 true positives), 7 RT/concurrency races + 8 parser security bugs fixed, 0 Source/ ASan+UBSan hits.
+
+Infographic: https://bobclawblaw.github.io/torqwave/verification/
+
+--- POST 3 / 5 ---
+
+Basic Drums also adds one-click "Maschine Imported" (.mxgrp) & "Battery 4 Imported" (.nbkt) browsers: Expansion -> Subfolder -> A-Z, < / > stepping, samples staying in place on disk, plus one-click Drop Current Kit Pattern on Track. Zero NI assets bundled.
+
+--- POST 4 / 5 ---
+
+All 3,627 Torqwave Synth patches, 1,024 presets, 74 reference renders & 3 sessions stay 100% sample-for-sample bit-identical, alongside 36 built-in FX & instruments, Grand-Staff Notation + MusicXML 3.1, and 48/53 matrix rows.
+
+Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+--- POST 5 / 5 ---
+
+What's still missing: Dolby Atmos, ARA 2, neural stem export, TSan/fuzzing runs, and notarized installers yet.
+
+Zero telemetry, zero tracking, no account, AGPL-3.0. Universal macOS (arm64 + Intel) + Win/Linux CI.
+
+Site: https://bobclawblaw.github.io/torqwave/

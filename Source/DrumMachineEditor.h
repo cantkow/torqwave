@@ -149,6 +149,9 @@ private:
     void setDropTarget (std::optional<int>);
     void chooseSamples();
     void importKit (const juce::File& from, bool folder, bool maschine = false, bool mpc = false);   // Battery, Maschine, MPC, or folder; none: asks for one
+    void showKitsMenu();
+    void loadImportedLibraryKit (bool isMaschine, int index);
+    void askImportAllLibraryKits (bool isMaschine, bool pickCustomFolder);
     void showFilesMenu();
     void showPadMenu (int pad);
     void markSampledPads();
@@ -198,6 +201,12 @@ private:
     std::optional<int> dropTarget;             // the pad a drag is over
     juce::String message;                      // news for the line along the bottom, until messageUntil
     double messageUntil = 0.0;
+
+    enum class BrowseGroup { factory, maschine, battery };
+    BrowseGroup browseGroup = BrowseGroup::factory;
+    int browseIndex = -1;
+    juce::File currentMaschineFile;
+    bool currentMaschineHasPattern = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DrumMachineEditor)
 };

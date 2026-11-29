@@ -3393,6 +3393,7 @@ void BasicDrumsProcessor::auditionPad (int pad, float velocity)
 
 void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    juce::ScopedNoDenormals noDenormals;
     const auto n = buffer.getNumSamples();
     const auto channels = buffer.getNumChannels();
     buffer.clear();

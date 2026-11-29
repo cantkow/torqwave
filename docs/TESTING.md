@@ -98,7 +98,7 @@ What they check:
 - The mixer strip menu: solo safe and colour, ticks and undo steps.
 - Clip list search: names, files, tracks, case and following edits.
 - Marker list search: names, case, rows mapped to markers and following edits.
-- Release 0.24.0 & 0.24.1 features (`--024`, `--maschine-kit`, `--maschine-kit-files`, `--massivex-files`, `--massivex-compare`): clean-room NI Maschine `.mxgrp`/`.mxsnd` parsing, sample resolution, Drum Synth & per-pad FX translation, 960 PPQN MIDI pattern export & one-click `NoteClip` drop (plus regression verification against real library files); experimental proof-of-concept NI Massive X `.nksf` clean-room import (bounds-checked RIFF/NIKS + MessagePack + zlib parsing, fast header-only folder scanning & JSON index round-trip for the **Massive X Imported** browser group, 3,121/3,121 local `.nksf` verification, and 1:1 VST3 A/B comparison); 478-parameter `WaveSynth` DSP expansion (phase-preserving 128-frame Sampled wavetables, 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & feedback, sample Noise Player, Warp 2, Unison Chord) verified 100% bit-identical via `--synth-identity`; Akai MPC `.xpm` Drum & Keygroup import; SoundFont 2 (`.sf2`) RIFF `sfbk` parsing, multi-preset bank listing/switching, and audio render; Hilbert SSB Frequency Shifter (>20 dB image rejection, measured 49.6 dB), granular Shimmer Delay, 24-band Vocoder, and live STFT Spectral Freeze; Grand-Staff Notation spelling, staff hit-testing, painting, and MusicXML 3.1 export; and Zero-Telemetry default invariants.
+- Release 0.24.0–0.24.2 features (`--024`, `--maschine-kit`, `--maschine-kit-files`, `--massivex-files`, `--massivex-compare`): clean-room NI Maschine `.mxgrp`/`.mxsnd` parsing, sample resolution, Drum Synth & per-pad FX translation, 960 PPQN MIDI pattern export & one-click `NoteClip` drop (plus regression verification against real library files); fast local library indexing, bank/category inference, and JSON round-trip for Basic Drums' **Maschine Imported** (`.mxgrp`) and **Battery 4 Imported** (`.nbkt`) browser groups; experimental proof-of-concept NI Massive X `.nksf` clean-room import (bounds-checked RIFF/NIKS + MessagePack + zlib parsing, fast header-only folder scanning & JSON index round-trip for the **Massive X Imported** browser group, 3,121/3,121 local `.nksf` verification, and 1:1 VST3 A/B comparison); 478-parameter `WaveSynth` DSP expansion (phase-preserving 128-frame Sampled wavetables, 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & feedback, sample Noise Player, Warp 2, Unison Chord) verified 100% bit-identical via `--synth-identity`; Akai MPC `.xpm` Drum & Keygroup import; SoundFont 2 (`.sf2`) RIFF `sfbk` parsing, multi-preset bank listing/switching, and audio render; Hilbert SSB Frequency Shifter (>20 dB image rejection, measured 49.6 dB), granular Shimmer Delay, 24-band Vocoder, and live STFT Spectral Freeze; Grand-Staff Notation spelling, staff hit-testing, painting, and MusicXML 3.1 export; and Zero-Telemetry default invariants.
 - Polarity: inverted tracks and buses through the mixer, freezing, the strip switch and the session file.
 - Tap tempo: averaging, rounding, the window of taps, restarts, limits and undo steps.
 - Go to time: the time forms, bars and beats across tempo changes, refusals, and scrolling there.
@@ -419,6 +419,16 @@ The plug-in sweep is opt-in too: it scans every plug-in on the machine the way S
 ```bash
 ./build/TorqwaveTests_artefacts/Release/TorqwaveTests --plugin-sweep plugin-sweep.txt
 ```
+
+## Formal verification & static analysis
+
+Beyond the runtime test suite, [`Scripts/formal_verify.py`](../Scripts/formal_verify.py) checks 20 safety-critical mathematical, routing, delay-compensation, undo-history, and parser bit-vector invariants directly with the Z3 SMT solver:
+
+```bash
+uv run --with z3-solver python3 Scripts/formal_verify.py
+```
+
+The full multi-layer audit — combining Z3 SMT proofs, Apple Clang Static Analyzer across all 216 `Source/*.cpp` translation units, ASan + UBSan dynamic runs, audio-thread real-time safety review, untrusted-input parser review, and zero-telemetry verification — is documented in [docs/VERIFICATION.md](VERIFICATION.md) (and published on the [Verification](verification/) page).
 
 ## A real sound library
 

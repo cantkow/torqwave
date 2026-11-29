@@ -113,7 +113,7 @@ juce::String Turn::after() const
 
 juce::String releaseNotesFor()
 {
-    return "0.24.1";
+    return "0.24.2";
 }
 
 bool asksAboutRelease (const juce::String& request)
@@ -136,7 +136,10 @@ juce::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.24.1: Torqwave Synth DSP expansion (478 parameters, 100% sample-for-sample bit-identical on all existing patches, presets and sessions) adding phase-preserving 128-frame Sampled wavetables, a built-in 3-band EQ, 3-band Multiband OTT compressor, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM, post-filter feedback loop, pitch-tracked sample Noise Player, secondary oscillator Warp 2, and Unison Chord mode; "
+           "New in 0.24.2: Six-layer Formal Verification & Hardening Pass (20/20 Z3 SMT mathematical/routing/PDC/undo/parser proofs via Scripts/formal_verify.py, 216/216 Clang Static Analyzer files with 0 true positives, 7 audio-thread memory/concurrency races fixed including CLAP 1.2 RT lifecycle and MidiOut wait-free port snapshot, 8 untrusted-input parser security defects fixed, hot-path RT allocations & ScopedNoDenormals hardened, 0 Source/ ASan+UBSan hits, and 100% WaveSynth bit-identity); "
+           "one-click Import All Maschine Kits (.mxgrp) and Import All Battery 4 Kits (.nbkt) into dedicated Maschine Imported and Battery 4 Imported categories inside Basic Drums' Kit browser (grouped by Expansion / Bank -> Subfolder -> A-Z pages, < > arrow stepping, instant on-demand loading with samples staying in place on disk, plus one-click Drop Current Kit Pattern on Track and Export Current Kit Pattern to MIDI while browsing Maschine kits) — clean-room library browsers for licensed Native Instruments users with zero NI assets bundled; "
+           "and continued Zero Telemetry & Zero Tracking guarantee (100% offline-first, no account, no subscription). "
+           "0.24.1: Torqwave Synth DSP expansion (478 parameters, 100% sample-for-sample bit-identical on all existing patches, presets and sessions) adding phase-preserving 128-frame Sampled wavetables, a built-in 3-band EQ, 3-band Multiband OTT compressor, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM, post-filter feedback loop, pitch-tracked sample Noise Player, secondary oscillator Warp 2, and Unison Chord mode; "
            "one-click Import All Massive X Patches into a new Massive X Imported browser group (Bank -> Category -> A-Z pages, fast header-only scan, <2 ms on-demand .nksf loading) plus major Massive X translation upgrades verified across 3,121/3,121 local presets — explicitly documented as an experimental proof-of-concept novelty for licensed Massive X users (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets and reads user-owned local wavetables/noisetables in place); "
            "and continued Zero Telemetry & Zero Tracking guarantee (100% offline-first, no account, no subscription). "
            "0.24.0: Zero Telemetry & Zero Tracking commitment (100% offline-first, zero background network calls, verified by source and unit checks); "

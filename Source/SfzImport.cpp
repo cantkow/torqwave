@@ -6,15 +6,37 @@ namespace
 {
     using Opcodes = std::map<juce::String, juce::String>;
 
+    constexpr juce::int64 maxSfzBytes = (juce::int64) 8 << 20;
+    constexpr size_t maxSections = 4096;
+
+    bool isSafeRelativeSfzPath (const juce::String& raw)
+    {
+        const auto norm = raw.trim().replaceCharacter ('\\', '/');
+        if (norm.isEmpty() || norm.startsWith ("/") || norm.startsWith ("//"))
+            return false;
+        if (norm.length() >= 2 && norm[1] == ':')
+            return false;
+        const auto parts = juce::StringArray::fromTokens (norm, "/", "");
+        for (const auto& part : parts)
+            if (part == "..")
+                return false;
+        return true;
+    }
+
     juce::String stripComments (const juce::String& text)
     {
         juce::StringArray lines;
         lines.addLines (text);
         juce::String out;
-        for (auto& line : lines)
+        out.preallocateBytes ((size_t) text.getNumBytesAsUTF8() + 16);
+        for (const auto& line : lines)
         {
             const auto pos = line.indexOf ("//");
-            out += (pos >= 0 ? line.substring (0, pos) : line) + "\n";
+            if (pos >= 0)
+                out << line.substring (0, pos);
+            else
+                out << line;
+            out << '\n';
         }
         return out;
     }
@@ -99,7 +121,10 @@ namespace
     float parseFloat (const Opcodes& ops, const juce::String& key, float fallback)
     {
         const auto it = ops.find (key);
-        return it != ops.end() ? it->second.getFloatValue() : fallback;
+        if (it == ops.end())
+            return fallback;
+        const auto v = it->second.getFloatValue();
+        return std::isfinite (v) ? v : fallback;
     }
 
     juce::int64 parseInt64 (const Opcodes& ops, const juce::String& key, juce::int64 fallback)
@@ -150,7 +175,7 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
 
     int pos = 0;
     const auto len = clean.length();
-    while (pos < len)
+    while (pos < len && sections.size() < maxSections)
     {
         const auto open = clean.indexOfChar (pos, '<');
         if (open < 0)
@@ -174,6 +199,7 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
 
     juce::String defaultPath;
     Opcodes globalOps, groupOps;
+    juce::int64 loadedBytes = 0;
 
     for (const auto& sec : sections)
     {
@@ -212,7 +238,18 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
                     rel = defaultPath + rel;
             }
 
+            if (! isSafeRelativeSfzPath (rel))
+            {
+                ++result.missingSamples;
+                continue;
+            }
+
             const auto sampleFile = baseFolder.getChildFile (rel);
+            if (! sampleFile.isAChildOf (baseFolder))
+            {
+                ++result.missingSamples;
+                continue;
+            }
             juce::String loadErr;
             auto samplePtr = sampleFile.existsAsFile() ? Sampler::sharedSample (sampleFile, loadErr) : Sampler::SamplePtr {};
             if (samplePtr == nullptr)
@@ -220,6 +257,9 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
                 ++result.missingSamples;
                 continue;
             }
+            if (loadedBytes + samplePtr->bytes() > Sampler::mostBytes)
+                break;
+            loadedBytes += samplePtr->bytes();
 
             Sampler::Zone z;
             z.sample = std::move (samplePtr);
@@ -237,12 +277,12 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
             if (z.lowKey > z.highKey)
                 std::swap (z.lowKey, z.highKey);
 
-            z.lowVelocity = juce::jlimit (1, 127, juce::roundToInt (parseFloat (merged, "lovel", 1.0f)));
-            z.highVelocity = juce::jlimit (1, 127, juce::roundToInt (parseFloat (merged, "hivel", 127.0f)));
+            z.lowVelocity = juce::jlimit (1, 127, juce::roundToInt (juce::jlimit (0.0f, 127.0f, parseFloat (merged, "lovel", 1.0f))));
+            z.highVelocity = juce::jlimit (1, 127, juce::roundToInt (juce::jlimit (0.0f, 127.0f, parseFloat (merged, "hivel", 127.0f))));
             if (z.lowVelocity > z.highVelocity)
                 std::swap (z.lowVelocity, z.highVelocity);
 
-            const auto transposeSt = parseFloat (merged, "transpose", 0.0f);
+            const auto transposeSt = juce::jlimit (-127.0f, 127.0f, parseFloat (merged, "transpose", 0.0f));
             const auto tuneCents = parseFloat (merged, "tune", 0.0f);
             z.root = juce::jlimit (0, 127, z.root - juce::roundToInt (transposeSt));
             z.tune = juce::jlimit (-100.0f, 100.0f, tuneCents);
@@ -312,6 +352,11 @@ Result loadFile (const juce::File& sfzFile)
     if (! sfzFile.existsAsFile())
     {
         r.error = "SFZ file not found: " + sfzFile.getFullPathName();
+        return r;
+    }
+    if (sfzFile.getSize() > maxSfzBytes)
+    {
+        r.error = "SFZ file exceeds the 8 MB size limit: " + sfzFile.getFileName();
         return r;
     }
     return parse (sfzFile.loadFileAsString(), sfzFile.getParentDirectory());
