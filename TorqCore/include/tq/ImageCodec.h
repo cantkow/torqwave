@@ -29,4 +29,11 @@ namespace tq
 
     /** Clean-room ISO 15948 PNG encoder (writes 8-bit RGBA or RGB PNG using tq::Deflate). */
     [[nodiscard]] std::vector<uint8_t> encodePng (const ImageBuffer& img, bool includeAlpha = true);
+
+    /** Clean-room ITU-T T.81 Baseline JPEG decoder (SOF0, 8-bit Grayscale & YCbCr 4:4:4/4:2:2/4:2:0, DRI/RST). */
+    [[nodiscard]] std::optional<ImageBuffer> decodeJpeg (std::span<const uint8_t> jpegBytes,
+                                                         std::string* errorOut = nullptr);
+
+    /** Clean-room ITU-T T.81 Baseline JPEG encoder (YCbCr 4:4:4, quality 1..100). */
+    [[nodiscard]] std::vector<uint8_t> encodeJpeg (const ImageBuffer& img, int quality = 90);
 }

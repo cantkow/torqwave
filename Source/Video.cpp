@@ -66,15 +66,11 @@ juce::String saveMixInto (const SessionState& state, SessionMixer::Inserts* inse
 
 bool needsPreview (const juce::File& f)
 {
-   #if JUCE_WINDOWS
-    // DirectShow, which plays video on Windows, has no MP4 or QuickTime reader: AVI is tried as it is
-    // (one it can't play falls back to a preview too).
-    return f.hasFileExtension ("mp4;m4v;mov;mkv;webm");
-   #elif JUCE_LINUX
+   #if JUCE_MAC
+    return f.hasFileExtension ("mkv;webm");
+   #else
     juce::ignoreUnused (f);
     return false;   // FramePlayer decodes every type with ffmpeg
-   #else
-    return f.hasFileExtension ("mkv;webm");
    #endif
 }
 

@@ -1,8 +1,17 @@
+#include "tq/AudioBuffer.h"
+#include "tq/AudioDevices.h"
+#include "tq/AudioFormats.h"
+#include "tq/AudioGraph.h"
 #include "tq/Deflate.h"
 #include "tq/Fft.h"
+#include "tq/Font.h"
+#include "tq/Graphics.h"
 #include "tq/ImageCodec.h"
+#include "tq/Ipc.h"
 #include "tq/Json.h"
 #include "tq/Math.h"
+#include "tq/Midi.h"
+#include "tq/Turtle.h"
 #include "tq/WireFormat.h"
 #include "tq/Xml.h"
 #include "TorqCoreAssets.h"
@@ -14,6 +23,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -398,6 +408,422 @@ namespace
             }
         }
     }
+    void testJpegCodec()
+    {
+        tq::ImageBuffer img;
+        img.width = 48;
+        img.height = 32;
+        img.rgba.resize (static_cast<size_t> (img.width * img.height * 4));
+        for (int y = 0; y < img.height; ++y)
+        {
+            for (int x = 0; x < img.width; ++x)
+            {
+                const size_t idx = static_cast<size_t> (y * img.width + x) * 4u;
+                img.rgba[idx + 0] = static_cast<uint8_t> (40 + x * 4);
+                img.rgba[idx + 1] = static_cast<uint8_t> (30 + y * 6);
+                img.rgba[idx + 2] = static_cast<uint8_t> (180 - x * 2);
+                img.rgba[idx + 3] = 255;
+            }
+        }
+
+        const auto jpg = tq::encodeJpeg (img, 95);
+        check (jpg.size() > 100 && jpg[0] == 0xffu && jpg[1] == 0xd8u
+               && jpg[jpg.size() - 2] == 0xffu && jpg[jpg.size() - 1] == 0xd9u,
+               "jpeg: encode produces valid SOI..EOI stream");
+
+        std::string err;
+        const auto dec = tq::decodeJpeg (jpg, &err);
+        check (dec.has_value() && dec->width == 48 && dec->height == 32,
+               "jpeg: decode round-trip dimensions (" + err + ")");
+        if (dec)
+        {
+            double mae = 0.0;
+            for (size_t i = 0; i < img.rgba.size(); i += 4)
+            {
+                mae += std::abs (static_cast<int> (dec->rgba[i])     - static_cast<int> (img.rgba[i]));
+                mae += std::abs (static_cast<int> (dec->rgba[i + 1]) - static_cast<int> (img.rgba[i + 1]));
+                mae += std::abs (static_cast<int> (dec->rgba[i + 2]) - static_cast<int> (img.rgba[i + 2]));
+            }
+            mae /= static_cast<double> (img.width * img.height * 3);
+            check (mae < 3.0, "jpeg: quality-95 round-trip MAE < 3.0 (got " + std::to_string (mae) + ")");
+        }
+    }
+
+    void testAudioCodecsAndSimd()
+    {
+        // AudioBuffer + SIMD
+        tq::AudioBuffer<float> buf (2, 1024);
+        for (int i = 0; i < 1024; ++i)
+        {
+            buf.setSample (0, i, static_cast<float> (0.5 * std::sin (tq::twoPi * 440.0 * i / 48000.0)));
+            buf.setSample (1, i, static_cast<float> (0.35 * std::cos (tq::twoPi * 660.0 * i / 48000.0)));
+        }
+        tq::AudioBuffer<float> copy = buf;
+        copy.applyGain (0.5f);
+        check (tq::approximatelyEqual (copy.getSample (0, 17), buf.getSample (0, 17) * 0.5f, 1e-6f), "simd: applyGain");
+
+        tq::AudioCodecRegistry reg;
+        reg.registerBuiltInCodecs();
+
+        const auto tmpDir = std::filesystem::temp_directory_path() / "torqcore_codec_tests";
+        std::filesystem::create_directories (tmpDir);
+
+        // WAV 32-bit float + 24-bit + 16-bit round-trip
+        for (int bits : { 16, 24, 32 })
+        {
+            const auto path = tmpDir / ("test_" + std::to_string (bits) + ".wav");
+            auto* wav = reg.findForExtension (".wav");
+            check (wav != nullptr, "wav: registered");
+            tq::AudioWriteOptions opt;
+            opt.sampleRate = 48000.0;
+            opt.numChannels = 2;
+            opt.bitsPerSample = bits;
+            opt.floatingPoint = (bits == 32);
+            opt.metadata["INAM"] = "TorqCore Test";
+            {
+                auto w = wav->createFileWriter (path, opt);
+                check (w != nullptr && w->write (buf.getArrayOfReadPointers(), buf.getNumSamples()) && w->finalize(),
+                       "wav: write " + std::to_string (bits) + "-bit");
+            }
+            auto r = reg.openFile (path);
+            check (r != nullptr && r->numChannels == 2 && r->lengthInSamples == 1024 && r->bitsPerSample == bits
+                   && r->metadata["INAM"] == "TorqCore Test",
+                   "wav: read header + INFO metadata " + std::to_string (bits) + "-bit");
+            if (r)
+            {
+                tq::AudioBuffer<float> back (2, 1024);
+                check (r->read (back, 0, 1024, 0), "wav: read samples");
+                float maxErr = 0.0f;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 1024; ++i)
+                        maxErr = tq::max (maxErr, std::abs (back.getSample (ch, i) - buf.getSample (ch, i)));
+                const float tol = (bits == 32) ? 1e-7f : (bits == 24 ? 1e-6f : 1e-4f);
+                check (maxErr < tol, "wav: " + std::to_string (bits) + "-bit round-trip err=" + std::to_string (maxErr));
+            }
+        }
+
+        // AIFF 24-bit round-trip
+        {
+            const auto path = tmpDir / "test_24.aiff";
+            auto* aiff = reg.findForExtension (".aiff");
+            tq::AudioWriteOptions opt;
+            opt.sampleRate = 48000.0; opt.numChannels = 2; opt.bitsPerSample = 24;
+            {
+                auto w = aiff->createFileWriter (path, opt);
+                check (w != nullptr && w->write (buf.getArrayOfReadPointers(), buf.getNumSamples()) && w->finalize(), "aiff: write 24-bit");
+            }
+            auto r = reg.openFile (path);
+            check (r != nullptr && r->numChannels == 2 && r->lengthInSamples == 1024
+                   && std::abs (r->sampleRate - 48000.0) < 0.01, "aiff: read 24-bit + 80-bit extended rate");
+            if (r)
+            {
+                tq::AudioBuffer<float> back (2, 1024);
+                r->read (back, 0, 1024, 0);
+                float maxErr = 0.0f;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 1024; ++i)
+                        maxErr = tq::max (maxErr, std::abs (back.getSample (ch, i) - buf.getSample (ch, i)));
+                check (maxErr < 1e-6f, "aiff: 24-bit round-trip err=" + std::to_string (maxErr));
+            }
+        }
+
+        // FLAC 16-bit & 24-bit lossless round-trip + decode real Torqwave factory FLAC sample!
+        for (int bits : { 16, 24 })
+        {
+            const auto path = tmpDir / ("test_" + std::to_string (bits) + ".flac");
+            auto* flac = reg.findForExtension (".flac");
+            tq::AudioWriteOptions opt;
+            opt.sampleRate = 48000.0; opt.numChannels = 2; opt.bitsPerSample = bits;
+            {
+                auto w = flac->createFileWriter (path, opt);
+                check (w != nullptr && w->write (buf.getArrayOfReadPointers(), buf.getNumSamples()) && w->finalize(),
+                       "flac: write " + std::to_string (bits) + "-bit");
+            }
+            auto r = reg.openFile (path);
+            check (r != nullptr && r->numChannels == 2 && r->lengthInSamples == 1024 && r->bitsPerSample == bits,
+                   "flac: decode own " + std::to_string (bits) + "-bit stream");
+            if (r)
+            {
+                tq::AudioBuffer<float> back (2, 1024);
+                r->read (back, 0, 1024, 0);
+                float maxErr = 0.0f;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 1024; ++i)
+                        maxErr = tq::max (maxErr, std::abs (back.getSample (ch, i) - buf.getSample (ch, i)));
+                const float tol = (bits == 24) ? 1e-6f : 1e-4f;
+                check (maxErr < tol, "flac: " + std::to_string (bits) + "-bit lossless round-trip err=" + std::to_string (maxErr));
+            }
+        }
+
+        // Decode real libFLAC-encoded factory sample from Data/Samples/ (exercises LPC + Rice + stereo decorrelation!)
+        const std::filesystem::path samplesDir = std::filesystem::path (TORQCORE_REPO_ROOT) / "Data/Samples";
+        if (std::filesystem::exists (samplesDir))
+        {
+            int flacsDecoded = 0;
+            for (const auto& entry : std::filesystem::recursive_directory_iterator (samplesDir))
+            {
+                if (entry.is_regular_file() && entry.path().extension() == ".flac")
+                {
+                    auto r = reg.openFile (entry.path());
+                    check (r != nullptr && r->lengthInSamples > 0 && r->sampleRate > 0.0,
+                           "flac: decode real factory sample " + entry.path().filename().string());
+                    if (++flacsDecoded >= 5)
+                        break;
+                }
+            }
+            check (flacsDecoded > 0, "flac: verified >= 1 real Data/Samples/*.flac file");
+        }
+
+        std::error_code ec;
+        std::filesystem::remove_all (tmpDir, ec);
+    }
+
+    void testMidiAndTurtle()
+    {
+        // MIDI SMF Format 1 round-trip
+        tq::MidiFile mf;
+        mf.ticksPerQuarterNote = 480;
+        tq::MidiFile::Track trk;
+        auto on = tq::MidiMessage::noteOn (1, 60, uint8_t (100));
+        on.setTimeStamp (0.0);
+        auto off = tq::MidiMessage::noteOff (1, 60, 0);
+        off.setTimeStamp (480.0);
+        trk.events.push_back (on);
+        trk.events.push_back (off);
+        mf.tracks.push_back (trk);
+
+        const auto smf = mf.writeToMemory();
+        tq::MidiFile mf2;
+        check (mf2.readFromMemory (smf) && mf2.tracks.size() == 1 && mf2.ticksPerQuarterNote == 480
+               && mf2.tracks[0].events.size() >= 2
+               && mf2.tracks[0].events[0].isNoteOn() && mf2.tracks[0].events[0].getNoteNumber() == 60,
+               "midi: SMF write/read round-trip");
+        mf2.convertTimestampTicksToSeconds();
+        check (tq::approximatelyEqual (mf2.tracks[0].events[1].getTimeStamp(), 0.5, 1e-6),
+               "midi: ticks-to-seconds conversion at default 120 BPM");
+
+        // Turtle/RDF parser on Torqwave's real LV2 bundle Tests/TestLv2Gain/gain.ttl
+        const auto ttlPath = std::filesystem::path (TORQCORE_REPO_ROOT) / "Tests/TestLv2Gain/gain.ttl";
+        if (std::filesystem::exists (ttlPath))
+        {
+            const std::string ttl = readFileText (ttlPath);
+            tq::RdfGraph graph;
+            std::string err;
+            check (graph.parseTurtle (ttl, "file:///TestLv2Gain/", &err) && ! graph.triples().empty(),
+                   "turtle: parse real Tests/TestLv2Gain/gain.ttl (" + err + ")");
+            const auto plugins = graph.findSubjects ("http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                                                     "http://lv2plug.in/ns/lv2core#Plugin");
+            check (! plugins.empty(), "turtle: discovers LV2 Plugin subject URI");
+            if (! plugins.empty())
+            {
+                const auto name = graph.findFirstValue (plugins[0], "http://usefulinc.com/ns/doap#name");
+                check (! name.empty(), "turtle: extracts doap:name (" + name + ")");
+            }
+        }
+    }
+
+    void testDesignG1GraphicsAndFont()
+    {
+        tq::ImageBuffer fb;
+        fb.width = 256;
+        fb.height = 96;
+        fb.rgba.assign (static_cast<size_t> (fb.width * fb.height * 4), 0);
+
+        tq::Canvas g (fb);
+        g.fillAll (tq::Colour (0xff14161au));
+        g.setColour (tq::Colour (0xffff5c1fu));   // Torqwave brand orange
+        g.fillRoundedRectangle ({ 10.0f, 10.0f, 236.0f, 76.0f }, 8.0f);
+        g.setColour (tq::Colour (0xff14161au));
+        g.fillRoundedRectangle ({ 14.0f, 14.0f, 228.0f, 68.0f }, 6.0f);
+
+        // Verify border pixel is brand orange and interior pixel is dark canvas
+        const auto px = [&] (int x, int y) { return fb.rgba.data() + static_cast<size_t> (y * fb.width + x) * 4u; };
+        check (px (128, 12)[0] > 240 && px (128, 12)[1] > 80 && px (128, 12)[2] < 45,
+               "g1: rounded-rect stroke renders Torqwave brand orange");
+        check (px (128, 48)[0] == 0x14 && px (128, 48)[1] == 0x16 && px (128, 48)[2] == 0x1a,
+               "g1: interior fill matches dark canvas");
+
+        // Load a real system TrueType font and rasterize "TORQWAVE" via our zero-FreeType engine
+        tq::FontFace font;
+        bool loadedFont = false;
+        for (const char* candidate : {
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "C:/Windows/Fonts/arial.ttf"
+        })
+        {
+            if (std::filesystem::exists (candidate) && font.loadFromFile (candidate))
+            {
+                loadedFont = true;
+                break;
+            }
+        }
+        check (loadedFont && font.isValid(), "g1-ttf: loads real OS TrueType font with zero FreeType");
+        if (loadedFont)
+        {
+            const float w = font.measureTextWidth ("TORQWAVE", 28.0f);
+            check (w > 80.0f && w < 240.0f, "g1-ttf: measures 'TORQWAVE' advance width (" + std::to_string (w) + " px)");
+            g.setColour (tq::Colour (0xffffffffu));
+            g.drawText (font, 28.0f, "TORQWAVE", 24.0f, 58.0f);
+            int litPixels = 0;
+            for (int y = 24; y < 68; ++y)
+                for (int x = 20; x < 236; ++x)
+                    if (px (x, y)[0] > 180 && px (x, y)[1] > 180 && px (x, y)[2] > 180)
+                        ++litPixels;
+            check (litPixels > 300, "g1-ttf: rasterizes antialiased 'TORQWAVE' glyphs (" + std::to_string (litPixels) + " lit px)");
+        }
+    }
+
+    void testIpcAndHardwareHal()
+    {
+       #if !defined(_WIN32)
+        // ChildProcess test
+        tq::ChildProcess proc;
+        check (proc.start ({ "/bin/echo", "TorqCore-IPC-OK" }), "ipc: ChildProcess starts /bin/echo");
+        const auto out = proc.readAllOutput();
+        check (out.find ("TorqCore-IPC-OK") != std::string::npos && proc.exitCode() == 0,
+               "ipc: ChildProcess captures stdout and exit code 0");
+
+        // Framed Unix domain socket IpcChannel test
+        tq::IpcChannel server, client;
+        std::string endpoint;
+        check (server.listen (endpoint) && ! endpoint.empty(), "ipc: server listens on Unix socket");
+        bool clientOk = false;
+        std::thread clientThread ([&] {
+            if (client.connect (endpoint))
+            {
+                const std::string ping = "SCAN_PLUGIN_V1";
+                client.sendMessage ({ reinterpret_cast<const uint8_t*> (ping.data()), ping.size() });
+                std::vector<uint8_t> reply;
+                if (client.receiveMessage (reply, 3000))
+                    clientOk = (std::string (reply.begin(), reply.end()) == "SCAN_OK");
+                client.close();
+            }
+        });
+        check (server.accept (3000), "ipc: server accepts client connection");
+        std::vector<uint8_t> req;
+        check (server.receiveMessage (req, 3000) && std::string (req.begin(), req.end()) == "SCAN_PLUGIN_V1",
+               "ipc: server receives framed request");
+        const std::string pong = "SCAN_OK";
+        check (server.sendMessage ({ reinterpret_cast<const uint8_t*> (pong.data()), pong.size() }),
+               "ipc: server sends framed reply");
+        clientThread.join();
+        server.close();
+        check (clientOk, "ipc: client received framed reply cleanly");
+       #endif
+
+       #if defined(__APPLE__)
+        // Native CoreAudio enumeration (non-invasive, does not touch microphone)
+        const auto devs = tq::AudioDevice::enumerateDevices();
+        check (! devs.empty(), "coreaudio: enumerates macOS audio devices (" + std::to_string (devs.size()) + " found)");
+
+        // Native CoreMIDI enumeration + virtual port creation
+        (void) tq::MidiInputPort::enumerateInputs();
+        (void) tq::MidiOutputPort::enumerateOutputs();
+        auto vOut = tq::MidiOutputPort::createVirtual ("TorqCoreTestOut");
+        auto vIn  = tq::MidiInputPort::createVirtual ("TorqCoreTestIn", [] (const tq::MidiMessage&) {});
+        check (vOut != nullptr && vIn != nullptr, "coremidi: creates virtual input and output ports");
+       #endif
+    }
+
+    void testAudioGraphAndPluginHosts()
+    {
+        // Topological AudioGraph with a custom GainProcessor node
+        struct GainProc final : public tq::AudioProcessor
+        {
+            explicit GainProc (float g) : gain (g) {}
+            std::string getName() const override { return "Gain"; }
+            void prepareToPlay (double, int) override {}
+            void processBlock (tq::AudioBuffer<float>& audio, tq::MidiBuffer&) override { audio.applyGain (gain); }
+            float gain = 1.0f;
+        };
+
+        tq::AudioGraph graph;
+        const auto inId  = graph.addAudioInputNode (2);
+        const auto g1Id  = graph.addNode (std::make_unique<GainProc> (0.5f));
+        const auto g2Id  = graph.addNode (std::make_unique<GainProc> (0.5f));
+        const auto outId = graph.addAudioOutputNode (2);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            graph.addConnection ({ inId, ch, g1Id, ch, false });
+            graph.addConnection ({ g1Id, ch, g2Id, ch, false });
+            graph.addConnection ({ g2Id, ch, outId, ch, false });
+        }
+        graph.prepareToPlay (48000.0, 256);
+
+        tq::AudioBuffer<float> buf (2, 256);
+        for (int i = 0; i < 256; ++i)
+        {
+            buf.setSample (0, i, 1.0f);
+            buf.setSample (1, i, -0.8f);
+        }
+        tq::MidiBuffer midi;
+        graph.processBlock (buf, midi);
+        check (tq::approximatelyEqual (buf.getSample (0, 100), 0.25f, 1e-6f)
+               && tq::approximatelyEqual (buf.getSample (1, 100), -0.20f, 1e-6f),
+               "audiograph: cascaded gain nodes process audio accurately");
+
+        // Zero-lilv LV2 host against Torqwave's compiled TestBundles/TorqwaveTestGain.lv2
+        const auto lv2Bundle = std::filesystem::path (TORQCORE_REPO_ROOT) / "build/TestBundles/TorqwaveTestGain.lv2";
+        if (std::filesystem::exists (lv2Bundle))
+        {
+            std::string err;
+            const auto plugins = tq::scanLv2Bundle (lv2Bundle, &err);
+            check (plugins.size() == 1, "lv2-host: scans TorqwaveTestGain.lv2 without lilv (" + err + ")");
+            if (! plugins.empty())
+            {
+                auto inst = tq::instantiateLv2Plugin (plugins[0], 48000.0, &err);
+                check (inst != nullptr && ! inst->parameters().empty(), "lv2-host: instantiates TorqwaveTestGain.lv2 (" + err + ")");
+                if (inst)
+                {
+                    inst->parameters()[0]->setValue (0.5f);
+                    tq::AudioBuffer<float> audio (2, 128);
+                    for (int i = 0; i < 128; ++i) { audio.setSample (0, i, 0.8f); audio.setSample (1, i, -0.4f); }
+                    tq::MidiBuffer mb;
+                    inst->processBlock (audio, mb);
+                    check (tq::approximatelyEqual (audio.getSample (0, 64), 0.4f, 1e-5f)
+                           && tq::approximatelyEqual (audio.getSample (1, 64), -0.2f, 1e-5f),
+                           "lv2-host: live LV2 audio processing applies gain=0.5 cleanly");
+                }
+            }
+        }
+
+       #if defined(__APPLE__)
+        // Clean-room AudioToolbox AUv2 host against real macOS Apple AUDelay
+        const auto aus = tq::enumerateAudioUnits();
+        check (! aus.empty(), "au-host: enumerates macOS Audio Units (" + std::to_string (aus.size()) + " found)");
+        const tq::AuPluginInfo* delayInfo = nullptr;
+        for (const auto& a : aus)
+            if (a.name == "AUDelay" && a.manufacturer == "Apple")
+                { delayInfo = &a; break; }
+        if (delayInfo)
+        {
+            std::string err;
+            auto au = tq::instantiateAudioUnit (*delayInfo, 48000.0, 256, &err);
+            check (au != nullptr && ! au->parameters().empty(), "au-host: instantiates Apple AUDelay (" + err + ")");
+            if (au)
+            {
+                tq::AudioBuffer<float> audio (2, 256);
+                for (int i = 0; i < 256; ++i)
+                {
+                    audio.setSample (0, i, static_cast<float> (0.3 * std::sin (tq::twoPi * 440.0 * i / 48000.0)));
+                    audio.setSample (1, i, static_cast<float> (0.3 * std::cos (tq::twoPi * 440.0 * i / 48000.0)));
+                }
+                tq::MidiBuffer mb;
+                au->processBlock (audio, mb);
+                bool finite = true;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 256; ++i)
+                        if (! std::isfinite (audio.getSample (ch, i))) finite = false;
+                check (finite, "au-host: Apple AUDelay processes audio block cleanly");
+
+                const auto state = au->getState();
+                check (! state.empty() && au->setState (state), "au-host: Apple AUDelay XML plist state save/restore");
+            }
+        }
+       #endif
+    }
 }
 
 int main()
@@ -410,6 +836,12 @@ int main()
     testFftWindowAndBiquad();
     testEmbeddedBinaryData();
     testPngCodec();
+    testJpegCodec();
+    testAudioCodecsAndSimd();
+    testMidiAndTurtle();
+    testDesignG1GraphicsAndFont();
+    testIpcAndHardwareHal();
+    testAudioGraphAndPluginHosts();
 
     std::cout << "TorqCoreTests: " << gPassed << " passed, " << gFailed << " failed.\n";
     return gFailed == 0 ? 0 : 1;

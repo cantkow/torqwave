@@ -3,7 +3,9 @@
 #include <JuceHeader.h>
 #include "SessionMixer.h"
 
-#if JUCE_LINUX
+#if JUCE_MAC
+ #include <tq/VideoPlayer.h>
+#else
  #include "FramePlayer.h"
 #endif
 
@@ -15,12 +17,58 @@
     panel follows the session's playhead, and the mix from that time can be put into a copy. */
 namespace Video
 {
-    /** What shows the picture: the system's player through JUCE on macOS and Windows; on Linux, where
-        JUCE has none, frames decoded by ffmpeg (FramePlayer). */
-   #if JUCE_LINUX
-    using Player = FramePlayer;
+   #if JUCE_MAC
+    /** Hosts TorqCore's AVFoundation VideoPlayer inside a native NSViewComponent (zero juce_video). */
+    class MacVideoView final : public juce::Component
+    {
+    public:
+        explicit MacVideoView (bool = false)
+        {
+            host.setView (backend.nativeViewHandle());
+            addAndMakeVisible (host);
+            backend.onError = [this] (const std::string& msg)
+            {
+                if (onErrorOccurred != nullptr)
+                    onErrorOccurred (juce::String::fromUTF8 (msg.c_str()));
+            };
+        }
+
+        ~MacVideoView() override
+        {
+            backend.close();
+            host.setView (nullptr);
+        }
+
+        juce::Result load (const juce::File& f)
+        {
+            const auto err = backend.loadFile (f.getFullPathName().toStdString());
+            return err.empty() ? juce::Result::ok() : juce::Result::fail (juce::String::fromUTF8 (err.c_str()));
+        }
+
+        void closeVideo()                              { backend.close(); }
+        bool isVideoOpen() const noexcept              { return backend.isOpen(); }
+        double getVideoDuration() const noexcept       { return backend.durationSeconds(); }
+        juce::Rectangle<int> getVideoNativeSize() const { return { backend.nativeWidth(), backend.nativeHeight() }; }
+        void play()                                    { backend.play(); }
+        void stop()                                    { backend.stop(); }
+        bool isPlaying() const noexcept                { return backend.isPlaying(); }
+        void setPlayPosition (double seconds)          { backend.setPositionSeconds (seconds); }
+        double getPlayPosition() const noexcept        { return backend.positionSeconds(); }
+        void setAudioVolume (float v) noexcept         { backend.setVolume (v); }
+        float getAudioVolume() const noexcept          { return backend.volume(); }
+
+        void resized() override                        { host.setBounds (getLocalBounds()); }
+
+        std::function<void (const juce::String&)> onErrorOccurred;
+
+    private:
+        tq::VideoPlayer backend;
+        juce::NSViewComponent host;
+    };
+
+    using Player = MacVideoView;
    #else
-    using Player = juce::VideoComponent;
+    using Player = FramePlayer;
    #endif
 
     /** The video types opened (their sound, through ffmpeg) and shown: MP4, M4V, MOV, MKV, WebM, AVI. */

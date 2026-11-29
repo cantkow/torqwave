@@ -1,0 +1,369 @@
+#include "tq/AudioGraph.h"
+
+#import <AudioToolbox/AudioToolbox.h>
+#import <CoreFoundation/CoreFoundation.h>
+
+#include <cstring>
+#include <vector>
+
+namespace tq
+{
+namespace
+{
+    std::string cfToUtf8 (CFStringRef ref)
+    {
+        if (! ref) return {};
+        const CFIndex len = CFStringGetLength (ref);
+        const CFIndex maxBytes = CFStringGetMaximumSizeForEncoding (len, kCFStringEncodingUTF8) + 1;
+        std::string out (static_cast<size_t> (maxBytes), '\0');
+        if (CFStringGetCString (ref, out.data(), maxBytes, kCFStringEncodingUTF8))
+            out.resize (std::strlen (out.c_str()));
+        else
+            out.clear();
+        return out;
+    }
+
+    class AuParameter final : public AudioParameter
+    {
+    public:
+        AuParameter (AudioUnit auRef, AudioUnitParameterID pid, std::string idStr,
+                     std::string label, float minV, float maxV, float defV)
+            : AudioParameter (std::move (idStr), std::move (label), minV, maxV, defV),
+              unit (auRef), paramId (pid) {}
+
+        void setNormalized (float norm) noexcept override
+        {
+            AudioParameter::setNormalized (norm);
+            if (unit != nullptr)
+                AudioUnitSetParameter (unit, paramId, kAudioUnitScope_Global, 0, getValue(), 0);
+        }
+
+    private:
+        AudioUnit unit = nullptr;
+        AudioUnitParameterID paramId = 0;
+    };
+
+    class AuPluginProcessor final : public AudioProcessor
+    {
+    public:
+        AuPluginInfo info;
+        AudioComponentInstance unit = nullptr;
+        bool initialized = false;
+        double currentRate = 48000.0;
+        int currentMaxBlock = 512;
+        int inChannels = 2;
+        int outChannels = 2;
+        int64_t sampleTime = 0;
+
+        const AudioBuffer<float>* renderInput = nullptr;
+        AudioBuffer<float> outputScratch;
+
+        ~AuPluginProcessor() override
+        {
+            if (unit != nullptr)
+            {
+                if (initialized)
+                    AudioUnitUninitialize (unit);
+                AudioComponentInstanceDispose (unit);
+                unit = nullptr;
+            }
+        }
+
+        std::string getName() const override { return info.name; }
+        int getNumInputChannels() const noexcept override  { return inChannels; }
+        int getNumOutputChannels() const noexcept override { return outChannels; }
+
+        static OSStatus inputRenderCallback (void* inRefCon,
+                                             AudioUnitRenderActionFlags*,
+                                             const AudioTimeStamp*,
+                                             UInt32,
+                                             UInt32 inNumberFrames,
+                                             AudioBufferList* ioData)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (inRefCon);
+            if (! self || ! ioData) return noErr;
+
+            for (UInt32 b = 0; b < ioData->mNumberBuffers; ++b)
+            {
+                auto* dst = static_cast<float*> (ioData->mBuffers[b].mData);
+                if (! dst) continue;
+                if (self->renderInput && static_cast<int> (b) < self->renderInput->getNumChannels())
+                {
+                    const int copyN = min (static_cast<int> (inNumberFrames), self->renderInput->getNumSamples());
+                    std::memcpy (dst, self->renderInput->getReadPointer (static_cast<int> (b)),
+                                 static_cast<size_t> (copyN) * sizeof (float));
+                    if (copyN < static_cast<int> (inNumberFrames))
+                        std::memset (dst + copyN, 0, static_cast<size_t> (static_cast<int> (inNumberFrames) - copyN) * sizeof (float));
+                }
+                else
+                {
+                    std::memset (dst, 0, static_cast<size_t> (inNumberFrames) * sizeof (float));
+                }
+            }
+            return noErr;
+        }
+
+        void prepareToPlay (double sampleRate, int maxBlockSize) override
+        {
+            currentRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+            currentMaxBlock = max (64, maxBlockSize);
+            if (! unit) return;
+
+            if (initialized)
+            {
+                AudioUnitUninitialize (unit);
+                initialized = false;
+            }
+
+            AudioStreamBasicDescription asbd {};
+            asbd.mSampleRate       = currentRate;
+            asbd.mFormatID         = kAudioFormatLinearPCM;
+            asbd.mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
+            asbd.mBitsPerChannel   = 32;
+            asbd.mFramesPerPacket  = 1;
+            asbd.mBytesPerFrame    = 4;
+            asbd.mBytesPerPacket   = 4;
+
+            if (inChannels > 0)
+            {
+                asbd.mChannelsPerFrame = static_cast<UInt32> (inChannels);
+                AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &asbd, sizeof (asbd));
+            }
+            asbd.mChannelsPerFrame = static_cast<UInt32> (max (1, outChannels));
+            AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &asbd, sizeof (asbd));
+
+            UInt32 maxFrames = static_cast<UInt32> (currentMaxBlock);
+            AudioUnitSetProperty (unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFrames, sizeof (maxFrames));
+
+            if (inChannels > 0)
+            {
+                AURenderCallbackStruct cb { &AuPluginProcessor::inputRenderCallback, this };
+                AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof (cb));
+            }
+
+            if (AudioUnitInitialize (unit) == noErr)
+                initialized = true;
+
+            outputScratch.setSize (max (1, outChannels), currentMaxBlock);
+            sampleTime = 0;
+
+            Float64 latSec = 0.0;
+            UInt32 latSz = sizeof (latSec);
+            if (AudioUnitGetProperty (unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latSec, &latSz) == noErr)
+                setLatencySamples (roundToInt (latSec * currentRate));
+        }
+
+        void releaseResources() override
+        {
+            if (unit && initialized)
+            {
+                AudioUnitUninitialize (unit);
+                initialized = false;
+            }
+        }
+
+        void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
+        {
+            if (! unit || ! initialized || audio.getNumSamples() <= 0)
+                return;
+
+            const int numFrames = audio.getNumSamples();
+            if (outputScratch.getNumSamples() < numFrames)
+                outputScratch.setSize (max (1, outChannels), numFrames);
+
+            // Dispatch MIDI events if instrument/music effect
+            for (const auto& ev : midi)
+            {
+                const uint8_t* raw = ev.message.getRawData();
+                const int sz = ev.message.getRawDataSize();
+                if (sz >= 2)
+                {
+                    const uint32_t d1 = raw[1];
+                    const uint32_t d2 = sz >= 3 ? raw[2] : 0;
+                    MusicDeviceMIDIEvent (unit, raw[0], d1, d2, static_cast<UInt32> (max (0, ev.samplePosition)));
+                }
+            }
+
+            renderInput = &audio;
+
+            const int chCount = max (1, outChannels);
+            std::vector<uint8_t> ablMem (offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (chCount));
+            auto* abl = reinterpret_cast<AudioBufferList*> (ablMem.data());
+            abl->mNumberBuffers = static_cast<UInt32> (chCount);
+            for (int c = 0; c < chCount; ++c)
+            {
+                abl->mBuffers[c].mNumberChannels = 1;
+                abl->mBuffers[c].mDataByteSize   = static_cast<UInt32> (numFrames) * sizeof (float);
+                abl->mBuffers[c].mData           = outputScratch.getWritePointer (c);
+            }
+
+            AudioTimeStamp ts {};
+            ts.mFlags = kAudioTimeStampSampleTimeValid;
+            ts.mSampleTime = static_cast<Float64> (sampleTime);
+            sampleTime += numFrames;
+
+            AudioUnitRenderActionFlags flags = 0;
+            if (AudioUnitRender (unit, &flags, &ts, 0, static_cast<UInt32> (numFrames), abl) == noErr)
+            {
+                const int copyCh = min (audio.getNumChannels(), chCount);
+                for (int c = 0; c < copyCh; ++c)
+                    audio.copyFrom (c, 0, outputScratch.getReadPointer (c), numFrames);
+            }
+
+            renderInput = nullptr;
+        }
+
+        std::vector<uint8_t> getState() const override
+        {
+            if (! unit) return {};
+            CFPropertyListRef plist = nullptr;
+            UInt32 sz = sizeof (plist);
+            if (AudioUnitGetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, &sz) != noErr || ! plist)
+                return {};
+            CFDataRef xmlData = CFPropertyListCreateData (kCFAllocatorDefault, plist, kCFPropertyListXMLFormat_v1_0, 0, nullptr);
+            CFRelease (plist);
+            if (! xmlData)
+                return {};
+            const UInt8* ptr = CFDataGetBytePtr (xmlData);
+            const CFIndex len = CFDataGetLength (xmlData);
+            std::vector<uint8_t> out (ptr, ptr + len);
+            CFRelease (xmlData);
+            return out;
+        }
+
+        bool setState (std::span<const uint8_t> blob) override
+        {
+            if (! unit || blob.empty()) return false;
+            CFDataRef data = CFDataCreate (kCFAllocatorDefault, blob.data(), static_cast<CFIndex> (blob.size()));
+            if (! data) return false;
+            CFPropertyListRef plist = CFPropertyListCreateWithData (kCFAllocatorDefault, data, kCFPropertyListImmutable, nullptr, nullptr);
+            CFRelease (data);
+            if (! plist) return false;
+            const OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, sizeof (plist));
+            CFRelease (plist);
+            return err == noErr;
+        }
+
+        void loadParameters()
+        {
+            if (! unit) return;
+            UInt32 listSize = 0;
+            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, &listSize, nullptr) != noErr || listSize == 0)
+                return;
+
+            std::vector<AudioUnitParameterID> ids (listSize / sizeof (AudioUnitParameterID));
+            if (AudioUnitGetProperty (unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, ids.data(), &listSize) != noErr)
+                return;
+
+            for (AudioUnitParameterID pid : ids)
+            {
+                AudioUnitParameterInfo pinfo {};
+                UInt32 psize = sizeof (pinfo);
+                if (AudioUnitGetProperty (unit, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, pid, &pinfo, &psize) != noErr)
+                    continue;
+
+                std::string label;
+                if ((pinfo.flags & kAudioUnitParameterFlag_HasCFNameString) != 0 && pinfo.cfNameString != nullptr)
+                {
+                    label = cfToUtf8 (pinfo.cfNameString);
+                    if ((pinfo.flags & kAudioUnitParameterFlag_CFNameRelease) != 0)
+                        CFRelease (pinfo.cfNameString);
+                }
+                else
+                {
+                    label = pinfo.name;
+                }
+
+                addParameter (std::make_unique<AuParameter> (
+                    unit, pid, std::to_string (pid), label.empty() ? std::to_string (pid) : label,
+                    pinfo.minValue, pinfo.maxValue, pinfo.defaultValue));
+            }
+        }
+    };
+}
+
+std::vector<AuPluginInfo> enumerateAudioUnits()
+{
+    std::vector<AuPluginInfo> result;
+    const uint32_t types[] = { kAudioUnitType_Effect, kAudioUnitType_MusicEffect, kAudioUnitType_MusicDevice };
+
+    for (uint32_t t : types)
+    {
+        AudioComponentDescription desc {};
+        desc.componentType = t;
+        AudioComponent comp = nullptr;
+
+        while ((comp = AudioComponentFindNext (comp, &desc)) != nullptr)
+        {
+            AudioComponentDescription actual {};
+            if (AudioComponentGetDescription (comp, &actual) != noErr)
+                continue;
+
+            CFStringRef cfName = nullptr;
+            std::string fullName;
+            if (AudioComponentCopyName (comp, &cfName) == noErr && cfName)
+            {
+                fullName = cfToUtf8 (cfName);
+                CFRelease (cfName);
+            }
+
+            AuPluginInfo info;
+            info.componentType         = actual.componentType;
+            info.componentSubType      = actual.componentSubType;
+            info.componentManufacturer = actual.componentManufacturer;
+
+            const size_t colon = fullName.find (": ");
+            if (colon != std::string::npos)
+            {
+                info.manufacturer = fullName.substr (0, colon);
+                info.name         = fullName.substr (colon + 2);
+            }
+            else
+            {
+                info.name = fullName;
+            }
+            result.push_back (std::move (info));
+        }
+    }
+    return result;
+}
+
+std::unique_ptr<AudioProcessor> instantiateAudioUnit (const AuPluginInfo& info,
+                                                      double sampleRate,
+                                                      int maxBlockSize,
+                                                      std::string* errorOut)
+{
+    AudioComponentDescription desc {};
+    desc.componentType         = info.componentType;
+    desc.componentSubType      = info.componentSubType;
+    desc.componentManufacturer = info.componentManufacturer;
+
+    AudioComponent comp = AudioComponentFindNext (nullptr, &desc);
+    if (! comp)
+    {
+        if (errorOut) *errorOut = "Audio Unit component not found";
+        return nullptr;
+    }
+
+    AudioComponentInstance inst = nullptr;
+    if (AudioComponentInstanceNew (comp, &inst) != noErr || ! inst)
+    {
+        if (errorOut) *errorOut = "AudioComponentInstanceNew failed";
+        return nullptr;
+    }
+
+    auto proc = std::make_unique<AuPluginProcessor>();
+    proc->info = info;
+    proc->unit = inst;
+    proc->inChannels = (info.componentType == kAudioUnitType_MusicDevice) ? 0 : 2;
+    proc->outChannels = 2;
+    proc->loadParameters();
+    proc->prepareToPlay (sampleRate, maxBlockSize);
+    if (! proc->initialized)
+    {
+        if (errorOut) *errorOut = "AudioUnitInitialize failed";
+        return nullptr;
+    }
+    return proc;
+}
+}

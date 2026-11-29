@@ -19,11 +19,22 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TorqCoreBinaryData.cmake")
 
 set(TORQCORE_PLATFORM_SOURCES)
 if(APPLE)
-    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpMac.mm)
+    list(APPEND TORQCORE_PLATFORM_SOURCES
+        src/core/HttpMac.mm
+        src/core/IpcPosix.cpp
+        src/video/VideoPlayerMac.mm
+        src/audio/codecs/OsAudioFormatMac.mm
+        src/audio/hal/CoreAudioHal.mm
+        src/audio/hal/CoreMidiHal.mm
+        src/plugins/AuHostMac.mm
+    )
 elseif(WIN32)
     list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpWin.cpp)
 else()
-    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpLinux.cpp)
+    list(APPEND TORQCORE_PLATFORM_SOURCES
+        src/core/HttpLinux.cpp
+        src/core/IpcPosix.cpp
+    )
 endif()
 
 add_library(TorqCore STATIC
@@ -32,7 +43,18 @@ add_library(TorqCore STATIC
     src/data/Json.cpp
     src/data/Deflate.cpp
     src/data/ImageCodec.cpp
+    src/data/JpegCodec.cpp
     src/audio/Fft.cpp
+    src/audio/AudioFormats.cpp
+    src/audio/AudioGraph.cpp
+    src/audio/codecs/WavCodec.cpp
+    src/audio/codecs/AiffCodec.cpp
+    src/audio/codecs/FlacCodec.cpp
+    src/audio/Midi.cpp
+    src/graphics/Rasterizer.cpp
+    src/graphics/TrueType.cpp
+    src/plugins/TurtleParser.cpp
+    src/plugins/Lv2Host.cpp
     ${TORQCORE_PLATFORM_SOURCES}
 )
 
@@ -50,10 +72,28 @@ set_target_properties(TorqCore PROPERTIES
 )
 
 if(APPLE)
-    target_link_libraries(TorqCore PRIVATE "-framework Accelerate" "-framework Foundation")
-    set_source_files_properties(src/core/HttpMac.mm PROPERTIES
-        LANGUAGE CXX
-        COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
+    target_link_libraries(TorqCore PRIVATE
+        "-framework Accelerate"
+        "-framework Foundation"
+        "-framework AudioToolbox"
+        "-framework CoreAudio"
+        "-framework CoreMIDI"
+        "-framework CoreFoundation"
+        "-framework AVFoundation"
+        "-framework CoreMedia"
+        "-framework QuartzCore"
+        "-framework Cocoa"
+    )
+    set_source_files_properties(
+        src/core/HttpMac.mm
+        src/video/VideoPlayerMac.mm
+        src/audio/codecs/OsAudioFormatMac.mm
+        src/audio/hal/CoreAudioHal.mm
+        src/audio/hal/CoreMidiHal.mm
+        src/plugins/AuHostMac.mm
+        PROPERTIES
+            LANGUAGE CXX
+            COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
     )
 elseif(WIN32)
     target_link_libraries(TorqCore PRIVATE winhttp)
