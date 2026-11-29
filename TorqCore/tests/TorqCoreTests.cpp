@@ -1,5 +1,6 @@
 #include "tq/Deflate.h"
 #include "tq/Fft.h"
+#include "tq/ImageCodec.h"
 #include "tq/Json.h"
 #include "tq/Math.h"
 #include "tq/WireFormat.h"
@@ -347,6 +348,56 @@ namespace
             check (content.find ("TorqCore Architecture") != std::string::npos, "binary-data: embedded content matches");
         }
     }
+
+    void testPngCodec()
+    {
+        // Synthetic RGBA gradient round-trip
+        tq::ImageBuffer img;
+        img.width = 64;
+        img.height = 48;
+        img.rgba.resize (static_cast<size_t> (img.width * img.height * 4));
+        for (int y = 0; y < img.height; ++y)
+        {
+            for (int x = 0; x < img.width; ++x)
+            {
+                const size_t idx = static_cast<size_t> (y * img.width + x) * 4u;
+                img.rgba[idx + 0] = static_cast<uint8_t> (x * 4);
+                img.rgba[idx + 1] = static_cast<uint8_t> (y * 5);
+                img.rgba[idx + 2] = static_cast<uint8_t> ((x ^ y) * 3);
+                img.rgba[idx + 3] = static_cast<uint8_t> (255 - y * 2);
+            }
+        }
+
+        const auto encoded = tq::encodePng (img, true);
+        check (encoded.size() > 33, "png: encode RGBA produces valid payload");
+        std::string err;
+        const auto decoded = tq::decodePng (encoded, &err);
+        check (decoded.has_value() && decoded->width == 64 && decoded->height == 48 && decoded->rgba == img.rgba,
+               "png: RGBA lossless round-trip (" + err + ")");
+
+        // Decode real Torqwave PNG asset (Art/torqwave-banner.png)
+        const std::filesystem::path repo (TORQCORE_REPO_ROOT);
+        const auto bannerPath = repo / "Art/torqwave-banner.png";
+        if (std::filesystem::exists (bannerPath))
+        {
+            std::ifstream in (bannerPath, std::ios::binary | std::ios::ate);
+            const auto sz = in.tellg();
+            std::vector<uint8_t> bytes (static_cast<size_t> (sz));
+            in.seekg (0);
+            in.read (reinterpret_cast<char*> (bytes.data()), static_cast<std::streamsize> (bytes.size()));
+
+            auto banner = tq::decodePng (bytes, &err);
+            check (banner.has_value() && banner->isValid() && banner->width > 100 && banner->height > 40,
+                   "png: decode real Art/torqwave-banner.png (" + err + ")");
+            if (banner)
+            {
+                const auto reenc = tq::encodePng (*banner, true);
+                const auto redec = tq::decodePng (reenc, &err);
+                check (redec.has_value() && redec->rgba == banner->rgba,
+                       "png: real Art/torqwave-banner.png re-encode pixel-identical");
+            }
+        }
+    }
 }
 
 int main()
@@ -358,6 +409,7 @@ int main()
     testDeflateAndZip();
     testFftWindowAndBiquad();
     testEmbeddedBinaryData();
+    testPngCodec();
 
     std::cout << "TorqCoreTests: " << gPassed << " passed, " << gFailed << " failed.\n";
     return gFailed == 0 ? 0 : 1;

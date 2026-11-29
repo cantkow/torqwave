@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/ExtremeStretch.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -26,7 +27,7 @@ namespace
     double bandShareDb (const juce::AudioBuffer<float>& b, int channel, int start, int count, double hz, double halfWidthHz = 30.0)
     {
         constexpr int n = 4096;
-        juce::dsp::FFT fft (12);
+        tq::Fft fft (12);
         std::vector<float> frame ((size_t) n * 2);
         double band = 0.0, all = 0.0;
         const auto binHz = rate / n;

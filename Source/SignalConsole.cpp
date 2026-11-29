@@ -3,6 +3,7 @@
  #define Point CarbonDummyPointName
  #define Component CarbonDummyCompName
  #include <CoreFoundation/CoreFoundation.h>
+#include <tq/Fft.h>
  #undef Point
  #undef Component
 #endif
@@ -493,7 +494,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
 
     // Its spectrum: the power in each bin, added up over windows half a window apart.
     constexpr int order = 11, size = 1 << order;
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     std::vector<float> work ((size_t) size * 2), power ((size_t) size / 2, 0.0f);
 
     for (int start = 0; start + size <= length; start += size / 2)

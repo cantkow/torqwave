@@ -155,8 +155,7 @@ juce_add_gui_app(Torqwave
     # model server on the user's own network over plain HTTP, which App Transport Security
     # would otherwise refuse unless it is a .local name.
     PLIST_TO_MERGE               "<plist><dict><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict><key>NSLocalNetworkUsageDescription</key><string>Ask Torq connects to the language model server you name in Settings, which may be on your local network.</string></dict></plist>"
-    # Linux: HTTP and HTTPS to an AI server through libcurl (JUCE_LOAD_CURL_SYMBOLS_LAZILY below).
-    NEEDS_CURL                   TRUE)
+    NEEDS_CURL                   FALSE)
 
 juce_generate_juce_header(Torqwave)
 
@@ -391,9 +390,6 @@ target_compile_definitions(Torqwave PRIVATE
     JUCE_USE_OGGVORBIS=1
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_WEB_BROWSER=0
-    # Linux: libcurl (NEEDS_CURL) is loaded when an AI server is first asked, so the app still
-    # starts on a system without it. Elsewhere the system's own networking is used.
-    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_VERSION>")
 
@@ -408,15 +404,18 @@ add_custom_target(TorqwaveBuildStamp ALL
 add_dependencies(Torqwave TorqwaveBuildStamp)
 target_include_directories(Torqwave PRIVATE ${TORQWAVE_STAMP_DIR})
 
+# Clean-room zero-third-party TorqCore foundation (strictly isolated from JUCE).
+add_subdirectory(TorqCore)
+
 # The logo on the loading screen, the UCS category list, and the plug-in descriptions Torqwave
 # ships for Ask Torq (PluginCatalogue).
-juce_add_binary_data(TorqwaveArt SOURCES Art/torqwave-banner.png ThirdParty/UCS/ucs_v8_2_1.tsv Data/plugin-knowledge.json)
+torqcore_add_binary_data(TorqwaveArt SOURCES Art/torqwave-banner.png ThirdParty/UCS/ucs_v8_2_1.tsv Data/plugin-knowledge.json)
 
 # The user guide, read inside the app (Help > User Guide): its pages, the shortcut list and the
 # screenshots they show. Source/Guide.cpp finds each by its file name.
 file(GLOB torqwave_guide_pages CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/guide/*.md)
 file(GLOB torqwave_guide_images CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/screenshots/*.png)
-juce_add_binary_data(TorqwaveGuide NAMESPACE GuideData HEADER_NAME GuideData.h
+torqcore_add_binary_data(TorqwaveGuide NAMESPACE GuideData HEADER_NAME GuideData.h
     SOURCES ${torqwave_guide_pages} docs/SHORTCUTS.md ${torqwave_guide_images})
 
 # The factory presets (Data/Presets, written by Scripts/make_presets.py), zipped into the app and
@@ -442,7 +441,7 @@ add_custom_command(OUTPUT ${torqwave_presets_zip}
     DEPENDS ${torqwave_presets}
     COMMENT "Zipping the factory presets"
     VERBATIM)
-juce_add_binary_data(TorqwavePresets NAMESPACE FactoryPresetData HEADER_NAME FactoryPresetData.h SOURCES ${torqwave_presets_zip})
+torqcore_add_binary_data(TorqwavePresets NAMESPACE FactoryPresetData HEADER_NAME FactoryPresetData.h SOURCES ${torqwave_presets_zip})
 
 # Torqwave Sampler's factory samples and presets (Data/Samples, written by TorqwaveTests
 # --sampler-content from Torqwave's own instruments), zipped into the app and unpacked on first
@@ -467,7 +466,7 @@ add_custom_command(OUTPUT ${torqwave_samples_zip}
     DEPENDS ${torqwave_samples}
     COMMENT "Zipping the sampler's factory samples"
     VERBATIM)
-juce_add_binary_data(TorqwaveSamples NAMESPACE FactorySampleData HEADER_NAME FactorySampleData.h SOURCES ${torqwave_samples_zip})
+torqcore_add_binary_data(TorqwaveSamples NAMESPACE FactorySampleData HEADER_NAME FactorySampleData.h SOURCES ${torqwave_samples_zip})
 
 target_link_libraries(Torqwave PRIVATE
     TorqwaveArt
@@ -477,9 +476,9 @@ target_link_libraries(Torqwave PRIVATE
     TorqwaveLame
     TorqwaveStretch
     TorqwaveClap
+    TorqCore
     juce::juce_audio_utils
     juce::juce_audio_processors
-    juce::juce_dsp
     juce::juce_video
     TorqwaveSqlite
     juce::juce_recommended_config_flags
@@ -492,11 +491,8 @@ if(WIN32)
     target_link_options(Torqwave PRIVATE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
 endif()
 
-# Clean-room zero-third-party TorqCore foundation (strictly isolated from JUCE).
-add_subdirectory(TorqCore)
-
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
-juce_add_console_app(TorqwaveTests PRODUCT_NAME "TorqwaveTests" PLUGINHOST_AU TRUE NEEDS_CURL TRUE)
+juce_add_console_app(TorqwaveTests PRODUCT_NAME "TorqwaveTests" PLUGINHOST_AU TRUE NEEDS_CURL FALSE)
 juce_generate_juce_header(TorqwaveTests)
 target_sources(TorqwaveTests PRIVATE
     Tests/EngineTests.cpp
@@ -930,9 +926,9 @@ target_link_libraries(TorqwaveTests PRIVATE
     TorqwaveLame
     TorqwaveStretch
     TorqwaveClap
+    TorqCore
     juce::juce_audio_utils
     juce::juce_audio_processors
-    juce::juce_dsp
     juce::juce_video
     TorqwaveSqlite
     juce::juce_recommended_config_flags

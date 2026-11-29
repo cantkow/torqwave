@@ -3,15 +3,24 @@
 #include <array>
 #include <complex>
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 namespace tq
 {
-    /** Clean-room power-of-2 Cooley-Tukey FFT (complex, real-only, and magnitude transforms). */
+    /** Clean-room power-of-2 FFT (complex, real-only, and magnitude transforms).
+        Uses Apple's OS-native Accelerate/vDSP on macOS and clean-room Cooley-Tukey elsewhere.
+        Thread-safe for concurrent const calls. */
     class Fft
     {
     public:
         explicit Fft (int order);
+        ~Fft();
+
+        Fft (const Fft&) = delete;
+        Fft& operator= (const Fft&) = delete;
+        Fft (Fft&&) noexcept;
+        Fft& operator= (Fft&&) noexcept;
 
         [[nodiscard]] int getOrder() const noexcept { return fftOrder; }
         [[nodiscard]] int getSize() const noexcept  { return fftSize; }
@@ -34,17 +43,14 @@ namespace tq
         void performFrequencyOnlyForwardTransform (float* inout, bool onlyNonNegativeFrequencies = false) const;
 
     private:
+        struct Impl;
         int fftOrder = 0;
         int fftSize = 1;
-        std::vector<int> bitRev;
-        std::vector<std::complex<float>> fwdTwiddles;
-        std::vector<std::complex<float>> invTwiddles;
-
-        void transformInPlace (std::complex<float>* buf, bool inverse) const noexcept;
+        std::unique_ptr<Impl> impl;
     };
 
     //==========================================================================
-    /** Clean-room windowing functions (symmetric or periodic/DFT-even). */
+    /** Clean-room windowing functions. */
     enum class WindowMethod
     {
         rectangular,
@@ -58,6 +64,28 @@ namespace tq
 
     void fillWindow (float* dest, size_t size, WindowMethod method, bool normalize = true) noexcept;
     void multiplyWithWindow (float* data, size_t size, const float* window) noexcept;
+
+    class Window
+    {
+    public:
+        Window (size_t size, WindowMethod method, bool normalize = true)
+            : table (size)
+        {
+            fillWindow (table.data(), table.size(), method, normalize);
+        }
+
+        void multiplyWithWindowingTable (float* data, size_t size) const noexcept
+        {
+            const size_t n = size < table.size() ? size : table.size();
+            multiplyWithWindow (data, n, table.data());
+        }
+
+        [[nodiscard]] const float* data() const noexcept { return table.data(); }
+        [[nodiscard]] size_t size() const noexcept       { return table.size(); }
+
+    private:
+        std::vector<float> table;
+    };
 
     //==========================================================================
     /** Clean-room normalized biquad IIR filter coefficients (Direct Form I/II, a0 = 1). */

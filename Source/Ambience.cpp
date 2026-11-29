@@ -1,4 +1,5 @@
 #include "Ambience.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace Ambience
@@ -28,7 +29,7 @@ std::optional<Print> capture (const AudioSnapshot& s, juce::int64 start, juce::i
 
     const auto channels = s.getNumChannels();
     Print print { sampleRate, std::vector<std::vector<float>> ((size_t) channels, std::vector<float> ((size_t) bins, 0.0f)) };
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size));
     const auto window = rootHann();
     juce::AudioBuffer<float> block (channels, size);
@@ -81,7 +82,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     tone.clear();
     s.read (in, size, start, frames);
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size)), existing ((size_t) (2 * size));
     std::vector<double> ownPower ((size_t) bins), ownSmoothed ((size_t) bins);
     const auto steps = (padded - size) / hop + 1;

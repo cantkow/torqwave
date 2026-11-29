@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -40,11 +41,16 @@ namespace tq
             uint32_t compressedSize = 0;
             uint32_t uncompressedSize = 0;
             uint32_t localHeaderOffset = 0;
+            bool isSymbolicLink = false;
         };
 
         /** Parses an in-memory PKZIP buffer (central directory + entry index). */
         [[nodiscard]] static std::optional<ZipArchive> open (std::span<const uint8_t> archiveBytes,
                                                              std::string* errorOut = nullptr);
+
+        /** Opens and parses a PKZIP file from disk. */
+        [[nodiscard]] static std::optional<ZipArchive> openFile (const std::filesystem::path& filePath,
+                                                                 std::string* errorOut = nullptr);
 
         [[nodiscard]] const std::vector<Entry>& entries() const noexcept { return index; }
         [[nodiscard]] const Entry* findEntry (std::string_view name) const noexcept;
@@ -52,6 +58,11 @@ namespace tq
         /** Extracts entry at index i, verifying CRC-32 and uncompressed size. */
         [[nodiscard]] std::optional<std::vector<uint8_t>> extract (size_t entryIndex,
                                                                    std::string* errorOut = nullptr) const;
+
+        /** Extracts all non-symlink entries into targetDir (rejecting path traversal). */
+        [[nodiscard]] bool extractToDirectory (const std::filesystem::path& targetDir,
+                                               bool overwriteExisting,
+                                               std::string* errorOut = nullptr) const;
 
         /** Builder for creating PKZIP archives in memory. */
         class Builder

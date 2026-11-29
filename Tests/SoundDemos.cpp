@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include <map>
 #include <numeric>
 #include <regex>
@@ -1360,8 +1361,8 @@ namespace
     double bandDb (const juce::AudioBuffer<float>& a, double lowHz, double highHz)
     {
         constexpr int order = 12, size = 1 << order;
-        juce::dsp::FFT fft (order);
-        juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+        tq::Fft fft (order);
+        tq::Window window ((size_t) size, tq::WindowMethod::hann);
         std::vector<float> frame ((size_t) size * 2);
         auto sum = 0.0;
         int frames = 0;

@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/Generator.h"
 #include "TestUtils.h"
 #include "GeneratorTests.h"
@@ -27,8 +28,8 @@ namespace
     double bandPower (const juce::AudioBuffer<float>& b, int channel, double lo, double hi)
     {
         constexpr int order = 12, size = 1 << order;
-        juce::dsp::FFT fft (order);
-        juce::dsp::WindowingFunction<float> window (size, juce::dsp::WindowingFunction<float>::hann, false);
+        tq::Fft fft (order);
+        tq::Window window (size, tq::WindowMethod::hann, false);
         std::vector<float> data (2 * size);
         double sum = 0.0;
 

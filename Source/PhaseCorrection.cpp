@@ -1,4 +1,5 @@
 #include "PhaseCorrection.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace PhaseCorrection
@@ -66,7 +67,7 @@ std::optional<Finding> measure (const AudioSnapshot& snapshot, juce::int64 start
         ++order;
 
     const auto block = 1 << order, size = 2 * block, bins = size / 2 + 1;
-    juce::dsp::FFT fft (order + 1);
+    tq::Fft fft (order + 1);
     std::vector<float> x ((size_t) size * 2), y ((size_t) size * 2);
     std::vector<double> cross ((size_t) bins * 2, 0.0);   // the cross-spectrum, summed: conj (L) R
     juce::AudioBuffer<float> left (2, block), right (2, block + 2 * maxLag);

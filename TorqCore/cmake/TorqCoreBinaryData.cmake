@@ -1,7 +1,5 @@
 # Clean-room zero-dependency replacement for juce_add_binary_data().
-# Generates a C++ header + translation unit embedding arbitrary files as constexpr-sized byte arrays.
-
-set(_TORQCORE_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+# Uses the compiled torqcore_embed host tool to emit C++ byte arrays fast (even for multi-MB zips).
 
 function(torqcore_add_binary_data target_name)
     cmake_parse_arguments(ARG "" "NAMESPACE;HEADER_NAME" "SOURCES" ${ARGN})
@@ -31,14 +29,13 @@ function(torqcore_add_binary_data target_name)
 
     add_custom_command(
         OUTPUT "${out_header}" "${out_cpp}"
-        COMMAND "${CMAKE_COMMAND}"
-            "-DMANIFEST=${manifest_file}"
-            "-DOUT_HEADER=${out_header}"
-            "-DOUT_CPP=${out_cpp}"
-            "-DNAMESPACE=${ARG_NAMESPACE}"
-            "-DHEADER_NAME=${ARG_HEADER_NAME}"
-            -P "${_TORQCORE_CMAKE_DIR}/TorqCoreEmbedFiles.cmake"
-        DEPENDS ${abs_sources} "${manifest_file}" "${_TORQCORE_CMAKE_DIR}/TorqCoreEmbedFiles.cmake"
+        COMMAND $<TARGET_FILE:torqcore_embed>
+            "${manifest_file}"
+            "${out_header}"
+            "${out_cpp}"
+            "${ARG_NAMESPACE}"
+            "${ARG_HEADER_NAME}"
+        DEPENDS torqcore_embed ${abs_sources} "${manifest_file}"
         COMMENT "Embedding binary assets for ${target_name}"
         VERBATIM
     )

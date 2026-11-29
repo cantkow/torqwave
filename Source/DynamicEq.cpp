@@ -1,4 +1,5 @@
 #include "DynamicEq.h"
+#include <complex>
 #include "Dynamics.h"
 #include "Theme.h"
 

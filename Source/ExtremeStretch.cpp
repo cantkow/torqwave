@@ -1,4 +1,5 @@
 #include "ExtremeStretch.h"
+#include <tq/Fft.h>
 #include "TimeStretch.h"
 
 namespace ExtremeStretch
@@ -37,7 +38,7 @@ namespace ExtremeStretch
         const auto n = windowSize (settings.windowSeconds, sampleRate);
         const auto hop = n / 2;
         const auto order = (int) std::log2 (n);
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> analysis ((size_t) n), synthesis ((size_t) n);
         double windowPower = 0.0;
 

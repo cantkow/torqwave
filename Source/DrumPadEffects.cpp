@@ -1,4 +1,5 @@
 #include "DrumPadEffects.h"
+#include <complex>
 
 namespace DrumMachine
 {

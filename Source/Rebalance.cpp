@@ -1,4 +1,5 @@
 #include "Rebalance.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 #include "DialogueIsolation.h"
 
@@ -77,7 +78,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
         f.mixMagnitude.assign ((size_t) bins, 0.0f);
     }
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size));
     const auto gains = std::array<double, 4> { std::pow (10.0, settings.voiceDb / 20.0), std::pow (10.0, settings.bassDb / 20.0),
                                                std::pow (10.0, settings.drumsDb / 20.0), std::pow (10.0, settings.restDb / 20.0) };

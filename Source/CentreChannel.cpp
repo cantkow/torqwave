@@ -1,4 +1,5 @@
 #include "CentreChannel.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace CentreChannel
@@ -53,7 +54,7 @@ namespace
             fft.performRealOnlyForwardTransform (d.data(), true);
         }
 
-        juce::dsp::FFT fft;
+        tq::Fft fft;
         int size;
         std::vector<float> window;
         std::vector<float> data[2];

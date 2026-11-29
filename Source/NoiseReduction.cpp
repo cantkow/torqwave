@@ -1,4 +1,5 @@
 #include "NoiseReduction.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace NoiseReduction
@@ -52,7 +53,7 @@ namespace
             return re * re + im * im;
         }
 
-        juce::dsp::FFT fft { fftOrder };
+        tq::Fft fft { fftOrder };
         std::vector<float> window = std::vector<float> ((size_t) size);
         std::vector<float> data = std::vector<float> ((size_t) size * 2);
         float scale = 1.0f;

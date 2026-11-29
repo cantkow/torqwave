@@ -9,6 +9,7 @@
 #include "WaveTables.h"
 #include "SequenceLibrary.h"
 #include "FactorySampleData.h"
+#include <tq/Deflate.h>
 #include "FactoryRenames.h"
 #include "Session.h"
 
@@ -561,14 +562,16 @@ juce::String unpackFactorySamples (const juce::File& into)
     if (! into.createDirectory())
         return "The samples' folder could not be made: " + into.getFullPathName();
 
-    juce::MemoryInputStream stream (FactorySampleData::factorysamples_zip, (size_t) FactorySampleData::factorysamples_zipSize, false);
-    juce::ZipFile archive (stream);
+    std::string zipError;
+    const auto archive = tq::ZipArchive::open ({ reinterpret_cast<const uint8_t*> (FactorySampleData::factorysamples_zip),
+                                                 (size_t) FactorySampleData::factorysamples_zipSize }, &zipError);
 
-    if (archive.getNumEntries() == 0)
+    if (! archive || archive->entries().empty())
         return "The samples the app ships could not be read.";
 
-    const auto result = archive.uncompressTo (into, true);
-    return result.failed() ? "The samples could not be unpacked: " + result.getErrorMessage() : juce::String();
+    return archive->extractToDirectory (into.getFullPathName().toStdString(), true, &zipError)
+               ? juce::String()
+               : juce::String ("The samples could not be unpacked: ") + juce::String (zipError);
 }
 
 namespace

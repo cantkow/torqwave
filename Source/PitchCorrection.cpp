@@ -1,4 +1,5 @@
 #include "PitchCorrection.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace PitchCorrection
@@ -64,7 +65,7 @@ Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
         ++order;
 
     const auto size = 1 << order;
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     std::vector<float> a ((size_t) size * 2), b ((size_t) size * 2);
 
     // The FFT pair's own scale, measured.

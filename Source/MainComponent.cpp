@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "BinaryData.h"
 #include "InstrumentKeys.h"
 #include "SoundDrops.h"
 #include "SamplerTrack.h"

@@ -1,4 +1,5 @@
 #include "DialogueIsolation.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace DialogueIsolation
@@ -34,7 +35,7 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
 {
     // The frame (the channels mixed, Hann-windowed, zero-padded to twice its length so the
     // autocorrelation is the linear one) and its power spectrum.
-    static const juce::dsp::FFT fft (pitchOrder + 1);
+    static const tq::Fft fft (pitchOrder + 1);
     static const auto window = [] { std::vector<float> w ((size_t) pitchFrame); for (int i = 0; i < pitchFrame; ++i) w[(size_t) i] = (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / pitchFrame)); return w; }();
     static const auto windowCorrelation = [] { std::vector<double> c ((size_t) pitchFrame); for (int lag = 0; lag < pitchFrame; ++lag) { auto sum = 0.0; for (int i = 0; i + lag < pitchFrame; ++i) sum += (double) window[(size_t) i] * window[(size_t) (i + lag)]; c[(size_t) lag] = sum; } return c; }();
     constexpr int padded = 2 * pitchFrame, paddedBins = padded / 2 + 1;
@@ -237,7 +238,7 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
     out.clear();
     s.read (in, size, start, frames);
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<std::vector<float>> spectra ((size_t) channels, std::vector<float> ((size_t) (2 * size)));
     std::vector<float> power ((size_t) bins), smoothed ((size_t) bins, 0.0f), background ((size_t) bins, 1.0e30f), gains ((size_t) bins, 1.0f);
     std::vector<float> minimumOver ((size_t) bins, 1.0e30f);   // the running minimum being gathered

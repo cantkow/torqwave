@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/SpectralEdit.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
@@ -37,8 +38,8 @@ namespace
     double bandPower (const juce::AudioBuffer<float>& b, int channel, int from, double lo, double hi)
     {
         constexpr int order = 12, size = 1 << order;
-        juce::dsp::FFT fft (order);
-        juce::dsp::WindowingFunction<float> window (size, juce::dsp::WindowingFunction<float>::hann, false);
+        tq::Fft fft (order);
+        tq::Window window (size, tq::WindowMethod::hann, false);
         std::vector<float> data (2 * size, 0.0f);
         std::copy_n (b.getReadPointer (channel, from), size, data.begin());
         window.multiplyWithWindowingTable (data.data(), size);

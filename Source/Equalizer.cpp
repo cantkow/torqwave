@@ -1,4 +1,5 @@
 #include "Equalizer.h"
+#include <tq/Fft.h>
 
 #include <complex>
 
@@ -205,7 +206,7 @@ namespace
         bins 0 to grid / 2. */
     std::vector<float> impulseOf (const std::vector<double>& spectrum)
     {
-        juce::dsp::FFT fft (gridOrder);
+        tq::Fft fft (gridOrder);
         std::vector<float> work ((size_t) (2 * grid), 0.0f);
 
         for (int k = 0; k <= grid / 2; ++k)

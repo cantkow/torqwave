@@ -1,4 +1,5 @@
 #include "Decrypt.h"
+#include <tq/Fft.h>
 #include "WaveTables.h"
 #include <set>
 
@@ -203,7 +204,7 @@ Measures measure (const float* mono, int length)
     for (int s = 0; s < Measures::sizes; ++s)
     {
         const auto order = 9 + s, size = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> work ((size_t) size * 2), window ((size_t) size);
         const auto& bank = melBank (s);
         auto& mel = m.mel[(size_t) s];
@@ -366,8 +367,8 @@ std::vector<int> findChord (const float* mono, int length)
     if (length < (int) (0.25 * rate))
         return {};
 
-    juce::dsp::FFT fft (order);
-    juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+    tq::Fft fft (order);
+    tq::Window window ((size_t) size, tq::WindowMethod::hann);
     std::vector<float> work ((size_t) size * 2), power ((size_t) size / 2, 0.0f);
 
     for (int at = 0; at == 0 || at + size <= length; at += size / 4)

@@ -1,4 +1,5 @@
 #include "SpectralRecovery.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace SpectralRecovery
@@ -46,7 +47,7 @@ double findCutoff (const AudioSnapshot& s, juce::int64 start, juce::int64 end, d
 
     // The long-term spectrum: the frames' power averaged (hopped by a whole window, enough to see).
     const auto channels = s.getNumChannels();
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size)), hann ((size_t) size);
     std::vector<double> power ((size_t) bins, 0.0);
     juce::AudioBuffer<float> block (channels, size);
@@ -141,7 +142,7 @@ AudioDocument::Snapshot recover (const AudioSnapshot& s, juce::int64 start, juce
     out.clear();
     s.read (in, size, start, frames);
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size));
     std::vector<std::vector<double>> phaseAdvance ((size_t) channels, std::vector<double> ((size_t) bins, 0.0));   // the copies' running phase offsets
     const auto steps = (padded - size) / hop + 1;

@@ -1,4 +1,5 @@
 #include "PhaseVocoder.h"
+#include <tq/Fft.h>
 
 namespace PhaseVocoder
 {
@@ -35,7 +36,7 @@ namespace
 
     /** One windowed frame of a channel starting at `start` (silence outside it), transformed:
         n / 2 + 1 bins. */
-    void transform (juce::dsp::FFT& fft, const float* channel, int length, int start, const std::vector<float>& window,
+    void transform (tq::Fft& fft, const float* channel, int length, int start, const std::vector<float>& window,
                     std::vector<float>& work, std::vector<Complex>& bins)
     {
         const auto n = (int) window.size();
@@ -184,7 +185,7 @@ namespace
 std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to, double sampleRate)
 {
     constexpr int order = 10, n = 1 << order, hop = n / 4;
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     const auto window = hann (n);
     std::vector<float> work ((size_t) (2 * n));
     std::vector<Complex> bins ((size_t) (n / 2 + 1));
@@ -351,7 +352,7 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
         return -1;
     };
 
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     const auto window = hann (n);
     const auto bins = n / 2 + 1;
     std::vector<float> work ((size_t) (2 * n));

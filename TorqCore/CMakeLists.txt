@@ -4,14 +4,36 @@ project(TorqCore VERSION 0.1.0 LANGUAGES CXX)
 # TorqCore: 100% from-scratch, zero-third-party clean-room C++20 runtime for Torqwave.
 # Strictly isolated from JUCE: no JUCE headers, definitions, or targets may enter this directory.
 
+# Host build tool for torqcore_add_binary_data() (replaces juceaide's binary data generator).
+if(NOT TARGET torqcore_embed)
+    add_executable(torqcore_embed tools/torqcore_embed.cpp)
+    target_compile_features(torqcore_embed PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(torqcore_embed PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(torqcore_embed PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endif()
+
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TorqCoreBinaryData.cmake")
+
+set(TORQCORE_PLATFORM_SOURCES)
+if(APPLE)
+    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpMac.mm)
+elseif(WIN32)
+    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpWin.cpp)
+else()
+    list(APPEND TORQCORE_PLATFORM_SOURCES src/core/HttpLinux.cpp)
+endif()
 
 add_library(TorqCore STATIC
     src/data/WireFormat.cpp
     src/data/Xml.cpp
     src/data/Json.cpp
     src/data/Deflate.cpp
+    src/data/ImageCodec.cpp
     src/audio/Fft.cpp
+    ${TORQCORE_PLATFORM_SOURCES}
 )
 
 add_library(TorqCore::Core ALIAS TorqCore)
@@ -26,6 +48,18 @@ set_target_properties(TorqCore PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
 )
+
+if(APPLE)
+    target_link_libraries(TorqCore PRIVATE "-framework Accelerate" "-framework Foundation")
+    set_source_files_properties(src/core/HttpMac.mm PROPERTIES
+        LANGUAGE CXX
+        COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
+    )
+elseif(WIN32)
+    target_link_libraries(TorqCore PRIVATE winhttp)
+else()
+    target_link_libraries(TorqCore PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 if(MSVC)
     target_compile_options(TorqCore PRIVATE /W4 /permissive-)

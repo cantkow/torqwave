@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <tq/Http.h>
 
 /** Experimental: a language model on a server that speaks the OpenAI-compatible API (Chat
     Completions with tools), meant for a model you run yourself, on this computer or your
@@ -118,12 +119,12 @@ namespace Ai
         static juce::String errorFrom (const juce::String& body, int status);
 
     private:
-        std::unique_ptr<juce::WebInputStream> open (const juce::String& path, const juce::String* postJson, juce::String& error, int& status);
+        std::unique_ptr<tq::HttpStream> open (const juce::String& path, const juce::String* postJson, juce::String& error, int& status);
 
         Settings settings;
         juce::String key;
         juce::CriticalSection lock;
-        juce::WebInputStream* current = nullptr;   // guarded by lock
+        tq::HttpStream* current = nullptr;   // guarded by lock
         std::atomic<bool> cancelled { false };
     };
 }

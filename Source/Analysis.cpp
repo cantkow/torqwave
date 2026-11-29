@@ -1,12 +1,13 @@
 #include "Analysis.h"
+#include <tq/Fft.h>
 #include "Theme.h"
 
 namespace Analysis
 {
 std::vector<float> spectrumDb (const float* samples, int numSamples)
 {
-    static juce::dsp::FFT fft (fftOrder);
-    static juce::dsp::WindowingFunction<float> window ((size_t) fftSize, juce::dsp::WindowingFunction<float>::hann, false);
+    static tq::Fft fft (fftOrder);
+    static tq::Window window ((size_t) fftSize, tq::WindowMethod::hann, false);
 
     std::vector<float> data ((size_t) fftSize * 2, 0.0f);
     std::copy (samples, samples + juce::jlimit (0, fftSize, numSamples), data.begin());

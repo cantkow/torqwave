@@ -2,6 +2,7 @@
 #include "SequenceMidi.h"
 #include "NoteTools.h"
 #include "FactoryPresetData.h"
+#include <tq/Deflate.h>
 #include "PresetRenames.h"
 
 namespace
@@ -197,14 +198,14 @@ juce::String SequenceLibrary::unpackPresets (const void* zip, size_t size, const
     if (! into.createDirectory())
         return "The presets' folder could not be made: " + into.getFullPathName();
 
-    juce::MemoryInputStream stream (zip, size, false);
-    juce::ZipFile archive (stream);
+    std::string zipError;
+    const auto archive = tq::ZipArchive::open ({ reinterpret_cast<const uint8_t*> (zip), size }, &zipError);
 
-    if (archive.getNumEntries() == 0 && size > 0)
+    if (! archive || (archive->entries().empty() && size > 0))
         return "The presets the app ships could not be read.";
 
-    if (const auto result = archive.uncompressTo (into, true); result.failed())
-        return "The presets could not be unpacked: " + result.getErrorMessage();
+    if (! archive->extractToDirectory (into.getFullPathName().toStdString(), true, &zipError))
+        return "The presets could not be unpacked: " + juce::String (zipError);
 
     for (const auto& found : juce::RangedDirectoryIterator (into, true, "*", juce::File::findFiles))
         found.getFile().setReadOnly (true);
@@ -1011,25 +1012,30 @@ juce::String SequenceLibrary::savePack (const juce::StringArray& path, const juc
 {
     const auto dir = folderAt (path);
     const auto wildcard = juce::String ("*") + SequenceFile::extension + ";*" + SequenceFile::kitExtension;
-    juce::ZipFile::Builder zip;
+    tq::ZipArchive::Builder zip;
     count = 0;
 
     for (const auto& found : juce::RangedDirectoryIterator (dir, true, wildcard, juce::File::findFiles))
     {
         const auto stored = found.getFile().getRelativePathFrom (folder).replaceCharacter ('\\', '/');
-        zip.addFile (found.getFile(), 9, stored);
+        juce::MemoryBlock bytes;
+        if (! found.getFile().loadFileAsData (bytes))
+            continue;
+        zip.addEntry (stored.toStdString(),
+                      { static_cast<const uint8_t*> (bytes.getData()), bytes.getSize() }, true);
         ++count;
     }
 
     if (count == 0)
         return "There are no sequences or kits in " + nameOf (path) + " to pack.";
 
+    const auto built = zip.build();
     juce::TemporaryFile temp (pack);
 
     {
         juce::FileOutputStream out (temp.getFile());
 
-        if (! out.openedOk() || ! zip.writeToStream (out, nullptr))
+        if (! out.openedOk() || ! out.write (built.data(), built.size()))
             return "Couldn't write " + pack.getFullPathName() + ".";
     }
 
@@ -1042,9 +1048,9 @@ juce::String SequenceLibrary::savePack (const juce::StringArray& path, const juc
 juce::Array<juce::File> SequenceLibrary::openPack (const juce::File& pack, juce::StringArray& errors) const
 {
     juce::Array<juce::File> made;
-    juce::ZipFile zip (pack);
+    const auto zip = tq::ZipArchive::openFile (pack.getFullPathName().toStdString());
 
-    if (zip.getNumEntries() == 0)
+    if (! zip || zip->entries().empty())
     {
         errors.add (pack.getFileName() + " is not a pack.");
         return made;
@@ -1052,24 +1058,25 @@ juce::Array<juce::File> SequenceLibrary::openPack (const juce::File& pack, juce:
 
     constexpr juce::int64 largest = 64 * 1024 * 1024;   // no sequence is near this; anything bigger is not one
 
-    for (int i = 0; i < zip.getNumEntries(); ++i)
+    for (size_t i = 0; i < zip->entries().size(); ++i)
     {
-        const auto* entry = zip.getEntry (i);
-        const auto stored = entry->filename.replaceCharacter ('\\', '/');
+        const auto& entry = zip->entries()[i];
+        const auto stored = juce::String::fromUTF8 (entry.name.c_str()).replaceCharacter ('\\', '/');
         const auto fileName = stored.fromLastOccurrenceOf ("/", false, false);
         const auto isKit = fileName.endsWithIgnoreCase (SequenceFile::kitExtension);
 
-        if (entry->isSymbolicLink || ! (isKit || fileName.endsWithIgnoreCase (SequenceFile::extension)))
+        if (entry.isSymbolicLink || ! (isKit || fileName.endsWithIgnoreCase (SequenceFile::extension)))
             continue;
 
-        if (entry->uncompressedSize > largest)
+        if ((juce::int64) entry.uncompressedSize > largest)
         {
             errors.add (stored + " is too large to be a sequence.");
             continue;
         }
 
-        std::unique_ptr<juce::InputStream> in (zip.createStreamForEntry (i));
-        const auto xml = in != nullptr ? juce::XmlDocument::parse (in->readEntireStreamAsString()) : nullptr;
+        const auto bytes = zip->extract (i);
+        const auto xml = bytes ? juce::XmlDocument::parse (juce::String::fromUTF8 (reinterpret_cast<const char*> (bytes->data()), (int) bytes->size()))
+                               : nullptr;
         const auto q = xml != nullptr && ! isKit ? SequenceFile::fromXml (*xml) : std::nullopt;
 
         if (xml == nullptr || (isKit ? ! xml->hasTagName ("TORQWAVE_KIT") : ! q.has_value()))

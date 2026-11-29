@@ -1,4 +1,5 @@
 #include "Dereverb.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace Dereverb
@@ -56,7 +57,7 @@ namespace
             return re * re + im * im;
         }
 
-        juce::dsp::FFT fft;
+        tq::Fft fft;
         int size;
         std::vector<float> window, data;
         float scale = 1.0f;

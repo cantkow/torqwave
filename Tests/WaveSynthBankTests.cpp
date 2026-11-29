@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
 #include "../Source/WaveSynthEditor.h"
@@ -160,7 +161,7 @@ namespace
     void bandPowers (const juce::AudioBuffer<float>& b, double from, double to, std::array<double, numBands>& bands, double& total, double* sidePower = nullptr, double* midPower = nullptr)
     {
         constexpr int order = 12, size = 1 << order;
-        thread_local juce::dsp::FFT fft (order);
+        thread_local tq::Fft fft (order);
         static const auto window = []
         {
             std::vector<float> w ((size_t) size);

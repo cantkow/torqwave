@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
@@ -146,7 +147,7 @@ namespace
     std::vector<double> spectrum (const juce::AudioBuffer<float>& b, int channel, int from, int to, int order = 14)
     {
         const auto size = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<double> power ((size_t) size / 2 + 1, 0.0);
         std::vector<float> work ((size_t) size * 2);
         int frames = 0;

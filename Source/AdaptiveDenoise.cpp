@@ -1,4 +1,5 @@
 #include "AdaptiveDenoise.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace AdaptiveDenoise
@@ -53,7 +54,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
     const auto before = (int) juce::jmin ((juce::int64) size, start), after = (int) juce::jmin ((juce::int64) size, s.getNumFrames() - end);
     s.read (in, size - before, start - before, frames + before + after);
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size));
 
     // Per channel and bin: the smoothed power, the Wiener's clean estimate, the noise in use, and

@@ -160,23 +160,24 @@ void Client::cancel()
         current->cancel();
 }
 
-std::unique_ptr<juce::WebInputStream> Client::open (const juce::String& path, const juce::String* postJson, juce::String& error, int& status)
+std::unique_ptr<tq::HttpStream> Client::open (const juce::String& path, const juce::String* postJson, juce::String& error, int& status)
 {
-    auto url = juce::URL (settings.baseUrl() + path);
+    tq::HttpStream::Request req;
+    req.url = (settings.baseUrl() + path).toStdString();
+    req.method = postJson != nullptr ? "POST" : "GET";
+    req.timeoutMs = timeoutMs;
+    req.headers.emplace_back ("Accept", "application/json, text/event-stream");
 
     if (postJson != nullptr)
-        url = url.withPOSTData (*postJson);
-
-    auto stream = std::make_unique<juce::WebInputStream> (url, postJson != nullptr);
-    juce::String headers = "Accept: application/json, text/event-stream\r\n";
-
-    if (postJson != nullptr)
-        headers << "Content-Type: application/json\r\n";
+    {
+        req.headers.emplace_back ("Content-Type", "application/json");
+        req.body = postJson->toStdString();
+    }
 
     if (key.isNotEmpty())
-        headers << "Authorization: Bearer " << key << "\r\n";
+        req.headers.emplace_back ("Authorization", "Bearer " + key.toStdString());
 
-    stream->withExtraHeaders (headers).withConnectionTimeout (timeoutMs);
+    auto stream = std::make_unique<tq::HttpStream> (std::move (req));
 
     {
         const juce::ScopedLock sl (lock);
@@ -190,7 +191,7 @@ std::unique_ptr<juce::WebInputStream> Client::open (const juce::String& path, co
         current = stream.get();
     }
 
-    const auto connected = stream->connect (nullptr);
+    const auto connected = stream->connect();
     status = stream->getStatusCode();
 
     if (cancelled)
@@ -203,7 +204,7 @@ std::unique_ptr<juce::WebInputStream> Client::open (const juce::String& path, co
     }
     else if (status >= 400)
     {
-        error = errorFrom (stream->readEntireStreamAsString(), status);
+        error = errorFrom (juce::String::fromUTF8 (stream->readEntireStreamAsString().c_str()), status);
     }
 
     if (error.isNotEmpty())
@@ -239,7 +240,7 @@ juce::StringArray Client::listModels (juce::String& error)
     if (stream == nullptr)
         return {};
 
-    const auto body = stream->readEntireStreamAsString();
+    const auto body = juce::String::fromUTF8 (stream->readEntireStreamAsString().c_str());
 
     {
         const juce::ScopedLock sl (lock);
@@ -300,7 +301,7 @@ int Client::contextWindow()
     if (stream == nullptr)
         return 0;   // not kept: asked again next time
 
-    const auto window = contextWindowFrom (stream->readEntireStreamAsString(), settings.model);
+    const auto window = contextWindowFrom (juce::String::fromUTF8 (stream->readEntireStreamAsString().c_str()), settings.model);
 
     {
         const juce::ScopedLock sl (lock);
@@ -488,8 +489,28 @@ Reply Client::chat (const juce::var& messages, const juce::var& tools,
 
         if (stream != nullptr)
         {
+            struct HttpInputAdapter final : public juce::InputStream
+            {
+                explicit HttpInputAdapter (tq::HttpStream& s) : http (s) {}
+                juce::int64 getTotalLength() override      { return -1; }
+                bool isExhausted() override                { return http.isExhausted(); }
+                int read (void* dst, int maxBytes) override
+                {
+                    if (maxBytes <= 0) return 0;
+                    const int n = http.read (dst, static_cast<size_t> (maxBytes));
+                    if (n > 0) pos += n;
+                    return n > 0 ? n : 0;
+                }
+                juce::int64 getPosition() override         { return pos; }
+                bool setPosition (juce::int64) override    { return false; }
+
+                tq::HttpStream& http;
+                juce::int64 pos = 0;
+            };
+
+            HttpInputAdapter adapter (*stream);
             const auto status = r.status;
-            r = readAnswer (*stream, onText, [this] { return cancelled.load(); });
+            r = readAnswer (adapter, onText, [this] { return cancelled.load(); });
             r.status = status;
         }
 

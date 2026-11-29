@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BuiltInEffects.h"
+#include <tq/Fft.h>
 #include "Oversampling.h"
 
 namespace BuiltInEffects
@@ -380,7 +381,7 @@ namespace BuiltInEffects
         juce::AudioParameterFloat *blur = nullptr, *shiftSt = nullptr, *tilt = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
-        juce::dsp::FFT fft { fftOrder };
+        tq::Fft fft { fftOrder };
         std::array<float, fftSize> window {};
         std::array<std::array<float, fftSize>, 2> inRing {}, outRing {}, dryRing {};
         std::array<std::array<float, numBins>, 2> storedMag {}, prevInPhase {}, synthPhase {};

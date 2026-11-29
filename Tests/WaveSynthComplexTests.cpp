@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include <thread>
 #include "../Source/BuiltInEffects.h"
 #include "../Source/Decrypt.h"
@@ -208,7 +209,7 @@ namespace
     Frames framesOf (const juce::AudioBuffer<float>& b)
     {
         constexpr int order = 11, size = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> window ((size_t) size), data ((size_t) (2 * size));
 
         for (int i = 0; i < size; ++i)
@@ -682,7 +683,7 @@ namespace
     double lowTicksOf (const juce::AudioBuffer<float>& b, double from, double to)
     {
         constexpr int order = 8, size = 1 << order, hop = 64;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> data ((size_t) (2 * size));
         std::vector<double> level;
         const auto first = (int) (from * rate), last = (int) (to * rate);

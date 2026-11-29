@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/FactoryRenames.h"
@@ -213,8 +214,8 @@ namespace
     double highsDb (const juce::AudioBuffer<float>& audio, double fromSeconds, double seconds, double aboveHz)
     {
         constexpr int order = 12, size = 1 << order;
-        juce::dsp::FFT fft (order);
-        juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+        tq::Fft fft (order);
+        tq::Window window ((size_t) size, tq::WindowMethod::hann);
         std::vector<float> data ((size_t) size * 2);
         double high = 0.0, all = 0.0;
         const auto first = (int) (fromSeconds * rate), last = (int) ((fromSeconds + seconds) * rate) - size;

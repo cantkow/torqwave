@@ -1,4 +1,5 @@
 #include "WowFlutter.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace WowFlutter
@@ -54,8 +55,7 @@ namespace
 
         for (auto q : { 0.5412, 1.3066 })
         {
-            const auto c = juce::dsp::IIR::Coefficients<double>::makeLowPass (frameRate, cutoffHz, q);
-            const auto* k = c->getRawCoefficients();   // b0 b1 b2 a1 a2 (a0 normalised)
+            const auto c = tq::BiquadCoefficients::makeLowPass (frameRate, cutoffHz, q);
 
             for (auto pass = 0; pass < 2; ++pass)
             {
@@ -65,7 +65,7 @@ namespace
                 {
                     const auto at = pass == 0 ? i : (int) x.size() - 1 - i;
                     const auto x0 = x[(size_t) at];
-                    const auto y0 = k[0] * x0 + k[1] * x1 + k[2] * x2 - k[3] * y1 - k[4] * y2;
+                    const auto y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
                     x2 = x1; x1 = x0; y2 = y1; y1 = y0;
                     x[(size_t) at] = y0;
                 }
@@ -96,7 +96,7 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
     const auto frames = (int) (end - start);
     const auto steps = (frames - size) / hop + 1;
     d.hop = hop;
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size)), power ((size_t) bins), hann ((size_t) size);
     juce::AudioBuffer<float> block (channels, size);
 

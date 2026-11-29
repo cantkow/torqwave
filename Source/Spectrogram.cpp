@@ -1,4 +1,5 @@
 #include "Spectrogram.h"
+#include <tq/Fft.h>
 
 namespace Spectrogram
 {
@@ -42,7 +43,7 @@ namespace
                 db[(size_t) b] = juce::Decibels::gainToDecibels (data[(size_t) b] * scale, floorDb);
         }
 
-        juce::dsp::FFT fft;
+        tq::Fft fft;
         std::vector<float> window, data;
         float scale = 1.0f;
     };

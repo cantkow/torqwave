@@ -1,4 +1,5 @@
 #include "WaveSynthEditor.h"
+#include <complex>
 #include "MassiveXImport.h"
 #include "SignalConsoleView.h"
 #include "DecryptView.h"

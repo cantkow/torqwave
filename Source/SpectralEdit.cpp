@@ -1,4 +1,5 @@
 #include "SpectralEdit.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 #include <complex>
 
@@ -40,7 +41,7 @@ namespace
         juce::AudioBuffer<float> out (snapshot.getNumChannels(), workLength);
         out.clear();
 
-        juce::dsp::FFT fft (fftOrder);
+        tq::Fft fft (fftOrder);
         std::vector<float> window ((size_t) size), data ((size_t) size * 2);
 
         for (int i = 0; i < size; ++i)
@@ -465,7 +466,7 @@ namespace
 
         constexpr int order = 11;
         static_assert ((1 << order) == shapeSize);
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> window ((size_t) shapeSize);
 
         for (int i = 0; i < shapeSize; ++i)
@@ -710,7 +711,7 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
         // brings the overlapping frames closer to agreeing, so the level comes out as asked (a
         // frame's noise copied forward alone falls about 4 dB short where the windows overlap).
         constexpr int order = 11, rounds = 16;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> window ((size_t) shapeSize), data ((size_t) shapeSize * 2);
 
         for (int x = 0; x < shapeSize; ++x)

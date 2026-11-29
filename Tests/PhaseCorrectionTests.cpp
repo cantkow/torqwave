@@ -2,6 +2,7 @@
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/PhaseCorrection.h"
 #include "TestUtils.h"
 #include "PhaseCorrectionTests.h"
@@ -23,7 +24,7 @@ namespace
         for (int i = 0; i < length; ++i)
             x[(size_t) i] = 2.0f * random.nextFloat() - 1.0f;
 
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         fft.performRealOnlyForwardTransform (x.data(), true);
 
         for (int k = (int) (16000.0 / rate * length); k <= length / 2; ++k)
@@ -50,7 +51,7 @@ namespace
     {
         std::vector<float> x ((size_t) length * 2, 0.0f);
         std::copy (in.begin(), in.end(), x.begin());
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         fft.performRealOnlyForwardTransform (x.data(), true);
 
         for (int k = 0; k <= length / 2; ++k)

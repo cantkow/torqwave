@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioEdits.h"
+#include <tq/Fft.h>
 
 /** Convolution reverb: the sound convolved with an impulse response (a recording of a space's
     answer to a click), by uniformly partitioned convolution with the FFT. The core works in blocks
@@ -53,7 +54,7 @@ namespace Convolver
     private:
         void convolveBlock (int channel) noexcept;
 
-        juce::dsp::FFT fft;
+        tq::Fft fft;
         double mix = 0.3;
         int partitions = 0, pos = 0, fdlPos = 0;
         std::vector<std::vector<std::vector<float>>> spectra;   // [impulse channel][partition], 2N floats each

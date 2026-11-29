@@ -1,4 +1,5 @@
 #include "CreativeEffects.h"
+#include <complex>
 
 namespace BuiltInEffects
 {

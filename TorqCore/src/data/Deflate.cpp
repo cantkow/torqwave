@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <fstream>
 
 namespace tq
 {
@@ -751,6 +752,7 @@ std::optional<ZipArchive> ZipArchive::open (std::span<const uint8_t> archiveByte
         }
 
         Entry e;
+        const uint16_t versionMadeBy = ByteOrder::readLE16 (archiveBytes.data() + pos + 4);
         e.compressionMethod = ByteOrder::readLE16 (archiveBytes.data() + pos + 10);
         e.crc               = ByteOrder::readLE32 (archiveBytes.data() + pos + 16);
         e.compressedSize    = ByteOrder::readLE32 (archiveBytes.data() + pos + 20);
@@ -758,7 +760,11 @@ std::optional<ZipArchive> ZipArchive::open (std::span<const uint8_t> archiveByte
         const uint16_t nameLen    = ByteOrder::readLE16 (archiveBytes.data() + pos + 28);
         const uint16_t extraLen   = ByteOrder::readLE16 (archiveBytes.data() + pos + 30);
         const uint16_t commentLen = ByteOrder::readLE16 (archiveBytes.data() + pos + 32);
+        const uint32_t extAttr    = ByteOrder::readLE32 (archiveBytes.data() + pos + 38);
         e.localHeaderOffset       = ByteOrder::readLE32 (archiveBytes.data() + pos + 42);
+        const uint8_t hostOs      = static_cast<uint8_t> (versionMadeBy >> 8);
+        const uint16_t unixMode   = static_cast<uint16_t> (extAttr >> 16);
+        e.isSymbolicLink          = (hostOs == 3 || hostOs == 19) && ((unixMode & 0170000u) == 0120000u);
 
         if (pos + 46 + nameLen + extraLen + commentLen > cdEnd)
         {
@@ -841,6 +847,143 @@ std::optional<std::vector<uint8_t>> ZipArchive::extract (size_t entryIndex, std:
     }
 
     return result;
+}
+
+std::optional<ZipArchive> ZipArchive::openFile (const std::filesystem::path& filePath, std::string* errorOut)
+{
+    std::ifstream in (filePath, std::ios::binary | std::ios::ate);
+    if (! in)
+    {
+        if (errorOut) *errorOut = "Could not open ZIP file";
+        return std::nullopt;
+    }
+
+    const auto size = in.tellg();
+    if (size < 0)
+    {
+        if (errorOut) *errorOut = "Could not read ZIP file size";
+        return std::nullopt;
+    }
+
+    std::vector<uint8_t> bytes (static_cast<size_t> (size));
+    in.seekg (0, std::ios::beg);
+    if (! bytes.empty() && ! in.read (reinterpret_cast<char*> (bytes.data()), static_cast<std::streamsize> (bytes.size())))
+    {
+        if (errorOut) *errorOut = "Failed reading ZIP file";
+        return std::nullopt;
+    }
+
+    return open (bytes, errorOut);
+}
+
+bool ZipArchive::extractToDirectory (const std::filesystem::path& targetDir,
+                                     bool overwriteExisting,
+                                     std::string* errorOut) const
+{
+    std::error_code ec;
+    std::filesystem::create_directories (targetDir, ec);
+    if (ec)
+    {
+        if (errorOut) *errorOut = "Could not create target directory: " + ec.message();
+        return false;
+    }
+
+    const auto canonBase = std::filesystem::weakly_canonical (targetDir, ec);
+
+    for (size_t i = 0; i < index.size(); ++i)
+    {
+        const auto& e = index[i];
+        if (e.isSymbolicLink || e.name.empty())
+            continue;
+
+        // Normalize Windows backslashes and reject absolute or parent-escaping paths
+        std::string rel = e.name;
+        for (char& c : rel)
+            if (c == '\\') c = '/';
+
+        const bool isDir = (! rel.empty() && rel.back() == '/');
+        while (! rel.empty() && rel.front() == '/')
+            rel.erase (rel.begin());
+
+        if (rel.empty())
+            continue;
+
+        const std::filesystem::path relPath = std::filesystem::path (rel).lexically_normal();
+        if (relPath.is_absolute())
+        {
+            if (errorOut) *errorOut = "ZIP entry has absolute path: " + e.name;
+            return false;
+        }
+        for (const auto& part : relPath)
+        {
+            if (part == "..")
+            {
+                if (errorOut) *errorOut = "ZIP entry attempts path traversal: " + e.name;
+                return false;
+            }
+        }
+
+        const std::filesystem::path dest = targetDir / relPath;
+        const auto canonDest = std::filesystem::weakly_canonical (dest, ec);
+        if (! canonBase.empty() && ! canonDest.empty())
+        {
+            auto bIt = canonBase.begin(), dIt = canonDest.begin();
+            for (; bIt != canonBase.end(); ++bIt, ++dIt)
+            {
+                if (dIt == canonDest.end() || *bIt != *dIt)
+                {
+                    if (errorOut) *errorOut = "ZIP entry escapes target directory: " + e.name;
+                    return false;
+                }
+            }
+        }
+
+        if (isDir)
+        {
+            std::filesystem::create_directories (dest, ec);
+            if (ec)
+            {
+                if (errorOut) *errorOut = "Could not create directory: " + ec.message();
+                return false;
+            }
+            continue;
+        }
+
+        if (! overwriteExisting && std::filesystem::exists (dest, ec))
+            continue;
+
+        if (dest.has_parent_path())
+        {
+            std::filesystem::create_directories (dest.parent_path(), ec);
+            if (ec)
+            {
+                if (errorOut) *errorOut = "Could not create parent directory: " + ec.message();
+                return false;
+            }
+        }
+
+        auto bytes = extract (i, errorOut);
+        if (! bytes)
+            return false;
+
+        // Ensure writable if overwriting a read-only file
+        if (overwriteExisting && std::filesystem::exists (dest, ec))
+            std::filesystem::permissions (dest, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+
+        std::ofstream out (dest, std::ios::binary | std::ios::trunc);
+        if (! out)
+        {
+            if (errorOut) *errorOut = "Could not open file for writing: " + dest.string();
+            return false;
+        }
+        if (! bytes->empty() && ! out.write (reinterpret_cast<const char*> (bytes->data()), static_cast<std::streamsize> (bytes->size())))
+        {
+            if (errorOut) *errorOut = "Failed writing extracted file: " + dest.string();
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void ZipArchive::Builder::addEntry (std::string name, std::span<const uint8_t> data, bool compress)

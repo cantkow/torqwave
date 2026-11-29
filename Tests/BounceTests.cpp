@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/Bounce.h"
 #include "../Source/OfflineRender.h"
@@ -698,7 +699,7 @@ namespace
     {
         const auto order = (int) std::floor (std::log2 ((double) length / 2.0));
         const auto n = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> work ((size_t) (2 * n), 0.0f);
         const auto start = (length - n) / 2;
 

@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <tq/Fft.h>
 #include "../Source/SpectralRecovery.h"
 #include "../Source/MatchEq.h"
 #include "../Source/AudioEdits.h"
@@ -45,7 +46,7 @@ namespace
         constexpr int n = 8192, hop = n / 4;
         juce::AudioBuffer<float> out (1, in.getNumSamples());
         out.clear();
-        juce::dsp::FFT fft (13);
+        tq::Fft fft (13);
         std::vector<float> data ((size_t) (2 * n)), w ((size_t) n);
 
         for (int i = 0; i < n; ++i)

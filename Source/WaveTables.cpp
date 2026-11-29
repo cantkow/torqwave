@@ -1,4 +1,5 @@
 #include "WaveTables.h"
+#include <tq/Fft.h>
 
 namespace WaveTables
 {
@@ -174,15 +175,15 @@ namespace
 
     struct Builder
     {
-        juce::dsp::FFT sourceFft { sourceOrder };
-        std::vector<std::unique_ptr<juce::dsp::FFT>> inverse;   // by order
+        tq::Fft sourceFft { sourceOrder };
+        std::vector<std::unique_ptr<tq::Fft>> inverse;   // by order
         std::vector<double> drawn, amps;
         std::vector<float> work;
 
         Builder()
         {
             for (int order = 0; order <= sourceOrder; ++order)
-                inverse.push_back (std::make_unique<juce::dsp::FFT> (order));
+                inverse.push_back (std::make_unique<tq::Fft> (order));
         }
 
         /** Each harmonic's complex value, 1 to maxHarmonics (index h - 1). */
@@ -438,7 +439,7 @@ std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& c
     }
 
     const int order = juce::roundToInt (std::log2 ((double) cycleSize));
-    juce::dsp::FFT fwd (order);
+    tq::Fft fwd (order);
     Builder builder;
     std::vector<std::complex<float>> in ((size_t) cycleSize), out ((size_t) cycleSize);
     std::vector<std::complex<float>> bins (maxHarmonics);
@@ -585,7 +586,7 @@ std::shared_ptr<const Sampled> sampledFromAudio (const float* samples, int numSa
     constexpr int order = 14, size = 1 << order;
     const auto window = juce::jlimit (64, juce::jmin (size, numSamples), juce::roundToInt (2.0 * sampleRate / rootHz));
     const auto frames = juce::jlimit (2, Sampled::maxFrames, (numSamples - window) / juce::jmax (1, window / 4) + 1);
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     std::vector<std::complex<float>> in ((size_t) size), out ((size_t) size);
     std::vector<float> amplitudes ((size_t) frames * Sampled::harmonics, 0.0f);
 
