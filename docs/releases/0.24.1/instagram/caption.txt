@@ -1,0 +1,12 @@
+Torqwave 0.24.1 is out: a free, open-source audio editor and DAW in one app for macOS, Windows and Linux — with zero telemetry, zero tracking, no account, and no subscription.
+
+New in 0.24.1:
+• Torqwave Synth DSP expansion (478 parameters, 100% sample-for-sample bit-identical on all 3,627 existing patches): phase-preserving 128-frame Sampled wavetables, built-in 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & post-filter feedback, pitch-tracked sample Noise Player, Warp 2, and Unison Chord.
+• One-click "Import All Massive X Patches..." into a new "Massive X Imported" browser group (Bank -> Category -> A-Z, <2 ms on-demand loading, zero NI assets bundled). Explicit note: this is an experimental proof-of-concept novelty for licensed Massive X owners — Massive X is the superior, dedicated synthesizer.
+• Built on top of 0.24.0's 36 built-in FX & instruments, NI Maschine / Akai MPC / SoundFont 2 / SFZ / Battery 4 library import, Grand-Staff Score / Notation window with MusicXML 3.1 export, and 48/53 matrix coverage.
+
+Still missing (stated plainly): Dolby Atmos, ARA 2, neural stem export, and notarized installers.
+
+Free & open-source (AGPL-3.0). Link in bio: bobclawblaw.github.io/torqwave
+
+#torqwave #daw #audioeditor #musicproduction #sounddesign #opensource #synth #wavetable #audioproduction #mixing #mastering #electronicmusic #macOS #Windows #Linux

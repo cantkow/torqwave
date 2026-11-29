@@ -113,7 +113,7 @@ juce::String Turn::after() const
 
 juce::String releaseNotesFor()
 {
-    return "0.24.0";
+    return "0.24.1";
 }
 
 bool asksAboutRelease (const juce::String& request)
@@ -136,9 +136,12 @@ juce::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.24.0: Zero Telemetry & Zero Tracking commitment (100% offline-first, zero background network calls, verified by source and unit checks); "
+           "New in 0.24.1: Torqwave Synth DSP expansion (478 parameters, 100% sample-for-sample bit-identical on all existing patches, presets and sessions) adding phase-preserving 128-frame Sampled wavetables, a built-in 3-band EQ, 3-band Multiband OTT compressor, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM, post-filter feedback loop, pitch-tracked sample Noise Player, secondary oscillator Warp 2, and Unison Chord mode; "
+           "one-click Import All Massive X Patches into a new Massive X Imported browser group (Bank -> Category -> A-Z pages, fast header-only scan, <2 ms on-demand .nksf loading) plus major Massive X translation upgrades verified across 3,121/3,121 local presets — explicitly documented as an experimental proof-of-concept novelty for licensed Massive X users (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets and reads user-owned local wavetables/noisetables in place); "
+           "and continued Zero Telemetry & Zero Tracking guarantee (100% offline-first, no account, no subscription). "
+           "0.24.0: Zero Telemetry & Zero Tracking commitment (100% offline-first, zero background network calls, verified by source and unit checks); "
            "clean-room NI Maschine 2/3 (.mxgrp/.mxsnd) kit import into Basic Drums with automatic sample resolution, Drum Synth and per-pad FX translation, 960 PPQN MIDI pattern export, and one-click pattern drop onto the track (verified on 13,090/13,090 local files alongside 5,214/5,214 Battery 4 kits); "
-           "clean-room NI Massive X (.nksf) patch import into Torqwave Synth (with in-place local .mxwt wavetable loading when installed locally, or Torqwave built-in wavetables otherwise; verified on 3,121/3,121 local presets); "
+           "experimental clean-room NI Massive X (.nksf) proof-of-concept patch import into Torqwave Synth for licensed owners; "
            "Akai MPC (.xpm) Drum and Keygroup kit import into Basic Drums and Torqwave Sampler; "
            "SoundFont 2 (.sf2) RIFF bank import with multi-preset browser in Torqwave Sampler; "
            "four new Live Creative FX bringing the built-in suite to 36 plug-ins — Hilbert SSB Frequency Shifter, granular Shimmer Delay, 24-band Vocoder (internal chord or sidechain carrier), and live STFT Spectral Freeze; "

@@ -103,3 +103,11 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
   - **Notation editor** (`no` → `yes`): dedicated **Score / Notation** window (`Window > Score / Notation`, `Option-S`, plus **Score** toggle in Piano Roll) displaying treble + bass grand staves with clefs, key signatures, time signatures, barlines, ledger lines, note durations, direct note editing, and standard **MusicXML 3.1** export.
 - Updated notes across existing rows capture the rest of 0.24.0: **Zero Telemetry & Zero Tracking** (verified offline-first invariant), clean-room **NI Maschine 2/3 (`.mxgrp`/`.mxsnd`)** kit & MIDI pattern import (with Drum Synth & per-pad FX translation and one-click track drop), **Akai MPC (`.xpm`)** Drum & Keygroup import, **SoundFont 2 (`.sf2`)** multi-preset bank import in Torqwave Sampler, and four new Live Creative FX (**Frequency Shifter**, **Shimmer Delay**, **24-band Vocoder**, and **Spectral Freeze** — 36 built-in plug-ins total).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.24.1
+
+- 0.24.1 is set against 0.24.0 (matrix coverage stays at **48 of 53** rows; updated Torqwave Synth and honesty notes reflect 0.24.1).
+- Expands Torqwave Synth's DSP engine from 456 to **478 parameters** (100% sample-for-sample bit-identical on all 3,627 existing patches via `--synth-identity`): phase-preserving 128-frame Sampled wavetables, built-in 3-band EQ, 3-band Multiband OTT, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & post-filter feedback loop, pitch-tracked sample Noise Player, secondary Warp 2, and Unison Chord mode.
+- Adds one-click **`Import All Massive X Patches...`** → **`Massive X Imported`** browser group (`Bank → Category → A–Z pages`, `<2 ms` on-demand `.nksf` loading) and major translation upgrades verified on 3,121/3,121 local files — explicitly framed as an experimental proof-of-concept novelty for licensed Native Instruments Massive X owners (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets).
+- Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
+- The other products' cells were not read again for it: they are as read on 2026-11-23.

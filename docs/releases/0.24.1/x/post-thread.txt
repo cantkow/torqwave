@@ -1,0 +1,33 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.24.1 is out: free, open-source audio editor + DAW for macOS, Windows & Linux. Zero telemetry, zero tracking, no account.
+
+New: Torqwave Synth DSP expansion (478 params, 100% bit-identical) + Massive X PoC browser.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.24.1
+
+--- POST 2 / 5 ---
+
+Torqwave Synth grows from 456 to 478 params: phase-preserving 128-frame Sampled wavetables, 3-band EQ, 3-band OTT, Hilbert SSB Freq Shifter, audio-rate Filter 1 FM & feedback, sample Noise Player, Warp 2 & Unison Chord.
+
+All 3,627 existing patches stay 100% bit-identical.
+
+--- POST 3 / 5 ---
+
+New one-click "Import All Massive X Patches..." -> "Massive X Imported" browser group (Bank -> Category -> A-Z, <2 ms on-demand load).
+
+Honest note: experimental PoC novelty for licensed Massive X owners. Massive X is the superior synth; Torqwave bundles zero NI assets.
+
+--- POST 4 / 5 ---
+
+Torqwave stays at 48 of 53 rows in our 15-product comparison matrix (36 built-in FX & instruments, Maschine/MPC/SF2/SFZ/Battery import, Grand-Staff Notation + MusicXML 3.1, CLAP 1.2 / VST3 / AU / LV2).
+
+Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+--- POST 5 / 5 ---
+
+What Torqwave still doesn't have: Dolby Atmos, ARA 2, full neural stem export, or notarized macOS/Windows installers yet.
+
+Zero telemetry, zero tracking, no account, AGPL-3.0. Universal macOS (arm64 + Intel) + Win/Linux headless CI.
+
+Site: https://bobclawblaw.github.io/torqwave/
