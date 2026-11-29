@@ -4,6 +4,11 @@ Each milestone as it was built, newest first, with what the tests measured on th
 
 ## Unreleased
 
+- **CLAP plug-ins open their own window (`Source/ClapHost.cpp`).** Since 0.23.0 every CLAP plug-in opened as a list of its parameters, whatever window it had: the host asked for the plug-in's `clap.gui` and never used it. Now a plug-in's window is embedded in Torqwave's plug-in window (an `NSView` on macOS, an `HWND` on Windows, an X11 window on Linux), at its own size; it resizes itself when the plug-in asks, and the plug-in is told when the window is dragged to a new size. A plug-in without an embeddable window still gets the list.
+  - **Each plug-in has its own host,** where all shared one with no way back to its instance, and the host now offers `clap.gui`, `clap.params` (rescan, and flush while the plug-in is inactive), `clap.timer-support` and, on Linux, `clap.posix-fd-support`. `request_callback` calls the plug-in's `on_main_thread`, which nothing called before.
+  - **A knob turned in the plug-in's window is heard by Torqwave** with its gesture, as a VST3's is, so it can be recorded as automation and counts as an edit to the session.
+  - Tested (`--023`, 10 new checks) against an in-process mock plug-in: the window is created, given a native parent, shown and sized; `request_resize` and the host's resizing both reach it; timers tick until unregistered; `on_main_thread` is called; a value with its gesture from the plug-in reaches parameter listeners; a value set while inactive is flushed; closing hides then destroys the window; a plug-in without `clap.gui` gets the generic editor. **Not yet tried by hand** with real CLAP plug-ins on Windows or Linux, nor on a second display at a different scale; floating-only windows, `request_restart` and parameter lists that change after loading are not handled.
+
 ## Released
 
 **Release 0.24.0: Zero Telemetry & Tracking, NI Maschine / Akai MPC / SoundFont 2 library imports, 4 new Creative FX (Vocoder, Spectral Freeze, Frequency Shifter, Shimmer Delay), and Grand-Staff Notation + MusicXML 3.1**
