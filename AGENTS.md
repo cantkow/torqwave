@@ -3,7 +3,8 @@
 Rules and release standards that every agent and contributor must follow in this repository.
 
 ## 1. Git & Attribution Hygiene
-- **Zero co-attribution:** Never add `Co-Authored-By:` trailers or any AI attribution in commits, annotated tags, GitHub release notes, documentation, or announcements.
+- **Zero AI co-attribution:** Never add AI `Co-Authored-By:` trailers or any AI attribution in commits, annotated tags, GitHub release notes, documentation, or announcements.
+- **Preserve human contributor authorship on community PRs:** Never integrate a community PR solely under the maintainer's git author identity. Always bring the contributor's original commit(s) into `main` so GitHub marks the PR **Merged** and adds the contributor to the repository's **Contributors** sidebar: fetch the PR into a remote-tracking ref (`git fetch origin pull/<N>/head:refs/remotes/origin/pr/<N>`) and merge it directly (or, if adapting/hardening on top of newer commits, record `git merge -s ours --no-ff refs/remotes/origin/pr/<N>` alongside the integrated changes). Always credit human contributors in `README.md` (`## Contributors`), `CHANGELOG.md`, and GitHub release notes.
 - **Keep scratch/build artifacts untracked:** Never commit `tmp/`, `build*/`, or `dist/`.
 
 ## 2. Build, Verification & Local Install
