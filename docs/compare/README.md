@@ -118,3 +118,10 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 - Adds one-click **`Import All Maschine Kits...`** (`.mxgrp`) and **`Import All Battery 4 Kits...`** (`.nbkt`) into dedicated **`Maschine Imported`** and **`Battery 4 Imported`** categories inside Basic Drums' Kit selector (Expansion / Bank → Subfolder → A–Z pages, `<`/`>` arrow stepping, instant on-demand loading with samples staying in place, plus one-click **Drop Current Kit Pattern on Track** for loaded Maschine kits) — clean-room convenience browsers for licensed Native Instruments users with zero NI assets bundled.
 - Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.24.3
+
+- 0.24.3 is set against 0.24.2 (matrix coverage stays at **48 of 53** rows; updated CLAP plug-in hosting notes reflect embedded custom UIs).
+- Adds native **CLAP 1.2 custom plug-in UI hosting** (contributed by Cesare Ferrari / `@cesaref` in PR #96, with follow-up hardening): embedded `NSView` (macOS), `HWND` (Windows), and X11 `XEmbed` (Linux) windows, per-instance `HostBridge` extensions (`clap.gui`, `clap.params`, `clap.timer-support`, `on_main_thread`, Linux `clap.posix-fd-support` with `poll()`), bidirectional resize, GUI parameter gesture forwarding, non-resizable `request_resize` guard, macOS Mach-O module lifetime caching, and native-titlebar window framing fixes.
+- Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
+- The other products' cells were not read again for it: they are as read on 2026-11-23.

@@ -102,7 +102,7 @@ Each effect has a row of controls:
 
 ## Plug-ins
 
-Torqwave hosts CLAP 1.2 and VST3 plug-ins everywhere, Audio Units (v2 and v3) on the Mac, and LV2 plug-ins on the Mac and Linux. VST2 isn't supported, because Steinberg no longer licenses it.
+Torqwave hosts CLAP 1.2 (with embedded custom plug-in UIs on macOS, Windows and Linux, falling back to a generic parameter list when a plug-in has no embeddable window) and VST3 plug-ins everywhere, Audio Units (v2 and v3) on the Mac, and LV2 plug-ins on the Mac and Linux. VST2 isn't supported, because Steinberg no longer licenses it.
 
 1. Click **Plug-ins...** in the toolbar (or Window > Plug-ins...), then **Scan for Plug-ins**.
 2. Each plug-in is loaded in a separate worker while it is checked. One that crashes, or hangs for more than 60 seconds, is marked as not working, and Torqwave keeps running.

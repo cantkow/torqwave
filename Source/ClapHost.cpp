@@ -1,5 +1,16 @@
 #include "ClapHost.h"
 #include <cstring>
+#include <map>
+#include <mutex>
+
+#if JUCE_MAC
+ #include <objc/runtime.h>
+ #include <objc/message.h>
+#endif
+
+#if JUCE_LINUX || JUCE_BSD
+ #include <poll.h>
+#endif
 
 namespace ClapHost
 {
@@ -72,6 +83,21 @@ namespace
             return nullptr;
         }
 
+       #if JUCE_MAC
+        // Keep loaded macOS CLAP Mach-O bundles alive for the process lifetime: plug-in GUIs
+        // (such as JUCE/Cocoa plug-ins) register Objective-C classes and NSDistributedNotificationCenter
+        // observers backed by CFString literals in the bundle image. Calling dlclose() unmaps those
+        // literals and causes CoreFoundation to SIGSEGV on shutdown or theme notifications.
+        static auto* moduleCacheMutex = new std::mutex();
+        static auto* moduleCache = new std::map<juce::String, std::shared_ptr<LoadedModule>>();
+        const auto cacheKey = bin.getFullPathName();
+        {
+            const std::lock_guard<std::mutex> lock (*moduleCacheMutex);
+            if (const auto it = moduleCache->find (cacheKey); it != moduleCache->end())
+                return it->second;
+        }
+       #endif
+
         auto mod = std::make_shared<LoadedModule>();
         if (! mod->library.open (bin.getFullPathName()))
         {
@@ -102,7 +128,15 @@ namespace
             mod->initialized = true;
         }
 
+       #if JUCE_MAC
+        {
+            const std::lock_guard<std::mutex> lock (*moduleCacheMutex);
+            auto [it, inserted] = moduleCache->emplace (cacheKey, mod);
+            return it->second;
+        }
+       #else
         return mod;
+       #endif
     }
 
     juce::String encodeIdentifier (const juce::String& filePath, const juce::String& pluginId)
@@ -249,6 +283,82 @@ namespace
     };
 
     //==========================================================================
+    class ClapPluginInstance;
+
+    /** One per plug-in instance: the clap_host_t the plug-in was created with (host_data points
+        here, so each callback reaches its own instance) and the host extensions it may ask for:
+        clap.gui, clap.params, clap.timer-support and, on Linux, clap.posix-fd-support.
+        Requests that may come from any thread are carried to the message thread. */
+    class HostBridge final : private juce::AsyncUpdater
+    {
+    public:
+        HostBridge();
+        ~HostBridge() override { detach(); }
+
+        const clap_host_t* getHost() const noexcept { return &host; }
+
+        /** Set straight after create_plugin, before init (which may already register timers). */
+        void attachPlugin (const clap_plugin_t* p) noexcept { plugin = p; }
+        void attachInstance (ClapPluginInstance* i) noexcept { instance = i; }
+
+        /** Called once the plug-in is destroyed: no timer, fd or queued request reaches it after. */
+        void detach();
+
+        void requestFlush() { post (flushPending); }
+
+    private:
+        enum Pending : int
+        {
+            mainThreadCallback = 1 << 0,
+            resizePending      = 1 << 1,
+            hintsPending       = 1 << 2,
+            flushPending       = 1 << 3,
+            rescanPending      = 1 << 4
+        };
+
+        struct PluginTimer final : public juce::Timer
+        {
+            PluginTimer (HostBridge& b, clap_id i) : bridge (b), id (i) {}
+            void timerCallback() override { bridge.timerFired (id); }   // may delete this: nothing after
+            HostBridge& bridge;
+            const clap_id id;
+        };
+
+        clap_host_t host {};
+        const clap_plugin_t* plugin = nullptr;
+        ClapPluginInstance* instance = nullptr;
+
+        std::atomic<int> pending { 0 };
+        std::atomic<uint64_t> requestedSize { 0 };
+        std::atomic<uint32_t> rescanFlags { 0 };
+
+        std::map<clap_id, std::unique_ptr<PluginTimer>> timers;
+        clap_id nextTimerId = 1;
+        const clap_plugin_timer_support_t* pluginTimers = nullptr;
+
+       #if JUCE_LINUX || JUCE_BSD
+        std::shared_ptr<bool> fdAlive = std::make_shared<bool> (true);
+        std::map<int, clap_posix_fd_flags_t> fds;
+        const clap_plugin_posix_fd_support_t* pluginFds = nullptr;
+        void fdReady (int fd);
+       #endif
+
+        static HostBridge& from (const clap_host_t* h) noexcept { return *static_cast<HostBridge*> (h->host_data); }
+        static const void* getExtension (const clap_host_t*, const char* id);
+
+        void post (int what)
+        {
+            pending.fetch_or (what);
+            triggerAsyncUpdate();
+        }
+
+        void timerFired (clap_id id);
+        void handleAsyncUpdate() override;
+
+        JUCE_DECLARE_NON_COPYABLE (HostBridge)
+    };
+
+    //==========================================================================
     class ClapPluginInstance final : public juce::AudioPluginInstance
     {
     public:
@@ -313,6 +423,14 @@ namespace
                 currentPlain.store (juce::jlimit (minVal, maxVal, plain), std::memory_order_relaxed);
             }
 
+            /** A value the plug-in changed itself (its own window, mostly): listeners hear of it, as
+                they do of a VST3's. May be called on the audio thread. */
+            void setFromPlugin (double plain)
+            {
+                syncPlainFromPlugin (plain);
+                sendValueChangedMessageToListeners (getValue());
+            }
+
             clap_id getClapId() const noexcept { return clapId; }
 
         private:
@@ -324,13 +442,15 @@ namespace
             bool stepped = false;
         };
 
-        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, const clap_plugin_t* p, const juce::PluginDescription& d)
+        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, std::unique_ptr<HostBridge> b,
+                            const clap_plugin_t* p, const juce::PluginDescription& d)
             : AudioPluginInstance (d.isInstrument
                   ? BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo())
                   : BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
                                      .withOutput ("Output", juce::AudioChannelSet::stereo())),
-              module (std::move (mod)), plugin (p), desc (d)
+              bridge (std::move (b)), module (std::move (mod)), plugin (p), desc (d)
         {
+            bridge->attachInstance (this);
             if (plugin != nullptr && plugin->get_extension != nullptr)
             {
                 extParams  = static_cast<const clap_plugin_params_t*>  (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
@@ -366,19 +486,15 @@ namespace
         {
             if (plugin != nullptr)
             {
-                if (processing)
-                {
+                if (processing.exchange (false))
                     plugin->stop_processing (plugin);
-                    processing = false;
-                }
-                if (activated)
-                {
+                if (activated.exchange (false))
                     plugin->deactivate (plugin);
-                    activated = false;
-                }
                 plugin->destroy (plugin);
                 plugin = nullptr;
             }
+
+            bridge->detach();
         }
 
         void fillInPluginDescription (juce::PluginDescription& d) const override { d = desc; }
@@ -565,12 +681,9 @@ namespace
                 {
                     if (ev.header.space_id != CLAP_CORE_EVENT_SPACE_ID)
                         continue;
-                    if (ev.header.type == CLAP_EVENT_PARAM_VALUE)
-                    {
-                        if (const auto it = paramMap.find (ev.paramValue.param_id); it != paramMap.end())
-                            it->second->syncPlainFromPlugin (ev.paramValue.value);
-                    }
-                    else if (producesMidi())
+                    if (handlePluginParamEvent (ev))
+                        continue;
+                    if (producesMidi())
                     {
                         const auto pos = (int) juce::jlimit (0u, (uint32_t) (numSamples - 1), ev.header.time);
                         if (ev.header.type == CLAP_EVENT_NOTE_ON)
@@ -584,7 +697,8 @@ namespace
             }
         }
 
-        juce::AudioProcessorEditor* createEditor() override { return new juce::GenericAudioProcessorEditor (*this); }
+        /** The plug-in's own window, embedded, when it has one for this platform; otherwise its parameters. */
+        juce::AudioProcessorEditor* createEditor() override;
         bool hasEditor() const override { return true; }
 
         int getNumPrograms() override { return 1; }
@@ -645,35 +759,105 @@ namespace
 
         void queueParamChange (clap_id id, void* cookie, double plain)
         {
-            const juce::SpinLock::ScopedTryLockType sl (paramWriteLock);
-            if (! sl.isLocked())
-                return;
-            int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
-            paramFifo.prepareToWrite (1, start1, size1, start2, size2);
-            if (size1 > 0)
-                paramRing[(size_t) start1] = { id, cookie, plain };
-            paramFifo.finishedWrite (size1);
+            {
+                const juce::SpinLock::ScopedTryLockType sl (paramWriteLock);
+                if (! sl.isLocked())
+                    return;
+                int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+                paramFifo.prepareToWrite (1, start1, size1, start2, size2);
+                if (size1 > 0)
+                    paramRing[(size_t) start1] = { id, cookie, plain };
+                paramFifo.finishedWrite (size1);
+            }
+
+            // Not processing, nothing would carry it to the plug-in (or its window): flush it there.
+            if (! activated.load (std::memory_order_acquire))
+                bridge->requestFlush();
         }
 
-        static clap_host_t makeHost (void* hostData) noexcept
+        //======================================================================
+        // From HostBridge, on the message thread
+
+        /** clap_host_params::request_flush: while inactive, the host calls params->flush itself. */
+        void flushIfIdle()
         {
-            clap_host_t h {};
-            h.clap_version = CLAP_VERSION;
-            h.host_data = hostData;
-            h.name = "Torqwave";
-            h.vendor = "Torqwave";
-            h.url = "https://bobclawblaw.github.io/torqwave/";
-            h.version = "0.23.0";
-            h.get_extension = [] (const clap_host_t*, const char*) -> const void* { return nullptr; };
-            h.request_restart = [] (const clap_host_t*) {};
-            h.request_process = [] (const clap_host_t*) {};
-            h.request_callback = [] (const clap_host_t*) {};
-            return h;
+            if (plugin == nullptr || activated.load (std::memory_order_acquire) || extParams == nullptr || extParams->flush == nullptr)
+                return;
+
+            EventQueue in, out;
+            {
+                int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+                const auto ready = paramFifo.getNumReady();
+                paramFifo.prepareToRead (ready, start1, size1, start2, size2);
+                for (int i = 0; i < size1; ++i)
+                {
+                    const auto& pc = paramRing[(size_t) (start1 + i)];
+                    in.addParamValue (0, pc.id, pc.cookie, pc.plain);
+                }
+                for (int i = 0; i < size2; ++i)
+                {
+                    const auto& pc = paramRing[(size_t) (start2 + i)];
+                    in.addParamValue (0, pc.id, pc.cookie, pc.plain);
+                }
+                paramFifo.finishedRead (size1 + size2);
+            }
+
+            auto inList = in.asInput();
+            auto outList = out.asOutput();
+            extParams->flush (plugin, &inList, &outList);
+
+            for (const auto& ev : out.events)
+                if (ev.header.space_id == CLAP_CORE_EVENT_SPACE_ID)
+                    handlePluginParamEvent (ev);
         }
+
+        /** clap_host_params::rescan. Parameters cannot be added or removed under a JUCE host, so
+            values are read again and the host told that names and text may have changed. */
+        void rescanParams (uint32_t flags)
+        {
+            if (plugin == nullptr || flags == 0)
+                return;
+
+            if (extParams != nullptr && extParams->get_value != nullptr)
+            {
+                for (auto& [cid, param] : paramMap)
+                {
+                    double cur = 0.0;
+                    if (extParams->get_value (plugin, cid, &cur))
+                        param->setFromPlugin (cur);
+                }
+            }
+
+            updateHostDisplay (ChangeDetails().withParameterInfoChanged (true));
+        }
+
+        void editorResizeRequested (uint32_t width, uint32_t height);
+        void editorResizeHintsChanged();
 
     private:
         struct ParamChange { clap_id id; void* cookie; double plain; };
 
+        /** A parameter's value or gesture sent by the plug-in (from process or flush): true if it was one. */
+        bool handlePluginParamEvent (const EventQueue::AnyEvent& ev)
+        {
+            const auto type = ev.header.type;
+            if (type != CLAP_EVENT_PARAM_VALUE && type != CLAP_EVENT_PARAM_GESTURE_BEGIN && type != CLAP_EVENT_PARAM_GESTURE_END)
+                return false;
+
+            const auto id = type == CLAP_EVENT_PARAM_VALUE ? ev.paramValue.param_id : ev.gesture.param_id;
+            if (const auto it = paramMap.find (id); it != paramMap.end())
+            {
+                if (type == CLAP_EVENT_PARAM_VALUE)
+                    it->second->setFromPlugin (ev.paramValue.value);
+                else if (type == CLAP_EVENT_PARAM_GESTURE_BEGIN)
+                    it->second->beginChangeGesture();
+                else
+                    it->second->endChangeGesture();
+            }
+            return true;
+        }
+
+        std::unique_ptr<HostBridge> bridge;   // first, so it outlives everything the plug-in might call back into
         std::shared_ptr<LoadedModule> module;
         const clap_plugin_t* plugin = nullptr;
         juce::PluginDescription desc;
@@ -699,11 +883,483 @@ namespace
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginInstance)
     };
 
-    // Host struct kept alive inside a small holder alongside the plugin
-    static clap_host_t& sharedHost() noexcept
+    //==========================================================================
+    HostBridge::HostBridge()
     {
-        static clap_host_t h = ClapPluginInstance::makeHost (nullptr);
-        return h;
+        host.clap_version = CLAP_VERSION;
+        host.host_data = this;
+        host.name = "Torqwave";
+        host.vendor = "Torqwave";
+        host.url = "https://bobclawblaw.github.io/torqwave/";
+       #ifdef JUCE_APPLICATION_VERSION_STRING
+        host.version = JUCE_APPLICATION_VERSION_STRING;
+       #else
+        host.version = "0";
+       #endif
+        host.get_extension = &HostBridge::getExtension;
+        host.request_restart = [] (const clap_host_t*) {};   // not handled: the plug-in is reactivated when the engine next prepares
+        host.request_process = [] (const clap_host_t*) {};   // activated plug-ins are always processed
+        host.request_callback = [] (const clap_host_t* h) { from (h).post (mainThreadCallback); };
+    }
+
+    void HostBridge::detach()
+    {
+        cancelPendingUpdate();
+        pending = 0;
+        timers.clear();
+
+       #if JUCE_LINUX || JUCE_BSD
+        if (fdAlive != nullptr)
+            *fdAlive = false;
+        fdAlive.reset();
+        for (const auto& [fd, flags] : fds)
+            juce::LinuxEventLoop::unregisterFdCallback (fd);
+        fds.clear();
+       #endif
+
+        plugin = nullptr;
+        instance = nullptr;
+    }
+
+    void HostBridge::timerFired (clap_id id)
+    {
+        if (plugin == nullptr)
+            return;
+        if (pluginTimers == nullptr && plugin->get_extension != nullptr)
+            pluginTimers = static_cast<const clap_plugin_timer_support_t*> (plugin->get_extension (plugin, CLAP_EXT_TIMER_SUPPORT));
+        if (pluginTimers != nullptr && pluginTimers->on_timer != nullptr)
+            pluginTimers->on_timer (plugin, id);
+    }
+
+   #if JUCE_LINUX || JUCE_BSD
+    void HostBridge::fdReady (int fd)
+    {
+        const auto it = fds.find (fd);
+        if (plugin == nullptr || it == fds.end())
+            return;
+        if (pluginFds == nullptr && plugin->get_extension != nullptr)
+            pluginFds = static_cast<const clap_plugin_posix_fd_support_t*> (plugin->get_extension (plugin, CLAP_EXT_POSIX_FD_SUPPORT));
+        if (pluginFds == nullptr || pluginFds->on_fd == nullptr)
+            return;
+
+        // Query actual ready events via zero-timeout poll so we do not falsely report ERROR/CLOSED.
+        pollfd pfd {};
+        pfd.fd = fd;
+        if ((it->second & CLAP_POSIX_FD_READ) != 0)  pfd.events |= POLLIN;
+        if ((it->second & CLAP_POSIX_FD_WRITE) != 0) pfd.events |= POLLOUT;
+
+        clap_posix_fd_flags_t readyFlags = 0;
+        if (::poll (&pfd, 1, 0) > 0)
+        {
+            if ((pfd.revents & POLLIN) != 0)  readyFlags |= CLAP_POSIX_FD_READ;
+            if ((pfd.revents & POLLOUT) != 0) readyFlags |= CLAP_POSIX_FD_WRITE;
+            if ((pfd.revents & POLLERR) != 0) readyFlags |= CLAP_POSIX_FD_ERROR;
+            if ((pfd.revents & POLLHUP) != 0) readyFlags |= CLAP_POSIX_FD_CLOSED;
+        }
+        if (readyFlags == 0)
+            readyFlags = it->second & (CLAP_POSIX_FD_READ | CLAP_POSIX_FD_WRITE);
+
+        pluginFds->on_fd (plugin, fd, readyFlags);
+    }
+   #endif
+
+    void HostBridge::handleAsyncUpdate()
+    {
+        const auto what = pending.exchange (0);
+        if (plugin == nullptr)
+            return;
+
+        if ((what & mainThreadCallback) != 0 && plugin->on_main_thread != nullptr)
+            plugin->on_main_thread (plugin);
+
+        if (instance == nullptr)
+            return;
+
+        if ((what & rescanPending) != 0)
+            instance->rescanParams (rescanFlags.exchange (0));
+        if ((what & flushPending) != 0)
+            instance->flushIfIdle();
+        if ((what & hintsPending) != 0)
+            instance->editorResizeHintsChanged();
+        if ((what & resizePending) != 0)
+        {
+            const auto packed = requestedSize.load();
+            const auto w = (uint32_t) (packed >> 32);
+            const auto h = (uint32_t) (packed & 0xffffffffu);
+            if (w > 0 && h > 0)
+                instance->editorResizeRequested (w, h);
+        }
+    }
+
+    const void* HostBridge::getExtension (const clap_host_t*, const char* id)
+    {
+        if (id == nullptr)
+            return nullptr;
+
+        static const clap_host_gui_t gui {
+            [] (const clap_host_t* h) { from (h).post (hintsPending); },
+            [] (const clap_host_t* h, uint32_t width, uint32_t height) -> bool
+            {
+                if (width == 0 || height == 0)
+                    return false;
+                auto& b = from (h);
+                b.requestedSize.store ((uint64_t (width) << 32) | uint64_t (height));
+                b.post (resizePending);
+                return true;
+            },
+            [] (const clap_host_t*) -> bool { return false; },   // the window is the user's to open and close
+            [] (const clap_host_t*) -> bool { return false; },
+            [] (const clap_host_t*, bool) {}                     // only floating windows close themselves
+        };
+
+        static const clap_host_params_t params {
+            [] (const clap_host_t* h, clap_param_rescan_flags flags)
+            {
+                auto& b = from (h);
+                b.rescanFlags.fetch_or (flags);
+                b.post (rescanPending);
+            },
+            [] (const clap_host_t*, clap_id, clap_param_clear_flags) {},   // no references kept to clear
+            [] (const clap_host_t* h) { from (h).post (flushPending); }
+        };
+
+        static const clap_host_timer_support_t timerSupport {
+            [] (const clap_host_t* h, uint32_t periodMs, clap_id* timerId) -> bool
+            {
+                auto& b = from (h);
+                if (timerId == nullptr || b.plugin == nullptr)
+                    return false;
+                const auto newId = b.nextTimerId++;
+                auto timer = std::make_unique<PluginTimer> (b, newId);
+                timer->startTimer ((int) juce::jlimit (1u, 10000u, periodMs));
+                b.timers[newId] = std::move (timer);
+                *timerId = newId;
+                return true;
+            },
+            [] (const clap_host_t* h, clap_id timerId) -> bool
+            {
+                // From inside on_timer, this deletes the timer whose callback is running: JUCE allows it.
+                return from (h).timers.erase (timerId) > 0;
+            }
+        };
+
+        if (std::strcmp (id, CLAP_EXT_GUI) == 0)           return &gui;
+        if (std::strcmp (id, CLAP_EXT_PARAMS) == 0)        return &params;
+        if (std::strcmp (id, CLAP_EXT_TIMER_SUPPORT) == 0) return &timerSupport;
+
+       #if JUCE_LINUX || JUCE_BSD
+        static const clap_host_posix_fd_support_t fdSupport {
+            [] (const clap_host_t* h, int fd, clap_posix_fd_flags_t flags) -> bool
+            {
+                auto& b = from (h);
+                if (b.plugin == nullptr || b.fdAlive == nullptr || fd < 0 || b.fds.count (fd) > 0)
+                    return false;
+                short mask = 0;
+                if ((flags & CLAP_POSIX_FD_READ) != 0)  mask |= POLLIN;
+                if ((flags & CLAP_POSIX_FD_WRITE) != 0) mask |= POLLOUT;
+                if ((flags & CLAP_POSIX_FD_ERROR) != 0) mask |= POLLERR;
+                b.fds[fd] = flags;
+                std::weak_ptr<bool> weakAlive = b.fdAlive;
+                auto* bridgePtr = &b;
+                juce::LinuxEventLoop::registerFdCallback (fd, [weakAlive, bridgePtr] (int f)
+                {
+                    if (const auto alive = weakAlive.lock(); alive != nullptr && *alive)
+                        bridgePtr->fdReady (f);
+                }, mask);
+                return true;
+            },
+            [] (const clap_host_t* h, int fd, clap_posix_fd_flags_t flags) -> bool
+            {
+                auto& b = from (h);
+                if (b.fds.count (fd) == 0)
+                    return false;
+                juce::LinuxEventLoop::unregisterFdCallback (fd);
+                b.fds.erase (fd);
+                return fdSupport.register_fd (h, fd, flags);
+            },
+            [] (const clap_host_t* h, int fd) -> bool
+            {
+                auto& b = from (h);
+                if (b.fds.erase (fd) == 0)
+                    return false;
+                juce::LinuxEventLoop::unregisterFdCallback (fd);
+                return true;
+            }
+        };
+
+        if (std::strcmp (id, CLAP_EXT_POSIX_FD_SUPPORT) == 0) return &fdSupport;
+       #endif
+
+        return nullptr;
+    }
+
+    //==========================================================================
+    // The native view a CLAP editor is embedded in, one kind per platform.
+   #if JUCE_MAC
+    constexpr const char* windowApi = CLAP_WINDOW_API_COCOA;
+    constexpr bool windowInPixels = false;   // Cocoa sizes are points; set_scale is not used
+
+    /** A plain, flipped NSView for the plug-in to add its own view to; made through the Objective-C
+        runtime so this file stays C++. Returned retained. */
+    void* createParentNSView()
+    {
+        JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wnullable-to-nonnull-conversion")
+        static Class viewClass = []
+        {
+            const auto* name = "TorqwaveClapParentView";
+            if (auto existing = (Class) objc_getClass (name))
+                return existing;
+            auto c = objc_allocateClassPair ((Class) objc_getClass ("NSView"), name, 0);
+            using BoolGetter = BOOL (*) (id, SEL);
+            BoolGetter yes = [] (id, SEL) -> BOOL { return YES; };
+           #if defined (__arm64__) || defined (__aarch64__)
+            const char* types = "B@:";
+           #else
+            const char* types = "c@:";
+           #endif
+            class_addMethod (c, sel_registerName ("isFlipped"), reinterpret_cast<IMP> (yes), types);
+            class_addMethod (c, sel_registerName ("isOpaque"), reinterpret_cast<IMP> (yes), types);
+            objc_registerClassPair (c);
+            return c;
+        }();
+
+        using Send = id (*) (id, SEL);
+        const auto send = reinterpret_cast<Send> (objc_msgSend);
+        return send (send ((id) viewClass, sel_registerName ("alloc")), sel_registerName ("init"));
+        JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    }
+
+    struct ParentView final : public juce::NSViewComponent
+    {
+        ParentView()
+        {
+            auto* view = createParentNSView();
+            setView (view);   // retains it
+            reinterpret_cast<void (*) (id, SEL)> (objc_msgSend) ((id) view, sel_registerName ("release"));
+        }
+
+        /** Sets the NSView frame before gui.set_parent() so plug-ins inspecting parent bounds
+            before the window peer attaches see the queried size instead of CGRectZero. */
+        void setInitialFrame (int w, int h)
+        {
+            if (auto* v = reinterpret_cast<id> (getView()))
+            {
+                struct CGRectPod { double x, y, w, h; };
+                const CGRectPod r { 0.0, 0.0, (double) juce::jmax (1, w), (double) juce::jmax (1, h) };
+                reinterpret_cast<void (*) (id, SEL, CGRectPod)> (objc_msgSend) (v, sel_registerName ("setFrame:"), r);
+            }
+        }
+
+        clap_window_t getWindow() const
+        {
+            clap_window_t w {};
+            w.api = windowApi;
+            w.cocoa = getView();
+            return w;
+        }
+    };
+   #elif JUCE_WINDOWS
+    constexpr const char* windowApi = CLAP_WINDOW_API_WIN32;
+    constexpr bool windowInPixels = true;
+
+    /** As JUCE's LV2 host does: a child HWND of our own, which the plug-in's window goes inside. */
+    struct ParentView final : public juce::HWNDComponent
+    {
+        ParentView()
+        {
+            setOpaque (true);
+            inner.addToDesktop (0);
+            if (auto* peer = inner.getPeer())
+                setHWND (peer->getNativeHandle());
+        }
+
+        void setInitialFrame (int, int) {}
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
+
+        clap_window_t getWindow() const
+        {
+            clap_window_t w {};
+            w.api = windowApi;
+            w.win32 = getHWND();
+            return w;
+        }
+
+    private:
+        struct Inner final : public juce::Component
+        {
+            Inner() { setOpaque (true); }
+            void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
+        };
+
+        Inner inner;
+    };
+   #elif JUCE_LINUX || JUCE_BSD
+    constexpr const char* windowApi = CLAP_WINDOW_API_X11;
+    constexpr bool windowInPixels = true;
+
+    struct ParentView final : public juce::XEmbedComponent
+    {
+        ParentView() : XEmbedComponent (true, false) { setOpaque (true); }
+        ~ParentView() override { removeClient(); }
+
+        void setInitialFrame (int, int) {}
+
+        clap_window_t getWindow()
+        {
+            clap_window_t w {};
+            w.api = windowApi;
+            w.x11 = getHostWindowID();
+            return w;
+        }
+    };
+   #else
+    constexpr const char* windowApi = nullptr;
+    constexpr bool windowInPixels = false;
+    struct ParentView final : public juce::Component
+    {
+        void setInitialFrame (int, int) {}
+        clap_window_t getWindow() const { return {}; }
+    };
+   #endif
+
+    //==========================================================================
+    /** A CLAP plug-in's own window, embedded (never floating) in the editor's native view.
+        Sizes cross in the plug-in's units: points on macOS, physical pixels on Windows and Linux. */
+    class ClapEditor final : public juce::AudioProcessorEditor
+    {
+    public:
+        /** Null when the plug-in has no embeddable window for this platform, or refuses to make one. */
+        static std::unique_ptr<ClapEditor> create (ClapPluginInstance& owner, const clap_plugin_t* plugin, const clap_plugin_gui_t* gui)
+        {
+            if constexpr (windowApi == nullptr)
+                return nullptr;
+
+            if (plugin == nullptr || gui == nullptr || gui->is_api_supported == nullptr
+                || gui->create == nullptr || gui->destroy == nullptr || gui->set_parent == nullptr)
+                return nullptr;
+
+            if (! gui->is_api_supported (plugin, windowApi, false) || ! gui->create (plugin, windowApi, false))
+                return nullptr;
+
+            auto editor = std::make_unique<ClapEditor> (owner, plugin, *gui);
+            if (! editor->attach())
+                return nullptr;   // its destructor destroys the plug-in's window
+            return editor;
+        }
+
+        ClapEditor (ClapPluginInstance& owner, const clap_plugin_t* p, const clap_plugin_gui_t& g)
+            : AudioProcessorEditor (owner), plugin (p), gui (g)
+        {
+            setOpaque (true);
+            addAndMakeVisible (view);
+
+            if constexpr (windowInPixels)
+            {
+                if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                    scale = juce::jmax (1.0, display->scale);
+                if (gui.set_scale != nullptr)
+                    gui.set_scale (plugin, scale);
+            }
+
+            uint32_t w = 0, h = 0;
+            if (gui.get_size != nullptr && gui.get_size (plugin, &w, &h) && w > 0 && h > 0)
+                setSize (toLogical (w), toLogical (h));
+            else
+                setSize (400, 300);
+
+            view.setInitialFrame (getWidth(), getHeight());
+            editorResizeHintsChanged();
+        }
+
+        ~ClapEditor() override
+        {
+            if (shown && gui.hide != nullptr)
+                gui.hide (plugin);
+            gui.destroy (plugin);
+        }
+
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
+
+        void resized() override
+        {
+            view.setBounds (getLocalBounds());
+
+            if (! attached || followingPlugin || ! canResize || gui.set_size == nullptr)
+                return;
+
+            // The host resized the window: the plug-in may round the size to one it can take.
+            auto w = toPlugin (getWidth()), h = toPlugin (getHeight());
+            if (gui.adjust_size != nullptr)
+                gui.adjust_size (plugin, &w, &h);
+            gui.set_size (plugin, w, h);
+
+            const auto lw = toLogical (w), lh = toLogical (h);
+            if (lw != getWidth() || lh != getHeight())
+            {
+                const juce::ScopedValueSetter<bool> following (followingPlugin, true);
+                setSize (lw, lh);
+            }
+        }
+
+        /** clap_host_gui::request_resize, on the message thread. */
+        void editorResizeRequested (uint32_t w, uint32_t h)
+        {
+            {
+                const juce::ScopedValueSetter<bool> following (followingPlugin, true);
+                setSize (toLogical (w), toLogical (h));
+            }
+            // Per CLAP ext/gui.h, gui.set_size() is only valid when can_resize() is true.
+            if (canResize && gui.set_size != nullptr)
+                gui.set_size (plugin, w, h);
+        }
+
+        /** clap_host_gui::resize_hints_changed, on the message thread (and once at the start). */
+        void editorResizeHintsChanged()
+        {
+            canResize = gui.can_resize != nullptr && gui.can_resize (plugin);
+            setResizable (canResize, false);
+        }
+
+    private:
+        const clap_plugin_t* plugin;
+        const clap_plugin_gui_t& gui;
+        ParentView view;
+        double scale = 1.0;   // the plug-in's pixels per JUCE pixel
+        bool attached = false, shown = false, canResize = false, followingPlugin = false;
+
+        int toLogical (uint32_t v) const noexcept { return juce::jmax (1, juce::roundToInt ((double) v / scale)); }
+        uint32_t toPlugin (int v) const noexcept  { return (uint32_t) juce::jmax (1, juce::roundToInt ((double) v * scale)); }
+
+        bool attach()
+        {
+            const auto window = view.getWindow();
+            if (! gui.set_parent (plugin, &window))
+                return false;
+            attached = true;
+            shown = gui.show == nullptr || gui.show (plugin);
+            return true;
+        }
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapEditor)
+    };
+
+    juce::AudioProcessorEditor* ClapPluginInstance::createEditor()
+    {
+        if (auto editor = ClapEditor::create (*this, plugin, extGui))
+            return editor.release();
+        return new juce::GenericAudioProcessorEditor (*this);
+    }
+
+    void ClapPluginInstance::editorResizeRequested (uint32_t width, uint32_t height)
+    {
+        if (auto* editor = dynamic_cast<ClapEditor*> (getActiveEditor()))
+            editor->editorResizeRequested (width, height);
+    }
+
+    void ClapPluginInstance::editorResizeHintsChanged()
+    {
+        if (auto* editor = dynamic_cast<ClapEditor*> (getActiveEditor()))
+            editor->editorResizeHintsChanged();
     }
 
     std::unique_ptr<juce::AudioPluginInstance> instantiateFromFactory (std::shared_ptr<LoadedModule> mod,
@@ -740,22 +1396,26 @@ namespace
             return nullptr;
         }
 
-        const auto* plugin = factory->create_plugin (factory, &sharedHost(), chosen->id);
+        auto bridge = std::make_unique<HostBridge>();
+        const auto* plugin = factory->create_plugin (factory, bridge->getHost(), chosen->id);
         if (plugin == nullptr)
         {
             error = "CLAP factory failed to create plug-in " + juce::String::fromUTF8 (chosen->id);
             return nullptr;
         }
 
+        bridge->attachPlugin (plugin);
+
         if (plugin->init != nullptr && ! plugin->init (plugin))
         {
             if (plugin->destroy != nullptr)
                 plugin->destroy (plugin);
+            bridge->detach();
             error = "CLAP plugin::init() failed for " + juce::String::fromUTF8 (chosen->id);
             return nullptr;
         }
 
-        auto inst = std::make_unique<ClapPluginInstance> (std::move (mod), plugin, makeDescription (file, chosen));
+        auto inst = std::make_unique<ClapPluginInstance> (std::move (mod), std::move (bridge), plugin, makeDescription (file, chosen));
         inst->setRateAndBufferSizeDetails (sampleRate, blockSize);
         return inst;
     }

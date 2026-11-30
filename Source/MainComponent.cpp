@@ -556,13 +556,14 @@ public:
 
         const auto resizable = editor->isResizable();
 
+        setUsingNativeTitleBar (true);
+
         if (send != nullptr)
             setContentOwned (new Holder (*this, editor, std::move (send), std::move (otherKey), std::move (busy)), true);
         else
             setContentOwned (editor, true);
 
         setResizable (resizable, false);
-        setUsingNativeTitleBar (true);
         centreWithSize (getWidth(), getHeight());
         setVisible (true);
 

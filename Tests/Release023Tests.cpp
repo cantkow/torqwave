@@ -42,9 +42,81 @@ namespace
     struct MockClapPlugin
     {
         clap_plugin_t plugin {};
+        const clap_host_t* host = nullptr;
         double gain = 0.5;
         int notesReceived = 0;
         bool active = false;
+
+        // Its window, which only records what the host asks of it
+        bool guiCreated = false, guiParented = false, guiShown = false, guiHiddenBeforeDestroy = false;
+        int guiDestroyed = 0;
+        int setSizeCalls = 0;
+        double guiScale = 1.0;
+        uint32_t lastSetWidth = 0, lastSetHeight = 0;
+
+        int timerTicks = 0, mainThreadCalls = 0, flushes = 0;
+
+        // Set to move the gain from "its window": the next process sends a gesture around the value.
+        bool sendFromGui = false;
+        double guiValue = 0.0;
+    };
+
+    MockClapPlugin* lastMockClap = nullptr;   // the one created last, for the tests to look inside
+    bool mockClapHasGui = true;
+    bool mockClapCanResize = true;
+
+    MockClapPlugin& mockOf (const clap_plugin_t* p) { return *static_cast<MockClapPlugin*> (p->plugin_data); }
+
+    // Logical sizes are 320 x 200; on Windows and Linux the plug-in speaks in pixels at the scale it was given.
+    const clap_plugin_gui_t mockClapGui = {
+        [] (const clap_plugin_t*, const char* api, bool floating) -> bool
+        {
+            return ! floating && api != nullptr && (std::strcmp (api, CLAP_WINDOW_API_COCOA) == 0
+                                                    || std::strcmp (api, CLAP_WINDOW_API_WIN32) == 0
+                                                    || std::strcmp (api, CLAP_WINDOW_API_X11) == 0);
+        },
+        [] (const clap_plugin_t*, const char**, bool*) -> bool { return false; },
+        [] (const clap_plugin_t* p, const char*, bool) -> bool { mockOf (p).guiCreated = true; return true; },
+        [] (const clap_plugin_t* p)
+        {
+            auto& m = mockOf (p);
+            m.guiHiddenBeforeDestroy = ! m.guiShown;
+            m.guiCreated = false;
+            ++m.guiDestroyed;
+        },
+        [] (const clap_plugin_t* p, double s) -> bool { mockOf (p).guiScale = s; return true; },
+        [] (const clap_plugin_t* p, uint32_t* w, uint32_t* h) -> bool
+        {
+            *w = (uint32_t) juce::roundToInt (320.0 * mockOf (p).guiScale);
+            *h = (uint32_t) juce::roundToInt (200.0 * mockOf (p).guiScale);
+            return true;
+        },
+        [] (const clap_plugin_t*) -> bool { return mockClapCanResize; },
+        [] (const clap_plugin_t*, clap_gui_resize_hints_t*) -> bool { return false; },
+        [] (const clap_plugin_t*, uint32_t*, uint32_t*) -> bool { return true; },
+        [] (const clap_plugin_t* p, uint32_t w, uint32_t h) -> bool
+        {
+            auto& m = mockOf (p);
+            ++m.setSizeCalls;
+            m.lastSetWidth = w;
+            m.lastSetHeight = h;
+            return true;
+        },
+        [] (const clap_plugin_t* p, const clap_window_t* w) -> bool
+        {
+            if (w == nullptr || w->api == nullptr)
+                return false;
+            mockOf (p).guiParented = std::strcmp (w->api, CLAP_WINDOW_API_X11) == 0 ? w->x11 != 0 : w->ptr != nullptr;
+            return mockOf (p).guiParented;
+        },
+        [] (const clap_plugin_t*, const clap_window_t*) -> bool { return false; },
+        [] (const clap_plugin_t*, const char*) {},
+        [] (const clap_plugin_t* p) -> bool { mockOf (p).guiShown = true; return true; },
+        [] (const clap_plugin_t* p) -> bool { mockOf (p).guiShown = false; return true; }
+    };
+
+    const clap_plugin_timer_support_t mockClapTimers = {
+        [] (const clap_plugin_t* p, clap_id) { ++mockOf (p).timerTicks; }
     };
 
     const char* const mockClapFeatures[] = { CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_STEREO, nullptr };
@@ -89,7 +161,15 @@ namespace
             *out = std::atof (txt);
             return true;
         },
-        [] (const clap_plugin_t*, const clap_input_events_t*, const clap_output_events_t*) {}
+        [] (const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*)
+        {
+            auto& m = mockOf (p);
+            ++m.flushes;
+            for (uint32_t e = 0; in != nullptr && e < in->size (in); ++e)
+                if (const auto* hdr = in->get (in, e); hdr != nullptr && hdr->type == CLAP_EVENT_PARAM_VALUE)
+                    if (const auto* pv = reinterpret_cast<const clap_event_param_value_t*> (hdr); pv->param_id == 42)
+                        m.gain = pv->value;
+        }
     };
 
     const clap_plugin_state_t mockClapState = {
@@ -112,11 +192,13 @@ namespace
     const clap_plugin_factory_t mockClapFactory = {
         [] (const clap_plugin_factory_t*) -> uint32_t { return 1; },
         [] (const clap_plugin_factory_t*, uint32_t idx) -> const clap_plugin_descriptor_t* { return idx == 0 ? &mockClapDesc : nullptr; },
-        [] (const clap_plugin_factory_t*, const clap_host_t*, const char* id) -> const clap_plugin_t*
+        [] (const clap_plugin_factory_t*, const clap_host_t* host, const char* id) -> const clap_plugin_t*
         {
             if (id == nullptr || std::strcmp (id, mockClapDesc.id) != 0)
                 return nullptr;
             auto* self = new MockClapPlugin();
+            self->host = host;
+            lastMockClap = self;
             self->plugin.desc = &mockClapDesc;
             self->plugin.plugin_data = self;
             self->plugin.init = [] (const clap_plugin_t*) -> bool { return true; };
@@ -144,6 +226,26 @@ namespace
                             ++inst->notesReceived;
                     }
                 }
+                if (inst->sendFromGui && proc->out_events != nullptr)
+                {
+                    inst->sendFromGui = false;
+                    inst->gain = inst->guiValue;
+
+                    clap_event_param_gesture_t gesture {};
+                    gesture.header = { sizeof (gesture), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_GESTURE_BEGIN, 0 };
+                    gesture.param_id = 42;
+                    proc->out_events->try_push (proc->out_events, &gesture.header);
+
+                    clap_event_param_value_t value {};
+                    value.header = { sizeof (value), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
+                    value.param_id = 42;
+                    value.note_id = -1; value.port_index = -1; value.channel = -1; value.key = -1;
+                    value.value = inst->guiValue;
+                    proc->out_events->try_push (proc->out_events, &value.header);
+
+                    gesture.header.type = CLAP_EVENT_PARAM_GESTURE_END;
+                    proc->out_events->try_push (proc->out_events, &gesture.header);
+                }
                 const auto frames = proc->frames_count;
                 for (uint32_t c = 0; c < 2; ++c)
                     for (uint32_t i = 0; i < frames; ++i)
@@ -154,9 +256,11 @@ namespace
             {
                 if (std::strcmp (eid, CLAP_EXT_PARAMS) == 0) return &mockClapParams;
                 if (std::strcmp (eid, CLAP_EXT_STATE) == 0)  return &mockClapState;
+                if (std::strcmp (eid, CLAP_EXT_GUI) == 0)    return mockClapHasGui ? &mockClapGui : nullptr;
+                if (std::strcmp (eid, CLAP_EXT_TIMER_SUPPORT) == 0) return &mockClapTimers;
                 return nullptr;
             };
-            self->plugin.on_main_thread = [] (const clap_plugin_t*) {};
+            self->plugin.on_main_thread = [] (const clap_plugin_t* p) { ++mockOf (p).mainThreadCalls; };
             return &self->plugin;
         }
     };
@@ -643,7 +747,131 @@ namespace
                 inst->getParameters()[0]->setValue (0.1f);
                 inst->setStateInformation (st.getData(), (int) st.getSize());
                 check (std::abs (inst->getParameters()[0]->getValue() - 0.75f) < 1.0e-4f, "0.23 clap: CLAP_EXT_STATE save/restore round-trip");
+
+                auto* mock = lastMockClap;
+                const auto* host = mock->host;
+                auto* gain = inst->getParameters()[0];
+
+                // Each instance has its own host, which offers the extensions a window needs.
+                const auto* hostGui = static_cast<const clap_host_gui_t*> (host->get_extension (host, CLAP_EXT_GUI));
+                const auto* hostParams = static_cast<const clap_host_params_t*> (host->get_extension (host, CLAP_EXT_PARAMS));
+                const auto* hostTimers = static_cast<const clap_host_timer_support_t*> (host->get_extension (host, CLAP_EXT_TIMER_SUPPORT));
+                check (host->host_data != nullptr && hostGui != nullptr && hostParams != nullptr && hostTimers != nullptr,
+                       "clap host: each plug-in gets its own clap_host_t, offering clap.gui, clap.params and clap.timer-support");
+
+                // The plug-in's own window, not a list of its parameters.
+                std::unique_ptr<juce::AudioProcessorEditor> editor (inst->createEditorAndMakeActive());
+                const auto own = editor != nullptr && dynamic_cast<juce::GenericAudioProcessorEditor*> (editor.get()) == nullptr;
+                check (own && mock->guiCreated && mock->guiParented && mock->guiShown
+                           && editor->getWidth() == 320 && editor->getHeight() == 200 && editor->isResizable(),
+                       "clap gui: the plug-in's own window is embedded: created, given a native parent, shown, at its size ("
+                           + (editor != nullptr ? juce::String (editor->getWidth()) + " x " + juce::String (editor->getHeight()) : juce::String ("none")) + ")");
+
+                if (own && hostGui != nullptr)
+                {
+                    const auto px = [&] (int v) { return (uint32_t) juce::roundToInt (v * mock->guiScale); };
+
+                    // The plug-in asks for a new size (from any thread): the window follows on the message thread.
+                    hostGui->request_resize (host, px (500), px (260));
+                    TestUtils::runUntil ([&] { return editor->getWidth() == 500; }, 2000);
+                    check (editor->getWidth() == 500 && editor->getHeight() == 260 && mock->lastSetWidth == px (500) && mock->lastSetHeight == px (260),
+                           "clap gui: request_resize resizes the editor and confirms with set_size");
+
+                    // The host resizes it (a window dragged): the plug-in is told.
+                    editor->setSize (600, 300);
+                    check (mock->lastSetWidth == px (600) && mock->lastSetHeight == px (300), "clap gui: the host resizing the editor calls adjust_size and set_size");
+                }
+
+                // Timers and request_callback, which most windows run on.
+                clap_id timerId = CLAP_INVALID_ID;
+                const auto registered = hostTimers != nullptr && hostTimers->register_timer (host, 5, &timerId);
+                TestUtils::runUntil ([&] { return mock->timerTicks >= 2; }, 2000);
+                const auto ticked = mock->timerTicks >= 2;
+                const auto unregistered = registered && hostTimers->unregister_timer (host, timerId);
+                const auto ticksThen = mock->timerTicks;
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
+                check (registered && ticked && unregistered && mock->timerTicks == ticksThen,
+                       "clap host: timer-support calls on_timer on the message thread until unregistered");
+
+                host->request_callback (host);
+                TestUtils::runUntil ([&] { return mock->mainThreadCalls > 0; }, 2000);
+                check (mock->mainThreadCalls == 1, "clap host: request_callback calls on_main_thread");
+
+                // A knob turned in the plug-in's window: its gesture and value reach Torqwave's listeners.
+                struct Heard final : public juce::AudioProcessorParameter::Listener
+                {
+                    int values = 0, begins = 0, ends = 0;
+                    float last = -1.0f;
+                    void parameterValueChanged (int, float v) override { ++values; last = v; }
+                    void parameterGestureChanged (int, bool starting) override { ++(starting ? begins : ends); }
+                } heard;
+
+                gain->addListener (&heard);
+                mock->guiValue = 1.0;
+                mock->sendFromGui = true;
+                juce::AudioBuffer<float> guiBuf (2, 64);
+                guiBuf.clear();
+                juce::MidiBuffer noMidi;
+                inst->processBlock (guiBuf, noMidi);
+                gain->removeListener (&heard);
+                check (heard.begins == 1 && heard.ends == 1 && heard.values == 1 && std::abs (heard.last - 0.5f) < 1.0e-4f
+                           && std::abs (gain->getValue() - 0.5f) < 1.0e-4f,
+                       "clap params: a value changed in the plug-in's window is heard with its gesture (begin " + juce::String (heard.begins)
+                           + ", values " + juce::String (heard.values) + ", end " + juce::String (heard.ends) + ")");
+
+                // Inactive, a value set by the host reaches the plug-in (and its window) through params.flush.
+                inst->releaseResources();
+                const auto flushesBefore = mock->flushes;
+                gain->setValue (0.25f);
+                TestUtils::runUntil ([&] { return mock->flushes > flushesBefore; }, 2000);
+                check (mock->flushes == flushesBefore + 1 && std::abs (mock->gain - 0.5) < 1.0e-9,
+                       "clap params: a value set while the plug-in is inactive is flushed to it on the message thread");
+
+                // Closing the window hides then destroys the plug-in's.
+                if (editor != nullptr)
+                    inst->editorBeingDeleted (editor.get());   // as its host tells it
+                editor.reset();
+                check (mock->guiDestroyed == 1 && ! mock->guiCreated && mock->guiHiddenBeforeDestroy,
+                       "clap gui: closing the editor hides then destroys the plug-in's window");
             }
+        }
+
+        // Fixed-size CLAP plug-in calling request_resize (e.g. changing scale): editor resizes without calling set_size.
+        {
+            mockClapCanResize = false;
+            juce::String err;
+            auto inst = ClapHost::createFromEntry (&mockClapEntry, mockClapDesc.id, kRate, 512, err);
+            auto* mock = lastMockClap;
+            std::unique_ptr<juce::AudioProcessorEditor> editor (inst != nullptr ? inst->createEditorAndMakeActive() : nullptr);
+            if (inst != nullptr && editor != nullptr && mock != nullptr && mock->host != nullptr)
+            {
+                const auto* hostGui = static_cast<const clap_host_gui_t*> (mock->host->get_extension (mock->host, CLAP_EXT_GUI));
+                const auto px = [&] (int v) { return (uint32_t) juce::roundToInt (v * mock->guiScale); };
+                if (hostGui != nullptr)
+                {
+                    hostGui->request_resize (mock->host, px (480), px (300));
+                    TestUtils::runUntil ([&] { return editor->getWidth() == 480; }, 2000);
+                }
+                check (! editor->isResizable() && editor->getWidth() == 480 && editor->getHeight() == 300 && mock->setSizeCalls == 0,
+                       "clap gui: request_resize on a non-resizable plug-in resizes the editor without calling set_size");
+                inst->editorBeingDeleted (editor.get());
+            }
+            editor.reset();
+            mockClapCanResize = true;
+        }
+
+        // A CLAP plug-in without a window of its own still gets its parameters' list.
+        {
+            mockClapHasGui = false;
+            juce::String err;
+            auto inst = ClapHost::createFromEntry (&mockClapEntry, mockClapDesc.id, kRate, 512, err);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (inst != nullptr ? inst->createEditorAndMakeActive() : nullptr);
+            check (dynamic_cast<juce::GenericAudioProcessorEditor*> (editor.get()) != nullptr,
+                   "clap gui: a plug-in with no clap.gui falls back to the generic editor");
+            if (inst != nullptr && editor != nullptr)
+                inst->editorBeingDeleted (editor.get());
+            editor.reset();
+            mockClapHasGui = true;
         }
     }
 }

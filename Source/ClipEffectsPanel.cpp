@@ -14,9 +14,9 @@ public:
         if (editor == nullptr)
             editor = new juce::GenericAudioProcessorEditor (*plugin);
 
+        setUsingNativeTitleBar (true);
         setContentOwned (editor, true);
         setResizable (editor->isResizable(), false);
-        setUsingNativeTitleBar (true);
         centreWithSize (getWidth(), getHeight());
         setVisible (true);
     }
