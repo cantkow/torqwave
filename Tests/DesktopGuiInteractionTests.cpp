@@ -5,7 +5,12 @@
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
+#include "../Source/DrumMachineEditor.h"
+#include "../Source/GuideView.h"
+#include "../Source/SamplerEditor.h"
+#include "../Source/SwarmGuitarEditor.h"
 #include "../Source/WaveSynth.h"
+#include "../Source/WaveSynthEditor.h"
 #include "../Source/InstrumentKeys.h"
 #include "../Source/MidiInput.h"
 #include "../Source/MultitrackView.h"
@@ -1784,6 +1789,275 @@ namespace
                    "parity: Component::setTransform scales painting & hit-testing, setAlpha dims children, and TextLayout renders multi-run rich text with tight width");
         }
 
+        // 16) True offscreen beginTransparencyLayer (zero double-blending) + TextEditor undo/redo & Option word-jump + async AU instantiation
+        {
+            torq::Image layerImg (torq::Image::ARGB, 80, 40, true);
+            {
+                torq::Graphics g (layerImg);
+                g.fillAll (torq::Colours::black);
+                g.beginTransparencyLayer (0.5f);
+                g.setColour (torq::Colours::white);
+                g.fillRect (0, 0, 50, 40);
+                g.fillRect (25, 0, 50, 40); // overlaps [25..50)
+                g.endTransparencyLayer();
+            }
+            const int singlePx  = layerImg.getPixelAt (10, 20).getRed();
+            const int overlapPx = layerImg.getPixelAt (35, 20).getRed();
+            const bool layerUniform = (singlePx >= 120 && singlePx <= 135 && std::abs (singlePx - overlapPx) <= 1);
+
+            torq::TextEditor ed;
+            ed.setBounds (0, 0, 200, 28);
+            ed.setVisible (true);
+            ed.setText ("alpha beta gamma", false);
+            ed.setCaretPosition (ed.getText().length());
+            ed.insertTextAtCaret (" delta");
+            const bool typedOk = (ed.getText() == "alpha beta gamma delta");
+            ed.keyPressed (torq::KeyPress ('Z', torq::ModifierKeys::commandModifier, 0));
+            const bool undoOk = (ed.getText() == "alpha beta gamma");
+            ed.keyPressed (torq::KeyPress ('Z', torq::ModifierKeys::commandModifier | torq::ModifierKeys::shiftModifier, 0));
+            const bool redoOk = (ed.getText() == "alpha beta gamma delta");
+            ed.keyPressed (torq::KeyPress (torq::KeyPress::leftKey, torq::ModifierKeys::altModifier | torq::ModifierKeys::shiftModifier, 0));
+            const bool wordSelOk = (ed.getHighlightedText() == "delta");
+
+            bool asyncAuOk = true;
+           #if TORQ_MAC
+            {
+                asyncAuOk = false;
+                torq::AudioPluginFormatManager fm;
+                torq::addDefaultFormatsToManager (fm);
+                for (auto* f : fm.getFormats())
+                {
+                    if (f->getName() == "AudioUnit")
+                    {
+                        torq::PluginDescription desc;
+                        desc.pluginFormatName = "AudioUnit";
+                        desc.fileOrIdentifier = "AudioUnit:Effects/aufx,dely,appl";
+                        bool done = false;
+                        std::unique_ptr<torq::AudioPluginInstance> got;
+                        f->createPluginInstanceAsync (desc, 48000.0, 512,
+                            [&] (std::unique_ptr<torq::AudioPluginInstance> inst, const torq::String&)
+                            {
+                                got = std::move (inst);
+                                done = true;
+                            });
+                        for (int i = 0; i < 200 && ! done; ++i)
+                            torq::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                        asyncAuOk = (done && got != nullptr && f->requiresUnblockedMessageThreadDuringCreation (desc));
+                    }
+                }
+            }
+           #endif
+
+            check (layerUniform && typedOk && undoOk && redoOk && wordSelOk && asyncAuOk,
+                   "parity: offscreen beginTransparencyLayer composites uniformly (single=" + torq::String (singlePx)
+                   + ", overlap=" + torq::String (overlapPx) + "), TextEditor undo/redo/word-select works, and async AU instantiates cleanly");
+        }
+
+        torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
+
+    //==========================================================================
+    // 7. Full-App Real-View Visual & Missing-Glyph Parity Audit
+    //==========================================================================
+    void testFullAppVisualAndGlyphParity (AudioEngine& engine)
+    {
+        std::cout << "Desktop GUI - Full-App Real-View Visual & Missing-Glyph Parity:\n";
+
+        Theme::LookAndFeel lnf;
+        torq::LookAndFeel::setDefaultLookAndFeel (&lnf);
+
+        const char* outDirEnv = std::getenv ("TORQWAVE_VISUAL_AUDIT_DIR");
+        const torq::File outDir = (outDirEnv && *outDirEnv) ? torq::File (outDirEnv) : torq::File();
+        if (outDir != torq::File())
+            outDir.createDirectory();
+
+        struct MissingTracker
+        {
+            std::string currentView;
+            std::vector<std::pair<std::string, uint32_t>> missing;
+        } tracker;
+
+        auto missingHook = [] (uint32_t cp, void* ctx)
+        {
+            auto* t = static_cast<MissingTracker*> (ctx);
+            for (const auto& entry : t->missing)
+                if (entry.first == t->currentView && entry.second == cp)
+                    return;
+            t->missing.emplace_back (t->currentView, cp);
+        };
+        tq::FontFace::setMissingGlyphHook (missingHook, &tracker);
+
+        auto renderAndAudit = [&] (const std::string& name, torq::Component& comp, int w, int h) -> int
+        {
+            tracker.currentView = name;
+            comp.setBounds (0, 0, w, h);
+            comp.setVisible (true);
+            comp.resized();
+
+            torq::Image img (torq::Image::ARGB, w, h, true);
+            {
+                torq::Graphics g (img);
+                g.fillAll (torq::Colour (0xff14161b));
+                comp.paintEntireComponent (g, false);
+            }
+
+            if (outDir != torq::File())
+            {
+                torq::File outFile = outDir.getChildFile (torq::String (name) + ".png");
+                if (auto os = outFile.createOutputStream())
+                {
+                    torq::PNGImageFormat png;
+                    png.writeImageToStream (img, *os);
+                }
+            }
+            return countDistinctPixels (img);
+        };
+
+        // 1) Torqwave Synth (100% scale, 80% setTransform scale, Decrypt view, Decrypted view)
+        int synth100 = 0, synth80 = 0, synthDecrypt = 0, synthDecrypted = 0;
+        {
+            BuiltInEffects::BasicSynthProcessor synth;
+            synth.prepareToPlay (48000.0, 512);
+            WaveSynthEditor editor (synth);
+            synth100 = renderAndAudit ("01_wavesynth_100", editor, WaveSynthEditor::designWidth, WaveSynthEditor::designHeight);
+            synth80  = renderAndAudit ("02_wavesynth_80_scaled", editor, 992, 646);
+            editor.showView (2);
+            synthDecrypt = renderAndAudit ("03_wavesynth_decrypt", editor, WaveSynthEditor::designWidth, WaveSynthEditor::designHeight);
+            editor.showView (3);
+            synthDecrypted = renderAndAudit ("04_wavesynth_decrypted", editor, WaveSynthEditor::designWidth, WaveSynthEditor::designHeight);
+        }
+        check (synth100 >= 200 && synth80 >= 200 && synthDecrypt >= 100 && synthDecrypted >= 100,
+               "visual audit: WaveSynthEditor renders richly at 100% (" + torq::String (synth100)
+               + "), 80% scaled (" + torq::String (synth80)
+               + "), Decrypt (" + torq::String (synthDecrypt)
+               + "), and Decrypted (" + torq::String (synthDecrypted) + ")");
+
+        // 2) Torqwave Sampler
+        int samplerPx = 0;
+        {
+            BuiltInEffects::SamplerProcessor sampler;
+            sampler.prepareToPlay (48000.0, 512);
+            SamplerEditor editor (sampler);
+            samplerPx = renderAndAudit ("05_sampler", editor, SamplerEditor::windowWidth, SamplerEditor::windowHeight);
+        }
+        check (samplerPx >= 100,
+               "visual audit: SamplerEditor renders richly (" + torq::String (samplerPx) + " distinct colours)");
+
+        // 3) StringSwarm Guitar (Strings mode with dimmed Swarm panel)
+        int swarmPx = 0;
+        {
+            BuiltInEffects::SwarmGuitarProcessor guitar;
+            guitar.prepareToPlay (48000.0, 512);
+            SwarmGuitarEditor editor (guitar);
+            editor.showRinging (0.75f);
+            editor.refreshNow();
+            swarmPx = renderAndAudit ("06_swarm_guitar", editor, SwarmGuitarEditor::windowWidth, SwarmGuitarEditor::windowHeight);
+        }
+        check (swarmPx >= 150,
+               "visual audit: SwarmGuitarEditor (with setAlpha dimmed panel) renders richly (" + torq::String (swarmPx) + " distinct colours)");
+
+        // 4) Basic Drums (64-pad grid + selected sound effects)
+        int drumsPx = 0;
+        {
+            BuiltInEffects::BasicDrumsProcessor drums;
+            drums.prepareToPlay (48000.0, 512);
+            DrumMachineEditor editor (drums);
+            editor.clickPad (DrumMachine::Sound::kick);
+            const int dw = torq::jmax (920, editor.getWidth());
+            const int dh = torq::jmax (640, editor.getHeight());
+            drumsPx = renderAndAudit ("07_drum_machine", editor, dw, dh);
+        }
+        check (drumsPx >= 150,
+               "visual audit: DrumMachineEditor renders richly (" + torq::String (drumsPx) + " distinct colours)");
+
+        // 5) User Guide Browser (rich multi-run TextLayout Markdown pages)
+        int guideIndexPx = 0, guideSynthPx = 0;
+        {
+            const auto allPages = Guide::pages();
+            Guide::Browser browser;
+            browser.setBounds (0, 0, 920, 680);
+            browser.resized();
+            if (! allPages.isEmpty())
+                browser.show (allPages[0]);
+            guideIndexPx = renderAndAudit ("08_guide_index", browser, 920, 680);
+            if (allPages.size() > 7)
+                browser.show (allPages[7]);
+            guideSynthPx = renderAndAudit ("09_guide_synth", browser, 920, 680);
+        }
+        check (guideIndexPx >= 60 && guideSynthPx >= 60,
+               "visual audit: Guide::Browser renders embedded Markdown pages cleanly (index=" + torq::String (guideIndexPx)
+               + ", instruments=" + torq::String (guideSynthPx) + ")");
+
+        // 5b) Verify strokePath on a curved arc is 100% solid (zero winding-cancellation pinholes at polyline joints)
+        {
+            torq::Image arcImg (torq::Image::ARGB, 120, 120, true);
+            {
+                torq::Graphics g (arcImg);
+                g.fillAll (torq::Colours::black);
+                torq::Path arc;
+                arc.addCentredArc (60.0f, 60.0f, 40.0f, 40.0f, 0.0f, -2.0f, 2.0f, true);
+                g.setColour (torq::Colours::white);
+                g.strokePath (arc, torq::PathStrokeType (4.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+            }
+            int litSamples = 0, totalSamples = 0;
+            for (int k = 0; k <= 60; ++k)
+            {
+                const float ang = -1.9f + 3.8f * (float) k / 60.0f;
+                const int px = torq::roundToInt (60.0f + 40.0f * std::sin (ang));
+                const int py = torq::roundToInt (60.0f - 40.0f * std::cos (ang));
+                ++totalSamples;
+                if (arcImg.getPixelAt (px, py).getRed() >= 200)
+                    ++litSamples;
+            }
+            check (litSamples == totalSamples,
+                   "visual audit: curved strokePath renders 100% continuous arc with zero joint pinholes ("
+                   + torq::String (litSamples) + "/" + torq::String (totalSamples) + ")");
+        }
+
+        // 6) WaveformView + TransportBar + MultitrackView
+        int wavePx = 0, mtPx = 0, transportPx = 0;
+        {
+            torq::AudioBuffer<float> buf (2, 48000);
+            for (int i = 0; i < 48000; ++i)
+            {
+                const float env = std::sin (torq::MathConstants<float>::pi * (float) i / 48000.0f);
+                const float s = 0.7f * env * std::sin (2.0f * torq::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
+                buf.setSample (0, i, s);
+                buf.setSample (1, i, s * 0.8f);
+            }
+            engine.document.reset (AudioEdits::fromBuffer (std::move (buf)), 48000.0, {}, 16);
+
+            WaveformView wv (engine);
+            wavePx = renderAndAudit ("10_waveform_view", wv, 1100, 420);
+
+            torq::ApplicationCommandManager acm;
+            TransportBar::Commands cmds { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+            TransportBar::Bar tb (acm, cmds);
+            tb.update (true, false, true, "00:01.250");
+            transportPx = renderAndAudit ("11_transport_bar", tb, 1100, 40);
+
+            MultitrackView mt (engine);
+            mtPx = renderAndAudit ("12_multitrack_view", mt, 1100, 560);
+        }
+        check (wavePx >= 30 && transportPx >= 30 && mtPx >= 50,
+               "visual audit: WaveformView (" + torq::String (wavePx)
+               + "), TransportBar (" + torq::String (transportPx)
+               + "), and MultitrackView (" + torq::String (mtPx) + ") render richly");
+
+        tq::FontFace::setMissingGlyphHook (nullptr, nullptr);
+
+        torq::String missingReport;
+        for (const auto& m : tracker.missing)
+        {
+            char hexBuf[32];
+            std::snprintf (hexBuf, sizeof (hexBuf), "U+%04X", m.second);
+            if (missingReport.isNotEmpty()) missingReport += ", ";
+            missingReport += torq::String (m.first) + ":" + hexBuf;
+        }
+        check (tracker.missing.empty(),
+               "visual audit: ZERO missing glyphs rendered across all real app editors and workspaces"
+               + (missingReport.isNotEmpty() ? (" (missing: " + missingReport + ")") : torq::String()));
+
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
 }
@@ -1796,4 +2070,5 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testCoreInteractiveWidgets (engine);
     testGraphicsDialogsAndMenus();
     testFullTorqCoreParityFeatures (engine);
+    testFullAppVisualAndGlyphParity (engine);
 }

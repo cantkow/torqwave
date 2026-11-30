@@ -552,6 +552,7 @@ namespace tq
         void strokePath (const Path& path, float thickness = 1.0f);
 
         void drawImage (const ImageBuffer& src, Rect<float> destRect);
+        void compositeLayer (const ImageBuffer& layer, int dstX, int dstY, float layerOpacity);
         void drawText (const FontFace& font, float fontSizePx, std::string_view utf8,
                        float baselineX, float baselineY);
         void blitAlphaMask (int dstX, int dstY, int maskW, int maskH, const uint8_t* alphaMask) noexcept;

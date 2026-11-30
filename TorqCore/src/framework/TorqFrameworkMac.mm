@@ -1728,9 +1728,25 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
                 host.setView ((__bridge void*) container);
                 addAndMakeVisible (host);
                 setSize (initW, initH);
+                Component::SafePointer<NativeMacPluginEditor> safe (this);
+                innerProc.setNativeEditorResizeCallback ([safe] (int nw, int nh)
+                {
+                    if (safe == nullptr || nw <= 0 || nh <= 0) return;
+                    safe->inPluginResize = true;
+                    @autoreleasepool
+                    {
+                        if (safe->container)
+                            [safe->container setFrameSize:NSMakeSize (nw, nh)];
+                    }
+                    safe->setSize (nw, nh);
+                    if (auto* top = safe->getTopLevelComponent(); top != nullptr && top != safe.getComponent())
+                        top->setSize (nw, nh);
+                    safe->inPluginResize = false;
+                });
             }
             ~NativeMacPluginEditor() override
             {
+                innerProc.setNativeEditorResizeCallback (nullptr);
                 host.setView (nullptr);
                 if (nativeHandle)
                 {
@@ -1739,11 +1755,17 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
                 }
                 container = nil;
             }
-            void resized() override { host.setBounds (getLocalBounds()); }
+            void resized() override
+            {
+                host.setBounds (getLocalBounds());
+                if (! inPluginResize)
+                    innerProc.resizeNativeEditorView (getWidth(), getHeight());
+            }
         private:
             tq::AudioProcessor& innerProc;
             NSView* container = nil;
             void* nativeHandle = nullptr;
+            bool inPluginResize = false;
             NSViewComponent host;
         };
 

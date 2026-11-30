@@ -23,20 +23,20 @@ public:
     State getState() const noexcept            { return state; }
     torq::File getFile() const                  { return current; }
 
-    /** What a preview plays on: each sequence's own voice (the built-in voices for presets), the
-        selected track's instrument (with its effects, as set now), or a plug-in chosen for each
-        role (a role with none: its own voice). A kit plays each part on its role's plug-in; on the
-        selected track's instrument it keeps its own voices, being several parts. */
+    /** What a preview plays on: the selected track's instrument and current patch (falling back to
+        each sequence's own preset voice when no instrument track is selected, and keeping a kit's
+        own voices), each sequence's own voice, or a plug-in chosen for each role (a role with none:
+        its own voice). */
     struct PlayOn
     {
         enum class Kind { own, selectedTrack, perRole };
 
-        Kind kind = Kind::own;
+        Kind kind = Kind::selectedTrack;
         std::map<torq::String, torq::PluginDescription> forRole;
 
         bool operator== (const PlayOn&) const;
         std::unique_ptr<torq::XmlElement> toXml() const;
-        static PlayOn fromXml (const torq::XmlElement*);   // null: its own voice
+        static PlayOn fromXml (const torq::XmlElement*);   // null: the selected track's instrument (with preset fallback)
 
         /** Kept in the app's settings under this key. */
         static constexpr const char* settingsKey = "sequencePreviewOn";
@@ -47,9 +47,20 @@ public:
     void setPlayOn (const PlayOn&);
     const PlayOn& getPlayOn() const noexcept   { return playOn; }
 
+    /** The selected track's id in multitrack view (0 when no track is selected or not in
+        multitrack view). When PlayOn::Kind::selectedTrack is active and this track has an
+        unfrozen instrument loaded, single sequences play live through that track's instrument
+        and current patch; otherwise preview falls back to the sequence's preset voice. */
+    std::function<torq::uint32()> getSelectedTrackId;
+
     /** The selected track's voice (its instrument and effects, as SequenceFile::voiceOf gives
-        them), or null when no instrument track is selected. */
+        them), or null when no instrument track is selected (used for frozen-track fallback). */
     std::function<std::unique_ptr<torq::XmlElement>()> getSelectedTrackVoice;
+
+    /** Call when the selected track, its instrument, multitrack mode, or session tempo changes
+        so an active preview follows the new target (or falls back to presets) immediately,
+        without interrupting playback when tweaking patches on the same instrument. */
+    void refreshTarget();
 
     /** The parts with the voices they play on (a file's own, or a kit's parts), and what that
         is called ("Basic Drums", or empty for their own). */
@@ -89,6 +100,19 @@ private:
     class Loop;
     struct Job;
 
+    struct SelectedTarget
+    {
+        torq::uint32 trackId = 0;
+        const SessionTrack* track = nullptr;
+        const torq::AudioPluginInstance* instrument = nullptr;
+        bool frozen = false;
+        bool muted = false;
+        bool notSoloed = false;
+    };
+
+    SelectedTarget resolveSelectedTrack (const SessionState&) const;
+    static torq::String describeLiveTarget (const SelectedTarget&);
+
     void handleAsyncUpdate() override;
     void rendered (const torq::File&, torq::String key, std::shared_ptr<const torq::AudioBuffer<float>>, torq::String error, double tempo);
     void start (std::shared_ptr<const torq::AudioBuffer<float>>);
@@ -102,6 +126,13 @@ private:
     State state = State::stopped;
     torq::String error, playingAt, playsOn;
     PlayOn playOn;
+    torq::uint32 liveTrackId = 0;
+    const torq::AudioPluginInstance* liveInstrument = nullptr;
+    bool liveFrozen = false;
+    bool activeIsKit = false;
+    double activeTempo = 0.0;
+    int activeBeatsPerBar = 4;
+    torq::String activeKey;
     std::vector<std::pair<torq::String, std::shared_ptr<const torq::AudioBuffer<float>>>> cache;   // newest last
 
     torq::CriticalSection pendingLock;

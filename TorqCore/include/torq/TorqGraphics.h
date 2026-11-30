@@ -1065,10 +1065,11 @@ namespace torq
             // Design G1 text rendering via cached system TrueType font if available
             const auto* face = fontFaceFor (currentFont);
             if (! face) return;
-            const float extraKern = currentFont.getExtraKerningFactor() * px;
+            const float emPx = emSizeForHeight (*face, px);
+            const float extraKern = currentFont.getExtraKerningFactor() * emPx;
             auto measureStr = [&] (const std::string& s) -> float
             {
-                float w = face->measureTextWidth (s, px);
+                float w = face->measureTextWidth (s, emPx);
                 if (std::abs (extraKern) > 1.0e-4f)
                 {
                     int cpCount = 0;
@@ -1124,9 +1125,9 @@ namespace torq
             float x = area.getX();
             if (j.testFlags (Justification::horizontallyCentred)) x = area.getX() + (area.getWidth() - tw) * 0.5f;
             else if (j.testFlags (Justification::right)) x = area.getRight() - tw;
-            float y = area.getY() + px * 0.85f;
-            if (j.testFlags (Justification::verticallyCentred)) y = area.getCentreY() + px * 0.32f;
-            else if (j.testFlags (Justification::bottom)) y = area.getBottom() - px * 0.15f;
+            float y = area.getY() + px * 0.80f;
+            if (j.testFlags (Justification::verticallyCentred)) y = area.getCentreY() + px * 0.28f;
+            else if (j.testFlags (Justification::bottom)) y = area.getBottom() - px * 0.18f;
 
             ScopedSaveState ss (*this);
             reduceClipRegion (area.getSmallestIntegerContainer());
@@ -1139,14 +1140,14 @@ namespace torq
                     size_t n = p + 1;
                     while (n < shown.size() && (static_cast<unsigned char> (shown[n]) & 0xc0u) == 0x80u) ++n;
                     const std::string_view ch (shown.data() + p, n - p);
-                    active()->drawText (*face, px, ch, cx, y);
-                    cx += face->measureTextWidth (ch, px) + extraKern;
+                    active()->drawText (*face, emPx, ch, cx, y);
+                    cx += face->measureTextWidth (ch, emPx) + extraKern;
                     p = n;
                 }
             }
             else
             {
-                active()->drawText (*face, px, shown, x, y);
+                active()->drawText (*face, emPx, shown, x, y);
             }
             if (currentFont.isUnderlined())
                 fillRect (Rectangle<float> (x, y + jmax (1.0f, px * 0.12f), tw, jmax (1.0f, px * 0.07f)));
@@ -1162,15 +1163,16 @@ namespace torq
             float boxX = static_cast<float> (x);
             if (j.testFlags (Justification::horizontallyCentred)) boxX -= boxW * 0.5f;
             else if (j.testFlags (Justification::right))          boxX -= boxW;
-            drawText (text, Rectangle<float> (boxX, static_cast<float> (baselineY) - px * 0.85f, boxW, px * 1.3f), j, false);
+            drawText (text, Rectangle<float> (boxX, static_cast<float> (baselineY) - px * 0.80f, boxW, px * 1.3f), j, false);
         }
-        void drawFittedText (const String& text, Rectangle<int> area, Justification j, int maxLines, float = 0.7f)
+        void drawFittedText (const String& text, Rectangle<int> area, Justification j, int maxLines, float minHorizontalScale = 0.7f)
         {
             if (text.isEmpty() || area.isEmpty() || ! active()) return;
             const int limit = jmax (1, maxLines);
             const float px = jmax (8.0f, currentFont.getHeight());
             const float lineH = px * 1.25f;
             const float maxW = static_cast<float> (area.getWidth());
+            const float clampedMinScale = jlimit (0.1f, 1.0f, minHorizontalScale);
 
             StringArray wrapped;
             StringArray paras;
@@ -1216,8 +1218,25 @@ namespace torq
             reduceClipRegion (area);
             const int horizFlags = j.getFlags() & (Justification::left | Justification::right | Justification::horizontallyCentred);
             const Justification lineJust ((horizFlags != 0 ? horizFlags : Justification::left) | Justification::verticallyCentred);
+            const float ax = static_cast<float> (area.getX());
             for (int i = 0; i < wrapped.size(); ++i)
-                drawText (wrapped[i], Rectangle<float> (static_cast<float> (area.getX()), y + static_cast<float> (i) * lineH, maxW, lineH), lineJust, true);
+            {
+                const float lineY = y + static_cast<float> (i) * lineH;
+                const float lineW = currentFont.getStringWidthFloat (wrapped[i]);
+                if (lineW > maxW && clampedMinScale < 0.999f)
+                {
+                    const float sx = jlimit (clampedMinScale, 1.0f, maxW / lineW);
+                    ScopedSaveState lineSave (*this);
+                    addTransform (AffineTransform::translation (-ax, 0.0f)
+                                      .followedBy (AffineTransform::scale (sx, 1.0f))
+                                      .followedBy (AffineTransform::translation (ax, 0.0f)));
+                    drawText (wrapped[i], Rectangle<float> (ax, lineY, maxW / sx, lineH), lineJust, true);
+                }
+                else
+                {
+                    drawText (wrapped[i], Rectangle<float> (ax, lineY, maxW, lineH), lineJust, true);
+                }
+            }
             restoreState();
         }
         void drawFittedText (const String& text, int x, int y, int w, int h, Justification j, int maxLines, float minScale = 0.7f)
@@ -1274,11 +1293,48 @@ namespace torq
         void restoreState() { if (auto* g = active()) g->restoreState(); }
         void beginTransparencyLayer (float layerOpacity)
         {
-            saveState();
-            if (auto* g = active())
-                g->setOpacity (g->currentOpacity() * jlimit (0.0f, 1.0f, layerOpacity));
+            if (auto* parent = active())
+            {
+                const auto clip = parent->clipBounds();
+                if (! clip.isEmpty() && clip.w <= 4096 && clip.h <= 4096)
+                {
+                    Layer layer;
+                    layer.buf = std::make_unique<tq::ImageBuffer>();
+                    layer.buf->width = clip.w;
+                    layer.buf->height = clip.h;
+                    layer.buf->rgba.assign (static_cast<size_t> (clip.w) * static_cast<size_t> (clip.h) * 4u, 0u);
+                    layer.canvas = std::make_unique<tq::Canvas> (*layer.buf);
+                    layer.canvas->addTransform (parent->currentTransform().followedBy (
+                        AffineTransform::translation (static_cast<float> (-clip.x), static_cast<float> (-clip.y))));
+                    layer.canvas->setColour (currentColour);
+                    layer.physClip = clip;
+                    layer.opacity = jlimit (0.0f, 1.0f, layerOpacity);
+                    layer.offscreen = true;
+                    layerStack.push_back (std::move (layer));
+                    return;
+                }
+                Layer fallback;
+                fallback.offscreen = false;
+                layerStack.push_back (std::move (fallback));
+                saveState();
+                setOpacity (parent->currentOpacity() * jlimit (0.0f, 1.0f, layerOpacity));
+            }
         }
-        void endTransparencyLayer() { restoreState(); }
+        void endTransparencyLayer()
+        {
+            if (layerStack.empty()) return;
+            Layer layer = std::move (layerStack.back());
+            layerStack.pop_back();
+            if (layer.offscreen)
+            {
+                if (auto* parent = active(); parent != nullptr && layer.buf != nullptr)
+                    parent->compositeLayer (*layer.buf, layer.physClip.x, layer.physClip.y, layer.opacity);
+            }
+            else
+            {
+                restoreState();
+            }
+        }
         struct InternalContext
         {
             float scale = 1.0f;
@@ -1332,14 +1388,38 @@ namespace torq
 
         static const tq::FontFace* defaultFontFace();
         static const tq::FontFace* fontFaceFor (const Font& f);
+        /** Converts a line-height font size (ascent + descent) to TrueType em-size in pixels. */
+        static float emSizeForHeight (const tq::FontFace& face, float heightPx) noexcept
+        {
+            const auto m = face.metrics();
+            const float span = static_cast<float> (m.ascent - m.descent);
+            if (span > 1.0f && m.unitsPerEm > 0)
+                return heightPx * (static_cast<float> (m.unitsPerEm) / span);
+            return heightPx;
+        }
        #if TORQ_MAC
         static Image renderEmojiTextMac (const String& text, int w, int h, float px, Colour colour, Justification j);
        #endif
 
     private:
-        tq::Canvas* active() noexcept { return externalCanvas ? externalCanvas : ownedCanvas.get(); }
+        struct Layer
+        {
+            std::unique_ptr<tq::ImageBuffer> buf;
+            std::unique_ptr<tq::Canvas> canvas;
+            tq::Rect<int> physClip;
+            float opacity = 1.0f;
+            bool offscreen = false;
+        };
+        tq::Canvas* active() noexcept
+        {
+            for (auto it = layerStack.rbegin(); it != layerStack.rend(); ++it)
+                if (it->offscreen && it->canvas != nullptr)
+                    return it->canvas.get();
+            return externalCanvas ? externalCanvas : ownedCanvas.get();
+        }
         std::unique_ptr<tq::Canvas> ownedCanvas;
         tq::Canvas* externalCanvas = nullptr;
+        std::vector<Layer> layerStack;
         Font currentFont;
         Colour currentColour = Colours::white;
     };
@@ -1349,12 +1429,18 @@ namespace torq
         if (s.isEmpty()) return 0.0f;
         const float px = jmax (8.0f, opts.height);
         float w = 0.0f;
+        float emPx = px;
         if (const auto* face = Graphics::fontFaceFor (*this))
-            w = face->measureTextWidth (s.toStdString(), px);
+        {
+            emPx = Graphics::emSizeForHeight (*face, px);
+            w = face->measureTextWidth (s.toStdString(), emPx);
+        }
         else
-            w = static_cast<float> (s.length()) * px * 0.56f;
+        {
+            w = static_cast<float> (s.length()) * px * 0.50f;
+        }
         if (opts.kerning != 0.0f && s.length() > 1)
-            w += opts.kerning * px * static_cast<float> (s.length() - 1);
+            w += opts.kerning * emPx * static_cast<float> (s.length() - 1);
         return w;
     }
 

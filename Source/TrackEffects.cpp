@@ -658,6 +658,13 @@ void TrackEffects::setLiveMidi (torq::uint32 trackId, const torq::MidiBuffer* bl
     liveFrom = 0;
 }
 
+void TrackEffects::setPreviewMidi (torq::uint32 trackId, const torq::MidiBuffer* block)
+{
+    previewMidi = block != nullptr && ! block->isEmpty() ? block : nullptr;
+    previewTrack = trackId;
+    previewFrom = 0;
+}
+
 bool TrackEffects::isActive (torq::uint32 trackId)
 {
     const torq::ScopedTryLock sl (lock);
@@ -762,6 +769,20 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
             liveFrom += numFrames;
         }
 
+        if (! sl.isLocked() && previewMidi != nullptr && track.id == previewTrack)
+        {
+            if (missedPreviewTrack != track.id)
+                missedPreview.clear();
+
+            missedPreviewTrack = track.id;
+
+            for (const auto meta : *previewMidi)
+                if (meta.samplePosition >= previewFrom && meta.samplePosition < previewFrom + numFrames)
+                    missedPreview.addEvent (meta.getMessage(), 0);
+
+            previewFrom += numFrames;
+        }
+
         buffer.clear (0, numFrames);
         return;
     }
@@ -831,6 +852,23 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
                     midi.addEvent (meta.getMessage(), meta.samplePosition - liveFrom);
 
             liveFrom += n;
+        }
+
+        if (track.id == missedPreviewTrack && ! missedPreview.isEmpty())
+        {
+            for (const auto meta : missedPreview)
+                midi.addEvent (meta.getMessage(), 0);
+
+            missedPreview.clear();
+        }
+
+        if (previewMidi != nullptr && track.id == previewTrack)
+        {
+            for (const auto meta : *previewMidi)
+                if (meta.samplePosition >= previewFrom && meta.samplePosition < previewFrom + n)
+                    midi.addEvent (meta.getMessage(), meta.samplePosition - previewFrom);
+
+            previewFrom += n;
         }
 
         if (track.midiFromTrackId != 0)

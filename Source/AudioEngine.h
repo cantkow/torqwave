@@ -74,7 +74,8 @@ public:
     static constexpr int scrubChunk = 4096;   // frames of the mix rendered at a time for scrubbing
     static constexpr int scrubWarmUp = 4096;  // frames run through the effects before a window scrubbed backwards or jumped to
 
-    SessionSource (Session& s, SessionMixer::Inserts& i) : session (s), inserts (i) {}
+    SessionSource (Session& s, SessionMixer::Inserts& i, MidiIn::PreviewLoop* preview = nullptr)
+        : session (s), inserts (i), previewMidi (preview) {}
 
     /** Frames from this one onwards play as silence (-1 = play to the end). */
     void setStopFrame (torq::int64 frame)                     { stopFrame = frame; }
@@ -144,6 +145,8 @@ public:
 private:
     Session& session;
     SessionMixer::Inserts& inserts;
+    MidiIn::PreviewLoop* previewMidi = nullptr;
+    torq::MidiBuffer previewBlock;
     Session::State state;                  // audio thread's own reference
     MidiOut::Player* midiOut = nullptr;
     torq::uint32 stateVersion = 0;
@@ -163,6 +166,7 @@ private:
     torq::AudioBuffer<float> liveRing, liveBlock;
 
     void refreshState();
+    void preparePreviewMidi (int numFrames);
     bool playChain (const torq::AudioSourceChannelInfo&);
     const SessionMixer::Live* takeLive (int numFrames, bool clips);
     void renderRun (torq::int64 start, const torq::AudioSourceChannelInfo&, int destStart, int numFrames);
@@ -176,7 +180,7 @@ class DocumentPlayerProcessor final : public torq::AudioProcessor
 {
 public:
     /** The live MIDI the session's instruments hear (the engine's); without one, its own, idle. */
-    DocumentPlayerProcessor (AudioDocument&, Session&, SessionMixer::Inserts&, MidiIn::Live* = nullptr);
+    DocumentPlayerProcessor (AudioDocument&, Session&, SessionMixer::Inserts&, MidiIn::Live* = nullptr, MidiIn::PreviewLoop* = nullptr);
     ~DocumentPlayerProcessor() override;
 
     enum class Mode { document, session };
@@ -321,6 +325,7 @@ private:
     SessionMixer::Inserts& inserts;
     MidiIn::Live ownLive;                  // before liveMidi, which may refer to it
     MidiIn::Live& liveMidi;
+    MidiIn::PreviewLoop* previewMidi = nullptr;
     DocumentSource source { document };
     SessionSource sessionSource;
     Mode mode = Mode::document;
@@ -574,6 +579,9 @@ public:
         heard by the instrument of the track set on it, and recorded by it. */
     MidiIn::Live& getLiveMidi() noexcept       { return liveMidi; }
 
+    /** Live looping MIDI feed for Sequence Library preview through the selected track's instrument. */
+    MidiIn::PreviewLoop& getPreviewMidi() noexcept { return previewMidi; }
+
     /** Turns on every MIDI input there is, unless the saved device state names any (then those). */
     void enableMidiInputs (const torq::XmlElement* savedState);
 
@@ -661,6 +669,7 @@ private:
 
     TrackEffects trackEffects;   // before the graph: the player in it uses them
     MidiIn::Live liveMidi;    // likewise
+    MidiIn::PreviewLoop previewMidi;   // likewise
     MidiOut::Sender midiSender;                   // likewise
     MidiOut::Player midiPlayer { midiSender };
     torq::StringArray midiPortsUsed;              // the ports last opened

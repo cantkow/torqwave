@@ -1,4 +1,5 @@
 #include "tq/AudioGraph.h"
+#include "tq/Events.h"
 
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -143,6 +144,8 @@ namespace
                    && dataSize >= sizeof (AudioUnitCocoaViewInfo);
         }
 
+        void* activeCocoaView = nullptr;
+
         void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
         {
             if (! unit) return nullptr;
@@ -198,12 +201,24 @@ namespace
                 if (viewInfo->mCocoaAUViewClass[i])
                     CFRelease (viewInfo->mCocoaAUViewClass[i]);
 
-            return auView ? (__bridge_retained void*) auView : nullptr;
+            activeCocoaView = auView ? (__bridge_retained void*) auView : nullptr;
+            return activeCocoaView;
+        }
+
+        void resizeNativeEditorView (int width, int height) override
+        {
+            if (! activeCocoaView || width <= 0 || height <= 0) return;
+            @autoreleasepool
+            {
+                NSView* auView = (__bridge NSView*) activeCocoaView;
+                [auView setFrameSize:NSMakeSize (width, height)];
+            }
         }
 
         void destroyNativeEditorView (void* view) override
         {
             if (! view) return;
+            if (view == activeCocoaView) activeCocoaView = nullptr;
             @autoreleasepool
             {
                 NSView* auView = (__bridge_transfer NSView*) view;
@@ -214,21 +229,23 @@ namespace
         static OSStatus inputRenderCallback (void* inRefCon,
                                              AudioUnitRenderActionFlags*,
                                              const AudioTimeStamp*,
-                                             UInt32,
+                                             UInt32 inBusNumber,
                                              UInt32 inNumberFrames,
                                              AudioBufferList* ioData)
         {
             auto* self = static_cast<AuPluginProcessor*> (inRefCon);
             if (! self || ! ioData) return noErr;
 
+            const int chOffset = (inBusNumber == 0) ? 0 : self->inChannels;
             for (UInt32 b = 0; b < ioData->mNumberBuffers; ++b)
             {
                 auto* dst = static_cast<float*> (ioData->mBuffers[b].mData);
                 if (! dst) continue;
-                if (self->renderInput && static_cast<int> (b) < self->renderInput->getNumChannels())
+                const int srcCh = chOffset + static_cast<int> (b);
+                if (self->renderInput && srcCh < self->renderInput->getNumChannels())
                 {
                     const int copyN = min (static_cast<int> (inNumberFrames), self->renderInput->getNumSamples());
-                    std::memcpy (dst, self->renderInput->getReadPointer (static_cast<int> (b)),
+                    std::memcpy (dst, self->renderInput->getReadPointer (srcCh),
                                  static_cast<size_t> (copyN) * sizeof (float));
                     if (copyN < static_cast<int> (inNumberFrames))
                         std::memset (dst + copyN, 0, static_cast<size_t> (static_cast<int> (inNumberFrames) - copyN) * sizeof (float));
@@ -307,6 +324,8 @@ namespace
                 {
                     AURenderCallbackStruct cb { &AuPluginProcessor::inputRenderCallback, this };
                     AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof (cb));
+                    if (inBusCount > 1)
+                        AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 1, &cb, sizeof (cb));
                 }
 
                 if (AudioUnitInitialize (unit) == noErr)
@@ -549,8 +568,22 @@ std::unique_ptr<AudioProcessor> instantiateAudioUnit (const AuPluginInfo& info,
     AudioComponentInstance inst = nullptr;
     if (AudioComponentInstanceNew (comp, &inst) != noErr || ! inst)
     {
-        if (errorOut) *errorOut = "AudioComponentInstanceNew failed";
-        return nullptr;
+        // Fall back to AudioComponentInstantiate so out-of-process AUv3 and bridged Rosetta AUs instantiate cleanly.
+        dispatch_semaphore_t sem = dispatch_semaphore_create (0);
+        __block AudioComponentInstance asyncInst = nullptr;
+        AudioComponentInstantiate (comp, 0, ^(AudioComponentInstance created, OSStatus err)
+        {
+            if (err == noErr && created)
+                asyncInst = created;
+            dispatch_semaphore_signal (sem);
+        });
+        dispatch_semaphore_wait (sem, dispatch_time (DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+        inst = asyncInst;
+        if (! inst)
+        {
+            if (errorOut) *errorOut = "AudioComponentInstanceNew failed";
+            return nullptr;
+        }
     }
 
     auto proc = std::make_unique<AuPluginProcessor>();
@@ -566,5 +599,52 @@ std::unique_ptr<AudioProcessor> instantiateAudioUnit (const AuPluginInfo& info,
         return nullptr;
     }
     return proc;
+}
+
+void instantiateAudioUnitAsync (const AuPluginInfo& info,
+                                double sampleRate,
+                                int maxBlockSize,
+                                std::function<void (std::unique_ptr<AudioProcessor>, std::string)> callback)
+{
+    if (! callback) return;
+    AudioComponentDescription desc {};
+    desc.componentType         = info.componentType;
+    desc.componentSubType      = info.componentSubType;
+    desc.componentManufacturer = info.componentManufacturer;
+
+    AudioComponent comp = AudioComponentFindNext (nullptr, &desc);
+    if (! comp)
+    {
+        MessageLoop::instance().callAsync ([cb = std::move (callback)] () mutable {
+            cb (nullptr, "Audio Unit component not found");
+        });
+        return;
+    }
+
+    auto sharedCb = std::make_shared<std::function<void (std::unique_ptr<AudioProcessor>, std::string)>> (std::move (callback));
+    AudioComponentInstantiate (comp, 0, ^(AudioComponentInstance inst, OSStatus err)
+    {
+        MessageLoop::instance().callAsync ([info, sampleRate, maxBlockSize, inst, err, sharedCb] () mutable
+        {
+            if (err != noErr || ! inst)
+            {
+                (*sharedCb) (nullptr, "AudioComponentInstantiate failed (" + std::to_string (static_cast<int> (err)) + ")");
+                return;
+            }
+            auto proc = std::make_unique<AuPluginProcessor>();
+            proc->info = info;
+            proc->unit = inst;
+            proc->inChannels = (info.componentType == kAudioUnitType_MusicDevice) ? 0 : 2;
+            proc->outChannels = 2;
+            proc->loadParameters();
+            proc->prepareToPlay (sampleRate, maxBlockSize);
+            if (! proc->initialized)
+            {
+                (*sharedCb) (nullptr, "AudioUnitInitialize failed");
+                return;
+            }
+            (*sharedCb) (std::move (proc), {});
+        });
+    });
 }
 }

@@ -1893,6 +1893,7 @@ namespace torq
                     filtered = filtered.substring (0, room);
             }
             if (filtered.isEmpty() && hi == lo) return;
+            pushUndoState();
             const int pos = (hi > lo) ? lo : caretPos;
             const String next = text.substring (0, pos) + filtered + text.substring ((hi > lo) ? hi : caretPos);
             text = next;
@@ -1901,6 +1902,32 @@ namespace torq
             repaint();
             if (onTextChange) onTextChange();
             for (auto* l : listeners) l->textEditorTextChanged (*this);
+        }
+        bool undo()
+        {
+            if (readOnly || undoStack.empty()) return false;
+            redoStack.push_back ({ text, caretPos });
+            const auto snap = undoStack.back();
+            undoStack.pop_back();
+            text = snap.text;
+            caretPos = selStart = selEnd = jlimit (0, text.length(), snap.caret);
+            repaint();
+            if (onTextChange) onTextChange();
+            for (auto* l : listeners) l->textEditorTextChanged (*this);
+            return true;
+        }
+        bool redo()
+        {
+            if (readOnly || redoStack.empty()) return false;
+            undoStack.push_back ({ text, caretPos });
+            const auto snap = redoStack.back();
+            redoStack.pop_back();
+            text = snap.text;
+            caretPos = selStart = selEnd = jlimit (0, text.length(), snap.caret);
+            repaint();
+            if (onTextChange) onTextChange();
+            for (auto* l : listeners) l->textEditorTextChanged (*this);
+            return true;
         }
         void setCaretPosition (int p) noexcept { caretPos = jlimit (0, text.length(), p); selStart = selEnd = caretPos; repaint(); }
         [[nodiscard]] int getCaretPosition() const noexcept { return caretPos; }
@@ -2001,18 +2028,34 @@ namespace torq
                     insertTextAtCaret (SystemClipboard::getTextFromClipboard());
                     return true;
                 }
+                if (! readOnly && k.isKeyCode ('Z'))
+                {
+                    return mods.isShiftDown() ? redo() : undo();
+                }
                 return false;
             }
             if (k.isKeyCode (KeyPress::leftKey))
             {
-                const int next = jmax (0, caretPos - 1);
+                int next = jmax (0, caretPos - 1);
+                if (mods.isAltDown())
+                {
+                    next = caretPos;
+                    while (next > 0 && isWordBreak (text[next - 1])) --next;
+                    while (next > 0 && ! isWordBreak (text[next - 1])) --next;
+                }
                 if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
                 else setCaretPosition (next);
                 return true;
             }
             if (k.isKeyCode (KeyPress::rightKey))
             {
-                const int next = jmin (text.length(), caretPos + 1);
+                int next = jmin (text.length(), caretPos + 1);
+                if (mods.isAltDown())
+                {
+                    next = caretPos;
+                    while (next < text.length() && isWordBreak (text[next])) ++next;
+                    while (next < text.length() && ! isWordBreak (text[next])) ++next;
+                }
                 if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
                 else setCaretPosition (next);
                 return true;
@@ -2074,6 +2117,7 @@ namespace torq
                 }
                 else if (caretPos > 0)
                 {
+                    pushUndoState();
                     const int pos = caretPos - 1;
                     text = text.substring (0, pos) + text.substring (caretPos);
                     caretPos = selStart = selEnd = pos;
@@ -2091,6 +2135,7 @@ namespace torq
                 }
                 else if (caretPos < text.length())
                 {
+                    pushUndoState();
                     text = text.substring (0, caretPos) + text.substring (caretPos + 1);
                     repaint();
                     if (onTextChange) onTextChange();
@@ -2260,6 +2305,18 @@ namespace torq
             for (int i = 0; i < text.length(); ++i) masked += String::charToString (passChar);
             return masked;
         }
+        struct UndoSnapshot { String text; int caret = 0; };
+        void pushUndoState()
+        {
+            if (undoStack.size() >= 64)
+                undoStack.erase (undoStack.begin());
+            undoStack.push_back ({ text, caretPos });
+            redoStack.clear();
+        }
+        [[nodiscard]] static bool isWordBreak (torq_wchar c) noexcept
+        {
+            return c == ' ' || c == '\t' || c == '\n' || c == '/' || c == '\\' || c == '.' || c == ',' || c == '-' || c == '_';
+        }
         String text, placeholder, allowedChars;
         torq_wchar passChar = 0;
         int caretPos = 0, selStart = 0, selEnd = 0, maxChars = 0, scrollY = 0;
@@ -2267,6 +2324,7 @@ namespace torq
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
         std::vector<Listener*> listeners;
+        std::vector<UndoSnapshot> undoStack, redoStack;
     };
 
     inline void Label::showEditor()

@@ -121,6 +121,11 @@ namespace SessionMixer
             this track's instrument, or null for none. The buffer must outlive the block. */
         virtual void setLiveMidi (torq::uint32 /*trackId*/, const torq::MidiBuffer* /*midi*/)   {}
 
+        /** Audio thread, before a block is mixed: Sequence Library preview MIDI for this track's
+            instrument this block (frames from 0), kept separate from live keyboard input so it
+            never records or collides with Capture MIDI. The buffer must outlive the block. */
+        virtual void setPreviewMidi (torq::uint32 /*trackId*/, const torq::MidiBuffer* /*midi*/)   {}
+
         /** Audio thread, before a block is mixed: whether instruments play their note clips (false
             when the clips are silent, the session stopped: the same frames are mixed block after
             block, so a note starting there would start again each one and never end). */

@@ -448,7 +448,7 @@ SequenceLibraryView::SequenceLibraryView (torq::File folder) : library (std::mov
     importButton.onClick = [this] { showImportMenu(); };
 
     addAndMakeVisible (playOnButton);
-    playOnButton.setTooltip ("What a click plays a sequence on: its own voice (the built-in ones for presets), the selected track's instrument, or a plug-in you choose for each role");
+    playOnButton.setTooltip ("What a click plays a sequence on: the selected track's live instrument and current patch (falling back to preset sounds when no instrument track is selected), each sequence's own preset voice, or a plug-in chosen for each role");
     playOnButton.onClick = [this] { showPlayOnMenu(); };
 
     addAndMakeVisible (stopButton);
@@ -556,8 +556,8 @@ void SequenceLibraryView::showPlayOnMenu()
     }
 
     menu.addSectionHeader ("Preview On");
+    menu.addItem (2, "The Selected Track's Instrument (Preset Fallback)", true, on.kind == Kind::selectedTrack);
     menu.addItem (1, "Each One's Own Voice", true, on.kind == Kind::own);
-    menu.addItem (2, "The Selected Track's Instrument", true, on.kind == Kind::selectedTrack);
     menu.addItem (3, "A Plug-in for Each Role", true, on.kind == Kind::perRole);
     menu.addSubMenu ("Choose the Plug-ins", perRole);
 
@@ -596,7 +596,7 @@ void SequenceLibraryView::previewChanged()
     stopButton.setEnabled (preview != nullptr && preview->getState() != SequencePreview::State::stopped);
 
     using Kind = SequencePreview::PlayOn::Kind;
-    const auto kind = preview != nullptr ? preview->getPlayOn().kind : Kind::own;
+    const auto kind = preview != nullptr ? preview->getPlayOn().kind : Kind::selectedTrack;
     playOnButton.setButtonText (kind == Kind::selectedTrack ? "On: Selected Track" : kind == Kind::perRole ? "On: Role Plug-ins" : "On: Own Voice");
     tree.repaint();
 }

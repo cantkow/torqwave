@@ -56,6 +56,10 @@ namespace tq
         /** Measures UTF-8 string advance width in pixels. */
         [[nodiscard]] float measureTextWidth (std::string_view utf8, float fontSizePx) const noexcept;
 
+        /** Optional diagnostic hook invoked when Canvas::drawText encounters a non-whitespace codepoint with gid == 0. */
+        using MissingGlyphHook = void (*) (uint32_t codepoint, void* userContext);
+        static void setMissingGlyphHook (MissingGlyphHook hook, void* userContext = nullptr) noexcept;
+
     private:
         struct Impl;
         std::unique_ptr<Impl> impl;

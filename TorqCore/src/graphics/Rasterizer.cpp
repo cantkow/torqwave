@@ -187,7 +187,7 @@ namespace
 
         auto pushCap = [&] (Point<float> pt)
         {
-            if (halfW < 0.75f) return;
+            if (halfW < 0.25f) return;
             std::vector<Point<float>> cap;
             cap.reserve (8);
             for (int k = 0; k < 8; ++k)
@@ -213,11 +213,13 @@ namespace
             const float nx = (-dy / len) * halfW;
             const float ny = ( dx / len) * halfW;
 
+            // Clockwise in Y-down screen coordinates so winding matches the round join/cap 8-gons (+1)
+            // and overlapping joints accumulate cleanly under non-zero winding instead of cancelling out.
             outPolys.push_back ({
-                { a.x + nx, a.y + ny },
-                { b.x + nx, b.y + ny },
+                { a.x - nx, a.y - ny },
                 { b.x - nx, b.y - ny },
-                { a.x - nx, a.y - ny }
+                { b.x + nx, b.y + ny },
+                { a.x + nx, a.y + ny }
             });
 
             // Add small 8-gon round cap/join at joint vertices for crisp corners
@@ -818,6 +820,49 @@ void Canvas::drawImage (const ImageBuffer& src, Rect<float> destRect)
                 dst[1] = static_cast<uint8_t> (div255 (sp[1] * sa + dst[1] * invA));
                 dst[2] = static_cast<uint8_t> (div255 (sp[2] * sa + dst[2] * invA));
                 dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+            }
+        }
+    }
+}
+
+void Canvas::compositeLayer (const ImageBuffer& layer, int dstX, int dstY, float layerOpacity)
+{
+    if (! layer.isValid() || ! img.isValid() || state.clip.isEmpty())
+        return;
+
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (clamp (0.0f, 1.0f, layerOpacity) * state.opacity * 255.0f));
+    if (op255 == 0) return;
+
+    const int x0 = max (state.clip.getX(), dstX);
+    const int y0 = max (state.clip.getY(), dstY);
+    const int x1 = min (state.clip.getRight(), dstX + layer.width);
+    const int y1 = min (state.clip.getBottom(), dstY + layer.height);
+    if (x0 >= x1 || y0 >= y1) return;
+
+    for (int y = y0; y < y1; ++y)
+    {
+        const uint8_t* sp = layer.rgba.data() + (static_cast<size_t> (y - dstY) * static_cast<size_t> (layer.width) + static_cast<size_t> (x0 - dstX)) * 4u;
+        uint8_t* dst = img.rgba.data() + (static_cast<size_t> (y) * static_cast<size_t> (img.width) + static_cast<size_t> (x0)) * 4u;
+        for (int x = x0; x < x1; ++x, sp += 4, dst += 4)
+        {
+            if (sp[3] == 0) continue;
+            // Offscreen layer pixels accumulated on a zeroed RGBA buffer are premultiplied by sp[3].
+            const uint32_t sa = (op255 >= 255u) ? static_cast<uint32_t> (sp[3]) : div255 (static_cast<uint32_t> (sp[3]) * op255);
+            if (sa == 0) continue;
+            if (sa >= 255u)
+            {
+                dst[0] = sp[0]; dst[1] = sp[1]; dst[2] = sp[2]; dst[3] = 255u;
+            }
+            else
+            {
+                const uint32_t sr = (op255 >= 255u) ? static_cast<uint32_t> (sp[0]) : div255 (static_cast<uint32_t> (sp[0]) * op255);
+                const uint32_t sg = (op255 >= 255u) ? static_cast<uint32_t> (sp[1]) : div255 (static_cast<uint32_t> (sp[1]) * op255);
+                const uint32_t sb = (op255 >= 255u) ? static_cast<uint32_t> (sp[2]) : div255 (static_cast<uint32_t> (sp[2]) * op255);
+                const uint32_t invA = 255u - sa;
+                dst[0] = static_cast<uint8_t> (min (255u, sr + div255 (dst[0] * invA)));
+                dst[1] = static_cast<uint8_t> (min (255u, sg + div255 (dst[1] * invA)));
+                dst[2] = static_cast<uint8_t> (min (255u, sb + div255 (dst[2] * invA)));
+                dst[3] = static_cast<uint8_t> (min (255u, sa + div255 (dst[3] * invA)));
             }
         }
     }

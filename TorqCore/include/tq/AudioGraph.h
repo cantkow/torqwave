@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -89,6 +90,8 @@ namespace tq
             (void) parentNativeView; (void) widthOut; (void) heightOut;
             return nullptr;
         }
+        virtual void resizeNativeEditorView (int /*width*/, int /*height*/) {}
+        virtual void setNativeEditorResizeCallback (std::function<void (int, int)>) {}
         virtual void destroyNativeEditorView (void* view) { (void) view; }
 
         [[nodiscard]] const std::vector<std::unique_ptr<AudioParameter>>& parameters() const noexcept { return params; }
@@ -223,6 +226,10 @@ namespace tq
                                                                         double sampleRate,
                                                                         int maxBlockSize,
                                                                         std::string* errorOut = nullptr);
+    void instantiateAudioUnitAsync (const AuPluginInfo& info,
+                                    double sampleRate,
+                                    int maxBlockSize,
+                                    std::function<void (std::unique_ptr<AudioProcessor>, std::string)> callback);
    #endif
 
     //==========================================================================

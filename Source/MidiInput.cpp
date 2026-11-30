@@ -235,6 +235,208 @@ namespace MidiIn
     }
 
     //==============================================================================
+    void PreviewLoop::prepare (double sampleRate)
+    {
+        if (sampleRate > 0.0)
+            rate.store (sampleRate, std::memory_order_relaxed);
+    }
+
+    void PreviewLoop::start (torq::uint32 trackId, NoteClip clip, torq::int64 delayFrames)
+    {
+        if (trackId == 0 || clip.length <= 0)
+        {
+            stop();
+            return;
+        }
+
+        if (clip.loopLength <= 0)
+            clip.loopLength = clip.length;
+
+        clip.position = 0;
+        clip.length = std::numeric_limits<torq::int64>::max() / 4;
+
+        auto shared = std::make_shared<const NoteClip> (std::move (clip));
+        std::shared_ptr<const NoteClip> oldPending, oldRetired;
+
+        {
+            const torq::SpinLock::ScopedLockType sl (lock);
+            oldPending = std::move (pendingStart.clip);
+            oldRetired = std::move (retired);
+            pendingStart.trackId = trackId;
+            pendingStart.clip = std::move (shared);
+            pendingStart.position = -torq::jmax ((torq::int64) 0, delayFrames);
+            pendingStart.playing = true;
+            hasPendingStart = true;
+            pendingStop = false;
+            active.store (true, std::memory_order_relaxed);
+            currentTrack.store (trackId, std::memory_order_relaxed);
+            tailFrames.store ((torq::int64) (Live::tailSeconds * rate.load (std::memory_order_relaxed)), std::memory_order_relaxed);
+        }
+    }
+
+    void PreviewLoop::stop()
+    {
+        std::shared_ptr<const NoteClip> oldPending, oldRetired;
+
+        {
+            const torq::SpinLock::ScopedLockType sl (lock);
+            oldPending = std::move (pendingStart.clip);
+            oldRetired = std::move (retired);
+            pendingStart = {};
+            hasPendingStart = false;
+            pendingStop = true;
+            active.store (false, std::memory_order_relaxed);
+            currentTrack.store (0u, std::memory_order_relaxed);
+        }
+    }
+
+    bool PreviewLoop::anyHeld() const noexcept
+    {
+        for (const auto& ch : held)
+            if (ch.any())
+                return true;
+
+        return false;
+    }
+
+    void PreviewLoop::emitAllHeldOff (torq::MidiBuffer& into, int samplePos)
+    {
+        for (int ch = 0; ch < 16; ++ch)
+        {
+            if (held[(size_t) ch].none())
+                continue;
+
+            for (int pitch = 0; pitch < 128; ++pitch)
+                if (held[(size_t) ch].test ((size_t) pitch))
+                    into.addEvent (torq::MidiMessage::noteOff (ch + 1, pitch), samplePos);
+
+            held[(size_t) ch].reset();
+        }
+    }
+
+    void PreviewLoop::trackHeld (const torq::MidiBuffer& buf)
+    {
+        for (const auto meta : buf)
+        {
+            const auto m = meta.getMessage();
+            auto& ch = held[(size_t) torq::jlimit (0, 15, m.getChannel() - 1)];
+
+            if (m.isNoteOn())
+                ch.set ((size_t) torq::jlimit (0, 127, m.getNoteNumber()));
+            else if (m.isNoteOff())
+                ch.reset ((size_t) torq::jlimit (0, 127, m.getNoteNumber()));
+            else if (m.isAllNotesOff() || m.isAllSoundOff())
+                ch.reset();
+        }
+    }
+
+    bool PreviewLoop::takeBlock (torq::MidiBuffer& into, torq::uint32& outTrackId, int numFrames)
+    {
+        into.clear();
+        outTrackId = 0;
+
+        if (numFrames <= 0)
+            return false;
+
+        const auto tail = (torq::int64) (Live::tailSeconds * rate.load (std::memory_order_relaxed));
+        const torq::SpinLock::ScopedTryLockType sl (lock);
+
+        if (sl.isLocked())
+        {
+            if (pendingStop)
+            {
+                pendingStop = false;
+                prog.playing = false;
+
+                if (prog.clip != nullptr && retired == nullptr)
+                    retired = std::move (prog.clip);
+                else
+                    prog.clip.reset();
+
+                if (soundingTrack != 0 && anyHeld())
+                {
+                    emitAllHeldOff (into, 0);
+                    outTrackId = soundingTrack;
+                    soundingTrack = 0;
+                    tailFrames.store (tail, std::memory_order_relaxed);
+                    return true;
+                }
+
+                soundingTrack = 0;
+            }
+            else if (hasPendingStart)
+            {
+                if (soundingTrack != 0 && anyHeld() && soundingTrack != pendingStart.trackId)
+                {
+                    // Switching to another track while notes are held on the previous one:
+                    // send note-offs to the previous track this block, start the new track next block.
+                    emitAllHeldOff (into, 0);
+                    outTrackId = soundingTrack;
+                    soundingTrack = 0;
+                    prog.playing = false;
+                    tailFrames.store (tail, std::memory_order_relaxed);
+                    return true;
+                }
+
+                if (soundingTrack != 0 && anyHeld())
+                    emitAllHeldOff (into, 0);
+
+                if (prog.clip != nullptr && retired == nullptr)
+                    retired = std::move (prog.clip);
+
+                prog = std::move (pendingStart);
+                prog.playing = true;
+                hasPendingStart = false;
+                soundingTrack = prog.trackId;
+            }
+        }
+
+        if (! prog.playing || prog.trackId == 0 || prog.clip == nullptr)
+        {
+            if (const auto left = tailFrames.load (std::memory_order_relaxed); left > 0)
+                tailFrames.store (torq::jmax ((torq::int64) 0, left - numFrames), std::memory_order_relaxed);
+
+            return false;
+        }
+
+        outTrackId = prog.trackId;
+        soundingTrack = prog.trackId;
+        tailFrames.store (tail, std::memory_order_relaxed);
+
+        int sampleOffset = 0;
+        int remaining = numFrames;
+
+        if (prog.position < 0)
+        {
+            const auto wait = (int) torq::jmin (-prog.position, (torq::int64) remaining);
+            prog.position += wait;
+            sampleOffset += wait;
+            remaining -= wait;
+        }
+
+        if (remaining > 0)
+        {
+            if (sampleOffset == 0)
+            {
+                prog.clip->addMidi (prog.position, remaining, into);
+            }
+            else
+            {
+                scratch.clear();
+                prog.clip->addMidi (prog.position, remaining, scratch);
+
+                for (const auto meta : scratch)
+                    into.addEvent (meta.data, meta.numBytes, meta.samplePosition + sampleOffset);
+            }
+
+            prog.position += remaining;
+        }
+
+        trackHeld (into);
+        return ! into.isEmpty();
+    }
+
+    //==============================================================================
     NoteClip clipOf (const Capture& capture, torq::int64 from)
     {
         NoteClip clip;

@@ -4250,6 +4250,9 @@ void MainComponent::routeLiveMidi()
                                  : target == nullptr ? torq::String ("Select an instrument track to play its instrument.")
                                  : engine.getTrackEffects().getInstrument (target->id) == nullptr ? target->name + " has no instrument yet."
                                  : "Plays " + target->name + "'s instrument.");
+
+    if (sequencePreview != nullptr)
+        sequencePreview->refreshTarget();
 }
 
 void MainComponent::timerCallback()
@@ -16211,8 +16214,8 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         auto mixer = std::make_unique<MixerView> (engine);
         mixer->setAutomationWriter (&multitrack);
         mixer->addMidiLearnMenu = [this] (torq::PopupMenu& menu, torq::uint32 trackId) { addMidiLearnMenu (menu, trackId); };
-        mixer->onOpenInstrument = [this] (torq::uint32 trackId) { multitrack.showInstrumentWindow (trackId); };
-        mixer->onInstrumentMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.showInstrumentMenu (trackId, target); };
+        mixer->onOpenInstrument = [this] (torq::uint32 trackId) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentWindow (trackId); };
+        mixer->onInstrumentMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentMenu (trackId, target); };
         made = std::move (mixer);
     }
     else if (id == Panels::clipProperties)
@@ -16226,12 +16229,34 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         {
             sequencePreview = std::make_unique<SequencePreview> (engine);
             sequencePreview->setPlayOn (SequencePreview::PlayOn::load (*appProperties.getUserSettings()));
+            sequencePreview->getSelectedTrackId = [this]() -> torq::uint32
+            {
+                if (! multitrackMode)
+                    return 0;
+
+                if (const auto trackId = multitrack.getSelectedTrackId(); trackId != 0)
+                    return trackId;
+
+                const auto state = engine.session.getState();
+
+                if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                    return state->tracks[(size_t) where->first].id;
+
+                return 0;
+            };
             sequencePreview->getSelectedTrackVoice = [this]() -> std::unique_ptr<torq::XmlElement>
             {
-                const auto state = engine.session.getState();
-                const auto trackId = multitrack.getSelectedTrackId();
+                if (! multitrackMode)
+                    return nullptr;
 
-                if (engine.getTrackEffects().getInstrument (trackId) == nullptr)
+                const auto state = engine.session.getState();
+                auto trackId = multitrack.getSelectedTrackId();
+
+                if (trackId == 0)
+                    if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                        trackId = state->tracks[(size_t) where->first].id;
+
+                if (trackId == 0 || engine.getTrackEffects().getInstrument (trackId) == nullptr)
                     return nullptr;
 
                 return SequenceFile::voiceOf (*state, trackId, engine.getTrackEffects().createXml (trackId));

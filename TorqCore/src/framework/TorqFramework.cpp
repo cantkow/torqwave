@@ -440,6 +440,50 @@ namespace
             }
         }
 
+        bool requiresUnblockedMessageThreadDuringCreation (const PluginDescription&) const override { return true; }
+
+        void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb) override
+        {
+            const auto codes = StringArray::fromTokens (desc.fileOrIdentifier.fromLastOccurrenceOf ("/", false, false), ",", {});
+            for (const auto& a : tq::enumerateAudioUnits())
+            {
+                const bool match = (makeIdentifier (a) == desc.fileOrIdentifier)
+                    || (codes.size() == 3 && a.componentType == parseFourCC (codes[0])
+                        && a.componentSubType == parseFourCC (codes[1])
+                        && a.componentManufacturer == parseFourCC (codes[2]))
+                    || (a.name == desc.name.toStdString() && (desc.manufacturerName.isEmpty() || a.manufacturer == desc.manufacturerName.toStdString()));
+                if (! match) continue;
+
+                tq::instantiateAudioUnitAsync (a, sr, blk, [desc, a, cb = std::move (cb)] (std::unique_ptr<tq::AudioProcessor> proc, std::string err) mutable
+                {
+                    if (! cb) return;
+                    if (proc)
+                    {
+                        PluginDescription fullDesc = desc;
+                        if (fullDesc.name.isEmpty()) fullDesc.name = String (a.name);
+                        if (fullDesc.descriptiveName.isEmpty()) fullDesc.descriptiveName = fullDesc.name;
+                        fullDesc.pluginFormatName = "AudioUnit";
+                        if (fullDesc.manufacturerName.isEmpty()) fullDesc.manufacturerName = String (a.manufacturer);
+                        fullDesc.fileOrIdentifier = makeIdentifier (a);
+                        fullDesc.uniqueId = static_cast<int> (a.componentSubType ^ (a.componentManufacturer << 1));
+                        fullDesc.isInstrument = (a.componentType == 0x61756d75u);
+                        if (fullDesc.category.isEmpty()) fullDesc.category = fullDesc.isInstrument ? "Synth" : "Effect";
+                        fullDesc.numInputChannels  = proc->getNumInputChannels();
+                        fullDesc.numOutputChannels = proc->getNumOutputChannels();
+                        cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});
+                    }
+                    else
+                    {
+                        cb (nullptr, String (err.empty() ? "Could not instantiate Audio Unit" : err));
+                    }
+                });
+                return;
+            }
+            MessageManager::callAsync ([cb = std::move (cb), name = desc.name] () mutable {
+                if (cb) cb (nullptr, "Audio Unit not found: " + name);
+            });
+        }
+
         void createPluginInstance (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb) override
         {
             const auto codes = StringArray::fromTokens (desc.fileOrIdentifier.fromLastOccurrenceOf ("/", false, false), ",", {});
@@ -1104,10 +1148,26 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
             }
             const auto initDir = utf8ToWide (initialFile.isDirectory() ? initialFile.getFullPathName() : initialFile.getParentDirectory().getFullPathName());
             const auto wTitle = utf8ToWide (dialogTitle);
+            std::wstring wFilter;
+            if (fileFilters.isNotEmpty() && fileFilters != "*" && fileFilters != "*.*")
+            {
+                const auto pats = utf8ToWide (fileFilters);
+                wFilter = L"Supported Files (" + pats + L")";
+                wFilter.push_back (L'\0');
+                wFilter += pats;
+                wFilter.push_back (L'\0');
+            }
+            wFilter += L"All Files (*.*)";
+            wFilter.push_back (L'\0');
+            wFilter += L"*.*";
+            wFilter.push_back (L'\0');
+            wFilter.push_back (L'\0');
             OPENFILENAMEW ofn {};
             ofn.lStructSize = sizeof (ofn);
             ofn.lpstrFile = fileBuf;
             ofn.nMaxFile = 4096;
+            ofn.lpstrFilter = wFilter.c_str();
+            ofn.nFilterIndex = 1;
             ofn.lpstrInitialDir = initDir.empty() ? nullptr : initDir.c_str();
             ofn.lpstrTitle = wTitle.empty() ? nullptr : wTitle.c_str();
             ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (isSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
@@ -1125,6 +1185,13 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
         if (isSave)  args.add ("--save");
         if (canDirs) args.add ("--directory");
         if (dialogTitle.isNotEmpty()) { args.add ("--title"); args.add (dialogTitle); }
+        if (initialFile != File()) { args.add ("--filename=" + initialFile.getFullPathName()); }
+        if (! canDirs && fileFilters.isNotEmpty() && fileFilters != "*" && fileFilters != "*.*")
+        {
+            const auto tokens = StringArray::fromTokens (fileFilters, ";, ", "");
+            if (! tokens.isEmpty())
+                args.add ("--file-filter=Supported Files | " + tokens.joinIntoString (" "));
+        }
         ChildProcess cp;
         if (cp.start (args))
         {

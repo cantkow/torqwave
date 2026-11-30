@@ -132,6 +132,66 @@ namespace MidiIn
         std::atomic<torq::int64> clock { 0 };            // device frames taken
     };
 
+    /** Loops a NoteClip as live MIDI into one session track's instrument on the audio thread
+        (used by Sequence Library preview on the selected instrument track). Kept separate from
+        Live so auditioned sequences never record or pollute Capture MIDI. Switching tracks,
+        replacing the sequence, or stopping emits note-offs for every held note on the previous
+        track and keeps the session running for the release tail while stopped. */
+    class PreviewLoop
+    {
+    public:
+        void prepare (double sampleRate);
+
+        /** Message thread: start looping `clip` on `trackId`, optionally waiting `delayFrames`
+            before the first note (for bar sync while the session plays). trackId == 0 or an
+            empty clip stops. */
+        void start (torq::uint32 trackId, NoteClip clip, torq::int64 delayFrames = 0);
+
+        /** Message thread: stop looping and send note-offs for any held notes. */
+        void stop();
+
+        bool isActive() const noexcept                { return active.load (std::memory_order_relaxed); }
+        torq::uint32 getTrack() const noexcept        { return currentTrack.load (std::memory_order_relaxed); }
+
+        /** Audio thread: true while playing or while a release tail is still ringing out. */
+        bool isSounding() const noexcept              { return active.load (std::memory_order_relaxed) || tailFrames.load (std::memory_order_relaxed) > 0; }
+
+        /** Audio thread: fills `into` with this block's MIDI events (sample positions [0, numFrames))
+            and sets `outTrackId` to the track that should receive them (0 if none). */
+        bool takeBlock (torq::MidiBuffer& into, torq::uint32& outTrackId, int numFrames);
+
+    private:
+        struct Program
+        {
+            torq::uint32 trackId = 0;
+            std::shared_ptr<const NoteClip> clip;
+            torq::int64 position = 0;                 // negative while waiting for delayFrames
+            bool playing = false;
+        };
+
+        bool anyHeld() const noexcept;
+        void emitAllHeldOff (torq::MidiBuffer& into, int samplePos);
+        void trackHeld (const torq::MidiBuffer& buf);
+
+        torq::SpinLock lock;
+        std::atomic<double> rate { 48000.0 };
+        std::atomic<bool> active { false };
+        std::atomic<torq::uint32> currentTrack { 0 };
+        std::atomic<torq::int64> tailFrames { 0 };
+
+        // Shared under `lock`: message thread writes pending*, audio thread consumes and parks old clips in retired.
+        bool pendingStop = false;
+        bool hasPendingStart = false;
+        Program pendingStart;
+        std::shared_ptr<const NoteClip> retired;
+
+        // Audio-thread only:
+        Program prog;
+        torq::uint32 soundingTrack = 0;
+        std::array<std::bitset<128>, 16> held {};
+        torq::MidiBuffer scratch;
+    };
+
     /** A clip of a capture: at the first note's frame (or `from`, when earlier and not before
         0), as long as the last note's end or controller move, each note at its frames from there
         and each controller's moves as a lane. No notes give a clip of no notes and no length

@@ -175,7 +175,24 @@ void SessionSource::prepareToPlay (int blockSize, double)
     liveBlock.setSize (2 * SessionMixer::Live::maxTracks, frames);
     liveRing.setSize (2 * SessionMixer::Live::maxTracks, torq::nextPowerOfTwo (2 * frames));
     liveRead = liveCount = 0;
+    previewBlock.ensureSize (1024);
     nextFrame = -1;
+}
+
+void SessionSource::preparePreviewMidi (int numFrames)
+{
+    if (previewMidi == nullptr)
+    {
+        inserts.setPreviewMidi (0, nullptr);
+        return;
+    }
+
+    torq::uint32 trackId = 0;
+
+    if (previewMidi->takeBlock (previewBlock, trackId, numFrames) && trackId != 0)
+        inserts.setPreviewMidi (trackId, &previewBlock);
+    else
+        inserts.setPreviewMidi (0, nullptr);
 }
 
 void SessionSource::refreshState()
@@ -368,7 +385,9 @@ void SessionSource::renderLive (const torq::AudioSourceChannelInfo& info)
         return;
     }
 
+    preparePreviewMidi (info.numSamples);
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, in);
+    inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;     // playing from here starts in time, after a jump
     scrubTo = -1;
 }
@@ -384,7 +403,9 @@ void SessionSource::renderIdle (const torq::AudioSourceChannelInfo& info)
     }
 
     static const SessionMixer::Live silent { {}, 0, nullptr, false };
+    preparePreviewMidi (info.numSamples);
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, &silent);
+    inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;
     scrubTo = -1;
 }
@@ -506,11 +527,16 @@ void SessionSource::renderRun (torq::int64 start, const torq::AudioSourceChannel
     // After a jump, effects with latency are run over the frames they read ahead, so they play
     // in time from the first block.
     if (start != nextFrame)
+    {
+        inserts.setPreviewMidi (0, nullptr);
         SessionMixer::prime (*state, start, buffers, inserts);
+    }
 
     scrubTo = -1;   // the effects play from here now, not from where a scrub left them
 
+    preparePreviewMidi (count);
     SessionMixer::render (*state, start, *info.buffer, destStart, count, buffers, &inserts, takeLive (numFrames, true));
+    inserts.setPreviewMidi (0, nullptr);
 
     if (midiOut != nullptr)
         midiOut->run (*state, start, destStart - info.startSample, count);
@@ -522,11 +548,11 @@ void SessionSource::renderRun (torq::int64 start, const torq::AudioSourceChannel
 }
 
 //==============================================================================
-DocumentPlayerProcessor::DocumentPlayerProcessor (AudioDocument& doc, Session& s, SessionMixer::Inserts& ins, MidiIn::Live* midi)
+DocumentPlayerProcessor::DocumentPlayerProcessor (AudioDocument& doc, Session& s, SessionMixer::Inserts& ins, MidiIn::Live* midi, MidiIn::PreviewLoop* preview)
     : AudioProcessor (BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo(), true)
                                        .withOutput ("Interface", torq::AudioChannelSet::discreteChannels (SessionTrack::maxDeviceOutputs), true)
                                        .withOutput ("Click", torq::AudioChannelSet::stereo(), true)),
-      document (doc), session (s), inserts (ins), liveMidi (midi != nullptr ? *midi : ownLive), sessionSource (s, ins)
+      document (doc), session (s), inserts (ins), liveMidi (midi != nullptr ? *midi : ownLive), previewMidi (preview), sessionSource (s, ins, preview)
 {
     liveBlock.ensureSize (1024);
     sessionSource.setLevels (&levels);
@@ -826,7 +852,7 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     {
         if (monitoring)
             sessionSource.renderLive (info);
-        else if (! scrubber.isSounding() && liveMidi.getSoundingFrames() > 0)
+        else if (! scrubber.isSounding() && (liveMidi.getSoundingFrames() > 0 || (previewMidi != nullptr && previewMidi->isSounding())))
             sessionSource.renderIdle (info);
     }
 
@@ -1008,6 +1034,7 @@ AudioEngine::AudioEngine()
     pluginFormatManager.addFormat (ClapHost::createFormat());
     pluginFormatManager.addFormat (BuiltInEffects::createFormat());
     trackEffects.prepare (session.getSampleRate());
+    previewMidi.prepare (session.getSampleRate());
     trackEffects.onEdited = [this] { session.markEffectsEdited(); };
     trackEffects.makeCopy = [this] (const torq::PluginDescription& d)
     {
@@ -1016,7 +1043,7 @@ AudioEngine::AudioEngine()
     };
 
     graph.addListener (this);
-    auto playerProcessor = std::make_unique<DocumentPlayerProcessor> (document, session, trackEffects, &liveMidi);
+    auto playerProcessor = std::make_unique<DocumentPlayerProcessor> (document, session, trackEffects, &liveMidi, &previewMidi);
     player = playerProcessor.get();
     player->setMidiOut (&midiPlayer);
     playerNode = graph.addNode (std::move (playerProcessor));
@@ -1639,7 +1666,10 @@ void AudioEngine::changeListenerCallback (torq::ChangeBroadcaster* source)
             player->resetSource();
 
         if (! torq::exactlyEqual (trackEffects.getSampleRate(), session.getSampleRate()))
+        {
             trackEffects.prepare (session.getSampleRate());
+            previewMidi.prepare (session.getSampleRate());
+        }
 
         updateWideTracks();
         updateMidiOut();

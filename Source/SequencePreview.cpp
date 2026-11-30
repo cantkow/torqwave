@@ -1,6 +1,7 @@
 #include "SequencePreview.h"
 #include "AudioEngine.h"
 #include "OfflineRender.h"
+#include "SequenceLibrary.h"
 #include "TrackEffects.h"
 
 //==============================================================================
@@ -74,6 +75,7 @@ SequencePreview::SequencePreview (AudioEngine& e) : engine (e), loop (std::make_
 
 SequencePreview::~SequencePreview()
 {
+    engine.getPreviewMidi().stop();
     renderer.removeAllJobs (true, 20000);
     cancelPendingUpdate();
     engine.deviceManager.removeAudioCallback (&player);
@@ -229,16 +231,62 @@ void SequencePreview::handleAsyncUpdate()
         f();
 }
 
+SequencePreview::SelectedTarget SequencePreview::resolveSelectedTrack (const SessionState& session) const
+{
+    SelectedTarget target;
+
+    if (getSelectedTrackId == nullptr)
+        return target;
+
+    const auto trackId = getSelectedTrackId();
+
+    if (trackId == 0)
+        return target;
+
+    const auto* track = session.findTrack (trackId);
+    const auto* instrument = track != nullptr ? engine.getTrackEffects().getInstrument (trackId) : nullptr;
+
+    if (track == nullptr || instrument == nullptr)
+        return target;
+
+    target.trackId = trackId;
+    target.track = track;
+    target.instrument = instrument;
+    target.frozen = track->isFrozen();
+    target.muted = session.isMuted (*track);
+    target.notSoloed = ! target.muted && session.anySolo() && ! session.isSoloed (*track) && ! session.isSoloSafe (*track);
+    return target;
+}
+
+torq::String SequencePreview::describeLiveTarget (const SelectedTarget& target)
+{
+    if (target.track == nullptr || target.instrument == nullptr)
+        return {};
+
+    const auto instName = target.instrument->getName();
+    auto label = target.track->name.isNotEmpty() && target.track->name != instName
+                     ? target.track->name + " (" + instName + ")"
+                     : instName;
+
+    if (target.muted)
+        label << " (muted)";
+    else if (target.notSoloed)
+        label << " (not soloed)";
+
+    return label;
+}
+
 void SequencePreview::play (const torq::File& file)
 {
-    stop();
+    loop->clear();
     current = file;
     error.clear();
 
+    const bool isKit = file.hasFileExtension (SequenceKit::extension);
     torq::String loadError;
     std::vector<SequenceFile::Sequence> parts;
 
-    if (file.hasFileExtension (SequenceKit::extension))
+    if (isKit)
     {
         if (auto kit = SequenceKit::load (file, loadError))
             parts = std::move (kit->parts);
@@ -253,7 +301,13 @@ void SequencePreview::play (const torq::File& file)
 
     if (parts.empty())
     {
+        engine.getPreviewMidi().stop();
+        liveTrackId = 0;
+        liveInstrument = nullptr;
+        liveFrozen = false;
+        activeIsKit = false;
         error = loadError;
+        state = State::stopped;
 
         if (onChange != nullptr)
             onChange();
@@ -261,23 +315,98 @@ void SequencePreview::play (const torq::File& file)
         return;
     }
 
-    parts = voiced (std::move (parts), file.hasFileExtension (SequenceKit::extension), playOn,
-                    playOn.kind == PlayOn::Kind::selectedTrack && getSelectedTrackVoice != nullptr ? getSelectedTrackVoice() : nullptr, playsOn);
-    torq::String voices;
-
-    for (auto& part : parts)
-        voices << (part.voice != nullptr ? torq::String::toHexString (part.voice->toString().hashCode64()) : torq::String ("-")) << ",";
-
     const auto session = engine.session.getState();   // held: the map refers to its tempo changes
     const auto map = session->tempoMap();
     const auto rate = engine.getOutputSampleRate() > 0.0 ? engine.getOutputSampleRate() : session->sampleRate;
     const auto frame = engine.getPlayer().getPositionFrames();
     const auto tempo = map.tempoAt (frame);
     const auto beatsPerBar = map.beatsPerBarAt (frame);
-    const auto key = file.getFullPathName() + "|" + torq::String (file.getLastModificationTime().toMilliseconds()) + "|"
-                     + torq::String (tempo, 4) + "|" + torq::String (beatsPerBar) + "|" + torq::String (rate) + "|" + voices;
+    const auto transposedKey = SequenceLibrary::transposesDrops() ? session->musicalKey : torq::String();
+
+    if (transposedKey.isNotEmpty())
+        for (auto& part : parts)
+            part = SequenceFile::transposedTo (part, transposedKey);
 
     playingAt = torq::String (tempo, torq::exactlyEqual (tempo, std::round (tempo)) ? 0 : 2) + " BPM";
+    activeTempo = tempo;
+    activeBeatsPerBar = beatsPerBar;
+    activeKey = transposedKey;
+    activeIsKit = isKit;
+
+    // Live selected-track audition: play the sequence's MIDI straight through the currently selected
+    // instrument track so the user hears their live instrument, patch, and track effects immediately.
+    // Falls back to the sequence's preset sound when no instrument track is selected, or offline
+    // rendering when the selected track is frozen.
+    std::unique_ptr<torq::XmlElement> selectedVoice;
+
+    if (playOn.kind == PlayOn::Kind::selectedTrack && ! isKit)
+    {
+        const auto target = resolveSelectedTrack (*session);
+
+        if (target.track != nullptr && target.instrument != nullptr && ! target.frozen)
+        {
+            SessionState previewSession;
+            previewSession.sampleRate = session->sampleRate > 0.0 ? session->sampleRate : 48000.0;
+            previewSession.tempo = tempo;
+            previewSession.beatsPerBar = beatsPerBar;
+
+            auto clip = SequenceFile::toClip (parts.front(), previewSession, 0);
+            torq::int64 delayFrames = 0;
+
+            if (auto& transport = engine.getPlayer(); transport.isPlaying())
+                delayFrames = framesToNextBar (map, transport.getPositionFrames());
+
+            engine.getPreviewMidi().start (target.trackId, std::move (clip), delayFrames);
+            liveTrackId = target.trackId;
+            liveInstrument = target.instrument;
+            liveFrozen = false;
+            playsOn = describeLiveTarget (target);
+            state = State::playing;
+
+            if (onChange != nullptr)
+                onChange();
+
+            return;
+        }
+
+        if (target.track != nullptr && target.instrument != nullptr && target.frozen)
+        {
+            liveTrackId = target.trackId;
+            liveInstrument = target.instrument;
+            liveFrozen = true;
+
+            if (getSelectedTrackVoice != nullptr)
+                selectedVoice = getSelectedTrackVoice();
+        }
+        else
+        {
+            liveTrackId = 0;
+            liveInstrument = nullptr;
+            liveFrozen = false;
+
+            // Backwards compatibility for callers/tests that only wire getSelectedTrackVoice.
+            if (getSelectedTrackId == nullptr && getSelectedTrackVoice != nullptr)
+                selectedVoice = getSelectedTrackVoice();
+        }
+    }
+    else
+    {
+        liveTrackId = 0;
+        liveInstrument = nullptr;
+        liveFrozen = false;
+    }
+
+    engine.getPreviewMidi().stop();
+
+    parts = voiced (std::move (parts), isKit, playOn, std::move (selectedVoice), playsOn);
+    torq::String voices;
+
+    for (auto& part : parts)
+        voices << (part.voice != nullptr ? torq::String::toHexString (part.voice->toString().hashCode64()) : torq::String ("-")) << ",";
+
+    const auto key = file.getFullPathName() + "|" + torq::String (file.getLastModificationTime().toMilliseconds()) + "|"
+                     + torq::String (tempo, 4) + "|" + torq::String (beatsPerBar) + "|" + torq::String (rate) + "|"
+                     + transposedKey + "|" + voices;
 
     for (auto& [k, audio] : cache)
         if (k == key)
@@ -291,6 +420,48 @@ void SequencePreview::play (const torq::File& file)
 
     if (onChange != nullptr)
         onChange();
+}
+
+void SequencePreview::refreshTarget()
+{
+    if (state == State::stopped || current == torq::File())
+        return;
+
+    const auto session = engine.session.getState();
+    const auto map = session->tempoMap();
+    const auto frame = engine.getPlayer().getPositionFrames();
+    const auto tempo = map.tempoAt (frame);
+    const auto beatsPerBar = map.beatsPerBarAt (frame);
+    const auto transposedKey = SequenceLibrary::transposesDrops() ? session->musicalKey : torq::String();
+
+    if (playOn.kind == PlayOn::Kind::selectedTrack && ! activeIsKit)
+    {
+        const auto target = resolveSelectedTrack (*session);
+
+        if (target.trackId != liveTrackId || target.instrument != liveInstrument || target.frozen != liveFrozen
+            || ! torq::exactlyEqual (tempo, activeTempo) || beatsPerBar != activeBeatsPerBar || transposedKey != activeKey)
+        {
+            play (current);
+            return;
+        }
+
+        if (liveTrackId != 0 && ! liveFrozen)
+        {
+            const auto updatedLabel = describeLiveTarget (target);
+
+            if (updatedLabel != playsOn)
+            {
+                playsOn = updatedLabel;
+
+                if (onChange != nullptr)
+                    onChange();
+            }
+        }
+    }
+    else if (! torq::exactlyEqual (tempo, activeTempo) || beatsPerBar != activeBeatsPerBar || transposedKey != activeKey)
+    {
+        play (current);
+    }
 }
 
 void SequencePreview::rendered (const torq::File& file, torq::String key, std::shared_ptr<const torq::AudioBuffer<float>> audio, torq::String failed, double)
@@ -345,6 +516,10 @@ void SequencePreview::start (std::shared_ptr<const torq::AudioBuffer<float>> aud
 void SequencePreview::stop()
 {
     loop->clear();
+    engine.getPreviewMidi().stop();
+    liveTrackId = 0;
+    liveInstrument = nullptr;
+    liveFrozen = false;
     const auto changed = state != State::stopped;
     state = State::stopped;
 
@@ -387,7 +562,7 @@ SequencePreview::PlayOn SequencePreview::PlayOn::fromXml (const torq::XmlElement
         return on;
 
     const auto kind = xml->getStringAttribute ("kind");
-    on.kind = kind == "selectedTrack" ? Kind::selectedTrack : kind == "perRole" ? Kind::perRole : Kind::own;
+    on.kind = kind == "own" ? Kind::own : kind == "perRole" ? Kind::perRole : Kind::selectedTrack;
 
     for (auto* e : xml->getChildWithTagNameIterator ("ROLE"))
         if (auto* p = e->getChildElement (0); p != nullptr && e->getStringAttribute ("name").isNotEmpty())

@@ -93,6 +93,8 @@ namespace
     constexpr IidBytes kIidIMessage          = makeIid (0x936F033Bu, 0xC6C047DBu, 0xBB0882F8u, 0x13C1E613u);
     constexpr IidBytes kIidIAttributeList    = makeIid (0x1E5F0AEBu, 0xCC7F4533u, 0xA2544011u, 0x38AD5EE4u);
     constexpr IidBytes kIidIPlugIfSupport    = makeIid (0x4FB58B9Eu, 0x9EAA4E0Fu, 0xAB361C1Cu, 0xCCB56FEAu);
+    constexpr IidBytes kIidIPlugFrame        = makeIid (0x367FAF01u, 0xAFA946D1u, 0x9D4D8C3Eu, 0x67063A74u);
+    constexpr IidBytes kIidIMidiMapping      = makeIid (0xDF0FF9F7u, 0x49B74669u, 0xB63AB732u, 0x7ADBF5E5u);
 
     inline bool iidEqual (const TUID a, const IidBytes& b) noexcept { return std::memcmp (a, b.data(), 16) == 0; }
 
@@ -244,6 +246,17 @@ namespace
         virtual TResult TQ_VST3_CALL checkSizeConstraint (ViewRect* rect) = 0;
     };
 
+    struct IPlugFrame : FUnknown
+    {
+        virtual TResult TQ_VST3_CALL resizeView (IPlugView* view, ViewRect* newSize) = 0;
+    };
+
+    struct IMidiMapping : FUnknown
+    {
+        virtual TResult TQ_VST3_CALL getMidiControllerAssignment (int32_t busIndex, int16_t channel,
+                                                                  int16_t midiControllerNumber, ParamID& id) = 0;
+    };
+
     struct ParameterInfo
     {
         ParamID id;
@@ -330,14 +343,16 @@ namespace
         double ppqPosition;
         uint16_t flags;
         uint16_t type;
-        union
+        union alignas(8)
         {
             VstNoteOnEvent noteOn;
             VstNoteOffEvent noteOff;
             VstPolyPressureEvent polyPressure;
-            uint8_t raw[24];
+            uint64_t raw[3];
         };
     };
+    static_assert (offsetof (VstEvent, noteOn) == 24 && sizeof (VstEvent) == 48,
+                   "VstEvent must match 64-bit VST3 Event ABI layout");
 
     struct IEventList : FUnknown
     {
@@ -360,14 +375,16 @@ namespace
         double tempo;
         int32_t timeSigNumerator;
         int32_t timeSigDenominator;
-        int32_t chordKeyNote;
-        int32_t chordRootNote;
+        uint8_t chordKeyNote;
+        uint8_t chordRootNote;
         int16_t chordMask;
         int32_t smpteOffsetSubframes;
         uint32_t frameRate;
         uint32_t frameRateFlags;
         int32_t samplesToNextClock;
     };
+    static_assert (sizeof (ProcessContext) == 112,
+                   "ProcessContext must match 64-bit VST3 ProcessContext ABI layout");
 
     struct ProcessSetup
     {
@@ -1026,6 +1043,39 @@ namespace
         std::atomic<uint32_t> refs { 1 };
     };
 
+    class HostPlugFrame final : public IPlugFrame
+    {
+    public:
+        std::function<void (int, int)> onResize;
+
+        TResult TQ_VST3_CALL queryInterface (const TUID iid, void** obj) override
+        {
+            if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIPlugFrame))
+            {
+                addRef();
+                *obj = this;
+                return kResultOk;
+            }
+            *obj = nullptr;
+            return kNoInterface;
+        }
+        uint32_t TQ_VST3_CALL addRef() override  { return ++refs; }
+        uint32_t TQ_VST3_CALL release() override { return --refs; }
+
+        TResult TQ_VST3_CALL resizeView (IPlugView* view, ViewRect* newSize) override
+        {
+            if (! newSize) return kInvalidArgument;
+            const int w = max (100, newSize->right - newSize->left);
+            const int h = max (80, newSize->bottom - newSize->top);
+            if (view) view->onSize (newSize);
+            if (onResize) onResize (w, h);
+            return kResultOk;
+        }
+
+    private:
+        std::atomic<uint32_t> refs { 1 };
+    };
+
     class Vst3Parameter final : public AudioParameter
     {
     public:
@@ -1057,9 +1107,11 @@ namespace
         std::shared_ptr<LoadedVst3Module> module;
         HostApplication hostApp;
         HostComponentHandler componentHandler;
+        HostPlugFrame plugFrame;
         IComponent* component = nullptr;
         IAudioProcessor* processor = nullptr;
         IEditController* controller = nullptr;
+        IMidiMapping* midiMapping = nullptr;
         IConnectionPoint* compConn = nullptr;
         IConnectionPoint* ctrlConn = nullptr;
         IPlugView* activeView = nullptr;
@@ -1083,13 +1135,16 @@ namespace
 
         ~Vst3PluginProcessor() override
         {
+            plugFrame.onResize = nullptr;
             if (activeView)
             {
+                activeView->setFrame (nullptr);
                 activeView->removed();
                 activeView->release();
                 activeView = nullptr;
             }
             releaseResources();
+            if (midiMapping) { midiMapping->release(); midiMapping = nullptr; }
             if (compConn && ctrlConn && compConn != ctrlConn)
             {
                 compConn->disconnect (ctrlConn);
@@ -1171,6 +1226,8 @@ namespace
                 return nullptr;
             }
 
+            view->setFrame (&plugFrame);
+
             ViewRect vr {};
             if (view->getSize (&vr) == kResultOk)
             {
@@ -1180,6 +1237,7 @@ namespace
 
             if (view->attached (parentNativeView, kPlatformType) != kResultOk)
             {
+                view->setFrame (nullptr);
                 view->release();
                 return nullptr;
             }
@@ -1188,10 +1246,26 @@ namespace
             return parentNativeView;
         }
 
+        void resizeNativeEditorView (int width, int height) override
+        {
+            if (! activeView || width <= 0 || height <= 0) return;
+            ViewRect vr { 0, 0, width, height };
+            if (activeView->canResize() == kResultOk)
+                activeView->checkSizeConstraint (&vr);
+            activeView->onSize (&vr);
+        }
+
+        void setNativeEditorResizeCallback (std::function<void (int, int)> cb) override
+        {
+            plugFrame.onResize = std::move (cb);
+        }
+
         void destroyNativeEditorView (void*) override
         {
+            plugFrame.onResize = nullptr;
             if (activeView)
             {
+                activeView->setFrame (nullptr);
                 activeView->removed();
                 activeView->release();
                 activeView = nullptr;
@@ -1310,7 +1384,7 @@ namespace
             processor->setupProcessing (setup);
 
             for (size_t i = 0; i < inBuses.size(); ++i)
-                component->activateBus (0, 0, static_cast<int32_t> (i), inBuses[i].active ? 1 : 0);
+                component->activateBus (0, 0, static_cast<int32_t> (i), (inBuses[i].active || i == 1) ? 1 : 0);
             for (size_t i = 0; i < outBuses.size(); ++i)
                 component->activateBus (0, 1, static_cast<int32_t> (i), outBuses[i].active ? 1 : 0);
             const int32_t nEvIn = max (0, component->getBusCount (1, 0));
@@ -1395,22 +1469,68 @@ namespace
                     ve.noteOff.noteId = -1;
                     inputEvents.addEvent (ve);
                 }
+                else if (m.isAftertouch())
+                {
+                    VstEvent ve {};
+                    ve.busIndex = 0;
+                    ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
+                    ve.ppqPosition = playHead.ppqPosition;
+                    ve.type = 2; // kPolyPressureEvent
+                    ve.polyPressure.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
+                    ve.polyPressure.pitch = static_cast<int16_t> (m.getNoteNumber());
+                    ve.polyPressure.pressure = static_cast<float> (m.getRawData()[2]) / 127.0f;
+                    ve.polyPressure.noteId = -1;
+                    inputEvents.addEvent (ve);
+                }
+                else if (midiMapping != nullptr)
+                {
+                    const int16_t ch = static_cast<int16_t> (max (0, m.getChannel() - 1));
+                    const int32_t off = clamp (0, max (0, numSamples - 1), ev.samplePosition);
+                    ParamID pid = 0;
+                    if (m.isController())
+                    {
+                        if (midiMapping->getMidiControllerAssignment (0, ch, static_cast<int16_t> (m.getControllerNumber()), pid) == kResultOk)
+                            inputParamChanges.setParamChange (pid, static_cast<double> (m.getControllerValue()) / 127.0, off);
+                    }
+                    else if (m.isChannelPressure())
+                    {
+                        if (midiMapping->getMidiControllerAssignment (0, ch, 128, pid) == kResultOk)
+                            inputParamChanges.setParamChange (pid, static_cast<double> (m.getRawData()[1]) / 127.0, off);
+                    }
+                    else if (m.isPitchWheel())
+                    {
+                        if (midiMapping->getMidiControllerAssignment (0, ch, 129, pid) == kResultOk)
+                            inputParamChanges.setParamChange (pid, static_cast<double> (m.getPitchWheelValue()) / 16383.0, off);
+                    }
+                }
             }
 
-            // Populate all input buses (main bus 0 from host audio, extra buses zeroed)
+            // Populate all input buses (main bus 0 from host audio, bus 1 from sidechain channels when supplied)
             const size_t bytes = static_cast<size_t> (numSamples) * sizeof (float);
+            const int mainInCh = ! inBuses.empty() ? inBuses[0].channels : 0;
             for (size_t bi = 0; bi < inBuses.size(); ++bi)
             {
                 auto& b = inBuses[bi];
+                bool hasSignal = false;
                 for (int c = 0; c < b.channels; ++c)
                 {
                     float* dst = b.ptrs[static_cast<size_t> (c)];
                     if (bi == 0 && c < audio.getNumChannels())
+                    {
                         std::memcpy (dst, audio.getReadPointer (c), bytes);
+                        hasSignal = true;
+                    }
+                    else if (bi == 1 && (mainInCh + c) < audio.getNumChannels())
+                    {
+                        std::memcpy (dst, audio.getReadPointer (mainInCh + c), bytes);
+                        hasSignal = true;
+                    }
                     else
+                    {
                         std::memset (dst, 0, bytes);
+                    }
                 }
-                inBusViews[bi].silenceFlags = (bi == 0) ? 0ull : ((b.channels >= 64) ? ~0ull : ((1ull << b.channels) - 1ull));
+                inBusViews[bi].silenceFlags = hasSignal ? 0ull : ((b.channels >= 64) ? ~0ull : ((1ull << b.channels) - 1ull));
             }
             for (size_t bi = 0; bi < outBuses.size(); ++bi)
             {
@@ -1421,7 +1541,8 @@ namespace
             }
 
             ProcessContext ctx {};
-            ctx.state = (playHead.isPlaying ? 1u << 1 : 0u) | (1u << 10) | (1u << 12) | (1u << 9);
+            // kPlaying (1<<1) | kProjectTimeMusicValid (1<<9) | kTempoValid (1<<10) | kTimeSigValid (1<<13)
+            ctx.state = (playHead.isPlaying ? 1u << 1 : 0u) | (1u << 9) | (1u << 10) | (1u << 13);
             ctx.sampleRate = currentSampleRate;
             ctx.projectTimeSamples = playHead.samplePosition;
             ctx.projectTimeMusic = playHead.ppqPosition;
@@ -1670,8 +1791,11 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
                 proc->controller->setComponentState (&initStream);
             }
         }
+        proc->controller->queryInterface (kIidIMidiMapping.data(), reinterpret_cast<void**> (&proc->midiMapping));
         proc->loadParameters();
     }
+    if (! proc->midiMapping)
+        comp->queryInterface (kIidIMidiMapping.data(), reinterpret_cast<void**> (&proc->midiMapping));
 
     proc->queryAudioBuses();
     proc->prepareToPlay (sampleRate, maxBlockSize);

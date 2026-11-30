@@ -2,6 +2,7 @@
 #include "tq/Math.h"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -598,6 +599,16 @@ float FontFace::measureTextWidth (std::string_view utf8, float fontSizePx) const
 
 namespace
 {
+    std::atomic<FontFace::MissingGlyphHook> gMissingGlyphHook { nullptr };
+    std::atomic<void*> gMissingGlyphCtx { nullptr };
+
+    inline void reportMissingGlyphIfAny (uint32_t cp, uint16_t gid) noexcept
+    {
+        if (gid == 0 && cp > 0x20u && cp != 0x00a0u && cp != 0xfe0eu && cp != 0xfe0fu)
+            if (auto hook = gMissingGlyphHook.load (std::memory_order_relaxed))
+                hook (cp, gMissingGlyphCtx.load (std::memory_order_relaxed));
+    }
+
     struct CachedGlyph
     {
         int offX = 0, offY = 0;
@@ -677,6 +688,12 @@ namespace
     }
 }
 
+void FontFace::setMissingGlyphHook (MissingGlyphHook hook, void* userContext) noexcept
+{
+    gMissingGlyphCtx.store (userContext, std::memory_order_relaxed);
+    gMissingGlyphHook.store (hook, std::memory_order_relaxed);
+}
+
 void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view utf8,
                        float baselineX, float baselineY)
 {
@@ -711,6 +728,7 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
                 const FontFace* resolved = &font;
                 uint16_t gid = 0;
                 font.resolveGlyph (cp, resolved, gid);
+                reportMissingGlyphIfAny (cp, gid);
                 const float rAdvScale = (resolved == &font)
                                             ? advScale
                                             : ((fontSizePx / static_cast<float> (max (1, resolved->metrics().unitsPerEm))) * physScale);
@@ -742,6 +760,7 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
         const FontFace* resolved = &font;
         uint16_t gid = 0;
         font.resolveGlyph (cp, resolved, gid);
+        reportMissingGlyphIfAny (cp, gid);
         resolved->appendGlyphOutline (gid, fontSizePx, penX, baselineY, textPath);
         const float rsc = (resolved == &font) ? sc : (fontSizePx / static_cast<float> (max (1, resolved->metrics().unitsPerEm)));
         penX += static_cast<float> (resolved->glyphMetrics (gid).advanceWidth) * rsc;

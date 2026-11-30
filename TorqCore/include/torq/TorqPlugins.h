@@ -774,9 +774,14 @@ namespace torq
         }
         using PluginCreationCallback = std::function<void (std::unique_ptr<AudioPluginInstance>, const String&)>;
         virtual void createPluginInstance (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb) = 0;
-        void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb)
+        virtual void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb)
         {
-            createPluginInstance (desc, sr, blk, std::move (cb));
+            String err;
+            auto inst = createInstanceFromDescription (desc, sr, blk, err);
+            auto shared = std::make_shared<std::unique_ptr<AudioPluginInstance>> (std::move (inst));
+            MessageManager::callAsync ([shared, err, cb = std::move (cb)] () mutable {
+                if (cb) cb (std::move (*shared), err);
+            });
         }
         virtual bool requiresUnblockedMessageThreadDuringCreation (const PluginDescription&) const { return false; }
     };
@@ -804,11 +809,17 @@ namespace torq
         }
         void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, AudioPluginFormat::PluginCreationCallback cb) const
         {
-            String err;
-            auto inst = createPluginInstance (desc, sr, blk, err);
-            auto holder = std::make_shared<std::unique_ptr<AudioPluginInstance>> (std::move (inst));
-            MessageManager::callAsync ([holder = std::move (holder), err = std::move (err), cb = std::move (cb)]() mutable {
-                if (cb) cb (std::move (*holder), err);
+            for (auto* f : formats)
+            {
+                if (f->getName() == desc.pluginFormatName)
+                {
+                    f->createPluginInstanceAsync (desc, sr, blk, std::move (cb));
+                    return;
+                }
+            }
+            const String err = "Unknown plugin format: " + desc.pluginFormatName;
+            MessageManager::callAsync ([err, cb = std::move (cb)] () mutable {
+                if (cb) cb (nullptr, err);
             });
         }
         bool doesPluginStillExist (const PluginDescription& desc) const

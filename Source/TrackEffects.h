@@ -156,6 +156,7 @@ public:
 
     // SessionMixer::Inserts, for the audio thread
     void setLiveMidi (torq::uint32 trackId, const torq::MidiBuffer*) override;
+    void setPreviewMidi (torq::uint32 trackId, const torq::MidiBuffer*) override;
     void setClipNotes (bool play) override   { clipNotes = play; }
     void setTiming (const Metronome::TempoMap& map, bool playing) override;
     void endNotes() override                 { ++notesEnded; }
@@ -303,6 +304,13 @@ private:
     // its next block, so a note's off is not lost and the note left sounding.
     torq::MidiBuffer missedLive;
     torq::uint32 missedTrack = 0;
+
+    // Sequence Library preview MIDI for one track's instrument this block (audio thread).
+    const torq::MidiBuffer* previewMidi = nullptr;
+    torq::uint32 previewTrack = 0;
+    int previewFrom = 0;
+    torq::MidiBuffer missedPreview;
+    torq::uint32 missedPreviewTrack = 0;
     bool clipNotes = true;   // the audio thread's: false while the session is stopped (setClipNotes)
     int notesEnded = 0;      // the audio thread's: counts endNotes(), each instrument's slot catching up
 };
