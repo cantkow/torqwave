@@ -354,6 +354,8 @@ double AudioDevice::currentSampleRate() const noexcept { return impl->sampleRate
 int AudioDevice::currentBufferSize() const noexcept    { return impl->bufferSize; }
 int AudioDevice::activeInputChannels() const noexcept  { return impl->inChannels; }
 int AudioDevice::activeOutputChannels() const noexcept { return impl->outChannels; }
+int AudioDevice::inputLatencySamples() const noexcept  { return impl->inChannels > 0 ? impl->bufferSize : 0; }
+int AudioDevice::outputLatencySamples() const noexcept { return impl->outChannels > 0 ? impl->bufferSize : 0; }
 
 //==============================================================================
 // Clean-room WinMM MIDI Input & Output

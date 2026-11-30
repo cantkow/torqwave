@@ -1839,7 +1839,24 @@ namespace torq
                 for (int i = 0; i < n; ++i) out.add ("In " + String (i + 1));
                 return out;
             }
-            Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 88200.0, 96000.0 }; }
+            Array<double> getAvailableSampleRates() override
+            {
+                const String targetName = getName();
+                for (const auto& d : tq::AudioDevice::enumerateDevices())
+                {
+                    if ((targetName.isEmpty() && d.isDefaultOutput) || String (d.name) == targetName)
+                    {
+                        if (! d.sampleRates.empty())
+                        {
+                            Array<double> rates;
+                            for (double r : d.sampleRates) rates.add (r);
+                            return rates;
+                        }
+                        break;
+                    }
+                }
+                return { 44100.0, 48000.0, 88200.0, 96000.0 };
+            }
             Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024, 2048 }; }
             int getDefaultBufferSize() override { return 512; }
             double getCurrentSampleRate() override
@@ -1851,6 +1868,16 @@ namespace torq
             {
                 if (auto* d = owner.inner.getCurrentAudioDevice()) return d->currentBufferSize();
                 return owner.setup.bufferSize > 0 ? owner.setup.bufferSize : 512;
+            }
+            int getOutputLatencyInSamples() override
+            {
+                if (auto* d = owner.inner.getCurrentAudioDevice()) return d->outputLatencySamples();
+                return 0;
+            }
+            int getInputLatencyInSamples() override
+            {
+                if (auto* d = owner.inner.getCurrentAudioDevice()) return d->inputLatencySamples();
+                return 0;
             }
             BigInteger getActiveOutputChannels() const override { return owner.setup.outputChannels.isZero() ? BigInteger (3u) : owner.setup.outputChannels; }
             BigInteger getActiveInputChannels() const override  { return owner.setup.inputChannels; }

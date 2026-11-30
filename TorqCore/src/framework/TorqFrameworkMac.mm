@@ -2,6 +2,7 @@
 
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
@@ -87,6 +88,38 @@ namespace
 {
     bool& desktopGuiActive() noexcept;
     id<NSOpenSavePanelDelegate> attachOpenPanelPreview (NSOpenPanel* panel, FilePreviewComponent* preview);
+
+    void applyFilePatternsToPanel (NSSavePanel* panel, const String& patterns)
+    {
+        if (! panel || patterns.isEmpty()) return;
+        const auto tokens = StringArray::fromTokens (patterns, ";, ", "");
+        NSMutableArray<UTType*>* utTypes = [NSMutableArray array];
+        for (int i = 0; i < tokens.size(); ++i)
+        {
+            String tok = tokens[i].trim();
+            if (tok == "*" || tok == "*.*" || tok.isEmpty())
+                return; // wildcard allows all files
+            if (tok.startsWith ("*.")) tok = tok.substring (2);
+            else if (tok.startsWith (".")) tok = tok.substring (1);
+            if (tok.isEmpty() || tok.containsChar ('*') || tok.containsChar ('?')) continue;
+            NSString* ext = [NSString stringWithUTF8String:tok.toLowerCase().toRawUTF8()];
+            if (! ext) continue;
+            if (@available (macOS 11.0, *))
+            {
+                UTType* ut = [UTType typeWithFilenameExtension:ext];
+                if (ut && ! [utTypes containsObject:ut])
+                    [utTypes addObject:ut];
+            }
+        }
+        if (@available (macOS 11.0, *))
+        {
+            if ([utTypes count] > 0)
+            {
+                [panel setAllowedContentTypes:utTypes];
+                [panel setAllowsOtherFileTypes:YES];
+            }
+        }
+    }
 }
 
 void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&)> callback, FilePreviewComponent* preview)
@@ -104,6 +137,7 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
     const bool multi    = (flags & FileBrowserComponent::canSelectMultipleItems) != 0;
     const String titleCopy = dialogTitle;
     const File initCopy    = initialFile;
+    const String patCopy   = filePatterns;
     auto aliveToken        = alive;
     auto cbCopy            = std::move (callback);
     FileChooser* self      = this;
@@ -121,6 +155,7 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
             {
                 NSSavePanel* panel = [NSSavePanel savePanel];
                 [panel setCanCreateDirectories:YES];
+                applyFilePatternsToPanel (panel, patCopy);
                 if (titleCopy.isNotEmpty())
                 {
                     NSString* nsTitle = [NSString stringWithUTF8String:titleCopy.toRawUTF8()];
@@ -158,6 +193,8 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
                 [panel setCanCreateDirectories:YES];
                 [panel setAllowsMultipleSelection:multi];
                 [panel setResolvesAliases:YES];
+                if (canFiles || ! canDirs)
+                    applyFilePatternsToPanel (panel, patCopy);
                 if (titleCopy.isNotEmpty())
                 {
                     NSString* nsTitle = [NSString stringWithUTF8String:titleCopy.toRawUTF8()];
@@ -289,15 +326,16 @@ namespace
         return primary ? primary.frame.size.height : 900.0;
     }
 
-    ModifierKeys macModsFromEvent (NSEventModifierFlags flags, bool leftBtn = false, bool rightBtn = false) noexcept
+    ModifierKeys macModsFromEvent (NSEventModifierFlags flags, bool leftBtn = false, bool rightBtn = false, bool middleBtn = false) noexcept
     {
         int bits = 0;
         if (flags & NSEventModifierFlagShift)   bits |= ModifierKeys::shiftModifier;
         if (flags & NSEventModifierFlagControl) bits |= ModifierKeys::ctrlModifier;
         if (flags & NSEventModifierFlagOption)  bits |= ModifierKeys::altModifier;
         if (flags & NSEventModifierFlagCommand) bits |= ModifierKeys::commandModifier;
-        if (leftBtn)  bits |= ModifierKeys::leftButtonModifier;
-        if (rightBtn) bits |= ModifierKeys::rightButtonModifier;
+        if (leftBtn)   bits |= ModifierKeys::leftButtonModifier;
+        if (rightBtn)  bits |= ModifierKeys::rightButtonModifier;
+        if (middleBtn) bits |= ModifierKeys::middleButtonModifier;
         return ModifierKeys (bits);
     }
 
@@ -339,6 +377,8 @@ namespace
             case 109:         return KeyPress::F10Key;
             case 103:         return KeyPress::F11Key;
             case 111:         return KeyPress::F12Key;
+            case 69:          outChar = '+'; return '=';
+            case 78:          outChar = '-'; return '-';
             default: break;
         }
         if ([charsNoMod length] > 0)
@@ -658,7 +698,7 @@ namespace
     CGColorSpaceRelease (cs);
 }
 
-- (torq::MouseEvent) buildEvent:(NSEvent*)ev forComp:(torq::Component*)target rootPt:(torq::Point<float>)rp left:(BOOL)left right:(BOOL)right
+- (torq::MouseEvent) buildEvent:(NSEvent*)ev forComp:(torq::Component*)target rootPt:(torq::Point<float>)rp left:(BOOL)left right:(BOOL)right middle:(BOOL)middle
 {
     torq::MouseInputSource src;
     const NSPoint scr = [NSEvent mouseLocation];
@@ -667,7 +707,7 @@ namespace
 
     const auto localPos = target ? target->getLocalPoint (peerState->root, rp) : rp;
     const auto localDown = target ? target->getLocalPoint (peerState->root, peerState->downRootPos) : peerState->downRootPos;
-    const auto mods = torq::macModsFromEvent (ev.modifierFlags, left, right);
+    const auto mods = torq::macModsFromEvent (ev.modifierFlags, left, right, middle);
     torq::ModifierKeys::setCurrentModifiers (mods);
     const auto now = torq::Time::getCurrentTime();
     return torq::MouseEvent (src, localPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -675,7 +715,7 @@ namespace
                              static_cast<int> (std::max<NSInteger> (1, ev.clickCount)), peerState->dragged);
 }
 
-- (void) handleMouseDown:(NSEvent*)ev isRight:(BOOL)isRight
+- (void) handleMouseDown:(NSEvent*)ev left:(BOOL)isLeft right:(BOOL)isRight middle:(BOOL)isMiddle
 {
     if (! peerState || ! peerState->root) return;
     [self.window makeFirstResponder:self];
@@ -691,7 +731,7 @@ namespace
     {
         if (hit->getWantsKeyboardFocus())
             hit->grabKeyboardFocus();
-        auto me = [self buildEvent:ev forComp:hit rootPt:rp left:! isRight right:isRight];
+        auto me = [self buildEvent:ev forComp:hit rootPt:rp left:isLeft right:isRight middle:isMiddle];
         torq::Component::SafePointer<torq::Component> safeHit (hit);
         hit->mouseDown (me);
         if (safeHit.getComponent())
@@ -707,7 +747,7 @@ namespace
     }
 }
 
-- (void) handleMouseDrag:(NSEvent*)ev isRight:(BOOL)isRight
+- (void) handleMouseDrag:(NSEvent*)ev left:(BOOL)isLeft right:(BOOL)isRight middle:(BOOL)isMiddle
 {
     if (! peerState || ! peerState->root) return;
     auto* target = peerState->mouseGrab.getComponent();
@@ -716,7 +756,7 @@ namespace
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
     if (rp.getDistanceFrom (peerState->downRootPos) >= 3.0f)
         peerState->dragged = true;
-    auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
+    auto me = [self buildEvent:ev forComp:target rootPt:rp left:isLeft right:isRight middle:isMiddle];
     torq::Component::SafePointer<torq::Component> safeTarget (target);
     target->mouseDrag (me);
     if (safeTarget.getComponent())
@@ -725,7 +765,7 @@ namespace
         dnd->updateDragOver (peerState->root, rp);
 }
 
-- (void) handleMouseUp:(NSEvent*)ev isRight:(BOOL)isRight
+- (void) handleMouseUp:(NSEvent*)ev left:(BOOL)isLeft right:(BOOL)isRight middle:(BOOL)isMiddle
 {
     if (! peerState || ! peerState->root) return;
     const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
@@ -737,7 +777,7 @@ namespace
     peerState->mouseGrab = nullptr;
     torq::Component::pressedComponent() = nullptr;
     if (! safeTarget.getComponent()) return;
-    auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:! isRight right:isRight];
+    auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:isLeft right:isRight middle:isMiddle];
     safeTarget->mouseUp (me);
     if (safeTarget.getComponent())
         torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::up, me);
@@ -745,12 +785,15 @@ namespace
         safeTarget->repaint();
 }
 
-- (void) mouseDown:(NSEvent*)ev       { [self handleMouseDown:ev isRight:NO]; }
-- (void) rightMouseDown:(NSEvent*)ev  { [self handleMouseDown:ev isRight:YES]; }
-- (void) mouseDragged:(NSEvent*)ev    { [self handleMouseDrag:ev isRight:NO]; }
-- (void) rightMouseDragged:(NSEvent*)ev { [self handleMouseDrag:ev isRight:YES]; }
-- (void) mouseUp:(NSEvent*)ev         { [self handleMouseUp:ev isRight:NO]; }
-- (void) rightMouseUp:(NSEvent*)ev    { [self handleMouseUp:ev isRight:YES]; }
+- (void) mouseDown:(NSEvent*)ev         { [self handleMouseDown:ev left:YES right:NO middle:NO]; }
+- (void) rightMouseDown:(NSEvent*)ev    { [self handleMouseDown:ev left:NO right:YES middle:NO]; }
+- (void) otherMouseDown:(NSEvent*)ev    { [self handleMouseDown:ev left:NO right:NO middle:(ev.buttonNumber == 2)]; }
+- (void) mouseDragged:(NSEvent*)ev      { [self handleMouseDrag:ev left:YES right:NO middle:NO]; }
+- (void) rightMouseDragged:(NSEvent*)ev { [self handleMouseDrag:ev left:NO right:YES middle:NO]; }
+- (void) otherMouseDragged:(NSEvent*)ev { [self handleMouseDrag:ev left:NO right:NO middle:(ev.buttonNumber == 2)]; }
+- (void) mouseUp:(NSEvent*)ev           { [self handleMouseUp:ev left:YES right:NO middle:NO]; }
+- (void) rightMouseUp:(NSEvent*)ev      { [self handleMouseUp:ev left:NO right:YES middle:NO]; }
+- (void) otherMouseUp:(NSEvent*)ev      { [self handleMouseUp:ev left:NO right:NO middle:(ev.buttonNumber == 2)]; }
 
 - (void) mouseMoved:(NSEvent*)ev
 {
@@ -764,7 +807,7 @@ namespace
         torq::Component::hoveredComponent() = hit;
         if (prev)
         {
-            auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO];
+            auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO middle:NO];
             prev->mouseExit (mePrev);
             torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, mePrev);
             prev->repaint();
@@ -772,7 +815,7 @@ namespace
         peerState->hovered = hit;
         if (hit)
         {
-            auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
+            auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
             hit->mouseEnter (meHit);
             torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::enter, meHit);
             hit->repaint();
@@ -785,7 +828,7 @@ namespace
     }
     else if (hit)
     {
-        auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
+        auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
         hit->mouseMove (meHit);
         torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::move, meHit);
         [torq::macCursorFor (torq::effectiveCursorFor (hit)) set];
@@ -800,7 +843,7 @@ namespace
     torq::Component::hoveredComponent() = nullptr;
     if (prev)
     {
-        auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO];
+        auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO middle:NO];
         prev->mouseExit (me);
         torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, me);
         prev->repaint();
@@ -816,20 +859,32 @@ namespace
     auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
     if (! hit) hit = peerState->root;
     torq::MouseWheelDetails wd;
-    const float scale = ev.hasPreciseScrollingDeltas ? (1.0f / 256.0f) : 0.15f;
-    wd.deltaX = static_cast<float> (ev.scrollingDeltaX) * scale;
-    wd.deltaY = static_cast<float> (ev.scrollingDeltaY) * scale;
+    if (ev.hasPreciseScrollingDeltas)
+    {
+        constexpr float smoothScale = 1.0f / 160.0f;
+        wd.deltaX = static_cast<float> (ev.scrollingDeltaX) * smoothScale;
+        wd.deltaY = static_cast<float> (ev.scrollingDeltaY) * smoothScale;
+    }
+    else
+    {
+        auto scaleStep = [] (double raw) -> float {
+            if (std::abs (raw) < 1.0e-5) return 0.0f;
+            const float s = static_cast<float> (raw) * 0.25f;
+            if (std::abs (s) < 0.25f) return s > 0.0f ? 0.25f : -0.25f;
+            return s;
+        };
+        wd.deltaX = scaleStep (ev.scrollingDeltaX);
+        wd.deltaY = scaleStep (ev.scrollingDeltaY);
+    }
     wd.isReversed = ev.directionInvertedFromDevice;
     wd.isSmooth = ev.hasPreciseScrollingDeltas;
     wd.isInertial = (ev.momentumPhase != NSEventPhaseNone);
 
-    for (auto* c = hit; c != nullptr; c = c->getParentComponent())
-    {
-        auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
-        c->mouseWheelMove (me, wd);
-    }
-    auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
-    torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::wheel, meHit, &wd);
+    auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
+    torq::Component::SafePointer<torq::Component> safeHit (hit);
+    hit->mouseWheelMove (meHit, wd);
+    if (safeHit.getComponent())
+        torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::wheel, meHit, &wd);
 }
 
 - (void) magnifyWithEvent:(NSEvent*)ev
@@ -841,11 +896,8 @@ namespace
     if (! hit) hit = peerState->root;
     const float factor = static_cast<float> (1.0 + ev.magnification);
     if (factor <= 0.0f) return;
-    for (auto* c = hit; c != nullptr; c = c->getParentComponent())
-    {
-        auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
-        c->mouseMagnify (me, factor);
-    }
+    auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
+    hit->mouseMagnify (meHit, factor);
 }
 
 - (void) keyDown:(NSEvent*)ev
@@ -861,7 +913,13 @@ namespace
         torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), true);
     const torq::KeyPress kp (code, mods, ch);
 
-    torq::Component::dispatchKeyPressedToTree (peerState->root, kp);
+    const bool handled = torq::Component::dispatchKeyPressedToTree (peerState->root, kp);
+    // Support Cmd+Shift+= (Cmd++) as an alias for Cmd+= when Cmd+Shift+= is unbound
+    if (! handled && mods.isCommandDown() && mods.isShiftDown() && (code == '=' || code == '+'))
+    {
+        const torq::KeyPress unshifted ('=', mods.withoutFlags (torq::ModifierKeys::shiftModifier), '=');
+        torq::Component::dispatchKeyPressedToTree (peerState->root, unshifted);
+    }
     torq::Component::dispatchKeyStateChangedToTree (peerState->root, true);
 }
 
@@ -1158,7 +1216,12 @@ namespace
                 ignoresClicks = ((styleFlags & windowIgnoresMouseClicks) != 0);
                 window.ignoresMouseEvents = ignoresClicks ? YES : NO;
                 if ((styleFlags & windowHasTitleBar) != 0)
-                    window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+                {
+                    if ((styleFlags & windowHasMaximiseButton) != 0)
+                        window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+                    else
+                        window.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary;
+                }
                 if (owner.isAlwaysOnTop() || ignoresClicks)
                     window.level = NSFloatingWindowLevel;
                 if (owner.getName().isNotEmpty())
@@ -1386,6 +1449,8 @@ namespace
     static PopupMenu gMacExtraAppleMenu;
     static NSMutableArray<TorqMenuTarget*>* gMenuTargets = nil;
     static NSMutableArray<TorqMenuDelegate*>* gMenuDelegates = nil;
+    static NSArray* gRetainedPrevTargets = nil;
+    static NSArray* gRetainedPrevDelegates = nil;
 
     static void applyShortcutToItem (NSMenuItem* mi, ApplicationCommandManager* mgr, CommandID cmdId)
     {
@@ -1491,6 +1556,8 @@ namespace
         if (gOpenMenuDepth > 0) return;
         @autoreleasepool
         {
+            if (gMenuTargets)   gRetainedPrevTargets = [gMenuTargets copy];
+            if (gMenuDelegates) gRetainedPrevDelegates = [gMenuDelegates copy];
             if (! gMenuTargets)   gMenuTargets = [NSMutableArray array];
             if (! gMenuDelegates) gMenuDelegates = [NSMutableArray array];
             [gMenuTargets removeAllObjects];
@@ -1553,6 +1620,7 @@ static void refreshMacMenuForDelegate (NSMenu* menu, int topIdx, NSString* title
     {
         const String name = title ? String::fromUTF8 ([title UTF8String]) : String();
         const auto pm = gMacMenuModel->getMenuForIndex (topIdx, name);
+        gRetainedPrevTargets = [targets copy];
         [targets removeAllObjects];
         [menu removeAllItems];
         populateNSMenu (menu, pm, topIdx, gMacMenuModel, targets, nullptr);

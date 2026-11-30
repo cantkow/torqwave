@@ -62,6 +62,8 @@ namespace tq
         [[nodiscard]] int currentBufferSize() const noexcept;
         [[nodiscard]] int activeInputChannels() const noexcept;
         [[nodiscard]] int activeOutputChannels() const noexcept;
+        [[nodiscard]] int inputLatencySamples() const noexcept;
+        [[nodiscard]] int outputLatencySamples() const noexcept;
 
     private:
         struct Impl;

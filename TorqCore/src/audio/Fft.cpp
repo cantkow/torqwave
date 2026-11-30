@@ -155,7 +155,8 @@ void Fft::performRealOnlyForwardTransform (float* inout, bool onlyNonNegativeFre
 
    #if defined(__APPLE__)
     const size_t half = static_cast<size_t> (fftSize >> 1);
-    std::vector<float> realBuf (half), imagBuf (half);
+    thread_local std::vector<float> realBuf, imagBuf;
+    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
     DSPSplitComplex split { realBuf.data(), imagBuf.data() };
 
     vDSP_ctoz (reinterpret_cast<const DSPComplex*> (inout), 2, &split, 1, static_cast<vDSP_Length> (half));
@@ -187,7 +188,9 @@ void Fft::performRealOnlyForwardTransform (float* inout, bool onlyNonNegativeFre
         }
     }
    #else
-    std::vector<std::complex<float>> work (static_cast<size_t> (fftSize));
+    thread_local std::vector<std::complex<float>> work;
+    if (work.size() < static_cast<size_t> (fftSize))
+        work.resize (static_cast<size_t> (fftSize));
     for (int i = 0; i < fftSize; ++i)
         work[static_cast<size_t> (i)] = { inout[i], 0.0f };
 
@@ -209,7 +212,8 @@ void Fft::performRealOnlyInverseTransform (float* inout) const
 
    #if defined(__APPLE__)
     const size_t half = static_cast<size_t> (fftSize >> 1);
-    std::vector<float> realBuf (half), imagBuf (half);
+    thread_local std::vector<float> realBuf, imagBuf;
+    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
     DSPSplitComplex split { realBuf.data(), imagBuf.data() };
 
     split.realp[0] = inout[0];
@@ -229,7 +233,9 @@ void Fft::performRealOnlyInverseTransform (float* inout) const
 
     vDSP_ztoc (&split, 1, reinterpret_cast<DSPComplex*> (inout), 2, static_cast<vDSP_Length> (half));
    #else
-    std::vector<std::complex<float>> work (static_cast<size_t> (fftSize));
+    thread_local std::vector<std::complex<float>> work;
+    if (work.size() < static_cast<size_t> (fftSize))
+        work.resize (static_cast<size_t> (fftSize));
     const int half = fftSize / 2;
 
     work[0] = { inout[0], inout[1] };
@@ -251,14 +257,49 @@ void Fft::performRealOnlyInverseTransform (float* inout) const
 
 void Fft::performFrequencyOnlyForwardTransform (float* inout, bool onlyNonNegativeFrequencies) const
 {
+    if (fftSize <= 1)
+    {
+        if (fftSize == 1) inout[0] = std::abs (inout[0]);
+        return;
+    }
+
+   #if defined(__APPLE__)
+    const size_t half = static_cast<size_t> (fftSize >> 1);
+    thread_local std::vector<float> realBuf, imagBuf;
+    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
+    DSPSplitComplex split { realBuf.data(), imagBuf.data() };
+
+    vDSP_ctoz (reinterpret_cast<const DSPComplex*> (inout), 2, &split, 1, static_cast<vDSP_Length> (half));
+    vDSP_fft_zrip (impl->vdspSetup, &split, 1, static_cast<vDSP_Length> (fftOrder), kFFTDirection_Forward);
+
+    const float halfScale = 0.5f;
+    vDSP_vsmul (split.realp, 1, &halfScale, split.realp, 1, static_cast<vDSP_Length> (half));
+    vDSP_vsmul (split.imagp, 1, &halfScale, split.imagp, 1, static_cast<vDSP_Length> (half));
+
+    const float dc = std::abs (split.realp[0]);
+    const float nyq = std::abs (split.imagp[0]);
+    inout[0] = dc;
+    if (half > 1)
+    {
+        DSPSplitComplex inner { split.realp + 1, split.imagp + 1 };
+        vDSP_zvabs (&inner, 1, inout + 1, 1, static_cast<vDSP_Length> (half - 1));
+    }
+    inout[half] = nyq;
+    if (! onlyNonNegativeFrequencies)
+    {
+        for (size_t k = 1; k < half; ++k)
+            inout[static_cast<size_t> (fftSize) - k] = inout[k];
+    }
+   #else
     performRealOnlyForwardTransform (inout, onlyNonNegativeFrequencies);
     const int count = onlyNonNegativeFrequencies ? (fftSize / 2 + 1) : fftSize;
     for (int i = 0; i < count; ++i)
     {
         const float re = inout[2 * i];
         const float im = inout[2 * i + 1];
-        inout[i] = std::hypot (re, im);
+        inout[i] = std::sqrt (re * re + im * im);
     }
+   #endif
 }
 
 //==============================================================================

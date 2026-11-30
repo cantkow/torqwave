@@ -507,13 +507,14 @@ namespace torq
         float height = 13.0f;
         bool bold = false;
         bool italic = false;
+        bool underlined = false;
         float kerning = 0.0f;
 
         FontOptions() = default;
         explicit FontOptions (float h) noexcept : height (h) {}
-        FontOptions (float h, int styleFlags) noexcept : height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0) {}
+        FontOptions (float h, int styleFlags) noexcept : height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0), underlined ((styleFlags & 4) != 0) {}
         FontOptions (const String& n, float h, int styleFlags = 0)
-            : name (n), height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0) {}
+            : name (n), height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0), underlined ((styleFlags & 4) != 0) {}
 
         [[nodiscard]] FontOptions withHeight (float h) const { auto f = *this; f.height = h; return f; }
         [[nodiscard]] FontOptions withPointHeight (float h) const { return withHeight (h); }
@@ -542,20 +543,21 @@ namespace torq
         [[nodiscard]] float getHeight() const noexcept { return opts.height; }
         [[nodiscard]] float getAscent() const noexcept { return opts.height * 0.8f; }
         [[nodiscard]] float getDescent() const noexcept { return opts.height * 0.2f; }
-        [[nodiscard]] bool isBold() const noexcept     { return opts.bold; }
-        [[nodiscard]] bool isItalic() const noexcept   { return opts.italic; }
+        [[nodiscard]] bool isBold() const noexcept       { return opts.bold; }
+        [[nodiscard]] bool isItalic() const noexcept     { return opts.italic; }
+        [[nodiscard]] bool isUnderlined() const noexcept { return opts.underlined; }
         [[nodiscard]] String getTypefaceName() const   { return opts.name; }
         [[nodiscard]] Font withHeight (float h) const  { return Font (opts.withHeight (h)); }
         [[nodiscard]] Font withPointHeight (float h) const { return withHeight (h); }
         [[nodiscard]] Font withStyle (int styleFlags) const
         {
-            auto o = opts; o.bold = (styleFlags & bold) != 0; o.italic = (styleFlags & italic) != 0; return Font (o);
+            auto o = opts; o.bold = (styleFlags & bold) != 0; o.italic = (styleFlags & italic) != 0; o.underlined = (styleFlags & underlined) != 0; return Font (o);
         }
         [[nodiscard]] Font boldened() const            { auto o = opts; o.bold = true; return Font (o); }
         [[nodiscard]] Font italicised() const          { auto o = opts; o.italic = true; return Font (o); }
         [[nodiscard]] Font withExtraKerningFactor (float k) const { auto o = opts; o.kerning = k; return Font (o); }
         [[nodiscard]] float getExtraKerningFactor() const noexcept { return opts.kerning; }
-        void setUnderline (bool) noexcept {}
+        void setUnderline (bool u) noexcept { opts.underlined = u; }
         [[nodiscard]] float getStringWidthFloat (const String& s) const noexcept;
         [[nodiscard]] int getStringWidth (const String& s) const noexcept { return roundToInt (getStringWidthFloat (s)); }
 
@@ -836,13 +838,36 @@ namespace torq
         {
             if (! isValid() || newW <= 0 || newH <= 0) return {};
             Image out (ARGB, newW, newH, true);
+            const int sw = buffer->width;
+            const int sh = buffer->height;
+            const uint8* src = buffer->rgba.data();
+            uint8* dst = out.rawBuffer()->rgba.data();
             for (int y = 0; y < newH; ++y)
             {
-                const int sy = jlimit (0, buffer->height - 1, (y * buffer->height) / newH);
+                const float fy = ((static_cast<float> (y) + 0.5f) * static_cast<float> (sh) / static_cast<float> (newH)) - 0.5f;
+                const int y0 = jlimit (0, sh - 1, static_cast<int> (std::floor (fy)));
+                const int y1 = jlimit (0, sh - 1, y0 + 1);
+                const float ty = jlimit (0.0f, 1.0f, fy - static_cast<float> (y0));
+                const float ity = 1.0f - ty;
                 for (int x = 0; x < newW; ++x)
                 {
-                    const int sx = jlimit (0, buffer->width - 1, (x * buffer->width) / newW);
-                    out.setPixelAt (x, y, getPixelAt (sx, sy));
+                    const float fx = ((static_cast<float> (x) + 0.5f) * static_cast<float> (sw) / static_cast<float> (newW)) - 0.5f;
+                    const int x0 = jlimit (0, sw - 1, static_cast<int> (std::floor (fx)));
+                    const int x1 = jlimit (0, sw - 1, x0 + 1);
+                    const float tx = jlimit (0.0f, 1.0f, fx - static_cast<float> (x0));
+                    const float itx = 1.0f - tx;
+
+                    const uint8* p00 = src + static_cast<size_t> (y0 * sw + x0) * 4u;
+                    const uint8* p10 = src + static_cast<size_t> (y0 * sw + x1) * 4u;
+                    const uint8* p01 = src + static_cast<size_t> (y1 * sw + x0) * 4u;
+                    const uint8* p11 = src + static_cast<size_t> (y1 * sw + x1) * 4u;
+                    uint8* dp = dst + static_cast<size_t> (y * newW + x) * 4u;
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        const float top = static_cast<float> (p00[c]) * itx + static_cast<float> (p10[c]) * tx;
+                        const float bot = static_cast<float> (p01[c]) * itx + static_cast<float> (p11[c]) * tx;
+                        dp[c] = static_cast<uint8> (jlimit (0, 255, roundToInt (top * ity + bot * ty)));
+                    }
                 }
             }
             return out;
@@ -1035,9 +1060,9 @@ namespace torq
         {
             drawText (text, area.toFloat(), j, useEllipsis);
         }
-        void drawText (const String& text, Rectangle<float> area, Justification j = Justification::centredLeft, bool = true)
+        void drawText (const String& text, Rectangle<float> area, Justification j = Justification::centredLeft, bool useEllipsis = true)
         {
-            if (text.isEmpty() || ! active()) return;
+            if (text.isEmpty() || area.isEmpty() || ! active()) return;
             const float px = jmax (8.0f, currentFont.getHeight());
            #if TORQ_MAC
             {
@@ -1050,6 +1075,8 @@ namespace torq
                                                          roundToInt (jmax (1.0f, area.getHeight())), px, currentColour, j);
                     if (rendered.isValid())
                     {
+                        ScopedSaveState ss (*this);
+                        reduceClipRegion (area.getSmallestIntegerContainer());
                         drawImageAt (rendered, roundToInt (area.getX()), roundToInt (area.getY()));
                         return;
                     }
@@ -1059,14 +1086,60 @@ namespace torq
             // Design G1 text rendering via cached system TrueType font if available
             const auto* face = fontFaceFor (currentFont);
             if (! face) return;
-            const float tw = face->measureTextWidth (text.toStdString(), px);
+            std::string shown = text.toStdString();
+            float tw = face->measureTextWidth (shown, px);
+            if (useEllipsis && tw > area.getWidth() && area.getWidth() > 0.0f)
+            {
+                const std::string ell = "...";
+                const float ellW = face->measureTextWidth (ell, px);
+                if (ellW >= area.getWidth())
+                {
+                    shown = ell;
+                    tw = ellW;
+                }
+                else
+                {
+                    size_t lo = 0, hi = shown.size();
+                    while (lo < hi)
+                    {
+                        size_t mid = (lo + hi + 1) / 2;
+                        while (mid > lo && (static_cast<unsigned char> (shown[mid]) & 0xc0u) == 0x80u)
+                            --mid;
+                        if (mid == lo)
+                        {
+                            // Advance past the current multi-byte UTF-8 character
+                            size_t next = lo + 1;
+                            while (next < hi && (static_cast<unsigned char> (shown[next]) & 0xc0u) == 0x80u)
+                                ++next;
+                            if (face->measureTextWidth (shown.substr (0, next), px) + ellW <= area.getWidth())
+                                lo = next;
+                            else
+                                break;
+                            continue;
+                        }
+                        if (face->measureTextWidth (shown.substr (0, mid), px) + ellW <= area.getWidth())
+                            lo = mid;
+                        else
+                            hi = mid - 1;
+                    }
+                    while (lo > 0 && shown[lo - 1] == ' ')
+                        --lo;
+                    shown = shown.substr (0, lo) + ell;
+                    tw = face->measureTextWidth (shown, px);
+                }
+            }
             float x = area.getX();
             if (j.testFlags (Justification::horizontallyCentred)) x = area.getX() + (area.getWidth() - tw) * 0.5f;
             else if (j.testFlags (Justification::right)) x = area.getRight() - tw;
             float y = area.getY() + px * 0.85f;
             if (j.testFlags (Justification::verticallyCentred)) y = area.getCentreY() + px * 0.32f;
             else if (j.testFlags (Justification::bottom)) y = area.getBottom() - px * 0.15f;
-            active()->drawText (*face, px, text.toStdString(), x, y);
+
+            ScopedSaveState ss (*this);
+            reduceClipRegion (area.getSmallestIntegerContainer());
+            active()->drawText (*face, px, shown, x, y);
+            if (currentFont.isUnderlined())
+                fillRect (Rectangle<float> (x, y + jmax (1.0f, px * 0.12f), tw, jmax (1.0f, px * 0.07f)));
         }
         void drawText (const String& text, int x, int y, int w, int h, Justification j = Justification::centredLeft, bool ell = true)
         {
@@ -1075,7 +1148,11 @@ namespace torq
         void drawSingleLineText (const String& text, int x, int baselineY, Justification j = Justification::left)
         {
             const float px = jmax (8.0f, currentFont.getHeight());
-            drawText (text, Rectangle<float> (static_cast<float> (x), static_cast<float> (baselineY) - px * 0.85f, 1000.0f, px * 1.2f), j);
+            const float boxW = 2000.0f;
+            float boxX = static_cast<float> (x);
+            if (j.testFlags (Justification::horizontallyCentred)) boxX -= boxW * 0.5f;
+            else if (j.testFlags (Justification::right))          boxX -= boxW;
+            drawText (text, Rectangle<float> (boxX, static_cast<float> (baselineY) - px * 0.85f, boxW, px * 1.3f), j, false);
         }
         void drawFittedText (const String& text, Rectangle<int> area, Justification j, int maxLines, float = 0.7f)
         {
@@ -1189,9 +1266,19 @@ namespace torq
         void endTransparencyLayer() { restoreState(); }
         struct InternalContext
         {
-            [[nodiscard]] float getPhysicalPixelScaleFactor() const noexcept { return 1.0f; }
+            float scale = 1.0f;
+            [[nodiscard]] float getPhysicalPixelScaleFactor() const noexcept { return scale; }
         };
-        [[nodiscard]] InternalContext getInternalContext() const noexcept { return {}; }
+        [[nodiscard]] InternalContext getInternalContext() const noexcept
+        {
+            if (auto* g = const_cast<Graphics*> (this)->active())
+            {
+                const auto& xf = g->currentTransform();
+                const float s = std::hypot (xf.m00, xf.m10);
+                return { s > 1.0e-3f ? s : 1.0f };
+            }
+            return { 1.0f };
+        }
         void reduceClipRegion (Rectangle<int> r) { if (auto* g = active()) g->reduceClipRegion (r); }
         void reduceClipRegion (int x, int y, int w, int h) { reduceClipRegion ({ x, y, w, h }); }
         void reduceClipRegion (const Path& p, const AffineTransform& t = {})

@@ -81,6 +81,32 @@ namespace
         }
         return {};
     }
+
+    int queryDeviceLatency (AudioDeviceID devId, AudioObjectPropertyScope scope, int bufferSize)
+    {
+        if (devId == kAudioObjectUnknown) return 0;
+        UInt32 devLat = 0, safety = 0, streamLat = 0;
+        UInt32 sz = sizeof (UInt32);
+        AudioObjectPropertyAddress latAddr { kAudioDevicePropertyLatency, scope, kAudioObjectPropertyElementMain };
+        AudioObjectGetPropertyData (devId, &latAddr, 0, nullptr, &sz, &devLat);
+        sz = sizeof (UInt32);
+        AudioObjectPropertyAddress safAddr { kAudioDevicePropertySafetyOffset, scope, kAudioObjectPropertyElementMain };
+        AudioObjectGetPropertyData (devId, &safAddr, 0, nullptr, &sz, &safety);
+
+        AudioObjectPropertyAddress streamsAddr { kAudioDevicePropertyStreams, scope, kAudioObjectPropertyElementMain };
+        UInt32 streamsSz = 0;
+        if (AudioObjectGetPropertyDataSize (devId, &streamsAddr, 0, nullptr, &streamsSz) == noErr && streamsSz >= sizeof (AudioStreamID))
+        {
+            std::vector<AudioStreamID> streams (streamsSz / sizeof (AudioStreamID));
+            if (AudioObjectGetPropertyData (devId, &streamsAddr, 0, nullptr, &streamsSz, streams.data()) == noErr && ! streams.empty())
+            {
+                AudioObjectPropertyAddress sLatAddr { kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+                sz = sizeof (UInt32);
+                AudioObjectGetPropertyData (streams[0], &sLatAddr, 0, nullptr, &sz, &streamLat);
+            }
+        }
+        return static_cast<int> (devLat + safety + streamLat) + max (0, bufferSize);
+    }
 }
 
 std::vector<AudioDeviceInfo> AudioDevice::enumerateDevices()
@@ -145,6 +171,8 @@ struct AudioDevice::Impl
     int bufferSize = 512;
     int inCh = 0;
     int outCh = 0;
+    int inLatency = 0;
+    int outLatency = 0;
     std::atomic<bool> running { false };
 
     std::vector<std::vector<float>> inScratch, outScratch;
@@ -276,6 +304,8 @@ std::string AudioDevice::open (std::string_view outputDeviceId, std::string_view
     impl->bufferSize = static_cast<int> (actualBs);
     impl->inCh  = countDeviceChannels (target, kAudioObjectPropertyScopeInput);
     impl->outCh = countDeviceChannels (target, kAudioObjectPropertyScopeOutput);
+    impl->inLatency  = impl->inCh  > 0 ? queryDeviceLatency (target, kAudioObjectPropertyScopeInput, impl->bufferSize) : 0;
+    impl->outLatency = impl->outCh > 0 ? queryDeviceLatency (target, kAudioObjectPropertyScopeOutput, impl->bufferSize) : 0;
     impl->callback = callback;
 
     const size_t maxFrames = static_cast<size_t> (max (4096, impl->bufferSize * 4));
@@ -328,4 +358,6 @@ double AudioDevice::currentSampleRate() const noexcept { return impl->sampleRate
 int AudioDevice::currentBufferSize() const noexcept    { return impl->bufferSize; }
 int AudioDevice::activeInputChannels() const noexcept  { return impl->inCh; }
 int AudioDevice::activeOutputChannels() const noexcept { return impl->outCh; }
+int AudioDevice::inputLatencySamples() const noexcept  { return impl->inLatency; }
+int AudioDevice::outputLatencySamples() const noexcept { return impl->outLatency; }
 }

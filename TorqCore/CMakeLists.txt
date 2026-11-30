@@ -101,6 +101,7 @@ if(APPLE)
         "-framework CoreMedia"
         "-framework QuartzCore"
         "-framework Cocoa"
+        "-framework UniformTypeIdentifiers"
     )
     set_source_files_properties(
         src/core/HttpMac.mm

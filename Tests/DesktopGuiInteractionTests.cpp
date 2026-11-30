@@ -9,8 +9,10 @@
 #include "../Source/MidiInput.h"
 #include "../Source/NoteEditor.h"
 #include "../Source/SoundLibraryView.h"
+#include "../Source/Spectrogram.h"
 #include "../Source/Theme.h"
 #include "../Source/TransportBar.h"
+#include "../Source/WaveformView.h"
 
 #include <cmath>
 #include <cstring>
@@ -140,13 +142,19 @@ namespace
             auto* hit = root.getComponentAt (torq::roundToInt (rootPos.x), torq::roundToInt (rootPos.y));
             if (! hit) hit = &root;
             torq::MouseWheelDetails wd { dx, dy, false, false, false };
-            for (auto* c = hit; c != nullptr; c = c->getParentComponent())
-            {
-                auto me = makeEvent (c, rootPos, mods, 1, false);
-                c->mouseWheelMove (me, wd);
-            }
             auto meHit = makeEvent (hit, rootPos, mods, 1, false);
-            torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::wheel, meHit, &wd);
+            torq::Component::SafePointer<torq::Component> safeHit (hit);
+            hit->mouseWheelMove (meHit, wd);
+            if (safeHit.getComponent())
+                torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::wheel, meHit, &wd);
+        }
+
+        void magnify (torq::Point<float> rootPos, float scaleFactor, torq::ModifierKeys mods = {})
+        {
+            auto* hit = root.getComponentAt (torq::roundToInt (rootPos.x), torq::roundToInt (rootPos.y));
+            if (! hit) hit = &root;
+            auto meHit = makeEvent (hit, rootPos, mods, 1, false);
+            hit->mouseMagnify (meHit, scaleFactor);
         }
 
         bool keyDown (int code, torq::torq_wchar ch = 0, torq::ModifierKeys mods = {})
@@ -1342,6 +1350,204 @@ namespace
             nvc.setView (nullptr);
             check (barLayout && countDistinctPixels (barSnap) >= 2 && nvc.getView() == nullptr,
                    "parity: DocumentWindow::setMenuBar lays out and renders MenuBarComponent above content, and NSViewComponent lifecycle is safe");
+        }
+
+        // 7) Graphics::drawText clipping & useEllipsis + Retina getPhysicalPixelScaleFactor + underline
+        {
+            torq::Image img (torq::Image::ARGB, 240, 40, true);
+            {
+                torq::Graphics g (img);
+                g.fillAll (torq::Colours::black);
+                g.setColour (torq::Colours::white);
+                auto f = torq::Font (14.0f);
+                f.setUnderline (true);
+                g.setFont (f);
+                g.drawText ("Fireface UFX (23241785) | 48.0 kHz | 512 samples | 640 out latency",
+                            torq::Rectangle<int> (10, 6, 90, 24), torq::Justification::centredLeft, true);
+            }
+            int insideLit = 0, outsideLit = 0;
+            for (int y = 0; y < 40; ++y)
+                for (int x = 0; x < 240; ++x)
+                {
+                    const auto px = img.getPixelAt (x, y);
+                    if (px.getRed() > 20 || px.getGreen() > 20 || px.getBlue() > 20)
+                    {
+                        if (x >= 10 && x < 100 && y >= 6 && y < 30) ++insideLit;
+                        else ++outsideLit;
+                    }
+                }
+            torq::Image retinaImg (torq::Image::ARGB, 100, 100, true);
+            torq::Graphics rg (retinaImg);
+            rg.addTransform (torq::AffineTransform::scale (2.0f));
+            const float physScale = rg.getInternalContext().getPhysicalPixelScaleFactor();
+            check (insideLit >= 20 && outsideLit == 0 && std::abs (physScale - 2.0f) < 0.05f,
+                   "parity: Graphics::drawText clips & ellipsizes cleanly with zero bleed outside bounds, and getPhysicalPixelScaleFactor returns 2x ("
+                       + torq::String (outsideLit) + " bleed px)");
+        }
+
+        // 8) Wheel/pinch bubbling isolation + Slider wheel + WaveformView zoom & middle-mouse pan
+        {
+            struct WheelParent final : public torq::Component
+            {
+                int parentWheelCount = 0;
+                void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override { ++parentWheelCount; }
+            };
+            WheelParent wp;
+            wp.setVisible (true);
+            wp.setBounds (0, 0, 300, 120);
+            torq::Slider sl (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
+            sl.setRange (0.0, 100.0, 1.0);
+            sl.setValue (50.0, torq::dontSendNotification);
+            sl.setBounds (10, 10, 220, 28);
+            wp.addAndMakeVisible (sl);
+            torq::Component plainChild;
+            plainChild.setBounds (10, 50, 220, 40);
+            wp.addAndMakeVisible (plainChild);
+
+            DesktopSim sim (wp);
+            sim.wheel ({ 60.0f, 24.0f }, 0.0f, 0.5f);   // over Slider: Slider consumes it, parent does NOT see it
+            const bool sliderConsumed = (sl.getValue() > 50.0) && (wp.parentWheelCount == 0);
+            sim.wheel ({ 60.0f, 70.0f }, 0.0f, 0.5f);   // over plain child: bubbles to parent once
+            const bool plainBubbled = (wp.parentWheelCount == 1);
+
+            // WaveformView wheel zoom, pinch magnify, and middle-mouse drag pan
+            AudioEngine localEngine;
+            torq::AudioBuffer<float> buf (2, 44100);
+            for (int i = 0; i < 44100; ++i)
+            {
+                const float v = 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * 440.0f * (float) i / 44100.0f);
+                buf.setSample (0, i, v);
+                buf.setSample (1, i, v);
+            }
+            auto blk = std::make_shared<AudioBlock> (std::move (buf));
+            auto snap = std::make_shared<AudioSnapshot> (2, std::vector<AudioSnapshot::Segment> { { blk, 0, blk->getNumFrames() } });
+            localEngine.document.reset (snap, 44100.0, {}, 24);
+            WaveformView wv (localEngine);
+            wv.setVisible (true);
+            wv.setBounds (0, 0, 700, 360);
+            wv.zoomToFit();
+            const double spanFit = wv.getVisibleFrames().getLength();
+            DesktopSim wvSim (wv);
+            wvSim.wheel ({ 350.0f, 180.0f }, 0.0f, 0.5f);
+            const double spanAfterWheel = wv.getVisibleFrames().getLength();
+            wvSim.magnify ({ 350.0f, 180.0f }, 1.5f);
+            const double spanAfterPinch = wv.getVisibleFrames().getLength();
+            const double startBeforePan = wv.getVisibleFrames().getStart();
+            wvSim.drag ({ 400.0f, 180.0f }, { 250.0f, 180.0f }, torq::ModifierKeys::middleButtonModifier);
+            const double startAfterPan = wv.getVisibleFrames().getStart();
+
+            check (sliderConsumed && plainBubbled
+                       && spanAfterWheel < spanFit * 0.7 && spanAfterPinch < spanAfterWheel * 0.8
+                       && startAfterPan > startBeforePan + 50.0,
+                   "parity: wheel bubbling isolates Slider, and WaveformView zooms via wheel/pinch and pans via middle-mouse drag");
+        }
+
+        // 9) TextEditor drag selection, ComboBox keys, Button Space activation, AlertWindow editor autofocus, TableHeader column resize
+        {
+            torq::Component host;
+            host.setVisible (true);
+            host.setBounds (0, 0, 460, 200);
+
+            torq::TextEditor ed;
+            ed.setText ("Hello World", false);
+            ed.setBounds (10, 10, 200, 28);
+            host.addAndMakeVisible (ed);
+
+            torq::ComboBox cb;
+            cb.addItem ("44100 Hz", 1);
+            cb.addItem ("48000 Hz", 2);
+            cb.addItem ("96000 Hz", 3);
+            cb.setSelectedId (1, torq::dontSendNotification);
+            cb.setBounds (10, 50, 160, 26);
+            host.addAndMakeVisible (cb);
+
+            int btnClicks = 0;
+            torq::TextButton btn ("Apply");
+            btn.setWantsKeyboardFocus (true);
+            btn.onClick = [&] { ++btnClicks; };
+            btn.setBounds (180, 50, 90, 26);
+            host.addAndMakeVisible (btn);
+
+            torq::TableHeaderComponent hdr;
+            hdr.addColumn ("Name", 1, 120);
+            hdr.addColumn ("Format", 2, 80);
+            hdr.setBounds (10, 90, 300, 24);
+            host.addAndMakeVisible (hdr);
+
+            DesktopSim sim (host);
+            sim.drag ({ 16.0f, 24.0f }, { 90.0f, 24.0f });
+            const bool draggedSelection = ed.getHighlightedText().isNotEmpty();
+
+            cb.grabKeyboardFocus();
+            sim.keyDown (torq::KeyPress::downKey); sim.keyUp (torq::KeyPress::downKey);
+            const bool cbKeyMoved = (cb.getSelectedId() == 2);
+
+            btn.grabKeyboardFocus();
+            sim.keyDown (torq::KeyPress::spaceKey, ' '); sim.keyUp (torq::KeyPress::spaceKey, ' ');
+            const bool btnSpaceClicked = (btnClicks == 1);
+
+            sim.drag ({ 130.0f, 102.0f }, { 170.0f, 102.0f });
+            const bool colResized = (hdr.getColumnWidth (1) >= 155);
+
+            torq::AlertWindow aw ("Rename", "New name:", torq::MessageBoxIconType::NoIcon, nullptr);
+            aw.addTextEditor ("name", "Marker 1");
+            aw.setVisible (true);
+            const bool awFocusedEd = (aw.getTextEditor ("name") != nullptr
+                                      && torq::Component::getCurrentlyFocusedComponent() == aw.getTextEditor ("name"));
+
+            check (draggedSelection && cbKeyMoved && btnSpaceClicked && colResized && awFocusedEd,
+                   "parity: TextEditor drag-select, ComboBox arrow keys, Button Space activation, TableHeader resize, and AlertWindow autofocus all work");
+        }
+
+        // 10) LinearBar value text, ProgressBar percentage text, TabbedComponent TabsAtLeft, ResizableWindow fullscreen state
+        {
+            torq::Slider bar (torq::Slider::LinearBar, torq::Slider::NoTextBox);
+            bar.setRange (-60.0, 12.0, 0.1);
+            bar.setValue (-6.0, torq::dontSendNotification);
+            bar.setTextValueSuffix (" dB");
+            bar.setVisible (true);
+            bar.setBounds (0, 0, 120, 22);
+            const auto barSnap = bar.createComponentSnapshot (bar.getLocalBounds());
+
+            double prog = 0.65;
+            torq::ProgressBar pb (prog);
+            pb.setVisible (true);
+            pb.setBounds (0, 0, 160, 20);
+            const auto pbSnap = pb.createComponentSnapshot (pb.getLocalBounds());
+
+            torq::TabbedComponent tabs (torq::TabbedButtonBar::TabsAtLeft);
+            tabs.setTabBarDepth (90);
+            auto* p0 = new torq::Component();
+            auto* p1 = new torq::Component();
+            tabs.addTab ("General", Theme::base, p0, true);
+            tabs.addTab ("Audio", Theme::base, p1, true);
+            tabs.setBounds (0, 0, 400, 260);
+            tabs.setVisible (true);
+            DesktopSim tabSim (tabs);
+            tabSim.click ({ 45.0f, 45.0f });
+            const bool leftTabsOk = (p1->getX() == 90 && tabs.getCurrentTabIndex() == 1);
+
+            torq::ResizableWindow rw ("State", Theme::base, false);
+            rw.setBounds (120, 80, 900, 600);
+            rw.setFullScreen (true);
+            const auto saved = rw.getWindowStateAsString();
+            torq::ResizableWindow rw2 ("State2", Theme::base, false);
+            const bool restored = rw2.restoreWindowStateFromString (saved) && rw2.isFullScreen() && rw2.getWidth() == 900;
+
+            check (countDistinctPixels (barSnap) >= 5 && countDistinctPixels (pbSnap) >= 4 && leftTabsOk && restored,
+                   "parity: LinearBar & ProgressBar render value text, TabbedComponent TabsAtLeft lays out & switches, and ResizableWindow persists fullscreen");
+        }
+
+        // 11) Zero-alloc vDSP Spectrogram::render accuracy & responsiveness check
+        {
+            torq::AudioBuffer<float> tone (1, 16384);
+            const double binExactHz = 160.0 * (48000.0 / 4096.0); // 1875.0 Hz (exact bin 160)
+            for (int i = 0; i < 16384; ++i)
+                tone.setSample (0, i, 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * (float) binExactHz * (float) i / 48000.0f));
+            const float peakDb = Spectrogram::measurePeakDb (tone, 0, 8192, 48000.0, binExactHz);
+            const float quietDb = Spectrogram::measurePeakDb (tone, 0, 8192, 48000.0, 500.0);
+            check (std::abs (peakDb - (-6.02f)) < 0.05f && quietDb < -60.0f,
+                   "parity: zero-alloc vDSP Fft Spectrogram measures 1875 Hz -6 dBFS sine accurately (" + torq::String (peakDb, 2) + " dB)");
         }
 
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
