@@ -875,15 +875,9 @@ endif()
 
 # An LV2 effect for the LV2 hosting tests (LV2 is hosted on the Mac and Linux): a bundle folder holding its Turtle files and module.
 if(NOT WIN32)
-    if(TORQWAVE_JUCE_DIR)
-        set(torqwave_lv2_sdk "${TORQWAVE_JUCE_DIR}/modules/juce_audio_processors_headless/format_types/LV2_SDK/lv2")
-    else()
-        set(torqwave_lv2_sdk "${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/LV2_SDK/lv2")
-    endif()
-
     set(test_lv2_bundle "${CMAKE_BINARY_DIR}/TestBundles/TorqwaveTestGain.lv2")
     add_library(TorqwaveTestGain MODULE Tests/TestLv2Gain/TestLv2Gain.c)
-    target_include_directories(TorqwaveTestGain PRIVATE "${torqwave_lv2_sdk}")
+    target_include_directories(TorqwaveTestGain PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/TorqCore/include/tq/abi")
     set_target_properties(TorqwaveTestGain PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden
                           LIBRARY_OUTPUT_DIRECTORY "$<1:${test_lv2_bundle}>")
 

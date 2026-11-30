@@ -49,6 +49,18 @@ namespace tq
         std::atomic<float> currentNorm { 0.0f };
     };
 
+    /** Clean-room transport / playhead snapshot passed to hosted plugins. */
+    struct PlayHeadInfo
+    {
+        double bpm = 120.0;
+        int timeSigNumerator = 4;
+        int timeSigDenominator = 4;
+        bool isPlaying = false;
+        bool isLooping = false;
+        int64_t samplePosition = 0;
+        double ppqPosition = 0.0;
+    };
+
     /** Clean-room audio processor base (built-in effects, synths, and hosted VST3/AU/LV2/CLAP plugins). */
     class AudioProcessor
     {
@@ -67,6 +79,18 @@ namespace tq
         [[nodiscard]] virtual std::vector<uint8_t> getState() const { return {}; }
         virtual bool setState (std::span<const uint8_t>) { return true; }
 
+        virtual void setPlayHeadInfo (const PlayHeadInfo& info) noexcept { playHead = info; }
+        [[nodiscard]] const PlayHeadInfo& getPlayHeadInfo() const noexcept { return playHead; }
+
+        /** Native plugin editor view hooks (NSView* on macOS, HWND on Windows, X11 Window ptr on Linux). */
+        [[nodiscard]] virtual bool hasNativeEditor() const noexcept { return false; }
+        [[nodiscard]] virtual void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut)
+        {
+            (void) parentNativeView; (void) widthOut; (void) heightOut;
+            return nullptr;
+        }
+        virtual void destroyNativeEditorView (void* view) { (void) view; }
+
         [[nodiscard]] const std::vector<std::unique_ptr<AudioParameter>>& parameters() const noexcept { return params; }
 
         void setLatencySamples (int samples) noexcept { latencySamples.store (max (0, samples), std::memory_order_relaxed); }
@@ -81,6 +105,7 @@ namespace tq
 
         std::vector<std::unique_ptr<AudioParameter>> params;
         std::atomic<int> latencySamples { 0 };
+        PlayHeadInfo playHead;
     };
 
     //==========================================================================
@@ -162,6 +187,8 @@ namespace tq
             std::string name;
             bool isAudio = false;
             bool isControl = false;
+            bool isAtom = false;
+            bool supportsMidi = false;
             bool isInput = false;
             bool isOutput = false;
             float minValue = 0.0f;

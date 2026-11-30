@@ -893,6 +893,13 @@ namespace
                     check (tq::approximatelyEqual (audio.getSample (0, 64), 0.4f, 1e-5f)
                            && tq::approximatelyEqual (audio.getSample (1, 64), -0.2f, 1e-5f),
                            "lv2-host: live LV2 audio processing applies gain=0.5 cleanly");
+
+                    // State save/restore round-trip for LV2 control ports
+                    const auto savedState = inst->getState();
+                    inst->parameters()[0]->setValue (1.5f);
+                    check (! savedState.empty() && inst->setState (savedState)
+                           && tq::approximatelyEqual (inst->parameters()[0]->getValue(), 0.5f, 1e-5f),
+                           "lv2-host: state save/restore round-trips control port value");
                 }
             }
         }
@@ -944,6 +951,9 @@ namespace
                 check (inst != nullptr, "vst3-host: instantiates " + plugins[0].name + " (" + err + ")");
                 if (inst)
                 {
+                    check (! inst->parameters().empty(), "vst3-host: IEditController exposes parameters (" + std::to_string (inst->parameters().size()) + ")");
+                    tq::PlayHeadInfo ph; ph.bpm = 128.0; ph.isPlaying = true;
+                    inst->setPlayHeadInfo (ph);
                     tq::AudioBuffer<float> audio (2, 256);
                     for (int i = 0; i < 256; ++i)
                     {
@@ -951,6 +961,7 @@ namespace
                         audio.setSample (1, i, static_cast<float> (0.4 * std::cos (tq::twoPi * 440.0 * i / 48000.0)));
                     }
                     tq::MidiBuffer mb;
+                    mb.addEvent (tq::MidiMessage::noteOn (1, 60, uint8_t (100)), 0);
                     inst->processBlock (audio, mb);
                     bool finite = true;
                     float peak = 0.0f;
@@ -961,7 +972,7 @@ namespace
                             if (! std::isfinite (s)) finite = false;
                             peak = tq::max (peak, std::abs (s));
                         }
-                    check (finite && peak > 0.01f, "vst3-host: live VST3 audio processing produces finite signal");
+                    check (finite && peak > 0.01f, "vst3-host: live VST3 audio processing + MIDI + transport produces finite signal");
                     const auto st = inst->getState();
                     check (! st.empty() && inst->setState (st), "vst3-host: IBStream state save/restore round-trip");
                 }

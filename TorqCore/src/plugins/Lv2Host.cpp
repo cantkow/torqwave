@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
+#include <unordered_map>
 
 #if defined(_WIN32)
  #ifndef NOMINMAX
@@ -20,14 +23,60 @@ namespace tq
 {
 namespace
 {
-    // Minimal standard LV2 C ABI structs (open LV2 specification: http://lv2plug.in/ns/lv2core)
+    // Minimal standard LV2 C ABI structs (open LV2 specification: lv2core, urid, atom, midi, state)
+    using Lv2Urid = uint32_t;
+    using Lv2Handle = void*;
+
     struct Lv2Feature
     {
         const char* URI;
         void* data;
     };
 
-    using Lv2Handle = void*;
+    struct Lv2UridMap
+    {
+        void* handle;
+        Lv2Urid (*map) (void* handle, const char* uri);
+    };
+
+    struct Lv2UridUnmap
+    {
+        void* handle;
+        const char* (*unmap) (void* handle, Lv2Urid urid);
+    };
+
+    struct Lv2Atom
+    {
+        uint32_t size;
+        uint32_t type;
+    };
+
+    struct Lv2AtomSequenceBody
+    {
+        uint32_t unit;
+        uint32_t pad;
+    };
+
+    struct Lv2AtomSequence
+    {
+        Lv2Atom atom;
+        Lv2AtomSequenceBody body;
+    };
+
+    struct Lv2AtomEvent
+    {
+        int64_t frames;
+        Lv2Atom body;
+    };
+
+    using Lv2StateStoreFn = int (*)(void* handle, uint32_t key, const void* value, size_t size, uint32_t type, uint32_t flags);
+    using Lv2StateRetrieveFn = const void* (*)(void* handle, uint32_t key, size_t* size, uint32_t* type, uint32_t* flags);
+
+    struct Lv2StateInterface
+    {
+        int (*save) (Lv2Handle instance, Lv2StateStoreFn store, void* handle, uint32_t flags, const Lv2Feature* const* features);
+        int (*restore) (Lv2Handle instance, Lv2StateRetrieveFn retrieve, void* handle, uint32_t flags, const Lv2Feature* const* features);
+    };
 
     struct Lv2Descriptor
     {
@@ -43,6 +92,42 @@ namespace
     };
 
     using Lv2DescriptorFn = const Lv2Descriptor* (*) (uint32_t index);
+
+    struct UridRegistry
+    {
+        std::mutex mutex;
+        std::unordered_map<std::string, Lv2Urid> uriToId;
+        std::vector<std::string> idToUri { "" }; // 0 = invalid
+
+        Lv2Urid map (const char* uri)
+        {
+            if (! uri) return 0;
+            std::lock_guard<std::mutex> lock (mutex);
+            auto it = uriToId.find (uri);
+            if (it != uriToId.end()) return it->second;
+            const Lv2Urid id = static_cast<Lv2Urid> (idToUri.size());
+            idToUri.emplace_back (uri);
+            uriToId[idToUri.back()] = id;
+            return id;
+        }
+
+        const char* unmap (Lv2Urid id)
+        {
+            std::lock_guard<std::mutex> lock (mutex);
+            if (id == 0 || id >= idToUri.size()) return nullptr;
+            return idToUri[id].c_str();
+        }
+    };
+
+    Lv2Urid staticUridMap (void* handle, const char* uri)
+    {
+        return static_cast<UridRegistry*> (handle)->map (uri);
+    }
+
+    const char* staticUridUnmap (void* handle, Lv2Urid urid)
+    {
+        return static_cast<UridRegistry*> (handle)->unmap (urid);
+    }
 
     std::string readFileUtf8 (const std::filesystem::path& p)
     {
@@ -71,6 +156,33 @@ namespace
         return (end != s.c_str()) ? v : fallback;
     }
 
+    void writeU32 (std::vector<uint8_t>& out, uint32_t v)
+    {
+        out.push_back (static_cast<uint8_t> (v & 0xff));
+        out.push_back (static_cast<uint8_t> ((v >> 8) & 0xff));
+        out.push_back (static_cast<uint8_t> ((v >> 16) & 0xff));
+        out.push_back (static_cast<uint8_t> ((v >> 24) & 0xff));
+    }
+
+    uint32_t readU32 (std::span<const uint8_t> b, size_t& pos)
+    {
+        if (pos + 4 > b.size()) return 0;
+        const uint32_t v = static_cast<uint32_t> (b[pos])
+                         | (static_cast<uint32_t> (b[pos + 1]) << 8)
+                         | (static_cast<uint32_t> (b[pos + 2]) << 16)
+                         | (static_cast<uint32_t> (b[pos + 3]) << 24);
+        pos += 4;
+        return v;
+    }
+
+    struct StateEntry
+    {
+        std::string keyUri;
+        std::string typeUri;
+        uint32_t flags = 0;
+        std::vector<uint8_t> data;
+    };
+
     class Lv2PluginProcessor final : public AudioProcessor
     {
     public:
@@ -80,10 +192,23 @@ namespace
         Lv2Handle instance = nullptr;
         bool active = false;
 
+        std::unique_ptr<UridRegistry> urids = std::make_unique<UridRegistry>();
+        Lv2UridMap uridMapFeature {};
+        Lv2UridUnmap uridUnmapFeature {};
+        Lv2Feature featMap {};
+        Lv2Feature featUnmap {};
+        const Lv2Feature* featureList[3] { nullptr, nullptr, nullptr };
+
+        Lv2Urid uridAtomSequence = 0;
+        Lv2Urid uridMidiEvent = 0;
+
         std::vector<float> controlValues;
         std::vector<int> controlPortToParam;
         std::vector<int> audioInPorts;
         std::vector<int> audioOutPorts;
+        std::vector<int> atomInPorts;
+        std::vector<int> atomOutPorts;
+        std::vector<std::vector<uint8_t>> atomBuffers;
         std::vector<float> dummySilence;
 
         ~Lv2PluginProcessor() override
@@ -125,7 +250,7 @@ namespace
             }
         }
 
-        void processBlock (AudioBuffer<float>& audio, MidiBuffer&) override
+        void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {
             if (! instance || ! desc || ! desc->run || ! desc->connect_port)
                 return;
@@ -139,6 +264,45 @@ namespace
             {
                 if (info.ports[i].isControl && info.ports[i].isInput && controlPortToParam[i] >= 0)
                     controlValues[i] = params[static_cast<size_t> (controlPortToParam[i])]->getValue();
+            }
+
+            // Fill LV2_Atom_Sequence input ports with incoming MIDI messages
+            for (size_t ai = 0; ai < atomInPorts.size(); ++ai)
+            {
+                auto& buf = atomBuffers[ai];
+                auto* seq = reinterpret_cast<Lv2AtomSequence*> (buf.data());
+                seq->atom.type = uridAtomSequence;
+                seq->atom.size = sizeof (Lv2AtomSequenceBody);
+                seq->body.unit = 0;
+                seq->body.pad  = 0;
+
+                size_t writeOff = sizeof (Lv2AtomSequence);
+                for (const auto& ev : midi)
+                {
+                    const int rawSz = ev.message.getRawDataSize();
+                    const size_t paddedSz = (static_cast<size_t> (rawSz) + 7u) & ~7u;
+                    if (writeOff + sizeof (Lv2AtomEvent) + paddedSz > buf.size())
+                        break;
+                    auto* aev = reinterpret_cast<Lv2AtomEvent*> (buf.data() + writeOff);
+                    aev->frames = max (0, ev.samplePosition);
+                    aev->body.size = static_cast<uint32_t> (rawSz);
+                    aev->body.type = uridMidiEvent;
+                    std::memcpy (buf.data() + writeOff + sizeof (Lv2AtomEvent), ev.message.getRawData(), static_cast<size_t> (rawSz));
+                    writeOff += sizeof (Lv2AtomEvent) + paddedSz;
+                    seq->atom.size = static_cast<uint32_t> (writeOff - sizeof (Lv2Atom));
+                }
+                desc->connect_port (instance, static_cast<uint32_t> (atomInPorts[ai]), buf.data());
+            }
+
+            for (size_t ao = 0; ao < atomOutPorts.size(); ++ao)
+            {
+                auto& buf = atomBuffers[atomInPorts.size() + ao];
+                auto* seq = reinterpret_cast<Lv2AtomSequence*> (buf.data());
+                seq->atom.type = uridAtomSequence;
+                seq->atom.size = static_cast<uint32_t> (buf.size() - sizeof (Lv2Atom));
+                seq->body.unit = 0;
+                seq->body.pad  = 0;
+                desc->connect_port (instance, static_cast<uint32_t> (atomOutPorts[ao]), buf.data());
             }
 
             // Connect audio input & output ports
@@ -160,8 +324,168 @@ namespace
             desc->run (instance, static_cast<uint32_t> (n));
         }
 
+        std::vector<uint8_t> getState() const override
+        {
+            std::vector<uint8_t> out;
+            const char magic[8] = { 'T', 'Q', 'L', 'V', '2', 'S', 'T', '1' };
+            out.insert (out.end(), magic, magic + 8);
+
+            // 1. Control input ports
+            uint32_t ctrlCount = 0;
+            for (size_t i = 0; i < info.ports.size(); ++i)
+                if (info.ports[i].isControl && info.ports[i].isInput && controlPortToParam[i] >= 0)
+                    ++ctrlCount;
+            writeU32 (out, ctrlCount);
+
+            for (size_t i = 0; i < info.ports.size(); ++i)
+            {
+                if (info.ports[i].isControl && info.ports[i].isInput && controlPortToParam[i] >= 0)
+                {
+                    const auto& sym = info.ports[i].symbol;
+                    writeU32 (out, static_cast<uint32_t> (sym.size()));
+                    out.insert (out.end(), sym.begin(), sym.end());
+                    const float v = params[static_cast<size_t> (controlPortToParam[i])]->getValue();
+                    uint32_t bits = 0;
+                    std::memcpy (&bits, &v, 4);
+                    writeU32 (out, bits);
+                }
+            }
+
+            // 2. Optional LV2_State_Interface properties
+            std::vector<StateEntry> stateEntries;
+            if (desc && desc->extension_data && instance)
+            {
+                if (auto* st = static_cast<const Lv2StateInterface*> (desc->extension_data ("http://lv2plug.in/ns/ext/state#interface")))
+                {
+                    if (st->save)
+                    {
+                        struct SaveCtx { UridRegistry* urids; std::vector<StateEntry>* entries; } ctx { urids.get(), &stateEntries };
+                        auto storeFn = [] (void* h, uint32_t key, const void* val, size_t sz, uint32_t type, uint32_t flags) -> int
+                        {
+                            auto* c = static_cast<SaveCtx*> (h);
+                            const char* kUri = c->urids->unmap (key);
+                            const char* tUri = c->urids->unmap (type);
+                            if (! kUri || ! tUri) return 1;
+                            StateEntry e;
+                            e.keyUri = kUri;
+                            e.typeUri = tUri;
+                            e.flags = flags;
+                            if (val && sz > 0)
+                            {
+                                const auto* p = static_cast<const uint8_t*> (val);
+                                e.data.assign (p, p + sz);
+                            }
+                            c->entries->push_back (std::move (e));
+                            return 0;
+                        };
+                        st->save (instance, storeFn, &ctx, 0, featureList);
+                    }
+                }
+            }
+
+            writeU32 (out, static_cast<uint32_t> (stateEntries.size()));
+            for (const auto& e : stateEntries)
+            {
+                writeU32 (out, static_cast<uint32_t> (e.keyUri.size()));
+                out.insert (out.end(), e.keyUri.begin(), e.keyUri.end());
+                writeU32 (out, static_cast<uint32_t> (e.typeUri.size()));
+                out.insert (out.end(), e.typeUri.begin(), e.typeUri.end());
+                writeU32 (out, e.flags);
+                writeU32 (out, static_cast<uint32_t> (e.data.size()));
+                out.insert (out.end(), e.data.begin(), e.data.end());
+            }
+
+            return out;
+        }
+
+        bool setState (std::span<const uint8_t> blob) override
+        {
+            if (blob.size() < 12 || std::memcmp (blob.data(), "TQLV2ST1", 8) != 0)
+                return false;
+
+            size_t pos = 8;
+            const uint32_t ctrlCount = readU32 (blob, pos);
+            for (uint32_t c = 0; c < ctrlCount; ++c)
+            {
+                const uint32_t symLen = readU32 (blob, pos);
+                if (pos + symLen + 4 > blob.size()) return false;
+                std::string sym (reinterpret_cast<const char*> (blob.data() + pos), symLen);
+                pos += symLen;
+                const uint32_t bits = readU32 (blob, pos);
+                float v = 0.0f;
+                std::memcpy (&v, &bits, 4);
+
+                for (size_t i = 0; i < info.ports.size(); ++i)
+                {
+                    if (info.ports[i].symbol == sym && controlPortToParam[i] >= 0)
+                    {
+                        params[static_cast<size_t> (controlPortToParam[i])]->setValue (v);
+                        controlValues[i] = params[static_cast<size_t> (controlPortToParam[i])]->getValue();
+                        break;
+                    }
+                }
+            }
+
+            if (pos + 4 <= blob.size())
+            {
+                const uint32_t propCount = readU32 (blob, pos);
+                std::vector<StateEntry> props;
+                for (uint32_t p = 0; p < propCount; ++p)
+                {
+                    StateEntry e;
+                    const uint32_t kLen = readU32 (blob, pos);
+                    if (pos + kLen > blob.size()) break;
+                    e.keyUri.assign (reinterpret_cast<const char*> (blob.data() + pos), kLen);
+                    pos += kLen;
+                    const uint32_t tLen = readU32 (blob, pos);
+                    if (pos + tLen > blob.size()) break;
+                    e.typeUri.assign (reinterpret_cast<const char*> (blob.data() + pos), tLen);
+                    pos += tLen;
+                    e.flags = readU32 (blob, pos);
+                    const uint32_t dLen = readU32 (blob, pos);
+                    if (pos + dLen > blob.size()) break;
+                    e.data.assign (blob.data() + pos, blob.data() + pos + dLen);
+                    pos += dLen;
+                    props.push_back (std::move (e));
+                }
+
+                if (! props.empty() && desc && desc->extension_data && instance)
+                {
+                    if (auto* st = static_cast<const Lv2StateInterface*> (desc->extension_data ("http://lv2plug.in/ns/ext/state#interface")))
+                    {
+                        if (st->restore)
+                        {
+                            struct RestoreCtx { UridRegistry* urids; const std::vector<StateEntry>* entries; } ctx { urids.get(), &props };
+                            auto retrieveFn = [] (void* h, uint32_t key, size_t* sz, uint32_t* type, uint32_t* flags) -> const void*
+                            {
+                                auto* c = static_cast<RestoreCtx*> (h);
+                                const char* kUri = c->urids->unmap (key);
+                                if (! kUri) return nullptr;
+                                for (const auto& e : *c->entries)
+                                {
+                                    if (e.keyUri == kUri)
+                                    {
+                                        if (sz)    *sz = e.data.size();
+                                        if (type)  *type = c->urids->map (e.typeUri.c_str());
+                                        if (flags) *flags = e.flags;
+                                        return e.data.data();
+                                    }
+                                }
+                                return nullptr;
+                            };
+                            st->restore (instance, retrieveFn, &ctx, 0, featureList);
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
         void setupParameters()
         {
+            uridAtomSequence = urids->map ("http://lv2plug.in/ns/ext/atom#Sequence");
+            uridMidiEvent    = urids->map ("http://lv2plug.in/ns/ext/midi#MidiEvent");
+
             controlValues.resize (info.ports.size(), 0.0f);
             controlPortToParam.assign (info.ports.size(), -1);
 
@@ -172,6 +496,11 @@ namespace
                 {
                     if (p.isInput)  audioInPorts.push_back (p.index);
                     if (p.isOutput) audioOutPorts.push_back (p.index);
+                }
+                else if (p.isAtom)
+                {
+                    if (p.isInput)  atomInPorts.push_back (p.index);
+                    if (p.isOutput) atomOutPorts.push_back (p.index);
                 }
                 else if (p.isControl)
                 {
@@ -186,6 +515,10 @@ namespace
                         desc->connect_port (instance, static_cast<uint32_t> (p.index), &controlValues[i]);
                 }
             }
+
+            atomBuffers.resize (atomInPorts.size() + atomOutPorts.size());
+            for (auto& b : atomBuffers)
+                b.assign (16384, 0);
         }
     };
 }
@@ -219,6 +552,9 @@ std::vector<Lv2PluginInfo> scanLv2Bundle (const std::filesystem::path& bundleDir
     constexpr std::string_view kLv2Max    = "http://lv2plug.in/ns/lv2core#maximum";
     constexpr std::string_view kAudioPort = "http://lv2plug.in/ns/lv2core#AudioPort";
     constexpr std::string_view kCtrlPort  = "http://lv2plug.in/ns/lv2core#ControlPort";
+    constexpr std::string_view kAtomPort  = "http://lv2plug.in/ns/ext/atom#AtomPort";
+    constexpr std::string_view kAtomSupp  = "http://lv2plug.in/ns/ext/atom#supports";
+    constexpr std::string_view kMidiEvent = "http://lv2plug.in/ns/ext/midi#MidiEvent";
     constexpr std::string_view kInPort    = "http://lv2plug.in/ns/lv2core#InputPort";
     constexpr std::string_view kOutPort   = "http://lv2plug.in/ns/lv2core#OutputPort";
 
@@ -255,9 +591,13 @@ std::vector<Lv2PluginInfo> scanLv2Bundle (const std::filesystem::path& bundleDir
             {
                 if (typeTerm.value == kAudioPort) port.isAudio = true;
                 if (typeTerm.value == kCtrlPort)  port.isControl = true;
+                if (typeTerm.value == kAtomPort)  port.isAtom = true;
                 if (typeTerm.value == kInPort)    port.isInput = true;
                 if (typeTerm.value == kOutPort)   port.isOutput = true;
             }
+            for (const auto& suppTerm : graph.findObjects (portObj.value, kAtomSupp))
+                if (suppTerm.value == kMidiEvent) port.supportsMidi = true;
+
             info.ports.push_back (std::move (port));
         }
 
@@ -322,25 +662,28 @@ std::unique_ptr<AudioProcessor> instantiateLv2Plugin (const Lv2PluginInfo& info,
         return nullptr;
     }
 
-    const Lv2Feature* emptyFeatures[1] = { nullptr };
-    const std::string bundleStr = info.bundleDir.string() + "/";
-    Lv2Handle handle = matched->instantiate (matched, sampleRate > 0.0 ? sampleRate : 48000.0,
-                                             bundleStr.c_str(), emptyFeatures);
-    if (! handle)
-    {
-        if (errorOut) *errorOut = "LV2 instantiate() returned null";
-       #if !defined(_WIN32)
-        dlclose (lib);
-       #else
-        FreeLibrary (static_cast<HMODULE> (lib));
-       #endif
-        return nullptr;
-    }
-
     auto proc = std::make_unique<Lv2PluginProcessor>();
     proc->info = info;
     proc->libHandle = lib;
     proc->desc = matched;
+
+    proc->uridMapFeature   = { proc->urids.get(), &staticUridMap };
+    proc->uridUnmapFeature = { proc->urids.get(), &staticUridUnmap };
+    proc->featMap   = { "http://lv2plug.in/ns/ext/urid#map",   &proc->uridMapFeature };
+    proc->featUnmap = { "http://lv2plug.in/ns/ext/urid#unmap", &proc->uridUnmapFeature };
+    proc->featureList[0] = &proc->featMap;
+    proc->featureList[1] = &proc->featUnmap;
+    proc->featureList[2] = nullptr;
+
+    const std::string bundleStr = info.bundleDir.string() + "/";
+    Lv2Handle handle = matched->instantiate (matched, sampleRate > 0.0 ? sampleRate : 48000.0,
+                                             bundleStr.c_str(), proc->featureList);
+    if (! handle)
+    {
+        if (errorOut) *errorOut = "LV2 instantiate() returned null";
+        return nullptr;
+    }
+
     proc->instance = handle;
     proc->setupParameters();
     proc->prepareToPlay (sampleRate > 0.0 ? sampleRate : 48000.0, 512);

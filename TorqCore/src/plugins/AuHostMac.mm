@@ -1,6 +1,8 @@
 #include "tq/AudioGraph.h"
 
+#import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <AudioUnit/AUCocoaUIView.h>
 #import <CoreFoundation/CoreFoundation.h>
 
 #include <cstring>
@@ -73,6 +75,117 @@ namespace
         int getNumInputChannels() const noexcept override  { return inChannels; }
         int getNumOutputChannels() const noexcept override { return outChannels; }
 
+        static OSStatus hostGetBeatAndTempo (void* inHostUserData, Float64* outCurrentBeat, Float64* outCurrentTempo)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (inHostUserData);
+            if (! self) return noErr;
+            if (outCurrentBeat)  *outCurrentBeat  = self->playHead.ppqPosition;
+            if (outCurrentTempo) *outCurrentTempo = self->playHead.bpm > 0.0 ? self->playHead.bpm : 120.0;
+            return noErr;
+        }
+
+        static OSStatus hostGetMusicalTimeLocation (void* inHostUserData, UInt32* outDeltaSampleOffsetToNextBeat,
+                                                    Float32* outTimeSigNumerator, UInt32* outTimeSigDenominator,
+                                                    Float64* outCurrentMeasureDownBeat)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (inHostUserData);
+            if (! self) return noErr;
+            if (outDeltaSampleOffsetToNextBeat) *outDeltaSampleOffsetToNextBeat = 0;
+            if (outTimeSigNumerator)   *outTimeSigNumerator   = static_cast<Float32> (max (1, self->playHead.timeSigNumerator));
+            if (outTimeSigDenominator) *outTimeSigDenominator = static_cast<UInt32> (max (1, self->playHead.timeSigDenominator));
+            if (outCurrentMeasureDownBeat) *outCurrentMeasureDownBeat = 0.0;
+            return noErr;
+        }
+
+        static OSStatus hostGetTransportState (void* inHostUserData, Boolean* outIsPlaying, Boolean* outTransportStateChanged,
+                                               Float64* outCurrentSampleInTimeLine, Boolean* outIsCycling,
+                                               Float64* outCycleStartBeat, Float64* outCycleEndBeat)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (inHostUserData);
+            if (! self) return noErr;
+            if (outIsPlaying) *outIsPlaying = self->playHead.isPlaying;
+            if (outTransportStateChanged) *outTransportStateChanged = false;
+            if (outCurrentSampleInTimeLine) *outCurrentSampleInTimeLine = static_cast<Float64> (self->playHead.samplePosition);
+            if (outIsCycling) *outIsCycling = self->playHead.isLooping;
+            if (outCycleStartBeat) *outCycleStartBeat = 0.0;
+            if (outCycleEndBeat) *outCycleEndBeat = 0.0;
+            return noErr;
+        }
+
+        bool hasNativeEditor() const noexcept override
+        {
+            if (! unit) return false;
+            UInt32 dataSize = 0;
+            Boolean writable = false;
+            return AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) == noErr
+                   && dataSize >= sizeof (AudioUnitCocoaViewInfo);
+        }
+
+        void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
+        {
+            if (! unit) return nullptr;
+            UInt32 dataSize = 0;
+            Boolean writable = false;
+            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) != noErr
+                || dataSize < sizeof (AudioUnitCocoaViewInfo))
+                return nullptr;
+
+            std::vector<uint8_t> raw (dataSize);
+            auto* viewInfo = reinterpret_cast<AudioUnitCocoaViewInfo*> (raw.data());
+            if (AudioUnitGetProperty (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, viewInfo, &dataSize) != noErr)
+                return nullptr;
+
+            NSView* auView = nil;
+            @autoreleasepool
+            {
+                NSURL* bundleUrl = (__bridge NSURL*) viewInfo->mCocoaAUViewBundleLocation;
+                NSString* factoryClassName = (__bridge NSString*) viewInfo->mCocoaAUViewClass[0];
+                if (bundleUrl && factoryClassName)
+                {
+                    NSBundle* viewBundle = [NSBundle bundleWithURL:bundleUrl];
+                    if (viewBundle)
+                    {
+                        Class factoryClass = [viewBundle classNamed:factoryClassName];
+                        if (factoryClass && [factoryClass conformsToProtocol:@protocol(AUCocoaUIBase)])
+                        {
+                            id<AUCocoaUIBase> factory = [[factoryClass alloc] init];
+                            auView = [factory uiViewForAudioUnit:unit withSize:NSMakeSize (600, 400)];
+                            if (auView)
+                            {
+                                const NSRect frame = [auView frame];
+                                widthOut  = max (100, static_cast<int> (frame.size.width));
+                                heightOut = max (100, static_cast<int> (frame.size.height));
+                                if (parentNativeView)
+                                {
+                                    NSView* parent = (__bridge NSView*) parentNativeView;
+                                    [parent addSubview:auView];
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (viewInfo->mCocoaAUViewBundleLocation)
+                CFRelease (viewInfo->mCocoaAUViewBundleLocation);
+            const size_t numClasses = (dataSize - sizeof (CFURLRef)) / sizeof (CFStringRef);
+            for (size_t i = 0; i < numClasses; ++i)
+                if (viewInfo->mCocoaAUViewClass[i])
+                    CFRelease (viewInfo->mCocoaAUViewClass[i]);
+
+            return auView ? (__bridge_retained void*) auView : nullptr;
+        }
+
+        void destroyNativeEditorView (void* view) override
+        {
+            if (! view) return;
+            @autoreleasepool
+            {
+                NSView* auView = (__bridge_transfer NSView*) view;
+                [auView removeFromSuperview];
+            }
+        }
+
         static OSStatus inputRenderCallback (void* inRefCon,
                                              AudioUnitRenderActionFlags*,
                                              const AudioTimeStamp*,
@@ -114,6 +227,13 @@ namespace
                 AudioUnitUninitialize (unit);
                 initialized = false;
             }
+
+            HostCallbackInfo hostCb {};
+            hostCb.hostUserData = this;
+            hostCb.beatAndTempoProc = &AuPluginProcessor::hostGetBeatAndTempo;
+            hostCb.musicalTimeLocationProc = &AuPluginProcessor::hostGetMusicalTimeLocation;
+            hostCb.transportStateProc = &AuPluginProcessor::hostGetTransportState;
+            AudioUnitSetProperty (unit, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, 0, &hostCb, sizeof (hostCb));
 
             AudioStreamBasicDescription asbd {};
             asbd.mSampleRate       = currentRate;
@@ -171,7 +291,6 @@ namespace
             if (outputScratch.getNumSamples() < numFrames)
                 outputScratch.setSize (max (1, outChannels), numFrames);
 
-            // Dispatch MIDI events if instrument/music effect
             for (const auto& ev : midi)
             {
                 const uint8_t* raw = ev.message.getRawData();
@@ -201,6 +320,7 @@ namespace
             ts.mFlags = kAudioTimeStampSampleTimeValid;
             ts.mSampleTime = static_cast<Float64> (sampleTime);
             sampleTime += numFrames;
+            playHead.samplePosition += numFrames;
 
             AudioUnitRenderActionFlags flags = 0;
             if (AudioUnitRender (unit, &flags, &ts, 0, static_cast<UInt32> (numFrames), abl) == noErr)
