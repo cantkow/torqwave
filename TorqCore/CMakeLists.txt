@@ -28,6 +28,7 @@ if(APPLE)
         src/audio/hal/CoreMidiHal.mm
         src/plugins/AuHostMac.mm
         src/gui/CocoaPeer.mm
+        src/framework/TorqFrameworkMac.mm
     )
 elseif(WIN32)
     list(APPEND TORQCORE_PLATFORM_SOURCES
@@ -71,6 +72,7 @@ add_library(TorqCore STATIC
     src/plugins/TurtleParser.cpp
     src/plugins/Lv2Host.cpp
     src/plugins/Vst3Host.cpp
+    src/framework/TorqFramework.cpp
     ${TORQCORE_PLATFORM_SOURCES}
 )
 
@@ -108,12 +110,13 @@ if(APPLE)
         src/audio/hal/CoreMidiHal.mm
         src/plugins/AuHostMac.mm
         src/gui/CocoaPeer.mm
+        src/framework/TorqFrameworkMac.mm
         PROPERTIES
             LANGUAGE CXX
             COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
     )
 elseif(WIN32)
-    target_link_libraries(TorqCore PRIVATE winhttp winmm ws2_32 ole32 user32 gdi32)
+    target_link_libraries(TorqCore PRIVATE winhttp winmm ws2_32 ole32 user32 gdi32 shell32)
 else()
     target_link_libraries(TorqCore PRIVATE ${CMAKE_DL_LIBS} asound X11 pthread)
 endif()

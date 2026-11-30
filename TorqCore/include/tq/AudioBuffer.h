@@ -285,6 +285,30 @@ namespace tq
                              static_cast<size_t> (count) * sizeof (SampleType));
         }
 
+        void copyFrom (int dstCh, int dstStart, const AudioBuffer& src, int srcCh, int srcStart, int count) noexcept
+        {
+            if (count > 0 && isPositiveAndBelow (dstCh, numChannels) && isPositiveAndBelow (srcCh, src.numChannels))
+                std::memmove (channels[static_cast<size_t> (dstCh)] + dstStart,
+                              src.getReadPointer (srcCh, srcStart),
+                              static_cast<size_t> (count) * sizeof (SampleType));
+        }
+
+        void copyFrom (int dstCh, int dstStart, const SampleType* src, int count, SampleType gain) noexcept
+        {
+            if (count <= 0) return;
+            SampleType* dst = channels[static_cast<size_t> (dstCh)] + dstStart;
+            for (int i = 0; i < count; ++i) dst[i] = src[i] * gain;
+        }
+
+        void copyFromWithRamp (int dstCh, int dstStart, const SampleType* src, int count, SampleType startGain, SampleType endGain) noexcept
+        {
+            if (count <= 0) return;
+            SampleType* dst = channels[static_cast<size_t> (dstCh)] + dstStart;
+            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            for (int i = 0; i < count; ++i)
+                dst[i] = src[i] * static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+        }
+
         void addFrom (int dstCh, int dstStart, const SampleType* src, int count, SampleType gain = SampleType (1)) noexcept
         {
             if (count <= 0) return;
@@ -299,6 +323,89 @@ namespace tq
                 for (int i = 0; i < count; ++i)
                     dst[i] += src[i] * gain;
             }
+        }
+
+        void addFrom (int dstCh, int dstStart, const AudioBuffer& src, int srcCh, int srcStart, int count, SampleType gain = SampleType (1)) noexcept
+        {
+            if (count > 0 && isPositiveAndBelow (dstCh, numChannels) && isPositiveAndBelow (srcCh, src.numChannels))
+                addFrom (dstCh, dstStart, src.getReadPointer (srcCh, srcStart), count, gain);
+        }
+
+        void addFromWithRamp (int dstCh, int dstStart, const SampleType* src, int count, SampleType startGain, SampleType endGain) noexcept
+        {
+            if (count <= 0) return;
+            SampleType* dst = channels[static_cast<size_t> (dstCh)] + dstStart;
+            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            for (int i = 0; i < count; ++i)
+                dst[i] += src[i] * static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+        }
+
+        void applyGainRamp (int ch, int startSample, int count, SampleType startGain, SampleType endGain) noexcept
+        {
+            if (count <= 0 || ! isPositiveAndBelow (ch, numChannels)) return;
+            SampleType* dst = channels[static_cast<size_t> (ch)] + startSample;
+            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            for (int i = 0; i < count; ++i)
+                dst[i] *= static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+        }
+
+        void applyGainRamp (int startSample, int count, SampleType startGain, SampleType endGain) noexcept
+        {
+            for (int ch = 0; ch < numChannels; ++ch)
+                applyGainRamp (ch, startSample, count, startGain, endGain);
+        }
+
+        [[nodiscard]] SampleType getMagnitude (int ch, int startSample, int count) const noexcept
+        {
+            if (count <= 0 || ! isPositiveAndBelow (ch, numChannels)) return SampleType (0);
+            const SampleType* p = channels[static_cast<size_t> (ch)] + startSample;
+            SampleType peak = SampleType (0);
+            for (int i = 0; i < count; ++i) peak = max (peak, static_cast<SampleType> (std::abs (p[i])));
+            return peak;
+        }
+
+        [[nodiscard]] SampleType getMagnitude (int startSample, int count) const noexcept
+        {
+            SampleType peak = SampleType (0);
+            for (int ch = 0; ch < numChannels; ++ch) peak = max (peak, getMagnitude (ch, startSample, count));
+            return peak;
+        }
+
+        [[nodiscard]] SampleType getRMSLevel (int ch, int startSample, int count) const noexcept
+        {
+            if (count <= 0 || ! isPositiveAndBelow (ch, numChannels)) return SampleType (0);
+            const SampleType* p = channels[static_cast<size_t> (ch)] + startSample;
+            double sum = 0.0;
+            for (int i = 0; i < count; ++i) sum += static_cast<double> (p[i]) * static_cast<double> (p[i]);
+            return static_cast<SampleType> (std::sqrt (sum / static_cast<double> (count)));
+        }
+
+        [[nodiscard]] Range<SampleType> findMinMax (int ch, int startSample, int count) const noexcept
+        {
+            if (count <= 0 || ! isPositiveAndBelow (ch, numChannels)) return {};
+            const SampleType* p = channels[static_cast<size_t> (ch)] + startSample;
+            SampleType lo = p[0], hi = p[0];
+            for (int i = 1; i < count; ++i) { if (p[i] < lo) lo = p[i]; if (p[i] > hi) hi = p[i]; }
+            return { lo, hi };
+        }
+
+        void makeCopyOf (const AudioBuffer& other, bool avoidReallocating = false)
+        {
+            setSize (other.numChannels, other.numSamples, false, false, avoidReallocating);
+            for (int ch = 0; ch < numChannels; ++ch)
+                copyFrom (ch, 0, other.getReadPointer (ch), numSamples);
+        }
+
+        void reverse (int ch, int startSample, int count) noexcept
+        {
+            if (count <= 1 || ! isPositiveAndBelow (ch, numChannels)) return;
+            SampleType* p = channels[static_cast<size_t> (ch)] + startSample;
+            std::reverse (p, p + count);
+        }
+
+        void reverse (int startSample, int count) noexcept
+        {
+            for (int ch = 0; ch < numChannels; ++ch) reverse (ch, startSample, count);
         }
 
         void applyGain (int ch, int startSample, int count, SampleType gain) noexcept
