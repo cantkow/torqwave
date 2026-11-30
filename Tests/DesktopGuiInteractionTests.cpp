@@ -1,13 +1,16 @@
 #include <torq/TorqHeader.h>
 #include "DesktopGuiInteractionTests.h"
 #include "TestUtils.h"
+#include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
 #include "../Source/InstrumentKeys.h"
 #include "../Source/MidiInput.h"
+#include "../Source/MultitrackView.h"
 #include "../Source/NoteEditor.h"
+#include "../Source/OpenFiles.h"
 #include "../Source/SoundLibraryView.h"
 #include "../Source/Spectrogram.h"
 #include "../Source/Theme.h"
@@ -1156,7 +1159,7 @@ namespace
     }
 
     //==========================================================================
-    void testFullTorqCoreParityFeatures()
+    void testFullTorqCoreParityFeatures (AudioEngine& engine)
     {
         std::cout << "Desktop GUI - Full TorqCore Parity (GenericEditor, Fonts, Multiline, Tooltips, CallOutBox, Progress, MenuBar):" << std::endl;
 
@@ -1550,6 +1553,133 @@ namespace
                    "parity: zero-alloc vDSP Fft Spectrogram measures 1875 Hz -6 dBFS sine accurately (" + torq::String (peakDb, 2) + " dB)");
         }
 
+        // 12) FilesPanel (ListBox) -> MultitrackView drag-and-drop + row-local close button + TreeView & cross-window D&D
+        {
+            struct DndHost : torq::Component, torq::DragAndDropContainer {};
+            DndHost mainWin;
+            mainWin.setBounds (0, 0, 960, 420);
+            mainWin.setVisible (true);
+
+            OpenFiles openFiles (engine);
+            {
+                torq::AudioBuffer<float> b1 (2, 4800);
+                b1.clear();
+                engine.document.reset (AudioEdits::fromBuffer (std::move (b1)), 48000.0, torq::File ("/tmp/snare_test.wav"), 24);
+                openFiles.prepareForAnother ({});
+                torq::AudioBuffer<float> b2 (2, 4800);
+                b2.clear();
+                engine.document.reset (AudioEdits::fromBuffer (std::move (b2)), 48000.0, torq::File ("/tmp/kick_test.wav"), 24);
+            }
+
+            FilesPanel filesPanel (openFiles);
+            int chosenRow = -1, closedRow = -1;
+            filesPanel.onChoose = [&] (int r) { chosenRow = r; };
+            filesPanel.onClose  = [&] (int r) { closedRow = r; };
+            filesPanel.setBounds (0, 0, 240, 420);
+            mainWin.addAndMakeVisible (filesPanel);
+
+            MultitrackView mt (engine);
+            int droppedRow = -1, droppedTrack = -1;
+            torq::int64 droppedFrame = -1;
+            mt.onOpenFileDropped = [&] (int row, int track, torq::int64 frame)
+            {
+                droppedRow = row;
+                droppedTrack = track;
+                droppedFrame = frame;
+            };
+            mt.setBounds (240, 0, 720, 420);
+            mainWin.addAndMakeVisible (mt);
+
+            DesktopSim sim (mainWin);
+            // Drag row 0 from FilesPanel into MultitrackView lanes (must drop row 0 and NOT fire onChoose!)
+            sim.drag ({ 80.0f, 20.0f }, { 560.0f, 120.0f });
+            const bool droppedOk = (droppedRow == 0 && droppedTrack >= 0 && droppedFrame >= 0 && chosenRow == -1);
+
+            // Plain click on row 0 selects it on mouseUp
+            sim.click ({ 80.0f, 20.0f });
+            const bool clickedRow0 = (chosenRow == 0);
+
+            // Click the 'x' close button on row 1 (list is at (8, 6, 224, 408), rowHeight=40, closeBounds={224-26, 11, 18, 18} -> root x=206..224, y=57..75)
+            sim.click ({ 215.0f, 66.0f });
+            const bool closedRow1 = (closedRow == 1);
+
+            check (droppedOk && clickedRow0 && closedRow1,
+                   "parity: FilesPanel ListBox drags open files into MultitrackView, selects on click, and closes row 1 via row-local coords"
+                   " (dropped=" + torq::String (droppedRow) + ", track=" + torq::String (droppedTrack)
+                   + ", frame=" + torq::String (droppedFrame) + ", chosen=" + torq::String (chosenRow)
+                   + ", closed=" + torq::String (closedRow) + ")");
+
+            // Cross-window DragAndDropContainer + TreeView drag-source test
+            struct FloatingSrc : torq::Component, torq::DragAndDropContainer {};
+            struct CrossTarget : torq::Component, torq::DragAndDropTarget
+            {
+                torq::String got;
+                bool isInterestedInDragSource (const SourceDetails&) override { return true; }
+                void itemDropped (const SourceDetails& d) override { got = d.description.toString(); }
+            };
+            struct DragTreeItem : torq::TreeViewItem
+            {
+                bool mightContainSubItems() override { return false; }
+                torq::var getDragSourceDescription() override { return "seq:/tmp/demo.tqseq"; }
+            };
+
+            FloatingSrc floatWin;
+            floatWin.setBounds (50, 50, 200, 200);
+            floatWin.setVisible (true);
+            floatWin.addToDesktop (0);
+
+            torq::TreeView tv;
+            tv.setRootItemVisible (true);
+            auto* rootItem = new DragTreeItem();
+            tv.setRootItem (rootItem);
+            tv.setBounds (0, 0, 200, 200);
+            floatWin.addAndMakeVisible (tv);
+
+            CrossTarget destWin;
+            destWin.setBounds (300, 50, 200, 200);
+            destWin.setVisible (true);
+            destWin.addToDesktop (0);
+
+            DesktopSim floatSim (floatWin);
+            // Drag from floatWin's TreeView (screen x=110, y=62) onto destWin (screen x=380, y=120 -> floatWin-local x=330, y=70)
+            floatSim.drag ({ 60.0f, 12.0f }, { 330.0f, 70.0f });
+
+            destWin.removeFromDesktop();
+            floatWin.removeFromDesktop();
+            tv.setRootItem (nullptr);
+            delete rootItem;
+
+            check (destWin.got == "seq:/tmp/demo.tqseq",
+                   "parity: TreeView initiates drag-and-drop across separate top-level Desktop windows");
+        }
+
+        // 13) Vst3PluginFormat::searchPathsForPlugins does not descend inside .vst3 bundle directories
+        {
+            const auto tmpRoot = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                     .getChildFile ("tq_vst3_walk_test");
+            tmpRoot.deleteRecursively();
+            const auto bundle = tmpRoot.getChildFile ("Vendor").getChildFile ("FakeSynth.vst3");
+            const auto nested = bundle.getChildFile ("Contents").getChildFile ("MacOS").getChildFile ("FakeSynth.vst3");
+            nested.getParentDirectory().createDirectory();
+            nested.replaceWithText ("stub");
+
+            torq::AudioPluginFormatManager fm;
+            torq::addDefaultFormatsToManager (fm);
+            torq::StringArray found;
+            for (auto* f : fm.getFormats())
+            {
+                if (f->getName() == "VST3")
+                {
+                    torq::FileSearchPath sp;
+                    sp.add (tmpRoot);
+                    found = f->searchPathsForPlugins (sp, true, false);
+                }
+            }
+            tmpRoot.deleteRecursively();
+            check (found.size() == 1 && found[0] == bundle.getFullPathName(),
+                   "parity: VST3 directory scan finds bundle root without recursing into Contents/MacOS/*.vst3");
+        }
+
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
 }
@@ -1561,5 +1691,5 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testSoundLibraryBrowserInteractive();
     testCoreInteractiveWidgets (engine);
     testGraphicsDialogsAndMenus();
-    testFullTorqCoreParityFeatures();
+    testFullTorqCoreParityFeatures (engine);
 }

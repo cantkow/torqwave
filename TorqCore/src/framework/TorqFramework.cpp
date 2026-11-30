@@ -188,8 +188,24 @@ namespace
         StringArray searchPathsForPlugins (const FileSearchPath& dirs, bool recursive, bool) override
         {
             StringArray out;
-            for (const auto& f : dirs.findChildFiles (File::findFilesAndDirectories, recursive, "*.vst3"))
-                out.addIfNotAlreadyThere (f.getFullPathName());
+            auto walk = [&] (auto&& self, const File& dir) -> void
+            {
+                if (! dir.isDirectory()) return;
+                for (const auto& child : dir.findChildFiles (File::findFilesAndDirectories, false, "*"))
+                {
+                    if (child.hasFileExtension ("vst3"))
+                    {
+                        // Never recurse inside a .vst3 bundle directory (macOS/Linux/Windows bundle layout)
+                        out.addIfNotAlreadyThere (child.getFullPathName());
+                    }
+                    else if (recursive && child.isDirectory())
+                    {
+                        self (self, child);
+                    }
+                }
+            };
+            for (int i = 0; i < dirs.getNumPaths(); ++i)
+                walk (walk, dirs[i]);
             return out;
         }
 
@@ -226,7 +242,10 @@ namespace
                 {
                     if (auto proc = tq::instantiateVst3Plugin (info, sr, blk, &err))
                     {
-                        cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), desc), {});
+                        PluginDescription fullDesc = desc;
+                        fullDesc.numInputChannels  = proc->getNumInputChannels();
+                        fullDesc.numOutputChannels = proc->getNumOutputChannels();
+                        cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});
                         return;
                     }
                 }
@@ -273,8 +292,19 @@ namespace
         StringArray searchPathsForPlugins (const FileSearchPath& dirs, bool recursive, bool) override
         {
             StringArray out;
-            for (const auto& f : dirs.findChildFiles (File::findDirectories, recursive, "*.lv2"))
-                out.addIfNotAlreadyThere (f.getFullPathName());
+            auto walk = [&] (auto&& self, const File& dir) -> void
+            {
+                if (! dir.isDirectory()) return;
+                for (const auto& child : dir.findChildFiles (File::findDirectories, false, "*"))
+                {
+                    if (child.hasFileExtension ("lv2"))
+                        out.addIfNotAlreadyThere (child.getFullPathName());
+                    else if (recursive)
+                        self (self, child);
+                }
+            };
+            for (int i = 0; i < dirs.getNumPaths(); ++i)
+                walk (walk, dirs[i]);
             return out;
         }
 
@@ -434,8 +464,8 @@ namespace
                     fullDesc.uniqueId = static_cast<int> (a.componentSubType ^ (a.componentManufacturer << 1));
                     fullDesc.isInstrument = (a.componentType == 0x61756d75u);
                     if (fullDesc.category.isEmpty()) fullDesc.category = fullDesc.isInstrument ? "Synth" : "Effect";
-                    fullDesc.numInputChannels = fullDesc.isInstrument ? 0 : 2;
-                    fullDesc.numOutputChannels = 2;
+                    fullDesc.numInputChannels  = proc->getNumInputChannels();
+                    fullDesc.numOutputChannels = proc->getNumOutputChannels();
                     cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});
                     return;
                 }

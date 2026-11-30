@@ -2780,40 +2780,36 @@ namespace torq
             if (! isEnabled() || ! model) return;
             grabKeyboardFocus();
             const int row = getRowContainingPosition (e.x, e.y);
+            pressedRow = row;
+            dragStarted = false;
             if (row < 0)
             {
                 if (! e.mods.isPopupMenu()) deselectAllRows();
                 return;
             }
-            if (selectOnDown)
+            if (selectOnDown || e.mods.isPopupMenu())
             {
-                if (e.mods.isPopupMenu())
-                {
-                    if (! isRowSelected (row)) selectRow (row, true, true);
-                }
-                else if (multiSelect && e.mods.isShiftDown() && lastSelected >= 0)
-                {
-                    const int lo = jmin (lastSelected, row);
-                    const int hi = jmax (lastSelected, row);
-                    selected.addRange ({ lo, hi + 1 });
-                    lastSelected = row;
-                    model->selectedRowsChanged (row);
-                    repaint();
-                }
-                else if (multiSelect && (e.mods.isCommandDown() || e.mods.isCtrlDown()))
-                {
-                    if (isRowSelected (row)) selected.removeRange ({ row, row + 1 });
-                    else selected.addRange ({ row, row + 1 });
-                    lastSelected = isRowSelected (row) ? row : getSelectedRow();
-                    model->selectedRowsChanged (lastSelected);
-                    repaint();
-                }
-                else
-                {
-                    selectRow (row, true, true);
-                }
+                applyRowSelectionOnClick (row, e);
+                handleRowClicked (row, e);
             }
-            handleRowClicked (row, e);
+        }
+
+        void mouseDrag (const MouseEvent& e) override;
+
+        void mouseUp (const MouseEvent& e) override
+        {
+            const int row = pressedRow;
+            const bool didDrag = dragStarted;
+            pressedRow = -1;
+            dragStarted = false;
+            if (! isEnabled() || ! model || selectOnDown || didDrag || e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown())
+                return;
+            const int upRow = getRowContainingPosition (e.x, e.y);
+            if (row >= 0 && upRow == row)
+            {
+                applyRowSelectionOnClick (row, e);
+                handleRowClicked (row, e);
+            }
         }
 
         void mouseDoubleClick (const MouseEvent& e) override
@@ -2885,8 +2881,48 @@ namespace torq
 
     protected:
         [[nodiscard]] virtual int getContentTopOffset() const noexcept { return 0; }
-        virtual void handleRowClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemClicked (row, e); }
-        virtual void handleRowDoubleClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemDoubleClicked (row, e); }
+        [[nodiscard]] MouseEvent makeRowLocalEvent (int row, const MouseEvent& e) const noexcept
+        {
+            const int rowY = getContentTopOffset() + row * rowHeight - scrollY;
+            MouseEvent rel = e;
+            rel.position.y -= static_cast<float> (rowY);
+            rel.mouseDownPos.y -= static_cast<float> (rowY);
+            rel.mouseDownPosition.y -= static_cast<float> (rowY);
+            rel.y -= rowY;
+            return rel;
+        }
+        virtual void handleRowClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemClicked (row, makeRowLocalEvent (row, e)); }
+        virtual void handleRowDoubleClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemDoubleClicked (row, makeRowLocalEvent (row, e)); }
+
+        void applyRowSelectionOnClick (int row, const MouseEvent& e)
+        {
+            if (! model) return;
+            if (e.mods.isPopupMenu())
+            {
+                if (! isRowSelected (row)) selectRow (row, true, true);
+            }
+            else if (multiSelect && e.mods.isShiftDown() && lastSelected >= 0)
+            {
+                const int lo = jmin (lastSelected, row);
+                const int hi = jmax (lastSelected, row);
+                selected.addRange ({ lo, hi + 1 });
+                lastSelected = row;
+                model->selectedRowsChanged (row);
+                repaint();
+            }
+            else if (multiSelect && (e.mods.isCommandDown() || e.mods.isCtrlDown()))
+            {
+                if (isRowSelected (row)) selected.removeRange ({ row, row + 1 });
+                else selected.addRange ({ row, row + 1 });
+                lastSelected = isRowSelected (row) ? row : getSelectedRow();
+                model->selectedRowsChanged (lastSelected);
+                repaint();
+            }
+            else
+            {
+                selectRow (row, true, true);
+            }
+        }
 
         void setScrollY (int y)
         {
@@ -2918,8 +2954,8 @@ namespace torq
         void scrollBarMoved (ScrollBar*, double newStart) override { setScrollY (roundToInt (newStart)); }
 
         ListBoxModel* model = nullptr;
-        int rowHeight = 22, scrollY = 0, lastSelected = -1, scrollBarW = 10;
-        bool multiSelect = false, selectOnDown = true;
+        int rowHeight = 22, scrollY = 0, lastSelected = -1, scrollBarW = 10, pressedRow = -1;
+        bool multiSelect = false, selectOnDown = true, dragStarted = false;
         SparseSet<int> selected;
         ScrollBar vScroll { true };
         Viewport vp;
@@ -3145,6 +3181,7 @@ namespace torq
         void selectedRowsChanged (int last) override { if (tableModel) tableModel->selectedRowsChanged (last); }
         void deleteKeyPressed (int last) override { if (tableModel) tableModel->deleteKeyPressed (last); }
         void returnKeyPressed (int last) override { if (tableModel) tableModel->returnKeyPressed (last); }
+        var getDragSourceDescription (const SparseSet<int>& rows) override { return tableModel ? tableModel->getDragSourceDescription (rows) : var(); }
 
         TableListBoxModel* tableModel = nullptr;
         TableHeaderComponent header;
@@ -3195,18 +3232,50 @@ namespace torq
         void updateDragOver (Component* root, Point<float> rootPos)
         {
             if (! dragActive || ! root) return;
-            Component* hit = root->getComponentAt (roundToInt (rootPos.x), roundToInt (rootPos.y));
             Component* targetComp = nullptr;
             DragAndDropTarget* target = nullptr;
-            for (Component* c = hit; c != nullptr; c = c->getParentComponent())
+            Point<int> targetLocalPos;
+
+            auto probeWindow = [&] (Component* win, Point<float> winPos) -> bool
             {
-                if (auto* t = dynamic_cast<DragAndDropTarget*> (c))
+                if (! win || ! win->isVisible()) return false;
+                Component* hit = win->getComponentAt (roundToInt (winPos.x), roundToInt (winPos.y));
+                for (Component* c = hit; c != nullptr; c = c->getParentComponent())
                 {
-                    auto d = activeDetails;
-                    d.localPosition = c->getLocalPoint (root, rootPos).roundToInt();
-                    if (t->isInterestedInDragSource (d)) { targetComp = c; target = t; break; }
+                    if (auto* t = dynamic_cast<DragAndDropTarget*> (c))
+                    {
+                        auto d = activeDetails;
+                        const auto lp = c->getLocalPoint (win, winPos).roundToInt();
+                        d.localPosition = lp;
+                        if (t->isInterestedInDragSource (d))
+                        {
+                            targetComp = c;
+                            target = t;
+                            targetLocalPos = lp;
+                            return true;
+                        }
+                    }
                 }
+                return false;
+            };
+
+            const Point<float> screenPt = root->localPointToGlobal ({ 0, 0 }).toFloat() + rootPos;
+            auto& desk = Desktop::getInstance();
+            bool probedRoot = false;
+            // Check topmost visible desktop windows first (supports floating panel <-> main window drops).
+            for (int i = desk.getNumComponents() - 1; i >= 0; --i)
+            {
+                auto* win = desk.getComponent (i);
+                if (! win || ! win->isVisible() || win->getBounds().isEmpty()) continue;
+                const auto localInWin = screenPt - win->localPointToGlobal ({ 0, 0 }).toFloat();
+                if (! win->getLocalBounds().toFloat().contains (localInWin)) continue;
+                if (win == root) probedRoot = true;
+                if (probeWindow (win, localInWin))
+                    break;
             }
+            if (! target && ! probedRoot)
+                probeWindow (root, rootPos);
+
             if (hoveredTarget != target)
             {
                 if (hoveredTarget) hoveredTarget->itemDragExit (activeDetails);
@@ -3215,16 +3284,18 @@ namespace torq
                 if (hoveredTarget && targetComp)
                 {
                     auto d = activeDetails;
-                    d.localPosition = targetComp->getLocalPoint (root, rootPos).roundToInt();
+                    d.localPosition = targetLocalPos;
                     hoveredTarget->itemDragEnter (d);
                 }
             }
             if (hoveredTarget && hoveredTargetComp.getComponent())
             {
                 auto d = activeDetails;
-                d.localPosition = hoveredTargetComp->getLocalPoint (root, rootPos).roundToInt();
+                d.localPosition = targetLocalPos;
                 hoveredTarget->itemDragMove (d);
             }
+            if (auto* top = root->getTopLevelComponent(); top && top->getPeer())
+                top->getPeer()->setMouseCursor (hoveredTarget ? MouseCursor::CopyingCursor : MouseCursor::DraggingHandCursor);
         }
         void finishDrag (Component* root, Point<float> rootPos)
         {
@@ -3237,10 +3308,21 @@ namespace torq
             hoveredTarget = nullptr;
             hoveredTargetComp = nullptr;
             if (activeContainer() == this) activeContainer() = nullptr;
+            if (root)
+                if (auto* top = root->getTopLevelComponent(); top && top->getPeer())
+                    top->getPeer()->setMouseCursor (MouseCursor::NormalCursor);
             if (tgt && tgtComp)
             {
-                details.localPosition = tgtComp->getLocalPoint (root, rootPos).roundToInt();
+                const Point<float> screenPt = root ? (root->localPointToGlobal ({ 0, 0 }).toFloat() + rootPos) : rootPos;
+                details.localPosition = (screenPt - tgtComp->localPointToGlobal ({ 0, 0 }).toFloat()).roundToInt();
                 tgt->itemDropped (details);
+            }
+            else if (root)
+            {
+                StringArray extFiles;
+                bool canMove = false;
+                if (shouldDropFilesWhenDraggedExternally (details, extFiles, canMove) && ! extFiles.isEmpty())
+                    performExternalDragDropOfFiles (extFiles, canMove, details.sourceComponent.getComponent());
             }
             dragOperationEnded (details);
         }
@@ -3250,6 +3332,25 @@ namespace torq
         DragAndDropTarget* hoveredTarget = nullptr;
         Component::SafePointer<Component> hoveredTargetComp;
     };
+
+    inline void ListBox::mouseDrag (const MouseEvent& e)
+    {
+        if (! isEnabled() || ! model || dragStarted || pressedRow < 0 || e.mods.isPopupMenu())
+            return;
+        if (e.getDistanceFromDragStart() < 4)
+            return;
+        SparseSet<int> dragRows = isRowSelected (pressedRow) ? selected : SparseSet<int>();
+        if (dragRows.isEmpty())
+            dragRows.addRange ({ pressedRow, pressedRow + 1 });
+        const var desc = model->getDragSourceDescription (dragRows);
+        if (desc.isVoid())
+            return;
+        if (auto* container = DragAndDropContainer::findParentDragContainerFor (this))
+        {
+            dragStarted = true;
+            container->startDragging (desc, this, {}, true, nullptr, &e.source);
+        }
+    }
 
     class FileDragAndDropTarget
     {
@@ -3431,6 +3532,8 @@ namespace torq
         {
             if (! isEnabled() || ! root) return;
             grabKeyboardFocus();
+            pressedItem = nullptr;
+            dragStarted = false;
             std::vector<Row> rows;
             collectVisible (rows);
             const int contentY = e.y + scrollY;
@@ -3444,6 +3547,7 @@ namespace torq
                         r.item->setOpen (! r.item->isOpen());
                         return;
                     }
+                    pressedItem = r.item;
                     if (! e.mods.isPopupMenu() || ! r.item->isSelected())
                         r.item->setSelected (true, ! (multiSelect && (e.mods.isCommandDown() || e.mods.isShiftDown())), sendNotification);
                     r.item->itemClicked (e);
@@ -3451,6 +3555,28 @@ namespace torq
                     return;
                 }
             }
+        }
+
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (! isEnabled() || ! pressedItem || dragStarted || e.mods.isPopupMenu())
+                return;
+            if (e.getDistanceFromDragStart() < 4)
+                return;
+            const var desc = pressedItem->getDragSourceDescription();
+            if (desc.isVoid())
+                return;
+            if (auto* container = DragAndDropContainer::findParentDragContainerFor (this))
+            {
+                dragStarted = true;
+                container->startDragging (desc, this, {}, true, nullptr, &e.source);
+            }
+        }
+
+        void mouseUp (const MouseEvent&) override
+        {
+            pressedItem = nullptr;
+            dragStarted = false;
         }
 
         void mouseDoubleClick (const MouseEvent& e) override
@@ -3580,7 +3706,8 @@ namespace torq
                 collectSelected (item->getSubItem (i), out);
         }
         TreeViewItem* root = nullptr;
-        bool rootVisible = true, defaultOpen = true, multiSelect = false;
+        TreeViewItem* pressedItem = nullptr;
+        bool rootVisible = true, defaultOpen = true, multiSelect = false, dragStarted = false;
         int indent = 16, scrollY = 0, scrollBarW = 10;
         ScrollBar vScroll { true };
         Viewport vp;

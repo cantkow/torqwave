@@ -8,13 +8,17 @@
 
 namespace torq
 {
+namespace { bool& desktopGuiActive() noexcept; }
+
 void Process::setDockIconVisible (bool visible)
 {
     @autoreleasepool
     {
         [NSApplication sharedApplication];
-        [NSApp setActivationPolicy:(visible ? NSApplicationActivationPolicyRegular
-                                            : NSApplicationActivationPolicyAccessory)];
+        const auto policy = visible ? NSApplicationActivationPolicyRegular
+                                    : (desktopGuiActive() ? NSApplicationActivationPolicyAccessory
+                                                          : NSApplicationActivationPolicyProhibited);
+        [NSApp setActivationPolicy:policy];
     }
 }
 
@@ -1976,10 +1980,22 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
 
     if (isWorker)
     {
-        desktopGuiActive() = false;
-        app->initialise (cmd);
-        MessageManager::getInstance()->runDispatchLoop();
-        app->shutdown();
+        @autoreleasepool
+        {
+            desktopGuiActive() = false;
+            [NSApplication sharedApplication];
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+            char cwdBuf[16] {};
+            if (::getcwd (cwdBuf, sizeof (cwdBuf)) != nullptr && std::strcmp (cwdBuf, "/") == 0)
+            {
+                NSString* tmp = NSTemporaryDirectory();
+                if (tmp.length > 0)
+                    (void) ::chdir (tmp.fileSystemRepresentation);
+            }
+            app->initialise (cmd);
+            MessageManager::getInstance()->runDispatchLoop();
+            app->shutdown();
+        }
         activeInstance() = nullptr;
         return 0;
     }

@@ -260,34 +260,84 @@ namespace
             hostCb.transportStateProc = &AuPluginProcessor::hostGetTransportState;
             AudioUnitSetProperty (unit, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, 0, &hostCb, sizeof (hostCb));
 
-            AudioStreamBasicDescription asbd {};
-            asbd.mSampleRate       = currentRate;
-            asbd.mFormatID         = kAudioFormatLinearPCM;
-            asbd.mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
-            asbd.mBitsPerChannel   = 32;
-            asbd.mFramesPerPacket  = 1;
-            asbd.mBytesPerFrame    = 4;
-            asbd.mBytesPerPacket   = 4;
+            UInt32 inBusCount = 0, outBusCount = 0, cntSz = sizeof (UInt32);
+            AudioUnitGetProperty (unit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Input, 0, &inBusCount, &cntSz);
+            cntSz = sizeof (UInt32);
+            AudioUnitGetProperty (unit, kAudioUnitProperty_ElementCount, kAudioUnitScope_Output, 0, &outBusCount, &cntSz);
 
-            if (inChannels > 0)
+            AudioStreamBasicDescription defIn {}, defOut {};
+            UInt32 fmtSz = sizeof (defIn);
+            const bool hasDefIn = (inBusCount > 0)
+                && (AudioUnitGetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &defIn, &fmtSz) == noErr);
+            fmtSz = sizeof (defOut);
+            const bool hasDefOut = (outBusCount > 0)
+                && (AudioUnitGetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &defOut, &fmtSz) == noErr);
+
+            const int nativeIn  = (inBusCount > 0 && info.componentType != kAudioUnitType_MusicDevice)
+                                    ? (hasDefIn && defIn.mChannelsPerFrame > 0 ? static_cast<int> (defIn.mChannelsPerFrame) : 2)
+                                    : 0;
+            const int nativeOut = hasDefOut && defOut.mChannelsPerFrame > 0 ? static_cast<int> (defOut.mChannelsPerFrame) : 2;
+
+            auto tryConfigureAndInit = [&] (int tryIn, int tryOut) -> bool
             {
-                asbd.mChannelsPerFrame = static_cast<UInt32> (inChannels);
-                AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &asbd, sizeof (asbd));
-            }
-            asbd.mChannelsPerFrame = static_cast<UInt32> (max (1, outChannels));
-            AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &asbd, sizeof (asbd));
+                AudioStreamBasicDescription asbd {};
+                asbd.mSampleRate       = currentRate;
+                asbd.mFormatID         = kAudioFormatLinearPCM;
+                asbd.mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
+                asbd.mBitsPerChannel   = 32;
+                asbd.mFramesPerPacket  = 1;
+                asbd.mBytesPerFrame    = 4;
+                asbd.mBytesPerPacket   = 4;
 
-            UInt32 maxFrames = static_cast<UInt32> (currentMaxBlock);
-            AudioUnitSetProperty (unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFrames, sizeof (maxFrames));
+                if (tryIn > 0 && inBusCount > 0)
+                {
+                    asbd.mChannelsPerFrame = static_cast<UInt32> (tryIn);
+                    AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &asbd, sizeof (asbd));
+                }
+                if (tryOut > 0 && outBusCount > 0)
+                {
+                    asbd.mChannelsPerFrame = static_cast<UInt32> (tryOut);
+                    AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &asbd, sizeof (asbd));
+                }
 
-            if (inChannels > 0)
-            {
-                AURenderCallbackStruct cb { &AuPluginProcessor::inputRenderCallback, this };
-                AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof (cb));
-            }
+                UInt32 maxFrames = static_cast<UInt32> (currentMaxBlock);
+                AudioUnitSetProperty (unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFrames, sizeof (maxFrames));
 
-            if (AudioUnitInitialize (unit) == noErr)
-                initialized = true;
+                if (tryIn > 0 && inBusCount > 0)
+                {
+                    AURenderCallbackStruct cb { &AuPluginProcessor::inputRenderCallback, this };
+                    AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof (cb));
+                }
+
+                if (AudioUnitInitialize (unit) == noErr)
+                {
+                    AudioStreamBasicDescription actualIn {}, actualOut {};
+                    UInt32 sz = sizeof (actualIn);
+                    if (tryIn > 0 && inBusCount > 0
+                        && AudioUnitGetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &actualIn, &sz) == noErr
+                        && actualIn.mChannelsPerFrame > 0)
+                        inChannels = static_cast<int> (actualIn.mChannelsPerFrame);
+                    else
+                        inChannels = tryIn;
+                    sz = sizeof (actualOut);
+                    if (outBusCount > 0
+                        && AudioUnitGetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &actualOut, &sz) == noErr
+                        && actualOut.mChannelsPerFrame > 0)
+                        outChannels = static_cast<int> (actualOut.mChannelsPerFrame);
+                    else
+                        outChannels = max (1, tryOut);
+                    return true;
+                }
+                return false;
+            };
+
+            const int prefIn  = (inBusCount > 0 && info.componentType != kAudioUnitType_MusicDevice) ? 2 : 0;
+            const int prefOut = 2;
+            initialized = tryConfigureAndInit (prefIn, prefOut);
+            if (! initialized && (nativeIn != prefIn || nativeOut != prefOut))
+                initialized = tryConfigureAndInit (nativeIn, nativeOut);
+            if (! initialized && prefIn > 0)
+                initialized = tryConfigureAndInit (1, 1);
 
             outputScratch.setSize (max (1, outChannels), currentMaxBlock);
             sampleTime = 0;

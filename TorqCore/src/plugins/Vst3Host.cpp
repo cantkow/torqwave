@@ -4,7 +4,10 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -41,8 +44,17 @@ namespace
     using ParamID    = uint32_t;
     using ParamValue = double;
 
-    constexpr TResult kResultOk    = 0;
-    constexpr TResult kNoInterface = -1;
+   #if defined(_WIN32)
+    constexpr TResult kResultOk        = 0;
+    constexpr TResult kResultFalse     = 1;
+    constexpr TResult kNoInterface     = static_cast<TResult> (0x80004002u);
+    constexpr TResult kInvalidArgument = static_cast<TResult> (0x80070057u);
+   #else
+    constexpr TResult kResultOk        = 0;
+    constexpr TResult kResultFalse     = 1;
+    constexpr TResult kNoInterface     = -1;
+    constexpr TResult kInvalidArgument = 2;
+   #endif
 
     constexpr IidBytes makeIid (uint32_t a, uint32_t b, uint32_t c, uint32_t d) noexcept
     {
@@ -67,6 +79,7 @@ namespace
 
     constexpr IidBytes kIidFUnknown          = makeIid (0x00000000u, 0x00000000u, 0xC0000000u, 0x00000046u);
     constexpr IidBytes kIidIPluginFactory2   = makeIid (0x0007B650u, 0xF24B4C0Bu, 0xA464EDB9u, 0xF00B2ABBu);
+    constexpr IidBytes kIidIPluginFactory3   = makeIid (0x4555A2ABu, 0xC1234E57u, 0x9B122910u, 0x36878931u);
     constexpr IidBytes kIidIComponent        = makeIid (0xE831FF31u, 0xF2D54301u, 0x928EBBEEu, 0x25697802u);
     constexpr IidBytes kIidIAudioProcessor   = makeIid (0x42043F99u, 0xB7DA453Cu, 0xA569E79Du, 0x9AAEC33Du);
     constexpr IidBytes kIidIEditController   = makeIid (0xDCD7BBE3u, 0x7742448Du, 0xA874AACCu, 0x979C759Eu);
@@ -77,6 +90,9 @@ namespace
     constexpr IidBytes kIidIEventList        = makeIid (0x3A2C4214u, 0x346349FEu, 0xB2C4F397u, 0xB9695A44u);
     constexpr IidBytes kIidIBStream          = makeIid (0xC3BF6EA2u, 0x30994EF5u, 0x9B6BF990u, 0x1EE33E9Bu);
     constexpr IidBytes kIidIHostApp          = makeIid (0x58E595CCu, 0xDB2D4969u, 0x8B6AAF8Cu, 0x36A664E5u);
+    constexpr IidBytes kIidIMessage          = makeIid (0x936F033Bu, 0xC6C047DBu, 0xBB0882F8u, 0x13C1E613u);
+    constexpr IidBytes kIidIAttributeList    = makeIid (0x1E5F0AEBu, 0xCC7F4533u, 0xA2544011u, 0x38AD5EE4u);
+    constexpr IidBytes kIidIPlugIfSupport    = makeIid (0x4FB58B9Eu, 0x9EAA4E0Fu, 0xAB361C1Cu, 0xCCB56FEAu);
 
     inline bool iidEqual (const TUID a, const IidBytes& b) noexcept { return std::memcmp (a, b.data(), 16) == 0; }
 
@@ -152,6 +168,12 @@ namespace
     struct IPluginFactory2 : IPluginFactory
     {
         virtual TResult TQ_VST3_CALL getClassInfo2 (int32_t index, PClassInfo2* info) = 0;
+    };
+
+    struct IPluginFactory3 : IPluginFactory2
+    {
+        virtual TResult TQ_VST3_CALL getClassInfoUnicode (int32_t index, void* info) = 0;
+        virtual TResult TQ_VST3_CALL setHostContext (FUnknown* context) = 0;
     };
 
     struct IPluginBase : FUnknown
@@ -395,6 +417,30 @@ namespace
         virtual uint32_t TQ_VST3_CALL getTailSamples() = 0;
     };
 
+    struct IAttributeList : FUnknown
+    {
+        virtual TResult TQ_VST3_CALL setInt (const char* id, int64_t value) = 0;
+        virtual TResult TQ_VST3_CALL getInt (const char* id, int64_t& value) = 0;
+        virtual TResult TQ_VST3_CALL setFloat (const char* id, double value) = 0;
+        virtual TResult TQ_VST3_CALL getFloat (const char* id, double& value) = 0;
+        virtual TResult TQ_VST3_CALL setString (const char* id, const char16_t* string) = 0;
+        virtual TResult TQ_VST3_CALL getString (const char* id, char16_t* string, uint32_t sizeInBytes) = 0;
+        virtual TResult TQ_VST3_CALL setBinary (const char* id, const void* data, uint32_t sizeInBytes) = 0;
+        virtual TResult TQ_VST3_CALL getBinary (const char* id, const void*& data, uint32_t& sizeInBytes) = 0;
+    };
+
+    struct IMessage : FUnknown
+    {
+        virtual const char* TQ_VST3_CALL getMessageID() = 0;
+        virtual void TQ_VST3_CALL setMessageID (const char* id) = 0;
+        virtual IAttributeList* TQ_VST3_CALL getAttributes() = 0;
+    };
+
+    struct IPlugInterfaceSupport : FUnknown
+    {
+        virtual TResult TQ_VST3_CALL isPlugInterfaceSupported (const TUID _iid) = 0;
+    };
+
     struct IHostApplication : FUnknown
     {
         virtual TResult TQ_VST3_CALL getName (char16_t name[128]) = 0;
@@ -402,6 +448,176 @@ namespace
     };
 
     //==========================================================================
+    class HostAttributeList final : public IAttributeList
+    {
+    public:
+        explicit HostAttributeList (bool heapOwned = true) : owned (heapOwned) {}
+
+        TResult TQ_VST3_CALL queryInterface (const TUID iid, void** obj) override
+        {
+            if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIAttributeList))
+            {
+                addRef();
+                *obj = this;
+                return kResultOk;
+            }
+            *obj = nullptr;
+            return kNoInterface;
+        }
+        uint32_t TQ_VST3_CALL addRef() override { return ++refs; }
+        uint32_t TQ_VST3_CALL release() override
+        {
+            const uint32_t r = --refs;
+            if (r == 0 && owned) delete this;
+            return r;
+        }
+
+        TResult TQ_VST3_CALL setInt (const char* id, int64_t value) override
+        {
+            if (! id) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            ints[id] = value;
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL getInt (const char* id, int64_t& value) override
+        {
+            if (! id) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            auto it = ints.find (id);
+            if (it == ints.end()) return kResultFalse;
+            value = it->second;
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL setFloat (const char* id, double value) override
+        {
+            if (! id) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            floats[id] = value;
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL getFloat (const char* id, double& value) override
+        {
+            if (! id) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            auto it = floats.find (id);
+            if (it == floats.end()) return kResultFalse;
+            value = it->second;
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL setString (const char* id, const char16_t* string) override
+        {
+            if (! id || ! string) return kInvalidArgument;
+            std::u16string s;
+            for (const char16_t* p = string; *p != 0; ++p) s.push_back (*p);
+            std::lock_guard<std::mutex> lock (mu);
+            strings[id] = std::move (s);
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL getString (const char* id, char16_t* string, uint32_t sizeInBytes) override
+        {
+            if (! id || ! string || sizeInBytes < sizeof (char16_t)) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            auto it = strings.find (id);
+            if (it == strings.end()) return kResultFalse;
+            const size_t maxChars = (sizeInBytes / sizeof (char16_t)) - 1;
+            const size_t n = min (maxChars, it->second.size());
+            if (n > 0) std::memcpy (string, it->second.data(), n * sizeof (char16_t));
+            string[n] = 0;
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL setBinary (const char* id, const void* data, uint32_t sizeInBytes) override
+        {
+            if (! id || (! data && sizeInBytes > 0)) return kInvalidArgument;
+            std::vector<uint8_t> buf (sizeInBytes);
+            if (sizeInBytes > 0) std::memcpy (buf.data(), data, sizeInBytes);
+            std::lock_guard<std::mutex> lock (mu);
+            binaries[id] = std::move (buf);
+            return kResultOk;
+        }
+        TResult TQ_VST3_CALL getBinary (const char* id, const void*& data, uint32_t& sizeInBytes) override
+        {
+            if (! id) return kInvalidArgument;
+            std::lock_guard<std::mutex> lock (mu);
+            auto it = binaries.find (id);
+            if (it == binaries.end()) return kResultFalse;
+            data = it->second.empty() ? nullptr : it->second.data();
+            sizeInBytes = static_cast<uint32_t> (it->second.size());
+            return kResultOk;
+        }
+
+    private:
+        bool owned = true;
+        std::atomic<uint32_t> refs { 1 };
+        std::mutex mu;
+        std::map<std::string, int64_t> ints;
+        std::map<std::string, double> floats;
+        std::map<std::string, std::u16string> strings;
+        std::map<std::string, std::vector<uint8_t>> binaries;
+    };
+
+    class HostMessage final : public IMessage
+    {
+    public:
+        HostMessage() : attrs (false) {}
+
+        TResult TQ_VST3_CALL queryInterface (const TUID iid, void** obj) override
+        {
+            if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIMessage))
+            {
+                addRef();
+                *obj = this;
+                return kResultOk;
+            }
+            *obj = nullptr;
+            return kNoInterface;
+        }
+        uint32_t TQ_VST3_CALL addRef() override { return ++refs; }
+        uint32_t TQ_VST3_CALL release() override
+        {
+            const uint32_t r = --refs;
+            if (r == 0) delete this;
+            return r;
+        }
+
+        const char* TQ_VST3_CALL getMessageID() override { return msgId.c_str(); }
+        void TQ_VST3_CALL setMessageID (const char* id) override { msgId = id ? id : ""; }
+        IAttributeList* TQ_VST3_CALL getAttributes() override { return &attrs; }
+
+    private:
+        std::atomic<uint32_t> refs { 1 };
+        std::string msgId;
+        HostAttributeList attrs;
+    };
+
+    class HostPlugInterfaceSupport final : public IPlugInterfaceSupport
+    {
+    public:
+        TResult TQ_VST3_CALL queryInterface (const TUID iid, void** obj) override
+        {
+            if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIPlugIfSupport))
+            {
+                addRef();
+                *obj = this;
+                return kResultOk;
+            }
+            *obj = nullptr;
+            return kNoInterface;
+        }
+        uint32_t TQ_VST3_CALL addRef() override  { return ++refs; }
+        uint32_t TQ_VST3_CALL release() override { return --refs; }
+
+        TResult TQ_VST3_CALL isPlugInterfaceSupported (const TUID iid) override
+        {
+            if (iidEqual (iid, kIidIComponent) || iidEqual (iid, kIidIAudioProcessor)
+                || iidEqual (iid, kIidIEditController) || iidEqual (iid, kIidIConnectionPoint))
+                return kResultOk;
+            return kResultFalse;
+        }
+
+    private:
+        std::atomic<uint32_t> refs { 1 };
+    };
+
     class HostApplication final : public IHostApplication
     {
     public:
@@ -411,6 +627,12 @@ namespace
             {
                 addRef();
                 *obj = this;
+                return kResultOk;
+            }
+            if (iidEqual (iid, kIidIPlugIfSupport))
+            {
+                ifSupport.addRef();
+                *obj = static_cast<IPlugInterfaceSupport*> (&ifSupport);
                 return kResultOk;
             }
             *obj = nullptr;
@@ -427,14 +649,38 @@ namespace
             name[i] = 0;
             return kResultOk;
         }
-        TResult TQ_VST3_CALL createInstance (TUID, TUID, void** obj) override
+        TResult TQ_VST3_CALL createInstance (TUID cid, TUID iid, void** obj) override
         {
-            if (obj) *obj = nullptr;
+            if (! obj) return kInvalidArgument;
+            *obj = nullptr;
+            if (iidEqual (cid, kIidIMessage) || iidEqual (iid, kIidIMessage))
+            {
+                auto* m = new HostMessage();
+                if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIMessage))
+                {
+                    *obj = m;
+                    return kResultOk;
+                }
+                m->release();
+                return kNoInterface;
+            }
+            if (iidEqual (cid, kIidIAttributeList) || iidEqual (iid, kIidIAttributeList))
+            {
+                auto* a = new HostAttributeList (true);
+                if (iidEqual (iid, kIidFUnknown) || iidEqual (iid, kIidIAttributeList))
+                {
+                    *obj = a;
+                    return kResultOk;
+                }
+                a->release();
+                return kNoInterface;
+            }
             return kNoInterface;
         }
 
     private:
         std::atomic<uint32_t> refs { 1 };
+        HostPlugInterfaceSupport ifSupport;
     };
 
     class HostParamValueQueue final : public IParamValueQueue
@@ -716,6 +962,40 @@ namespace
         }
     };
 
+    // Keep loaded VST3 modules cached per canonical path so bundleEntry/bundleExit are not
+    // bounced between scanVst3Bundle and instantiateVst3Plugin in the same process.
+    std::shared_ptr<LoadedVst3Module> acquireVst3Module (const std::filesystem::path& bundlePath)
+    {
+        static std::mutex cacheMutex;
+        static std::map<std::string, std::shared_ptr<LoadedVst3Module>> cache;
+
+        std::error_code ec;
+        const auto canonical = std::filesystem::weakly_canonical (bundlePath, ec);
+        const std::string key = (ec ? bundlePath : canonical).string();
+
+        std::lock_guard<std::mutex> lock (cacheMutex);
+        if (auto it = cache.find (key); it != cache.end() && it->second && it->second->getFactory)
+            return it->second;
+
+        auto mod = std::make_shared<LoadedVst3Module>();
+        if (! mod->load (bundlePath))
+            return nullptr;
+        cache[key] = mod;
+        return mod;
+    }
+
+    uint64_t speakerArrangementForChannels (int ch) noexcept
+    {
+        switch (ch)
+        {
+            case 0: return 0ull;
+            case 1: return 1ull << 2; // kSpeakerM (mono)
+            case 2: return 0x3ull;    // kSpeakerL | kSpeakerR (stereo)
+            default:
+                return (ch >= 64) ? ~0ull : ((1ull << ch) - 1ull);
+        }
+    }
+
     class Vst3PluginProcessor;
 
     class HostComponentHandler final : public IComponentHandler
@@ -765,8 +1045,16 @@ namespace
     class Vst3PluginProcessor final : public AudioProcessor
     {
     public:
+        struct BusState
+        {
+            int channels = 0;
+            bool active = false;
+            std::vector<std::vector<float>> storage;
+            std::vector<float*> ptrs;
+        };
+
         Vst3PluginInfo info;
-        std::unique_ptr<LoadedVst3Module> module;
+        std::shared_ptr<LoadedVst3Module> module;
         HostApplication hostApp;
         HostComponentHandler componentHandler;
         IComponent* component = nullptr;
@@ -781,6 +1069,10 @@ namespace
         int inCh = 2;
         int outCh = 2;
         double currentSampleRate = 48000.0;
+        std::vector<BusState> inBuses;
+        std::vector<BusState> outBuses;
+        std::vector<AudioBusBuffers> inBusViews;
+        std::vector<AudioBusBuffers> outBusViews;
 
         std::mutex pendingParamMutex;
         std::vector<std::pair<ParamID, ParamValue>> pendingParams;
@@ -798,7 +1090,7 @@ namespace
                 activeView = nullptr;
             }
             releaseResources();
-            if (compConn && ctrlConn)
+            if (compConn && ctrlConn && compConn != ctrlConn)
             {
                 compConn->disconnect (ctrlConn);
                 ctrlConn->disconnect (compConn);
@@ -906,15 +1198,109 @@ namespace
             }
         }
 
+        void allocateBusScratch (int numSamples)
+        {
+            const size_t n = static_cast<size_t> (max (64, numSamples));
+            auto prep = [n] (std::vector<BusState>& buses, std::vector<AudioBusBuffers>& views)
+            {
+                views.resize (buses.size());
+                for (size_t i = 0; i < buses.size(); ++i)
+                {
+                    auto& b = buses[i];
+                    const int ch = max (0, b.channels);
+                    b.storage.resize (static_cast<size_t> (ch));
+                    b.ptrs.resize (static_cast<size_t> (ch));
+                    for (int c = 0; c < ch; ++c)
+                    {
+                        if (b.storage[static_cast<size_t> (c)].size() < n)
+                            b.storage[static_cast<size_t> (c)].assign (n, 0.0f);
+                        b.ptrs[static_cast<size_t> (c)] = b.storage[static_cast<size_t> (c)].data();
+                    }
+                    views[i].numChannels = ch;
+                    views[i].silenceFlags = 0;
+                    views[i].channelBuffers32 = ch > 0 ? b.ptrs.data() : nullptr;
+                }
+            };
+            prep (inBuses, inBusViews);
+            prep (outBuses, outBusViews);
+        }
+
+        void queryAudioBuses()
+        {
+            inBuses.clear();
+            outBuses.clear();
+            if (! component) return;
+
+            const int32_t nIn  = max (0, component->getBusCount (0, 0));
+            const int32_t nOut = max (0, component->getBusCount (0, 1));
+            inBuses.resize (static_cast<size_t> (nIn));
+            outBuses.resize (static_cast<size_t> (nOut));
+
+            for (int32_t i = 0; i < nIn; ++i)
+            {
+                BusInfo bi {};
+                if (component->getBusInfo (0, 0, i, bi) == kResultOk)
+                {
+                    inBuses[static_cast<size_t> (i)].channels = clamp (0, 64, bi.channelCount);
+                    inBuses[static_cast<size_t> (i)].active   = (i == 0) || ((bi.flags & 1u) != 0);
+                }
+                else
+                {
+                    inBuses[static_cast<size_t> (i)].channels = (i == 0 ? 2 : 0);
+                    inBuses[static_cast<size_t> (i)].active   = (i == 0);
+                }
+            }
+            for (int32_t i = 0; i < nOut; ++i)
+            {
+                BusInfo bi {};
+                if (component->getBusInfo (0, 1, i, bi) == kResultOk)
+                {
+                    outBuses[static_cast<size_t> (i)].channels = clamp (0, 64, bi.channelCount);
+                    outBuses[static_cast<size_t> (i)].active   = (i == 0) || ((bi.flags & 1u) != 0);
+                }
+                else
+                {
+                    outBuses[static_cast<size_t> (i)].channels = (i == 0 ? 2 : 0);
+                    outBuses[static_cast<size_t> (i)].active   = (i == 0);
+                }
+            }
+
+            inCh  = ! inBuses.empty()  ? inBuses[0].channels  : 0;
+            outCh = ! outBuses.empty() ? outBuses[0].channels : 0;
+        }
+
         void prepareToPlay (double sampleRate, int maxBlockSize) override
         {
             if (! component || ! processor) return;
             releaseResources();
 
             currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
-            uint64_t stereo = 0x3ull;
-            if (inCh > 0 && outCh > 0)
-                processor->setBusArrangements (&stereo, 1, &stereo, 1);
+            queryAudioBuses();
+
+            std::vector<uint64_t> inArrs, outArrs;
+            inArrs.reserve (inBuses.size());
+            outArrs.reserve (outBuses.size());
+            for (size_t i = 0; i < inBuses.size(); ++i)
+            {
+                const int wantCh = (i == 0 && inBuses[i].channels >= 2) ? 2 : inBuses[i].channels;
+                inArrs.push_back (speakerArrangementForChannels (wantCh));
+            }
+            for (size_t i = 0; i < outBuses.size(); ++i)
+            {
+                const int wantCh = (i == 0 && outBuses[i].channels >= 2) ? 2 : outBuses[i].channels;
+                outArrs.push_back (speakerArrangementForChannels (wantCh));
+            }
+
+            if (! inArrs.empty() || ! outArrs.empty())
+            {
+                if (processor->setBusArrangements (inArrs.empty() ? nullptr : inArrs.data(),
+                                                   static_cast<int32_t> (inArrs.size()),
+                                                   outArrs.empty() ? nullptr : outArrs.data(),
+                                                   static_cast<int32_t> (outArrs.size())) == kResultOk)
+                {
+                    queryAudioBuses();
+                }
+            }
 
             ProcessSetup setup {};
             setup.processMode = 0;         // kRealtime
@@ -923,10 +1309,18 @@ namespace
             setup.sampleRate = currentSampleRate;
             processor->setupProcessing (setup);
 
-            if (inCh > 0)  component->activateBus (0, 0, 0, 1);
-            if (outCh > 0) component->activateBus (0, 1, 0, 1);
-            if (component->getBusCount (1, 0) > 0)
-                component->activateBus (1, 0, 0, 1); // event input bus (MIDI)
+            for (size_t i = 0; i < inBuses.size(); ++i)
+                component->activateBus (0, 0, static_cast<int32_t> (i), inBuses[i].active ? 1 : 0);
+            for (size_t i = 0; i < outBuses.size(); ++i)
+                component->activateBus (0, 1, static_cast<int32_t> (i), outBuses[i].active ? 1 : 0);
+            const int32_t nEvIn = max (0, component->getBusCount (1, 0));
+            for (int32_t i = 0; i < nEvIn; ++i)
+                component->activateBus (1, 0, i, 1);
+            const int32_t nEvOut = max (0, component->getBusCount (1, 1));
+            for (int32_t i = 0; i < nEvOut; ++i)
+                component->activateBus (1, 1, i, 1);
+
+            allocateBusScratch (setup.maxSamplesPerBlock);
 
             component->setActive (1);
             active = true;
@@ -946,6 +1340,18 @@ namespace
         {
             if (! processor || ! active || audio.getNumSamples() <= 0)
                 return;
+
+            const int numSamples = audio.getNumSamples();
+            bool needResize = (inBusViews.size() != inBuses.size() || outBusViews.size() != outBuses.size());
+            if (! needResize)
+            {
+                for (const auto& b : inBuses)
+                    if (! b.storage.empty() && static_cast<int> (b.storage[0].size()) < numSamples) { needResize = true; break; }
+                for (const auto& b : outBuses)
+                    if (! b.storage.empty() && static_cast<int> (b.storage[0].size()) < numSamples) { needResize = true; break; }
+            }
+            if (needResize)
+                allocateBusScratch (numSamples);
 
             // Drain pending parameter changes into inputParamChanges
             inputParamChanges.clear();
@@ -967,7 +1373,7 @@ namespace
                 {
                     VstEvent ve {};
                     ve.busIndex = 0;
-                    ve.sampleOffset = clamp (0, max (0, audio.getNumSamples() - 1), ev.samplePosition);
+                    ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
                     ve.ppqPosition = playHead.ppqPosition;
                     ve.type = 0; // kNoteOnEvent
                     ve.noteOn.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
@@ -980,7 +1386,7 @@ namespace
                 {
                     VstEvent ve {};
                     ve.busIndex = 0;
-                    ve.sampleOffset = clamp (0, max (0, audio.getNumSamples() - 1), ev.samplePosition);
+                    ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
                     ve.ppqPosition = playHead.ppqPosition;
                     ve.type = 1; // kNoteOffEvent
                     ve.noteOff.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
@@ -991,15 +1397,28 @@ namespace
                 }
             }
 
-            AudioBusBuffers inBus {};
-            inBus.numChannels = min (inCh, audio.getNumChannels());
-            inBus.silenceFlags = 0;
-            inBus.channelBuffers32 = const_cast<float**> (audio.getArrayOfWritePointers());
-
-            AudioBusBuffers outBus {};
-            outBus.numChannels = min (outCh, audio.getNumChannels());
-            outBus.silenceFlags = 0;
-            outBus.channelBuffers32 = const_cast<float**> (audio.getArrayOfWritePointers());
+            // Populate all input buses (main bus 0 from host audio, extra buses zeroed)
+            const size_t bytes = static_cast<size_t> (numSamples) * sizeof (float);
+            for (size_t bi = 0; bi < inBuses.size(); ++bi)
+            {
+                auto& b = inBuses[bi];
+                for (int c = 0; c < b.channels; ++c)
+                {
+                    float* dst = b.ptrs[static_cast<size_t> (c)];
+                    if (bi == 0 && c < audio.getNumChannels())
+                        std::memcpy (dst, audio.getReadPointer (c), bytes);
+                    else
+                        std::memset (dst, 0, bytes);
+                }
+                inBusViews[bi].silenceFlags = (bi == 0) ? 0ull : ((b.channels >= 64) ? ~0ull : ((1ull << b.channels) - 1ull));
+            }
+            for (size_t bi = 0; bi < outBuses.size(); ++bi)
+            {
+                auto& b = outBuses[bi];
+                for (int c = 0; c < b.channels; ++c)
+                    std::memset (b.ptrs[static_cast<size_t> (c)], 0, bytes);
+                outBusViews[bi].silenceFlags = 0;
+            }
 
             ProcessContext ctx {};
             ctx.state = (playHead.isPlaying ? 1u << 1 : 0u) | (1u << 10) | (1u << 12) | (1u << 9);
@@ -1013,11 +1432,11 @@ namespace
             ProcessData pd {};
             pd.processMode = 0;
             pd.symbolicSampleSize = 0;
-            pd.numSamples = audio.getNumSamples();
-            pd.numInputs  = inCh > 0 ? 1 : 0;
-            pd.numOutputs = outCh > 0 ? 1 : 0;
-            pd.inputs  = inCh > 0 ? &inBus : nullptr;
-            pd.outputs = outCh > 0 ? &outBus : nullptr;
+            pd.numSamples = numSamples;
+            pd.numInputs  = static_cast<int32_t> (inBusViews.size());
+            pd.numOutputs = static_cast<int32_t> (outBusViews.size());
+            pd.inputs  = inBusViews.empty()  ? nullptr : inBusViews.data();
+            pd.outputs = outBusViews.empty() ? nullptr : outBusViews.data();
             pd.inputParameterChanges  = &inputParamChanges;
             pd.outputParameterChanges = &outputParamChanges;
             pd.inputEvents  = &inputEvents;
@@ -1025,7 +1444,17 @@ namespace
             pd.processContext = &ctx;
 
             processor->process (pd);
-            playHead.samplePosition += audio.getNumSamples();
+
+            // Copy main output bus 0 back to host audio buffer
+            if (! outBuses.empty())
+            {
+                const auto& mainOut = outBuses[0];
+                const int copyCh = min (mainOut.channels, audio.getNumChannels());
+                for (int c = 0; c < copyCh; ++c)
+                    std::memcpy (audio.getWritePointer (c), mainOut.ptrs[static_cast<size_t> (c)], bytes);
+            }
+
+            playHead.samplePosition += numSamples;
         }
 
         std::vector<uint8_t> getState() const override
@@ -1075,8 +1504,8 @@ namespace
 std::vector<Vst3PluginInfo> scanVst3Bundle (const std::filesystem::path& bundlePath, std::string* errorOut)
 {
     std::vector<Vst3PluginInfo> out;
-    auto mod = std::make_unique<LoadedVst3Module>();
-    if (! mod->load (bundlePath))
+    auto mod = acquireVst3Module (bundlePath);
+    if (! mod)
     {
         if (errorOut) *errorOut = "Could not load VST3 module: " + bundlePath.string();
         return out;
@@ -1139,8 +1568,8 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
                                                        int maxBlockSize,
                                                        std::string* errorOut)
 {
-    auto mod = std::make_unique<LoadedVst3Module>();
-    if (! mod->load (info.bundlePath))
+    auto mod = acquireVst3Module (info.bundlePath);
+    if (! mod)
     {
         if (errorOut) *errorOut = "Could not load VST3 module";
         return nullptr;
@@ -1151,6 +1580,18 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
     {
         if (errorOut) *errorOut = "GetPluginFactory returned null";
         return nullptr;
+    }
+
+    auto proc = std::make_unique<Vst3PluginProcessor>();
+    proc->info = info;
+    proc->module = std::move (mod);
+    proc->componentHandler.owner = proc.get();
+
+    IPluginFactory3* factory3 = nullptr;
+    if (factory->queryInterface (kIidIPluginFactory3.data(), reinterpret_cast<void**> (&factory3)) == kResultOk && factory3)
+    {
+        factory3->setHostContext (&proc->hostApp);
+        factory3->release();
     }
 
     IComponent* comp = nullptr;
@@ -1164,11 +1605,7 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
         return nullptr;
     }
 
-    auto proc = std::make_unique<Vst3PluginProcessor>();
-    proc->info = info;
-    proc->module = std::move (mod);
     proc->component = comp;
-    proc->componentHandler.owner = proc.get();
 
     if (comp->initialize (&proc->hostApp) != kResultOk)
     {
@@ -1221,7 +1658,7 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
         {
             comp->queryInterface (kIidIConnectionPoint.data(), reinterpret_cast<void**> (&proc->compConn));
             proc->controller->queryInterface (kIidIConnectionPoint.data(), reinterpret_cast<void**> (&proc->ctrlConn));
-            if (proc->compConn && proc->ctrlConn)
+            if (proc->compConn && proc->ctrlConn && proc->compConn != proc->ctrlConn)
             {
                 proc->compConn->connect (proc->ctrlConn);
                 proc->ctrlConn->connect (proc->compConn);
@@ -1236,8 +1673,7 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
         proc->loadParameters();
     }
 
-    proc->inCh  = comp->getBusCount (0, 0) > 0 ? 2 : 0;
-    proc->outCh = comp->getBusCount (0, 1) > 0 ? 2 : 0;
+    proc->queryAudioBuses();
     proc->prepareToPlay (sampleRate, maxBlockSize);
     return proc;
 }
