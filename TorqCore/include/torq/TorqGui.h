@@ -48,9 +48,13 @@ namespace torq
         };
         StandardCursorType type = NormalCursor;
         bool custom = false;
+        Image customImg;
+        int hotSpotX = 0, hotSpotY = 0;
         constexpr MouseCursor (StandardCursorType t = NormalCursor) noexcept : type (t), custom (false) {}
-        MouseCursor (const Image&, int, int, float = 1.0f) noexcept : type (NormalCursor), custom (true) {}
-        MouseCursor (const ScaledImage&, Point<int>) noexcept : type (NormalCursor), custom (true) {}
+        MouseCursor (const Image& img, int hx, int hy, float = 1.0f) noexcept
+            : type (NormalCursor), custom (img.isValid()), customImg (img), hotSpotX (hx), hotSpotY (hy) {}
+        MouseCursor (const ScaledImage& img, Point<int> hs) noexcept
+            : type (NormalCursor), custom (img.isValid()), customImg (img.getImage()), hotSpotX (hs.x), hotSpotY (hs.y) {}
         bool operator== (const MouseCursor& o) const noexcept { return type == o.type && custom == o.custom; }
         bool operator!= (const MouseCursor& o) const noexcept { return ! (*this == o); }
     };
@@ -253,10 +257,16 @@ namespace torq
         virtual void repaint() {}
         virtual void repaint (Rectangle<int>) { repaint(); }
         virtual void setResizable (bool) {}
+        virtual void setResizeLimits (int, int, int, int) {}
+        virtual void setFullScreen (bool) {}
+        [[nodiscard]] virtual bool isFullScreen() const { return false; }
+        virtual void setAlwaysOnTop (bool) {}
+        virtual void setMouseCursor (const MouseCursor&) {}
         virtual void setMinimised (bool) {}
         [[nodiscard]] virtual bool isMinimised() const { return false; }
         [[nodiscard]] virtual bool isFocused() const { return true; }
 
+        static bool isDesktopGuiRunning() noexcept;
         static std::unique_ptr<ComponentPeer> createPlatformPeer (Component& owner, int styleFlags, void* nativeParent);
 
     protected:
@@ -590,8 +600,14 @@ namespace torq
         [[nodiscard]] bool getWantsKeyboardFocus() const noexcept { return wantsFocus; }
         void setMouseClickGrabsKeyboardFocus (bool) noexcept {}
         void setFocusContainerType (int) noexcept {}
-        void setAlwaysOnTop (bool) noexcept {}
-        void setMouseCursor (const MouseCursor& c) noexcept { cursor = c; }
+        void setAlwaysOnTop (bool onTop) noexcept { alwaysOnTop = onTop; if (peer) peer->setAlwaysOnTop (onTop); }
+        [[nodiscard]] bool isAlwaysOnTop() const noexcept { return alwaysOnTop; }
+        void setMouseCursor (const MouseCursor& c) noexcept
+        {
+            cursor = c;
+            if (auto* top = getTopLevelComponent(); top && top->peer && hoveredComponent() == this)
+                top->peer->setMouseCursor (c);
+        }
         [[nodiscard]] MouseCursor getMouseCursor() const noexcept { return cursor; }
         void setTitle (const String& t) { accessibleTitle = t; }
         [[nodiscard]] const String& getTitle() const noexcept { return accessibleTitle; }
@@ -1019,7 +1035,7 @@ namespace torq
         struct MouseListenerEntry { MouseListener* listener = nullptr; bool wantsNested = false; };
         String compName, compId, accessibleTitle, accessibleDesc, helpText;
         Rectangle<int> bounds;
-        bool visible = false, enabled = true, opaque = false, dirty = true;
+        bool visible = false, enabled = true, opaque = false, dirty = true, alwaysOnTop = false;
         bool interceptsClicks = true, interceptsChildClicks = true, wantsFocus = false;
         bool inModal = false, deleteOnExitModal = false;
         float alpha = 1.0f;
@@ -1053,11 +1069,100 @@ namespace torq
         return e;
     }
 
-    class TooltipWindow : public Component
+    class TooltipWindow : public Component, private Timer
     {
     public:
         enum ColourIds { backgroundColourId = 0x1001b00, textColourId, outlineColourId };
-        explicit TooltipWindow (Component* = nullptr, int = 700) {}
+        explicit TooltipWindow (Component* parentComp = nullptr, int msBeforeTip = 700)
+            : hostParent (parentComp), delayMs (jmax (100, msBeforeTip))
+        {
+            setInterceptsMouseClicks (false, false);
+            setAlwaysOnTop (true);
+            if (ComponentPeer::isDesktopGuiRunning())
+                startTimer (150);
+        }
+        ~TooltipWindow() override
+        {
+            stopTimer();
+            setVisible (false);
+        }
+        void setMillisecondsBeforeTipAppears (int ms) noexcept { delayMs = jmax (100, ms); }
+        [[nodiscard]] String getCurrentTip() const { return currentTip; }
+
+        void displayTip (Point<int> screenPos, const String& tip)
+        {
+            if (tip.isEmpty()) { hideTip(); return; }
+            currentTip = tip;
+            const auto* disp = Desktop::getInstance().getDisplays().getDisplayForPoint (screenPos);
+            const auto area = disp ? disp->userArea : Rectangle<int> (0, 25, 1440, 875);
+            const auto bounds = getLookAndFeel().getTooltipBounds (tip, screenPos, area);
+            if (! getPeer())
+                addToDesktop (ComponentPeer::windowIsTemporary | ComponentPeer::windowIgnoresMouseClicks | ComponentPeer::windowHasDropShadow);
+            setAlwaysOnTop (true);
+            setBounds (bounds);
+            setVisible (true);
+            repaint();
+        }
+        void hideTip()
+        {
+            if (currentTip.isEmpty() && ! isVisible()) return;
+            currentTip.clear();
+            setVisible (false);
+        }
+        void paint (Graphics& g) override
+        {
+            if (currentTip.isEmpty()) return;
+            getLookAndFeel().drawTooltip (g, currentTip, getWidth(), getHeight());
+        }
+
+    private:
+        void timerCallback() override
+        {
+            if (pressedComponent() != nullptr) { hideTip(); return; }
+            const auto pos = Desktop::getMousePosition();
+            if (pos.getDistanceFrom (lastMousePos) > 3.0f)
+            {
+                lastMousePos = pos;
+                stillSinceMs = Time::getMillisecondCounter();
+                hideTip();
+                return;
+            }
+            if (stillSinceMs == 0) { stillSinceMs = Time::getMillisecondCounter(); return; }
+            if (static_cast<int> (Time::getMillisecondCounter() - stillSinceMs) < delayMs)
+                return;
+
+            String tip;
+            if (auto* hovered = hoveredComponent(); hovered != nullptr && hovered != this)
+            {
+                if (hostParent == nullptr || hovered == hostParent.getComponent()
+                    || hovered->getTopLevelComponent() == hostParent->getTopLevelComponent())
+                {
+                    for (Component* c = hovered; c != nullptr; c = c->getParentComponent())
+                    {
+                        if (auto* tc = dynamic_cast<SettableTooltipClient*> (c))
+                        {
+                            tip = tc->getTooltip();
+                            if (tip.isNotEmpty()) break;
+                        }
+                    }
+                }
+            }
+            if (tip.isNotEmpty())
+            {
+                if (tip != currentTip || ! isVisible())
+                    displayTip (pos, tip);
+            }
+            else
+            {
+                hideTip();
+            }
+        }
+
+        SafePointer<Component> hostParent;
+        int delayMs = 700;
+        Point<int> lastMousePos;
+        uint32 stillSinceMs = 0;
+        String currentTip;
     };
 
     //==========================================================================
@@ -1713,10 +1818,34 @@ namespace torq
         {
             if (! isEnabled()) return;
             grabKeyboardFocus();
+            const String shown = displayText();
+            if (multiLine)
+            {
+                const float lineH = jmax (14.0f, font.getHeight() * 1.3f);
+                const int targetLine = jmax (0, static_cast<int> ((static_cast<float> (e.y - 4) + static_cast<float> (scrollY)) / lineH));
+                const auto lines = computeLineRanges (shown);
+                const int clampedLine = jlimit (0, jmax (0, static_cast<int> (lines.size()) - 1), targetLine);
+                if (clampedLine < static_cast<int> (lines.size()))
+                {
+                    const auto [start, len] = lines[static_cast<size_t> (clampedLine)];
+                    const String sub = shown.substring (start, start + len);
+                    const int clickX = e.x - 6;
+                    int best = len;
+                    float bestDist = 1.0e9f;
+                    for (int i = 0; i <= len; ++i)
+                    {
+                        const float d = std::abs (font.getStringWidthFloat (sub.substring (0, i)) - static_cast<float> (clickX));
+                        if (d < bestDist) { bestDist = d; best = i; }
+                    }
+                    caretPos = jlimit (0, text.length(), start + best);
+                    selStart = selEnd = caretPos;
+                    repaint();
+                    return;
+                }
+            }
             const int clickX = e.x - 6;
             int best = text.length();
             float bestDist = 1.0e9f;
-            const String shown = displayText();
             for (int i = 0; i <= shown.length(); ++i)
             {
                 const float w = font.getStringWidthFloat (shown.substring (0, i));
@@ -1725,6 +1854,15 @@ namespace torq
             }
             caretPos = jlimit (0, text.length(), best);
             selStart = selEnd = caretPos;
+            repaint();
+        }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        {
+            if (! multiLine) return;
+            const auto lines = computeLineRanges (displayText());
+            const int lineH = roundToInt (jmax (14.0f, font.getHeight() * 1.3f));
+            const int maxScroll = jmax (0, static_cast<int> (lines.size()) * lineH - jmax (1, getHeight() - 8));
+            scrollY = jlimit (0, maxScroll, scrollY - roundToInt (w.deltaY * 48.0f));
             repaint();
         }
         void mouseDoubleClick (const MouseEvent&) override
@@ -1778,6 +1916,29 @@ namespace torq
                 const int next = jmin (text.length(), caretPos + 1);
                 if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
                 else setCaretPosition (next);
+                return true;
+            }
+            if (multiLine && (k.isKeyCode (KeyPress::upKey) || k.isKeyCode (KeyPress::downKey)))
+            {
+                const auto lines = computeLineRanges (text);
+                int curLine = 0, col = 0;
+                for (int i = 0; i < static_cast<int> (lines.size()); ++i)
+                {
+                    if (caretPos >= lines[static_cast<size_t> (i)].first
+                        && caretPos <= lines[static_cast<size_t> (i)].first + lines[static_cast<size_t> (i)].second)
+                    {
+                        curLine = i;
+                        col = caretPos - lines[static_cast<size_t> (i)].first;
+                        break;
+                    }
+                }
+                const int targetLine = jlimit (0, jmax (0, static_cast<int> (lines.size()) - 1),
+                                               curLine + (k.isKeyCode (KeyPress::downKey) ? 1 : -1));
+                const auto [tStart, tLen] = lines[static_cast<size_t> (targetLine)];
+                const int next = jlimit (0, text.length(), tStart + jmin (col, tLen));
+                if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
+                else setCaretPosition (next);
+                ensureCaretVisible();
                 return true;
             }
             if (k.isKeyCode (KeyPress::homeKey))
@@ -1854,8 +2015,57 @@ namespace torq
             getLookAndFeel().drawTextEditorOutline (g, getWidth(), getHeight(), *this);
 
             const bool focused = hasKeyboardFocus (false);
-            const auto textArea = getLocalBounds().reduced (6, 2);
+            const auto textArea = getLocalBounds().reduced (6, 4);
             const String shown = displayText();
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            g.setFont (font);
+
+            if (multiLine)
+            {
+                g.saveState();
+                g.reduceClipRegion (textArea);
+                if (text.isEmpty())
+                {
+                    g.setColour (Colour (0xff9aa3b2u));
+                    g.drawText (placeholder, textArea, Justification::topLeft);
+                }
+                else
+                {
+                    const float lineH = jmax (14.0f, font.getHeight() * 1.3f);
+                    const auto lines = computeLineRanges (shown);
+                    const int lo = jlimit (0, shown.length(), jmin (selStart, selEnd));
+                    const int hi = jlimit (0, shown.length(), jmax (selStart, selEnd));
+                    for (int i = 0; i < static_cast<int> (lines.size()); ++i)
+                    {
+                        const float ly = static_cast<float> (textArea.getY()) + static_cast<float> (i) * lineH - static_cast<float> (scrollY);
+                        if (ly + lineH < static_cast<float> (textArea.getY()) || ly > static_cast<float> (textArea.getBottom()))
+                            continue;
+                        const auto [start, len] = lines[static_cast<size_t> (i)];
+                        const String lineStr = shown.substring (start, start + len);
+                        if (focused && hi > lo && lo < start + len && hi > start)
+                        {
+                            const int s0 = jmax (0, lo - start);
+                            const int s1 = jmin (len, hi - start);
+                            const float x0 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, s0));
+                            const float x1 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, s1));
+                            g.setColour (Colour (0x66ff5c1fu));
+                            g.fillRect (Rectangle<float> (x0, ly, jmax (3.0f, x1 - x0), lineH));
+                        }
+                        g.setColour (tc);
+                        g.drawText (lineStr, Rectangle<float> (static_cast<float> (textArea.getX()), ly, static_cast<float> (textArea.getWidth()), lineH), Justification::centredLeft);
+                        if (focused && caretVis && ! readOnly && caretPos >= start && caretPos <= start + len)
+                        {
+                            const float cx = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, caretPos - start));
+                            g.setColour (Colour (0xffff5c1fu));
+                            g.fillRect (Rectangle<float> (cx, ly + 1.0f, 1.5f, jmax (4.0f, lineH - 2.0f)));
+                        }
+                    }
+                }
+                g.restoreState();
+                return;
+            }
+
             if (focused && selStart != selEnd && shown.isNotEmpty())
             {
                 const int lo = jlimit (0, shown.length(), jmin (selStart, selEnd));
@@ -1865,10 +2075,7 @@ namespace torq
                 g.setColour (Colour (0x66ff5c1fu));
                 g.fillRect (Rectangle<float> (x0, static_cast<float> (textArea.getY() + 1), jmax (2.0f, x1 - x0), static_cast<float> (textArea.getHeight() - 2)));
             }
-            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
-                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
             g.setColour (text.isEmpty() ? Colour (0xff9aa3b2u) : tc);
-            g.setFont (font);
             g.drawText (text.isEmpty() ? placeholder : shown, textArea, just);
 
             if (focused && caretVis && ! readOnly)
@@ -1881,6 +2088,39 @@ namespace torq
         }
 
     private:
+        [[nodiscard]] static std::vector<std::pair<int, int>> computeLineRanges (const String& s)
+        {
+            std::vector<std::pair<int, int>> out;
+            int start = 0;
+            const int len = s.length();
+            for (int i = 0; i < len; ++i)
+            {
+                if (s[i] == '\n')
+                {
+                    out.emplace_back (start, i - start);
+                    start = i + 1;
+                }
+            }
+            out.emplace_back (start, len - start);
+            return out;
+        }
+        void ensureCaretVisible()
+        {
+            if (! multiLine) return;
+            const auto lines = computeLineRanges (text);
+            const int lineH = roundToInt (jmax (14.0f, font.getHeight() * 1.3f));
+            const int visH = jmax (1, getHeight() - 8);
+            for (int i = 0; i < static_cast<int> (lines.size()); ++i)
+            {
+                if (caretPos >= lines[static_cast<size_t> (i)].first && caretPos <= lines[static_cast<size_t> (i)].first + lines[static_cast<size_t> (i)].second)
+                {
+                    const int ly = i * lineH;
+                    if (ly < scrollY) scrollY = ly;
+                    else if (ly + lineH > scrollY + visH) scrollY = ly + lineH - visH;
+                    break;
+                }
+            }
+        }
         [[nodiscard]] String displayText() const
         {
             if (passChar == 0 || text.isEmpty()) return text;
@@ -1890,7 +2130,7 @@ namespace torq
         }
         String text, placeholder, allowedChars;
         torq_wchar passChar = 0;
-        int caretPos = 0, selStart = 0, selEnd = 0, maxChars = 0;
+        int caretPos = 0, selStart = 0, selEnd = 0, maxChars = 0, scrollY = 0;
         bool multiLine = false, returnNewLine = false, readOnly = false, escapeAndReturnConsumed = true, selectAllOnFocus = false, caretVis = true;
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
@@ -2807,7 +3047,7 @@ namespace torq
         virtual void dragOperationStarted (const DragAndDropTarget::SourceDetails&) {}
         virtual void dragOperationEnded (const DragAndDropTarget::SourceDetails&) {}
         virtual bool shouldDropFilesWhenDraggedExternally (const DragAndDropTarget::SourceDetails&, StringArray&, bool&) { return false; }
-        static bool performExternalDragDropOfFiles (const StringArray&, bool, Component* = nullptr, std::function<void()> = {}) { return false; }
+        static bool performExternalDragDropOfFiles (const StringArray& files, bool canMoveFiles, Component* sourceComp = nullptr, std::function<void()> callback = {});
         static DragAndDropContainer* findParentDragContainerFor (Component* c)
         {
             for (Component* p = c; p != nullptr; p = p->getParentComponent())
@@ -3594,6 +3834,109 @@ namespace torq
         CmdListener cmdListener { *this };
     };
 
+    class MenuBarComponent : public Component
+    {
+    public:
+        explicit MenuBarComponent (MenuBarModel* m = nullptr) : model (m) {}
+        void setModel (MenuBarModel* m) { model = m; repaint(); }
+        [[nodiscard]] MenuBarModel* getModel() const noexcept { return model; }
+
+        [[nodiscard]] int getMenuIndexAt (int x) const
+        {
+            if (! model) return -1;
+            const auto names = model->getMenuBarNames();
+            int curX = 6;
+            const Font f (13.0f);
+            for (int i = 0; i < names.size(); ++i)
+            {
+                const int w = jmax (36, f.getStringWidth (names[i]) + 18);
+                if (x >= curX && x < curX + w) return i;
+                curX += w;
+            }
+            return -1;
+        }
+
+        void mouseMove (const MouseEvent& e) override
+        {
+            const int h = getMenuIndexAt (e.x);
+            if (h != hoveredIdx) { hoveredIdx = h; repaint(); }
+        }
+        void mouseExit (const MouseEvent&) override
+        {
+            if (hoveredIdx != -1) { hoveredIdx = -1; repaint(); }
+        }
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! model) return;
+            const int idx = getMenuIndexAt (e.x);
+            if (idx < 0) return;
+            const auto names = model->getMenuBarNames();
+            if (! isPositiveAndBelow (idx, names.size())) return;
+            activeIdx = idx;
+            repaint();
+            int curX = 6;
+            const Font f (13.0f);
+            for (int i = 0; i < idx; ++i)
+                curX += jmax (36, f.getStringWidth (names[i]) + 18);
+            const int w = jmax (36, f.getStringWidth (names[idx]) + 18);
+            const auto screenArea = localAreaToGlobal ({ curX, 0, w, getHeight() });
+            auto pm = model->getMenuForIndex (idx, names[idx]);
+            SafePointer<MenuBarComponent> safe (this);
+            auto* mdl = model;
+            pm.showMenuAsync (PopupMenu::Options().withTargetScreenArea (screenArea), [safe, mdl, idx, pm] (int chosenId)
+            {
+                if (safe != nullptr) { safe->activeIdx = -1; safe->repaint(); }
+                if (chosenId == 0 || ! mdl) return;
+                PopupMenu::MenuItemIterator it (pm, true);
+                while (it.next())
+                {
+                    const auto& item = it.getItem();
+                    if (item.itemID == chosenId && ! item.subMenu)
+                    {
+                        if (item.action) item.action();
+                        else if (item.commandManager && item.commandId != 0) item.commandManager->invokeDirectly (item.commandId, true);
+                        else mdl->menuItemSelected (chosenId, idx);
+                        return;
+                    }
+                }
+                mdl->menuItemSelected (chosenId, idx);
+            });
+        }
+
+        void paint (Graphics& g) override
+        {
+            const Colour bg = getLookAndFeel().isColourSpecified (PopupMenu::backgroundColourId)
+                                  ? getLookAndFeel().findColour (PopupMenu::backgroundColourId) : Colour (0xff16191du);
+            const Colour hi = getLookAndFeel().isColourSpecified (PopupMenu::highlightedBackgroundColourId)
+                                  ? getLookAndFeel().findColour (PopupMenu::highlightedBackgroundColourId) : Colour (0xff262b32u);
+            const Colour tc = getLookAndFeel().isColourSpecified (PopupMenu::textColourId)
+                                  ? getLookAndFeel().findColour (PopupMenu::textColourId) : Colour (0xffd8dde3u);
+            g.fillAll (bg);
+            if (! model) return;
+            const auto names = model->getMenuBarNames();
+            const Font f (13.0f);
+            g.setFont (f);
+            int curX = 6;
+            for (int i = 0; i < names.size(); ++i)
+            {
+                const int w = jmax (36, f.getStringWidth (names[i]) + 18);
+                const Rectangle<int> cell (curX, 2, w, jmax (1, getHeight() - 4));
+                if (i == activeIdx || i == hoveredIdx)
+                {
+                    g.setColour (hi);
+                    g.fillRoundedRectangle (cell.toFloat(), 3.0f);
+                }
+                g.setColour (tc);
+                g.drawText (names[i], cell, Justification::centred);
+                curX += w;
+            }
+        }
+
+    private:
+        MenuBarModel* model = nullptr;
+        int hoveredIdx = -1, activeIdx = -1;
+    };
+
     class ProgressBar : public Component
     {
     public:
@@ -3893,15 +4236,90 @@ namespace torq
     class CallOutBox : public Component
     {
     public:
-        static CallOutBox& launchAsynchronously (std::unique_ptr<Component> content, Rectangle<int>, Component*)
+        CallOutBox (std::unique_ptr<Component> content, Rectangle<int> areaToPointTo, Component* parentComp)
+            : hosted (std::move (content))
         {
-            static CallOutBox box;
-            box.hosted = std::move (content);
-            return box;
+            setWantsKeyboardFocus (true);
+            const int cw = hosted ? jmax (140, hosted->getWidth()) : 200;
+            const int ch = hosted ? jmax (80, hosted->getHeight()) : 120;
+            const int pad = 8;
+            const int totalW = cw + pad * 2;
+            const int totalH = ch + pad * 2;
+
+            if (hosted)
+            {
+                addAndMakeVisible (hosted.get());
+                hosted->setBounds (pad, pad, cw, ch);
+            }
+
+            if (parentComp != nullptr)
+            {
+                parentComp->addAndMakeVisible (this);
+                Rectangle<int> target (areaToPointTo.getRight() + 4, areaToPointTo.getY(), totalW, totalH);
+                setBounds (target.constrainedWithin (parentComp->getLocalBounds()));
+            }
+            else
+            {
+                const auto* disp = Desktop::getInstance().getDisplays().getDisplayForRect (areaToPointTo);
+                const auto area = disp ? disp->userArea : Rectangle<int> (0, 25, 1440, 875);
+                Rectangle<int> target (areaToPointTo.getRight() + 6, areaToPointTo.getCentreY() - totalH / 2, totalW, totalH);
+                if (target.getRight() > area.getRight())
+                    target.setPosition (areaToPointTo.getX() - totalW - 6, target.getY());
+                setBounds (target.constrainedWithin (area));
+                addToDesktop (ComponentPeer::windowHasDropShadow | ComponentPeer::windowIsTemporary);
+                setAlwaysOnTop (true);
+                setVisible (true);
+                toFront (true);
+            }
         }
-        void dismiss() { hosted.reset(); }
+
+        static CallOutBox& launchAsynchronously (std::unique_ptr<Component> content, Rectangle<int> areaToPointTo, Component* parentComp)
+        {
+            auto* box = new CallOutBox (std::move (content), areaToPointTo, parentComp);
+            box->deleteOnDismiss = true;
+            return *box;
+        }
+
+        void dismiss()
+        {
+            if (dismissed) return;
+            dismissed = true;
+            setVisible (false);
+            if (auto* p = getParentComponent()) p->removeChildComponent (this);
+            if (deleteOnDismiss)
+            {
+                SafePointer<CallOutBox> safe (this);
+                MessageManager::callAsync ([safe] { delete safe.getComponent(); });
+            }
+        }
+
+        bool keyPressed (const KeyPress& k) override
+        {
+            if (k.isKeyCode (KeyPress::escapeKey)) { dismiss(); return true; }
+            return Component::keyPressed (k);
+        }
+
+        void resized() override
+        {
+            if (hosted) hosted->setBounds (getLocalBounds().reduced (8));
+        }
+
+        void paint (Graphics& g) override
+        {
+            const Colour bg = getLookAndFeel().isColourSpecified (PopupMenu::backgroundColourId)
+                                  ? getLookAndFeel().findColour (PopupMenu::backgroundColourId) : Colour (0xff1a1e24u);
+            const Colour ol = getLookAndFeel().isColourSpecified (AlertWindow::outlineColourId)
+                                  ? getLookAndFeel().findColour (AlertWindow::outlineColourId) : Colour (0xff434a54u);
+            g.setColour (bg);
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+            g.setColour (ol);
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 6.0f, 1.0f);
+        }
+
     private:
         std::unique_ptr<Component> hosted;
+        bool deleteOnDismiss = false;
+        bool dismissed = false;
     };
 
     //==========================================================================
@@ -3955,9 +4373,17 @@ namespace torq
         void clearContentComponent() { setContentNonOwned (nullptr, false); }
         [[nodiscard]] Component* getContentComponent() const noexcept { return contentComp; }
         void setResizable (bool r, bool) { if (auto* p = getPeer()) p->setResizable (r); }
-        void setResizeLimits (int, int, int, int) {}
-        void setFullScreen (bool b) noexcept { fullScreen = b; }
-        [[nodiscard]] bool isFullScreen() const noexcept { return fullScreen; }
+        void setResizeLimits (int minW, int minH, int maxW, int maxH)
+        {
+            constrainer.setSizeLimits (minW, minH, maxW, maxH);
+            if (auto* p = getPeer()) p->setResizeLimits (minW, minH, maxW, maxH);
+        }
+        void setFullScreen (bool b)
+        {
+            fullScreen = b;
+            if (auto* p = getPeer()) p->setFullScreen (b);
+        }
+        [[nodiscard]] bool isFullScreen() const noexcept { return getPeer() ? getPeer()->isFullScreen() : fullScreen; }
         void setMinimised (bool b) noexcept { minimised = b; if (auto* p = getPeer()) p->setMinimised (b); }
         [[nodiscard]] bool isMinimised() const noexcept { return getPeer() ? getPeer()->isMinimised() : minimised; }
         [[nodiscard]] String getWindowStateAsString() const { return getBounds().toString(); }
@@ -3993,9 +4419,33 @@ namespace torq
             if (addToDesktopFlag) addToDesktop (flags);
         }
         void setUsingNativeTitleBar (bool) {}
-        void setMenuBar (MenuBarModel*, int = 0) {}
+        void setMenuBar (MenuBarModel* m, int menuBarHeight = 24)
+        {
+            if (menuBar) { removeChildComponent (menuBar.get()); menuBar.reset(); }
+            if (m != nullptr)
+            {
+                menuBarH = jmax (18, menuBarHeight);
+                menuBar = std::make_unique<MenuBarComponent> (m);
+                addAndMakeVisible (menuBar.get());
+            }
+            else
+            {
+                menuBarH = 0;
+            }
+            resized();
+        }
+        [[nodiscard]] MenuBarComponent* getMenuBarComponent() const noexcept { return menuBar.get(); }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            if (menuBar) menuBar->setBounds (r.removeFromTop (menuBarH));
+            if (contentComp) contentComp->setBounds (r);
+        }
         void setTitleBarHeight (int) {}
         virtual void closeButtonPressed() { setVisible (false); }
+    private:
+        std::unique_ptr<MenuBarComponent> menuBar;
+        int menuBarH = 0;
     };
 
     class DialogWindow : public DocumentWindow
@@ -4063,22 +4513,141 @@ namespace torq
     class ThreadWithProgressWindow : public Thread
     {
     public:
-        ThreadWithProgressWindow (const String& windowTitle, bool hasProgressBar, bool hasCancelButton,
-                                  int timeOutMs = 10000, const String& cancelText = "Cancel", Component* = nullptr)
-            : Thread (windowTitle), title (windowTitle) { (void) hasProgressBar; (void) hasCancelButton; (void) timeOutMs; (void) cancelText; }
-        void setProgress (double p) noexcept { progress.store (p); }
-        void setStatusMessage (const String& s) { status = s; }
+        ThreadWithProgressWindow (const String& windowTitle, bool hasProgressBar_, bool hasCancelButton_,
+                                  int = 10000, const String& cancelText_ = "Cancel", Component* assoc = nullptr)
+            : Thread (windowTitle), title (windowTitle), cancelText (cancelText_), associatedComp (assoc),
+              hasProgressBar (hasProgressBar_), hasCancelButton (hasCancelButton_) {}
+        ~ThreadWithProgressWindow() override
+        {
+            signalThreadShouldExit();
+            if (worker.joinable()) worker.join();
+            poller.reset();
+            progressWindow.reset();
+        }
+        void setProgress (double p) noexcept { progress.store (p, std::memory_order_relaxed); }
+        void setStatusMessage (const String& s)
+        {
+            std::lock_guard<std::mutex> lk (msgMutex);
+            status = s;
+        }
         bool runThread (int = 0)
         {
+            finished.store (false, std::memory_order_relaxed);
             run();
-            threadComplete (! threadShouldExit());
-            return ! threadShouldExit();
+            const bool cancelled = threadShouldExit();
+            finished.store (true, std::memory_order_relaxed);
+            threadComplete (cancelled);
+            return ! cancelled;
         }
-        void launchThread (int = 0) { runThread(); }
-        virtual void threadComplete (bool) {}
+        void launchThread (int = 0)
+        {
+            if (! ComponentPeer::isDesktopGuiRunning())
+            {
+                runThread();
+                return;
+            }
+            if (worker.joinable()) worker.join();
+            finished.store (false, std::memory_order_relaxed);
+
+            struct ProgressDialog final : public Component
+            {
+                ThreadWithProgressWindow& owner;
+                double shownProgress = 0.0;
+                ProgressBar bar { shownProgress };
+                TextButton cancelBtn;
+                String shownStatus;
+
+                explicit ProgressDialog (ThreadWithProgressWindow& o) : Component (o.title), owner (o), cancelBtn (o.cancelText.isNotEmpty() ? o.cancelText : String ("Cancel"))
+                {
+                    modalCentreTarget = o.associatedComp;
+                    setSize (400, 140);
+                    if (o.hasProgressBar) addAndMakeVisible (bar);
+                    if (o.hasCancelButton)
+                    {
+                        cancelBtn.onClick = [this] { owner.signalThreadShouldExit(); cancelBtn.setEnabled (false); };
+                        addAndMakeVisible (cancelBtn);
+                    }
+                    resized();
+                }
+                void refresh()
+                {
+                    shownProgress = owner.progress.load (std::memory_order_relaxed);
+                    {
+                        std::lock_guard<std::mutex> lk (owner.msgMutex);
+                        shownStatus = owner.status;
+                    }
+                    bar.repaint();
+                    repaint();
+                }
+                void resized() override
+                {
+                    auto r = getLocalBounds().reduced (16);
+                    r.removeFromTop (52);
+                    if (owner.hasProgressBar)
+                        bar.setBounds (r.removeFromTop (16));
+                    if (owner.hasCancelButton)
+                    {
+                        auto bot = getLocalBounds().reduced (16).removeFromBottom (28);
+                        cancelBtn.setBounds (bot.removeFromRight (92));
+                    }
+                }
+                void paint (Graphics& g) override
+                {
+                    const Colour bg = getLookAndFeel().isColourSpecified (AlertWindow::backgroundColourId)
+                                          ? getLookAndFeel().findColour (AlertWindow::backgroundColourId) : Colour (0xff1c1f25u);
+                    const Colour tc = getLookAndFeel().isColourSpecified (AlertWindow::textColourId)
+                                          ? getLookAndFeel().findColour (AlertWindow::textColourId) : Colour (0xffe6e9efu);
+                    g.fillAll (bg);
+                    auto r = getLocalBounds().reduced (16);
+                    g.setColour (tc);
+                    g.setFont (Font (14.5f).boldened());
+                    g.drawText (owner.title, r.removeFromTop (24), Justification::centredLeft);
+                    g.setFont (Font (12.5f));
+                    g.setColour (tc.withMultipliedAlpha (0.75f));
+                    g.drawText (shownStatus, r.removeFromTop (22), Justification::centredLeft);
+                }
+            };
+
+            struct PollTimer final : public Timer
+            {
+                ThreadWithProgressWindow& owner;
+                ProgressDialog& dlg;
+                PollTimer (ThreadWithProgressWindow& o, ProgressDialog& d) : owner (o), dlg (d) { startTimer (40); }
+                void timerCallback() override
+                {
+                    dlg.refresh();
+                    if (owner.finished.load (std::memory_order_acquire))
+                    {
+                        stopTimer();
+                        if (owner.worker.joinable()) owner.worker.join();
+                        const bool cancelled = owner.threadShouldExit();
+                        owner.progressWindow.reset();
+                        owner.threadComplete (cancelled);
+                    }
+                }
+            };
+
+            auto dlg = std::make_unique<ProgressDialog> (*this);
+            auto* rawDlg = dlg.get();
+            dlg->enterModalState (true, nullptr, false);
+            progressWindow = std::move (dlg);
+            poller = std::make_unique<PollTimer> (*this, *rawDlg);
+            worker = std::thread ([this] {
+                run();
+                finished.store (true, std::memory_order_release);
+            });
+        }
+        virtual void threadComplete (bool userPressedCancel) { (void) userPressedCancel; }
     private:
-        String title, status;
+        String title, status, cancelText;
+        Component::SafePointer<Component> associatedComp;
+        bool hasProgressBar = true, hasCancelButton = true;
+        std::mutex msgMutex;
         std::atomic<double> progress { 0.0 };
+        std::atomic<bool> finished { false };
+        std::thread worker;
+        std::unique_ptr<Component> progressWindow;
+        std::unique_ptr<Timer> poller;
     };
 
     //==========================================================================
@@ -4416,20 +4985,181 @@ namespace torq
         ComponentBoundsConstrainer constrainer;
     };
 
-    class GenericAudioProcessorEditor : public AudioProcessorEditor
+    class GenericAudioProcessorEditor : public AudioProcessorEditor,
+                                        private AudioProcessorParameter::Listener,
+                                        private Timer
     {
     public:
         explicit GenericAudioProcessorEditor (AudioProcessor& p) : AudioProcessorEditor (p)
         {
+            content = std::make_unique<Component>();
+            viewport.setViewedComponent (content.get(), false);
+            viewport.setScrollBarsShown (true, false);
+            addAndMakeVisible (viewport);
+
             const auto& params = p.getParameters();
-            setSize (400, jmax (80, params.size() * 28 + 16));
+            rows.reserve (static_cast<size_t> (params.size()));
+            for (int i = 0; i < params.size(); ++i)
+            {
+                auto* param = params[i];
+                if (! param) continue;
+                auto row = std::make_unique<ParamRow>();
+                row->param = param;
+                row->nameLabel.setText (param->getName (48), dontSendNotification);
+                row->nameLabel.setJustificationType (Justification::centredLeft);
+                row->nameLabel.setFont (Font (12.5f));
+                content->addAndMakeVisible (row->nameLabel);
+
+                row->valueLabel.setText (param->getCurrentValueAsText(), dontSendNotification);
+                row->valueLabel.setJustificationType (Justification::centredRight);
+                row->valueLabel.setFont (Font (12.0f));
+                content->addAndMakeVisible (row->valueLabel);
+
+                ParamRow* rawRow = row.get();
+                if (auto* bp = dynamic_cast<AudioParameterBool*> (param))
+                {
+                    row->toggle = std::make_unique<ToggleButton> ();
+                    row->toggle->setToggleState (bp->get(), dontSendNotification);
+                    row->toggle->onClick = [this, rawRow]
+                    {
+                        if (updatingFromParam || ! rawRow->param) return;
+                        rawRow->param->beginChangeGesture();
+                        rawRow->param->setValueNotifyingHost (rawRow->toggle->getToggleState() ? 1.0f : 0.0f);
+                        rawRow->param->endChangeGesture();
+                        rawRow->valueLabel.setText (rawRow->param->getCurrentValueAsText(), dontSendNotification);
+                    };
+                    content->addAndMakeVisible (row->toggle.get());
+                }
+                else if (auto* cp = dynamic_cast<AudioParameterChoice*> (param))
+                {
+                    row->combo = std::make_unique<ComboBox>();
+                    row->combo->addItemList (cp->choices, 1);
+                    row->combo->setSelectedItemIndex (cp->getIndex(), dontSendNotification);
+                    row->combo->onChange = [this, rawRow, cp]
+                    {
+                        if (updatingFromParam || ! rawRow->param) return;
+                        const int idx = rawRow->combo->getSelectedItemIndex();
+                        if (idx >= 0)
+                        {
+                            rawRow->param->beginChangeGesture();
+                            rawRow->param->setValueNotifyingHost (cp->convertTo0to1 (static_cast<float> (idx)));
+                            rawRow->param->endChangeGesture();
+                            rawRow->valueLabel.setText (rawRow->param->getCurrentValueAsText(), dontSendNotification);
+                        }
+                    };
+                    content->addAndMakeVisible (row->combo.get());
+                }
+                else
+                {
+                    row->slider = std::make_unique<Slider> (Slider::LinearHorizontal, Slider::NoTextBox);
+                    row->slider->setRange (0.0, 1.0, 0.0);
+                    row->slider->setDoubleClickReturnValue (true, static_cast<double> (param->getDefaultValue()));
+                    row->slider->setValue (static_cast<double> (param->getValue()), dontSendNotification);
+                    row->slider->onDragStart = [rawRow] { if (rawRow->param) rawRow->param->beginChangeGesture(); };
+                    row->slider->onDragEnd   = [rawRow] { if (rawRow->param) rawRow->param->endChangeGesture(); };
+                    row->slider->onValueChange = [this, rawRow]
+                    {
+                        if (updatingFromParam || ! rawRow->param) return;
+                        rawRow->param->setValueNotifyingHost (static_cast<float> (rawRow->slider->getValue()));
+                        rawRow->valueLabel.setText (rawRow->param->getCurrentValueAsText(), dontSendNotification);
+                    };
+                    content->addAndMakeVisible (row->slider.get());
+                }
+
+                param->addListener (this);
+                rows.push_back (std::move (row));
+            }
+
+            setSize (440, jlimit (88, 460, static_cast<int> (rows.size()) * rowHeight + 20));
+            startTimerHz (15);
         }
+
+        ~GenericAudioProcessorEditor() override
+        {
+            stopTimer();
+            for (auto& r : rows)
+                if (r->param) r->param->removeListener (this);
+        }
+
+        void resized() override
+        {
+            const auto area = getLocalBounds().reduced (6);
+            viewport.setBounds (area);
+            const int contentW = jmax (200, viewport.getMaximumVisibleWidth());
+            const int contentH = jmax (area.getHeight(), static_cast<int> (rows.size()) * rowHeight + 8);
+            content->setBounds (0, 0, contentW, contentH);
+
+            int y = 4;
+            const int nameW = jlimit (96, 160, contentW * 32 / 100);
+            const int valW  = jlimit (64, 96, contentW * 20 / 100);
+            for (auto& r : rows)
+            {
+                Rectangle<int> line (4, y, contentW - 8, rowHeight - 4);
+                r->nameLabel.setBounds (line.removeFromLeft (nameW));
+                line.removeFromLeft (6);
+                r->valueLabel.setBounds (line.removeFromRight (valW));
+                line.removeFromRight (6);
+                if (r->toggle)      r->toggle->setBounds (line);
+                else if (r->combo)  r->combo->setBounds (line.reduced (0, 1));
+                else if (r->slider) r->slider->setBounds (line);
+                y += rowHeight;
+            }
+        }
+
         void paint (Graphics& g) override
         {
-            g.fillAll (Colour (0xff181b20u));
-            g.setColour (Colour (0xffe6e9efu));
-            g.drawText (processor.getName(), getLocalBounds().reduced (8), Justification::topLeft);
+            const Colour bg = getLookAndFeel().isColourSpecified (ResizableWindow::backgroundColourId)
+                                  ? getLookAndFeel().findColour (ResizableWindow::backgroundColourId)
+                                  : Colour (0xff16191du);
+            g.fillAll (bg);
+            if (rows.empty())
+            {
+                g.setColour (getLookAndFeel().isColourSpecified (Label::textColourId)
+                                 ? getLookAndFeel().findColour (Label::textColourId)
+                                 : Colour (0xff8b939eu));
+                g.setFont (Font (13.0f));
+                g.drawText (processor.getName() + " (no automatable parameters)", getLocalBounds().reduced (12), Justification::centred);
+            }
         }
+
+    private:
+        struct ParamRow
+        {
+            AudioProcessorParameter* param = nullptr;
+            Label nameLabel;
+            Label valueLabel;
+            std::unique_ptr<Slider> slider;
+            std::unique_ptr<ToggleButton> toggle;
+            std::unique_ptr<ComboBox> combo;
+        };
+
+        void parameterValueChanged (int, float) override { needsSync.store (true, std::memory_order_relaxed); }
+        void parameterGestureChanged (int, bool) override {}
+
+        void timerCallback() override
+        {
+            if (! needsSync.exchange (false, std::memory_order_relaxed))
+                return;
+            ScopedValueSetter<bool> guard (updatingFromParam, true);
+            for (auto& r : rows)
+            {
+                if (! r->param) continue;
+                if (r->toggle)
+                    r->toggle->setToggleState (r->param->getValue() >= 0.5f, dontSendNotification);
+                else if (auto* cp = dynamic_cast<AudioParameterChoice*> (r->param); cp && r->combo)
+                    r->combo->setSelectedItemIndex (cp->getIndex(), dontSendNotification);
+                else if (r->slider)
+                    r->slider->setValue (static_cast<double> (r->param->getValue()), dontSendNotification);
+                r->valueLabel.setText (r->param->getCurrentValueAsText(), dontSendNotification);
+            }
+        }
+
+        static constexpr int rowHeight = 30;
+        Viewport viewport;
+        std::unique_ptr<Component> content;
+        std::vector<std::unique_ptr<ParamRow>> rows;
+        std::atomic<bool> needsSync { false };
+        bool updatingFromParam = false;
     };
 
     class RecentlyOpenedFilesList
@@ -4472,12 +5202,40 @@ namespace torq
     class NSViewComponent : public Component
     {
     public:
-        void setView (void* nsView) noexcept { viewHandle = nsView; }
+        NSViewComponent() { activeList().push_back (this); }
+        ~NSViewComponent() override
+        {
+            detachPlatformView();
+            auto& list = activeList();
+            list.erase (std::remove (list.begin(), list.end(), this), list.end());
+        }
+        void setView (void* nsView)
+        {
+            if (viewHandle == nsView) { syncPlatformView(); return; }
+            detachPlatformView();
+            viewHandle = nsView;
+            syncPlatformView();
+        }
         [[nodiscard]] void* getView() const noexcept { return viewHandle; }
-        void resizeToFitView() {}
+        void resizeToFitView();
+        void resized() override                 { syncPlatformView(); }
+        void moved() override                   { syncPlatformView(); }
+        void visibilityChanged() override       { syncPlatformView(); }
+        void parentHierarchyChanged() override  { syncPlatformView(); }
+
+        void syncPlatformView();
+        void detachPlatformView();
+
+        static std::vector<NSViewComponent*>& activeList() noexcept
+        {
+            static std::vector<NSViewComponent*> list;
+            return list;
+        }
     private:
         void* viewHandle = nullptr;
     };
+
+    AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner, tq::AudioProcessor& inner);
 
     class VideoComponent : public Component
     {

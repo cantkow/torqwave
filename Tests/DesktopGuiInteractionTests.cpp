@@ -1146,6 +1146,206 @@ namespace
 
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
+
+    //==========================================================================
+    void testFullTorqCoreParityFeatures()
+    {
+        std::cout << "Desktop GUI - Full TorqCore Parity (GenericEditor, Fonts, Multiline, Tooltips, CallOutBox, Progress, MenuBar):" << std::endl;
+
+        Theme::LookAndFeel laf;
+        torq::LookAndFeel::setDefaultLookAndFeel (&laf);
+
+        // 1) Interactive GenericAudioProcessorEditor (float slider + bool toggle + choice combo + bidirectional sync)
+        {
+            struct TestParamProc final : public torq::AudioProcessor
+            {
+                torq::AudioParameterFloat* gain = nullptr;
+                torq::AudioParameterBool* bypass = nullptr;
+                torq::AudioParameterChoice* mode = nullptr;
+                TestParamProc()
+                {
+                    gain = new torq::AudioParameterFloat (torq::ParameterID ("gain", 1), "Gain", 0.0f, 1.0f, 0.5f);
+                    bypass = new torq::AudioParameterBool (torq::ParameterID ("bypass", 1), "Bypass", false);
+                    mode = new torq::AudioParameterChoice (torq::ParameterID ("mode", 1), "Mode", torq::StringArray { "Clean", "Warm", "Hot" }, 0);
+                    addParameter (gain);
+                    addParameter (bypass);
+                    addParameter (mode);
+                }
+                const torq::String getName() const override { return "TestProc"; }
+                void prepareToPlay (double, int) override {}
+                void releaseResources() override {}
+                void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override {}
+                bool hasEditor() const override { return true; }
+                torq::AudioProcessorEditor* createEditor() override { return new torq::GenericAudioProcessorEditor (*this); }
+            };
+
+            TestParamProc proc;
+            std::unique_ptr<torq::AudioProcessorEditor> ed (proc.createEditor());
+            ed->setVisible (true);
+            ed->setBounds (0, 0, 440, 160);
+            const auto snap = ed->createComponentSnapshot (ed->getLocalBounds());
+
+            // Find slider, toggle, combo inside viewport content
+            torq::Slider* slider = nullptr;
+            torq::ToggleButton* toggle = nullptr;
+            torq::ComboBox* combo = nullptr;
+            std::function<void (torq::Component*)> walk = [&] (torq::Component* c)
+            {
+                if (auto* s = dynamic_cast<torq::Slider*> (c)) slider = s;
+                if (auto* t = dynamic_cast<torq::ToggleButton*> (c)) toggle = t;
+                if (auto* cb = dynamic_cast<torq::ComboBox*> (c)) combo = cb;
+                for (auto* ch : c->getChildren()) walk (ch);
+            };
+            walk (ed.get());
+
+            DesktopSim sim (*ed);
+            bool controlsFound = (slider != nullptr && toggle != nullptr && combo != nullptr);
+            if (controlsFound)
+            {
+                // Click near right of slider -> gain moves above 0.75
+                sim.click (sim.rootPointOf (*slider, { slider->getWidth() * 0.85f, slider->getHeight() * 0.5f }));
+                // Click toggle -> bypass becomes true
+                sim.click (sim.rootPointOf (*toggle, { 10.0f, toggle->getHeight() * 0.5f }));
+                // Select choice index 2 -> mode becomes "Hot"
+                combo->setSelectedItemIndex (2, torq::sendNotificationSync);
+            }
+            const bool uiToProc = controlsFound && proc.gain->get() > 0.75f && proc.bypass->get() && proc.mode->getIndex() == 2;
+
+            // External parameter update -> syncs back to UI on timer
+            proc.gain->setValueNotifyingHost (0.2f);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (90);
+            const bool procToUi = controlsFound && std::abs (slider->getValue() - 0.2) < 0.02;
+
+            check (countDistinctPixels (snap) >= 5 && uiToProc && procToUi,
+                   "parity: GenericAudioProcessorEditor renders & drives Float/Bool/Choice parameters bidirectionally");
+        }
+
+        // 2) Distinct system font faces (Regular, Bold, Italic, Monospace)
+        {
+            const auto* fReg  = torq::Graphics::fontFaceFor (torq::Font (torq::FontOptions (14.0f)));
+            const auto* fBold = torq::Graphics::fontFaceFor (torq::Font (torq::FontOptions (14.0f, torq::Font::bold)));
+            const auto* fItal = torq::Graphics::fontFaceFor (torq::Font (torq::FontOptions (14.0f, torq::Font::italic)));
+            const auto* fMono = torq::Graphics::fontFaceFor (torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 14.0f, torq::Font::plain)));
+            check (fReg != nullptr && fBold != nullptr && fItal != nullptr && fMono != nullptr
+                       && fBold != fReg && fMono != fReg,
+                   "parity: Graphics::fontFaceFor resolves distinct Regular, Bold, Italic, and Monospace TrueType faces");
+        }
+
+        // 3) Multi-line TextEditor (Return newline, Up/Down line navigation, mouse click line placement, render)
+        {
+            torq::Component host;
+            host.setVisible (true);
+            host.setBounds (0, 0, 320, 140);
+            torq::TextEditor ed;
+            ed.setMultiLine (true);
+            ed.setReturnKeyStartsNewLine (true);
+            ed.setBounds (10, 10, 300, 120);
+            host.addAndMakeVisible (ed);
+            DesktopSim sim (host);
+
+            sim.click ({ 20.0f, 20.0f });
+            sim.keyDown ('A', 'A'); sim.keyUp ('A', 'A');
+            sim.keyDown ('B', 'B'); sim.keyUp ('B', 'B');
+            sim.keyDown (torq::KeyPress::returnKey); sim.keyUp (torq::KeyPress::returnKey);
+            sim.keyDown ('C', 'C'); sim.keyUp ('C', 'C');
+            sim.keyDown ('D', 'D'); sim.keyUp ('D', 'D');
+            // Move up to line 1 (after 'AB') and insert '!'
+            sim.keyDown (torq::KeyPress::upKey); sim.keyUp (torq::KeyPress::upKey);
+            sim.keyDown ('!', '!'); sim.keyUp ('!', '!');
+            const auto snap = host.createComponentSnapshot (host.getLocalBounds());
+
+            check (ed.getText() == "AB!\nCD" && countDistinctPixels (snap) >= 4,
+                   "parity: multi-line TextEditor supports newlines, Up/Down line navigation, editing, and rendering");
+        }
+
+        // 4) TooltipWindow & CallOutBox
+        {
+            torq::TooltipWindow tip (nullptr, 500);
+            tip.displayTip ({ 200, 200 }, "Play / Pause (Space)");
+            const bool tipShown = tip.isVisible() && tip.getCurrentTip() == "Play / Pause (Space)" && ! tip.getBounds().isEmpty();
+            const auto tipSnap = tip.createComponentSnapshot (tip.getLocalBounds());
+            tip.hideTip();
+            const bool tipHidden = ! tip.isVisible() && tip.getCurrentTip().isEmpty();
+
+            torq::Component parent;
+            parent.setVisible (true);
+            parent.setBounds (0, 0, 500, 300);
+            auto content = std::make_unique<torq::TextButton> ("Send 1");
+            content->setSize (160, 80);
+            auto& callout = torq::CallOutBox::launchAsynchronously (std::move (content), { 40, 40, 80, 24 }, &parent);
+            const bool coShown = callout.isVisible() && ! callout.getBounds().isEmpty();
+            const bool coClosed = callout.keyPressed (torq::KeyPress (torq::KeyPress::escapeKey));
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+
+            check (tipShown && countDistinctPixels (tipSnap) >= 3 && tipHidden && coShown && coClosed,
+                   "parity: TooltipWindow displays/renders/hides tooltips and CallOutBox mounts and dismisses on Escape");
+        }
+
+        // 5) ThreadWithProgressWindow userPressedCancel parity (false on completion, true on cancel)
+        {
+            struct Job final : public torq::ThreadWithProgressWindow
+            {
+                bool shouldCancel = false;
+                bool sawCancelled = true;
+                bool completedCalled = false;
+                explicit Job (bool cancel) : ThreadWithProgressWindow ("Work", true, true), shouldCancel (cancel) {}
+                void run() override
+                {
+                    setProgress (0.5);
+                    if (shouldCancel) signalThreadShouldExit();
+                    setProgress (1.0);
+                }
+                void threadComplete (bool userPressedCancel) override
+                {
+                    completedCalled = true;
+                    sawCancelled = userPressedCancel;
+                }
+            };
+            Job okJob (false);
+            const bool okRes = okJob.runThread();
+            Job cancelJob (true);
+            const bool cancelRes = cancelJob.runThread();
+            check (okRes && okJob.completedCalled && ! okJob.sawCancelled
+                       && ! cancelRes && cancelJob.completedCalled && cancelJob.sawCancelled,
+                   "parity: ThreadWithProgressWindow passes userPressedCancel=false on completion and true on cancel");
+        }
+
+        // 6) In-window MenuBarComponent & DocumentWindow::setMenuBar layout + NSViewComponent lifecycle
+        {
+            struct DummyBarModel final : public torq::MenuBarModel
+            {
+                torq::StringArray getMenuBarNames() override { return { "File", "Edit", "Effects", "Window" }; }
+                torq::PopupMenu getMenuForIndex (int, const torq::String&) override
+                {
+                    torq::PopupMenu m;
+                    m.addItem (1, "Open...");
+                    return m;
+                }
+                void menuItemSelected (int, int) override {}
+            };
+            DummyBarModel model;
+            torq::DocumentWindow win ("MenuTest", Theme::base, torq::DocumentWindow::allButtons, false);
+            auto* body = new torq::Component();
+            win.setContentOwned (body, false);
+            win.setMenuBar (&model, 24);
+            win.setBounds (0, 0, 600, 400);
+            win.setVisible (true);
+            auto* bar = win.getMenuBarComponent();
+            const bool barLayout = bar != nullptr && bar->getHeight() == 24
+                                   && body->getY() == 24 && body->getHeight() == 376
+                                   && bar->getMenuIndexAt (18) == 0;
+            const auto barSnap = bar ? bar->createComponentSnapshot (bar->getLocalBounds()) : torq::Image();
+            win.setMenuBar (nullptr);
+
+            torq::NSViewComponent nvc;
+            nvc.setBounds (0, 0, 320, 180);
+            nvc.setView (nullptr);
+            check (barLayout && countDistinctPixels (barSnap) >= 2 && nvc.getView() == nullptr,
+                   "parity: DocumentWindow::setMenuBar lays out and renders MenuBarComponent above content, and NSViewComponent lifecycle is safe");
+        }
+
+        torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
 }
 
 void runDesktopGuiInteractionTests (AudioEngine& engine)
@@ -1155,4 +1355,5 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testSoundLibraryBrowserInteractive();
     testCoreInteractiveWidgets (engine);
     testGraphicsDialogsAndMenus();
+    testFullTorqCoreParityFeatures();
 }

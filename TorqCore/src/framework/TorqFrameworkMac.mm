@@ -86,9 +86,10 @@ namespace SystemClipboard
 namespace
 {
     bool& desktopGuiActive() noexcept;
+    id<NSOpenSavePanelDelegate> attachOpenPanelPreview (NSOpenPanel* panel, FilePreviewComponent* preview);
 }
 
-void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&)> callback, FilePreviewComponent*)
+void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&)> callback, FilePreviewComponent* preview)
 {
     results.clear();
     if (! desktopGuiActive())
@@ -106,6 +107,7 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
     auto aliveToken        = alive;
     auto cbCopy            = std::move (callback);
     FileChooser* self      = this;
+    Component::SafePointer<FilePreviewComponent> safePreview (preview);
 
     // Defer onto the next main-loop turn and use non-blocking beginWithCompletionHandler:
     // so AppKit's mouseUp:/NSMenu tracking finishes before connecting to openAndSavePanelService.
@@ -171,7 +173,11 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
                     NSString* nsDir = [NSString stringWithUTF8String:dir.getFullPathName().toRawUTF8()];
                     if (nsDir) [panel setDirectoryURL:[NSURL fileURLWithPath:nsDir isDirectory:YES]];
                 }
+                id<NSOpenSavePanelDelegate> previewDelegate = safePreview ? attachOpenPanelPreview (panel, safePreview.getComponent()) : nil;
                 [panel beginWithCompletionHandler:^(NSModalResponse response) {
+                    (void) previewDelegate;
+                    panel.delegate = nil;
+                    panel.accessoryView = nil;
                     if (! aliveToken || ! aliveToken->load())
                         return;
                     self->results.clear();
@@ -347,6 +353,30 @@ namespace
 
     NSCursor* macCursorFor (const MouseCursor& c)
     {
+        if (c.custom && c.customImg.isValid())
+        {
+            const auto* buf = c.customImg.rawBuffer();
+            if (buf && buf->isValid() && buf->width > 0 && buf->height > 0)
+            {
+                NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                                pixelsWide:buf->width
+                                                                                pixelsHigh:buf->height
+                                                                             bitsPerSample:8
+                                                                           samplesPerPixel:4
+                                                                                  hasAlpha:YES
+                                                                                  isPlanar:NO
+                                                                            colorSpaceName:NSCalibratedRGBColorSpace
+                                                                               bytesPerRow:buf->width * 4
+                                                                              bitsPerPixel:32];
+                if (rep)
+                {
+                    std::memcpy ([rep bitmapData], buf->rgba.data(), buf->rgba.size());
+                    NSImage* img = [[NSImage alloc] initWithSize:NSMakeSize (buf->width, buf->height)];
+                    [img addRepresentation:rep];
+                    return [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint (c.hotSpotX, c.hotSpotY)];
+                }
+            }
+        }
         switch (c.type)
         {
             case MouseCursor::IBeamCursor:             return [NSCursor IBeamCursor];
@@ -364,11 +394,24 @@ namespace
         }
     }
 
+    MouseCursor effectiveCursorFor (Component* c) noexcept
+    {
+        for (auto* p = c; p != nullptr; p = p->getParentComponent())
+        {
+            const auto cur = p->getMouseCursor();
+            if (cur.custom || cur.type != MouseCursor::NormalCursor)
+                return cur;
+        }
+        return MouseCursor::NormalCursor;
+    }
+
     struct MacPeerState
     {
         Component* root = nullptr;
         Component::SafePointer<Component> mouseGrab;
         Component::SafePointer<Component> hovered;
+        Component::SafePointer<Component> fileDropComp;
+        StringArray activeDropFiles;
         Point<float> downRootPos;
         Time downTime;
         bool dragged = false;
@@ -378,7 +421,24 @@ namespace
 }
 } // namespace torq
 
-@interface TorqMacView : NSView
+@interface TorqExternalDragSource : NSObject <NSDraggingSource>
+@property (nonatomic, copy) void (^completion)(void);
+@end
+
+@implementation TorqExternalDragSource
+- (NSDragOperation) draggingSession:(NSDraggingSession*)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context
+{
+    (void) session;
+    return (context == NSDraggingContextOutsideApplication) ? NSDragOperationCopy : NSDragOperationCopy;
+}
+- (void) draggingSession:(NSDraggingSession*)session endedAtPoint:(NSPoint)screenPoint operation:(NSDragOperation)operation
+{
+    (void) session; (void) screenPoint; (void) operation;
+    if (self.completion) self.completion();
+}
+@end
+
+@interface TorqMacView : NSView <NSDraggingDestination>
 {
 @public
     torq::MacPeerState* peerState;
@@ -386,6 +446,119 @@ namespace
 @end
 
 @implementation TorqMacView
+
+- (instancetype) initWithFrame:(NSRect)frameRect
+{
+    self = [super initWithFrame:frameRect];
+    if (self)
+        [self registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    return self;
+}
+
+- (torq::StringArray) extractDraggedFiles:(id<NSDraggingInfo>)sender
+{
+    torq::StringArray files;
+    NSPasteboard* pb = [sender draggingPasteboard];
+    NSArray<NSURL*>* urls = [pb readObjectsForClasses:@[[NSURL class]]
+                                              options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
+    for (NSURL* u in urls)
+        if ([u path]) files.add (torq::String::fromUTF8 ([[u path] UTF8String]));
+    return files;
+}
+
+- (torq::Component*) findFileDropTargetAt:(NSPoint)pt files:(const torq::StringArray&)files
+{
+    if (! peerState || ! peerState->root || files.isEmpty()) return nullptr;
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    if (! hit) hit = peerState->root;
+    for (auto* c = hit; c != nullptr; c = c->getParentComponent())
+        if (auto* t = dynamic_cast<torq::FileDragAndDropTarget*> (c))
+            if (t->isInterestedInFileDrag (files))
+                return c;
+    return nullptr;
+}
+
+- (NSDragOperation) draggingEntered:(id<NSDraggingInfo>)sender
+{
+    if (! peerState || ! peerState->root) return NSDragOperationNone;
+    const NSPoint pt = [self convertPoint:[sender draggingLocation] fromView:nil];
+    const auto files = [self extractDraggedFiles:sender];
+    peerState->activeDropFiles = files;
+    auto* comp = [self findFileDropTargetAt:pt files:files];
+    peerState->fileDropComp = comp;
+    if (comp)
+    {
+        if (auto* t = dynamic_cast<torq::FileDragAndDropTarget*> (comp))
+        {
+            const auto lp = comp->getLocalPoint (peerState->root, torq::Point<float> (static_cast<float> (pt.x), static_cast<float> (pt.y))).roundToInt();
+            t->fileDragEnter (files, lp.x, lp.y);
+            return NSDragOperationCopy;
+        }
+    }
+    return NSDragOperationNone;
+}
+
+- (NSDragOperation) draggingUpdated:(id<NSDraggingInfo>)sender
+{
+    if (! peerState || ! peerState->root) return NSDragOperationNone;
+    const NSPoint pt = [self convertPoint:[sender draggingLocation] fromView:nil];
+    const auto& files = peerState->activeDropFiles;
+    auto* prev = peerState->fileDropComp.getComponent();
+    auto* comp = [self findFileDropTargetAt:pt files:files];
+    if (prev != comp)
+    {
+        if (prev)
+            if (auto* ptgt = dynamic_cast<torq::FileDragAndDropTarget*> (prev))
+                ptgt->fileDragExit (files);
+        peerState->fileDropComp = comp;
+        if (comp)
+            if (auto* ntgt = dynamic_cast<torq::FileDragAndDropTarget*> (comp))
+            {
+                const auto lp = comp->getLocalPoint (peerState->root, torq::Point<float> (static_cast<float> (pt.x), static_cast<float> (pt.y))).roundToInt();
+                ntgt->fileDragEnter (files, lp.x, lp.y);
+            }
+    }
+    else if (comp)
+    {
+        if (auto* tgt = dynamic_cast<torq::FileDragAndDropTarget*> (comp))
+        {
+            const auto lp = comp->getLocalPoint (peerState->root, torq::Point<float> (static_cast<float> (pt.x), static_cast<float> (pt.y))).roundToInt();
+            tgt->fileDragMove (files, lp.x, lp.y);
+        }
+    }
+    return comp ? NSDragOperationCopy : NSDragOperationNone;
+}
+
+- (void) draggingExited:(id<NSDraggingInfo>)sender
+{
+    (void) sender;
+    if (! peerState) return;
+    if (auto* prev = peerState->fileDropComp.getComponent())
+        if (auto* ptgt = dynamic_cast<torq::FileDragAndDropTarget*> (prev))
+            ptgt->fileDragExit (peerState->activeDropFiles);
+    peerState->fileDropComp = nullptr;
+    peerState->activeDropFiles.clear();
+}
+
+- (BOOL) performDragOperation:(id<NSDraggingInfo>)sender
+{
+    if (! peerState || ! peerState->root) return NO;
+    const NSPoint pt = [self convertPoint:[sender draggingLocation] fromView:nil];
+    const auto files = [self extractDraggedFiles:sender];
+    auto* comp = [self findFileDropTargetAt:pt files:files];
+    peerState->fileDropComp = nullptr;
+    peerState->activeDropFiles.clear();
+    if (comp)
+    {
+        if (auto* tgt = dynamic_cast<torq::FileDragAndDropTarget*> (comp))
+        {
+            const auto lp = comp->getLocalPoint (peerState->root, torq::Point<float> (static_cast<float> (pt.x), static_cast<float> (pt.y))).roundToInt();
+            tgt->filesDropped (files, lp.x, lp.y);
+            return YES;
+        }
+    }
+    return NO;
+}
 
 - (BOOL) isFlipped { return YES; }
 - (BOOL) isOpaque { return YES; }
@@ -436,6 +609,10 @@ namespace
         g.reduceClipRegion ({ lx0, ly0, lx1 - lx0, ly1 - ly0 });
         peerState->root->paintEntireComponent (g, true);
     }
+
+    for (auto* nvc : torq::NSViewComponent::activeList())
+        if (nvc && nvc->getTopLevelComponent() == peerState->root)
+            nvc->syncPlatformView();
 
     auto* buf = peerState->framebuffer.rawBuffer();
     if (! buf || ! buf->isValid())
@@ -599,7 +776,7 @@ namespace
             hit->mouseEnter (meHit);
             torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::enter, meHit);
             hit->repaint();
-            [torq::macCursorFor (hit->getMouseCursor()) set];
+            [torq::macCursorFor (torq::effectiveCursorFor (hit)) set];
         }
         else
         {
@@ -611,7 +788,7 @@ namespace
         auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
         hit->mouseMove (meHit);
         torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::move, meHit);
-        [torq::macCursorFor (hit->getMouseCursor()) set];
+        [torq::macCursorFor (torq::effectiveCursorFor (hit)) set];
     }
 }
 
@@ -713,6 +890,27 @@ namespace
 
 @end
 
+@interface TorqOpenPanelDelegate : NSObject <NSOpenSavePanelDelegate>
+{
+@public
+    torq::Component::SafePointer<torq::FilePreviewComponent> preview;
+    torq::MacPeerState previewState;
+}
+@property (nonatomic, strong) TorqMacView* previewView;
+@end
+
+@implementation TorqOpenPanelDelegate
+- (void) panelSelectionDidChange:(id)sender
+{
+    if (! preview.getComponent()) return;
+    NSOpenPanel* panel = (NSOpenPanel*) sender;
+    NSURL* url = [panel URL];
+    torq::File selected = (url && [url path]) ? torq::File (torq::String::fromUTF8 ([[url path] UTF8String])) : torq::File();
+    preview->selectedFileChanged (selected);
+    if (self.previewView) [self.previewView setNeedsDisplay:YES];
+}
+@end
+
 @interface TorqMacWindowDelegate : NSObject <NSWindowDelegate>
 {
 @public
@@ -764,6 +962,11 @@ namespace
     (void) note;
     torq::KeyPress::clearCurrentlyDownKeys();
     if (! peerState || ! peerState->root) return;
+    if (auto* cb = dynamic_cast<torq::CallOutBox*> (peerState->root))
+    {
+        cb->dismiss();
+        return;
+    }
     if (auto* rw = dynamic_cast<torq::ResizableWindow*> (peerState->root))
         rw->activeWindowStatusChanged();
 }
@@ -905,6 +1108,24 @@ namespace torq
 {
 namespace
 {
+    id<NSOpenSavePanelDelegate> attachOpenPanelPreview (NSOpenPanel* panel, FilePreviewComponent* preview)
+    {
+        if (! panel || ! preview) return nil;
+        TorqOpenPanelDelegate* del = [[TorqOpenPanelDelegate alloc] init];
+        del->preview = preview;
+        const int w = jmax (260, preview->getWidth());
+        const int h = jmax (56, preview->getHeight());
+        preview->setSize (w, h);
+        preview->setVisible (true);
+        del->previewState.root = preview;
+        TorqMacView* acc = [[TorqMacView alloc] initWithFrame:NSMakeRect (0, 0, w, h)];
+        acc->peerState = &del->previewState;
+        del.previewView = acc;
+        panel.accessoryView = acc;
+        panel.delegate = del;
+        return del;
+    }
+
     class TorqMacPeer final : public ComponentPeer
     {
     public:
@@ -934,6 +1155,12 @@ namespace
                 window.hasShadow = ((styleFlags & windowHasDropShadow) != 0) || ((styleFlags & windowHasTitleBar) != 0);
                 window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
                 window.acceptsMouseMovedEvents = YES;
+                ignoresClicks = ((styleFlags & windowIgnoresMouseClicks) != 0);
+                window.ignoresMouseEvents = ignoresClicks ? YES : NO;
+                if ((styleFlags & windowHasTitleBar) != 0)
+                    window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+                if (owner.isAlwaysOnTop() || ignoresClicks)
+                    window.level = NSFloatingWindowLevel;
                 if (owner.getName().isNotEmpty())
                     window.title = [NSString stringWithUTF8String:owner.getName().toRawUTF8()];
 
@@ -991,8 +1218,15 @@ namespace
             {
                 if (v)
                 {
-                    [window makeKeyAndOrderFront:nil];
-                    [NSApp activateIgnoringOtherApps:YES];
+                    if (ignoresClicks)
+                    {
+                        [window orderFront:nil];
+                    }
+                    else
+                    {
+                        [window makeKeyAndOrderFront:nil];
+                        [NSApp activateIgnoringOtherApps:YES];
+                    }
                     [view setNeedsDisplay:YES];
                 }
                 else
@@ -1076,6 +1310,50 @@ namespace
             }
         }
 
+        void setResizeLimits (int minW, int minH, int maxW, int maxH) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                window.contentMinSize = NSMakeSize (jmax (1, minW), jmax (1, minH));
+                window.contentMaxSize = NSMakeSize (jmax (minW, maxW), jmax (minH, maxH));
+            }
+        }
+
+        void setFullScreen (bool fs) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                const bool currentlyFs = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+                if (currentlyFs != fs)
+                    [window toggleFullScreen:nil];
+            }
+        }
+
+        bool isFullScreen() const override
+        {
+            return window ? ((window.styleMask & NSWindowStyleMaskFullScreen) != 0) : false;
+        }
+
+        void setAlwaysOnTop (bool onTop) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                window.level = onTop ? NSFloatingWindowLevel : NSNormalWindowLevel;
+            }
+        }
+
+        void setMouseCursor (const MouseCursor& c) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                [macCursorFor (c) set];
+            }
+        }
+
         void setMinimised (bool b) override
         {
             if (! window) return;
@@ -1101,6 +1379,7 @@ namespace
         NSWindow* window = nil;
         TorqMacView* view = nil;
         TorqMacWindowDelegate* delegate = nil;
+        bool ignoresClicks = false;
     };
 
     static MenuBarModel* gMacMenuModel = nullptr;
@@ -1284,6 +1563,167 @@ static void syncMacMainMenuOnLaunch()
 {
     if (gMacMenuModel != nullptr)
         rebuildMacMainMenu();
+}
+
+void NSViewComponent::syncPlatformView()
+{
+    if (! desktopGuiActive() || ! viewHandle) return;
+    if (! [NSThread isMainThread])
+    {
+        SafePointer<NSViewComponent> safe (this);
+        dispatch_async (dispatch_get_main_queue(), ^{
+            if (safe != nullptr) safe->syncPlatformView();
+        });
+        return;
+    }
+    @autoreleasepool
+    {
+        NSView* child = (__bridge NSView*) viewHandle;
+        auto* top = getTopLevelComponent();
+        auto* topPeer = top ? top->getPeer() : nullptr;
+        NSView* hostView = (topPeer && topPeer->getNativeHandle()) ? (__bridge NSView*) topPeer->getNativeHandle() : nil;
+        if (! hostView || ! isShowing() || getBounds().isEmpty())
+        {
+            [child setHidden:YES];
+            if ([child superview] != nil)
+                [child removeFromSuperview];
+            return;
+        }
+        const auto pos = localPointToGlobal ({ 0, 0 }) - top->getPosition();
+        const NSRect frame = NSMakeRect (pos.x, pos.y, jmax (1, getWidth()), jmax (1, getHeight()));
+        if ([child superview] != hostView)
+            [hostView addSubview:child];
+        if (! NSEqualRects ([child frame], frame))
+            [child setFrame:frame];
+        if ([child isHidden])
+            [child setHidden:NO];
+    }
+}
+
+void NSViewComponent::detachPlatformView()
+{
+    if (! viewHandle) return;
+    if (! desktopGuiActive()) return;
+    void* raw = viewHandle;
+    auto doDetach = [raw] {
+        @autoreleasepool
+        {
+            NSView* child = (__bridge NSView*) raw;
+            [child setHidden:YES];
+            [child removeFromSuperview];
+        }
+    };
+    if ([NSThread isMainThread]) doDetach();
+    else dispatch_sync (dispatch_get_main_queue(), ^{ doDetach(); });
+}
+
+void NSViewComponent::resizeToFitView()
+{
+    if (! desktopGuiActive() || ! viewHandle || ! [NSThread isMainThread]) return;
+    @autoreleasepool
+    {
+        NSView* child = (__bridge NSView*) viewHandle;
+        const NSRect f = [child frame];
+        if (f.size.width > 0 && f.size.height > 0)
+            setSize (static_cast<int> (std::lround (f.size.width)), static_cast<int> (std::lround (f.size.height)));
+    }
+}
+
+AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner, tq::AudioProcessor& inner)
+{
+    if (! desktopGuiActive() || ! [NSThread isMainThread] || ! inner.hasNativeEditor())
+        return nullptr;
+
+    @autoreleasepool
+    {
+        NSView* container = [[NSView alloc] initWithFrame:NSMakeRect (0, 0, 600, 400)];
+        int w = 600, h = 400;
+        void* nativeHandle = inner.createNativeEditorView ((__bridge void*) container, w, h);
+        if (! nativeHandle)
+            return nullptr;
+
+        w = jmax (160, w);
+        h = jmax (100, h);
+        [container setFrame:NSMakeRect (0, 0, w, h)];
+
+        class NativeMacPluginEditor final : public AudioProcessorEditor
+        {
+        public:
+            NativeMacPluginEditor (AudioPluginInstance& proc, tq::AudioProcessor& tqProc,
+                                   NSView* containerView, void* handle, int initW, int initH)
+                : AudioProcessorEditor (proc), innerProc (tqProc), container (containerView), nativeHandle (handle)
+            {
+                host.setView ((__bridge void*) container);
+                addAndMakeVisible (host);
+                setSize (initW, initH);
+            }
+            ~NativeMacPluginEditor() override
+            {
+                host.setView (nullptr);
+                if (nativeHandle)
+                {
+                    innerProc.destroyNativeEditorView (nativeHandle);
+                    nativeHandle = nullptr;
+                }
+                container = nil;
+            }
+            void resized() override { host.setBounds (getLocalBounds()); }
+        private:
+            tq::AudioProcessor& innerProc;
+            NSView* container = nil;
+            void* nativeHandle = nullptr;
+            NSViewComponent host;
+        };
+
+        return new NativeMacPluginEditor (owner, inner, container, nativeHandle, w, h);
+    }
+}
+
+bool ComponentPeer::isDesktopGuiRunning() noexcept
+{
+    return desktopGuiActive();
+}
+
+bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray& files, bool, Component* sourceComp, std::function<void()> callback)
+{
+    if (! desktopGuiActive() || files.isEmpty() || ! [NSThread isMainThread])
+        return false;
+    @autoreleasepool
+    {
+        NSView* hostView = nil;
+        if (sourceComp)
+            if (auto* top = sourceComp->getTopLevelComponent(); top && top->getPeer() && top->getPeer()->getNativeHandle())
+                hostView = (__bridge NSView*) top->getPeer()->getNativeHandle();
+        if (! hostView)
+            hostView = [NSApp keyWindow].contentView;
+        NSEvent* curEvent = [NSApp currentEvent];
+        if (! hostView || ! curEvent)
+            return false;
+
+        NSMutableArray<NSDraggingItem*>* dragItems = [NSMutableArray array];
+        const NSPoint loc = [hostView convertPoint:curEvent.locationInWindow fromView:nil];
+        for (int i = 0; i < files.size(); ++i)
+        {
+            NSString* path = [NSString stringWithUTF8String:files[i].toRawUTF8()];
+            if (! path) continue;
+            NSURL* url = [NSURL fileURLWithPath:path];
+            if (! url) continue;
+            NSDraggingItem* item = [[NSDraggingItem alloc] initWithPasteboardWriter:url];
+            NSImage* icon = [[NSWorkspace sharedWorkspace] iconForFile:path];
+            if (! icon) icon = [NSImage imageNamed:NSImageNameMultipleDocuments];
+            [item setDraggingFrame:NSMakeRect (loc.x - 16, loc.y - 16, 32, 32) contents:icon];
+            [dragItems addObject:item];
+        }
+        if ([dragItems count] == 0)
+            return false;
+
+        static TorqExternalDragSource* gDragSrc = nil;
+        gDragSrc = [[TorqExternalDragSource alloc] init];
+        auto cbCopy = std::move (callback);
+        gDragSrc.completion = ^{ if (cbCopy) cbCopy(); };
+        [hostView beginDraggingSessionWithItems:dragItems event:curEvent source:gDragSrc];
+        return true;
+    }
 }
 
 std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component& owner, int styleFlags, void*)

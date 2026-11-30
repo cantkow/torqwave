@@ -1057,7 +1057,7 @@ namespace torq
             }
            #endif
             // Design G1 text rendering via cached system TrueType font if available
-            const auto* face = defaultFontFace();
+            const auto* face = fontFaceFor (currentFont);
             if (! face) return;
             const float tw = face->measureTextWidth (text.toStdString(), px);
             float x = area.getX();
@@ -1229,6 +1229,7 @@ namespace torq
         }
 
         static const tq::FontFace* defaultFontFace();
+        static const tq::FontFace* fontFaceFor (const Font& f);
        #if TORQ_MAC
         static Image renderEmojiTextMac (const String& text, int w, int h, float px, Colour colour, Justification j);
        #endif
@@ -1246,7 +1247,7 @@ namespace torq
         if (s.isEmpty()) return 0.0f;
         const float px = jmax (8.0f, opts.height);
         float w = 0.0f;
-        if (const auto* face = Graphics::defaultFontFace())
+        if (const auto* face = Graphics::fontFaceFor (*this))
             w = face->measureTextWidth (s.toStdString(), px);
         else
             w = static_cast<float> (s.length()) * px * 0.56f;

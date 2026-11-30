@@ -17,6 +17,8 @@
  #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
  #include <shellapi.h>
+ #include <commdlg.h>
+ #include <shlobj.h>
 #else
  #include <fcntl.h>
  #include <signal.h>
@@ -89,8 +91,14 @@ namespace
 
         const String getName() const override { return description.name.isNotEmpty() ? description.name : String (inner->getName()); }
         void fillInPluginDescription (PluginDescription& d) const override { d = description; }
-        bool hasEditor() const override { return inner && inner->hasNativeEditor(); }
-        AudioProcessorEditor* createEditor() override { return new GenericAudioProcessorEditor (*this); }
+        bool hasEditor() const override { return true; }
+        AudioProcessorEditor* createEditor() override
+        {
+            if (inner && inner->hasNativeEditor())
+                if (auto* native = createNativeHostedPluginEditor (*this, *inner))
+                    return native;
+            return new GenericAudioProcessorEditor (*this);
+        }
 
         void prepareToPlay (double sr, int blk) override
         {
@@ -460,37 +468,80 @@ void addDefaultFormatsToManager (AudioPluginFormatManager& manager)
 }
 
 //==============================================================================
-// Default system TrueType font cache for Design G1 Graphics::drawText
-const tq::FontFace* Graphics::defaultFontFace()
+// Default system TrueType font cache (Regular, Bold, Italic, BoldItalic, Mono, MonoBold)
+namespace
 {
-    static std::once_flag once;
-    static std::unique_ptr<tq::FontFace> face;
-    std::call_once (once, [] {
-        const char* candidates[] = {
-           #if TORQ_MAC
-            "/System/Library/Fonts/Supplemental/Arial.ttf",
-            "/System/Library/Fonts/SFNS.ttf",
-            "/Library/Fonts/Arial.ttf",
-           #elif TORQ_WINDOWS
-            "C:\\Windows\\Fonts\\segoeui.ttf",
-            "C:\\Windows\\Fonts\\arial.ttf",
-           #else
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-           #endif
-            nullptr
-        };
-        for (int i = 0; candidates[i] != nullptr; ++i)
+    std::unique_ptr<tq::FontFace> loadFirstFont (std::initializer_list<const char*> paths)
+    {
+        for (const char* p : paths)
         {
-            if (std::filesystem::exists (candidates[i]))
+            if (p && std::filesystem::exists (p))
             {
                 auto loaded = std::make_unique<tq::FontFace>();
-                if (loaded->loadFromFile (candidates[i])) { face = std::move (loaded); break; }
+                if (loaded->loadFromFile (p))
+                    return loaded;
             }
         }
-    });
-    return face.get();
+        return nullptr;
+    }
+
+    struct FontFaceCache
+    {
+        std::unique_ptr<tq::FontFace> regular, bold, italic, boldItalic, mono, monoBold;
+
+        FontFaceCache()
+        {
+           #if TORQ_MAC
+            regular    = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/SFNS.ttf", "/Library/Fonts/Arial.ttf" });
+            bold       = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf" });
+            italic     = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Italic.ttf", "/Library/Fonts/Arial Italic.ttf" });
+            boldItalic = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf" });
+            mono       = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Andale Mono.ttf", "/System/Library/Fonts/Supplemental/Courier New.ttf" });
+            monoBold   = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Courier New Bold.ttf", "/System/Library/Fonts/Supplemental/Andale Mono.ttf" });
+           #elif TORQ_WINDOWS
+            regular    = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf" });
+            bold       = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf" });
+            italic     = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeuii.ttf", "C:\\Windows\\Fonts\\ariali.ttf" });
+            boldItalic = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeuiz.ttf", "C:\\Windows\\Fonts\\arialbi.ttf" });
+            mono       = loadFirstFont ({ "C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\cour.ttf" });
+            monoBold   = loadFirstFont ({ "C:\\Windows\\Fonts\\consolab.ttf", "C:\\Windows\\Fonts\\courbd.ttf" });
+           #else
+            regular    = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf" });
+            bold       = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" });
+            italic     = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf" });
+            boldItalic = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf" });
+            mono       = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf" });
+            monoBold   = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf" });
+           #endif
+        }
+    };
+
+    const FontFaceCache& fontCache()
+    {
+        static FontFaceCache cache;
+        return cache;
+    }
+}
+
+const tq::FontFace* Graphics::defaultFontFace()
+{
+    return fontCache().regular.get();
+}
+
+const tq::FontFace* Graphics::fontFaceFor (const Font& f)
+{
+    const auto& c = fontCache();
+    const auto name = f.getTypefaceName();
+    const bool isMono = name.containsIgnoreCase ("mono") || name.containsIgnoreCase ("courier") || name.containsIgnoreCase ("menlo") || name.containsIgnoreCase ("consolas");
+    if (isMono)
+    {
+        if (f.isBold() && c.monoBold) return c.monoBold.get();
+        if (c.mono) return c.mono.get();
+    }
+    if (f.isBold() && f.isItalic() && c.boldItalic) return c.boldItalic.get();
+    if (f.isBold() && c.bold)                       return c.bold.get();
+    if (f.isItalic() && c.italic)                   return c.italic.get();
+    return c.regular.get();
 }
 
 //==============================================================================
@@ -711,6 +762,33 @@ void SystemStats::setApplicationCrashHandler (CrashHandlerFunction handler)
 }
 
 #if !defined(__APPLE__)
+namespace
+{
+    bool& nonMacDesktopActive() noexcept { static bool active = false; return active; }
+
+   #if defined(_WIN32)
+    std::wstring utf8ToWide (const String& s)
+    {
+        const auto raw = s.toStdString();
+        if (raw.empty()) return {};
+        const int n = MultiByteToWideChar (CP_UTF8, 0, raw.data(), static_cast<int> (raw.size()), nullptr, 0);
+        if (n <= 0) return {};
+        std::wstring out (static_cast<size_t> (n), L'\0');
+        MultiByteToWideChar (CP_UTF8, 0, raw.data(), static_cast<int> (raw.size()), out.data(), n);
+        return out;
+    }
+    String wideToUtf8 (const std::wstring& w)
+    {
+        if (w.empty()) return {};
+        const int n = WideCharToMultiByte (CP_UTF8, 0, w.data(), static_cast<int> (w.size()), nullptr, 0, nullptr, nullptr);
+        if (n <= 0) return {};
+        std::string out (static_cast<size_t> (n), '\0');
+        WideCharToMultiByte (CP_UTF8, 0, w.data(), static_cast<int> (w.size()), out.data(), n, nullptr, nullptr);
+        return String::fromUTF8 (out.c_str());
+    }
+   #endif
+}
+
 int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_ptr<TorqApplication>()> factory)
 {
     String cmd;
@@ -722,37 +800,177 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
     }
     activeCmdLine() = cmd;
 
+    const bool isWorker = cmd.contains ("torqwave-plugin-scanner");
     auto app = factory();
     if (! app) return 1;
     activeInstance() = app.get();
+
+   #if defined(_WIN32)
+    nonMacDesktopActive() = ! isWorker;
+   #else
+    nonMacDesktopActive() = ! isWorker && (std::getenv ("DISPLAY") != nullptr || std::getenv ("WAYLAND_DISPLAY") != nullptr);
+   #endif
+
     app->initialise (cmd);
     MessageManager::getInstance()->runDispatchLoop();
     app->shutdown();
+    nonMacDesktopActive() = false;
     activeInstance() = nullptr;
     return 0;
 }
 
+bool ComponentPeer::isDesktopGuiRunning() noexcept { return nonMacDesktopActive(); }
+bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray&, bool, Component*, std::function<void()>) { return false; }
+void NSViewComponent::syncPlatformView() {}
+void NSViewComponent::detachPlatformView() {}
+void NSViewComponent::resizeToFitView() {}
+AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance&, tq::AudioProcessor&) { return nullptr; }
+
 std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component&, int, void*) { return nullptr; }
-void Desktop::refreshPlatformDisplays() {}
-void PopupMenu::showMenuAsync (const Options&, std::function<void (int)> cb) const { if (cb) cb (0); }
+
+void Desktop::refreshPlatformDisplays()
+{
+   #if defined(_WIN32)
+    if (! nonMacDesktopActive()) return;
+    Array<Display> found;
+    EnumDisplayMonitors (nullptr, nullptr,
+        [] (HMONITOR hMon, HDC, LPRECT, LPARAM data) -> BOOL {
+            auto* out = reinterpret_cast<Array<Display>*> (data);
+            MONITORINFO mi {};
+            mi.cbSize = sizeof (mi);
+            if (GetMonitorInfoW (hMon, &mi))
+            {
+                Display d;
+                d.totalArea = { mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top };
+                d.userArea = { mi.rcWork.left, mi.rcWork.top, mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top };
+                d.userBounds = d.userArea;
+                d.isMain = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+                if (d.isMain) out->insert (0, d);
+                else          out->add (d);
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM> (&found));
+    if (! found.isEmpty()) disp.displays = std::move (found);
+   #endif
+}
+
+void PopupMenu::showMenuAsync (const Options& opts, std::function<void (int)> cb) const
+{
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        std::function<HMENU (const PopupMenu&)> buildMenu = [&] (const PopupMenu& pm) -> HMENU {
+            HMENU hm = CreatePopupMenu();
+            for (const auto& item : pm.getItems())
+            {
+                if (item.isSeparator) { AppendMenuW (hm, MF_SEPARATOR, 0, nullptr); continue; }
+                const auto wtxt = utf8ToWide (item.text);
+                UINT flags = MF_STRING | (item.isEnabled ? MF_ENABLED : MF_GRAYED) | (item.isTicked ? MF_CHECKED : MF_UNCHECKED);
+                if (item.subMenu)
+                {
+                    HMENU sub = buildMenu (*item.subMenu);
+                    AppendMenuW (hm, flags | MF_POPUP, reinterpret_cast<UINT_PTR> (sub), wtxt.c_str());
+                }
+                else
+                {
+                    AppendMenuW (hm, flags, static_cast<UINT_PTR> (item.itemID), wtxt.c_str());
+                }
+            }
+            return hm;
+        };
+        HMENU root = buildMenu (*this);
+        POINT pt {};
+        if (! opts.useMousePos && ! opts.targetArea.isEmpty()) { pt.x = opts.targetArea.getX(); pt.y = opts.targetArea.getBottom(); }
+        else GetCursorPos (&pt);
+        HWND hwnd = GetActiveWindow();
+        const int chosen = static_cast<int> (TrackPopupMenuEx (root, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, hwnd ? hwnd : GetDesktopWindow(), nullptr));
+        DestroyMenu (root);
+        if (cb) cb (chosen);
+        return;
+    }
+   #else
+    (void) opts;
+   #endif
+    if (cb) cb (0);
+}
+
 void MenuBarModel::menuItemsChanged() {}
 void MenuBarModel::setMacMainMenu (MenuBarModel*, const PopupMenu*, const String&) {}
-void AlertWindow::showMessageBoxAsync (MessageBoxIconType, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+
+void AlertWindow::showMessageBoxAsync (MessageBoxIconType icon, const String& title, const String& msg, const String&, Component*, ModalCallbackFunction::Callback* cb)
 {
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        const UINT ico = (icon == MessageBoxIconType::WarningIcon) ? MB_ICONWARNING : MB_ICONINFORMATION;
+        MessageBoxW (GetActiveWindow(), utf8ToWide (msg).c_str(), utf8ToWide (title).c_str(), MB_OK | ico);
+    }
+   #else
+    (void) icon; (void) title; (void) msg;
+   #endif
     if (cb) { cb->modalStateFinished (0); delete cb; }
 }
-void AlertWindow::showOkCancelBox (MessageBoxIconType, const String&, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+
+void AlertWindow::showOkCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
 {
-    if (cb) { cb->modalStateFinished (0); delete cb; }
+    int res = 0;
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        const UINT ico = (icon == MessageBoxIconType::WarningIcon) ? MB_ICONWARNING : MB_ICONQUESTION;
+        res = (MessageBoxW (GetActiveWindow(), utf8ToWide (msg).c_str(), utf8ToWide (title).c_str(), MB_OKCANCEL | ico) == IDOK) ? 1 : 0;
+    }
+   #else
+    (void) icon; (void) title; (void) msg;
+   #endif
+    if (cb) { cb->modalStateFinished (res); delete cb; }
 }
-void AlertWindow::showYesNoCancelBox (MessageBoxIconType, const String&, const String&, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+
+void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
 {
-    if (cb) { cb->modalStateFinished (0); delete cb; }
+    int res = 0;
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        const UINT ico = (icon == MessageBoxIconType::WarningIcon) ? MB_ICONWARNING : MB_ICONQUESTION;
+        const int r = MessageBoxW (GetActiveWindow(), utf8ToWide (msg).c_str(), utf8ToWide (title).c_str(), MB_YESNOCANCEL | ico);
+        res = (r == IDYES) ? 1 : ((r == IDNO) ? 2 : 0);
+    }
+   #else
+    (void) icon; (void) title; (void) msg;
+   #endif
+    if (cb) { cb->modalStateFinished (res); delete cb; }
 }
-void AlertWindow::showAsync (const MessageBoxOptions&, std::function<void (int)> cb) { if (cb) cb (0); }
+
+void AlertWindow::showAsync (const MessageBoxOptions& opts, std::function<void (int)> cb)
+{
+    int res = 0;
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        const UINT flags = opts.button3.isNotEmpty() ? MB_YESNOCANCEL : (opts.button2.isNotEmpty() ? MB_OKCANCEL : MB_OK);
+        const int r = MessageBoxW (GetActiveWindow(), utf8ToWide (opts.message).c_str(), utf8ToWide (opts.title).c_str(), flags);
+        if (opts.button3.isNotEmpty()) res = (r == IDYES) ? 0 : ((r == IDNO) ? 1 : 2);
+        else if (opts.button2.isNotEmpty()) res = (r == IDOK) ? 0 : 1;
+    }
+   #else
+    (void) opts;
+   #endif
+    if (cb) cb (res);
+}
 
 void Process::setDockIconVisible (bool) {}
-bool Process::isRunningUnderDebugger() noexcept { return false; }
+bool Process::isRunningUnderDebugger() noexcept
+{
+   #if defined(_WIN32)
+    return IsDebuggerPresent() != 0;
+   #else
+    const String status = File ("/proc/self/status").loadFileAsString();
+    const int idx = status.indexOf ("TracerPid:");
+    if (idx >= 0) return status.substring (idx + 10).trimStart().getIntValue() > 0;
+    return false;
+   #endif
+}
 
 bool Process::openDocument (const String& docUrl, const String&)
 {
@@ -771,12 +989,107 @@ bool URL::launchInDefaultBrowser() const { return Process::openDocument (urlStr)
 namespace SystemClipboard
 {
     static String gClip;
-    void copyTextToClipboard (const String& t) { gClip = t; }
-    String getTextFromClipboard() { return gClip; }
+    void copyTextToClipboard (const String& t)
+    {
+        gClip = t;
+       #if defined(_WIN32)
+        if (OpenClipboard (nullptr))
+        {
+            EmptyClipboard();
+            const auto w = utf8ToWide (t);
+            if (HGLOBAL h = GlobalAlloc (GMEM_MOVEABLE, (w.size() + 1) * sizeof (wchar_t)))
+            {
+                std::memcpy (GlobalLock (h), w.c_str(), (w.size() + 1) * sizeof (wchar_t));
+                GlobalUnlock (h);
+                SetClipboardData (CF_UNICODETEXT, h);
+            }
+            CloseClipboard();
+        }
+       #endif
+    }
+    String getTextFromClipboard()
+    {
+       #if defined(_WIN32)
+        if (OpenClipboard (nullptr))
+        {
+            String res;
+            if (HANDLE h = GetClipboardData (CF_UNICODETEXT))
+                if (const auto* w = static_cast<const wchar_t*> (GlobalLock (h)))
+                {
+                    res = wideToUtf8 (w);
+                    GlobalUnlock (h);
+                }
+            CloseClipboard();
+            if (res.isNotEmpty()) return res;
+        }
+       #endif
+        return gClip;
+    }
 }
 
-void FileChooser::launchAsync (int, std::function<void (const FileChooser&)> cb, FilePreviewComponent*)
+void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&)> cb, FilePreviewComponent*)
 {
+    results.clear();
+   #if defined(_WIN32)
+    if (nonMacDesktopActive())
+    {
+        const bool isSave = (flags & FileBrowserComponent::saveMode) != 0;
+        const bool canDirs = (flags & FileBrowserComponent::canSelectDirectories) != 0 && (flags & FileBrowserComponent::canSelectFiles) == 0;
+        if (canDirs)
+        {
+            BROWSEINFOW bi {};
+            const auto wTitle = utf8ToWide (dialogTitle);
+            bi.lpszTitle = wTitle.c_str();
+            bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+            if (LPITEMIDLIST pidl = SHBrowseForFolderW (&bi))
+            {
+                wchar_t buf[MAX_PATH] {};
+                if (SHGetPathFromIDListW (pidl, buf))
+                    results.emplace_back (wideToUtf8 (buf));
+                CoTaskMemFree (pidl);
+            }
+        }
+        else
+        {
+            wchar_t fileBuf[4096] {};
+            const auto initName = initialFile.isDirectory() ? String() : initialFile.getFileName();
+            if (initName.isNotEmpty())
+            {
+                const auto wn = utf8ToWide (initName);
+                wcsncpy (fileBuf, wn.c_str(), 4095);
+            }
+            const auto initDir = utf8ToWide (initialFile.isDirectory() ? initialFile.getFullPathName() : initialFile.getParentDirectory().getFullPathName());
+            const auto wTitle = utf8ToWide (dialogTitle);
+            OPENFILENAMEW ofn {};
+            ofn.lStructSize = sizeof (ofn);
+            ofn.lpstrFile = fileBuf;
+            ofn.nMaxFile = 4096;
+            ofn.lpstrInitialDir = initDir.empty() ? nullptr : initDir.c_str();
+            ofn.lpstrTitle = wTitle.empty() ? nullptr : wTitle.c_str();
+            ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (isSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+            const BOOL ok = isSave ? GetSaveFileNameW (&ofn) : GetOpenFileNameW (&ofn);
+            if (ok && fileBuf[0] != 0)
+                results.emplace_back (wideToUtf8 (fileBuf));
+        }
+    }
+   #else
+    if (nonMacDesktopActive())
+    {
+        const bool isSave = (flags & FileBrowserComponent::saveMode) != 0;
+        const bool canDirs = (flags & FileBrowserComponent::canSelectDirectories) != 0 && (flags & FileBrowserComponent::canSelectFiles) == 0;
+        StringArray args { "zenity", "--file-selection" };
+        if (isSave)  args.add ("--save");
+        if (canDirs) args.add ("--directory");
+        if (dialogTitle.isNotEmpty()) { args.add ("--title"); args.add (dialogTitle); }
+        ChildProcess cp;
+        if (cp.start (args))
+        {
+            const String out = cp.readAllProcessOutput().trim();
+            if (out.isNotEmpty() && cp.getExitCode() == 0)
+                results.emplace_back (out);
+        }
+    }
+   #endif
     if (cb) cb (*this);
 }
 #endif

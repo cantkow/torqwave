@@ -116,7 +116,7 @@ if(APPLE)
             COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
     )
 elseif(WIN32)
-    target_link_libraries(TorqCore PRIVATE winhttp winmm ws2_32 ole32 user32 gdi32 shell32)
+    target_link_libraries(TorqCore PRIVATE winhttp winmm ws2_32 ole32 user32 gdi32 shell32 comdlg32)
 else()
     target_link_libraries(TorqCore PRIVATE ${CMAKE_DL_LIBS} asound X11 pthread)
 endif()

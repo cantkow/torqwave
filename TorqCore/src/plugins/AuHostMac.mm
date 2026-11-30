@@ -177,9 +177,12 @@ namespace
                                 const NSRect frame = [auView frame];
                                 widthOut  = max (100, static_cast<int> (frame.size.width));
                                 heightOut = max (100, static_cast<int> (frame.size.height));
+                                auView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
                                 if (parentNativeView)
                                 {
                                     NSView* parent = (__bridge NSView*) parentNativeView;
+                                    [parent setFrameSize:NSMakeSize (widthOut, heightOut)];
+                                    [auView setFrame:NSMakeRect (0, 0, widthOut, heightOut)];
                                     [parent addSubview:auView];
                                 }
                             }
