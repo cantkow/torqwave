@@ -415,7 +415,11 @@ namespace
                 if (rep)
                 {
                     std::memcpy ([rep bitmapData], buf->rgba.data(), buf->rgba.size());
-                    NSImage* img = [[NSImage alloc] initWithSize:NSMakeSize (buf->width, buf->height)];
+                    const double scale = (c.scaleFactor > 0.1f) ? static_cast<double> (c.scaleFactor) : 1.0;
+                    const NSSize logicalSize = NSMakeSize (static_cast<CGFloat> (buf->width) / scale,
+                                                           static_cast<CGFloat> (buf->height) / scale);
+                    [rep setSize:logicalSize];
+                    NSImage* img = [[NSImage alloc] initWithSize:logicalSize];
                     [img addRepresentation:rep];
                     return [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint (c.hotSpotX, c.hotSpotY)];
                 }

@@ -50,12 +50,19 @@ namespace torq
         bool custom = false;
         Image customImg;
         int hotSpotX = 0, hotSpotY = 0;
+        float scaleFactor = 1.0f;
         constexpr MouseCursor (StandardCursorType t = NormalCursor) noexcept : type (t), custom (false) {}
-        MouseCursor (const Image& img, int hx, int hy, float = 1.0f) noexcept
-            : type (NormalCursor), custom (img.isValid()), customImg (img), hotSpotX (hx), hotSpotY (hy) {}
+        MouseCursor (const Image& img, int hx, int hy, float scale = 1.0f) noexcept
+            : type (NormalCursor), custom (img.isValid()), customImg (img), hotSpotX (hx), hotSpotY (hy),
+              scaleFactor (scale > 0.1f ? scale : 1.0f) {}
         MouseCursor (const ScaledImage& img, Point<int> hs) noexcept
-            : type (NormalCursor), custom (img.isValid()), customImg (img.getImage()), hotSpotX (hs.x), hotSpotY (hs.y) {}
-        bool operator== (const MouseCursor& o) const noexcept { return type == o.type && custom == o.custom; }
+            : type (NormalCursor), custom (img.isValid()), customImg (img.getImage()), hotSpotX (hs.x), hotSpotY (hs.y),
+              scaleFactor (img.getScale() > 0.1 ? static_cast<float> (img.getScale()) : 1.0f) {}
+        bool operator== (const MouseCursor& o) const noexcept
+        {
+            return type == o.type && custom == o.custom
+                   && (! custom || (hotSpotX == o.hotSpotX && hotSpotY == o.hotSpotY && approximatelyEqual (scaleFactor, o.scaleFactor, 1.0e-3f)));
+        }
         bool operator!= (const MouseCursor& o) const noexcept { return ! (*this == o); }
     };
 
