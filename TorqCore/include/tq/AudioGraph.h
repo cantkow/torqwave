@@ -75,6 +75,9 @@ namespace tq
 
         [[nodiscard]] virtual int getNumInputChannels() const noexcept  { return 2; }
         [[nodiscard]] virtual int getNumOutputChannels() const noexcept { return 2; }
+        [[nodiscard]] virtual bool acceptsMidi() const noexcept         { return false; }
+        [[nodiscard]] virtual bool producesMidi() const noexcept        { return false; }
+        [[nodiscard]] virtual bool isMidiEffect() const noexcept        { return false; }
         [[nodiscard]] virtual int getLatencySamples() const noexcept    { return latencySamples.load (std::memory_order_relaxed); }
 
         [[nodiscard]] virtual std::vector<uint8_t> getState() const { return {}; }

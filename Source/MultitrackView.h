@@ -962,6 +962,7 @@ private:
     double framesPerPixel = 1000.0, viewStart = 0.0;
     int laneHeight = trackHeight;
     int scrollY = 0;
+    double wheelScrollAccumY = 0.0;
     torq::int64 cursor = 0;
     torq::uint32 selectedClip = 0, selectedTrackId = 0;
     std::set<torq::uint32> selectedClips;  // selectedClip among them

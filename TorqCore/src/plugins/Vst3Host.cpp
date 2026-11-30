@@ -1147,6 +1147,8 @@ namespace
         bool controllerIsComponent = false;
         bool active = false;
         bool processing = false;
+        bool hasEventIn = false;
+        bool hasEventOut = false;
         int inCh = 2;
         int outCh = 2;
         double currentSampleRate = 48000.0;
@@ -1227,6 +1229,9 @@ namespace
         std::string getName() const override { return info.name; }
         int getNumInputChannels() const noexcept override  { return inCh; }
         int getNumOutputChannels() const noexcept override { return outCh; }
+        bool acceptsMidi() const noexcept override         { return hasEventIn; }
+        bool producesMidi() const noexcept override        { return hasEventOut; }
+        bool isMidiEffect() const noexcept override        { return hasEventIn && hasEventOut && inCh == 0 && outCh == 0; }
 
         bool hasNativeEditor() const noexcept override { return controller != nullptr; }
         bool needsWindowBeforeAttach() const noexcept override { return true; }
@@ -1959,6 +1964,29 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
         if (errorOut) *errorOut = "VST3 IComponent::initialize failed";
         return nullptr;
     }
+
+    const auto containsCI = [] (const std::string& hay, const char* needle) -> bool
+    {
+        const size_t nlen = std::strlen (needle);
+        if (nlen == 0 || hay.size() < nlen) return false;
+        for (size_t i = 0; i + nlen <= hay.size(); ++i)
+        {
+            bool match = true;
+            for (size_t j = 0; j < nlen; ++j)
+            {
+                if (std::tolower (static_cast<unsigned char> (hay[i + j])) != std::tolower (static_cast<unsigned char> (needle[j])))
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return true;
+        }
+        return false;
+    };
+    const bool subCatIsInst = containsCI (info.subCategories, "Instrument") || containsCI (info.subCategories, "Synth");
+    proc->hasEventIn  = (comp->getBusCount (1, 0) > 0) || subCatIsInst;
+    proc->hasEventOut = (comp->getBusCount (1, 1) > 0);
 
     IAudioProcessor* audioProc = nullptr;
     if (comp->queryInterface (kIidIAudioProcessor.data(), reinterpret_cast<void**> (&audioProc)) != kResultOk || ! audioProc)

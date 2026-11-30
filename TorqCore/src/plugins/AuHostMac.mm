@@ -97,6 +97,20 @@ namespace
         std::string getName() const override { return info.name; }
         int getNumInputChannels() const noexcept override  { return inChannels; }
         int getNumOutputChannels() const noexcept override { return outChannels; }
+        bool acceptsMidi() const noexcept override
+        {
+            return info.componentType == kAudioUnitType_MusicDevice
+                || info.componentType == kAudioUnitType_MusicEffect
+                || info.componentType == kAudioUnitType_MIDIProcessor;
+        }
+        bool producesMidi() const noexcept override
+        {
+            return info.componentType == kAudioUnitType_MIDIProcessor;
+        }
+        bool isMidiEffect() const noexcept override
+        {
+            return info.componentType == kAudioUnitType_MIDIProcessor;
+        }
 
         static OSStatus hostGetBeatAndTempo (void* inHostUserData, Float64* outCurrentBeat, Float64* outCurrentTempo)
         {

@@ -35,8 +35,9 @@ done
 version="$(sed -n 's/^project(Torqwave VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")"
 [ -n "$version" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
 
-echo "== Building Torqwave $version (arm64 and x86_64)"
+echo "== Building Torqwave $version (arm64 and x86_64, macOS 13.0+)"
 cmake -S "$root" -B "$build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
       "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
 cmake --build "$build" --config Release -j "$jobs"
 
@@ -50,6 +51,11 @@ codesign --verify --deep --strict "$app"
 archs="$(lipo -archs "$app/Contents/MacOS/Torqwave")"
 [ "$archs" = "x86_64 arm64" ] || { echo "expected a universal app (x86_64 arm64), got: $archs" >&2; exit 1; }
 echo "$archs"
+for half in arm64 x86_64; do
+    minos="$(otool -arch "$half" -l "$app/Contents/MacOS/Torqwave" | awk '/minos/{print $2; exit}')"
+    [ "$minos" = "13.0" ] || { echo "expected minos 13.0 for $half, got: ${minos:-unknown}" >&2; exit 1; }
+done
+echo "minos: 13.0 (arm64 + x86_64)"
 
 if [ "$tests" = 1 ]; then
     arch -x86_64 /usr/bin/true 2>/dev/null || { echo "the Intel half's tests need Rosetta (softwareupdate --install-rosetta)" >&2; exit 1; }

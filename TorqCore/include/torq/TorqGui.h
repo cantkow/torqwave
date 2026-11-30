@@ -1993,8 +1993,16 @@ namespace torq
             const auto lines = computeLineRanges (displayText());
             const int lineH = roundToInt (jmax (14.0f, font.getHeight() * 1.3f));
             const int maxScroll = jmax (0, static_cast<int> (lines.size()) * lineH - jmax (1, getHeight() - 8));
-            scrollY = jlimit (0, maxScroll, scrollY - roundToInt (w.deltaY * 48.0f));
-            repaint();
+            if (maxScroll <= 0) { Component::mouseWheelMove (e, w); return; }
+            wheelAccumY -= w.deltaY * 72.0f;
+            const int dy = static_cast<int> (wheelAccumY);
+            if (dy != 0)
+            {
+                wheelAccumY -= static_cast<float> (dy);
+                const int next = jlimit (0, maxScroll, scrollY + dy);
+                if (next != scrollY) { scrollY = next; repaint(); }
+                else wheelAccumY = 0.0f;
+            }
         }
         void mouseDoubleClick (const MouseEvent&) override
         {
@@ -2325,6 +2333,7 @@ namespace torq
         String text, placeholder, allowedChars;
         torq_wchar passChar = 0;
         int caretPos = 0, selStart = 0, selEnd = 0, maxChars = 0, scrollY = 0;
+        float wheelAccumY = 0.0f;
         bool multiLine = false, returnNewLine = false, readOnly = false, escapeAndReturnConsumed = true, selectAllOnFocus = false, caretVis = true;
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
@@ -2750,12 +2759,39 @@ namespace torq
         [[nodiscard]] bool isHorizontalScrollBarShown() const noexcept { return showHoriz && viewed != nullptr && viewed->getWidth() > getWidth(); }
         void resized() override { updateScrollBars(); }
         void childBoundsChanged (Component* c) override { if (c == viewed) updateScrollBars(); }
-        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
         {
-            if (! viewed) return;
-            const int dx = roundToInt (-w.deltaX * static_cast<float> (stepX) * 6.0f);
-            const int dy = roundToInt (-w.deltaY * static_cast<float> (stepY) * 6.0f);
-            setViewPosition (viewX + dx, viewY + dy);
+            if (! viewed) { Component::mouseWheelMove (e, w); return; }
+            const int maxX = jmax (0, viewed->getWidth() - getMaximumVisibleWidth());
+            const int maxY = jmax (0, viewed->getHeight() - getMaximumVisibleHeight());
+            if (maxX <= 0 && maxY <= 0) { Component::mouseWheelMove (e, w); return; }
+
+            float rawX = w.deltaX;
+            float rawY = w.deltaY;
+            if ((maxY <= 0 && maxX > 0 && std::abs (rawX) <= 1.0e-6f && std::abs (rawY) > 1.0e-6f)
+                || (e.mods.isShiftDown() && maxX > 0 && std::abs (rawX) <= 1.0e-6f && std::abs (rawY) > 1.0e-6f))
+            {
+                rawX = rawY;
+                rawY = 0.0f;
+            }
+
+            const bool canUseX = (maxX > 0 && std::abs (rawX) > 1.0e-6f);
+            const bool canUseY = (maxY > 0 && std::abs (rawY) > 1.0e-6f);
+            if (! canUseX && ! canUseY) { Component::mouseWheelMove (e, w); return; }
+
+            if (canUseX) wheelAccumX -= rawX * static_cast<float> (stepX) * 7.5f;
+            if (canUseY) wheelAccumY -= rawY * static_cast<float> (stepY) * 6.5f;
+            const int dx = static_cast<int> (wheelAccumX);
+            const int dy = static_cast<int> (wheelAccumY);
+            if (dx != 0) wheelAccumX -= static_cast<float> (dx);
+            if (dy != 0) wheelAccumY -= static_cast<float> (dy);
+            if (dx != 0 || dy != 0)
+            {
+                const int prevX = viewX, prevY = viewY;
+                setViewPosition (viewX + dx, viewY + dy);
+                if (viewX == prevX) wheelAccumX = 0.0f;
+                if (viewY == prevY) wheelAccumY = 0.0f;
+            }
         }
         ~Viewport() override
         {
@@ -2792,6 +2828,7 @@ namespace torq
         Component* viewed = nullptr;
         bool ownsViewed = false, showVert = true, showHoriz = true;
         int viewX = 0, viewY = 0, sbThick = 10, stepX = 12, stepY = 22;
+        float wheelAccumX = 0.0f, wheelAccumY = 0.0f;
         ScrollBar vBar { true }, hBar { false };
     };
 
@@ -2812,7 +2849,7 @@ namespace torq
         virtual var getDragSourceDescription (const SparseSet<int>&) { return {}; }
     };
 
-    class ListBox : public Component, private ScrollBar::Listener
+    class ListBox : public Component, protected ScrollBar::Listener
     {
     public:
         enum ColourIds { backgroundColourId = 0x1002800, outlineColourId, textColourId };
@@ -2860,7 +2897,7 @@ namespace torq
         void scrollToEnsureRowIsOnscreen (int row)
         {
             if (row < 0) return;
-            const int visH = jmax (1, getHeight() - getContentTopOffset());
+            const int visH = jmax (1, getHeight() - getContentTopOffset() - getContentBottomOffset());
             const int rowTop = row * rowHeight;
             const int rowBot = rowTop + rowHeight;
             if (rowTop < scrollY) setScrollY (rowTop);
@@ -2928,10 +2965,25 @@ namespace torq
             if (row >= 0) handleRowDoubleClicked (row, e);
         }
 
-        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
         {
-            if (std::abs (w.deltaY) > 1.0e-6f)
-                setScrollY (scrollY - roundToInt (w.deltaY * static_cast<float> (rowHeight) * 5.0f));
+            const int n = model ? model->getNumRows() : 0;
+            const int totalH = n * rowHeight;
+            const int visH = jmax (1, getHeight() - getContentTopOffset() - getContentBottomOffset());
+            if (totalH <= visH || std::abs (w.deltaY) <= 1.0e-6f)
+            {
+                Component::mouseWheelMove (e, w);
+                return;
+            }
+            wheelAccumY -= w.deltaY * static_cast<float> (rowHeight) * 6.0f;
+            const int dy = static_cast<int> (wheelAccumY);
+            if (dy != 0)
+            {
+                wheelAccumY -= static_cast<float> (dy);
+                const int prev = scrollY;
+                setScrollY (scrollY + dy);
+                if (scrollY == prev) wheelAccumY = 0.0f;
+            }
         }
 
         bool keyPressed (const KeyPress& k) override
@@ -2940,6 +2992,7 @@ namespace torq
             const int n = model->getNumRows();
             if (n <= 0) return false;
             const int cur = lastSelected >= 0 ? lastSelected : getSelectedRow();
+            const int pageRows = jmax (1, (getHeight() - getContentTopOffset() - getContentBottomOffset()) / jmax (1, rowHeight) - 1);
             if (k.isKeyCode (KeyPress::downKey))
             {
                 selectRow (jmin (n - 1, cur < 0 ? 0 : cur + 1), false, ! (multiSelect && k.getModifiers().isShiftDown()));
@@ -2948,6 +3001,16 @@ namespace torq
             if (k.isKeyCode (KeyPress::upKey))
             {
                 selectRow (jmax (0, cur < 0 ? 0 : cur - 1), false, ! (multiSelect && k.getModifiers().isShiftDown()));
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::pageDownKey))
+            {
+                selectRow (jmin (n - 1, cur < 0 ? pageRows : cur + pageRows), false, true);
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::pageUpKey))
+            {
+                selectRow (jmax (0, cur < 0 ? 0 : cur - pageRows), false, true);
                 return true;
             }
             if (k.isKeyCode (KeyPress::homeKey)) { selectRow (0, false, true); return true; }
@@ -2971,7 +3034,7 @@ namespace torq
             g.fillAll (bg);
             if (! model) return;
             const int top = getContentTopOffset();
-            const int visH = getHeight() - top;
+            const int visH = getHeight() - top - getContentBottomOffset();
             if (visH <= 0) return;
             const int n = model->getNumRows();
             const int rowW = getVisibleRowWidth();
@@ -2981,7 +3044,7 @@ namespace torq
             for (int i = first; i < n; ++i)
             {
                 const int y = top + i * rowHeight - scrollY;
-                if (y >= getHeight()) break;
+                if (y >= top + visH) break;
                 Graphics::ScopedSaveState ss (g);
                 g.setOrigin (0, y);
                 model->paintListBoxItem (i, g, rowW, rowHeight, isRowSelected (i));
@@ -2990,6 +3053,7 @@ namespace torq
 
     protected:
         [[nodiscard]] virtual int getContentTopOffset() const noexcept { return 0; }
+        [[nodiscard]] virtual int getContentBottomOffset() const noexcept { return 0; }
         [[nodiscard]] MouseEvent makeRowLocalEvent (int row, const MouseEvent& e) const noexcept
         {
             const int rowY = getContentTopOffset() + row * rowHeight - scrollY;
@@ -3037,7 +3101,7 @@ namespace torq
         {
             const int n = model ? model->getNumRows() : 0;
             const int totalH = n * rowHeight;
-            const int visH = jmax (1, getHeight() - getContentTopOffset());
+            const int visH = jmax (1, getHeight() - getContentTopOffset() - getContentBottomOffset());
             const int clamped = jlimit (0, jmax (0, totalH - visH), y);
             if (clamped == scrollY) return;
             scrollY = clamped;
@@ -3047,7 +3111,7 @@ namespace torq
         void updateScrollBar()
         {
             const int top = getContentTopOffset();
-            const int visH = jmax (1, getHeight() - top);
+            const int visH = jmax (1, getHeight() - top - getContentBottomOffset());
             const int n = model ? model->getNumRows() : 0;
             const int totalH = n * rowHeight;
             scrollY = jlimit (0, jmax (0, totalH - visH), scrollY);
@@ -3060,10 +3124,14 @@ namespace torq
                 vScroll.setCurrentRange (static_cast<double> (scrollY), static_cast<double> (visH), dontSendNotification);
             }
         }
-        void scrollBarMoved (ScrollBar*, double newStart) override { setScrollY (roundToInt (newStart)); }
+        void scrollBarMoved (ScrollBar* bar, double newStart) override
+        {
+            if (bar == &vScroll) setScrollY (roundToInt (newStart));
+        }
 
         ListBoxModel* model = nullptr;
         int rowHeight = 22, scrollY = 0, lastSelected = -1, scrollBarW = 10, pressedRow = -1;
+        float wheelAccumY = 0.0f;
         bool multiSelect = false, selectOnDown = true, dragStarted = false;
         SparseSet<int> selected;
         ScrollBar vScroll { true };
@@ -3091,9 +3159,17 @@ namespace torq
         [[nodiscard]] int getColumnWidth (int colId) const noexcept { for (const auto& c : cols) if (c.id == colId) return c.width; return 0; }
         [[nodiscard]] int getNumColumns (bool = false) const noexcept { return static_cast<int> (cols.size()); }
         [[nodiscard]] int getColumnIdOfIndex (int idx, bool = false) const noexcept { return isPositiveAndBelow (idx, getNumColumns()) ? cols[static_cast<size_t> (idx)].id : 0; }
+        [[nodiscard]] int getTotalWidth() const noexcept
+        {
+            int total = 0;
+            for (const auto& c : cols) total += c.width;
+            return total;
+        }
+        void setScrollOffset (int x) noexcept { scrollOffsetX = jmax (0, x); repaint(); }
+        [[nodiscard]] int getScrollOffset() const noexcept { return scrollOffsetX; }
         [[nodiscard]] int getColumnIdAtX (int px) const noexcept
         {
-            int x = 0;
+            int x = -scrollOffsetX;
             for (const auto& c : cols)
             {
                 if (px >= x && px < x + c.width) return c.id;
@@ -3130,7 +3206,7 @@ namespace torq
                 resizeStartW = cols[static_cast<size_t> (edgeIdx)].width;
                 return;
             }
-            int x = 0;
+            int x = -scrollOffsetX;
             for (const auto& c : cols)
             {
                 if (e.x >= x && e.x < x + c.width)
@@ -3169,7 +3245,7 @@ namespace torq
             const Colour ln = isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId)
                                   ? findColour (outlineColourId) : Colour (0xff323742u);
             g.setFont (Font (12.0f));
-            int x = 0;
+            int x = -scrollOffsetX;
             for (const auto& c : cols)
             {
                 g.setColour (tc);
@@ -3188,7 +3264,7 @@ namespace torq
     private:
         [[nodiscard]] int resizeEdgeIndexAt (int px) const noexcept
         {
-            int x = 0;
+            int x = -scrollOffsetX;
             for (size_t i = 0; i < cols.size(); ++i)
             {
                 x += cols[i].width;
@@ -3198,7 +3274,7 @@ namespace torq
             return -1;
         }
         std::vector<Column> cols;
-        int sortColId = 0;
+        int sortColId = 0, scrollOffsetX = 0;
         bool sortFwd = true;
         int resizingColIdx = -1, resizeStartX = 0, resizeStartW = 0;
     };
@@ -3227,25 +3303,65 @@ namespace torq
             : ListBox (name, this), tableModel (m)
         {
             addAndMakeVisible (header);
+            hScroll.addListener (this);
+            addChildComponent (hScroll);
             header.onSortChanged = [this] (int col, bool fwd) { if (tableModel) tableModel->sortOrderChanged (col, fwd); };
-            header.onColumnResized = [this] { repaint(); };
+            header.onColumnResized = [this] { updateHorizontalScrollBar(); repaint(); };
         }
+        ~TableListBox() override { hScroll.removeListener (this); }
         void setModel (TableListBoxModel* m) { tableModel = m; updateContent(); }
         [[nodiscard]] TableListBoxModel* getModel() const noexcept { return tableModel; }
         [[nodiscard]] TableHeaderComponent& getHeader() noexcept { return header; }
         void setHeaderHeight (int h) noexcept { headerHeight = jmax (0, h); resized(); }
         [[nodiscard]] int getHeaderHeight() const noexcept { return headerHeight; }
-        void autoSizeAllColumns() { header.resizeAllColumnsToFit (getVisibleRowWidth()); }
+        void autoSizeAllColumns() { header.resizeAllColumnsToFit (getVisibleRowWidth()); updateHorizontalScrollBar(); }
         void resized() override
         {
             header.setVisible (headerHeight > 0);
             if (headerHeight > 0)
                 header.setBounds (0, 0, getWidth(), headerHeight);
+            updateHorizontalScrollBar();
             ListBox::resized();
+            updateHorizontalScrollBar();
+        }
+        void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
+        {
+            const int maxX = jmax (0, header.getTotalWidth() - getVisibleRowWidth());
+            float rawX = w.deltaX;
+            float rawY = w.deltaY;
+            if (e.mods.isShiftDown() && maxX > 0 && std::abs (rawX) <= 1.0e-6f && std::abs (rawY) > 1.0e-6f)
+            {
+                rawX = rawY;
+                rawY = 0.0f;
+            }
+            bool handledX = false;
+            if (maxX > 0 && std::abs (rawX) > 1.0e-6f)
+            {
+                handledX = true;
+                wheelAccumX -= rawX * 96.0f;
+                const int dx = static_cast<int> (wheelAccumX);
+                if (dx != 0)
+                {
+                    wheelAccumX -= static_cast<float> (dx);
+                    const int prev = scrollX;
+                    setScrollX (scrollX + dx);
+                    if (scrollX == prev) wheelAccumX = 0.0f;
+                }
+            }
+            if (std::abs (rawY) > 1.0e-6f)
+            {
+                MouseWheelDetails vy = w;
+                vy.deltaY = rawY;
+                ListBox::mouseWheelMove (e, vy);
+            }
+            else if (! handledX)
+            {
+                Component::mouseWheelMove (e, w);
+            }
         }
         [[nodiscard]] Rectangle<int> getCellPosition (int colId, int rowNumber, bool relativeToComponentTopLeft) const noexcept
         {
-            int x = 0;
+            int x = relativeToComponentTopLeft ? -scrollX : 0;
             const int y = headerHeight + rowNumber * rowHeight - (relativeToComponentTopLeft ? scrollY : 0);
             for (int ci = 0; ci < header.getNumColumns(); ++ci)
             {
@@ -3258,6 +3374,38 @@ namespace torq
         }
     private:
         [[nodiscard]] int getContentTopOffset() const noexcept override { return headerHeight; }
+        [[nodiscard]] int getContentBottomOffset() const noexcept override { return hScroll.isVisible() ? scrollBarW : 0; }
+        void setScrollX (int x)
+        {
+            const int visW = jmax (1, getVisibleRowWidth());
+            const int maxX = jmax (0, header.getTotalWidth() - visW);
+            const int clamped = jlimit (0, maxX, x);
+            if (clamped == scrollX) return;
+            scrollX = clamped;
+            header.setScrollOffset (scrollX);
+            hScroll.setCurrentRange (static_cast<double> (scrollX), static_cast<double> (visW), dontSendNotification);
+            repaint();
+        }
+        void updateHorizontalScrollBar()
+        {
+            const int visW = jmax (1, getVisibleRowWidth());
+            const int totalW = header.getTotalWidth();
+            const bool showH = totalW > visW + 2;
+            hScroll.setVisible (showH);
+            scrollX = showH ? jlimit (0, jmax (0, totalW - visW), scrollX) : 0;
+            header.setScrollOffset (scrollX);
+            if (showH)
+            {
+                hScroll.setBounds (0, getHeight() - scrollBarW, visW, scrollBarW);
+                hScroll.setRangeLimits (0.0, static_cast<double> (totalW), dontSendNotification);
+                hScroll.setCurrentRange (static_cast<double> (scrollX), static_cast<double> (visW), dontSendNotification);
+            }
+        }
+        void scrollBarMoved (ScrollBar* bar, double newStart) override
+        {
+            if (bar == &hScroll) setScrollX (roundToInt (newStart));
+            else ListBox::scrollBarMoved (bar, newStart);
+        }
         void handleRowClicked (int row, const MouseEvent& e) override
         {
             if (! tableModel) return;
@@ -3275,7 +3423,7 @@ namespace torq
         {
             if (! tableModel) return;
             tableModel->paintRowBackground (g, row, w, h, sel);
-            int x = 0;
+            int x = -scrollX;
             for (int ci = 0; ci < header.getNumColumns(); ++ci)
             {
                 const int colId = header.getColumnIdOfIndex (ci);
@@ -3294,7 +3442,9 @@ namespace torq
 
         TableListBoxModel* tableModel = nullptr;
         TableHeaderComponent header;
-        int headerHeight = 24;
+        ScrollBar hScroll { false };
+        int headerHeight = 24, scrollX = 0;
+        float wheelAccumX = 0.0f;
     };
 
     class DragAndDropTarget
@@ -3707,10 +3857,25 @@ namespace torq
             }
         }
 
-        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
         {
-            if (std::abs (w.deltaY) > 1.0e-6f)
-                setScrollY (scrollY - roundToInt (w.deltaY * 80.0f));
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int totalH = rows.empty() ? 0 : (rows.back().y + rows.back().h);
+            if (totalH <= jmax (1, getHeight()) || std::abs (w.deltaY) <= 1.0e-6f)
+            {
+                Component::mouseWheelMove (e, w);
+                return;
+            }
+            wheelAccumY -= w.deltaY * 110.0f;
+            const int dy = static_cast<int> (wheelAccumY);
+            if (dy != 0)
+            {
+                wheelAccumY -= static_cast<float> (dy);
+                const int prev = scrollY;
+                setScrollY (scrollY + dy);
+                if (scrollY == prev) wheelAccumY = 0.0f;
+            }
         }
 
         void paint (Graphics& g) override
@@ -3818,6 +3983,7 @@ namespace torq
         TreeViewItem* pressedItem = nullptr;
         bool rootVisible = true, defaultOpen = true, multiSelect = false, dragStarted = false;
         int indent = 16, scrollY = 0, scrollBarW = 10;
+        float wheelAccumY = 0.0f;
         ScrollBar vScroll { true };
         Viewport vp;
     };
@@ -5049,31 +5215,41 @@ namespace torq
             struct PollTimer final : public Timer
             {
                 ThreadWithProgressWindow& owner;
-                ProgressDialog& dlg;
-                PollTimer (ThreadWithProgressWindow& o, ProgressDialog& d) : owner (o), dlg (d) { startTimer (40); }
+                ProgressDialog* dlg = nullptr;
+                int64 startMs = Time::currentTimeMillis();
+                const int64 showDelayMs = 150;
+
+                explicit PollTimer (ThreadWithProgressWindow& o) : owner (o) { startTimer (25); }
                 void timerCallback() override
                 {
-                    dlg.refresh();
                     if (owner.finished.load (std::memory_order_acquire))
                     {
                         stopTimer();
                         if (owner.worker.joinable()) owner.worker.join();
                         const bool cancelled = owner.threadShouldExit();
+                        dlg = nullptr;
                         owner.progressWindow.reset();
                         owner.threadComplete (cancelled);
+                        return;
                     }
+                    if (! dlg && (Time::currentTimeMillis() - startMs) >= showDelayMs)
+                    {
+                        auto made = std::make_unique<ProgressDialog> (owner);
+                        dlg = made.get();
+                        made->enterModalState (true, nullptr, false);
+                        owner.progressWindow = std::move (made);
+                    }
+                    if (dlg)
+                        dlg->refresh();
                 }
             };
 
-            auto dlg = std::make_unique<ProgressDialog> (*this);
-            auto* rawDlg = dlg.get();
-            dlg->enterModalState (true, nullptr, false);
-            progressWindow = std::move (dlg);
-            poller = std::make_unique<PollTimer> (*this, *rawDlg);
+            progressWindow.reset();
             worker = std::thread ([this] {
                 run();
                 finished.store (true, std::memory_order_release);
             });
+            poller = std::make_unique<PollTimer> (*this);
         }
         virtual void threadComplete (bool userPressedCancel) { (void) userPressedCancel; }
     private:
@@ -5514,6 +5690,7 @@ namespace torq
                 else
                 {
                     row->slider = std::make_unique<Slider> (Slider::LinearHorizontal, Slider::NoTextBox);
+                    row->slider->setScrollWheelEnabled (false);
                     row->slider->setRange (0.0, 1.0, 0.0);
                     row->slider->setDoubleClickReturnValue (true, static_cast<double> (param->getDefaultValue()));
                     row->slider->setValue (static_cast<double> (param->getValue()), dontSendNotification);

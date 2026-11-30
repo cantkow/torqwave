@@ -2207,8 +2207,11 @@ void NoteEditor::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWhe
 
     if (showingDrums())
     {
+        rowScroll += wheel.deltaY * 12.0f;
+        const auto whole = (int) rowScroll;
+        rowScroll -= (float) whole;
         const auto visible = torq::jmax (1, rollArea().getHeight() / drumRowHeight);
-        firstRow = torq::jlimit (0, torq::jmax (0, (int) drumRows().size() - visible), firstRow - (int) std::round (wheel.deltaY * 12.0f));
+        firstRow = torq::jlimit (0, torq::jmax (0, (int) drumRows().size() - visible), firstRow - whole);
         repaint();
         return;
     }

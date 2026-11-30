@@ -581,6 +581,7 @@ namespace
         const torq::String getName() const override { return desc.name; }
         bool acceptsMidi() const override  { return desc.isInstrument || desc.category == "MIDI FX"; }
         bool producesMidi() const override { return desc.category == "MIDI FX"; }
+        bool isMidiEffect() const override { return ! desc.isInstrument && desc.category == "MIDI FX"; }
         double getTailLengthSeconds() const override
         {
             if (extTail != nullptr && extTail->get != nullptr && plugin != nullptr && currentRate > 0.0)

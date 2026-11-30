@@ -91,6 +91,9 @@ namespace
 
         const String getName() const override { return description.name.isNotEmpty() ? description.name : String (inner->getName()); }
         void fillInPluginDescription (PluginDescription& d) const override { d = description; }
+        bool acceptsMidi() const override  { return description.isInstrument || (inner && inner->acceptsMidi()); }
+        bool producesMidi() const override { return inner && inner->producesMidi(); }
+        bool isMidiEffect() const override { return ! description.isInstrument && inner && inner->isMidiEffect(); }
         bool hasEditor() const override { return true; }
         AudioProcessorEditor* createEditor() override
         {
@@ -243,6 +246,10 @@ namespace
                     if (auto proc = tq::instantiateVst3Plugin (info, sr, blk, &err))
                     {
                         PluginDescription fullDesc = desc;
+                        const String subCat (info.subCategories.empty() ? info.category : info.subCategories);
+                        if (fullDesc.category.isEmpty()) fullDesc.category = subCat;
+                        if (! fullDesc.isInstrument && (subCat.containsIgnoreCase ("Instrument") || subCat.containsIgnoreCase ("Synth")))
+                            fullDesc.isInstrument = true;
                         fullDesc.numInputChannels  = proc->getNumInputChannels();
                         fullDesc.numOutputChannels = proc->getNumOutputChannels();
                         cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});

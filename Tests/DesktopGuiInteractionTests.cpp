@@ -19,7 +19,9 @@
 #include "../Source/OpenFiles.h"
 #include "../Source/RackView.h"
 #include "../Source/SequenceLibraryView.h"
+#include "../Source/SettingsPanel.h"
 #include "../Source/LevelsPanel.h"
+#include "../Source/TrackEffects.h"
 #include "../Source/TrackInspector.h"
 #include "../Source/SoundLibraryView.h"
 #include "../Source/Spectrogram.h"
@@ -2065,6 +2067,200 @@ namespace
 
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
+    //==========================================================================
+    void testLiveTestingBugRegressions (AudioEngine& engine)
+    {
+        // 1) PluginListComponent (TableListBox) smooth + discrete mousewheel scrolling
+        {
+            torq::KnownPluginList kp;
+            for (int i = 0; i < 45; ++i)
+            {
+                torq::PluginDescription d;
+                d.name = "Test Plugin " + torq::String (i);
+                d.descriptiveName = d.name;
+                d.pluginFormatName = "VST3";
+                d.category = "Instrument|Synth";
+                d.manufacturerName = "TestCo";
+                d.fileOrIdentifier = "/tmp/test_" + torq::String (i) + ".vst3";
+                d.uniqueId = 1000 + i;
+                d.isInstrument = true;
+                kp.addType (d);
+            }
+            torq::PluginListComponent plc (engine.pluginFormatManager, kp, {}, nullptr, true);
+            plc.setBounds (0, 0, 740, 320);
+            plc.setVisible (true);
+            plc.resized();
+            DesktopSim sim { plc };
+            auto* tbl = dynamic_cast<torq::TableListBox*> (plc.getChildComponent (0));
+            check (tbl != nullptr && tbl->getVerticalScrollBar().isVisible(),
+                   "regression: PluginListComponent table displays vertical scrollbar for 45 plugins");
+            const double startPos = tbl ? tbl->getVerticalScrollBar().getCurrentRangeStart() : 0.0;
+            // Sub-pixel smooth trackpad deltas (0.5 pt -> deltaY = -0.004) must accumulate and scroll!
+            for (int i = 0; i < 12; ++i)
+                sim.wheel ({ 240.0f, 160.0f }, 0.0f, -0.004f);
+            const double afterSmooth = tbl ? tbl->getVerticalScrollBar().getCurrentRangeStart() : 0.0;
+            // Discrete mousewheel notch
+            sim.wheel ({ 240.0f, 160.0f }, 0.0f, -0.25f);
+            const double afterDiscrete = tbl ? tbl->getVerticalScrollBar().getCurrentRangeStart() : 0.0;
+            // Scroll back up
+            sim.wheel ({ 240.0f, 160.0f }, 0.0f, 0.5f);
+            const double afterUp = tbl ? tbl->getVerticalScrollBar().getCurrentRangeStart() : 0.0;
+            check (afterSmooth > startPos && afterDiscrete > afterSmooth && afterUp < afterDiscrete,
+                   "regression: PluginListComponent TableListBox scrolls on sub-pixel smooth and discrete mousewheel ("
+                   + torq::String (startPos, 1) + " -> " + torq::String (afterSmooth, 1) + " -> "
+                   + torq::String (afterDiscrete, 1) + " -> " + torq::String (afterUp, 1) + ")");
+        }
+
+        // 2) Horizontal-only Viewport (MixerView) scrolls horizontally on vertical mousewheel
+        {
+            torq::Viewport vp;
+            torq::Component content;
+            content.setSize (1200, 180);
+            vp.setViewedComponent (&content, false);
+            vp.setScrollBarsShown (false, true);
+            vp.setBounds (0, 0, 400, 200);
+            vp.setVisible (true);
+            vp.resized();
+            DesktopSim sim { vp };
+            sim.wheel ({ 200.0f, 100.0f }, 0.0f, -0.25f);
+            const int scrolledX = vp.getViewPositionX();
+            check (scrolledX > 0,
+                   "regression: horizontal-only Viewport (MixerView) scrolls horizontally on vertical mousewheel (viewX="
+                   + torq::String (scrolledX) + ")");
+        }
+
+        // 3) Wide TableListBox scrolls horizontally on deltaX and Shift+deltaY
+        {
+            struct WideModel final : public torq::TableListBoxModel
+            {
+                int getNumRows() override { return 10; }
+                void paintRowBackground (torq::Graphics&, int, int, int, bool) override {}
+                void paintCell (torq::Graphics&, int, int, int, int, bool) override {}
+            } model;
+            torq::TableListBox tbl ("Wide", &model);
+            tbl.getHeader().addColumn ("A", 1, 300);
+            tbl.getHeader().addColumn ("B", 2, 300);
+            tbl.getHeader().addColumn ("C", 3, 300);
+            tbl.setBounds (0, 0, 400, 220);
+            tbl.setVisible (true);
+            tbl.resized();
+            DesktopSim sim { tbl };
+            sim.wheel ({ 200.0f, 100.0f }, -0.5f, 0.0f);
+            const int x1 = tbl.getHeader().getScrollOffset();
+            sim.wheel ({ 200.0f, 100.0f }, 0.0f, -0.5f, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));
+            const int x2 = tbl.getHeader().getScrollOffset();
+            check (x1 > 0 && x2 > x1,
+                   "regression: wide TableListBox scrolls horizontally via deltaX and Shift+wheel ("
+                   + torq::String (x1) + " -> " + torq::String (x2) + ")");
+        }
+
+        // 4) Settings::Panel numeric slider does not hijack vertical mousewheel scrolling
+        {
+            double val = 50.0;
+            Settings::Model model;
+            Settings::Section sec;
+            sec.name = "General";
+            for (int i = 0; i < 14; ++i)
+                sec.items.push_back (Settings::Item::number ("Slider " + torq::String (i), "Help", 0.0, 100.0, 1.0, 0, "",
+                                                             [&] { return val; }, [&] (double v) { val = v; }));
+            model.push_back (std::move (sec));
+            Settings::Panel panel (std::move (model));
+            panel.setBounds (0, 0, 760, 280);
+            panel.setVisible (true);
+            panel.resized();
+            auto* ctrl = dynamic_cast<torq::Slider*> (panel.getControl ("Slider 0"));
+            check (ctrl != nullptr && ! ctrl->isScrollWheelEnabled(),
+                   "regression: Settings::Panel sliders leave mousewheel free to scroll the page");
+        }
+
+        // 5) ThreadWithProgressWindow fast job (<5 ms) completes cleanly without crashing
+        {
+            struct FastJob final : public torq::ThreadWithProgressWindow
+            {
+                bool ran = false;
+                bool completed = false;
+                FastJob() : ThreadWithProgressWindow ("Reopening...", true, true) {}
+                void run() override { ran = true; setProgress (1.0); }
+                void threadComplete (bool cancelled) override { completed = ! cancelled; }
+            } job;
+            job.launchThread();
+            TestUtils::runUntil ([&] { return job.completed; }, 2000);
+            check (job.ran && job.completed,
+                   "regression: ThreadWithProgressWindow fast job completes cleanly without modal NSWindow race");
+        }
+
+        // 6) Torqwave Sampler factory FLAC preset ("Concrete Pad") renders non-silent audio
+        {
+            BuiltInEffects::SamplerProcessor sampler;
+            sampler.prepareToPlay (48000.0, 512);
+            const bool loaded = sampler.loadFactory ("Concrete Pad");
+            torq::AudioBuffer<float> audio (2, 512);
+            torq::MidiBuffer midi;
+            midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.85f), 0);
+            float peak = 0.0f;
+            for (int b = 0; b < 8; ++b)
+            {
+                audio.clear();
+                sampler.processBlock (audio, midi);
+                midi.clear();
+                peak = torq::jmax (peak, audio.getMagnitude (0, 512));
+            }
+            check (loaded && peak > 0.005f,
+                   "regression: Torqwave Sampler Concrete Pad FLAC preset renders audio (peak=" + torq::String (peak, 4) + ")");
+        }
+
+        // 7) Third-party VST3/AU instrument reports acceptsMidi() == true and lands in TrackEffects instrument slot
+        {
+            const torq::File candidates[] = {
+                torq::File ("/Library/Audio/Plug-Ins/VST3/FM8.vst3"),
+                torq::File ("/Library/Audio/Plug-Ins/VST3/Lush2.vst3"),
+                torq::File ("/Library/Audio/Plug-Ins/VST3/Zebralette3.vst3"),
+                torq::File ("/Library/Audio/Plug-Ins/VST3/Massive X.vst3")
+            };
+            torq::PluginDescription chosen;
+            for (const auto& f : candidates)
+            {
+                if (! f.exists()) continue;
+                for (int i = 0; i < engine.pluginFormatManager.getNumFormats(); ++i)
+                {
+                    auto* fmt = engine.pluginFormatManager.getFormat (i);
+                    if (fmt && fmt->getName() == "VST3")
+                    {
+                        torq::OwnedArray<torq::PluginDescription> found;
+                        fmt->findAllTypesForFile (found, f.getFullPathName());
+                        for (auto* d : found)
+                            if (d->isInstrument) { chosen = *d; break; }
+                    }
+                    if (chosen.name.isNotEmpty()) break;
+                }
+                if (chosen.name.isNotEmpty()) break;
+            }
+            if (chosen.name.isNotEmpty())
+            {
+                bool done = false;
+                std::unique_ptr<torq::AudioPluginInstance> inst;
+                engine.createPlugin (chosen, 48000.0, [&] (std::unique_ptr<torq::AudioPluginInstance> p, const torq::String&) {
+                    inst = std::move (p);
+                    done = true;
+                });
+                TestUtils::runUntil ([&] { return done; }, 10000);
+                if (inst != nullptr)
+                {
+                    const bool accepts = inst->acceptsMidi();
+                    const bool isInstDesc = inst->getPluginDescription().isInstrument;
+                    const bool trackRecognizes = TrackEffects::isInstrument (*inst);
+                    TrackEffects te;
+                    te.prepare (48000.0);
+                    te.add (42u, std::move (inst));
+                    auto* assigned = te.getInstrument (42u);
+                    check (accepts && isInstDesc && trackRecognizes && assigned != nullptr,
+                           "regression: scanned VST3 instrument (" + chosen.name
+                           + ") reports acceptsMidi()=true and sticks in TrackEffects instrument slot");
+                    te.clear();
+                }
+            }
+        }
+    }
 }
 
 void runDesktopGuiInteractionTests (AudioEngine& engine)
@@ -2076,6 +2272,7 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testGraphicsDialogsAndMenus();
     testFullTorqCoreParityFeatures (engine);
     testFullAppVisualAndGlyphParity (engine);
+    testLiveTestingBugRegressions (engine);
 }
 
 void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)

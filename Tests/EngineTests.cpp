@@ -878,8 +878,11 @@ int main (int argc, char* argv[])
 
     if (args.contains ("--gui-interaction"))
     {
-        AudioEngine engine;
-        runDesktopGuiInteractionTests (engine);
+        {
+            AudioEngine engine;
+            runDesktopGuiInteractionTests (engine);
+        }
+        tq::shutdownVst3Modules();
         std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
@@ -1614,6 +1617,7 @@ int main (int argc, char* argv[])
         }
     }
 
+    tq::shutdownVst3Modules();
     const auto failures = TestUtils::failures;
     std::cout << (failures == 0 ? "ALL PASSED" : torq::String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

@@ -858,16 +858,23 @@ namespace
 - (void) scrollWheel:(NSEvent*)ev
 {
     if (! peerState || ! peerState->root) return;
-    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    NSPoint winPt = ev.locationInWindow;
+    if (self.window && ev.window != self.window)
+        winPt = [self.window convertPointFromScreen:[NSEvent mouseLocation]];
+    const NSPoint pt = [self convertPoint:winPt fromView:nil];
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
     auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
     if (! hit) hit = peerState->root;
+
+    const double rawX = std::abs (ev.scrollingDeltaX) > 1.0e-5 ? ev.scrollingDeltaX : ev.deltaX;
+    const double rawY = std::abs (ev.scrollingDeltaY) > 1.0e-5 ? ev.scrollingDeltaY : ev.deltaY;
+
     torq::MouseWheelDetails wd;
     if (ev.hasPreciseScrollingDeltas)
     {
-        constexpr float smoothScale = 1.0f / 160.0f;
-        wd.deltaX = static_cast<float> (ev.scrollingDeltaX) * smoothScale;
-        wd.deltaY = static_cast<float> (ev.scrollingDeltaY) * smoothScale;
+        constexpr float smoothScale = 1.0f / 120.0f;
+        wd.deltaX = static_cast<float> (rawX) * smoothScale;
+        wd.deltaY = static_cast<float> (rawY) * smoothScale;
     }
     else
     {
@@ -877,8 +884,8 @@ namespace
             if (std::abs (s) < 0.25f) return s > 0.0f ? 0.25f : -0.25f;
             return s;
         };
-        wd.deltaX = scaleStep (ev.scrollingDeltaX);
-        wd.deltaY = scaleStep (ev.scrollingDeltaY);
+        wd.deltaX = scaleStep (rawX);
+        wd.deltaY = scaleStep (rawY);
     }
     wd.isReversed = ev.directionInvertedFromDevice;
     wd.isSmooth = ev.hasPreciseScrollingDeltas;
@@ -1250,15 +1257,39 @@ namespace
             {
                 if (view)     view->peerState = nullptr;
                 if (delegate) delegate->peerState = nullptr;
-                if (window)
-                {
-                    window.delegate = nil;
-                    [window orderOut:nil];
-                    [window close];
-                    window = nil;
-                }
+                NSWindow* win = window;
+                TorqMacView* v = view;
+                TorqMacWindowDelegate* del = delegate;
+                window = nil;
                 view = nil;
                 delegate = nil;
+                if (win)
+                {
+                    // Detach delegate immediately and order the window off-screen, then defer
+                    // [win close] and release past the current CA/NSWMWindowCoordinator XPC
+                    // transaction so rapid modal window create/close cycles never corrupt
+                    // WindowManagement's transaction collection on macOS.
+                    auto teardown = ^{
+                        @autoreleasepool
+                        {
+                            win.delegate = nil;
+                            [win orderOut:nil];
+                            dispatch_after (dispatch_time (DISPATCH_TIME_NOW, static_cast<int64_t> (50 * NSEC_PER_MSEC)),
+                                            dispatch_get_main_queue(), ^{
+                                @autoreleasepool
+                                {
+                                    (void) v;
+                                    (void) del;
+                                    [win close];
+                                }
+                            });
+                        }
+                    };
+                    if ([NSThread isMainThread])
+                        teardown();
+                    else
+                        dispatch_async (dispatch_get_main_queue(), teardown);
+                }
             }
         }
 

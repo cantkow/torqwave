@@ -1950,16 +1950,20 @@ void MultitrackView::showInstrumentMenu (torq::uint32 trackId, torq::Component& 
 
 void MultitrackView::setTrackInstrument (torq::uint32 trackId, const torq::PluginDescription& description)
 {
-    if (engine.getTrackEffects().getInstrument (trackId) != nullptr)
-        engine.removeTrackPlugin (trackId, 0);
+    auto& effects = engine.getTrackEffects();
+    for (int i = effects.getNumSlots (trackId) - 1; i >= 0; --i)
+        if (auto* p = effects.getPlugin (trackId, i); p != nullptr && TrackEffects::isInstrument (*p))
+            engine.removeTrackPlugin (trackId, i);
 
     addTrackEffect (trackId, description);
 }
 
 void MultitrackView::removeTrackInstrument (torq::uint32 trackId)
 {
-    if (engine.getTrackEffects().getInstrument (trackId) != nullptr)
-        engine.removeTrackPlugin (trackId, 0);
+    auto& effects = engine.getTrackEffects();
+    for (int i = effects.getNumSlots (trackId) - 1; i >= 0; --i)
+        if (auto* p = effects.getPlugin (trackId, i); p != nullptr && TrackEffects::isInstrument (*p))
+            engine.removeTrackPlugin (trackId, i);
 }
 
 void MultitrackView::setTrackKind (torq::uint32 trackId, bool instrument)
@@ -8178,8 +8182,21 @@ void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::Mous
         zoomAround (e.position.x, std::pow (2.0, (double) -wheel.deltaY * 2.0));
     else if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
         setView (viewStart - (double) wheel.deltaX * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
+    else if (e.mods.isShiftDown() && wheel.deltaY != 0.0f)
+        setView (viewStart - (double) wheel.deltaY * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
     else
-        vScroll.setCurrentRangeStart ((double) scrollY - (double) wheel.deltaY * 200.0);   // calls scrollBarMoved
+    {
+        wheelScrollAccumY -= (double) wheel.deltaY * 200.0;
+        const auto dy = (int) wheelScrollAccumY;
+        if (dy != 0)
+        {
+            wheelScrollAccumY -= (double) dy;
+            const auto prev = scrollY;
+            vScroll.setCurrentRangeStart ((double) (scrollY + dy));   // calls scrollBarMoved
+            if (scrollY == prev)
+                wheelScrollAccumY = 0.0;
+        }
+    }
 }
 
 void MultitrackView::mouseMagnify (const torq::MouseEvent& e, float scaleFactor)
