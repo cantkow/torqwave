@@ -710,17 +710,17 @@ The library is a folder of plain files (`.tqseq` for a sequence, `.tqkit` for a 
 
 **Choose its folder.** **Settings > Sequence Library** shows the folder the library uses. **Choose...** picks another (the panel shows it at once); **Standard** goes back to Music > Torqwave > Sequences. The sequences already saved stay where they were: copy them across in the Finder, or save the old folders as packs and open them in the new one.
 
-**Hear one.** Click a sequence to hear it with its own instrument and effects at the session's tempo, looping. The first time takes a moment while it renders ("Rendering..." shows under the list); after that it plays at once. While the session plays, the sequence comes in on the session's next bar, in time with it. Press Up or Down to move through the list and hear each in turn. Click it again, or **Stop**, to stop. A sequence with no instrument of its own can't be heard here: dropped on an instrument track, it plays on that track's instrument.
+**Hear one.** Click a sequence to hear it at the session's tempo, looping. When you are in Multitrack view with an instrument track selected, Torqwave plays the sequence's MIDI **live through that track's instrument, active patch, and track effects** right away with no render wait, so you hear exactly what it will sound like when you drop it onto that track. You can switch patches or tweak knobs in the instrument window while the loop plays, or select a different track and hear the preview move over cleanly with no stuck notes; preview MIDI never leaks into MIDI recording or Capture MIDI. When no instrument track is selected (or for multi-part kits, or in the single-file Editor), preview automatically falls back to each sequence's own preset voice. While the session plays, the sequence comes in on the session's next bar, in time with it. Press Up or Down to move through the list and hear each in turn. Click it again, or **Stop**, to stop.
 
-**Hear it on your own instruments.** The button beside **Stop** (**On: Own Voice** at first) sets what a click plays on:
+**Choose what preview plays on.** The button beside **Stop** (**On: Selected Track** by default) sets what a click plays on:
 
 | Preview On | A click plays it on |
 |---|---|
+| The Selected Track's Instrument (Preset Fallback) | the live instrument, active patch, and effects of the track selected in the multitrack view (with zero render delay and live patch tweaking). With no instrument track selected, or for a kit (several parts), each automatically falls back to its own preset voice. |
 | Each One's Own Voice | its own instrument and effects; the built-in ones for presets |
-| The Selected Track's Instrument | the instrument and effects of the track selected in the multitrack view, as they are set now, so a drum preset plays through the drum plug-in on that track. With no instrument track selected, or for a kit (several parts), each plays on its own voice. |
 | A Plug-in for Each Role | the plug-in chosen for its role under **Choose the Plug-ins** (a drum plug-in for Drums, a bass synth for Bass, and so on), at its default settings; a role with none chosen plays on its own voice. A kit plays each part on its role's plug-in. |
 
-Choosing a plug-in for a role switches to A Plug-in for Each Role. Torqwave remembers the choice and the plug-ins. What a click plays on shows under the list ("Groove at 128 BPM on Basic Drums"), and changing the choice while one plays plays it again on the new one. It is still in time with the session, at its tempo, and looping; only what it plays on changes, never the file.
+Choosing a plug-in for a role switches to A Plug-in for Each Role. Torqwave remembers the choice and the plug-ins. What a click plays on shows under the list ("Groove at 128 BPM on Lead Synth (Torqwave Synth)"), and changing tracks or switching the mode while one plays updates immediately. It is still in time with the session, at its tempo, and looping; only what it plays on changes, never the file.
 
 **Use one.** Drag a sequence into the multitrack view:
 

@@ -1002,6 +1002,13 @@ int main (int argc, char* argv[])
         return 0;
     }
 
+    if (const auto folder = valueOf ("--025-pictures"); folder.isNotEmpty())
+    {
+        AudioEngine engine;
+        saveRelease025Pictures (engine, torq::File (folder));
+        return 0;
+    }
+
     if (args.contains ("--sequences"))
     {
         AudioEngine engine;

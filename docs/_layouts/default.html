@@ -39,12 +39,13 @@
 <header class="top">
   <div class="top-in">
     <a class="mark" href="{{ root }}{% if root == '' %}./{% endif %}">TORQ<span>WAVE</span></a>
-    <a class="ver-pill" href="https://github.com/BobClawblaw/torqwave/releases/latest">v{{ site.version }}</a>
+    {% if site.preview_version %}<a class="ver-pill" href="{{ root }}TORQCORE_VERIFICATION.html">v{{ site.preview_version }} Preview</a>{% else %}<a class="ver-pill" href="https://github.com/BobClawblaw/torqwave/releases/latest">v{{ site.version }}</a>{% endif %}
     <nav class="top-nav" aria-label="Site">
       <a href="{{ root }}{% if root == '' %}./{% endif %}"{% if section == 'home' %} aria-current="page"{% endif %}>Overview</a>
-      <a href="{{ root }}TORQCORE_VERIFICATION.html"{% if section == 'torqcore' %} aria-current="page"{% endif %}>TorqCore</a>
+      <a href="{{ root }}TORQCORE_VERIFICATION.html"{% if section == 'torqcore' %} aria-current="page"{% endif %}>0.25 Preview</a>
       <a href="{{ root }}sounds/"{% if section == 'sounds' %} aria-current="page"{% endif %}>Sounds</a>
       <a href="{{ root }}quality/"{% if section == 'quality' %} aria-current="page"{% endif %}>Quality</a>
+      <a href="{{ root }}verification/"{% if section == 'verification' %} aria-current="page"{% endif %}>Verification</a>
       <a href="{{ root }}guide/"{% if section == 'guide' %} aria-current="page"{% endif %}>Guide</a>
       <a href="{{ root }}compare/"{% if section == 'compare' %} aria-current="page"{% endif %}>Compare</a>
       <a class="get" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download {{ site.version }}</a>

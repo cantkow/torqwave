@@ -1,9 +1,9 @@
 {
  "schema": 1,
  "release": "0.25.0",
- "previous": "0.24.1",
- "previous_note": "0.25.0 is set against 0.24.1.",
- "status": "release-candidate",
+ "previous": "0.24.3",
+ "previous_note": "0.25.0 (forthcoming preview) is set against 0.24.3.",
+ "status": "preview",
  "as_of": "2026-11-30",
  "release_numbers": [
   {

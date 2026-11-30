@@ -382,7 +382,7 @@
 <circle cx="1470.4" cy="817.0" r="10.5" fill="url(#barYes)"/>
 <path d="M 1466.3 817.4 L 1469.2 820.3 L 1474.7 813.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-30 · Torqwave 0.25.0 (release-candidate) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-30 · Torqwave 0.25.0 (preview) · Sources &amp; method: docs/compare</text>
 <circle cx="60.0" cy="871.0" r="9.0" fill="url(#barYes)"/>
 <path d="M 56.5 871.3 L 59.0 873.9 L 63.8 868.3" fill="none" stroke="#071512" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="77.0" y="876.0" font-size="15" fill="#929eb3" text-anchor="start" font-weight="500">Yes</text>

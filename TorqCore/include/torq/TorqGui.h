@@ -1285,7 +1285,10 @@ namespace torq
         {
             if (isBeingEdited()) return;
             if (isColourSpecified (backgroundColourId)) { g.setColour (findColour (backgroundColourId)); g.fillRect (getLocalBounds()); }
-            g.setColour (isColourSpecified (textColourId) ? findColour (textColourId) : Colour (0xffe6e9efu));
+            const auto tc = isColourSpecified (textColourId) ? findColour (textColourId)
+                            : getLookAndFeel().isColourSpecified (textColourId) ? getLookAndFeel().findColour (textColourId)
+                            : Colour (0xffe6e9efu);
+            g.setColour (tc);
             g.setFont (font);
             g.drawText (text, getLocalBounds(), justification);
         }

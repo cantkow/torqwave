@@ -14,8 +14,13 @@
 #include "../Source/InstrumentKeys.h"
 #include "../Source/MidiInput.h"
 #include "../Source/MultitrackView.h"
+#include "../Source/MixerView.h"
 #include "../Source/NoteEditor.h"
 #include "../Source/OpenFiles.h"
+#include "../Source/RackView.h"
+#include "../Source/SequenceLibraryView.h"
+#include "../Source/LevelsPanel.h"
+#include "../Source/TrackInspector.h"
 #include "../Source/SoundLibraryView.h"
 #include "../Source/Spectrogram.h"
 #include "../Source/Theme.h"
@@ -2071,4 +2076,364 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testGraphicsDialogsAndMenus();
     testFullTorqCoreParityFeatures (engine);
     testFullAppVisualAndGlyphParity (engine);
+}
+
+void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
+{
+    folder.createDirectory();
+    Theme::LookAndFeel laf;
+    torq::LookAndFeel::setDefaultLookAndFeel (&laf);
+
+    const auto writePng = [&] (const torq::String& name, const torq::Image& img)
+    {
+        auto f = folder.getChildFile (name);
+        f.deleteFile();
+        torq::FileOutputStream out (f);
+        torq::PNGImageFormat().writeImageToStream (img, out);
+        std::cout << f.getFullPathName() << " " << img.getWidth() << " x " << img.getHeight() << std::endl;
+    };
+
+    const auto builtInById = [] (const torq::String& id) -> torq::PluginDescription
+    {
+        for (const auto& d : BuiltInEffects::getDescriptions())
+            if (d.fileOrIdentifier == id)
+                return d;
+        return {};
+    };
+
+    // Synthesize a rich 12-second musical stereo loop (kick, bassline, chord stabs, harmonic sweep)
+    // so both the waveform and spectrogram look vivid and authentic.
+    constexpr double rate = 48000.0;
+    const auto makeMusicBuffer = [&] (int bars, double bpm, int mode) -> torq::AudioBuffer<float>
+    {
+        const double beatSec = 60.0 / bpm;
+        const int total = (int) std::llround ((double) bars * 4.0 * beatSec * rate);
+        torq::AudioBuffer<float> buf (2, total);
+        buf.clear();
+
+        double phaseL = 0.0, phaseR = 0.0, sweepPhase = 0.0;
+        const double chord[4] = { 220.0, 261.63, 329.63, 392.0 };
+        double cPhase[4] {};
+
+        for (int i = 0; i < total; ++i)
+        {
+            const double t = (double) i / rate;
+            const double beat = t / beatSec;
+            const double beatFrac = beat - std::floor (beat);
+            const double eighthFrac = (beat * 2.0) - std::floor (beat * 2.0);
+            float l = 0.0f, r = 0.0f;
+
+            if (mode == 0 || mode == 1)
+            {
+                // Punchy kick on every beat
+                const double kEnv = std::exp (-beatFrac * 11.5);
+                const double kFreq = 46.0 + 135.0 * std::exp (-beatFrac * 28.0);
+                phaseL += 2.0 * torq::MathConstants<double>::pi * kFreq / rate;
+                const float kick = (float) (0.52 * kEnv * std::sin (phaseL));
+                l += kick;
+                r += kick;
+
+                // Crisp hi-hat on offbeats
+                const double hFrac = std::fmod (beat + 0.5, 1.0);
+                const double hEnv = std::exp (-hFrac * 36.0);
+                const float noise = (float) (std::sin ((double) i * 1.9173) * std::cos ((double) i * 0.7319));
+                l += (float) (0.14 * hEnv * noise);
+                r += (float) (0.12 * hEnv * noise);
+            }
+
+            if (mode == 0 || mode == 2)
+            {
+                // Rolling sawtooth bass on 8ths
+                const double bNotes[4] = { 55.0, 55.0, 65.41, 73.42 };
+                const double bf = bNotes[((int) std::floor (beat / 2.0)) % 4];
+                phaseR += bf / rate;
+                const double saw = 2.0 * (phaseR - std::floor (phaseR)) - 1.0;
+                const double bEnv = std::exp (-eighthFrac * 4.5);
+                const float bass = (float) (0.24 * bEnv * (saw + 0.5 * std::sin (2.0 * torq::MathConstants<double>::pi * phaseR)));
+                l += bass;
+                r += bass * 0.96f;
+            }
+
+            if (mode == 0 || mode == 3)
+            {
+                // Warm stereo synth chord + rising harmonic sweep
+                const double cEnv = 0.35 + 0.65 * std::exp (-std::fmod (beat, 2.0) * 1.8);
+                for (int k = 0; k < 4; ++k)
+                {
+                    const double det = (k % 2 == 0) ? 1.003 : 0.997;
+                    cPhase[k] += 2.0 * torq::MathConstants<double>::pi * chord[k] * det / rate;
+                    const float v = (float) (0.08 * cEnv * (std::sin (cPhase[k]) + 0.35 * std::sin (2.0 * cPhase[k]) + 0.15 * std::sin (3.0 * cPhase[k])));
+                    l += v * (k % 2 == 0 ? 1.15f : 0.85f);
+                    r += v * (k % 2 == 0 ? 0.85f : 1.15f);
+                }
+
+                // Rising formant harmonic sweep visible in spectrogram
+                const double sweepF = 320.0 * std::pow (12.0, t / ((double) total / rate));
+                sweepPhase += 2.0 * torq::MathConstants<double>::pi * sweepF / rate;
+                const float sw = (float) (0.09 * (std::sin (sweepPhase) + 0.4 * std::sin (2.0 * sweepPhase)));
+                l += sw;
+                r += sw * 0.92f;
+            }
+
+            buf.setSample (0, i, torq::jlimit (-0.95f, 0.95f, l));
+            buf.setSample (1, i, torq::jlimit (-0.95f, 0.95f, r));
+        }
+        return buf;
+    };
+
+    const auto renderEditorShot = [&] (const torq::String& themeName, const torq::String& filename)
+    {
+        Theme::apply (Theme::make (themeName, "Blue"));
+        engine.clearRack();
+        auto mixBuf = makeMusicBuffer (8, 128.0, 0);
+        const auto lenFrames = (torq::int64) mixBuf.getNumSamples();
+        engine.document.reset (AudioEdits::fromBuffer (std::move (mixBuf)), rate, {}, 24);
+        {
+            Markers mk {
+                { 0, 0, "Intro", -1 },
+                { lenFrames / 4, 0, "Drop", -1 },
+                { lenFrames / 2, lenFrames / 8, "Bridge", -1 },
+                { (lenFrames * 3) / 4, 0, "Outro", -1 }
+            };
+            engine.document.apply (engine.document.getSnapshot(), "Markers", std::move (mk));
+        }
+
+        int rackReady = 0;
+        const auto eq = builtInById (BuiltInEffects::parametricEqId);
+        const auto comp = builtInById (BuiltInEffects::compressorId);
+        const auto lim = builtInById (BuiltInEffects::maximizerId);
+        if (eq.name.isNotEmpty()) engine.addPlugin (eq, [&] (const torq::String&) { ++rackReady; });
+        if (comp.name.isNotEmpty()) engine.addPlugin (comp, [&] (const torq::String&) { ++rackReady; });
+        if (lim.name.isNotEmpty()) engine.addPlugin (lim, [&] (const torq::String&) { ++rackReady; });
+        TestUtils::runUntil ([&] { return rackReady >= 3; }, 5000);
+
+        struct EditorShell final : public torq::Component
+        {
+            explicit EditorShell (AudioEngine& e)
+                : wf (e), rack (e), bar (acm, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
+            {
+                addAndMakeVisible (bar);
+                addAndMakeVisible (wf);
+                addAndMakeVisible (rack);
+                addAndMakeVisible (levels);
+                wf.setDisplay (WaveformView::Display::both);
+                wf.setWaveformShare (0.36);
+                wf.setSelection ({ 48000 * 3, 48000 * 6 });
+                bar.update (false, false, true, "00:03.000");
+                levels.take (0.62f, 0.56f);
+            }
+            void paint (torq::Graphics& g) override
+            {
+                g.fillAll (Theme::base);
+                // Top brand bar
+                g.setColour (Theme::surface);
+                g.fillRect (0, 0, getWidth(), 36);
+                g.setColour (Theme::brandOrange());
+                g.fillRect (12, 9, 4, 18);
+                g.setFont (torq::Font (torq::FontOptions (15.0f).withStyle ("Bold")));
+                g.setColour (Theme::text);
+                g.drawText ("TORQ", 22, 0, 48, 36, torq::Justification::centredLeft);
+                g.setColour (Theme::brandOrange());
+                g.drawText ("WAVE", 67, 0, 52, 36, torq::Justification::centredLeft);
+                g.setFont (torq::Font (torq::FontOptions (12.0f)));
+                g.setColour (Theme::dimText);
+                g.drawText ("0.25.0 Preview  |  TorqCore (Zero JUCE)  |  Demo Mix.wav  (48.0 kHz, Stereo, 24-bit)", 132, 0, 760, 36, torq::Justification::centredLeft);
+                g.setColour (Theme::line);
+                g.fillRect (0, 35, getWidth(), 1);
+                g.fillRect (getWidth() - 321, 76, 1, getHeight() - 148);
+                g.fillRect (0, getHeight() - 72, getWidth(), 1);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds();
+                r.removeFromTop (36);
+                bar.setBounds (r.removeFromTop (40));
+                levels.setBounds (r.removeFromBottom (72).reduced (8, 6));
+                rack.setBounds (r.removeFromRight (320).reduced (4, 4));
+                wf.setBounds (r.reduced (4, 4));
+            }
+            torq::ApplicationCommandManager acm;
+            WaveformView wf;
+            RackView rack;
+            LevelsPanel levels;
+            TransportBar::Bar bar;
+        };
+
+        EditorShell shell (engine);
+        shell.setBounds (0, 0, 1600, 990);
+        shell.setVisible (true);
+        shell.resized();
+        shell.wf.showFrames ({ 0.0, (double) lenFrames });
+        shell.wf.setSelection ({ lenFrames / 4, lenFrames / 2 });
+
+        // Let the background spectrogram tiles finish rendering before taking the snapshot.
+        for (int i = 0; i < 40; ++i)
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (40);
+
+        writePng (filename, shell.createComponentSnapshot (shell.getLocalBounds(), true, 1.0f));
+        engine.clearRack();
+    };
+
+    renderEditorShot ("Dark", "editor.png");
+    renderEditorShot ("Light", "theme-light.png");
+
+    // 3) Multitrack + Sequence Library (On: Selected Track) + Mixer + Track Inspector (1600 x 990)
+    {
+        Theme::apply (Theme::make ("Dark", "Blue"));
+        engine.clearTrackEffects();
+
+        SessionState s;
+        s.sampleRate = rate;
+        s.tempo = 128.0;
+        s.beatsPerBar = 4;
+        const torq::int64 barFrames = (torq::int64) std::llround (4.0 * 60.0 / 128.0 * rate);
+
+        auto& drumsTrack = s.addTrack();
+        drumsTrack.name = "Drums";
+        drumsTrack.colour = 0xff3b9b7e;
+        drumsTrack.gainDb = 0.0f;
+
+        auto& bassTrack = s.addTrack();
+        bassTrack.name = "Bass";
+        bassTrack.colour = 0xff3e7dc4;
+        bassTrack.gainDb = -2.0f;
+
+        auto& leadTrack = s.addInstrumentTrack();
+        leadTrack.name = "Lead Synth";
+        leadTrack.colour = 0xffff5c1f;
+        leadTrack.gainDb = -3.0f;
+        leadTrack.pan = 0.15f;
+
+        auto& kitTrack = s.addInstrumentTrack();
+        kitTrack.name = "Club Perc";
+        kitTrack.colour = 0xff9b6bd4;
+        kitTrack.gainDb = -2.5f;
+
+        auto& bus = s.addBus();
+        bus.name = "Reverb Bus";
+        bus.gainDb = -6.0f;
+
+        const auto leadTrackId = leadTrack.id;
+        const auto kitTrackId = kitTrack.id;
+
+        auto addAudio = [&] (int trackIdx, const torq::String& name, torq::int64 pos, int bars, int mode)
+        {
+            const auto clipId = SessionEdits::addClip (s, trackIdx, torq::File ("/tmp/" + name + ".wav"),
+                                                       AudioEdits::fromBuffer (makeMusicBuffer (bars, 128.0, mode)), pos);
+            if (const auto where = s.findClip (clipId); where.has_value())
+            {
+                auto& c = s.tracks[(size_t) where->first].clips[(size_t) where->second];
+                c.name = name;
+                c.fadeOut = barFrames / 4;
+            }
+        };
+        addAudio (0, "Main Drums", 0, 8, 1);
+        addAudio (1, "Sub Bass A", barFrames, 3, 2);
+        addAudio (1, "Sub Bass B", 4 * barFrames, 4, 2);
+
+        auto makeNotes = [&] (const torq::String& name, torq::int64 pos, const std::vector<int>& pitches)
+        {
+            NoteClip nc;
+            nc.name = name;
+            nc.position = pos;
+            nc.length = 2 * barFrames;
+            const auto step = barFrames / 4;
+            for (size_t i = 0; i < pitches.size(); ++i)
+                nc.notes.push_back ({ pitches[i], (torq::int64) i * step, step - 400, 0.85f, 1.0f });
+            return nc;
+        };
+        SessionEdits::addNoteClip (s, leadTrackId, makeNotes ("Lead Hook 1", 0, { 69, 72, 76, 74, 72, 69, 67, 69 }));
+        SessionEdits::addNoteClip (s, leadTrackId, makeNotes ("Lead Hook 2", 4 * barFrames, { 72, 76, 79, 76, 74, 72, 71, 69 }));
+        SessionEdits::addNoteClip (s, kitTrackId, makeNotes ("Top Groove", 2 * barFrames, { 42, 42, 46, 42, 39, 42, 46, 42 }));
+
+        SessionEdits::addSection (s, 0, 2 * barFrames, "Intro");
+        SessionEdits::addSection (s, 2 * barFrames, 4 * barFrames, "Verse");
+        SessionEdits::addSection (s, 4 * barFrames, 8 * barFrames, "Drop");
+
+        engine.session.reset (s, {});
+
+        int instReady = 0;
+        engine.addTrackPlugin (leadTrackId, builtInById (BuiltInEffects::basicSynthId), [&] (const torq::String&) { ++instReady; });
+        engine.addTrackPlugin (kitTrackId, builtInById (BuiltInEffects::basicDrumsId), [&] (const torq::String&) { ++instReady; });
+        TestUtils::runUntil ([&] { return instReady >= 2; }, 10000);
+
+        const auto prevFactory = SequenceLibrary::factoryFolder();
+        const auto base = torq::File::createTempFile ("mtshot");
+        const auto presets = base.getChildFile ("Factory Presets").getChildFile ("set");
+        SequenceLibrary::setFactoryFolder (presets);
+        SequenceLibrary::setChosenFolder (base.getChildFile ("Mine"));
+        SequenceLibrary::unpackFactoryPresets();
+
+        SequencePreview preview (engine);
+        preview.getSelectedTrackId = [leadTrackId] { return leadTrackId; };
+
+        struct MultitrackShell final : public torq::Component
+        {
+            MultitrackShell (AudioEngine& e, const torq::File& libFolder, SequencePreview& prev, torq::uint32 selId)
+                : mt (e), lib (libFolder), mixer (e), inspector (e, [selId] { return selId; }),
+                  bar (acm, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
+            {
+                addAndMakeVisible (bar);
+                addAndMakeVisible (lib);
+                addAndMakeVisible (mt);
+                addAndMakeVisible (inspector);
+                addAndMakeVisible (mixer);
+                lib.setPreview (&prev);
+                lib.setGroup (SequenceLibrary::Group::style);
+                lib.setSearch ("dark floor");
+                mt.selectTrackWithId (selId);
+                bar.update (false, false, true, "1.1.1.0");
+            }
+            void paint (torq::Graphics& g) override
+            {
+                g.fillAll (Theme::base);
+                g.setColour (Theme::surface);
+                g.fillRect (0, 0, getWidth(), 36);
+                g.setColour (Theme::brandOrange());
+                g.fillRect (12, 9, 4, 18);
+                g.setFont (torq::Font (torq::FontOptions (15.0f).withStyle ("Bold")));
+                g.setColour (Theme::text);
+                g.drawText ("TORQ", 22, 0, 48, 36, torq::Justification::centredLeft);
+                g.setColour (Theme::brandOrange());
+                g.drawText ("WAVE", 67, 0, 52, 36, torq::Justification::centredLeft);
+                g.setFont (torq::Font (torq::FontOptions (12.0f)));
+                g.setColour (Theme::dimText);
+                g.drawText ("0.25.0 Preview  |  TorqCore (Zero JUCE)  |  Multitrack Session  (128 BPM, 4/4, 48.0 kHz)", 132, 0, 760, 36, torq::Justification::centredLeft);
+                g.setColour (Theme::line);
+                g.fillRect (0, 35, getWidth(), 1);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds();
+                r.removeFromTop (36);
+                bar.setBounds (r.removeFromTop (40));
+                mixer.setBounds (r.removeFromBottom (235).reduced (4, 4));
+                lib.setBounds (r.removeFromLeft (300).reduced (4, 4));
+                inspector.setBounds (r.removeFromRight (260).reduced (4, 4));
+                mt.setBounds (r.reduced (4, 4));
+            }
+            torq::ApplicationCommandManager acm;
+            MultitrackView mt;
+            SequenceLibraryView lib;
+            MixerView mixer;
+            TrackInspector inspector;
+            TransportBar::Bar bar;
+        };
+
+        MultitrackShell shell (engine, base.getChildFile ("Mine"), preview, leadTrackId);
+        shell.setBounds (0, 0, 1600, 990);
+        shell.setVisible (true);
+        shell.resized();
+
+        for (int i = 0; i < 20; ++i)
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (40);
+
+        writePng ("multitrack.png", shell.createComponentSnapshot (shell.getLocalBounds(), true, 1.0f));
+
+        SequenceLibrary::setFactoryFolder (prevFactory);
+        base.deleteRecursively();
+        engine.clearTrackEffects();
+    }
+
+    torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
 }

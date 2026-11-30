@@ -1,14 +1,16 @@
 ---
 layout: default
-title: "TorqCore 0.25.0: Clean-Room Engine Architecture & Formal Verification"
-description: "Formal verification report for TorqCore, Torqwave's 100% clean-room, zero-JUCE, zero-third-party C++20 core engine rewrite in release 0.25.0."
+title: "TorqCore 0.25.0 Preview: Clean-Room Engine Architecture & Formal Verification"
+description: "Forthcoming 0.25.0 preview and formal verification report for TorqCore, Torqwave's 100% clean-room, zero-JUCE, zero-third-party C++20 core engine rewrite."
 section: torqcore
 wide: true
 ---
 
-# TorqCore (0.25.0): Clean-Room Architecture & Formal Verification
+# TorqCore (0.25.0 Preview - Forthcoming Release): Clean-Room Architecture & Formal Verification
 
-Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (~47k LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity** and **Zero Telemetry & Zero Tracking**.
+> **Preview Status:** Torqwave **0.25.0** is currently in final stabilization and will be released soon. This page previews the upcoming release and documents the verification measurements taken on the `feature/torqcore` build. The latest published download is **v0.24.3** on [GitHub Releases](https://github.com/BobClawblaw/torqwave/releases/latest).
+
+Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (~47k LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
 
 ---
 
@@ -121,6 +123,8 @@ Every bug below was uncovered by our expanded visual, interactive, and third-par
 5. **TrueType Unicode symbol fallback:** Added multi-font fallback (`Apple Symbols`, `SFNS`, `ZapfDingbats` on macOS; `seguisym.ttf` on Windows; `DejaVuSans`/`Symbola` on Linux), resolving all 25 UI symbols (`↻`, `▾`, `▶`, `★`, `⌘`, etc.) with **0 missing glyphs** verified across all painted app editors and workspaces.
 6. **iZotope VST3 `IMessage` / module cache & multi-bus scratch buffers:** Implemented clean-room `IMessage`, `IAttributeList`, `IPlugInterfaceSupport`, `IPluginFactory3::setHostContext`, process-wide VST3 module cache, and multi-bus audio scratch allocation, resolving crashes across 70+ iZotope VST3s and multi-out instruments like Stylus RMX.
 7. **`FilesPanel` / `TreeView` cross-window drag-and-drop & row close hit-testing:** Fixed `ListBox`, `TableListBox`, `TreeView`, and cross-window `DragAndDropContainer` routing plus row-local hit coordinates.
+8. **Light-theme `torq::Label` LookAndFeel text inheritance:** Fixed `Label::paint` falling back to hardcoded light-gray text instead of querying `getLookAndFeel().findColour(Label::textColourId)`, restoring full dark-ink contrast on Effects Rack and panel labels in Light, Paper, and Fog themes.
+9. **Live Sequence Library selected-track auditioning (`MidiIn::PreviewLoop`, `SequencePreview`, `TrackEffects`):** Switched Sequence Library preview to default to the selected track's live instrument and active patch (routing MIDI directly through the selected track's live chain with zero render wait, live patch tweaking, clean note-offs on track switch/stop, and zero leakage into live MIDI capture), automatically falling back to each sequence's preset voice when no instrument track is selected.
 
 ---
 
