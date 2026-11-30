@@ -516,24 +516,54 @@ namespace torq
         [[nodiscard]] int getBottom() const noexcept { return bounds.getBottom(); }
         [[nodiscard]] Point<int> getPosition() const noexcept { return bounds.getPosition(); }
 
+        [[nodiscard]] AffineTransform localToParentTransform() const noexcept
+        {
+            const auto tr = AffineTransform::translation (static_cast<float> (bounds.getX()), static_cast<float> (bounds.getY()));
+            return transform.isIdentity() ? tr : tr.followedBy (transform);
+        }
+        [[nodiscard]] Point<float> localPointToParent (Point<float> pt) const noexcept
+        {
+            const Point<float> shifted { pt.x + static_cast<float> (bounds.getX()), pt.y + static_cast<float> (bounds.getY()) };
+            return transform.isIdentity() ? shifted : Point<float> (transform.transformPoint (shifted));
+        }
+        [[nodiscard]] Point<float> parentPointToLocal (Point<float> pt) const noexcept
+        {
+            const Point<float> un = transform.isIdentity() ? pt : Point<float> (transform.inverted().transformPoint (pt));
+            return { un.x - static_cast<float> (bounds.getX()), un.y - static_cast<float> (bounds.getY()) };
+        }
+        [[nodiscard]] Point<float> localPointToGlobalFloat (Point<float> pt) const noexcept
+        {
+            Point<float> p = pt;
+            for (const Component* c = this; c != nullptr; c = c->parent)
+                p = (c->parent != nullptr) ? c->localPointToParent (p) : (p + c->bounds.getPosition().toFloat());
+            return p;
+        }
+        [[nodiscard]] Point<float> globalPointToLocalFloat (Point<float> pt) const noexcept
+        {
+            const Component* chain[32];
+            int depth = 0;
+            for (const Component* c = this; c != nullptr && depth < 32; c = c->parent)
+                chain[depth++] = c;
+            Point<float> p = pt;
+            for (int i = depth - 1; i >= 0; --i)
+            {
+                const Component* c = chain[i];
+                p = (c->parent != nullptr) ? c->parentPointToLocal (p) : (p - c->bounds.getPosition().toFloat());
+            }
+            return p;
+        }
         [[nodiscard]] Point<int> localPointToGlobal (Point<int> pt) const noexcept
         {
-            Point<int> p = pt;
-            for (const Component* c = this; c != nullptr; c = c->parent)
-                p = p + c->bounds.getPosition();
-            return p;
+            return localPointToGlobalFloat (pt.toFloat()).roundToInt();
         }
         [[nodiscard]] Point<int> getLocalPoint (const Component* source, Point<int> pt) const noexcept
         {
-            const auto g = source ? source->localPointToGlobal (pt) : pt;
-            const auto me = localPointToGlobal ({ 0, 0 });
-            return g - me;
+            return getLocalPoint (source, pt.toFloat()).roundToInt();
         }
         [[nodiscard]] Point<float> getLocalPoint (const Component* source, Point<float> pt) const noexcept
         {
-            const auto srcOrigin = source ? source->localPointToGlobal ({ 0, 0 }).toFloat() : Point<float>();
-            const auto myOrigin  = localPointToGlobal ({ 0, 0 }).toFloat();
-            return pt + srcOrigin - myOrigin;
+            const Point<float> g = source ? source->localPointToGlobalFloat (pt) : pt;
+            return globalPointToLocalFloat (g);
         }
         [[nodiscard]] bool contains (Point<int> pt) const noexcept
         {
@@ -551,9 +581,10 @@ namespace torq
                 for (int i = static_cast<int> (children.size()) - 1; i >= 0; --i)
                 {
                     auto* c = children[static_cast<size_t> (i)];
-                    if (c->isVisible())
-                        if (auto* hit = c->getComponentAt (x - c->getX(), y - c->getY()))
-                            return hit;
+                    if (! c->isVisible()) continue;
+                    const auto lp = c->parentPointToLocal ({ static_cast<float> (x), static_cast<float> (y) }).roundToInt();
+                    if (auto* hit = c->getComponentAt (lp.x, lp.y))
+                        return hit;
                 }
             }
             return hitTest (x, y) ? this : nullptr;
@@ -927,7 +958,11 @@ namespace torq
             if (area.isEmpty()) return;
             if (parent)
             {
-                parent->repaint (area.translated (bounds.getX(), bounds.getY()));
+                const auto mapped = transform.isIdentity()
+                                        ? area.translated (bounds.getX(), bounds.getY())
+                                        : area.toFloat().translated (static_cast<float> (bounds.getX()), static_cast<float> (bounds.getY()))
+                                              .transformedBy (transform).getSmallestIntegerContainer();
+                parent->repaint (mapped);
             }
             else if (peer)
             {
@@ -940,19 +975,30 @@ namespace torq
         /** Design G1 software paint traversal of this component subtree into a Graphics context. */
         void paintEntireComponent (Graphics& g, bool)
         {
-            if (bounds.isEmpty() || ! g.clipRegionIntersects (getLocalBounds())) return;
+            if (alpha <= 0.001f || bounds.isEmpty() || ! g.clipRegionIntersects (getLocalBounds())) return;
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (getLocalBounds());
+            const bool useAlpha = (alpha < 0.999f);
+            if (useAlpha)
+                g.beginTransparencyLayer (alpha);
             paint (g);
             for (auto* c : children)
             {
-                if (! c->isVisible() || c->getBounds().isEmpty()) continue;
-                if (! g.clipRegionIntersects (c->getBounds())) continue;
+                if (! c->isVisible() || c->alpha <= 0.001f || c->getBounds().isEmpty()) continue;
+                const auto cParentBounds = c->transform.isIdentity()
+                                               ? c->getBounds()
+                                               : c->getLocalBounds().toFloat()
+                                                     .translated (static_cast<float> (c->getX()), static_cast<float> (c->getY()))
+                                                     .transformedBy (c->transform)
+                                                     .getSmallestIntegerContainer();
+                if (! g.clipRegionIntersects (cParentBounds)) continue;
                 Graphics::ScopedSaveState cs (g);
-                g.setOrigin (c->getX(), c->getY());
+                g.addTransform (c->localToParentTransform());
                 c->paintEntireComponent (g, true);
             }
             paintOverChildren (g);
+            if (useAlpha)
+                g.endTransparencyLayer();
             dirty = false;
         }
 

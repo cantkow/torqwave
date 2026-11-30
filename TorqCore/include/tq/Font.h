@@ -44,6 +44,11 @@ namespace tq
         [[nodiscard]] uint16_t glyphIndexForCodepoint (uint32_t codepoint) const noexcept;
         [[nodiscard]] GlyphMetrics glyphMetrics (uint16_t glyphIndex) const noexcept;
 
+        /** Registers an optional fallback face consulted when this face lacks a glyph. */
+        void addFallback (const FontFace* fallback);
+        /** Resolves codepoint across this face and its fallbacks; returns non-null face and glyph index. */
+        void resolveGlyph (uint32_t codepoint, const FontFace*& outFace, uint16_t& outGid) const noexcept;
+
         /** Appends the glyph outline (scaled to fontSizePx at baseline origin) into outPath. */
         void appendGlyphOutline (uint16_t glyphIndex, float fontSizePx,
                                  float originX, float baselineY, Path& outPath) const;

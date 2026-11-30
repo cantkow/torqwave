@@ -63,6 +63,7 @@ struct FontFace::Impl
     std::array<uint16_t, 128> asciiGid {};
     std::array<uint16_t, 128> asciiAdv {};
     bool asciiReady = false;
+    std::vector<const FontFace*> fallbacks;
 
     bool hasRange (uint32_t off, uint32_t len) const noexcept
     {
@@ -537,6 +538,39 @@ void FontFace::appendGlyphOutline (uint16_t glyphIndex, float fontSizePx,
     impl->appendGlyph (glyphIndex, xf, outPath, 0);
 }
 
+void FontFace::addFallback (const FontFace* fallback)
+{
+    if (! fallback || fallback == this || ! fallback->isValid())
+        return;
+    for (const auto* f : impl->fallbacks)
+        if (f == fallback) return;
+    impl->fallbacks.push_back (fallback);
+}
+
+void FontFace::resolveGlyph (uint32_t codepoint, const FontFace*& outFace, uint16_t& outGid) const noexcept
+{
+    const uint16_t gid = glyphIndexForCodepoint (codepoint);
+    if (gid != 0)
+    {
+        outFace = this;
+        outGid = gid;
+        return;
+    }
+    for (const FontFace* fb : impl->fallbacks)
+    {
+        if (! fb || ! fb->isValid()) continue;
+        const uint16_t fg = fb->glyphIndexForCodepoint (codepoint);
+        if (fg != 0)
+        {
+            outFace = fb;
+            outGid = fg;
+            return;
+        }
+    }
+    outFace = this;
+    outGid = 0;
+}
+
 float FontFace::measureTextWidth (std::string_view utf8, float fontSizePx) const noexcept
 {
     if (! impl->ok || impl->m.unitsPerEm <= 0) return 0.0f;
@@ -546,14 +580,17 @@ float FontFace::measureTextWidth (std::string_view utf8, float fontSizePx) const
     while (pos < utf8.size())
     {
         const uint32_t cp = nextUtf8Codepoint (utf8, pos);
-        if (impl->asciiReady && cp < 128u)
+        if (impl->asciiReady && cp < 128u && impl->asciiGid[cp] != 0)
         {
             x += static_cast<float> (impl->asciiAdv[cp]) * sc;
         }
         else
         {
-            const uint16_t gid = glyphIndexForCodepoint (cp);
-            x += static_cast<float> (glyphMetrics (gid).advanceWidth) * sc;
+            const FontFace* resolved = this;
+            uint16_t gid = 0;
+            resolveGlyph (cp, resolved, gid);
+            const float rsc = (resolved == this) ? sc : (fontSizePx / static_cast<float> (max (1, resolved->metrics().unitsPerEm)));
+            x += static_cast<float> (resolved->glyphMetrics (gid).advanceWidth) * rsc;
         }
     }
     return x;
@@ -671,13 +708,18 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
             while (pos < utf8.size())
             {
                 const uint32_t cp = nextUtf8Codepoint (utf8, pos);
-                const uint16_t gid = font.glyphIndexForCodepoint (cp);
-                const float adv = static_cast<float> (font.glyphMetrics (gid).advanceWidth) * advScale;
+                const FontFace* resolved = &font;
+                uint16_t gid = 0;
+                font.resolveGlyph (cp, resolved, gid);
+                const float rAdvScale = (resolved == &font)
+                                            ? advScale
+                                            : ((fontSizePx / static_cast<float> (max (1, resolved->metrics().unitsPerEm))) * physScale);
+                const float adv = static_cast<float> (resolved->glyphMetrics (gid).advanceWidth) * rAdvScale;
                 if (penPx + adv >= static_cast<float> (state.clip.getX()) && penPx < static_cast<float> (state.clip.getRight()))
                 {
                     if (cp != ' ' && cp != '\t')
                     {
-                        const auto& glyph = getOrRasterizeGlyph (font, gid, physPx);
+                        const auto& glyph = getOrRasterizeGlyph (*resolved, gid, physPx);
                         if (glyph.w > 0 && glyph.h > 0)
                             blitAlphaMask (roundToInt (penPx) + glyph.offX, basePy + glyph.offY,
                                            glyph.w, glyph.h, glyph.alpha.data());
@@ -697,9 +739,12 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
     while (pos < utf8.size())
     {
         const uint32_t cp = nextUtf8Codepoint (utf8, pos);
-        const uint16_t gid = font.glyphIndexForCodepoint (cp);
-        font.appendGlyphOutline (gid, fontSizePx, penX, baselineY, textPath);
-        penX += static_cast<float> (font.glyphMetrics (gid).advanceWidth) * sc;
+        const FontFace* resolved = &font;
+        uint16_t gid = 0;
+        font.resolveGlyph (cp, resolved, gid);
+        resolved->appendGlyphOutline (gid, fontSizePx, penX, baselineY, textPath);
+        const float rsc = (resolved == &font) ? sc : (fontSizePx / static_cast<float> (max (1, resolved->metrics().unitsPerEm)));
+        penX += static_cast<float> (resolved->glyphMetrics (gid).advanceWidth) * rsc;
     }
 
     if (! textPath.isEmpty())

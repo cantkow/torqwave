@@ -518,6 +518,7 @@ namespace
     struct FontFaceCache
     {
         std::unique_ptr<tq::FontFace> regular, bold, italic, boldItalic, mono, monoBold;
+        std::unique_ptr<tq::FontFace> symbols, sfns, dingbats;
 
         FontFaceCache()
         {
@@ -528,6 +529,9 @@ namespace
             boldItalic = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf" });
             mono       = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Andale Mono.ttf", "/System/Library/Fonts/Supplemental/Courier New.ttf" });
             monoBold   = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Courier New Bold.ttf", "/System/Library/Fonts/Supplemental/Andale Mono.ttf" });
+            symbols    = loadFirstFont ({ "/System/Library/Fonts/Apple Symbols.ttf" });
+            sfns       = loadFirstFont ({ "/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" });
+            dingbats   = loadFirstFont ({ "/System/Library/Fonts/ZapfDingbats.ttf" });
            #elif TORQ_WINDOWS
             regular    = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf" });
             bold       = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf" });
@@ -535,6 +539,7 @@ namespace
             boldItalic = loadFirstFont ({ "C:\\Windows\\Fonts\\segoeuiz.ttf", "C:\\Windows\\Fonts\\arialbi.ttf" });
             mono       = loadFirstFont ({ "C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\cour.ttf" });
             monoBold   = loadFirstFont ({ "C:\\Windows\\Fonts\\consolab.ttf", "C:\\Windows\\Fonts\\courbd.ttf" });
+            symbols    = loadFirstFont ({ "C:\\Windows\\Fonts\\seguisym.ttf", "C:\\Windows\\Fonts\\arialuni.ttf" });
            #else
             regular    = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf" });
             bold       = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" });
@@ -542,7 +547,16 @@ namespace
             boldItalic = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf" });
             mono       = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf" });
             monoBold   = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf" });
+            symbols    = loadFirstFont ({ "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/ancient-scripts/Symbola_hint.ttf" });
            #endif
+
+            for (tq::FontFace* f : { regular.get(), bold.get(), italic.get(), boldItalic.get(), mono.get(), monoBold.get() })
+            {
+                if (! f) continue;
+                if (symbols)  f->addFallback (symbols.get());
+                if (sfns)     f->addFallback (sfns.get());
+                if (dingbats) f->addFallback (dingbats.get());
+            }
         }
     };
 

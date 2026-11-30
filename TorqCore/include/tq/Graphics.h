@@ -301,6 +301,28 @@ namespace tq
                 o.m10 * m02 + o.m11 * m12 + o.m12
             };
         }
+
+        [[nodiscard]] constexpr bool isIdentity() const noexcept
+        {
+            return m00 == 1.0f && m01 == 0.0f && m02 == 0.0f
+                && m10 == 0.0f && m11 == 1.0f && m12 == 0.0f;
+        }
+
+        [[nodiscard]] AffineTransform inverted() const noexcept
+        {
+            const float det = m00 * m11 - m01 * m10;
+            if (std::abs (det) < 1.0e-12f)
+                return {};
+            const float inv = 1.0f / det;
+            const float im00 =  m11 * inv;
+            const float im01 = -m01 * inv;
+            const float im10 = -m10 * inv;
+            const float im11 =  m00 * inv;
+            return {
+                im00, im01, -(im00 * m02 + im01 * m12),
+                im10, im11, -(im10 * m02 + im11 * m12)
+            };
+        }
     };
 
     //==========================================================================
@@ -537,6 +559,7 @@ namespace tq
         [[nodiscard]] bool clipIntersects (Rect<int> localRect) const noexcept;
         [[nodiscard]] Rect<int> clipBounds() const noexcept { return state.clip; }
         [[nodiscard]] const AffineTransform& currentTransform() const noexcept { return state.transform; }
+        [[nodiscard]] float currentOpacity() const noexcept { return state.opacity; }
         [[nodiscard]] ImageBuffer& target() noexcept { return img; }
 
     private:

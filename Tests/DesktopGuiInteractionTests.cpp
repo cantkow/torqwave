@@ -1680,6 +1680,110 @@ namespace
                    "parity: VST3 directory scan finds bundle root without recursing into Contents/MacOS/*.vst3");
         }
 
+        // 14) Unicode symbol fallback chain (zero tofu boxes for all 25 Source/ UI symbols)
+        {
+            const uint32_t cps[] = {
+                0x00B0, 0x00B7, 0x00D7, 0x00D8, 0x00F8, 0x2013, 0x2014, 0x2022, 0x2026, 0x2039, 0x203A,
+                0x2190, 0x2192, 0x21BB, 0x2212, 0x221E, 0x2318, 0x25A0, 0x25B2, 0x25B6, 0x25BC, 0x25BE,
+                0x2605, 0x2665, 0x266A
+            };
+            const auto* face = torq::Graphics::defaultFontFace();
+            int missing = 0;
+            for (uint32_t cp : cps)
+            {
+                const tq::FontFace* outFace = nullptr;
+                uint16_t gid = 0;
+                if (face) face->resolveGlyph (cp, outFace, gid);
+                if (! outFace || gid == 0) ++missing;
+            }
+            torq::Image symImg (torq::Image::ARGB, 96, 32, true);
+            {
+                torq::Graphics g (symImg);
+                g.fillAll (Theme::base);
+                g.setColour (torq::Colours::white);
+                g.setFont (torq::FontOptions (16.0f));
+                g.drawText (torq::String::fromUTF8 ("\xe2\x86\xbb \xe2\x96\xbe \xe2\x96\xb6 \xe2\x98\x85 \xe2\x8c\x98"),
+                            symImg.getBounds(), torq::Justification::centred, false);
+            }
+            check (missing == 0 && countDistinctPixels (symImg) >= 6,
+                   "parity: font fallback resolves all 25 UI Unicode symbols (loop, dropdown, play, star, cmd) with 0 missing glyphs (missing="
+                   + torq::String (missing) + ")");
+        }
+
+        // 15) Component::setTransform (WaveSynth scaling) + Component::setAlpha + multi-run TextLayout
+        {
+            torq::Component outer;
+            outer.setBounds (0, 0, 200, 120);
+            outer.setVisible (true);
+
+            torq::Component scaled;
+            scaled.setBounds (0, 0, 400, 240);
+            scaled.setTransform (torq::AffineTransform::scale (0.5f));
+            outer.addAndMakeVisible (scaled);
+
+            int clicks = 0;
+            torq::TextButton btn ("Hit");
+            btn.onClick = [&] { ++clicks; };
+            btn.setBounds (100, 60, 120, 60); // in scaled parent: (50..110, 30..60)
+            scaled.addAndMakeVisible (btn);
+
+            DesktopSim sim (outer);
+            sim.click ({ 80.0f, 45.0f }); // hits (160, 90) inside scaled child!
+            const auto snapScaled = outer.createComponentSnapshot (outer.getLocalBounds());
+
+            // Component::setAlpha dimming check
+            struct SolidBox : torq::Component
+            {
+                void paint (torq::Graphics& g) override { g.fillAll (torq::Colours::white); }
+            };
+            torq::Component alphaHost;
+            alphaHost.setBounds (0, 0, 80, 40);
+            alphaHost.setVisible (true);
+            SolidBox fullBox, dimBox;
+            fullBox.setBounds (0, 0, 40, 40);
+            dimBox.setBounds (40, 0, 40, 40);
+            dimBox.setAlpha (0.4f);
+            alphaHost.addAndMakeVisible (fullBox);
+            alphaHost.addAndMakeVisible (dimBox);
+            torq::Image alphaImg (torq::Image::ARGB, 80, 40, true);
+            {
+                torq::Graphics g (alphaImg);
+                g.fillAll (torq::Colours::black);
+                alphaHost.paintEntireComponent (g, true);
+            }
+            const bool alphaDimmed = (alphaImg.getPixelAt (20, 20).getRed() > 240
+                                      && alphaImg.getPixelAt (60, 20).getRed() > 70
+                                      && alphaImg.getPixelAt (60, 20).getRed() < 140);
+
+            // Multi-run AttributedString + TextLayout tight width & per-span color
+            torq::AttributedString as;
+            as.append ("Open ", torq::Font (torq::FontOptions (14.0f)), torq::Colours::white);
+            as.append ("Guide", torq::Font (torq::FontOptions (14.0f, torq::Font::bold)), Theme::brandOrange());
+            torq::TextLayout tl;
+            tl.createLayout (as, 360.0f);
+            torq::Image tlImg (torq::Image::ARGB, 200, 32, true);
+            {
+                torq::Graphics g (tlImg);
+                g.fillAll (torq::Colours::black);
+                tl.draw (g, tlImg.getBounds().toFloat());
+            }
+            bool sawWhite = false, sawOrange = false;
+            for (int y = 0; y < tlImg.getHeight(); ++y)
+                for (int x = 0; x < tlImg.getWidth(); ++x)
+                {
+                    const auto px = tlImg.getPixelAt (x, y);
+                    if (px.getRed() > 180 && px.getGreen() > 180 && px.getBlue() > 180) sawWhite = true;
+                    if (px.getRed() > 180 && px.getGreen() < 120 && px.getBlue() < 80)  sawOrange = true;
+                }
+
+            const bool layoutOk = (tl.getWidth() > 30.0f && tl.getWidth() < 180.0f
+                                   && tl.getNumLines() == 1 && tl.getLine (0).runs.size() == 2
+                                   && sawWhite && sawOrange);
+
+            check (clicks == 1 && countDistinctPixels (snapScaled) >= 4 && alphaDimmed && layoutOk,
+                   "parity: Component::setTransform scales painting & hit-testing, setAlpha dims children, and TextLayout renders multi-run rich text with tight width");
+        }
+
         torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
 }

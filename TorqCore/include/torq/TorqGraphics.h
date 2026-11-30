@@ -572,29 +572,46 @@ namespace torq
     {
     public:
         enum WordWrap { none = 0, byWord, byChar };
+        struct Attribute
+        {
+            Range<int> range;
+            Font font;
+            Colour colour = Colours::white;
+        };
         AttributedString() = default;
-        explicit AttributedString (const String& s) : fullText (s) {}
+        explicit AttributedString (const String& s) : fullText (s)
+        {
+            if (fullText.isNotEmpty())
+                attributes.push_back ({ { 0, fullText.length() }, font, colour });
+        }
         void append (const String& text, const Font& f = {}, Colour c = Colours::white)
         {
-            fullText += text; font = f; colour = c;
+            if (text.isEmpty()) return;
+            const int start = fullText.length();
+            fullText += text;
+            font = f; colour = c;
+            attributes.push_back ({ { start, fullText.length() }, f, c });
         }
         void setJustification (Justification j) noexcept { justification = j; }
         void setWordWrap (WordWrap w) noexcept { wordWrap = w; }
         void setLineSpacing (float s) noexcept { lineSpacing = s; }
-        void setFont (const Font& f) { font = f; }
-        void setColour (Colour c) noexcept { colour = c; }
+        void setFont (const Font& f) { font = f; for (auto& a : attributes) a.font = f; }
+        void setColour (Colour c) noexcept { colour = c; for (auto& a : attributes) a.colour = c; }
         [[nodiscard]] const String& getText() const noexcept { return fullText; }
         [[nodiscard]] const Font& getFont() const noexcept { return font; }
         [[nodiscard]] Colour getColour() const noexcept { return colour; }
         [[nodiscard]] Justification getJustification() const noexcept { return justification; }
+        [[nodiscard]] WordWrap getWordWrap() const noexcept { return wordWrap; }
         [[nodiscard]] float getLineSpacing() const noexcept { return lineSpacing; }
+        [[nodiscard]] const std::vector<Attribute>& getAttributes() const noexcept { return attributes; }
     private:
         String fullText;
         Font font;
         Colour colour = Colours::white;
         Justification justification = Justification::topLeft;
         WordWrap wordWrap = byWord;
-        float lineSpacing = 1.0f;
+        float lineSpacing = 0.0f;
+        std::vector<Attribute> attributes;
     };
 
     class Graphics;
@@ -689,45 +706,7 @@ namespace torq
             }
         };
 
-        void createLayout (const AttributedString& s, float maxWidth)
-        {
-            text = s;
-            lines.clear();
-            width = jmax (1.0f, maxWidth);
-            const float fontH = jmax (8.0f, s.getFont().getHeight());
-            const float charW = jmax (1.0f, fontH * 0.56f);
-            const float asc = fontH * 0.8f;
-            const float desc = fontH * 0.2f;
-            const float lineStep = fontH * jmax (1.0f, s.getLineSpacing() + 0.25f);
-            const int charsPerLine = jmax (1, static_cast<int> (width / charW));
-            const auto& full = s.getText();
-            const int len = full.length();
-
-            int start = 0;
-            int lineIdx = 0;
-            while (start <= len)
-            {
-                int end = start;
-                while (end < len && full[end] != '\n' && (end - start) < charsPerLine) ++end;
-                Line line;
-                line.lineOrigin = { 0.0f, static_cast<float> (lineIdx) * lineStep + asc };
-                line.ascent = asc;
-                line.descent = desc;
-                line.stringRange = { start, end };
-                auto* run = new Run();
-                run->stringRange = { start, end };
-                run->font = s.getFont();
-                run->colour = s.getColour();
-                for (int i = start; i < end; ++i)
-                    run->glyphs.add ({ static_cast<int> (full[i]), { static_cast<float> (i - start) * charW, 0.0f }, charW });
-                line.runs.add (run);
-                lines.push_back (std::move (line));
-                ++lineIdx;
-                if (end >= len) break;
-                start = (full[end] == '\n') ? (end + 1) : end;
-            }
-            height = static_cast<float> (jmax (1, static_cast<int> (lines.size()))) * lineStep;
-        }
+        void createLayout (const AttributedString& s, float maxWidth);
         void createLayoutWithBalancedLineLengths (const AttributedString& s, float maxWidth) { createLayout (s, maxWidth); }
         [[nodiscard]] float getWidth() const noexcept { return width; }
         [[nodiscard]] float getHeight() const noexcept { return height; }
@@ -1086,12 +1065,26 @@ namespace torq
             // Design G1 text rendering via cached system TrueType font if available
             const auto* face = fontFaceFor (currentFont);
             if (! face) return;
+            const float extraKern = currentFont.getExtraKerningFactor() * px;
+            auto measureStr = [&] (const std::string& s) -> float
+            {
+                float w = face->measureTextWidth (s, px);
+                if (std::abs (extraKern) > 1.0e-4f)
+                {
+                    int cpCount = 0;
+                    for (unsigned char c : s)
+                        if ((c & 0xc0u) != 0x80u) ++cpCount;
+                    if (cpCount > 1) w += extraKern * static_cast<float> (cpCount - 1);
+                }
+                return w;
+            };
+
             std::string shown = text.toStdString();
-            float tw = face->measureTextWidth (shown, px);
+            float tw = measureStr (shown);
             if (useEllipsis && tw > area.getWidth() && area.getWidth() > 0.0f)
             {
                 const std::string ell = "...";
-                const float ellW = face->measureTextWidth (ell, px);
+                const float ellW = measureStr (ell);
                 if (ellW >= area.getWidth())
                 {
                     shown = ell;
@@ -1111,13 +1104,13 @@ namespace torq
                             size_t next = lo + 1;
                             while (next < hi && (static_cast<unsigned char> (shown[next]) & 0xc0u) == 0x80u)
                                 ++next;
-                            if (face->measureTextWidth (shown.substr (0, next), px) + ellW <= area.getWidth())
+                            if (measureStr (shown.substr (0, next)) + ellW <= area.getWidth())
                                 lo = next;
                             else
                                 break;
                             continue;
                         }
-                        if (face->measureTextWidth (shown.substr (0, mid), px) + ellW <= area.getWidth())
+                        if (measureStr (shown.substr (0, mid)) + ellW <= area.getWidth())
                             lo = mid;
                         else
                             hi = mid - 1;
@@ -1125,7 +1118,7 @@ namespace torq
                     while (lo > 0 && shown[lo - 1] == ' ')
                         --lo;
                     shown = shown.substr (0, lo) + ell;
-                    tw = face->measureTextWidth (shown, px);
+                    tw = measureStr (shown);
                 }
             }
             float x = area.getX();
@@ -1137,7 +1130,24 @@ namespace torq
 
             ScopedSaveState ss (*this);
             reduceClipRegion (area.getSmallestIntegerContainer());
-            active()->drawText (*face, px, shown, x, y);
+            if (std::abs (extraKern) > 1.0e-4f)
+            {
+                float cx = x;
+                size_t p = 0;
+                while (p < shown.size())
+                {
+                    size_t n = p + 1;
+                    while (n < shown.size() && (static_cast<unsigned char> (shown[n]) & 0xc0u) == 0x80u) ++n;
+                    const std::string_view ch (shown.data() + p, n - p);
+                    active()->drawText (*face, px, ch, cx, y);
+                    cx += face->measureTextWidth (ch, px) + extraKern;
+                    p = n;
+                }
+            }
+            else
+            {
+                active()->drawText (*face, px, shown, x, y);
+            }
             if (currentFont.isUnderlined())
                 fillRect (Rectangle<float> (x, y + jmax (1.0f, px * 0.12f), tw, jmax (1.0f, px * 0.07f)));
         }
@@ -1262,7 +1272,12 @@ namespace torq
 
         void saveState() { if (auto* g = active()) g->saveState(); }
         void restoreState() { if (auto* g = active()) g->restoreState(); }
-        void beginTransparencyLayer (float layerOpacity) { saveState(); setOpacity (layerOpacity); }
+        void beginTransparencyLayer (float layerOpacity)
+        {
+            saveState();
+            if (auto* g = active())
+                g->setOpacity (g->currentOpacity() * jlimit (0.0f, 1.0f, layerOpacity));
+        }
         void endTransparencyLayer() { restoreState(); }
         struct InternalContext
         {
@@ -1375,11 +1390,185 @@ namespace torq
         g.setFont (savedFont);
     }
 
+    inline void TextLayout::createLayout (const AttributedString& s, float maxWidth)
+    {
+        text = s;
+        lines.clear();
+        const float limitW = jmax (1.0f, maxWidth);
+        const auto& full = s.getText();
+        const int len = full.length();
+        const auto& attrs = s.getAttributes();
+
+        auto styleAt = [&] (int idx) -> std::pair<Font, Colour>
+        {
+            for (const auto& a : attrs)
+                if (a.range.contains (idx))
+                    return { a.font, a.colour };
+            return { s.getFont(), s.getColour() };
+        };
+
+        auto charWidth = [&] (int idx, const Font& f) -> float
+        {
+            const String ch = full.substring (idx, idx + 1);
+            return f.getStringWidthFloat (ch);
+        };
+
+        auto attrIndexAt = [&] (int idx) -> int
+        {
+            for (size_t k = 0; k < attrs.size(); ++k)
+                if (attrs[k].range.contains (idx))
+                    return static_cast<int> (k);
+            return -1;
+        };
+
+        const bool wrapWords = (s.getWordWrap() == AttributedString::byWord);
+        const bool wrapChars = (s.getWordWrap() == AttributedString::byChar);
+        const float extraLeading = jmax (0.0f, s.getLineSpacing());
+
+        float yCursor = 0.0f;
+        float maxLineW = 0.0f;
+
+        auto emitLine = [&] (int lineStart, int lineEnd)
+        {
+            Line line;
+            line.stringRange = { lineStart, lineEnd };
+            float maxAsc = jmax (8.0f, s.getFont().getHeight()) * 0.8f;
+            float maxDesc = jmax (8.0f, s.getFont().getHeight()) * 0.2f;
+
+            // Group contiguous indices sharing the same Attribute span into distinct Runs
+            float penX = 0.0f;
+            int i = lineStart;
+            while (i < lineEnd)
+            {
+                const int aIdx = attrIndexAt (i);
+                const auto [f, c] = styleAt (i);
+                maxAsc  = jmax (maxAsc,  jmax (8.0f, f.getHeight()) * 0.8f);
+                maxDesc = jmax (maxDesc, jmax (8.0f, f.getHeight()) * 0.2f);
+                int j = i + 1;
+                while (j < lineEnd && attrIndexAt (j) == aIdx)
+                    ++j;
+
+                auto* run = new Run();
+                run->stringRange = { i, j };
+                run->font = f;
+                run->colour = c;
+                for (int k = i; k < j; ++k)
+                {
+                    const float cw = charWidth (k, f);
+                    run->glyphs.add ({ static_cast<int> (full[k]), { penX, 0.0f }, cw });
+                    penX += cw;
+                }
+                line.runs.add (run);
+                i = j;
+            }
+            if (line.runs.isEmpty())
+            {
+                auto* run = new Run();
+                run->stringRange = { lineStart, lineEnd };
+                run->font = s.getFont();
+                run->colour = s.getColour();
+                line.runs.add (run);
+            }
+            line.ascent = maxAsc;
+            line.descent = maxDesc;
+            line.leading = extraLeading;
+            line.lineOrigin = { 0.0f, yCursor + maxAsc };
+            maxLineW = jmax (maxLineW, penX);
+            yCursor += maxAsc + maxDesc + extraLeading;
+            lines.push_back (std::move (line));
+        };
+
+        int pos = 0;
+        while (pos <= len)
+        {
+            int paraEnd = pos;
+            while (paraEnd < len && full[paraEnd] != '\n') ++paraEnd;
+
+            if (pos == paraEnd)
+            {
+                emitLine (pos, pos);
+            }
+            else if (! wrapWords && ! wrapChars)
+            {
+                emitLine (pos, paraEnd);
+            }
+            else
+            {
+                int lineStart = pos;
+                while (lineStart < paraEnd)
+                {
+                    float curW = 0.0f;
+                    int lastBreak = -1;
+                    int p = lineStart;
+                    while (p < paraEnd)
+                    {
+                        const auto [f, c] = styleAt (p);
+                        const float cw = charWidth (p, f);
+                        if (curW + cw > limitW && p > lineStart)
+                        {
+                            if (wrapWords && lastBreak > lineStart)
+                                p = lastBreak;
+                            break;
+                        }
+                        curW += cw;
+                        if (full[p] == ' ' || full[p] == '\t')
+                            lastBreak = p + 1;
+                        ++p;
+                    }
+                    int lineEnd = p;
+                    while (lineEnd > lineStart && (full[lineEnd - 1] == ' ' || full[lineEnd - 1] == '\t') && p < paraEnd)
+                        --lineEnd;
+                    emitLine (lineStart, lineEnd);
+                    lineStart = p;
+                    while (wrapWords && lineStart < paraEnd && (full[lineStart] == ' ' || full[lineStart] == '\t'))
+                        ++lineStart;
+                }
+            }
+
+            if (paraEnd >= len) break;
+            pos = paraEnd + 1;
+        }
+
+        width = maxLineW;
+        height = jmax (0.0f, yCursor - (lines.empty() ? 0.0f : extraLeading));
+    }
+
     inline void TextLayout::draw (Graphics& g, Rectangle<float> area) const
     {
-        g.setColour (text.getColour());
-        g.setFont (text.getFont());
-        g.drawFittedText (text.getText(), area.toNearestInt(), text.getJustification(), jmax (1, getNumLines()));
+        if (lines.empty() || area.isEmpty()) return;
+        const auto just = text.getJustification();
+        const auto& full = text.getText();
+
+        float yOffset = area.getY();
+        if (just.testFlags (Justification::verticallyCentred))
+            yOffset = area.getY() + (area.getHeight() - height) * 0.5f;
+        else if (just.testFlags (Justification::bottom))
+            yOffset = area.getBottom() - height;
+
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (area.getSmallestIntegerContainer());
+
+        for (const auto& line : lines)
+        {
+            const float lineW = line.getLineBoundsX().getLength();
+            float lineX = area.getX();
+            if (just.testFlags (Justification::horizontallyCentred))
+                lineX = area.getX() + (area.getWidth() - lineW) * 0.5f;
+            else if (just.testFlags (Justification::right))
+                lineX = area.getRight() - lineW;
+
+            const float baseY = yOffset + line.lineOrigin.y;
+            for (const auto* run : line.runs)
+            {
+                if (! run || run->stringRange.isEmpty()) continue;
+                const String sub = full.substring (run->stringRange.getStart(), run->stringRange.getEnd());
+                if (sub.isEmpty()) continue;
+                const float runX = lineX + (run->glyphs.isEmpty() ? 0.0f : run->glyphs.getReference (0).anchor.x);
+                g.setFont (run->font);
+                g.setColour (run->colour);
+                g.drawSingleLineText (sub, roundToInt (runX), roundToInt (baseY), Justification::left);
+            }
+        }
     }
 
     inline void AudioThumbnail::drawChannels (Graphics& g, const Rectangle<int>& area, double startTime, double endTime, float vZoom) const
