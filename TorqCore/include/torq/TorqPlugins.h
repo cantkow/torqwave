@@ -859,23 +859,29 @@ namespace torq
         bool addType (const PluginDescription& desc)
         {
             for (int i = 0; i < types.size(); ++i)
-                if (types[i].isDuplicateOf (desc)) { types.set (i, desc); sendChangeMessage(); return false; }
+                if (types[i].isDuplicateOf (desc)) return false;
             types.add (desc);
             sendChangeMessage();
             return true;
         }
         void removeType (const PluginDescription& desc)
         {
+            bool removed = false;
             for (int i = types.size() - 1; i >= 0; --i)
-                if (types[i].isDuplicateOf (desc)) types.remove (i);
-            sendChangeMessage();
+                if (types[i].isDuplicateOf (desc)) { types.remove (i); removed = true; }
+            if (removed) sendChangeMessage();
         }
         void setCustomScanner (std::unique_ptr<CustomScanner> s) { customScanner = std::move (s); }
         [[nodiscard]] CustomScanner* getCustomScanner() const noexcept { return customScanner.get(); }
 
-        void addToBlacklist (const String& id) { blacklisted.addIfNotAlreadyThere (id); sendChangeMessage(); }
-        void removeFromBlacklist (const String& id) { blacklisted.removeString (id); sendChangeMessage(); }
-        void clearBlacklistedFiles() { blacklisted.clear(); sendChangeMessage(); }
+        void addToBlacklist (const String& id) { if (blacklisted.addIfNotAlreadyThere (id)) sendChangeMessage(); }
+        void removeFromBlacklist (const String& id)
+        {
+            const int prev = blacklisted.size();
+            blacklisted.removeString (id);
+            if (blacklisted.size() != prev) sendChangeMessage();
+        }
+        void clearBlacklistedFiles() { if (! blacklisted.isEmpty()) { blacklisted.clear(); sendChangeMessage(); } }
         [[nodiscard]] const StringArray& getBlacklistedFiles() const noexcept { return blacklisted; }
 
         bool scanAndAddFile (const String& fileOrId, bool dontRescanIfAlreadyInList, OwnedArray<PluginDescription>& typesFound, AudioPluginFormat& format)

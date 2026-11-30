@@ -251,6 +251,7 @@ namespace torq
         virtual void setTitle (const String&) {}
         virtual void toFront (bool) {}
         virtual void repaint() {}
+        virtual void repaint (Rectangle<int>) { repaint(); }
         virtual void setResizable (bool) {}
         virtual void setMinimised (bool) {}
         [[nodiscard]] virtual bool isMinimised() const { return false; }
@@ -694,24 +695,35 @@ namespace torq
 
         void repaint()
         {
-            dirty = true;
-            if (parent) parent->repaint();
-            else if (peer) peer->repaint();
+            repaint (getLocalBounds());
         }
-        void repaint (Rectangle<int>) { repaint(); }
-        void repaint (Rectangle<float>) { repaint(); }
-        void repaint (int, int, int, int) { repaint(); }
+        void repaint (Rectangle<int> area)
+        {
+            dirty = true;
+            if (area.isEmpty()) return;
+            if (parent)
+            {
+                parent->repaint (area.translated (bounds.getX(), bounds.getY()));
+            }
+            else if (peer)
+            {
+                peer->repaint (area);
+            }
+        }
+        void repaint (Rectangle<float> r) { repaint (r.getSmallestIntegerContainer()); }
+        void repaint (int x, int y, int w, int h) { repaint (Rectangle<int> (x, y, w, h)); }
 
         /** Design G1 software paint traversal of this component subtree into a Graphics context. */
         void paintEntireComponent (Graphics& g, bool)
         {
-            if (bounds.isEmpty()) return;
+            if (bounds.isEmpty() || ! g.clipRegionIntersects (getLocalBounds())) return;
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (getLocalBounds());
             paint (g);
             for (auto* c : children)
             {
                 if (! c->isVisible() || c->getBounds().isEmpty()) continue;
+                if (! g.clipRegionIntersects (c->getBounds())) continue;
                 Graphics::ScopedSaveState cs (g);
                 g.setOrigin (c->getX(), c->getY());
                 c->paintEntireComponent (g, true);

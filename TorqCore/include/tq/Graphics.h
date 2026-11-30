@@ -530,7 +530,11 @@ namespace tq
         void drawImage (const ImageBuffer& src, Rect<float> destRect);
         void drawText (const FontFace& font, float fontSizePx, std::string_view utf8,
                        float baselineX, float baselineY);
+        void blitAlphaMask (int dstX, int dstY, int maskW, int maskH, const uint8_t* alphaMask) noexcept;
 
+        [[nodiscard]] bool clipIntersects (Rect<int> localRect) const noexcept;
+        [[nodiscard]] Rect<int> clipBounds() const noexcept { return state.clip; }
+        [[nodiscard]] const AffineTransform& currentTransform() const noexcept { return state.transform; }
         [[nodiscard]] ImageBuffer& target() noexcept { return img; }
 
     private:

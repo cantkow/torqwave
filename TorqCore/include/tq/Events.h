@@ -174,7 +174,7 @@ namespace tq
         static MessageLoop& instance();
 
         void callAsync (std::function<void()> fn);
-        void dispatchPending();
+        void dispatchPending (bool pumpPlatformLoop = true);
         void runUntil (int milliseconds);
         void requestQuit() noexcept;
         void resetQuit() noexcept;
@@ -280,6 +280,7 @@ namespace tq
 
     private:
         std::vector<ChangeListener*> listeners;
+        std::atomic<bool> changePending { false };
         std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
     };
 }

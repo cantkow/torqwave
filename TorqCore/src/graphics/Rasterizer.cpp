@@ -218,6 +218,58 @@ namespace
             }
         }
     }
+    inline uint32_t div255 (uint32_t x) noexcept
+    {
+        const uint32_t t = x + 128u;
+        return (t + (t >> 8)) >> 8;
+    }
+
+    inline uint32_t packRgba (uint8_t r, uint8_t g, uint8_t b, uint8_t a) noexcept
+    {
+        return static_cast<uint32_t> (r)
+             | (static_cast<uint32_t> (g) << 8)
+             | (static_cast<uint32_t> (b) << 16)
+             | (static_cast<uint32_t> (a) << 24);
+    }
+
+    void fillSolidPixels (ImageBuffer& img, int x0, int y0, int x1, int y1, Colour src, uint32_t op255) noexcept
+    {
+        if (x0 >= x1 || y0 >= y1) return;
+        const uint32_t sa = div255 (static_cast<uint32_t> (src.getAlpha()) * op255);
+        if (sa == 0) return;
+
+        const uint8_t sr = src.getRed(), sg = src.getGreen(), sb = src.getBlue();
+        const int stride = img.width;
+        const int count = x1 - x0;
+
+        if (sa >= 255u)
+        {
+            const uint32_t px = packRgba (sr, sg, sb, 255u);
+            for (int y = y0; y < y1; ++y)
+            {
+                uint32_t* row = reinterpret_cast<uint32_t*> (img.rgba.data()) + static_cast<size_t> (y) * static_cast<size_t> (stride) + static_cast<size_t> (x0);
+                for (int i = 0; i < count; ++i)
+                    row[i] = px;
+            }
+            return;
+        }
+
+        const uint32_t invA = 255u - sa;
+        const uint32_t srA = static_cast<uint32_t> (sr) * sa;
+        const uint32_t sgA = static_cast<uint32_t> (sg) * sa;
+        const uint32_t sbA = static_cast<uint32_t> (sb) * sa;
+        for (int y = y0; y < y1; ++y)
+        {
+            uint8_t* dst = img.rgba.data() + (static_cast<size_t> (y) * static_cast<size_t> (stride) + static_cast<size_t> (x0)) * 4u;
+            for (int i = 0; i < count; ++i, dst += 4)
+            {
+                dst[0] = static_cast<uint8_t> (div255 (srA + dst[0] * invA));
+                dst[1] = static_cast<uint8_t> (div255 (sgA + dst[1] * invA));
+                dst[2] = static_cast<uint8_t> (div255 (sbA + dst[2] * invA));
+                dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+            }
+        }
+    }
 }
 
 Canvas::Canvas (ImageBuffer& target)
@@ -251,6 +303,19 @@ void Canvas::reduceClipRegion (Rect<int> rect)
         static_cast<int> (std::ceil (std::abs (p1.y - p0.y)))
     };
     state.clip = state.clip.getIntersection (mapped);
+}
+
+bool Canvas::clipIntersects (Rect<int> rect) const noexcept
+{
+    if (state.clip.isEmpty() || rect.isEmpty()) return false;
+    const auto p0 = state.transform.transformPoint ({ static_cast<float> (rect.x), static_cast<float> (rect.y) });
+    const auto p1 = state.transform.transformPoint ({ static_cast<float> (rect.getRight()), static_cast<float> (rect.getBottom()) });
+    const int x0 = static_cast<int> (std::floor (min (p0.x, p1.x)));
+    const int y0 = static_cast<int> (std::floor (min (p0.y, p1.y)));
+    const int x1 = static_cast<int> (std::ceil (max (p0.x, p1.x)));
+    const int y1 = static_cast<int> (std::ceil (max (p0.y, p1.y)));
+    return x0 < state.clip.getRight() && x1 > state.clip.getX()
+        && y0 < state.clip.getBottom() && y1 > state.clip.getY();
 }
 
 void Canvas::addTransform (const AffineTransform& t)
@@ -301,8 +366,8 @@ void Canvas::blendPixel (int x, int y, Colour src, uint8_t coverage) noexcept
     if (! state.clip.contains (x, y) || coverage == 0)
         return;
 
-    const uint32_t sa = (static_cast<uint32_t> (src.getAlpha()) * static_cast<uint32_t> (coverage)
-                         * static_cast<uint32_t> (roundToInt (state.opacity * 255.0f)) + 32512u) / 65025u;
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+    const uint32_t sa = div255 (div255 (static_cast<uint32_t> (src.getAlpha()) * static_cast<uint32_t> (coverage)) * op255);
     if (sa == 0)
         return;
 
@@ -317,10 +382,68 @@ void Canvas::blendPixel (int x, int y, Colour src, uint8_t coverage) noexcept
     }
 
     const uint32_t invA = 255u - sa;
-    dst[0] = static_cast<uint8_t> ((src.getRed()   * sa + dst[0] * invA + 127u) / 255u);
-    dst[1] = static_cast<uint8_t> ((src.getGreen() * sa + dst[1] * invA + 127u) / 255u);
-    dst[2] = static_cast<uint8_t> ((src.getBlue()  * sa + dst[2] * invA + 127u) / 255u);
-    dst[3] = static_cast<uint8_t> (sa + (dst[3] * invA + 127u) / 255u);
+    dst[0] = static_cast<uint8_t> (div255 (src.getRed()   * sa + dst[0] * invA));
+    dst[1] = static_cast<uint8_t> (div255 (src.getGreen() * sa + dst[1] * invA));
+    dst[2] = static_cast<uint8_t> (div255 (src.getBlue()  * sa + dst[2] * invA));
+    dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+}
+
+void Canvas::blitAlphaMask (int dstX, int dstY, int maskW, int maskH, const uint8_t* alphaMask) noexcept
+{
+    if (! img.isValid() || ! alphaMask || maskW <= 0 || maskH <= 0 || state.clip.isEmpty())
+        return;
+
+    const int x0 = max (dstX, state.clip.getX());
+    const int y0 = max (dstY, state.clip.getY());
+    const int x1 = min (dstX + maskW, state.clip.getRight());
+    const int y1 = min (dstY + maskH, state.clip.getBottom());
+    if (x0 >= x1 || y0 >= y1) return;
+
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+    if (op255 == 0) return;
+
+    const bool solid = ! state.useGradient;
+    const uint32_t baseA = solid ? div255 (static_cast<uint32_t> (state.colour.getAlpha()) * op255) : op255;
+    if (solid && baseA == 0) return;
+    const uint8_t sr = state.colour.getRed(), sg = state.colour.getGreen(), sb = state.colour.getBlue();
+
+    for (int y = y0; y < y1; ++y)
+    {
+        const uint8_t* mrow = alphaMask + static_cast<size_t> (y - dstY) * static_cast<size_t> (maskW) + static_cast<size_t> (x0 - dstX);
+        uint8_t* dst = img.rgba.data() + (static_cast<size_t> (y) * static_cast<size_t> (img.width) + static_cast<size_t> (x0)) * 4u;
+        const int n = x1 - x0;
+        if (solid)
+        {
+            for (int i = 0; i < n; ++i, dst += 4)
+            {
+                const uint32_t cov = mrow[i];
+                if (cov == 0) continue;
+                const uint32_t sa = div255 (baseA * cov);
+                if (sa == 0) continue;
+                if (sa >= 255u)
+                {
+                    dst[0] = sr; dst[1] = sg; dst[2] = sb; dst[3] = 255u;
+                }
+                else
+                {
+                    const uint32_t invA = 255u - sa;
+                    dst[0] = static_cast<uint8_t> (div255 (sr * sa + dst[0] * invA));
+                    dst[1] = static_cast<uint8_t> (div255 (sg * sa + dst[1] * invA));
+                    dst[2] = static_cast<uint8_t> (div255 (sb * sa + dst[2] * invA));
+                    dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                const uint8_t cov = mrow[i];
+                if (cov == 0) continue;
+                blendPixel (x0 + i, y, evalBrushAt (static_cast<float> (x0 + i) + 0.5f, static_cast<float> (y) + 0.5f), cov);
+            }
+        }
+    }
 }
 
 void Canvas::fillAll (Colour c)
@@ -328,12 +451,8 @@ void Canvas::fillAll (Colour c)
     if (! img.isValid() || state.clip.isEmpty())
         return;
 
-    const int x0 = state.clip.getX(), x1 = state.clip.getRight();
-    const int y0 = state.clip.getY(), y1 = state.clip.getBottom();
-
-    for (int y = y0; y < y1; ++y)
-        for (int x = x0; x < x1; ++x)
-            blendPixel (x, y, c, 255u);
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+    fillSolidPixels (img, state.clip.getX(), state.clip.getY(), state.clip.getRight(), state.clip.getBottom(), c, op255);
 }
 
 void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& polys)
@@ -341,13 +460,21 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
     if (! img.isValid() || state.clip.isEmpty() || polys.empty())
         return;
 
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+    if (op255 == 0) return;
+    const bool solid = ! state.useGradient;
+    const uint32_t solidBaseA = solid ? div255 (static_cast<uint32_t> (state.colour.getAlpha()) * op255) : op255;
+    if (solid && solidBaseA == 0) return;
+
     struct Edge
     {
-        float x0, y0, x1, y1;
+        float x0, y0, x1, y1, invDy;
         int dir;
     };
 
     std::vector<Edge> edges;
+    float minX = static_cast<float> (state.clip.getRight());
+    float maxX = static_cast<float> (state.clip.getX());
     float minY = static_cast<float> (state.clip.getBottom());
     float maxY = static_cast<float> (state.clip.getY());
 
@@ -358,13 +485,15 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
         {
             Point<float> a = poly[i];
             Point<float> b = poly[(i + 1) % poly.size()];
+            minX = min (minX, min (a.x, b.x));
+            maxX = max (maxX, max (a.x, b.x));
             if (std::abs (a.y - b.y) < 1e-6f) continue;
 
             int dir = 1;
             if (a.y > b.y) { std::swap (a, b); dir = -1; }
             minY = min (minY, a.y);
             maxY = max (maxY, b.y);
-            edges.push_back ({ a.x, a.y, b.x, b.y, dir });
+            edges.push_back ({ a.x, a.y, b.x, b.y, (b.x - a.x) / (b.y - a.y), dir });
         }
     }
 
@@ -373,18 +502,23 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
 
     const int yStart = clamp (state.clip.getY(), state.clip.getBottom(), static_cast<int> (std::floor (minY)));
     const int yEnd   = clamp (state.clip.getY(), state.clip.getBottom(), static_cast<int> (std::ceil (maxY)));
-    const int xStart = state.clip.getX();
-    const int xEnd   = state.clip.getRight();
+    const int xStart = clamp (state.clip.getX(), state.clip.getRight(), static_cast<int> (std::floor (minX)));
+    const int xEnd   = clamp (state.clip.getX(), state.clip.getRight(), static_cast<int> (std::ceil (maxX)));
     const int spanW  = xEnd - xStart;
     if (spanW <= 0 || yStart >= yEnd)
         return;
 
-    // 4x vertical supersampling + analytic horizontal coverage per scanline
+    // 4x vertical supersampling + analytic horizontal coverage per scanline (tightly bounded to [xStart, xEnd))
     constexpr int kSubY = 4;
     std::vector<float> cov (static_cast<size_t> (spanW), 0.0f);
 
     struct Hit { float x; int dir; };
     std::vector<Hit> hits;
+    hits.reserve (edges.size());
+
+    const uint8_t sr = state.colour.getRed(), sg = state.colour.getGreen(), sb = state.colour.getBlue();
+    const float fxStart = static_cast<float> (xStart);
+    const float fxEnd   = static_cast<float> (xEnd);
 
     for (int y = yStart; y < yEnd; ++y)
     {
@@ -396,13 +530,8 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
             hits.clear();
 
             for (const auto& e : edges)
-            {
                 if (sampleY >= e.y0 && sampleY < e.y1)
-                {
-                    const float t = (sampleY - e.y0) / (e.y1 - e.y0);
-                    hits.push_back ({ e.x0 + t * (e.x1 - e.x0), e.dir });
-                }
-            }
+                    hits.push_back ({ e.x0 + (sampleY - e.y0) * e.invDy, e.dir });
 
             if (hits.size() < 2)
                 continue;
@@ -415,8 +544,8 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
                 winding += hits[i].dir;
                 if (winding != 0)
                 {
-                    const float xL = clamp (static_cast<float> (xStart), static_cast<float> (xEnd), hits[i].x);
-                    const float xR = clamp (static_cast<float> (xStart), static_cast<float> (xEnd), hits[i + 1].x);
+                    const float xL = clamp (fxStart, fxEnd, hits[i].x);
+                    const float xR = clamp (fxStart, fxEnd, hits[i + 1].x);
                     if (xR <= xL) continue;
 
                     const int ix0 = static_cast<int> (std::floor (xL));
@@ -431,8 +560,10 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
                     {
                         if (ix0 >= xStart && ix0 < xEnd)
                             cov[static_cast<size_t> (ix0 - xStart)] += (static_cast<float> (ix0 + 1) - xL);
-                        for (int ix = max (xStart, ix0 + 1); ix < min (xEnd, ix1); ++ix)
-                            cov[static_cast<size_t> (ix - xStart)] += 1.0f;
+                        const int f0 = max (xStart, ix0 + 1) - xStart;
+                        const int f1 = min (xEnd, ix1) - xStart;
+                        for (int k = f0; k < f1; ++k)
+                            cov[static_cast<size_t> (k)] += 1.0f;
                         if (ix1 >= xStart && ix1 < xEnd)
                             cov[static_cast<size_t> (ix1 - xStart)] += (xR - static_cast<float> (ix1));
                     }
@@ -441,13 +572,41 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
         }
 
         constexpr float invSub = 255.0f / static_cast<float> (kSubY);
-        for (int i = 0; i < spanW; ++i)
+        if (solid)
         {
-            if (cov[static_cast<size_t> (i)] > 0.0f)
+            uint8_t* dst = img.rgba.data() + (static_cast<size_t> (y) * static_cast<size_t> (img.width) + static_cast<size_t> (xStart)) * 4u;
+            for (int i = 0; i < spanW; ++i, dst += 4)
             {
-                const int px = xStart + i;
-                const uint8_t alpha = static_cast<uint8_t> (clamp (0, 255, roundToInt (cov[static_cast<size_t> (i)] * invSub)));
-                blendPixel (px, y, evalBrushAt (static_cast<float> (px) + 0.5f, static_cast<float> (y) + 0.5f), alpha);
+                const float c = cov[static_cast<size_t> (i)];
+                if (c <= 0.0f) continue;
+                const uint32_t alpha = static_cast<uint32_t> (clamp (0, 255, static_cast<int> (c * invSub + 0.5f)));
+                const uint32_t sa = div255 (solidBaseA * alpha);
+                if (sa == 0) continue;
+                if (sa >= 255u)
+                {
+                    dst[0] = sr; dst[1] = sg; dst[2] = sb; dst[3] = 255u;
+                }
+                else
+                {
+                    const uint32_t invA = 255u - sa;
+                    dst[0] = static_cast<uint8_t> (div255 (sr * sa + dst[0] * invA));
+                    dst[1] = static_cast<uint8_t> (div255 (sg * sa + dst[1] * invA));
+                    dst[2] = static_cast<uint8_t> (div255 (sb * sa + dst[2] * invA));
+                    dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < spanW; ++i)
+            {
+                const float c = cov[static_cast<size_t> (i)];
+                if (c > 0.0f)
+                {
+                    const int px = xStart + i;
+                    const uint8_t alpha = static_cast<uint8_t> (clamp (0, 255, static_cast<int> (c * invSub + 0.5f)));
+                    blendPixel (px, y, evalBrushAt (static_cast<float> (px) + 0.5f, static_cast<float> (y) + 0.5f), alpha);
+                }
             }
         }
     }
@@ -476,6 +635,29 @@ void Canvas::strokePath (const Path& path, float thickness)
 
 void Canvas::fillRect (Rect<float> r)
 {
+    if (! img.isValid() || state.clip.isEmpty() || r.isEmpty())
+        return;
+
+    // Fast path for axis-aligned solid rectangles (eliminates 4x scanline polygon overhead)
+    const auto& xf = state.transform;
+    if (! state.useGradient && std::abs (xf.m01) < 1e-6f && std::abs (xf.m10) < 1e-6f)
+    {
+        const auto p0 = xf.transformPoint ({ r.x, r.y });
+        const auto p1 = xf.transformPoint ({ r.getRight(), r.getBottom() });
+        const float fx0 = min (p0.x, p1.x), fx1 = max (p0.x, p1.x);
+        const float fy0 = min (p0.y, p1.y), fy1 = max (p0.y, p1.y);
+        const int ix0 = max (state.clip.getX(), static_cast<int> (std::floor (fx0 + 0.001f)));
+        const int iy0 = max (state.clip.getY(), static_cast<int> (std::floor (fy0 + 0.001f)));
+        const int ix1 = min (state.clip.getRight(), static_cast<int> (std::ceil (fx1 - 0.001f)));
+        const int iy1 = min (state.clip.getBottom(), static_cast<int> (std::ceil (fy1 - 0.001f)));
+        if (ix0 < ix1 && iy0 < iy1)
+        {
+            const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+            fillSolidPixels (img, ix0, iy0, ix1, iy1, state.colour, op255);
+        }
+        return;
+    }
+
     Path p;
     p.addRectangle (r);
     fillPath (p);
@@ -483,6 +665,20 @@ void Canvas::fillRect (Rect<float> r)
 
 void Canvas::drawRect (Rect<float> r, float lineThickness)
 {
+    if (r.isEmpty() || lineThickness <= 0.0f) return;
+    const auto& xf = state.transform;
+    if (! state.useGradient && std::abs (xf.m01) < 1e-6f && std::abs (xf.m10) < 1e-6f)
+    {
+        const float t = min (lineThickness, min (r.w, r.h) * 0.5f);
+        fillRect ({ r.x, r.y, r.w, t });
+        fillRect ({ r.x, r.getBottom() - t, r.w, t });
+        if (r.h > 2.0f * t)
+        {
+            fillRect ({ r.x, r.y + t, t, r.h - 2.0f * t });
+            fillRect ({ r.getRight() - t, r.y + t, t, r.h - 2.0f * t });
+        }
+        return;
+    }
     Path p;
     p.addRectangle (r.reduced (lineThickness * 0.5f));
     strokePath (p, lineThickness);
@@ -490,6 +686,11 @@ void Canvas::drawRect (Rect<float> r, float lineThickness)
 
 void Canvas::fillRoundedRectangle (Rect<float> r, float cornerRadius)
 {
+    if (cornerRadius <= 0.05f)
+    {
+        fillRect (r);
+        return;
+    }
     Path p;
     p.addRoundedRectangle (r, cornerRadius);
     fillPath (p);
@@ -497,6 +698,11 @@ void Canvas::fillRoundedRectangle (Rect<float> r, float cornerRadius)
 
 void Canvas::drawRoundedRectangle (Rect<float> r, float cornerRadius, float lineThickness)
 {
+    if (cornerRadius <= 0.05f)
+    {
+        drawRect (r, lineThickness);
+        return;
+    }
     Path p;
     p.addRoundedRectangle (r.reduced (lineThickness * 0.5f), max (0.0f, cornerRadius - lineThickness * 0.5f));
     strokePath (p, lineThickness);
@@ -518,6 +724,17 @@ void Canvas::drawEllipse (Rect<float> r, float lineThickness)
 
 void Canvas::drawLine (float x1, float y1, float x2, float y2, float thickness)
 {
+    if (thickness <= 0.0f) return;
+    if (std::abs (y1 - y2) < 1e-4f)
+    {
+        fillRect ({ min (x1, x2), y1 - thickness * 0.5f, std::abs (x2 - x1), thickness });
+        return;
+    }
+    if (std::abs (x1 - x2) < 1e-4f)
+    {
+        fillRect ({ x1 - thickness * 0.5f, min (y1, y2), thickness, std::abs (y2 - y1) });
+        return;
+    }
     Path p;
     p.startNewSubPath (x1, y1);
     p.lineTo (x2, y2);
@@ -536,7 +753,7 @@ void Canvas::drawVerticalLine (int x, float top, float bottom)
 
 void Canvas::drawImage (const ImageBuffer& src, Rect<float> destRect)
 {
-    if (! src.isValid() || ! img.isValid() || destRect.isEmpty())
+    if (! src.isValid() || ! img.isValid() || destRect.isEmpty() || state.clip.isEmpty())
         return;
 
     const auto p0 = state.transform.transformPoint ({ destRect.x, destRect.y });
@@ -552,34 +769,44 @@ void Canvas::drawImage (const ImageBuffer& src, Rect<float> destRect)
     const int y0 = max (state.clip.getY(), static_cast<int> (std::floor (mapped.y)));
     const int x1 = min (state.clip.getRight(), static_cast<int> (std::ceil (mapped.getRight())));
     const int y1 = min (state.clip.getBottom(), static_cast<int> (std::ceil (mapped.getBottom())));
+    if (x0 >= x1 || y0 >= y1) return;
 
-    for (int y = y0; y < y1; ++y)
+    const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
+    if (op255 == 0) return;
+
+    // Fast fixed-point 16.16 nearest-step blit (exact 1:1 when unscaled)
+    const int64_t stepX = static_cast<int64_t> ((static_cast<double> (src.width) / static_cast<double> (mapped.w)) * 65536.0);
+    const int64_t stepY = static_cast<int64_t> ((static_cast<double> (src.height) / static_cast<double> (mapped.h)) * 65536.0);
+    const int64_t startU = static_cast<int64_t> (((static_cast<double> (x0) + 0.5 - static_cast<double> (mapped.x)) / static_cast<double> (mapped.w)) * static_cast<double> (src.width) * 65536.0);
+    const int64_t startV = static_cast<int64_t> (((static_cast<double> (y0) + 0.5 - static_cast<double> (mapped.y)) / static_cast<double> (mapped.h)) * static_cast<double> (src.height) * 65536.0);
+    const int maxSx = src.width - 1;
+    const int maxSy = src.height - 1;
+
+    int64_t v = startV;
+    for (int y = y0; y < y1; ++y, v += stepY)
     {
-        const float v = ((static_cast<float> (y) + 0.5f - mapped.y) / mapped.h) * static_cast<float> (src.height) - 0.5f;
-        const int sy0 = clamp (0, src.height - 1, static_cast<int> (std::floor (v)));
-        const int sy1 = clamp (0, src.height - 1, sy0 + 1);
-        const float fy = clamp (0.0f, 1.0f, v - static_cast<float> (sy0));
-
-        for (int x = x0; x < x1; ++x)
+        const int sy = clamp (0, maxSy, static_cast<int> (v >> 16));
+        const uint8_t* srcRow = src.rgba.data() + static_cast<size_t> (sy) * static_cast<size_t> (src.width) * 4u;
+        uint8_t* dst = img.rgba.data() + (static_cast<size_t> (y) * static_cast<size_t> (img.width) + static_cast<size_t> (x0)) * 4u;
+        int64_t u = startU;
+        for (int x = x0; x < x1; ++x, u += stepX, dst += 4)
         {
-            const float u = ((static_cast<float> (x) + 0.5f - mapped.x) / mapped.w) * static_cast<float> (src.width) - 0.5f;
-            const int sx0 = clamp (0, src.width - 1, static_cast<int> (std::floor (u)));
-            const int sx1 = clamp (0, src.width - 1, sx0 + 1);
-            const float fx = clamp (0.0f, 1.0f, u - static_cast<float> (sx0));
-
-            const uint8_t* p00 = src.rgba.data() + static_cast<size_t> (sy0 * src.width + sx0) * 4u;
-            const uint8_t* p10 = src.rgba.data() + static_cast<size_t> (sy0 * src.width + sx1) * 4u;
-            const uint8_t* p01 = src.rgba.data() + static_cast<size_t> (sy1 * src.width + sx0) * 4u;
-            const uint8_t* p11 = src.rgba.data() + static_cast<size_t> (sy1 * src.width + sx1) * 4u;
-
-            uint8_t ch[4] {};
-            for (int c = 0; c < 4; ++c)
+            const int sx = clamp (0, maxSx, static_cast<int> (u >> 16));
+            const uint8_t* sp = srcRow + static_cast<size_t> (sx) * 4u;
+            const uint32_t sa = (op255 >= 255u) ? static_cast<uint32_t> (sp[3]) : div255 (static_cast<uint32_t> (sp[3]) * op255);
+            if (sa == 0) continue;
+            if (sa >= 255u)
             {
-                const float top = p00[c] + (p10[c] - p00[c]) * fx;
-                const float bot = p01[c] + (p11[c] - p01[c]) * fx;
-                ch[c] = static_cast<uint8_t> (clamp (0, 255, roundToInt (top + (bot - top) * fy)));
+                dst[0] = sp[0]; dst[1] = sp[1]; dst[2] = sp[2]; dst[3] = 255u;
             }
-            blendPixel (x, y, Colour (ch[0], ch[1], ch[2], ch[3]), 255u);
+            else
+            {
+                const uint32_t invA = 255u - sa;
+                dst[0] = static_cast<uint8_t> (div255 (sp[0] * sa + dst[0] * invA));
+                dst[1] = static_cast<uint8_t> (div255 (sp[1] * sa + dst[1] * invA));
+                dst[2] = static_cast<uint8_t> (div255 (sp[2] * sa + dst[2] * invA));
+                dst[3] = static_cast<uint8_t> (sa + div255 (dst[3] * invA));
+            }
         }
     }
 }

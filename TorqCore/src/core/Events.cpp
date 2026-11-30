@@ -46,10 +46,13 @@ void MessageLoop::unregisterTimer (Timer* t)
                   timers.end());
 }
 
-void MessageLoop::dispatchPending()
+void MessageLoop::dispatchPending (bool pumpPlatformLoop)
 {
    #if defined(__APPLE__)
-    CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.0, true);
+    if (pumpPlatformLoop)
+        CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.0, true);
+   #else
+    (void) pumpPlatformLoop;
    #endif
     // Drain async queue
     std::vector<std::function<void()>> batch;
@@ -150,10 +153,17 @@ void ChangeBroadcaster::sendSynchronousChangeMessage()
 
 void ChangeBroadcaster::sendChangeMessage()
 {
+    bool expected = false;
+    if (! changePending.compare_exchange_strong (expected, true, std::memory_order_acq_rel))
+        return;
+
     std::weak_ptr<std::atomic<bool>> weakAlive = alive;
     MessageLoop::instance().callAsync ([this, weakAlive] {
         if (auto guard = weakAlive.lock())
-            sendSynchronousChangeMessage();
+        {
+            if (changePending.exchange (false, std::memory_order_acq_rel))
+                sendSynchronousChangeMessage();
+        }
     });
 }
 }

@@ -332,6 +332,7 @@ namespace
 @implementation TorqMacView
 
 - (BOOL) isFlipped { return YES; }
+- (BOOL) isOpaque { return YES; }
 - (BOOL) acceptsFirstResponder { return YES; }
 
 - (void) updateTrackingAreas
@@ -349,7 +350,6 @@ namespace
 
 - (void) drawRect: (NSRect) dirtyRect
 {
-    (void) dirtyRect;
     if (! peerState || ! peerState->root)
         return;
 
@@ -359,21 +359,25 @@ namespace
     const int pw = std::max (1, static_cast<int> (std::lround (static_cast<double> (w) * scale)));
     const int ph = std::max (1, static_cast<int> (std::lround (static_cast<double> (h) * scale)));
 
-    if (! peerState->framebuffer.isValid()
-        || peerState->framebuffer.getWidth() != pw
-        || peerState->framebuffer.getHeight() != ph)
-    {
+    const bool resizedBuf = (! peerState->framebuffer.isValid()
+                             || peerState->framebuffer.getWidth() != pw
+                             || peerState->framebuffer.getHeight() != ph);
+    if (resizedBuf)
         peerState->framebuffer = torq::Image (torq::Image::ARGB, pw, ph, true);
-    }
-    else
-    {
-        peerState->framebuffer.clear ({ 0, 0, pw, ph }, torq::Colour (0xff14171cu));
-    }
+
+    // Intersect dirtyRect with view bounds (expand 1 logical px for AA fringes)
+    const int lx0 = resizedBuf ? 0 : std::max (0, static_cast<int> (std::floor (dirtyRect.origin.x)) - 1);
+    const int ly0 = resizedBuf ? 0 : std::max (0, static_cast<int> (std::floor (dirtyRect.origin.y)) - 1);
+    const int lx1 = resizedBuf ? w : std::min (w, static_cast<int> (std::ceil (dirtyRect.origin.x + dirtyRect.size.width)) + 1);
+    const int ly1 = resizedBuf ? h : std::min (h, static_cast<int> (std::ceil (dirtyRect.origin.y + dirtyRect.size.height)) + 1);
+    if (lx0 >= lx1 || ly0 >= ly1)
+        return;
 
     {
         torq::Graphics g (peerState->framebuffer);
         if (std::abs (scale - 1.0) > 1.0e-5)
             g.addTransform (torq::AffineTransform::scale (static_cast<float> (scale)));
+        g.reduceClipRegion ({ lx0, ly0, lx1 - lx0, ly1 - ly0 });
         peerState->root->paintEntireComponent (g, true);
     }
 
@@ -381,22 +385,39 @@ namespace
     if (! buf || ! buf->isValid())
         return;
 
+    const int px0 = std::max (0, static_cast<int> (std::floor (static_cast<double> (lx0) * scale)));
+    const int py0 = std::max (0, static_cast<int> (std::floor (static_cast<double> (ly0) * scale)));
+    const int px1 = std::min (buf->width, static_cast<int> (std::ceil (static_cast<double> (lx1) * scale)));
+    const int py1 = std::min (buf->height, static_cast<int> (std::ceil (static_cast<double> (ly1) * scale)));
+    const int subW = px1 - px0;
+    const int subH = py1 - py0;
+    if (subW <= 0 || subH <= 0)
+        return;
+
+    const size_t rowBytes = static_cast<size_t> (buf->width) * 4u;
+    const size_t startOff = static_cast<size_t> (py0) * rowBytes + static_cast<size_t> (px0) * 4u;
+    const size_t dataLen  = buf->rgba.size() - startOff;
+
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef prov = CGDataProviderCreateWithData (nullptr, buf->rgba.data(), buf->rgba.size(), nullptr);
-    CGImageRef cgImg = CGImageCreate (static_cast<size_t> (buf->width),
-                                      static_cast<size_t> (buf->height),
+    CGDataProviderRef prov = CGDataProviderCreateWithData (nullptr, buf->rgba.data() + startOff, dataLen, nullptr);
+    CGImageRef cgImg = CGImageCreate (static_cast<size_t> (subW),
+                                      static_cast<size_t> (subH),
                                       8, 32,
-                                      static_cast<size_t> (buf->width) * 4u,
+                                      rowBytes,
                                       cs,
-                                      static_cast<CGBitmapInfo> (kCGBitmapByteOrderDefault) | static_cast<CGBitmapInfo> (kCGImageAlphaLast),
+                                      static_cast<CGBitmapInfo> (kCGBitmapByteOrderDefault) | static_cast<CGBitmapInfo> (kCGImageAlphaNoneSkipLast),
                                       prov, nullptr, false, kCGRenderingIntentDefault);
     if (cgImg)
     {
         CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+        const NSRect dstRect = NSMakeRect (static_cast<CGFloat> (px0) / scale,
+                                           static_cast<CGFloat> (py0) / scale,
+                                           static_cast<CGFloat> (subW) / scale,
+                                           static_cast<CGFloat> (subH) / scale);
         CGContextSaveGState (ctx);
-        CGContextTranslateCTM (ctx, 0.0, self.bounds.size.height);
+        CGContextTranslateCTM (ctx, 0.0, dstRect.origin.y * 2.0 + dstRect.size.height);
         CGContextScaleCTM (ctx, 1.0, -1.0);
-        CGContextDrawImage (ctx, self.bounds, cgImg);
+        CGContextDrawImage (ctx, dstRect, cgImg);
         CGContextRestoreGState (ctx);
         CGImageRelease (cgImg);
     }
@@ -440,7 +461,7 @@ namespace
         hit->mouseDown (me);
         if (ev.clickCount >= 2 && peerState->mouseGrab.getComponent() == hit)
             hit->mouseDoubleClick (me);
-        [self setNeedsDisplay:YES];
+        hit->repaint();
     }
 }
 
@@ -455,21 +476,21 @@ namespace
         peerState->dragged = true;
     auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
     target->mouseDrag (me);
-    [self setNeedsDisplay:YES];
 }
 
 - (void) handleMouseUp:(NSEvent*)ev isRight:(BOOL)isRight
 {
     if (! peerState || ! peerState->root) return;
-    auto* target = peerState->mouseGrab.getComponent();
+    torq::Component::SafePointer<torq::Component> safeTarget (peerState->mouseGrab.getComponent());
     peerState->mouseGrab = nullptr;
     torq::Component::pressedComponent() = nullptr;
-    if (! target) return;
+    if (! safeTarget.getComponent()) return;
     const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
-    auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
-    target->mouseUp (me);
-    [self setNeedsDisplay:YES];
+    auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:! isRight right:isRight];
+    safeTarget->mouseUp (me);
+    if (safeTarget.getComponent())
+        safeTarget->repaint();
 }
 
 - (void) mouseDown:(NSEvent*)ev       { [self handleMouseDown:ev isRight:NO]; }
@@ -493,19 +514,20 @@ namespace
         {
             auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO];
             prev->mouseExit (mePrev);
+            prev->repaint();
         }
         peerState->hovered = hit;
         if (hit)
         {
             auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
             hit->mouseEnter (meHit);
+            hit->repaint();
             [torq::macCursorFor (hit->getMouseCursor()) set];
         }
         else
         {
             [[NSCursor arrowCursor] set];
         }
-        [self setNeedsDisplay:YES];
     }
     else if (hit)
     {
@@ -525,7 +547,7 @@ namespace
     {
         auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO];
         prev->mouseExit (me);
-        [self setNeedsDisplay:YES];
+        prev->repaint();
     }
     [[NSCursor arrowCursor] set];
 }
@@ -550,7 +572,6 @@ namespace
         auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
         c->mouseWheelMove (me, wd);
     }
-    [self setNeedsDisplay:YES];
 }
 
 - (void) keyDown:(NSEvent*)ev
@@ -566,13 +587,10 @@ namespace
     for (auto* c = target; c != nullptr; c = c->getParentComponent())
     {
         if (c->keyPressed (kp))
-        {
-            [self setNeedsDisplay:YES];
             return;
-        }
     }
-    if (target != peerState->root && peerState->root->keyPressed (kp))
-        [self setNeedsDisplay:YES];
+    if (target != peerState->root)
+        peerState->root->keyPressed (kp);
 }
 
 @end
@@ -652,9 +670,21 @@ namespace
 - (void) tickPump:(NSTimer*)timer
 {
     (void) timer;
-    tq::MessageLoop::instance().dispatchPending();
+    tq::MessageLoop::instance().dispatchPending (false);
     if (tq::MessageLoop::instance().quitRequested())
+    {
         [NSApp stop:nil];
+        NSEvent* wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                           location:NSZeroPoint
+                                      modifierFlags:0
+                                          timestamp:0
+                                       windowNumber:0
+                                            context:nil
+                                            subtype:0
+                                              data1:0
+                                              data2:0];
+        [NSApp postEvent:wake atStart:YES];
+    }
 }
 
 - (NSApplicationTerminateReply) applicationShouldTerminate:(NSApplication*)sender
@@ -840,6 +870,24 @@ namespace
                 {
                     TorqMacView* v = view;
                     dispatch_async (dispatch_get_main_queue(), ^{ [v setNeedsDisplay:YES]; });
+                }
+            }
+        }
+
+        void repaint (Rectangle<int> area) override
+        {
+            if (! view || area.isEmpty()) return;
+            const NSRect r = NSMakeRect (area.getX(), area.getY(), area.getWidth(), area.getHeight());
+            @autoreleasepool
+            {
+                if ([NSThread isMainThread])
+                {
+                    [view setNeedsDisplayInRect:r];
+                }
+                else
+                {
+                    TorqMacView* v = view;
+                    dispatch_async (dispatch_get_main_queue(), ^{ [v setNeedsDisplayInRect:r]; });
                 }
             }
         }
@@ -1193,9 +1241,6 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
         tq::MessageLoop::instance().resetQuit();
         app->initialise (cmd);
 
-        [NSApp finishLaunching];
-        [NSApp activateIgnoringOtherApps:YES];
-
         NSTimer* pump = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
                                                 target:appDelegate
                                               selector:@selector (tickPump:)
@@ -1204,24 +1249,8 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
         [[NSRunLoop mainRunLoop] addTimer:pump forMode:NSRunLoopCommonModes];
         appDelegate.pumpTimer = pump;
 
-        while (! tq::MessageLoop::instance().quitRequested())
-        {
-            @autoreleasepool
-            {
-                tq::MessageLoop::instance().dispatchPending();
-                if (tq::MessageLoop::instance().quitRequested())
-                    break;
-                NSEvent* ev = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                                 untilDate:[NSDate dateWithTimeIntervalSinceNow:0.016]
-                                                    inMode:NSDefaultRunLoopMode
-                                                   dequeue:YES];
-                if (ev)
-                {
-                    [NSApp sendEvent:ev];
-                    [NSApp updateWindows];
-                }
-            }
-        }
+        [NSApp activateIgnoringOtherApps:YES];
+        [NSApp run];
 
         [pump invalidate];
         appDelegate.pumpTimer = nil;

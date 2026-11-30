@@ -1,8 +1,12 @@
 #include "tq/Font.h"
 #include "tq/Math.h"
 
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <fstream>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace tq
@@ -56,6 +60,9 @@ struct FontFace::Impl
 
     uint32_t cmapSubOffset = 0;
     uint16_t cmapFormat = 0;
+    std::array<uint16_t, 128> asciiGid {};
+    std::array<uint16_t, 128> asciiAdv {};
+    bool asciiReady = false;
 
     bool hasRange (uint32_t off, uint32_t len) const noexcept
     {
@@ -460,7 +467,19 @@ FontFace& FontFace::operator= (FontFace&&) noexcept = default;
 
 bool FontFace::loadFromMemory (std::span<const uint8_t> ttfBytes, int faceIndex)
 {
-    return impl->parse (ttfBytes, faceIndex);
+    const bool parsed = impl->parse (ttfBytes, faceIndex);
+    impl->asciiReady = false;
+    if (parsed)
+    {
+        for (uint32_t cp = 0; cp < 128; ++cp)
+        {
+            const uint16_t gid = impl->lookupGlyph (cp);
+            impl->asciiGid[cp] = gid;
+            impl->asciiAdv[cp] = static_cast<uint16_t> (clamp (0, 65535, glyphMetrics (gid).advanceWidth));
+        }
+        impl->asciiReady = true;
+    }
+    return parsed;
 }
 
 bool FontFace::loadFromFile (const std::filesystem::path& path, int faceIndex)
@@ -481,6 +500,8 @@ FontFace::Metrics FontFace::metrics() const noexcept { return impl->m; }
 
 uint16_t FontFace::glyphIndexForCodepoint (uint32_t codepoint) const noexcept
 {
+    if (impl->asciiReady && codepoint < 128u)
+        return impl->asciiGid[codepoint];
     return impl->lookupGlyph (codepoint);
 }
 
@@ -525,23 +546,154 @@ float FontFace::measureTextWidth (std::string_view utf8, float fontSizePx) const
     while (pos < utf8.size())
     {
         const uint32_t cp = nextUtf8Codepoint (utf8, pos);
-        const uint16_t gid = glyphIndexForCodepoint (cp);
-        x += static_cast<float> (glyphMetrics (gid).advanceWidth) * sc;
+        if (impl->asciiReady && cp < 128u)
+        {
+            x += static_cast<float> (impl->asciiAdv[cp]) * sc;
+        }
+        else
+        {
+            const uint16_t gid = glyphIndexForCodepoint (cp);
+            x += static_cast<float> (glyphMetrics (gid).advanceWidth) * sc;
+        }
     }
     return x;
+}
+
+namespace
+{
+    struct CachedGlyph
+    {
+        int offX = 0, offY = 0;
+        int w = 0, h = 0;
+        std::vector<uint8_t> alpha;
+    };
+
+    struct GlyphCacheKey
+    {
+        const FontFace* face = nullptr;
+        uint16_t gid = 0;
+        uint16_t pxQ = 0; // quantized pixel size (px * 2)
+        bool operator== (const GlyphCacheKey& o) const noexcept
+        {
+            return face == o.face && gid == o.gid && pxQ == o.pxQ;
+        }
+    };
+
+    struct GlyphCacheKeyHash
+    {
+        size_t operator() (const GlyphCacheKey& k) const noexcept
+        {
+            size_t h = reinterpret_cast<uintptr_t> (k.face) * 11400714819323198485ull;
+            h ^= (static_cast<size_t> (k.gid) << 16) ^ static_cast<size_t> (k.pxQ);
+            return h;
+        }
+    };
+
+    const CachedGlyph& getOrRasterizeGlyph (const FontFace& font, uint16_t gid, float physicalPx)
+    {
+        static std::mutex cacheMu;
+        static std::unordered_map<GlyphCacheKey, CachedGlyph, GlyphCacheKeyHash> cache;
+
+        const uint16_t pxQ = static_cast<uint16_t> (clamp (2, 2000, roundToInt (physicalPx * 2.0f)));
+        const GlyphCacheKey key { &font, gid, pxQ };
+
+        std::lock_guard<std::mutex> lock (cacheMu);
+        if (auto it = cache.find (key); it != cache.end())
+            return it->second;
+
+        if (cache.size() >= 4096)
+            cache.clear();
+
+        CachedGlyph entry;
+        const float qPx = static_cast<float> (pxQ) * 0.5f;
+        Path glyphPath;
+        font.appendGlyphOutline (gid, qPx, 0.0f, 0.0f, glyphPath);
+        if (! glyphPath.isEmpty())
+        {
+            const auto b = glyphPath.getBounds();
+            const int x0 = static_cast<int> (std::floor (b.x)) - 1;
+            const int y0 = static_cast<int> (std::floor (b.y)) - 1;
+            const int x1 = static_cast<int> (std::ceil (b.getRight())) + 1;
+            const int y1 = static_cast<int> (std::ceil (b.getBottom())) + 1;
+            const int w = clamp (0, 512, x1 - x0);
+            const int h = clamp (0, 512, y1 - y0);
+            if (w > 0 && h > 0)
+            {
+                ImageBuffer tmp;
+                tmp.width = w;
+                tmp.height = h;
+                tmp.rgba.assign (static_cast<size_t> (w) * static_cast<size_t> (h) * 4u, 0u);
+                Canvas c (tmp);
+                c.addTransform (AffineTransform::translation (static_cast<float> (-x0), static_cast<float> (-y0)));
+                c.setColour (Colour (0xffffffffu));
+                c.fillPath (glyphPath);
+                entry.offX = x0;
+                entry.offY = y0;
+                entry.w = w;
+                entry.h = h;
+                entry.alpha.resize (static_cast<size_t> (w) * static_cast<size_t> (h));
+                for (size_t i = 0; i < entry.alpha.size(); ++i)
+                    entry.alpha[i] = tmp.rgba[i * 4u + 3u];
+            }
+        }
+        return cache.emplace (key, std::move (entry)).first->second;
+    }
 }
 
 void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view utf8,
                        float baselineX, float baselineY)
 {
-    if (! font.isValid() || utf8.empty())
+    if (! font.isValid() || utf8.empty() || state.clip.isEmpty())
         return;
 
+    const auto& xf = state.transform;
+    const bool axisAligned = (std::abs (xf.m01) < 1e-5f && std::abs (xf.m10) < 1e-5f
+                              && xf.m00 > 0.0f && xf.m11 > 0.0f
+                              && std::abs (xf.m00 - xf.m11) < 1e-3f);
     const float sc = fontSizePx / static_cast<float> (font.metrics().unitsPerEm);
+
+    if (axisAligned)
+    {
+        const float physScale = xf.m00;
+        const float physPx = fontSizePx * physScale;
+        if (physPx <= 200.0f)
+        {
+            const auto startPt = xf.transformPoint ({ baselineX, baselineY });
+            const int basePy = roundToInt (startPt.y);
+            // Quick vertical clip rejection before touching any glyphs
+            if (basePy - static_cast<int> (std::ceil (physPx * 1.4f)) >= state.clip.getBottom()
+                || basePy + static_cast<int> (std::ceil (physPx * 0.6f)) < state.clip.getY())
+                return;
+
+            float penPx = startPt.x;
+            const float advScale = sc * physScale;
+            size_t pos = 0;
+            while (pos < utf8.size())
+            {
+                const uint32_t cp = nextUtf8Codepoint (utf8, pos);
+                const uint16_t gid = font.glyphIndexForCodepoint (cp);
+                const float adv = static_cast<float> (font.glyphMetrics (gid).advanceWidth) * advScale;
+                if (penPx + adv >= static_cast<float> (state.clip.getX()) && penPx < static_cast<float> (state.clip.getRight()))
+                {
+                    if (cp != ' ' && cp != '\t')
+                    {
+                        const auto& glyph = getOrRasterizeGlyph (font, gid, physPx);
+                        if (glyph.w > 0 && glyph.h > 0)
+                            blitAlphaMask (roundToInt (penPx) + glyph.offX, basePy + glyph.offY,
+                                           glyph.w, glyph.h, glyph.alpha.data());
+                    }
+                }
+                penPx += adv;
+                if (penPx >= static_cast<float> (state.clip.getRight()) + physPx)
+                    break;
+            }
+            return;
+        }
+    }
+
     Path textPath;
     float penX = baselineX;
     size_t pos = 0;
-
     while (pos < utf8.size())
     {
         const uint32_t cp = nextUtf8Codepoint (utf8, pos);

@@ -1088,10 +1088,29 @@ namespace torq
         void addTransform (const AffineTransform& t) { if (auto* g = active()) g->addTransform (t); }
         void setOrigin (int x, int y) { addTransform (AffineTransform::translation (static_cast<float> (x), static_cast<float> (y))); }
         void setOrigin (Point<int> p) { setOrigin (p.x, p.y); }
+        [[nodiscard]] bool clipRegionIntersects (Rectangle<int> r) const noexcept
+        {
+            if (auto* g = const_cast<Graphics*> (this)->active())
+                return g->clipIntersects (r);
+            return false;
+        }
         [[nodiscard]] Rectangle<int> getClipBounds() const noexcept
         {
             if (auto* g = const_cast<Graphics*> (this)->active())
+            {
+                const auto c = g->clipBounds();
+                if (c.isEmpty()) return {};
+                const auto& xf = g->currentTransform();
+                if (std::abs (xf.m00) > 1e-5f && std::abs (xf.m11) > 1e-5f && std::abs (xf.m01) < 1e-5f && std::abs (xf.m10) < 1e-5f)
+                {
+                    const int x0 = static_cast<int> (std::floor ((static_cast<float> (c.x) - xf.m02) / xf.m00));
+                    const int y0 = static_cast<int> (std::floor ((static_cast<float> (c.y) - xf.m12) / xf.m11));
+                    const int x1 = static_cast<int> (std::ceil ((static_cast<float> (c.getRight()) - xf.m02) / xf.m00));
+                    const int y1 = static_cast<int> (std::ceil ((static_cast<float> (c.getBottom()) - xf.m12) / xf.m11));
+                    return { x0, y0, jmax (0, x1 - x0), jmax (0, y1 - y0) };
+                }
                 return { 0, 0, g->target().width, g->target().height };
+            }
             return {};
         }
 
