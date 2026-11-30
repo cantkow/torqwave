@@ -2510,23 +2510,23 @@ namespace
         }
 
         // 14) Clicking anywhere on a MultitrackView TrackHeader (name label, slider, background) selects that track,
-        //     and dragging a header's bottom edge or Alt+wheel shrinks & expands laneHeight
+        //     and dragging a header's bottom edge or Alt+wheel shrinks & expands ONLY that track (Shift-drag resizes all)
         {
             SessionState s;
             s.sampleRate = 48000.0;
-            auto& t0 = s.addInstrumentTrack();
-            t0.name = "FM8";
-            auto& t1 = s.addInstrumentTrack();
-            t1.name = "Lush 2";
-            auto& t2 = s.addInstrumentTrack();
-            t2.name = "Sampler";
+            const auto t0Id = s.addInstrumentTrack().id;
+            s.tracks.back().name = "FM8";
+            const auto t1Id = s.addInstrumentTrack().id;
+            s.tracks.back().name = "Lush 2";
+            const auto t2Id = s.addInstrumentTrack().id;
+            s.tracks.back().name = "Sampler";
             engine.session.reset (s, {});
 
             MultitrackView mt (engine);
             mt.setBounds (0, 0, 720, 360);
             mt.setVisible (true);
             mt.resized();
-            mt.selectTrackWithId (t0.id);
+            mt.selectTrackWithId (t0Id);
             DesktopSim sim { mt };
 
             // Find TrackHeader for track 1 (Lush 2) and click its Name Label, then TrackHeader for track 2 and click its gain Slider
@@ -2553,31 +2553,51 @@ namespace
                 sim.click (sim.rootPointOf (*sl2, sl2->getLocalBounds().getCentre().toFloat()));
                 selAfterSlider = mt.getSelectedTrackId();
             }
-            check (selAfterName == t1.id && selAfterSlider == t2.id,
+            check (selAfterName == t1Id && selAfterSlider == t2Id,
                    "regression: clicking TrackHeader name label or slider selects that track ("
-                   + torq::String ((int) selAfterName) + "==" + torq::String ((int) t1.id) + ", "
-                   + torq::String ((int) selAfterSlider) + "==" + torq::String ((int) t2.id) + ")");
+                   + torq::String ((int) selAfterName) + "==" + torq::String ((int) t1Id) + ", "
+                   + torq::String ((int) selAfterSlider) + "==" + torq::String ((int) t2Id) + ")");
 
-            // Drag bottom edge of TrackHeader 0 up to shrink, then down to expand, then Alt+wheel
+            // Drag bottom edge of TrackHeader 0 up to shrink ONLY track 0 (tracks 1 & 2 stay untouched),
+            // then drag down to expand ONLY track 0, then Alt+wheel over track 0 (only track 0),
+            // then Shift+drag bottom edge to resize ALL tracks together (Cubase/Nuendo style).
             auto* hdr0 = (headerArea && headerArea->getNumChildComponents() >= 1) ? headerArea->getChildComponent (0) : nullptr;
-            int hStart = mt.getLaneHeight(), hShrunk = hStart, hExpanded = hStart, hAltWheel = hStart;
+            const int hStart = mt.getTrackHeight (t0Id);
+            int h0Shrunk = hStart, h1AfterShrink = mt.getTrackHeight (t1Id);
+            int h0Expanded = hStart, h1AfterExpand = h1AfterShrink;
+            int h0AltWheel = hStart, h1AfterAltWheel = h1AfterShrink;
+            int h0ShiftAll = hStart, h1ShiftAll = h1AfterShrink;
             if (hdr0)
             {
                 const auto edgePt = sim.rootPointOf (*hdr0, { 40.0f, static_cast<float> (hdr0->getHeight() - 2) });
                 sim.drag (edgePt, edgePt.translated (0.0f, -36.0f));
-                hShrunk = mt.getLaneHeight();
+                h0Shrunk = mt.getTrackHeight (t0Id);
+                h1AfterShrink = mt.getTrackHeight (t1Id);
 
                 const auto edgePt2 = sim.rootPointOf (*hdr0, { 40.0f, static_cast<float> (hdr0->getHeight() - 2) });
                 sim.drag (edgePt2, edgePt2.translated (0.0f, 60.0f));
-                hExpanded = mt.getLaneHeight();
+                h0Expanded = mt.getTrackHeight (t0Id);
+                h1AfterExpand = mt.getTrackHeight (t1Id);
 
-                sim.wheel ({ 400.0f, 160.0f }, 0.0f, -0.5f, torq::ModifierKeys (torq::ModifierKeys::altModifier));
-                hAltWheel = mt.getLaneHeight();
+                const auto overT0 = sim.rootPointOf (*hdr0, { 40.0f, 20.0f });
+                sim.wheel (overT0, 0.0f, -0.5f, torq::ModifierKeys (torq::ModifierKeys::altModifier));
+                h0AltWheel = mt.getTrackHeight (t0Id);
+                h1AfterAltWheel = mt.getTrackHeight (t1Id);
+
+                const auto edgePt3 = sim.rootPointOf (*hdr0, { 40.0f, static_cast<float> (hdr0->getHeight() - 2) });
+                sim.drag (edgePt3, edgePt3.translated (0.0f, -20.0f),
+                          torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::shiftModifier));
+                h0ShiftAll = mt.getTrackHeight (t0Id);
+                h1ShiftAll = mt.getTrackHeight (t1Id);
             }
-            check (hShrunk < hStart && hExpanded > hShrunk && hAltWheel < hExpanded,
-                   "regression: MultitrackView track height shrinks/expands via header edge drag and Alt+wheel ("
-                   + torq::String (hStart) + " -> " + torq::String (hShrunk) + " -> "
-                   + torq::String (hExpanded) + " -> " + torq::String (hAltWheel) + ")");
+            check (h0Shrunk < hStart && h1AfterShrink == hStart
+                       && h0Expanded > h0Shrunk && h1AfterExpand == hStart
+                       && h0AltWheel < h0Expanded && h1AfterAltWheel == hStart
+                       && h0ShiftAll == h1ShiftAll && h0ShiftAll < h0AltWheel,
+                   "regression: MultitrackView resizes ONLY the dragged/hovered track (Shift-drag resizes all): t0="
+                   + torq::String (hStart) + "->" + torq::String (h0Shrunk) + "->" + torq::String (h0Expanded)
+                   + "->" + torq::String (h0AltWheel) + ", t1 stayed " + torq::String (h1AfterAltWheel)
+                   + ", Shift-all=" + torq::String (h0ShiftAll));
         }
     }
 }

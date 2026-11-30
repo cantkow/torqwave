@@ -452,8 +452,10 @@ public:
             g.fillRect (solo.getBounds().getX() + 3, solo.getBounds().getBottom() + 1, solo.getWidth() - 6, 2);
         }
 
-        g.setColour (laneLine);
+        g.setColour (hoveringBottomEdge || resizingHeight ? Theme::accent : laneLine);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        if (hoveringBottomEdge || resizingHeight)
+            g.drawHorizontalLine (getHeight() - 2, 0.0f, (float) getWidth());
     }
 
     void resized() override
@@ -560,9 +562,16 @@ public:
     void mouseMove (const torq::MouseEvent& e) override
     {
         const auto localY = e.getEventRelativeTo (this).y;
-        setMouseCursor (e.eventComponent == this && overBottomEdge (localY)
-                            ? torq::MouseCursor::UpDownResizeCursor
-                            : torq::MouseCursor::NormalCursor);
+        const auto onEdge = e.eventComponent == this && overBottomEdge (localY);
+        if (std::exchange (hoveringBottomEdge, onEdge) != onEdge)
+            repaint();
+        setMouseCursor (onEdge ? torq::MouseCursor::UpDownResizeCursor : torq::MouseCursor::NormalCursor);
+    }
+
+    void mouseExit (const torq::MouseEvent&) override
+    {
+        if (std::exchange (hoveringBottomEdge, false))
+            repaint();
     }
 
     void mouseDown (const torq::MouseEvent& e) override
@@ -572,9 +581,11 @@ public:
         if (e.eventComponent == this && ! e.mods.isPopupMenu() && overBottomEdge (e.y))
         {
             resizingHeight = true;
+            resizeAllTracks = e.mods.isShiftDown();
             resizeStartY = e.getScreenPosition().y;
-            resizeStartHeight = view.getLaneHeight();
+            resizeStartHeight = view.getTrackHeight (trackId);
             view.selectTrack (index());
+            repaint();
             return;
         }
 
@@ -606,9 +617,16 @@ public:
     {
         if (e.eventComponent == this && overBottomEdge (e.y))
         {
-            view.setLaneHeight (MultitrackView::trackHeight);
-            if (view.onLaneHeightChanged != nullptr)
-                view.onLaneHeightChanged (view.getLaneHeight());
+            if (e.mods.isShiftDown())
+            {
+                view.setLaneHeight (MultitrackView::trackHeight);
+                if (view.onLaneHeightChanged != nullptr)
+                    view.onLaneHeightChanged (view.getLaneHeight());
+            }
+            else
+            {
+                view.resetTrackHeight (trackId);
+            }
         }
     }
 
@@ -746,12 +764,17 @@ public:
         menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
-    // Dragged by its bottom edge, resizes all track lanes; dragged by its background, moves its track.
+    // Dragged by its bottom edge, resizes this track's lane (Shift-drag resizes all tracks);
+    // dragged by its background, moves its track.
     void mouseDrag (const torq::MouseEvent& e) override
     {
         if (resizingHeight)
         {
-            view.setLaneHeight (resizeStartHeight + (e.getScreenPosition().y - resizeStartY));
+            const auto target = resizeStartHeight + (e.getScreenPosition().y - resizeStartY);
+            if (resizeAllTracks || e.mods.isShiftDown())
+                view.setLaneHeight (target);
+            else
+                view.setTrackHeight (trackId, target);
             return;
         }
 
@@ -767,8 +790,10 @@ public:
     {
         if (std::exchange (resizingHeight, false))
         {
-            if (view.onLaneHeightChanged != nullptr)
+            const auto all = std::exchange (resizeAllTracks, false);
+            if (all && view.onLaneHeightChanged != nullptr)
                 view.onLaneHeightChanged (view.getLaneHeight());
+            repaint();
             return;
         }
 
@@ -808,7 +833,7 @@ private:
     float levels[2] {}, holds[2] {};
     int holdLeft[2] {};
     bool showingInput = false, clipped = false;
-    bool resizingHeight = false;
+    bool resizingHeight = false, resizeAllTracks = false, hoveringBottomEdge = false;
     int resizeStartY = 0, resizeStartHeight = MultitrackView::trackHeight;
     static constexpr int folderIndent = 8;
 };
@@ -2202,6 +2227,9 @@ void MultitrackView::changeListenerCallback (torq::ChangeBroadcaster*)
     for (auto it = hiddenEnvelopes.begin(); it != hiddenEnvelopes.end();)
         it = state->findTrack (*it) == nullptr ? hiddenEnvelopes.erase (it) : std::next (it);
 
+    for (auto it = trackHeights.begin(); it != trackHeights.end();)
+        it = state->findTrack (it->first) == nullptr ? trackHeights.erase (it) : std::next (it);
+
     rebuildHeaders();
     updateScrollBars();
     repaint();
@@ -2549,7 +2577,7 @@ void MultitrackView::layoutHeaders()
     {
         const auto hidden = i < tracks.size() && ! shown().isShown (tracks[i]);
         headers[i]->setVisible (! hidden);
-        headers[i]->setBounds (0, trackY ((int) i) - scrollY, headerArea.getWidth(), hidden ? 0 : laneHeight);
+        headers[i]->setBounds (0, trackY ((int) i) - scrollY, headerArea.getWidth(), hidden ? 0 : laneHeightOf ((int) i));
     }
 }
 
@@ -2581,6 +2609,52 @@ int MultitrackView::rowOf (int track) const
     return row + torq::jmax (0, track - (int) tracks.size());
 }
 
+int MultitrackView::laneHeightOf (int track) const noexcept
+{
+    const auto& tracks = shown().tracks;
+
+    if (torq::isPositiveAndBelow (track, (int) tracks.size()))
+        if (const auto it = trackHeights.find (tracks[(size_t) track].id); it != trackHeights.end())
+            return torq::jlimit (minLaneHeight, maxLaneHeight, it->second);
+
+    return laneHeight;
+}
+
+int MultitrackView::getTrackHeight (torq::uint32 trackId) const noexcept
+{
+    if (const auto it = trackHeights.find (trackId); it != trackHeights.end())
+        return torq::jlimit (minLaneHeight, maxLaneHeight, it->second);
+
+    return laneHeight;
+}
+
+void MultitrackView::setTrackHeight (torq::uint32 trackId, int height)
+{
+    if (trackId == 0)
+        return;
+
+    const auto limited = torq::jlimit (minLaneHeight, maxLaneHeight, height);
+    const auto current = getTrackHeight (trackId);
+
+    if (limited == current)
+        return;
+
+    trackHeights[trackId] = limited;
+    layoutHeaders();
+    updateScrollBars();
+    repaint();
+}
+
+void MultitrackView::resetTrackHeight (torq::uint32 trackId)
+{
+    if (trackHeights.erase (trackId) > 0)
+    {
+        layoutHeaders();
+        updateScrollBars();
+        repaint();
+    }
+}
+
 int MultitrackView::trackY (int track) const
 {
     // Past the last track, lanes go on as they would for new tracks.
@@ -2589,7 +2663,7 @@ int MultitrackView::trackY (int track) const
 
     for (int t = 0; t < torq::jmin (track, (int) tracks.size()); ++t)
         if (shown().isShown (tracks[(size_t) t]))
-            y += laneHeight + takeLaneCount (t) * takeLaneHeight();
+            y += laneHeightOf (t) + takeLaneCount (t) * takeLaneHeight();
 
     return y + torq::jmax (0, track - (int) tracks.size()) * laneHeight;
 }
@@ -2612,7 +2686,7 @@ int MultitrackView::takeLaneCount (int track) const
 torq::Rectangle<int> MultitrackView::takeLaneBounds (int track, int take, const SessionClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
-    const auto top = laneTop (track) + laneHeight + take * takeLaneHeight();
+    const auto top = laneTop (track) + laneHeightOf (track) + take * takeLaneHeight();
     return torq::Rectangle<float> (x0, (float) top + 2.0f, torq::jmax (2.0f, x1 - x0), (float) takeLaneHeight() - 4.0f).toNearestInt();
 }
 
@@ -2627,11 +2701,12 @@ std::optional<std::pair<std::pair<int, int>, int>> MultitrackView::takeLaneAt (t
 {
     const auto t = trackAt (p.y);
     const auto lanes = takeLaneCount (t);
+    const auto h = laneHeightOf (t);
 
-    if (lanes == 0 || p.y < laneTop (t) + laneHeight)
+    if (lanes == 0 || p.y < laneTop (t) + h)
         return std::nullopt;
 
-    const auto take = (p.y - laneTop (t) - laneHeight) / takeLaneHeight();
+    const auto take = (p.y - laneTop (t) - h) / takeLaneHeight();
     const auto& clips = shown().tracks[(size_t) t].clips;
 
     // The topmost clip there (later clips are drawn over earlier ones) that has the take.
@@ -2662,7 +2737,7 @@ int MultitrackView::trackAt (int y) const
         if (! shown().isShown (tracks[(size_t) t]))
             continue;
 
-        const auto span = laneHeight + takeLaneCount (t) * takeLaneHeight();
+        const auto span = laneHeightOf (t) + takeLaneCount (t) * takeLaneHeight();
 
         if (below < span)
             return t;
@@ -2686,7 +2761,7 @@ torq::int64 MultitrackView::frameForX (float x) const
 torq::Rectangle<int> MultitrackView::clipBounds (int track, const SessionClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
-    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
+    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeightOf (track) - 6.0f).toNearestInt();
 }
 
 std::optional<std::pair<int, int>> MultitrackView::clipAt (torq::Point<int> p) const
@@ -2708,7 +2783,7 @@ std::optional<std::pair<int, int>> MultitrackView::clipAt (torq::Point<int> p) c
 torq::Rectangle<int> MultitrackView::noteClipBounds (int track, const NoteClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
-    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
+    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeightOf (track) - 6.0f).toNearestInt();
 }
 
 std::optional<std::pair<int, int>> MultitrackView::noteClipAt (torq::Point<int> p) const
@@ -2886,10 +2961,11 @@ void MultitrackView::setLaneHeight (int height)
 {
     const auto limited = torq::jlimit (minLaneHeight, maxLaneHeight, height);
 
-    if (limited == laneHeight)
+    if (limited == laneHeight && trackHeights.empty())
         return;
 
     laneHeight = limited;
+    trackHeights.clear();
     layoutHeaders();
     updateScrollBars();
     repaint();
@@ -2988,7 +3064,7 @@ namespace
 
 float MultitrackView::yForValue (int track, const AutomationTarget& p, float value) const
 {
-    const auto top = (float) laneTop (track) + envelopeMargin, bottom = (float) (laneTop (track) + laneHeight) - envelopeMargin;
+    const auto top = (float) laneTop (track) + envelopeMargin, bottom = (float) (laneTop (track) + laneHeightOf (track)) - envelopeMargin;
     auto proportion = envelopeScale (p.parameter).convertTo0to1 (automationRange (p.parameter).clipValue (value));
 
     // Pan, and the surround pan's left and right: left at the top.
@@ -3000,7 +3076,7 @@ float MultitrackView::yForValue (int track, const AutomationTarget& p, float val
 
 float MultitrackView::valueForY (int track, const AutomationTarget& p, float y) const
 {
-    const auto top = (float) laneTop (track) + envelopeMargin, bottom = (float) (laneTop (track) + laneHeight) - envelopeMargin;
+    const auto top = (float) laneTop (track) + envelopeMargin, bottom = (float) (laneTop (track) + laneHeightOf (track)) - envelopeMargin;
     auto proportion = torq::jlimit (0.0f, 1.0f, (bottom - y) / (bottom - top));
 
     if (p.parameter == AutomationParameter::pan || p.parameter == AutomationParameter::surroundX)
@@ -3231,7 +3307,7 @@ void MultitrackView::drawEnvelope (torq::Graphics& g, int track, const Automatio
     g.setColour (colour.withAlpha (0.8f));
     g.setFont (11.0f);
     g.drawText (label + (points.empty() ? ": click the line to add a point" : ""),
-                torq::Rectangle<float> (left + 6.0f, (float) laneTop (track) + (float) laneHeight - 20.0f, 400.0f, 16.0f),
+                torq::Rectangle<float> (left + 6.0f, (float) laneTop (track) + (float) laneHeightOf (track) - 20.0f, 400.0f, 16.0f),
                 torq::Justification::centredLeft, false);
 
     if (points.empty())
@@ -3735,7 +3811,7 @@ void MultitrackView::drawTakeLanes (torq::Graphics& g, int track) const
 
     for (int k = 0; k < lanes; ++k)
     {
-        const auto top = laneTop (track) + laneHeight + k * takeLaneHeight();
+        const auto top = laneTop (track) + laneHeightOf (track) + k * takeLaneHeight();
         g.setColour (laneAlternate.darker (0.15f));
         g.fillRect (area.getX(), top, area.getWidth(), takeLaneHeight());
         g.setColour (laneLine);
@@ -3809,7 +3885,7 @@ void MultitrackView::paint (torq::Graphics& g)
             if (! s.isShown (s.tracks[(size_t) t]))
                 continue;
 
-            const auto lane = torq::Rectangle<int> (area.getX(), laneTop (t), area.getWidth(), laneHeight);
+            const auto lane = torq::Rectangle<int> (area.getX(), laneTop (t), area.getWidth(), laneHeightOf (t));
             g.setColour (s.tracks[(size_t) t].id == selectedTrackId ? Theme::hover : (rowOf (t) % 2 == 0 ? laneColour : laneAlternate));
             g.fillRect (lane);
 
@@ -4003,7 +4079,7 @@ void MultitrackView::paint (torq::Graphics& g)
 
             for (auto lane : lanes)
             {
-                const auto r = torq::Rectangle<float> (x0, (float) laneTop (lane) + 2.0f, torq::jmax (1.0f, x1 - x0), (float) laneHeight - 4.0f);
+                const auto r = torq::Rectangle<float> (x0, (float) laneTop (lane) + 2.0f, torq::jmax (1.0f, x1 - x0), (float) laneHeightOf (lane) - 4.0f);
                 g.setColour (Theme::danger.withAlpha (0.3f));
                 g.fillRoundedRectangle (r, 3.0f);
                 g.setColour (Theme::danger);
@@ -4020,7 +4096,7 @@ void MultitrackView::paint (torq::Graphics& g)
 
             if (dropsIntoFolder (from, trackDropIndex))
             {
-                g.drawRect (torq::Rectangle<int> (0, laneTop (trackDropIndex), getWidth(), laneHeight), 3);
+                g.drawRect (torq::Rectangle<int> (0, laneTop (trackDropIndex), getWidth(), laneHeightOf (trackDropIndex)), 3);
             }
             else
             {
@@ -4067,9 +4143,10 @@ void MultitrackView::paint (torq::Graphics& g)
     if (drag == Drag::drawNotes && drawEnd != drawStart && drawTrack >= 0 && ! s.tracks.empty())
     {
         const auto last = torq::jmin (drawTrack, (int) s.tracks.size() - 1);
-        const auto top = laneTop (last) + (drawTrack - last) * laneHeight;
+        const auto top = drawTrack < (int) s.tracks.size() ? laneTop (drawTrack) : laneTop (last) + laneHeightOf (last) + (drawTrack - last - 1) * laneHeight;
+        const auto h = laneHeightOf (drawTrack);
         const auto x0 = xForFrame (torq::jmin (drawStart, drawEnd)), x1 = xForFrame (torq::jmax (drawStart, drawEnd));
-        const auto r = torq::Rectangle<float> (x0, (float) top + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f);
+        const auto r = torq::Rectangle<float> (x0, (float) top + 3.0f, torq::jmax (2.0f, x1 - x0), (float) h - 6.0f);
         g.setColour (Theme::accent.withAlpha (0.25f));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (Theme::accent);
@@ -5766,8 +5843,9 @@ void MultitrackView::scrollToTrack (int track)
 {
     const auto visible = torq::jmax (1, timelineArea().getHeight());
     const auto top = trackY (track);
+    const auto h = laneHeightOf (track);
 
-    if (top < scrollY || top + laneHeight > scrollY + visible)
+    if (top < scrollY || top + h > scrollY + visible)
         scrollY = top;
 
     updateScrollBars();   // lays the headers out too
@@ -8269,12 +8347,27 @@ void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::Mous
         if (dh != 0)
         {
             wheelHeightAccum -= (double) dh;
-            const auto prev = laneHeight;
-            setLaneHeight (laneHeight + dh);
-            if (laneHeight == prev)
-                wheelHeightAccum = 0.0;
-            else if (onLaneHeightChanged != nullptr)
-                onLaneHeightChanged (laneHeight);
+            const auto& tracks = shown().tracks;
+            const int hovered = trackAt (e.y);
+            const torq::uint32 targetId = (! e.mods.isShiftDown() && torq::isPositiveAndBelow (hovered, (int) tracks.size()))
+                                              ? tracks[(size_t) hovered].id
+                                              : (! e.mods.isShiftDown() && selectedTrackId != 0 ? selectedTrackId : 0u);
+            if (targetId != 0)
+            {
+                const auto prev = getTrackHeight (targetId);
+                setTrackHeight (targetId, prev + dh);
+                if (getTrackHeight (targetId) == prev)
+                    wheelHeightAccum = 0.0;
+            }
+            else
+            {
+                const auto prev = laneHeight;
+                setLaneHeight (laneHeight + dh);
+                if (laneHeight == prev)
+                    wheelHeightAccum = 0.0;
+                else if (onLaneHeightChanged != nullptr)
+                    onLaneHeightChanged (laneHeight);
+            }
         }
     }
     else if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) * 1.35f)

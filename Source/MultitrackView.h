@@ -730,10 +730,14 @@ public:
     void zoomOut();
     void zoomToFit();
 
-    /** The height of every track's lane (and header), from minLaneHeight to maxLaneHeight;
-        trackHeight to start with. In short lanes the header shows only its top row. */
+    /** The default height of track lanes (and headers), from minLaneHeight to maxLaneHeight;
+        trackHeight to start with. Individual tracks can also be resized independently via
+        setTrackHeight (or by dragging a track header's bottom edge; Shift-drag resizes all). */
     int getLaneHeight() const noexcept               { return laneHeight; }
     void setLaneHeight (int);
+    int getTrackHeight (torq::uint32 trackId) const noexcept;
+    void setTrackHeight (torq::uint32 trackId, int height);
+    void resetTrackHeight (torq::uint32 trackId);
     std::function<void (int height)> onLaneHeightChanged;
 
     static constexpr int minLaneHeight = 40, maxLaneHeight = 312, laneHeightStep = 24;
@@ -874,6 +878,7 @@ private:
     int rowOf (int track) const;    // its lane's place among the shown tracks
     int trackY (int track) const;   // the top of its lane below the ruler, unscrolled: the shown tracks above, with their take lanes
     int takeLaneCount (int track) const;   // the take lanes shown under it: its most takes, when shown
+    int laneHeightOf (int track) const noexcept;
     int takeLaneHeight() const noexcept   { return torq::jmax (minLaneHeight / 2, laneHeight / 2); }
     torq::Rectangle<int> takeLaneBounds (int track, int take, const SessionClip&) const;
     torq::Rectangle<int> takeNameBounds (int track, int take, const SessionClip&) const;   // the take's name, at the left of its lane
@@ -962,6 +967,7 @@ private:
 
     double framesPerPixel = 1000.0, viewStart = 0.0;
     int laneHeight = trackHeight;
+    std::unordered_map<torq::uint32, int> trackHeights;
     double wheelHeightAccum = 0.0;
     int scrollY = 0;
     double wheelScrollAccumY = 0.0;
