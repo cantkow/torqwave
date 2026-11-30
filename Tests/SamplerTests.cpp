@@ -1900,11 +1900,35 @@ namespace
             Sampler::setFactoryFolder (folder);
             int compared = 0, different = 0;
 
+            juce::AudioFormatManager cmpFormats;
+            AudioFileIO::registerFormats (cmpFormats);
             for (const auto& found : juce::RangedDirectoryIterator (again, true, "*", juce::File::findFiles))
             {
                 const auto shipped = folder.getChildFile (found.getFile().getRelativePathFrom (again));
                 ++compared;
-                different += shipped.existsAsFile() && shipped.hasIdenticalContentTo (found.getFile()) ? 0 : 1;
+                bool same = shipped.existsAsFile() && shipped.hasIdenticalContentTo (found.getFile());
+                if (! same && shipped.existsAsFile() && found.getFile().hasFileExtension (".flac"))
+                {
+                    const auto a = AudioFileIO::load (shipped, cmpFormats);
+                    const auto b = AudioFileIO::load (found.getFile(), cmpFormats);
+                    if (a.snapshot != nullptr && b.snapshot != nullptr
+                        && a.snapshot->getNumChannels() == b.snapshot->getNumChannels()
+                        && a.snapshot->getNumFrames() == b.snapshot->getNumFrames()
+                        && juce::exactlyEqual (a.sampleRate, b.sampleRate))
+                    {
+                        const int chs = a.snapshot->getNumChannels();
+                        const int frames = (int) a.snapshot->getNumFrames();
+                        juce::AudioBuffer<float> ba (chs, frames), bb (chs, frames);
+                        a.snapshot->read (ba, 0, 0, frames);
+                        b.snapshot->read (bb, 0, 0, frames);
+                        same = true;
+                        for (int c = 0; c < chs && same; ++c)
+                            for (int i = 0; i < frames; ++i)
+                                if (std::abs (ba.getSample (c, i) - bb.getSample (c, i)) > 1e-6f)
+                                    { same = false; break; }
+                    }
+                }
+                different += same ? 0 : 1;
             }
 
             // The shipped files were rendered on Apple silicon. The Intel build's arithmetic rounds differently, so

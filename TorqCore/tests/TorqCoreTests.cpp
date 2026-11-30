@@ -1,21 +1,4 @@
-#include "tq/AudioBuffer.h"
-#include "tq/AudioDevices.h"
-#include "tq/AudioFormats.h"
-#include "tq/AudioGraph.h"
-#include "tq/Deflate.h"
-#include "tq/Events.h"
-#include "tq/Fft.h"
-#include "tq/Font.h"
-#include "tq/Graphics.h"
-#include "tq/Gui.h"
-#include "tq/ImageCodec.h"
-#include "tq/Ipc.h"
-#include "tq/Json.h"
-#include "tq/Math.h"
-#include "tq/Midi.h"
-#include "tq/Turtle.h"
-#include "tq/WireFormat.h"
-#include "tq/Xml.h"
+#include "tq/TorqHeader.h"
 #include "TorqCoreAssets.h"
 
 #include <cmath>
@@ -576,6 +559,129 @@ namespace
             check (flacsDecoded > 0, "flac: verified >= 1 real Data/Samples/*.flac file");
         }
 
+        // WAV BWF bext + cue markers + ltxt regions + 7.1 channelMask round-trip
+        {
+            const auto path = tmpDir / "test_bwf_markers_71.wav";
+            auto* wav = reg.findForExtension (".wav");
+            tq::AudioBuffer<float> eight (8, 512);
+            for (int ch = 0; ch < 8; ++ch)
+                for (int i = 0; i < 512; ++i)
+                    eight.setSample (ch, i, static_cast<float> (0.1 * (ch + 1) * std::sin (tq::twoPi * 220.0 * i / 48000.0)));
+            tq::AudioWriteOptions opt;
+            opt.sampleRate = 48000.0;
+            opt.numChannels = 8;
+            opt.bitsPerSample = 24;
+            opt.channelMask = 0x63fu;
+            opt.metadata["bwav description"] = "Studio Master";
+            opt.metadata["bwav originator"] = "Torqwave";
+            opt.metadata["bwav time reference"] = "480000";
+            opt.metadata["NumCuePoints"] = "2";
+            opt.metadata["Cue0Identifier"] = "1";
+            opt.metadata["Cue0Offset"] = "100";
+            opt.metadata["Cue1Identifier"] = "2";
+            opt.metadata["Cue1Offset"] = "300";
+            opt.metadata["NumCueLabels"] = "1";
+            opt.metadata["CueLabel0Identifier"] = "1";
+            opt.metadata["CueLabel0Text"] = "Chorus";
+            opt.metadata["NumCueRegions"] = "1";
+            opt.metadata["CueRegion0Identifier"] = "2";
+            opt.metadata["CueRegion0SampleLength"] = "150";
+            opt.metadata["CueRegion0Text"] = "Solo";
+            {
+                auto w = wav->createFileWriter (path, opt);
+                check (w != nullptr && w->write (eight.getArrayOfReadPointers(), 512) && w->finalize(), "wav: write BWF+markers+7.1");
+            }
+            auto r = reg.openFile (path);
+            check (r != nullptr && r->numChannels == 8 && r->channelMask == 0x63fu
+                   && r->metadata["bwav description"] == "Studio Master"
+                   && r->metadata["bwav time reference"] == "480000"
+                   && r->metadata["NumCuePoints"] == "2"
+                   && r->metadata["CueLabel0Text"] == "Chorus"
+                   && r->metadata["CueRegion0SampleLength"] == "150"
+                   && r->metadata["CueRegion0Text"] == "Solo",
+                   "wav: BWF bext + cue markers + ltxt regions + 7.1 channelMask round-trip");
+        }
+
+        // AIFF MARK chunk write + read round-trip
+        {
+            const auto path = tmpDir / "test_markers.aiff";
+            auto* aiff = reg.findForExtension (".aiff");
+            tq::AudioWriteOptions opt;
+            opt.sampleRate = 48000.0; opt.numChannels = 2; opt.bitsPerSample = 16;
+            opt.metadata["NumCuePoints"] = "1";
+            opt.metadata["Cue0Identifier"] = "1";
+            opt.metadata["Cue0Offset"] = "256";
+            opt.metadata["NumCueLabels"] = "1";
+            opt.metadata["CueLabel0Identifier"] = "1";
+            opt.metadata["CueLabel0Text"] = "Bridge";
+            {
+                auto w = aiff->createFileWriter (path, opt);
+                check (w != nullptr && w->write (buf.getArrayOfReadPointers(), 512) && w->finalize(), "aiff: write MARK");
+            }
+            auto r = reg.openFile (path);
+            check (r != nullptr && r->metadata["NumCuePoints"] == "1"
+                   && r->metadata["Cue0Offset"] == "256"
+                   && r->metadata["CueLabel0Text"] == "Bridge",
+                   "aiff: MARK chunk round-trip");
+        }
+
+        // Clean-room Ogg Vorbis I decoder against real libvorbis-encoded .ogg (if ffmpeg available)
+        if (std::filesystem::exists ("/opt/homebrew/bin/ffmpeg"))
+        {
+            const auto wavIn  = tmpDir / "ogg_src.wav";
+            const auto oggOut = tmpDir / "ogg_test.ogg";
+            tq::AudioBuffer<float> tone (2, 24000);
+            for (int i = 0; i < 24000; ++i)
+            {
+                tone.setSample (0, i, static_cast<float> (0.4 * std::sin (tq::twoPi * 440.0 * i / 48000.0)));
+                tone.setSample (1, i, static_cast<float> (0.4 * std::sin (tq::twoPi * 660.0 * i / 48000.0)));
+            }
+            {
+                tq::AudioWriteOptions opt;
+                opt.sampleRate = 48000.0; opt.numChannels = 2; opt.bitsPerSample = 16;
+                auto w = reg.findForExtension (".wav")->createFileWriter (wavIn, opt);
+                w->write (tone.getArrayOfReadPointers(), 24000);
+                w->finalize();
+            }
+            const std::string cmd = "/opt/homebrew/bin/ffmpeg -y -v error -i \"" + wavIn.string()
+                                  + "\" -c:a vorbis -strict -2 -b:a 192k -metadata title=\"TorqVorbis\" \"" + oggOut.string() + "\"";
+            if (std::system (cmd.c_str()) == 0 && std::filesystem::exists (oggOut))
+            {
+                auto r = reg.openFile (oggOut);
+                check (r != nullptr && r->numChannels == 2 && std::abs (r->sampleRate - 48000.0) < 1.0
+                       && r->lengthInSamples >= 20000,
+                       "ogg: clean-room Vorbis I decodes real libvorbis file");
+                if (r)
+                {
+                    tq::AudioBuffer<float> dec (2, static_cast<int> (r->lengthInSamples));
+                    r->read (dec, 0, dec.getNumSamples(), 0);
+                    // Compare directly against ffmpeg's own reference decode of the exact same .ogg file!
+                    const auto refWav = tmpDir / "ogg_ref.wav";
+                    const std::string decCmd = "/opt/homebrew/bin/ffmpeg -y -v error -i \"" + oggOut.string()
+                                             + "\" -c:a pcm_f32le \"" + refWav.string() + "\"";
+                    std::system (decCmd.c_str());
+                    auto refReader = reg.openFile (refWav);
+                    tq::AudioBuffer<float> ref (2, refReader ? static_cast<int> (refReader->lengthInSamples) : 0);
+                    if (refReader) refReader->read (ref, 0, ref.getNumSamples(), 0);
+
+                    const int nCheck = tq::min (dec.getNumSamples(), ref.getNumSamples());
+                    double sig0 = 0.0, err0 = 0.0, sig1 = 0.0, err1 = 0.0;
+                    for (int i = 0; i < nCheck; ++i)
+                    {
+                        const double r0 = ref.getSample (0, i), d0 = dec.getSample (0, i);
+                        const double r1 = ref.getSample (1, i), d1 = dec.getSample (1, i);
+                        sig0 += r0 * r0; err0 += (d0 - r0) * (d0 - r0);
+                        sig1 += r1 * r1; err1 += (d1 - r1) * (d1 - r1);
+                    }
+                    const double snr0 = 10.0 * std::log10 (sig0 / tq::max (1e-12, err0));
+                    const double snr1 = 10.0 * std::log10 (sig1 / tq::max (1e-12, err1));
+                    check (snr0 > 100.0 && snr1 > 100.0,
+                           "ogg: Vorbis I vs ffmpeg ref SNR L=" + std::to_string (snr0)
+                           + " dB R=" + std::to_string (snr1) + " dB (>100 dB)");
+                }
+            }
+        }
+
         std::error_code ec;
         std::filesystem::remove_all (tmpDir, ec);
     }
@@ -1024,6 +1130,190 @@ namespace
                 ++orangePixels;
         check (orangePixels > 200, "gui: Design G1 widgets render Torqwave hot orange (" + std::to_string (orangePixels) + " px)");
     }
+
+    void testCoreTypesSocketDspAndWidgets()
+    {
+        // Str utilities
+        check (tq::Str::toLower ("TorqWave") == "torqwave" && tq::Str::toUpper ("abc") == "ABC", "core: Str case conversion");
+        check (tq::Str::equalsIgnoreCase ("WAV", "wav") && tq::Str::containsIgnoreCase ("Hello Torqwave", "torq"), "core: Str ignoreCase");
+        check (tq::Str::replaceAll ("a-b-c", "-", "::") == "a::b::c", "core: Str replaceAll");
+        check (tq::Str::toInt64 (" 42000 ") == 42000 && tq::approximatelyEqual (tq::Str::toDouble ("3.14"), 3.14, 1e-9), "core: Str parse nums");
+
+        // File + TemporaryFile + PropertiesFile
+        const auto tmpRoot = tq::File::getSpecialTempDirectory().getChildFile ("torqcore_coretypes_test");
+        tmpRoot.createDirectory();
+        const auto target = tmpRoot.getChildFile ("settings.xml");
+        {
+            tq::TemporaryFile tf (target);
+            check (tf.getFile().replaceWithText ("hello torqcore") && tf.overwriteTargetFileWithTemporary(), "core: atomic TemporaryFile replace");
+        }
+        check (target.existsAsFile() && target.loadFileAsString() == "hello torqcore", "core: File read/write");
+        check (target.hasFileExtension ("xml;json"), "core: File::hasFileExtension");
+
+        const auto propsFile = tmpRoot.getChildFile ("app.settings");
+        {
+            tq::PropertiesFile pf (propsFile);
+            pf.setValue ("theme", std::string ("dark"));
+            pf.setValue ("rate", 48000);
+            pf.setValue ("enabled", true);
+            check (pf.save(), "core: PropertiesFile saves XML");
+        }
+        {
+            tq::PropertiesFile pf (propsFile);
+            check (pf.getValue ("theme") == "dark" && pf.getIntValue ("rate") == 48000 && pf.getBoolValue ("enabled"),
+                   "core: PropertiesFile reloads XML values");
+        }
+
+        // Thread + SpinLock + CriticalSection
+        struct CounterThread : tq::Thread
+        {
+            std::atomic<int> count { 0 };
+            tq::WaitableEvent started;
+            CounterThread() : tq::Thread ("TorqCoreTestThread") {}
+            void run() override
+            {
+                while (! threadShouldExit() && count.load() < 5)
+                {
+                    ++count;
+                    started.signal();
+                    sleep (1);
+                }
+            }
+        } thr;
+        thr.startThread();
+        check (thr.started.wait (2000) && thr.stopThread (2000) && thr.count.load() >= 1, "core: Thread lifecycle");
+        check (tq::SystemStats::getNumCpus() >= 1 && ! tq::SystemStats::getOperatingSystemName().empty(), "core: SystemStats");
+        tmpRoot.deleteRecursively();
+
+        // StreamingSocket loopback TCP test
+        tq::StreamingSocket listener;
+        check (listener.createListener (0, "127.0.0.1") && listener.getBoundPort() > 0, "socket: creates loopback listener");
+        const int port = listener.getBoundPort();
+        std::string received;
+        std::thread server ([&] {
+            if (auto client = listener.waitForNextConnection())
+            {
+                char buf[32] {};
+                const int n = client->read (buf, 5, true);
+                if (n > 0) received.assign (buf, static_cast<size_t> (n));
+                client->write ("PONG!", 5);
+            }
+        });
+        tq::StreamingSocket client;
+        check (client.connect ("127.0.0.1", port, 2000), "socket: connects to loopback server");
+        client.write ("PING!", 5);
+        char reply[16] {};
+        const int got = client.read (reply, 5, true);
+        server.join();
+        check (received == "PING!" && got == 5 && std::memcmp (reply, "PONG!", 5) == 0, "socket: TCP round-trip PING/PONG");
+
+        // DspExtras: LagrangeInterpolator, SmoothedValue, SchroederReverb, MidiMessageCollector
+        tq::LagrangeInterpolator interp;
+        std::vector<float> rampIn (256), rampOut (128);
+        for (int i = 0; i < 256; ++i) rampIn[static_cast<size_t> (i)] = static_cast<float> (i) / 256.0f;
+        const int used = interp.process (2.0, rampIn.data(), rampOut.data(), 64);
+        check (used == 128 && tq::approximatelyEqual (rampOut[10], 20.0f / 256.0f, 1e-2f), "dsp: LagrangeInterpolator 2x");
+
+        tq::SmoothedValue<float> smooth (0.0f);
+        smooth.reset (10);
+        smooth.setTargetValue (1.0f);
+        float last = 0.0f;
+        for (int i = 0; i < 10; ++i) last = smooth.getNextValue();
+        check (tq::approximatelyEqual (last, 1.0f, 1e-6f) && ! smooth.isSmoothing(), "dsp: SmoothedValue reaches target");
+
+        tq::SchroederReverb rev;
+        rev.setSampleRate (48000.0);
+        std::vector<float> revL (2048, 0.0f), revR (2048, 0.0f);
+        revL[0] = revR[0] = 1.0f;
+        rev.processStereo (revL.data(), revR.data(), 2048);
+        float tailEnergy = 0.0f;
+        for (int i = 1000; i < 2048; ++i) tailEnergy += std::abs (revL[static_cast<size_t> (i)]);
+        check (tailEnergy > 0.01f, "dsp: SchroederReverb produces stereo impulse tail");
+
+        tq::MidiMessageCollector col;
+        col.reset (48000.0);
+        auto m = tq::MidiMessage::noteOn (1, 60, uint8_t (100));
+        m.setTimeStamp (0.002);
+        col.addMessageToQueue (m);
+        tq::MidiBuffer mb;
+        col.removeNextBlockOfMessages (mb, 256);
+        int evCount = 0, firstSample = -1;
+        for (const auto& ev : mb) { ++evCount; if (firstSample < 0) firstSample = ev.samplePosition; }
+        check (evCount == 1 && firstSample == 96, "dsp: MidiMessageCollector maps timestamp to sample offset");
+
+        // AudioDeviceManager XML state round-trip
+        tq::AudioDeviceManager adm;
+        auto stateXml = adm.createStateXml();
+        check (stateXml != nullptr && stateXml->getTagName() == "DEVICESETUP", "audio-mgr: creates DEVICESETUP XML");
+
+        // Design G1 Extended Widgets
+        tq::ToggleButton tog ("Bypass");
+        tog.setBounds (0, 0, 100, 24);
+        int togClicks = 0;
+        tog.onClick = [&] { ++togClicks; };
+        tog.setToggleState (true, true);
+        check (tog.getToggleState() && togClicks == 1, "widgets: ToggleButton toggles and notifies");
+
+        tq::ComboBox cb;
+        cb.addItem ("44.1 kHz", 1);
+        cb.addItem ("48 kHz", 2);
+        cb.setSelectedId (2, false);
+        check (cb.getText() == "48 kHz", "widgets: ComboBox selection");
+
+        tq::TextEditor te;
+        te.insertTextAtCaret ("Torq");
+        tq::KeyEvent ke; ke.unicodeChar = '!';
+        te.keyPressed (ke);
+        check (te.getText() == "Torq!", "widgets: TextEditor typing");
+
+        tq::PopupMenu menu;
+        int chosen = 0;
+        menu.addItem ("Export WAV", [&] { chosen = 42; });
+        check (menu.triggerItem (1) && chosen == 42, "widgets: PopupMenu triggers action");
+
+        tq::CommandManager cm;
+        int cmdRan = 0;
+        cm.registerCommand ({ 101, "Play", "Transport", 32, 0, [&] { ++cmdRan; } });
+        tq::KeyEvent spaceKey; spaceKey.keyCode = 32;
+        check (cm.handleKeyPress (spaceKey) && cmdRan == 1, "widgets: CommandManager dispatches shortcut");
+
+        tq::Component tabBodyA, tabBodyB;
+        tq::TabbedComponent tabs;
+        tabs.setBounds (0, 0, 200, 120);
+        tabs.addTab ("Osc", &tabBodyA);
+        tabs.addTab ("FX", &tabBodyB);
+        tabs.setCurrentTabIndex (1);
+        check (tabs.getCurrentTabIndex() == 1 && tabBodyB.isVisible() && ! tabBodyA.isVisible(), "widgets: TabbedComponent switches tabs");
+
+        // TorqHeader unified API smoke verification
+        tq::String s ("Torqwave");
+        check (s.toUpperCase() == "TORQWAVE" && s.startsWith ("Torq") && s.endsWith ("wave"), "compat: tq::String");
+        tq::StringArray sa = tq::StringArray::fromTokens ("wav;aif;flac", ";", "");
+        check (sa.size() == 3 && sa.contains ("flac"), "compat: tq::StringArray");
+        tq::MemoryBlock memBlk ("hello", 5);
+        const tq::String b64 = memBlk.toBase64Encoding();
+        tq::MemoryBlock mb2;
+        check (mb2.fromBase64Encoding (b64) && mb2 == memBlk, "compat: tq::MemoryBlock Base64");
+        tq::BigInteger bi; bi.setRange (0, 6, true);
+        check (bi.countNumberOfSetBits() == 6 && bi.getHighestBit() == 5, "compat: tq::BigInteger");
+        const auto cs71 = tq::AudioChannelSet::create7point1();
+        check (cs71.size() == 8 && ! cs71.isDisabled(), "compat: tq::AudioChannelSet 7.1");
+        tq::PluginDescription pd;
+        pd.name = "TorqGain"; pd.pluginFormatName = "LV2"; pd.uniqueId = 0x1234;
+        auto pdXml = pd.createXml();
+        tq::PluginDescription pd2;
+        check (pdXml != nullptr && pd2.loadFromXml (*pdXml) && pd2.name == "TorqGain" && pd2.uniqueId == 0x1234,
+               "compat: tq::PluginDescription XML round-trip");
+        tq::AudioParameterFloat pf ("gain", "Gain", 0.0f, 2.0f, 1.0f);
+        pf = 1.5f;
+        check (tq::approximatelyEqual (pf.get(), 1.5f, 1e-5f), "compat: tq::AudioParameterFloat");
+        tq::Image img (tq::Image::ARGB, 32, 32, true);
+        {
+            tq::Graphics g (img);
+            g.fillAll (tq::Colours::orange);
+        }
+        check (img.getPixelAt (16, 16) == tq::Colours::orange, "compat: tq::Image + tq::Graphics Design G1 fill");
+    }
 }
 
 int main()
@@ -1044,6 +1334,7 @@ int main()
     testAudioGraphAndPluginHosts();
     testEvents();
     testGuiAndNativeWindow();
+    testCoreTypesSocketDspAndWidgets();
 
     std::cout << "TorqCoreTests: " << gPassed << " passed, " << gFailed << " failed.\n";
     return gFailed == 0 ? 0 : 1;

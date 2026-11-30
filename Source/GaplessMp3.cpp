@@ -171,81 +171,34 @@ namespace
 #endif
 
 #if JUCE_LINUX
+ #include "Ffmpeg.h"
+ #include "TorqAudioFormatBridge.h"
 namespace
 {
-    /** JUCE's MP3 reader, only ever read on from where it is or from the very start. Its jumps land
-        frames away from where they are asked (two frames in a VBR file; MPEG-2's 576-sample frames are
-        counted as 1,152), but decoding on, and going back to the start, are exact. So a read ahead
-        decodes up to it, and a read behind starts again from the beginning: slower when jumping
-        about, the same samples from anywhere as from the start. */
-    class SequentialReader final : public juce::AudioFormatReader
+    class FfmpegMp3Reader final : public juce::AudioFormatReader
     {
     public:
-        /** halfFrames: an MPEG-2 or 2.5 file, whose frames JUCE counts as 1,152 samples where they
-            hold 576, so its length is twice what the file holds (the rest reads as silence). */
-        SequentialReader (juce::AudioFormatReader* r, bool halfFrames)
-            : AudioFormatReader (nullptr, r->getFormatName()), reader (r)
+        FfmpegMp3Reader (std::unique_ptr<juce::TemporaryFile> t, std::unique_ptr<juce::AudioFormatReader> r)
+            : AudioFormatReader (nullptr, "MP3 file"), temp (std::move (t)), wav (std::move (r))
         {
-            sampleRate = reader->sampleRate;
-            bitsPerSample = reader->bitsPerSample;
-            lengthInSamples = halfFrames ? reader->lengthInSamples / 2 : reader->lengthInSamples;
-            numChannels = reader->numChannels;
-            usesFloatingPointData = reader->usesFloatingPointData;
-            metadataValues = reader->metadataValues;
+            sampleRate = wav->sampleRate;
+            bitsPerSample = 32;
+            usesFloatingPointData = true;
+            lengthInSamples = wav->lengthInSamples;
+            numChannels = wav->numChannels;
+            metadataValues = wav->metadataValues;
         }
 
         bool readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
                           juce::int64 startSampleInFile, int numSamples) override
         {
-            if (startSampleInFile < next)
-                next = 0;   // JUCE's reader goes back to the first frame, exactly, for a read from 0
-
-            if (next < startSampleInFile)
-            {
-                juce::AudioBuffer<float> discard ((int) numChannels, 16384);
-
-                while (next < startSampleInFile)
-                {
-                    const auto n = (int) juce::jmin ((juce::int64) discard.getNumSamples(), startSampleInFile - next);
-                    reader->readSamples (reinterpret_cast<int* const*> (discard.getArrayOfWritePointers()), (int) numChannels, 0, next, n);
-                    next += n;
-                }
-            }
-
-            next = startSampleInFile + numSamples;
-            return reader->readSamples (destChannels, numDestChannels, startOffsetInDestBuffer, startSampleInFile, numSamples);
+            return wav->readSamples (destChannels, numDestChannels, startOffsetInDestBuffer, startSampleInFile, numSamples);
         }
 
     private:
-        std::unique_ptr<juce::AudioFormatReader> reader;
-        juce::int64 next = 0;   // where JUCE's reader is: the end of the last read
+        std::unique_ptr<juce::TemporaryFile> temp;
+        std::unique_ptr<juce::AudioFormatReader> wav;
     };
-
-    /** Whether the MP3 data at the stream's position starts with an MPEG-2 or 2.5 frame (576 samples),
-        after any ID3v2 tag. The stream is left where it was. */
-    bool startsWithHalfFrames (juce::InputStream& in)
-    {
-        const auto start = in.getPosition();
-        const juce::ScopeGuard rewind { [&] { in.setPosition (start); } };
-        juce::uint8 h[10] {};
-
-        if (in.read (h, 10) != 10)
-            return false;
-
-        auto frameStart = start;
-
-        if (h[0] == 'I' && h[1] == 'D' && h[2] == '3')
-            frameStart += 10 + (((juce::int64) (h[6] & 0x7f) << 21) | ((h[7] & 0x7f) << 14) | ((h[8] & 0x7f) << 7) | (h[9] & 0x7f))
-                          + ((h[5] & 0x10) != 0 ? 10 : 0);
-
-        if (! in.setPosition (frameStart) || in.read (h, 4) != 4 || h[0] != 0xff || (h[1] & 0xe0) != 0xe0)
-            return false;
-
-        // The version bits: 11 MPEG-1, 10 MPEG-2, 00 MPEG-2.5 (01 is reserved). Layer III only.
-        const auto version = (h[1] >> 3) & 3;
-        const auto layer3 = ((h[1] >> 1) & 3) == 1;
-        return layer3 && (version == 2 || version == 0);
-    }
 }
 #endif
 
@@ -312,56 +265,77 @@ std::optional<GaplessMp3Format::Gap> GaplessMp3Format::readGap (juce::InputStrea
 
 juce::AudioFormatReader* GaplessMp3Format::createReaderFor (juce::InputStream* in, bool deleteStreamIfOpeningFails)
 {
-    const auto gap = in != nullptr ? readGap (*in) : std::optional<Gap>();
-   #if JUCE_LINUX
-    const auto halfFrames = in != nullptr && startsWithHalfFrames (*in);
-   #endif
+    std::unique_ptr<juce::InputStream> owned (in);
+    const auto fail = [&]() -> juce::AudioFormatReader* {
+        if (! deleteStreamIfOpeningFails)
+            owned.release();
+        return nullptr;
+    };
+
+    if (in == nullptr)
+        return nullptr;
 
    #if JUCE_WINDOWS
-    // Windows' own decoder, through a reader that finds any position to the frame (JUCE's MP3 reader
-    // lands a frame or more away when it seeks).
-    if (in != nullptr)
+    const auto gap = readGap (*in);
+    if (auto scanned = scanFrames (*in, gap))
     {
-        if (auto scanned = scanFrames (*in, gap))
-        {
-            // MPEGLAYER3WAVEFORMAT's own fields: id, flags, block size, frames a block, codec delay.
-            juce::MemoryBlock layer3;
-            const auto put16 = [&layer3] (int x) { const juce::uint8 b[] { (juce::uint8) x, (juce::uint8) (x >> 8) }; layer3.append (b, 2); };
-            put16 (1);
-            put16 (0);
-            put16 (0);
-            put16 (scanned->first.size);
-            put16 (1);
-            put16 (1393);
-            juce::String error;
+        juce::MemoryBlock layer3;
+        const auto put16 = [&layer3] (int x) { const juce::uint8 b[] { (juce::uint8) x, (juce::uint8) (x >> 8) }; layer3.append (b, 2); };
+        put16 (1);
+        put16 (0);
+        put16 (0);
+        put16 (scanned->first.size);
+        put16 (1);
+        put16 (1393);
+        juce::String error;
 
-            if (auto decoder = MediaFoundation::Decoder::create ("mp3", layer3, scanned->first.sampleRate, scanned->first.channels, 16, error))
-                return new PacketReader (in, getFormatName(), std::move (scanned->stream), scanned->first.sampleRate, std::move (decoder));
-        }
+        if (auto decoder = MediaFoundation::Decoder::create ("mp3", layer3, scanned->first.sampleRate, scanned->first.channels, 16, error))
+            return new PacketReader (owned.release(), getFormatName(), std::move (scanned->stream), scanned->first.sampleRate, std::move (decoder));
     }
+   #elif JUCE_LINUX
+    const auto ffmpeg = Ffmpeg::find();
+    if (ffmpeg == juce::File())
+        return fail();
+
+    const auto start = in->getPosition();
+    juce::uint8 head[3] {};
+    if (in->read (head, 3) != 3
+        || ! ((head[0] == 'I' && head[1] == 'D' && head[2] == '3')
+              || (head[0] == 0xff && (head[1] & 0xe0) == 0xe0 && (head[1] & 0x06) == 0x02)))
+    {
+        in->setPosition (start);
+        return fail();
+    }
+    in->setPosition (start);
+
+    juce::File source;
+    std::unique_ptr<juce::TemporaryFile> copy;
+    if (auto* fileStream = dynamic_cast<juce::FileInputStream*> (in))
+    {
+        source = fileStream->getFile();
+    }
+    else
+    {
+        copy = std::make_unique<juce::TemporaryFile> (".mp3");
+        juce::FileOutputStream out (copy->getFile());
+        if (out.failedToOpen() || out.writeFromInputStream (*in, -1) <= 0 || ! out.getStatus().wasOk())
+            return fail();
+        out.flush();
+        source = copy->getFile();
+        in->setPosition (start);
+    }
+
+    auto wav = std::make_unique<juce::TemporaryFile> (".wav");
+    if (Ffmpeg::decode (ffmpeg, source, wav->getFile()).isNotEmpty())
+        return fail();
+
+    auto wavFmt = TorqAudioBridge::createWavFormat();
+    std::unique_ptr<juce::AudioFormatReader> reader (wavFmt->createReaderFor (new juce::FileInputStream (wav->getFile()), true));
+    if (reader == nullptr)
+        return fail();
+
+    return new FfmpegMp3Reader (std::move (wav), std::move (reader));
    #endif
-    auto* reader = MP3AudioFormat::createReaderFor (in, deleteStreamIfOpeningFails);
 
-   #if JUCE_LINUX
-    // With no system decoder here, JUCE's reader decodes: read only onwards or from the start
-    // (SequentialReader), so a read gives the same samples from anywhere as reading from the start does.
-    if (reader != nullptr)
-        reader = new SequentialReader (reader, halfFrames);
-   #endif
-
-    if (reader == nullptr || ! gap.has_value())
-        return reader;
-
-    // The decoder's own delay shifts everything: past the encoder's delay at the start, and taken off
-    // the padding at the end (which LAME makes at least that long).
-    const auto skip = (juce::int64) gap->delay + decoderDelay;
-    const auto length = reader->lengthInSamples - gap->delay - gap->padding;
-
-    if (length <= 0)
-        return reader;
-
-    auto metadata = reader->metadataValues;
-    auto* trimmed = new juce::AudioSubsectionReader (reader, skip, length, true);
-    trimmed->metadataValues = std::move (metadata);
-    return trimmed;
+    return fail();
 }

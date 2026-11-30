@@ -386,9 +386,9 @@ target_compile_definitions(Torqwave PRIVATE
     # ASIO devices on Windows, from the ASIO SDK headers JUCE bundles. Steinberg licenses the SDK
     # under GPLv3 as one of its two licences (since SDK 2.3.4), which combines with the AGPLv3.
     JUCE_ASIO=$<IF:$<PLATFORM_ID:Windows>,1,0>
-    JUCE_USE_FLAC=1
-    JUCE_USE_OGGVORBIS=1
-    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_USE_FLAC=0
+    JUCE_USE_OGGVORBIS=0
+    JUCE_USE_MP3AUDIOFORMAT=0
     JUCE_WEB_BROWSER=0
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_VERSION>")

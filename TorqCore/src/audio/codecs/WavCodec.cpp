@@ -200,7 +200,177 @@ namespace
             if ((dataBytesWritten & 1u) != 0)
                 out.put ('\0');
 
-            // Write optional LIST/INFO metadata chunk
+            auto writeChunk = [this] (const char id[4], const std::vector<uint8_t>& body) {
+                if (body.empty()) return;
+                uint8_t hdr[8] = { static_cast<uint8_t> (id[0]), static_cast<uint8_t> (id[1]),
+                                   static_cast<uint8_t> (id[2]), static_cast<uint8_t> (id[3]), 0, 0, 0, 0 };
+                ByteOrder::writeLE32 (hdr + 4, static_cast<uint32_t> (body.size()));
+                out.write (reinterpret_cast<const char*> (hdr), 8);
+                out.write (reinterpret_cast<const char*> (body.data()), static_cast<std::streamsize> (body.size()));
+                if ((body.size() & 1u) != 0)
+                    out.put ('\0');
+            };
+
+            auto getMeta = [this] (const std::string& k) -> std::string {
+                auto it = meta.find (k);
+                return it != meta.end() ? it->second : std::string();
+            };
+
+            // 1. Optional Broadcast Wave (bext) chunk (602 bytes, EBU Tech 3285 v1)
+            const std::string bDesc = getMeta ("bwav description");
+            const std::string bOrig = getMeta ("bwav originator");
+            const std::string bRef  = getMeta ("bwav originator ref");
+            const std::string bDate = getMeta ("bwav origination date");
+            const std::string bTime = getMeta ("bwav origination time");
+            const std::string bTref = getMeta ("bwav time reference");
+            if (! bDesc.empty() || ! bOrig.empty() || ! bRef.empty() || ! bDate.empty() || ! bTime.empty() || ! bTref.empty())
+            {
+                std::vector<uint8_t> bext (602, 0);
+                auto putStr = [&bext] (size_t off, size_t maxLen, const std::string& s) {
+                    const size_t n = min (maxLen, s.size());
+                    if (n > 0) std::memcpy (bext.data() + off, s.data(), n);
+                };
+                putStr (0, 256, bDesc);
+                putStr (256, 32, bOrig);
+                putStr (288, 32, bRef);
+                putStr (320, 10, bDate);
+                putStr (330, 8, bTime);
+                uint64_t trefVal = 0;
+                if (! bTref.empty())
+                {
+                    try { trefVal = static_cast<uint64_t> (std::stoull (bTref)); } catch (...) { trefVal = 0; }
+                }
+                ByteOrder::writeLE64 (bext.data() + 338, trefVal);
+                ByteOrder::writeLE16 (bext.data() + 346, 1); // BWF version 1
+                writeChunk ("bext", bext);
+            }
+
+            // 2. Optional cue + LIST/adtl (labl + ltxt) chunks for markers & regions
+            const std::string numCuesStr = getMeta ("NumCuePoints");
+            int numCues = 0;
+            if (! numCuesStr.empty())
+            {
+                try { numCues = std::stoi (numCuesStr); } catch (...) { numCues = 0; }
+            }
+            if (numCues > 0)
+            {
+                std::vector<uint8_t> cueBody (4u + static_cast<size_t> (numCues) * 24u, 0);
+                ByteOrder::writeLE32 (cueBody.data(), static_cast<uint32_t> (numCues));
+                for (int i = 0; i < numCues; ++i)
+                {
+                    const std::string pfx = "Cue" + std::to_string (i);
+                    uint32_t cid = static_cast<uint32_t> (i + 1);
+                    uint32_t offset = 0;
+                    try { if (auto s = getMeta (pfx + "Identifier"); ! s.empty()) cid = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "Offset"); ! s.empty()) offset = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    uint8_t* e = cueBody.data() + 4 + static_cast<size_t> (i) * 24u;
+                    ByteOrder::writeLE32 (e + 0, cid);
+                    ByteOrder::writeLE32 (e + 4, offset);
+                    std::memcpy (e + 8, "data", 4);
+                    ByteOrder::writeLE32 (e + 12, 0);
+                    ByteOrder::writeLE32 (e + 16, 0);
+                    ByteOrder::writeLE32 (e + 20, offset);
+                }
+                writeChunk ("cue ", cueBody);
+
+                std::vector<uint8_t> adtl;
+                adtl.insert (adtl.end(), { 'a','d','t','l' });
+                int numLabels = 0;
+                try { if (auto s = getMeta ("NumCueLabels"); ! s.empty()) numLabels = std::stoi (s); } catch (...) {}
+                for (int i = 0; i < numLabels; ++i)
+                {
+                    const std::string pfx = "CueLabel" + std::to_string (i);
+                    uint32_t cid = static_cast<uint32_t> (i + 1);
+                    try { if (auto s = getMeta (pfx + "Identifier"); ! s.empty()) cid = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    const std::string txt = getMeta (pfx + "Text");
+                    const uint32_t subSz = static_cast<uint32_t> (4u + txt.size() + 1u);
+                    uint8_t h[12] = { 'l','a','b','l', 0,0,0,0, 0,0,0,0 };
+                    ByteOrder::writeLE32 (h + 4, subSz);
+                    ByteOrder::writeLE32 (h + 8, cid);
+                    adtl.insert (adtl.end(), h, h + 12);
+                    adtl.insert (adtl.end(), txt.begin(), txt.end());
+                    adtl.push_back (0);
+                    if ((subSz & 1u) != 0) adtl.push_back (0);
+                }
+                int numRegions = 0;
+                try { if (auto s = getMeta ("NumCueRegions"); ! s.empty()) numRegions = std::stoi (s); } catch (...) {}
+                for (int i = 0; i < numRegions; ++i)
+                {
+                    const std::string pfx = "CueRegion" + std::to_string (i);
+                    uint32_t cid = static_cast<uint32_t> (i + 1);
+                    uint32_t slen = 0;
+                    try { if (auto s = getMeta (pfx + "Identifier"); ! s.empty()) cid = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "SampleLength"); ! s.empty()) slen = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    const std::string txt = getMeta (pfx + "Text");
+                    const uint32_t subSz = static_cast<uint32_t> (20u + txt.size() + 1u);
+                    uint8_t h[28] = {};
+                    std::memcpy (h, "ltxt", 4);
+                    ByteOrder::writeLE32 (h + 4, subSz);
+                    ByteOrder::writeLE32 (h + 8, cid);
+                    ByteOrder::writeLE32 (h + 12, slen);
+                    std::memcpy (h + 16, "rgn ", 4);
+                    adtl.insert (adtl.end(), h, h + 28);
+                    adtl.insert (adtl.end(), txt.begin(), txt.end());
+                    adtl.push_back (0);
+                    if ((subSz & 1u) != 0) adtl.push_back (0);
+                }
+                if (adtl.size() > 4)
+                    writeChunk ("LIST", adtl);
+            }
+
+            // 3. Optional ASWG iXML metadata chunk (when any "aswg *" metadata key is supplied)
+            std::string aswgFields;
+            for (const auto& [k, v] : meta)
+            {
+                if (k.size() > 5 && k.compare (0, 5, "aswg ") == 0 && ! v.empty())
+                {
+                    const std::string tag = k.substr (5);
+                    aswgFields += "<" + tag + ">" + v + "</" + tag + ">";
+                }
+            }
+            if (! aswgFields.empty())
+            {
+                const std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><BWFXML><ASWG>" + aswgFields + "</ASWG></BWFXML>";
+                std::vector<uint8_t> ixml (xml.begin(), xml.end());
+                ixml.push_back (0);
+                writeChunk ("iXML", ixml);
+            }
+
+            // 4. Optional sampler (smpl) chunk (MIDI unity note + sample loops)
+            const std::string unityStr = getMeta ("MidiUnityNote");
+            const std::string numLoopsStr = getMeta ("NumSampleLoops");
+            if (! unityStr.empty() || ! numLoopsStr.empty())
+            {
+                uint32_t unityNote = 60, pitchFrac = 0, numLoops = 0;
+                try { if (! unityStr.empty()) unityNote = static_cast<uint32_t> (std::stoul (unityStr)); } catch (...) {}
+                try { if (auto s = getMeta ("MidiPitchFraction"); ! s.empty()) pitchFrac = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                try { if (! numLoopsStr.empty()) numLoops = static_cast<uint32_t> (std::stoul (numLoopsStr)); } catch (...) {}
+                std::vector<uint8_t> smpl (36u + static_cast<size_t> (numLoops) * 24u, 0);
+                ByteOrder::writeLE32 (smpl.data() + 8, static_cast<uint32_t> (std::llround (1e9 / max (1.0, sampleRate))));
+                ByteOrder::writeLE32 (smpl.data() + 12, unityNote);
+                ByteOrder::writeLE32 (smpl.data() + 16, pitchFrac);
+                ByteOrder::writeLE32 (smpl.data() + 28, numLoops);
+                for (uint32_t i = 0; i < numLoops; ++i)
+                {
+                    const std::string pfx = "Loop" + std::to_string (i);
+                    uint32_t lType = 0, lStart = 0, lEnd = 0, lFrac = 0, lCount = 0;
+                    try { if (auto s = getMeta (pfx + "Type"); ! s.empty()) lType = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "Start"); ! s.empty()) lStart = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "End"); ! s.empty()) lEnd = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "Fraction"); ! s.empty()) lFrac = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta (pfx + "PlayCount"); ! s.empty()) lCount = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    uint8_t* le = smpl.data() + 36u + static_cast<size_t> (i) * 24u;
+                    ByteOrder::writeLE32 (le + 0, i);
+                    ByteOrder::writeLE32 (le + 4, lType);
+                    ByteOrder::writeLE32 (le + 8, lStart);
+                    ByteOrder::writeLE32 (le + 12, lEnd);
+                    ByteOrder::writeLE32 (le + 16, lFrac);
+                    ByteOrder::writeLE32 (le + 20, lCount);
+                }
+                writeChunk ("smpl", smpl);
+            }
+
+            // 5. Write optional LIST/INFO metadata chunk
             std::vector<uint8_t> infoChunk;
             auto appendInfo = [&infoChunk] (const char id[4], const std::string& val) {
                 if (val.empty()) return;
@@ -293,7 +463,10 @@ namespace
                     reader->bitsPerSample = ByteOrder::readLE16 (bytes.data() + pos + 14);
 
                     if (fmtTag == kFmtExtensible && chunkLen >= 40)
+                    {
+                        reader->channelMask = ByteOrder::readLE32 (bytes.data() + pos + 20);
                         fmtTag = ByteOrder::readLE16 (bytes.data() + pos + 24);
+                    }
 
                     if (fmtTag != kFmtPcm && fmtTag != kFmtFloat)
                         return nullptr;
@@ -339,7 +512,8 @@ namespace
                     else if (std::memcmp (list, "adtl", 4) == 0)
                     {
                         size_t lp = 4;
-                        int idx = 0;
+                        int lblIdx = 0;
+                        int rgnIdx = 0;
                         while (lp + 8 <= chunkLen)
                         {
                             const char* subId = reinterpret_cast<const char*> (list + lp);
@@ -349,14 +523,45 @@ namespace
                             if (std::memcmp (subId, "labl", 4) == 0 && subLen >= 4)
                             {
                                 const uint32_t cueId = ByteOrder::readLE32 (list + lp);
-                                reader->metadata["CueLabel" + std::to_string (idx) + "Identifier"] = std::to_string (cueId);
-                                reader->metadata["CueLabel" + std::to_string (idx) + "Text"] = trimNulls (list + lp + 4, subLen - 4);
-                                ++idx;
+                                reader->metadata["CueLabel" + std::to_string (lblIdx) + "Identifier"] = std::to_string (cueId);
+                                reader->metadata["CueLabel" + std::to_string (lblIdx) + "Text"] = trimNulls (list + lp + 4, subLen - 4);
+                                ++lblIdx;
+                            }
+                            else if (std::memcmp (subId, "ltxt", 4) == 0 && subLen >= 20)
+                            {
+                                const uint32_t cueId = ByteOrder::readLE32 (list + lp);
+                                const uint32_t sampleLen = ByteOrder::readLE32 (list + lp + 4);
+                                reader->metadata["CueRegion" + std::to_string (rgnIdx) + "Identifier"] = std::to_string (cueId);
+                                reader->metadata["CueRegion" + std::to_string (rgnIdx) + "SampleLength"] = std::to_string (sampleLen);
+                                reader->metadata["CueRegion" + std::to_string (rgnIdx) + "Text"] = trimNulls (list + lp + 20, subLen - 20);
+                                ++rgnIdx;
                             }
                             lp += subLen + (subLen & 1u);
                         }
-                        if (idx > 0)
-                            reader->metadata["NumCueLabels"] = std::to_string (idx);
+                        if (lblIdx > 0)
+                            reader->metadata["NumCueLabels"] = std::to_string (lblIdx);
+                        if (rgnIdx > 0)
+                            reader->metadata["NumCueRegions"] = std::to_string (rgnIdx);
+                    }
+                }
+                else if (std::memcmp (id, "smpl", 4) == 0 && chunkLen >= 36)
+                {
+                    const uint8_t* p = bytes.data() + pos;
+                    reader->metadata["MidiUnityNote"]     = std::to_string (ByteOrder::readLE32 (p + 12));
+                    reader->metadata["MidiPitchFraction"] = std::to_string (ByteOrder::readLE32 (p + 16));
+                    const uint32_t numLoops = ByteOrder::readLE32 (p + 28);
+                    const uint32_t availLoops = static_cast<uint32_t> ((chunkLen - 36) / 24);
+                    const uint32_t count = min (numLoops, availLoops);
+                    reader->metadata["NumSampleLoops"] = std::to_string (count);
+                    for (uint32_t i = 0; i < count; ++i)
+                    {
+                        const uint8_t* le = p + 36 + i * 24;
+                        const std::string pfx = "Loop" + std::to_string (i);
+                        reader->metadata[pfx + "Type"]      = std::to_string (ByteOrder::readLE32 (le + 4));
+                        reader->metadata[pfx + "Start"]     = std::to_string (ByteOrder::readLE32 (le + 8));
+                        reader->metadata[pfx + "End"]       = std::to_string (ByteOrder::readLE32 (le + 12));
+                        reader->metadata[pfx + "Fraction"]  = std::to_string (ByteOrder::readLE32 (le + 16));
+                        reader->metadata[pfx + "PlayCount"] = std::to_string (ByteOrder::readLE32 (le + 20));
                     }
                 }
                 else if (std::memcmp (id, "cue ", 4) == 0 && chunkLen >= 4)
@@ -404,25 +609,70 @@ namespace
                 w->usesFloatingPointData = true;   // 32-bit WAV defaults to IEEE float in Torqwave
             w->meta = opt.metadata;
 
-            const uint16_t fmtTag = w->usesFloatingPointData ? kFmtFloat : kFmtPcm;
+            const uint16_t subFmt = w->usesFloatingPointData ? kFmtFloat : kFmtPcm;
             const uint16_t blockAlign = static_cast<uint16_t> (opt.numChannels * (opt.bitsPerSample / 8));
             const uint32_t byteRate = static_cast<uint32_t> (std::lround (opt.sampleRate)) * blockAlign;
+            const bool extensible = (opt.channelMask != 0 || opt.numChannels > 2);
 
-            uint8_t header[44] = {
-                'R','I','F','F', 0,0,0,0, 'W','A','V','E',
-                'f','m','t',' ', 16,0,0,0,
-                0,0, 0,0, 0,0,0,0, 0,0,0,0, 0,0, 0,0,
-                'd','a','t','a', 0,0,0,0
-            };
-            ByteOrder::writeLE16 (header + 20, fmtTag);
-            ByteOrder::writeLE16 (header + 22, static_cast<uint16_t> (opt.numChannels));
-            ByteOrder::writeLE32 (header + 24, static_cast<uint32_t> (std::lround (opt.sampleRate)));
-            ByteOrder::writeLE32 (header + 28, byteRate);
-            ByteOrder::writeLE16 (header + 32, blockAlign);
-            ByteOrder::writeLE16 (header + 34, static_cast<uint16_t> (opt.bitsPerSample));
+            if (extensible)
+            {
+                // WAVEFORMATEXTENSIBLE (40-byte fmt chunk)
+                uint8_t header[68] = {};
+                std::memcpy (header + 0, "RIFF", 4);
+                std::memcpy (header + 8, "WAVE", 4);
+                std::memcpy (header + 12, "fmt ", 4);
+                ByteOrder::writeLE32 (header + 16, 40);
+                ByteOrder::writeLE16 (header + 20, kFmtExtensible);
+                ByteOrder::writeLE16 (header + 22, static_cast<uint16_t> (opt.numChannels));
+                ByteOrder::writeLE32 (header + 24, static_cast<uint32_t> (std::lround (opt.sampleRate)));
+                ByteOrder::writeLE32 (header + 28, byteRate);
+                ByteOrder::writeLE16 (header + 32, blockAlign);
+                ByteOrder::writeLE16 (header + 34, static_cast<uint16_t> (opt.bitsPerSample));
+                ByteOrder::writeLE16 (header + 36, 22);
+                ByteOrder::writeLE16 (header + 38, static_cast<uint16_t> (opt.bitsPerSample));
+                uint32_t mask = opt.channelMask;
+                if (mask == 0)
+                {
+                    switch (opt.numChannels)
+                    {
+                        case 1: mask = 0x0004u; break; // FC
+                        case 2: mask = 0x0003u; break; // FL | FR
+                        case 3: mask = 0x0007u; break; // FL | FR | FC
+                        case 4: mask = 0x0033u; break; // FL | FR | BL | BR
+                        case 5: mask = 0x0037u; break; // FL | FR | FC | BL | BR
+                        case 6: mask = 0x003fu; break; // 5.1: FL | FR | FC | LFE | BL | BR
+                        case 7: mask = 0x013fu; break; // 6.1
+                        case 8: mask = 0x063fu; break; // 7.1: FL | FR | FC | LFE | BL | BR | SL | SR
+                        default: mask = 0; break;
+                    }
+                }
+                ByteOrder::writeLE32 (header + 40, mask);
+                // KSDATAFORMAT_SUBTYPE_PCM or IEEE_FLOAT GUID
+                static constexpr uint8_t kGuidTail[14] = { 0x00,0x00, 0x00,0x00, 0x10,0x00, 0x80,0x00, 0x00,0xaa, 0x00,0x38, 0x9b,0x71 };
+                ByteOrder::writeLE16 (header + 44, subFmt);
+                std::memcpy (header + 46, kGuidTail, 14);
+                std::memcpy (header + 60, "data", 4);
+                w->out.write (reinterpret_cast<const char*> (header), 68);
+                w->dataChunkSizePos = 64;
+            }
+            else
+            {
+                uint8_t header[44] = {
+                    'R','I','F','F', 0,0,0,0, 'W','A','V','E',
+                    'f','m','t',' ', 16,0,0,0,
+                    0,0, 0,0, 0,0,0,0, 0,0,0,0, 0,0, 0,0,
+                    'd','a','t','a', 0,0,0,0
+                };
+                ByteOrder::writeLE16 (header + 20, subFmt);
+                ByteOrder::writeLE16 (header + 22, static_cast<uint16_t> (opt.numChannels));
+                ByteOrder::writeLE32 (header + 24, static_cast<uint32_t> (std::lround (opt.sampleRate)));
+                ByteOrder::writeLE32 (header + 28, byteRate);
+                ByteOrder::writeLE16 (header + 32, blockAlign);
+                ByteOrder::writeLE16 (header + 34, static_cast<uint16_t> (opt.bitsPerSample));
 
-            w->out.write (reinterpret_cast<const char*> (header), 44);
-            w->dataChunkSizePos = 40;
+                w->out.write (reinterpret_cast<const char*> (header), 44);
+                w->dataChunkSizePos = 40;
+            }
             return w;
         }
     };

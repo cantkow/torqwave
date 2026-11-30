@@ -272,6 +272,12 @@ namespace tq
                              static_cast<size_t> (count) * sizeof (SampleType));
         }
 
+        void clear (int startSample, int count) noexcept
+        {
+            for (int ch = 0; ch < numChannels; ++ch)
+                clear (ch, startSample, count);
+        }
+
         void copyFrom (int dstCh, int dstStart, const SampleType* src, int count) noexcept
         {
             if (count > 0)
@@ -309,6 +315,12 @@ namespace tq
         {
             for (int ch = 0; ch < numChannels; ++ch)
                 applyGain (ch, 0, numSamples, gain);
+        }
+
+        void applyGain (int startSample, int count, SampleType gain) noexcept
+        {
+            for (int ch = 0; ch < numChannels; ++ch)
+                applyGain (ch, startSample, count, gain);
         }
 
     private:

@@ -32,18 +32,23 @@ if(APPLE)
 elseif(WIN32)
     list(APPEND TORQCORE_PLATFORM_SOURCES
         src/core/HttpWin.cpp
-        src/gui/HeadlessPeer.cpp
+        src/core/IpcWin.cpp
+        src/audio/hal/WasapiHal.cpp
+        src/gui/Win32Peer.cpp
     )
 else()
     list(APPEND TORQCORE_PLATFORM_SOURCES
         src/core/HttpLinux.cpp
         src/core/IpcPosix.cpp
-        src/gui/HeadlessPeer.cpp
+        src/audio/hal/AlsaHal.cpp
+        src/gui/X11Peer.cpp
     )
 endif()
 
 add_library(TorqCore STATIC
+    src/core/CoreTypes.cpp
     src/core/Events.cpp
+    src/core/Socket.cpp
     src/data/WireFormat.cpp
     src/data/Xml.cpp
     src/data/Json.cpp
@@ -52,14 +57,17 @@ add_library(TorqCore STATIC
     src/data/JpegCodec.cpp
     src/audio/Fft.cpp
     src/audio/AudioFormats.cpp
+    src/audio/AudioDeviceManager.cpp
     src/audio/AudioGraph.cpp
     src/audio/codecs/WavCodec.cpp
     src/audio/codecs/AiffCodec.cpp
     src/audio/codecs/FlacCodec.cpp
+    src/audio/codecs/OggVorbisDecoder.cpp
     src/audio/Midi.cpp
     src/graphics/Rasterizer.cpp
     src/graphics/TrueType.cpp
     src/gui/Component.cpp
+    src/gui/Widgets.cpp
     src/plugins/TurtleParser.cpp
     src/plugins/Lv2Host.cpp
     src/plugins/Vst3Host.cpp
@@ -105,9 +113,9 @@ if(APPLE)
             COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
     )
 elseif(WIN32)
-    target_link_libraries(TorqCore PRIVATE winhttp)
+    target_link_libraries(TorqCore PRIVATE winhttp winmm ws2_32 ole32 user32 gdi32)
 else()
-    target_link_libraries(TorqCore PRIVATE ${CMAKE_DL_LIBS})
+    target_link_libraries(TorqCore PRIVATE ${CMAKE_DL_LIBS} asound X11 pthread)
 endif()
 
 if(MSVC)

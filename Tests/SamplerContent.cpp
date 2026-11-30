@@ -4,6 +4,7 @@
 #include "../Source/Sampler.h"
 #include "../Source/SwarmGuitar.h"
 #include "../Source/WaveSynth.h"
+#include "../Source/TorqAudioFormatBridge.h"
 #include "SamplerContent.h"
 
 namespace
@@ -169,7 +170,8 @@ namespace
         file.getParentDirectory().createDirectory();
         file.deleteFile();
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-        auto writer = juce::FlacAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels())
+        auto flacFmt = TorqAudioBridge::createFlacFormat();
+        auto writer = flacFmt->createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels())
                                                                            .withBitsPerSample (24).withQualityOptionIndex (8));
         if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))
         {

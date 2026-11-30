@@ -135,6 +135,7 @@ namespace
         uint64_t framesWritten = 0;
         uint64_t commFramesPos = 0;
         uint64_t ssndSizePos = 0;
+        MetadataMap meta;
         bool finalized = false;
 
         ~AiffWriter() override { finalize(); }
@@ -205,6 +206,52 @@ namespace
             const uint64_t sampleBytes = framesWritten * static_cast<uint64_t> (numChannels * (bitsPerSample / 8));
             if ((sampleBytes & 1u) != 0)
                 out.put ('\0');
+
+            // Optional AIFF MARK chunk
+            auto getMeta = [this] (const std::string& k) -> std::string {
+                auto it = meta.find (k);
+                return it != meta.end() ? it->second : std::string();
+            };
+            int numCues = 0;
+            try { if (auto s = getMeta ("NumCuePoints"); ! s.empty()) numCues = std::stoi (s); } catch (...) {}
+            if (numCues > 0)
+            {
+                std::map<uint32_t, std::string> labels;
+                int numLbls = 0;
+                try { if (auto s = getMeta ("NumCueLabels"); ! s.empty()) numLbls = std::stoi (s); } catch (...) {}
+                for (int i = 0; i < numLbls; ++i)
+                {
+                    uint32_t cid = static_cast<uint32_t> (i + 1);
+                    try { if (auto s = getMeta ("CueLabel" + std::to_string (i) + "Identifier"); ! s.empty()) cid = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    labels[cid] = getMeta ("CueLabel" + std::to_string (i) + "Text");
+                }
+                std::vector<uint8_t> markBody;
+                uint8_t cnt[2];
+                ByteOrder::writeBE16 (cnt, static_cast<uint16_t> (min (numCues, 65535)));
+                markBody.insert (markBody.end(), cnt, cnt + 2);
+                for (int i = 0; i < min (numCues, 65535); ++i)
+                {
+                    uint32_t cid = static_cast<uint32_t> (i + 1);
+                    uint32_t offset = 0;
+                    try { if (auto s = getMeta ("Cue" + std::to_string (i) + "Identifier"); ! s.empty()) cid = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    try { if (auto s = getMeta ("Cue" + std::to_string (i) + "Offset"); ! s.empty()) offset = static_cast<uint32_t> (std::stoul (s)); } catch (...) {}
+                    const std::string name = labels.count (cid) ? labels[cid].substr (0, 255) : std::string();
+                    uint8_t entry[7];
+                    ByteOrder::writeBE16 (entry, static_cast<uint16_t> (cid));
+                    ByteOrder::writeBE32 (entry + 2, offset);
+                    entry[6] = static_cast<uint8_t> (name.size());
+                    markBody.insert (markBody.end(), entry, entry + 7);
+                    markBody.insert (markBody.end(), name.begin(), name.end());
+                    if ((name.size() & 1u) == 0)
+                        markBody.push_back (0); // Pascal string padded to even total length
+                }
+                uint8_t mhdr[8] = { 'M','A','R','K', 0,0,0,0 };
+                ByteOrder::writeBE32 (mhdr + 4, static_cast<uint32_t> (markBody.size()));
+                out.write (reinterpret_cast<const char*> (mhdr), 8);
+                out.write (reinterpret_cast<const char*> (markBody.data()), static_cast<std::streamsize> (markBody.size()));
+                if ((markBody.size() & 1u) != 0)
+                    out.put ('\0');
+            }
 
             const uint64_t endPos = static_cast<uint64_t> (out.tellp());
             uint8_t b[4] {};
@@ -338,6 +385,7 @@ namespace
             w->numChannels = opt.numChannels;
             w->bitsPerSample = opt.bitsPerSample;
             w->usesFloatingPointData = (opt.bitsPerSample == 32 && opt.floatingPoint);
+            w->meta = opt.metadata;
 
             const bool useAifc = w->usesFloatingPointData;
             std::vector<uint8_t> hdr;

@@ -58,6 +58,10 @@ void AudioCodecRegistry::registerBuiltInCodecs()
     registerCodec (createWavCodec());
     registerCodec (createAiffCodec());
     registerCodec (createFlacCodec());
+    registerCodec (createOggVorbisCodec());
+   #if defined(__APPLE__)
+    registerCodec (createMacExtAudioCodec());
+   #endif
 }
 
 namespace

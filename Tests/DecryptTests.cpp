@@ -10,6 +10,8 @@
 #include "../Source/SoundDrops.h"
 #include "../Source/WaveSynthEditor.h"
 #include "../Source/Theme.h"
+#include "../Source/Ffmpeg.h"
+#include "../Source/TorqAudioFormatBridge.h"
 #include "DecryptTests.h"
 #include "DecryptReal.h"
 
@@ -2074,12 +2076,11 @@ namespace
             return file;
         };
 
-        juce::WavAudioFormat wav;
-        juce::AiffAudioFormat aiff;
-        juce::FlacAudioFormat flac;
-        juce::OggVorbisAudioFormat ogg;
+        auto wav = TorqAudioBridge::createWavFormat();
+        auto aiff = TorqAudioBridge::createAiffFormat();
+        auto flac = TorqAudioBridge::createFlacFormat();
         const auto plain = bellAt (48000.0, 2, 0.0, 0.9);
-        const auto wavFile = write (wav, "bell.wav", plain, 48000.0, 24);
+        const auto wavFile = write (*wav, "bell.wav", plain, 48000.0, 24);
 
         struct Dropped
         {
@@ -2090,15 +2091,24 @@ namespace
 
         std::vector<Dropped> files {
             { "wav", wavFile, true },
-            { "aif", write (aiff, "bell.aif", plain, 48000.0, 24), true },
-            { "aiff", write (aiff, "bell.aiff", plain, 48000.0, 16), true },
-            { "flac", write (flac, "bell.flac", plain, 48000.0, 24), true },
-            { "ogg", write (ogg, "bell.ogg", plain, 48000.0, 16), true },
-            { "wav at 44.1 kHz, one channel", write (wav, "bell-441-mono.wav", bellAt (44100.0, 1, 0.0, 0.9), 44100.0, 16), true },
-            { "wav at 96 kHz", write (wav, "bell-96.wav", bellAt (96000.0, 2, 0.0, 0.9), 96000.0, 24), true },
-            { "wav of 14 s, the note 3 s in", write (wav, "bell-long.wav", bellAt (48000.0, 2, 3.0, 14.0), 48000.0, 16), true },
-            { "wav of 14 s, the note 11 s in (past the ten seconds read)", write (wav, "bell-late.wav", bellAt (48000.0, 2, 11.0, 14.0), 48000.0, 16), false },
+            { "aif", write (*aiff, "bell.aif", plain, 48000.0, 24), true },
+            { "aiff", write (*aiff, "bell.aiff", plain, 48000.0, 16), true },
+            { "flac", write (*flac, "bell.flac", plain, 48000.0, 24), true },
+            { "wav at 44.1 kHz, one channel", write (*wav, "bell-441-mono.wav", bellAt (44100.0, 1, 0.0, 0.9), 44100.0, 16), true },
+            { "wav at 96 kHz", write (*wav, "bell-96.wav", bellAt (96000.0, 2, 0.0, 0.9), 96000.0, 24), true },
+            { "wav of 14 s, the note 3 s in", write (*wav, "bell-long.wav", bellAt (48000.0, 2, 3.0, 14.0), 48000.0, 16), true },
+            { "wav of 14 s, the note 11 s in (past the ten seconds read)", write (*wav, "bell-late.wav", bellAt (48000.0, 2, 11.0, 14.0), 48000.0, 16), false },
         };
+
+        if (const auto ffmpeg = Ffmpeg::find(); ffmpeg.existsAsFile())
+        {
+            const auto oggOut = folder.getChildFile ("bell.ogg");
+            juce::ChildProcess enc;
+            if (enc.start (juce::StringArray { ffmpeg.getFullPathName(), "-y", "-v", "error", "-i", wavFile.getFullPathName(),
+                                               "-c:a", "vorbis", "-strict", "-2", "-b:a", "192k", oggOut.getFullPathName() })
+                && enc.waitForProcessToFinish (20000) && oggOut.existsAsFile())
+                files.push_back ({ "ogg", oggOut, true });
+        }
 
         // The kinds the Mac reads: made from the wav by the system's converter, where it is there.
         if (juce::File ("/usr/bin/afconvert").existsAsFile())

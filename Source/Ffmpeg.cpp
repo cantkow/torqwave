@@ -104,12 +104,10 @@ juce::String decode (const juce::File& ffmpeg, const juce::File& source, const j
     const auto tagsFrom = source.hasFileExtension ("opus;ogg;oga;spx") ? "0:s:a:0" : "0";
     juce::StringArray arguments { "-i", source.getFullPathName(), "-map", "0:a:0", "-map_metadata", tagsFrom, "-vn" };
 
-   #if ! JUCE_MAC
-    // AC-3 starts 256 frames late, which Core Audio leaves out on the Mac (keeping whole 1,536-frame
-    // blocks) and ffmpeg doesn't: the same here, so a file reads alike on every system.
+    // AC-3 starts 256 frames late, which ffmpeg does not strip on its own (keeping whole 1,536-frame
+    // blocks): trim and pad here so a file reads alike on every system.
     if (source.hasFileExtension ("ac3;eac3"))
         arguments.addArray ({ "-af", "atrim=start_sample=256,apad=pad_len=256" });
-   #endif
 
     arguments.addArray ({ "-c:a", "pcm_f32le", "-rf64", "auto", "-f", "wav", wav.getFullPathName() });
     return run (ffmpeg, arguments, keepGoing);

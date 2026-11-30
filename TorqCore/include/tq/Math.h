@@ -265,6 +265,13 @@ namespace tq
             b[3] = static_cast<uint8_t> ((v >> 24) & 0xffu);
         }
 
+        inline void writeLE64 (void* dst, uint64_t v) noexcept
+        {
+            auto* b = static_cast<uint8_t*> (dst);
+            for (int i = 0; i < 8; ++i)
+                b[i] = static_cast<uint8_t> ((v >> (i * 8)) & 0xffu);
+        }
+
         inline void writeBE16 (void* dst, uint16_t v) noexcept
         {
             auto* b = static_cast<uint8_t*> (dst);

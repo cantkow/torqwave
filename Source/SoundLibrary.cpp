@@ -731,7 +731,7 @@ namespace
             auto buffered = std::make_unique<juce::BufferedInputStream> (in.release(), 16384, true);
             Header h;
 
-            if (dynamic_cast<juce::WavAudioFormat*> (format) != nullptr)
+            if (format->getFormatName().containsIgnoreCase ("WAV"))
             {
                 h.ixml = readIXml (*buffered);
                 buffered->setPosition (0);

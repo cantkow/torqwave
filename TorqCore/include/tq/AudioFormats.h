@@ -25,6 +25,7 @@ namespace tq
         int numChannels = 0;
         int bitsPerSample = 0;
         bool usesFloatingPointData = false;
+        uint32_t channelMask = 0;
         int64_t lengthInSamples = 0;
         std::string formatName;
         MetadataMap metadata;
@@ -62,6 +63,7 @@ namespace tq
         int numChannels = 2;
         int bitsPerSample = 24;
         bool floatingPoint = false;
+        uint32_t channelMask = 0;
         int qualityOptionIndex = 0;
         MetadataMap metadata;
     };
