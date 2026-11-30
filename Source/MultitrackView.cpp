@@ -148,6 +148,7 @@ public:
         for (auto* s : { &gain, &pan })
         {
             s->setSliderStyle (torq::Slider::LinearBar);
+            s->setScrollWheelEnabled (false);
             Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
             s->onDragEnd = [this, p = s == &gain ? AutomationParameter::volume : AutomationParameter::pan]
             {
@@ -8211,11 +8212,11 @@ void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::Mous
 {
     if (e.mods.isCommandDown())
         zoomAround (e.position.x, std::pow (2.0, (double) -wheel.deltaY * 2.0));
-    else if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
+    else if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) * 1.35f)
         setView (viewStart - (double) wheel.deltaX * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
     else if (e.mods.isShiftDown() && wheel.deltaY != 0.0f)
         setView (viewStart - (double) wheel.deltaY * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
-    else
+    else if (wheel.deltaY != 0.0f)
     {
         wheelScrollAccumY -= (double) wheel.deltaY * 200.0;
         const auto dy = (int) wheelScrollAccumY;
@@ -8227,6 +8228,10 @@ void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::Mous
             if (scrollY == prev)
                 wheelScrollAccumY = 0.0;
         }
+    }
+    else if (wheel.deltaX != 0.0f)
+    {
+        setView (viewStart - (double) wheel.deltaX * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
     }
 }
 

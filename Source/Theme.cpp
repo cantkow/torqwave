@@ -428,7 +428,8 @@ torq::Font LookAndFeel::getComboBoxFont (torq::ComboBox& box)
 void LookAndFeel::drawScrollbar (torq::Graphics& g, torq::ScrollBar& bar, int x, int y, int width, int height, bool vertical,
                                  int thumbStart, int thumbSize, bool mouseOver, bool down)
 {
-    g.setColour (bar.findColour (torq::ScrollBar::trackColourId));
+    const auto track = bar.findColour (torq::ScrollBar::trackColourId);
+    g.setColour (track.isTransparent() ? overlay.withAlpha (0.04f) : track);
     g.fillRect (x, y, width, height);
 
     if (thumbSize <= 0)
@@ -436,11 +437,11 @@ void LookAndFeel::drawScrollbar (torq::Graphics& g, torq::ScrollBar& bar, int x,
 
     auto thumb = vertical ? torq::Rectangle<int> (x, thumbStart, width, thumbSize) : torq::Rectangle<int> (thumbStart, y, thumbSize, height);
     const auto across = (float) (vertical ? width : height);
-    const auto thick = mouseOver || down ? across * 0.7f : across * 0.5f;
-    const auto shaped = vertical ? thumb.toFloat().withSizeKeepingCentre (thick, (float) thumb.getHeight() - 2.0f)
-                                 : thumb.toFloat().withSizeKeepingCentre ((float) thumb.getWidth() - 2.0f, thick);
+    const auto thick = mouseOver || down ? across * 0.78f : across * 0.62f;
+    const auto shaped = vertical ? thumb.toFloat().withSizeKeepingCentre (thick, torq::jmax (12.0f, (float) thumb.getHeight() - 2.0f))
+                                 : thumb.toFloat().withSizeKeepingCentre (torq::jmax (12.0f, (float) thumb.getWidth() - 2.0f), thick);
     const auto colour = bar.findColour (torq::ScrollBar::thumbColourId);
-    g.setColour (down ? colour.brighter (0.3f) : mouseOver ? colour.brighter (0.15f) : colour);
+    g.setColour (down ? colour.brighter (0.55f) : mouseOver ? colour.brighter (0.38f) : colour.brighter (0.22f));
     g.fillRoundedRectangle (shaped, thick * 0.5f);
 }
 

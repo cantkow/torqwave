@@ -115,6 +115,7 @@ public:
 
     void paint (torq::Graphics&) override;
     void resized() override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
 private:
     class Meter;

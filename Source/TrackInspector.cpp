@@ -40,6 +40,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     name.onFocusLost = [this] { name.onReturnKey(); };
 
     volume.setSliderStyle (torq::Slider::LinearBar);
+    volume.setScrollWheelEnabled (false);
     volume.setRange (-60.0, 12.0, 0.1);
     volume.setSkewFactorFromMidPoint (-12.0);
     volume.setDoubleClickReturnValue (true, 0.0);
@@ -47,6 +48,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     volume.onValueChange = [this] { edit ("Track Volume", true, [db = (float) volume.getValue()] (SessionTrack& t) { t.gainDb = db; }); };
 
     pan.setSliderStyle (torq::Slider::LinearBar);
+    pan.setScrollWheelEnabled (false);
     pan.setRange (-100.0, 100.0, 1.0);
     pan.setDoubleClickReturnValue (true, 0.0);
     pan.onValueChange = [this] { edit ("Track Pan", true, [p = (float) pan.getValue() / 100.0f] (SessionTrack& t) { t.pan = p; }); };
@@ -93,9 +95,13 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
             showInstrumentMenu (shownTrack, instrumentMenu);
     };
 
+    viewport.setViewedComponent (&content, false);
+    viewport.setScrollBarsShown (true, false);
+    addAndMakeVisible (viewport);
+
     for (auto* c : std::initializer_list<torq::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
                                                              &instrumentLabel, &instrument, &instrumentMenu, &insertsLabel, &noInserts, &sendsLabel, &noSends })
-        addChildComponent (c);
+        content.addChildComponent (c);
 
     engine.session.addChangeListener (this);
     refresh();
@@ -104,6 +110,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
 
 TrackInspector::~TrackInspector()
 {
+    viewport.setViewedComponent (nullptr, false);
     engine.session.removeChangeListener (this);
 }
 
@@ -246,7 +253,7 @@ void TrackInspector::refresh()
                 if (auto* p = engine.getTrackEffects().findSlot (shownTrack, slot); p != nullptr && showEditor)
                     showEditor (*p);
             };
-            addAndMakeVisible (b);
+            content.addAndMakeVisible (b);
         }
 
         // The sends: the bus, its level and whether it is taken before the volume.
@@ -259,6 +266,7 @@ void TrackInspector::refresh()
             const auto* bus = findTrack (*state, send.busId);
             row->name.setText (bus != nullptr ? bus->name : torq::String ("Bus"), torq::dontSendNotification);
             row->level.setSliderStyle (torq::Slider::LinearBar);
+            row->level.setScrollWheelEnabled (false);
             row->level.setRange (-60.0, 12.0, 0.1);
             row->level.setSkewFactorFromMidPoint (-12.0);
             row->level.setDoubleClickReturnValue (true, 0.0);
@@ -285,7 +293,7 @@ void TrackInspector::refresh()
             row->pre.onClick = [change] { change (false); };
 
             for (auto* c : std::initializer_list<torq::Component*> { &row->name, &row->level, &row->pre })
-                addAndMakeVisible (c);
+                content.addAndMakeVisible (c);
 
             sends.push_back (std::move (row));
         }
@@ -321,69 +329,96 @@ void TrackInspector::paint (torq::Graphics& g)
 
 void TrackInspector::resized()
 {
-    auto r = getLocalBounds().reduced (8);
-    empty.setBounds (r);
+    const auto bounds = getLocalBounds();
+    empty.setBounds (bounds.reduced (8));
+    viewport.setVisible (shownTrack != 0);
+    viewport.setBounds (bounds);
 
     if (shownTrack == 0)
+    {
+        content.setSize (torq::jmax (1, bounds.getWidth()), torq::jmax (1, bounds.getHeight()));
         return;
-
-    constexpr int row = 24, gap = 4, labelWidth = 62;
-    const auto take = [&r] (int height) { auto line = r.removeFromTop (height); r.removeFromTop (gap); return line; };
-    const auto labelled = [&] (torq::Label& label, torq::Component& control)
-    {
-        if (! control.isVisible())
-            return;
-
-        auto line = take (row);
-        label.setBounds (line.removeFromLeft (labelWidth));
-        control.setBounds (line);
-    };
-    const auto heading = [&] (torq::Label& label)
-    {
-        if (! label.isVisible())
-            return;
-
-        r.removeFromTop (gap);
-        label.setBounds (take (18));
-    };
-
-    name.setBounds (take (row));
-    kind.setBounds (take (16));
-
-    labelled (volumeLabel, volume);
-    labelled (panLabel, pan);
-    auto switches = take (row);
-    mute.setBounds (switches.removeFromLeft (switches.getWidth() / 2));
-    solo.setBounds (switches);
-    labelled (outputLabel, output);
-
-    if (instrument.isVisible())
-    {
-        heading (instrumentLabel);
-        auto line = take (row);
-        if (instrumentMenu.isVisible())
-            instrumentMenu.setBounds (line.removeFromRight (22));
-        instrument.setBounds (line);
     }
 
-    heading (insertsLabel);
-
-    for (auto* b : inserts)
-        b->setBounds (take (row));
-
-    if (noInserts.isVisible())
-        noInserts.setBounds (take (row));
-
-    heading (sendsLabel);
-
-    for (auto& s : sends)
+    auto layoutIn = [this] (int contentWidth) -> int
     {
-        auto line = take (row);
-        s->name.setBounds (line.removeFromLeft (labelWidth));
-        s->pre.setBounds (line.removeFromRight (48));
-        s->level.setBounds (line.withTrimmedRight (4));
-    }
+        constexpr int row = 24, gap = 4, labelWidth = 62, pad = 8;
+        int y = pad;
+        const int x = pad;
+        const int w = torq::jmax (1, contentWidth - pad * 2);
 
-    if (noSends.isVisible())
-        noSends.setBounds (take (row));
+        const auto take = [&] (int height)
+        {
+            const torq::Rectangle<int> line (x, y, w, height);
+            y += height + gap;
+            return line;
+        };
+        const auto labelled = [&] (torq::Label& label, torq::Component& control)
+        {
+            if (! control.isVisible())
+                return;
+
+            auto line = take (row);
+            label.setBounds (line.removeFromLeft (labelWidth));
+            control.setBounds (line);
+        };
+        const auto heading = [&] (torq::Label& label)
+        {
+            if (! label.isVisible())
+                return;
+
+            y += gap;
+            label.setBounds (take (18));
+        };
+
+        name.setBounds (take (row));
+        kind.setBounds (take (16));
+
+        labelled (volumeLabel, volume);
+        labelled (panLabel, pan);
+        auto switches = take (row);
+        mute.setBounds (switches.removeFromLeft (switches.getWidth() / 2));
+        solo.setBounds (switches);
+        labelled (outputLabel, output);
+
+        if (instrument.isVisible())
+        {
+            heading (instrumentLabel);
+            auto line = take (row);
+            if (instrumentMenu.isVisible())
+                instrumentMenu.setBounds (line.removeFromRight (22));
+            instrument.setBounds (line);
+        }
+
+        heading (insertsLabel);
+
+        for (auto* b : inserts)
+            b->setBounds (take (row));
+
+        if (noInserts.isVisible())
+            noInserts.setBounds (take (row));
+
+        heading (sendsLabel);
+
+        for (auto& s : sends)
+        {
+            auto line = take (row);
+            s->name.setBounds (line.removeFromLeft (labelWidth));
+            s->pre.setBounds (line.removeFromRight (48));
+            s->level.setBounds (line.withTrimmedRight (4));
+        }
+
+        if (noSends.isVisible())
+            noSends.setBounds (take (row));
+
+        return y + pad;
+    };
+
+    int totalH = layoutIn (bounds.getWidth());
+    const bool needV = totalH > bounds.getHeight();
+    const int contentW = torq::jmax (1, bounds.getWidth() - (needV ? viewport.getScrollBarThickness() : 0));
+    if (needV)
+        totalH = layoutIn (contentW);
+
+    content.setSize (contentW, torq::jmax (bounds.getHeight(), totalH));
 }

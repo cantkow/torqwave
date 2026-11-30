@@ -2329,6 +2329,185 @@ namespace
                        + " -> " + torq::String (f2.empty() ? -1 : (int) f2[0]) + ")");
             }
         }
+
+        // 10) MultitrackView scrolls via mousewheel over timeline AND over TrackHeader gain/pan sliders without altering mix
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            for (int i = 0; i < 5; ++i)
+            {
+                auto& tr = s.addInstrumentTrack();
+                tr.name = "Inst " + torq::String (i + 1);
+                tr.gainDb = 0.0f;
+                tr.pan = 0.0f;
+            }
+            engine.session.reset (s, {});
+
+            MultitrackView mt (engine);
+            mt.setBounds (0, 0, 720, 300);
+            mt.setVisible (true);
+            mt.resized();
+            DesktopSim sim { mt };
+
+            // Wheel over timeline
+            const int y0 = mt.getScrollY();
+            sim.wheel ({ 400.0f, 160.0f }, 0.0f, -0.25f);
+            const int yAfterTimeline = mt.getScrollY();
+            // Slight diagonal trackpad drift should still scroll vertically
+            sim.wheel ({ 400.0f, 160.0f }, 0.05f, -0.10f);
+            const int yAfterDiag = mt.getScrollY();
+
+            // Wheel over TrackHeader gain & pan sliders (must scroll tracks, NOT change gainDb or pan)
+            const float gainBefore = engine.session.getState()->tracks[0].gainDb;
+            const float panBefore  = engine.session.getState()->tracks[0].pan;
+            torq::Slider* headerSlider = nullptr;
+            std::function<void (torq::Component&)> findSlider = [&] (torq::Component& c)
+            {
+                if (headerSlider != nullptr) return;
+                if (auto* sl = dynamic_cast<torq::Slider*> (&c); sl != nullptr && sl->isVisible() && ! sl->getBounds().isEmpty())
+                {
+                    headerSlider = sl;
+                    return;
+                }
+                for (auto* ch : c.getChildren())
+                    if (ch && ch->isVisible())
+                        findSlider (*ch);
+            };
+            findSlider (mt);
+            int yAfterHeader = yAfterDiag;
+            if (headerSlider != nullptr)
+            {
+                const auto pt = sim.rootPointOf (*headerSlider, headerSlider->getLocalBounds().getCentre().toFloat());
+                sim.wheel (pt, 0.0f, -0.25f);
+                yAfterHeader = mt.getScrollY();
+                // Scroll back up to top
+                sim.wheel (pt, 0.0f, 1.5f);
+            }
+            const int yAfterUp = mt.getScrollY();
+            const float gainAfter = engine.session.getState()->tracks[0].gainDb;
+            const float panAfter  = engine.session.getState()->tracks[0].pan;
+
+            // Shift+wheel pans horizontally
+            const double startBefore = mt.getVisibleFrames().getStart();
+            sim.wheel ({ 400.0f, 160.0f }, 0.0f, -0.25f, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));
+            const double startAfter = mt.getVisibleFrames().getStart();
+
+            check (y0 == 0 && yAfterTimeline > y0 && yAfterDiag > yAfterTimeline && headerSlider != nullptr
+                       && yAfterHeader > yAfterDiag && yAfterUp == 0
+                       && std::abs (gainAfter - gainBefore) < 1.0e-4f && std::abs (panAfter - panBefore) < 1.0e-4f
+                       && startAfter > startBefore,
+                   "regression: MultitrackView mousewheel scrolls over timeline & TrackHeader sliders without changing mix (scrollY "
+                   + torq::String (y0) + "->" + torq::String (yAfterTimeline) + "->" + torq::String (yAfterDiag)
+                   + "->" + torq::String (yAfterHeader) + "->" + torq::String (yAfterUp) + ", panX " + torq::String (startAfter, 0) + ")");
+        }
+
+        // 11) MixerView mousewheel over channel strip fader scrolls horizontally without altering gain
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            for (int i = 0; i < 10; ++i)
+            {
+                auto& tr = s.addTrack();
+                tr.name = "Mix " + torq::String (i + 1);
+            }
+            engine.session.reset (s, {});
+
+            MixerView mixer (engine);
+            mixer.setBounds (0, 0, 420, 260);
+            mixer.setVisible (true);
+            mixer.resized();
+            DesktopSim sim { mixer };
+
+            auto* fader = mixer.findFader (s.tracks[0].id);
+            const float gainBefore = engine.session.getState()->tracks[0].gainDb;
+            torq::Viewport* mixVp = nullptr;
+            for (auto* c : mixer.getChildren())
+                if (auto* vp = dynamic_cast<torq::Viewport*> (c); vp != nullptr && vp->getWidth() > 150)
+                    mixVp = vp;
+
+            int viewXAfter = 0;
+            if (fader != nullptr && mixVp != nullptr)
+            {
+                const auto pt = sim.rootPointOf (*fader, fader->getLocalBounds().getCentre().toFloat());
+                sim.wheel (pt, 0.0f, -0.25f);
+                viewXAfter = mixVp->getViewPositionX();
+            }
+            const float gainAfter = engine.session.getState()->tracks[0].gainDb;
+            check (fader != nullptr && mixVp != nullptr && viewXAfter > 0 && std::abs (gainAfter - gainBefore) < 1.0e-4f,
+                   "regression: MixerView mousewheel over volume fader scrolls mixer horizontally without altering gain (viewX="
+                   + torq::String (viewXAfter) + ")");
+        }
+
+        // 12) TrackInspector scrolls vertically via mousewheel over volume slider without altering gain
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            auto& bus = s.addBus();
+            bus.name = "Reverb Bus";
+            const auto busId = bus.id;
+            auto& tr = s.addInstrumentTrack();
+            tr.name = "Lead";
+            const auto trackId = tr.id;
+            SessionEdits::setSend (s, trackId, { busId, -6.0f, false });
+            engine.session.reset (s, {});
+
+            TrackInspector insp (engine, [trackId] { return trackId; });
+            insp.setBounds (0, 0, 220, 170);
+            insp.setVisible (true);
+            insp.resized();
+            DesktopSim sim { insp };
+
+            torq::Viewport* inspVp = nullptr;
+            for (auto* c : insp.getChildren())
+                if (auto* vp = dynamic_cast<torq::Viewport*> (c))
+                    inspVp = vp;
+
+            const auto* tBefore = engine.session.getState()->findTrack (trackId);
+            const float gainBefore = tBefore ? tBefore->gainDb : 0.0f;
+            const auto volPt = sim.rootPointOf (insp.getVolume(), insp.getVolume().getLocalBounds().getCentre().toFloat());
+            sim.wheel (volPt, 0.0f, -0.35f);
+            const int viewYAfter = inspVp ? inspVp->getViewPositionY() : 0;
+            const auto* tAfter = engine.session.getState()->findTrack (trackId);
+            const float gainAfter = tAfter ? tAfter->gainDb : 0.0f;
+
+            check (inspVp != nullptr && viewYAfter > 0 && std::abs (gainAfter - gainBefore) < 1.0e-4f,
+                   "regression: TrackInspector scrolls vertically on mousewheel over volume slider without altering gain (viewY="
+                   + torq::String (viewYAfter) + ")");
+        }
+
+        // 13) RackView scrolls vertically via mousewheel when slots exceed panel height
+        {
+            engine.clearRack();
+            torq::PluginDescription eqDesc;
+            for (const auto& d : BuiltInEffects::getDescriptions())
+                if (d.fileOrIdentifier == BuiltInEffects::compressorId)
+                    eqDesc = d;
+            if (eqDesc.fileOrIdentifier.isNotEmpty())
+            {
+                int added = 0;
+                for (int i = 0; i < 7; ++i)
+                    engine.addPlugin (eqDesc, [&] (const torq::String&) { ++added; });
+                TestUtils::runUntil ([&] { return added >= 7; }, 5000);
+
+                RackView rack (engine);
+                rack.setBounds (0, 0, 280, 170);
+                rack.setVisible (true);
+                rack.resized();
+                DesktopSim sim { rack };
+
+                torq::Viewport* rackVp = nullptr;
+                for (auto* c : rack.getChildren())
+                    if (auto* vp = dynamic_cast<torq::Viewport*> (c))
+                        rackVp = vp;
+
+                sim.wheel ({ 140.0f, 110.0f }, 0.0f, -0.35f);
+                const int rackY = rackVp ? rackVp->getViewPositionY() : 0;
+                check (rackVp != nullptr && rackY > 0,
+                       "regression: RackView scrolls vertically via mousewheel when 7 slots exceed panel height (viewY="
+                       + torq::String (rackY) + ")");
+                engine.clearRack();
+            }
+        }
     }
 }
 

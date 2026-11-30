@@ -1994,7 +1994,7 @@ namespace torq
             const int lineH = roundToInt (jmax (14.0f, font.getHeight() * 1.3f));
             const int maxScroll = jmax (0, static_cast<int> (lines.size()) * lineH - jmax (1, getHeight() - 8));
             if (maxScroll <= 0) { Component::mouseWheelMove (e, w); return; }
-            wheelAccumY -= w.deltaY * 72.0f;
+            wheelAccumY -= w.deltaY * 110.0f;
             const int dy = static_cast<int> (wheelAccumY);
             if (dy != 0)
             {
@@ -2451,11 +2451,16 @@ namespace torq
             setCurrentRangeStart (dragStartVal + (deltaPx / track) * maxStart, sendNotificationSync);
         }
         void mouseUp (const MouseEvent&) override { draggingThumb = false; }
-        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
         {
-            const double delta = vertical ? -static_cast<double> (w.deltaY) : -static_cast<double> (std::abs (w.deltaX) > 0.0f ? w.deltaX : w.deltaY);
-            if (std::abs (delta) > 1.0e-6)
-                setCurrentRangeStart (curStart + delta * curSize * 0.35, sendNotificationSync);
+            const double maxStart = jmax (0.0, (maxV - minV) - curSize);
+            const double delta = vertical ? -static_cast<double> (w.deltaY) : -static_cast<double> (std::abs (w.deltaX) > 1.0e-6f ? w.deltaX : w.deltaY);
+            if (maxStart <= 1.0e-6 || std::abs (delta) <= 1.0e-6)
+            {
+                Component::mouseWheelMove (e, w);
+                return;
+            }
+            setCurrentRangeStart (curStart + delta * curSize * 0.35, sendNotificationSync);
         }
 
         void paint (Graphics& g) override

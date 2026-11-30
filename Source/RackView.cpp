@@ -70,6 +70,9 @@ RackView::RackView (AudioEngine& e) : engine (e)
     addAndMakeVisible (applyButton);
     applyButton.setTooltip ("Render the rack's effects into the selection, or the whole file (Cmd-R)");
     applyButton.onClick = [this] { if (onApply != nullptr) onApply(); };
+    rowsViewport.setViewedComponent (&rowsContent, false);
+    rowsViewport.setScrollBarsShown (true, false);
+    addAndMakeVisible (rowsViewport);
 
     engine.addChangeListener (this);
     engine.session.addChangeListener (this);
@@ -153,6 +156,7 @@ void RackView::setMasterBus (bool on)
 
 RackView::~RackView()
 {
+    rowsViewport.setViewedComponent (nullptr, false);
     engine.session.removeChangeListener (this);
     engine.removeChangeListener (this);
 }
@@ -182,10 +186,18 @@ void RackView::resized()
     title.setBounds (header);
     r.removeFromTop (8);
 
+    rowsViewport.setVisible (! rows.isEmpty());
+    rowsViewport.setBounds (r);
+    const int totalH = (int) rows.size() * 40;
+    const bool needV = totalH > r.getHeight();
+    const int contentW = torq::jmax (1, r.getWidth() - (needV ? rowsViewport.getScrollBarThickness() : 0));
+    rowsContent.setSize (contentW, torq::jmax (r.getHeight(), totalH));
+
+    int y = 0;
     for (auto* row : rows)
     {
-        row->setBounds (r.removeFromTop (36));
-        r.removeFromTop (4);
+        row->setBounds (0, y, contentW, 36);
+        y += 40;
     }
 }
 
@@ -211,7 +223,7 @@ void RackView::rebuildRows()
         shown.emplace_back (pluginAt (i), isBypassed (i));
 
     for (int i = 0; i < numSlots(); ++i)
-        addAndMakeVisible (rows.add (new SlotRow (*this, i)));
+        rowsContent.addAndMakeVisible (rows.add (new SlotRow (*this, i)));
 
     applyButton.setEnabled (! rows.isEmpty());
     resized();

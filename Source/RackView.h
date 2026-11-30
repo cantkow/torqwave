@@ -59,7 +59,9 @@ private:
     torq::Label title { {}, "Effects Rack" };
     torq::TextButton addButton { "+ Add Effect" };
     torq::TextButton applyButton { "Apply" };
+    torq::Component rowsContent;
     torq::OwnedArray<SlotRow> rows;
+    torq::Viewport rowsViewport;
     std::vector<std::pair<const void*, bool>> shown;
     bool masterBus = false;   // each row's plug-in and whether it is on
 

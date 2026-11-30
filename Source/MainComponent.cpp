@@ -1190,6 +1190,14 @@ public:
         multitrack.setBounds (r);
     }
 
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
+    {
+        if (multitrack.isVisible() && e.eventComponent != &multitrack)
+            multitrack.mouseWheelMove (e.getEventRelativeTo (&multitrack), wheel);
+        else if (waveform.isVisible() && e.eventComponent != &waveform)
+            waveform.mouseWheelMove (e.getEventRelativeTo (&waveform), wheel);
+    }
+
 private:
     bool tabsWanted = false, infoLineWanted = true;
     FileTabs& tabs;

@@ -72,6 +72,7 @@ private:
     torq::uint32 shownTrack = 0;
     torq::String shownLayout;
 
+    torq::Component content;
     torq::Label empty { {}, "No track selected" }, kind;
     torq::TextEditor name;
     torq::Label volumeLabel { {}, "Volume" }, panLabel { {}, "Pan" }, outputLabel { {}, "Output" };
@@ -84,6 +85,7 @@ private:
     torq::OwnedArray<torq::TextButton> inserts;
     torq::Label noInserts { {}, "None (add them with the track's FX button)" }, noSends { {}, "None" };
     std::vector<std::unique_ptr<Send>> sends;
+    torq::Viewport viewport;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackInspector)
 };

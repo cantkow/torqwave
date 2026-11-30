@@ -131,6 +131,7 @@ public:
         }
 
         fader.setSliderStyle (torq::Slider::LinearVertical);
+        fader.setScrollWheelEnabled (false);
         fader.setTextBoxStyle (torq::Slider::NoTextBox, true, 0, 0);
         fader.setRange (-60.0, 12.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
@@ -171,6 +172,7 @@ public:
         fader.onDragEnd = [this] { finishRecording (AutomationParameter::volume); };
 
         pan.setSliderStyle (torq::Slider::LinearBar);
+        pan.setScrollWheelEnabled (false);
         pan.setRange (-100.0, 100.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
         Theme::follow (pan, torq::Slider::trackColourId, Theme::lineStrong);
@@ -199,6 +201,7 @@ public:
         for (auto* s : { &width, &lfe })
         {
             s->setSliderStyle (torq::Slider::LinearBar);
+            s->setScrollWheelEnabled (false);
             Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
         }
 
@@ -793,6 +796,12 @@ void MixerView::paint (torq::Graphics& g)
         g.setColour (Theme::dimText);
         g.drawText ("No tracks yet", getLocalBounds().withTrimmedRight (stripWidth + 12), torq::Justification::centred);
     }
+}
+
+void MixerView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
+{
+    if (e.eventComponent != &viewport)
+        viewport.mouseWheelMove (e.getEventRelativeTo (&viewport), wheel);
 }
 
 void MixerView::rebuildScenes (const SessionState& state)

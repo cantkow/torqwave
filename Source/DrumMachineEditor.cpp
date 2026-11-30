@@ -835,15 +835,29 @@ public:
         reload();
     }
 
-    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails& wheel) override
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
     {
         const auto most = torq::jmax (0, (int) rows.size() - visibleRows());
-        const auto next = torq::jlimit (0, most, scroll - (wheel.deltaY > 0.0f ? 1 : wheel.deltaY < 0.0f ? -1 : 0));
-
-        if (next != scroll)
+        if (most <= 0 || std::abs (wheel.deltaY) <= 1.0e-6f)
         {
-            scroll = next;
-            repaint();
+            Component::mouseWheelMove (e, wheel);
+            return;
+        }
+        wheelAccumY -= wheel.deltaY * 6.0f;
+        const auto step = (int) wheelAccumY;
+        if (step != 0)
+        {
+            wheelAccumY -= (float) step;
+            const auto next = torq::jlimit (0, most, scroll + step);
+            if (next != scroll)
+            {
+                scroll = next;
+                repaint();
+            }
+            else
+            {
+                wheelAccumY = 0.0f;
+            }
         }
     }
 
@@ -877,6 +891,7 @@ private:
     std::vector<std::vector<std::pair<float, float>>> shapes;
     torq::TextButton add { "Add..." }, remove { "-" }, up { torq::String::fromUTF8 ("\xe2\x96\xb2") }, down { torq::String::fromUTF8 ("\xe2\x96\xbc") }, spread { "Spread" };
     int selectedRow = -1, scroll = 0, dragging = 0, dragFrom = 0;
+    float wheelAccumY = 0.0f;
     int hitVelocity = 0, hitRow = -1;
     float light = 0.0f;
 };

@@ -861,7 +861,14 @@ namespace
     NSPoint winPt = ev.locationInWindow;
     if (self.window && ev.window != self.window)
         winPt = [self.window convertPointFromScreen:[NSEvent mouseLocation]];
-    const NSPoint pt = [self convertPoint:winPt fromView:nil];
+    NSPoint pt = [self convertPoint:winPt fromView:nil];
+    if (self.window && ! NSPointInRect (pt, self.bounds))
+    {
+        const NSPoint fallbackWin = [self.window convertPointFromScreen:[NSEvent mouseLocation]];
+        const NSPoint fallbackPt = [self convertPoint:fallbackWin fromView:nil];
+        if (NSPointInRect (fallbackPt, self.bounds))
+            pt = fallbackPt;
+    }
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
     auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
     if (! hit) hit = peerState->root;
@@ -872,7 +879,7 @@ namespace
     torq::MouseWheelDetails wd;
     if (ev.hasPreciseScrollingDeltas)
     {
-        constexpr float smoothScale = 1.0f / 120.0f;
+        constexpr float smoothScale = 1.0f / 100.0f;
         wd.deltaX = static_cast<float> (rawX) * smoothScale;
         wd.deltaY = static_cast<float> (rawY) * smoothScale;
     }
