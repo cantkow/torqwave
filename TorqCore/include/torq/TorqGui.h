@@ -244,7 +244,20 @@ namespace torq
         [[nodiscard]] void* getNativeHandle() const noexcept { return nativeHandle; }
         void setNativeHandle (void* h) noexcept { nativeHandle = h; }
         [[nodiscard]] double getPlatformScaleFactor() const noexcept { return scaleFactor; }
-    private:
+        void setPlatformScaleFactor (double s) noexcept { scaleFactor = s; }
+
+        virtual void setBounds (Rectangle<int>) {}
+        virtual void setVisible (bool) {}
+        virtual void setTitle (const String&) {}
+        virtual void toFront (bool) {}
+        virtual void repaint() {}
+        virtual void setResizable (bool) {}
+        virtual void setMinimised (bool) {}
+        [[nodiscard]] virtual bool isMinimised() const { return false; }
+
+        static std::unique_ptr<ComponentPeer> createPlatformPeer (Component& owner, int styleFlags, void* nativeParent);
+
+    protected:
         void* nativeHandle = nullptr;
         double scaleFactor = 1.0;
     };
@@ -272,8 +285,15 @@ namespace torq
         static Desktop& getInstance() { static Desktop d; return d; }
         void setGlobalScaleFactor (float s) noexcept { scaleFactor = jmax (0.5f, s); }
         [[nodiscard]] float getGlobalScaleFactor() const noexcept { return scaleFactor; }
-        [[nodiscard]] const Displays& getDisplays() const noexcept { return disp; }
+        void refreshPlatformDisplays();
+        [[nodiscard]] const Displays& getDisplays() const noexcept
+        {
+            const_cast<Desktop*> (this)->refreshPlatformDisplays();
+            return disp;
+        }
+        [[nodiscard]] Displays& mutableDisplays() noexcept { return disp; }
         [[nodiscard]] MouseInputSource getMainMouseSource() const noexcept { return mainMouse; }
+        void setMainMousePosition (Point<float> p) noexcept { mainMouse.screenPos = p; }
         [[nodiscard]] static Point<int> getMousePosition() noexcept { return getInstance().mainMouse.screenPos.roundToInt(); }
         [[nodiscard]] int getNumComponents() const noexcept { return static_cast<int> (topLevel.size()); }
         [[nodiscard]] Component* getComponent (int i) const noexcept { return isPositiveAndBelow (i, getNumComponents()) ? topLevel[static_cast<size_t> (i)] : nullptr; }
@@ -361,6 +381,9 @@ namespace torq
         ~Component() override
         {
             if (focusedComponent() == this) focusedComponent() = nullptr;
+            if (hoveredComponent() == this) hoveredComponent() = nullptr;
+            if (pressedComponent() == this) pressedComponent() = nullptr;
+            peer.reset();
             for (auto* l : compListeners) l->componentBeingDeleted (*this);
             Desktop::getInstance().unregisterTopLevel (this);
             if (parent) parent->removeChildComponent (this);
@@ -370,7 +393,7 @@ namespace torq
         Component (const Component&) = delete;
         Component& operator= (const Component&) = delete;
 
-        void setName (const String& n) { compName = n; }
+        void setName (const String& n) { compName = n; if (peer) peer->setTitle (compName); }
         [[nodiscard]] const String& getName() const noexcept { return compName; }
         void setComponentID (const String& id) { compId = id; }
         [[nodiscard]] const String& getComponentID() const noexcept { return compId; }
@@ -380,6 +403,7 @@ namespace torq
             const bool moved = (r.getX() != bounds.getX() || r.getY() != bounds.getY());
             const bool resizedFlag = (r.getWidth() != bounds.getWidth() || r.getHeight() != bounds.getHeight());
             bounds = r;
+            if (peer && (moved || resizedFlag)) peer->setBounds (bounds);
             if (moved) this->moved();
             if (resizedFlag) resized();
             if (moved || resizedFlag)
@@ -394,7 +418,12 @@ namespace torq
         void setTopLeftPosition (int x, int y) { setBounds (bounds.withPosition (x, y)); }
         void setTopLeftPosition (Point<int> p) { setTopLeftPosition (p.x, p.y); }
         void setCentrePosition (int cx, int cy) { setBounds (bounds.withCentre ({ cx, cy })); }
-        void centreWithSize (int w, int h) { setBounds ((1440 - w) / 2, (900 - h) / 2, w, h); }
+        void centreWithSize (int w, int h)
+        {
+            const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay();
+            const auto area = d ? d->userArea : Rectangle<int> (0, 25, 1440, 875);
+            setBounds (area.getX() + (area.getWidth() - w) / 2, area.getY() + (area.getHeight() - h) / 2, w, h);
+        }
 
         [[nodiscard]] Rectangle<int> getBounds() const noexcept      { return bounds; }
         [[nodiscard]] Rectangle<int> getBoundsInParent() const noexcept { return bounds; }
@@ -437,12 +466,15 @@ namespace torq
         [[nodiscard]] Component* getComponentAt (int x, int y)
         {
             if (! visible || ! contains (Point<int> { x, y })) return nullptr;
-            for (int i = static_cast<int> (children.size()) - 1; i >= 0; --i)
+            if (interceptsChildClicks)
             {
-                auto* c = children[static_cast<size_t> (i)];
-                if (c->isVisible())
-                    if (auto* hit = c->getComponentAt (x - c->getX(), y - c->getY()))
-                        return hit;
+                for (int i = static_cast<int> (children.size()) - 1; i >= 0; --i)
+                {
+                    auto* c = children[static_cast<size_t> (i)];
+                    if (c->isVisible())
+                        if (auto* hit = c->getComponentAt (x - c->getX(), y - c->getY()))
+                            return hit;
+                }
             }
             return hitTest (x, y) ? this : nullptr;
         }
@@ -466,6 +498,7 @@ namespace torq
         {
             if (visible == shouldBeVisible) return;
             visible = shouldBeVisible;
+            if (peer) peer->setVisible (visible);
             visibilityChanged();
             for (auto* l : compListeners) l->componentVisibilityChanged (*this);
             repaint();
@@ -551,6 +584,7 @@ namespace torq
                 sibs.erase (std::remove (sibs.begin(), sibs.end(), this), sibs.end());
                 sibs.push_back (this);
             }
+            if (peer) peer->toFront (setFocus);
             if (setFocus) grabKeyboardFocus();
             repaint();
         }
@@ -564,8 +598,25 @@ namespace torq
             }
             repaint();
         }
-        void addToDesktop (int = 0, void* = nullptr) { Desktop::getInstance().registerTopLevel (this); }
-        void removeFromDesktop() { Desktop::getInstance().unregisterTopLevel (this); }
+        void addToDesktop (int styleFlags = 0, void* nativeParent = nullptr)
+        {
+            Desktop::getInstance().registerTopLevel (this);
+            if (! peer)
+            {
+                peer = ComponentPeer::createPlatformPeer (*this, styleFlags, nativeParent);
+                if (peer)
+                {
+                    if (! bounds.isEmpty()) peer->setBounds (bounds);
+                    if (compName.isNotEmpty()) peer->setTitle (compName);
+                    if (visible) peer->setVisible (true);
+                }
+            }
+        }
+        void removeFromDesktop()
+        {
+            peer.reset();
+            Desktop::getInstance().unregisterTopLevel (this);
+        }
         [[nodiscard]] bool isOnDesktop() const noexcept { return parent == nullptr; }
         [[nodiscard]] ComponentPeer* getPeer() const noexcept { return peer.get(); }
         [[nodiscard]] Component* getParentComponent() const noexcept { return parent; }
@@ -641,7 +692,12 @@ namespace torq
         virtual void inputAttemptWhenModal() {}
         virtual bool hitTest (int x, int y) { return interceptsClicks && x >= 0 && y >= 0 && x < bounds.getWidth() && y < bounds.getHeight(); }
 
-        void repaint() { dirty = true; if (parent) parent->repaint(); }
+        void repaint()
+        {
+            dirty = true;
+            if (parent) parent->repaint();
+            else if (peer) peer->repaint();
+        }
         void repaint (Rectangle<int>) { repaint(); }
         void repaint (Rectangle<float>) { repaint(); }
         void repaint (int, int, int, int) { repaint(); }
@@ -682,19 +738,52 @@ namespace torq
             modalCallback.reset (cb);
             inModal = true;
             deleteOnExitModal = deleteWhenDismissed;
+            if (parent == nullptr)
+            {
+                if (! peer)
+                    addToDesktop (ComponentPeer::windowHasTitleBar | ComponentPeer::windowHasCloseButton | ComponentPeer::windowHasDropShadow);
+                if (bounds.isEmpty())
+                    centreWithSize (420, 180);
+                setVisible (true);
+                toFront (true);
+            }
         }
         void exitModalState (int returnValue)
         {
             inModal = false;
+            if (parent == nullptr && peer)
+                setVisible (false);
             auto cb = std::move (modalCallback);
             if (cb) cb->modalStateFinished (returnValue);
             if (deleteOnExitModal) delete this;
         }
         [[nodiscard]] bool isCurrentlyModal() const noexcept { return inModal; }
-        [[nodiscard]] bool isMouseOver (bool = false) const noexcept { return false; }
-        [[nodiscard]] bool isMouseButtonDown (bool = false) const noexcept { return false; }
-        [[nodiscard]] bool isMouseOverOrDragging (bool = false) const noexcept { return false; }
-        [[nodiscard]] Point<int> getMouseXYRelative() const noexcept { return {}; }
+        [[nodiscard]] bool isMouseOver (bool includeChildren = false) const noexcept
+        {
+            auto* h = hoveredComponent();
+            if (h == this) return true;
+            if (includeChildren && h)
+                for (auto* p = h->parent; p != nullptr; p = p->parent) if (p == this) return true;
+            return false;
+        }
+        [[nodiscard]] bool isMouseButtonDown (bool includeChildren = false) const noexcept
+        {
+            auto* d = pressedComponent();
+            if (d == this) return true;
+            if (includeChildren && d)
+                for (auto* p = d->parent; p != nullptr; p = p->parent) if (p == this) return true;
+            return false;
+        }
+        [[nodiscard]] bool isMouseOverOrDragging (bool includeChildren = false) const noexcept
+        {
+            return isMouseOver (includeChildren) || isMouseButtonDown (includeChildren);
+        }
+        [[nodiscard]] Point<int> getMouseXYRelative() const noexcept
+        {
+            return Desktop::getMousePosition() - localPointToGlobal ({ 0, 0 });
+        }
+        static Component*& hoveredComponent() noexcept { static Component* c = nullptr; return c; }
+        static Component*& pressedComponent() noexcept { static Component* c = nullptr; return c; }
         [[nodiscard]] bool isActiveWindow() const noexcept { return visible; }
         void setBoundsInset (int) {}
 
@@ -1026,14 +1115,98 @@ namespace torq
         std::function<String (double)> textFromValueFunction;
         std::function<double (const String&)> valueFromTextFunction;
 
+        void resized() override
+        {
+            if (textPos == NoTextBox) return;
+            auto r = getLocalBounds();
+            if (textPos == TextBoxBelow)      valueBox.setBounds (r.removeFromBottom (jmin (18, r.getHeight() / 3)));
+            else if (textPos == TextBoxAbove) valueBox.setBounds (r.removeFromTop (jmin (18, r.getHeight() / 3)));
+            else if (textPos == TextBoxLeft)  valueBox.setBounds (r.removeFromLeft (jmin (56, r.getWidth() / 3)));
+            else if (textPos == TextBoxRight) valueBox.setBounds (r.removeFromRight (jmin (56, r.getWidth() / 3)));
+        }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled()) return;
+            dragStartProp = valueToProportionOfLength (value);
+            dragStartPos = e.position;
+            if (onDragStart) onDragStart();
+            for (auto* l : listeners) l->sliderDragStarted (this);
+            if (style == LinearHorizontal || style == LinearBar)
+            {
+                const double w = jmax (1.0, static_cast<double> (getWidth()));
+                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, static_cast<double> (e.position.x) / w)), sendNotificationSync);
+            }
+            else if (style == LinearVertical || style == LinearBarVertical)
+            {
+                const double h = jmax (1.0, static_cast<double> (getHeight()));
+                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, 1.0 - static_cast<double> (e.position.y) / h)), sendNotificationSync);
+            }
+        }
+
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (! isEnabled()) return;
+            const double fine = e.mods.isShiftDown() ? 0.2 : 1.0;
+            if (style == LinearHorizontal || style == LinearBar)
+            {
+                const double w = jmax (1.0, static_cast<double> (getWidth()));
+                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, static_cast<double> (e.position.x) / w)), sendNotificationSync);
+            }
+            else if (style == LinearVertical || style == LinearBarVertical)
+            {
+                const double h = jmax (1.0, static_cast<double> (getHeight()));
+                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, 1.0 - static_cast<double> (e.position.y) / h)), sendNotificationSync);
+            }
+            else
+            {
+                const double dy = static_cast<double> (dragStartPos.y - e.position.y);
+                const double dx = static_cast<double> (e.position.x - dragStartPos.x);
+                const double delta = (style == RotaryHorizontalDrag ? dx : (style == RotaryVerticalDrag ? dy : (dy + dx * 0.5))) * fine / 160.0;
+                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, dragStartProp + delta)), sendNotificationSync);
+            }
+        }
+
+        void mouseUp (const MouseEvent&) override
+        {
+            if (! isEnabled()) return;
+            if (onDragEnd) onDragEnd();
+            for (auto* l : listeners) l->sliderDragEnded (this);
+        }
+
+        void mouseDoubleClick (const MouseEvent&) override
+        {
+            if (isEnabled() && hasDefault)
+                setValue (defaultVal, sendNotificationSync);
+        }
+
         void paint (Graphics& g) override
         {
-            const auto r = getLocalBounds().toFloat().reduced (2.0f);
+            auto area = getLocalBounds();
+            if (textPos == TextBoxBelow)      area.removeFromBottom (jmin (18, area.getHeight() / 3));
+            else if (textPos == TextBoxAbove) area.removeFromTop (jmin (18, area.getHeight() / 3));
+            else if (textPos == TextBoxLeft)  area.removeFromLeft (jmin (56, area.getWidth() / 3));
+            else if (textPos == TextBoxRight) area.removeFromRight (jmin (56, area.getWidth() / 3));
             const float prop = static_cast<float> (valueToProportionOfLength (value));
+            if (style == Rotary || style == RotaryHorizontalDrag || style == RotaryVerticalDrag || style == RotaryHorizontalVerticalDrag)
+            {
+                getLookAndFeel().drawRotarySlider (g, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
+                                                   prop, 3.769911f, 8.796459f, *this);
+                return;
+            }
+            const auto r = area.toFloat().reduced (2.0f);
             g.setColour (Colour (0xff262a32u));
             g.fillRoundedRectangle (r, 3.0f);
             g.setColour (Colour (0xffff5c1fu));
-            g.fillRoundedRectangle ({ r.getX(), r.getY(), r.getWidth() * prop, r.getHeight() }, 3.0f);
+            if (style == LinearVertical || style == LinearBarVertical)
+            {
+                const float fillH = r.getHeight() * prop;
+                g.fillRoundedRectangle ({ r.getX(), r.getBottom() - fillH, r.getWidth(), fillH }, 3.0f);
+            }
+            else
+            {
+                g.fillRoundedRectangle ({ r.getX(), r.getY(), r.getWidth() * prop, r.getHeight() }, 3.0f);
+            }
         }
 
     private:
@@ -1047,7 +1220,8 @@ namespace torq
         SliderStyle style = LinearHorizontal;
         TextEntryBoxPosition textPos = NoTextBox;
         NormalisableRange<double> range { 0.0, 10.0 };
-        double value = 0.0, defaultVal = 0.0;
+        double value = 0.0, defaultVal = 0.0, dragStartProp = 0.0;
+        Point<float> dragStartPos;
         bool hasDefault = false;
         String suffix;
         std::vector<Listener*> listeners;
@@ -1135,6 +1309,8 @@ namespace torq
         void addListener (Listener* l) { if (l) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
         [[nodiscard]] PopupMenu* getRootMenu();
+        void showPopup();
+        void mouseDown (const MouseEvent&) override { if (isEnabled()) showPopup(); }
         std::function<void()> onChange;
 
         void paint (Graphics& g) override
@@ -1956,8 +2132,11 @@ namespace torq
             }
         };
 
-        void showMenuAsync (const Options&, std::function<void (int)> cb = {}) const { if (cb) cb (0); }
-        void showMenuAsync (const Options&, ModalCallbackFunction::Callback* cb) const { if (cb) { cb->modalStateFinished (0); delete cb; } }
+        void showMenuAsync (const Options& opts, std::function<void (int)> cb = {}) const;
+        void showMenuAsync (const Options& opts, ModalCallbackFunction::Callback* cb) const
+        {
+            showMenuAsync (opts, [cb] (int r) { if (cb) { cb->modalStateFinished (r); delete cb; } });
+        }
         static void dismissAllActiveMenus() {}
 
     private:
@@ -2042,6 +2221,17 @@ namespace torq
         return idx >= 0 ? getItemText (idx) : (customText.isNotEmpty() ? customText : placeholder);
     }
 
+    inline void ComboBox::showPopup()
+    {
+        if (! rootMenu) return;
+        SafePointer<ComboBox> safe (this);
+        rootMenu->showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe] (int chosenId)
+        {
+            if (safe != nullptr && chosenId != 0)
+                safe->setSelectedId (chosenId, sendNotificationSync);
+        });
+    }
+
     class MenuBarModel
     {
     public:
@@ -2049,9 +2239,12 @@ namespace torq
         virtual StringArray getMenuBarNames() = 0;
         virtual PopupMenu getMenuForIndex (int topLevelMenuIndex, const String& menuName) = 0;
         virtual void menuItemSelected (int menuItemID, int topLevelMenuIndex) = 0;
-        void setApplicationCommandManagerToWatch (ApplicationCommandManager*) {}
-        void menuItemsChanged() {}
-        static void setMacMainMenu (MenuBarModel*, const PopupMenu* = nullptr, const String& = {}) {}
+        void setApplicationCommandManagerToWatch (ApplicationCommandManager* m) { watchedMgr = m; }
+        [[nodiscard]] ApplicationCommandManager* getWatchedCommandManager() const noexcept { return watchedMgr; }
+        void menuItemsChanged();
+        static void setMacMainMenu (MenuBarModel* model, const PopupMenu* extraAppleMenuItems = nullptr, const String& recentItemsName = {});
+    private:
+        ApplicationCommandManager* watchedMgr = nullptr;
     };
 
     class ProgressBar : public Component
@@ -2137,14 +2330,16 @@ namespace torq
     public:
         enum ColourIds { backgroundColourId = 0x1001800, textColourId, outlineColourId };
         AlertWindow (const String& title, const String& msg, MessageBoxIconType = MessageBoxIconType::NoIcon, Component* = nullptr)
-            : windowTitle (title), message (msg) {}
+            : Component (title), windowTitle (title), message (msg) {}
 
         void setMessage (const String& msg) { message = msg; repaint(); }
         void addButton (const String& name, int returnVal, const KeyPress& = {}, const KeyPress& = {})
         {
             auto b = std::make_unique<TextButton> (name);
             b->onClick = [this, returnVal] { exitModalState (returnVal); };
+            addAndMakeVisible (b.get());
             buttons.push_back ({ name, returnVal, std::move (b) });
+            resized();
         }
         [[nodiscard]] TextButton* getButton (const String& name) const noexcept
         {
@@ -2155,7 +2350,9 @@ namespace torq
         {
             auto ed = std::make_unique<TextEditor> (name);
             ed->setText (initialContents, false);
+            addAndMakeVisible (ed.get());
             editors[name.toStdString()] = std::move (ed);
+            resized();
         }
         [[nodiscard]] TextEditor* getTextEditor (const String& name) const
         {
@@ -2172,7 +2369,9 @@ namespace torq
             auto cb = std::make_unique<ComboBox> (name);
             cb->addItemList (items, 1);
             if (! items.isEmpty()) cb->setSelectedItemIndex (0, dontSendNotification);
+            addAndMakeVisible (cb.get());
             combos[name.toStdString()] = std::move (cb);
+            resized();
         }
         [[nodiscard]] ComboBox* getComboBoxComponent (const String& name) const
         {
@@ -2182,20 +2381,45 @@ namespace torq
         void addTextBlock (const String&) {}
         void addCustomComponent (Component* c) { if (c) addAndMakeVisible (c); }
 
-        static void showMessageBoxAsync (MessageBoxIconType, const String&, const String&, const String& = "OK", Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr)
+        void resized() override
         {
-            if (cb) { cb->modalStateFinished (0); delete cb; }
+            auto area = getLocalBounds().reduced (16);
+            area.removeFromTop (64);
+            for (auto& [k, ed] : editors)
+                ed->setBounds (area.removeFromTop (28).reduced (0, 2));
+            for (auto& [k, cb] : combos)
+                cb->setBounds (area.removeFromTop (28).reduced (0, 2));
+            if (! buttons.empty())
+            {
+                auto row = getLocalBounds().reduced (16).removeFromBottom (30);
+                const int bw = jmin (110, (row.getWidth() - 8 * static_cast<int> (buttons.size() - 1)) / static_cast<int> (buttons.size()));
+                for (int i = static_cast<int> (buttons.size()) - 1; i >= 0; --i)
+                {
+                    buttons[static_cast<size_t> (i)].widget->setBounds (row.removeFromRight (bw));
+                    row.removeFromRight (8);
+                }
+            }
         }
-        static void showOkCancelBox (MessageBoxIconType, const String&, const String&, const String& = {}, const String& = {}, Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr)
+
+        void paint (Graphics& g) override
         {
-            if (cb) { cb->modalStateFinished (0); delete cb; }
+            g.fillAll (Colour (0xff1c1f25u));
+            g.setColour (Colour (0xffe6e9efu));
+            g.setFont (Font (15.0f).boldened());
+            g.drawText (windowTitle, getLocalBounds().reduced (16, 12).removeFromTop (22), Justification::centredLeft);
+            g.setFont (Font (13.0f));
+            g.setColour (Colour (0xffb8c0ccu));
+            g.drawText (message, getLocalBounds().reduced (16, 40).removeFromTop (44), Justification::topLeft);
         }
-        static void showYesNoCancelBox (MessageBoxIconType, const String&, const String&, const String& = {}, const String& = {}, const String& = {}, Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr)
+
+        static void showMessageBoxAsync (MessageBoxIconType icon, const String& title, const String& msg, const String& btn = "OK", Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr);
+        static void showOkCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& okText = {}, const String& cancelText = {}, Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr);
+        static void showYesNoCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& yesText = {}, const String& noText = {}, const String& cancelText = {}, Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr);
+        static void showAsync (const MessageBoxOptions& opts, std::function<void (int)> cb);
+        static void showAsync (const MessageBoxOptions& opts, ModalCallbackFunction::Callback* cb)
         {
-            if (cb) { cb->modalStateFinished (0); delete cb; }
+            showAsync (opts, [cb] (int r) { if (cb) { cb->modalStateFinished (r); delete cb; } });
         }
-        static void showAsync (const MessageBoxOptions&, std::function<void (int)> cb) { if (cb) cb (0); }
-        static void showAsync (const MessageBoxOptions&, ModalCallbackFunction::Callback* cb) { if (cb) { cb->modalStateFinished (0); delete cb; } }
 
     private:
         struct ButtonEntry { String name; int ret = 0; std::unique_ptr<TextButton> widget; };
@@ -2269,12 +2493,12 @@ namespace torq
         }
         void clearContentComponent() { setContentNonOwned (nullptr, false); }
         [[nodiscard]] Component* getContentComponent() const noexcept { return contentComp; }
-        void setResizable (bool, bool) {}
+        void setResizable (bool r, bool) { if (auto* p = getPeer()) p->setResizable (r); }
         void setResizeLimits (int, int, int, int) {}
         void setFullScreen (bool b) noexcept { fullScreen = b; }
         [[nodiscard]] bool isFullScreen() const noexcept { return fullScreen; }
-        void setMinimised (bool b) noexcept { minimised = b; }
-        [[nodiscard]] bool isMinimised() const noexcept { return minimised; }
+        void setMinimised (bool b) noexcept { minimised = b; if (auto* p = getPeer()) p->setMinimised (b); }
+        [[nodiscard]] bool isMinimised() const noexcept { return getPeer() ? getPeer()->isMinimised() : minimised; }
         [[nodiscard]] String getWindowStateAsString() const { return getBounds().toString(); }
         bool restoreWindowStateFromString (const String& s)
         {
@@ -2301,8 +2525,11 @@ namespace torq
         DocumentWindow (const String& name, Colour bg, int requiredButtons, bool addToDesktopFlag = true)
             : ResizableWindow (name, bg, addToDesktopFlag)
         {
-            (void) requiredButtons;
-            if (addToDesktopFlag) addToDesktop();
+            int flags = ComponentPeer::windowAppearsOnTaskbar | ComponentPeer::windowHasTitleBar | ComponentPeer::windowHasDropShadow;
+            if ((requiredButtons & minimiseButton) != 0) flags |= ComponentPeer::windowHasMinimiseButton;
+            if ((requiredButtons & maximiseButton) != 0) flags |= ComponentPeer::windowHasMaximiseButton;
+            if ((requiredButtons & closeButton) != 0)    flags |= ComponentPeer::windowHasCloseButton;
+            if (addToDesktopFlag) addToDesktop (flags);
         }
         void setUsingNativeTitleBar (bool) {}
         void setMenuBar (MenuBarModel*, int = 0) {}
@@ -2332,7 +2559,27 @@ namespace torq
             bool useNativeTitleBar = true;
             bool resizable = true;
             bool useBottomRightCornerResizer = false;
-            DialogWindow* launchAsync() { return new DialogWindow (dialogTitle, dialogBackgroundColour, escapeKeyTriggersCloseButton); }
+            DialogWindow* launchAsync()
+            {
+                struct AutoDeleteDialog final : public DialogWindow
+                {
+                    AutoDeleteDialog (const String& t, Colour bg, bool esc) : DialogWindow (t, bg, esc) {}
+                    void closeButtonPressed() override { setVisible (false); delete this; }
+                };
+                auto* w = new AutoDeleteDialog (dialogTitle, dialogBackgroundColour, escapeKeyTriggersCloseButton);
+                w->setResizable (resizable, useBottomRightCornerResizer);
+                if (content.ptr)
+                {
+                    if (content.owned) w->setContentOwned (content.ptr, true);
+                    else w->setContentNonOwned (content.ptr, true);
+                }
+                const int dw = jmax (320, w->getWidth());
+                const int dh = jmax (200, w->getHeight());
+                w->centreWithSize (dw, dh);
+                w->setVisible (true);
+                w->toFront (true);
+                return w;
+            }
         };
         DialogWindow (const String& name, Colour bg, bool escapeCloses, bool addToDesk = true)
             : DocumentWindow (name, bg, closeButton, addToDesk) { (void) escapeCloses; }

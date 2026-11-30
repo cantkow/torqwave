@@ -10,6 +10,8 @@
     <string>Torqwave</string>
     <key>CFBundleDisplayName</key>
     <string>Torqwave</string>
+    <key>CFBundleIconFile</key>
+    <string>Icon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>

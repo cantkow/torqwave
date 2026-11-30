@@ -710,6 +710,7 @@ void SystemStats::setApplicationCrashHandler (CrashHandlerFunction handler)
     }
 }
 
+#if !defined(__APPLE__)
 int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_ptr<TorqApplication>()> factory)
 {
     String cmd;
@@ -731,7 +732,25 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
     return 0;
 }
 
-#if !defined(__APPLE__)
+std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component&, int, void*) { return nullptr; }
+void Desktop::refreshPlatformDisplays() {}
+void PopupMenu::showMenuAsync (const Options&, std::function<void (int)> cb) const { if (cb) cb (0); }
+void MenuBarModel::menuItemsChanged() {}
+void MenuBarModel::setMacMainMenu (MenuBarModel*, const PopupMenu*, const String&) {}
+void AlertWindow::showMessageBoxAsync (MessageBoxIconType, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (cb) { cb->modalStateFinished (0); delete cb; }
+}
+void AlertWindow::showOkCancelBox (MessageBoxIconType, const String&, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (cb) { cb->modalStateFinished (0); delete cb; }
+}
+void AlertWindow::showYesNoCancelBox (MessageBoxIconType, const String&, const String&, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (cb) { cb->modalStateFinished (0); delete cb; }
+}
+void AlertWindow::showAsync (const MessageBoxOptions&, std::function<void (int)> cb) { if (cb) cb (0); }
+
 void Process::setDockIconVisible (bool) {}
 bool Process::isRunningUnderDebugger() noexcept { return false; }
 

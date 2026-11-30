@@ -210,4 +210,1027 @@ bool JPEGImageFormat::encodeJpegMac (const Image& img, float quality, OutputStre
         return out.write ([data bytes], static_cast<size_t> ([data length]));
     }
 }
+
+//==============================================================================
+// Native macOS Desktop Windowing, AppKit Run Loop, Main Menu Bar, PopupMenu & NSAlert
+namespace
+{
+    bool& desktopGuiActive() noexcept
+    {
+        static bool active = false;
+        return active;
+    }
+
+    CGFloat primaryScreenHeight()
+    {
+        NSScreen* primary = [[NSScreen screens] firstObject];
+        return primary ? primary.frame.size.height : 900.0;
+    }
+
+    ModifierKeys macModsFromEvent (NSEventModifierFlags flags, bool leftBtn = false, bool rightBtn = false) noexcept
+    {
+        int bits = 0;
+        if (flags & NSEventModifierFlagShift)   bits |= ModifierKeys::shiftModifier;
+        if (flags & NSEventModifierFlagControl) bits |= ModifierKeys::ctrlModifier;
+        if (flags & NSEventModifierFlagOption)  bits |= ModifierKeys::altModifier;
+        if (flags & NSEventModifierFlagCommand) bits |= ModifierKeys::commandModifier;
+        if (leftBtn)  bits |= ModifierKeys::leftButtonModifier;
+        if (rightBtn) bits |= ModifierKeys::rightButtonModifier;
+        return ModifierKeys (bits);
+    }
+
+    int macKeyCodeToTorq (NSEvent* ev, torq_wchar& outChar)
+    {
+        outChar = 0;
+        NSString* chars = [ev characters];
+        NSString* charsNoMod = [ev charactersIgnoringModifiers];
+        if ([chars length] > 0)
+        {
+            const unichar c = [chars characterAtIndex:0];
+            if (c >= 32 && c < 0xf700) outChar = static_cast<torq_wchar> (c);
+        }
+        switch (ev.keyCode)
+        {
+            case 36: case 76: return KeyPress::returnKey;
+            case 53:          return KeyPress::escapeKey;
+            case 48:          return KeyPress::tabKey;
+            case 49:          outChar = ' '; return KeyPress::spaceKey;
+            case 51:          return KeyPress::backspaceKey;
+            case 117:         return KeyPress::deleteKey;
+            case 123:         return KeyPress::leftKey;
+            case 124:         return KeyPress::rightKey;
+            case 125:         return KeyPress::downKey;
+            case 126:         return KeyPress::upKey;
+            case 115:         return KeyPress::homeKey;
+            case 119:         return KeyPress::endKey;
+            case 116:         return KeyPress::pageUpKey;
+            case 121:         return KeyPress::pageDownKey;
+            case 122:         return KeyPress::F1Key;
+            case 120:         return KeyPress::F2Key;
+            case 99:          return KeyPress::F3Key;
+            case 118:         return KeyPress::F4Key;
+            case 96:          return KeyPress::F5Key;
+            case 97:          return KeyPress::F6Key;
+            case 98:          return KeyPress::F7Key;
+            case 100:         return KeyPress::F8Key;
+            case 101:         return KeyPress::F9Key;
+            case 109:         return KeyPress::F10Key;
+            case 103:         return KeyPress::F11Key;
+            case 111:         return KeyPress::F12Key;
+            default: break;
+        }
+        if ([charsNoMod length] > 0)
+        {
+            const unichar c = [charsNoMod characterAtIndex:0];
+            if (c >= 32 && c < 127)
+                return static_cast<int> (std::toupper (static_cast<unsigned char> (c)));
+            return static_cast<int> (c);
+        }
+        return 0;
+    }
+
+    NSCursor* macCursorFor (const MouseCursor& c)
+    {
+        switch (c.type)
+        {
+            case MouseCursor::IBeamCursor:             return [NSCursor IBeamCursor];
+            case MouseCursor::CrosshairCursor:         return [NSCursor crosshairCursor];
+            case MouseCursor::PointingHandCursor:      return [NSCursor pointingHandCursor];
+            case MouseCursor::DraggingHandCursor:      return [NSCursor closedHandCursor];
+            case MouseCursor::LeftRightResizeCursor:
+            case MouseCursor::LeftEdgeResizeCursor:
+            case MouseCursor::RightEdgeResizeCursor:   return [NSCursor resizeLeftRightCursor];
+            case MouseCursor::UpDownResizeCursor:
+            case MouseCursor::TopEdgeResizeCursor:
+            case MouseCursor::BottomEdgeResizeCursor:  return [NSCursor resizeUpDownCursor];
+            case MouseCursor::CopyingCursor:           return [NSCursor dragCopyCursor];
+            default:                                   return [NSCursor arrowCursor];
+        }
+    }
+
+    struct MacPeerState
+    {
+        Component* root = nullptr;
+        Component::SafePointer<Component> mouseGrab;
+        Component::SafePointer<Component> hovered;
+        Point<float> downRootPos;
+        Time downTime;
+        bool dragged = false;
+        bool inNativeResizeOrMove = false;
+        Image framebuffer;
+    };
+}
+} // namespace torq
+
+@interface TorqMacView : NSView
+{
+@public
+    torq::MacPeerState* peerState;
+}
+@end
+
+@implementation TorqMacView
+
+- (BOOL) isFlipped { return YES; }
+- (BOOL) acceptsFirstResponder { return YES; }
+
+- (void) updateTrackingAreas
+{
+    [super updateTrackingAreas];
+    for (NSTrackingArea* ta in [self trackingAreas])
+        [self removeTrackingArea:ta];
+    NSTrackingArea* area = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                                        options:(NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited
+                                                                 | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect)
+                                                          owner:self
+                                                       userInfo:nil];
+    [self addTrackingArea:area];
+}
+
+- (void) drawRect: (NSRect) dirtyRect
+{
+    (void) dirtyRect;
+    if (! peerState || ! peerState->root)
+        return;
+
+    const CGFloat scale = (self.window && self.window.backingScaleFactor > 0.0) ? self.window.backingScaleFactor : 2.0;
+    const int w = std::max (1, static_cast<int> (std::lround (self.bounds.size.width)));
+    const int h = std::max (1, static_cast<int> (std::lround (self.bounds.size.height)));
+    const int pw = std::max (1, static_cast<int> (std::lround (static_cast<double> (w) * scale)));
+    const int ph = std::max (1, static_cast<int> (std::lround (static_cast<double> (h) * scale)));
+
+    if (! peerState->framebuffer.isValid()
+        || peerState->framebuffer.getWidth() != pw
+        || peerState->framebuffer.getHeight() != ph)
+    {
+        peerState->framebuffer = torq::Image (torq::Image::ARGB, pw, ph, true);
+    }
+    else
+    {
+        peerState->framebuffer.clear ({ 0, 0, pw, ph }, torq::Colour (0xff14171cu));
+    }
+
+    {
+        torq::Graphics g (peerState->framebuffer);
+        if (std::abs (scale - 1.0) > 1.0e-5)
+            g.addTransform (torq::AffineTransform::scale (static_cast<float> (scale)));
+        peerState->root->paintEntireComponent (g, true);
+    }
+
+    auto* buf = peerState->framebuffer.rawBuffer();
+    if (! buf || ! buf->isValid())
+        return;
+
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGDataProviderRef prov = CGDataProviderCreateWithData (nullptr, buf->rgba.data(), buf->rgba.size(), nullptr);
+    CGImageRef cgImg = CGImageCreate (static_cast<size_t> (buf->width),
+                                      static_cast<size_t> (buf->height),
+                                      8, 32,
+                                      static_cast<size_t> (buf->width) * 4u,
+                                      cs,
+                                      static_cast<CGBitmapInfo> (kCGBitmapByteOrderDefault) | static_cast<CGBitmapInfo> (kCGImageAlphaLast),
+                                      prov, nullptr, false, kCGRenderingIntentDefault);
+    if (cgImg)
+    {
+        CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+        CGContextSaveGState (ctx);
+        CGContextTranslateCTM (ctx, 0.0, self.bounds.size.height);
+        CGContextScaleCTM (ctx, 1.0, -1.0);
+        CGContextDrawImage (ctx, self.bounds, cgImg);
+        CGContextRestoreGState (ctx);
+        CGImageRelease (cgImg);
+    }
+    CGDataProviderRelease (prov);
+    CGColorSpaceRelease (cs);
+}
+
+- (torq::MouseEvent) buildEvent:(NSEvent*)ev forComp:(torq::Component*)target rootPt:(torq::Point<float>)rp left:(BOOL)left right:(BOOL)right
+{
+    torq::MouseInputSource src;
+    const NSPoint scr = [NSEvent mouseLocation];
+    src.screenPos = { static_cast<float> (scr.x), static_cast<float> (torq::primaryScreenHeight() - scr.y) };
+    torq::Desktop::getInstance().setMainMousePosition (src.screenPos);
+
+    const auto localPos = target ? target->getLocalPoint (peerState->root, rp) : rp;
+    const auto localDown = target ? target->getLocalPoint (peerState->root, peerState->downRootPos) : peerState->downRootPos;
+    const auto mods = torq::macModsFromEvent (ev.modifierFlags, left, right);
+    const auto now = torq::Time::getCurrentTime();
+    return torq::MouseEvent (src, localPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                             target, target, now, localDown, peerState->downTime,
+                             static_cast<int> (std::max<NSInteger> (1, ev.clickCount)), peerState->dragged);
+}
+
+- (void) handleMouseDown:(NSEvent*)ev isRight:(BOOL)isRight
+{
+    if (! peerState || ! peerState->root) return;
+    [self.window makeFirstResponder:self];
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    peerState->mouseGrab = hit;
+    peerState->downRootPos = rp;
+    peerState->downTime = torq::Time::getCurrentTime();
+    peerState->dragged = false;
+    torq::Component::pressedComponent() = hit;
+    if (hit)
+    {
+        if (hit->getWantsKeyboardFocus())
+            hit->grabKeyboardFocus();
+        auto me = [self buildEvent:ev forComp:hit rootPt:rp left:! isRight right:isRight];
+        hit->mouseDown (me);
+        if (ev.clickCount >= 2 && peerState->mouseGrab.getComponent() == hit)
+            hit->mouseDoubleClick (me);
+        [self setNeedsDisplay:YES];
+    }
+}
+
+- (void) handleMouseDrag:(NSEvent*)ev isRight:(BOOL)isRight
+{
+    if (! peerState || ! peerState->root) return;
+    auto* target = peerState->mouseGrab.getComponent();
+    if (! target) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    if (rp.getDistanceFrom (peerState->downRootPos) >= 3.0f)
+        peerState->dragged = true;
+    auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
+    target->mouseDrag (me);
+    [self setNeedsDisplay:YES];
+}
+
+- (void) handleMouseUp:(NSEvent*)ev isRight:(BOOL)isRight
+{
+    if (! peerState || ! peerState->root) return;
+    auto* target = peerState->mouseGrab.getComponent();
+    peerState->mouseGrab = nullptr;
+    torq::Component::pressedComponent() = nullptr;
+    if (! target) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
+    target->mouseUp (me);
+    [self setNeedsDisplay:YES];
+}
+
+- (void) mouseDown:(NSEvent*)ev       { [self handleMouseDown:ev isRight:NO]; }
+- (void) rightMouseDown:(NSEvent*)ev  { [self handleMouseDown:ev isRight:YES]; }
+- (void) mouseDragged:(NSEvent*)ev    { [self handleMouseDrag:ev isRight:NO]; }
+- (void) rightMouseDragged:(NSEvent*)ev { [self handleMouseDrag:ev isRight:YES]; }
+- (void) mouseUp:(NSEvent*)ev         { [self handleMouseUp:ev isRight:NO]; }
+- (void) rightMouseUp:(NSEvent*)ev    { [self handleMouseUp:ev isRight:YES]; }
+
+- (void) mouseMoved:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    auto* prev = peerState->hovered.getComponent();
+    if (prev != hit)
+    {
+        torq::Component::hoveredComponent() = hit;
+        if (prev)
+        {
+            auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO];
+            prev->mouseExit (mePrev);
+        }
+        peerState->hovered = hit;
+        if (hit)
+        {
+            auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
+            hit->mouseEnter (meHit);
+            [torq::macCursorFor (hit->getMouseCursor()) set];
+        }
+        else
+        {
+            [[NSCursor arrowCursor] set];
+        }
+        [self setNeedsDisplay:YES];
+    }
+    else if (hit)
+    {
+        auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
+        hit->mouseMove (meHit);
+        [torq::macCursorFor (hit->getMouseCursor()) set];
+    }
+}
+
+- (void) mouseExited:(NSEvent*)ev
+{
+    if (! peerState) return;
+    auto* prev = peerState->hovered.getComponent();
+    peerState->hovered = nullptr;
+    torq::Component::hoveredComponent() = nullptr;
+    if (prev)
+    {
+        auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO];
+        prev->mouseExit (me);
+        [self setNeedsDisplay:YES];
+    }
+    [[NSCursor arrowCursor] set];
+}
+
+- (void) scrollWheel:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    if (! hit) hit = peerState->root;
+    torq::MouseWheelDetails wd;
+    const float scale = ev.hasPreciseScrollingDeltas ? (1.0f / 256.0f) : 0.15f;
+    wd.deltaX = static_cast<float> (ev.scrollingDeltaX) * scale;
+    wd.deltaY = static_cast<float> (ev.scrollingDeltaY) * scale;
+    wd.isReversed = ev.directionInvertedFromDevice;
+    wd.isSmooth = ev.hasPreciseScrollingDeltas;
+    wd.isInertial = (ev.momentumPhase != NSEventPhaseNone);
+
+    for (auto* c = hit; c != nullptr; c = c->getParentComponent())
+    {
+        auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
+        c->mouseWheelMove (me, wd);
+    }
+    [self setNeedsDisplay:YES];
+}
+
+- (void) keyDown:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    torq::torq_wchar ch = 0;
+    const int code = torq::macKeyCodeToTorq (ev, ch);
+    if (code == 0) return;
+    const torq::KeyPress kp (code, torq::macModsFromEvent (ev.modifierFlags), ch);
+
+    auto* target = torq::Component::getCurrentlyFocusedComponent();
+    if (! target) target = peerState->root;
+    for (auto* c = target; c != nullptr; c = c->getParentComponent())
+    {
+        if (c->keyPressed (kp))
+        {
+            [self setNeedsDisplay:YES];
+            return;
+        }
+    }
+    if (target != peerState->root && peerState->root->keyPressed (kp))
+        [self setNeedsDisplay:YES];
+}
+
+@end
+
+@interface TorqMacWindowDelegate : NSObject <NSWindowDelegate>
+{
+@public
+    torq::MacPeerState* peerState;
+}
+@end
+
+@implementation TorqMacWindowDelegate
+
+- (void) windowDidResize:(NSNotification*)note
+{
+    if (! peerState || ! peerState->root || peerState->inNativeResizeOrMove) return;
+    NSWindow* win = note.object;
+    const NSRect content = [win contentRectForFrameRect:win.frame];
+    const int w = std::max (1, static_cast<int> (std::lround (content.size.width)));
+    const int h = std::max (1, static_cast<int> (std::lround (content.size.height)));
+    const int x = static_cast<int> (std::lround (content.origin.x));
+    const int y = static_cast<int> (std::lround (torq::primaryScreenHeight() - (content.origin.y + content.size.height)));
+    peerState->inNativeResizeOrMove = true;
+    peerState->root->setBounds (x, y, w, h);
+    peerState->inNativeResizeOrMove = false;
+    [win.contentView setNeedsDisplay:YES];
+}
+
+- (void) windowDidMove:(NSNotification*)note
+{
+    if (! peerState || ! peerState->root || peerState->inNativeResizeOrMove) return;
+    NSWindow* win = note.object;
+    const NSRect content = [win contentRectForFrameRect:win.frame];
+    const int w = std::max (1, static_cast<int> (std::lround (content.size.width)));
+    const int h = std::max (1, static_cast<int> (std::lround (content.size.height)));
+    const int x = static_cast<int> (std::lround (content.origin.x));
+    const int y = static_cast<int> (std::lround (torq::primaryScreenHeight() - (content.origin.y + content.size.height)));
+    peerState->inNativeResizeOrMove = true;
+    peerState->root->setBounds (x, y, w, h);
+    peerState->inNativeResizeOrMove = false;
+}
+
+- (BOOL) windowShouldClose:(NSWindow*)sender
+{
+    (void) sender;
+    if (! peerState || ! peerState->root) return YES;
+    if (auto* dw = dynamic_cast<torq::DocumentWindow*> (peerState->root))
+    {
+        dw->closeButtonPressed();
+        return NO;
+    }
+    peerState->root->setVisible (false);
+    return NO;
+}
+
+@end
+
+@interface TorqMenuTarget : NSObject
+@property (nonatomic, copy) void (^handler)(void);
+- (void) invoke:(id)sender;
+@end
+
+@implementation TorqMenuTarget
+- (void) invoke:(id)sender
+{
+    (void) sender;
+    if (self.handler) self.handler();
+}
+@end
+
+@interface TorqAppDelegate : NSObject <NSApplicationDelegate>
+@property (nonatomic, strong) NSTimer* pumpTimer;
+@end
+
+@implementation TorqAppDelegate
+
+- (void) tickPump:(NSTimer*)timer
+{
+    (void) timer;
+    tq::MessageLoop::instance().dispatchPending();
+    if (tq::MessageLoop::instance().quitRequested())
+        [NSApp stop:nil];
+}
+
+- (NSApplicationTerminateReply) applicationShouldTerminate:(NSApplication*)sender
+{
+    (void) sender;
+    if (auto* app = torq::TorqApplication::getInstance())
+    {
+        app->systemRequestedQuit();
+        return NSTerminateCancel;
+    }
+    return NSTerminateNow;
+}
+
+- (BOOL) application:(NSApplication*)sender openFile:(NSString*)filename
+{
+    (void) sender;
+    if (auto* app = torq::TorqApplication::getInstance(); app && filename)
+    {
+        torq::String p = torq::String::fromUTF8 ([filename UTF8String]);
+        app->anotherInstanceStarted (p.containsChar (' ') ? p.quoted() : p);
+        return YES;
+    }
+    return NO;
+}
+
+- (void) application:(NSApplication*)sender openFiles:(NSArray<NSString*>*)filenames
+{
+    (void) sender;
+    if (auto* app = torq::TorqApplication::getInstance(); app && filenames)
+    {
+        torq::String cmd;
+        for (NSString* f in filenames)
+        {
+            if (cmd.isNotEmpty()) cmd += " ";
+            torq::String p = torq::String::fromUTF8 ([f UTF8String]);
+            cmd += p.containsChar (' ') ? p.quoted() : p;
+        }
+        if (cmd.isNotEmpty()) app->anotherInstanceStarted (cmd);
+    }
+    [NSApp replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
+}
+
+@end
+
+namespace torq
+{
+namespace
+{
+    class TorqMacPeer final : public ComponentPeer
+    {
+    public:
+        TorqMacPeer (Component& owner, int styleFlags)
+        {
+            state.root = &owner;
+            @autoreleasepool
+            {
+                NSWindowStyleMask mask = NSWindowStyleMaskBorderless;
+                if ((styleFlags & windowHasTitleBar) != 0)
+                {
+                    mask = NSWindowStyleMaskTitled | NSWindowStyleMaskResizable;
+                    if ((styleFlags & windowHasCloseButton) != 0)    mask |= NSWindowStyleMaskClosable;
+                    if ((styleFlags & windowHasMinimiseButton) != 0) mask |= NSWindowStyleMaskMiniaturizable;
+                }
+                const auto b = owner.getBounds();
+                const int w = jmax (200, b.getWidth());
+                const int h = jmax (120, b.getHeight());
+                const CGFloat scrH = primaryScreenHeight();
+                const NSRect rect = NSMakeRect (b.getX(), scrH - (b.getY() + h), w, h);
+
+                window = [[NSWindow alloc] initWithContentRect:rect
+                                                     styleMask:mask
+                                                       backing:NSBackingStoreBuffered
+                                                         defer:NO];
+                window.releasedWhenClosed = NO;
+                window.hasShadow = ((styleFlags & windowHasDropShadow) != 0) || ((styleFlags & windowHasTitleBar) != 0);
+                window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+                window.acceptsMouseMovedEvents = YES;
+                if (owner.getName().isNotEmpty())
+                    window.title = [NSString stringWithUTF8String:owner.getName().toRawUTF8()];
+
+                view = [[TorqMacView alloc] initWithFrame:NSMakeRect (0, 0, w, h)];
+                view->peerState = &state;
+                window.contentView = view;
+
+                delegate = [[TorqMacWindowDelegate alloc] init];
+                delegate->peerState = &state;
+                window.delegate = delegate;
+
+                setNativeHandle ((__bridge void*) view);
+                setPlatformScaleFactor (window.backingScaleFactor > 0.0 ? window.backingScaleFactor : 2.0);
+            }
+        }
+
+        ~TorqMacPeer() override
+        {
+            @autoreleasepool
+            {
+                if (view)     view->peerState = nullptr;
+                if (delegate) delegate->peerState = nullptr;
+                if (window)
+                {
+                    window.delegate = nil;
+                    [window orderOut:nil];
+                    [window close];
+                    window = nil;
+                }
+                view = nil;
+                delegate = nil;
+            }
+        }
+
+        void setBounds (Rectangle<int> r) override
+        {
+            if (state.inNativeResizeOrMove || ! window) return;
+            @autoreleasepool
+            {
+                const int w = jmax (1, r.getWidth());
+                const int h = jmax (1, r.getHeight());
+                const CGFloat scrH = primaryScreenHeight();
+                const NSRect content = NSMakeRect (r.getX(), scrH - (r.getY() + h), w, h);
+                const NSRect frame = [window frameRectForContentRect:content];
+                state.inNativeResizeOrMove = true;
+                [window setFrame:frame display:YES];
+                state.inNativeResizeOrMove = false;
+            }
+        }
+
+        void setVisible (bool v) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                if (v)
+                {
+                    [window makeKeyAndOrderFront:nil];
+                    [NSApp activateIgnoringOtherApps:YES];
+                    [view setNeedsDisplay:YES];
+                }
+                else
+                {
+                    [window orderOut:nil];
+                }
+            }
+        }
+
+        void setTitle (const String& t) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                NSString* s = [NSString stringWithUTF8String:t.toRawUTF8()];
+                if (s) window.title = s;
+            }
+        }
+
+        void toFront (bool setFocus) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                if (setFocus)
+                {
+                    [window makeKeyAndOrderFront:nil];
+                    [NSApp activateIgnoringOtherApps:YES];
+                }
+                else
+                {
+                    [window orderFront:nil];
+                }
+            }
+        }
+
+        void repaint() override
+        {
+            if (! view) return;
+            @autoreleasepool
+            {
+                if ([NSThread isMainThread])
+                {
+                    [view setNeedsDisplay:YES];
+                }
+                else
+                {
+                    TorqMacView* v = view;
+                    dispatch_async (dispatch_get_main_queue(), ^{ [v setNeedsDisplay:YES]; });
+                }
+            }
+        }
+
+        void setResizable (bool r) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                NSWindowStyleMask m = window.styleMask;
+                if (r) m |= NSWindowStyleMaskResizable;
+                else   m &= ~NSWindowStyleMaskResizable;
+                window.styleMask = m;
+            }
+        }
+
+        void setMinimised (bool b) override
+        {
+            if (! window) return;
+            @autoreleasepool
+            {
+                if (b) [window miniaturize:nil];
+                else   [window deminiaturize:nil];
+            }
+        }
+
+        bool isMinimised() const override
+        {
+            return window ? (window.isMiniaturized == YES) : false;
+        }
+
+    private:
+        MacPeerState state;
+        NSWindow* window = nil;
+        TorqMacView* view = nil;
+        TorqMacWindowDelegate* delegate = nil;
+    };
+
+    static MenuBarModel* gMacMenuModel = nullptr;
+    static PopupMenu gMacExtraAppleMenu;
+    static NSMutableArray<TorqMenuTarget*>* gMenuTargets = nil;
+
+    static void applyShortcutToItem (NSMenuItem* mi, ApplicationCommandManager* mgr, CommandID cmdId)
+    {
+        if (! mgr || cmdId == 0) return;
+        const auto keys = mgr->getKeyMappings()->getKeyPressesAssignedToCommand (cmdId);
+        if (keys.isEmpty()) return;
+        const auto& kp = keys[0];
+        const int kc = kp.getKeyCode();
+        NSString* eq = nil;
+        if (kc >= 33 && kc < 127)
+        {
+            char buf[2] = { static_cast<char> (std::tolower (kc)), 0 };
+            eq = [NSString stringWithUTF8String:buf];
+        }
+        else if (kc == KeyPress::backspaceKey) eq = @"\b";
+        else if (kc == KeyPress::returnKey)    eq = @"\r";
+        if (! eq) return;
+        mi.keyEquivalent = eq;
+        NSEventModifierFlags mask = 0;
+        if (kp.getModifiers().isCommandDown()) mask |= NSEventModifierFlagCommand;
+        if (kp.getModifiers().isShiftDown())   mask |= NSEventModifierFlagShift;
+        if (kp.getModifiers().isAltDown())     mask |= NSEventModifierFlagOption;
+        if (kp.getModifiers().isCtrlDown())    mask |= NSEventModifierFlagControl;
+        mi.keyEquivalentModifierMask = mask;
+    }
+
+    static NSMenu* buildNSMenu (const PopupMenu& pm, NSString* title, int topIdx,
+                                MenuBarModel* barModel, NSMutableArray<TorqMenuTarget*>* targets,
+                                int* chosenOut = nullptr)
+    {
+        NSMenu* menu = [[NSMenu alloc] initWithTitle:(title ? title : @"")];
+        menu.autoenablesItems = NO;
+        for (const auto& item : pm.getItems())
+        {
+            if (item.isSeparator)
+            {
+                [menu addItem:[NSMenuItem separatorItem]];
+                continue;
+            }
+            NSString* label = [NSString stringWithUTF8String:item.text.toRawUTF8()];
+            if (! label) label = @"";
+            if (item.isSectionHeader)
+            {
+                NSMenuItem* hdr = [[NSMenuItem alloc] initWithTitle:label action:nil keyEquivalent:@""];
+                hdr.enabled = NO;
+                [menu addItem:hdr];
+                continue;
+            }
+            NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:label action:nil keyEquivalent:@""];
+            mi.enabled = item.isEnabled ? YES : NO;
+            mi.state = item.isTicked ? NSControlStateValueOn : NSControlStateValueOff;
+            if (item.subMenu)
+            {
+                mi.submenu = buildNSMenu (*item.subMenu, label, topIdx, barModel, targets, chosenOut);
+            }
+            else if (item.isEnabled)
+            {
+                TorqMenuTarget* tgt = [[TorqMenuTarget alloc] init];
+                const int itemId = item.itemID;
+                const CommandID cmdId = item.commandId;
+                ApplicationCommandManager* cmdMgr = item.commandManager;
+                auto actionCopy = item.action;
+                tgt.handler = ^{
+                    if (chosenOut) *chosenOut = itemId;
+                    if (actionCopy) actionCopy();
+                    else if (cmdMgr && cmdId != 0) cmdMgr->invokeDirectly (cmdId, true);
+                    else if (barModel && topIdx >= 0) barModel->menuItemSelected (itemId, topIdx);
+                };
+                mi.target = tgt;
+                mi.action = @selector (invoke:);
+                if (cmdMgr && cmdId != 0)
+                    applyShortcutToItem (mi, cmdMgr, cmdId);
+                [targets addObject:tgt];
+            }
+            [menu addItem:mi];
+        }
+        return menu;
+    }
+
+    static void rebuildMacMainMenu()
+    {
+        if (! desktopGuiActive()) return;
+        @autoreleasepool
+        {
+            if (! gMenuTargets) gMenuTargets = [NSMutableArray array];
+            [gMenuTargets removeAllObjects];
+
+            NSMenu* mainMenu = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+            NSString* appName = [[NSProcessInfo processInfo] processName];
+
+            // Application menu
+            NSMenuItem* appItem = [[NSMenuItem alloc] initWithTitle:appName action:nil keyEquivalent:@""];
+            NSMenu* appMenu = buildNSMenu (gMacExtraAppleMenu, appName, -1, nullptr, gMenuTargets);
+            if ([appMenu numberOfItems] > 0)
+                [appMenu addItem:[NSMenuItem separatorItem]];
+            NSMenuItem* hideItem = [[NSMenuItem alloc] initWithTitle:[@"Hide " stringByAppendingString:appName]
+                                                              action:@selector (hide:)
+                                                       keyEquivalent:@"h"];
+            [appMenu addItem:hideItem];
+            [appMenu addItem:[NSMenuItem separatorItem]];
+            NSMenuItem* quitItem = [[NSMenuItem alloc] initWithTitle:[@"Quit " stringByAppendingString:appName]
+                                                              action:@selector (terminate:)
+                                                       keyEquivalent:@"q"];
+            [appMenu addItem:quitItem];
+            appItem.submenu = appMenu;
+            [mainMenu addItem:appItem];
+
+            if (gMacMenuModel)
+            {
+                const auto names = gMacMenuModel->getMenuBarNames();
+                for (int i = 0; i < names.size(); ++i)
+                {
+                    NSString* title = [NSString stringWithUTF8String:names[i].toRawUTF8()];
+                    if (! title) title = @"";
+                    const auto pm = gMacMenuModel->getMenuForIndex (i, names[i]);
+                    NSMenuItem* topItem = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+                    topItem.submenu = buildNSMenu (pm, title, i, gMacMenuModel, gMenuTargets);
+                    [mainMenu addItem:topItem];
+                }
+            }
+            [NSApp setMainMenu:mainMenu];
+        }
+    }
+}
+
+std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component& owner, int styleFlags, void*)
+{
+    if (! desktopGuiActive()) return nullptr;
+    return std::make_unique<TorqMacPeer> (owner, styleFlags);
+}
+
+void Desktop::refreshPlatformDisplays()
+{
+    if (! desktopGuiActive()) return;
+    @autoreleasepool
+    {
+        NSArray<NSScreen*>* screens = [NSScreen screens];
+        if (! screens || [screens count] == 0) return;
+        const CGFloat primaryH = screens[0].frame.size.height;
+        disp.displays.clear();
+        for (NSUInteger i = 0; i < [screens count]; ++i)
+        {
+            NSScreen* s = screens[i];
+            const NSRect f = s.frame;
+            const NSRect v = s.visibleFrame;
+            Display d;
+            d.totalArea = { static_cast<int> (std::lround (f.origin.x)),
+                            static_cast<int> (std::lround (primaryH - (f.origin.y + f.size.height))),
+                            static_cast<int> (std::lround (f.size.width)),
+                            static_cast<int> (std::lround (f.size.height)) };
+            d.userArea = { static_cast<int> (std::lround (v.origin.x)),
+                           static_cast<int> (std::lround (primaryH - (v.origin.y + v.size.height))),
+                           static_cast<int> (std::lround (v.size.width)),
+                           static_cast<int> (std::lround (v.size.height)) };
+            d.userBounds = d.userArea;
+            d.scale = s.backingScaleFactor > 0.0 ? s.backingScaleFactor : 1.0;
+            d.isMain = (i == 0);
+            disp.displays.add (d);
+        }
+    }
+}
+
+void PopupMenu::showMenuAsync (const Options& opts, std::function<void (int)> cb) const
+{
+    if (! desktopGuiActive())
+    {
+        if (cb) cb (0);
+        return;
+    }
+    @autoreleasepool
+    {
+        NSMutableArray<TorqMenuTarget*>* localTargets = [NSMutableArray array];
+        int chosen = 0;
+        NSMenu* menu = buildNSMenu (*this, @"", -1, nullptr, localTargets, &chosen);
+        NSView* hostView = nil;
+        NSPoint loc = [NSEvent mouseLocation];
+        if (opts.targetComp)
+        {
+            if (auto* top = opts.targetComp->getTopLevelComponent(); top && top->getPeer() && top->getPeer()->getNativeHandle())
+            {
+                hostView = (__bridge NSView*) top->getPeer()->getNativeHandle();
+                const auto pt = opts.targetComp->localPointToGlobal ({ 0, opts.targetComp->getHeight() }) - top->getPosition();
+                loc = NSMakePoint (pt.x, pt.y);
+            }
+        }
+        [menu popUpMenuPositioningItem:nil atLocation:loc inView:hostView];
+        if (cb) cb (chosen);
+    }
+}
+
+void MenuBarModel::setMacMainMenu (MenuBarModel* model, const PopupMenu* extraAppleMenuItems, const String&)
+{
+    gMacMenuModel = model;
+    gMacExtraAppleMenu = extraAppleMenuItems ? *extraAppleMenuItems : PopupMenu();
+    rebuildMacMainMenu();
+}
+
+void MenuBarModel::menuItemsChanged()
+{
+    if (gMacMenuModel == this)
+        rebuildMacMainMenu();
+}
+
+void AlertWindow::showMessageBoxAsync (MessageBoxIconType icon, const String& title, const String& msg, const String& btn, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (! desktopGuiActive()) { if (cb) { cb->modalStateFinished (0); delete cb; } return; }
+    @autoreleasepool
+    {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.alertStyle = (icon == MessageBoxIconType::WarningIcon) ? NSAlertStyleWarning : NSAlertStyleInformational;
+        alert.messageText = [NSString stringWithUTF8String:title.toRawUTF8()];
+        alert.informativeText = [NSString stringWithUTF8String:msg.toRawUTF8()];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(btn.isNotEmpty() ? btn : String ("OK")).toRawUTF8()]];
+        [alert runModal];
+    }
+    if (cb) { cb->modalStateFinished (0); delete cb; }
+}
+
+void AlertWindow::showOkCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& okText, const String& cancelText, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (! desktopGuiActive()) { if (cb) { cb->modalStateFinished (0); delete cb; } return; }
+    int res = 0;
+    @autoreleasepool
+    {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.alertStyle = (icon == MessageBoxIconType::WarningIcon) ? NSAlertStyleWarning : NSAlertStyleInformational;
+        alert.messageText = [NSString stringWithUTF8String:title.toRawUTF8()];
+        alert.informativeText = [NSString stringWithUTF8String:msg.toRawUTF8()];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(okText.isNotEmpty() ? okText : String ("OK")).toRawUTF8()]];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(cancelText.isNotEmpty() ? cancelText : String ("Cancel")).toRawUTF8()]];
+        res = ([alert runModal] == NSAlertFirstButtonReturn) ? 1 : 0;
+    }
+    if (cb) { cb->modalStateFinished (res); delete cb; }
+}
+
+void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& yesText, const String& noText, const String& cancelText, Component*, ModalCallbackFunction::Callback* cb)
+{
+    if (! desktopGuiActive()) { if (cb) { cb->modalStateFinished (0); delete cb; } return; }
+    int res = 0;
+    @autoreleasepool
+    {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.alertStyle = (icon == MessageBoxIconType::WarningIcon) ? NSAlertStyleWarning : NSAlertStyleInformational;
+        alert.messageText = [NSString stringWithUTF8String:title.toRawUTF8()];
+        alert.informativeText = [NSString stringWithUTF8String:msg.toRawUTF8()];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(yesText.isNotEmpty() ? yesText : String ("Yes")).toRawUTF8()]];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(noText.isNotEmpty() ? noText : String ("No")).toRawUTF8()]];
+        [alert addButtonWithTitle:[NSString stringWithUTF8String:(cancelText.isNotEmpty() ? cancelText : String ("Cancel")).toRawUTF8()]];
+        const NSModalResponse r = [alert runModal];
+        res = (r == NSAlertFirstButtonReturn) ? 1 : ((r == NSAlertSecondButtonReturn) ? 2 : 0);
+    }
+    if (cb) { cb->modalStateFinished (res); delete cb; }
+}
+
+void AlertWindow::showAsync (const MessageBoxOptions& opts, std::function<void (int)> cb)
+{
+    if (! desktopGuiActive()) { if (cb) cb (0); return; }
+    int res = 0;
+    @autoreleasepool
+    {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.alertStyle = (opts.icon == MessageBoxIconType::WarningIcon) ? NSAlertStyleWarning : NSAlertStyleInformational;
+        alert.messageText = [NSString stringWithUTF8String:opts.title.toRawUTF8()];
+        alert.informativeText = [NSString stringWithUTF8String:opts.message.toRawUTF8()];
+        if (opts.button1.isNotEmpty()) [alert addButtonWithTitle:[NSString stringWithUTF8String:opts.button1.toRawUTF8()]];
+        else                           [alert addButtonWithTitle:@"OK"];
+        if (opts.button2.isNotEmpty()) [alert addButtonWithTitle:[NSString stringWithUTF8String:opts.button2.toRawUTF8()]];
+        if (opts.button3.isNotEmpty()) [alert addButtonWithTitle:[NSString stringWithUTF8String:opts.button3.toRawUTF8()]];
+        const NSModalResponse r = [alert runModal];
+        res = (r == NSAlertFirstButtonReturn) ? 0 : ((r == NSAlertSecondButtonReturn) ? 1 : 2);
+    }
+    if (cb) cb (res);
+}
+
+int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_ptr<TorqApplication>()> factory)
+{
+    String cmd;
+    for (int i = 1; i < argc; ++i)
+    {
+        const String a (argv[i]);
+        if (a.startsWith ("-psn_")) continue; // macOS LaunchServices process serial number
+        if (cmd.isNotEmpty()) cmd += " ";
+        cmd += a.containsChar (' ') ? a.quoted() : a;
+    }
+    activeCmdLine() = cmd;
+
+    const bool isWorker = cmd.contains ("torqwave-plugin-scanner");
+    auto app = factory();
+    if (! app) return 1;
+    activeInstance() = app.get();
+
+    if (isWorker)
+    {
+        desktopGuiActive() = false;
+        app->initialise (cmd);
+        MessageManager::getInstance()->runDispatchLoop();
+        app->shutdown();
+        activeInstance() = nullptr;
+        return 0;
+    }
+
+    @autoreleasepool
+    {
+        desktopGuiActive() = true;
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        TorqAppDelegate* appDelegate = [[TorqAppDelegate alloc] init];
+        [NSApp setDelegate:appDelegate];
+
+        tq::MessageLoop::instance().resetQuit();
+        app->initialise (cmd);
+
+        [NSApp finishLaunching];
+        [NSApp activateIgnoringOtherApps:YES];
+
+        NSTimer* pump = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
+                                                target:appDelegate
+                                              selector:@selector (tickPump:)
+                                              userInfo:nil
+                                               repeats:YES];
+        [[NSRunLoop mainRunLoop] addTimer:pump forMode:NSRunLoopCommonModes];
+        appDelegate.pumpTimer = pump;
+
+        while (! tq::MessageLoop::instance().quitRequested())
+        {
+            @autoreleasepool
+            {
+                tq::MessageLoop::instance().dispatchPending();
+                if (tq::MessageLoop::instance().quitRequested())
+                    break;
+                NSEvent* ev = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                                 untilDate:[NSDate dateWithTimeIntervalSinceNow:0.016]
+                                                    inMode:NSDefaultRunLoopMode
+                                                   dequeue:YES];
+                if (ev)
+                {
+                    [NSApp sendEvent:ev];
+                    [NSApp updateWindows];
+                }
+            }
+        }
+
+        [pump invalidate];
+        appDelegate.pumpTimer = nil;
+        [NSApp setDelegate:nil];
+        app->shutdown();
+        desktopGuiActive() = false;
+    }
+
+    activeInstance() = nullptr;
+    return 0;
+}
 }
