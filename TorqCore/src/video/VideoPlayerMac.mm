@@ -195,7 +195,20 @@ double VideoPlayer::durationSeconds() const noexcept
                     impl->cachedDuration.store (d);
             }
 
-            const CGSize sz = impl->item.presentationSize;
+            CGSize sz = impl->item.presentationSize;
+            if (sz.width <= 0 || sz.height <= 0)
+            {
+               #pragma clang diagnostic push
+               #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                NSArray<AVAssetTrack*>* vtracks = [impl->item.asset tracksWithMediaType: AVMediaTypeVideo];
+               #pragma clang diagnostic pop
+                if (vtracks.count > 0)
+                {
+                    AVAssetTrack* vt = vtracks[0];
+                    const CGSize tsz = CGSizeApplyAffineTransform (vt.naturalSize, vt.preferredTransform);
+                    sz = CGSizeMake (std::fabs (tsz.width), std::fabs (tsz.height));
+                }
+            }
             if (sz.width > 0 && sz.height > 0)
             {
                 impl->cachedW.store (static_cast<int> (std::lround (sz.width)));
@@ -250,7 +263,9 @@ bool VideoPlayer::isPlaying() const noexcept
 
     @autoreleasepool
     {
-        return impl->player.rate > 0.0f || impl->playing.load();
+        const bool active = impl->player.rate > 0.0f;
+        impl->playing.store (active);
+        return active;
     }
 }
 

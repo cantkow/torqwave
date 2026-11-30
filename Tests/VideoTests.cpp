@@ -661,6 +661,279 @@ void runVideoTests()
                "session video: stopping writes nothing, and a missing video or writing over the video itself is refused");
     }
 
+    //==========================================================================
+    // Real-world diverse video matrix (macOS AVFoundation + ffmpeg): HEVC/H.265, Apple ProRes 422,
+    // 1080p 23.976/29.97/60fps, 4K UHD, portrait 9:16 rotated phone video, silent picture-only,
+    // 5.1 surround audio, unsupported-codec auto-preview fallback, scene change detection,
+    // corrupt file handling, and live Cocoa DocumentWindow Video::Panel playback + EOF auto-pause.
+   #if TORQ_MAC
+    {
+        torq::ComponentPeer::setDesktopGuiEnabledForTesting (true);
+
+        struct RealCase
+        {
+            torq::String label, filename;
+            torq::StringArray args;
+            int expectW = 0, expectH = 0;
+            int expectAudioCh = 2;
+            bool expectPreview = false;
+            bool expectOpenFail = false;
+        };
+
+        const std::vector<RealCase> cases = {
+            { "1080p 23.976fps H.264 MP4", "cinema_1080p23976.mp4",
+              { "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24000/1001:duration=1.5",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.5",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac" },
+              1920, 1080, 2, false, false },
+
+            { "1080p 29.97fps HEVC/H.265 MOV", "broadcast_1080p2997_hevc.mov",
+              { "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30000/1001:duration=1.5",
+                "-f", "lavfi", "-i", "sine=frequency=523:sample_rate=48000:duration=1.5",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx265", "-preset", "ultrafast", "-tag:v", "hvc1", "-c:a", "aac" },
+              1920, 1080, 2, false, false },
+
+            { "1080p 24fps Apple ProRes 422 MOV", "post_1080p24_prores.mov",
+              { "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=1.2",
+                "-ac", "2", "-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le", "-c:a", "pcm_s24le" },
+              1920, 1080, 2, false, false },
+
+            { "4K UHD 30fps H.264 MP4", "uhd_4k30.mp4",
+              { "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=30:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=1.2",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac" },
+              3840, 2160, 2, false, false },
+
+            { "1080p 60fps H.264 MP4", "game_1080p60.mp4",
+              { "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=60:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=1.2",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac" },
+              1920, 1080, 2, false, false },
+
+            { "Portrait 9:16 Rotated Phone MOV (display_rotation=90)", "phone_rotated90.mov",
+              { "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac" },
+              720, 1280, 2, false, false },
+
+            { "Silent Picture-Only MP4 (no audio stream)", "silent_picture_only.mp4",
+              { "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=1.5",
+                "-an", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast" },
+              1280, 720, 0, false, false },
+
+            { "5.1 Surround Audio MOV (6ch PCM)", "surround_51.mov",
+              { "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2",
+                "-filter_complex", "[1:a]pan=5.1|FL=c0|FR=0.8*c0|FC=0.6*c0|LFE=0.4*c0|BL=0.5*c0|BR=0.3*c0[a]",
+                "-map", "0:v", "-map", "[a]", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "pcm_s24le" },
+              640, 360, 6, false, false },
+
+            { "MKV HEVC + Opus (auto-preview fallback)", "exotic_hevc_opus.mkv",
+              { "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=1.2",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2",
+                "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx265", "-preset", "ultrafast", "-c:a", "libopus" },
+              1280, 720, 2, true, false }
+        };
+
+        struct VideoHostWin final : torq::DocumentWindow
+        {
+            VideoHostWin() : DocumentWindow ("Video Probe", torq::Colour (0xff12141a), 0)
+            {
+                setUsingNativeTitleBar (true);
+            }
+        };
+
+        Video::Panel livePanel;
+        livePanel.setSize (640, 380);
+        VideoHostWin liveWin;
+        liveWin.setContentNonOwned (&livePanel, true);
+        liveWin.setTopLeftPosition (-4000, -4000);
+        liveWin.setVisible (true);
+        torq::ComponentPeer::pumpNativeEventLoop (100);
+
+        double liveAudio = 0.0;
+        bool livePlaying = false;
+        livePanel.readPlayhead = [&] { return std::optional<Video::Panel::Playhead> ({ liveAudio, livePlaying, false }); };
+
+        for (const auto& c : cases)
+        {
+            const auto vfile = folder.getChildFile (c.filename);
+            if (c.filename == "phone_rotated90.mov")
+            {
+                const auto rawRot = folder.getChildFile ("phone_rotated90_raw.mov");
+                torq::StringArray cmd1 { ffmpeg.getFullPathName(), "-v", "error", "-y" };
+                cmd1.addArray (c.args);
+                cmd1.add (rawRot.getFullPathName());
+                runTool (cmd1);
+                runTool ({ ffmpeg.getFullPathName(), "-v", "error", "-y", "-display_rotation", "90",
+                           "-i", rawRot.getFullPathName(), "-c", "copy", vfile.getFullPathName() });
+                rawRot.deleteFile();
+            }
+            else
+            {
+                torq::StringArray cmd { ffmpeg.getFullPathName(), "-v", "error", "-y" };
+                cmd.addArray (c.args);
+                cmd.add (vfile.getFullPathName());
+                runTool (cmd);
+            }
+
+            if (! vfile.existsAsFile())
+            {
+                check (false, "video real-world (" + c.label + "): ffmpeg generated fixture");
+                continue;
+            }
+
+            // 1. Audio extraction check
+            const auto loadedAudio = AudioFileIO::load (vfile, formats);
+            bool audioOk = false;
+            if (c.expectAudioCh == 0)
+                audioOk = (loadedAudio.snapshot == nullptr); // picture-only has no audio stream
+            else
+                audioOk = (loadedAudio.snapshot != nullptr && loadedAudio.snapshot->getNumChannels() == c.expectAudioCh
+                           && loadedAudio.snapshot->getNumFrames() > 24000);
+
+            // 2. Live Video::Panel playback inside a real Cocoa DocumentWindow
+            livePlaying = false;
+            liveAudio = 0.4;
+            livePanel.setFile (vfile);
+            const auto deadline = torq::Time::getMillisecondCounterHiRes() + 30000.0;
+            while (torq::Time::getMillisecondCounterHiRes() < deadline)
+            {
+                torq::ComponentPeer::pumpNativeEventLoop (30);
+                livePanel.update();
+                if (livePanel.isReady() || livePanel.getMessage().contains ("can't be shown"))
+                    break;
+            }
+
+            auto* p = livePanel.getPlayer();
+            if (livePanel.isReady() && p != nullptr)
+            {
+                const auto metaDeadline = torq::Time::getMillisecondCounterHiRes() + 5000.0;
+                while (torq::Time::getMillisecondCounterHiRes() < metaDeadline)
+                {
+                    torq::ComponentPeer::pumpNativeEventLoop (25);
+                    if (p->getVideoDuration() > 0.5 && ! p->getVideoNativeSize().isEmpty())
+                        break;
+                }
+            }
+
+            const auto nativeSz = p != nullptr ? p->getVideoNativeSize() : torq::Rectangle<int>();
+            const double dur = p != nullptr ? p->getVideoDuration() : 0.0;
+            const bool sizeOk = (nativeSz.getWidth() == c.expectW && nativeSz.getHeight() == c.expectH);
+            const bool previewOk = (livePanel.isShowingPreview() == c.expectPreview);
+
+            // Seek check
+            liveAudio = 0.6;
+            livePanel.update();
+            const auto seekDeadline = torq::Time::getMillisecondCounterHiRes() + 4000.0;
+            while (p != nullptr && torq::Time::getMillisecondCounterHiRes() < seekDeadline)
+            {
+                torq::ComponentPeer::pumpNativeEventLoop (25);
+                if (std::abs (p->getPlayPosition() - 0.6) < 0.05)
+                    break;
+            }
+            const double seekedPos = p != nullptr ? p->getPlayPosition() : -1.0;
+            const bool seekOk = std::abs (seekedPos - 0.6) < 0.05;
+
+            // Stream-copy replaceAudio (including onto silent video!)
+            const auto outVideo = folder.getChildFile ("out_" + c.filename);
+            const auto repErr = Ffmpeg::replaceAudio (ffmpeg, vfile, freshWav, outVideo);
+            const bool hashOk = repErr.isEmpty() && outVideo.existsAsFile()
+                                && pictureHash (ffmpeg, outVideo).isNotEmpty()
+                                && pictureHash (ffmpeg, outVideo) == pictureHash (ffmpeg, vfile);
+
+            check (audioOk && livePanel.isReady() && dur > 0.8 && sizeOk && previewOk && seekOk && hashOk,
+                   "video real-world (" + c.label + "): audioCh=" + torq::String (loadedAudio.snapshot != nullptr ? loadedAudio.snapshot->getNumChannels() : 0)
+                   + "/" + torq::String (c.expectAudioCh) + ", size=" + torq::String (nativeSz.getWidth()) + "x" + torq::String (nativeSz.getHeight())
+                   + " (expect " + torq::String (c.expectW) + "x" + torq::String (c.expectH) + "), dur=" + torq::String (dur, 2)
+                   + "s, preview=" + torq::String (livePanel.isShowingPreview() ? "yes" : "no")
+                   + ", seek=" + torq::String (seekedPos, 3) + "s, replaceAudioMD5=" + torq::String (hashOk ? "ok" : "FAIL:" + repErr));
+        }
+
+        // Corrupt / truncated .mp4 file must fail gracefully without hanging or crashing
+        {
+            const auto corrupt = folder.getChildFile ("corrupt_garbage.mp4");
+            corrupt.replaceWithData ("not a real mp4 file header 0000111122223333", 41);
+            livePanel.setFile (corrupt);
+            const auto deadline = torq::Time::getMillisecondCounterHiRes() + 10000.0;
+            while (torq::Time::getMillisecondCounterHiRes() < deadline)
+            {
+                torq::ComponentPeer::pumpNativeEventLoop (30);
+                livePanel.update();
+                if (livePanel.getMessage().contains ("can't be shown"))
+                    break;
+            }
+            check (! livePanel.isReady() && livePanel.getMessage().contains ("can't be shown"),
+                   "video real-world (corrupt .mp4): fails cleanly with message (" + livePanel.getMessage().upToFirstOccurrenceOf ("\n", false, false) + ")");
+        }
+
+        // Scene change detection on hard color cuts at 1.0s and 2.0s
+        {
+            const auto cutsFile = folder.getChildFile ("scene_cuts.mp4");
+            runTool ({ ffmpeg.getFullPathName(), "-v", "error", "-y",
+                       "-f", "lavfi", "-i", "color=c=red:s=320x240:r=25:d=1",
+                       "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=1",
+                       "-f", "lavfi", "-i", "color=c=green:s=320x240:r=25:d=1",
+                       "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+                       "-map", "[v]", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast",
+                       cutsFile.getFullPathName() });
+            std::vector<double> scenes;
+            const auto scErr = Ffmpeg::findSceneChanges (ffmpeg, cutsFile, 0.3, scenes, {});
+            const bool cutsOk = scErr.isEmpty() && scenes.size() == 2
+                                && std::abs (scenes[0] - 1.0) < 0.08 && std::abs (scenes[1] - 2.0) < 0.08;
+            check (cutsOk,
+                   "video real-world (scene detection): found " + torq::String ((int) scenes.size()) + " cuts"
+                   + (scenes.size() >= 2 ? " at " + torq::String (scenes[0], 2) + "s, " + torq::String (scenes[1], 2) + "s" : torq::String()));
+        }
+
+        // End-of-video auto-pause check on VideoPlayerMac
+        {
+            const auto shortClip = folder.getChildFile ("short_eof.mp4");
+            runTool ({ ffmpeg.getFullPathName(), "-v", "error", "-y",
+                       "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=0.4",
+                       "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
+                       "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                       shortClip.getFullPathName() });
+            livePanel.readPlayhead = nullptr;
+            livePanel.setFile (shortClip);
+            const auto readyDead = torq::Time::getMillisecondCounterHiRes() + 8000.0;
+            while (torq::Time::getMillisecondCounterHiRes() < readyDead)
+            {
+                torq::ComponentPeer::pumpNativeEventLoop (25);
+                livePanel.update();
+                if (livePanel.isReady()) break;
+            }
+            auto* p = livePanel.getPlayer();
+            bool eofStopped = false;
+            if (p != nullptr)
+            {
+                p->setPlayPosition (0.0);
+                p->play();
+                const auto playDead = torq::Time::getMillisecondCounterHiRes() + 2500.0;
+                while (torq::Time::getMillisecondCounterHiRes() < playDead)
+                {
+                    torq::ComponentPeer::pumpNativeEventLoop (40);
+                    if (p->getPlayPosition() >= 0.35 && ! p->isPlaying())
+                    {
+                        eofStopped = true;
+                        break;
+                    }
+                }
+            }
+            check (eofStopped,
+                   "video real-world (EOF auto-pause): player reports isPlaying()=false once clip finishes"
+                   + (p != nullptr ? " (pos=" + torq::String (p->getPlayPosition(), 3) + "s, isPlaying=" + torq::String (p->isPlaying() ? "true" : "false") + ")" : torq::String()));
+        }
+
+        livePanel.setFile ({});
+        liveWin.clearContentComponent();
+        liveWin.setVisible (false);
+        torq::ComponentPeer::pumpNativeEventLoop (60);
+        torq::ComponentPeer::setDesktopGuiEnabledForTesting (false);
+    }
+   #endif
+
     Video::setPreviewFolder ({});
     folder.deleteRecursively();
 }

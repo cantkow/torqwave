@@ -1017,6 +1017,13 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    if (args.contains ("--video"))
+    {
+        runVideoTests();
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     if (const auto folder = valueOf ("--decrypt-pictures"); folder.isNotEmpty())
     {
         saveDecryptWindow (torq::File (folder));
