@@ -902,12 +902,15 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
     app->initialise (cmd);
     MessageManager::getInstance()->runDispatchLoop();
     app->shutdown();
+    tq::shutdownVst3Modules();
     nonMacDesktopActive() = false;
     activeInstance() = nullptr;
     return 0;
 }
 
 bool ComponentPeer::isDesktopGuiRunning() noexcept { return nonMacDesktopActive(); }
+void ComponentPeer::setDesktopGuiEnabledForTesting (bool enabled) { nonMacDesktopActive() = enabled; }
+void ComponentPeer::pumpNativeEventLoop (int milliseconds) { tq::MessageLoop::instance().runUntil (jmax (1, milliseconds)); }
 bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray&, bool, Component*, std::function<void()>) { return false; }
 void NSViewComponent::syncPlatformView() {}
 void NSViewComponent::detachPlatformView() {}

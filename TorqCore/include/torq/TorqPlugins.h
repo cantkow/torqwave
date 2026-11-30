@@ -854,54 +854,126 @@ namespace torq
 
         enum SortMethod { defaultOrder = 0, sortAlphabetically, sortByCategory, sortByManufacturer, sortByFormat, sortByFileSystemLocation, sortByInfoUpdateTime };
 
-        void clear() { types.clear(); blacklisted.clear(); sendChangeMessage(); }
-        [[nodiscard]] Array<PluginDescription> getTypes() const { return types; }
-        [[nodiscard]] int getNumTypes() const noexcept { return types.size(); }
+        void clear()
+        {
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                types.clear();
+                blacklisted.clear();
+            }
+            sendChangeMessage();
+        }
+        [[nodiscard]] Array<PluginDescription> getTypes() const
+        {
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            return types;
+        }
+        [[nodiscard]] int getNumTypes() const noexcept
+        {
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            return types.size();
+        }
         [[nodiscard]] Optional<PluginDescription> getTypeForFile (const String& fileOrId) const
         {
-            for (const auto& t : types) if (t.fileOrIdentifier == fileOrId) return t;
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            const String prefix = fileOrId + "|";
+            for (const auto& t : types)
+                if (t.fileOrIdentifier == fileOrId || t.fileOrIdentifier.startsWith (prefix))
+                    return t;
             return std::nullopt;
         }
         [[nodiscard]] Optional<PluginDescription> getTypeForIdentifierString (const String& id) const
         {
+            std::lock_guard<std::recursive_mutex> sl (lock);
             for (const auto& t : types) if (t.createIdentifierString() == id) return t;
             return std::nullopt;
         }
         bool addType (const PluginDescription& desc)
         {
-            for (int i = 0; i < types.size(); ++i)
-                if (types[i].isDuplicateOf (desc)) return false;
-            types.add (desc);
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                for (int i = 0; i < types.size(); ++i)
+                    if (types[i].isDuplicateOf (desc)) return false;
+                types.add (desc);
+            }
             sendChangeMessage();
             return true;
         }
         void removeType (const PluginDescription& desc)
         {
             bool removed = false;
-            for (int i = types.size() - 1; i >= 0; --i)
-                if (types[i].isDuplicateOf (desc)) { types.remove (i); removed = true; }
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                for (int i = types.size() - 1; i >= 0; --i)
+                    if (types[i].isDuplicateOf (desc)) { types.remove (i); removed = true; }
+            }
             if (removed) sendChangeMessage();
         }
-        void setCustomScanner (std::unique_ptr<CustomScanner> s) { customScanner = std::move (s); }
-        [[nodiscard]] CustomScanner* getCustomScanner() const noexcept { return customScanner.get(); }
+        void setCustomScanner (std::unique_ptr<CustomScanner> s)
+        {
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            customScanner = std::move (s);
+        }
+        [[nodiscard]] CustomScanner* getCustomScanner() const noexcept
+        {
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            return customScanner.get();
+        }
 
-        void addToBlacklist (const String& id) { if (blacklisted.addIfNotAlreadyThere (id)) sendChangeMessage(); }
+        void addToBlacklist (const String& id)
+        {
+            bool added = false;
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                added = blacklisted.addIfNotAlreadyThere (id);
+            }
+            if (added) sendChangeMessage();
+        }
         void removeFromBlacklist (const String& id)
         {
-            const int prev = blacklisted.size();
-            blacklisted.removeString (id);
-            if (blacklisted.size() != prev) sendChangeMessage();
+            bool changed = false;
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                const int prev = blacklisted.size();
+                blacklisted.removeString (id);
+                changed = (blacklisted.size() != prev);
+            }
+            if (changed) sendChangeMessage();
         }
-        void clearBlacklistedFiles() { if (! blacklisted.isEmpty()) { blacklisted.clear(); sendChangeMessage(); } }
-        [[nodiscard]] const StringArray& getBlacklistedFiles() const noexcept { return blacklisted; }
+        void clearBlacklistedFiles()
+        {
+            bool changed = false;
+            {
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                if (! blacklisted.isEmpty()) { blacklisted.clear(); changed = true; }
+            }
+            if (changed) sendChangeMessage();
+        }
+        [[nodiscard]] StringArray getBlacklistedFiles() const
+        {
+            std::lock_guard<std::recursive_mutex> sl (lock);
+            return blacklisted;
+        }
 
         bool scanAndAddFile (const String& fileOrId, bool dontRescanIfAlreadyInList, OwnedArray<PluginDescription>& typesFound, AudioPluginFormat& format)
         {
-            if (blacklisted.contains (fileOrId)) return false;
-            if (dontRescanIfAlreadyInList && getTypeForFile (fileOrId).has_value()) return false;
-            if (customScanner)
+            CustomScanner* activeScanner = nullptr;
             {
-                if (! customScanner->findPluginTypesFor (format, typesFound, fileOrId))
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                if (blacklisted.contains (fileOrId)) return false;
+                if (dontRescanIfAlreadyInList)
+                {
+                    const String prefix = fileOrId + "|";
+                    for (const auto& t : types)
+                        if (t.fileOrIdentifier == fileOrId || t.fileOrIdentifier.startsWith (prefix))
+                            return true;
+                }
+                activeScanner = customScanner.get();
+            }
+
+            if (activeScanner != nullptr)
+            {
+                if (! activeScanner->findPluginTypesFor (format, typesFound, fileOrId))
                 {
                     addToBlacklist (fileOrId);
                     return false;
@@ -918,6 +990,7 @@ namespace torq
 
         void sort (SortMethod method, bool forwards)
         {
+            std::lock_guard<std::recursive_mutex> sl (lock);
             std::vector<PluginDescription> v (types.begin(), types.end());
             std::sort (v.begin(), v.end(), [&] (const PluginDescription& a, const PluginDescription& b) {
                 int c = 0;
@@ -933,6 +1006,7 @@ namespace torq
 
         [[nodiscard]] std::unique_ptr<XmlElement> createXml() const
         {
+            std::lock_guard<std::recursive_mutex> sl (lock);
             auto xml = std::make_unique<XmlElement> ("KNOWNPLUGINS");
             for (const auto& t : types) xml->addChildElement (t.createXml().release());
             for (const auto& b : blacklisted)
@@ -944,23 +1018,28 @@ namespace torq
         }
         void recreateFromXml (const XmlElement& xml)
         {
-            clear();
-            for (auto* c : xml.getChildIterator())
             {
-                if (c->hasTagName ("PLUGIN"))
+                std::lock_guard<std::recursive_mutex> sl (lock);
+                types.clear();
+                blacklisted.clear();
+                for (auto* c : xml.getChildIterator())
                 {
-                    PluginDescription d;
-                    if (d.loadFromXml (*c)) types.add (d);
-                }
-                else if (c->hasTagName ("BLACKLISTED"))
-                {
-                    blacklisted.addIfNotAlreadyThere (c->getStringAttribute ("id"));
+                    if (c->hasTagName ("PLUGIN"))
+                    {
+                        PluginDescription d;
+                        if (d.loadFromXml (*c)) types.add (d);
+                    }
+                    else if (c->hasTagName ("BLACKLISTED"))
+                    {
+                        blacklisted.addIfNotAlreadyThere (c->getStringAttribute ("id"));
+                    }
                 }
             }
             sendChangeMessage();
         }
 
     private:
+        mutable std::recursive_mutex lock;
         Array<PluginDescription> types;
         StringArray blacklisted;
         std::unique_ptr<CustomScanner> customScanner;
@@ -978,30 +1057,43 @@ namespace torq
 
         [[nodiscard]] String getNextPluginFileThatWillBeScanned() const
         {
+            std::lock_guard<std::mutex> sl (scanLock);
             return isPositiveAndBelow (nextIdx, filesToScan.size()) ? filesToScan[nextIdx] : String();
         }
         [[nodiscard]] float getProgress() const noexcept
         {
+            std::lock_guard<std::mutex> sl (scanLock);
             return filesToScan.isEmpty() ? 1.0f : static_cast<float> (nextIdx) / static_cast<float> (filesToScan.size());
         }
         bool scanNextFile (bool dontRescanIfAlreadyInList, String& nameOfPluginBeingScanned)
         {
-            if (nextIdx >= filesToScan.size()) return false;
-            const String file = filesToScan[nextIdx++];
+            String file;
+            {
+                std::lock_guard<std::mutex> sl (scanLock);
+                if (nextIdx >= filesToScan.size()) return false;
+                file = filesToScan[nextIdx++];
+            }
             nameOfPluginBeingScanned = format.getNameOfPluginFromIdentifier (file);
             if (pedalFile != File()) pedalFile.replaceWithText (file);
             OwnedArray<PluginDescription> found;
-            if (! list.scanAndAddFile (file, dontRescanIfAlreadyInList, found, format))
-                failedFiles.add (file);
+            const bool ok = list.scanAndAddFile (file, dontRescanIfAlreadyInList, found, format);
             if (pedalFile != File()) pedalFile.deleteFile();
+            std::lock_guard<std::mutex> sl (scanLock);
+            if (! ok)
+                failedFiles.add (file);
             return nextIdx < filesToScan.size();
         }
-        [[nodiscard]] const StringArray& getFailedFiles() const noexcept { return failedFiles; }
+        [[nodiscard]] StringArray getFailedFiles() const
+        {
+            std::lock_guard<std::mutex> sl (scanLock);
+            return failedFiles;
+        }
 
     private:
         KnownPluginList& list;
         AudioPluginFormat& format;
         File pedalFile;
+        mutable std::mutex scanLock;
         StringArray filesToScan;
         StringArray failedFiles;
         int nextIdx = 0;

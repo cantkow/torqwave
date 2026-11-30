@@ -1663,12 +1663,18 @@ void NSViewComponent::syncPlatformView()
         }
         const auto pos = localPointToGlobal ({ 0, 0 }) - top->getPosition();
         const NSRect frame = NSMakeRect (pos.x, pos.y, jmax (1, getWidth()), jmax (1, getHeight()));
+        bool justAttached = false;
         if ([child superview] != hostView)
+        {
             [hostView addSubview:child];
+            justAttached = true;
+        }
         if (! NSEqualRects ([child frame], frame))
             [child setFrame:frame];
         if ([child isHidden])
             [child setHidden:NO];
+        if (justAttached && onAttachedToWindow)
+            onAttachedToWindow();
     }
 }
 
@@ -1723,12 +1729,18 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
         public:
             NativeMacPluginEditor (AudioPluginInstance& proc, tq::AudioProcessor& tqProc,
                                    NSView* containerView, void* handle, int initW, int initH)
-                : AudioProcessorEditor (proc), innerProc (tqProc), container (containerView), nativeHandle (handle)
+                : AudioProcessorEditor (proc), innerProc (tqProc), container (containerView),
+                  nativeHandle (handle), attachedToWindow (! tqProc.needsWindowBeforeAttach())
             {
                 host.setView ((__bridge void*) container);
                 addAndMakeVisible (host);
                 setSize (initW, initH);
                 Component::SafePointer<NativeMacPluginEditor> safe (this);
+                host.onAttachedToWindow = [safe]()
+                {
+                    if (safe != nullptr)
+                        safe->tryAttachToWindow();
+                };
                 innerProc.setNativeEditorResizeCallback ([safe] (int nw, int nh)
                 {
                     if (safe == nullptr || nw <= 0 || nh <= 0) return;
@@ -1747,24 +1759,63 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
             ~NativeMacPluginEditor() override
             {
                 innerProc.setNativeEditorResizeCallback (nullptr);
-                host.setView (nullptr);
                 if (nativeHandle)
                 {
                     innerProc.destroyNativeEditorView (nativeHandle);
                     nativeHandle = nullptr;
                 }
+                host.setView (nullptr);
                 container = nil;
+            }
+            void tryAttachToWindow()
+            {
+                if (attachedToWindow || ! nativeHandle || container == nil)
+                    return;
+                host.syncPlatformView();
+                @autoreleasepool
+                {
+                    if ([container window] == nil)
+                        return;
+                    attachedToWindow = true;
+                    int nw = getWidth();
+                    int nh = getHeight();
+                    if (innerProc.attachNativeEditorViewToWindow ((__bridge void*) container, nw, nh))
+                    {
+                        nw = jmax (160, nw);
+                        nh = jmax (100, nh);
+                        if (nw != getWidth() || nh != getHeight())
+                        {
+                            inPluginResize = true;
+                            [container setFrameSize:NSMakeSize (nw, nh)];
+                            setSize (nw, nh);
+                            if (auto* top = getTopLevelComponent(); top != nullptr && top != this)
+                                top->setSize (nw, nh);
+                            inPluginResize = false;
+                        }
+                    }
+                }
+            }
+            void parentHierarchyChanged() override
+            {
+                tryAttachToWindow();
+            }
+            void visibilityChanged() override
+            {
+                if (isShowing())
+                    tryAttachToWindow();
             }
             void resized() override
             {
                 host.setBounds (getLocalBounds());
-                if (! inPluginResize)
+                tryAttachToWindow();
+                if (! inPluginResize && attachedToWindow)
                     innerProc.resizeNativeEditorView (getWidth(), getHeight());
             }
         private:
             tq::AudioProcessor& innerProc;
             NSView* container = nil;
             void* nativeHandle = nullptr;
+            bool attachedToWindow = false;
             bool inPluginResize = false;
             NSViewComponent host;
         };
@@ -1776,6 +1827,48 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
 bool ComponentPeer::isDesktopGuiRunning() noexcept
 {
     return desktopGuiActive();
+}
+
+void ComponentPeer::setDesktopGuiEnabledForTesting (bool enabled)
+{
+    @autoreleasepool
+    {
+        if (enabled)
+        {
+            [NSApplication sharedApplication];
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+            desktopGuiActive() = true;
+        }
+        else
+        {
+            desktopGuiActive() = false;
+        }
+    }
+}
+
+void ComponentPeer::pumpNativeEventLoop (int milliseconds)
+{
+    @autoreleasepool
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (jmax (1, milliseconds));
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            tq::MessageLoop::instance().runUntil (5);
+            if ([NSThread isMainThread])
+            {
+                NSDate* until = [NSDate dateWithTimeIntervalSinceNow:0.01];
+                while (NSEvent* ev = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                                        untilDate:until
+                                                           inMode:NSDefaultRunLoopMode
+                                                          dequeue:YES])
+                {
+                    [NSApp sendEvent:ev];
+                    until = [NSDate distantPast];
+                }
+                [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+            }
+        }
+    }
 }
 
 bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray& files, bool, Component* sourceComp, std::function<void()> callback)
@@ -2048,6 +2141,7 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
         appDelegate.pumpTimer = nil;
         [NSApp setDelegate:nil];
         app->shutdown();
+        tq::shutdownVst3Modules();
         desktopGuiActive() = false;
     }
 

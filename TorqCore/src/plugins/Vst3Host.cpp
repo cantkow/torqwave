@@ -911,6 +911,7 @@ namespace
     {
        #if defined(__APPLE__)
         CFBundleRef cfBundle = nullptr;
+        bool exited = false;
        #endif
         void* handle = nullptr;
         GetFactoryFn getFactory = nullptr;
@@ -961,15 +962,27 @@ namespace
            #endif
         }
 
-        ~LoadedVst3Module()
+        void callExitOnce()
         {
            #if defined(__APPLE__)
-            if (cfBundle)
+            if (cfBundle && ! exited)
             {
+                exited = true;
                 using BundleExitFn = bool (*)();
                 if (auto exitFn = reinterpret_cast<BundleExitFn> (CFBundleGetFunctionPointerForName (cfBundle, CFSTR ("bundleExit"))))
                     exitFn();
+            }
+           #endif
+        }
+
+        ~LoadedVst3Module()
+        {
+           #if defined(__APPLE__)
+            callExitOnce();
+            if (cfBundle)
+            {
                 CFRelease (cfBundle);
+                cfBundle = nullptr;
             }
            #elif defined(_WIN32)
             if (handle) FreeLibrary (static_cast<HMODULE> (handle));
@@ -979,25 +992,40 @@ namespace
         }
     };
 
+    struct Vst3ModuleRegistry
+    {
+        std::mutex mutex;
+        std::map<std::string, std::shared_ptr<LoadedVst3Module>> cache;
+        std::vector<std::shared_ptr<LoadedVst3Module>> loadOrder;
+    };
+
+    Vst3ModuleRegistry& vst3ModuleRegistry()
+    {
+        static auto& reg = *new Vst3ModuleRegistry();
+        return reg;
+    }
+
     // Keep loaded VST3 modules cached per canonical path so bundleEntry/bundleExit are not
     // bounced between scanVst3Bundle and instantiateVst3Plugin in the same process.
+    // Call tq::shutdownVst3Modules() cleanly before process exit (while NSApp / main thread
+    // are still alive) so Qt/NI VST3 singletons run bundleExit() before __cxa_finalize_ranges.
     std::shared_ptr<LoadedVst3Module> acquireVst3Module (const std::filesystem::path& bundlePath)
     {
-        static std::mutex cacheMutex;
-        static std::map<std::string, std::shared_ptr<LoadedVst3Module>> cache;
+        auto& reg = vst3ModuleRegistry();
 
         std::error_code ec;
         const auto canonical = std::filesystem::weakly_canonical (bundlePath, ec);
         const std::string key = (ec ? bundlePath : canonical).string();
 
-        std::lock_guard<std::mutex> lock (cacheMutex);
-        if (auto it = cache.find (key); it != cache.end() && it->second && it->second->getFactory)
+        std::lock_guard<std::mutex> lock (reg.mutex);
+        if (auto it = reg.cache.find (key); it != reg.cache.end() && it->second && it->second->getFactory)
             return it->second;
 
         auto mod = std::make_shared<LoadedVst3Module>();
         if (! mod->load (bundlePath))
             return nullptr;
-        cache[key] = mod;
+        reg.cache[key] = mod;
+        reg.loadOrder.push_back (mod);
         return mod;
     }
 
@@ -1115,6 +1143,7 @@ namespace
         IConnectionPoint* compConn = nullptr;
         IConnectionPoint* ctrlConn = nullptr;
         IPlugView* activeView = nullptr;
+        bool activeViewAttached = false;
         bool controllerIsComponent = false;
         bool active = false;
         bool processing = false;
@@ -1138,10 +1167,12 @@ namespace
             plugFrame.onResize = nullptr;
             if (activeView)
             {
+                if (activeViewAttached)
+                    activeView->removed();
                 activeView->setFrame (nullptr);
-                activeView->removed();
                 activeView->release();
                 activeView = nullptr;
+                activeViewAttached = false;
             }
             releaseResources();
             if (midiMapping) { midiMapping->release(); midiMapping = nullptr; }
@@ -1198,16 +1229,12 @@ namespace
         int getNumOutputChannels() const noexcept override { return outCh; }
 
         bool hasNativeEditor() const noexcept override { return controller != nullptr; }
+        bool needsWindowBeforeAttach() const noexcept override { return true; }
 
         void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
         {
             if (! controller || ! parentNativeView) return nullptr;
-            if (activeView)
-            {
-                activeView->removed();
-                activeView->release();
-                activeView = nullptr;
-            }
+            destroyNativeEditorView (nullptr);
 
             IPlugView* view = controller->createView ("editor");
             if (! view) return nullptr;
@@ -1231,27 +1258,65 @@ namespace
             ViewRect vr {};
             if (view->getSize (&vr) == kResultOk)
             {
-                widthOut  = max (100, vr.right - vr.left);
-                heightOut = max (100, vr.bottom - vr.top);
-            }
-
-            if (view->attached (parentNativeView, kPlatformType) != kResultOk)
-            {
-                view->setFrame (nullptr);
-                view->release();
-                return nullptr;
+                const int w = vr.right - vr.left;
+                const int h = vr.bottom - vr.top;
+                if (w >= 100 && h >= 80)
+                {
+                    widthOut  = w;
+                    heightOut = h;
+                }
             }
 
             activeView = view;
+            activeViewAttached = false;
             return parentNativeView;
+        }
+
+        bool attachNativeEditorViewToWindow (void* parentNativeView, int& widthOut, int& heightOut) override
+        {
+            if (! activeView || ! parentNativeView) return false;
+            if (activeViewAttached) return true;
+
+           #if defined(__APPLE__)
+            constexpr const char* kPlatformType = "NSView";
+           #elif defined(_WIN32)
+            constexpr const char* kPlatformType = "HWND";
+           #else
+            constexpr const char* kPlatformType = "X11EmbedWindowID";
+           #endif
+
+            if (activeView->attached (parentNativeView, kPlatformType) != kResultOk)
+            {
+                activeView->setFrame (nullptr);
+                activeView->release();
+                activeView = nullptr;
+                activeViewAttached = false;
+                return false;
+            }
+
+            activeViewAttached = true;
+
+            // Re-query view size after attached() for plug-ins that compute layout on attach.
+            ViewRect vrAfter {};
+            if (activeView->getSize (&vrAfter) == kResultOk)
+            {
+                const int aw = vrAfter.right - vrAfter.left;
+                const int ah = vrAfter.bottom - vrAfter.top;
+                if (aw >= 100 && ah >= 80)
+                {
+                    widthOut  = aw;
+                    heightOut = ah;
+                }
+            }
+            return true;
         }
 
         void resizeNativeEditorView (int width, int height) override
         {
-            if (! activeView || width <= 0 || height <= 0) return;
+            if (! activeView || ! activeViewAttached || width <= 0 || height <= 0) return;
+            if (activeView->canResize() != kResultOk) return;
             ViewRect vr { 0, 0, width, height };
-            if (activeView->canResize() == kResultOk)
-                activeView->checkSizeConstraint (&vr);
+            activeView->checkSizeConstraint (&vr);
             activeView->onSize (&vr);
         }
 
@@ -1265,10 +1330,12 @@ namespace
             plugFrame.onResize = nullptr;
             if (activeView)
             {
+                if (activeViewAttached)
+                    activeView->removed();
                 activeView->setFrame (nullptr);
-                activeView->removed();
                 activeView->release();
                 activeView = nullptr;
+                activeViewAttached = false;
             }
         }
 
@@ -1578,25 +1645,183 @@ namespace
             playHead.samplePosition += numSamples;
         }
 
+        static std::string b64Encode (const std::vector<uint8_t>& in)
+        {
+            static constexpr char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::string out;
+            out.reserve (((in.size() + 2) / 3) * 4);
+            size_t i = 0;
+            while (i < in.size())
+            {
+                const uint32_t a = in[i++];
+                const bool hasB = (i < in.size());
+                const uint32_t b = hasB ? in[i++] : 0u;
+                const bool hasC = (i < in.size());
+                const uint32_t c = hasC ? in[i++] : 0u;
+                const uint32_t v = (a << 16) | (b << 8) | c;
+                out.push_back (tbl[(v >> 18) & 63u]);
+                out.push_back (tbl[(v >> 12) & 63u]);
+                out.push_back (hasB ? tbl[(v >> 6) & 63u] : '=');
+                out.push_back (hasC ? tbl[v & 63u] : '=');
+            }
+            return out;
+        }
+
+        static std::vector<uint8_t> b64Decode (std::string_view in)
+        {
+            auto val = [] (unsigned char ch) -> int
+            {
+                if (ch >= 'A' && ch <= 'Z') return ch - 'A';
+                if (ch >= 'a' && ch <= 'z') return ch - 'a' + 26;
+                if (ch >= '0' && ch <= '9') return ch - '0' + 52;
+                if (ch == '+') return 62;
+                if (ch == '/') return 63;
+                return -1;
+            };
+            std::vector<uint8_t> out;
+            out.reserve ((in.size() * 3) / 4);
+            uint32_t buf = 0;
+            int bits = 0;
+            for (unsigned char ch : in)
+            {
+                if (ch == '=') break;
+                const int d = val (ch);
+                if (d < 0) continue;
+                buf = (buf << 6) | static_cast<uint32_t> (d);
+                bits += 6;
+                if (bits >= 8)
+                {
+                    bits -= 8;
+                    out.push_back (static_cast<uint8_t> ((buf >> bits) & 0xffu));
+                }
+            }
+            return out;
+        }
+
+        static bool extractXmlTagBytes (std::string_view xml, const char* tag, std::vector<uint8_t>& out)
+        {
+            const std::string open = std::string ("<") + tag + ">";
+            const std::string close = std::string ("</") + tag + ">";
+            const size_t p0 = xml.find (open);
+            if (p0 == std::string_view::npos) return false;
+            const size_t p1 = xml.find (close, p0 + open.size());
+            if (p1 == std::string_view::npos) return false;
+            out = b64Decode (xml.substr (p0 + open.size(), p1 - (p0 + open.size())));
+            return true;
+        }
+
+        static bool parseVstPreset (std::span<const uint8_t> blob, std::vector<uint8_t>& compOut, std::vector<uint8_t>& ctrlOut)
+        {
+            // Steinberg .vstpreset header: "VST3"(4) + version(4) + classID(32) + listOffset(8) = 48 bytes
+            if (blob.size() < 48 || std::memcmp (blob.data(), "VST3", 4) != 0)
+                return false;
+            int64_t listOffset = 0;
+            std::memcpy (&listOffset, blob.data() + 40, 8);
+            if (listOffset < 48 || static_cast<size_t> (listOffset) + 8 > blob.size())
+                return false;
+            if (std::memcmp (blob.data() + listOffset, "List", 4) != 0)
+                return false;
+            int32_t count = 0;
+            std::memcpy (&count, blob.data() + listOffset + 4, 4);
+            if (count <= 0 || count > 64)
+                return false;
+            size_t pos = static_cast<size_t> (listOffset) + 8;
+            bool found = false;
+            for (int32_t i = 0; i < count && pos + 20 <= blob.size(); ++i, pos += 20)
+            {
+                char id[5] {};
+                std::memcpy (id, blob.data() + pos, 4);
+                int64_t off = 0, sz = 0;
+                std::memcpy (&off, blob.data() + pos + 4, 8);
+                std::memcpy (&sz, blob.data() + pos + 12, 8);
+                if (off < 0 || sz < 0 || static_cast<size_t> (off) + static_cast<size_t> (sz) > blob.size())
+                    continue;
+                if (std::memcmp (id, "Comp", 4) == 0)
+                {
+                    compOut.assign (blob.data() + off, blob.data() + off + sz);
+                    found = true;
+                }
+                else if (std::memcmp (id, "Cont", 4) == 0)
+                {
+                    ctrlOut.assign (blob.data() + off, blob.data() + off + sz);
+                }
+            }
+            return found;
+        }
+
         std::vector<uint8_t> getState() const override
         {
             if (! component) return {};
             MemoryBStream compStream;
             if (component->getState (&compStream) != kResultOk)
                 return {};
-            return compStream.data;
+            MemoryBStream ctrlStream;
+            bool hasCtrl = false;
+            if (controller && controller != reinterpret_cast<IEditController*> (component))
+                hasCtrl = (controller->getState (&ctrlStream) == kResultOk && ! ctrlStream.data.empty());
+            if (! hasCtrl)
+                return compStream.data;
+
+            std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VST3PluginState><IComponent>";
+            xml += b64Encode (compStream.data);
+            xml += "</IComponent><IEditController>";
+            xml += b64Encode (ctrlStream.data);
+            xml += "</IEditController></VST3PluginState>";
+            return std::vector<uint8_t> (xml.begin(), xml.end());
         }
 
         bool setState (std::span<const uint8_t> blob) override
         {
             if (! component) return false;
+            std::vector<uint8_t> compBytes, ctrlBytes;
+            bool hasCtrl = false;
+
+            // 1) Steinberg .vstpreset container ("VST3" header)
+            if (parseVstPreset (blob, compBytes, ctrlBytes))
+            {
+                hasCtrl = ! ctrlBytes.empty();
+            }
+            else
+            {
+                // 2) JUCE binary XML (magic 0x21 0x32 0x43 0x56 + 4-byte length + UTF-8 XML) or plain XML <VST3PluginState>
+                std::string_view xmlView;
+                if (blob.size() > 16 && blob[0] == 0x21 && blob[1] == 0x32 && blob[2] == 0x43 && blob[3] == 0x56)
+                {
+                    size_t xmlLen = blob.size() - 8;
+                    if (xmlLen > 0 && blob[8 + xmlLen - 1] == 0) --xmlLen;
+                    xmlView = std::string_view (reinterpret_cast<const char*> (blob.data() + 8), xmlLen);
+                }
+                else if (blob.size() > 16 && (blob[0] == '<' || blob[0] == ' ' || blob[0] == '\n' || blob[0] == '\r'))
+                {
+                    xmlView = std::string_view (reinterpret_cast<const char*> (blob.data()), blob.size());
+                }
+
+                if (! xmlView.empty() && xmlView.find ("<VST3PluginState") != std::string_view::npos
+                    && extractXmlTagBytes (xmlView, "IComponent", compBytes))
+                {
+                    hasCtrl = extractXmlTagBytes (xmlView, "IEditController", ctrlBytes) && ! ctrlBytes.empty();
+                }
+                else
+                {
+                    // 3) Raw IComponent state bytes (TorqCore native or NI PCHK payload)
+                    compBytes.assign (blob.begin(), blob.end());
+                }
+            }
+
             MemoryBStream compStream;
-            compStream.data.assign (blob.begin(), blob.end());
-            const bool ok = (component->setState (&compStream) == kResultOk);
+            compStream.data = std::move (compBytes);
+            const TResult res = component->setState (&compStream);
+            const bool ok = (res == kResultOk || res == kResultFalse);
             if (ok && controller)
             {
                 compStream.pos = 0;
                 controller->setComponentState (&compStream);
+                if (hasCtrl)
+                {
+                    MemoryBStream ctrlStream;
+                    ctrlStream.data = std::move (ctrlBytes);
+                    controller->setState (&ctrlStream);
+                }
                 for (auto& p : params)
                 {
                     if (auto* vp = dynamic_cast<Vst3Parameter*> (p.get()))
@@ -1800,5 +2025,22 @@ std::unique_ptr<AudioProcessor> instantiateVst3Plugin (const Vst3PluginInfo& inf
     proc->queryAudioBuses();
     proc->prepareToPlay (sampleRate, maxBlockSize);
     return proc;
+}
+
+void shutdownVst3Modules()
+{
+    auto& reg = vst3ModuleRegistry();
+    std::vector<std::shared_ptr<LoadedVst3Module>> toExit;
+    {
+        std::lock_guard<std::mutex> lock (reg.mutex);
+        toExit.swap (reg.loadOrder);
+        reg.cache.clear();
+    }
+    while (! toExit.empty())
+    {
+        auto m = std::move (toExit.back());
+        toExit.pop_back();
+        if (m) m->callExitOnce();
+    }
 }
 }

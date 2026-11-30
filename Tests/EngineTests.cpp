@@ -1423,6 +1423,19 @@ int main (int argc, char* argv[])
         return 0;
     }
 
+    if (const auto idx = args.indexOf ("--plugin-deep-one"); idx >= 0 && idx + 2 < args.size())
+    {
+        const auto presetPath = valueOf ("--preset");
+        const auto presetFile = presetPath.isNotEmpty() ? torq::File (presetPath) : torq::File();
+        return runDeepPluginOne (args[idx + 1], args[idx + 2], presetFile, args.contains ("--gui"));
+    }
+
+    if (const auto report = valueOf ("--plugin-deep-sweep"); report.isNotEmpty())
+    {
+        const auto selfExe = torq::File::getSpecialLocation (torq::File::currentExecutableFile);
+        return runDeepPluginSweep (torq::File::getCurrentWorkingDirectory().getChildFile (report), selfExe) == 0 ? 0 : 1;
+    }
+
     if (const auto folder = valueOf ("--write-check"); folder.isNotEmpty())
     {
         runWriteCheckOn (torq::File::getCurrentWorkingDirectory().getChildFile (folder));

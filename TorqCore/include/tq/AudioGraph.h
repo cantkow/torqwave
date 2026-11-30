@@ -85,10 +85,16 @@ namespace tq
 
         /** Native plugin editor view hooks (NSView* on macOS, HWND on Windows, X11 Window ptr on Linux). */
         [[nodiscard]] virtual bool hasNativeEditor() const noexcept { return false; }
+        [[nodiscard]] virtual bool needsWindowBeforeAttach() const noexcept { return false; }
         [[nodiscard]] virtual void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut)
         {
             (void) parentNativeView; (void) widthOut; (void) heightOut;
             return nullptr;
+        }
+        virtual bool attachNativeEditorViewToWindow (void* parentNativeView, int& widthOut, int& heightOut)
+        {
+            (void) parentNativeView; (void) widthOut; (void) heightOut;
+            return true;
         }
         virtual void resizeNativeEditorView (int /*width*/, int /*height*/) {}
         virtual void setNativeEditorResizeCallback (std::function<void (int, int)>) {}
@@ -251,4 +257,5 @@ namespace tq
                                                                          double sampleRate,
                                                                          int maxBlockSize,
                                                                          std::string* errorOut = nullptr);
+    void shutdownVst3Modules();
 }

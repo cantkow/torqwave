@@ -1,5 +1,7 @@
 #include "ClapHost.h"
+#include <atomic>
 #include <cstring>
+#include <mutex>
 
 namespace ClapHost
 {
@@ -239,6 +241,200 @@ namespace
         clap_output_events_t asOutput() noexcept { return { this, &outPush }; }
     };
 
+    /** Per-instance CLAP host context (outlives clap_plugin_t::destroy). */
+    struct ClapHostContext
+    {
+        clap_host_t host {};
+        clap_host_gui_t hostGui {};
+        clap_host_params_t hostParams {};
+        std::atomic<bool> alive { true };
+        const clap_plugin_t* plugin = nullptr;
+        std::mutex resizeMutex;
+        std::function<void (int, int)> onResize;
+
+        ClapHostContext()
+        {
+            hostGui.resize_hints_changed = [] (const clap_host_t*) {};
+            hostGui.request_resize = [] (const clap_host_t* h, uint32_t w, uint32_t hgt) -> bool
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! ctx->alive.load() || w == 0 || hgt == 0)
+                    return false;
+                std::function<void (int, int)> cb;
+                {
+                    std::lock_guard<std::mutex> lk (ctx->resizeMutex);
+                    cb = ctx->onResize;
+                }
+                if (! cb)
+                    return false;
+                const int iw = (int) w;
+                const int ih = (int) hgt;
+                torq::MessageManager::callAsync ([cb = std::move (cb), iw, ih]() { cb (iw, ih); });
+                return true;
+            };
+            hostGui.request_show = [] (const clap_host_t*) -> bool { return true; };
+            hostGui.request_hide = [] (const clap_host_t*) -> bool { return true; };
+            hostGui.closed = [] (const clap_host_t*, bool) {};
+
+            hostParams.rescan = [] (const clap_host_t*, clap_param_rescan_flags) {};
+            hostParams.clear = [] (const clap_host_t*, clap_id, clap_param_clear_flags) {};
+            hostParams.request_flush = [] (const clap_host_t*) {};
+
+            host.clap_version = CLAP_VERSION;
+            host.host_data = this;
+            host.name = "Torqwave";
+            host.vendor = "Torqwave";
+            host.url = "https://bobclawblaw.github.io/torqwave/";
+            host.version = "0.25.0";
+            host.get_extension = [] (const clap_host_t* h, const char* id) -> const void*
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! id) return nullptr;
+                if (std::strcmp (id, CLAP_EXT_GUI) == 0)    return &ctx->hostGui;
+                if (std::strcmp (id, CLAP_EXT_PARAMS) == 0) return &ctx->hostParams;
+                return nullptr;
+            };
+            host.request_restart = [] (const clap_host_t*) {};
+            host.request_process = [] (const clap_host_t*) {};
+            host.request_callback = [] (const clap_host_t* h)
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! ctx->alive.load()) return;
+                torq::MessageManager::callAsync ([ctx]()
+                {
+                    if (ctx->alive.load() && ctx->plugin != nullptr && ctx->plugin->on_main_thread != nullptr)
+                        ctx->plugin->on_main_thread (ctx->plugin);
+                });
+            };
+        }
+    };
+
+    /** Lightweight tq::AudioProcessor bridge so TorqCore's native Cocoa/platform host embeds CLAP GUIs. */
+    class ClapNativeGuiBridge final : public tq::AudioProcessor
+    {
+    public:
+        ClapNativeGuiBridge (const clap_plugin_t* p, const clap_plugin_gui_t* g, ClapHostContext* ctx)
+            : plugin (p), extGui (g), hostCtx (ctx) {}
+
+        ~ClapNativeGuiBridge() override { destroyNativeEditorView (nullptr); }
+
+        std::string getName() const override { return "CLAP GUI"; }
+        void prepareToPlay (double, int) override {}
+        void processBlock (tq::AudioBuffer<float>&, tq::MidiBuffer&) override {}
+
+        bool hasNativeEditor() const noexcept override
+        {
+            if (plugin == nullptr || extGui == nullptr || extGui->is_api_supported == nullptr
+                || extGui->create == nullptr || extGui->set_parent == nullptr)
+                return false;
+           #if TORQ_MAC
+            return extGui->is_api_supported (plugin, CLAP_WINDOW_API_COCOA, false);
+           #elif TORQ_WINDOWS
+            return extGui->is_api_supported (plugin, CLAP_WINDOW_API_WIN32, false);
+           #else
+            return extGui->is_api_supported (plugin, CLAP_WINDOW_API_X11, false);
+           #endif
+        }
+
+        void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
+        {
+            if (! hasNativeEditor() || parentNativeView == nullptr)
+                return nullptr;
+            destroyNativeEditorView (nullptr);
+
+           #if TORQ_MAC
+            const char* api = CLAP_WINDOW_API_COCOA;
+           #elif TORQ_WINDOWS
+            const char* api = CLAP_WINDOW_API_WIN32;
+           #else
+            const char* api = CLAP_WINDOW_API_X11;
+           #endif
+
+            if (! extGui->create (plugin, api, false))
+                return nullptr;
+
+            uint32_t w = 640, h = 420;
+            if (extGui->get_size != nullptr && extGui->get_size (plugin, &w, &h))
+            {
+                widthOut  = torq::jmax (120, (int) w);
+                heightOut = torq::jmax (100, (int) h);
+            }
+
+            clap_window_t win {};
+            win.api = api;
+           #if TORQ_MAC
+            win.cocoa = parentNativeView;
+           #elif TORQ_WINDOWS
+            win.win32 = parentNativeView;
+           #else
+            win.x11 = reinterpret_cast<clap_xwnd> (parentNativeView);
+           #endif
+
+            if (! extGui->set_parent (plugin, &win))
+            {
+                if (extGui->destroy != nullptr)
+                    extGui->destroy (plugin);
+                return nullptr;
+            }
+            if (extGui->show != nullptr)
+                extGui->show (plugin);
+
+            // Re-query size after attach/show in case the plug-in adjusted it.
+            if (extGui->get_size != nullptr && extGui->get_size (plugin, &w, &h) && w >= 120 && h >= 100)
+            {
+                widthOut  = (int) w;
+                heightOut = (int) h;
+            }
+
+            guiOpen = true;
+            return parentNativeView;
+        }
+
+        void resizeNativeEditorView (int width, int height) override
+        {
+            if (! guiOpen || plugin == nullptr || extGui == nullptr || width <= 0 || height <= 0)
+                return;
+            if (extGui->can_resize != nullptr && ! extGui->can_resize (plugin))
+                return;
+            uint32_t w = (uint32_t) width;
+            uint32_t h = (uint32_t) height;
+            if (extGui->adjust_size != nullptr)
+                extGui->adjust_size (plugin, &w, &h);
+            if (extGui->set_size != nullptr)
+                extGui->set_size (plugin, w, h);
+        }
+
+        void setNativeEditorResizeCallback (std::function<void (int, int)> cb) override
+        {
+            if (! hostCtx) return;
+            std::lock_guard<std::mutex> lk (hostCtx->resizeMutex);
+            hostCtx->onResize = std::move (cb);
+        }
+
+        void destroyNativeEditorView (void*) override
+        {
+            if (hostCtx)
+            {
+                std::lock_guard<std::mutex> lk (hostCtx->resizeMutex);
+                hostCtx->onResize = nullptr;
+            }
+            if (guiOpen && plugin != nullptr && extGui != nullptr)
+            {
+                if (extGui->hide != nullptr)
+                    extGui->hide (plugin);
+                if (extGui->destroy != nullptr)
+                    extGui->destroy (plugin);
+                guiOpen = false;
+            }
+        }
+
+    private:
+        const clap_plugin_t* plugin = nullptr;
+        const clap_plugin_gui_t* extGui = nullptr;
+        ClapHostContext* hostCtx = nullptr;
+        bool guiOpen = false;
+    };
+
     //==========================================================================
     class ClapPluginInstance final : public torq::AudioPluginInstance
     {
@@ -315,12 +511,13 @@ namespace
             bool stepped = false;
         };
 
-        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, const clap_plugin_t* p, const torq::PluginDescription& d)
+        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, std::shared_ptr<ClapHostContext> ctx,
+                            const clap_plugin_t* p, const torq::PluginDescription& d)
             : AudioPluginInstance (d.isInstrument
                   ? BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo())
                   : BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo())
                                      .withOutput ("Output", torq::AudioChannelSet::stereo())),
-              module (std::move (mod)), plugin (p), desc (d)
+              module (std::move (mod)), hostCtx (std::move (ctx)), plugin (p), desc (d)
         {
             if (plugin != nullptr && plugin->get_extension != nullptr)
             {
@@ -330,6 +527,9 @@ namespace
                 extTail    = static_cast<const clap_plugin_tail_t*>    (plugin->get_extension (plugin, CLAP_EXT_TAIL));
                 extGui     = static_cast<const clap_plugin_gui_t*>     (plugin->get_extension (plugin, CLAP_EXT_GUI));
             }
+
+            if (plugin != nullptr && extGui != nullptr)
+                guiBridge = std::make_unique<ClapNativeGuiBridge> (plugin, extGui, hostCtx.get());
 
             if (extParams != nullptr && extParams->count != nullptr && extParams->get_info != nullptr)
             {
@@ -355,6 +555,9 @@ namespace
 
         ~ClapPluginInstance() override
         {
+            if (hostCtx)
+                hostCtx->alive.store (false);
+            guiBridge.reset();
             if (plugin != nullptr)
             {
                 if (processing)
@@ -370,6 +573,8 @@ namespace
                 plugin->destroy (plugin);
                 plugin = nullptr;
             }
+            if (hostCtx)
+                hostCtx->plugin = nullptr;
         }
 
         void fillInPluginDescription (torq::PluginDescription& d) const override { d = desc; }
@@ -565,7 +770,13 @@ namespace
             }
         }
 
-        torq::AudioProcessorEditor* createEditor() override { return new torq::GenericAudioProcessorEditor (*this); }
+        torq::AudioProcessorEditor* createEditor() override
+        {
+            if (guiBridge != nullptr && guiBridge->hasNativeEditor())
+                if (auto* native = torq::createNativeHostedPluginEditor (*this, *guiBridge))
+                    return native;
+            return new torq::GenericAudioProcessorEditor (*this);
+        }
         bool hasEditor() const override { return true; }
 
         int getNumPrograms() override { return 1; }
@@ -630,26 +841,11 @@ namespace
             pendingParams.push_back ({ id, cookie, plain });
         }
 
-        static clap_host_t makeHost (void* hostData) noexcept
-        {
-            clap_host_t h {};
-            h.clap_version = CLAP_VERSION;
-            h.host_data = hostData;
-            h.name = "Torqwave";
-            h.vendor = "Torqwave";
-            h.url = "https://bobclawblaw.github.io/torqwave/";
-            h.version = "0.23.0";
-            h.get_extension = [] (const clap_host_t*, const char*) -> const void* { return nullptr; };
-            h.request_restart = [] (const clap_host_t*) {};
-            h.request_process = [] (const clap_host_t*) {};
-            h.request_callback = [] (const clap_host_t*) {};
-            return h;
-        }
-
     private:
         struct ParamChange { clap_id id; void* cookie; double plain; };
 
         std::shared_ptr<LoadedModule> module;
+        std::shared_ptr<ClapHostContext> hostCtx;
         const clap_plugin_t* plugin = nullptr;
         torq::PluginDescription desc;
 
@@ -658,6 +854,7 @@ namespace
         const clap_plugin_latency_t* extLatency = nullptr;
         const clap_plugin_tail_t*    extTail    = nullptr;
         const clap_plugin_gui_t*     extGui     = nullptr;
+        std::unique_ptr<ClapNativeGuiBridge> guiBridge;
 
         bool activated = false, processing = false;
         double currentRate = 48000.0;
@@ -671,13 +868,6 @@ namespace
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginInstance)
     };
-
-    // Host struct kept alive inside a small holder alongside the plugin
-    static clap_host_t& sharedHost() noexcept
-    {
-        static clap_host_t h = ClapPluginInstance::makeHost (nullptr);
-        return h;
-    }
 
     std::unique_ptr<torq::AudioPluginInstance> instantiateFromFactory (std::shared_ptr<LoadedModule> mod,
                                                                        const clap_plugin_factory_t* factory,
@@ -713,22 +903,25 @@ namespace
             return nullptr;
         }
 
-        const auto* plugin = factory->create_plugin (factory, &sharedHost(), chosen->id);
+        auto hostCtx = std::make_shared<ClapHostContext>();
+        const auto* plugin = factory->create_plugin (factory, &hostCtx->host, chosen->id);
         if (plugin == nullptr)
         {
             error = "CLAP factory failed to create plug-in " + torq::String::fromUTF8 (chosen->id);
             return nullptr;
         }
+        hostCtx->plugin = plugin;
 
         if (plugin->init != nullptr && ! plugin->init (plugin))
         {
             if (plugin->destroy != nullptr)
                 plugin->destroy (plugin);
+            hostCtx->plugin = nullptr;
             error = "CLAP plugin::init() failed for " + torq::String::fromUTF8 (chosen->id);
             return nullptr;
         }
 
-        auto inst = std::make_unique<ClapPluginInstance> (std::move (mod), plugin, makeDescription (file, chosen));
+        auto inst = std::make_unique<ClapPluginInstance> (std::move (mod), std::move (hostCtx), plugin, makeDescription (file, chosen));
         inst->setRateAndBufferSizeDetails (sampleRate, blockSize);
         return inst;
     }

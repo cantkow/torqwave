@@ -171,13 +171,24 @@ namespace
                     if (viewBundle)
                     {
                         Class factoryClass = [viewBundle classNamed:factoryClassName];
-                        if (factoryClass && [factoryClass conformsToProtocol:@protocol(AUCocoaUIBase)])
+                        const bool supportsCocoaUi = factoryClass != Nil
+                            && ([factoryClass conformsToProtocol:@protocol(AUCocoaUIBase)]
+                                || [factoryClass instancesRespondToSelector:@selector(uiViewForAudioUnit:withSize:)]);
+                        if (supportsCocoaUi)
                         {
                             id<AUCocoaUIBase> factory = [[factoryClass alloc] init];
                             auView = [factory uiViewForAudioUnit:unit withSize:NSMakeSize (600, 400)];
                             if (auView)
                             {
-                                const NSRect frame = [auView frame];
+                                NSRect frame = [auView frame];
+                                if (frame.size.width < 10.0 || frame.size.height < 10.0)
+                                {
+                                    const NSSize fit = [auView fittingSize];
+                                    if (fit.width >= 10.0 && fit.height >= 10.0)
+                                        frame.size = fit;
+                                    else
+                                        frame.size = NSMakeSize (600, 400);
+                                }
                                 widthOut  = max (100, static_cast<int> (frame.size.width));
                                 heightOut = max (100, static_cast<int> (frame.size.height));
                                 auView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -358,6 +369,33 @@ namespace
             if (! initialized && prefIn > 0)
                 initialized = tryConfigureAndInit (1, 1);
 
+            // Final fallback: query kAudioUnitProperty_SupportedNumChannels for exotic spatial/ambisonic
+            // or asymmetric channel layouts (e.g. 1-in/4-out or 2-in/4-out Ambisonic panners).
+            if (! initialized)
+            {
+                UInt32 supSz = 0;
+                if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_SupportedNumChannels, kAudioUnitScope_Global, 0, &supSz, nullptr) == noErr
+                    && supSz >= sizeof (AUChannelInfo))
+                {
+                    std::vector<AUChannelInfo> supported (supSz / sizeof (AUChannelInfo));
+                    if (AudioUnitGetProperty (unit, kAudioUnitProperty_SupportedNumChannels, kAudioUnitScope_Global, 0, supported.data(), &supSz) == noErr)
+                    {
+                        for (const auto& ci : supported)
+                        {
+                            const int ciIn  = (inBusCount == 0 || info.componentType == kAudioUnitType_MusicDevice)
+                                                  ? 0
+                                                  : (ci.inChannels > 0 ? static_cast<int> (ci.inChannels) : 2);
+                            const int ciOut = ci.outChannels > 0 ? static_cast<int> (ci.outChannels) : 2;
+                            if (tryConfigureAndInit (ciIn, ciOut))
+                            {
+                                initialized = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
             outputScratch.setSize (max (1, outChannels), currentMaxBlock);
             sampleTime = 0;
 
@@ -432,7 +470,8 @@ namespace
             if (! unit) return {};
             CFPropertyListRef plist = nullptr;
             UInt32 sz = sizeof (plist);
-            if (AudioUnitGetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, &sz) != noErr || ! plist)
+            OSStatus err = AudioUnitGetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, &sz);
+            if (err != noErr || ! plist)
                 return {};
             CFDataRef xmlData = CFPropertyListCreateData (kCFAllocatorDefault, plist, kCFPropertyListXMLFormat_v1_0, 0, nullptr);
             CFRelease (plist);
@@ -453,7 +492,9 @@ namespace
             CFPropertyListRef plist = CFPropertyListCreateWithData (kCFAllocatorDefault, data, kCFPropertyListImmutable, nullptr, nullptr);
             CFRelease (data);
             if (! plist) return false;
-            const OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, sizeof (plist));
+            OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, sizeof (plist));
+            if (err != noErr)
+                err = AudioUnitSetProperty (unit, kAudioUnitProperty_ClassInfoFromDocument, kAudioUnitScope_Global, 0, &plist, sizeof (plist));
             CFRelease (plist);
             if (err == noErr)
             {
@@ -591,13 +632,13 @@ std::unique_ptr<AudioProcessor> instantiateAudioUnit (const AuPluginInfo& info,
     proc->unit = inst;
     proc->inChannels = (info.componentType == kAudioUnitType_MusicDevice) ? 0 : 2;
     proc->outChannels = 2;
-    proc->loadParameters();
     proc->prepareToPlay (sampleRate, maxBlockSize);
     if (! proc->initialized)
     {
         if (errorOut) *errorOut = "AudioUnitInitialize failed";
         return nullptr;
     }
+    proc->loadParameters();
     return proc;
 }
 
@@ -636,13 +677,13 @@ void instantiateAudioUnitAsync (const AuPluginInfo& info,
             proc->unit = inst;
             proc->inChannels = (info.componentType == kAudioUnitType_MusicDevice) ? 0 : 2;
             proc->outChannels = 2;
-            proc->loadParameters();
             proc->prepareToPlay (sampleRate, maxBlockSize);
             if (! proc->initialized)
             {
                 (*sharedCb) (nullptr, "AudioUnitInitialize failed");
                 return;
             }
+            proc->loadParameters();
             (*sharedCb) (std::move (proc), {});
         });
     });

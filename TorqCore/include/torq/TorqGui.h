@@ -267,6 +267,8 @@ namespace torq
         [[nodiscard]] virtual bool isFocused() const { return true; }
 
         static bool isDesktopGuiRunning() noexcept;
+        static void setDesktopGuiEnabledForTesting (bool enabled);
+        static void pumpNativeEventLoop (int milliseconds);
         static std::unique_ptr<ComponentPeer> createPlatformPeer (Component& owner, int styleFlags, void* nativeParent);
 
     protected:
@@ -5685,6 +5687,7 @@ namespace torq
 
         void syncPlatformView();
         void detachPlatformView();
+        std::function<void()> onAttachedToWindow;
 
         static std::vector<NSViewComponent*>& activeList() noexcept
         {
