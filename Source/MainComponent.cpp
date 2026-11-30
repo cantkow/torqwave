@@ -93,6 +93,7 @@ namespace
     constexpr const char* openPreviewKey  = "previewInOpenPanel";
     constexpr const char* waveShareKey    = "waveformShare";
     constexpr const char* workspacesKey   = "workspaces";
+    constexpr const char* classicFilesMigratedKey = "classicFilesDefaultMigrated";
     constexpr const char* themeKey        = "theme";
     constexpr const char* accentKey       = "accent";
     constexpr const char* waveformColourKey = "waveformColour";
@@ -118,21 +119,21 @@ namespace
         }
     }
 
-    /** The workspaces Torqwave comes with: Classic, the editor with the effects rack and the
-        selection beside it; Editing, with the open files on the left, the undo history among the rack's
-        tabs and the levels along the bottom; Multitrack, with the mixer
-        under the editor, the clip panels beside it, and the Track Inspector and Sequence Library
-        as tabs on its left; Sequencer, the Sequencer window in front of the editor with the
+    /** The workspaces Torqwave comes with: Classic, the editor with the open files on the left and
+        the effects rack and selection on the right (matching Adobe Audition's default layout); Editing,
+        adding the undo history among the rack's tabs and the levels along the bottom; Multitrack, with
+        the mixer under the editor, the clip panels beside it, and the Track Inspector and Sequence
+        Library as tabs on its left; Sequencer, the Sequencer window in front of the editor with the
         Sequence Library on its left and the Idea Board under it. */
     std::vector<std::pair<torq::String, Dock::Layout>> builtInWorkspaces()
     {
         using Dock::Side;
         auto classic = Dock::Layout::single (Panels::editor);
-        classic.dock (Panels::rack, Panels::editor, Side::right, 0.28);
+        classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
+        classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
         classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
 
         auto editing = classic;
-        editing.dock (Panels::files, Panels::editor, Side::left, 0.22);
         editing.dock (Panels::history, Panels::rack, Side::centre);
         editing.bringToFront (Panels::rack);
         editing.dockAtEdge (Panels::levels, Side::bottom, 0.12);
@@ -1596,12 +1597,31 @@ MainComponent::MainComponent()
     if (auto saved = settings->getXmlValue (workspacesKey))
     {
         workspaces->restore (*saved, Panels::all(), Panels::editor);
+
+        // One-time upgrade for existing Classic layouts saved before Files became part of Classic by default.
+        if (! settings->getBoolValue (classicFilesMigratedKey, false))
+        {
+            if (workspaces->current().builtIn && workspaces->current().name == "Classic"
+                && ! workspaces->current().now.isShown (Panels::files))
+            {
+                auto layout = workspaces->current().now;
+                layout.dock (Panels::files, Panels::editor, Dock::Side::left, 0.20);
+                workspaces->update (layout);
+                if (auto xml = workspaces->toXml())
+                    settings->setValue (workspacesKey, xml.get());
+            }
+            settings->setValue (classicFilesMigratedKey, true);
+        }
     }
-    else if (! settings->getBoolValue (rackShownKey, true))
+    else
     {
-        auto layout = workspaces->current().now;
-        layout.remove (Panels::rack);
-        workspaces->update (layout);
+        settings->setValue (classicFilesMigratedKey, true);
+        if (! settings->getBoolValue (rackShownKey, true))
+        {
+            auto layout = workspaces->current().now;
+            layout.remove (Panels::rack);
+            workspaces->update (layout);
+        }
     }
 
     if (workspaces->current().accent.isNotEmpty())
