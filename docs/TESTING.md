@@ -18,7 +18,7 @@ On Windows it is `build\TorqwaveTests_artefacts\Release\TorqwaveTests.exe`, and 
 On Linux the same checks run, with these differences:
 - What only the Mac has is left out, as on Windows: Apple's AUDelay, and the Intel-only bundle.
 - The test bundles are built as Linux VST3 bundles (`<name>.vst3/Contents/<arch>-linux/<name>.so`). VST3 bundles are looked for in `~/.vst3`, `/usr/lib/vst3` and `/usr/local/lib/vst3`; with none installed, the plug-in menu and the rack are checked with the built-in effects.
-- AAC is written by ffmpeg's encoder and held to its own levels below 256 kbps (32 dB at 192 kbps, 26 at 128, 14.5 at 96); M4A is read through ffmpeg, and MP3 by JUCE's decoder (to the sample from anywhere, as on the other systems).
+- AAC is written by ffmpeg's encoder and held to its own levels below 256 kbps (32 dB at 192 kbps, 26 at 128, 14.5 at 96); M4A is read through ffmpeg, and MP3 by TorqCore's clean-room decoder (to the sample from anywhere, as on the other systems).
 - The video panel shows every type through ffmpeg, with no previews.
 - One check reads a WAV's tags back with ffmpeg and expects bext's description and date over INFO's comment and year. ffmpeg 6.1 (Ubuntu 24.04's) gives INFO's, so that check fails with it; newer ffmpeg passes.
 
@@ -98,7 +98,8 @@ What they check:
 - The mixer strip menu: solo safe and colour, ticks and undo steps.
 - Clip list search: names, files, tracks, case and following edits.
 - Marker list search: names, case, rows mapped to markers and following edits.
-- Release 0.24.0-0.24.3 features (`--023`, `--024`, `--maschine-kit`, `--maschine-kit-files`, `--massivex-files`, `--massivex-compare`): native CLAP 1.2 custom plug-in UI hosting (11 new checks in `--023` covering per-instance `clap_host_t`, `clap.gui`, `clap.params`, `clap.timer-support`, `on_main_thread`, embedded native parent view creation/sizing/show, bidirectional resize, non-resizable `request_resize` guard without calling `set_size`, GUI parameter gesture forwarding, inactive `params.flush`, hide-before-destroy, and generic-editor fallback); clean-room NI Maschine `.mxgrp`/`.mxsnd` parsing, sample resolution, Drum Synth & per-pad FX translation, 960 PPQN MIDI pattern export & one-click `NoteClip` drop (plus regression verification against real library files); fast local library indexing, bank/category inference, and JSON round-trip for Basic Drums' **Maschine Imported** (`.mxgrp`) and **Battery 4 Imported** (`.nbkt`) browser groups; experimental proof-of-concept NI Massive X `.nksf` clean-room import (bounds-checked RIFF/NIKS + MessagePack + zlib parsing, fast header-only folder scanning & JSON index round-trip for the **Massive X Imported** browser group, 3,121/3,121 local `.nksf` verification, and 1:1 VST3 A/B comparison); 478-parameter `WaveSynth` DSP expansion (phase-preserving 128-frame Sampled wavetables, 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & feedback, sample Noise Player, Warp 2, Unison Chord) verified 100% bit-identical via `--synth-identity`; Akai MPC `.xpm` Drum & Keygroup import; SoundFont 2 (`.sf2`) RIFF `sfbk` parsing, multi-preset bank listing/switching, and audio render; Hilbert SSB Frequency Shifter (>20 dB image rejection, measured 49.6 dB), granular Shimmer Delay, 24-band Vocoder, and live STFT Spectral Freeze; Grand-Staff Notation spelling, staff hit-testing, painting, and MusicXML 3.1 export; and Zero-Telemetry default invariants.
+- Release 0.25.0 (`TorqCoreTests`, `TorqwaveTests --gui-interaction`, `TorqwaveTests --synth-identity`, `TorqwaveTests --headless`, `Scripts/audit_juce_deps.py`): verifies the 100% clean-room, zero-JUCE **TorqCore** C++20 runtime (205 standalone runtime checks across core, IO, XML/JSON, Deflate/Zip, PNG/JPEG, TrueType, codecs, FFT/biquad, IPC, LV2 Turtle, and graphics), 65 interactive desktop GUI & full-app visual parity checks (on-screen keyboard, Piano Roll & Grand-Staff Score, Sound Library, all core widgets, vector graphics, continuous curved `strokePath` 61/61 continuity check, multi-monitor dialog centering, live menus, `FilesPanel -> MultitrackView` and cross-window `TreeView` drag-and-drop, 25 UI Unicode symbol fallback resolution, 0 missing glyphs across all painted real app editors/workspaces, `Component::setTransform`/`setAlpha`, offscreen premultiplied `beginTransparencyLayer`, multi-run `TextLayout`, `TextEditor` undo/redo/word-select, VST3 bundle scan non-recursion, and async macOS AudioUnit instantiation), 19-plug-in real-world third-party VST3/AU sweep, and 100% sample-for-sample `WaveSynth` bit-identity on both `arm64` and `x86_64` (Rosetta). See [docs/TORQCORE_VERIFICATION.md](TORQCORE_VERIFICATION.md).
+- Release 0.24.0 & 0.24.1 features (`--024`, `--maschine-kit`, `--maschine-kit-files`, `--massivex-files`, `--massivex-compare`): clean-room NI Maschine `.mxgrp`/`.mxsnd` parsing, sample resolution, Drum Synth & per-pad FX translation, 960 PPQN MIDI pattern export & one-click `NoteClip` drop (plus regression verification against real library files); experimental proof-of-concept NI Massive X `.nksf` clean-room import (bounds-checked RIFF/NIKS + MessagePack + zlib parsing, fast header-only folder scanning & JSON index round-trip for the **Massive X Imported** browser group, 3,121/3,121 local `.nksf` verification, and 1:1 VST3 A/B comparison); 478-parameter `WaveSynth` DSP expansion (phase-preserving 128-frame Sampled wavetables, 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & feedback, sample Noise Player, Warp 2, Unison Chord) verified 100% bit-identical via `--synth-identity`; Akai MPC `.xpm` Drum & Keygroup import; SoundFont 2 (`.sf2`) RIFF `sfbk` parsing, multi-preset bank listing/switching, and audio render; Hilbert SSB Frequency Shifter (>20 dB image rejection, measured 49.6 dB), granular Shimmer Delay, 24-band Vocoder, and live STFT Spectral Freeze; Grand-Staff Notation spelling, staff hit-testing, painting, and MusicXML 3.1 export; and Zero-Telemetry default invariants.
 - Polarity: inverted tracks and buses through the mixer, freezing, the strip switch and the session file.
 - Tap tempo: averaging, rounding, the window of taps, restarts, limits and undo steps.
 - Go to time: the time forms, bars and beats across tempo changes, refusals, and scrolling there.
@@ -396,7 +397,7 @@ draws the editor (waveform and spectrogram, a selection, markers, the lasso in h
 
 ## Under the debugger and the sanitizers
 
-The suite is also run as a Debug build, which turns on JUCE's assertions and leak detector, and as a build with the Address and Undefined Behaviour Sanitizers, which catch reads past a buffer, uses of freed memory and undefined arithmetic that a Release build passes over in silence. Each is its own build folder:
+The suite is also run as a Debug build, which turns on TorqCore's assertions and leak checks, and as a build with the Address and Undefined Behaviour Sanitizers, which catch reads past a buffer, uses of freed memory and undefined arithmetic that a Release build passes over in silence. Each is its own build folder:
 
 ```bash
 cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES=arm64
@@ -410,7 +411,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ./build-asan/Torqwa
 grep "runtime error\|ERROR: AddressSanitizer" asan.log
 ```
 
-Both pass. Under the sanitizers the only reports are shifts of negative or too-large values inside the LAME encoder and JUCE's bundled JPEG library, which are theirs; none is in Torqwave's code. Under Debug the one timing check a Debug build can't meet (scrubbing speed) is given four times the room, and these assertions remain, none ours: JUCE's Opus reader building a tag from UTF-8 bytes as if ASCII (our tags are read from the file itself, so nothing shows), a Label grabbing focus in a mixer that is not on screen in the test, and the VST3 host's checks on kHs Gain.
+Both pass. Under the sanitizers the only historical reports outside Torqwave's own code are shifts of negative or too-large values inside the LAME encoder; none is in Torqwave's or TorqCore's code. Under Debug the one timing check a Debug build can't meet (scrubbing speed) is given four times the room.
 
 ## The plug-in sweep
 
@@ -419,16 +420,6 @@ The plug-in sweep is opt-in too: it scans every plug-in on the machine the way S
 ```bash
 ./build/TorqwaveTests_artefacts/Release/TorqwaveTests --plugin-sweep plugin-sweep.txt
 ```
-
-## Formal verification & static analysis
-
-Beyond the runtime test suite, [`Scripts/formal_verify.py`](../Scripts/formal_verify.py) checks 20 safety-critical mathematical, routing, delay-compensation, undo-history, and parser bit-vector invariants directly with the Z3 SMT solver:
-
-```bash
-uv run --with z3-solver python3 Scripts/formal_verify.py
-```
-
-The full multi-layer audit — combining Z3 SMT proofs, Apple Clang Static Analyzer across all 216 `Source/*.cpp` translation units, ASan + UBSan dynamic runs, audio-thread real-time safety review, untrusted-input parser review, and zero-telemetry verification — is documented in [docs/VERIFICATION.md](VERIFICATION.md) (and published on the [Verification](verification/) page).
 
 ## A real sound library
 

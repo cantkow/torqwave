@@ -125,3 +125,7 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 - Adds native **CLAP 1.2 custom plug-in UI hosting** (contributed by Cesare Ferrari / `@cesaref` in PR #96, with follow-up hardening): embedded `NSView` (macOS), `HWND` (Windows), and X11 `XEmbed` (Linux) windows, per-instance `HostBridge` extensions (`clap.gui`, `clap.params`, `clap.timer-support`, `on_main_thread`, Linux `clap.posix-fd-support` with `poll()`), bidirectional resize, GUI parameter gesture forwarding, non-resizable `request_resize` guard, macOS Mach-O module lifetime caching, and native-titlebar window framing fixes.
 - Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.25.0 (Forthcoming Preview)
+
+- 0.25.0 (forthcoming preview, currently in final stabilization) is set against 0.24.3 (matrix coverage stays at **48 of 53** rows; highlights the major clean-room **TorqCore** zero-JUCE C++20 core engine rewrite with 100% WaveSynth bit-identity, VST3/AU/LV2/CLAP hosting upgrades, Design G1 Retina graphics + Unicode symbol fallback, live selected-track Sequence Library auditioning with automatic preset fallback, and Zero Telemetry & Zero Tracking).

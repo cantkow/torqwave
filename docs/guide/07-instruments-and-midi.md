@@ -267,11 +267,9 @@ A factory kit sets every pad at once, with the bus and the space. There are fift
 
 ![The report after a folder of sounds is imported, drawn by the tests from a folder of sounds made for the picture: "Imported Factory Floor", 13 pads from 16 sound files, 7 chosen by an instrument's name, 1 by a note's name and 5 on notes of their own from 82 up; 2 pads with several layers from files alike but for a mark; and a reminder to check the pads by ear; behind it the pads the import filled](../screenshots/guide-drums-import.png)
 
-#### Importing a Battery kit & `Battery 4 Imported` browser
+#### Importing a Battery kit
 
 **Files > Import Battery Kit...** reads a Battery 4 kit file (`.nbkt`) or cell file (`.nbcl`) of yours and puts its cells on the pads, in place of the kit that was there. A kit file dropped on the window does the same.
-
-- **One-click `Battery 4 Imported` browser (licensed Battery 4 users):** Choose **Import All Battery 4 Kits...** from Basic Drums' top-left **Kit** menu (or **Files** menu) to fast-index your local Battery 4 Factory and Expansion kit folders into the **Battery 4 Imported** submenu (**Expansion / Bank › Subfolder › A–Z pages**, with `<`/`>` arrow stepping and instant on-demand loading). Only lightweight local file paths and names are indexed (`Battery4Imported.json`); Torqwave bundles zero Native Instruments assets and never copies audio samples. Battery 4 remains the dedicated instrument; this is a clean-room convenience browser for licensed owners.
 
 - **What comes over:** each cell's name, its samples with their velocity ranges, the note it is on, its level, pan and tune, where its sample starts, reverse, and its volume envelope when that is switched on: its attack, hold and decay go on the pad's **ENV** page (a sustain and a release do not). Cells that cut each other off in the kit (the hi-hats, usually) are put in one of the eight [choke groups](#choke-groups), a group for each such set. A cell's colour becomes the pad's: one of Battery's sixteen, at the values Battery's own colour table gives for a cell, so near what you see there but not matched by eye against its window. A cell on a note that is one of the 30 sounds' own takes that sound's pad, whose type becomes Sample. The others take the user pads and keep their notes. Sounds no cell took stay as the Standard kit's.
 - **The samples stay where they are.** They are read from the kit's library, where the kit points, and are never copied; only your own **Save Kit with Samples** makes copies. If they are not where the kit says (the library has moved, or its drive is not connected), the import asks for the folder the library is in now.
@@ -280,11 +278,9 @@ A factory kit sets every pad at once, with the bus and the space. There are fift
 - **The report.** After an import a window lists each of these with how many cells it touched, so you know what to set by hand.
 - **Which kits.** Kit files saved by Battery 4. Kits from Battery 3 and earlier are other file types and are not read. A kit whose layout this does not know is refused by name, not guessed at.
 
-#### Importing a Maschine kit & `Maschine Imported` browser
+#### Importing a Maschine kit
 
 **Files > Import Maschine Kit...** reads a Native Instruments Maschine 2/3 Group kit (`.mxgrp`) or Sound (`.mxsnd`) of yours and puts its pads into Basic Drums. Dropping a `.mxgrp` or `.mxsnd` file onto the window does the same.
-
-- **One-click `Maschine Imported` browser (licensed Maschine users):** Choose **Import All Maschine Kits...** from Basic Drums' top-left **Kit** menu (or **Files** menu) to fast-index your local Maschine Factory and Expansion `.mxgrp` folders into the **Maschine Imported** submenu (**Expansion / Bank › Subfolder › A–Z pages**, with `<`/`>` arrow stepping and instant on-demand loading). While a Maschine Imported kit with an embedded pattern is loaded, **Files > Drop Current Kit Pattern on Track** and **Export Current Kit Pattern to MIDI...** act directly on that kit without re-opening a file picker. Only lightweight local paths and metadata are saved (`MaschineImported.json`); Torqwave bundles zero Native Instruments assets and never copies audio samples. Native Instruments Maschine remains the dedicated instrument; this is a clean-room convenience browser for licensed owners.
 
 - **Samples stay in place:** Sample zones inside Maschine's Sampler or Audio modules are resolved automatically against the expansion or factory library folder (walking up from `Groups/Kits/` to `Samples/`) and are never copied. Multi-sample velocity layers, start points, level, pan, tune, and Sampler filter settings come over onto the pad.
 - **Clean-room Drum Synth mapping:** Pads using Maschine's internal Drum Synths (`Kick`, `Snare`, `Hi-Hat`, `Tom`, `Perc`, `Cymbal`, and `Bass Synth`) are mapped clean-room onto Basic Drums' own synthesized drum sources (`Sub Kick`, `FM Kick`, `Distorted Kick`, `Click Kick`, `Rumble Kick`, `FM Snare`, `Noise Snare`, `Metal Snare`, `Clap Stack`, `FM Hat`, `Noise Hat`, `FM Tom`, `Dark Ride`, `Trash Crash`, `FM Bell`, `Anvil`, `Pipe`, `Sub Drop`, and the built-in GM drum engines) with their tune, decay, tone, and drive parameters translated over.
@@ -714,17 +710,17 @@ The library is a folder of plain files (`.tqseq` for a sequence, `.tqkit` for a 
 
 **Choose its folder.** **Settings > Sequence Library** shows the folder the library uses. **Choose...** picks another (the panel shows it at once); **Standard** goes back to Music > Torqwave > Sequences. The sequences already saved stay where they were: copy them across in the Finder, or save the old folders as packs and open them in the new one.
 
-**Hear one.** Click a sequence to hear it with its own instrument and effects at the session's tempo, looping. The first time takes a moment while it renders ("Rendering..." shows under the list); after that it plays at once. While the session plays, the sequence comes in on the session's next bar, in time with it. Press Up or Down to move through the list and hear each in turn. Click it again, or **Stop**, to stop. A sequence with no instrument of its own can't be heard here: dropped on an instrument track, it plays on that track's instrument.
+**Hear one.** Click a sequence to hear it at the session's tempo, looping. When you are in Multitrack view with an instrument track selected, Torqwave plays the sequence's MIDI **live through that track's instrument, active patch, and track effects** right away with no render wait, so you hear exactly what it will sound like when you drop it onto that track. You can switch patches or tweak knobs in the instrument window while the loop plays, or select a different track and hear the preview move over cleanly with no stuck notes; preview MIDI never leaks into MIDI recording or Capture MIDI. When no instrument track is selected (or for multi-part kits, or in the single-file Editor), preview automatically falls back to each sequence's own preset voice. While the session plays, the sequence comes in on the session's next bar, in time with it. Press Up or Down to move through the list and hear each in turn. Click it again, or **Stop**, to stop.
 
-**Hear it on your own instruments.** The button beside **Stop** (**On: Own Voice** at first) sets what a click plays on:
+**Choose what preview plays on.** The button beside **Stop** (**On: Selected Track** by default) sets what a click plays on:
 
 | Preview On | A click plays it on |
 |---|---|
+| The Selected Track's Instrument (Preset Fallback) | the live instrument, active patch, and effects of the track selected in the multitrack view (with zero render delay and live patch tweaking). With no instrument track selected, or for a kit (several parts), each automatically falls back to its own preset voice. |
 | Each One's Own Voice | its own instrument and effects; the built-in ones for presets |
-| The Selected Track's Instrument | the instrument and effects of the track selected in the multitrack view, as they are set now, so a drum preset plays through the drum plug-in on that track. With no instrument track selected, or for a kit (several parts), each plays on its own voice. |
 | A Plug-in for Each Role | the plug-in chosen for its role under **Choose the Plug-ins** (a drum plug-in for Drums, a bass synth for Bass, and so on), at its default settings; a role with none chosen plays on its own voice. A kit plays each part on its role's plug-in. |
 
-Choosing a plug-in for a role switches to A Plug-in for Each Role. Torqwave remembers the choice and the plug-ins. What a click plays on shows under the list ("Groove at 128 BPM on Basic Drums"), and changing the choice while one plays plays it again on the new one. It is still in time with the session, at its tempo, and looping; only what it plays on changes, never the file.
+Choosing a plug-in for a role switches to A Plug-in for Each Role. Torqwave remembers the choice and the plug-ins. What a click plays on shows under the list ("Groove at 128 BPM on Lead Synth (Torqwave Synth)"), and changing tracks or switching the mode while one plays updates immediately. It is still in time with the session, at its tempo, and looping; only what it plays on changes, never the file.
 
 **Use one.** Drag a sequence into the multitrack view:
 
