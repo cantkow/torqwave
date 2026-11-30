@@ -832,7 +832,6 @@ public:
 
     void closeButtonPressed() override  { closeCallback(); }
 
-private:
     /** The plug-in list, with scanning that never stops to ask: plug-ins that crash, hang or
         fail their check are marked not working (listed at the end) and logged. */
     class Panel final : public torq::Component,
@@ -866,18 +865,33 @@ private:
         {
             auto r = getLocalBounds().reduced (8);
             auto bar = r.removeFromTop (26);
+            const auto compact = bar.getWidth() < 560;
+            const auto scanW = compact ? 118 : 140;
+            const auto retryW = compact ? 126 : 150;
+            const auto removeW = compact ? 118 : 140;
 
-            for (auto* b : { &scanButton, &retryButton, &removeButton })
-            {
-                b->setBounds (bar.removeFromLeft (b == &retryButton ? 150 : 140));
-                bar.removeFromLeft (6);
-            }
-
-            stopButton.setBounds (bar.removeFromRight (60));
+            scanButton.setBounds (bar.removeFromLeft (scanW));
+            bar.removeFromLeft (6);
+            retryButton.setBounds (bar.removeFromLeft (retryW));
+            bar.removeFromLeft (6);
+            removeButton.setBounds (bar.removeFromLeft (removeW));
+            bar.removeFromLeft (6);
+            stopButton.setBounds (bar.removeFromRight (56));
             bar.removeFromRight (6);
-            progressBar.setBounds (bar);
-            r.removeFromTop (6);
-            status.setBounds (r.removeFromTop (22));
+            if (bar.getWidth() >= 48)
+            {
+                progressBar.setBounds (bar);
+                r.removeFromTop (6);
+                status.setBounds (r.removeFromTop (22));
+            }
+            else
+            {
+                r.removeFromTop (6);
+                auto statusRow = r.removeFromTop (22);
+                progressBar.setBounds (statusRow.removeFromRight (torq::jmin (140, statusRow.getWidth() / 3)));
+                statusRow.removeFromRight (6);
+                status.setBounds (statusRow);
+            }
             r.removeFromTop (4);
             list.setBounds (r);
         }
@@ -955,6 +969,7 @@ private:
         std::unique_ptr<PluginScan> scan;
     };
 
+private:
     std::function<void()> closeCallback;
 };
 
@@ -15437,8 +15452,11 @@ Settings::Model MainComponent::makeSettingsModel()
                                return std::make_unique<torq::AudioDeviceSelectorComponent> (engine.deviceManager, 0, 0, 1, 256, true, false, true, false);
                            }) } });
 
-    model.push_back ({ "Plug-ins", Platform::pluginFormats() + " effects are found by a scan and listed in the Plug-ins window, where one that fails can be checked again.",
-        { Item::button ("Plug-ins...", "Scan for plug-ins and manage the list", [this] { showPluginList(); }) } });
+    model.push_back ({ "Plug-ins", Platform::pluginFormats() + " plug-ins found by scanning. Scan for new plug-ins, retry any that failed, or remove selected entries.",
+        { Item::component ({}, Item::fillPage, [this] () -> std::unique_ptr<torq::Component>
+                           {
+                               return std::make_unique<PluginListWindow::Panel> (engine, deadMansPedalFile, appProperties.getUserSettings());
+                           }) } });
 
     model.push_back ({ "AI", "Experimental. Ask Torq (its button at the top, or the Edit menu) sends your words, and audio only if you let it hear clips, "
                              "to a language model on a server you run, on this computer or your network, and shows its plan before anything changes. "
