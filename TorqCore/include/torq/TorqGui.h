@@ -255,6 +255,7 @@ namespace torq
         virtual void setResizable (bool) {}
         virtual void setMinimised (bool) {}
         [[nodiscard]] virtual bool isMinimised() const { return false; }
+        [[nodiscard]] virtual bool isFocused() const { return true; }
 
         static std::unique_ptr<ComponentPeer> createPlatformPeer (Component& owner, int styleFlags, void* nativeParent);
 
@@ -661,10 +662,141 @@ namespace torq
 
         void addKeyListener (KeyListener* kl) { if (kl && std::find (keyListeners.begin(), keyListeners.end(), kl) == keyListeners.end()) keyListeners.push_back (kl); }
         void removeKeyListener (KeyListener* kl) { keyListeners.erase (std::remove (keyListeners.begin(), keyListeners.end(), kl), keyListeners.end()); }
-        void addMouseListener (MouseListener* ml, bool) { if (ml && std::find (mouseListeners.begin(), mouseListeners.end(), ml) == mouseListeners.end()) mouseListeners.push_back (ml); }
-        void removeMouseListener (MouseListener* ml) { mouseListeners.erase (std::remove (mouseListeners.begin(), mouseListeners.end(), ml), mouseListeners.end()); }
+        void addMouseListener (MouseListener* ml, bool wantsEventsForAllNestedChildComponents)
+        {
+            if (! ml) return;
+            for (auto& e : mouseListeners)
+                if (e.listener == ml) { e.wantsNested = wantsEventsForAllNestedChildComponents; return; }
+            mouseListeners.push_back ({ ml, wantsEventsForAllNestedChildComponents });
+        }
+        void removeMouseListener (MouseListener* ml)
+        {
+            mouseListeners.erase (std::remove_if (mouseListeners.begin(), mouseListeners.end(),
+                                                  [ml] (const MouseListenerEntry& e) { return e.listener == ml; }),
+                                  mouseListeners.end());
+        }
         void addComponentListener (ComponentListener* cl) { if (cl && std::find (compListeners.begin(), compListeners.end(), cl) == compListeners.end()) compListeners.push_back (cl); }
         void removeComponentListener (ComponentListener* cl) { compListeners.erase (std::remove (compListeners.begin(), compListeners.end(), cl), compListeners.end()); }
+
+        bool notifyKeyListenersPressed (const KeyPress& k, Component* origin)
+        {
+            const auto copy = keyListeners;
+            for (int i = static_cast<int> (copy.size()) - 1; i >= 0; --i)
+                if (copy[static_cast<size_t> (i)] && copy[static_cast<size_t> (i)]->keyPressed (k, origin))
+                    return true;
+            return false;
+        }
+        bool notifyKeyListenersStateChanged (bool isDown, Component* origin)
+        {
+            const auto copy = keyListeners;
+            for (int i = static_cast<int> (copy.size()) - 1; i >= 0; --i)
+                if (copy[static_cast<size_t> (i)] && copy[static_cast<size_t> (i)]->keyStateChanged (isDown, origin))
+                    return true;
+            return false;
+        }
+        static Component*& activeKeyDispatchComp() noexcept { thread_local Component* c = nullptr; return c; }
+
+        enum class MouseListenerOp { down, drag, up, doubleClick, move, enter, exit, wheel };
+        static void notifyMouseListeners (Component* target, MouseListenerOp op, const MouseEvent& me, const MouseWheelDetails* wheel = nullptr)
+        {
+            if (! target) return;
+            for (Component* c = target; c != nullptr; c = c->getParentComponent())
+            {
+                const bool isNested = (c != target);
+                const auto copy = c->mouseListeners;
+                for (const auto& entry : copy)
+                {
+                    if (! entry.listener || (isNested && ! entry.wantsNested)) continue;
+                    const MouseEvent rel = isNested ? me.getEventRelativeTo (c) : me;
+                    switch (op)
+                    {
+                        case MouseListenerOp::down:        entry.listener->mouseDown (rel); break;
+                        case MouseListenerOp::drag:        entry.listener->mouseDrag (rel); break;
+                        case MouseListenerOp::up:          entry.listener->mouseUp (rel); break;
+                        case MouseListenerOp::doubleClick: entry.listener->mouseDoubleClick (rel); break;
+                        case MouseListenerOp::move:        entry.listener->mouseMove (rel); break;
+                        case MouseListenerOp::enter:       entry.listener->mouseEnter (rel); break;
+                        case MouseListenerOp::exit:        entry.listener->mouseExit (rel); break;
+                        case MouseListenerOp::wheel:       if (wheel) entry.listener->mouseWheelMove (rel, *wheel); break;
+                    }
+                }
+            }
+        }
+
+        static bool dispatchKeyPressedToTree (Component* root, const KeyPress& kp)
+        {
+            if (! root) return false;
+            auto* focused = getCurrentlyFocusedComponent();
+            auto isInside = [root] (Component* c) {
+                for (auto* p = c; p != nullptr; p = p->getParentComponent())
+                    if (p == root) return true;
+                return false;
+            };
+            Component* start = (focused && isInside (focused)) ? focused : root;
+            if (start == root && root->getNumChildComponents() > 0)
+            {
+                for (int i = root->getNumChildComponents() - 1; i >= 0; --i)
+                    if (auto* ch = root->getChildComponent (i); ch && ch->isVisible())
+                    {
+                        start = ch;
+                        break;
+                    }
+            }
+            for (auto* c = start; c != nullptr; c = c->getParentComponent())
+            {
+                if (c->notifyKeyListenersPressed (kp, start)) return true;
+                activeKeyDispatchComp() = c;
+                const bool ok = c->keyPressed (kp);
+                activeKeyDispatchComp() = nullptr;
+                if (ok) return true;
+                if (c == root) break;
+            }
+            return false;
+        }
+
+        static bool dispatchKeyStateChangedToTree (Component* root, bool isDown)
+        {
+            if (! root) return false;
+            auto* focused = getCurrentlyFocusedComponent();
+            auto isInside = [root] (Component* c) {
+                for (auto* p = c; p != nullptr; p = p->getParentComponent())
+                    if (p == root) return true;
+                return false;
+            };
+            Component* start = (focused && isInside (focused)) ? focused : root;
+            if (start == root && root->getNumChildComponents() > 0)
+            {
+                for (int i = root->getNumChildComponents() - 1; i >= 0; --i)
+                    if (auto* ch = root->getChildComponent (i); ch && ch->isVisible())
+                    {
+                        start = ch;
+                        break;
+                    }
+            }
+            bool handled = false;
+            for (auto* c = start; c != nullptr; c = c->getParentComponent())
+            {
+                if (c->notifyKeyListenersStateChanged (isDown, start)) handled = true;
+                activeKeyDispatchComp() = c;
+                if (c->keyStateChanged (isDown)) handled = true;
+                activeKeyDispatchComp() = nullptr;
+                if (c == root) break;
+            }
+            return handled;
+        }
+
+        static void dispatchModifierKeysChangedToTree (Component* root, const ModifierKeys& mods)
+        {
+            ModifierKeys::setCurrentModifiers (mods);
+            if (! root) return;
+            auto* focused = getCurrentlyFocusedComponent();
+            Component* start = focused ? focused : root;
+            for (auto* c = start; c != nullptr; c = c->getParentComponent())
+            {
+                c->modifierKeysChanged (mods);
+                if (c == root) break;
+            }
+        }
 
         virtual void paint (Graphics&) {}
         virtual void paintOverChildren (Graphics&) {}
@@ -681,13 +813,13 @@ namespace torq
         virtual void childBoundsChanged (Component*) {}
         virtual bool keyPressed (const KeyPress& k)
         {
-            for (auto* kl : keyListeners) if (kl->keyPressed (k, this)) return true;
-            return false;
+            if (activeKeyDispatchComp() == this) return false;
+            return notifyKeyListenersPressed (k, this);
         }
         virtual bool keyStateChanged (bool isDown)
         {
-            for (auto* kl : keyListeners) if (kl->keyStateChanged (isDown, this)) return true;
-            return false;
+            if (activeKeyDispatchComp() == this) return false;
+            return notifyKeyListenersStateChanged (isDown, this);
         }
         virtual void modifierKeysChanged (const ModifierKeys&) {}
         virtual void inputAttemptWhenModal() {}
@@ -796,10 +928,17 @@ namespace torq
         }
         static Component*& hoveredComponent() noexcept { static Component* c = nullptr; return c; }
         static Component*& pressedComponent() noexcept { static Component* c = nullptr; return c; }
-        [[nodiscard]] bool isActiveWindow() const noexcept { return visible; }
+        [[nodiscard]] bool isActiveWindow() const noexcept
+        {
+            const Component* top = this;
+            while (top->parent) top = top->parent;
+            if (top->peer) return top->visible && top->peer->isFocused();
+            return visible;
+        }
         void setBoundsInset (int) {}
 
     private:
+        struct MouseListenerEntry { MouseListener* listener = nullptr; bool wantsNested = false; };
         String compName, compId, accessibleTitle, accessibleDesc, helpText;
         Rectangle<int> bounds;
         bool visible = false, enabled = true, opaque = false, dirty = true;
@@ -813,7 +952,7 @@ namespace torq
         LookAndFeel* customLaf = nullptr;
         std::map<int, Colour> compColours;
         std::vector<KeyListener*> keyListeners;
-        std::vector<MouseListener*> mouseListeners;
+        std::vector<MouseListenerEntry> mouseListeners;
         std::vector<ComponentListener*> compListeners;
         std::unique_ptr<ComponentPeer> peer;
         std::unique_ptr<ModalCallbackFunction::Callback> modalCallback;
@@ -877,9 +1016,9 @@ namespace torq
         void setJustificationType (Justification j) noexcept { justification = j; repaint(); }
         [[nodiscard]] Justification getJustificationType() const noexcept { return justification; }
         void setBorderSize (int) {}
-        void setEditable (bool editOnSingle, bool editOnDouble = false, bool cancelOnFocusLoss = false)
+        void setEditable (bool editOnSingle, bool editOnDouble = false, bool cancelOnFocusLoss_ = false)
         {
-            editableSingle = editOnSingle; editableDouble = editOnDouble; (void) cancelOnFocusLoss;
+            editableSingle = editOnSingle; editableDouble = editOnDouble; cancelOnFocusLoss = cancelOnFocusLoss_;
         }
         [[nodiscard]] bool isEditable() const noexcept { return editableSingle || editableDouble; }
         [[nodiscard]] bool isBeingEdited() const noexcept { return activeEditor != nullptr; }
@@ -894,8 +1033,20 @@ namespace torq
         std::function<void()> onEditorShow;
         std::function<void()> onEditorHide;
 
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (isEnabled() && editableSingle && ! e.mods.isPopupMenu() && ! isBeingEdited())
+                showEditor();
+        }
+        void mouseDoubleClick (const MouseEvent& e) override
+        {
+            if (isEnabled() && editableDouble && ! e.mods.isPopupMenu() && ! isBeingEdited())
+                showEditor();
+        }
+
         void paint (Graphics& g) override
         {
+            if (isBeingEdited()) return;
             if (isColourSpecified (backgroundColourId)) { g.setColour (findColour (backgroundColourId)); g.fillRect (getLocalBounds()); }
             g.setColour (isColourSpecified (textColourId) ? findColour (textColourId) : Colour (0xffe6e9efu));
             g.setFont (font);
@@ -906,7 +1057,7 @@ namespace torq
         String text;
         Font font { 13.0f };
         Justification justification = Justification::centredLeft;
-        bool editableSingle = false, editableDouble = false;
+        bool editableSingle = false, editableDouble = false, cancelOnFocusLoss = false;
         std::vector<Listener*> listeners;
         std::shared_ptr<TextEditor> activeEditor;
     };
@@ -929,6 +1080,8 @@ namespace torq
         {
             if (toggleState == shouldBeOn) return;
             toggleState = shouldBeOn;
+            if (toggleState && radioGroupId != 0)
+                untoggleRadioSiblings();
             repaint();
             if (n != dontSendNotification)
             {
@@ -949,12 +1102,27 @@ namespace torq
         void setConnectedEdges (int flags) noexcept { connectedEdges = flags; }
         [[nodiscard]] int getConnectedEdgeFlags() const noexcept { return connectedEdges; }
         void setCommandToInvoke (ApplicationCommandManager* mgr, CommandID id, bool) { cmdMgr = mgr; cmdId = id; }
-        void setTriggeredOnMouseDown (bool) {}
+        void setTriggeredOnMouseDown (bool b) noexcept { triggerOnDown = b; }
         void triggerClick()
         {
             if (! isEnabled()) return;
-            if (clickToggles) toggleState = ! toggleState;
+            if (clickToggles)
+            {
+                if (radioGroupId != 0)
+                {
+                    if (! toggleState)
+                    {
+                        toggleState = true;
+                        untoggleRadioSiblings();
+                    }
+                }
+                else
+                {
+                    toggleState = ! toggleState;
+                }
+            }
             if (cmdMgr && cmdId != 0) cmdMgr->invokeDirectly (cmdId, true);
+            if (onStateChange && clickToggles) onStateChange();
             if (onClick) onClick();
             for (auto* l : listeners) l->buttonClicked (this);
             repaint();
@@ -964,15 +1132,36 @@ namespace torq
         std::function<void()> onClick;
         std::function<void()> onStateChange;
 
-        void mouseUp (const MouseEvent&) override { if (isEnabled()) triggerClick(); }
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (isEnabled() && triggerOnDown && ! e.mods.isPopupMenu())
+                triggerClick();
+        }
+        void mouseUp (const MouseEvent& e) override
+        {
+            if (isEnabled() && ! triggerOnDown && ! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition()))
+                triggerClick();
+        }
         virtual void paintButton (Graphics&, bool, bool) {}
         void paint (Graphics& g) override { paintButton (g, isMouseOver(), isMouseButtonDown()); }
 
         enum ConnectedEdgeFlags { ConnectedOnLeft = 1, ConnectedOnRight = 2, ConnectedOnTop = 4, ConnectedOnBottom = 8 };
 
     protected:
+        void untoggleRadioSiblings()
+        {
+            if (auto* p = getParentComponent())
+            {
+                for (auto* sib : p->getChildren())
+                    if (auto* b = dynamic_cast<Button*> (sib); b != nullptr && b != this && b->radioGroupId == radioGroupId && b->toggleState)
+                    {
+                        b->toggleState = false;
+                        b->repaint();
+                    }
+            }
+        }
         String buttonText;
-        bool toggleState = false, clickToggles = false;
+        bool toggleState = false, clickToggles = false, triggerOnDown = false;
         int radioGroupId = 0, connectedEdges = 0;
         ApplicationCommandManager* cmdMgr = nullptr;
         CommandID cmdId = 0;
@@ -1071,13 +1260,19 @@ namespace torq
 
         void setSliderStyle (SliderStyle s) noexcept { style = s; repaint(); }
         [[nodiscard]] SliderStyle getSliderStyle() const noexcept { return style; }
-        void setTextBoxStyle (TextEntryBoxPosition pos, bool, int, int)
+        void setTextBoxStyle (TextEntryBoxPosition pos, bool isReadOnly, int, int)
         {
             textPos = pos;
             valueBox.setVisible (textPos != NoTextBox);
+            valueBox.setEditable (! isReadOnly, ! isReadOnly, true);
+            valueBox.setInterceptsMouseClicks (! isReadOnly, ! isReadOnly);
             updateText();
         }
-        void setTextBoxIsEditable (bool) {}
+        void setTextBoxIsEditable (bool b)
+        {
+            valueBox.setEditable (b, b, true);
+            valueBox.setInterceptsMouseClicks (b, b);
+        }
         void setTextValueSuffix (const String& s) { suffix = s; updateText(); }
         void setNumDecimalPlacesToDisplay (int) {}
         void setRange (double minV, double maxV, double interval = 0.0)
@@ -1226,6 +1421,9 @@ namespace torq
         {
             addChildComponent (valueBox);
             valueBox.setVisible (textPos != NoTextBox);
+            valueBox.setJustificationType (Justification::centred);
+            valueBox.setInterceptsMouseClicks (false, false);
+            valueBox.onTextChange = [this] { setValue (getValueFromText (valueBox.getText()), sendNotificationSync); };
             updateText();
         }
         Label valueBox;
@@ -1370,43 +1568,74 @@ namespace torq
             virtual void textEditorFocusLost (TextEditor&) {}
         };
 
-        explicit TextEditor (const String& name = {}, torq_wchar passwordChar = 0) : Component (name), passChar (passwordChar) {}
+        explicit TextEditor (const String& name = {}, torq_wchar passwordChar = 0) : Component (name), passChar (passwordChar)
+        {
+            setWantsKeyboardFocus (true);
+            setMouseCursor (MouseCursor::IBeamCursor);
+        }
         void setText (const String& t, bool notify = true)
         {
             text = t;
             caretPos = text.length();
+            selStart = selEnd = caretPos;
             repaint();
             if (notify) { if (onTextChange) onTextChange(); for (auto* l : listeners) l->textEditorTextChanged (*this); }
         }
         [[nodiscard]] const String& getText() const noexcept { return text; }
         [[nodiscard]] bool isEmpty() const noexcept { return text.isEmpty(); }
         void clear() { setText ({}, true); }
+        void deleteSelectionIfAny()
+        {
+            const int lo = jmin (selStart, selEnd);
+            const int hi = jmax (selStart, selEnd);
+            if (hi > lo)
+            {
+                text = text.substring (0, lo) + text.substring (hi);
+                caretPos = selStart = selEnd = lo;
+            }
+        }
         void insertTextAtCaret (const String& t)
         {
             String filtered = allowedChars.isEmpty() ? t : t.retainCharacters (allowedChars);
+            const int lo = jmin (selStart, selEnd);
+            const int hi = jmax (selStart, selEnd);
+            const int currentLen = text.length() - (hi - lo);
             if (maxChars > 0)
             {
-                const int room = jmax (0, maxChars - text.length());
+                const int room = jmax (0, maxChars - currentLen);
                 if (filtered.length() > room)
                     filtered = filtered.substring (0, room);
             }
-            if (filtered.isEmpty()) return;
-            setText (text.substring (0, caretPos) + filtered + text.substring (caretPos), true);
+            if (filtered.isEmpty() && hi == lo) return;
+            const int pos = (hi > lo) ? lo : caretPos;
+            const String next = text.substring (0, pos) + filtered + text.substring ((hi > lo) ? hi : caretPos);
+            text = next;
+            caretPos = pos + filtered.length();
+            selStart = selEnd = caretPos;
+            repaint();
+            if (onTextChange) onTextChange();
+            for (auto* l : listeners) l->textEditorTextChanged (*this);
         }
-        void setCaretPosition (int p) noexcept { caretPos = jlimit (0, text.length(), p); }
+        void setCaretPosition (int p) noexcept { caretPos = jlimit (0, text.length(), p); selStart = selEnd = caretPos; repaint(); }
         [[nodiscard]] int getCaretPosition() const noexcept { return caretPos; }
-        void moveCaretToEnd() noexcept { caretPos = text.length(); }
-        void selectAll() {}
+        void moveCaretToEnd() noexcept { setCaretPosition (text.length()); }
+        void selectAll() { selStart = 0; selEnd = text.length(); caretPos = selEnd; repaint(); }
+        [[nodiscard]] String getHighlightedText() const
+        {
+            const int lo = jmin (selStart, selEnd);
+            const int hi = jmax (selStart, selEnd);
+            return hi > lo ? text.substring (lo, hi) : String();
+        }
         void setMultiLine (bool m, bool = true) noexcept { multiLine = m; }
         void setReturnKeyStartsNewLine (bool b) noexcept { returnNewLine = b; }
         void setTabKeyUsedAsCharacter (bool) noexcept {}
         void setPasswordCharacter (torq_wchar c) noexcept { passChar = c; repaint(); }
-        void setSelectAllWhenFocused (bool) noexcept {}
+        void setSelectAllWhenFocused (bool b) noexcept { selectAllOnFocus = b; }
         void setEscapeAndReturnKeysConsumed (bool b) noexcept { escapeAndReturnConsumed = b; }
         void setReadOnly (bool r) noexcept { readOnly = r; }
         [[nodiscard]] bool isReadOnly() const noexcept { return readOnly; }
         void setScrollbarsShown (bool) {}
-        void setCaretVisible (bool) {}
+        void setCaretVisible (bool b) noexcept { caretVis = b; repaint(); }
         void setPopupMenuEnabled (bool) {}
         void setInputRestrictions (int maxLen, const String& allowed = {}) { maxChars = maxLen; allowedChars = allowed; }
         void setFont (const Font& f) { font = f; repaint(); }
@@ -1424,8 +1653,95 @@ namespace torq
         std::function<void()> onEscapeKey;
         std::function<void()> onFocusLost;
 
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled()) return;
+            grabKeyboardFocus();
+            const int clickX = e.x - 6;
+            int best = text.length();
+            float bestDist = 1.0e9f;
+            const String shown = displayText();
+            for (int i = 0; i <= shown.length(); ++i)
+            {
+                const float w = font.getStringWidthFloat (shown.substring (0, i));
+                const float d = std::abs (w - static_cast<float> (clickX));
+                if (d < bestDist) { bestDist = d; best = i; }
+            }
+            caretPos = jlimit (0, text.length(), best);
+            selStart = selEnd = caretPos;
+            repaint();
+        }
+        void mouseDoubleClick (const MouseEvent&) override
+        {
+            if (! isEnabled()) return;
+            grabKeyboardFocus();
+            selectAll();
+        }
+        void focusGained (int) override
+        {
+            if (selectAllOnFocus) selectAll();
+            repaint();
+        }
+        void focusLost (int) override
+        {
+            selStart = selEnd = caretPos;
+            repaint();
+            if (onFocusLost) onFocusLost();
+            for (auto* l : listeners) l->textEditorFocusLost (*this);
+        }
+
         bool keyPressed (const KeyPress& k) override
         {
+            const auto mods = k.getModifiers();
+            if (mods.isCommandDown() || mods.isCtrlDown())
+            {
+                if (k.isKeyCode ('A')) { selectAll(); return true; }
+                if (k.isKeyCode ('C')) { const auto s = getHighlightedText(); if (s.isNotEmpty()) SystemClipboard::copyTextToClipboard (s); return true; }
+                if (! readOnly && k.isKeyCode ('X'))
+                {
+                    const auto s = getHighlightedText();
+                    if (s.isNotEmpty()) { SystemClipboard::copyTextToClipboard (s); insertTextAtCaret ({}); }
+                    return true;
+                }
+                if (! readOnly && k.isKeyCode ('V'))
+                {
+                    insertTextAtCaret (SystemClipboard::getTextFromClipboard());
+                    return true;
+                }
+                return false;
+            }
+            if (k.isKeyCode (KeyPress::leftKey))
+            {
+                const int next = jmax (0, caretPos - 1);
+                if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
+                else setCaretPosition (next);
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::rightKey))
+            {
+                const int next = jmin (text.length(), caretPos + 1);
+                if (mods.isShiftDown()) { caretPos = selEnd = next; repaint(); }
+                else setCaretPosition (next);
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::homeKey))
+            {
+                if (mods.isShiftDown()) { caretPos = selEnd = 0; repaint(); }
+                else setCaretPosition (0);
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::endKey))
+            {
+                if (mods.isShiftDown()) { caretPos = selEnd = text.length(); repaint(); }
+                else setCaretPosition (text.length());
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::escapeKey))
+            {
+                if (onEscapeKey) onEscapeKey();
+                for (auto* l : listeners) l->textEditorEscapeKeyPressed (*this);
+                return escapeAndReturnConsumed;
+            }
             if (readOnly) return false;
             if (k.isKeyCode (KeyPress::returnKey))
             {
@@ -1434,23 +1750,43 @@ namespace torq
                 for (auto* l : listeners) l->textEditorReturnKeyPressed (*this);
                 return escapeAndReturnConsumed;
             }
-            if (k.isKeyCode (KeyPress::escapeKey))
+            if (k.isKeyCode (KeyPress::backspaceKey))
             {
-                if (onEscapeKey) onEscapeKey();
-                for (auto* l : listeners) l->textEditorEscapeKeyPressed (*this);
-                return escapeAndReturnConsumed;
+                if (selStart != selEnd)
+                {
+                    insertTextAtCaret ({});
+                }
+                else if (caretPos > 0)
+                {
+                    const int pos = caretPos - 1;
+                    text = text.substring (0, pos) + text.substring (caretPos);
+                    caretPos = selStart = selEnd = pos;
+                    repaint();
+                    if (onTextChange) onTextChange();
+                    for (auto* l : listeners) l->textEditorTextChanged (*this);
+                }
+                return true;
             }
-            if (k.isKeyCode (KeyPress::backspaceKey) && caretPos > 0)
+            if (k.isKeyCode (KeyPress::deleteKey))
             {
-                setText (text.substring (0, caretPos - 1) + text.substring (caretPos), true);
+                if (selStart != selEnd)
+                {
+                    insertTextAtCaret ({});
+                }
+                else if (caretPos < text.length())
+                {
+                    text = text.substring (0, caretPos) + text.substring (caretPos + 1);
+                    repaint();
+                    if (onTextChange) onTextChange();
+                    for (auto* l : listeners) l->textEditorTextChanged (*this);
+                }
                 return true;
             }
             if (const auto ch = k.getTextCharacter(); ch >= 32)
             {
                 if (allowedChars.isNotEmpty() && ! allowedChars.containsChar (ch))
                     return false;
-                if (maxChars <= 0 || text.length() < maxChars)
-                    insertTextAtCaret (String::charToString (ch));
+                insertTextAtCaret (String::charToString (ch));
                 return true;
             }
             return Component::keyPressed (k);
@@ -1462,18 +1798,48 @@ namespace torq
                                   ? findColour (backgroundColourId) : Colour (0xff1c1f25u);
             g.setColour (bg);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f);
+            const bool focused = hasKeyboardFocus (false);
+            g.setColour (focused ? Colour (0xffff5c1fu) : Colour (0xff3a404cu));
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f, 1.0f);
+
+            const auto textArea = getLocalBounds().reduced (6, 2);
+            const String shown = displayText();
+            if (focused && selStart != selEnd && shown.isNotEmpty())
+            {
+                const int lo = jlimit (0, shown.length(), jmin (selStart, selEnd));
+                const int hi = jlimit (0, shown.length(), jmax (selStart, selEnd));
+                const float x0 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (shown.substring (0, lo));
+                const float x1 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (shown.substring (0, hi));
+                g.setColour (Colour (0x66ff5c1fu));
+                g.fillRect (Rectangle<float> (x0, static_cast<float> (textArea.getY() + 1), jmax (2.0f, x1 - x0), static_cast<float> (textArea.getHeight() - 2)));
+            }
             const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
                                   ? findColour (textColourId) : Colour (0xffe6e9efu);
             g.setColour (text.isEmpty() ? Colour (0xff9aa3b2u) : tc);
             g.setFont (font);
-            g.drawText (text.isEmpty() ? placeholder : text, getLocalBounds().reduced (6, 2), just);
+            g.drawText (text.isEmpty() ? placeholder : shown, textArea, just);
+
+            if (focused && caretVis && ! readOnly)
+            {
+                const int cpos = jlimit (0, shown.length(), caretPos);
+                const float cx = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (shown.substring (0, cpos));
+                g.setColour (Colour (0xffff5c1fu));
+                g.fillRect (Rectangle<float> (cx, static_cast<float> (textArea.getY() + 2), 1.5f, static_cast<float> (jmax (4, textArea.getHeight() - 4))));
+            }
         }
 
     private:
+        [[nodiscard]] String displayText() const
+        {
+            if (passChar == 0 || text.isEmpty()) return text;
+            String masked;
+            for (int i = 0; i < text.length(); ++i) masked += String::charToString (passChar);
+            return masked;
+        }
         String text, placeholder, allowedChars;
         torq_wchar passChar = 0;
-        int caretPos = 0, maxChars = 0;
-        bool multiLine = false, returnNewLine = false, readOnly = false, escapeAndReturnConsumed = true;
+        int caretPos = 0, selStart = 0, selEnd = 0, maxChars = 0;
+        bool multiLine = false, returnNewLine = false, readOnly = false, escapeAndReturnConsumed = true, selectAllOnFocus = false, caretVis = true;
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
         std::vector<Listener*> listeners;
@@ -1483,9 +1849,17 @@ namespace torq
     {
         if (activeEditor != nullptr) return;
         activeEditor = std::make_shared<TextEditor> (getName());
+        activeEditor->setFont (font);
+        activeEditor->setJustification (justification);
         activeEditor->setText (text, false);
+        activeEditor->selectAll();
         activeEditor->setBounds (getLocalBounds());
+        SafePointer<Label> safe (this);
+        activeEditor->onReturnKey = [safe] { if (safe != nullptr) safe->hideEditor (false); };
+        activeEditor->onEscapeKey = [safe] { if (safe != nullptr) safe->hideEditor (true); };
+        activeEditor->onFocusLost = [safe] { if (safe != nullptr) safe->hideEditor (safe->cancelOnFocusLoss); };
         addAndMakeVisible (activeEditor.get());
+        activeEditor->grabKeyboardFocus();
         if (onEditorShow) onEditorShow();
         for (auto* l : listeners) l->editorShown (this, *activeEditor);
     }
@@ -1499,6 +1873,7 @@ namespace torq
             setText (ed->getText(), sendNotificationSync);
         if (onEditorHide) onEditorHide();
         for (auto* l : listeners) l->editorHidden (this, *ed);
+        repaint();
     }
 
     class ScrollBar : public Component
@@ -1508,13 +1883,16 @@ namespace torq
         class Listener { public: virtual ~Listener() = default; virtual void scrollBarMoved (ScrollBar*, double newStart) = 0; };
 
         explicit ScrollBar (bool isVert = true) : vertical (isVert) {}
-        void setRangeLimits (double lo, double hi, NotificationType = sendNotificationAsync) { minV = lo; maxV = hi; }
+        void setRangeLimits (double lo, double hi, NotificationType = sendNotificationAsync) { minV = lo; maxV = jmax (lo, hi); curStart = jlimit (minV, jmax (minV, maxV - curSize), curStart); repaint(); }
         void setCurrentRange (double start, double size, NotificationType n = sendNotificationAsync)
         {
-            curStart = jlimit (minV, jmax (minV, maxV - size), start);
-            curSize = size;
+            curSize = jmax (0.0, size);
+            const double clamped = jlimit (minV, jmax (minV, maxV - curSize), start);
+            const bool changed = ! approximatelyEqual (clamped, curStart, 1.0e-9);
+            curStart = clamped;
             repaint();
-            if (n != dontSendNotification) for (auto* l : listeners) l->scrollBarMoved (this, curStart);
+            if (n != dontSendNotification && changed)
+                for (auto* l : listeners) l->scrollBarMoved (this, curStart);
         }
         void setCurrentRangeStart (double start, NotificationType n = sendNotificationAsync) { setCurrentRange (start, curSize, n); }
         [[nodiscard]] double getCurrentRangeStart() const noexcept { return curStart; }
@@ -1522,9 +1900,68 @@ namespace torq
         [[nodiscard]] double getMinimumRangeLimit() const noexcept { return minV; }
         [[nodiscard]] double getMaximumRangeLimit() const noexcept { return maxV; }
         [[nodiscard]] bool isVertical() const noexcept { return vertical; }
-        void setAutoHide (bool) {}
-        void addListener (Listener* l) { if (l) listeners.push_back (l); }
+        void setAutoHide (bool b) noexcept { autoHide = b; }
+        void addListener (Listener* l) { if (l && std::find (listeners.begin(), listeners.end(), l) == listeners.end()) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
+
+        [[nodiscard]] Rectangle<int> getThumbBounds() const noexcept
+        {
+            const auto bounds = getLocalBounds();
+            const double span = jmax (1.0e-9, maxV - minV);
+            const double sizeFrac  = jlimit (0.05, 1.0, curSize / span);
+            const double maxStart  = jmax (0.0, (maxV - minV) - curSize);
+            const double posFrac   = maxStart > 1.0e-9 ? jlimit (0.0, 1.0, (curStart - minV) / maxStart) : 0.0;
+            if (vertical)
+            {
+                const int th = jlimit (12, jmax (12, bounds.getHeight()), roundToInt (static_cast<double> (bounds.getHeight()) * sizeFrac));
+                const int ty = roundToInt (static_cast<double> (jmax (0, bounds.getHeight() - th)) * posFrac);
+                return { bounds.getX(), bounds.getY() + ty, bounds.getWidth(), th };
+            }
+            const int tw = jlimit (12, jmax (12, bounds.getWidth()), roundToInt (static_cast<double> (bounds.getWidth()) * sizeFrac));
+            const int tx = roundToInt (static_cast<double> (jmax (0, bounds.getWidth() - tw)) * posFrac);
+            return { bounds.getX() + tx, bounds.getY(), tw, bounds.getHeight() };
+        }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled()) return;
+            const auto thumb = getThumbBounds();
+            const double maxStart = jmax (0.0, (maxV - minV) - curSize);
+            if (maxStart <= 1.0e-9) return;
+            if (thumb.contains (e.getPosition()))
+            {
+                draggingThumb = true;
+                dragStartMouse = vertical ? e.position.y : e.position.x;
+                dragStartVal = curStart;
+            }
+            else
+            {
+                const double pos = vertical ? static_cast<double> (e.position.y - thumb.getHeight() * 0.5)
+                                            : static_cast<double> (e.position.x - thumb.getWidth() * 0.5);
+                const double track = static_cast<double> (jmax (1, (vertical ? getHeight() - thumb.getHeight() : getWidth() - thumb.getWidth())));
+                setCurrentRangeStart (minV + jlimit (0.0, 1.0, pos / track) * maxStart, sendNotificationSync);
+                draggingThumb = true;
+                dragStartMouse = vertical ? e.position.y : e.position.x;
+                dragStartVal = curStart;
+            }
+        }
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (! draggingThumb || ! isEnabled()) return;
+            const auto thumb = getThumbBounds();
+            const double maxStart = jmax (0.0, (maxV - minV) - curSize);
+            const double track = static_cast<double> (jmax (1, (vertical ? getHeight() - thumb.getHeight() : getWidth() - thumb.getWidth())));
+            const double deltaPx = static_cast<double> ((vertical ? e.position.y : e.position.x) - dragStartMouse);
+            setCurrentRangeStart (dragStartVal + (deltaPx / track) * maxStart, sendNotificationSync);
+        }
+        void mouseUp (const MouseEvent&) override { draggingThumb = false; }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        {
+            const double delta = vertical ? -static_cast<double> (w.deltaY) : -static_cast<double> (std::abs (w.deltaX) > 0.0f ? w.deltaX : w.deltaY);
+            if (std::abs (delta) > 1.0e-6)
+                setCurrentRangeStart (curStart + delta * curSize * 0.35, sendNotificationSync);
+        }
+
         void paint (Graphics& g) override
         {
             const auto bounds = getLocalBounds();
@@ -1534,61 +1971,109 @@ namespace torq
                 const Colour track = findColour (trackColourId);
                 if (! track.isTransparent()) { g.setColour (track); g.fillRect (bounds); }
             }
-            const double span = jmax (1.0e-9, maxV - minV);
-            const double startFrac = jlimit (0.0, 1.0, (curStart - minV) / span);
-            const double sizeFrac  = jlimit (0.05, 1.0, curSize / span);
             const Colour thumb = isColourSpecified (thumbColourId) || getLookAndFeel().isColourSpecified (thumbColourId)
                                      ? findColour (thumbColourId) : Colour (0xff666e7au);
-            g.setColour (thumb);
-            if (vertical)
-            {
-                const int ty = roundToInt (static_cast<double> (bounds.getHeight()) * startFrac);
-                const int th = jmax (8, roundToInt (static_cast<double> (bounds.getHeight()) * sizeFrac));
-                g.fillRect (bounds.getX(), bounds.getY() + ty, bounds.getWidth(), th);
-            }
-            else
-            {
-                const int tx = roundToInt (static_cast<double> (bounds.getWidth()) * startFrac);
-                const int tw = jmax (8, roundToInt (static_cast<double> (bounds.getWidth()) * sizeFrac));
-                g.fillRect (bounds.getX() + tx, bounds.getY(), tw, bounds.getHeight());
-            }
+            g.setColour (draggingThumb ? thumb.brighter (0.25f) : thumb);
+            g.fillRoundedRectangle (getThumbBounds().toFloat().reduced (1.0f), 3.0f);
         }
     private:
-        bool vertical = true;
+        bool vertical = true, autoHide = true, draggingThumb = false;
         double minV = 0.0, maxV = 1.0, curStart = 0.0, curSize = 1.0;
+        float dragStartMouse = 0.0f;
+        double dragStartVal = 0.0;
         std::vector<Listener*> listeners;
     };
 
-    class Viewport : public Component
+    class Viewport : public Component, private ScrollBar::Listener
     {
     public:
-        explicit Viewport (const String& name = {}) : Component (name) {}
+        explicit Viewport (const String& name = {}) : Component (name)
+        {
+            vBar.addListener (this);
+            hBar.addListener (this);
+            addChildComponent (vBar);
+            addChildComponent (hBar);
+        }
         void setViewedComponent (Component* c, bool deleteWhenRemoved = true)
         {
-            if (viewed && ownsViewed) delete viewed;
+            if (viewed && viewed != c)
+            {
+                removeChildComponent (viewed);
+                if (ownsViewed) delete viewed;
+            }
             viewed = c; ownsViewed = deleteWhenRemoved;
-            if (viewed) addAndMakeVisible (viewed);
+            if (viewed) addAndMakeVisible (viewed, 0);
+            updateScrollBars();
         }
         [[nodiscard]] Component* getViewedComponent() const noexcept { return viewed; }
-        void setScrollBarsShown (bool, bool, bool = false, bool = false) {}
-        void setScrollBarThickness (int t) noexcept { sbThick = t; }
-        void setSingleStepSizes (int, int) noexcept {}
+        void setScrollBarsShown (bool showV, bool showH, bool = false, bool = false) { showVert = showV; showHoriz = showH; updateScrollBars(); }
+        void setScrollBarThickness (int t) noexcept { sbThick = jmax (6, t); updateScrollBars(); }
+        void setSingleStepSizes (int sx, int sy) noexcept { stepX = jmax (1, sx); stepY = jmax (1, sy); }
         [[nodiscard]] int getScrollBarThickness() const noexcept { return sbThick; }
-        void setViewPosition (int x, int y) { viewX = jmax (0, x); viewY = jmax (0, y); if (viewed) viewed->setTopLeftPosition (-viewX, -viewY); }
+        void setViewPosition (int x, int y)
+        {
+            const int maxX = viewed ? jmax (0, viewed->getWidth() - getMaximumVisibleWidth()) : 0;
+            const int maxY = viewed ? jmax (0, viewed->getHeight() - getMaximumVisibleHeight()) : 0;
+            viewX = jlimit (0, maxX, x);
+            viewY = jlimit (0, maxY, y);
+            if (viewed) viewed->setTopLeftPosition (-viewX, -viewY);
+            syncScrollBars();
+            repaint();
+        }
         void setViewPosition (Point<int> p) { setViewPosition (p.x, p.y); }
         [[nodiscard]] Point<int> getViewPosition() const noexcept { return { viewX, viewY }; }
         [[nodiscard]] int getViewPositionX() const noexcept { return viewX; }
         [[nodiscard]] int getViewPositionY() const noexcept { return viewY; }
-        [[nodiscard]] int getMaximumVisibleWidth() const noexcept  { return jmax (0, getWidth() - sbThick); }
-        [[nodiscard]] int getMaximumVisibleHeight() const noexcept { return jmax (0, getHeight() - sbThick); }
+        [[nodiscard]] int getMaximumVisibleWidth() const noexcept  { return jmax (0, getWidth() - (isVerticalScrollBarShown() ? sbThick : 0)); }
+        [[nodiscard]] int getMaximumVisibleHeight() const noexcept { return jmax (0, getHeight() - (isHorizontalScrollBarShown() ? sbThick : 0)); }
         [[nodiscard]] ScrollBar& getVerticalScrollBar() noexcept   { return vBar; }
         [[nodiscard]] ScrollBar& getHorizontalScrollBar() noexcept { return hBar; }
-        [[nodiscard]] bool isVerticalScrollBarShown() const noexcept { return viewed != nullptr && viewed->getHeight() > getHeight(); }
-        ~Viewport() override { if (viewed && ownsViewed) { removeChildComponent (viewed); delete viewed; } }
+        [[nodiscard]] bool isVerticalScrollBarShown() const noexcept { return showVert && viewed != nullptr && viewed->getHeight() > getHeight(); }
+        [[nodiscard]] bool isHorizontalScrollBarShown() const noexcept { return showHoriz && viewed != nullptr && viewed->getWidth() > getWidth(); }
+        void resized() override { updateScrollBars(); }
+        void childBoundsChanged (Component* c) override { if (c == viewed) updateScrollBars(); }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        {
+            if (! viewed) return;
+            const int dx = roundToInt (-w.deltaX * static_cast<float> (stepX) * 6.0f);
+            const int dy = roundToInt (-w.deltaY * static_cast<float> (stepY) * 6.0f);
+            setViewPosition (viewX + dx, viewY + dy);
+        }
+        ~Viewport() override
+        {
+            vBar.removeListener (this);
+            hBar.removeListener (this);
+            if (viewed && ownsViewed) { removeChildComponent (viewed); delete viewed; }
+        }
     private:
+        void scrollBarMoved (ScrollBar* bar, double newStart) override
+        {
+            if (bar == &vBar) setViewPosition (viewX, roundToInt (newStart));
+            else if (bar == &hBar) setViewPosition (roundToInt (newStart), viewY);
+        }
+        void updateScrollBars()
+        {
+            const bool needV = isVerticalScrollBarShown();
+            const bool needH = isHorizontalScrollBarShown();
+            vBar.setVisible (needV);
+            hBar.setVisible (needH);
+            if (needV) vBar.setBounds (getWidth() - sbThick, 0, sbThick, getHeight() - (needH ? sbThick : 0));
+            if (needH) hBar.setBounds (0, getHeight() - sbThick, getWidth() - (needV ? sbThick : 0), sbThick);
+            syncScrollBars();
+        }
+        void syncScrollBars()
+        {
+            if (viewed)
+            {
+                vBar.setRangeLimits (0.0, static_cast<double> (jmax (1, viewed->getHeight())), dontSendNotification);
+                vBar.setCurrentRange (static_cast<double> (viewY), static_cast<double> (jmax (1, getMaximumVisibleHeight())), dontSendNotification);
+                hBar.setRangeLimits (0.0, static_cast<double> (jmax (1, viewed->getWidth())), dontSendNotification);
+                hBar.setCurrentRange (static_cast<double> (viewX), static_cast<double> (jmax (1, getMaximumVisibleWidth())), dontSendNotification);
+            }
+        }
         Component* viewed = nullptr;
-        bool ownsViewed = false;
-        int viewX = 0, viewY = 0, sbThick = 10;
+        bool ownsViewed = false, showVert = true, showHoriz = true;
+        int viewX = 0, viewY = 0, sbThick = 10, stepX = 12, stepY = 22;
         ScrollBar vBar { true }, hBar { false };
     };
 
@@ -1609,65 +2094,225 @@ namespace torq
         virtual var getDragSourceDescription (const SparseSet<int>&) { return {}; }
     };
 
-    class ListBox : public Component
+    class ListBox : public Component, private ScrollBar::Listener
     {
     public:
         enum ColourIds { backgroundColourId = 0x1002800, outlineColourId, textColourId };
-        explicit ListBox (const String& name = {}, ListBoxModel* m = nullptr) : Component (name), model (m) {}
+        explicit ListBox (const String& name = {}, ListBoxModel* m = nullptr) : Component (name), model (m)
+        {
+            setWantsKeyboardFocus (true);
+            vScroll.addListener (this);
+            addChildComponent (vScroll);
+        }
+        ~ListBox() override { vScroll.removeListener (this); }
+
         void setModel (ListBoxModel* m) { model = m; updateContent(); }
         [[nodiscard]] ListBoxModel* getModel() const noexcept { return model; }
-        void setRowHeight (int h) noexcept { rowHeight = jmax (1, h); repaint(); }
+        void setRowHeight (int h) noexcept { rowHeight = jmax (1, h); updateScrollBar(); repaint(); }
         [[nodiscard]] int getRowHeight() const noexcept { return rowHeight; }
         void setMultipleSelectionEnabled (bool b) noexcept { multiSelect = b; }
-        void setRowSelectedOnMouseDown (bool) noexcept {}
-        [[nodiscard]] int getVisibleRowWidth() const noexcept { return getWidth(); }
+        void setRowSelectedOnMouseDown (bool b) noexcept { selectOnDown = b; }
+        [[nodiscard]] int getVisibleRowWidth() const noexcept { return jmax (0, getWidth() - (vScroll.isVisible() ? scrollBarW : 0)); }
         void setOutlineThickness (int) {}
-        void updateContent() { repaint(); }
+        void updateContent() { updateScrollBar(); repaint(); }
         void selectRow (int row, bool dontScroll = false, bool deselectOthers = true)
         {
-            (void) dontScroll;
             if (deselectOthers) selected.clear();
-            if (row >= 0) selected.addRange ({ row, row + 1 });
-            if (model) model->selectedRowsChanged (row);
+            if (row >= 0 && (! model || row < model->getNumRows()))
+            {
+                selected.addRange ({ row, row + 1 });
+                lastSelected = row;
+                if (! dontScroll) scrollToEnsureRowIsOnscreen (row);
+            }
+            if (model) model->selectedRowsChanged (lastSelected);
             repaint();
         }
-        void deselectAllRows() { selected.clear(); if (model) model->selectedRowsChanged (-1); repaint(); }
+        void deselectAllRows() { selected.clear(); lastSelected = -1; if (model) model->selectedRowsChanged (-1); repaint(); }
         void setSelectedRows (const SparseSet<int>& s, NotificationType n = sendNotification)
         {
             selected = s;
-            if (n != dontSendNotification && model) model->selectedRowsChanged (getSelectedRow());
+            lastSelected = getSelectedRow();
+            if (n != dontSendNotification && model) model->selectedRowsChanged (lastSelected);
             repaint();
         }
         [[nodiscard]] int getSelectedRow (int index = 0) const noexcept { return index < selected.size() ? selected[index] : -1; }
         [[nodiscard]] int getNumSelectedRows() const noexcept { return selected.size(); }
         [[nodiscard]] SparseSet<int> getSelectedRows() const { return selected; }
         [[nodiscard]] bool isRowSelected (int r) const noexcept { return selected.contains (r); }
-        void scrollToEnsureRowIsOnscreen (int) {}
-        [[nodiscard]] Rectangle<int> getRowPosition (int row, bool) const noexcept { return { 0, row * rowHeight, getWidth(), rowHeight }; }
-        [[nodiscard]] int getRowContainingPosition (int, int y) const noexcept { return y >= 0 ? y / rowHeight : -1; }
+        void scrollToEnsureRowIsOnscreen (int row)
+        {
+            if (row < 0) return;
+            const int visH = jmax (1, getHeight() - getContentTopOffset());
+            const int rowTop = row * rowHeight;
+            const int rowBot = rowTop + rowHeight;
+            if (rowTop < scrollY) setScrollY (rowTop);
+            else if (rowBot > scrollY + visH) setScrollY (rowBot - visH);
+        }
+        [[nodiscard]] Rectangle<int> getRowPosition (int row, bool relativeToComponentTopLeft) const noexcept
+        {
+            const int y = getContentTopOffset() + row * rowHeight - (relativeToComponentTopLeft ? scrollY : 0);
+            return { 0, y, getVisibleRowWidth(), rowHeight };
+        }
+        [[nodiscard]] int getRowContainingPosition (int, int y) const noexcept
+        {
+            const int top = getContentTopOffset();
+            if (y < top) return -1;
+            const int r = (y - top + scrollY) / jmax (1, rowHeight);
+            if (model && ! isPositiveAndBelow (r, model->getNumRows())) return -1;
+            return r;
+        }
         [[nodiscard]] Viewport* getViewport() noexcept { return &vp; }
-        [[nodiscard]] ScrollBar& getVerticalScrollBar() noexcept { return vp.getVerticalScrollBar(); }
+        [[nodiscard]] ScrollBar& getVerticalScrollBar() noexcept { return vScroll; }
+
+        void resized() override { updateScrollBar(); }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled() || ! model) return;
+            grabKeyboardFocus();
+            const int row = getRowContainingPosition (e.x, e.y);
+            if (row < 0)
+            {
+                if (! e.mods.isPopupMenu()) deselectAllRows();
+                return;
+            }
+            if (selectOnDown)
+            {
+                if (e.mods.isPopupMenu())
+                {
+                    if (! isRowSelected (row)) selectRow (row, true, true);
+                }
+                else if (multiSelect && e.mods.isShiftDown() && lastSelected >= 0)
+                {
+                    const int lo = jmin (lastSelected, row);
+                    const int hi = jmax (lastSelected, row);
+                    selected.addRange ({ lo, hi + 1 });
+                    lastSelected = row;
+                    model->selectedRowsChanged (row);
+                    repaint();
+                }
+                else if (multiSelect && (e.mods.isCommandDown() || e.mods.isCtrlDown()))
+                {
+                    if (isRowSelected (row)) selected.removeRange ({ row, row + 1 });
+                    else selected.addRange ({ row, row + 1 });
+                    lastSelected = isRowSelected (row) ? row : getSelectedRow();
+                    model->selectedRowsChanged (lastSelected);
+                    repaint();
+                }
+                else
+                {
+                    selectRow (row, true, true);
+                }
+            }
+            handleRowClicked (row, e);
+        }
+
+        void mouseDoubleClick (const MouseEvent& e) override
+        {
+            if (! isEnabled() || ! model) return;
+            const int row = getRowContainingPosition (e.x, e.y);
+            if (row >= 0) handleRowDoubleClicked (row, e);
+        }
+
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        {
+            if (std::abs (w.deltaY) > 1.0e-6f)
+                setScrollY (scrollY - roundToInt (w.deltaY * static_cast<float> (rowHeight) * 5.0f));
+        }
+
+        bool keyPressed (const KeyPress& k) override
+        {
+            if (! model) return false;
+            const int n = model->getNumRows();
+            if (n <= 0) return false;
+            const int cur = lastSelected >= 0 ? lastSelected : getSelectedRow();
+            if (k.isKeyCode (KeyPress::downKey))
+            {
+                selectRow (jmin (n - 1, cur < 0 ? 0 : cur + 1), false, ! (multiSelect && k.getModifiers().isShiftDown()));
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::upKey))
+            {
+                selectRow (jmax (0, cur < 0 ? 0 : cur - 1), false, ! (multiSelect && k.getModifiers().isShiftDown()));
+                return true;
+            }
+            if (k.isKeyCode (KeyPress::homeKey)) { selectRow (0, false, true); return true; }
+            if (k.isKeyCode (KeyPress::endKey))  { selectRow (n - 1, false, true); return true; }
+            if (k.isKeyCode (KeyPress::returnKey) && cur >= 0) { model->returnKeyPressed (cur); return false; }
+            if ((k.isKeyCode (KeyPress::deleteKey) || k.isKeyCode (KeyPress::backspaceKey)) && cur >= 0) { model->deleteKeyPressed (cur); return false; }
+            if (multiSelect && k.isKeyCode ('A') && (k.getModifiers().isCommandDown() || k.getModifiers().isCtrlDown()))
+            {
+                SparseSet<int> all;
+                all.addRange ({ 0, n });
+                setSelectedRows (all, sendNotification);
+                return true;
+            }
+            return Component::keyPressed (k);
+        }
 
         void paint (Graphics& g) override
         {
-            g.fillAll (Colour (0xff181b20u));
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff181b20u);
+            g.fillAll (bg);
             if (! model) return;
+            const int top = getContentTopOffset();
+            const int visH = getHeight() - top;
+            if (visH <= 0) return;
             const int n = model->getNumRows();
-            for (int i = 0; i < n; ++i)
+            const int rowW = getVisibleRowWidth();
+            const int first = jmax (0, scrollY / jmax (1, rowHeight));
+            Graphics::ScopedSaveState clip (g);
+            g.reduceClipRegion ({ 0, top, rowW, visH });
+            for (int i = first; i < n; ++i)
             {
-                const int y = i * rowHeight;
-                if (y > getHeight()) break;
+                const int y = top + i * rowHeight - scrollY;
+                if (y >= getHeight()) break;
                 Graphics::ScopedSaveState ss (g);
                 g.setOrigin (0, y);
-                model->paintListBoxItem (i, g, getWidth(), rowHeight, isRowSelected (i));
+                model->paintListBoxItem (i, g, rowW, rowHeight, isRowSelected (i));
             }
         }
 
     protected:
+        [[nodiscard]] virtual int getContentTopOffset() const noexcept { return 0; }
+        virtual void handleRowClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemClicked (row, e); }
+        virtual void handleRowDoubleClicked (int row, const MouseEvent& e) { if (model) model->listBoxItemDoubleClicked (row, e); }
+
+        void setScrollY (int y)
+        {
+            const int n = model ? model->getNumRows() : 0;
+            const int totalH = n * rowHeight;
+            const int visH = jmax (1, getHeight() - getContentTopOffset());
+            const int clamped = jlimit (0, jmax (0, totalH - visH), y);
+            if (clamped == scrollY) return;
+            scrollY = clamped;
+            vScroll.setCurrentRange (static_cast<double> (scrollY), static_cast<double> (visH), dontSendNotification);
+            repaint();
+        }
+        void updateScrollBar()
+        {
+            const int top = getContentTopOffset();
+            const int visH = jmax (1, getHeight() - top);
+            const int n = model ? model->getNumRows() : 0;
+            const int totalH = n * rowHeight;
+            scrollY = jlimit (0, jmax (0, totalH - visH), scrollY);
+            const bool show = totalH > visH;
+            vScroll.setVisible (show);
+            if (show)
+            {
+                vScroll.setBounds (getWidth() - scrollBarW, top, scrollBarW, visH);
+                vScroll.setRangeLimits (0.0, static_cast<double> (totalH), dontSendNotification);
+                vScroll.setCurrentRange (static_cast<double> (scrollY), static_cast<double> (visH), dontSendNotification);
+            }
+        }
+        void scrollBarMoved (ScrollBar*, double newStart) override { setScrollY (roundToInt (newStart)); }
+
         ListBoxModel* model = nullptr;
-        int rowHeight = 22;
-        bool multiSelect = false;
+        int rowHeight = 22, scrollY = 0, lastSelected = -1, scrollBarW = 10;
+        bool multiSelect = false, selectOnDown = true;
         SparseSet<int> selected;
+        ScrollBar vScroll { true };
         Viewport vp;
     };
 
@@ -1685,13 +2330,24 @@ namespace torq
         void addColumn (const String& name, int colId, int width, int minW = 30, int maxW = -1, int flags = defaultFlags, int = -1)
         {
             cols.push_back ({ name, colId, width, minW, maxW, flags });
+            repaint();
         }
-        void removeAllColumns() { cols.clear(); }
-        void setColumnWidth (int colId, int w) { for (auto& c : cols) if (c.id == colId) c.width = w; }
+        void removeAllColumns() { cols.clear(); repaint(); }
+        void setColumnWidth (int colId, int w) { for (auto& c : cols) if (c.id == colId) c.width = w; repaint(); }
         [[nodiscard]] int getColumnWidth (int colId) const noexcept { for (const auto& c : cols) if (c.id == colId) return c.width; return 0; }
         [[nodiscard]] int getNumColumns (bool = false) const noexcept { return static_cast<int> (cols.size()); }
         [[nodiscard]] int getColumnIdOfIndex (int idx, bool = false) const noexcept { return isPositiveAndBelow (idx, getNumColumns()) ? cols[static_cast<size_t> (idx)].id : 0; }
-        void setSortColumnId (int colId, bool forwards) { sortColId = colId; sortFwd = forwards; if (onSortChanged) onSortChanged (colId, forwards); }
+        [[nodiscard]] int getColumnIdAtX (int px) const noexcept
+        {
+            int x = 0;
+            for (const auto& c : cols)
+            {
+                if (px >= x && px < x + c.width) return c.id;
+                x += c.width;
+            }
+            return 0;
+        }
+        void setSortColumnId (int colId, bool forwards) { sortColId = colId; sortFwd = forwards; repaint(); if (onSortChanged) onSortChanged (colId, forwards); }
         [[nodiscard]] int getSortColumnId() const noexcept { return sortColId; }
         [[nodiscard]] bool isSortedForwards() const noexcept { return sortFwd; }
         void setStretchToFitActive (bool) {}
@@ -1701,7 +2357,49 @@ namespace torq
             if (cols.empty()) return;
             const int w = jmax (20, totalW / static_cast<int> (cols.size()));
             for (auto& c : cols) c.width = w;
+            repaint();
         }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) return;
+            int x = 0;
+            for (const auto& c : cols)
+            {
+                if (e.x >= x && e.x < x + c.width)
+                {
+                    if ((c.flags & sortable) != 0)
+                        setSortColumnId (c.id, c.id == sortColId ? ! sortFwd : true);
+                    return;
+                }
+                x += c.width;
+            }
+        }
+
+        void paint (Graphics& g) override
+        {
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff20242cu);
+            g.fillAll (bg);
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffcdd3deu);
+            const Colour ln = isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId)
+                                  ? findColour (outlineColourId) : Colour (0xff323742u);
+            g.setFont (Font (12.0f));
+            int x = 0;
+            for (const auto& c : cols)
+            {
+                g.setColour (tc);
+                const String title = (c.id == sortColId) ? (c.name + (sortFwd ? " ^" : " v")) : c.name;
+                g.drawText (title, x + 6, 0, jmax (0, c.width - 10), getHeight(), Justification::centredLeft, true);
+                x += c.width;
+                g.setColour (ln);
+                g.drawVerticalLine (x - 1, 2.0f, static_cast<float> (jmax (2, getHeight() - 2)));
+            }
+            g.setColour (ln);
+            g.drawHorizontalLine (getHeight() - 1, 0.0f, static_cast<float> (getWidth()));
+        }
+
         std::function<void (int, bool)> onSortChanged;
     private:
         std::vector<Column> cols;
@@ -1732,28 +2430,49 @@ namespace torq
         explicit TableListBox (const String& name = {}, TableListBoxModel* m = nullptr)
             : ListBox (name, this), tableModel (m)
         {
+            addAndMakeVisible (header);
             header.onSortChanged = [this] (int col, bool fwd) { if (tableModel) tableModel->sortOrderChanged (col, fwd); };
         }
         void setModel (TableListBoxModel* m) { tableModel = m; updateContent(); }
         [[nodiscard]] TableListBoxModel* getModel() const noexcept { return tableModel; }
         [[nodiscard]] TableHeaderComponent& getHeader() noexcept { return header; }
-        void setHeaderHeight (int h) noexcept { headerHeight = h; }
+        void setHeaderHeight (int h) noexcept { headerHeight = jmax (0, h); resized(); }
         [[nodiscard]] int getHeaderHeight() const noexcept { return headerHeight; }
-        void autoSizeAllColumns() { header.resizeAllColumnsToFit (getWidth()); }
+        void autoSizeAllColumns() { header.resizeAllColumnsToFit (getVisibleRowWidth()); }
+        void resized() override
+        {
+            header.setVisible (headerHeight > 0);
+            if (headerHeight > 0)
+                header.setBounds (0, 0, getWidth(), headerHeight);
+            ListBox::resized();
+        }
         [[nodiscard]] Rectangle<int> getCellPosition (int colId, int rowNumber, bool relativeToComponentTopLeft) const noexcept
         {
-            (void) relativeToComponentTopLeft;
             int x = 0;
+            const int y = headerHeight + rowNumber * rowHeight - (relativeToComponentTopLeft ? scrollY : 0);
             for (int ci = 0; ci < header.getNumColumns(); ++ci)
             {
                 const int id = header.getColumnIdOfIndex (ci);
                 const int w = header.getColumnWidth (id);
-                if (id == colId) return { x, headerHeight + rowNumber * rowHeight, w, rowHeight };
+                if (id == colId) return { x, y, w, rowHeight };
                 x += w;
             }
-            return { 0, headerHeight + rowNumber * rowHeight, 0, rowHeight };
+            return { 0, y, 0, rowHeight };
         }
     private:
+        [[nodiscard]] int getContentTopOffset() const noexcept override { return headerHeight; }
+        void handleRowClicked (int row, const MouseEvent& e) override
+        {
+            if (! tableModel) return;
+            const int colId = header.getColumnIdAtX (e.x);
+            if (colId != 0) tableModel->cellClicked (row, colId, e);
+        }
+        void handleRowDoubleClicked (int row, const MouseEvent& e) override
+        {
+            if (! tableModel) return;
+            const int colId = header.getColumnIdAtX (e.x);
+            if (colId != 0) tableModel->cellDoubleClicked (row, colId, e);
+        }
         int getNumRows() override { return tableModel ? tableModel->getNumRows() : 0; }
         void paintListBoxItem (int row, Graphics& g, int w, int h, bool sel) override
         {
@@ -1765,6 +2484,7 @@ namespace torq
                 const int colId = header.getColumnIdOfIndex (ci);
                 const int cw = header.getColumnWidth (colId);
                 Graphics::ScopedSaveState ss (g);
+                g.reduceClipRegion ({ x, 0, cw, h });
                 g.setOrigin (x, 0);
                 tableModel->paintCell (g, row, colId, cw, h, sel);
                 x += cw;
@@ -1799,9 +2519,16 @@ namespace torq
     class DragAndDropContainer
     {
     public:
-        virtual ~DragAndDropContainer() = default;
-        void startDragging (const var&, Component*, const ScaledImage& = {}, bool = false, const Point<int>* = nullptr, const MouseInputSource* = nullptr) {}
-        [[nodiscard]] bool isDragAndDropActive() const noexcept { return false; }
+        virtual ~DragAndDropContainer() { if (activeContainer() == this) activeContainer() = nullptr; }
+        void startDragging (const var& desc, Component* sourceComp, const ScaledImage& = {}, bool = false, const Point<int>* = nullptr, const MouseInputSource* = nullptr)
+        {
+            dragActive = true;
+            activeDetails = { desc, sourceComp, {} };
+            hoveredTarget = nullptr;
+            activeContainer() = this;
+            dragOperationStarted (activeDetails);
+        }
+        [[nodiscard]] bool isDragAndDropActive() const noexcept { return dragActive; }
         virtual void dragOperationStarted (const DragAndDropTarget::SourceDetails&) {}
         virtual void dragOperationEnded (const DragAndDropTarget::SourceDetails&) {}
         virtual bool shouldDropFilesWhenDraggedExternally (const DragAndDropTarget::SourceDetails&, StringArray&, bool&) { return false; }
@@ -1812,6 +2539,64 @@ namespace torq
                 if (auto* d = dynamic_cast<DragAndDropContainer*> (p)) return d;
             return nullptr;
         }
+        static DragAndDropContainer*& activeContainer() noexcept { static DragAndDropContainer* c = nullptr; return c; }
+        void updateDragOver (Component* root, Point<float> rootPos)
+        {
+            if (! dragActive || ! root) return;
+            Component* hit = root->getComponentAt (roundToInt (rootPos.x), roundToInt (rootPos.y));
+            Component* targetComp = nullptr;
+            DragAndDropTarget* target = nullptr;
+            for (Component* c = hit; c != nullptr; c = c->getParentComponent())
+            {
+                if (auto* t = dynamic_cast<DragAndDropTarget*> (c))
+                {
+                    auto d = activeDetails;
+                    d.localPosition = c->getLocalPoint (root, rootPos).roundToInt();
+                    if (t->isInterestedInDragSource (d)) { targetComp = c; target = t; break; }
+                }
+            }
+            if (hoveredTarget != target)
+            {
+                if (hoveredTarget) hoveredTarget->itemDragExit (activeDetails);
+                hoveredTarget = target;
+                hoveredTargetComp = targetComp;
+                if (hoveredTarget && targetComp)
+                {
+                    auto d = activeDetails;
+                    d.localPosition = targetComp->getLocalPoint (root, rootPos).roundToInt();
+                    hoveredTarget->itemDragEnter (d);
+                }
+            }
+            if (hoveredTarget && hoveredTargetComp.getComponent())
+            {
+                auto d = activeDetails;
+                d.localPosition = hoveredTargetComp->getLocalPoint (root, rootPos).roundToInt();
+                hoveredTarget->itemDragMove (d);
+            }
+        }
+        void finishDrag (Component* root, Point<float> rootPos)
+        {
+            if (! dragActive) return;
+            updateDragOver (root, rootPos);
+            auto details = activeDetails;
+            auto* tgt = hoveredTarget;
+            auto* tgtComp = hoveredTargetComp.getComponent();
+            dragActive = false;
+            hoveredTarget = nullptr;
+            hoveredTargetComp = nullptr;
+            if (activeContainer() == this) activeContainer() = nullptr;
+            if (tgt && tgtComp)
+            {
+                details.localPosition = tgtComp->getLocalPoint (root, rootPos).roundToInt();
+                tgt->itemDropped (details);
+            }
+            dragOperationEnded (details);
+        }
+    private:
+        bool dragActive = false;
+        DragAndDropTarget::SourceDetails activeDetails;
+        DragAndDropTarget* hoveredTarget = nullptr;
+        Component::SafePointer<Component> hoveredTargetComp;
     };
 
     class FileDragAndDropTarget
@@ -1847,25 +2632,34 @@ namespace torq
         {
             if (! item) return;
             item->parentItem = this;
-            item->ownerView = ownerView;
+            item->setOwnerView (ownerView);
             if (idx < 0) subItems.add (item);
             else subItems.insert (idx, item);
+            treeHasChanged();
         }
-        void clearSubItems() { subItems.clear(); }
+        void clearSubItems() { subItems.clear(); treeHasChanged(); }
         [[nodiscard]] int getNumSubItems() const noexcept { return subItems.size(); }
         [[nodiscard]] TreeViewItem* getSubItem (int i) const noexcept { return subItems[i]; }
         [[nodiscard]] TreeViewItem* getParentItem() const noexcept { return parentItem; }
         [[nodiscard]] TreeView* getOwnerView() const noexcept { return ownerView; }
-        void setOpen (bool shouldBeOpen) { if (open != shouldBeOpen) { open = shouldBeOpen; itemOpennessChanged (open); } }
+        void setOpen (bool shouldBeOpen)
+        {
+            if (open != shouldBeOpen)
+            {
+                open = shouldBeOpen;
+                itemOpennessChanged (open);
+                treeHasChanged();
+            }
+        }
         [[nodiscard]] bool isOpen() const noexcept { return open; }
-        void setSelected (bool sel, bool, NotificationType = sendNotification) { if (selected != sel) { selected = sel; itemSelectionChanged (sel); } }
+        void setSelected (bool sel, bool deselectOthers, NotificationType n = sendNotification);
         [[nodiscard]] bool isSelected() const noexcept { return selected; }
         virtual bool isInterestedInDragSource (const DragAndDropTarget::SourceDetails&) { return false; }
         virtual void itemDropped (const DragAndDropTarget::SourceDetails&, int) {}
         virtual bool isInterestedInFileDrag (const StringArray&) { return false; }
         virtual void filesDropped (const StringArray&, int) {}
-        void repaintItem() {}
-        void treeHasChanged() {}
+        void repaintItem();
+        void treeHasChanged();
         [[nodiscard]] std::unique_ptr<XmlElement> getOpennessState (bool = true) const
         {
             auto xml = std::make_unique<XmlElement> ("CLOSED");
@@ -1887,28 +2681,59 @@ namespace torq
         void setOwnerView (TreeView* tv) { ownerView = tv; for (auto* c : subItems) c->setOwnerView (tv); }
 
     private:
+        friend class TreeView;
+        void setSelectedQuiet (bool sel, NotificationType n)
+        {
+            if (selected == sel) return;
+            selected = sel;
+            if (n != dontSendNotification) itemSelectionChanged (sel);
+        }
         OwnedArray<TreeViewItem> subItems;
         TreeViewItem* parentItem = nullptr;
         TreeView* ownerView = nullptr;
         bool open = false, selected = false;
     };
 
-    class TreeView : public Component
+    class TreeView : public Component, private ScrollBar::Listener
     {
     public:
         enum ColourIds { backgroundColourId = 0x1000500, linesColourId, dragAndDropIndicatorColourId, selectedItemBackgroundColourId, oddItemsColourId, evenItemsColourId };
-        explicit TreeView (const String& name = {}) : Component (name) {}
-        void setRootItem (TreeViewItem* r) { root = r; if (root) root->setOwnerView (this); repaint(); }
+        explicit TreeView (const String& name = {}) : Component (name)
+        {
+            setWantsKeyboardFocus (true);
+            vScroll.addListener (this);
+            addChildComponent (vScroll);
+        }
+        ~TreeView() override { vScroll.removeListener (this); }
+
+        void setRootItem (TreeViewItem* r)
+        {
+            root = r;
+            if (root)
+            {
+                root->setOwnerView (this);
+                if (! rootVisible) root->setOpen (true);
+            }
+            updateScrollBar();
+            repaint();
+        }
         [[nodiscard]] TreeViewItem* getRootItem() const noexcept { return root; }
-        void setRootItemVisible (bool v) noexcept { rootVisible = v; repaint(); }
+        void setRootItemVisible (bool v) noexcept
+        {
+            rootVisible = v;
+            if (root && ! rootVisible) root->setOpen (true);
+            updateScrollBar();
+            repaint();
+        }
         void setDefaultOpenness (bool o) noexcept { defaultOpen = o; }
-        void setIndentSize (int s) noexcept { indent = s; }
-        void setMultiSelectEnabled (bool) {}
-        void clearSelectedItems()
+        void setIndentSize (int s) noexcept { indent = jmax (8, s); repaint(); }
+        void setMultiSelectEnabled (bool b) noexcept { multiSelect = b; }
+        void clearSelectedItems (NotificationType n = sendNotification)
         {
             std::vector<TreeViewItem*> sel;
             collectSelected (root, sel);
-            for (auto* it : sel) it->setSelected (false, false);
+            for (auto* it : sel) it->setSelectedQuiet (false, n);
+            repaint();
         }
         [[nodiscard]] int getNumSelectedItems() const noexcept
         {
@@ -1923,7 +2748,19 @@ namespace torq
             return isPositiveAndBelow (idx, static_cast<int> (sel.size())) ? sel[static_cast<size_t> (idx)] : nullptr;
         }
         [[nodiscard]] Viewport* getViewport() noexcept { return &vp; }
-        void scrollToKeepItemVisible (TreeViewItem*) {}
+        void scrollToKeepItemVisible (TreeViewItem* target)
+        {
+            if (! target) return;
+            std::vector<Row> rows;
+            collectVisible (rows);
+            for (const auto& r : rows)
+                if (r.item == target)
+                {
+                    if (r.y < scrollY) setScrollY (r.y);
+                    else if (r.y + r.h > scrollY + getHeight()) setScrollY (r.y + r.h - getHeight());
+                    break;
+                }
+        }
         [[nodiscard]] std::unique_ptr<XmlElement> getOpennessState (bool alsoIncludeScrollPosition = true) const
         {
             return root ? root->getOpennessState (alsoIncludeScrollPosition) : std::make_unique<XmlElement> ("CLOSED");
@@ -1931,8 +2768,158 @@ namespace torq
         void restoreOpennessState (const XmlElement& xml, bool = true)
         {
             if (root) root->restoreOpennessState (xml);
+            updateScrollBar();
+            repaint();
         }
+        void refreshTree() { updateScrollBar(); repaint(); }
+
+        void resized() override { updateScrollBar(); }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled() || ! root) return;
+            grabKeyboardFocus();
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int contentY = e.y + scrollY;
+            for (const auto& r : rows)
+            {
+                if (contentY >= r.y && contentY < r.y + r.h)
+                {
+                    const int arrowX = r.depth * indent;
+                    if (r.item->mightContainSubItems() && ! e.mods.isPopupMenu() && e.x >= arrowX && e.x < arrowX + 16)
+                    {
+                        r.item->setOpen (! r.item->isOpen());
+                        return;
+                    }
+                    if (! e.mods.isPopupMenu() || ! r.item->isSelected())
+                        r.item->setSelected (true, ! (multiSelect && (e.mods.isCommandDown() || e.mods.isShiftDown())), sendNotification);
+                    r.item->itemClicked (e);
+                    repaint();
+                    return;
+                }
+            }
+        }
+
+        void mouseDoubleClick (const MouseEvent& e) override
+        {
+            if (! isEnabled() || ! root) return;
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int contentY = e.y + scrollY;
+            for (const auto& r : rows)
+            {
+                if (contentY >= r.y && contentY < r.y + r.h)
+                {
+                    if (r.item->mightContainSubItems())
+                        r.item->setOpen (! r.item->isOpen());
+                    r.item->itemDoubleClicked (e);
+                    repaint();
+                    return;
+                }
+            }
+        }
+
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+        {
+            if (std::abs (w.deltaY) > 1.0e-6f)
+                setScrollY (scrollY - roundToInt (w.deltaY * 80.0f));
+        }
+
+        void paint (Graphics& g) override
+        {
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff181b20u);
+            g.fillAll (bg);
+            if (! root) return;
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int viewW = jmax (1, getWidth() - (vScroll.isVisible() ? scrollBarW : 0));
+            for (const auto& r : rows)
+            {
+                const int drawY = r.y - scrollY;
+                if (drawY + r.h <= 0) continue;
+                if (drawY >= getHeight()) break;
+                const int arrowX = r.depth * indent;
+                const int itemX = arrowX + 16;
+                if (r.item->mightContainSubItems())
+                {
+                    Path tri;
+                    const float cx = static_cast<float> (arrowX + 8);
+                    const float cy = static_cast<float> (drawY + r.h / 2);
+                    if (r.item->isOpen())
+                    {
+                        tri.startNewSubPath (cx - 4.0f, cy - 2.0f);
+                        tri.lineTo (cx + 4.0f, cy - 2.0f);
+                        tri.lineTo (cx, cy + 3.0f);
+                    }
+                    else
+                    {
+                        tri.startNewSubPath (cx - 2.0f, cy - 4.0f);
+                        tri.lineTo (cx + 3.0f, cy);
+                        tri.lineTo (cx - 2.0f, cy + 4.0f);
+                    }
+                    tri.closeSubPath();
+                    g.setColour (Colour (0xff9aa3b2u));
+                    g.fillPath (tri);
+                }
+                Graphics::ScopedSaveState ss (g);
+                g.reduceClipRegion ({ itemX, drawY, jmax (0, viewW - itemX), r.h });
+                g.setOrigin (itemX, drawY);
+                r.item->paintItem (g, jmax (0, viewW - itemX), r.h);
+            }
+        }
+
     private:
+        struct Row { TreeViewItem* item = nullptr; int depth = 0, y = 0, h = 22; };
+        void collectVisibleRec (TreeViewItem* item, int depth, int& y, std::vector<Row>& out) const
+        {
+            if (! item) return;
+            const int h = jmax (12, item->getItemHeight());
+            out.push_back ({ item, depth, y, h });
+            y += h;
+            if (item->isOpen())
+                for (int i = 0; i < item->getNumSubItems(); ++i)
+                    collectVisibleRec (item->getSubItem (i), depth + 1, y, out);
+        }
+        void collectVisible (std::vector<Row>& out) const
+        {
+            if (! root) return;
+            int y = 0;
+            if (rootVisible)
+                collectVisibleRec (root, 0, y, out);
+            else
+                for (int i = 0; i < root->getNumSubItems(); ++i)
+                    collectVisibleRec (root->getSubItem (i), 0, y, out);
+        }
+        void setScrollY (int y)
+        {
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int totalH = rows.empty() ? 0 : (rows.back().y + rows.back().h);
+            const int clamped = jlimit (0, jmax (0, totalH - jmax (1, getHeight())), y);
+            if (clamped == scrollY) return;
+            scrollY = clamped;
+            vScroll.setCurrentRange (static_cast<double> (scrollY), static_cast<double> (jmax (1, getHeight())), dontSendNotification);
+            repaint();
+        }
+        void updateScrollBar()
+        {
+            std::vector<Row> rows;
+            collectVisible (rows);
+            const int totalH = rows.empty() ? 0 : (rows.back().y + rows.back().h);
+            const int visH = jmax (1, getHeight());
+            scrollY = jlimit (0, jmax (0, totalH - visH), scrollY);
+            const bool show = totalH > visH;
+            vScroll.setVisible (show);
+            if (show)
+            {
+                vScroll.setBounds (getWidth() - scrollBarW, 0, scrollBarW, visH);
+                vScroll.setRangeLimits (0.0, static_cast<double> (totalH), dontSendNotification);
+                vScroll.setCurrentRange (static_cast<double> (scrollY), static_cast<double> (visH), dontSendNotification);
+            }
+        }
+        void scrollBarMoved (ScrollBar*, double newStart) override { setScrollY (roundToInt (newStart)); }
         static void collectSelected (TreeViewItem* item, std::vector<TreeViewItem*>& out) noexcept
         {
             if (! item) return;
@@ -1941,10 +2928,21 @@ namespace torq
                 collectSelected (item->getSubItem (i), out);
         }
         TreeViewItem* root = nullptr;
-        bool rootVisible = true, defaultOpen = true;
-        int indent = 16;
+        bool rootVisible = true, defaultOpen = true, multiSelect = false;
+        int indent = 16, scrollY = 0, scrollBarW = 10;
+        ScrollBar vScroll { true };
         Viewport vp;
     };
+
+    inline void TreeViewItem::setSelected (bool sel, bool deselectOthers, NotificationType n)
+    {
+        if (deselectOthers && sel && ownerView)
+            ownerView->clearSelectedItems (dontSendNotification);
+        setSelectedQuiet (sel, n);
+        repaintItem();
+    }
+    inline void TreeViewItem::repaintItem() { if (ownerView) ownerView->repaint(); }
+    inline void TreeViewItem::treeHasChanged() { if (ownerView) ownerView->refreshTree(); }
 
     class TabbedButtonBar : public Component
     {
@@ -1967,6 +2965,7 @@ namespace torq
             tabs.push_back ({ name, bg, content, deleteWhenRemoved });
             if (content) addChildComponent (content);
             if (currentIdx < 0) setCurrentTabIndex (0);
+            repaint();
         }
         void setCurrentTabIndex (int idx, bool = true)
         {
@@ -1975,12 +2974,13 @@ namespace torq
             for (size_t i = 0; i < tabs.size(); ++i)
                 if (tabs[i].content) tabs[i].content->setVisible (static_cast<int> (i) == currentIdx);
             resized();
+            repaint();
             currentTabChanged (currentIdx, tabs[static_cast<size_t> (currentIdx)].name);
         }
         [[nodiscard]] int getCurrentTabIndex() const noexcept { return currentIdx; }
         [[nodiscard]] int getNumTabs() const noexcept { return static_cast<int> (tabs.size()); }
         [[nodiscard]] Component* getCurrentContentComponent() const noexcept { return isPositiveAndBelow (currentIdx, getNumTabs()) ? tabs[static_cast<size_t> (currentIdx)].content : nullptr; }
-        void setTabBarDepth (int d) noexcept { barDepth = d; resized(); }
+        void setTabBarDepth (int d) noexcept { barDepth = jmax (16, d); resized(); repaint(); }
         void setOutline (int) {}
         void setIndent (int) {}
         [[nodiscard]] TabbedButtonBar& getTabbedButtonBar() noexcept { return bar; }
@@ -1990,6 +2990,35 @@ namespace torq
             auto r = getLocalBounds();
             r.removeFromTop (barDepth);
             for (auto& t : tabs) if (t.content) t.content->setBounds (r);
+        }
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (e.y >= barDepth || tabs.empty()) return;
+            const int tw = jmax (60, getWidth() / static_cast<int> (tabs.size()));
+            const int idx = e.x / tw;
+            if (isPositiveAndBelow (idx, static_cast<int> (tabs.size())))
+                setCurrentTabIndex (idx);
+        }
+        void paint (Graphics& g) override
+        {
+            g.fillAll (Colour (0xff181b20u));
+            if (tabs.empty()) return;
+            const int tw = jmax (60, getWidth() / static_cast<int> (tabs.size()));
+            g.setFont (Font (12.5f));
+            for (int i = 0; i < static_cast<int> (tabs.size()); ++i)
+            {
+                const Rectangle<int> tr (i * tw, 0, tw - 1, barDepth);
+                const bool active = (i == currentIdx);
+                g.setColour (active ? Colour (0xff262b34u) : Colour (0xff1a1d24u));
+                g.fillRect (tr);
+                if (active)
+                {
+                    g.setColour (Colour (0xffff5c1fu));
+                    g.fillRect (tr.withHeight (2));
+                }
+                g.setColour (active ? Colours::white : Colour (0xff9aa3b2u));
+                g.drawText (tabs[static_cast<size_t> (i)].name, tr.reduced (6, 0), Justification::centred, true);
+            }
         }
         ~TabbedComponent() override { for (auto& t : tabs) if (t.owns) delete t.content; }
     private:
@@ -2028,10 +3057,11 @@ namespace torq
         {
             Rectangle<int> targetArea;
             Component* targetComp = nullptr;
+            bool useMousePos = false;
             [[nodiscard]] Options withTargetComponent (Component* c) const { auto o = *this; o.targetComp = c; return o; }
             [[nodiscard]] Options withTargetComponent (Component& c) const { return withTargetComponent (&c); }
-            [[nodiscard]] Options withTargetScreenArea (Rectangle<int> r) const { auto o = *this; o.targetArea = r; return o; }
-            [[nodiscard]] Options withMousePosition() const { return *this; }
+            [[nodiscard]] Options withTargetScreenArea (Rectangle<int> r) const { auto o = *this; o.targetArea = r; o.useMousePos = false; return o; }
+            [[nodiscard]] Options withMousePosition() const { auto o = *this; o.useMousePos = true; return o; }
             [[nodiscard]] Options withMinimumWidth (int) const { return *this; }
             [[nodiscard]] Options withMaximumNumColumns (int) const { return *this; }
             [[nodiscard]] Options withParentComponent (Component*) const { return *this; }
@@ -2302,6 +3332,7 @@ namespace torq
     public:
         FileChooser (const String& title, const File& initial = {}, const String& patterns = {}, bool = true, bool = false, Component* = nullptr)
             : dialogTitle (title), initialFile (initial), filePatterns (patterns) {}
+        ~FileChooser() { if (alive) alive->store (false); }
 
         void launchAsync (int flags, std::function<void (const FileChooser&)> callback, FilePreviewComponent* = nullptr);
         [[nodiscard]] File getResult() const { return results.empty() ? File() : results.front(); }
@@ -2312,6 +3343,7 @@ namespace torq
         File initialFile;
         String filePatterns;
         std::vector<File> results;
+        std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     };
 
     enum class MessageBoxIconType { NoIcon = 0, QuestionIcon, WarningIcon, InfoIcon };
@@ -2342,16 +3374,16 @@ namespace torq
     public:
         enum ColourIds { backgroundColourId = 0x1001800, textColourId, outlineColourId };
         AlertWindow (const String& title, const String& msg, MessageBoxIconType = MessageBoxIconType::NoIcon, Component* = nullptr)
-            : Component (title), windowTitle (title), message (msg) {}
+            : Component (title), windowTitle (title), message (msg) { setWantsKeyboardFocus (true); }
 
         void setMessage (const String& msg) { message = msg; repaint(); }
-        void addButton (const String& name, int returnVal, const KeyPress& = {}, const KeyPress& = {})
+        void addButton (const String& name, int returnVal, const KeyPress& key1 = {}, const KeyPress& key2 = {})
         {
             auto b = std::make_unique<TextButton> (name);
             b->onClick = [this, returnVal] { exitModalState (returnVal); };
             addAndMakeVisible (b.get());
-            buttons.push_back ({ name, returnVal, std::move (b) });
-            resized();
+            buttons.push_back ({ name, returnVal, key1, key2, std::move (b) });
+            autoResize();
         }
         [[nodiscard]] TextButton* getButton (const String& name) const noexcept
         {
@@ -2362,9 +3394,10 @@ namespace torq
         {
             auto ed = std::make_unique<TextEditor> (name);
             ed->setText (initialContents, false);
+            ed->setEscapeAndReturnKeysConsumed (false);
             addAndMakeVisible (ed.get());
             editors[name.toStdString()] = std::move (ed);
-            resized();
+            autoResize();
         }
         [[nodiscard]] TextEditor* getTextEditor (const String& name) const
         {
@@ -2383,15 +3416,36 @@ namespace torq
             if (! items.isEmpty()) cb->setSelectedItemIndex (0, dontSendNotification);
             addAndMakeVisible (cb.get());
             combos[name.toStdString()] = std::move (cb);
-            resized();
+            autoResize();
         }
         [[nodiscard]] ComboBox* getComboBoxComponent (const String& name) const
         {
             auto it = combos.find (name.toStdString());
             return it != combos.end() ? it->second.get() : nullptr;
         }
-        void addTextBlock (const String&) {}
-        void addCustomComponent (Component* c) { if (c) addAndMakeVisible (c); }
+        void addTextBlock (const String& t) { if (t.isNotEmpty()) { if (message.isNotEmpty()) message += "\n"; message += t; repaint(); } }
+        void addCustomComponent (Component* c) { if (c) { addAndMakeVisible (c); autoResize(); } }
+
+        bool keyPressed (const KeyPress& k) override
+        {
+            for (const auto& b : buttons)
+                if ((b.k1.isValid() && k == b.k1) || (b.k2.isValid() && k == b.k2))
+                {
+                    exitModalState (b.ret);
+                    return true;
+                }
+            return Component::keyPressed (k);
+        }
+
+        void autoResize()
+        {
+            const int rows = static_cast<int> (editors.size() + combos.size());
+            const int h = jmax (160, 124 + rows * 32);
+            if (getWidth() < 360 || getHeight() < h)
+                setSize (jmax (420, getWidth()), jmax (h, getHeight()));
+            else
+                resized();
+        }
 
         void resized() override
         {
@@ -2434,7 +3488,7 @@ namespace torq
         }
 
     private:
-        struct ButtonEntry { String name; int ret = 0; std::unique_ptr<TextButton> widget; };
+        struct ButtonEntry { String name; int ret = 0; KeyPress k1, k2; std::unique_ptr<TextButton> widget; };
         String windowTitle, message;
         std::vector<ButtonEntry> buttons;
         std::map<std::string, std::unique_ptr<TextEditor>> editors;
@@ -2621,84 +3675,319 @@ namespace torq
     //==========================================================================
     // MidiKeyboardComponent, AudioDeviceSelectorComponent, PluginListComponent, Editors, RecentlyOpenedFilesList, NSViewComponent, VideoComponent
 
-    class MidiKeyboardComponent : public Component
+    class MidiKeyboardComponent : public Component, private MidiKeyboardState::Listener
     {
     public:
         enum Orientation { horizontalKeyboard = 0, verticalKeyboardFacingLeft, verticalKeyboardFacingRight };
         enum ColourIds { whiteNoteColourId = 0x1005000, blackNoteColourId, keySeparatorLineColourId, mouseOverKeyOverlayColourId, keyDownOverlayColourId, textLabelColourId, upDownButtonBackgroundColourId, upDownButtonArrowColourId, shadowColourId };
 
-        MidiKeyboardComponent (MidiKeyboardState& s, Orientation o) : state (s), orient (o) {}
-        void setKeyWidth (float w) noexcept { keyWidth = w; repaint(); }
+        MidiKeyboardComponent (MidiKeyboardState& s, Orientation o) : state (s), orient (o)
+        {
+            state.addListener (this);
+        }
+        ~MidiKeyboardComponent() override
+        {
+            if (mouseNote >= 0)
+                state.noteOff (midiCh, mouseNote, 0.0f);
+            state.removeListener (this);
+        }
+
+        void setKeyWidth (float w) noexcept { keyWidth = jmax (4.0f, w); repaint(); }
         [[nodiscard]] float getKeyWidth() const noexcept { return keyWidth; }
-        void setAvailableRange (int lo, int hi) noexcept { lowNote = lo; highNote = hi; repaint(); }
-        void setLowestVisibleKey (int note) noexcept { lowestVisible = note; repaint(); }
+        void setAvailableRange (int lo, int hi) noexcept { lowNote = jlimit (0, 127, lo); highNote = jlimit (lowNote, 127, hi); lowestVisible = jlimit (lowNote, highNote, lowestVisible); repaint(); }
+        void setLowestVisibleKey (int note) noexcept { lowestVisible = jlimit (lowNote, highNote, note); repaint(); }
         [[nodiscard]] int getLowestVisibleKey() const noexcept { return lowestVisible; }
-        void setMidiChannel (int ch) noexcept { midiCh = ch; }
+        void setMidiChannel (int ch) noexcept { midiCh = jlimit (1, 16, ch); }
         void setKeyPressBaseOctave (int) {}
         void setScrollButtonsVisible (bool) {}
-        void setOctaveForMiddleC (int) {}
+        void setOctaveForMiddleC (int oct) noexcept { middleCOctave = oct; repaint(); }
         void clearKeyMappings() {}
-        void setVelocity (float, bool) {}
-        [[nodiscard]] int getNoteAtPosition (Point<float> p) const noexcept
+        void setVelocity (float v, bool usePos) noexcept { velocity = jlimit (0.01f, 1.0f, v); useMousePosForVelocity = usePos; }
+
+        [[nodiscard]] static bool isBlackNote (int note) noexcept
         {
-            return jlimit (lowNote, highNote, lowestVisible + static_cast<int> (p.x / jmax (4.0f, keyWidth)));
+            const int n = ((note % 12) + 12) % 12;
+            return n == 1 || n == 3 || n == 6 || n == 8 || n == 10;
+        }
+        [[nodiscard]] static float noteOffsetInWhiteKeys (int note) noexcept
+        {
+            static constexpr float offsets[12] = { 0.0f, 0.65f, 1.0f, 1.72f, 2.0f, 3.0f, 3.63f, 4.0f, 4.68f, 5.0f, 5.74f, 6.0f };
+            const int oct = note / 12;
+            const int deg = ((note % 12) + 12) % 12;
+            return static_cast<float> (oct * 7) + offsets[deg];
         }
         [[nodiscard]] Rectangle<float> getRectangleForKey (int noteNumber) const noexcept
         {
-            const float x = static_cast<float> (noteNumber - lowestVisible) * keyWidth;
-            return { x, 0.0f, keyWidth, static_cast<float> (getHeight()) };
+            const float baseOff = noteOffsetInWhiteKeys (lowestVisible);
+            const float noteOff = noteOffsetInWhiteKeys (noteNumber);
+            const float h = static_cast<float> (jmax (1, getHeight()));
+            if (isBlackNote (noteNumber))
+            {
+                const float bw = keyWidth * 0.62f;
+                const float x = (noteOff - baseOff) * keyWidth;
+                return { x, 0.0f, bw, h * 0.62f };
+            }
+            const float x = (noteOff - baseOff) * keyWidth;
+            return { x, 0.0f, keyWidth, h };
         }
+        [[nodiscard]] int getNoteAtPosition (Point<float> p) const noexcept
+        {
+            if (! getLocalBounds().toFloat().contains (p)) return -1;
+            // Black keys sit on top of white keys, so hit-test black keys first.
+            for (int note = lowestVisible; note <= highNote; ++note)
+                if (isBlackNote (note) && getRectangleForKey (note).contains (p))
+                    return note;
+            for (int note = lowestVisible; note <= highNote; ++note)
+                if (! isBlackNote (note) && getRectangleForKey (note).contains (p))
+                    return note;
+            return -1;
+        }
+
+        void mouseDown (const MouseEvent& e) override
+        {
+            if (! isEnabled() || e.mods.isPopupMenu()) return;
+            const int note = getNoteAtPosition (e.position);
+            if (note >= 0)
+            {
+                if (mouseNote >= 0 && mouseNote != note)
+                    state.noteOff (midiCh, mouseNote, 0.0f);
+                mouseNote = note;
+                const float vel = useMousePosForVelocity
+                                      ? jlimit (0.1f, 1.0f, e.position.y / static_cast<float> (jmax (1, getHeight())))
+                                      : velocity;
+                state.noteOn (midiCh, note, vel);
+                repaint();
+            }
+        }
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (! isEnabled() || e.mods.isPopupMenu()) return;
+            const int note = getNoteAtPosition (e.position);
+            if (note == mouseNote) return;
+            if (mouseNote >= 0)
+                state.noteOff (midiCh, mouseNote, 0.0f);
+            mouseNote = note;
+            if (mouseNote >= 0)
+            {
+                const float vel = useMousePosForVelocity
+                                      ? jlimit (0.1f, 1.0f, e.position.y / static_cast<float> (jmax (1, getHeight())))
+                                      : velocity;
+                state.noteOn (midiCh, mouseNote, vel);
+            }
+            repaint();
+        }
+        void mouseUp (const MouseEvent&) override
+        {
+            if (mouseNote >= 0)
+            {
+                const int old = mouseNote;
+                mouseNote = -1;
+                state.noteOff (midiCh, old, 0.0f);
+                repaint();
+            }
+        }
+        void mouseMove (const MouseEvent& e) override
+        {
+            const int n = getNoteAtPosition (e.position);
+            if (n != hoverNote) { hoverNote = n; repaint(); }
+        }
+        void mouseExit (const MouseEvent&) override
+        {
+            if (hoverNote >= 0) { hoverNote = -1; repaint(); }
+        }
+
         void paint (Graphics& g) override
         {
-            (void) state; (void) orient;
+            (void) orient;
             g.fillAll (Colour (0xff14161au));
-            const int numWhite = jmax (1, static_cast<int> (static_cast<float> (getWidth()) / jmax (8.0f, keyWidth)));
-            for (int i = 0; i < numWhite; ++i)
+            const Colour whiteCol = isColourSpecified (whiteNoteColourId) ? findColour (whiteNoteColourId) : Colour (0xffe8ebf0u);
+            const Colour blackCol = isColourSpecified (blackNoteColourId) ? findColour (blackNoteColourId) : Colour (0xff181b22u);
+            const Colour sepCol   = isColourSpecified (keySeparatorLineColourId) ? findColour (keySeparatorLineColourId) : Colour (0xff3a404cu);
+            const Colour downCol  = isColourSpecified (keyDownOverlayColourId) ? findColour (keyDownOverlayColourId) : Colour (0xffff5c1fu);
+            const Colour overCol  = isColourSpecified (mouseOverKeyOverlayColourId) ? findColour (mouseOverKeyOverlayColourId) : Colour (0x33ff5c1fu);
+            const Colour txtCol   = isColourSpecified (textLabelColourId) ? findColour (textLabelColourId) : Colour (0xff666e7au);
+
+            const float wLimit = static_cast<float> (getWidth());
+            // Pass 1: white keys
+            for (int note = lowestVisible; note <= highNote; ++note)
             {
-                const Rectangle<float> kr (static_cast<float> (i) * keyWidth, 0.0f, keyWidth - 1.0f, static_cast<float> (getHeight()));
-                g.setColour (Colour (0xffe6e9efu));
-                g.fillRect (kr);
+                if (isBlackNote (note)) continue;
+                const auto kr = getRectangleForKey (note);
+                if (kr.getX() >= wLimit) break;
+                const bool isDown = state.isNoteOnForChannels (0xffff, note);
+                g.setColour (isDown ? downCol : whiteCol);
+                g.fillRect (kr.withTrimmedRight (1.0f));
+                if (! isDown && note == hoverNote)
+                {
+                    g.setColour (overCol);
+                    g.fillRect (kr.withTrimmedRight (1.0f));
+                }
+                g.setColour (sepCol);
+                g.drawVerticalLine (roundToInt (kr.getRight() - 1.0f), 0.0f, kr.getHeight());
+                if (note % 12 == 0 && keyWidth >= 10.0f)
+                {
+                    const int oct = (note / 12) - (5 - middleCOctave);
+                    g.setColour (isDown ? Colours::white : txtCol);
+                    g.setFont (Font (jmin (10.5f, keyWidth * 0.65f)));
+                    g.drawText ("C" + String (oct), kr.toNearestInt().withTrimmedTop (jmax (0, getHeight() - 15)), Justification::centred, false);
+                }
+            }
+            // Pass 2: black keys
+            for (int note = lowestVisible; note <= highNote; ++note)
+            {
+                if (! isBlackNote (note)) continue;
+                const auto kr = getRectangleForKey (note);
+                if (kr.getX() >= wLimit) break;
+                const bool isDown = state.isNoteOnForChannels (0xffff, note);
+                g.setColour (isDown ? downCol : blackCol);
+                g.fillRoundedRectangle (kr, 1.5f);
+                if (! isDown && note == hoverNote)
+                {
+                    g.setColour (overCol);
+                    g.fillRoundedRectangle (kr, 1.5f);
+                }
             }
         }
     private:
+        void handleNoteOn (MidiKeyboardState*, int, int, float) override { repaint(); }
+        void handleNoteOff (MidiKeyboardState*, int, int, float) override { repaint(); }
+
         MidiKeyboardState& state;
         Orientation orient = horizontalKeyboard;
-        float keyWidth = 16.0f;
-        int lowNote = 0, highNote = 127, lowestVisible = 36, midiCh = 1;
+        float keyWidth = 16.0f, velocity = 0.8f;
+        int lowNote = 0, highNote = 127, lowestVisible = 36, midiCh = 1, middleCOctave = 3;
+        int mouseNote = -1, hoverNote = -1;
+        bool useMousePosForVelocity = false;
     };
 
     class AudioDeviceSelectorComponent : public Component
     {
     public:
-        AudioDeviceSelectorComponent (AudioDeviceManager& mgr, int, int, int, int, bool, bool, bool, bool) : manager (mgr) {}
-        void paint (Graphics& g) override
+        AudioDeviceSelectorComponent (AudioDeviceManager& mgr, int, int, int, int, bool, bool, bool, bool) : manager (mgr)
         {
-            (void) manager;
-            g.fillAll (Colour (0xff181b20u));
-            g.setColour (Colour (0xffe6e9efu));
-            g.drawText ("Audio Device Settings", getLocalBounds().reduced (12), Justification::topLeft);
+            outLabel.setText ("Output Device", dontSendNotification);
+            rateLabel.setText ("Sample Rate", dontSendNotification);
+            bufLabel.setText ("Buffer Size", dontSendNotification);
+            for (auto* c : std::initializer_list<Component*> { &outLabel, &outBox, &rateLabel, &rateBox, &bufLabel, &bufBox, &testBtn })
+                addAndMakeVisible (c);
+
+            const auto setup = manager.getAudioDeviceSetup();
+            if (auto* t = manager.getCurrentDeviceTypeObject())
+            {
+                t->scanForDevices();
+                const auto names = t->getDeviceNames (false);
+                for (int i = 0; i < names.size(); ++i) outBox.addItem (names[i], i + 1);
+                const int idx = names.indexOf (setup.outputDeviceName);
+                if (idx >= 0) outBox.setSelectedItemIndex (idx, dontSendNotification);
+                else if (! names.isEmpty()) outBox.setSelectedItemIndex (0, dontSendNotification);
+            }
+            const double rates[] = { 44100.0, 48000.0, 88200.0, 96000.0 };
+            for (int i = 0; i < 4; ++i)
+            {
+                rateBox.addItem (String (static_cast<int> (rates[i])) + " Hz", i + 1);
+                if (approximatelyEqual (setup.sampleRate, rates[i], 10.0)) rateBox.setSelectedId (i + 1, dontSendNotification);
+            }
+            if (rateBox.getSelectedId() == 0) rateBox.setSelectedId (2, dontSendNotification);
+            const int bufs[] = { 64, 128, 256, 512, 1024, 2048 };
+            for (int i = 0; i < 6; ++i)
+            {
+                bufBox.addItem (String (bufs[i]) + " samples", i + 1);
+                if (setup.bufferSize == bufs[i]) bufBox.setSelectedId (i + 1, dontSendNotification);
+            }
+            if (bufBox.getSelectedId() == 0) bufBox.setSelectedId (4, dontSendNotification);
+
+            auto applySetup = [this] {
+                auto s = manager.getAudioDeviceSetup();
+                if (outBox.getText().isNotEmpty()) s.outputDeviceName = outBox.getText();
+                const double rates[] = { 44100.0, 48000.0, 88200.0, 96000.0 };
+                const int ri = rateBox.getSelectedItemIndex();
+                if (isPositiveAndBelow (ri, 4)) s.sampleRate = rates[ri];
+                const int bufs[] = { 64, 128, 256, 512, 1024, 2048 };
+                const int bi = bufBox.getSelectedItemIndex();
+                if (isPositiveAndBelow (bi, 6)) s.bufferSize = bufs[bi];
+                manager.setAudioDeviceSetup (s, true);
+            };
+            outBox.onChange  = applySetup;
+            rateBox.onChange = applySetup;
+            bufBox.onChange  = applySetup;
+            testBtn.onClick  = [this] { manager.playTestSound(); };
+            setSize (440, 180);
         }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14);
+            auto row = [&] (Label& lbl, ComboBox& cb) {
+                auto line = r.removeFromTop (28);
+                lbl.setBounds (line.removeFromLeft (120));
+                cb.setBounds (line);
+                r.removeFromTop (8);
+            };
+            row (outLabel, outBox);
+            row (rateLabel, rateBox);
+            row (bufLabel, bufBox);
+            r.removeFromTop (6);
+            testBtn.setBounds (r.removeFromTop (28).removeFromLeft (140));
+        }
+        void paint (Graphics& g) override { g.fillAll (Colour (0xff181b20u)); }
     private:
         AudioDeviceManager& manager;
+        Label outLabel, rateLabel, bufLabel;
+        ComboBox outBox, rateBox, bufBox;
+        TextButton testBtn { "Test Sound" };
     };
 
-    class PluginListComponent : public Component
+    class PluginListComponent : public Component, private TableListBoxModel, private ChangeListener
     {
     public:
         PluginListComponent (AudioPluginFormatManager& fm, KnownPluginList& list, const File&, PropertiesFile*, bool = true)
-            : formats (fm), plugins (list) {}
-        [[nodiscard]] TextButton& getOptionsButton() noexcept { return optionsButton; }
-        void removeSelectedPlugins() {}
-        void paint (Graphics& g) override
+            : formats (fm), plugins (list)
         {
             (void) formats;
-            g.fillAll (Colour (0xff181b20u));
-            g.setColour (Colour (0xffe6e9efu));
-            g.drawText ("Plug-Ins (" + String (plugins.getNumTypes()) + ")", getLocalBounds().reduced (12), Justification::topLeft);
+            auto& hdr = table.getHeader();
+            hdr.addColumn ("Name", 1, 240);
+            hdr.addColumn ("Format", 2, 80);
+            hdr.addColumn ("Category", 3, 130);
+            hdr.addColumn ("Manufacturer", 4, 160);
+            table.setModel (this);
+            table.setMultipleSelectionEnabled (true);
+            addAndMakeVisible (table);
+            plugins.addChangeListener (this);
         }
+        ~PluginListComponent() override { plugins.removeChangeListener (this); }
+        [[nodiscard]] TextButton& getOptionsButton() noexcept { return optionsButton; }
+        void removeSelectedPlugins()
+        {
+            const auto sel = table.getSelectedRows();
+            const auto types = plugins.getTypes();
+            for (int i = sel.size() - 1; i >= 0; --i)
+                if (const int row = sel[i]; isPositiveAndBelow (row, types.size()))
+                    plugins.removeType (types[row]);
+            table.deselectAllRows();
+            table.updateContent();
+        }
+        void resized() override { table.setBounds (getLocalBounds()); }
+        void paint (Graphics& g) override { g.fillAll (Colour (0xff181b20u)); }
     private:
+        void changeListenerCallback (ChangeBroadcaster*) override { table.updateContent(); }
+        int getNumRows() override { return plugins.getNumTypes(); }
+        void paintRowBackground (Graphics& g, int row, int w, int h, bool sel) override
+        {
+            g.setColour (sel ? Colour (0x44ff5c1fu) : (row % 2 == 0 ? Colour (0xff181b20u) : Colour (0xff1d2128u)));
+            g.fillRect (0, 0, w, h);
+        }
+        void paintCell (Graphics& g, int row, int colId, int w, int h, bool) override
+        {
+            const auto types = plugins.getTypes();
+            if (! isPositiveAndBelow (row, types.size())) return;
+            const auto& d = types[row];
+            const String txt = colId == 1 ? d.name : colId == 2 ? d.pluginFormatName : colId == 3 ? d.category : d.manufacturerName;
+            g.setColour (Colour (0xffe6e9efu));
+            g.setFont (Font (12.5f));
+            g.drawText (txt, 6, 0, jmax (0, w - 10), h, Justification::centredLeft, true);
+        }
         AudioPluginFormatManager& formats;
         KnownPluginList& plugins;
+        TableListBox table;
         TextButton optionsButton { "Options..." };
     };
 

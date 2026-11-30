@@ -83,52 +83,108 @@ namespace SystemClipboard
     }
 }
 
+namespace
+{
+    bool& desktopGuiActive() noexcept;
+}
+
 void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&)> callback, FilePreviewComponent*)
 {
     results.clear();
-    @autoreleasepool
+    if (! desktopGuiActive())
     {
-        const bool isSave = (flags & FileBrowserComponent::saveMode) != 0;
-        const bool canFiles = (flags & FileBrowserComponent::canSelectFiles) != 0;
-        const bool canDirs  = (flags & FileBrowserComponent::canSelectDirectories) != 0;
-        const bool multi    = (flags & FileBrowserComponent::canSelectMultipleItems) != 0;
-
-        if (isSave)
-        {
-            NSSavePanel* panel = [NSSavePanel savePanel];
-            if (dialogTitle.isNotEmpty())
-                [panel setTitle:[NSString stringWithUTF8String:dialogTitle.toRawUTF8()]];
-            if (initialFile.exists())
-            {
-                const auto dir = initialFile.isDirectory() ? initialFile : initialFile.getParentDirectory();
-                [panel setDirectoryURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:dir.getFullPathName().toRawUTF8()]]];
-                if (! initialFile.isDirectory())
-                    [panel setNameFieldStringValue:[NSString stringWithUTF8String:initialFile.getFileName().toRawUTF8()]];
-            }
-            if ([panel runModal] == NSModalResponseOK && [panel URL])
-                results.emplace_back (String::fromUTF8 ([[[panel URL] path] UTF8String]));
-        }
-        else
-        {
-            NSOpenPanel* panel = [NSOpenPanel openPanel];
-            [panel setCanChooseFiles:(canFiles || ! canDirs)];
-            [panel setCanChooseDirectories:canDirs];
-            [panel setAllowsMultipleSelection:multi];
-            if (dialogTitle.isNotEmpty())
-                [panel setTitle:[NSString stringWithUTF8String:dialogTitle.toRawUTF8()]];
-            if (initialFile.exists())
-            {
-                const auto dir = initialFile.isDirectory() ? initialFile : initialFile.getParentDirectory();
-                [panel setDirectoryURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:dir.getFullPathName().toRawUTF8()]]];
-            }
-            if ([panel runModal] == NSModalResponseOK)
-            {
-                for (NSURL* u in [panel URLs])
-                    if ([u path]) results.emplace_back (String::fromUTF8 ([[u path] UTF8String]));
-            }
-        }
+        if (callback) callback (*this);
+        return;
     }
-    if (callback) callback (*this);
+
+    const bool isSave   = (flags & FileBrowserComponent::saveMode) != 0;
+    const bool canFiles = (flags & FileBrowserComponent::canSelectFiles) != 0;
+    const bool canDirs  = (flags & FileBrowserComponent::canSelectDirectories) != 0;
+    const bool multi    = (flags & FileBrowserComponent::canSelectMultipleItems) != 0;
+    const String titleCopy = dialogTitle;
+    const File initCopy    = initialFile;
+    auto aliveToken        = alive;
+    auto cbCopy            = std::move (callback);
+    FileChooser* self      = this;
+
+    // Defer onto the next main-loop turn and use non-blocking beginWithCompletionHandler:
+    // so AppKit's mouseUp:/NSMenu tracking finishes before connecting to openAndSavePanelService.
+    dispatch_async (dispatch_get_main_queue(), ^{
+        @autoreleasepool
+        {
+            if (! aliveToken || ! aliveToken->load())
+                return;
+
+            if (isSave)
+            {
+                NSSavePanel* panel = [NSSavePanel savePanel];
+                [panel setCanCreateDirectories:YES];
+                if (titleCopy.isNotEmpty())
+                {
+                    NSString* nsTitle = [NSString stringWithUTF8String:titleCopy.toRawUTF8()];
+                    if (nsTitle)
+                    {
+                        [panel setTitle:nsTitle];
+                        [panel setMessage:nsTitle];
+                    }
+                }
+                if (initCopy.exists() || initCopy.getParentDirectory().exists())
+                {
+                    const auto dir = initCopy.isDirectory() ? initCopy : initCopy.getParentDirectory();
+                    NSString* nsDir = [NSString stringWithUTF8String:dir.getFullPathName().toRawUTF8()];
+                    if (nsDir) [panel setDirectoryURL:[NSURL fileURLWithPath:nsDir isDirectory:YES]];
+                    if (! initCopy.isDirectory() && initCopy.getFileName().isNotEmpty())
+                    {
+                        NSString* nsName = [NSString stringWithUTF8String:initCopy.getFileName().toRawUTF8()];
+                        if (nsName) [panel setNameFieldStringValue:nsName];
+                    }
+                }
+                [panel beginWithCompletionHandler:^(NSModalResponse response) {
+                    if (! aliveToken || ! aliveToken->load())
+                        return;
+                    self->results.clear();
+                    if (response == NSModalResponseOK && [panel URL] && [[panel URL] path])
+                        self->results.emplace_back (String::fromUTF8 ([[[panel URL] path] UTF8String]));
+                    if (cbCopy) cbCopy (*self);
+                }];
+            }
+            else
+            {
+                NSOpenPanel* panel = [NSOpenPanel openPanel];
+                [panel setCanChooseFiles:(canFiles || ! canDirs)];
+                [panel setCanChooseDirectories:canDirs];
+                [panel setCanCreateDirectories:YES];
+                [panel setAllowsMultipleSelection:multi];
+                [panel setResolvesAliases:YES];
+                if (titleCopy.isNotEmpty())
+                {
+                    NSString* nsTitle = [NSString stringWithUTF8String:titleCopy.toRawUTF8()];
+                    if (nsTitle)
+                    {
+                        [panel setTitle:nsTitle];
+                        [panel setMessage:nsTitle];
+                    }
+                }
+                if (initCopy.exists() || initCopy.getParentDirectory().exists())
+                {
+                    const auto dir = initCopy.isDirectory() ? initCopy : initCopy.getParentDirectory();
+                    NSString* nsDir = [NSString stringWithUTF8String:dir.getFullPathName().toRawUTF8()];
+                    if (nsDir) [panel setDirectoryURL:[NSURL fileURLWithPath:nsDir isDirectory:YES]];
+                }
+                [panel beginWithCompletionHandler:^(NSModalResponse response) {
+                    if (! aliveToken || ! aliveToken->load())
+                        return;
+                    self->results.clear();
+                    if (response == NSModalResponseOK)
+                    {
+                        for (NSURL* u in [panel URLs])
+                            if ([u path]) self->results.emplace_back (String::fromUTF8 ([[u path] UTF8String]));
+                    }
+                    if (cbCopy) cbCopy (*self);
+                }];
+            }
+        }
+    });
 }
 
 Image Graphics::renderEmojiTextMac (const String& text, int w, int h, float px, Colour colour, Justification j)
@@ -435,6 +491,7 @@ namespace
     const auto localPos = target ? target->getLocalPoint (peerState->root, rp) : rp;
     const auto localDown = target ? target->getLocalPoint (peerState->root, peerState->downRootPos) : peerState->downRootPos;
     const auto mods = torq::macModsFromEvent (ev.modifierFlags, left, right);
+    torq::ModifierKeys::setCurrentModifiers (mods);
     const auto now = torq::Time::getCurrentTime();
     return torq::MouseEvent (src, localPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                              target, target, now, localDown, peerState->downTime,
@@ -458,10 +515,18 @@ namespace
         if (hit->getWantsKeyboardFocus())
             hit->grabKeyboardFocus();
         auto me = [self buildEvent:ev forComp:hit rootPt:rp left:! isRight right:isRight];
+        torq::Component::SafePointer<torq::Component> safeHit (hit);
         hit->mouseDown (me);
-        if (ev.clickCount >= 2 && peerState->mouseGrab.getComponent() == hit)
-            hit->mouseDoubleClick (me);
-        hit->repaint();
+        if (safeHit.getComponent())
+            torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::down, me);
+        if (ev.clickCount >= 2 && safeHit.getComponent() && peerState->mouseGrab.getComponent() == safeHit.getComponent())
+        {
+            safeHit->mouseDoubleClick (me);
+            if (safeHit.getComponent())
+                torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::doubleClick, me);
+        }
+        if (safeHit.getComponent())
+            safeHit->repaint();
     }
 }
 
@@ -475,20 +540,30 @@ namespace
     if (rp.getDistanceFrom (peerState->downRootPos) >= 3.0f)
         peerState->dragged = true;
     auto me = [self buildEvent:ev forComp:target rootPt:rp left:! isRight right:isRight];
+    torq::Component::SafePointer<torq::Component> safeTarget (target);
     target->mouseDrag (me);
+    if (safeTarget.getComponent())
+        torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::drag, me);
+    if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+        dnd->updateDragOver (peerState->root, rp);
 }
 
 - (void) handleMouseUp:(NSEvent*)ev isRight:(BOOL)isRight
 {
     if (! peerState || ! peerState->root) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+        dnd->finishDrag (peerState->root, rp);
+
     torq::Component::SafePointer<torq::Component> safeTarget (peerState->mouseGrab.getComponent());
     peerState->mouseGrab = nullptr;
     torq::Component::pressedComponent() = nullptr;
     if (! safeTarget.getComponent()) return;
-    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
-    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
     auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:! isRight right:isRight];
     safeTarget->mouseUp (me);
+    if (safeTarget.getComponent())
+        torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::up, me);
     if (safeTarget.getComponent())
         safeTarget->repaint();
 }
@@ -514,6 +589,7 @@ namespace
         {
             auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO];
             prev->mouseExit (mePrev);
+            torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, mePrev);
             prev->repaint();
         }
         peerState->hovered = hit;
@@ -521,6 +597,7 @@ namespace
         {
             auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
             hit->mouseEnter (meHit);
+            torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::enter, meHit);
             hit->repaint();
             [torq::macCursorFor (hit->getMouseCursor()) set];
         }
@@ -533,6 +610,7 @@ namespace
     {
         auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
         hit->mouseMove (meHit);
+        torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::move, meHit);
         [torq::macCursorFor (hit->getMouseCursor()) set];
     }
 }
@@ -547,6 +625,7 @@ namespace
     {
         auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO];
         prev->mouseExit (me);
+        torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, me);
         prev->repaint();
     }
     [[NSCursor arrowCursor] set];
@@ -572,6 +651,24 @@ namespace
         auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
         c->mouseWheelMove (me, wd);
     }
+    auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO];
+    torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::wheel, meHit, &wd);
+}
+
+- (void) magnifyWithEvent:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    if (! hit) hit = peerState->root;
+    const float factor = static_cast<float> (1.0 + ev.magnification);
+    if (factor <= 0.0f) return;
+    for (auto* c = hit; c != nullptr; c = c->getParentComponent())
+    {
+        auto me = [self buildEvent:ev forComp:c rootPt:rp left:NO right:NO];
+        c->mouseMagnify (me, factor);
+    }
 }
 
 - (void) keyDown:(NSEvent*)ev
@@ -580,17 +677,38 @@ namespace
     torq::torq_wchar ch = 0;
     const int code = torq::macKeyCodeToTorq (ev, ch);
     if (code == 0) return;
-    const torq::KeyPress kp (code, torq::macModsFromEvent (ev.modifierFlags), ch);
+    const auto mods = torq::macModsFromEvent (ev.modifierFlags);
+    torq::ModifierKeys::setCurrentModifiers (mods);
+    torq::KeyPress::setKeyCurrentlyDown (code, true);
+    if (ch >= 32 && ch < 127)
+        torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), true);
+    const torq::KeyPress kp (code, mods, ch);
 
-    auto* target = torq::Component::getCurrentlyFocusedComponent();
-    if (! target) target = peerState->root;
-    for (auto* c = target; c != nullptr; c = c->getParentComponent())
-    {
-        if (c->keyPressed (kp))
-            return;
-    }
-    if (target != peerState->root)
-        peerState->root->keyPressed (kp);
+    torq::Component::dispatchKeyPressedToTree (peerState->root, kp);
+    torq::Component::dispatchKeyStateChangedToTree (peerState->root, true);
+}
+
+- (void) keyUp:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    torq::torq_wchar ch = 0;
+    const int code = torq::macKeyCodeToTorq (ev, ch);
+    const auto mods = torq::macModsFromEvent (ev.modifierFlags);
+    torq::ModifierKeys::setCurrentModifiers (mods);
+    if (code != 0)
+        torq::KeyPress::setKeyCurrentlyDown (code, false);
+    if (ch >= 32 && ch < 127)
+        torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), false);
+
+    torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
+}
+
+- (void) flagsChanged:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root) return;
+    const auto mods = torq::macModsFromEvent (ev.modifierFlags);
+    torq::Component::dispatchModifierKeysChangedToTree (peerState->root, mods);
+    torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
 }
 
 @end
@@ -631,6 +749,23 @@ namespace
     peerState->inNativeResizeOrMove = true;
     peerState->root->setBounds (x, y, w, h);
     peerState->inNativeResizeOrMove = false;
+}
+
+- (void) windowDidBecomeKey:(NSNotification*)note
+{
+    (void) note;
+    if (! peerState || ! peerState->root) return;
+    if (auto* rw = dynamic_cast<torq::ResizableWindow*> (peerState->root))
+        rw->activeWindowStatusChanged();
+}
+
+- (void) windowDidResignKey:(NSNotification*)note
+{
+    (void) note;
+    torq::KeyPress::clearCurrentlyDownKeys();
+    if (! peerState || ! peerState->root) return;
+    if (auto* rw = dynamic_cast<torq::ResizableWindow*> (peerState->root))
+        rw->activeWindowStatusChanged();
 }
 
 - (BOOL) windowShouldClose:(NSWindow*)sender
@@ -919,6 +1054,11 @@ namespace
             return window ? (window.isMiniaturized == YES) : false;
         }
 
+        bool isFocused() const override
+        {
+            return window ? (window.isKeyWindow == YES) : false;
+        }
+
     private:
         MacPeerState state;
         NSWindow* window = nil;
@@ -936,6 +1076,10 @@ namespace
         const auto keys = mgr->getKeyMappings()->getKeyPressesAssignedToCommand (cmdId);
         if (keys.isEmpty()) return;
         const auto& kp = keys[0];
+        // Never bind bare letters or Shift-only keys to NSMenu: AppKit would steal them
+        // before TextEditors and the QWERTY instrument keyboard can receive keyDown:.
+        if (! kp.getModifiers().isCommandDown() && ! kp.getModifiers().isCtrlDown())
+            return;
         const int kc = kp.getKeyCode();
         NSString* eq = nil;
         if (kc >= 33 && kc < 127)
@@ -1105,7 +1249,12 @@ void PopupMenu::showMenuAsync (const Options& opts, std::function<void (int)> cb
         NSMenu* menu = buildNSMenu (*this, @"", -1, nullptr, localTargets, &chosen);
         NSView* hostView = nil;
         NSPoint loc = [NSEvent mouseLocation];
-        if (opts.targetComp)
+        if (! opts.useMousePos && ! opts.targetArea.isEmpty())
+        {
+            loc = NSMakePoint (opts.targetArea.getX(),
+                               primaryScreenHeight() - opts.targetArea.getBottom());
+        }
+        else if (! opts.useMousePos && opts.targetComp)
         {
             if (auto* top = opts.targetComp->getTopLevelComponent(); top && top->getPeer() && top->getPeer()->getNativeHandle())
             {

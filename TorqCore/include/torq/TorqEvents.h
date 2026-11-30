@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -89,7 +90,14 @@ namespace torq
         [[nodiscard]] constexpr bool isLeftButtonDown() const noexcept   { return (flags & leftButtonModifier) != 0; }
         [[nodiscard]] constexpr bool isRightButtonDown() const noexcept  { return (flags & rightButtonModifier) != 0; }
         [[nodiscard]] constexpr bool isMiddleButtonDown() const noexcept { return (flags & middleButtonModifier) != 0; }
-        [[nodiscard]] constexpr bool isPopupMenu() const noexcept        { return isRightButtonDown(); }
+        [[nodiscard]] constexpr bool isPopupMenu() const noexcept
+        {
+           #if TORQ_MAC
+            return isRightButtonDown() || (isLeftButtonDown() && isCtrlDown());
+           #else
+            return isRightButtonDown();
+           #endif
+        }
         [[nodiscard]] constexpr bool isAnyModifierKeyDown() const noexcept { return (flags & allKeyboardModifiers) != 0; }
         [[nodiscard]] constexpr bool testFlags (int f) const noexcept { return (flags & f) == f; }
         [[nodiscard]] constexpr ModifierKeys withFlags (int f) const noexcept { return ModifierKeys (flags | f); }
@@ -97,8 +105,12 @@ namespace torq
 
         static ModifierKeys getCurrentModifiers() noexcept { return ModifierKeys (currentModFlags); }
         static ModifierKeys getCurrentModifiersRealtime() noexcept { return ModifierKeys (currentModFlags); }
-        static void setCurrentModifiers (ModifierKeys m) noexcept { currentModFlags = m.flags; }
-        static const ModifierKeys currentModifiers;
+        static void setCurrentModifiers (ModifierKeys m) noexcept
+        {
+            currentModFlags = m.flags;
+            currentModifiers = m;
+        }
+        static ModifierKeys currentModifiers;
 
         bool operator== (const ModifierKeys& o) const noexcept { return flags == o.flags; }
         bool operator!= (const ModifierKeys& o) const noexcept { return flags != o.flags; }
@@ -108,7 +120,7 @@ namespace torq
         static inline int currentModFlags = 0;
     };
 
-    inline const ModifierKeys ModifierKeys::currentModifiers {};
+    inline ModifierKeys ModifierKeys::currentModifiers {};
 
     class KeyPress
     {
@@ -164,7 +176,32 @@ namespace torq
                 return std::toupper (keyCode) == std::toupper (code);
             return false;
         }
-        [[nodiscard]] static bool isKeyCurrentlyDown (int) noexcept { return false; }
+        [[nodiscard]] static int normaliseKeyCode (int code) noexcept
+        {
+            if (code >= 'a' && code <= 'z')
+                return code - ('a' - 'A');
+            return code;
+        }
+        static void setKeyCurrentlyDown (int code, bool isDown)
+        {
+            if (code == 0) return;
+            const int norm = normaliseKeyCode (code);
+            std::lock_guard<std::mutex> lk (heldKeysMutex());
+            if (isDown) heldKeys().insert (norm);
+            else        heldKeys().erase (norm);
+        }
+        static void clearCurrentlyDownKeys()
+        {
+            std::lock_guard<std::mutex> lk (heldKeysMutex());
+            heldKeys().clear();
+        }
+        [[nodiscard]] static bool isKeyCurrentlyDown (int code) noexcept
+        {
+            if (code == 0) return false;
+            const int norm = normaliseKeyCode (code);
+            std::lock_guard<std::mutex> lk (heldKeysMutex());
+            return heldKeys().count (norm) > 0;
+        }
 
         [[nodiscard]] String getTextDescription() const
         {
@@ -244,6 +281,9 @@ namespace torq
         bool operator!= (const KeyPress& o) const noexcept { return ! (*this == o); }
 
     private:
+        static std::mutex& heldKeysMutex() noexcept { static std::mutex m; return m; }
+        static std::set<int>& heldKeys() noexcept   { static std::set<int> s; return s; }
+
         int keyCode = 0;
         ModifierKeys mods;
         torq_wchar textChar = 0;

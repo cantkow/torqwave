@@ -33,11 +33,33 @@ namespace
             : AudioParameter (std::move (idStr), std::move (label), minV, maxV, defV),
               unit (auRef), paramId (pid) {}
 
+        [[nodiscard]] float getNormalized() const noexcept override
+        {
+            if (unit != nullptr)
+            {
+                AudioUnitParameterValue val = 0.0f;
+                if (AudioUnitGetParameter (unit, paramId, kAudioUnitScope_Global, 0, &val) == noErr)
+                    return range.convertTo0to1 (val);
+            }
+            return AudioParameter::getNormalized();
+        }
+
+        void syncFromUnit() noexcept
+        {
+            if (unit != nullptr)
+            {
+                AudioUnitParameterValue val = 0.0f;
+                if (AudioUnitGetParameter (unit, paramId, kAudioUnitScope_Global, 0, &val) == noErr)
+                    AudioParameter::setNormalized (range.convertTo0to1 (val));
+            }
+        }
+
         void setNormalized (float norm) noexcept override
         {
-            AudioParameter::setNormalized (norm);
+            const float clamped = clamp (0.0f, 1.0f, norm);
+            AudioParameter::setNormalized (clamped);
             if (unit != nullptr)
-                AudioUnitSetParameter (unit, paramId, kAudioUnitScope_Global, 0, getValue(), 0);
+                AudioUnitSetParameter (unit, paramId, kAudioUnitScope_Global, 0, range.convertFrom0to1 (clamped), 0);
         }
 
     private:
@@ -361,6 +383,12 @@ namespace
             if (! plist) return false;
             const OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &plist, sizeof (plist));
             CFRelease (plist);
+            if (err == noErr)
+            {
+                for (const auto& p : parameters())
+                    if (auto* ap = dynamic_cast<AuParameter*> (p.get()))
+                        ap->syncFromUnit();
+            }
             return err == noErr;
         }
 

@@ -1,0 +1,892 @@
+#include <torq/TorqHeader.h>
+#include "DesktopGuiInteractionTests.h"
+#include "TestUtils.h"
+#include "../Source/AudioEngine.h"
+#include "../Source/AudioFileIO.h"
+#include "../Source/BuiltInEffects.h"
+#include "../Source/WaveSynth.h"
+#include "../Source/InstrumentKeys.h"
+#include "../Source/MidiInput.h"
+#include "../Source/NoteEditor.h"
+#include "../Source/SoundLibraryView.h"
+#include "../Source/Theme.h"
+
+#include <cmath>
+#include <cstring>
+#include <set>
+#include <vector>
+
+namespace
+{
+    using TestUtils::check;
+
+    /** Drives real synthetic desktop mouse/keyboard/wheel events through the exact same
+        top-level hit-testing, coordinate conversion, focus, MouseListener, KeyListener,
+        and DragAndDropContainer dispatch pipeline that TorqMacView uses on macOS. */
+    struct DesktopSim
+    {
+        torq::Component& root;
+        torq::Component::SafePointer<torq::Component> grab;
+        torq::Point<float> downRootPos;
+        torq::Time downTime;
+        bool dragged = false;
+
+        explicit DesktopSim (torq::Component& r) : root (r) {}
+
+        torq::MouseEvent makeEvent (torq::Component* target, torq::Point<float> rootPos,
+                                    torq::ModifierKeys mods, int clicks, bool isDragged) const
+        {
+            torq::MouseInputSource src;
+            src.screenPos = root.localPointToGlobal (rootPos.roundToInt()).toFloat();
+            torq::Desktop::getInstance().setMainMousePosition (src.screenPos);
+            torq::ModifierKeys::setCurrentModifiers (mods);
+            const auto localPos  = target ? target->getLocalPoint (&root, rootPos) : rootPos;
+            const auto localDown = target ? target->getLocalPoint (&root, downRootPos) : downRootPos;
+            return torq::MouseEvent (src, localPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     target, target, torq::Time::getCurrentTime(), localDown, downTime, clicks, isDragged);
+        }
+
+        torq::Point<float> rootPointOf (torq::Component& child, torq::Point<float> localPt) const
+        {
+            return root.getLocalPoint (&child, localPt);
+        }
+
+        torq::Component* mouseDown (torq::Point<float> rootPos,
+                                    torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier,
+                                    int clicks = 1)
+        {
+            auto* hit = root.getComponentAt (torq::roundToInt (rootPos.x), torq::roundToInt (rootPos.y));
+            grab = hit;
+            downRootPos = rootPos;
+            downTime = torq::Time::getCurrentTime();
+            dragged = false;
+            torq::Component::pressedComponent() = hit;
+            if (hit)
+            {
+                if (hit->getWantsKeyboardFocus())
+                    hit->grabKeyboardFocus();
+                auto me = makeEvent (hit, rootPos, mods, clicks, false);
+                torq::Component::SafePointer<torq::Component> safe (hit);
+                hit->mouseDown (me);
+                if (safe.getComponent())
+                    torq::Component::notifyMouseListeners (safe.getComponent(), torq::Component::MouseListenerOp::down, me);
+                if (clicks >= 2 && safe.getComponent() && grab.getComponent() == safe.getComponent())
+                {
+                    safe->mouseDoubleClick (me);
+                    if (safe.getComponent())
+                        torq::Component::notifyMouseListeners (safe.getComponent(), torq::Component::MouseListenerOp::doubleClick, me);
+                }
+            }
+            return hit;
+        }
+
+        void mouseDrag (torq::Point<float> rootPos,
+                        torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
+        {
+            auto* target = grab.getComponent();
+            if (! target) return;
+            if (rootPos.getDistanceFrom (downRootPos) >= 3.0f)
+                dragged = true;
+            auto me = makeEvent (target, rootPos, mods, 1, dragged);
+            torq::Component::SafePointer<torq::Component> safe (target);
+            target->mouseDrag (me);
+            if (safe.getComponent())
+                torq::Component::notifyMouseListeners (safe.getComponent(), torq::Component::MouseListenerOp::drag, me);
+            if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                dnd->updateDragOver (&root, rootPos);
+        }
+
+        void mouseUp (torq::Point<float> rootPos,
+                      torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
+        {
+            if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                dnd->finishDrag (&root, rootPos);
+            torq::Component::SafePointer<torq::Component> safe (grab.getComponent());
+            grab = nullptr;
+            torq::Component::pressedComponent() = nullptr;
+            if (! safe.getComponent()) return;
+            auto me = makeEvent (safe.getComponent(), rootPos, mods, 1, dragged);
+            safe->mouseUp (me);
+            if (safe.getComponent())
+                torq::Component::notifyMouseListeners (safe.getComponent(), torq::Component::MouseListenerOp::up, me);
+        }
+
+        void click (torq::Point<float> rootPos, torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
+        {
+            mouseDown (rootPos, mods, 1);
+            mouseUp (rootPos, mods);
+        }
+
+        void doubleClick (torq::Point<float> rootPos, torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
+        {
+            mouseDown (rootPos, mods, 1);
+            mouseUp (rootPos, mods);
+            mouseDown (rootPos, mods, 2);
+            mouseUp (rootPos, mods);
+        }
+
+        void drag (torq::Point<float> from, torq::Point<float> to,
+                   torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
+        {
+            mouseDown (from, mods, 1);
+            mouseDrag ((from + to) * 0.5f, mods);
+            mouseDrag (to, mods);
+            mouseUp (to, mods);
+        }
+
+        void wheel (torq::Point<float> rootPos, float dx, float dy, torq::ModifierKeys mods = {})
+        {
+            auto* hit = root.getComponentAt (torq::roundToInt (rootPos.x), torq::roundToInt (rootPos.y));
+            if (! hit) hit = &root;
+            torq::MouseWheelDetails wd { dx, dy, false, false, false };
+            for (auto* c = hit; c != nullptr; c = c->getParentComponent())
+            {
+                auto me = makeEvent (c, rootPos, mods, 1, false);
+                c->mouseWheelMove (me, wd);
+            }
+            auto meHit = makeEvent (hit, rootPos, mods, 1, false);
+            torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::wheel, meHit, &wd);
+        }
+
+        bool keyDown (int code, torq::torq_wchar ch = 0, torq::ModifierKeys mods = {})
+        {
+            torq::ModifierKeys::setCurrentModifiers (mods);
+            torq::KeyPress::setKeyCurrentlyDown (code, true);
+            if (ch >= 32 && ch < 127) torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), true);
+            const torq::KeyPress kp (code, mods, ch);
+            const bool a = torq::Component::dispatchKeyPressedToTree (&root, kp);
+            const bool b = torq::Component::dispatchKeyStateChangedToTree (&root, true);
+            return a || b;
+        }
+
+        void keyUp (int code, torq::torq_wchar ch = 0, torq::ModifierKeys mods = {})
+        {
+            torq::ModifierKeys::setCurrentModifiers (mods);
+            torq::KeyPress::setKeyCurrentlyDown (code, false);
+            if (ch >= 32 && ch < 127) torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), false);
+            torq::Component::dispatchKeyStateChangedToTree (&root, false);
+        }
+
+        void typeString (const torq::String& text)
+        {
+            for (int i = 0; i < text.length(); ++i)
+            {
+                const auto ch = text[i];
+                const int code = (ch >= 'a' && ch <= 'z') ? static_cast<int> (ch - ('a' - 'A')) : static_cast<int> (ch);
+                keyDown (code, ch);
+                keyUp (code, ch);
+            }
+        }
+    };
+
+    float renderSynthRms (BuiltInEffects::BasicSynthProcessor& synth, const std::vector<torq::MidiMessage>& msgs, int blocks = 6)
+    {
+        constexpr int blockSize = 512;
+        torq::AudioBuffer<float> buf (2, blockSize);
+        double sumSq = 0.0;
+        int totalSamples = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            buf.clear();
+            torq::MidiBuffer midi;
+            if (b == 0)
+            {
+                for (const auto& m : msgs)
+                    midi.addEvent (m, 0);
+            }
+            synth.processBlock (buf, midi);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float* p = buf.getReadPointer (ch);
+                for (int i = 0; i < blockSize; ++i)
+                    sumSq += static_cast<double> (p[i]) * static_cast<double> (p[i]);
+            }
+            totalSamples += blockSize * 2;
+        }
+        return totalSamples > 0 ? static_cast<float> (std::sqrt (sumSq / totalSamples)) : 0.0f;
+    }
+
+    int countDistinctPixels (const torq::Image& img, torq::Rectangle<int> area = {})
+    {
+        if (! img.isValid()) return 0;
+        const auto bounds = area.isEmpty() ? img.getBounds() : area.getIntersection (img.getBounds());
+        std::set<torq::uint32> colours;
+        for (int y = bounds.getY(); y < bounds.getBottom(); y += 2)
+            for (int x = bounds.getX(); x < bounds.getRight(); x += 2)
+            {
+                const auto c = img.getPixelAt (x, y);
+                const torq::uint32 argb = (static_cast<torq::uint32> (c.getAlpha()) << 24)
+                                        | (static_cast<torq::uint32> (c.getRed())   << 16)
+                                        | (static_cast<torq::uint32> (c.getGreen()) << 8)
+                                        | static_cast<torq::uint32> (c.getBlue());
+                colours.insert (argb);
+            }
+        return static_cast<int> (colours.size());
+    }
+
+    bool writeTestWav (const torq::File& file, double seconds, float freqHz, double rate = 48000.0)
+    {
+        file.getParentDirectory().createDirectory();
+        const int frames = static_cast<int> (std::llround (seconds * rate));
+        torq::AudioBuffer<float> buf (2, frames);
+        for (int i = 0; i < frames; ++i)
+        {
+            const float s = 0.35f * std::sin (static_cast<float> (2.0 * torq::MathConstants<double>::pi * freqHz * i / rate));
+            buf.setSample (0, i, s);
+            buf.setSample (1, i, s);
+        }
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::AudioFormatWriter> writer (wav.createWriterFor (file.createOutputStream().release(), rate, 2, 16, {}, 0));
+        return writer != nullptr && writer->writeFromAudioSampleBuffer (buf, 0, frames);
+    }
+
+    //==========================================================================
+    void testOnScreenKeyboardAndWaveSynth()
+    {
+        std::cout << "Desktop GUI - On-Screen Keyboard & Torqwave Synth:" << std::endl;
+
+        torq::KeyPress::clearCurrentlyDownKeys();
+        torq::ModifierKeys::setCurrentModifiers ({});
+        InstrumentKeys::setLayout (InstrumentKeys::Layout::qRow);
+
+        BuiltInEffects::BasicSynthProcessor synth;
+        synth.prepareToPlay (48000.0, 512);
+        synth.loadPatch (0);
+
+        std::vector<torq::MidiMessage> sent;
+        InstrumentKeys::Strip strip ([&] (const torq::MidiMessage& m) { sent.push_back (m); });
+        strip.setVisible (true);
+        strip.setBounds (0, 0, 820, InstrumentKeys::Strip::height);
+
+        // Locate the MidiKeyboardComponent child inside Strip
+        torq::MidiKeyboardComponent* kb = nullptr;
+        for (auto* c : strip.getChildren())
+            if (auto* m = dynamic_cast<torq::MidiKeyboardComponent*> (c))
+                kb = m;
+
+        check (kb != nullptr && kb->isVisible() && ! kb->getBounds().isEmpty(),
+               "on-screen keyboard: MidiKeyboardComponent is visible and laid out inside InstrumentKeys::Strip");
+
+        DesktopSim sim (strip);
+
+        // 1) White key click (C4 = 60) -> MIDI noteOn + visual orange pixel + real WaveSynth audio
+        const auto c4Rect = kb->getRectangleForKey (60);
+        const auto c4Local = torq::Point<float> (c4Rect.getCentreX(), c4Rect.getBottom() - 6.0f);
+        const auto c4Root = sim.rootPointOf (*kb, c4Local);
+
+        const auto beforeImg = strip.createComponentSnapshot (strip.getLocalBounds());
+        const auto beforePx = beforeImg.getPixelAt (torq::roundToInt (c4Root.x), torq::roundToInt (c4Root.y));
+
+        sent.clear();
+        auto* hitComp = sim.mouseDown (c4Root);
+        const auto duringImg = strip.createComponentSnapshot (strip.getLocalBounds());
+        const auto duringPx = duringImg.getPixelAt (torq::roundToInt (c4Root.x), torq::roundToInt (c4Root.y));
+        const float rmsWhite = renderSynthRms (synth, sent, 6);
+
+        check (hitComp == kb && sent.size() == 1 && sent[0].isNoteOn() && sent[0].getNoteNumber() == 60
+                   && rmsWhite > 0.01f && duringPx != beforePx && duringPx.getRed() > 200 && duringPx.getBlue() < 80,
+               "on-screen keyboard: clicking white key C4 hits MidiKeyboardComponent, lights key Torqwave orange, sends MIDI note 60, and WaveSynth outputs audio (RMS=" + torq::String (rmsWhite, 4) + ")");
+
+        // 2) Glissando drag to D4 (62) -> noteOff(60) + noteOn(62), then mouseUp -> noteOff(62)
+        const auto d4Rect = kb->getRectangleForKey (62);
+        const auto d4Root = sim.rootPointOf (*kb, { d4Rect.getCentreX(), d4Rect.getBottom() - 6.0f });
+        sent.clear();
+        sim.mouseDrag (d4Root);
+        const bool glissOk = sent.size() == 2 && sent[0].isNoteOff() && sent[0].getNoteNumber() == 60
+                             && sent[1].isNoteOn() && sent[1].getNoteNumber() == 62;
+        sent.clear();
+        sim.mouseUp (d4Root);
+        const bool releaseOk = sent.size() == 1 && sent[0].isNoteOff() && sent[0].getNoteNumber() == 62;
+        check (glissOk && releaseOk,
+               "on-screen keyboard: dragging across keys performs clean glissando (noteOff 60, noteOn 62) and mouseUp releases note 62");
+
+        // 3) Black key click (C#4 = 61) -> black-key-first hit-testing!
+        const auto cs4Rect = kb->getRectangleForKey (61);
+        const auto cs4Root = sim.rootPointOf (*kb, { cs4Rect.getCentreX(), cs4Rect.getCentreY() });
+        sent.clear();
+        sim.mouseDown (cs4Root);
+        const bool blackOn = sent.size() == 1 && sent[0].isNoteOn() && sent[0].getNoteNumber() == 61;
+        const float rmsBlack = renderSynthRms (synth, sent, 4);
+        sim.mouseUp (cs4Root);
+        check (blackOn && rmsBlack > 0.01f && sent.size() == 2 && sent[1].isNoteOff() && sent[1].getNoteNumber() == 61,
+               "on-screen keyboard: clicking black key C#4 (61) hits black key over white keys and renders WaveSynth audio");
+
+        // 4) QWERTY key held across multiple timer ticks (tests KeyPress::isKeyCurrentlyDown!) + release
+        struct SynthHolder final : public torq::Component
+        {
+            InstrumentKeys::Strip& strip;
+            explicit SynthHolder (InstrumentKeys::Strip& s) : strip (s) { setWantsKeyboardFocus (true); }
+            bool keyPressed (const torq::KeyPress& k) override
+            {
+                if (const auto c = k.getTextCharacter(); c != 0 && strip.keyDown (c)) return true;
+                return false;
+            }
+            bool keyStateChanged (bool) override
+            {
+                const auto mods = torq::ModifierKeys::currentModifiers;
+                return strip.readKeys (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown());
+            }
+        };
+
+        SynthHolder holder (strip);
+        holder.setVisible (true);
+        holder.setBounds (0, 0, 820, 200);
+        holder.addAndMakeVisible (strip);
+        strip.setBounds (0, 200 - InstrumentKeys::Strip::height, 820, InstrumentKeys::Strip::height);
+        holder.grabKeyboardFocus();
+
+        DesktopSim holdSim (holder);
+        sent.clear();
+        holdSim.keyDown ('Q', 'q');
+        const bool heldFlag = torq::KeyPress::isKeyCurrentlyDown ('q') && torq::KeyPress::isKeyCurrentlyDown ('Q');
+        // Pump message loop so Strip::timerCallback runs multiple times while key is held
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (65);
+        const bool stayedHeld = sent.size() == 1 && sent[0].isNoteOn() && sent[0].getNoteNumber() == 48;
+        const float rmsQwerty = renderSynthRms (synth, sent, 6);
+        holdSim.keyUp ('Q', 'q');
+        const bool releasedOnKeyUp = ! torq::KeyPress::isKeyCurrentlyDown ('q')
+                                     && sent.size() == 2 && sent[1].isNoteOff() && sent[1].getNoteNumber() == 48;
+        check (heldFlag && stayedHeld && rmsQwerty > 0.01f && releasedOnKeyUp,
+               "on-screen keyboard: QWERTY 'Q' stays held across timerCallback ticks (isKeyCurrentlyDown works), plays WaveSynth (RMS=" + torq::String (rmsQwerty, 4) + "), and releases cleanly on keyUp");
+
+        // 5) Reverse KeyListener priority (LiveKeys added after shortcuts beats bare 'q', Cmd+Z bypasses LiveKeys)
+        struct OrderTracker : public torq::KeyListener
+        {
+            torq::String tag;
+            torq::StringArray& log;
+            bool consumeNoMod = true;
+            OrderTracker (torq::String t, torq::StringArray& l, bool c) : tag (std::move (t)), log (l), consumeNoMod (c) {}
+            bool keyPressed (const torq::KeyPress& k, torq::Component*) override
+            {
+                if (consumeNoMod && k.getModifiers().isCommandDown()) return false;
+                log.add (tag);
+                return true;
+            }
+        };
+        torq::Component keyHost;
+        keyHost.setVisible (true);
+        keyHost.setBounds (0, 0, 200, 100);
+        keyHost.setWantsKeyboardFocus (true);
+        keyHost.grabKeyboardFocus();
+        torq::StringArray orderLog;
+        OrderTracker shortcuts ("shortcuts", orderLog, false);
+        OrderTracker liveKeys ("liveKeys", orderLog, true);
+        keyHost.addKeyListener (&shortcuts);
+        keyHost.addKeyListener (&liveKeys); // added second -> MUST be heard first!
+        DesktopSim keySim (keyHost);
+        keySim.keyDown ('Q', 'q');
+        keySim.keyUp ('Q', 'q');
+        keySim.keyDown ('Z', 'z', torq::ModifierKeys::commandModifier);
+        keySim.keyUp ('Z', 'z', torq::ModifierKeys::commandModifier);
+        check (orderLog.size() == 2 && orderLog[0] == "liveKeys" && orderLog[1] == "shortcuts",
+               "keyboard dispatch: KeyListeners run in reverse registration order (LiveKeys intercepts bare Q before shortcuts; Cmd+Z falls through to shortcuts)");
+
+        holder.removeChildComponent (&strip);
+        torq::KeyPress::clearCurrentlyDownKeys();
+        torq::ModifierKeys::setCurrentModifiers ({});
+    }
+
+    //==========================================================================
+    void testPianoRollInteractiveEndToEnd()
+    {
+        std::cout << "Desktop GUI - Piano Roll (NoteEditor) Interactive End-to-End:" << std::endl;
+
+        constexpr double rate = 48000.0;
+        BuiltInEffects::BasicSynthProcessor synth;
+        synth.prepareToPlay (rate, 512);
+        synth.loadPatch (0);
+
+        NoteEditor::Shown shown;
+        shown.clip.id = 42;
+        shown.clip.name = "Lead";
+        shown.clip.length = static_cast<torq::int64> (4.0 * rate);
+        shown.sampleRate = rate;
+        shown.beatSeconds = 0.5;
+        shown.trackName = "WaveSynth";
+        shown.hasInstrument = true;
+
+        std::vector<torq::MidiMessage> auditionMidi;
+        torq::Component window;
+        window.setVisible (true);
+        window.setBounds (0, 0, 960, 440);
+
+        NoteEditor editor;
+        editor.readClip = [&] { return std::optional<NoteEditor::Shown> (shown); };
+        editor.apply = [&] (const NoteClip& c, const torq::String&) { shown.clip = c; };
+        editor.showDrums = [&] (bool d) { shown.drums = d; };
+        editor.audition = [&] (int pitch, float vel)
+        {
+            if (vel > 0.0f) auditionMidi.push_back (torq::MidiMessage::noteOn (1, pitch, vel));
+            else            auditionMidi.push_back (torq::MidiMessage::noteOff (1, pitch));
+        };
+        window.addAndMakeVisible (editor);
+        editor.setBounds (20, 20, 920, 400);
+        editor.refresh();
+
+        DesktopSim sim (window);
+
+        auto cellRoot = [&] (int pitch, torq::int64 frame)
+        {
+            const auto r = editor.noteBounds ({ pitch, frame, 1, 1.0f });
+            return sim.rootPointOf (editor, { r.getX() + 4.0f, r.getCentreY() });
+        };
+
+        // 1) Click empty grid through top-level hit-test -> adds note + auditions through WaveSynth!
+        auditionMidi.clear();
+        sim.click (cellRoot (64, 6500));
+        const float rmsAud = renderSynthRms (synth, auditionMidi.empty() ? std::vector<torq::MidiMessage>{} : std::vector<torq::MidiMessage>{ auditionMidi.front() }, 6);
+        check (shown.clip.notes.size() == 1 && shown.clip.notes[0].pitch == 64 && shown.clip.notes[0].start == 6000
+                   && auditionMidi.size() >= 2 && auditionMidi.front().isNoteOn() && auditionMidi.back().isNoteOff() && rmsAud > 0.01f,
+               "piano roll: top-level mouse click draws note (E4 @ step 1), fires audition noteOn/noteOff, and WaveSynth renders audio (RMS=" + torq::String (rmsAud, 4) + ")");
+
+        // 2) Drag note body up 3 semitones & right 2 steps
+        const auto startPt = cellRoot (64, 7000);
+        const auto endPt   = cellRoot (67, 7000 + 12500);
+        sim.drag (startPt, endPt);
+        check (shown.clip.notes.size() == 1 && shown.clip.notes[0].pitch == 67 && shown.clip.notes[0].start == 18000,
+               "piano roll: dragging note moves it to pitch 67 (G4) and frame 18000");
+
+        // 3) Drag note right edge to resize length
+        const auto nr = editor.noteBounds (shown.clip.notes[0]);
+        const auto edgeFrom = sim.rootPointOf (editor, { nr.getRight() - 2.0f, nr.getCentreY() });
+        const auto twoStepsPx = editor.noteBounds ({ 67, 12000, 1, 1.0f }).getRight() - editor.noteBounds ({ 67, 0, 1, 1.0f }).getRight();
+        const auto edgeTo   = edgeFrom.translated (twoStepsPx, 0.0f);
+        sim.drag (edgeFrom, edgeTo);
+        check (shown.clip.notes[0].length == 18000,
+               "piano roll: dragging right edge resizes note length to 18000 frames");
+
+        // 4) Piano gutter click & drag auditions pitches and silences on mouseUp
+        auditionMidi.clear();
+        const auto gutterPt1 = sim.rootPointOf (editor, { 18.0f, editor.noteBounds ({ 60, 0, 1, 1.0f }).getCentreY() });
+        const auto gutterPt2 = sim.rootPointOf (editor, { 18.0f, editor.noteBounds ({ 62, 0, 1, 1.0f }).getCentreY() });
+        sim.mouseDown (gutterPt1);
+        sim.mouseDrag (gutterPt2);
+        sim.mouseUp (gutterPt2);
+        const bool gutterOk = auditionMidi.size() >= 4 && auditionMidi[0].isNoteOn() && auditionMidi[0].getNoteNumber() == 60
+                              && auditionMidi.back().isNoteOff();
+        check (gutterOk, "piano roll: clicking and dragging left piano gutter auditions pitches 60->62 and silences on mouseUp");
+
+        // 5) Click '+' zoom button and drag timeScroll ScrollBar thumb!
+        torq::TextButton* zoomInBtn = nullptr;
+        torq::ScrollBar* timeBar = nullptr;
+        for (auto* c : editor.getChildren())
+        {
+            if (auto* b = dynamic_cast<torq::TextButton*> (c); b && b->getButtonText() == "+") zoomInBtn = b;
+            if (auto* s = dynamic_cast<torq::ScrollBar*> (c)) timeBar = s;
+        }
+        check (zoomInBtn != nullptr && timeBar != nullptr, "piano roll: found zoomInButton and timeScroll ScrollBar children");
+        if (zoomInBtn && timeBar)
+        {
+            const double zoomBefore = editor.getZoom();
+            sim.click (sim.rootPointOf (*zoomInBtn, zoomInBtn->getLocalBounds().getCentre().toFloat()));
+            const double zoomAfter = editor.getZoom();
+            const auto thumb = timeBar->getThumbBounds();
+            const auto thumbStart = sim.rootPointOf (*timeBar, thumb.getCentre().toFloat());
+            const auto thumbEnd   = sim.rootPointOf (*timeBar, { static_cast<float> (timeBar->getWidth() - 10), thumb.getCentre().toFloat().y });
+            sim.drag (thumbStart, thumbEnd);
+            check (zoomAfter > zoomBefore * 1.5 && editor.getViewStart() > 0,
+                   "piano roll: clicking '+' zooms in (" + torq::String (zoomAfter, 1) + "x) and dragging timeScroll ScrollBar scrolls timeline (viewStart=" + torq::String (editor.getViewStart()) + ")");
+            editor.fitTime();
+        }
+
+        // 6) Mouse wheel vertical scroll changes lowPitch
+        const int lowBefore = editor.getLowPitch();
+        sim.wheel (sim.rootPointOf (editor, editor.rollArea().getCentre().toFloat()), 0.0f, 0.5f);
+        check (editor.getLowPitch() != lowBefore,
+               "piano roll: vertical mouseWheelMove scrolls pitch rows (" + torq::String (lowBefore) + " -> " + torq::String (editor.getLowPitch()) + ")");
+
+        // 7) Keyboard: Cmd+A selects all, Up arrow transposes, Delete removes note
+        sim.keyDown ('A', 'a', torq::ModifierKeys::commandModifier);
+        sim.keyUp ('A', 'a', torq::ModifierKeys::commandModifier);
+        const bool allSel = editor.getSelectedNotes().size() == 1;
+        sim.keyDown (torq::KeyPress::upKey);
+        sim.keyUp (torq::KeyPress::upKey);
+        const bool nudged = shown.clip.notes[0].pitch == 68;
+        sim.keyDown (torq::KeyPress::deleteKey);
+        sim.keyUp (torq::KeyPress::deleteKey);
+        check (allSel && nudged && shown.clip.notes.empty(),
+               "piano roll: Cmd+A selects all, Up arrow transposes 67->68, and Delete removes selected notes");
+
+        // 8) Visual rendering check (Piano Roll + Score view)
+        sim.click (cellRoot (60, 0));
+        const auto rollSnap = window.createComponentSnapshot (window.getLocalBounds());
+        editor.setShowScore (true);
+        const auto scoreSnap = window.createComponentSnapshot (window.getLocalBounds());
+        check (countDistinctPixels (rollSnap) >= 5 && countDistinctPixels (scoreSnap) >= 4,
+               "piano roll: paints rich distinct visual elements in both Piano Roll and Grand-Staff Score views");
+    }
+
+    //==========================================================================
+    void testSoundLibraryBrowserInteractive()
+    {
+        std::cout << "Desktop GUI - Sound Library Browser (TreeView, TableListBox, Search, Sorting):" << std::endl;
+
+        const auto tempRoot = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-gui-soundlib-test");
+        tempRoot.deleteRecursively();
+        const auto audioDir = tempRoot.getChildFile ("Samples");
+        const auto subDir   = audioDir.getChildFile ("Drums");
+        subDir.createDirectory();
+        writeTestWav (audioDir.getChildFile ("Alpha_Synth.wav"), 0.25, 440.0f);
+        writeTestWav (audioDir.getChildFile ("Bravo_Pad.wav"), 0.35, 330.0f);
+        writeTestWav (subDir.getChildFile ("Kick_Punch.wav"), 0.20, 90.0f);
+
+        const auto dbFile = tempRoot.getChildFile ("library.sqlite");
+        torq::Component host;
+        host.setVisible (true);
+        host.setBounds (0, 0, 1100, 680);
+
+        SoundLibraryView view (dbFile);
+        torq::File openedFile;
+        torq::StringArray insertedFiles;
+        view.onOpen   = [&] (const torq::File& f) { openedFile = f; };
+        view.onInsert = [&] (const torq::StringArray& f) { insertedFiles = f; return true; };
+        host.addAndMakeVisible (view);
+        view.setBounds (0, 0, 1100, 680);
+
+        check (view.addFolder (audioDir), "sound library GUI: addFolder accepts sample directory");
+        const auto t0 = torq::Time::getMillisecondCounterHiRes();
+        while (view.isScanning() && torq::Time::getMillisecondCounterHiRes() - t0 < 10000.0)
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (300);
+
+        check (view.getNumRows() == 3, "sound library GUI: scanner indexed all 3 WAV files (" + torq::String (view.getNumRows()) + " rows)");
+
+        // Locate child widgets inside SoundLibraryView
+        torq::TableListBox* table = nullptr;
+        torq::TextEditor* searchBox = nullptr;
+        torq::TextButton* byCatBtn = nullptr;
+        torq::TextButton* byFolderBtn = nullptr;
+        std::vector<torq::TreeView*> trees;
+        for (auto* c : view.getChildren())
+        {
+            if (auto* t = dynamic_cast<torq::TableListBox*> (c)) table = t;
+            if (auto* e = dynamic_cast<torq::TextEditor*> (c))   searchBox = e;
+            if (auto* b = dynamic_cast<torq::TextButton*> (c))
+            {
+                if (b->getButtonText() == "By Category") byCatBtn = b;
+                if (b->getButtonText() == "By Folder")   byFolderBtn = b;
+            }
+            if (auto* tv = dynamic_cast<torq::TreeView*> (c)) trees.push_back (tv);
+        }
+
+        check (table != nullptr && searchBox != nullptr && byCatBtn != nullptr && byFolderBtn != nullptr && trees.size() == 2,
+               "sound library GUI: found TableListBox, Search TextEditor, By Folder/By Category radio buttons, and both TreeViews");
+
+        DesktopSim sim (host);
+
+        // 1) Visual paint verification: header, table rows, and folder tree are NOT blank!
+        const auto snap = host.createComponentSnapshot (host.getLocalBounds());
+        const auto hdrArea = table->getHeader().getBounds().translated (table->getX(), table->getY());
+        const auto rowArea = torq::Rectangle<int> (table->getX(), table->getY() + table->getHeaderHeight(), table->getWidth(), 80);
+        torq::TreeView* visibleTree = nullptr;
+        for (auto* tv : trees) if (tv->isVisible()) visibleTree = tv;
+        check (visibleTree != nullptr
+                   && countDistinctPixels (snap, hdrArea) >= 3
+                   && countDistinctPixels (snap, rowArea) >= 3
+                   && countDistinctPixels (snap, visibleTree->getBounds()) >= 3,
+               "sound library GUI: TableHeaderComponent, TableListBox rows, and Folder TreeView all render non-blank distinct pixels");
+
+        // 2) Click column header ("Name") toggles sort order!
+        const bool sortBefore = table->getHeader().isSortedForwards();
+        const auto nameHdrPt = sim.rootPointOf (table->getHeader(), { 40.0f, 12.0f });
+        sim.click (nameHdrPt);
+        const bool sortAfter = table->getHeader().isSortedForwards();
+        check (sortAfter == ! sortBefore,
+               "sound library GUI: clicking 'Name' column header toggles sort order (" + torq::String (sortBefore ? "asc->desc" : "desc->asc") + ")");
+        // Click back to ascending
+        sim.click (nameHdrPt);
+
+        // 3) Click row 0 in TableListBox -> selects row!
+        const auto row0Cell = table->getCellPosition (SoundLibraryView::name, 0, true);
+        const auto row0Pt = sim.rootPointOf (*table, row0Cell.getCentre().toFloat());
+        sim.click (row0Pt);
+        check (table->getSelectedRow() == 0 && view.getSelectedFiles().size() == 1,
+               "sound library GUI: clicking row 0 in TableListBox selects it and exposes selected file");
+
+        // 4) Click Favourite cell & Rating cell -> updates database!
+        const auto favCell = table->getCellPosition (SoundLibraryView::favourite, 0, true);
+        sim.click (sim.rootPointOf (*table, favCell.getCentre().toFloat()));
+        const auto rateCell = table->getCellPosition (SoundLibraryView::rating, 0, true);
+        sim.click (sim.rootPointOf (*table, { static_cast<float> (rateCell.getX() + 34), rateCell.getCentre().toFloat().y }));
+        const auto* ratedSound = view.soundAt (0);
+        check (ratedSound != nullptr && ratedSound->favourite && ratedSound->rating >= 2,
+               "sound library GUI: clicking Favourite and Rating cells updates sound metadata (fav=" + torq::String (ratedSound ? (int) ratedSound->favourite : 0)
+                   + ", rating=" + torq::String (ratedSound ? ratedSound->rating : 0) + ")");
+
+        // 5) Double-click row 0 -> invokes onOpen; Return key -> invokes onInsert!
+        openedFile = torq::File();
+        insertedFiles.clear();
+        sim.doubleClick (row0Pt);
+        const bool openedOk = openedFile.existsAsFile();
+        sim.keyDown (torq::KeyPress::returnKey);
+        sim.keyUp (torq::KeyPress::returnKey);
+        check (openedOk && insertedFiles.size() == 1,
+               "sound library GUI: double-clicking row 0 triggers onOpen and pressing Return triggers onInsert");
+
+        // 6) Click Search TextEditor, type "Kick", verify filtering, press Escape to clear!
+        const auto searchPt = sim.rootPointOf (*searchBox, searchBox->getLocalBounds().getCentre().toFloat());
+        sim.click (searchPt);
+        const bool searchFocused = searchBox->hasKeyboardFocus (false);
+        sim.typeString ("Kick");
+        const int filteredRows = view.getNumRows();
+        sim.keyDown (torq::KeyPress::escapeKey);
+        sim.keyUp (torq::KeyPress::escapeKey);
+        const int restoredRows = view.getNumRows();
+        check (searchFocused && filteredRows == 1 && restoredRows == 3,
+               "sound library GUI: clicking search box focuses it, typing 'Kick' filters to 1 row, and Escape restores all 3 rows");
+
+        // 7) Click 'By Category' radio button -> untoggles 'By Folder' and switches TreeView, expand disclosure arrow!
+        sim.click (sim.rootPointOf (*byCatBtn, byCatBtn->getLocalBounds().getCentre().toFloat()));
+        const bool radioOk = byCatBtn->getToggleState() && ! byFolderBtn->getToggleState()
+                             && view.getPane() == SoundLibraryView::Pane::categories;
+        torq::TreeView* catTree = nullptr;
+        for (auto* tv : trees) if (tv->isVisible()) catTree = tv;
+        bool expandedOk = false;
+        if (catTree && catTree->getRootItem() && catTree->getRootItem()->getNumSubItems() > 2)
+        {
+            auto* thirdItem = catTree->getRootItem()->getSubItem (2); // first UCS category (row index 2 -> y = 44..66)
+            const auto arrowPt = sim.rootPointOf (*catTree, { 8.0f, 2.0f * 22.0f + 11.0f });
+            sim.click (arrowPt);
+            expandedOk = thirdItem->isOpen() && thirdItem->getNumSubItems() > 0;
+        }
+        check (radioOk && expandedOk,
+               "sound library GUI: clicking 'By Category' enforces radio group, shows Categories TreeView, and clicking disclosure arrow expands subcategories");
+
+        host.removeChildComponent (&view);
+        tempRoot.deleteRecursively();
+    }
+
+    //==========================================================================
+    void testCoreInteractiveWidgets (AudioEngine& engine)
+    {
+        std::cout << "Desktop GUI - Core Widgets (Slider, TextEditor, Label, ScrollBar, Viewport, ListBox, TabbedComponent, DnD, AlertWindow, Audio):" << std::endl;
+
+        torq::Component root;
+        root.setVisible (true);
+        root.setBounds (0, 0, 800, 600);
+        DesktopSim sim (root);
+
+        // 1) Slider: LinearHorizontal drag, Rotary + Shift fine drag, double-click reset
+        {
+            torq::Slider lin (torq::Slider::LinearHorizontal, torq::Slider::NoTextBox);
+            lin.setRange (0.0, 100.0, 1.0);
+            lin.setValue (10.0, torq::dontSendNotification);
+            lin.setDoubleClickReturnValue (true, 50.0);
+            lin.setBounds (10, 10, 200, 24);
+            root.addAndMakeVisible (lin);
+            sim.drag ({ 20.0f, 22.0f }, { 170.0f, 22.0f });
+            const double afterDrag = lin.getValue();
+            sim.doubleClick ({ 110.0f, 22.0f });
+            const double afterReset = lin.getValue();
+
+            torq::Slider rot (torq::Slider::RotaryVerticalDrag, torq::Slider::NoTextBox);
+            rot.setRange (0.0, 1.0, 0.0);
+            rot.setValue (0.5, torq::dontSendNotification);
+            rot.setBounds (230, 10, 60, 60);
+            root.addAndMakeVisible (rot);
+            sim.drag ({ 260.0f, 40.0f }, { 260.0f, 10.0f });
+            const double normalDelta = rot.getValue() - 0.5;
+            rot.setValue (0.5, torq::dontSendNotification);
+            sim.drag ({ 260.0f, 40.0f }, { 260.0f, 10.0f }, torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::shiftModifier);
+            const double fineDelta = rot.getValue() - 0.5;
+
+            check (afterDrag >= 75.0 && std::abs (afterReset - 50.0) < 0.01 && normalDelta > 0.1 && fineDelta > 0.01 && fineDelta < normalDelta * 0.4,
+                   "widgets: Slider handles linear drag, rotary drag, Shift fine mode, and double-click reset to default");
+            root.removeChildComponent (&lin);
+            root.removeChildComponent (&rot);
+        }
+
+        // 2) TextEditor & Editable Label
+        {
+            torq::TextEditor ed;
+            ed.setBounds (10, 10, 240, 28);
+            root.addAndMakeVisible (ed);
+            sim.click ({ 30.0f, 24.0f });
+            sim.typeString ("Hello");
+            sim.keyDown (torq::KeyPress::leftKey); sim.keyUp (torq::KeyPress::leftKey);
+            sim.keyDown (torq::KeyPress::leftKey); sim.keyUp (torq::KeyPress::leftKey);
+            sim.typeString ("XX");
+            sim.keyDown (torq::KeyPress::backspaceKey); sim.keyUp (torq::KeyPress::backspaceKey);
+            sim.keyDown (torq::KeyPress::deleteKey); sim.keyUp (torq::KeyPress::deleteKey);
+            const auto editedText = ed.getText(); // "Hel" + "X" + "o" = "HelXo"
+            sim.keyDown ('A', 'a', torq::ModifierKeys::commandModifier);
+            sim.keyUp ('A', 'a', torq::ModifierKeys::commandModifier);
+            sim.keyDown ('C', 'c', torq::ModifierKeys::commandModifier);
+            sim.keyUp ('C', 'c', torq::ModifierKeys::commandModifier);
+            sim.typeString ("Replaced");
+            const auto replacedText = ed.getText();
+
+            torq::Label lbl ("lbl", "Before");
+            lbl.setEditable (false, true, false);
+            lbl.setBounds (10, 50, 200, 24);
+            root.addAndMakeVisible (lbl);
+            sim.doubleClick ({ 40.0f, 62.0f });
+            const bool editing = lbl.isBeingEdited();
+            sim.typeString ("After");
+            sim.keyDown (torq::KeyPress::returnKey);
+            sim.keyUp (torq::KeyPress::returnKey);
+            check (editedText == "HelXo" && replacedText == "Replaced" && editing && ! lbl.isBeingEdited() && lbl.getText() == "After",
+                   "widgets: TextEditor (arrows, insert, backspace, delete, Cmd+A replace) and double-click editable Label work end-to-end");
+            root.removeChildComponent (&ed);
+            root.removeChildComponent (&lbl);
+        }
+
+        // 3) Viewport + ScrollBar
+        {
+            torq::Viewport vp;
+            auto* tall = new torq::Component();
+            tall->setSize (180, 600);
+            vp.setViewedComponent (tall, true);
+            vp.setBounds (10, 10, 200, 150);
+            root.addAndMakeVisible (vp);
+            sim.wheel ({ 80.0f, 80.0f }, 0.0f, -0.5f);
+            const int scrolledY = vp.getViewPositionY();
+            check (vp.isVerticalScrollBarShown() && scrolledY > 0,
+                   "widgets: Viewport shows vertical ScrollBar and scrolls on mouseWheelMove (viewY=" + torq::String (scrolledY) + ")");
+            root.removeChildComponent (&vp);
+        }
+
+        // 4) ListBox (multi-select, double-click, wheel, Up/Down/Return/Delete keys)
+        {
+            struct SimpleModel final : public torq::ListBoxModel
+            {
+                int dblRow = -1, retRow = -1, delRow = -1;
+                int getNumRows() override { return 30; }
+                void paintListBoxItem (int row, torq::Graphics& g, int w, int h, bool sel) override
+                {
+                    g.setColour (sel ? torq::Colour (0xffff5c1fu) : torq::Colour (0xff20242cu));
+                    g.fillRect (0, 0, w, h);
+                    g.setColour (torq::Colours::white);
+                    g.drawText ("Item " + torq::String (row), 4, 0, w - 8, h, torq::Justification::centredLeft);
+                }
+                void listBoxItemDoubleClicked (int r, const torq::MouseEvent&) override { dblRow = r; }
+                void returnKeyPressed (int r) override { retRow = r; }
+                void deleteKeyPressed (int r) override { delRow = r; }
+            };
+            SimpleModel model;
+            torq::ListBox lb ("lb", &model);
+            lb.setMultipleSelectionEnabled (true);
+            lb.setRowHeight (20);
+            lb.setBounds (10, 10, 200, 120);
+            root.addAndMakeVisible (lb);
+            sim.click ({ 50.0f, 30.0f }); // row 1
+            sim.click ({ 50.0f, 70.0f }, torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::shiftModifier); // rows 1..3
+            const int multiCount = lb.getNumSelectedRows();
+            sim.doubleClick ({ 50.0f, 50.0f }); // row 2
+            sim.keyDown (torq::KeyPress::downKey); sim.keyUp (torq::KeyPress::downKey); // row 3
+            sim.keyDown (torq::KeyPress::returnKey); sim.keyUp (torq::KeyPress::returnKey);
+            sim.keyDown (torq::KeyPress::deleteKey); sim.keyUp (torq::KeyPress::deleteKey);
+            check (multiCount == 3 && model.dblRow == 2 && model.retRow == 3 && model.delRow == 3,
+                   "widgets: ListBox supports click, Shift multi-select, double-click, arrow navigation, Return and Delete keys");
+            root.removeChildComponent (&lb);
+        }
+
+        // 5) TabbedComponent
+        {
+            torq::TabbedComponent tabs;
+            auto* p1 = new torq::Component();
+            auto* p2 = new torq::Component();
+            tabs.addTab ("First", torq::Colours::black, p1, true);
+            tabs.addTab ("Second", torq::Colours::black, p2, true);
+            tabs.setBounds (10, 10, 300, 160);
+            root.addAndMakeVisible (tabs);
+            sim.click ({ 230.0f, 20.0f }); // second tab
+            check (tabs.getCurrentTabIndex() == 1 && ! p1->isVisible() && p2->isVisible(),
+                   "widgets: TabbedComponent switches active tab and content visibility on header click");
+            root.removeChildComponent (&tabs);
+        }
+
+        // 6) DragAndDropContainer -> DragAndDropTarget
+        {
+            struct DndHost final : public torq::Component, public torq::DragAndDropContainer {};
+            struct DndSource final : public torq::Component
+            {
+                void mouseDrag (const torq::MouseEvent&) override
+                {
+                    if (auto* c = torq::DragAndDropContainer::findParentDragContainerFor (this); c && ! c->isDragAndDropActive())
+                        c->startDragging ("payload-42", this);
+                }
+            };
+            struct DndTarget final : public torq::Component, public torq::DragAndDropTarget
+            {
+                bool entered = false, moved = false;
+                torq::String dropped;
+                bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString() == "payload-42"; }
+                void itemDragEnter (const SourceDetails&) override { entered = true; }
+                void itemDragMove (const SourceDetails&) override { moved = true; }
+                void itemDropped (const SourceDetails& d) override { dropped = d.description.toString(); }
+            };
+            DndHost dnd;
+            DndSource src;
+            DndTarget tgt;
+            dnd.setVisible (true);
+            dnd.setBounds (0, 0, 300, 100);
+            src.setBounds (10, 10, 80, 80);
+            tgt.setBounds (160, 10, 120, 80);
+            dnd.addAndMakeVisible (src);
+            dnd.addAndMakeVisible (tgt);
+            DesktopSim dndSim (dnd);
+            dndSim.drag ({ 40.0f, 40.0f }, { 210.0f, 40.0f });
+            check (tgt.entered && tgt.moved && tgt.dropped == "payload-42" && ! dnd.isDragAndDropActive(),
+                   "widgets: DragAndDropContainer routes startDragging -> itemDragEnter -> itemDragMove -> itemDropped");
+        }
+
+        // 7) Nested MouseListener forwarding
+        {
+            struct Spy final : public torq::MouseListener
+            {
+                int downs = 0;
+                void mouseDown (const torq::MouseEvent&) override { ++downs; }
+            };
+            torq::Component outer, inner;
+            outer.setVisible (true);
+            outer.setBounds (0, 0, 200, 100);
+            inner.setBounds (20, 20, 60, 40);
+            outer.addAndMakeVisible (inner);
+            Spy spy;
+            outer.addMouseListener (&spy, true);
+            DesktopSim spySim (outer);
+            spySim.click ({ 40.0f, 35.0f });
+            outer.removeMouseListener (&spy);
+            check (spy.downs == 1, "widgets: Component::addMouseListener(ml, true) forwards nested child mouseDown events to ancestor listener");
+        }
+
+        // 8) AlertWindow Return/Escape key shortcuts
+        {
+            torq::AlertWindow aw ("Confirm", "Proceed?", torq::MessageBoxIconType::QuestionIcon);
+            int modalResult = -1;
+            aw.addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            aw.addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+            aw.setVisible (true);
+            aw.enterModalState (true, torq::ModalCallbackFunction::create ([&] (int r) { modalResult = r; }), false);
+            DesktopSim awSim (aw);
+            awSim.keyDown (torq::KeyPress::returnKey);
+            awSim.keyUp (torq::KeyPress::returnKey);
+            check (modalResult == 1 && ! aw.isCurrentlyModal(),
+                   "widgets: AlertWindow Return key triggers OK button and exits modal state cleanly");
+        }
+
+        // 9) AudioDeviceSelectorComponent & PluginListComponent paint & layout cleanly
+        {
+            torq::AudioDeviceSelectorComponent sel (engine.deviceManager, 0, 2, 0, 2, false, false, false, false);
+            sel.setVisible (true);
+            sel.setBounds (0, 0, 440, 180);
+            const auto selSnap = sel.createComponentSnapshot (sel.getLocalBounds());
+
+            torq::PluginListComponent plc (engine.pluginFormatManager, engine.knownPlugins, {}, nullptr, true);
+            plc.setVisible (true);
+            plc.setBounds (0, 0, 500, 240);
+            const auto plcSnap = plc.createComponentSnapshot (plc.getLocalBounds());
+            check (countDistinctPixels (selSnap) >= 3 && countDistinctPixels (plcSnap) >= 3,
+                   "widgets: AudioDeviceSelectorComponent and PluginListComponent lay out and render interactively");
+        }
+    }
+}
+
+void runDesktopGuiInteractionTests (AudioEngine& engine)
+{
+    testOnScreenKeyboardAndWaveSynth();
+    testPianoRollInteractiveEndToEnd();
+    testSoundLibraryBrowserInteractive();
+    testCoreInteractiveWidgets (engine);
+}

@@ -1153,19 +1153,38 @@ namespace torq
             for (size_t i = 0; i < N; ++i)
                 if (std::find (order.begin(), order.end(), i) == order.end()) order.push_back (i);
 
-            std::lock_guard<std::mutex> l (schedMu);
-            schedule.clear();
-            for (size_t idx : order)
+            std::vector<int> nodeLat (N, 0);
+            int totalOutLat = 0;
             {
-                Step s;
-                s.nodeIndex = idx;
-                for (const auto& c : connections)
-                    if (c.destination.nodeID == nodes[idx]->nodeID)
-                        s.incoming.push_back (c);
-                schedule.push_back (std::move (s));
+                std::lock_guard<std::mutex> l (schedMu);
+                schedule.clear();
+                for (size_t idx : order)
+                {
+                    Step s;
+                    s.nodeIndex = idx;
+                    int maxInLat = 0;
+                    for (const auto& c : connections)
+                        if (c.destination.nodeID == nodes[idx]->nodeID)
+                        {
+                            s.incoming.push_back (c);
+                            if (! c.source.isMIDI())
+                            {
+                                const int srcIdx = idxOf (c.source.nodeID);
+                                if (srcIdx >= 0) maxInLat = jmax (maxInLat, nodeLat[static_cast<size_t> (srcIdx)]);
+                            }
+                        }
+                    auto* proc = nodes[idx]->getProcessor();
+                    const int ownLat = (proc && ! nodes[idx]->isBypassed()) ? jmax (0, proc->getLatencySamples()) : 0;
+                    nodeLat[idx] = maxInLat + ownLat;
+                    if (auto* io = dynamic_cast<AudioGraphIOProcessor*> (proc); io && io->getType() == AudioGraphIOProcessor::audioOutputNode)
+                        totalOutLat = jmax (totalOutLat, nodeLat[idx]);
+                    schedule.push_back (std::move (s));
+                }
+                nodeAudio.resize (N);
+                nodeMidi.resize (N);
             }
-            nodeAudio.resize (N);
-            nodeMidi.resize (N);
+            if (totalOutLat != getLatencySamples())
+                setLatencySamples (totalOutLat);
         }
 
         void prepareToPlay (double sr, int blk) override

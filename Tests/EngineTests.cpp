@@ -56,6 +56,7 @@
 #include "SoundControlsTests.h"
 #include "InstrumentTrackTests.h"
 #include "NoteEditorTests.h"
+#include "DesktopGuiInteractionTests.h"
 #include "MidiInputTests.h"
 #include "LossyFilesTests.h"
 #include "FfmpegTests.h"
@@ -875,6 +876,14 @@ int main (int argc, char* argv[])
     if (const auto i = args.indexOf ("--ai-eval"); i >= 0)
         return runAiEval (args[i + 1], args[i + 2], torq::SystemStats::getEnvironmentVariable ("TORQWAVE_AI_KEY", {}), valueOf ("--ai-eval-set")) == 0 ? 0 : 1;
 
+    if (args.contains ("--gui-interaction"))
+    {
+        AudioEngine engine;
+        runDesktopGuiInteractionTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     if (args.contains ("--crossfades"))
     {
         AudioEngine engine;
@@ -1533,6 +1542,7 @@ int main (int argc, char* argv[])
         runSoundControlsTests();
         runInstrumentTrackTests (engine);
         runNoteEditorTests();
+        runDesktopGuiInteractionTests (engine);
         runMidiInputTests();
         runLossyFilesTests();
         runFfmpegTests();

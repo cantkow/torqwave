@@ -579,6 +579,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/WaveSynthBankTests.cpp
     Tests/InstrumentTrackTests.cpp
     Tests/NoteEditorTests.cpp
+    Tests/DesktopGuiInteractionTests.cpp
     Tests/MidiInputTests.cpp
     Tests/LossyFilesTests.cpp
     Tests/FfmpegTests.cpp

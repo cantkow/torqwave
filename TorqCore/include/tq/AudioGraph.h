@@ -27,7 +27,7 @@ namespace tq
 
         [[nodiscard]] const std::string& id() const noexcept   { return paramId; }
         [[nodiscard]] const std::string& name() const noexcept { return paramName; }
-        [[nodiscard]] float getNormalized() const noexcept     { return currentNorm.load (std::memory_order_relaxed); }
+        [[nodiscard]] virtual float getNormalized() const noexcept { return currentNorm.load (std::memory_order_relaxed); }
         [[nodiscard]] float getValue() const noexcept          { return range.convertFrom0to1 (getNormalized()); }
         [[nodiscard]] float getDefaultValue() const noexcept   { return defaultValue; }
 

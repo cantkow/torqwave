@@ -1364,7 +1364,19 @@ namespace torq
             }
             return out;
         }
-        virtual int getDefaultDeviceIndex (bool) const { return 0; }
+        virtual int getDefaultDeviceIndex (bool wantInput) const
+        {
+            int idx = 0;
+            for (const auto& d : devices)
+            {
+                if (wantInput && d.inputChannels <= 0) continue;
+                if (! wantInput && d.outputChannels <= 0) continue;
+                if ((wantInput && d.isDefaultInput) || (! wantInput && d.isDefaultOutput))
+                    return idx;
+                ++idx;
+            }
+            return 0;
+        }
         virtual int getIndexOfDevice (AudioIODevice* dev, bool wantInput) const
         {
             if (! dev) return -1;
@@ -1534,45 +1546,62 @@ namespace torq
         {
             deviceTypes.add (AudioIODeviceType::createDefaultDeviceType());
             currentDevice = std::make_unique<ManagedDevice> (*this);
+            inner.addAudioCallback (&audioBridge);
         }
-        ~AudioDeviceManager() override { closeAudioDevice(); }
+        ~AudioDeviceManager() override
+        {
+            closeAudioDevice();
+            inner.removeAudioCallback (&audioBridge);
+        }
 
         String initialise (int numInputCh, int numOutputCh, const XmlElement* savedState, bool selectDefaultOnFailure,
                            const String& preferredDefault = {}, const AudioDeviceSetup* preferredSetup = nullptr)
         {
-            (void) numInputCh; (void) numOutputCh; (void) selectDefaultOnFailure; (void) preferredDefault;
+            (void) preferredDefault;
+            AudioDeviceSetup desired;
+            desired.sampleRate = 48000.0;
+            desired.bufferSize = 512;
+            desired.inputChannels.setRange (0, jmax (0, numInputCh), true);
+            desired.outputChannels.setRange (0, jmax (0, numOutputCh), true);
+
             if (savedState)
             {
-                setup.outputDeviceName = savedState->getStringAttribute ("audioOutputDeviceName");
-                setup.inputDeviceName  = savedState->getStringAttribute ("audioInputDeviceName");
+                desired.outputDeviceName = savedState->getStringAttribute ("audioOutputDeviceName");
+                desired.inputDeviceName  = savedState->getStringAttribute ("audioInputDeviceName");
                 const double sr = savedState->getDoubleAttribute ("audioDeviceRate", 48000.0);
                 const int blk   = savedState->getIntAttribute ("audioDeviceBufferSize", 512);
-                if (sr > 0.0) setup.sampleRate = sr;
-                if (blk > 0) setup.bufferSize = blk;
+                if (sr > 0.0) desired.sampleRate = sr;
+                if (blk > 0) desired.bufferSize = blk;
             }
             if (preferredSetup)
-                setAudioDeviceSetup (*preferredSetup, true);
-            else
+                desired = *preferredSetup;
+
+            auto err = setAudioDeviceSetup (desired, true);
+            if (err.isNotEmpty() && selectDefaultOnFailure)
             {
-                AudioDeviceSetup s;
-                s.sampleRate = 48000.0;
-                s.bufferSize = 512;
-                s.inputChannels.setRange (0, jmax (0, numInputCh), true);
-                s.outputChannels.setRange (0, jmax (0, numOutputCh), true);
-                setup = s;
+                desired.outputDeviceName = {};
+                desired.inputDeviceName  = {};
+                err = setAudioDeviceSetup (desired, false);
             }
-            open = true;
-            return {};
+            return err;
         }
         String initialiseWithDefaultDevices (int numIn, int numOut) { return initialise (numIn, numOut, nullptr, true); }
         void closeAudioDevice()
         {
             inner.closeAudioDevice();
+            const bool wasOpen = open;
             open = false;
-            std::lock_guard<std::mutex> l (cbMu);
-            for (auto* c : callbacks) c->audioDeviceStopped();
+            if (wasOpen)
+            {
+                std::vector<AudioIODeviceCallback*> copy;
+                {
+                    std::lock_guard<std::mutex> l (cbMu);
+                    copy = callbacks;
+                }
+                for (auto* c : copy) c->audioDeviceStopped();
+            }
         }
-        void restartLastAudioDevice() { open = true; }
+        void restartLastAudioDevice() { setAudioDeviceSetup (setup, false); }
 
         [[nodiscard]] AudioIODevice* getCurrentAudioDevice() const noexcept { return open ? currentDevice.get() : nullptr; }
         [[nodiscard]] AudioIODeviceType* getCurrentDeviceTypeObject() const noexcept { return deviceTypes.getFirst(); }
@@ -1585,14 +1614,70 @@ namespace torq
         void getAudioDeviceSetup (AudioDeviceSetup& out) const { out = setup; }
         String setAudioDeviceSetup (const AudioDeviceSetup& newSetup, bool treatAsChosen)
         {
-            (void) treatAsChosen;
             setup = newSetup;
             if (setup.sampleRate <= 0.0) setup.sampleRate = 48000.0;
             if (setup.bufferSize <= 0) setup.bufferSize = 512;
-            open = true;
+
+            tq::AudioDeviceSetup tqSetup;
+            tqSetup.outputDeviceName        = setup.outputDeviceName.toStdString();
+            tqSetup.inputDeviceName         = setup.inputDeviceName.toStdString();
+            tqSetup.sampleRate              = setup.sampleRate;
+            tqSetup.bufferSize              = setup.bufferSize;
+            tqSetup.useDefaultInputChannels  = setup.useDefaultInputChannels;
+            tqSetup.useDefaultOutputChannels = setup.useDefaultOutputChannels;
+
+            const std::string err = inner.setAudioDeviceSetup (tqSetup, treatAsChosen);
+            if (err.empty())
             {
-                std::lock_guard<std::mutex> l (cbMu);
-                for (auto* c : callbacks) c->audioDeviceAboutToStart (currentDevice.get());
+                if (auto* dev = inner.getCurrentAudioDevice())
+                {
+                    setup.sampleRate = dev->currentSampleRate();
+                    setup.bufferSize = dev->currentBufferSize();
+                    const int outCh = jmax (2, dev->activeOutputChannels());
+                    const int inCh  = jmax (0, dev->activeInputChannels());
+                    if (setup.useDefaultOutputChannels || setup.outputChannels.isZero())
+                    {
+                        setup.outputChannels.clear();
+                        setup.outputChannels.setRange (0, jmin (2, outCh), true);
+                    }
+                    else
+                    {
+                        // Never leave channel bits set past the open hardware device's output count.
+                        setup.outputChannels.setRange (outCh, jmax (0, setup.outputChannels.getHighestBit() + 1 - outCh), false);
+                    }
+                    if (setup.useDefaultInputChannels)
+                    {
+                        if (inCh > 0 && ! setup.inputChannels.isZero())
+                        {
+                            setup.inputChannels.clear();
+                            setup.inputChannels.setRange (0, jmin (2, inCh), true);
+                        }
+                    }
+                    else if (inCh >= 0)
+                    {
+                        setup.inputChannels.setRange (inCh, jmax (0, setup.inputChannels.getHighestBit() + 1 - inCh), false);
+                    }
+                }
+                if (setup.outputDeviceName.isEmpty())
+                {
+                    for (const auto& d : tq::AudioDevice::enumerateDevices())
+                        if (d.isDefaultOutput) { setup.outputDeviceName = String (d.name); break; }
+                }
+                open = true;
+            }
+            else
+            {
+                // Headless / no-audio-hardware fallback: stay virtually open so tests & offline processing still work
+                open = true;
+            }
+
+            {
+                std::vector<AudioIODeviceCallback*> copy;
+                {
+                    std::lock_guard<std::mutex> l (cbMu);
+                    copy = callbacks;
+                }
+                for (auto* c : copy) c->audioDeviceAboutToStart (currentDevice.get());
             }
             sendChangeMessage();
             return {};
@@ -1601,40 +1686,64 @@ namespace torq
         void addAudioCallback (AudioIODeviceCallback* cb)
         {
             if (! cb) return;
-            std::lock_guard<std::mutex> l (cbMu);
-            if (std::find (callbacks.begin(), callbacks.end(), cb) == callbacks.end())
+            bool shouldNotify = false;
             {
-                callbacks.push_back (cb);
-                if (open) cb->audioDeviceAboutToStart (currentDevice.get());
+                std::lock_guard<std::mutex> l (cbMu);
+                if (std::find (callbacks.begin(), callbacks.end(), cb) == callbacks.end())
+                {
+                    callbacks.push_back (cb);
+                    shouldNotify = open;
+                }
             }
+            if (shouldNotify) cb->audioDeviceAboutToStart (currentDevice.get());
         }
         void removeAudioCallback (AudioIODeviceCallback* cb)
         {
-            std::lock_guard<std::mutex> l (cbMu);
-            auto it = std::find (callbacks.begin(), callbacks.end(), cb);
-            if (it != callbacks.end())
+            if (! cb) return;
+            bool removed = false;
             {
-                (*it)->audioDeviceStopped();
-                callbacks.erase (it);
+                std::lock_guard<std::mutex> l (cbMu);
+                auto it = std::find (callbacks.begin(), callbacks.end(), cb);
+                if (it != callbacks.end())
+                {
+                    callbacks.erase (it);
+                    removed = true;
+                }
             }
+            if (removed) cb->audioDeviceStopped();
         }
 
         void setMidiInputDeviceEnabled (const String& id, bool enabled)
         {
             if (enabled) enabledMidiInputs.addIfNotAlreadyThere (id);
             else enabledMidiInputs.removeString (id);
+            inner.setMidiInputDeviceEnabled (id.toStdString(), enabled);
         }
         [[nodiscard]] bool isMidiInputDeviceEnabled (const String& id) const { return enabledMidiInputs.contains (id); }
-        void addMidiInputDeviceCallback (const String&, MidiInputCallback* cb)
+        void addMidiInputDeviceCallback (const String& id, MidiInputCallback* cb)
         {
             if (! cb) return;
-            std::lock_guard<std::mutex> l (cbMu);
-            if (std::find (midiCallbacks.begin(), midiCallbacks.end(), cb) == midiCallbacks.end()) midiCallbacks.push_back (cb);
+            {
+                std::lock_guard<std::mutex> l (cbMu);
+                if (std::find (midiCallbacks.begin(), midiCallbacks.end(), cb) == midiCallbacks.end())
+                    midiCallbacks.push_back (cb);
+            }
+            inner.addMidiInputDeviceCallback (id.toStdString(), [this] (const tq::MidiMessage& msg) {
+                std::vector<MidiInputCallback*> copy;
+                {
+                    std::lock_guard<std::mutex> l (cbMu);
+                    copy = midiCallbacks;
+                }
+                for (auto* mcb : copy)
+                    if (mcb) mcb->handleIncomingMidiMessage (nullptr, msg);
+            });
         }
-        void removeMidiInputDeviceCallback (const String&, MidiInputCallback* cb)
+        void removeMidiInputDeviceCallback (const String& id, MidiInputCallback* cb)
         {
             std::lock_guard<std::mutex> l (cbMu);
             midiCallbacks.erase (std::remove (midiCallbacks.begin(), midiCallbacks.end(), cb), midiCallbacks.end());
+            if (midiCallbacks.empty())
+                inner.removeMidiInputDeviceCallback (id.toStdString());
         }
 
         [[nodiscard]] double getCpuUsage() const noexcept { return inner.getCpuUsage(); }
@@ -1653,19 +1762,96 @@ namespace torq
         }
 
     private:
+        class AudioBridge final : public tq::AudioCallback
+        {
+        public:
+            explicit AudioBridge (AudioDeviceManager& o) : owner (o) {}
+            void audioAboutToStart (double, int bufferSize, int, int numOutputChannels) override
+            {
+                const int ch = jmax (2, numOutputChannels);
+                const int frames = jmax (4096, bufferSize * 4);
+                scratch.setSize (ch, frames, false, true, false);
+            }
+            void audioProcess (const float* const* inCh, int numIn, float* const* outCh, int numOut, int numSamples) override
+            {
+                if (! outCh || numOut <= 0 || numSamples <= 0) return;
+                for (int c = 0; c < numOut; ++c)
+                    if (outCh[c]) std::memset (outCh[c], 0, static_cast<size_t> (numSamples) * sizeof (float));
+
+                AudioIODeviceCallback* stackCbs[16];
+                int nCbs = 0;
+                {
+                    std::unique_lock<std::mutex> lk (owner.cbMu, std::try_to_lock);
+                    if (! lk.owns_lock()) return;
+                    for (auto* cb : owner.callbacks)
+                        if (cb && nCbs < 16) stackCbs[nCbs++] = cb;
+                }
+                if (nCbs == 0) return;
+
+                const AudioIODeviceCallbackContext ctx {};
+                if (nCbs == 1)
+                {
+                    stackCbs[0]->audioDeviceIOCallbackWithContext (inCh, numIn, outCh, numOut, numSamples, ctx);
+                    return;
+                }
+
+                const int mixCh = jmin (numOut, scratch.getNumChannels());
+                const int mixN  = jmin (numSamples, scratch.getNumSamples());
+                if (mixCh <= 0 || mixN <= 0) return;
+                for (int i = 0; i < nCbs; ++i)
+                {
+                    scratch.clear (0, mixN);
+                    stackCbs[i]->audioDeviceIOCallbackWithContext (inCh, numIn, scratch.getArrayOfWritePointers(), mixCh, mixN, ctx);
+                    for (int c = 0; c < mixCh; ++c)
+                    {
+                        if (! outCh[c]) continue;
+                        const float* src = scratch.getReadPointer (c);
+                        float* dst = outCh[c];
+                        for (int s = 0; s < mixN; ++s) dst[s] += src[s];
+                    }
+                }
+            }
+            void audioStopped() override {}
+        private:
+            AudioDeviceManager& owner;
+            AudioBuffer<float> scratch { 2, 4096 };
+        };
+
         class ManagedDevice final : public AudioIODevice
         {
         public:
             explicit ManagedDevice (AudioDeviceManager& o) : owner (o) {}
             String getName() const override { return owner.setup.outputDeviceName.isNotEmpty() ? owner.setup.outputDeviceName : String ("Default Output"); }
             String getTypeName() const override { return owner.getCurrentAudioDeviceType(); }
-            StringArray getOutputChannelNames() override { return { "Left", "Right" }; }
-            StringArray getInputChannelNames() override  { return { "Left", "Right" }; }
+            StringArray getOutputChannelNames() override
+            {
+                const int n = owner.inner.getCurrentAudioDevice() ? jmax (2, owner.inner.getCurrentAudioDevice()->activeOutputChannels()) : 2;
+                if (n == 2) return { "Left", "Right" };
+                StringArray out;
+                for (int i = 0; i < n; ++i) out.add ("Out " + String (i + 1));
+                return out;
+            }
+            StringArray getInputChannelNames() override
+            {
+                const int n = owner.inner.getCurrentAudioDevice() ? jmax (0, owner.inner.getCurrentAudioDevice()->activeInputChannels()) : 2;
+                if (n == 2) return { "Left", "Right" };
+                StringArray out;
+                for (int i = 0; i < n; ++i) out.add ("In " + String (i + 1));
+                return out;
+            }
             Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 88200.0, 96000.0 }; }
             Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024, 2048 }; }
             int getDefaultBufferSize() override { return 512; }
-            double getCurrentSampleRate() override { return owner.setup.sampleRate > 0.0 ? owner.setup.sampleRate : 48000.0; }
-            int getCurrentBufferSizeSamples() override { return owner.setup.bufferSize > 0 ? owner.setup.bufferSize : 512; }
+            double getCurrentSampleRate() override
+            {
+                if (auto* d = owner.inner.getCurrentAudioDevice()) return d->currentSampleRate();
+                return owner.setup.sampleRate > 0.0 ? owner.setup.sampleRate : 48000.0;
+            }
+            int getCurrentBufferSizeSamples() override
+            {
+                if (auto* d = owner.inner.getCurrentAudioDevice()) return d->currentBufferSize();
+                return owner.setup.bufferSize > 0 ? owner.setup.bufferSize : 512;
+            }
             BigInteger getActiveOutputChannels() const override { return owner.setup.outputChannels.isZero() ? BigInteger (3u) : owner.setup.outputChannels; }
             BigInteger getActiveInputChannels() const override  { return owner.setup.inputChannels; }
             bool isOpen() override { return owner.open; }
@@ -1675,6 +1861,7 @@ namespace torq
         };
 
         tq::AudioDeviceManager inner;
+        AudioBridge audioBridge { *this };
         OwnedArray<AudioIODeviceType> deviceTypes;
         AudioDeviceSetup setup;
         std::unique_ptr<ManagedDevice> currentDevice;
