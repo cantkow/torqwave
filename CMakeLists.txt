@@ -134,6 +134,9 @@ if(APPLE)
     set_target_properties(Torqwave PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-Info.plist"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+    add_custom_command(TARGET Torqwave POST_BUILD
+        COMMAND /usr/bin/touch "$<TARGET_BUNDLE_DIR:Torqwave>"
+        COMMENT "Refreshing Torqwave.app bundle timestamp")
 elseif(WIN32)
     add_executable(Torqwave WIN32)
     set_target_properties(Torqwave PROPERTIES

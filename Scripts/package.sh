@@ -46,6 +46,7 @@ tester="$build/TorqwaveTests_artefacts/Release/TorqwaveTests"
 
 identity="${TORQWAVE_SIGN_IDENTITY:-}"
 echo "== Signing (${identity:-ad hoc})"
+touch "$app"
 codesign --force --deep --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"
 archs="$(lipo -archs "$app/Contents/MacOS/Torqwave")"
