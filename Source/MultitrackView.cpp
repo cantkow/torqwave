@@ -158,10 +158,10 @@ public:
         }
 
         for (auto* c : std::initializer_list<torq::Component*> { &name, &effectsButton, &instrumentButton, &instrumentMenuButton, &arm, &mute, &solo, &gain, &pan, &sendsButton, &inputButton, &automationButton })
+        {
             addAndMakeVisible (c);
-
-        // A right-click on the name opens the header's menu (a double-click still renames).
-        name.addMouseListener (this, false);
+            c->addMouseListener (this, false);
+        }
     }
 
     /** A control moved. While automation is being written and the session plays, it records
@@ -458,7 +458,8 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().withTrimmedLeft (10 + (inFolder ? folderIndent : 0) + (isFolder ? 18 : 0)).withTrimmedRight (isFolder ? 0 : 8).reduced (4, 6);
+        const auto padY = getHeight() < 56 ? 4 : 6;
+        auto r = getLocalBounds().withTrimmedLeft (10 + (inFolder ? folderIndent : 0) + (isFolder ? 18 : 0)).withTrimmedRight (isFolder ? 0 : 8).reduced (4, padY);
         auto top = r.removeFromTop (24);
         solo.setBounds (top.removeFromRight (26));
         top.removeFromRight (4);
@@ -551,23 +552,47 @@ public:
                 c->setBounds ({});
     }
 
+    bool overBottomEdge (int y) const noexcept
+    {
+        return y >= getHeight() - 6 && y <= getHeight();
+    }
+
+    void mouseMove (const torq::MouseEvent& e) override
+    {
+        const auto localY = e.getEventRelativeTo (this).y;
+        setMouseCursor (e.eventComponent == this && overBottomEdge (localY)
+                            ? torq::MouseCursor::UpDownResizeCursor
+                            : torq::MouseCursor::NormalCursor);
+    }
+
     void mouseDown (const torq::MouseEvent& e) override
     {
+        resizingHeight = false;
+
+        if (e.eventComponent == this && ! e.mods.isPopupMenu() && overBottomEdge (e.y))
+        {
+            resizingHeight = true;
+            resizeStartY = e.getScreenPosition().y;
+            resizeStartHeight = view.getLaneHeight();
+            view.selectTrack (index());
+            return;
+        }
+
+        // Clicking anywhere on a track header (including its name, sliders, or buttons) selects that track.
+        view.selectTrack (index());
+
         if (e.eventComponent != this)
         {
             if (e.mods.isPopupMenu())
             {
-                view.selectTrack (index());
                 if (e.eventComponent == &instrumentButton)
                     view.showInstrumentMenu (trackId, instrumentButton);
-                else
+                else if (e.eventComponent == &name)
                     showGroupMenu();
             }
 
             return;
         }
-
-        view.selectTrack (index());
 
         if (! isFolder && ! isVca && ! e.mods.isPopupMenu() && meterArea().expanded (2).contains (e.getPosition()))
             clearClip();
@@ -575,6 +600,16 @@ public:
             showGroupMenu();
         else if (isFolder && triangleArea().contains (e.getPosition()))
             view.setFolderCollapsed (trackId, ! collapsed);
+    }
+
+    void mouseDoubleClick (const torq::MouseEvent& e) override
+    {
+        if (e.eventComponent == this && overBottomEdge (e.y))
+        {
+            view.setLaneHeight (MultitrackView::trackHeight);
+            if (view.onLaneHeightChanged != nullptr)
+                view.onLaneHeightChanged (view.getLaneHeight());
+        }
     }
 
     /** Where a folder's collapse triangle is. */
@@ -711,9 +746,15 @@ public:
         menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
-    // Dragged by its background, the header moves its track: the view shows where it would go.
+    // Dragged by its bottom edge, resizes all track lanes; dragged by its background, moves its track.
     void mouseDrag (const torq::MouseEvent& e) override
     {
+        if (resizingHeight)
+        {
+            view.setLaneHeight (resizeStartHeight + (e.getScreenPosition().y - resizeStartY));
+            return;
+        }
+
         if (e.eventComponent != this || (e.getDistanceFromDragStartY() == 0 && view.trackDropIndex < 0))
             return;
 
@@ -724,6 +765,13 @@ public:
 
     void mouseUp (const torq::MouseEvent& e) override
     {
+        if (std::exchange (resizingHeight, false))
+        {
+            if (view.onLaneHeightChanged != nullptr)
+                view.onLaneHeightChanged (view.getLaneHeight());
+            return;
+        }
+
         if (e.eventComponent != this)
             return;
 
@@ -760,6 +808,8 @@ private:
     float levels[2] {}, holds[2] {};
     int holdLeft[2] {};
     bool showingInput = false, clipped = false;
+    bool resizingHeight = false;
+    int resizeStartY = 0, resizeStartHeight = MultitrackView::trackHeight;
     static constexpr int folderIndent = 8;
 };
 
@@ -8212,6 +8262,21 @@ void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::Mous
 {
     if (e.mods.isCommandDown())
         zoomAround (e.position.x, std::pow (2.0, (double) -wheel.deltaY * 2.0));
+    else if (e.mods.isAltDown() && wheel.deltaY != 0.0f)
+    {
+        wheelHeightAccum += (double) wheel.deltaY * 72.0;
+        const auto dh = (int) wheelHeightAccum;
+        if (dh != 0)
+        {
+            wheelHeightAccum -= (double) dh;
+            const auto prev = laneHeight;
+            setLaneHeight (laneHeight + dh);
+            if (laneHeight == prev)
+                wheelHeightAccum = 0.0;
+            else if (onLaneHeightChanged != nullptr)
+                onLaneHeightChanged (laneHeight);
+        }
+    }
     else if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) * 1.35f)
         setView (viewStart - (double) wheel.deltaX * timelineArea().getWidth() * framesPerPixel * 0.5, framesPerPixel);
     else if (e.mods.isShiftDown() && wheel.deltaY != 0.0f)

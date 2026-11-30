@@ -714,9 +714,27 @@ namespace
     const auto mods = torq::macModsFromEvent (ev.modifierFlags, left, right, middle);
     torq::ModifierKeys::setCurrentModifiers (mods);
     const auto now = torq::Time::getCurrentTime();
+    NSInteger clicks = 0;
+    switch (ev.type)
+    {
+        case NSEventTypeLeftMouseDown:
+        case NSEventTypeLeftMouseUp:
+        case NSEventTypeLeftMouseDragged:
+        case NSEventTypeRightMouseDown:
+        case NSEventTypeRightMouseUp:
+        case NSEventTypeRightMouseDragged:
+        case NSEventTypeOtherMouseDown:
+        case NSEventTypeOtherMouseUp:
+        case NSEventTypeOtherMouseDragged:
+            clicks = std::max<NSInteger> (1, ev.clickCount);
+            break;
+        default:
+            clicks = 0;
+            break;
+    }
     return torq::MouseEvent (src, localPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                              target, target, now, localDown, peerState->downTime,
-                             static_cast<int> (std::max<NSInteger> (1, ev.clickCount)), peerState->dragged);
+                             static_cast<int> (clicks), peerState->dragged);
 }
 
 - (void) handleMouseDown:(NSEvent*)ev left:(BOOL)isLeft right:(BOOL)isRight middle:(BOOL)isMiddle

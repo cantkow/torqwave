@@ -1386,6 +1386,7 @@ MainComponent::MainComponent()
     editorPanel->setTabsWanted (settings->getBoolValue (fileTabsKey, false));
     editorPanel->setInfoLineWanted (settings->getBoolValue (infoLineKey, true));
     multitrack.setLaneHeight (settings->getIntValue (laneHeightKey, MultitrackView::trackHeight));
+    multitrack.onLaneHeightChanged = [this] (int height) { appProperties.getUserSettings()->setValue (laneHeightKey, height); };
     multitrack.setListWidth (settings->getIntValue (trackListWidthKey, MultitrackView::headerWidth));
     multitrack.onListWidthChanged = [this] (int width) { appProperties.getUserSettings()->setValue (trackListWidthKey, width); };
     rolls.preroll = torq::jlimit (0.0, SessionRecording::Rolls::longest, settings->getDoubleValue (prerollKey, rolls.preroll));

@@ -2508,6 +2508,77 @@ namespace
                 engine.clearRack();
             }
         }
+
+        // 14) Clicking anywhere on a MultitrackView TrackHeader (name label, slider, background) selects that track,
+        //     and dragging a header's bottom edge or Alt+wheel shrinks & expands laneHeight
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            auto& t0 = s.addInstrumentTrack();
+            t0.name = "FM8";
+            auto& t1 = s.addInstrumentTrack();
+            t1.name = "Lush 2";
+            auto& t2 = s.addInstrumentTrack();
+            t2.name = "Sampler";
+            engine.session.reset (s, {});
+
+            MultitrackView mt (engine);
+            mt.setBounds (0, 0, 720, 360);
+            mt.setVisible (true);
+            mt.resized();
+            mt.selectTrackWithId (t0.id);
+            DesktopSim sim { mt };
+
+            // Find TrackHeader for track 1 (Lush 2) and click its Name Label, then TrackHeader for track 2 and click its gain Slider
+            auto* headerArea = mt.getChildComponent (0);
+            auto* hdr1 = (headerArea && headerArea->getNumChildComponents() >= 3) ? headerArea->getChildComponent (1) : nullptr;
+            auto* hdr2 = (headerArea && headerArea->getNumChildComponents() >= 3) ? headerArea->getChildComponent (2) : nullptr;
+            torq::Label* lbl1 = nullptr;
+            torq::Slider* sl2 = nullptr;
+            if (hdr1)
+                for (auto* ch : hdr1->getChildren())
+                    if (auto* l = dynamic_cast<torq::Label*> (ch); l && l->isVisible() && ! l->getBounds().isEmpty()) { lbl1 = l; break; }
+            if (hdr2)
+                for (auto* ch : hdr2->getChildren())
+                    if (auto* sl = dynamic_cast<torq::Slider*> (ch); sl && sl->isVisible() && ! sl->getBounds().isEmpty()) { sl2 = sl; break; }
+
+            torq::uint32 selAfterName = 0, selAfterSlider = 0;
+            if (lbl1)
+            {
+                sim.click (sim.rootPointOf (*lbl1, lbl1->getLocalBounds().getCentre().toFloat()));
+                selAfterName = mt.getSelectedTrackId();
+            }
+            if (sl2)
+            {
+                sim.click (sim.rootPointOf (*sl2, sl2->getLocalBounds().getCentre().toFloat()));
+                selAfterSlider = mt.getSelectedTrackId();
+            }
+            check (selAfterName == t1.id && selAfterSlider == t2.id,
+                   "regression: clicking TrackHeader name label or slider selects that track ("
+                   + torq::String ((int) selAfterName) + "==" + torq::String ((int) t1.id) + ", "
+                   + torq::String ((int) selAfterSlider) + "==" + torq::String ((int) t2.id) + ")");
+
+            // Drag bottom edge of TrackHeader 0 up to shrink, then down to expand, then Alt+wheel
+            auto* hdr0 = (headerArea && headerArea->getNumChildComponents() >= 1) ? headerArea->getChildComponent (0) : nullptr;
+            int hStart = mt.getLaneHeight(), hShrunk = hStart, hExpanded = hStart, hAltWheel = hStart;
+            if (hdr0)
+            {
+                const auto edgePt = sim.rootPointOf (*hdr0, { 40.0f, static_cast<float> (hdr0->getHeight() - 2) });
+                sim.drag (edgePt, edgePt.translated (0.0f, -36.0f));
+                hShrunk = mt.getLaneHeight();
+
+                const auto edgePt2 = sim.rootPointOf (*hdr0, { 40.0f, static_cast<float> (hdr0->getHeight() - 2) });
+                sim.drag (edgePt2, edgePt2.translated (0.0f, 60.0f));
+                hExpanded = mt.getLaneHeight();
+
+                sim.wheel ({ 400.0f, 160.0f }, 0.0f, -0.5f, torq::ModifierKeys (torq::ModifierKeys::altModifier));
+                hAltWheel = mt.getLaneHeight();
+            }
+            check (hShrunk < hStart && hExpanded > hShrunk && hAltWheel < hExpanded,
+                   "regression: MultitrackView track height shrinks/expands via header edge drag and Alt+wheel ("
+                   + torq::String (hStart) + " -> " + torq::String (hShrunk) + " -> "
+                   + torq::String (hExpanded) + " -> " + torq::String (hAltWheel) + ")");
+        }
     }
 }
 

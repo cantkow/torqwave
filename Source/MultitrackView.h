@@ -734,8 +734,9 @@ public:
         trackHeight to start with. In short lanes the header shows only its top row. */
     int getLaneHeight() const noexcept               { return laneHeight; }
     void setLaneHeight (int);
+    std::function<void (int height)> onLaneHeightChanged;
 
-    static constexpr int minLaneHeight = 56, maxLaneHeight = 312, laneHeightStep = 24;
+    static constexpr int minLaneHeight = 40, maxLaneHeight = 312, laneHeightStep = 24;
 
     /** The width of the track list on the left, from headerWidth (to start with) to
         maxListWidth: dragged by the edge between it and the lanes. onListWidthChanged is
@@ -961,6 +962,7 @@ private:
 
     double framesPerPixel = 1000.0, viewStart = 0.0;
     int laneHeight = trackHeight;
+    double wheelHeightAccum = 0.0;
     int scrollY = 0;
     double wheelScrollAccumY = 0.0;
     torq::int64 cursor = 0;
