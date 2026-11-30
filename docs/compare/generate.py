@@ -391,12 +391,16 @@ def graphic_hero(defs, snap):
     num_map = {n.get("label", "").lower(): n.get("now") for n in snap.get("release_numbers", [])}
     plugin_count = num_map.get("built-in plug-ins", 36)
     checks_count = num_map.get("automated checks", 2816)
-    chips = [
-        (f"{plugin_count} Built-In FX & Instruments", BRAND),
-        (cov_str, GOOD),
-        ("CLAP 1.2 · VST3 · AU · LV2", BRAND_HI),
-        (f"{checks_count:,} Verified Checks", GOOD),
-    ]
+    if "hero_pills" in snap:
+        palette = [BRAND, GOOD, BRAND_HI, GOOD]
+        chips = [(p, palette[i % len(palette)]) for i, p in enumerate(snap["hero_pills"][:4])]
+    else:
+        chips = [
+            (f"{plugin_count} Built-In FX & Instruments", BRAND),
+            (cov_str, GOOD),
+            ("CLAP 1.2 · VST3 · AU · LV2", BRAND_HI),
+            (f"{checks_count:,} Verified Checks", GOOD),
+        ]
     cx = 56
     for txt, dot_col in chips:
         cw = len(txt) * 9.8 + 44

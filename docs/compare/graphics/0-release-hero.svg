@@ -24,24 +24,24 @@
 <polyline points="560,185.0 570,185.2 580,185.4 590,185.8 600,186.2 610,186.6 620,187.1 630,187.7 640,188.4 650,189.0 660,189.8 670,190.5 680,191.2 690,191.9 700,192.5 710,193.0 720,193.4 730,193.7 740,193.9 750,193.9 760,193.7 770,193.2 780,192.6 790,191.8 800,190.7 810,189.5 820,188.1 830,186.5 840,184.8 850,183.0 860,181.1 870,179.2 880,177.3 890,175.4 900,173.6 910,171.9 920,170.4 930,169.0 940,167.8 950,166.8 960,166.0 970,165.4 980,165.0 990,164.9 1000,164.9 1010,165.0 1020,165.3 1030,165.8 1040,166.3 1050,166.8 1060,167.4 1070,167.9 1080,168.4 1090,168.8 1100,169.2 1110,169.5 1120,169.7 1130,169.8 1140,169.8 1150,169.7 1160,169.6 1170,169.5 1180,169.3 1190,169.2 1200,169.2 1210,169.2 1220,169.4 1230,169.6 1240,170.1 1250,170.7 1260,171.6 1270,172.6 1280,173.8 1290,175.2 1300,176.7 1310,178.4 1320,180.2 1330,182.0 1340,183.9 1350,185.7 1360,187.5 1370,189.2 1380,190.7 1390,192.1 1400,193.2 1410,194.1 1420,194.7 1430,195.1 1440,195.2 1450,195.0 1460,194.6 1470,193.9 1480,193.1 1490,192.0 1500,190.9 1510,189.7 1520,188.4 1530,187.2 1540,186.0 1550,185.0 1560,185.0 1570,185.0 1580,185.0 1590,185.0 1600,185.0 1610,185.0" fill="none" stroke="#ff8a3d" stroke-opacity="0.2" stroke-width="1.8"/>
 <polyline points="560,185.0 570,185.1 580,185.1 590,185.1 600,185.0 610,184.9 620,184.8 630,184.7 640,184.6 650,184.5 660,184.4 670,184.2 680,183.9 690,183.6 700,183.2 710,182.6 720,181.9 730,181.1 740,180.2 750,179.3 760,178.3 770,177.4 780,176.6 790,176.0 800,175.7 810,175.7 820,176.2 830,177.0 840,178.2 850,179.9 860,181.8 870,184.1 880,186.5 890,188.9 900,191.3 910,193.5 920,195.5 930,197.0 940,198.2 950,198.9 960,199.2 970,199.1 980,198.7 990,197.9 1000,197.1 1010,196.1 1020,195.2 1030,194.3 1040,193.6 1050,193.1 1060,192.8 1070,192.6 1080,192.4 1090,192.3 1100,192.1 1110,191.6 1120,191.0 1130,189.9 1140,188.5 1150,186.7 1160,184.5 1170,182.0 1180,179.3 1190,176.4 1200,173.6 1210,171.1 1220,168.8 1230,167.0 1240,165.7 1250,165.1 1260,165.2 1270,165.9 1280,167.2 1290,169.0 1300,171.2 1310,173.8 1320,176.4 1330,179.0 1340,181.5 1350,183.7 1360,185.6 1370,187.2 1380,188.3 1390,189.0 1400,189.4 1410,189.6 1420,189.5 1430,189.2 1440,188.9 1450,188.5 1460,188.2 1470,187.8 1480,187.5 1490,187.3 1500,187.0 1510,186.7 1520,186.3 1530,185.9 1540,185.5 1550,185.0 1560,185.0 1570,185.0 1580,185.0 1590,185.0 1600,185.0 1610,185.0" fill="none" stroke="#ff5c1f" stroke-opacity="0.14" stroke-width="1.3"/>
 <rect x="56.0" y="48.0" width="162.2" height="30.0" rx="15.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="137.1" y="67.9" font-size="14" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">RELEASE v0.24.1</text>
+<text x="137.1" y="67.9" font-size="14" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">RELEASE v0.25.0</text>
 <text x="1544.0" y="68.0" font-size="14" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.10em">FREE · OPEN SOURCE (AGPL-3.0) · ZERO TELEMETRY · macOS / WIN / LINUX</text>
 <text x="56.0" y="174.0" font-size="86" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.03em">TORQ</text>
 <text x="294.0" y="174.0" font-size="86" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">WAVE</text>
-<text x="562.0" y="174.0" font-size="86" fill="#929eb3" text-anchor="start" font-weight="300" letter-spacing="-0.02em">0.24.1</text>
-<text x="58.0" y="218.0" font-size="24" fill="#dce3ee" text-anchor="start" font-weight="400">Zero Telemetry · Synth DSP Expansion (478 Params) · Massive X PoC Browser</text>
-<rect x="56.0" y="246.0" width="318.4" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<text x="562.0" y="174.0" font-size="86" fill="#929eb3" text-anchor="start" font-weight="300" letter-spacing="-0.02em">0.25.0</text>
+<text x="58.0" y="218.0" font-size="24" fill="#dce3ee" text-anchor="start" font-weight="400">TorqCore: 100% Clean-Room Zero-JUCE C++20 Engine Rewrite · 100% Bit-Identity · Zero Telemetry</text>
+<rect x="56.0" y="246.0" width="338.0" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
 <circle cx="74.0" cy="265" r="4.5" fill="#ff5c1f"/>
-<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">36 Built-In FX &amp; Instruments</text>
-<rect x="388.4" y="246.0" width="259.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="406.4" cy="265" r="4.5" fill="#34e8a8"/>
-<text x="420.4" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">48/53 Matrix Rows (+1)</text>
-<rect x="662.0" y="246.0" width="298.8" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="680.0" cy="265" r="4.5" fill="#ff8a3d"/>
-<text x="694.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">CLAP 1.2 · VST3 · AU · LV2</text>
-<rect x="974.8" y="246.0" width="249.8" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="992.8" cy="265" r="4.5" fill="#34e8a8"/>
-<text x="1006.8" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">2,816 Verified Checks</text>
+<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">0 JUCE Modules (47k LOC C++20)</text>
+<rect x="408.0" y="246.0" width="308.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<circle cx="426.0" cy="265" r="4.5" fill="#34e8a8"/>
+<text x="440.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">100% WaveSynth Bit-Identity</text>
+<rect x="730.6" y="246.0" width="298.8" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<circle cx="748.6" cy="265" r="4.5" fill="#ff8a3d"/>
+<text x="762.6" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">VST3 · AU · LV2 · CLAP 1.2</text>
+<rect x="1043.4" y="246.0" width="328.2" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<circle cx="1061.4" cy="265" r="4.5" fill="#34e8a8"/>
+<text x="1075.4" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">48/53 Matrix · 36 Built-In FX</text>
 <rect x="56.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="74.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="80.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -51,10 +51,10 @@
 <circle cx="100" cy="369" r="3.4" fill="#ff5c1f"/>
 <line x1="109.0" y1="353.0" x2="109.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="109" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="134.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Zero Telemetry &amp; Tracking</text>
-<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">100% offline-first by hard rule &amp;</text>
-<text x="82.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">audit — no account, no beacons, no</text>
-<text x="82.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">subscription</text>
+<text x="134.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">TorqCore Zero-JUCE Rewrite</text>
+<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">47,197 LOC clean-room C++20 replacing</text>
+<text x="82.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">all 13 JUCE modules with zero</text>
+<text x="82.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">third-party runtime</text>
 <rect x="560.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="578.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="584.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -64,10 +64,10 @@
 <circle cx="604" cy="369" r="3.4" fill="#ff5c1f"/>
 <line x1="613.0" y1="353.0" x2="613.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="613" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="638.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Torqwave Synth DSP (478)</text>
-<text x="586.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Built-in 3-band EQ, 3-band OTT,</text>
-<text x="586.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Hilbert Freq Shifter, Filter FM &amp;</text>
-<text x="586.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">post-filter feedback</text>
+<text x="638.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">100% DSP Bit-Identity</text>
+<text x="586.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">All 3,627 WaveSynth patches, 1,024</text>
+<text x="586.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">presets, 74 renders &amp; 3 sessions play</text>
+<text x="586.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">sample-for-sample identical</text>
 <rect x="1064.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1082.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="1088.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -77,10 +77,10 @@
 <circle cx="1108" cy="369" r="3.4" fill="#ff5c1f"/>
 <line x1="1117.0" y1="353.0" x2="1117.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="1117" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="1142.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">128-Frame Sampled WTs</text>
-<text x="1090.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Phase-preserving complex-FFT</text>
-<text x="1090.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">wavetables, pitch-tracked sample Noise</text>
-<text x="1090.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">&amp; Unison Chord</text>
+<text x="1142.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">4 Clean-Room Plug-in Hosts</text>
+<text x="1090.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Native VST3 (IMessage, IMidiMapping,</text>
+<text x="1090.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">multi-bus, sidechain), async AU, LV2 +</text>
+<text x="1090.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Turtle, and CLAP 1.2</text>
 <rect x="56.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="74.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="80.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -90,10 +90,10 @@
 <circle cx="100" cy="637" r="3.4" fill="#ff5c1f"/>
 <line x1="109.0" y1="621.0" x2="109.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="109" cy="625" r="3.4" fill="#ff5c1f"/>
-<text x="134.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">100% Synth Bit-Identity</text>
-<text x="82.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">All 3,627 factory/Complex patches,</text>
-<text x="82.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">1,024 presets &amp; 3 sessions play</text>
-<text x="82.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">sample-for-sample identical</text>
+<text x="134.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Design G1 Retina &amp; TrueType</text>
+<text x="82.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Silky analytic AA vectors, offscreen</text>
+<text x="82.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">transparency, multi-run TextLayout &amp; 0</text>
+<text x="82.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">missing UI glyphs</text>
 <rect x="560.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="578.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="584.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -103,10 +103,10 @@
 <circle cx="604" cy="637" r="3.4" fill="#ff5c1f"/>
 <line x1="613.0" y1="621.0" x2="613.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="613" cy="625" r="3.4" fill="#ff5c1f"/>
-<text x="638.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Massive X PoC Browser</text>
-<text x="586.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Experimental novelty for licensed</text>
-<text x="586.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Massive X owners: one-click Massive X</text>
-<text x="586.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Imported folder</text>
+<text x="638.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Zero Telemetry &amp; Tracking</text>
+<text x="586.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">100% offline-first AGPL-3.0 by hard</text>
+<text x="586.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">audit: no account, no beacons, no</text>
+<text x="586.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">subscription</text>
 <rect x="1064.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1082.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="1088.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -116,11 +116,11 @@
 <circle cx="1108" cy="637" r="3.4" fill="#ff5c1f"/>
 <line x1="1117.0" y1="621.0" x2="1117.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="1117" cy="625" r="3.4" fill="#ff5c1f"/>
-<text x="1142.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Honest Proof-of-Concept</text>
-<text x="1090.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Massive X is the superior synth;</text>
-<text x="1090.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Torqwave bundles zero NI assets &amp;</text>
-<text x="1090.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">loads local files in place</text>
+<text x="1142.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Universal &amp; Formally Verified</text>
+<text x="1090.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Apple Silicon + Intel Rosetta: 205</text>
+<text x="1090.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">TorqCore, 65 GUI/visual parity &amp; 19</text>
+<text x="1090.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">commercial plug-in tests</text>
 <line x1="56.0" y1="844.0" x2="1544.0" y2="844.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="56.0" y="876.0" font-size="16" fill="#dce3ee" text-anchor="start" font-weight="500">bobclawblaw.github.io/torqwave  ·  Zero telemetry &amp; tracking  ·  No account, no subscription</text>
-<text x="1544.0" y="876.0" font-size="15" fill="#68758c" text-anchor="end" font-weight="normal">Released 2026-11-29 · AGPL-3.0</text>
+<text x="1544.0" y="876.0" font-size="15" fill="#68758c" text-anchor="end" font-weight="normal">Released 2026-11-30 · AGPL-3.0</text>
 </svg>

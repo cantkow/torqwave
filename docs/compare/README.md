@@ -104,6 +104,10 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 - Updated notes across existing rows capture the rest of 0.24.0: **Zero Telemetry & Zero Tracking** (verified offline-first invariant), clean-room **NI Maschine 2/3 (`.mxgrp`/`.mxsnd`)** kit & MIDI pattern import (with Drum Synth & per-pad FX translation and one-click track drop), **Akai MPC (`.xpm`)** Drum & Keygroup import, **SoundFont 2 (`.sf2`)** multi-preset bank import in Torqwave Sampler, and four new Live Creative FX (**Frequency Shifter**, **Shimmer Delay**, **24-band Vocoder**, and **Spectral Freeze** — 36 built-in plug-ins total).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
 
+## 0.25.0
+
+- 0.25.0 is set against 0.24.1 (matrix coverage stays at **48 of 53** rows; highlights the major clean-room **TorqCore** zero-JUCE C++20 core engine rewrite with 100% WaveSynth bit-identity, VST3/AU/LV2/CLAP hosting upgrades, Design G1 Retina graphics + Unicode symbol fallback, and Zero Telemetry & Zero Tracking).
+
 ## 0.24.1
 
 - 0.24.1 is set against 0.24.0 (matrix coverage stays at **48 of 53** rows; updated Torqwave Synth and honesty notes reflect 0.24.1).
