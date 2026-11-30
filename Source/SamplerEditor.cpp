@@ -406,9 +406,12 @@ void SamplerEditor::Wave::paint (torq::Graphics& g)
         line (span.getEnd(), Theme::textStrong);
     }
 
-    // Where each voice is playing.
+    // Where each voice is playing: draw a bright playhead with a soft glow so it is unmistakable.
     for (const auto frame : playingFrames())
-        line (frame, Theme::cursor, 1.0f);
+    {
+        line (frame, Theme::cursor.withAlpha (0.28f), 6.0f);
+        line (frame, Theme::cursor, 2.0f);
+    }
 }
 
 std::vector<torq::int64> SamplerEditor::Wave::playingFrames() const
@@ -659,13 +662,15 @@ void SamplerEditor::KeyMap::paint (torq::Graphics& g)
     {
         const auto r = zoneBounds (i);
         const auto missing = zones[(size_t) i].sample == nullptr;
-        g.setColour ((missing ? Theme::danger : Theme::accent).withAlpha (i == selected ? 0.55f : 0.25f));
+        const auto lit = isLit (i);
+        const auto baseCol = missing ? Theme::danger : (lit ? Theme::accentLight : Theme::accent);
+        g.setColour (baseCol.withAlpha (lit ? 0.65f : i == selected ? 0.55f : 0.25f));
         g.fillRect (r);
-        g.setColour (i == selected ? Theme::accentLight : Theme::accent.withAlpha (0.7f));
-        g.drawRect (r, i == selected ? 1.5f : 1.0f);
+        g.setColour (lit || i == selected ? Theme::accentLight : Theme::accent.withAlpha (0.7f));
+        g.drawRect (r, (lit || i == selected) ? 1.5f : 1.0f);
 
         // Its root, on the keys.
-        g.setColour (i == selected ? Theme::accentLight : Theme::accent);
+        g.setColour (lit || i == selected ? Theme::accentLight : Theme::accent);
         g.fillEllipse (((float) zones[(size_t) i].root + 0.5f) * key - 3.0f, keys.getCentreY() - 3.0f, 6.0f, 6.0f);
     }
 }
@@ -691,6 +696,15 @@ void SamplerEditor::KeyMap::mouseDown (const torq::MouseEvent& e)
     if (keysArea().contains (e.position))
     {
         playing = keyAt (e.position.x);
+        for (int i = 0; i < (int) editor.getZones().size(); ++i)
+        {
+            const auto& z = editor.getZones()[(size_t) i];
+            if (playing >= z.lowKey && playing <= z.highKey)
+            {
+                editor.select (i);
+                break;
+            }
+        }
         editor.getSampler().play (playing, 0.8f);
         return;
     }
@@ -1479,6 +1493,44 @@ void SamplerEditor::timerCallback()
 {
     if (sampler.getZonesVersion() != seenVersion)
         readZones();
+
+    // Auto-follow the sounding zone in multisample mode so the waveform playhead is always visible
+    // for the key being played (without fighting manual drags on the waveform or keymap).
+    if (! showsSlices() && ! zoneList.empty()
+        && ! (wave && wave->isMouseButtonDown()) && ! (keyMap && keyMap->isMouseButtonDown()))
+    {
+        const torq::uint32 selectedId = torq::isPositiveAndBelow (selectedZone, (int) zoneList.size())
+                                            ? zoneList[(size_t) selectedZone].id : 0u;
+        bool selectedSounding = false;
+        torq::uint32 activeZoneId = 0u;
+
+        for (const auto& reading : sampler.getEngine().getReadings())
+        {
+            if (reading.position.load (std::memory_order_relaxed) < 0.0f)
+                continue;
+            const auto zid = reading.zone.load (std::memory_order_relaxed);
+            if (zid == 0u) continue;
+            if (zid == selectedId) selectedSounding = true;
+            if (activeZoneId == 0u) activeZoneId = zid;
+        }
+
+        if (activeZoneId == 0u)
+        {
+            lastFollowedZoneId = 0u;
+        }
+        else if (! selectedSounding && activeZoneId != lastFollowedZoneId)
+        {
+            for (int i = 0; i < (int) zoneList.size(); ++i)
+            {
+                if (zoneList[(size_t) i].id == activeZoneId)
+                {
+                    lastFollowedZoneId = activeZoneId;
+                    select (i);
+                    break;
+                }
+            }
+        }
+    }
 
     for (auto* k : allKnobs())
         if (k->link().get() != nullptr)

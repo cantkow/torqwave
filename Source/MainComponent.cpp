@@ -16487,14 +16487,23 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                 return;
             }
 
-            // The clip's own instrument, whichever track is selected.
+            // The clip's own instrument (or the selected instrument track if no clip is selected).
             const auto state = engine.session.getState();
 
-            if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value() && multitrackMode)
+            if (multitrackMode)
             {
-                auditionTrack = state->tracks[(size_t) where->first].id;
-                live.setTrack (auditionTrack);
-                live.addMessage (torq::MidiMessage::noteOn (1, pitch, velocity));
+                torq::uint32 targetTrack = 0;
+                if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                    targetTrack = state->tracks[(size_t) where->first].id;
+                else if (const auto* tr = state->findTrack (multitrack.getSelectedTrackId()); tr != nullptr && tr->isInstrument)
+                    targetTrack = tr->id;
+
+                if (targetTrack != 0)
+                {
+                    auditionTrack = targetTrack;
+                    live.setTrack (auditionTrack);
+                    live.addMessage (torq::MidiMessage::noteOn (1, pitch, velocity));
+                }
             }
         };
         made = std::move (panel);

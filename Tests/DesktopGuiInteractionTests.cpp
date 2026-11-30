@@ -2260,6 +2260,75 @@ namespace
                 }
             }
         }
+
+        // 8) Switching tracks in MultitrackView updates selectedNoteClip so Piano Roll stops playing previous track
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            auto& t1 = s.addTrack(); t1.name = "FM8"; t1.isInstrument = true;
+            auto& t2 = s.addTrack(); t2.name = "Lush 2"; t2.isInstrument = true;
+            auto& t3 = s.addTrack(); t3.name = "Synth 3"; t3.isInstrument = true;
+            const auto t1Id = t1.id, t2Id = t2.id, t3Id = t3.id;
+            NoteClip c1; c1.id = 101; c1.position = 0; c1.length = 48000; c1.name = "FM8 Notes";
+            NoteClip c3; c3.id = 303; c3.position = 0; c3.length = 48000; c3.name = "Synth 3 Notes";
+            t1.noteClips.push_back (c1);
+            t3.noteClips.push_back (c3);
+            engine.session.reset (std::move (s), {});
+
+            MultitrackView mt (engine);
+            mt.setBounds (0, 0, 900, 400);
+            mt.selectTrackWithId (t1Id);
+            mt.selectNoteClip (101);
+            const auto onTrack0 = mt.getSelectedNoteClip();
+            // Switch to Track 1 (no note clip yet) -> must clear Track 0's note clip!
+            mt.selectTrackWithId (t2Id);
+            const auto onTrack1 = mt.getSelectedNoteClip();
+            // Switch to Track 2 (has clip 303) -> must select clip 303!
+            mt.selectTrackWithId (t3Id);
+            const auto onTrack2 = mt.getSelectedNoteClip();
+            check (onTrack0 == 101 && onTrack1 == 0 && onTrack2 == 303,
+                   "regression: switching tracks updates Piano Roll selectedNoteClip ("
+                   + torq::String ((int) onTrack0) + " -> " + torq::String ((int) onTrack1)
+                   + " -> " + torq::String ((int) onTrack2) + ")");
+        }
+
+        // 9) SamplerEditor auto-follows sounding zone in multisample preset & shows moving playhead
+        {
+            BuiltInEffects::SamplerProcessor sampler;
+            sampler.prepareToPlay (48000.0, 512);
+            if (sampler.loadFactory ("Concrete Pad"))
+            {
+                SamplerEditor editor (sampler);
+                editor.setBounds (0, 0, SamplerEditor::windowWidth, SamplerEditor::windowHeight);
+                editor.resized();
+                const int initialZone = editor.getSelected(); // zone 0 (C2: keys 0..42)
+                torq::AudioBuffer<float> audio (2, 512);
+                torq::MidiBuffer midi;
+                midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.85f), 0); // C4 -> zone 2 (keys 55..66)
+                sampler.processBlock (audio, midi);
+                midi.clear();
+                for (int b = 0; b < 4; ++b)
+                {
+                    audio.clear();
+                    sampler.processBlock (audio, midi);
+                }
+                // Let the 30 Hz timer fire so SamplerEditor follows the sounding zone.
+                TestUtils::runUntil ([&] { return editor.getSelected() != initialZone; }, 400);
+                const int followedZone = editor.getSelected();
+                const auto f1 = editor.getWave().playingFrames();
+                for (int b = 0; b < 4; ++b)
+                {
+                    audio.clear();
+                    sampler.processBlock (audio, midi);
+                }
+                const auto f2 = editor.getWave().playingFrames();
+                check (followedZone == 2 && ! f1.empty() && ! f2.empty() && f2[0] > f1[0],
+                       "regression: SamplerEditor auto-follows sounding multisample zone ("
+                       + torq::String (initialZone) + " -> " + torq::String (followedZone)
+                       + ") and advances playhead (" + torq::String (f1.empty() ? -1 : (int) f1[0])
+                       + " -> " + torq::String (f2.empty() ? -1 : (int) f2[0]) + ")");
+            }
+        }
     }
 }
 

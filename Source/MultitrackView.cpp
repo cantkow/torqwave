@@ -4724,7 +4724,38 @@ int MultitrackView::getSelectedTrack() const
 void MultitrackView::selectTrack (int track)
 {
     const auto& tracks = shown().tracks;
+    const auto prevTrackId = selectedTrackId;
     selectedTrackId = torq::isPositiveAndBelow (track, (int) tracks.size()) ? tracks[(size_t) track].id : 0;
+
+    if (selectedTrackId != prevTrackId && selectedTrackId != 0 && torq::isPositiveAndBelow (track, (int) tracks.size()))
+    {
+        const auto& chosen = tracks[(size_t) track];
+        const auto where = selectedNoteClip != 0 ? shown().findNoteClip (selectedNoteClip) : std::nullopt;
+        const bool clipBelongsToChosen = where.has_value() && tracks[(size_t) where->first].id == selectedTrackId;
+
+        if (! clipBelongsToChosen)
+        {
+            torq::uint32 nextNoteClip = 0;
+            if (chosen.isInstrument && ! chosen.noteClips.empty())
+            {
+                nextNoteClip = chosen.noteClips.front().id;
+                for (const auto& c : chosen.noteClips)
+                    if (cursor >= c.position && cursor < c.getEnd())
+                    {
+                        nextNoteClip = c.id;
+                        break;
+                    }
+            }
+            selectedNoteClips.clear();
+            selectedNoteClip = nextNoteClip;
+            if (nextNoteClip != 0)
+            {
+                selectedNoteClips.insert (nextNoteClip);
+                lastPickedNotes = true;
+            }
+        }
+    }
+
     rebuildHeaders();
     repaint();
 

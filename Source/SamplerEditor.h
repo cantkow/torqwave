@@ -193,6 +193,7 @@ private:
     std::vector<Sampler::Zone> zoneList;
     int selectedZone = -1;
     torq::uint32 seenVersion = 0;
+    torq::uint32 lastFollowedZoneId = 0;
     bool showing = false;                // setting the zone's controls from the zone, not from the user
     torq::String status;
     torq::File sf2BankFile;
