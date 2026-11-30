@@ -395,6 +395,18 @@ namespace torq
             };
 
             const bool dashed = (dashLengths != nullptr && numDashLengths >= 2);
+            auto emitJoin = [&] (Point<float> pt)
+            {
+                if (half <= 1.0e-4f) return;
+                for (int k = 0; k < 8; ++k)
+                {
+                    const float ang = static_cast<float> (tq::twoPi * k / 8.0);
+                    const Point<float> q = transform.transformPoint ({ pt.x + std::cos (ang) * half, pt.y + std::sin (ang) * half });
+                    if (k == 0) dest.startNewSubPath (q.x, q.y);
+                    else        dest.lineTo (q.x, q.y);
+                }
+                dest.closeSubPath();
+            };
             auto emitPolyline = [&] (const std::vector<Point<float>>& pts)
             {
                 if (pts.size() < 2) return;
@@ -412,6 +424,8 @@ namespace torq
                     if (! dashed)
                     {
                         emitQuad (a, b, ux, uy);
+                        if (i + 1 < pts.size())
+                            emitJoin (b);
                         continue;
                     }
                     while (segLen > 1.0e-5f)
@@ -540,8 +554,9 @@ namespace torq
         [[nodiscard]] Font boldened() const            { auto o = opts; o.bold = true; return Font (o); }
         [[nodiscard]] Font italicised() const          { auto o = opts; o.italic = true; return Font (o); }
         [[nodiscard]] Font withExtraKerningFactor (float k) const { auto o = opts; o.kerning = k; return Font (o); }
+        [[nodiscard]] float getExtraKerningFactor() const noexcept { return opts.kerning; }
         void setUnderline (bool) noexcept {}
-        [[nodiscard]] float getStringWidthFloat (const String& s) const noexcept { return static_cast<float> (s.length()) * opts.height * 0.56f; }
+        [[nodiscard]] float getStringWidthFloat (const String& s) const noexcept;
         [[nodiscard]] int getStringWidth (const String& s) const noexcept { return roundToInt (getStringWidthFloat (s)); }
 
         static String getDefaultSansSerifFontName() { return "Sans"; }
@@ -585,23 +600,37 @@ namespace torq
     class GlyphArrangement
     {
     public:
+        struct Run
+        {
+            Font font;
+            String text;
+            float x = 0.0f, y = 0.0f;
+            Rectangle<float> fitBox;
+            Justification fitJust = Justification::centredLeft;
+            int maxLines = 1;
+            bool fitted = false;
+        };
+
         void addLineOfText (const Font& f, const String& text, float x, float y)
         {
             const float w = f.getStringWidthFloat (text);
-            bounds = bounds.isEmpty() ? Rectangle<float> (x, y - f.getAscent(), w, f.getHeight())
-                                      : bounds.getUnion ({ x, y - f.getAscent(), w, f.getHeight() });
+            const Rectangle<float> r (x, y - f.getAscent(), w, f.getHeight());
+            bounds = bounds.isEmpty() ? r : bounds.getUnion (r);
+            runs.push_back ({ f, text, x, y, {}, Justification::left, 1, false });
         }
-        void addFittedText (const Font& f, const String& text, float x, float y, float w, float h, Justification, int maxLines = 1, float = 0.7f)
+        void addFittedText (const Font& f, const String& text, float x, float y, float w, float h, Justification j, int maxLines = 1, float = 0.7f)
         {
-            (void) maxLines;
-            bounds = { x, y, jmin (w, f.getStringWidthFloat (text)), jmin (h, f.getHeight()) };
+            const Rectangle<float> r (x, y, jmin (w, f.getStringWidthFloat (text)), jmin (h, f.getHeight()));
+            bounds = bounds.isEmpty() ? r : bounds.getUnion (r);
+            runs.push_back ({ f, text, x, y, { x, y, w, h }, j, maxLines, true });
         }
         [[nodiscard]] Rectangle<float> getBoundingBox (int, int, bool) const noexcept { return bounds; }
         [[nodiscard]] static float getStringWidth (const Font& f, const String& text) noexcept { return f.getStringWidthFloat (text); }
         [[nodiscard]] static int getStringWidthInt (const Font& f, const String& text) noexcept { return roundToInt (f.getStringWidthFloat (text)); }
-        void draw (const Graphics&) const {}
+        void draw (const Graphics& g) const;
     private:
         Rectangle<float> bounds;
+        std::vector<Run> runs;
     };
 
     class TextLayout
@@ -969,8 +998,38 @@ namespace torq
             PathStrokeType (t).createDashedStroke (dashed, src, dashLengths, numDashLengths);
             fillPath (dashed);
         }
-        void fillPath (const Path& p, const AffineTransform& = {}) { if (auto* g = active()) g->fillPath (p); }
-        void strokePath (const Path& p, const PathStrokeType& s, const AffineTransform& = {}) { if (auto* g = active()) g->strokePath (p, s.thickness); }
+        void fillPath (const Path& p, const AffineTransform& t = {})
+        {
+            if (auto* g = active())
+            {
+                if (t.m00 == 1.0f && t.m11 == 1.0f && t.m01 == 0.0f && t.m10 == 0.0f && t.m02 == 0.0f && t.m12 == 0.0f)
+                {
+                    g->fillPath (p);
+                }
+                else
+                {
+                    Path transformed = p;
+                    transformed.applyTransform (t);
+                    g->fillPath (transformed);
+                }
+            }
+        }
+        void strokePath (const Path& p, const PathStrokeType& s, const AffineTransform& t = {})
+        {
+            if (auto* g = active())
+            {
+                if (t.m00 == 1.0f && t.m11 == 1.0f && t.m01 == 0.0f && t.m10 == 0.0f && t.m02 == 0.0f && t.m12 == 0.0f)
+                {
+                    g->strokePath (p, s.thickness);
+                }
+                else
+                {
+                    Path transformed = p;
+                    transformed.applyTransform (t);
+                    g->strokePath (transformed, s.thickness);
+                }
+            }
+        }
 
         void drawText (const String& text, Rectangle<int> area, Justification j = Justification::centredLeft, bool useEllipsis = true)
         {
@@ -1015,11 +1074,64 @@ namespace torq
         }
         void drawSingleLineText (const String& text, int x, int baselineY, Justification j = Justification::left)
         {
-            drawText (text, Rectangle<float> (static_cast<float> (x), static_cast<float> (baselineY) - currentFont.getHeight(), 1000.0f, currentFont.getHeight() * 1.2f), j);
+            const float px = jmax (8.0f, currentFont.getHeight());
+            drawText (text, Rectangle<float> (static_cast<float> (x), static_cast<float> (baselineY) - px * 0.85f, 1000.0f, px * 1.2f), j);
         }
-        void drawFittedText (const String& text, Rectangle<int> area, Justification j, int, float = 0.7f)
+        void drawFittedText (const String& text, Rectangle<int> area, Justification j, int maxLines, float = 0.7f)
         {
-            drawText (text, area, j, true);
+            if (text.isEmpty() || area.isEmpty() || ! active()) return;
+            const int limit = jmax (1, maxLines);
+            const float px = jmax (8.0f, currentFont.getHeight());
+            const float lineH = px * 1.25f;
+            const float maxW = static_cast<float> (area.getWidth());
+
+            StringArray wrapped;
+            StringArray paras;
+            paras.addLines (text);
+            for (const auto& para : paras)
+            {
+                if (wrapped.size() >= limit) break;
+                if (para.isEmpty()) { wrapped.add ({}); continue; }
+                if (limit == 1 || currentFont.getStringWidthFloat (para) <= maxW)
+                {
+                    wrapped.add (para);
+                    continue;
+                }
+                StringArray words = StringArray::fromTokens (para, " \t", "");
+                String cur;
+                for (const auto& w : words)
+                {
+                    String cand = cur.isEmpty() ? w : (cur + " " + w);
+                    if (! cur.isEmpty() && currentFont.getStringWidthFloat (cand) > maxW)
+                    {
+                        wrapped.add (cur);
+                        if (wrapped.size() >= limit) { cur = {}; break; }
+                        cur = w;
+                    }
+                    else
+                    {
+                        cur = cand;
+                    }
+                }
+                if (cur.isNotEmpty() && wrapped.size() < limit)
+                    wrapped.add (cur);
+            }
+            if (wrapped.isEmpty()) return;
+
+            const float totalH = static_cast<float> (wrapped.size()) * lineH;
+            float y = static_cast<float> (area.getY());
+            if (j.testFlags (Justification::verticallyCentred))
+                y = static_cast<float> (area.getY()) + (static_cast<float> (area.getHeight()) - totalH) * 0.5f;
+            else if (j.testFlags (Justification::bottom))
+                y = static_cast<float> (area.getBottom()) - totalH;
+
+            saveState();
+            reduceClipRegion (area);
+            const int horizFlags = j.getFlags() & (Justification::left | Justification::right | Justification::horizontallyCentred);
+            const Justification lineJust ((horizFlags != 0 ? horizFlags : Justification::left) | Justification::verticallyCentred);
+            for (int i = 0; i < wrapped.size(); ++i)
+                drawText (wrapped[i], Rectangle<float> (static_cast<float> (area.getX()), y + static_cast<float> (i) * lineH, maxW, lineH), lineJust, true);
+            restoreState();
         }
         void drawFittedText (const String& text, int x, int y, int w, int h, Justification j, int maxLines, float minScale = 0.7f)
         {
@@ -1027,7 +1139,9 @@ namespace torq
         }
         void drawMultiLineText (const String& text, int x, int baselineY, int maxWidth, Justification j = Justification::left, float = 0.0f)
         {
-            drawText (text, Rectangle<int> (x, baselineY - roundToInt (currentFont.getHeight()), maxWidth, roundToInt (currentFont.getHeight() * 4.0f)), j);
+            const int topY = baselineY - roundToInt (currentFont.getAscent());
+            drawFittedText (text, Rectangle<int> (x, topY, jmax (1, maxWidth), roundToInt (currentFont.getHeight() * 12.0f)),
+                            Justification ((j.getFlags() & (Justification::left | Justification::right | Justification::horizontallyCentred)) | Justification::top), 10);
         }
 
         void drawImageAt (const Image& img, int x, int y, bool = false)
@@ -1080,10 +1194,10 @@ namespace torq
         [[nodiscard]] InternalContext getInternalContext() const noexcept { return {}; }
         void reduceClipRegion (Rectangle<int> r) { if (auto* g = active()) g->reduceClipRegion (r); }
         void reduceClipRegion (int x, int y, int w, int h) { reduceClipRegion ({ x, y, w, h }); }
-        void reduceClipRegion (const Path& p, const AffineTransform& = {})
+        void reduceClipRegion (const Path& p, const AffineTransform& t = {})
         {
             const auto b = p.getBounds();
-            if (! b.isEmpty()) reduceClipRegion (b.toNearestInt());
+            if (! b.isEmpty()) reduceClipRegion (Rectangle<float> (b).transformedBy (t).getSmallestIntegerContainer());
         }
         void addTransform (const AffineTransform& t) { if (auto* g = active()) g->addTransform (t); }
         void setOrigin (int x, int y) { addTransform (AffineTransform::translation (static_cast<float> (x), static_cast<float> (y))); }
@@ -1127,11 +1241,57 @@ namespace torq
         Colour currentColour = Colours::white;
     };
 
+    inline float Font::getStringWidthFloat (const String& s) const noexcept
+    {
+        if (s.isEmpty()) return 0.0f;
+        const float px = jmax (8.0f, opts.height);
+        float w = 0.0f;
+        if (const auto* face = Graphics::defaultFontFace())
+            w = face->measureTextWidth (s.toStdString(), px);
+        else
+            w = static_cast<float> (s.length()) * px * 0.56f;
+        if (opts.kerning != 0.0f && s.length() > 1)
+            w += opts.kerning * px * static_cast<float> (s.length() - 1);
+        return w;
+    }
+
+    inline void GlyphArrangement::draw (const Graphics& gConst) const
+    {
+        auto& g = const_cast<Graphics&> (gConst);
+        const Font savedFont = g.getCurrentFont();
+        for (const auto& run : runs)
+        {
+            g.setFont (run.font);
+            if (run.fitted)
+            {
+                g.drawFittedText (run.text, run.fitBox.toNearestInt(), run.fitJust, run.maxLines);
+            }
+            else if (std::abs (run.font.getExtraKerningFactor()) > 1.0e-4f && run.text.length() > 1)
+            {
+                float cx = run.x;
+                const float extra = run.font.getExtraKerningFactor() * run.font.getHeight();
+                const auto singleFont = run.font.withExtraKerningFactor (0.0f);
+                g.setFont (singleFont);
+                for (int i = 0; i < run.text.length(); ++i)
+                {
+                    const String ch = run.text.substring (i, i + 1);
+                    g.drawSingleLineText (ch, roundToInt (cx), roundToInt (run.y), Justification::left);
+                    cx += singleFont.getStringWidthFloat (ch) + extra;
+                }
+            }
+            else
+            {
+                g.drawSingleLineText (run.text, roundToInt (run.x), roundToInt (run.y), Justification::left);
+            }
+        }
+        g.setFont (savedFont);
+    }
+
     inline void TextLayout::draw (Graphics& g, Rectangle<float> area) const
     {
         g.setColour (text.getColour());
         g.setFont (text.getFont());
-        g.drawText (text.getText(), area, text.getJustification());
+        g.drawFittedText (text.getText(), area.toNearestInt(), text.getJustification(), jmax (1, getNumLines()));
     }
 
     inline void AudioThumbnail::drawChannels (Graphics& g, const Rectangle<int>& area, double startTime, double endTime, float vZoom) const

@@ -185,6 +185,22 @@ namespace
         if (pts.size() < 2 || halfW <= 0.0f)
             return;
 
+        auto pushCap = [&] (Point<float> pt)
+        {
+            if (halfW < 0.75f) return;
+            std::vector<Point<float>> cap;
+            cap.reserve (8);
+            for (int k = 0; k < 8; ++k)
+            {
+                const float ang = static_cast<float> (twoPi * k / 8.0);
+                cap.push_back ({ pt.x + std::cos (ang) * halfW, pt.y + std::sin (ang) * halfW });
+            }
+            outPolys.push_back (std::move (cap));
+        };
+
+        if (! closed)
+            pushCap (pts.front());
+
         const size_t segCount = closed ? pts.size() : (pts.size() - 1);
         for (size_t i = 0; i < segCount; ++i)
         {
@@ -205,17 +221,7 @@ namespace
             });
 
             // Add small 8-gon round cap/join at joint vertices for crisp corners
-            if (halfW >= 0.75f)
-            {
-                std::vector<Point<float>> cap;
-                cap.reserve (8);
-                for (int k = 0; k < 8; ++k)
-                {
-                    const float ang = static_cast<float> (twoPi * k / 8.0);
-                    cap.push_back ({ b.x + std::cos (ang) * halfW, b.y + std::sin (ang) * halfW });
-                }
-                outPolys.push_back (std::move (cap));
-            }
+            pushCap (b);
         }
     }
     inline uint32_t div255 (uint32_t x) noexcept
@@ -346,17 +352,19 @@ Colour Canvas::evalBrushAt (float x, float y) const noexcept
         return state.colour;
 
     const auto& g = state.gradient;
-    const float dx = g.p2.x - g.p1.x;
-    const float dy = g.p2.y - g.p1.y;
+    const auto tp1 = state.transform.transformPoint (g.p1);
+    const auto tp2 = state.transform.transformPoint (g.p2);
+    const float dx = tp2.x - tp1.x;
+    const float dy = tp2.y - tp1.y;
     const float len2 = dx * dx + dy * dy;
     if (len2 < 1e-6f)
         return g.sampleAt (0.0f);
 
     float t = 0.0f;
     if (g.isRadial)
-        t = std::hypot (x - g.p1.x, y - g.p1.y) / std::sqrt (len2);
+        t = std::hypot (x - tp1.x, y - tp1.y) / std::sqrt (len2);
     else
-        t = ((x - g.p1.x) * dx + (y - g.p1.y) * dy) / len2;
+        t = ((x - tp1.x) * dx + (y - tp1.y) * dy) / len2;
 
     return g.sampleAt (clamp (0.0f, 1.0f, t));
 }
@@ -455,7 +463,7 @@ void Canvas::fillAll (Colour c)
     fillSolidPixels (img, state.clip.getX(), state.clip.getY(), state.clip.getRight(), state.clip.getBottom(), c, op255);
 }
 
-void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& polys)
+void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& polys, bool nonZeroWinding)
 {
     if (! img.isValid() || state.clip.isEmpty() || polys.empty())
         return;
@@ -542,7 +550,8 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
             for (size_t i = 0; i + 1 < hits.size(); ++i)
             {
                 winding += hits[i].dir;
-                if (winding != 0)
+                const bool inside = nonZeroWinding ? (winding != 0) : ((winding & 1) != 0);
+                if (inside)
                 {
                     const float xL = clamp (fxStart, fxEnd, hits[i].x);
                     const float xR = clamp (fxStart, fxEnd, hits[i + 1].x);
@@ -620,17 +629,20 @@ void Canvas::fillPath (const Path& path)
     for (const auto& s : subs)
         if (s.pts.size() >= 3)
             polys.push_back (s.pts);
-    rasterizePolygons (polys);
+    rasterizePolygons (polys, path.isUsingNonZeroWinding());
 }
 
 void Canvas::strokePath (const Path& path, float thickness)
 {
     if (thickness <= 0.0f) return;
+    const float sx = std::hypot (state.transform.m00, state.transform.m10);
+    const float sy = std::hypot (state.transform.m01, state.transform.m11);
+    const float scale = max (0.01f, 0.5f * (sx + sy));
     const auto subs = flattenPath (path, state.transform);
     std::vector<std::vector<Point<float>>> polys;
     for (const auto& s : subs)
-        addStrokeRibbon (s.pts, s.closed, thickness * 0.5f, polys);
-    rasterizePolygons (polys);
+        addStrokeRibbon (s.pts, s.closed, thickness * scale * 0.5f, polys);
+    rasterizePolygons (polys, true);
 }
 
 void Canvas::fillRect (Rect<float> r)

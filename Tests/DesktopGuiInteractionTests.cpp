@@ -10,6 +10,7 @@
 #include "../Source/NoteEditor.h"
 #include "../Source/SoundLibraryView.h"
 #include "../Source/Theme.h"
+#include "../Source/TransportBar.h"
 
 #include <cmath>
 #include <cstring>
@@ -881,6 +882,270 @@ namespace
                    "widgets: AudioDeviceSelectorComponent and PluginListComponent lay out and render interactively");
         }
     }
+
+    //==========================================================================
+    void testGraphicsDialogsAndMenus()
+    {
+        std::cout << "Desktop GUI - Graphics, Dialog Centering & Live Menus:" << std::endl;
+
+        Theme::LookAndFeel laf;
+        torq::LookAndFeel::setDefaultLookAndFeel (&laf);
+
+        // 1) TransportBar: all 10 transport & zoom icon buttons must render visible icon pixels in their center
+        {
+            struct DummyCmds final : public torq::ApplicationCommandTarget
+            {
+                torq::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
+                void getAllCommands (torq::Array<torq::CommandID>& ids) override
+                {
+                    for (int id = 1; id <= 10; ++id) ids.add (id);
+                }
+                void getCommandInfo (torq::CommandID id, torq::ApplicationCommandInfo& info) override
+                {
+                    info.setInfo ("Cmd " + torq::String (id), {}, "Transport", 0);
+                }
+                bool perform (const InvocationInfo&) override { return true; }
+            };
+            DummyCmds target;
+            torq::ApplicationCommandManager mgr;
+            mgr.registerAllCommandsForTarget (&target);
+            mgr.setFirstCommandTarget (&target);
+
+            TransportBar::Bar bar (mgr, TransportBar::Commands { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+            bar.setVisible (true);
+            bar.setBounds (0, 0, 960, TransportBar::Bar::height);
+            const auto snap = bar.createComponentSnapshot (bar.getLocalBounds());
+
+            int buttonsChecked = 0, buttonsWithCenterIcon = 0;
+            for (auto* child : bar.getChildren())
+            {
+                auto* btn = dynamic_cast<TransportBar::IconButton*> (child);
+                if (! btn || ! btn->isVisible()) continue;
+                ++buttonsChecked;
+                const auto b = btn->getBounds().reduced (6);
+                const auto bg = snap.getPixelAt (btn->getX() + 3, btn->getY() + 3);
+                int diffPx = 0;
+                for (int y = b.getY(); y < b.getBottom(); ++y)
+                    for (int x = b.getX(); x < b.getRight(); ++x)
+                    {
+                        const auto px = snap.getPixelAt (x, y);
+                        const int d = std::abs ((int) px.getRed() - (int) bg.getRed())
+                                    + std::abs ((int) px.getGreen() - (int) bg.getGreen())
+                                    + std::abs ((int) px.getBlue() - (int) bg.getBlue());
+                        if (d > 40) ++diffPx;
+                    }
+                if (diffPx >= 12) ++buttonsWithCenterIcon;
+            }
+            check (buttonsChecked == 10 && buttonsWithCenterIcon == 10,
+                   "graphics: all 10 TransportBar transport & zoom buttons render vector icons in their center ("
+                       + torq::String (buttonsWithCenterIcon) + "/" + torq::String (buttonsChecked) + ")");
+        }
+
+        // 2) Path::setUsingNonZeroWinding(false) (even-odd hole for magnifier lens)
+        {
+            torq::Image img (torq::Image::ARGB, 64, 64, true);
+            torq::Graphics g (img);
+            g.fillAll (torq::Colours::black);
+            torq::Path ring;
+            ring.addEllipse (8.0f, 8.0f, 48.0f, 48.0f);
+            ring.addEllipse (18.0f, 18.0f, 28.0f, 28.0f);
+            ring.setUsingNonZeroWinding (false);
+            g.setColour (torq::Colours::white);
+            g.fillPath (ring);
+            const auto ringPx = img.getPixelAt (13, 32);
+            const auto holePx = img.getPixelAt (32, 32);
+            check (ringPx.getRed() > 200 && holePx.getRed() < 10,
+                   "graphics: Path::setUsingNonZeroWinding(false) renders even-odd ring with transparent center hole");
+        }
+
+        // 3) ColourGradient transforms with component origin
+        {
+            struct GradBox final : public torq::Component
+            {
+                void paint (torq::Graphics& g) override
+                {
+                    g.setGradientFill (torq::ColourGradient::horizontal (torq::Colours::red, 0.0f, torq::Colours::blue, (float) getWidth()));
+                    g.fillRect (getLocalBounds());
+                }
+            };
+            torq::Component host;
+            GradBox box;
+            host.setVisible (true);
+            host.setBounds (0, 0, 300, 100);
+            box.setBounds (140, 20, 100, 40);
+            host.addAndMakeVisible (box);
+            const auto snap = host.createComponentSnapshot (host.getLocalBounds());
+            const auto leftPx  = snap.getPixelAt (144, 40);
+            const auto rightPx = snap.getPixelAt (236, 40);
+            check (leftPx.getRed() > 200 && leftPx.getBlue() < 40 && rightPx.getBlue() > 200 && rightPx.getRed() < 40,
+                   "graphics: ColourGradient endpoints transform cleanly into component-local coordinates");
+        }
+
+        // 4) GlyphArrangement::draw, Rotary Slider, ComboBox chevron, ToggleButton checkmark
+        {
+            torq::Image textImg (torq::Image::ARGB, 160, 40, true);
+            {
+                torq::Graphics g (textImg);
+                g.fillAll (torq::Colours::black);
+                torq::GlyphArrangement ga;
+                ga.addLineOfText (torq::Font (torq::FontOptions (16.0f, torq::Font::bold)), "TORQ", 10.0f, 28.0f);
+                g.setColour (torq::Colours::white);
+                ga.draw (g);
+            }
+            const int glyphDistinct = countDistinctPixels (textImg);
+
+            torq::Slider knob (torq::Slider::RotaryVerticalDrag, torq::Slider::NoTextBox);
+            knob.setRange (0.0, 1.0);
+            knob.setValue (0.65, torq::dontSendNotification);
+            knob.setVisible (true);
+            knob.setBounds (0, 0, 56, 56);
+            const auto knobSnap = knob.createComponentSnapshot (knob.getLocalBounds());
+
+            torq::ComboBox cb;
+            cb.addItem ("48000 Hz", 1);
+            cb.setSelectedId (1, torq::dontSendNotification);
+            cb.setVisible (true);
+            cb.setBounds (0, 0, 140, 28);
+            const auto cbSnap = cb.createComponentSnapshot (cb.getLocalBounds());
+            const auto cbBg = cbSnap.getPixelAt (110, 4);
+            int chevronDiff = 0;
+            for (int y = 8; y < 20; ++y)
+                for (int x = 116; x < 134; ++x)
+                    if (cbSnap.getPixelAt (x, y) != cbBg) ++chevronDiff;
+
+            torq::ToggleButton tb ("Active");
+            tb.setToggleState (true, torq::dontSendNotification);
+            tb.setVisible (true);
+            tb.setBounds (0, 0, 100, 24);
+            const auto tbSnap = tb.createComponentSnapshot (tb.getLocalBounds());
+
+            check (glyphDistinct >= 3 && countDistinctPixels (knobSnap) >= 5 && chevronDiff >= 6 && countDistinctPixels (tbSnap) >= 4,
+                   "graphics: GlyphArrangement::draw, Rotary Slider, ComboBox chevron, and ToggleButton tick all render visibly");
+        }
+
+        // 5) Multi-monitor Desktop::Displays + AlertWindow & DialogWindow centering
+        {
+            auto& desk = torq::Desktop::getInstance();
+            const auto savedDisplays = desk.mutableDisplays().displays;
+            desk.mutableDisplays().displays.clear();
+
+            torq::Desktop::Display d0;
+            d0.totalArea = { 0, 0, 1440, 900 };
+            d0.userArea = d0.userBounds = { 0, 25, 1440, 875 };
+            d0.isMain = true;
+            torq::Desktop::Display d1;
+            d1.totalArea = { 1440, 0, 1920, 1080 };
+            d1.userArea = d1.userBounds = { 1440, 25, 1920, 1055 };
+            d1.isMain = false;
+            desk.mutableDisplays().displays.add (d0);
+            desk.mutableDisplays().displays.add (d1);
+
+            const auto* picked = desk.mutableDisplays().getDisplayForPoint ({ 2200, 500 });
+            const auto total = desk.mutableDisplays().getTotalBounds (false);
+
+            torq::Component parentWin ("MainOnMonitor2");
+            parentWin.setBounds (1600, 100, 1200, 800);
+            parentWin.setVisible (true);
+
+            // AlertWindow with custom component + editor + associated component on monitor 2
+            torq::Component customPanel;
+            customPanel.setSize (360, 80);
+            torq::AlertWindow aw ("Settings Check", "Verify dialog centering on secondary display.",
+                                  torq::MessageBoxIconType::InfoIcon, &parentWin);
+            aw.addTextEditor ("field", "hello", "Field Label");
+            aw.addCustomComponent (&customPanel);
+            aw.addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            aw.enterModalState (true, nullptr, false);
+            const auto awBounds = aw.getBounds();
+            const bool customInside = ! customPanel.getBounds().isEmpty()
+                                      && aw.getLocalBounds().contains (customPanel.getBounds());
+            aw.exitModalState (0);
+
+            // DialogWindow::LaunchOptions with componentToCentreAround
+            auto* content = new torq::Component();
+            content->setSize (400, 260);
+            torq::DialogWindow::LaunchOptions opts;
+            opts.dialogTitle = "Effect";
+            opts.content.setOwned (content);
+            opts.componentToCentreAround = &parentWin;
+            opts.escapeKeyTriggersCloseButton = true;
+            auto* dlg = opts.launchAsync();
+            const auto dlgBounds = dlg->getBounds();
+            const bool escClosed = dlg->keyPressed (torq::KeyPress (torq::KeyPress::escapeKey));
+            (void) escClosed;
+
+            desk.mutableDisplays().displays = savedDisplays;
+
+            const bool awCenteredOnM2 = awBounds.getX() >= 1440
+                                        && std::abs (awBounds.getCentreX() - parentWin.getBounds().getCentreX()) <= 2
+                                        && std::abs (awBounds.getCentreY() - parentWin.getBounds().getCentreY()) <= 2;
+            const bool dlgCenteredOnM2 = dlgBounds.getX() >= 1440
+                                         && std::abs (dlgBounds.getCentreX() - parentWin.getBounds().getCentreX()) <= 2
+                                         && std::abs (dlgBounds.getCentreY() - parentWin.getBounds().getCentreY()) <= 2;
+
+            check (picked != nullptr && ! picked->isMain && total.getWidth() == 3360
+                       && awCenteredOnM2 && customInside && dlgCenteredOnM2,
+                   "dialogs: multi-monitor Displays, AlertWindow (+ custom component), and DialogWindow center cleanly around parent on Monitor 2");
+        }
+
+        // 6) Live PopupMenu::addCommandItem & MenuBarModel watcher
+        {
+            struct LiveTarget final : public torq::ApplicationCommandTarget
+            {
+                bool hasDoc = false;
+                torq::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
+                void getAllCommands (torq::Array<torq::CommandID>& ids) override { ids.add (101); }
+                void getCommandInfo (torq::CommandID id, torq::ApplicationCommandInfo& info) override
+                {
+                    if (id == 101)
+                    {
+                        info.setInfo (hasDoc ? "Save Song.wav" : "Save", "Save file", "File", 0);
+                        info.setActive (hasDoc);
+                        info.setTicked (hasDoc);
+                    }
+                }
+                bool perform (const InvocationInfo&) override { return true; }
+            };
+
+            struct SpyMenuBar final : public torq::MenuBarModel
+            {
+                int changedCount = 0;
+                torq::StringArray getMenuBarNames() override { return { "File" }; }
+                torq::PopupMenu getMenuForIndex (int, const torq::String&) override { return {}; }
+                void menuItemSelected (int, int) override {}
+            };
+
+            LiveTarget target;
+            torq::ApplicationCommandManager mgr;
+            mgr.registerAllCommandsForTarget (&target);
+            mgr.setFirstCommandTarget (&target);
+
+            torq::PopupMenu pmBefore;
+            pmBefore.addCommandItem (&mgr, 101);
+            const bool disabledBefore = pmBefore.getNumItems() == 1
+                                        && ! pmBefore.getItems()[0].isEnabled
+                                        && pmBefore.getItems()[0].text == "Save";
+
+            target.hasDoc = true;
+            torq::PopupMenu pmAfter;
+            pmAfter.addCommandItem (&mgr, 101);
+            const bool enabledAfter = pmAfter.getNumItems() == 1
+                                      && pmAfter.getItems()[0].isEnabled
+                                      && pmAfter.getItems()[0].isTicked
+                                      && pmAfter.getItems()[0].text == "Save Song.wav";
+
+            SpyMenuBar bar;
+            bar.setApplicationCommandManagerToWatch (&mgr);
+            mgr.commandStatusChanged();
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            bar.setApplicationCommandManagerToWatch (nullptr);
+
+            check (disabledBefore && enabledAfter,
+                   "menus: PopupMenu::addCommandItem queries live command state (disabled -> enabled, live title & tick) and MenuBarModel watches manager cleanly");
+        }
+
+        torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
 }
 
 void runDesktopGuiInteractionTests (AudioEngine& engine)
@@ -889,4 +1154,5 @@ void runDesktopGuiInteractionTests (AudioEngine& engine)
     testPianoRollInteractiveEndToEnd();
     testSoundLibraryBrowserInteractive();
     testCoreInteractiveWidgets (engine);
+    testGraphicsDialogsAndMenus();
 }

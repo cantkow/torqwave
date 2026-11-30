@@ -796,11 +796,48 @@ namespace
 }
 @end
 
+namespace torq
+{
+    static void refreshMacMenuForDelegate (NSMenu* menu, int topIdx, NSString* title, NSMutableArray<TorqMenuTarget*>* targets);
+    static void syncMacMainMenuOnLaunch();
+    static int gOpenMenuDepth = 0;
+}
+
+@interface TorqMenuDelegate : NSObject <NSMenuDelegate>
+@property (nonatomic, assign) int topLevelIndex;
+@property (nonatomic, copy) NSString* menuTitle;
+@property (nonatomic, strong) NSMutableArray<TorqMenuTarget*>* targets;
+@end
+
+@implementation TorqMenuDelegate
+- (void) menuNeedsUpdate:(NSMenu*)menu
+{
+    if (! self.targets) self.targets = [NSMutableArray array];
+    torq::refreshMacMenuForDelegate (menu, self.topLevelIndex, self.menuTitle, self.targets);
+}
+- (void) menuWillOpen:(NSMenu*)menu
+{
+    (void) menu;
+    ++torq::gOpenMenuDepth;
+}
+- (void) menuDidClose:(NSMenu*)menu
+{
+    (void) menu;
+    if (torq::gOpenMenuDepth > 0) --torq::gOpenMenuDepth;
+}
+@end
+
 @interface TorqAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, strong) NSTimer* pumpTimer;
 @end
 
 @implementation TorqAppDelegate
+
+- (void) applicationDidFinishLaunching:(NSNotification*)note
+{
+    (void) note;
+    torq::syncMacMainMenuOnLaunch();
+}
 
 - (void) tickPump:(NSTimer*)timer
 {
@@ -1069,6 +1106,7 @@ namespace
     static MenuBarModel* gMacMenuModel = nullptr;
     static PopupMenu gMacExtraAppleMenu;
     static NSMutableArray<TorqMenuTarget*>* gMenuTargets = nil;
+    static NSMutableArray<TorqMenuDelegate*>* gMenuDelegates = nil;
 
     static void applyShortcutToItem (NSMenuItem* mi, ApplicationCommandManager* mgr, CommandID cmdId)
     {
@@ -1101,9 +1139,12 @@ namespace
 
     static NSMenu* buildNSMenu (const PopupMenu& pm, NSString* title, int topIdx,
                                 MenuBarModel* barModel, NSMutableArray<TorqMenuTarget*>* targets,
+                                int* chosenOut = nullptr);
+
+    static void populateNSMenu (NSMenu* menu, const PopupMenu& pm, int topIdx,
+                                MenuBarModel* barModel, NSMutableArray<TorqMenuTarget*>* targets,
                                 int* chosenOut = nullptr)
     {
-        NSMenu* menu = [[NSMenu alloc] initWithTitle:(title ? title : @"")];
         menu.autoenablesItems = NO;
         for (const auto& item : pm.getItems())
         {
@@ -1128,7 +1169,7 @@ namespace
             {
                 mi.submenu = buildNSMenu (*item.subMenu, label, topIdx, barModel, targets, chosenOut);
             }
-            else if (item.isEnabled)
+            else
             {
                 TorqMenuTarget* tgt = [[TorqMenuTarget alloc] init];
                 const int itemId = item.itemID;
@@ -1149,19 +1190,39 @@ namespace
             }
             [menu addItem:mi];
         }
+    }
+
+    static NSMenu* buildNSMenu (const PopupMenu& pm, NSString* title, int topIdx,
+                                MenuBarModel* barModel, NSMutableArray<TorqMenuTarget*>* targets,
+                                int* chosenOut)
+    {
+        NSMenu* menu = [[NSMenu alloc] initWithTitle:(title ? title : @"")];
+        populateNSMenu (menu, pm, topIdx, barModel, targets, chosenOut);
         return menu;
     }
 
     static void rebuildMacMainMenu()
     {
         if (! desktopGuiActive()) return;
+        if (! [NSThread isMainThread])
+        {
+            dispatch_async (dispatch_get_main_queue(), ^{ rebuildMacMainMenu(); });
+            return;
+        }
+        if (gOpenMenuDepth > 0) return;
         @autoreleasepool
         {
-            if (! gMenuTargets) gMenuTargets = [NSMutableArray array];
+            if (! gMenuTargets)   gMenuTargets = [NSMutableArray array];
+            if (! gMenuDelegates) gMenuDelegates = [NSMutableArray array];
             [gMenuTargets removeAllObjects];
+            [gMenuDelegates removeAllObjects];
 
             NSMenu* mainMenu = [[NSMenu alloc] initWithTitle:@"MainMenu"];
-            NSString* appName = [[NSProcessInfo processInfo] processName];
+            NSString* appName = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+            if (! appName || [appName length] == 0)
+                appName = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
+            if (! appName || [appName length] == 0)
+                appName = [[NSProcessInfo processInfo] processName];
 
             // Application menu
             NSMenuItem* appItem = [[NSMenuItem alloc] initWithTitle:appName action:nil keyEquivalent:@""];
@@ -1188,14 +1249,41 @@ namespace
                     NSString* title = [NSString stringWithUTF8String:names[i].toRawUTF8()];
                     if (! title) title = @"";
                     const auto pm = gMacMenuModel->getMenuForIndex (i, names[i]);
+                    TorqMenuDelegate* del = [[TorqMenuDelegate alloc] init];
+                    del.topLevelIndex = i;
+                    del.menuTitle = title;
+                    del.targets = [NSMutableArray array];
+                    NSMenu* sub = buildNSMenu (pm, title, i, gMacMenuModel, del.targets);
+                    sub.delegate = del;
+                    [gMenuDelegates addObject:del];
+
                     NSMenuItem* topItem = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
-                    topItem.submenu = buildNSMenu (pm, title, i, gMacMenuModel, gMenuTargets);
+                    topItem.submenu = sub;
                     [mainMenu addItem:topItem];
                 }
             }
             [NSApp setMainMenu:mainMenu];
         }
     }
+}
+
+static void refreshMacMenuForDelegate (NSMenu* menu, int topIdx, NSString* title, NSMutableArray<TorqMenuTarget*>* targets)
+{
+    if (! desktopGuiActive() || ! gMacMenuModel || ! menu) return;
+    @autoreleasepool
+    {
+        const String name = title ? String::fromUTF8 ([title UTF8String]) : String();
+        const auto pm = gMacMenuModel->getMenuForIndex (topIdx, name);
+        [targets removeAllObjects];
+        [menu removeAllItems];
+        populateNSMenu (menu, pm, topIdx, gMacMenuModel, targets, nullptr);
+    }
+}
+
+static void syncMacMainMenuOnLaunch()
+{
+    if (gMacMenuModel != nullptr)
+        rebuildMacMainMenu();
 }
 
 std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component& owner, int styleFlags, void*)
@@ -1277,8 +1365,17 @@ void MenuBarModel::setMacMainMenu (MenuBarModel* model, const PopupMenu* extraAp
 
 void MenuBarModel::menuItemsChanged()
 {
-    if (gMacMenuModel == this)
-        rebuildMacMainMenu();
+    if (gMacMenuModel != this || ! desktopGuiActive())
+        return;
+    static std::atomic<bool> rebuildScheduled { false };
+    if (rebuildScheduled.exchange (true))
+        return;
+    dispatch_after (dispatch_time (DISPATCH_TIME_NOW, static_cast<int64_t> (150 * NSEC_PER_MSEC)),
+                    dispatch_get_main_queue(), ^{
+                        rebuildScheduled.store (false);
+                        if (gMacMenuModel != nullptr && gOpenMenuDepth == 0)
+                            rebuildMacMainMenu();
+                    });
 }
 
 void AlertWindow::showMessageBoxAsync (MessageBoxIconType icon, const String& title, const String& msg, const String& btn, Component*, ModalCallbackFunction::Callback* cb)

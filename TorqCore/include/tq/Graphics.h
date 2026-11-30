@@ -423,7 +423,8 @@ namespace tq
             }
             closeSubPath();
         }
-        void setUsingNonZeroWinding (bool) noexcept {}
+        void setUsingNonZeroWinding (bool useNonZero) noexcept { nonZeroWinding = useNonZero; }
+        [[nodiscard]] bool isUsingNonZeroWinding() const noexcept { return nonZeroWinding; }
         [[nodiscard]] Point<float> getCurrentPosition() const noexcept
         {
             for (auto it = segs.rbegin(); it != segs.rend(); ++it)
@@ -455,6 +456,7 @@ namespace tq
 
     private:
         std::vector<Segment> segs;
+        bool nonZeroWinding = true;
     };
 
     struct ColourGradient
@@ -554,6 +556,6 @@ namespace tq
 
         void blendPixel (int x, int y, Colour src, uint8_t coverage) noexcept;
         Colour evalBrushAt (float x, float y) const noexcept;
-        void rasterizePolygons (const std::vector<std::vector<Point<float>>>& polys);
+        void rasterizePolygons (const std::vector<std::vector<Point<float>>>& polys, bool nonZeroWinding = true);
     };
 }

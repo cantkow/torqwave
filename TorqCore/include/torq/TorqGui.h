@@ -151,12 +151,12 @@ namespace torq
         }
         [[nodiscard]] bool isColourSpecified (int colourId) const { return colours.find (colourId) != colours.end(); }
 
-        virtual void drawButtonBackground (Graphics&, Button&, const Colour&, bool, bool) {}
+        virtual void drawButtonBackground (Graphics& g, Button& button, const Colour& backgroundColour, bool highlighted, bool down);
         virtual void drawButtonText (Graphics&, TextButton&, bool, bool) {}
-        virtual void drawToggleButton (Graphics&, ToggleButton&, bool, bool) {}
-        virtual void drawLinearSlider (Graphics&, int, int, int, int, float, float, float, int, Slider&) {}
-        virtual void drawRotarySlider (Graphics&, int, int, int, int, float, float, float, Slider&) {}
-        virtual void drawComboBox (Graphics&, int, int, bool, int, int, int, int, ComboBox&) {}
+        virtual void drawToggleButton (Graphics& g, ToggleButton& button, bool highlighted, bool down);
+        virtual void drawLinearSlider (Graphics& g, int x, int y, int width, int height, float sliderPos, float minSliderPos, float maxSliderPos, int style, Slider& slider);
+        virtual void drawRotarySlider (Graphics& g, int x, int y, int width, int height, float sliderPosProportional, float rotaryStartAngle, float rotaryEndAngle, Slider& slider);
+        virtual void drawComboBox (Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY, int buttonW, int buttonH, ComboBox& box);
         virtual void drawPopupMenuBackground (Graphics&, int, int) {}
         virtual void drawPopupMenuItem (Graphics&, const Rectangle<int>&, bool, bool, bool, bool, bool, const String&, const String&, const void*, const Colour*) {}
         template <typename OptionsT>
@@ -186,9 +186,9 @@ namespace torq
             g.drawText (item.text, area.reduced (8, 0), Justification::centredLeft);
         }
         virtual void drawLabel (Graphics&, Label&) {}
-        virtual void drawScrollbar (Graphics&, ScrollBar&, int, int, int, int, bool, int, int, bool, bool) {}
-        virtual void drawTextEditorOutline (Graphics&, int, int, TextEditor&) {}
-        virtual void fillTextEditorBackground (Graphics&, int, int, TextEditor&) {}
+        virtual void drawScrollbar (Graphics& g, ScrollBar& bar, int x, int y, int width, int height, bool isVertical, int thumbStartPosition, int thumbSize, bool isMouseOver, bool isMouseDown);
+        virtual void drawTextEditorOutline (Graphics& g, int width, int height, TextEditor& editor);
+        virtual void fillTextEditorBackground (Graphics& g, int width, int height, TextEditor& editor);
         virtual Font getTextButtonFont (TextButton&, int) { return Font (13.0f); }
         virtual Font getLabelFont (Label&) { return Font (13.0f); }
         virtual Font getComboBoxFont (ComboBox&) { return Font (13.0f); }
@@ -279,9 +279,47 @@ namespace torq
         {
             Array<Display> displays { Display {} };
             [[nodiscard]] const Display* getPrimaryDisplay() const noexcept { return displays.isEmpty() ? nullptr : &displays.getReference (0); }
-            [[nodiscard]] const Display* getDisplayForRect (Rectangle<int>) const noexcept { return getPrimaryDisplay(); }
-            [[nodiscard]] const Display* getDisplayForPoint (Point<int>) const noexcept { return getPrimaryDisplay(); }
-            [[nodiscard]] Rectangle<int> getTotalBounds (bool) const noexcept { return { 0, 0, 1440, 900 }; }
+            [[nodiscard]] const Display* getDisplayForRect (Rectangle<int> rect) const noexcept
+            {
+                if (displays.isEmpty()) return nullptr;
+                const Display* best = &displays.getReference (0);
+                int64 bestArea = -1;
+                for (int i = 0; i < displays.size(); ++i)
+                {
+                    const auto& d = displays.getReference (i);
+                    const auto inter = d.totalArea.getIntersection (rect);
+                    const int64 a = static_cast<int64> (inter.getWidth()) * static_cast<int64> (inter.getHeight());
+                    if (a > bestArea) { bestArea = a; best = &d; }
+                }
+                if (bestArea > 0) return best;
+                return getDisplayForPoint (rect.getCentre());
+            }
+            [[nodiscard]] const Display* getDisplayForPoint (Point<int> pt) const noexcept
+            {
+                if (displays.isEmpty()) return nullptr;
+                const Display* nearest = &displays.getReference (0);
+                double bestDist = 1.0e30;
+                for (int i = 0; i < displays.size(); ++i)
+                {
+                    const auto& d = displays.getReference (i);
+                    if (d.totalArea.contains (pt)) return &d;
+                    const double dx = static_cast<double> (pt.x - d.totalArea.getCentreX());
+                    const double dy = static_cast<double> (pt.y - d.totalArea.getCentreY());
+                    const double dist = dx * dx + dy * dy;
+                    if (dist < bestDist) { bestDist = dist; nearest = &d; }
+                }
+                return nearest;
+            }
+            [[nodiscard]] Rectangle<int> getTotalBounds (bool userAreaOnly) const noexcept
+            {
+                Rectangle<int> total;
+                for (int i = 0; i < displays.size(); ++i)
+                {
+                    const auto& d = displays.getReference (i);
+                    total = total.getUnion (userAreaOnly ? d.userArea : d.totalArea);
+                }
+                return total.isEmpty() ? Rectangle<int> (0, 0, 1440, 900) : total;
+            }
         };
 
         static Desktop& getInstance() { static Desktop d; return d; }
@@ -422,9 +460,39 @@ namespace torq
         void setCentrePosition (int cx, int cy) { setBounds (bounds.withCentre ({ cx, cy })); }
         void centreWithSize (int w, int h)
         {
-            const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay();
+            const auto& displays = Desktop::getInstance().getDisplays();
+            const Desktop::Display* d = nullptr;
+            if (parent == nullptr)
+            {
+                Component* ref = nullptr;
+                auto& desk = Desktop::getInstance();
+                for (int i = 0; i < desk.getNumComponents(); ++i)
+                {
+                    auto* c = desk.getComponent (i);
+                    if (c == nullptr || c == this || ! c->isVisible() || c->getBounds().isEmpty())
+                        continue;
+                    if (c->isActiveWindow()) { ref = c; break; }
+                    if (ref == nullptr) ref = c;
+                }
+                if (ref != nullptr)
+                    d = displays.getDisplayForRect (ref->getScreenBounds());
+            }
+            if (d == nullptr) d = displays.getPrimaryDisplay();
             const auto area = d ? d->userArea : Rectangle<int> (0, 25, 1440, 875);
-            setBounds (area.getX() + (area.getWidth() - w) / 2, area.getY() + (area.getHeight() - h) / 2, w, h);
+            const Rectangle<int> r (area.getX() + (area.getWidth() - w) / 2,
+                                    area.getY() + (area.getHeight() - h) / 2, w, h);
+            setBounds (r.constrainedWithin (area));
+        }
+        void centreAroundComponent (Component* target, int w, int h)
+        {
+            if (target == nullptr) { centreWithSize (w, h); return; }
+            const auto* ref = target->getTopLevelComponent();
+            auto refBounds = (ref != nullptr && ! ref->getScreenBounds().isEmpty()) ? ref->getScreenBounds() : target->getScreenBounds();
+            if (refBounds.isEmpty()) { centreWithSize (w, h); return; }
+            const auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (refBounds);
+            const auto area = d ? d->userArea : Rectangle<int> (0, 25, 1440, 875);
+            const Rectangle<int> r (refBounds.getCentreX() - w / 2, refBounds.getCentreY() - h / 2, w, h);
+            setBounds (r.constrainedWithin (area));
         }
 
         [[nodiscard]] Rectangle<int> getBounds() const noexcept      { return bounds; }
@@ -884,10 +952,17 @@ namespace torq
             deleteOnExitModal = deleteWhenDismissed;
             if (parent == nullptr)
             {
+                if (bounds.isEmpty() || (bounds.getX() == 0 && bounds.getY() == 0))
+                {
+                    const int w = bounds.getWidth() > 0 ? bounds.getWidth() : 420;
+                    const int h = bounds.getHeight() > 0 ? bounds.getHeight() : 180;
+                    if (modalCentreTarget != nullptr)
+                        centreAroundComponent (modalCentreTarget.getComponent(), w, h);
+                    else
+                        centreWithSize (w, h);
+                }
                 if (! peer)
                     addToDesktop (ComponentPeer::windowHasTitleBar | ComponentPeer::windowHasCloseButton | ComponentPeer::windowHasDropShadow);
-                if (bounds.isEmpty())
-                    centreWithSize (420, 180);
                 setVisible (true);
                 toFront (true);
             }
@@ -936,6 +1011,9 @@ namespace torq
             return visible;
         }
         void setBoundsInset (int) {}
+
+    protected:
+        SafePointer<Component> modalCentreTarget;
 
     private:
         struct MouseListenerEntry { MouseListener* listener = nullptr; bool wantsNested = false; };
@@ -1184,17 +1262,12 @@ namespace torq
                                   ? findColour (bgId)
                                   : (toggleState ? Colour (0xffff5c1fu) : Colour (0xff262a32u));
             getLookAndFeel().drawButtonBackground (g, *this, bg, isMouseOver(), isMouseButtonDown());
-            if (! getLookAndFeel().isColourSpecified (bgId) && ! isColourSpecified (bgId))
-            {
-                const auto r = getLocalBounds().toFloat().reduced (0.5f);
-                g.setColour (bg);
-                g.fillRoundedRectangle (r, 4.0f);
-                g.setColour (Colour (0xff3a404cu));
-                g.drawRoundedRectangle (r, 4.0f, 1.0f);
-            }
             const int txtId = toggleState ? textColourOnId : textColourOffId;
-            g.setColour (isColourSpecified (txtId) || getLookAndFeel().isColourSpecified (txtId) ? findColour (txtId) : Colours::white);
-            g.drawText (buttonText, getLocalBounds(), Justification::centred);
+            Colour tc = isColourSpecified (txtId) || getLookAndFeel().isColourSpecified (txtId) ? findColour (txtId) : Colours::white;
+            if (! isEnabled()) tc = tc.withMultipliedAlpha (0.45f);
+            g.setColour (tc);
+            g.setFont (getLookAndFeel().getTextButtonFont (*this, getHeight()));
+            g.drawText (buttonText, getLocalBounds().reduced (4, 0), Justification::centred);
         }
     };
 
@@ -1205,13 +1278,7 @@ namespace torq
         explicit ToggleButton (const String& text = {}) : Button (text) { setClickingTogglesState (true); }
         void paint (Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat();
-            const float box = jmin (16.0f, b.getHeight() - 4.0f);
-            const Rectangle<float> bx (b.getX() + 2.0f, b.getCentreY() - box * 0.5f, box, box);
-            g.setColour (toggleState ? Colour (0xffff5c1fu) : Colour (0xff262a32u));
-            g.fillRoundedRectangle (bx, 3.0f);
-            g.setColour (Colour (0xffe6e9efu));
-            g.drawText (buttonText, getLocalBounds().withTrimmedLeft (roundToInt (box) + 8), Justification::centredLeft);
+            getLookAndFeel().drawToggleButton (g, *this, isMouseOver(), isMouseButtonDown());
         }
     };
 
@@ -1401,19 +1468,13 @@ namespace torq
                                                    prop, 3.769911f, 8.796459f, *this);
                 return;
             }
-            const auto r = area.toFloat().reduced (2.0f);
-            g.setColour (Colour (0xff262a32u));
-            g.fillRoundedRectangle (r, 3.0f);
-            g.setColour (Colour (0xffff5c1fu));
-            if (style == LinearVertical || style == LinearBarVertical)
-            {
-                const float fillH = r.getHeight() * prop;
-                g.fillRoundedRectangle ({ r.getX(), r.getBottom() - fillH, r.getWidth(), fillH }, 3.0f);
-            }
-            else
-            {
-                g.fillRoundedRectangle ({ r.getX(), r.getY(), r.getWidth() * prop, r.getHeight() }, 3.0f);
-            }
+            const bool vertical = (style == LinearVertical || style == LinearBarVertical);
+            const float minPos = vertical ? static_cast<float> (area.getBottom()) : static_cast<float> (area.getX());
+            const float maxPos = vertical ? static_cast<float> (area.getY()) : static_cast<float> (area.getRight());
+            const float pos = vertical ? (static_cast<float> (area.getBottom()) - prop * static_cast<float> (area.getHeight()))
+                                       : (static_cast<float> (area.getX()) + prop * static_cast<float> (area.getWidth()));
+            getLookAndFeel().drawLinearSlider (g, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
+                                               pos, minPos, maxPos, static_cast<int> (style), *this);
         }
 
     private:
@@ -1525,20 +1586,15 @@ namespace torq
 
         void paint (Graphics& g) override
         {
-            const auto r = getLocalBounds().toFloat().reduced (0.5f);
-            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
-                                  ? findColour (backgroundColourId) : Colour (0xff262a32u);
-            g.setColour (bg);
-            g.fillRoundedRectangle (r, 4.0f);
-            if (isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId))
-            {
-                g.setColour (findColour (outlineColourId));
-                g.drawRoundedRectangle (r, 4.0f, 1.0f);
-            }
-            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
-                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            const int w = getWidth(), h = getHeight();
+            const int arrowW = jmin (24, jmax (16, h));
+            getLookAndFeel().drawComboBox (g, w, h, isMouseButtonDown(), w - arrowW, 0, arrowW, h, *this);
+            Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                            ? findColour (textColourId) : Colour (0xffe6e9efu);
+            if (! isEnabled()) tc = tc.withMultipliedAlpha (0.45f);
             g.setColour (tc);
-            g.drawText (getText(), getLocalBounds().reduced (6, 0), Justification::centredLeft);
+            g.setFont (getLookAndFeel().getComboBoxFont (*this));
+            g.drawText (getText(), getLocalBounds().withTrimmedLeft (8).withTrimmedRight (arrowW + 2), Justification::centredLeft);
         }
     private:
         int selectedId = 0;
@@ -1794,14 +1850,10 @@ namespace torq
 
         void paint (Graphics& g) override
         {
-            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
-                                  ? findColour (backgroundColourId) : Colour (0xff1c1f25u);
-            g.setColour (bg);
-            g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f);
-            const bool focused = hasKeyboardFocus (false);
-            g.setColour (focused ? Colour (0xffff5c1fu) : Colour (0xff3a404cu));
-            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f, 1.0f);
+            getLookAndFeel().fillTextEditorBackground (g, getWidth(), getHeight(), *this);
+            getLookAndFeel().drawTextEditorOutline (g, getWidth(), getHeight(), *this);
 
+            const bool focused = hasKeyboardFocus (false);
             const auto textArea = getLocalBounds().reduced (6, 2);
             const String shown = displayText();
             if (focused && selStart != selEnd && shown.isNotEmpty())
@@ -1966,15 +2018,11 @@ namespace torq
         {
             const auto bounds = getLocalBounds();
             if (bounds.isEmpty()) return;
-            if (isColourSpecified (trackColourId) || getLookAndFeel().isColourSpecified (trackColourId))
-            {
-                const Colour track = findColour (trackColourId);
-                if (! track.isTransparent()) { g.setColour (track); g.fillRect (bounds); }
-            }
-            const Colour thumb = isColourSpecified (thumbColourId) || getLookAndFeel().isColourSpecified (thumbColourId)
-                                     ? findColour (thumbColourId) : Colour (0xff666e7au);
-            g.setColour (draggingThumb ? thumb.brighter (0.25f) : thumb);
-            g.fillRoundedRectangle (getThumbBounds().toFloat().reduced (1.0f), 3.0f);
+            const auto tb = getThumbBounds();
+            const int thumbStart = vertical ? tb.getY() : tb.getX();
+            const int thumbSize  = vertical ? tb.getHeight() : tb.getWidth();
+            getLookAndFeel().drawScrollbar (g, *this, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
+                                            vertical, thumbStart, thumbSize, isMouseOver(), draggingThumb);
         }
     private:
         bool vertical = true, autoHide = true, draggingThumb = false;
@@ -1983,6 +2031,233 @@ namespace torq
         double dragStartVal = 0.0;
         std::vector<Listener*> listeners;
     };
+
+    inline void LookAndFeel::drawButtonBackground (Graphics& g, Button& button, const Colour& backgroundColour, bool highlighted, bool down)
+    {
+        const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
+        auto fill = backgroundColour;
+        if (down)             fill = fill.brighter (0.18f);
+        else if (highlighted) fill = fill.brighter (0.10f);
+        if (! button.isEnabled()) fill = fill.withMultipliedAlpha (0.5f);
+        g.setColour (fill);
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (button.getToggleState() ? fill.brighter (0.35f) : Colour (0xff434a54u));
+        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    }
+
+    inline void LookAndFeel::drawToggleButton (Graphics& g, ToggleButton& button, bool highlighted, bool down)
+    {
+        const auto b = button.getLocalBounds().toFloat();
+        const float box = jmin (16.0f, jmax (10.0f, b.getHeight() - 6.0f));
+        const Rectangle<float> bx (b.getX() + 2.0f, b.getCentreY() - box * 0.5f, box, box);
+        const bool on = button.getToggleState();
+        const Colour tickCol = button.isEnabled()
+                                   ? (button.isColourSpecified (ToggleButton::tickColourId) || isColourSpecified (ToggleButton::tickColourId)
+                                          ? button.findColour (ToggleButton::tickColourId) : Colour (0xffff5c1fu))
+                                   : (button.isColourSpecified (ToggleButton::tickDisabledColourId) || isColourSpecified (ToggleButton::tickDisabledColourId)
+                                          ? button.findColour (ToggleButton::tickDisabledColourId) : Colour (0xff555d68u));
+        Colour boxFill = on ? tickCol : (highlighted || down ? Colour (0xff2c323bu) : Colour (0xff1c2026u));
+        if (! button.isEnabled()) boxFill = boxFill.withMultipliedAlpha (0.5f);
+        g.setColour (boxFill);
+        g.fillRoundedRectangle (bx, 3.0f);
+        g.setColour (on ? tickCol.brighter (0.2f) : (highlighted ? tickCol.withAlpha (0.7f) : Colour (0xff4a525eu)));
+        g.drawRoundedRectangle (bx.reduced (0.5f), 3.0f, 1.0f);
+
+        if (on)
+        {
+            Path tick;
+            tick.startNewSubPath (bx.getX() + box * 0.22f, bx.getCentreY() + box * 0.02f);
+            tick.lineTo (bx.getX() + box * 0.43f, bx.getY() + box * 0.72f);
+            tick.lineTo (bx.getRight() - box * 0.20f, bx.getY() + box * 0.27f);
+            g.setColour (Colours::white.withAlpha (button.isEnabled() ? 1.0f : 0.5f));
+            g.strokePath (tick, PathStrokeType (1.8f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+
+        Colour tc = button.isColourSpecified (ToggleButton::textColourId) || isColourSpecified (ToggleButton::textColourId)
+                        ? button.findColour (ToggleButton::textColourId) : Colour (0xffe6e9efu);
+        if (! button.isEnabled()) tc = tc.withMultipliedAlpha (0.45f);
+        g.setColour (tc);
+        g.setFont (Font (13.0f));
+        g.drawText (button.getButtonText(), button.getLocalBounds().withTrimmedLeft (roundToInt (box) + 8), Justification::centredLeft);
+    }
+
+    inline void LookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int width, int height,
+                                               float sliderPos, float, float, int style, Slider& slider)
+    {
+        const auto area = Rectangle<int> (x, y, width, height).toFloat();
+        if (area.isEmpty()) return;
+        const bool enabled = slider.isEnabled();
+        const Colour bgCol = slider.isColourSpecified (Slider::backgroundColourId) || isColourSpecified (Slider::backgroundColourId)
+                                 ? slider.findColour (Slider::backgroundColourId) : Colour (0xff16191du);
+        const Colour trackCol = slider.isColourSpecified (Slider::trackColourId) || isColourSpecified (Slider::trackColourId)
+                                    ? slider.findColour (Slider::trackColourId) : Colour (0xff4a9fe0u);
+        const Colour thumbCol = slider.isColourSpecified (Slider::thumbColourId) || isColourSpecified (Slider::thumbColourId)
+                                    ? slider.findColour (Slider::thumbColourId) : Colour (0xffe6e9efu);
+        const float alpha = enabled ? 1.0f : 0.45f;
+
+        if (style == Slider::LinearBar || style == Slider::LinearBarVertical)
+        {
+            const auto r = area.reduced (1.0f);
+            g.setColour (bgCol.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (trackCol.withMultipliedAlpha (alpha));
+            if (style == Slider::LinearBarVertical)
+            {
+                const float h = jlimit (0.0f, r.getHeight(), r.getBottom() - sliderPos);
+                g.fillRoundedRectangle ({ r.getX(), r.getBottom() - h, r.getWidth(), h }, 3.0f);
+            }
+            else
+            {
+                const float w = jlimit (0.0f, r.getWidth(), sliderPos - r.getX());
+                g.fillRoundedRectangle ({ r.getX(), r.getY(), w, r.getHeight() }, 3.0f);
+            }
+            g.setColour (Colour (0xff434a54u).withMultipliedAlpha (alpha));
+            g.drawRoundedRectangle (r, 3.0f, 1.0f);
+            return;
+        }
+
+        if (style == Slider::LinearVertical)
+        {
+            const float trackW = jlimit (3.0f, 6.0f, area.getWidth() * 0.25f);
+            const float cx = area.getCentreX();
+            const float topY = area.getY() + 6.0f;
+            const float botY = area.getBottom() - 6.0f;
+            const float py = jlimit (topY, botY, sliderPos);
+            g.setColour (bgCol.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle ({ cx - trackW * 0.5f, topY, trackW, jmax (1.0f, botY - topY) }, trackW * 0.5f);
+            g.setColour (trackCol.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle ({ cx - trackW * 0.5f, py, trackW, jmax (0.0f, botY - py) }, trackW * 0.5f);
+            const float thumbR = jlimit (5.0f, 8.0f, area.getWidth() * 0.35f);
+            g.setColour (thumbCol.withMultipliedAlpha (alpha));
+            g.fillEllipse (cx - thumbR, py - thumbR, thumbR * 2.0f, thumbR * 2.0f);
+        }
+        else
+        {
+            const float trackH = jlimit (3.0f, 6.0f, area.getHeight() * 0.28f);
+            const float cy = area.getCentreY();
+            const float leftX = area.getX() + 6.0f;
+            const float rightX = area.getRight() - 6.0f;
+            const float px = jlimit (leftX, rightX, sliderPos);
+            g.setColour (bgCol.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle ({ leftX, cy - trackH * 0.5f, jmax (1.0f, rightX - leftX), trackH }, trackH * 0.5f);
+            g.setColour (trackCol.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle ({ leftX, cy - trackH * 0.5f, jmax (0.0f, px - leftX), trackH }, trackH * 0.5f);
+            const float thumbR = jlimit (5.0f, 7.5f, area.getHeight() * 0.36f);
+            g.setColour (thumbCol.withMultipliedAlpha (alpha));
+            g.fillEllipse (px - thumbR, cy - thumbR, thumbR * 2.0f, thumbR * 2.0f);
+        }
+    }
+
+    inline void LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int width, int height,
+                                               float sliderPosProportional, float rotaryStartAngle, float rotaryEndAngle, Slider& slider)
+    {
+        const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (3.0f);
+        const float diam = jmin (bounds.getWidth(), bounds.getHeight());
+        if (diam < 6.0f) return;
+        const float radius = diam * 0.5f;
+        const float cx = bounds.getCentreX();
+        const float cy = bounds.getCentreY();
+        const float lineW = jlimit (2.0f, 4.0f, radius * 0.16f);
+        const float arcR = radius - lineW * 0.5f;
+        const float angle = rotaryStartAngle + jlimit (0.0f, 1.0f, sliderPosProportional) * (rotaryEndAngle - rotaryStartAngle);
+        const float alpha = slider.isEnabled() ? 1.0f : 0.45f;
+
+        const Colour outlineCol = slider.isColourSpecified (Slider::rotarySliderOutlineColourId) || isColourSpecified (Slider::rotarySliderOutlineColourId)
+                                      ? slider.findColour (Slider::rotarySliderOutlineColourId) : Colour (0xff353c46u);
+        const Colour fillCol = slider.isColourSpecified (Slider::rotarySliderFillColourId) || isColourSpecified (Slider::rotarySliderFillColourId)
+                                   ? slider.findColour (Slider::rotarySliderFillColourId) : Colour (0xff4a9fe0u);
+        const Colour thumbCol = slider.isColourSpecified (Slider::thumbColourId) || isColourSpecified (Slider::thumbColourId)
+                                    ? slider.findColour (Slider::thumbColourId) : Colour (0xffe6e9efu);
+
+        // Subtle dial face
+        const float knobR = jmax (2.0f, arcR - lineW * 0.9f);
+        g.setColour (outlineCol.darker (0.45f).withMultipliedAlpha (alpha));
+        g.fillEllipse (cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f);
+        g.setColour (outlineCol.withMultipliedAlpha (alpha));
+        g.drawEllipse (cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f, 1.0f);
+
+        // Background track arc
+        Path trackArc;
+        trackArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+        g.setColour (outlineCol.withMultipliedAlpha (alpha));
+        g.strokePath (trackArc, PathStrokeType (lineW, PathStrokeType::curved, PathStrokeType::rounded));
+
+        // Active value arc
+        if (sliderPosProportional > 0.002f)
+        {
+            Path valArc;
+            valArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, angle, true);
+            g.setColour (fillCol.withMultipliedAlpha (alpha));
+            g.strokePath (valArc, PathStrokeType (lineW, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+
+        // Pointer tick from center toward edge
+        const float innerR = knobR * 0.25f;
+        const float outerR = knobR * 0.85f;
+        const float dx = std::sin (angle), dy = -std::cos (angle);
+        g.setColour (thumbCol.withMultipliedAlpha (alpha));
+        g.drawLine (cx + dx * innerR, cy + dy * innerR, cx + dx * outerR, cy + dy * outerR, jmax (1.6f, lineW * 0.7f));
+    }
+
+    inline void LookAndFeel::drawComboBox (Graphics& g, int width, int height, bool, int, int, int, int, ComboBox& box)
+    {
+        const auto r = Rectangle<int> (width, height).toFloat().reduced (0.5f);
+        const Colour bg = box.isColourSpecified (ComboBox::backgroundColourId) || isColourSpecified (ComboBox::backgroundColourId)
+                              ? box.findColour (ComboBox::backgroundColourId) : Colour (0xff262a32u);
+        g.setColour (box.isMouseOver (true) ? bg.brighter (0.08f) : bg);
+        g.fillRoundedRectangle (r, 4.0f);
+        const Colour ol = box.isColourSpecified (ComboBox::outlineColourId) || isColourSpecified (ComboBox::outlineColourId)
+                              ? box.findColour (ComboBox::outlineColourId) : Colour (0xff434a54u);
+        g.setColour (ol);
+        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+
+        const auto arrow = Rectangle<float> (static_cast<float> (width) - 20.0f, 0.0f, 12.0f, static_cast<float> (height)).withSizeKeepingCentre (8.0f, 5.0f);
+        Path chevron;
+        chevron.startNewSubPath (arrow.getX(), arrow.getY());
+        chevron.lineTo (arrow.getCentreX(), arrow.getBottom());
+        chevron.lineTo (arrow.getRight(), arrow.getY());
+        const Colour ac = box.isColourSpecified (ComboBox::arrowColourId) || isColourSpecified (ComboBox::arrowColourId)
+                              ? box.findColour (ComboBox::arrowColourId) : Colour (0xff9aa3b2u);
+        g.setColour (ac.withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.4f));
+        g.strokePath (chevron, PathStrokeType (1.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+    inline void LookAndFeel::drawScrollbar (Graphics& g, ScrollBar& bar, int x, int y, int width, int height,
+                                            bool isVertical, int thumbStartPosition, int thumbSize, bool isMouseOver, bool isMouseDown)
+    {
+        if (bar.isColourSpecified (ScrollBar::trackColourId) || isColourSpecified (ScrollBar::trackColourId))
+        {
+            const Colour track = bar.findColour (ScrollBar::trackColourId);
+            if (! track.isTransparent()) { g.setColour (track); g.fillRect (x, y, width, height); }
+        }
+        if (thumbSize <= 0) return;
+        const Rectangle<float> tb = isVertical
+            ? Rectangle<int> (x, thumbStartPosition, width, thumbSize).toFloat().reduced (1.5f, 1.0f)
+            : Rectangle<int> (thumbStartPosition, y, thumbSize, height).toFloat().reduced (1.0f, 1.5f);
+        const Colour thumb = bar.isColourSpecified (ScrollBar::thumbColourId) || isColourSpecified (ScrollBar::thumbColourId)
+                                 ? bar.findColour (ScrollBar::thumbColourId) : Colour (0xff666e7au);
+        g.setColour (isMouseDown ? thumb.brighter (0.28f) : isMouseOver ? thumb.brighter (0.14f) : thumb);
+        g.fillRoundedRectangle (tb, jmin (tb.getWidth(), tb.getHeight()) * 0.5f);
+    }
+
+    inline void LookAndFeel::fillTextEditorBackground (Graphics& g, int width, int height, TextEditor& editor)
+    {
+        const Colour bg = editor.isColourSpecified (TextEditor::backgroundColourId) || isColourSpecified (TextEditor::backgroundColourId)
+                              ? editor.findColour (TextEditor::backgroundColourId) : Colour (0xff14171cu);
+        g.setColour (bg);
+        g.fillRoundedRectangle (Rectangle<int> (width, height).toFloat(), 3.0f);
+    }
+
+    inline void LookAndFeel::drawTextEditorOutline (Graphics& g, int width, int height, TextEditor& editor)
+    {
+        if (! editor.isEnabled()) return;
+        const bool focused = editor.hasKeyboardFocus (true) && ! editor.isReadOnly();
+        const int colId = focused ? TextEditor::focusedOutlineColourId : TextEditor::outlineColourId;
+        const Colour ol = editor.isColourSpecified (colId) || isColourSpecified (colId)
+                              ? editor.findColour (colId) : (focused ? Colour (0xffff5c1fu) : Colour (0xff3a404cu));
+        g.setColour (ol);
+        g.drawRoundedRectangle (Rectangle<int> (width, height).toFloat().reduced (0.5f), 3.0f, focused ? 1.5f : 1.0f);
+    }
 
     class Viewport : public Component, private ScrollBar::Listener
     {
@@ -3038,9 +3313,13 @@ namespace torq
         void setTextLabelPosition (Justification) {}
         void paint (Graphics& g) override
         {
-            g.setColour (Colour (0xff3a404cu));
+            const Colour ol = isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId)
+                                  ? findColour (outlineColourId) : Colour (0xff3a404cu);
+            g.setColour (ol);
             g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f, 8.0f), 4.0f, 1.0f);
-            g.setColour (Colour (0xffe6e9efu));
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            g.setColour (tc);
             g.drawText (text, 10, 0, getWidth() - 20, 16, Justification::centredLeft);
         }
     private:
@@ -3112,7 +3391,14 @@ namespace torq
             it.commandManager = mgr;
             if (mgr)
             {
-                if (auto* info = mgr->getCommandForID (id))
+                ApplicationCommandInfo liveInfo (id);
+                if (mgr->getTargetForCommand (id, liveInfo) != nullptr)
+                {
+                    it.text = displayName.isNotEmpty() ? displayName : liveInfo.shortName;
+                    it.isEnabled = (liveInfo.flags & ApplicationCommandInfo::isDisabled) == 0;
+                    it.isTicked  = (liveInfo.flags & ApplicationCommandInfo::isTicked) != 0;
+                }
+                else if (auto* info = mgr->getCommandForID (id))
                 {
                     it.text = displayName.isNotEmpty() ? displayName : info->shortName;
                     it.isEnabled = (info->flags & ApplicationCommandInfo::isDisabled) == 0;
@@ -3277,16 +3563,35 @@ namespace torq
     class MenuBarModel
     {
     public:
-        virtual ~MenuBarModel() = default;
+        virtual ~MenuBarModel()
+        {
+            if (watchedMgr != nullptr)
+                watchedMgr->removeChangeListener (&cmdListener);
+        }
         virtual StringArray getMenuBarNames() = 0;
         virtual PopupMenu getMenuForIndex (int topLevelMenuIndex, const String& menuName) = 0;
         virtual void menuItemSelected (int menuItemID, int topLevelMenuIndex) = 0;
-        void setApplicationCommandManagerToWatch (ApplicationCommandManager* m) { watchedMgr = m; }
+        void setApplicationCommandManagerToWatch (ApplicationCommandManager* m)
+        {
+            if (watchedMgr == m) return;
+            if (watchedMgr != nullptr)
+                watchedMgr->removeChangeListener (&cmdListener);
+            watchedMgr = m;
+            if (watchedMgr != nullptr)
+                watchedMgr->addChangeListener (&cmdListener);
+        }
         [[nodiscard]] ApplicationCommandManager* getWatchedCommandManager() const noexcept { return watchedMgr; }
         void menuItemsChanged();
         static void setMacMainMenu (MenuBarModel* model, const PopupMenu* extraAppleMenuItems = nullptr, const String& recentItemsName = {});
     private:
+        struct CmdListener final : public ChangeListener
+        {
+            MenuBarModel& owner;
+            explicit CmdListener (MenuBarModel& o) : owner (o) {}
+            void changeListenerCallback (ChangeBroadcaster*) override { owner.menuItemsChanged(); }
+        };
         ApplicationCommandManager* watchedMgr = nullptr;
+        CmdListener cmdListener { *this };
     };
 
     class ProgressBar : public Component
@@ -3373,10 +3678,14 @@ namespace torq
     {
     public:
         enum ColourIds { backgroundColourId = 0x1001800, textColourId, outlineColourId };
-        AlertWindow (const String& title, const String& msg, MessageBoxIconType = MessageBoxIconType::NoIcon, Component* = nullptr)
-            : Component (title), windowTitle (title), message (msg) { setWantsKeyboardFocus (true); }
+        AlertWindow (const String& title, const String& msg, MessageBoxIconType = MessageBoxIconType::NoIcon, Component* associatedComponent = nullptr)
+            : Component (title), windowTitle (title), message (msg)
+        {
+            modalCentreTarget = associatedComponent;
+            setWantsKeyboardFocus (true);
+        }
 
-        void setMessage (const String& msg) { message = msg; repaint(); }
+        void setMessage (const String& msg) { message = msg; autoResize(); repaint(); }
         void addButton (const String& name, int returnVal, const KeyPress& key1 = {}, const KeyPress& key2 = {})
         {
             auto b = std::make_unique<TextButton> (name);
@@ -3390,13 +3699,15 @@ namespace torq
             for (const auto& b : buttons) if (b.name == name) return b.widget.get();
             return nullptr;
         }
-        void addTextEditor (const String& name, const String& initialContents, const String& = {}, bool = false)
+        void addTextEditor (const String& name, const String& initialContents, const String& label = {}, bool isPassword = false)
         {
-            auto ed = std::make_unique<TextEditor> (name);
+            auto ed = std::make_unique<TextEditor> (name, isPassword ? static_cast<torq_wchar> ('*') : 0);
             ed->setText (initialContents, false);
             ed->setEscapeAndReturnKeysConsumed (false);
             addAndMakeVisible (ed.get());
+            auto* raw = ed.get();
             editors[name.toStdString()] = std::move (ed);
+            rows.push_back ({ RowKind::editor, label, raw, 28 });
             autoResize();
         }
         [[nodiscard]] TextEditor* getTextEditor (const String& name) const
@@ -3409,13 +3720,15 @@ namespace torq
             if (auto* e = getTextEditor (name)) return e->getText();
             return {};
         }
-        void addComboBox (const String& name, const StringArray& items, const String& = {})
+        void addComboBox (const String& name, const StringArray& items, const String& label = {})
         {
             auto cb = std::make_unique<ComboBox> (name);
             cb->addItemList (items, 1);
             if (! items.isEmpty()) cb->setSelectedItemIndex (0, dontSendNotification);
             addAndMakeVisible (cb.get());
+            auto* raw = cb.get();
             combos[name.toStdString()] = std::move (cb);
+            rows.push_back ({ RowKind::combo, label, raw, 28 });
             autoResize();
         }
         [[nodiscard]] ComboBox* getComboBoxComponent (const String& name) const
@@ -3423,8 +3736,14 @@ namespace torq
             auto it = combos.find (name.toStdString());
             return it != combos.end() ? it->second.get() : nullptr;
         }
-        void addTextBlock (const String& t) { if (t.isNotEmpty()) { if (message.isNotEmpty()) message += "\n"; message += t; repaint(); } }
-        void addCustomComponent (Component* c) { if (c) { addAndMakeVisible (c); autoResize(); } }
+        void addTextBlock (const String& t) { if (t.isNotEmpty()) { if (message.isNotEmpty()) message += "\n"; message += t; autoResize(); repaint(); } }
+        void addCustomComponent (Component* c)
+        {
+            if (! c) return;
+            addAndMakeVisible (c);
+            rows.push_back ({ RowKind::custom, {}, c, jmax (24, c->getHeight()) });
+            autoResize();
+        }
 
         bool keyPressed (const KeyPress& k) override
         {
@@ -3439,10 +3758,26 @@ namespace torq
 
         void autoResize()
         {
-            const int rows = static_cast<int> (editors.size() + combos.size());
-            const int h = jmax (160, 124 + rows * 32);
-            if (getWidth() < 360 || getHeight() < h)
-                setSize (jmax (420, getWidth()), jmax (h, getHeight()));
+            int contentW = 420;
+            for (const auto& row : rows)
+                if (row.kind == RowKind::custom && row.comp != nullptr && row.comp->getWidth() > 0)
+                    contentW = jmax (contentW, row.comp->getWidth() + 32);
+
+            const int msgH = messageHeightForWidth (contentW - 32);
+            int h = 16 + 24 + (msgH > 0 ? msgH + 10 : 6);
+            for (const auto& row : rows)
+            {
+                const int rh = (row.kind == RowKind::custom && row.comp != nullptr && row.comp->getHeight() > 0)
+                                   ? row.comp->getHeight() : row.defaultHeight;
+                h += (row.label.isNotEmpty() ? 18 : 0) + rh + 8;
+            }
+            if (! buttons.empty()) h += 42;
+            h = jmax (160, h + 12);
+
+            const int targetW = jmax (contentW, getWidth());
+            const int targetH = jmax (h, getHeight());
+            if (targetW != getWidth() || targetH != getHeight())
+                setSize (targetW, targetH);
             else
                 resized();
         }
@@ -3450,32 +3785,72 @@ namespace torq
         void resized() override
         {
             auto area = getLocalBounds().reduced (16);
-            area.removeFromTop (64);
-            for (auto& [k, ed] : editors)
-                ed->setBounds (area.removeFromTop (28).reduced (0, 2));
-            for (auto& [k, cb] : combos)
-                cb->setBounds (area.removeFromTop (28).reduced (0, 2));
+            area.removeFromTop (24);
+            const int msgH = messageHeightForWidth (area.getWidth());
+            if (msgH > 0) area.removeFromTop (msgH + 10);
+            else          area.removeFromTop (6);
+
             if (! buttons.empty())
             {
-                auto row = getLocalBounds().reduced (16).removeFromBottom (30);
-                const int bw = jmin (110, (row.getWidth() - 8 * static_cast<int> (buttons.size() - 1)) / static_cast<int> (buttons.size()));
-                for (int i = static_cast<int> (buttons.size()) - 1; i >= 0; --i)
+                auto row = area.removeFromBottom (30);
+                const int n = static_cast<int> (buttons.size());
+                const int bw = jmin (120, jmax (64, (row.getWidth() - 8 * (n - 1)) / jmax (1, n)));
+                for (int i = n - 1; i >= 0; --i)
                 {
                     buttons[static_cast<size_t> (i)].widget->setBounds (row.removeFromRight (bw));
                     row.removeFromRight (8);
                 }
+                area.removeFromBottom (10);
+            }
+
+            labelRects.clear();
+            for (const auto& r : rows)
+            {
+                if (r.label.isNotEmpty())
+                    labelRects.push_back ({ r.label, area.removeFromTop (18) });
+                const int rh = (r.kind == RowKind::custom && r.comp != nullptr && r.comp->getHeight() > 0)
+                                   ? r.comp->getHeight() : r.defaultHeight;
+                auto slot = area.removeFromTop (rh);
+                if (r.comp != nullptr)
+                {
+                    if (r.kind == RowKind::custom && r.comp->getWidth() > 0 && r.comp->getWidth() < slot.getWidth())
+                        r.comp->setBounds (slot.withSizeKeepingCentre (r.comp->getWidth(), rh));
+                    else
+                        r.comp->setBounds (slot);
+                }
+                area.removeFromTop (8);
             }
         }
 
         void paint (Graphics& g) override
         {
-            g.fillAll (Colour (0xff1c1f25u));
-            g.setColour (Colour (0xffe6e9efu));
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff1c1f25u);
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            const Colour ol = isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId)
+                                  ? findColour (outlineColourId) : Colour (0xff3a404cu);
+            g.fillAll (bg);
+            g.setColour (ol);
+            g.drawRect (getLocalBounds(), 1);
+
+            auto area = getLocalBounds().reduced (16);
+            g.setColour (tc);
             g.setFont (Font (15.0f).boldened());
-            g.drawText (windowTitle, getLocalBounds().reduced (16, 12).removeFromTop (22), Justification::centredLeft);
-            g.setFont (Font (13.0f));
-            g.setColour (Colour (0xffb8c0ccu));
-            g.drawText (message, getLocalBounds().reduced (16, 40).removeFromTop (44), Justification::topLeft);
+            g.drawText (windowTitle, area.removeFromTop (24), Justification::centredLeft);
+
+            const int msgH = messageHeightForWidth (area.getWidth());
+            if (msgH > 0)
+            {
+                g.setFont (Font (13.0f));
+                g.setColour (tc.withMultipliedAlpha (0.82f));
+                g.drawFittedText (message, area.removeFromTop (msgH), Justification::topLeft, 12);
+            }
+
+            g.setFont (Font (12.0f));
+            g.setColour (tc.withMultipliedAlpha (0.75f));
+            for (const auto& [lbl, rect] : labelRects)
+                g.drawText (lbl, rect, Justification::bottomLeft);
         }
 
         static void showMessageBoxAsync (MessageBoxIconType icon, const String& title, const String& msg, const String& btn = "OK", Component* = nullptr, ModalCallbackFunction::Callback* cb = nullptr);
@@ -3488,9 +3863,29 @@ namespace torq
         }
 
     private:
+        [[nodiscard]] int messageHeightForWidth (int w) const
+        {
+            if (message.isEmpty() || w <= 0) return 0;
+            const Font f (13.0f);
+            StringArray paras;
+            paras.addLines (message);
+            int lines = 0;
+            for (const auto& p : paras)
+            {
+                if (p.isEmpty()) { ++lines; continue; }
+                const float tw = f.getStringWidthFloat (p);
+                lines += jmax (1, static_cast<int> (std::ceil (tw / static_cast<float> (jmax (60, w)))));
+            }
+            return jlimit (18, 220, lines * 17 + 4);
+        }
+
+        enum class RowKind { editor, combo, custom };
+        struct RowEntry { RowKind kind; String label; Component* comp = nullptr; int defaultHeight = 28; };
         struct ButtonEntry { String name; int ret = 0; KeyPress k1, k2; std::unique_ptr<TextButton> widget; };
         String windowTitle, message;
         std::vector<ButtonEntry> buttons;
+        std::vector<RowEntry> rows;
+        std::vector<std::pair<String, Rectangle<int>>> labelRects;
         std::map<std::string, std::unique_ptr<TextEditor>> editors;
         std::map<std::string, std::unique_ptr<ComboBox>> combos;
     };
@@ -3641,14 +4036,28 @@ namespace torq
                 }
                 const int dw = jmax (320, w->getWidth());
                 const int dh = jmax (200, w->getHeight());
-                w->centreWithSize (dw, dh);
+                if (componentToCentreAround != nullptr)
+                    w->centreAroundComponent (componentToCentreAround, dw, dh);
+                else
+                    w->centreWithSize (dw, dh);
                 w->setVisible (true);
                 w->toFront (true);
                 return w;
             }
         };
-        DialogWindow (const String& name, Colour bg, bool escapeCloses, bool addToDesk = true)
-            : DocumentWindow (name, bg, closeButton, addToDesk) { (void) escapeCloses; }
+        DialogWindow (const String& name, Colour bg, bool escapeCloses_, bool addToDesk = true)
+            : DocumentWindow (name, bg, closeButton, addToDesk), escapeCloses (escapeCloses_) {}
+        bool keyPressed (const KeyPress& k) override
+        {
+            if (escapeCloses && k.isKeyCode (KeyPress::escapeKey))
+            {
+                closeButtonPressed();
+                return true;
+            }
+            return DocumentWindow::keyPressed (k);
+        }
+    private:
+        bool escapeCloses = true;
     };
 
     class ThreadWithProgressWindow : public Thread
