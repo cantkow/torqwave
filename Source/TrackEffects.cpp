@@ -6,7 +6,7 @@ namespace
     // Set while an effect is given a value from an envelope, so its echo isn't taken for a touch.
     thread_local bool followingEnvelope = false;
 
-    void release (std::array<std::unique_ptr<juce::AudioPluginInstance>, 3>& copies)
+    void release (std::array<std::unique_ptr<torq::AudioPluginInstance>, 3>& copies)
     {
         for (auto& c : copies)
             if (c != nullptr)
@@ -21,8 +21,8 @@ TrackEffects::~TrackEffects()
 }
 
 //==============================================================================
-TrackEffects::Watcher::Watcher (TrackEffects& o, juce::AudioPluginInstance& p, juce::uint32 track, juce::uint32 slot,
-                                const std::map<juce::String, juce::AudioProcessorParameter*>& parameters)
+TrackEffects::Watcher::Watcher (TrackEffects& o, torq::AudioPluginInstance& p, torq::uint32 track, torq::uint32 slot,
+                                const std::map<torq::String, torq::AudioProcessorParameter*>& parameters)
     : owner (o), plugin (p), builtIn (dynamic_cast<BuiltInEffects::BuiltInEffect*> (&p) != nullptr), trackId (track), slotId (slot)
 {
     for (auto& [id, parameter] : parameters)
@@ -50,7 +50,7 @@ void TrackEffects::Watcher::parameterValueChanged (int index, float value)
     // A built-in effect's value set on the message thread is somebody's doing (its window, a
     // preset, a kit), unless it is a saved state coming back. Other plug-ins send values here
     // for reasons of their own (meters, their own modulation), so only a gesture counts for them.
-    if (builtIn && ! BuiltInEffects::BuiltInEffect::isRestoringState() && juce::MessageManager::existsAndIsCurrentThread())
+    if (builtIn && ! BuiltInEffects::BuiltInEffect::isRestoringState() && torq::MessageManager::existsAndIsCurrentThread())
         edited();
 
     report (ParameterTouch::Kind::change, index, value);
@@ -64,7 +64,7 @@ void TrackEffects::Watcher::parameterGestureChanged (int index, bool starting)
         report (starting ? ParameterTouch::Kind::begin : ParameterTouch::Kind::end, index, found->second.first->getValue());
 }
 
-void TrackEffects::Watcher::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details)
+void TrackEffects::Watcher::audioProcessorChanged (torq::AudioProcessor*, const ChangeDetails& details)
 {
     if (builtIn && details.nonParameterStateChanged && ! BuiltInEffects::BuiltInEffect::isRestoringState())
         edited();
@@ -85,7 +85,7 @@ void TrackEffects::Watcher::report (ParameterTouch::Kind kind, int index, float 
 
     // Effects may report from any thread, the audio thread included: queue it briefly.
     {
-        const juce::SpinLock::ScopedLockType sl (owner.touchesLock);
+        const torq::SpinLock::ScopedLockType sl (owner.touchesLock);
         owner.touches.push_back ({ kind, trackId, slotId, found->second.second, value });
     }
 
@@ -97,7 +97,7 @@ void TrackEffects::handleAsyncUpdate()
     std::vector<ParameterTouch> pending;
 
     {
-        const juce::SpinLock::ScopedLockType sl (touchesLock);
+        const torq::SpinLock::ScopedLockType sl (touchesLock);
         std::swap (pending, touches);
     }
 
@@ -109,10 +109,10 @@ void TrackEffects::handleAsyncUpdate()
             onParameterTouched (t);
 }
 
-void TrackEffects::setTouched (juce::uint32 trackId, juce::uint32 slotId, const juce::String& parameterId, bool isTouched)
+void TrackEffects::setTouched (torq::uint32 trackId, torq::uint32 slotId, const torq::String& parameterId, bool isTouched)
 {
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
 
     if (isTouched)
         touched.insert ({ trackId, slotId, parameterId });
@@ -129,18 +129,18 @@ void TrackEffects::prepareSlot (Slot& slot) const
             prepareInstance (*c);
 
     auto& p = *slot.plugin;
-    slot.work.setSize (juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), maxBlock);
+    slot.work.setSize (torq::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), maxBlock);
 }
 
-void TrackEffects::prepareInstance (juce::AudioPluginInstance& p) const
+void TrackEffects::prepareInstance (torq::AudioPluginInstance& p) const
 {
     p.enableAllBuses();
 
     // Stereo in and out where the plug-in takes it; otherwise whatever it has.
     if (p.getBusCount (true) > 0)
-        p.setChannelLayoutOfBus (true, 0, juce::AudioChannelSet::stereo());
+        p.setChannelLayoutOfBus (true, 0, torq::AudioChannelSet::stereo());
     if (p.getBusCount (false) > 0)
-        p.setChannelLayoutOfBus (false, 0, juce::AudioChannelSet::stereo());
+        p.setChannelLayoutOfBus (false, 0, torq::AudioChannelSet::stereo());
 
     p.setPlayHead (&head);
     p.setRateAndBufferSizeDetails (rate, maxBlock);
@@ -153,7 +153,7 @@ void TrackEffects::setTiming (const Metronome::TempoMap& map, bool playing)
     timingPlays = playing;
 }
 
-void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, juce::int64 at, bool plays) noexcept
+void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, torq::int64 at, bool plays) noexcept
 {
     frame.store (at, std::memory_order_relaxed);
     bpm.store (map.tempoAt (at), std::memory_order_relaxed);
@@ -163,7 +163,7 @@ void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, juce::int64
     playing.store (plays, std::memory_order_relaxed);
 }
 
-juce::Optional<juce::AudioPlayHead::PositionInfo> TrackEffects::SessionHead::getPosition() const
+torq::Optional<torq::AudioPlayHead::PositionInfo> TrackEffects::SessionHead::getPosition() const
 {
     PositionInfo info;
     info.setTimeInSamples (frame.load (std::memory_order_relaxed));
@@ -175,7 +175,7 @@ juce::Optional<juce::AudioPlayHead::PositionInfo> TrackEffects::SessionHead::get
     return info;
 }
 
-int TrackEffects::copiesFor (juce::uint32 trackId) const
+int TrackEffects::copiesFor (torq::uint32 trackId) const
 {
     const auto found = wide.find (trackId);
     return found == wide.end() ? 0 : found->second / 2 - 1;
@@ -188,10 +188,10 @@ TrackEffects::Copies TrackEffects::copiesOf (Slot& slot, int count) const
     if (makeCopy == nullptr || count <= 0)
         return made;
 
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
     slot.plugin->getStateInformation (state);
 
-    for (int i = 0; i < juce::jmin (count, (int) made.size()); ++i)
+    for (int i = 0; i < torq::jmin (count, (int) made.size()); ++i)
     {
         auto& c = made[(size_t) i];
         c = makeCopy (slot.plugin->getPluginDescription());
@@ -207,11 +207,11 @@ TrackEffects::Copies TrackEffects::copiesOf (Slot& slot, int count) const
     return made;
 }
 
-void TrackEffects::install (juce::uint32 trackId, Slot* slot, Copies made)
+void TrackEffects::install (torq::uint32 trackId, Slot* slot, Copies made)
 {
     {
-        const juce::ScopedLock sl (lock);
-        const juce::ScopedLock sr (readers);
+        const torq::ScopedLock sl (lock);
+        const torq::ScopedLock sr (readers);
         const auto* chain = find (trackId);
 
         // Only if the slot is still there, on a 5.1 or 7.1 track as wide as the copies are made for.
@@ -225,14 +225,14 @@ void TrackEffects::install (juce::uint32 trackId, Slot* slot, Copies made)
     release (made);
 }
 
-juce::StringArray TrackEffects::setWideChannels (const std::map<juce::uint32, int>& tracks)
+torq::StringArray TrackEffects::setWideChannels (const std::map<torq::uint32, int>& tracks)
 {
-    std::vector<std::tuple<juce::uint32, Slot*, int>> needed;
+    std::vector<std::tuple<torq::uint32, Slot*, int>> needed;
     std::vector<Copies> dropped;
 
     {
-        const juce::ScopedLock sl (lock);
-        const juce::ScopedLock sr (readers);
+        const torq::ScopedLock sl (lock);
+        const torq::ScopedLock sr (readers);
         wide = tracks;
 
         // A track whose width changed has its copies dropped and made again, as many as it needs.
@@ -254,7 +254,7 @@ juce::StringArray TrackEffects::setWideChannels (const std::map<juce::uint32, in
         release (c);
 
     // Made here, off the lock; slots are added and removed only on this thread.
-    juce::StringArray failed;
+    torq::StringArray failed;
 
     for (auto& [id, slot, count] : needed)
     {
@@ -269,14 +269,14 @@ juce::StringArray TrackEffects::setWideChannels (const std::map<juce::uint32, in
     return failed;
 }
 
-void TrackEffects::refreshCopies (const juce::AudioProcessor& processor)
+void TrackEffects::refreshCopies (const torq::AudioProcessor& processor)
 {
-    juce::uint32 trackId = 0;
+    torq::uint32 trackId = 0;
     Slot* found = nullptr;
     int count = 0;
 
     {
-        const juce::ScopedLock sl (readers);
+        const torq::ScopedLock sl (readers);
 
         for (auto& [id, chain] : chains)
             for (auto& s : chain)
@@ -293,22 +293,22 @@ void TrackEffects::refreshCopies (const juce::AudioProcessor& processor)
             install (trackId, found, std::move (made));
 }
 
-void TrackEffects::followParameters (juce::AudioPluginInstance& original, juce::AudioPluginInstance& copy)
+void TrackEffects::followParameters (torq::AudioPluginInstance& original, torq::AudioPluginInstance& copy)
 {
     const auto& from = original.getParameters();
     const auto& to = copy.getParameters();
 
-    for (int i = 0; i < juce::jmin (from.size(), to.size()); ++i)
-        if (const auto value = from[i]->getValue(); ! juce::exactlyEqual (value, to[i]->getValue()))
+    for (int i = 0; i < torq::jmin (from.size(), to.size()); ++i)
+        if (const auto value = from[i]->getValue(); ! torq::exactlyEqual (value, to[i]->getValue()))
             to[i]->setValue (value);
 }
 
-int TrackEffects::getNumCopies (juce::uint32 trackId, int slot) const
+int TrackEffects::getNumCopies (torq::uint32 trackId, int slot) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
 
-    if (chain == nullptr || ! juce::isPositiveAndBelow (slot, (int) chain->size()))
+    if (chain == nullptr || ! torq::isPositiveAndBelow (slot, (int) chain->size()))
         return 0;
 
     const auto& copies = (*chain)[(size_t) slot]->copies;
@@ -317,8 +317,8 @@ int TrackEffects::getNumCopies (juce::uint32 trackId, int slot) const
 
 void TrackEffects::prepare (double sampleRate)
 {
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
     rate = sampleRate;
     midi.ensureSize (256);
     missedLive.ensureSize (1024);
@@ -335,11 +335,11 @@ void TrackEffects::prepare (double sampleRate)
 
 void TrackEffects::clear()
 {
-    std::map<juce::uint32, Chain> old;
+    std::map<torq::uint32, Chain> old;
 
     {
-        const juce::ScopedLock sl (lock);
-        const juce::ScopedLock sr (readers);
+        const torq::ScopedLock sl (lock);
+        const torq::ScopedLock sr (readers);
         std::swap (old, chains);
     }
 
@@ -355,43 +355,43 @@ void TrackEffects::clear()
     editWaiting.store (false);
 }
 
-TrackEffects::Chain* TrackEffects::find (juce::uint32 trackId)
+TrackEffects::Chain* TrackEffects::find (torq::uint32 trackId)
 {
     const auto it = chains.find (trackId);
     return it != chains.end() ? &it->second : nullptr;
 }
 
-const TrackEffects::Chain* TrackEffects::find (juce::uint32 trackId) const
+const TrackEffects::Chain* TrackEffects::find (torq::uint32 trackId) const
 {
     const auto it = chains.find (trackId);
     return it != chains.end() ? &it->second : nullptr;
 }
 
-int TrackEffects::getNumSlots (juce::uint32 trackId) const
+int TrackEffects::getNumSlots (torq::uint32 trackId) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
     return chain != nullptr ? (int) chain->size() : 0;
 }
 
-juce::AudioPluginInstance* TrackEffects::getPlugin (juce::uint32 trackId, int slot) const
+torq::AudioPluginInstance* TrackEffects::getPlugin (torq::uint32 trackId, int slot) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
-    return chain != nullptr && juce::isPositiveAndBelow (slot, (int) chain->size()) ? (*chain)[(size_t) slot]->plugin.get() : nullptr;
+    return chain != nullptr && torq::isPositiveAndBelow (slot, (int) chain->size()) ? (*chain)[(size_t) slot]->plugin.get() : nullptr;
 }
 
-bool TrackEffects::isBypassed (juce::uint32 trackId, int slot) const
+bool TrackEffects::isBypassed (torq::uint32 trackId, int slot) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
-    return chain != nullptr && juce::isPositiveAndBelow (slot, (int) chain->size()) && (*chain)[(size_t) slot]->bypassed;
+    return chain != nullptr && torq::isPositiveAndBelow (slot, (int) chain->size()) && (*chain)[(size_t) slot]->bypassed;
 }
 
-std::vector<juce::AudioPluginInstance*> TrackEffects::getAllPlugins() const
+std::vector<torq::AudioPluginInstance*> TrackEffects::getAllPlugins() const
 {
-    const juce::ScopedLock sl (readers);
-    std::vector<juce::AudioPluginInstance*> all;
+    const torq::ScopedLock sl (readers);
+    std::vector<torq::AudioPluginInstance*> all;
 
     for (auto& [id, chain] : chains)
         for (auto& slot : chain)
@@ -400,21 +400,21 @@ std::vector<juce::AudioPluginInstance*> TrackEffects::getAllPlugins() const
     return all;
 }
 
-std::map<juce::String, juce::AudioProcessorParameter*> TrackEffects::parametersById (juce::AudioPluginInstance& plugin)
+std::map<torq::String, torq::AudioProcessorParameter*> TrackEffects::parametersById (torq::AudioPluginInstance& plugin)
 {
-    std::map<juce::String, juce::AudioProcessorParameter*> byId;
+    std::map<torq::String, torq::AudioProcessorParameter*> byId;
 
     for (auto* p : plugin.getParameters())
     {
-        const auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (p);
-        const auto id = hosted != nullptr ? hosted->getParameterID() : juce::String();
-        byId[id.isNotEmpty() ? id : juce::String (p->getParameterIndex())] = p;
+        const auto* hosted = dynamic_cast<torq::HostedAudioProcessorParameter*> (p);
+        const auto id = hosted != nullptr ? hosted->getParameterID() : torq::String();
+        byId[id.isNotEmpty() ? id : torq::String (p->getParameterIndex())] = p;
     }
 
     return byId;
 }
 
-juce::uint32 TrackEffects::add (juce::uint32 trackId, std::unique_ptr<juce::AudioPluginInstance> plugin, juce::uint32 slotId)
+torq::uint32 TrackEffects::add (torq::uint32 trackId, std::unique_ptr<torq::AudioPluginInstance> plugin, torq::uint32 slotId)
 {
     auto slot = std::make_unique<Slot>();
     slot->plugin = std::move (plugin);
@@ -426,7 +426,7 @@ juce::uint32 TrackEffects::add (juce::uint32 trackId, std::unique_ptr<juce::Audi
     int count = 0;
 
     {
-        const juce::ScopedLock sl (readers);
+        const torq::ScopedLock sl (readers);
         count = copiesFor (trackId);
     }
 
@@ -436,10 +436,10 @@ juce::uint32 TrackEffects::add (juce::uint32 trackId, std::unique_ptr<juce::Audi
     if (count > 0 && ! instrument && ! midiFx)
         slot->copies = copiesOf (*slot, count);
 
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
     slot->id = slotId != 0 ? slotId : nextSlotId;
-    nextSlotId = juce::jmax (nextSlotId, slot->id + 1);
+    nextSlotId = torq::jmax (nextSlotId, slot->id + 1);
     slot->watcher = std::make_unique<Watcher> (*this, *slot->plugin, trackId, slot->id, slot->parameters);
     const auto id = slot->id;
     auto& chain = chains[trackId];
@@ -466,20 +466,20 @@ juce::uint32 TrackEffects::add (juce::uint32 trackId, std::unique_ptr<juce::Audi
     return id;
 }
 
-bool TrackEffects::isMidiFx (const juce::AudioPluginInstance& p)
+bool TrackEffects::isMidiFx (const torq::AudioPluginInstance& p)
 {
     return p.acceptsMidi() && p.producesMidi() && p.isMidiEffect() && ! p.getPluginDescription().isInstrument;
 }
 
-bool TrackEffects::isInstrument (const juce::AudioPluginInstance& p)
+bool TrackEffects::isInstrument (const torq::AudioPluginInstance& p)
 {
     return p.acceptsMidi() && p.getPluginDescription().isInstrument;
 }
 
-void TrackEffects::setMidiSources (const std::set<juce::uint32>& trackIds)
+void TrackEffects::setMidiSources (const std::set<torq::uint32>& trackIds)
 {
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
 
     for (auto it = routes.begin(); it != routes.end();)
         it = trackIds.count (it->first) > 0 ? std::next (it) : routes.erase (it);
@@ -489,9 +489,9 @@ void TrackEffects::setMidiSources (const std::set<juce::uint32>& trackIds)
             routes[id].events.reserve (routedRoom);
 }
 
-bool TrackEffects::hasInstrument (juce::uint32 trackId)
+bool TrackEffects::hasInstrument (torq::uint32 trackId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
 
     if (! sl.isLocked())
         return true;
@@ -503,9 +503,9 @@ bool TrackEffects::hasInstrument (juce::uint32 trackId)
     });
 }
 
-juce::AudioPluginInstance* TrackEffects::getInstrument (juce::uint32 trackId) const
+torq::AudioPluginInstance* TrackEffects::getInstrument (torq::uint32 trackId) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
     if (chain == nullptr)
         return nullptr;
@@ -521,16 +521,16 @@ juce::AudioPluginInstance* TrackEffects::getInstrument (juce::uint32 trackId) co
     return nullptr;
 }
 
-juce::uint32 TrackEffects::getSlotId (juce::uint32 trackId, int slot) const
+torq::uint32 TrackEffects::getSlotId (torq::uint32 trackId, int slot) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
-    return chain != nullptr && juce::isPositiveAndBelow (slot, (int) chain->size()) ? (*chain)[(size_t) slot]->id : 0;
+    return chain != nullptr && torq::isPositiveAndBelow (slot, (int) chain->size()) ? (*chain)[(size_t) slot]->id : 0;
 }
 
-juce::AudioPluginInstance* TrackEffects::findSlot (juce::uint32 trackId, juce::uint32 slotId) const
+torq::AudioPluginInstance* TrackEffects::findSlot (torq::uint32 trackId, torq::uint32 slotId) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
 
     if (const auto* chain = find (trackId))
         for (auto& s : *chain)
@@ -540,16 +540,16 @@ juce::AudioPluginInstance* TrackEffects::findSlot (juce::uint32 trackId, juce::u
     return nullptr;
 }
 
-std::unique_ptr<juce::AudioPluginInstance> TrackEffects::remove (juce::uint32 trackId, int index)
+std::unique_ptr<torq::AudioPluginInstance> TrackEffects::remove (torq::uint32 trackId, int index)
 {
     std::unique_ptr<Slot> slot;
 
     {
-        const juce::ScopedLock sl (lock);
-        const juce::ScopedLock sr (readers);
+        const torq::ScopedLock sl (lock);
+        const torq::ScopedLock sr (readers);
         auto* chain = find (trackId);
 
-        if (chain == nullptr || ! juce::isPositiveAndBelow (index, (int) chain->size()))
+        if (chain == nullptr || ! torq::isPositiveAndBelow (index, (int) chain->size()))
             return {};
 
         slot = std::move ((*chain)[(size_t) index]);
@@ -564,12 +564,12 @@ std::unique_ptr<juce::AudioPluginInstance> TrackEffects::remove (juce::uint32 tr
     return std::move (slot->plugin);
 }
 
-void TrackEffects::setBypassed (juce::uint32 trackId, int index, bool bypassed)
+void TrackEffects::setBypassed (torq::uint32 trackId, int index, bool bypassed)
 {
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
 
-    if (auto* chain = find (trackId); chain != nullptr && juce::isPositiveAndBelow (index, (int) chain->size()))
+    if (auto* chain = find (trackId); chain != nullptr && torq::isPositiveAndBelow (index, (int) chain->size()))
     {
         auto& slot = *(*chain)[(size_t) index];
 
@@ -587,13 +587,13 @@ void TrackEffects::setBypassed (juce::uint32 trackId, int index, bool bypassed)
     }
 }
 
-void TrackEffects::move (juce::uint32 trackId, int from, int to)
+void TrackEffects::move (torq::uint32 trackId, int from, int to)
 {
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
     auto* chain = find (trackId);
 
-    if (chain == nullptr || ! juce::isPositiveAndBelow (from, (int) chain->size()) || ! juce::isPositiveAndBelow (to, (int) chain->size()))
+    if (chain == nullptr || ! torq::isPositiveAndBelow (from, (int) chain->size()) || ! torq::isPositiveAndBelow (to, (int) chain->size()))
         return;
 
     // An instrument stays first: it can't be moved, and nothing moves above it.
@@ -611,29 +611,29 @@ int TrackEffects::latencyOf (const Chain& chain) const
 
     for (auto& slot : chain)
         if (! slot->bypassed)
-            total += juce::jmax (0, slot->plugin->getLatencySamples());
+            total += torq::jmax (0, slot->plugin->getLatencySamples());
 
     return total;
 }
 
-int TrackEffects::getChainLatency (juce::uint32 trackId) const
+int TrackEffects::getChainLatency (torq::uint32 trackId) const
 {
-    const juce::ScopedLock sl (readers);
+    const torq::ScopedLock sl (readers);
     const auto* chain = find (trackId);
     return chain != nullptr ? latencyOf (*chain) : 0;
 }
 
-std::unique_ptr<juce::XmlElement> TrackEffects::createXml (juce::uint32 trackId) const
+std::unique_ptr<torq::XmlElement> TrackEffects::createXml (torq::uint32 trackId) const
 {
     // Not while the track plays: some plug-ins can't save their state in the middle of a block.
-    const juce::ScopedLock sl (lock);
-    const juce::ScopedLock sr (readers);
+    const torq::ScopedLock sl (lock);
+    const torq::ScopedLock sr (readers);
     const auto* chain = find (trackId);
 
     if (chain == nullptr)
         return {};
 
-    auto xml = std::make_unique<juce::XmlElement> ("EFFECTS");
+    auto xml = std::make_unique<torq::XmlElement> ("EFFECTS");
 
     for (auto& s : *chain)
     {
@@ -642,7 +642,7 @@ std::unique_ptr<juce::XmlElement> TrackEffects::createXml (juce::uint32 trackId)
         slot->setAttribute ("id", (int) s->id);
         slot->addChildElement (s->plugin->getPluginDescription().createXml().release());
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         s->plugin->getStateInformation (state);
         slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
     }
@@ -651,16 +651,16 @@ std::unique_ptr<juce::XmlElement> TrackEffects::createXml (juce::uint32 trackId)
 }
 
 //==============================================================================
-void TrackEffects::setLiveMidi (juce::uint32 trackId, const juce::MidiBuffer* block)
+void TrackEffects::setLiveMidi (torq::uint32 trackId, const torq::MidiBuffer* block)
 {
     liveMidi = block != nullptr && ! block->isEmpty() ? block : nullptr;
     liveTrack = trackId;
     liveFrom = 0;
 }
 
-bool TrackEffects::isActive (juce::uint32 trackId)
+bool TrackEffects::isActive (torq::uint32 trackId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
 
     // While the chain is being changed the track still counts as active, so it plays silence
     // rather than its dry signal.
@@ -671,27 +671,27 @@ bool TrackEffects::isActive (juce::uint32 trackId)
     return chain != nullptr && std::any_of (chain->begin(), chain->end(), [] (auto& s) { return ! s->bypassed; });
 }
 
-int TrackEffects::getLatency (juce::uint32 trackId)
+int TrackEffects::getLatency (torq::uint32 trackId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
     const auto* chain = sl.isLocked() ? find (trackId) : nullptr;
     return chain != nullptr ? latencyOf (*chain) : 0;
 }
 
-bool TrackEffects::takesSidechain (const juce::AudioPluginInstance& p)
+bool TrackEffects::takesSidechain (const torq::AudioPluginInstance& p)
 {
     return p.getBusCount (true) > 1 && p.getChannelCountOfBus (true, 1) > 0;
 }
 
-bool TrackEffects::hasSidechain (juce::uint32 trackId, int slot) const
+bool TrackEffects::hasSidechain (torq::uint32 trackId, int slot) const
 {
     const auto* plugin = getPlugin (trackId, slot);
     return plugin != nullptr && takesSidechain (*plugin);
 }
 
-int TrackEffects::getLatencyBefore (juce::uint32 trackId, juce::uint32 slotId)
+int TrackEffects::getLatencyBefore (torq::uint32 trackId, torq::uint32 slotId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
     const auto* chain = sl.isLocked() ? find (trackId) : nullptr;
 
     if (chain == nullptr)
@@ -705,15 +705,15 @@ int TrackEffects::getLatencyBefore (juce::uint32 trackId, juce::uint32 slotId)
             return slot->bypassed || ! takesSidechain (*slot->plugin) ? -1 : before;
 
         if (! slot->bypassed)
-            before += juce::jmax (0, slot->plugin->getLatencySamples());
+            before += torq::jmax (0, slot->plugin->getLatencySamples());
     }
 
     return -1;
 }
 
-void TrackEffects::reset (juce::uint32 trackId)
+void TrackEffects::reset (torq::uint32 trackId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
 
     if (auto* chain = sl.isLocked() ? find (trackId) : nullptr)
         for (auto& slot : *chain)
@@ -727,19 +727,19 @@ void TrackEffects::reset (juce::uint32 trackId)
         }
 }
 
-void TrackEffects::endHeldNotes (juce::uint32 trackId)
+void TrackEffects::endHeldNotes (torq::uint32 trackId)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
 
     if (auto* chain = sl.isLocked() ? find (trackId) : nullptr)
         for (auto& slot : *chain)
             slot->heldOff = true;
 }
 
-void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::AudioBuffer<float>& buffer, int numFrames,
+void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::AudioBuffer<float>& buffer, int numFrames,
                             const std::vector<SessionMixer::KeyAudio>& keys)
 {
-    const juce::ScopedTryLock sl (lock);
+    const torq::ScopedTryLock sl (lock);
     auto* chain = sl.isLocked() ? find (track.id) : nullptr;
 
     if (chain == nullptr)
@@ -785,7 +785,7 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
     const auto stepped = automated || modulated;
 
     // Gathers this step's incoming MIDI (reset/held offs, clip notes, live MIDI, routed MIDI) into `midi`.
-    const auto gatherMidi = [&] (Slot& leadSlot, int n, juce::int64 at)
+    const auto gatherMidi = [&] (Slot& leadSlot, int n, torq::int64 at)
     {
         midi.clear();
 
@@ -798,17 +798,17 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
             for (int channel = 0; channel < 16; ++channel)
                 for (int pitch = 0; pitch < 128; ++pitch)
                     if (leadSlot.held[(size_t) channel][(size_t) pitch])
-                        midi.addEvent (juce::MidiMessage::noteOff (channel + 1, pitch), 0);
+                        midi.addEvent (torq::MidiMessage::noteOff (channel + 1, pitch), 0);
 
-            midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
-            midi.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            midi.addEvent (torq::MidiMessage::allNotesOff (1), 0);
+            midi.addEvent (torq::MidiMessage::allSoundOff (1), 0);
         }
         else if (leadSlot.heldOff.exchange (false))
         {
             for (int channel = 0; channel < 16; ++channel)
                 for (int pitch = 0; pitch < 128; ++pitch)
                     if (leadSlot.held[(size_t) channel][(size_t) pitch])
-                        midi.addEvent (juce::MidiMessage::noteOff (channel + 1, pitch), 0);
+                        midi.addEvent (torq::MidiMessage::noteOff (channel + 1, pitch), 0);
         }
 
         if (clipNotes && ! playEnded)
@@ -844,19 +844,19 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
                     if (e.frame >= at + n)
                         *kept++ = e;
                     else if (e.frame >= at - routedLate)
-                        midi.addEvent (e.bytes, e.size, (int) juce::jmax ((juce::int64) 0, e.frame - at));
+                        midi.addEvent (e.bytes, e.size, (int) torq::jmax ((torq::int64) 0, e.frame - at));
                 }
 
                 events.erase (kept, events.end());
             }
     };
 
-    const auto recordHeld = [] (Slot& s, const juce::MidiBuffer& buf)
+    const auto recordHeld = [] (Slot& s, const torq::MidiBuffer& buf)
     {
         for (const auto meta : buf)
         {
             const auto m = meta.getMessage();
-            auto& held = s.held[(size_t) juce::jlimit (0, 15, m.getChannel() - 1)];
+            auto& held = s.held[(size_t) torq::jlimit (0, 15, m.getChannel() - 1)];
 
             if (m.isNoteOn())
                 held.set ((size_t) m.getNoteNumber());
@@ -867,7 +867,7 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
         }
     };
 
-    const auto publishRoutedMidi = [&] (juce::int64 at, int n)
+    const auto publishRoutedMidi = [&] (torq::int64 at, int n)
     {
         if (const auto found = routes.find (track.id); found != routes.end())
         {
@@ -892,14 +892,14 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
 
     // One plug-in over one pair of the buffer's channels, from `first`; `at` is the session frame
     // of the audio it is given (what its notes, if it is an instrument, are taken at).
-    const auto run = [&] (juce::AudioPluginInstance& p, Slot& s, int first, int done, int n, juce::int64 at, bool midiPrepared)
+    const auto run = [&] (torq::AudioPluginInstance& p, Slot& s, int first, int done, int n, torq::int64 at, bool midiPrepared)
     {
         if (timing.has_value())
             head.set (*timing, at, timingPlays);
 
-        juce::AudioBuffer<float> work (s.work.getArrayOfWritePointers(), s.work.getNumChannels(), n);
+        torq::AudioBuffer<float> work (s.work.getArrayOfWritePointers(), s.work.getNumChannels(), n);
         work.clear();
-        const auto ins = juce::jmin (2, juce::jmax (1, p.getBusCount (true) > 0 ? p.getChannelCountOfBus (true, 0) : 0));
+        const auto ins = torq::jmin (2, torq::jmax (1, p.getBusCount (true) > 0 ? p.getChannelCountOfBus (true, 0) : 0));
 
         // Live MIDI FX: transforms `midi` in place before any downstream MIDI FX or instrument.
         if (isMidiFx (p))
@@ -981,29 +981,29 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
 
     for (int done = 0; done < numFrames;)
     {
-        auto n = juce::jmin (maxBlock, numFrames - done);
+        auto n = torq::jmin (maxBlock, numFrames - done);
         auto stepStart = frame + done;
 
         if (stepped)
         {
             const auto into = (int) (((stepStart % automationStep) + automationStep) % automationStep);
             stepStart -= into;
-            n = juce::jmin (n, automationStep - into);
+            n = torq::jmin (n, automationStep - into);
         }
 
         // Pre-compute track peak for any audio envelope follower modulator this step.
         float trackPeak = 0.0f;
         if (modulated)
-            for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
-                trackPeak = juce::jmax (trackPeak, buffer.getMagnitude (ch, done, n));
+            for (int ch = 0; ch < torq::jmin (2, buffer.getNumChannels()); ++ch)
+                trackPeak = torq::jmax (trackPeak, buffer.getMagnitude (ch, done, n));
 
         // Effects earlier in the chain delay the audio, so each one is working on audio from
         // that much earlier, and its parameters follow their envelopes from there.
-        juce::int64 delayed = 0;
+        torq::int64 delayed = 0;
         bool midiPrepared = false;
         bool sawMidiFx = false;
         bool sawInstrument = false;
-        juce::int64 midiAt = stepStart;
+        torq::int64 midiAt = stepStart;
 
         for (auto& s : *chain)
         {
@@ -1018,7 +1018,7 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
                             {
                                 const auto v = e.envelope.valueAt (stepStart - delayed);
                                 s->modBase[e.parameterId] = v;
-                                const juce::ScopedValueSetter<bool> following (followingEnvelope, true);
+                                const torq::ScopedValueSetter<bool> following (followingEnvelope, true);
                                 found->second->setValue (v);
                             }
 
@@ -1052,9 +1052,9 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
                     {
                         double cyclePhase = 0.0;
                         if (mod.sync && timing.has_value())
-                            cyclePhase = (double) timing->beatAt (atFrame) / juce::jmax (0.0625, mod.divisionBeats);
+                            cyclePhase = (double) timing->beatAt (atFrame) / torq::jmax (0.0625, mod.divisionBeats);
                         else
-                            cyclePhase = ((double) atFrame / juce::jmax (1.0, rate)) * mod.rateHz;
+                            cyclePhase = ((double) atFrame / torq::jmax (1.0, rate)) * mod.rateHz;
 
                         modSignal = TrackModulators::evaluateLfo (mod, cyclePhase);
                     }
@@ -1063,21 +1063,21 @@ void TrackEffects::process (const SessionTrack& track, juce::int64 frame, juce::
                         modSignal = rt.advanceFollower ((int) mi, mod, trackPeak, rate, n);
                     }
 
-                    const auto modulatedVal = juce::jlimit (0.0f, 1.0f, baseIt->second + modSignal * mod.amount);
-                    const juce::ScopedValueSetter<bool> following (followingEnvelope, true);
+                    const auto modulatedVal = torq::jlimit (0.0f, 1.0f, baseIt->second + modSignal * mod.amount);
+                    const torq::ScopedValueSetter<bool> following (followingEnvelope, true);
                     found->second->setValue (modulatedVal);
                 }
             }
 
             // The audio going into this slot is from `before` frames earlier than the chain's input.
             const auto before = delayed;
-            delayed += juce::jmax (0, s->plugin->getLatencySamples());
+            delayed += torq::jmax (0, s->plugin->getLatencySamples());
 
             // A built-in effect that can link them all (the compressor and the limiter) hears them as one.
             if (pairs > 1)
                 if (auto* builtIn = dynamic_cast<BuiltInEffects::BuiltInEffect*> (s->plugin.get()))
                 {
-                    juce::AudioBuffer<float> all (buffer.getArrayOfWritePointers(), 2 * pairs, done, n);
+                    torq::AudioBuffer<float> all (buffer.getArrayOfWritePointers(), 2 * pairs, done, n);
 
                     if (builtIn->processLinked (all))
                         continue;

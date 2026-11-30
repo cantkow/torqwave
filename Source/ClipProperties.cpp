@@ -4,33 +4,33 @@
 
 namespace
 {
-    juce::String secondsText (juce::int64 frames, double rate)
+    torq::String secondsText (torq::int64 frames, double rate)
     {
-        return juce::String ((double) frames / rate, 3);
+        return torq::String ((double) frames / rate, 3);
     }
 
     /** Seconds typed into a field, as frames; nothing for text that isn't a number. */
-    std::optional<juce::int64> framesFrom (const juce::String& text, double rate)
+    std::optional<torq::int64> framesFrom (const torq::String& text, double rate)
     {
         const auto trimmed = text.trim();
 
         if (trimmed.isEmpty() || ! trimmed.containsOnly ("0123456789.-+"))
             return std::nullopt;
 
-        return (juce::int64) std::llround (trimmed.getDoubleValue() * rate);
+        return (torq::int64) std::llround (trimmed.getDoubleValue() * rate);
     }
 }
 
-ClipProperties::ClipProperties (AudioEngine& e, std::function<juce::uint32()> toShow, std::function<juce::uint32()> notesToShow)
+ClipProperties::ClipProperties (AudioEngine& e, std::function<torq::uint32()> toShow, std::function<torq::uint32()> notesToShow)
     : engine (e), clipToShow (std::move (toShow)), noteClipToShow (std::move (notesToShow))
 {
-    const juce::StringArray names { "Name", "Start (s)", "Length (s)", "Gain (dB)", "Fade in (s)", "Fade out (s)", "Note" };
+    const torq::StringArray names { "Name", "Start (s)", "Length (s)", "Gain (dB)", "Fade in (s)", "Fade out (s)", "Note" };
 
     for (size_t i = 0; i < rows.size(); ++i)
     {
         auto& row = rows[i];
-        row.label.setText (names[(int) i], juce::dontSendNotification);
-        row.label.setJustificationType (juce::Justification::centredRight);
+        row.label.setText (names[(int) i], torq::dontSendNotification);
+        row.label.setJustificationType (torq::Justification::centredRight);
         const auto field = (Field) i;
         row.editor.onReturnKey = [this, field] { apply (field); };
         row.editor.onFocusLost = [this, field] { apply (field); };
@@ -39,7 +39,7 @@ ClipProperties::ClipProperties (AudioEngine& e, std::function<juce::uint32()> to
         addAndMakeVisible (row.editor);
     }
 
-    Theme::follow (info, juce::Label::textColourId, Theme::dimText);
+    Theme::follow (info, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (info);
     engine.session.addChangeListener (this);
     refresh();
@@ -51,7 +51,7 @@ ClipProperties::~ClipProperties()
     engine.session.removeChangeListener (this);
 }
 
-juce::TextEditor& ClipProperties::getEditor (Field f)
+torq::TextEditor& ClipProperties::getEditor (Field f)
 {
     return rows[(size_t) f].editor;
 }
@@ -69,8 +69,8 @@ void ClipProperties::apply (Field f)
     const auto bars = next.barsAndBeats;
     const auto map = next.tempoMap();
     const auto startFrom = [&] { return bars ? Metronome::parsePosition (map, text) : frames; };
-    const auto lengthFrom = [&] (juce::int64 start) { return bars ? Metronome::parseLength (map, start, text) : frames; };
-    juce::String description;
+    const auto lengthFrom = [&] (torq::int64 start) { return bars ? Metronome::parseLength (map, start, text) : frames; };
+    torq::String description;
 
     // A note clip: its name, start, length and loop length (0 plays the notes once).
     if (const auto notes = next.findNoteClip (shownNoteClip); shownNoteClip != 0 && notes.has_value())
@@ -163,7 +163,7 @@ void ClipProperties::apply (Field f)
         {
             const auto db = text.trim();
 
-            if (db.isNotEmpty() && db.containsOnly ("0123456789.-+") && ! juce::exactlyEqual (db.getFloatValue(), c.gainDb))
+            if (db.isNotEmpty() && db.containsOnly ("0123456789.-+") && ! torq::exactlyEqual (db.getFloatValue(), c.gainDb))
                 changed = SessionEdits::setClipGain (next, c.id, db.getFloatValue());
 
             description = "Clip Gain";
@@ -191,7 +191,7 @@ void ClipProperties::apply (Field f)
         refresh();   // shows the setting again in place of what couldn't apply
 }
 
-void ClipProperties::changeListenerCallback (juce::ChangeBroadcaster*)
+void ClipProperties::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     refresh();
 }
@@ -224,8 +224,8 @@ void ClipProperties::refresh()
     // Counting bars (Bars and Beats), the start, length and loop are in bars, beats, sixteenths and ticks.
     const auto bars = state->barsAndBeats;
     const auto map = state->tempoMap();
-    const auto startText = [&] (juce::int64 frame) { return bars ? Metronome::positionText (map, frame) : secondsText (frame, state->sampleRate); };
-    const auto lengthText = [&] (juce::int64 start, juce::int64 length) { return bars ? Metronome::lengthText (map, start, length) : secondsText (length, state->sampleRate); };
+    const auto startText = [&] (torq::int64 frame) { return bars ? Metronome::positionText (map, frame) : secondsText (frame, state->sampleRate); };
+    const auto lengthText = [&] (torq::int64 start, torq::int64 length) { return bars ? Metronome::lengthText (map, start, length) : secondsText (length, state->sampleRate); };
     const char* const audioNames[] = { "Name", bars ? "Start" : "Start (s)", bars ? "Length" : "Length (s)", "Gain (dB)", "Fade in (s)", "Fade out (s)", "Note" };
     const char* const noteNames[] = { "Name", bars ? "Start" : "Start (s)", bars ? "Length" : "Length (s)", bars ? "Loop" : "Loop (s)" };
     constexpr size_t noteRows = 4;
@@ -233,7 +233,7 @@ void ClipProperties::refresh()
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const auto inUse = ! notes.has_value() || i < noteRows;
-        rows[i].label.setText (notes.has_value() && i < noteRows ? noteNames[i] : audioNames[i], juce::dontSendNotification);
+        rows[i].label.setText (notes.has_value() && i < noteRows ? noteNames[i] : audioNames[i], torq::dontSendNotification);
         rows[i].label.setVisible (inUse);
         rows[i].editor.setVisible (inUse);
     }
@@ -242,7 +242,7 @@ void ClipProperties::refresh()
     {
         const auto& c = state->tracks[(size_t) notes->first].noteClips[(size_t) notes->second];
         const auto rate = state->sampleRate;
-        const std::array<juce::String, noteRows> values { c.name, startText (c.position), lengthText (c.position, c.length), lengthText (c.position, c.loopLength) };
+        const std::array<torq::String, noteRows> values { c.name, startText (c.position), lengthText (c.position, c.length), lengthText (c.position, c.loopLength) };
 
         for (size_t i = 0; i < rows.size(); ++i)
         {
@@ -254,9 +254,9 @@ void ClipProperties::refresh()
                 rows[i].editor.setText (values[i], false);
         }
 
-        info.setText (juce::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note, " : " notes, ") + juce::String ((int) c.lanes.size()) + (c.lanes.size() == 1 ? " lane" : " lanes")
-                          + (c.loopLength > 0 ? ", repeating every " + secondsText (c.loopLength, rate) + " s" : juce::String (", played once")) + (c.muted ? ", muted" : ""),
-                      juce::dontSendNotification);
+        info.setText (torq::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note, " : " notes, ") + torq::String ((int) c.lanes.size()) + (c.lanes.size() == 1 ? " lane" : " lanes")
+                          + (c.loopLength > 0 ? ", repeating every " + secondsText (c.loopLength, rate) + " s" : torq::String (", played once")) + (c.muted ? ", muted" : ""),
+                      torq::dontSendNotification);
 
         if (asLine)
             resized();
@@ -267,7 +267,7 @@ void ClipProperties::refresh()
     if (! where.has_value())
     {
         shownClip = 0;
-        info.setText ("No clip selected", juce::dontSendNotification);
+        info.setText ("No clip selected", torq::dontSendNotification);
 
         for (auto& row : rows)
         {
@@ -283,8 +283,8 @@ void ClipProperties::refresh()
 
     const auto& c = state->tracks[(size_t) where->first].clips[(size_t) where->second];
     const auto rate = state->sampleRate;
-    const std::array<juce::String, 7> values { c.name, startText (c.position), lengthText (c.position, c.length),
-                                               juce::String (c.gainDb, 1), secondsText (c.fadeIn, rate), secondsText (c.fadeOut, rate), c.note };
+    const std::array<torq::String, 7> values { c.name, startText (c.position), lengthText (c.position, c.length),
+                                               torq::String (c.gainDb, 1), secondsText (c.fadeIn, rate), secondsText (c.fadeOut, rate), c.note };
 
     for (size_t i = 0; i < rows.size(); ++i)
     {
@@ -295,8 +295,8 @@ void ClipProperties::refresh()
             rows[i].editor.setText (values[i], false);
     }
 
-    info.setText (c.source.getFileName() + (c.takes.size() > 1 ? ", take " + juce::String (c.activeTake + 1) + " of " + juce::String ((int) c.takes.size()) : juce::String()),
-                  juce::dontSendNotification);
+    info.setText (c.source.getFileName() + (c.takes.size() > 1 ? ", take " + torq::String (c.activeTake + 1) + " of " + torq::String ((int) c.takes.size()) : torq::String()),
+                  torq::dontSendNotification);
 
     if (asLine)
         resized();
@@ -310,7 +310,7 @@ void ClipProperties::setLine (bool on)
     repaint();
 }
 
-void ClipProperties::paint (juce::Graphics& g)
+void ClipProperties::paint (torq::Graphics& g)
 {
     g.fillAll (asLine ? Theme::base : Theme::surface);
 
@@ -329,14 +329,14 @@ void ClipProperties::resized()
         // just that, in the middle.
         auto r = getLocalBounds().reduced (6, 4);
         const auto any = rows[0].editor.isEnabled();
-        info.setJustificationType (any ? juce::Justification::centredLeft : juce::Justification::centred);
+        info.setJustificationType (any ? torq::Justification::centredLeft : torq::Justification::centred);
 
         for (size_t i = 0; i < rows.size(); ++i)
         {
             auto& row = rows[i];
             const auto shown = any && row.label.isVisible();
             const auto font = row.label.getFont();
-            const auto labelWidth = juce::GlyphArrangement::getStringWidthInt (font, row.label.getText()) + 8;
+            const auto labelWidth = torq::GlyphArrangement::getStringWidthInt (font, row.label.getText()) + 8;
             const auto editorWidth = i == (size_t) Field::name ? 130 : i == (size_t) Field::note ? 150 : 64;
 
             if (! shown || r.getWidth() < labelWidth + editorWidth)
@@ -355,7 +355,7 @@ void ClipProperties::resized()
         return;
     }
 
-    info.setJustificationType (juce::Justification::centredLeft);
+    info.setJustificationType (torq::Justification::centredLeft);
     auto r = getLocalBounds().reduced (10);
     info.setBounds (r.removeFromTop (22));
     r.removeFromTop (6);

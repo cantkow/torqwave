@@ -1,7 +1,7 @@
 // Mixes and gains are compared bit for bit where the arithmetic is the same.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/Bounce.h"
@@ -24,8 +24,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int length, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, length);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, length);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < length; ++i)
@@ -35,7 +35,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    SessionTrack& addClipTrack (SessionState& s, int channels, juce::int64 position, int seed)
+    SessionTrack& addClipTrack (SessionState& s, int channels, torq::int64 position, int seed)
     {
         auto& t = s.addTrack();
         SessionClip c;
@@ -66,10 +66,10 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> render (const SessionState& s, int channels, int surroundChannel, int interfaceChannel = 2, int blockSize = 512,
+    torq::AudioBuffer<float> render (const SessionState& s, int channels, int surroundChannel, int interfaceChannel = 2, int blockSize = 512,
                                      SessionMixer::Inserts* inserts = nullptr)
     {
-        juce::AudioBuffer<float> out (channels, frames);
+        torq::AudioBuffer<float> out (channels, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (blockSize);
         buffers.surroundChannel = surroundChannel;
@@ -79,7 +79,7 @@ namespace
             SessionMixer::prime (s, 0, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
@@ -89,25 +89,25 @@ namespace
     struct Delays final : SessionMixer::Inserts
     {
         int latency = 64;
-        std::set<juce::uint32> processed;
-        std::map<juce::uint32, int> channels;
-        std::map<juce::uint32, juce::AudioBuffer<float>> rings;
-        std::map<juce::uint32, int> writes;
+        std::set<torq::uint32> processed;
+        std::map<torq::uint32, int> channels;
+        std::map<torq::uint32, torq::AudioBuffer<float>> rings;
+        std::map<torq::uint32, int> writes;
 
-        std::set<juce::uint32> only;   // the tracks with these effects; all when empty
+        std::set<torq::uint32> only;   // the tracks with these effects; all when empty
 
-        bool isActive (juce::uint32 id) override                    { return only.empty() || only.count (id) != 0; }
-        int getLatency (juce::uint32 id) override                   { return isActive (id) ? latency : 0; }
-        int getLatencyBefore (juce::uint32, juce::uint32) override  { return -1; }
+        bool isActive (torq::uint32 id) override                    { return only.empty() || only.count (id) != 0; }
+        int getLatency (torq::uint32 id) override                   { return isActive (id) ? latency : 0; }
+        int getLatencyBefore (torq::uint32, torq::uint32) override  { return -1; }
 
-        void reset (juce::uint32 id) override
+        void reset (torq::uint32 id) override
         {
             rings[id].setSize (8, latency);
             rings[id].clear();
             writes[id] = 0;
         }
 
-        void process (const SessionTrack& t, juce::int64, juce::AudioBuffer<float>& b, int n, const std::vector<SessionMixer::KeyAudio>&) override
+        void process (const SessionTrack& t, torq::int64, torq::AudioBuffer<float>& b, int n, const std::vector<SessionMixer::KeyAudio>&) override
         {
             processed.insert (t.id);
             channels[t.id] = b.getNumChannels();
@@ -133,7 +133,7 @@ namespace
     };
 
     /** A 5.1 clip of six different signals, with no fades. */
-    SessionTrack& addFiveOneTrack (SessionState& s, int channels, juce::int64 position, int seed)
+    SessionTrack& addFiveOneTrack (SessionState& s, int channels, torq::int64 position, int seed)
     {
         auto& t = addClipTrack (s, channels, position, seed);
         t.clips[0].fadeIn = t.clips[0].fadeOut = 0;
@@ -143,9 +143,9 @@ namespace
 
     /** A clip's audio placed at its position in a buffer of frames, each channel where a 5.1
         track plays it (mono to C), times gain, held back by delay. */
-    juce::AudioBuffer<float> placed (const SessionClip& clip, float gain, int delay = 0)
+    torq::AudioBuffer<float> placed (const SessionClip& clip, float gain, int delay = 0)
     {
-        juce::AudioBuffer<float> raw (clip.audio->getNumChannels(), (int) clip.length), out (6, frames);
+        torq::AudioBuffer<float> raw (clip.audio->getNumChannels(), (int) clip.length), out (6, frames);
         clip.audio->read (raw, 0, 0, raw.getNumSamples());
         out.clear();
 
@@ -156,23 +156,23 @@ namespace
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, int chA, const juce::AudioBuffer<float>& b, int chB)
+    bool same (const torq::AudioBuffer<float>& a, int chA, const torq::AudioBuffer<float>& b, int chB)
     {
         return a.getNumSamples() == b.getNumSamples()
             && std::memcmp (a.getReadPointer (chA), b.getReadPointer (chB), sizeof (float) * (size_t) a.getNumSamples()) == 0;
     }
 
-    bool silent (const juce::AudioBuffer<float>& b, int ch)
+    bool silent (const torq::AudioBuffer<float>& b, int ch)
     {
         return b.getMagnitude (ch, 0, b.getNumSamples()) == 0.0f;
     }
 
-    float worst (const juce::AudioBuffer<float>& a, int chA, const juce::AudioBuffer<float>& b, int chB)
+    float worst (const torq::AudioBuffer<float>& a, int chA, const torq::AudioBuffer<float>& b, int chB)
     {
         float most = 0.0f;
 
         for (int i = 0; i < a.getNumSamples(); ++i)
-            most = juce::jmax (most, std::abs (a.getSample (chA, i) - b.getSample (chB, i)));
+            most = torq::jmax (most, std::abs (a.getSample (chA, i) - b.getSample (chB, i)));
 
         return most;
     }
@@ -199,7 +199,7 @@ namespace
         check (onlyC, "surround pan: at width 0 in front both channels go to C alone, at 0.7071 each");
 
         // Constant power: each channel's gains, squared, add up to its width scaling squared.
-        juce::Random r (5);
+        torq::Random r (5);
         auto power = true;
         float spreadLeast = 1.0f;
 
@@ -210,7 +210,7 @@ namespace
             p.y = r.nextFloat() * 2.0f - 1.0f;
             p.width = r.nextFloat();
             const auto g = surroundGains (p);
-            const auto scale = std::cos ((1.0 - p.width) * juce::MathConstants<double>::pi / 4.0);
+            const auto scale = std::cos ((1.0 - p.width) * torq::MathConstants<double>::pi / 4.0);
 
             for (int side = 0; side < 2; ++side)
             {
@@ -229,7 +229,7 @@ namespace
         const auto m = surroundGains (middle);
 
         for (const auto ch : { 0, 1, 2, 4, 5 })
-            spreadLeast = juce::jmin (spreadLeast, m[0][(size_t) ch]);
+            spreadLeast = torq::jmin (spreadLeast, m[0][(size_t) ch]);
 
         const auto even = std::abs (spreadLeast - 0.70710678f * std::sqrt (0.2f)) < 1.0e-6f
                           && std::abs (m[0][0] - m[0][4]) < 1.0e-7f && std::abs (m[0][2] - m[0][5]) < 1.0e-7f;
@@ -254,7 +254,7 @@ namespace
         SurroundPan quieter;
         quieter.lfeDb = -6.0f;
         check (surroundGains (withLfe)[0][3] == Surround::foldGain && surroundGains (withLfe)[1][3] == Surround::foldGain
-                   && std::abs (surroundGains (quieter)[0][3] - juce::Decibels::decibelsToGain (-6.0f) * Surround::foldGain) < 1.0e-7f
+                   && std::abs (surroundGains (quieter)[0][3] - torq::Decibels::decibelsToGain (-6.0f) * Surround::foldGain) < 1.0e-7f
                    && front[0][3] == 0.0f,
                "surround pan: the LFE takes each channel at 0.7071 times its share, and nothing when off");
     }
@@ -277,17 +277,17 @@ namespace
         SessionEdits::setSurroundPan (placed, placed.tracks[1].id, { 0.0f, 1.0f, 0.0f, SurroundPan::lfeOff });
         SessionEdits::setSurroundPan (placed, placed.tracks[2].id, { -1.0f, -1.0f, 1.0f, SurroundPan::lfeOff });
         auto atLs = placed;   // the bus at Ls's direction (-110 degrees), width 0
-        SessionEdits::setSurroundPan (atLs, atLs.tracks[2].id, { -1.0f, (float) (std::cos (juce::degreesToRadians (110.0)) / std::sin (juce::degreesToRadians (110.0))),
+        SessionEdits::setSurroundPan (atLs, atLs.tracks[2].id, { -1.0f, (float) (std::cos (torq::degreesToRadians (110.0)) / std::sin (torq::degreesToRadians (110.0))),
                                                                 0.0f, SurroundPan::lfeOff });
         const auto master = render (placed, 6, 2, -1);
-        juce::AudioBuffer<float> folded (2, frames);
+        torq::AudioBuffer<float> folded (2, frames);
         Surround::foldDown (master.getArrayOfReadPointers(), folded.getWritePointer (0), folded.getWritePointer (1), frames);
         const auto played = render (placed, 2, -1);
         check (same (played, 0, folded, 0) && same (played, 1, folded, 1) && ! silent (master, 3) && ! silent (master, 4) && ! silent (master, 5),
                "5.1 master: played folded down, it is the six channels folded as a 5.1 file is, bit for bit");
 
         // Separate outputs: L and R on the mix, C to Rs on the outputs after the pair.
-        juce::AudioBuffer<float> wide = render (placed, 2 + SessionTrack::maxDeviceOutputs, 4);
+        torq::AudioBuffer<float> wide = render (placed, 2 + SessionTrack::maxDeviceOutputs, 4);
         auto rest = true;
 
         for (int ch = 2; ch < wide.getNumChannels(); ++ch)
@@ -309,10 +309,10 @@ namespace
         alone.tracks[1].pan = 0.0f;
         alone.tracks[1].gainDb = 0.0f;
         const auto c = render (alone, 6, 2, -1);
-        juce::AudioBuffer<float> source (1, frames);
+        torq::AudioBuffer<float> source (1, frames);
         source.clear();
         const auto& clip = alone.tracks[1].clips[0];
-        juce::AudioBuffer<float> raw (1, (int) clip.length);
+        torq::AudioBuffer<float> raw (1, (int) clip.length);
         clip.audio->read (raw, 0, 0, raw.getNumSamples());
 
         for (int i = 0; i < raw.getNumSamples(); ++i)
@@ -326,10 +326,10 @@ namespace
         auto lfeOnly = alone;
         lfeOnly.tracks[1].surroundPan.lfeDb = -6.0f;
         const auto withLfe = render (lfeOnly, 6, 2, -1);
-        juce::AudioBuffer<float> expected (1, frames);
+        torq::AudioBuffer<float> expected (1, frames);
 
         for (int i = 0; i < frames; ++i)
-            expected.setSample (0, i, withLfe.getSample (2, i) * juce::Decibels::decibelsToGain (-6.0f));
+            expected.setSample (0, i, withLfe.getSample (2, i) * torq::Decibels::decibelsToGain (-6.0f));
 
         check (worst (withLfe, 3, expected, 0) < 1.0e-6f && same (withLfe, 2, c, 2),
                "5.1 master: the LFE share sends the track to the LFE too (here -6 dB under C), leaving the rest as it was");
@@ -355,9 +355,9 @@ namespace
                "5.1 master: a bus is placed by its own surround pan (here at Ls, width 0: Ls alone), not by the tracks in it");
 
         // Through OfflineRender: the mixdown is six channels in file order.
-        juce::AudioBuffer<float> offline;
+        torq::AudioBuffer<float> offline;
         OfflineRender::mixSession (placed, { 0, frames }, offline, nullptr, nullptr);
-        juce::AudioBuffer<float> offlineStereo;
+        torq::AudioBuffer<float> offlineStereo;
         OfflineRender::mixSession (stereo, { 0, frames }, offlineStereo, nullptr, nullptr);
         check (offline.getNumChannels() == 6 && same (offline, 3, master, 3) && same (offline, 5, master, 5) && offlineStereo.getNumChannels() == 2,
                "5.1 master: a mixdown is six channels (L R C LFE Ls Rs); a stereo master's stays two");
@@ -376,7 +376,7 @@ namespace
         const auto clamped = SessionEdits::setSurroundPan (s, id, { 3.0f, -2.0f, -1.0f, -80.0f })
                              && s.tracks[0].surroundPan == SurroundPan { 1.0f, -1.0f, 0.0f, SurroundPan::lfeOff }
                              && SessionEdits::setSurroundPan (s, id, { 0.0f, 0.0f, 2.0f, 40.0f })
-                             && juce::exactlyEqual (s.tracks[0].surroundPan.width, 1.0f) && juce::exactlyEqual (s.tracks[0].surroundPan.lfeDb, SurroundPan::maxLfeDb)
+                             && torq::exactlyEqual (s.tracks[0].surroundPan.width, 1.0f) && torq::exactlyEqual (s.tracks[0].surroundPan.lfeDb, SurroundPan::maxLfeDb)
                              && ! SessionEdits::setSurroundPan (s, id, { 0.0f, 0.0f, 1.0f, SurroundPan::maxLfeDb });
         auto& folder = s.addFolder();
         const auto folderRefused = ! SessionEdits::setSurroundPan (s, folder.id, { 0.5f, 0.5f, 1.0f, 0.0f }) && ! SessionEdits::setSurroundPan (s, 9999, {});
@@ -384,7 +384,7 @@ namespace
                "5.1 master edits: turned on once, the pan kept in range (LFE under -60 dB is off), folders and missing tracks refused");
 
         // The session file.
-        const juce::TemporaryFile temp (".tqsession");
+        const torq::TemporaryFile temp (".tqsession");
         SessionEdits::setSurroundPan (s, s.tracks[2].id, { -0.25f, -0.5f, 0.5f, -12.0f });
         const auto error = SessionFile::save (s, temp.getFile(), nullptr);
         const auto text = temp.getFile().loadFileAsString();
@@ -413,7 +413,7 @@ namespace
         // Freezing and bouncing render the track's own stereo sound; the bounce's track takes the pan.
         const auto frozen = SessionEdits::frozenSource (s, id);
         const auto alone = Bounce::isolate (s, id);
-        const auto landedId = Bounce::land (s, id, juce::File(), noise (2, 100, 3), 0);
+        const auto landedId = Bounce::land (s, id, torq::File(), noise (2, 100, 3), 0);
         check (! frozen.surround && alone.surround && s.findTrack (landedId) != nullptr && s.findTrack (landedId)->surroundPan == s.findTrack (id)->surroundPan,
                "5.1 master: freezing renders the track in stereo, a stem stays 5.1, and a bounce's new track has the source's surround pan");
     }
@@ -437,13 +437,13 @@ namespace
 
         // At the Multitrack workspace's mixer height (210) the strips widen and the pad sits beside a
         // full-height fader; sliders at 0 show their text.
-        const auto shown = [] (juce::Slider& slider)
+        const auto shown = [] (torq::Slider& slider)
         {
             for (auto* c : slider.getChildren())
-                if (auto* label = dynamic_cast<juce::Label*> (c))
+                if (auto* label = dynamic_cast<torq::Label*> (c))
                     return label->getText();
 
-            return juce::String();
+            return torq::String();
         };
 
         mixer.setSize (MixerView::surroundStripWidth * 6, 210);
@@ -452,15 +452,15 @@ namespace
         const auto stripWide = pad->getParentComponent()->getWidth();
         const auto beside = pad->getRight() <= mixer.findFader (id)->getX() && ! pad->getBounds().intersects (mixer.findSurroundWidth (id)->getBounds());
         mixer.setSize (MixerView::surroundStripWidth * 6, 500);
-        mixer.findSurroundWidth (id)->setValue (0.0, juce::sendNotificationSync);
+        mixer.findSurroundWidth (id)->setValue (0.0, torq::sendNotificationSync);
         const auto widthText = shown (*mixer.findSurroundWidth (id));
-        mixer.findSurroundWidth (id)->setValue (100.0, juce::sendNotificationSync);
+        mixer.findSurroundWidth (id)->setValue (100.0, torq::sendNotificationSync);
         engine.session.undo();
         check (shortFader >= 80 && shortPad >= 56 && stripWide == MixerView::surroundStripWidth && beside
                    && pad->getHeight() == pad->getWidth() && pad->getWidth() >= shortPad
                    && shown (*mixer.findPan (id)) == "C" && shown (*mixer.findLfe (id)) == "LFE off" && widthText == "W 0%",
-               "mixer: in a 5.1 master the strips widen to " + juce::String (MixerView::surroundStripWidth) + ", and at the Multitrack workspace's "
-                   "mixer height (210) the surround pad (" + juce::String (shortPad) + " pixels) sits beside the fader (" + juce::String (shortFader)
+               "mixer: in a 5.1 master the strips widen to " + torq::String (MixerView::surroundStripWidth) + ", and at the Multitrack workspace's "
+                   "mixer height (210) the surround pad (" + torq::String (shortPad) + " pixels) sits beside the fader (" + torq::String (shortFader)
                    + " high); the pan, width and LFE show their text at 0 and off");
 
         // A click then a drag on the pad: one undo step, the point where the mouse is, inside the room.
@@ -475,21 +475,21 @@ namespace
         engine.session.redo();
         check (described == "Surround Pan" && std::abs (p.x + 0.5f) < 1.0e-5f && std::abs (p.y + 0.5f) < 1.0e-5f && back
                    && engine.session.getState()->tracks[0].surroundPan == p
-                   && SurroundPad::fromPad ({ -1000.0f, -1000.0f }, square) == juce::Point<float> (-1.0f, 1.0f),
+                   && SurroundPad::fromPad ({ -1000.0f, -1000.0f }, square) == torq::Point<float> (-1.0f, 1.0f),
                "mixer: a click and drag on the pad move the point as one undo step, kept inside the room");
 
-        mixer.findSurroundWidth (id)->setValue (25.0, juce::sendNotificationSync);
-        mixer.findLfe (id)->setValue (-3.0, juce::sendNotificationSync);
-        const auto set = juce::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.width, 0.25f)
-                         && juce::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.lfeDb, -3.0f)
+        mixer.findSurroundWidth (id)->setValue (25.0, torq::sendNotificationSync);
+        mixer.findLfe (id)->setValue (-3.0, torq::sendNotificationSync);
+        const auto set = torq::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.width, 0.25f)
+                         && torq::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.lfeDb, -3.0f)
                          && engine.session.getUndoDescription() == "LFE Level";
-        mixer.findLfe (id)->setValue (-61.0, juce::sendNotificationSync);
-        check (set && juce::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.lfeDb, SurroundPan::lfeOff)
+        mixer.findLfe (id)->setValue (-61.0, torq::sendNotificationSync);
+        check (set && torq::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.lfeDb, SurroundPan::lfeOff)
                    && mixer.findLfe (id)->getTextFromValue (-61.0) == "LFE off",
                "mixer: the width and LFE sliders set the track's, the far left turning the LFE off");
 
         engine.session.undo();
-        check (juce::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.width, 0.25f)
+        check (torq::exactlyEqual (engine.session.getState()->tracks[0].surroundPan.width, 0.25f)
                    && engine.session.getState()->tracks[0].surroundPan.lfeDb <= SurroundPan::lfeOff,
                "mixer: the LFE's changes undo, the width staying as set");
     }
@@ -533,9 +533,9 @@ namespace
         quieter.tracks[0].surroundPan = { -1.0f, -1.0f, 0.0f, 0.0f };
         auto enveloped = quieter;
         enveloped.tracks[0].gainDb = 0.0f;
-        enveloped.tracks[0].volumeEnvelope.points = { { 0, -6.0f }, { (juce::int64) frames, -6.0f } };
+        enveloped.tracks[0].volumeEnvelope.points = { { 0, -6.0f }, { (torq::int64) frames, -6.0f } };
         const auto q = render (quieter, 6, 2, -1), e = render (enveloped, 6, 2, -1);
-        const auto g = -juce::Decibels::decibelsToGain (-6.0f);
+        const auto g = -torq::Decibels::decibelsToGain (-6.0f);
         const auto scaled = placed (s.tracks[0].clips[0], g);
         auto volumes = true;
 
@@ -567,16 +567,16 @@ namespace
         Delays busFx;
         busFx.only = { busId };
         const auto r = render (routed, 6, 2, -1, 97, &busFx);
-        juce::AudioBuffer<float> folded (2, frames);
+        torq::AudioBuffer<float> folded (2, frames);
         Surround::foldDown (expected.getArrayOfReadPointers(), folded.getWritePointer (0), folded.getWritePointer (1), frames);
         const auto& heldBack = expected;
-        juce::AudioBuffer<float> busOut (2, frames);
+        torq::AudioBuffer<float> busOut (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
                 busOut.setSample (ch, i, 0.5f * folded.getSample (ch, i));   // its effect halves it, in time
 
-        juce::AudioBuffer<float> lr (2, frames);
+        torq::AudioBuffer<float> lr (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -602,12 +602,12 @@ namespace
         // Import, edits, the file, templates, freezing and bouncing.
         auto fresh = s;
         fresh.tracks.clear();
-        const auto wideClip = SessionEdits::addClip (fresh, 99, juce::File(), noise (6, 100, 1), 0);
-        const auto stereoClip = SessionEdits::addClip (fresh, 99, juce::File(), noise (2, 100, 2), 0);
+        const auto wideClip = SessionEdits::addClip (fresh, 99, torq::File(), noise (6, 100, 1), 0);
+        const auto stereoClip = SessionEdits::addClip (fresh, 99, torq::File(), noise (2, 100, 2), 0);
         auto stereoMaster = fresh;
         stereoMaster.surround = false;
         stereoMaster.tracks.clear();
-        SessionEdits::addClip (stereoMaster, 99, juce::File(), noise (6, 100, 3), 0);
+        SessionEdits::addClip (stereoMaster, 99, torq::File(), noise (6, 100, 3), 0);
         check (fresh.tracks.size() == 2 && fresh.tracks[0].fiveOne && ! fresh.tracks[1].fiveOne && wideClip != stereoClip && ! stereoMaster.tracks[0].fiveOne,
                "5.1 track: six-channel audio brought onto a new track in a 5.1 master makes it a 5.1 track; stereo audio, or a stereo master, doesn't");
 
@@ -619,19 +619,19 @@ namespace
                              && SessionEdits::setTrackFiveOne (edits, id, false) && ! edits.tracks[0].fiveOne;
         auto frozen = s;
         frozen.tracks[0].fiveOne = false;
-        SessionEdits::freezeTrack (frozen, id, juce::File(), noise (2, 10, 5));
+        SessionEdits::freezeTrack (frozen, id, torq::File(), noise (2, 10, 5));
         check (refused && ! SessionEdits::setTrackFiveOne (frozen, id, true),
                "5.1 track edits: buses, folders and frozen tracks can't be 5.1 tracks");
 
-        const juce::TemporaryFile temp (".tqsession");
+        const torq::TemporaryFile temp (".tqsession");
         SessionFile::save (s, temp.getFile(), nullptr);
         const auto loaded = SessionFile::load (temp.getFile(), engine.formatManager);
         const auto xml = TrackTemplate::create (s, id, nullptr);
         auto other = mixed();
         const auto added = TrackTemplate::add (other, *xml);
         auto bounced = s;
-        const auto landed = Bounce::land (bounced, id, juce::File(), noise (6, 100, 6), 0);
-        const auto landedStereo = Bounce::land (bounced, id, juce::File(), noise (2, 100, 7), 0);
+        const auto landed = Bounce::land (bounced, id, torq::File(), noise (6, 100, 6), 0);
+        const auto landedStereo = Bounce::land (bounced, id, torq::File(), noise (2, 100, 7), 0);
         check (loaded.state.tracks.size() == 1 && loaded.state.tracks[0].fiveOne && temp.getFile().loadFileAsString().contains ("fiveOne=\"1\"")
                    && other.findTrack (added.trackId)->fiveOne && bounced.findTrack (landed)->fiveOne && ! bounced.findTrack (landedStereo)->fiveOne,
                "5.1 track: the session file and track templates keep it, and a six-channel bounce lands on a 5.1 track");
@@ -677,14 +677,14 @@ namespace
 
     /** What the mixer should give: each frame's input times gains a straight line between those
         at the 32-frame points on either side, worked out by surroundGains. */
-    juce::AudioBuffer<float> expectedPanned (const SessionTrack& t, const juce::AudioBuffer<float>& in)
+    torq::AudioBuffer<float> expectedPanned (const SessionTrack& t, const torq::AudioBuffer<float>& in)
     {
-        juce::AudioBuffer<float> out (6, in.getNumSamples());
+        torq::AudioBuffer<float> out (6, in.getNumSamples());
         out.clear();
 
         for (int i = 0; i < in.getNumSamples(); ++i)
         {
-            const auto from = (juce::int64) (i / 32) * 32;
+            const auto from = (torq::int64) (i / 32) * 32;
             const auto a = SessionMixer::surroundGains (t.surroundPanAt (from)), b = SessionMixer::surroundGains (t.surroundPanAt (from + 32));
             const auto f = (float) (i - from) / 32.0f;
 
@@ -710,7 +710,7 @@ namespace
         SessionEdits::setEnvelope (s, id, AutomationParameter::surroundWidth, Envelope { { { 0, 1.0f }, { 3000, 0.0f } } });
         SessionEdits::setEnvelope (s, id, AutomationParameter::lfe, Envelope { { { 0, -60.0f }, { 1500, -60.0f }, { 3000, 0.0f } } });
         const auto big = render (s, 6, 2, -1, 512), small = render (s, 6, 2, -1, 97);
-        juce::AudioBuffer<float> in (2, frames);
+        torq::AudioBuffer<float> in (2, frames);
         in.clear();
         s.tracks[0].clips[0].audio->read (in, 0, 0, 3000);
         const auto expected = expectedPanned (s.tracks[0], in);
@@ -805,7 +805,7 @@ namespace
                "surround automation edits: values are kept in range (width 0 to 1, LFE -60 to +10 dB, off at -60), folders have none, "
                "and inserting, copying and pasting time carry the points");
 
-        const juce::TemporaryFile temp (".tqsession");
+        const torq::TemporaryFile temp (".tqsession");
         SessionFile::save (s, temp.getFile(), nullptr);
         const auto loaded = SessionFile::load (temp.getFile(), engine.formatManager);
         check (loaded.state.tracks.size() == 1 && loaded.state.tracks[0].surroundEnvelopes == s.tracks[0].surroundEnvelopes,
@@ -843,7 +843,7 @@ namespace
         addFiveOneTrack (s, 6, 300, 61);
         auto& panned = addClipTrack (s, 2, 0, 62);
         panned.surroundPan = { -0.8f, -0.9f, 0.4f, -6.0f };
-        juce::AudioBuffer<float> out (6, frames);
+        torq::AudioBuffer<float> out (6, frames);
         out.clear();
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
@@ -853,25 +853,25 @@ namespace
         buffers.levels = &levels;
 
         for (int p = 0; p < frames; p += 512)
-            SessionMixer::render (s, p, out, p, juce::jmin (512, frames - p), buffers);
+            SessionMixer::render (s, p, out, p, torq::jmin (512, frames - p), buffers);
 
         const auto mixer = levels.takeMaster (0), again = levels.takeMaster (0), headers = levels.takeMaster (1);
         auto measured = true;
 
         for (int ch = 0; ch < 6; ++ch)
         {
-            const auto range = juce::FloatVectorOperations::findMinAndMax (out.getReadPointer (ch), frames);
-            const auto peak = juce::jmax (-range.getStart(), range.getEnd());
+            const auto range = torq::FloatVectorOperations::findMinAndMax (out.getReadPointer (ch), frames);
+            const auto peak = torq::jmax (-range.getStart(), range.getEnd());
             measured = measured && peak > 0.0f && mixer[(size_t) ch] == peak && headers[(size_t) ch] == peak && again[(size_t) ch] == 0.0f;
         }
 
         // Folded down to stereo, the meter still has the six as mixed; a stereo master has none.
-        juce::AudioBuffer<float> two (2, frames);
+        torq::AudioBuffer<float> two (2, frames);
         two.clear();
         buffers.surroundChannel = -1;
 
         for (int p = 0; p < frames; p += 512)
-            SessionMixer::render (s, p, two, p, juce::jmin (512, frames - p), buffers);
+            SessionMixer::render (s, p, two, p, torq::jmin (512, frames - p), buffers);
 
         const auto folded = levels.takeMaster (0);
         auto plain = s;
@@ -879,7 +879,7 @@ namespace
         levels.takeMaster (1);
 
         for (int p = 0; p < frames; p += 512)
-            SessionMixer::render (plain, p, two, p, juce::jmin (512, frames - p), buffers);
+            SessionMixer::render (plain, p, two, p, torq::jmin (512, frames - p), buffers);
 
         const auto none = levels.takeMaster (0);
         check (measured && folded == mixer && std::all_of (none.begin(), none.end(), [] (float v) { return v == 0.0f; }),
@@ -900,7 +900,7 @@ namespace
         TestUtils::runUntil ([&] { return view.getMasterMeterChannels() == 2; }, 2000);
         check (sixBars && shownLs > 0.4f && shownC < 0.01f && view.getMasterMeterChannels() == 2,
                "master meter: in a 5.1 master the mixer's master meter has six channels and shows each one's level (Ls at "
-               + juce::String (shownLs, 2) + " with C silent); back to a stereo master, two");
+               + torq::String (shownLs, 2) + " with C silent); back to a stereo master, two");
     }
 }
 
@@ -917,7 +917,7 @@ namespace
 
         // A clip of silence, so the session has a length to play and plays nothing out loud.
         {
-            juce::AudioBuffer<float> zeros (2, (int) rate * 4);
+            torq::AudioBuffer<float> zeros (2, (int) rate * 4);
             zeros.clear();
             std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (zeros)), 0, (int) rate * 4 } };
             SessionClip c;
@@ -937,7 +937,7 @@ namespace
                                   && view.isAutomationPassUnderWay (id, AutomationParameter::surroundY);
         view.releaseAutomationPass (id, AutomationParameter::surroundX);
         const auto written = *engine.session.getState()->findTrack (id);
-        const auto back = 72000 + (juce::int64) std::llround (MultitrackView::returnSeconds * rate);
+        const auto back = 72000 + (torq::int64) std::llround (MultitrackView::returnSeconds * rate);
         check (bothUnderWay && written.valueAt (AutomationParameter::surroundX, 60000) == 0.0f
                    && written.valueAt (AutomationParameter::surroundX, 72000) == 0.5f && written.valueAt (AutomationParameter::surroundY, 72000) == -0.5f
                    && written.valueAt (AutomationParameter::surroundX, back) == 0.0f && written.valueAt (AutomationParameter::surroundY, back) == 1.0f
@@ -964,7 +964,7 @@ namespace
         // Stopped: moving the pad sets it, and an automated width does nothing.
         pad->onChange ({ 0.25f, 0.5f, 1.0f, SurroundPan::lfeOff }, false);
         pad->onRelease();
-        width->setValue (20.0, juce::sendNotificationSync);
+        width->setValue (20.0, torq::sendNotificationSync);
         const auto stopped = *engine.session.getState()->findTrack (id);
         check (noWriter && followsWhenNotWriting && liveWhenWriting && stopped.surroundPan.x == 0.25f && stopped.surroundEnvelopes[0].isEmpty()
                    && stopped.surroundEnvelopes[2].points.size() == 1,
@@ -986,9 +986,9 @@ namespace
         const auto padDone = ! view.isAutomationPassUnderWay (id, AutomationParameter::surroundX);
         const auto padDescription = engine.session.getUndoDescription();
         player.setPositionFrames (last + 4800);
-        width->setValue (90.0, juce::sendNotificationSync);
+        width->setValue (90.0, torq::sendNotificationSync);
         player.setPositionFrames (last + 9600);
-        width->setValue (95.0, juce::sendNotificationSync);
+        width->setValue (95.0, torq::sendNotificationSync);
         const auto widthUnderWay = view.isAutomationPassUnderWay (id, AutomationParameter::surroundWidth);
         width->onDragEnd();
         player.pause();
@@ -1000,7 +1000,7 @@ namespace
                    && t.valueAt (AutomationParameter::surroundX, 0) == 0.25f && x.front().frame >= first && x.front().frame <= last
                    && t.surroundEnvelopes[2].valueAt (t.surroundEnvelopes[2].points.back().frame - 1) > 0.5f,
                "writing surround: dragging the mixer's pad while playing writes its x and y at the play position (from "
-                   + juce::String (first) + " to " + juce::String (last) + "), back to its setting after, and the width slider writes its own");
+                   + torq::String (first) + " to " + torq::String (last) + "), back to its setting after, and the width slider writes its own");
 
         mixer.setAutomationWriter (nullptr);
         view.setWritingAutomation (false);
@@ -1026,7 +1026,7 @@ namespace
                "7.1 master: with every pan as it starts, L and R are the stereo mix bit for bit and the other six silent");
 
         // The pan over seven speakers: power kept, the middle spread evenly, the sides and the back.
-        juce::Random r (7);
+        torq::Random r (7);
         auto power = true;
 
         for (int n = 0; n < 200; ++n)
@@ -1036,7 +1036,7 @@ namespace
             p.y = r.nextFloat() * 2.0f - 1.0f;
             p.width = r.nextFloat();
             const auto g = surroundGains (p, true);
-            const auto scale = std::cos ((1.0 - p.width) * juce::MathConstants<double>::pi / 4.0);
+            const auto scale = std::cos ((1.0 - p.width) * torq::MathConstants<double>::pi / 4.0);
 
             for (int side = 0; side < 2; ++side)
             {
@@ -1086,7 +1086,7 @@ namespace
         SessionEdits::setSurroundPan (placed, placed.tracks[1].id, { -1.0f, 0.0f, 0.0f, SurroundPan::lfeOff });
         SessionEdits::setSurroundPan (placed, placed.tracks[2].id, { 0.6f, -1.0f, 1.0f, SurroundPan::lfeOff });
         const auto master = render (placed, 8, 2, -1);
-        juce::AudioBuffer<float> folded (2, frames);
+        torq::AudioBuffer<float> folded (2, frames);
         Surround::foldDown (master.getArrayOfReadPointers(), 8, folded.getWritePointer (0), folded.getWritePointer (1), frames);
         const auto played = render (placed, 2, -1);
         const auto wide = render (placed, 2 + SessionTrack::maxDeviceOutputs, 4);
@@ -1099,7 +1099,7 @@ namespace
             allSounding = allSounding && ! silent (master, ch);
         }
 
-        juce::AudioBuffer<float> offline;
+        torq::AudioBuffer<float> offline;
         OfflineRender::mixSession (placed, { 0, frames }, offline, nullptr, nullptr);
         auto offlineSame = offline.getNumChannels() == 8;
 
@@ -1136,7 +1136,7 @@ namespace
         const auto turned = SessionEdits::setMasterChannels (edits, 8) && ! SessionEdits::setMasterChannels (edits, 8)
                             && ! SessionEdits::setMasterChannels (edits, 4) && SessionEdits::setMasterChannels (edits, 6) && ! edits.sevenOne
                             && SessionEdits::setMasterChannels (edits, 2) && ! edits.surround;
-        const juce::TemporaryFile temp (".tqsession");
+        const torq::TemporaryFile temp (".tqsession");
         SessionFile::save (placed, temp.getFile(), nullptr);
         const auto text = temp.getFile().loadFileAsString();
         const auto loaded = SessionFile::load (temp.getFile(), engine.formatManager);
@@ -1157,16 +1157,16 @@ namespace
         check (frozen.surround && ! frozen.sevenOne && turned && loaded.state.sevenOne && loaded.state.masterChannels() == 8 && text.contains ("sevenOne=\"1\"")
                    && ! fiveText.contains ("sevenOne") && eightBars && shownLss > 0.4f,
                "7.1 master: a 5.1 track in it freezes as 5.1; made 7.1, 5.1 and stereo as edits (other counts refused); the session file "
-               "keeps it (a 5.1 one says nothing of it); the mixer's master meter has eight bars and shows Lss (" + juce::String (shownLss, 2) + ")");
+               "keeps it (a 5.1 one says nothing of it); the mixer's master meter has eight bars and shows Lss (" + torq::String (shownLss, 2) + ")");
     }
 }
 
 namespace
 {
     /** A clip's eight channels (or a 5.1 one's six, its surrounds in the side pair) at its position, times gain. */
-    juce::AudioBuffer<float> placedEight (const SessionClip& clip, float gain)
+    torq::AudioBuffer<float> placedEight (const SessionClip& clip, float gain)
     {
-        juce::AudioBuffer<float> raw (clip.audio->getNumChannels(), (int) clip.length), out (8, frames);
+        torq::AudioBuffer<float> raw (clip.audio->getNumChannels(), (int) clip.length), out (8, frames);
         clip.audio->read (raw, 0, 0, raw.getNumSamples());
         out.clear();
 
@@ -1177,7 +1177,7 @@ namespace
         return out;
     }
 
-    SessionTrack& addSevenOneTrack (SessionState& s, int channels, juce::int64 position, int seed)
+    SessionTrack& addSevenOneTrack (SessionState& s, int channels, torq::int64 position, int seed)
     {
         auto& t = addFiveOneTrack (s, channels, position, seed);
         t.fiveOne = false;
@@ -1186,7 +1186,7 @@ namespace
     }
 
     /** What track `index` adds to the mix: the mix less the mix without its clips. */
-    juce::AudioBuffer<float> trackOut (const SessionState& s, size_t index, int channels)
+    torq::AudioBuffer<float> trackOut (const SessionState& s, size_t index, int channels)
     {
         auto without = s;
         without.tracks[index].clips.clear();
@@ -1202,10 +1202,10 @@ namespace
     SessionTrack& addSteadyTrack (SessionState& s, float value)
     {
         auto& t = s.addTrack();
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
-            juce::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
+            torq::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
 
         SessionClip c;
         c.id = s.nextId++;
@@ -1242,7 +1242,7 @@ namespace
         SessionEdits::setDucking (steady, music, steadyDucking);
 
         const auto gains = trackOut (steady, 0, 2);
-        juce::String said;
+        torq::String said;
         auto allRight = true;
 
         for (int channels : { 8, 6 })
@@ -1255,21 +1255,21 @@ namespace
             for (int i = 0; i < frames; ++i)
             {
                 const auto g = gains.getSample (0, i) / 0.25f;
-                deepest = juce::jmin (deepest, g);
+                deepest = torq::jmin (deepest, g);
 
                 for (int ch = 0; ch < 8; ++ch)
                 {
                     const auto e = std::abs (out.getSample (ch, i) - g * expected.getSample (ch, i));
-                    err = juce::jmax (err, e);
+                    err = torq::jmax (err, e);
 
                     if (i < 1500)
-                        before = juce::jmax (before, e);
+                        before = torq::jmax (before, e);
                 }
             }
 
-            allRight = allRight && err < 1.0e-6f && juce::exactlyEqual (before, 0.0f) && juce::Decibels::gainToDecibels (deepest) < -11.0f;
-            said << (channels == 8 ? "7.1" : "5.1") << ": within " << juce::String (err, 9) << ", deepest "
-                 << juce::String (juce::Decibels::gainToDecibels (deepest), 2) << " dB; ";
+            allRight = allRight && err < 1.0e-6f && torq::exactlyEqual (before, 0.0f) && torq::Decibels::gainToDecibels (deepest) < -11.0f;
+            said << (channels == 8 ? "7.1" : "5.1") << ": within " << torq::String (err, 9) << ", deepest "
+                 << torq::String (torq::Decibels::gainToDecibels (deepest), 2) << " dB; ";
         }
 
         check (allRight, "surround ducking: a 7.1 track, and a 5.1 one, ducked under a voice come down on every channel by the gains a stereo "
@@ -1299,7 +1299,7 @@ namespace
 
         const auto wideKey = keyed (nullptr, true);
         const auto& kc = wideKey.tracks[1].clips[0];
-        juce::AudioBuffer<float> raw (8, (int) kc.length), folded (2, (int) kc.length);
+        torq::AudioBuffer<float> raw (8, (int) kc.length), folded (2, (int) kc.length);
         kc.audio->read (raw, 0, 0, raw.getNumSamples());
         Surround::foldDown (raw.getArrayOfReadPointers(), 8, folded.getWritePointer (0), folded.getWritePointer (1), raw.getNumSamples());
         const auto stereoKey = keyed (AudioEdits::fromBuffer (std::move (folded)), false);
@@ -1307,14 +1307,14 @@ namespace
         auto keyErr = 0.0f, keyDeepest = 1.0f;
 
         for (int ch = 0; ch < 8; ++ch)
-            keyErr = juce::jmax (keyErr, worst (a, ch, b, ch));
+            keyErr = torq::jmax (keyErr, worst (a, ch, b, ch));
 
         for (int i = 0; i < frames; ++i)
-            keyDeepest = juce::jmin (keyDeepest, a.getSample (0, i) / 0.25f);
+            keyDeepest = torq::jmin (keyDeepest, a.getSample (0, i) / 0.25f);
 
-        check (keyErr < 1.0e-6f && juce::Decibels::gainToDecibels (keyDeepest) < -11.0f,
+        check (keyErr < 1.0e-6f && torq::Decibels::gainToDecibels (keyDeepest) < -11.0f,
                "surround ducking: a 7.1 track as the key ducks a stereo track as a stereo key of its fold-down does (within "
-                   + juce::String (keyErr, 9) + ", deepest " + juce::String (juce::Decibels::gainToDecibels (keyDeepest), 2) + " dB)");
+                   + torq::String (keyErr, 9) + ", deepest " + torq::String (torq::Decibels::gainToDecibels (keyDeepest), 2) + " dB)");
     }
 
     void testSevenOneTracks (AudioEngine& engine)
@@ -1349,7 +1349,7 @@ namespace
         quieter.tracks[0].invertPolarity = true;
         quieter.tracks[0].pan = 1.0f;
         const auto q = render (quieter, 8, 2, -1);
-        const auto scaled = placedEight (s.tracks[0].clips[0], -juce::Decibels::decibelsToGain (-6.0f));
+        const auto scaled = placedEight (s.tracks[0].clips[0], -torq::Decibels::decibelsToGain (-6.0f));
         Delays fx;
         fx.latency = 37;
         const auto withFx = render (s, 8, 2, -1, 97, &fx);
@@ -1371,7 +1371,7 @@ namespace
         auto inFive = s;
         inFive.sevenOne = false;
         const auto six = render (inFive, 6, 2, -1);
-        juce::AudioBuffer<float> surrounds (2, frames);
+        torq::AudioBuffer<float> surrounds (2, frames);
 
         for (int side = 0; side < 2; ++side)
             for (int i = 0; i < frames; ++i)
@@ -1381,7 +1381,7 @@ namespace
         auto plain = s;
         plain.surround = plain.sevenOne = false;
         const auto two = render (plain, 2, -1);
-        juce::AudioBuffer<float> folded (2, frames);
+        torq::AudioBuffer<float> folded (2, frames);
         Surround::foldDown (expected.getArrayOfReadPointers(), 8, folded.getWritePointer (0), folded.getWritePointer (1), frames);
 
         check (same (six, 0, expected, 0) && same (six, 1, expected, 1) && same (six, 2, expected, 2) && same (six, 3, expected, 3)
@@ -1393,10 +1393,10 @@ namespace
         // Import, edits, the file, templates, freezing and bouncing.
         auto fresh = s;
         fresh.tracks.clear();
-        SessionEdits::addClip (fresh, 99, juce::File(), noise (8, 100, 1), 0);
-        SessionEdits::addClip (fresh, 99, juce::File(), noise (6, 100, 2), 0);
+        SessionEdits::addClip (fresh, 99, torq::File(), noise (8, 100, 1), 0);
+        SessionEdits::addClip (fresh, 99, torq::File(), noise (6, 100, 2), 0);
         auto stereoMaster = SessionState();
-        SessionEdits::addClip (stereoMaster, 99, juce::File(), noise (8, 100, 3), 0);
+        SessionEdits::addClip (stereoMaster, 99, torq::File(), noise (8, 100, 3), 0);
         check (fresh.tracks.size() == 2 && fresh.tracks[0].sevenOne && ! fresh.tracks[0].fiveOne && fresh.tracks[1].fiveOne && ! fresh.tracks[1].sevenOne
                    && ! stereoMaster.tracks[0].isWide(),
                "7.1 track: eight-channel audio brought onto a new track in a surround master makes it a 7.1 track (six channels a "
@@ -1412,15 +1412,15 @@ namespace
                              && ! SessionEdits::setTrackChannels (edits, busId, 8) && ! SessionEdits::setTrackChannels (edits, folderId, 8);
         check (changed, "7.1 track edits: stereo, 5.1 and 7.1 in turn (never both wide kinds), other counts, buses and folders refused");
 
-        const juce::TemporaryFile temp (".tqsession");
+        const torq::TemporaryFile temp (".tqsession");
         SessionFile::save (s, temp.getFile(), nullptr);
         const auto loaded = SessionFile::load (temp.getFile(), engine.formatManager);
         const auto xml = TrackTemplate::create (s, id, nullptr);
         auto other = mixed();
         const auto added = TrackTemplate::add (other, *xml);
         auto bounced = s;
-        const auto landed = Bounce::land (bounced, id, juce::File(), noise (8, 100, 6), 0);
-        const auto landedSix = Bounce::land (bounced, id, juce::File(), noise (6, 100, 7), 0);
+        const auto landed = Bounce::land (bounced, id, torq::File(), noise (8, 100, 6), 0);
+        const auto landedSix = Bounce::land (bounced, id, torq::File(), noise (6, 100, 7), 0);
         check (loaded.state.tracks.size() == 1 && loaded.state.tracks[0].sevenOne && ! loaded.state.tracks[0].fiveOne
                    && temp.getFile().loadFileAsString().contains ("sevenOne=\"1\"") && other.findTrack (added.trackId)->sevenOne
                    && bounced.findTrack (landed)->sevenOne && ! bounced.findTrack (landedSix)->isWide(),
@@ -1428,10 +1428,10 @@ namespace
 
         // Frozen: its eight channels rendered alone, then played from the file as the live track plays, in any master.
         const auto alone = SessionEdits::frozenSource (s, id);
-        juce::AudioBuffer<float> rendered;
+        torq::AudioBuffer<float> rendered;
         OfflineRender::mixSession (alone, { 0, frames }, rendered, nullptr, nullptr);
         auto frozen = s;
-        SessionEdits::freezeTrack (frozen, id, juce::File(), AudioEdits::fromBuffer (juce::AudioBuffer<float> (rendered)));
+        SessionEdits::freezeTrack (frozen, id, torq::File(), AudioEdits::fromBuffer (torq::AudioBuffer<float> (rendered)));
         auto frozenFive = frozen;
         frozenFive.sevenOne = false;
         const auto fromFile = render (frozen, 8, 2, -1), fromFileFive = render (frozenFive, 6, 2, -1);

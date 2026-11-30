@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Reading a Battery 4 kit file (.nbkt) the user owns, and a cell file (.nbcl), so Basic Drums can
     take its cells onto pads. The format is not documented; this is our own reader, written from
@@ -39,7 +39,7 @@ namespace BatteryKit
     struct Cell
     {
         int index = 0;                     // its place in the kit's matrix, row by row
-        juce::String name;
+        torq::String name;
         float gain = 1.0f, pan = 0.0f, tune = 1.0f;
         bool keyTracking = false, reverse = false;
         int voiceGroup = -1;               // which of the kit's voice groups (0 is Battery's group 1), or -1: the kit's own
@@ -61,7 +61,7 @@ namespace BatteryKit
 
     struct VoiceGroup
     {
-        juce::String name;
+        torq::String name;
         int voices = 1;
         int exclusiveGroup = -1;
 
@@ -72,7 +72,7 @@ namespace BatteryKit
     struct Path
     {
         int up = 0;
-        juce::StringArray parts;           // folders, then the file's name; empty when the kit names it in a way this does not read
+        torq::StringArray parts;           // folders, then the file's name; empty when the kit names it in a way this does not read
 
         bool operator== (const Path& o) const   { return up == o.up && parts == o.parts; }
     };
@@ -88,28 +88,28 @@ namespace BatteryKit
     };
 
     /** Reads a kit or a cell from memory. An error to show, or empty. */
-    juce::String read (const void* data, size_t size, Kit&);
+    torq::String read (const void* data, size_t size, Kit&);
 
     /** Reads a kit or cell file. An error to show, or empty. */
-    juce::String read (const juce::File&, Kit&);
+    torq::String read (const torq::File&, Kit&);
 
     /** Where a path points, from the folder its kit is in; none for a path with no parts. */
-    juce::File resolve (const Path&, const juce::File& kitFolder);
+    torq::File resolve (const Path&, const torq::File& kitFolder);
 
     /** The same sample looked for under another folder, for a library that has moved: the longest
         run of the path's last parts that names a file there. None if there is none. */
-    juce::File resolveUnder (const Path&, const juce::File& folder);
+    torq::File resolveUnder (const Path&, const torq::File& folder);
 
     //==============================================================================
     // For the tests, which build kits in memory and never keep a real one.
 
     /** Unpacks the block's stream to exactly `size` bytes. False for a stream that is cut short,
         points back before its start or does not make that many bytes. */
-    bool unpack (const void* packed, size_t packedSize, juce::MemoryBlock& out, size_t size);
+    bool unpack (const void* packed, size_t packedSize, torq::MemoryBlock& out, size_t size);
 
     /** Packs bytes as a stream unpack() reads. With runs, repeated bytes become back-references
         (short, long, and far ones), so the unpacker's every branch is used. */
-    juce::MemoryBlock pack (const void* data, size_t size, bool runs = true);
+    torq::MemoryBlock pack (const void* data, size_t size, bool runs = true);
 
     struct WriteOptions
     {
@@ -124,5 +124,5 @@ namespace BatteryKit
 
     /** A kit file's bytes for a Kit, laid out as Battery lays one out, with every part this reader
         does not use left out or empty. read() of it gives the Kit back. */
-    juce::MemoryBlock write (const Kit&, const WriteOptions& = {});
+    torq::MemoryBlock write (const Kit&, const WriteOptions& = {});
 }

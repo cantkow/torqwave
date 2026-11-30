@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <tq/Fft.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/Bounce.h"
@@ -18,7 +18,7 @@ namespace
 
     AudioDocument::Snapshot ramp (int channels, int frames, float scale)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -27,14 +27,14 @@ namespace
         return AudioEdits::fromBuffer (std::move (b));
     }
 
-    juce::AudioBuffer<float> mix (const SessionState& s, juce::Range<juce::int64> range)
+    torq::AudioBuffer<float> mix (const SessionState& s, torq::Range<torq::int64> range)
     {
-        juce::AudioBuffer<float> out;
+        torq::AudioBuffer<float> out;
         OfflineRender::mixSession (s, range, out, nullptr, [] (float) { return true; });
         return out;
     }
 
-    bool identical (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool identical (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples())
             return false;
@@ -46,13 +46,13 @@ namespace
         return true;
     }
 
-    float largestDifference (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float largestDifference (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         auto most = 0.0f;
 
         for (int ch = 0; ch < a.getNumChannels(); ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                most = juce::jmax (most, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                most = torq::jmax (most, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
 
         return most;
     }
@@ -71,8 +71,8 @@ namespace
         bus.gainDb = -3.0f;
         const auto busId = bus.id;
         SessionEdits::setSend (s, s.tracks[0].id, { busId, -10.0f, false });
-        SessionEdits::addClip (s, 0, juce::File ("/takes/guitar.wav"), ramp (1, 9000, 0.5f), 1000);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/keys.wav"), ramp (2, 12000, 0.2f), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/guitar.wav"), ramp (1, 9000, 0.5f), 1000);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/keys.wav"), ramp (2, 12000, 0.2f), 0);
         return s;
     }
 }
@@ -94,18 +94,18 @@ namespace
     void testTimeStretch()
     {
         constexpr int length = 96000;
-        juce::AudioBuffer<float> tone (2, length);
+        torq::AudioBuffer<float> tone (2, length);
 
         for (int i = 0; i < length; ++i)
         {
-            const auto v = 0.5f * std::sin (juce::MathConstants<float>::twoPi * 440.0f * (float) i / (float) rate);
+            const auto v = 0.5f * std::sin (torq::MathConstants<float>::twoPi * 440.0f * (float) i / (float) rate);
             tone.setSample (0, i, v);
             tone.setSample (1, i, -v);
         }
 
         const auto inputFrequency = frequencyOf (tone.getReadPointer (0), 24000, 72000, rate);
         auto lengthsRight = true, pitchKept = true, levelKept = true, inStep = true;
-        juce::String found;
+        torq::String found;
 
         for (auto ratio : { 0.5, 0.75, 1.5, 2.0 })
         {
@@ -117,8 +117,8 @@ namespace
             const auto f = frequencyOf (out.getReadPointer (0), n / 4, 3 * n / 4, rate);
             const auto rms = out.getRMSLevel (0, n / 4, n / 2);
             pitchKept = pitchKept && std::abs (f / inputFrequency - 1.0) < 0.005;
-            levelKept = levelKept && std::abs (juce::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
-            found << juce::String (ratio, 2) << "x: " << juce::String (f, 2) << " Hz, " << juce::String (juce::Decibels::gainToDecibels (rms), 2) << " dBFS; ";
+            levelKept = levelKept && std::abs (torq::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
+            found << torq::String (ratio, 2) << "x: " << torq::String (f, 2) << " Hz, " << torq::String (torq::Decibels::gainToDecibels (rms), 2) << " dBFS; ";
 
             for (int i = 0; i < n && inStep; ++i)
                 inStep = std::abs (out.getSample (1, i) + out.getSample (0, i)) < 1.0e-3f;
@@ -126,15 +126,15 @@ namespace
 
         check (lengthsRight && pitchKept && levelKept && inStep,
                "time stretch: lengths from 50% to 200%, a 440 Hz tone's pitch within 0.5% and level within 1 dB, channels in step (opposite channels within 0.001 of opposite) ("
-                   + found.trimEnd() + " input " + juce::String (inputFrequency, 2) + " Hz)");
+                   + found.trimEnd() + " input " + torq::String (inputFrequency, 2) + " Hz)");
 
-        const auto started = juce::Time::getMillisecondCounterHiRes();
-        juce::AudioBuffer<float> long10 (2, 480000);
+        const auto started = torq::Time::getMillisecondCounterHiRes();
+        torq::AudioBuffer<float> long10 (2, 480000);
         long10.clear();
         long10.copyFrom (0, 0, tone, 0, 0, length);
         const auto stretched = TimeStretch::stretch (long10, 1.5, rate);
-        const auto ms = juce::Time::getMillisecondCounterHiRes() - started;
-        check (stretched.getNumSamples() == 720000, "time stretch: 10 s of stereo to 15 s in " + juce::String (ms, 0) + " ms");
+        const auto ms = torq::Time::getMillisecondCounterHiRes() - started;
+        check (stretched.getNumSamples() == 720000, "time stretch: 10 s of stereo to 15 s in " + torq::String (ms, 0) + " ms");
 
         // Progress as it goes, and cancelling part way.
         std::vector<float> heard;
@@ -147,7 +147,7 @@ namespace
 
         // Pitch shifts keep the length and move the tone by the ratio.
         auto shiftsRight = true;
-        juce::String shifted;
+        torq::String shifted;
 
         for (auto semitones : { -12.0, -5.0, 7.0, 12.0 })
         {
@@ -162,9 +162,9 @@ namespace
                 inverse = std::abs (out.getSample (1, i) + out.getSample (0, i)) < 1.0e-3f;
 
             shiftsRight = shiftsRight && n == length && std::abs (f / wanted - 1.0) < 0.005 && inverse
-                          && std::abs (juce::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
-            shifted << juce::String (semitones, 0) << ": " << juce::String (f, 2) << " Hz (" << juce::String (wanted, 2) << "), "
-                    << juce::String (juce::Decibels::gainToDecibels (rms), 2) << " dBFS; ";
+                          && std::abs (torq::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
+            shifted << torq::String (semitones, 0) << ": " << torq::String (f, 2) << " Hz (" << torq::String (wanted, 2) << "), "
+                    << torq::String (torq::Decibels::gainToDecibels (rms), 2) << " dBFS; ";
         }
 
         auto shiftCalls = 0;
@@ -175,7 +175,7 @@ namespace
         // Attacks: a click every 250 ms comes out once each, where the stretch puts it (WSOLA, before,
         // doubled ten of 16 clicks at 200% and lost five at 50%).
         {
-            juce::AudioBuffer<float> clicks (2, 192000);
+            torq::AudioBuffer<float> clicks (2, 192000);
             clicks.clear();
             std::vector<double> at;
 
@@ -185,14 +185,14 @@ namespace
 
                 for (int i = 0; i < 96; ++i)
                 {
-                    const auto v = 0.8f * std::sin (juce::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
+                    const auto v = 0.8f * std::sin (torq::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
                     clicks.setSample (0, i + t, v);
                     clicks.setSample (1, i + t, v);
                 }
             }
 
             auto clicksKept = true;
-            juce::String clickCounts;
+            torq::String clickCounts;
 
             for (auto ratio : { 0.5, 0.75, 1.25, 1.5, 2.0 })
             {
@@ -218,7 +218,7 @@ namespace
                     placed = std::abs ((double) onsets[k] - at[k] * ratio) < 0.005 * rate;
 
                 clicksKept = clicksKept && placed;
-                clickCounts << juce::String (ratio, 2) << "x: " << (int) onsets.size() << "; ";
+                clickCounts << torq::String (ratio, 2) << "x: " << (int) onsets.size() << "; ";
             }
 
             check (clicksKept, "time stretch: 16 clicks stay 16 from 50% to 200%, each within 5 ms of where the stretch puts it ("
@@ -229,20 +229,20 @@ namespace
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        const auto id = SessionEdits::addClip (s, 0, juce::File ("/takes/tone.wav"), AudioEdits::fromBuffer (juce::AudioBuffer<float> (tone)), 5000);
+        const auto id = SessionEdits::addClip (s, 0, torq::File ("/takes/tone.wav"), AudioEdits::fromBuffer (torq::AudioBuffer<float> (tone)), 5000);
         SessionEdits::trimClip (s, id, 5000 + 1000, 5000 + 49000);   // plays 48000 frames
         SessionEdits::setClipFades (s, id, 4800, 2400);
         const auto audio = SessionEdits::stretchedAudio (s.tracks[0].clips[0], 1.5, rate);
         auto pitched = s;
         const auto up = SessionEdits::pitchedAudio (s.tracks[0].clips[0], 3.0, rate);
-        const auto pitchedApplied = SessionEdits::stretchClip (pitched, id, juce::File ("/takes/tone Shifted.wav"), up);
+        const auto pitchedApplied = SessionEdits::stretchClip (pitched, id, torq::File ("/takes/tone Shifted.wav"), up);
         const auto& p = pitched.tracks[0].clips[0];
         check (pitchedApplied && up->getNumFrames() == 48000 && p.length == 48000 && p.fadeIn == 4800 && p.fadeOut == 2400 && p.position == 6000,
                "pitch shift: a clip keeps its place, length and fades");
         auto locked = s;
         SessionEdits::setClipLocked (locked, id, true);
-        const auto refused = ! SessionEdits::stretchClip (locked, id, juce::File ("/takes/tone Stretched.wav"), audio);
-        const auto applied = SessionEdits::stretchClip (s, id, juce::File ("/takes/tone Stretched.wav"), audio);
+        const auto refused = ! SessionEdits::stretchClip (locked, id, torq::File ("/takes/tone Stretched.wav"), audio);
+        const auto applied = SessionEdits::stretchClip (s, id, torq::File ("/takes/tone Stretched.wav"), audio);
         const auto& c = s.tracks[0].clips[0];
         check (refused && applied && audio->getNumFrames() == 72000 && c.position == 6000 && c.offset == 0 && c.length == 72000
                    && c.fadeIn == 7200 && c.fadeOut == 3600 && c.audio == audio && c.source.getFileName() == "tone Stretched.wav",
@@ -251,8 +251,8 @@ namespace
         // With takes: each processed alike from the part the clip plays, and kept, lined up.
         const auto noise = [] (int seed, int frameCount)
         {
-            juce::Random r (seed);
-            juce::AudioBuffer<float> b (2, frameCount);
+            torq::Random r (seed);
+            torq::AudioBuffer<float> b (2, frameCount);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < frameCount; ++i)
@@ -260,13 +260,13 @@ namespace
 
             return AudioEdits::fromBuffer (std::move (b));
         };
-        const auto frames = [] (const AudioSnapshot& a, juce::int64 from, int count)
+        const auto frames = [] (const AudioSnapshot& a, torq::int64 from, int count)
         {
-            juce::AudioBuffer<float> b (2, count);
+            torq::AudioBuffer<float> b (2, count);
             a.read (b, 0, from, count);
             return b;
         };
-        const auto same = [] (const juce::AudioBuffer<float>& x, const juce::AudioBuffer<float>& y)
+        const auto same = [] (const torq::AudioBuffer<float>& x, const torq::AudioBuffer<float>& y)
         {
             if (x.getNumSamples() != y.getNumSamples())
                 return false;
@@ -282,9 +282,9 @@ namespace
         t.sampleRate = rate;
         t.addTrack();
         const auto takeA = noise (1, 60000), takeB = noise (2, 60000), takeC = noise (3, 40000);
-        const auto tid = SessionEdits::addClip (t, 0, juce::File ("/takes/a.wav"), takeA, 5000);
+        const auto tid = SessionEdits::addClip (t, 0, torq::File ("/takes/a.wav"), takeA, 5000);
         auto& tc = t.tracks[0].clips[0];
-        tc.takes = { { juce::File ("/takes/a.wav"), takeA, 0 }, { juce::File ("/takes/b.wav"), takeB, 300 }, { juce::File ("/takes/c.wav"), takeC, -200 } };
+        tc.takes = { { torq::File ("/takes/a.wav"), takeA, 0 }, { torq::File ("/takes/b.wav"), takeB, 300 }, { torq::File ("/takes/c.wav"), takeC, -200 } };
         SessionEdits::trimClip (t, tid, 5000 + 1000, 5000 + 49000);       // plays take A's frames 1000 to 49000
         SessionEdits::chooseTake (t, tid, 1);                               // take B's 1300 to 49300
         const auto before = t.tracks[0].clips[0];
@@ -297,14 +297,14 @@ namespace
         std::vector<SessionClip::Take> processed (3);
 
         for (int i : { 0, 2 })
-            processed[(size_t) i] = { juce::File ("/takes/x" + juce::String (i) + ".wav"), SessionEdits::stretchedAudio (SessionEdits::takeAsPlayed (before, i), 1.5, rate), 0 };
+            processed[(size_t) i] = { torq::File ("/takes/x" + torq::String (i) + ".wav"), SessionEdits::stretchedAudio (SessionEdits::takeAsPlayed (before, i), 1.5, rate), 0 };
 
         const auto active = SessionEdits::stretchedAudio (before, 1.5, rate);
         auto mismatched = processed;
         mismatched[0].audio = noise (4, 100);
         auto refusedTakes = t;
-        const auto refusedMismatch = ! SessionEdits::stretchClip (refusedTakes, tid, juce::File ("/takes/b x.wav"), active, false, mismatched);
-        const auto keptTakes = SessionEdits::stretchClip (t, tid, juce::File ("/takes/b x.wav"), active, false, processed);
+        const auto refusedMismatch = ! SessionEdits::stretchClip (refusedTakes, tid, torq::File ("/takes/b x.wav"), active, false, mismatched);
+        const auto keptTakes = SessionEdits::stretchClip (t, tid, torq::File ("/takes/b x.wav"), active, false, processed);
         const auto after = t.tracks[0].clips[0];
         auto chosen = t;
         const auto choseA = SessionEdits::chooseTake (chosen, tid, 0);
@@ -321,16 +321,16 @@ namespace
         SessionState u;
         u.sampleRate = rate;
         u.addTrack();
-        const auto uid = SessionEdits::addClip (u, 0, juce::File ("/takes/a.wav"), takeA, 5000);
+        const auto uid = SessionEdits::addClip (u, 0, torq::File ("/takes/a.wav"), takeA, 5000);
         u.tracks[0].clips[0].takes = before.takes;
-        u.tracks[0].clips[0].takes[0] = { juce::File ("/takes/a.wav"), takeA, 0 };
+        u.tracks[0].clips[0].takes[0] = { torq::File ("/takes/a.wav"), takeA, 0 };
         SessionEdits::trimClip (u, uid, 5000 + 1000, 5000 + 49000);
         SessionEdits::chooseTake (u, uid, 1);
         const auto was = u.tracks[0].clips[0];
         const auto edited = noise (5, 48000);
         auto wrongLength = u;
-        const auto refusedLength = ! SessionEdits::replaceActiveTake (wrongLength, uid, juce::File ("/takes/b Notes.wav"), noise (5, 47999));
-        const auto replaced = SessionEdits::replaceActiveTake (u, uid, juce::File ("/takes/b Notes.wav"), edited);
+        const auto refusedLength = ! SessionEdits::replaceActiveTake (wrongLength, uid, torq::File ("/takes/b Notes.wav"), noise (5, 47999));
+        const auto replaced = SessionEdits::replaceActiveTake (u, uid, torq::File ("/takes/b Notes.wav"), edited);
         const auto now = u.tracks[0].clips[0];
         auto others = true;
 
@@ -360,14 +360,14 @@ namespace
         std::vector<SessionClip::Take> backwards (3);
 
         for (int i : { 0, 2 })
-            backwards[(size_t) i] = { juce::File ("/takes/r" + juce::String (i) + ".wav"), SessionEdits::reversedAudio (SessionEdits::takeAsPlayed (before, i)), 0 };
+            backwards[(size_t) i] = { torq::File ("/takes/r" + torq::String (i) + ".wav"), SessionEdits::reversedAudio (SessionEdits::takeAsPlayed (before, i)), 0 };
 
         const auto reversedActive = SessionEdits::reversedAudio (before);
         auto wrong = v;
         auto shortTakes = backwards;
         shortTakes[2].audio = noise (6, 10);
-        const auto refusedShort = ! SessionEdits::reverseClip (wrong, before.id, juce::File ("/takes/b r.wav"), reversedActive, shortTakes);
-        const auto reversedKept = SessionEdits::reverseClip (v, before.id, juce::File ("/takes/b r.wav"), reversedActive, backwards);
+        const auto refusedShort = ! SessionEdits::reverseClip (wrong, before.id, torq::File ("/takes/b r.wav"), reversedActive, shortTakes);
+        const auto reversedKept = SessionEdits::reverseClip (v, before.id, torq::File ("/takes/b r.wav"), reversedActive, backwards);
         auto toA = v;
         const auto choseFirst = SessionEdits::chooseTake (toA, before.id, 0);
         const auto& ra = toA.tracks[0].clips[0];
@@ -376,7 +376,7 @@ namespace
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000 && turned; ++i)
-                turned = juce::exactlyEqual (aNow.getSample (ch, i), aPlayed.getSample (ch, 47999 - i));
+                turned = torq::exactlyEqual (aNow.getSample (ch, i), aPlayed.getSample (ch, 47999 - i));
 
         check (refusedShort && reversedKept && v.tracks[0].clips[0].takes.size() == 3 && v.tracks[0].clips[0].activeTake == 1
                    && choseFirst && ra.position == before.position && ra.length == 48000 && ra.offset == 0 && turned,
@@ -390,11 +390,11 @@ namespace
     /** A 440 Hz tone at 0.5, as a snapshot: left, and right the inverse. */
     AudioDocument::Snapshot toneFile (int length)
     {
-        juce::AudioBuffer<float> b (2, length);
+        torq::AudioBuffer<float> b (2, length);
 
         for (int i = 0; i < length; ++i)
         {
-            const auto v = 0.5f * std::sin (juce::MathConstants<float>::twoPi * 440.0f * (float) i / (float) rate);
+            const auto v = 0.5f * std::sin (torq::MathConstants<float>::twoPi * 440.0f * (float) i / (float) rate);
             b.setSample (0, i, v);
             b.setSample (1, i, -v);
         }
@@ -402,20 +402,20 @@ namespace
         return AudioEdits::fromBuffer (std::move (b));
     }
 
-    juce::AudioBuffer<float> whole (const AudioSnapshot& s)
+    torq::AudioBuffer<float> whole (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** The largest step from one sample to the next over [from, to) of a channel. */
-    float largestStep (const juce::AudioBuffer<float>& b, int from, int to)
+    float largestStep (const torq::AudioBuffer<float>& b, int from, int to)
     {
         auto most = 0.0f;
 
-        for (int i = juce::jmax (1, from); i < juce::jmin (to, b.getNumSamples()); ++i)
-            most = juce::jmax (most, std::abs (b.getSample (0, i) - b.getSample (0, i - 1)));
+        for (int i = torq::jmax (1, from); i < torq::jmin (to, b.getNumSamples()); ++i)
+            most = torq::jmax (most, std::abs (b.getSample (0, i) - b.getSample (0, i - 1)));
 
         return most;
     }
@@ -426,7 +426,7 @@ namespace
         // lengthened, the end no longer fades out.
         const auto tone = whole (*toneFile (48000));
         auto edgesKept = true;
-        juce::String edges;
+        torq::String edges;
 
         for (auto ratio : { 0.5, 0.75, 1.5, 2.0 })
         {
@@ -434,7 +434,7 @@ namespace
             const auto n = out.getNumSamples();
             const auto first = out.getMagnitude (0, 0, 128), last = out.getMagnitude (0, n - 128, 128);
             edgesKept = edgesKept && first > 0.45f && last > 0.45f;
-            edges << juce::String (ratio, 2) << "x: " << juce::String (first, 3) << " / " << juce::String (last, 3) << "; ";
+            edges << torq::String (ratio, 2) << "x: " << torq::String (first, 3) << " / " << torq::String (last, 3) << "; ";
         }
 
         check (edgesKept, "time stretch: the first and last 128 samples keep the tone's level (peaks " + edges.trimEnd() + " of 0.5)");
@@ -450,27 +450,27 @@ namespace
 
         for (int ch = 0; ch < 2 && outsideKept; ++ch)
             for (int i = 0; i < 48000 && outsideKept; ++i)
-                outsideKept = juce::exactlyEqual (s.getSample (ch, i), original.getSample (ch, i)) && juce::exactlyEqual (s.getSample (ch, 120000 + i), original.getSample (ch, 96000 + i));
+                outsideKept = torq::exactlyEqual (s.getSample (ch, i), original.getSample (ch, i)) && torq::exactlyEqual (s.getSample (ch, 120000 + i), original.getSample (ch, 96000 + i));
 
         const auto joinStart = largestStep (s, 47900, 48600), joinEnd = largestStep (s, 119400, 120100);
         const auto stretchedPitch = frequencyOf (s.getReadPointer (0), 60000, 108000, rate);
         check (outsideKept && joinStart < 1.5f * naturalStep && joinEnd < 1.5f * naturalStep && std::abs (stretchedPitch / 440.0 - 1.0) < 0.005,
                "stretch in a file: the middle second of a 3 s tone at 150% makes it 3.5 s, the audio either side bit for bit as it was, "
-               "the pitch kept (" + juce::String (stretchedPitch, 2) + " Hz), and no click at the joins (largest steps "
-                   + juce::String (joinStart, 4) + " and " + juce::String (joinEnd, 4) + " against the tone's " + juce::String (naturalStep, 4) + ")");
+               "the pitch kept (" + torq::String (stretchedPitch, 2) + " Hz), and no click at the joins (largest steps "
+                   + torq::String (joinStart, 4) + " and " + torq::String (joinEnd, 4) + " against the tone's " + torq::String (naturalStep, 4) + ")");
 
         const auto shifted = TimeStretch::shiftRange (*file, 48000, 96000, 7.0, rate);
         const auto p = whole (*shifted);
         auto pitchOutside = p.getNumSamples() == 144000;
 
         for (int i = 0; i < 48000 && pitchOutside; ++i)
-            pitchOutside = juce::exactlyEqual (p.getSample (0, i), original.getSample (0, i)) && juce::exactlyEqual (p.getSample (0, 96000 + i), original.getSample (0, 96000 + i));
+            pitchOutside = torq::exactlyEqual (p.getSample (0, i), original.getSample (0, i)) && torq::exactlyEqual (p.getSample (0, 96000 + i), original.getSample (0, 96000 + i));
 
         const auto shiftedPitch = frequencyOf (p.getReadPointer (0), 54000, 90000, rate), wanted = 440.0 * std::pow (2.0, 7.0 / 12.0);
-        const auto pitchJoins = juce::jmax (largestStep (p, 47900, 48600), largestStep (p, 95400, 96100));
+        const auto pitchJoins = torq::jmax (largestStep (p, 47900, 48600), largestStep (p, 95400, 96100));
         check (pitchOutside && std::abs (shiftedPitch / wanted - 1.0) < 0.005 && pitchJoins < 1.5f * (float) (wanted / 440.0) * naturalStep,
-               "shift pitch in a file: the middle second 7 semitones up (" + juce::String (shiftedPitch, 2) + " Hz for " + juce::String (wanted, 2)
-                   + "), the same length, the audio either side bit for bit, and no click at the joins (largest step " + juce::String (pitchJoins, 4) + ")");
+               "shift pitch in a file: the middle second 7 semitones up (" + torq::String (shiftedPitch, 2) + " Hz for " + torq::String (wanted, 2)
+                   + "), the same length, the audio either side bit for bit, and no click at the joins (largest step " + torq::String (pitchJoins, 4) + ")");
 
         // Markers keep their place in a stretched range; none is lost.
         const Markers markers { { 1000, 0, "before", -1 }, { 48000, 0, "at start", -1 }, { 60000, 0, "inside", -1 },
@@ -494,7 +494,7 @@ namespace
         Sequences::Sequence both { "both", { stretch, { "gain", { { "db", -6.0 } }, nullptr } } };
         const auto run = Sequences::run (both, file, 48000, 96000, rate, {}, nullptr);
         const auto ran = whole (*run.snapshot);
-        const auto gainOnStretched = std::abs (ran.getMagnitude (0, 60000, 48000) - 0.5f * juce::Decibels::decibelsToGain (-6.0f)) < 0.01f
+        const auto gainOnStretched = std::abs (ran.getMagnitude (0, 60000, 48000) - 0.5f * torq::Decibels::decibelsToGain (-6.0f)) < 0.01f
                                      && std::abs (ran.getMagnitude (0, 0, 48000) - 0.5f) < 0.001f && std::abs (ran.getMagnitude (0, 121000, 47000) - 0.5f) < 0.001f;
         check (r.error.isEmpty() && r.snapshot != nullptr && r.snapshot->getNumFrames() == 168000 && r.start == 48000 && r.end == 120000
                    && r.markers == moved && same.snapshot == nullptr && unshifted.snapshot == nullptr && stopped.error == "Stopped."
@@ -502,8 +502,8 @@ namespace
                    && run.error.isEmpty() && run.end == 120000 && gainOnStretched,
                "stretch and shift pitch as sequence steps: the range and markers follow the new length (so a step after acts on the stretched "
                "part), nothing at 100% or 0 semitones, out-of-range settings refused, and stopping part way changes nothing (peaks after -6 dB: "
-                   + juce::String (ran.getMagnitude (0, 60000, 48000), 4) + " inside, " + juce::String (ran.getMagnitude (0, 0, 48000), 4) + " and "
-                   + juce::String (ran.getMagnitude (0, 121000, 47000), 4) + " outside; stopping: \"" + stopped.error + "\")");
+                   + torq::String (ran.getMagnitude (0, 60000, 48000), 4) + " inside, " + torq::String (ran.getMagnitude (0, 0, 48000), 4) + " and "
+                   + torq::String (ran.getMagnitude (0, 121000, 47000), 4) + " outside; stopping: \"" + stopped.error + "\")");
     }
 }
 
@@ -520,23 +520,23 @@ namespace
             Envelope ride;
             ride.points = { { 0, 0.0f }, { 6000, -9.0f }, { 12000, 2.0f } };
             SessionEdits::setEnvelope (s, guitar, AutomationParameter::volume, ride);
-            const juce::Range<juce::int64> range (0, 14000);
+            const torq::Range<torq::int64> range (0, 14000);
             const auto before = mix (s, range);
             auto frozenAudio = AudioEdits::fromBuffer (mix (SessionEdits::frozenSource (s, guitar), { 0, 10000 + 2000 }));
 
             auto frozen = s;
-            const auto froze = SessionEdits::freezeTrack (frozen, guitar, juce::File ("/takes/Guitar Frozen.wav"), frozenAudio);
+            const auto froze = SessionEdits::freezeTrack (frozen, guitar, torq::File ("/takes/Guitar Frozen.wav"), frozenAudio);
             const auto after = mix (frozen, range);
             const auto most = largestDifference (before, after);
             const auto& source = SessionEdits::frozenSource (s, guitar).tracks;
 
             check (froze && frozen.tracks[0].isFrozen() && ! frozen.tracks[0].takesClips() && source.size() == 1 && source[0].sends.empty()
-                       && juce::exactlyEqual (source[0].gainDb, 0.0f) && source[0].volumeEnvelope.points.empty() && juce::exactlyEqual (source[0].pan, -0.3f)
+                       && torq::exactlyEqual (source[0].gainDb, 0.0f) && source[0].volumeEnvelope.points.empty() && torq::exactlyEqual (source[0].pan, -0.3f)
                        && frozenAudio->getNumChannels() == 2,
                    "freeze: renders the track alone with its pan, at 0 dB with no envelope or sends, in stereo");
             check (identical (before, after),
-                   "freeze: at " + juce::String (db) + " dB with a volume envelope and a send, the mix is bit for bit the live one (largest difference "
-                       + juce::String (most, 10) + ")");
+                   "freeze: at " + torq::String (db) + " dB with a volume envelope and a send, the mix is bit for bit the live one (largest difference "
+                       + torq::String (most, 10) + ")");
 
             auto unfrozen = frozen;
             check (SessionEdits::unfreezeTrack (unfrozen, guitar) && ! unfrozen.tracks[0].isFrozen() && identical (mix (unfrozen, range), before)
@@ -549,14 +549,14 @@ namespace
         const auto guitar = s.tracks[0].id;
         const auto clip = s.tracks[0].clips[0].id;
         const auto busFrozen = SessionEdits::freezeTrack (s, s.tracks[2].id, {}, ramp (2, 100, 0.1f));
-        SessionEdits::freezeTrack (s, guitar, juce::File ("/takes/Guitar Frozen.wav"), ramp (2, 12000, 0.1f));
+        SessionEdits::freezeTrack (s, guitar, torq::File ("/takes/Guitar Frozen.wav"), ramp (2, 12000, 0.1f));
         const auto kept = s;
         const auto refused = ! SessionEdits::moveClip (s, clip, 1, 5000) && ! SessionEdits::splitClip (s, clip, 3000)
                              && ! SessionEdits::setClipMuted (s, clip, true);
         auto cleared = s;
         SessionEdits::clearTime (cleared, 0, 100000);
         const auto clipAfter = cleared.tracks[0].clips;
-        const auto added = SessionEdits::addClip (s, 0, juce::File ("/takes/more.wav"), ramp (1, 500, 0.1f), 0);
+        const auto added = SessionEdits::addClip (s, 0, torq::File ("/takes/more.wav"), ramp (1, 500, 0.1f), 0);
         const auto moved = SessionEdits::moveClip (s, s.tracks[1].clips[0].id, 0, 2000);
 
         check (! busFrozen && refused && clipAfter.size() == 1 && clipAfter[0].position == kept.tracks[0].clips[0].position
@@ -570,9 +570,9 @@ namespace
 namespace
 {
     /** A clip's gain at a session frame, from its line, as a gain. */
-    float lineGain (const SessionClip& c, juce::int64 frame)
+    float lineGain (const SessionClip& c, torq::int64 frame)
     {
-        return juce::Decibels::decibelsToGain (c.gainEnvelope.valueAt (c.offset + frame - c.position), -150.0f);
+        return torq::Decibels::decibelsToGain (c.gainEnvelope.valueAt (c.offset + frame - c.position), -150.0f);
     }
 
     void testClipGainEnvelope()
@@ -582,28 +582,28 @@ namespace
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        juce::AudioBuffer<float> steady (1, 20000);
+        torq::AudioBuffer<float> steady (1, 20000);
         steady.clear();
-        juce::FloatVectorOperations::fill (steady.getWritePointer (0), 0.25f, 20000);
-        const auto clip = SessionEdits::addClip (s, 0, juce::File ("/takes/steady.wav"), AudioEdits::fromBuffer (std::move (steady)), 1000);
+        torq::FloatVectorOperations::fill (steady.getWritePointer (0), 0.25f, 20000);
+        const auto clip = SessionEdits::addClip (s, 0, torq::File ("/takes/steady.wav"), AudioEdits::fromBuffer (std::move (steady)), 1000);
         SessionEdits::trimClip (s, clip, 1500, 1000 + 20000);
         auto plain = s;
         Envelope line;
         line.points = { { 2000, 0.0f }, { 6000, -12.0f }, { 9000, 6.0f } };
         const auto set = SessionEdits::setClipGainEnvelope (s, clip, line);
-        const juce::Range<juce::int64> range (0, 22000);
+        const torq::Range<torq::int64> range (0, 22000);
         const auto withLine = mix (s, range), without = mix (plain, range);
         const auto& c = s.tracks[0].clips[0];
         auto worst = 0.0f;
 
         for (int i = 0; i < 22000; i += 7)
             for (int ch = 0; ch < 2; ++ch)
-                worst = juce::jmax (worst, std::abs (withLine.getSample (ch, i) - without.getSample (ch, i) * (i >= 1500 && i < 21000 ? lineGain (c, i) : 1.0f)));
+                worst = torq::jmax (worst, std::abs (withLine.getSample (ch, i) - without.getSample (ch, i) * (i >= 1500 && i < 21000 ? lineGain (c, i) : 1.0f)));
 
         // The clip plays its audio from frame 500 at session frame 1500: audio frame 6000 at 7000.
-        check (set && worst < 1.0e-6f && std::abs (lineGain (c, 7000) - juce::Decibels::decibelsToGain (-12.0f)) < 1.0e-6f
-                   && std::abs (lineGain (c, 10000) - juce::Decibels::decibelsToGain (6.0f)) < 1.0e-6f,
-               "clip gain line: the mix follows the line at the clip's audio frames, every 7th frame within 0.000001 (" + juce::String (worst, 9) + ")");
+        check (set && worst < 1.0e-6f && std::abs (lineGain (c, 7000) - torq::Decibels::decibelsToGain (-12.0f)) < 1.0e-6f
+                   && std::abs (lineGain (c, 10000) - torq::Decibels::decibelsToGain (6.0f)) < 1.0e-6f,
+               "clip gain line: the mix follows the line at the clip's audio frames, every 7th frame within 0.000001 (" + torq::String (worst, 9) + ")");
 
         // Moved, trimmed further and split, the line stays with the sound.
         auto moved = s;
@@ -622,22 +622,22 @@ namespace
         auto reversed = s;
         const auto& r0 = reversed.tracks[0].clips[0];
         const auto before = r0;
-        SessionEdits::reverseClip (reversed, clip, juce::File ("/takes/steady Reversed.wav"), SessionEdits::reversedAudio (r0));
+        SessionEdits::reverseClip (reversed, clip, torq::File ("/takes/steady Reversed.wav"), SessionEdits::reversedAudio (r0));
         const auto& r1 = reversed.tracks[0].clips[0];
         auto reverseWorst = 0.0f;
 
-        for (juce::int64 i = 0; i < before.length; i += 11)
-            reverseWorst = juce::jmax (reverseWorst, std::abs (lineGain (r1, r1.position + i) - lineGain (before, before.position + before.length - 1 - i)));
+        for (torq::int64 i = 0; i < before.length; i += 11)
+            reverseWorst = torq::jmax (reverseWorst, std::abs (lineGain (r1, r1.position + i) - lineGain (before, before.position + before.length - 1 - i)));
 
         auto stretched = s;
-        juce::AudioBuffer<float> twice (1, 39000);
+        torq::AudioBuffer<float> twice (1, 39000);
         twice.clear();
-        SessionEdits::stretchClip (stretched, clip, juce::File ("/takes/steady Stretched.wav"), AudioEdits::fromBuffer (std::move (twice)));
+        SessionEdits::stretchClip (stretched, clip, torq::File ("/takes/steady Stretched.wav"), AudioEdits::fromBuffer (std::move (twice)));
         const auto& st = stretched.tracks[0].clips[0];
         const auto& sp = st.gainEnvelope.points;
         check (reverseWorst < 1.0e-6f && r1.offset == 0 && sp.size() == 5 && sp[1].frame == 3000 && sp[2].frame == 11000 && sp[3].frame == 17000
-                   && juce::exactlyEqual (sp[2].value, -12.0f) && sp.back().frame == 38999 - 1,
-               "clip gain line: reversing turns the line round (within " + juce::String (reverseWorst, 9) + "), stretching scales it");
+                   && torq::exactlyEqual (sp[2].value, -12.0f) && sp.back().frame == 38999 - 1,
+               "clip gain line: reversing turns the line round (within " + torq::String (reverseWorst, 9) + "), stretching scales it");
 
         // Choosing another take keeps the line on the same moments; a locked clip is refused,
         // and values are kept to the clip gain's range.
@@ -652,7 +652,7 @@ namespace
         auto limited = s;
         SessionEdits::setClipGainEnvelope (limited, clip, { { { 0, -90.0f }, { 10, 40.0f } } });
         const auto& lp = limited.tracks[0].clips[0].gainEnvelope.points;
-        check (chose && shifted && refused && juce::exactlyEqual (lp[0].value, SessionClip::minGainDb) && juce::exactlyEqual (lp[1].value, SessionClip::maxGainDb),
+        check (chose && shifted && refused && torq::exactlyEqual (lp[0].value, SessionClip::minGainDb) && torq::exactlyEqual (lp[1].value, SessionClip::maxGainDb),
                "clip gain line: a take change shifts the line with the take, a locked clip is refused, values are limited");
     }
 }
@@ -673,13 +673,13 @@ namespace
         SessionEdits::setTrackFolder (s, bus, folderId);
         s.tracks[1].solo = true;   // so are solos
 
-        const juce::Range<juce::int64> range (0, 12000);
+        const torq::Range<torq::int64> range (0, 12000);
         const auto stem = mix (Bounce::isolateFolder (s, folderId), range);
         auto asHeard = s;
         asHeard.tracks[1].solo = false;
         asHeard.tracks[1].mute = true;
         asHeard.tracks[3].mute = false;
-        const auto listed = Bounce::stemFolders (s) == std::vector<juce::uint32> { folderId };
+        const auto listed = Bounce::stemFolders (s) == std::vector<torq::uint32> { folderId };
 
         // A send to a bus outside the folder is left out of its stem, and a muted track in it stays muted.
         auto outside = s;
@@ -691,7 +691,7 @@ namespace
                "folder stems: a folder's stem is its tracks and buses mixed as set, with its volume, bit for bit, leaving out its own mute, solos and the other tracks; empty folders have none");
         check (alone.tracks.size() == 2 && alone.tracks[0].id == guitar && alone.tracks[0].sends.empty() && alone.tracks[0].mute
                    && alone.findTrack (bus) == nullptr && alone.findTrack (keys) == nullptr && emptyId != 0
-                   && juce::exactlyEqual (mix (alone, range).getMagnitude (0, 12000), 0.0f),
+                   && torq::exactlyEqual (mix (alone, range).getMagnitude (0, 12000), 0.0f),
                "folder stems: sends to buses outside the folder are left out, and a muted track in it stays silent");
     }
     /** Energy more than 6 Hz from the given partials, against all of it, in dB, over the middle of x. */
@@ -704,7 +704,7 @@ namespace
         const auto start = (length - n) / 2;
 
         for (int i = 0; i < n; ++i)
-            work[(size_t) i] = x[start + i] * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n));
+            work[(size_t) i] = x[start + i] * (0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) n));
 
         fft.performFrequencyOnlyForwardTransform (work.data(), true);
         auto all = 0.0, off = 0.0;
@@ -729,7 +729,7 @@ namespace
         // A tone: lengths, pitch, level, and the channels exactly opposite, as they went in.
         const auto tone = whole (*toneFile (96000));
         auto toneRight = true;
-        juce::String toneFound;
+        torq::String toneFound;
 
         for (auto ratio : { 0.5, 0.75, 1.5, 2.0 })
         {
@@ -741,19 +741,19 @@ namespace
             auto opposite = true;
 
             for (int i = 0; i < n && opposite; ++i)
-                opposite = juce::exactlyEqual (out.getSample (1, i), -out.getSample (0, i));
+                opposite = torq::exactlyEqual (out.getSample (1, i), -out.getSample (0, i));
 
             toneRight = toneRight && n == (int) std::llround (96000 * ratio) && std::abs (f / 440.0 - 1.0) < 0.005
-                        && std::abs (juce::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f && opposite && first > 0.45f && last > 0.45f;
-            toneFound << juce::String (ratio, 2) << "x: " << juce::String (f, 2) << " Hz, " << juce::String (juce::Decibels::gainToDecibels (rms), 2)
-                      << " dBFS, ends " << juce::String (first, 3) << " / " << juce::String (last, 3) << "; ";
+                        && std::abs (torq::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f && opposite && first > 0.45f && last > 0.45f;
+            toneFound << torq::String (ratio, 2) << "x: " << torq::String (f, 2) << " Hz, " << torq::String (torq::Decibels::gainToDecibels (rms), 2)
+                      << " dBFS, ends " << torq::String (first, 3) << " / " << torq::String (last, 3) << "; ";
         }
 
         check (toneRight, "own stretch: a 440 Hz tone from 50% to 200% keeps its length, pitch (0.5%), level (1 dB) and edges (over 0.45 of 0.5), "
                           "its channels exactly opposite (" + toneFound.trimEnd() + ")");
 
         // Clicks: found where they are, and each one comes out once, in place, with nothing before it.
-        juce::AudioBuffer<float> clicks (2, 192000);
+        torq::AudioBuffer<float> clicks (2, 192000);
         clicks.clear();
         std::vector<int> at;
 
@@ -763,7 +763,7 @@ namespace
 
             for (int i = 0; i < 96; ++i)
             {
-                const auto v = 0.8f * std::sin (juce::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
+                const auto v = 0.8f * std::sin (torq::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
                 clicks.setSample (0, i + t, v);
                 clicks.setSample (1, i + t, v);
             }
@@ -774,7 +774,7 @@ namespace
         auto worstOnset = 0;
 
         for (size_t k = 0; k < foundClicks.size() && onsetsRight; ++k)
-            worstOnset = juce::jmax (worstOnset, std::abs (foundClicks[k] - at[k]));
+            worstOnset = torq::jmax (worstOnset, std::abs (foundClicks[k] - at[k]));
 
         onsetsRight = onsetsRight && worstOnset <= 48;
 
@@ -790,29 +790,29 @@ namespace
                 const auto placed = (int) std::lround (t * ratio);
                 const auto peakNear = out.getMagnitude (0, placed, 96);
                 const auto before = out.getRMSLevel (0, placed - 1200, 1056), after = out.getRMSLevel (0, placed, 96);
-                const auto beforeDb = juce::Decibels::gainToDecibels (before, -400.0f) - juce::Decibels::gainToDecibels (after);
-                worstBefore = juce::jmax (worstBefore, (double) beforeDb);
-                worstPeak = juce::jmax (worstPeak, (double) std::abs (peakNear - clicks.getMagnitude (0, t, 96)));
+                const auto beforeDb = torq::Decibels::gainToDecibels (before, -400.0f) - torq::Decibels::gainToDecibels (after);
+                worstBefore = torq::jmax (worstBefore, (double) beforeDb);
+                worstPeak = torq::jmax (worstPeak, (double) std::abs (peakNear - clicks.getMagnitude (0, t, 96)));
                 clicksKept = clicksKept && std::abs (peakNear - clicks.getMagnitude (0, t, 96)) < 0.01f && beforeDb < -100.0f;
             }
         }
 
         check (onsetsRight && clicksKept,
                "own stretch: 16 clicks found within 1 ms, and from 50% to 200% each comes out where the stretch puts it at its own peak (within 0.01), "
-               "the 25 ms before it silent (" + juce::String ((int) foundClicks.size()) + " found, at most " + juce::String (worstOnset) + " samples out; peaks within "
-                   + juce::String (worstPeak, 4) + "; at most " + juce::String (worstBefore, 1) + " dB before)");
+               "the 25 ms before it silent (" + torq::String ((int) foundClicks.size()) + " found, at most " + torq::String (worstOnset) + " samples out; peaks within "
+                   + torq::String (worstPeak, 4) + "; at most " + torq::String (worstBefore, 1) + " dB before)");
 
         // A busy kit: every 160 ms a kick (a 3 kHz click on a 60 Hz thump dying away over 80 ms) and
         // two ghost hits 15 dB quieter, 60 and 110 ms after it, while the thump still sounds. Each hit
         // is found, and comes out where the stretch puts it as it went in, the 10 ms before it unchanged.
-        juce::AudioBuffer<float> kit (2, 192000);
+        torq::AudioBuffer<float> kit (2, 192000);
         kit.clear();
         std::vector<int> hits;
         const auto addClick = [&kit] (int t, float gain)
         {
             for (int i = 0; i < 96; ++i)
             {
-                const auto v = gain * std::sin (juce::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
+                const auto v = gain * std::sin (torq::MathConstants<float>::twoPi * 3000.0f * (float) i / (float) rate) * std::exp (-(float) i / 24.0f);
                 kit.addSample (0, t + i, v);
                 kit.addSample (1, t + i, v);
             }
@@ -822,7 +822,7 @@ namespace
         {
             for (int i = 0; i < 14400; ++i)
             {
-                const auto v = 0.4f * std::sin (juce::MathConstants<float>::twoPi * 60.0f * (float) i / (float) rate) * std::exp (-(float) i / 3840.0f);
+                const auto v = 0.4f * std::sin (torq::MathConstants<float>::twoPi * 60.0f * (float) i / (float) rate) * std::exp (-(float) i / 3840.0f);
                 kit.addSample (0, t + i, v);
                 kit.addSample (1, t + i, v);
             }
@@ -841,12 +841,12 @@ namespace
             auto nearest = std::numeric_limits<int>::max();
 
             for (auto f : foundHits)
-                nearest = juce::jmin (nearest, std::abs (f - t));
+                nearest = torq::jmin (nearest, std::abs (f - t));
 
             if (nearest <= 48)
                 ++hitsFound;
 
-            worstHit = juce::jmax (worstHit, juce::jmin (nearest, 100000));
+            worstHit = torq::jmax (worstHit, torq::jmin (nearest, 100000));
         }
 
         auto worstStray = 0.0;
@@ -867,42 +867,42 @@ namespace
 
                     for (int i = -48; i < 96; ++i)
                         for (int ch = 0; ch < 2; ++ch)
-                            most = juce::jmax (most, (double) std::abs (out.getSample (ch, placed + i) - kit.getSample (ch, t + i)));
+                            most = torq::jmax (most, (double) std::abs (out.getSample (ch, placed + i) - kit.getSample (ch, t + i)));
 
-                    stray = juce::jmin (stray, most);
+                    stray = torq::jmin (stray, most);
                 }
 
-                worstStray = juce::jmax (worstStray, stray);
+                worstStray = torq::jmax (worstStray, stray);
             }
         }
 
         check (hitsFound == (int) hits.size() && (int) foundHits.size() == (int) hits.size() && worstStray < 0.01,
-               "own stretch: a busy kit's " + juce::String ((int) hits.size()) + " hits (ghost hits 15 dB down under a dying kick, 50 and 60 ms apart) are all found "
+               "own stretch: a busy kit's " + torq::String ((int) hits.size()) + " hits (ghost hits 15 dB down under a dying kick, 50 and 60 ms apart) are all found "
                "within 1 ms, nothing else, and from 50% to 200% each comes out within a sample of where the stretch puts it as it went in, from 1 ms before (within 0.01) ("
-                   + juce::String ((int) foundHits.size()) + " found, " + juce::String (hitsFound) + " within 1 ms, worst " + juce::String (worstHit) + " samples; worst difference "
-                   + juce::String (worstStray, 4) + ")");
+                   + torq::String ((int) foundHits.size()) + " found, " + torq::String (hitsFound) + " within 1 ms, worst " + torq::String (worstHit) + " samples; worst difference "
+                   + torq::String (worstStray, 4) + ")");
 
         // Steady noise: no attacks.
-        juce::AudioBuffer<float> noise (2, 192000);
-        juce::Random noiseRandom (7);
+        torq::AudioBuffer<float> noise (2, 192000);
+        torq::Random noiseRandom (7);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < noise.getNumSamples(); ++i)
                 noise.setSample (ch, i, 0.2f * (noiseRandom.nextFloat() - 0.5f));
 
         const auto noiseOnsets = PhaseVocoder::onsets (noise, 0, noise.getNumSamples(), rate);
-        check (noiseOnsets.empty(), "own stretch: no attacks found in 4 s of steady white noise (" + juce::String ((int) noiseOnsets.size()) + " found)");
+        check (noiseOnsets.empty(), "own stretch: no attacks found in 4 s of steady white noise (" + torq::String ((int) noiseOnsets.size()) + " found)");
 
         // Hats over a bass line: every 125 ms a burst of bright noise dying away over 20 ms, about
         // 20 dB under a steady 70 Hz bass. The bass's swings don't move where each hat is placed, so
         // each comes out where the stretch puts it as it went in.
-        juce::AudioBuffer<float> hats (2, 192000);
+        torq::AudioBuffer<float> hats (2, 192000);
         std::vector<int> hatTimes;
-        juce::Random hatRandom (3);
+        torq::Random hatRandom (3);
 
         for (int i = 0; i < hats.getNumSamples(); ++i)
             for (int ch = 0; ch < 2; ++ch)
-                hats.setSample (ch, i, 0.25f * std::sin (juce::MathConstants<float>::twoPi * 70.0f * (float) i / (float) rate));
+                hats.setSample (ch, i, 0.25f * std::sin (torq::MathConstants<float>::twoPi * 70.0f * (float) i / (float) rate));
 
         for (int t = 4800; t + 4800 < hats.getNumSamples(); t += 6000)
         {
@@ -929,12 +929,12 @@ namespace
             auto nearest = std::numeric_limits<int>::max();
 
             for (auto f : foundHats)
-                nearest = juce::jmin (nearest, std::abs (f - t));
+                nearest = torq::jmin (nearest, std::abs (f - t));
 
             if (nearest <= 48)
                 ++hatsFound;
 
-            worstHat = juce::jmax (worstHat, juce::jmin (nearest, 100000));
+            worstHat = torq::jmax (worstHat, torq::jmin (nearest, 100000));
         }
 
         auto worstHatStray = 0.0;
@@ -956,76 +956,76 @@ namespace
 
                     for (int i = -48; i < 96; ++i)
                         for (int ch = 0; ch < 2; ++ch)
-                            most = juce::jmax (most, (double) std::abs (out.getSample (ch, placed + i) - hats.getSample (ch, t + i)));
+                            most = torq::jmax (most, (double) std::abs (out.getSample (ch, placed + i) - hats.getSample (ch, t + i)));
 
-                    stray = juce::jmin (stray, most);
+                    stray = torq::jmin (stray, most);
                 }
 
-                worstHatStray = juce::jmax (worstHatStray, stray);
+                worstHatStray = torq::jmax (worstHatStray, stray);
             }
         }
 
         check (hatsFound == (int) hatTimes.size() && (int) foundHats.size() == (int) hatTimes.size() && worstHatStray < 0.01,
-               "own stretch: " + juce::String ((int) hatTimes.size()) + " hats about 20 dB under a 70 Hz bass are all found within 1 ms, nothing else, and from 50% to 200% "
+               "own stretch: " + torq::String ((int) hatTimes.size()) + " hats about 20 dB under a 70 Hz bass are all found within 1 ms, nothing else, and from 50% to 200% "
                "each comes out within 4 samples of where the stretch puts it as it went in, from 1 ms before (within 0.01) ("
-                   + juce::String ((int) foundHats.size()) + " found, " + juce::String (hatsFound) + " within 1 ms, worst " + juce::String (worstHat) + " samples; worst difference "
-                   + juce::String (worstHatStray, 4) + ")");
+                   + torq::String ((int) foundHats.size()) + " found, " + torq::String (hatsFound) + " within 1 ms, worst " + torq::String (worstHat) + " samples; worst difference "
+                   + torq::String (worstHatStray, 4) + ")");
 
         // A steady chord: no attacks found, and little energy away from its notes.
         const std::vector<double> notes { 220.0, 277.18, 329.63, 440.0 };
-        juce::AudioBuffer<float> chord (2, 192000);
+        torq::AudioBuffer<float> chord (2, 192000);
 
         for (int i = 0; i < chord.getNumSamples(); ++i)
         {
             auto v = 0.0;
 
             for (auto f : notes)
-                v += 0.2 * std::sin (juce::MathConstants<double>::twoPi * f * i / rate);
+                v += 0.2 * std::sin (torq::MathConstants<double>::twoPi * f * i / rate);
 
             chord.setSample (0, i, (float) v);
             chord.setSample (1, i, (float) -v);
         }
 
         auto chordClean = PhaseVocoder::onsets (chord, 0, chord.getNumSamples(), rate).empty();
-        juce::String chordFound;
+        torq::String chordFound;
 
         for (auto ratio : { 0.5, 0.75, 1.25, 1.5, 2.0 })
         {
             const auto out = TimeStretch::stretch (chord, ratio, rate, {}, own);
             const auto off = offNotes (out.getReadPointer (0), out.getNumSamples(), notes);
             chordClean = chordClean && off < -40.0;
-            chordFound << juce::String (ratio, 2) << "x: " << juce::String (off, 1) << " dB; ";
+            chordFound << torq::String (ratio, 2) << "x: " << torq::String (off, 1) << " dB; ";
         }
 
         check (chordClean, "own stretch: a steady four-note chord has no attacks, and from 50% to 200% its energy more than 6 Hz from the notes stays under -40 dB ("
-                               + chordFound.trimEnd() + " the input " + juce::String (offNotes (chord.getReadPointer (0), chord.getNumSamples(), notes), 1) + " dB)");
+                               + chordFound.trimEnd() + " the input " + torq::String (offNotes (chord.getReadPointer (0), chord.getNumSamples(), notes), 1) + " dB)");
 
         // Progress, stopping, and the time it takes on 10 s of dense stereo.
         std::vector<float> heard;
         const auto all = TimeStretch::stretch (tone, 1.5, rate, [&heard] (float p) { heard.push_back (p); return true; }, own);
         auto calls = 0;
         const auto stopped = TimeStretch::stretch (tone, 1.5, rate, [&calls] (float) { return ++calls < 2; }, own);
-        juce::AudioBuffer<float> dense (2, 480000);
-        juce::Random random (5);
+        torq::AudioBuffer<float> dense (2, 480000);
+        torq::Random random (5);
 
         for (int i = 0; i < dense.getNumSamples(); ++i)
         {
-            const auto v = 0.2f * std::sin (juce::MathConstants<float>::twoPi * 220.0f * (float) i / (float) rate) + 0.1f * (random.nextFloat() - 0.5f);
+            const auto v = 0.2f * std::sin (torq::MathConstants<float>::twoPi * 220.0f * (float) i / (float) rate) + 0.1f * (random.nextFloat() - 0.5f);
             dense.setSample (0, i, v);
             dense.setSample (1, i, 0.5f * v + 0.1f * (random.nextFloat() - 0.5f));
         }
 
-        const auto started = juce::Time::getMillisecondCounterHiRes();
+        const auto started = torq::Time::getMillisecondCounterHiRes();
         const auto denseOut = TimeStretch::stretch (dense, 1.5, rate, {}, own);
-        const auto ms = juce::Time::getMillisecondCounterHiRes() - started;
+        const auto ms = torq::Time::getMillisecondCounterHiRes() - started;
         check (all.getNumSamples() == 144000 && heard.size() > 1 && std::is_sorted (heard.begin(), heard.end()) && heard.back() < 1.0f
                    && stopped.getNumSamples() == 0 && calls == 2 && denseOut.getNumSamples() == 720000,
                "own stretch: progress rises as it goes, stopping part way gives nothing, and 10 s of dense stereo stretches to 15 s in "
-                   + juce::String (ms, 0) + " ms");
+                   + torq::String (ms, 0) + " ms");
 
         // Shift Pitch with it: the same length, each pitch within 0.5%.
         auto shiftsRight = true;
-        juce::String shifted;
+        torq::String shifted;
 
         for (auto semitones : { -12.0, -5.0, 7.0, 12.0 })
         {
@@ -1034,8 +1034,8 @@ namespace
             const auto f = frequencyOf (out.getReadPointer (0), n / 4, 3 * n / 4, rate), wanted = 440.0 * std::pow (2.0, semitones / 12.0);
             const auto rms = out.getRMSLevel (0, n / 4, n / 2);
             shiftsRight = shiftsRight && n == tone.getNumSamples() && std::abs (f / wanted - 1.0) < 0.005
-                          && std::abs (juce::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
-            shifted << juce::String (semitones, 0) << ": " << juce::String (f, 2) << " Hz (" << juce::String (wanted, 2) << "); ";
+                          && std::abs (torq::Decibels::gainToDecibels (rms / (0.5f / std::sqrt (2.0f)))) < 1.0f;
+            shifted << torq::String (semitones, 0) << ": " << torq::String (f, 2) << " Hz (" << torq::String (wanted, 2) << "); ";
         }
 
         check (shiftsRight, "own stretch: Shift Pitch with it keeps the length, each pitch within 0.5% and the level within 1 dB (" + shifted.trimEnd() + ")");
@@ -1054,7 +1054,7 @@ namespace
 
             for (int ch = 0; ch < 2 && same; ++ch)
                 for (int i = 0; i < a.getNumSamples() && same; ++i)
-                    same = juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i));
+                    same = torq::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i));
         }
 
         check (same && r.end == 120000 && step.name() == "Stretch to 150.0% (Torqwave Stretch)"
@@ -1075,7 +1075,7 @@ void runBounceTests()
     testFreeze();
     testClipGainEnvelope();
 
-    const juce::Range<juce::int64> range (0, 12000);
+    const torq::Range<torq::int64> range (0, 12000);
 
     for (auto db : { 0.0f, -6.0f })
     {
@@ -1085,15 +1085,15 @@ void runBounceTests()
         auto alone = mix (Bounce::isolate (s, guitar), range);
 
         auto bounced = s;
-        const auto id = Bounce::land (bounced, guitar, juce::File ("/takes/Guitar Bounce.wav"), AudioEdits::fromBuffer (std::move (alone)), 0);
+        const auto id = Bounce::land (bounced, guitar, torq::File ("/takes/Guitar Bounce.wav"), AudioEdits::fromBuffer (std::move (alone)), 0);
         const auto after = mix (bounced, range);
 
-        if (juce::exactlyEqual (db, 0.0f))
+        if (torq::exactlyEqual (db, 0.0f))
         {
             const auto& t = bounced.tracks;
             check (id != 0 && t.size() == 4 && t[1].id == id && t[1].name == "Guitar Bounce" && t[0].mute && ! t[1].mute
                        && t[1].clips.size() == 1 && t[1].clips[0].position == 0 && t[1].clips[0].length == 12000
-                       && t[1].clips[0].source == juce::File ("/takes/Guitar Bounce.wav") && t[1].sends.size() == 1
+                       && t[1].clips[0].source == torq::File ("/takes/Guitar Bounce.wav") && t[1].sends.size() == 1
                        && t[1].sends[0].busId == t[3].id && t[2].name == "Keys" && t[3].isBus,
                    "bounce: lands on a new track after the source, with its sends, and mutes the source");
             check (identical (full, after),
@@ -1104,7 +1104,7 @@ void runBounceTests()
             // The send now scales the bounced audio rather than the track's: a rounding apart.
             const auto most = largestDifference (full, after);
             check (most > 0.0f && most < 1.0e-6f,
-                   "bounce: at -6 dB the mix after it is within float rounding of the one before (" + juce::String (most, 10) + ")");
+                   "bounce: at -6 dB the mix after it is within float rounding of the one before (" + torq::String (most, 10) + ")");
         }
     }
 
@@ -1129,12 +1129,12 @@ void runBounceTests()
         s.tracks[0].gainDb = -4.0f;
         s.tracks[3].pan = 0.7f;
         s.tracks[4].mute = true;
-        SessionEdits::addClip (s, 0, juce::File ("/takes/drums.wav"), ramp (2, 12000, 0.3f), 0);
-        SessionEdits::addClip (s, 3, juce::File ("/takes/bass.wav"), ramp (1, 8000, 0.6f), 2000);
-        SessionEdits::addClip (s, 4, juce::File ("/takes/pad.wav"), ramp (2, 6000, 0.1f), 500);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/drums.wav"), ramp (2, 12000, 0.3f), 0);
+        SessionEdits::addClip (s, 3, torq::File ("/takes/bass.wav"), ramp (1, 8000, 0.6f), 2000);
+        SessionEdits::addClip (s, 4, torq::File ("/takes/pad.wav"), ramp (2, 6000, 0.1f), 500);
 
         const auto ids = Bounce::stemTracks (s);
-        check (ids == std::vector<juce::uint32> { s.tracks[0].id, s.tracks[3].id, s.tracks[4].id },
+        check (ids == std::vector<torq::uint32> { s.tracks[0].id, s.tracks[3].id, s.tracks[4].id },
                "stems: one for each track with clips, buses and empty tracks left out");
 
         // A track with only note clips (an instrument track) is a stem too, reaches as far as its
@@ -1148,12 +1148,12 @@ void runBounceTests()
         const auto withNotes = Bounce::stemTracks (s);
         const auto onlyNotes = Bounce::isolate (s, noteTrack);
         const auto* isolated = onlyNotes.findTrack (noteTrack);
-        check (withNotes == std::vector<juce::uint32> { s.tracks[0].id, noteTrack, s.tracks[3].id, s.tracks[4].id }
+        check (withNotes == std::vector<torq::uint32> { s.tracks[0].id, noteTrack, s.tracks[3].id, s.tracks[4].id }
                    && s.tracks[1].hasClips() && s.tracks[1].clipsEnd() == 39000 && ! s.tracks[2].hasClips() && s.tracks[2].clipsEnd() == 0
                    && s.tracks[0].clipsEnd() == 12000 && isolated != nullptr && isolated->noteClips.size() == 1,
                "stems: a track with only note clips is a stem, reaches to its last note clip, and keeps them isolated for a bounce");
         SessionEdits::removeNoteClip (s, s.tracks[1].noteClips[0].id);
-        check (Bounce::stemFileName ("Song", 2, "Bass/DI") == juce::File::createLegalFileName ("Song - 02 Bass/DI") + ".wav"
+        check (Bounce::stemFileName ("Song", 2, "Bass/DI") == torq::File::createLegalFileName ("Song - 02 Bass/DI") + ".wav"
                    && Bounce::stemFileName ("Song", 2, "Bass/DI").startsWith ("Song - 02 Bass") && ! Bounce::stemFileName ("Song", 2, "Bass/DI").containsChar ('/')
                    && Bounce::stemFileName ("Song", 12, "Pad") == "Song - 12 Pad.wav",
                "stems: files are named after the session and the track, numbered in order (" + Bounce::stemFileName ("Song", 2, "Bass/DI") + ")");
@@ -1161,7 +1161,7 @@ void runBounceTests()
         auto playing = s;
         playing.tracks[4].mute = false;   // stems are of every track as it would play
         const auto full = mix (playing, range);
-        juce::AudioBuffer<float> sum (2, (int) range.getLength());
+        torq::AudioBuffer<float> sum (2, (int) range.getLength());
         sum.clear();
 
         for (auto id : ids)
@@ -1177,7 +1177,7 @@ void runBounceTests()
 
     // A muted clip mixes as if it weren't there, bit for bit, through its track's send too.
     {
-        const juce::Range<juce::int64> span (0, 12000);
+        const torq::Range<torq::int64> span (0, 12000);
         auto silenced = session (0.0f);
         const auto guitarClip = silenced.tracks[0].clips[0].id;
         const auto changed = SessionEdits::setClipMuted (silenced, guitarClip, true) && ! SessionEdits::setClipMuted (silenced, guitarClip, true);
@@ -1198,7 +1198,7 @@ void runBounceTests()
     // A duplicated track: right after the source, everything copied with new ids, and alone it
     // plays exactly as the source does.
     {
-        const juce::Range<juce::int64> span (0, 12000);
+        const torq::Range<torq::int64> span (0, 12000);
         auto doubled = session (-4.0f);
         doubled.tracks[0].group = 2;
         doubled.tracks[0].colour = 5;
@@ -1207,8 +1207,8 @@ void runBounceTests()
         const auto source = doubled.tracks[0];
         const auto copyId = SessionEdits::duplicateTrack (doubled, 0);
         const auto& copy = doubled.tracks[1];
-        const auto sameSettings = copy.id == copyId && copy.name == "Guitar Copy" && juce::exactlyEqual (copy.gainDb, source.gainDb)
-                                  && juce::exactlyEqual (copy.pan, source.pan) && copy.group == 2 && copy.colour == 5
+        const auto sameSettings = copy.id == copyId && copy.name == "Guitar Copy" && torq::exactlyEqual (copy.gainDb, source.gainDb)
+                                  && torq::exactlyEqual (copy.pan, source.pan) && copy.group == 2 && copy.colour == 5
                                   && copy.volumeEnvelope.points == source.volumeEnvelope.points && copy.sends.size() == 1
                                   && copy.sends[0].busId == source.sends[0].busId && copy.clips.size() == 1
                                   && copy.clips[0].id != source.clips[0].id && copy.clips[0].audio == source.clips[0].audio
@@ -1235,12 +1235,12 @@ void runBounceTests()
         from.tracks[0].input = { 2, 1 };
         from.tracks[0].group = 3;
         from.tracks[0].mute = true;
-        auto effects = std::make_unique<juce::XmlElement> ("EFFECTS");
+        auto effects = std::make_unique<torq::XmlElement> ("EFFECTS");
         effects->createNewChildElement ("SLOT")->setAttribute ("id", 7);
         const auto xml = TrackTemplate::create (from, from.tracks[0].id, std::move (effects));
-        const auto file = juce::File::createTempFile (TrackTemplate::extension);
+        const auto file = torq::File::createTempFile (TrackTemplate::extension);
         const auto written = xml != nullptr && xml->writeTo (file);
-        const auto read = juce::XmlDocument::parse (file);
+        const auto read = torq::XmlDocument::parse (file);
         file.deleteFile();
 
         // Into a session with the bus (renamed to match) and one without.
@@ -1253,13 +1253,13 @@ void runBounceTests()
         const auto added = read != nullptr ? TrackTemplate::add (into, *read) : TrackTemplate::Added {};
         const auto withoutBus = read != nullptr ? TrackTemplate::add (bare, *read) : TrackTemplate::Added {};
         const auto& t = into.tracks.back();
-        check (written && added.trackId == t.id && t.name == "Guitar" && ! t.isBus && juce::exactlyEqual (t.gainDb, -4.5f)
-                   && juce::exactlyEqual (t.pan, -0.3f) && t.colour == 4 && t.note == "DI & amp" && t.input == TrackInput { 2, 1 }
+        check (written && added.trackId == t.id && t.name == "Guitar" && ! t.isBus && torq::exactlyEqual (t.gainDb, -4.5f)
+                   && torq::exactlyEqual (t.pan, -0.3f) && t.colour == 4 && t.note == "DI & amp" && t.input == TrackInput { 2, 1 }
                    && t.group == 0 && ! t.mute && t.clips.empty() && t.sends.size() == 1 && t.sends[0].busId == into.tracks[1].id
-                   && juce::exactlyEqual (t.sends[0].gainDb, -10.0f) && added.effects != nullptr && added.effects->getChildByName ("SLOT") != nullptr
+                   && torq::exactlyEqual (t.sends[0].gainDb, -10.0f) && added.effects != nullptr && added.effects->getChildByName ("SLOT") != nullptr
                    && added.effects->getChildByName ("SLOT")->getIntAttribute ("id") == 7 && added.missingBuses.isEmpty()
-                   && withoutBus.trackId != 0 && bare.tracks.back().sends.empty() && withoutBus.missingBuses == juce::StringArray { from.tracks[2].name }
-                   && TrackTemplate::create (from, 999, nullptr) == nullptr && TrackTemplate::add (bare, juce::XmlElement ("SESSION")).trackId == 0,
+                   && withoutBus.trackId != 0 && bare.tracks.back().sends.empty() && withoutBus.missingBuses == torq::StringArray { from.tracks[2].name }
+                   && TrackTemplate::create (from, 999, nullptr) == nullptr && TrackTemplate::add (bare, torq::XmlElement ("SESSION")).trackId == 0,
                "track templates: settings, note, input, sends by bus name and effects through a file, not clips, group or mute; a missing bus named");
     }
 
@@ -1271,12 +1271,12 @@ void runBounceTests()
         g.panEnvelope.points = { { 500, -0.5f }, { 7000, 0.75f } };
         g.surroundEnvelopes[0].points = { { 1000, -1.0f }, { 3000, 1.0f } };
         g.effectEnvelopes.push_back ({ 7, "gain", { { { 200, 0.25f }, { 4000, 0.8f } } } });
-        auto effects = std::make_unique<juce::XmlElement> ("EFFECTS");
+        auto effects = std::make_unique<torq::XmlElement> ("EFFECTS");
         effects->createNewChildElement ("SLOT")->setAttribute ("id", 7);
         const auto xml = TrackTemplate::create (from, g.id, std::move (effects));
-        const auto file = juce::File::createTempFile (TrackTemplate::extension);
+        const auto file = torq::File::createTempFile (TrackTemplate::extension);
         const auto written = xml != nullptr && xml->writeTo (file);
-        const auto read = juce::XmlDocument::parse (file);
+        const auto read = torq::XmlDocument::parse (file);
         file.deleteFile();
 
         SessionState same;
@@ -1294,7 +1294,7 @@ void runBounceTests()
 
         for (size_t i = 0; scaled && i < 3; ++i)
             scaled = d->volumeEnvelope.points[i].frame == 2 * g.volumeEnvelope.points[i].frame
-                     && juce::exactlyEqual (d->volumeEnvelope.points[i].value, g.volumeEnvelope.points[i].value);
+                     && torq::exactlyEqual (d->volumeEnvelope.points[i].value, g.volumeEnvelope.points[i].value);
 
         scaled = scaled && d->effectEnvelopes[0].envelope.points[1].frame == 8000 && d->panEnvelope.points[1].frame == 14000;
 
@@ -1314,7 +1314,7 @@ void runBounceTests()
     {
         // Session-wide time edits: Guitar plays 1000 to 10000, Keys 0 to 12000.
         const auto original = session (0.0f);
-        const auto silent = [] (const juce::AudioBuffer<float>& b)
+        const auto silent = [] (const torq::AudioBuffer<float>& b)
         {
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
                 if (b.getMagnitude (ch, 0, b.getNumSamples()) > 0.0f)
@@ -1348,31 +1348,31 @@ void runBounceTests()
         marked.tracks[0].volumeEnvelope.points = { { 0, -4.0f }, { 6000, -12.0f }, { 9000, -2.0f } };
         marked.tracks[1].panEnvelope.points = { { 4000, 0.5f } };
         marked.markers = { { 1000, 0, "a" }, { 3000, 0, "b" }, { 8000, 0, "c" } };
-        SessionEdits::addClip (marked, 1, juce::File ("/takes/pad.wav"), ramp (1, 1000, 0.1f), 13000);
-        SessionEdits::addClip (marked, 0, juce::File ("/takes/hit.wav"), ramp (1, 1000, 0.1f), 6000);
+        SessionEdits::addClip (marked, 1, torq::File ("/takes/pad.wav"), ramp (1, 1000, 0.1f), 13000);
+        SessionEdits::addClip (marked, 0, torq::File ("/takes/hit.wav"), ramp (1, 1000, 0.1f), 6000);
         const auto lockedId = marked.tracks[0].clips.back().id;
         SessionEdits::setClipLocked (marked, lockedId, true);
         const auto oldVolume = marked.tracks[0].volumeEnvelope, oldPan = marked.tracks[1].panEnvelope;
         const auto lastStart = [] (const SessionTrack& t)
         {
-            juce::int64 last = -1;
+            torq::int64 last = -1;
 
             for (auto& c : t.clips)
-                last = juce::jmax (last, c.position);
+                last = torq::jmax (last, c.position);
 
             return last;
         };
-        const auto lockedAt = [] (const SessionState& st, juce::uint32 id)
+        const auto lockedAt = [] (const SessionState& st, torq::uint32 id)
         {
             const auto where = st.findClip (id);
-            return where.has_value() ? st.tracks[(size_t) where->first].clips[(size_t) where->second].position : (juce::int64) -1;
+            return where.has_value() ? st.tracks[(size_t) where->first].clips[(size_t) where->second].position : (torq::int64) -1;
         };
 
         auto cut = marked;
         SessionEdits::deleteTime (cut, 2000, 5000);
         auto shapeKept = true;
 
-        for (juce::int64 f = 0; f < 12000; f += 250)
+        for (torq::int64 f = 0; f < 12000; f += 250)
             shapeKept = shapeKept && std::abs (cut.tracks[0].volumeEnvelope.valueAt (f) - oldVolume.valueAt (f < 2000 ? f : f + 3000)) < 1.0e-4f
                         && std::abs (cut.tracks[1].panEnvelope.valueAt (f) - oldPan.valueAt (f < 2000 ? f : f + 3000)) < 1.0e-6f;
 
@@ -1384,7 +1384,7 @@ void runBounceTests()
         SessionEdits::insertTime (opened, 3000, 2000);
         auto held = true;
 
-        for (juce::int64 f = 0; f < 14000; f += 250)
+        for (torq::int64 f = 0; f < 14000; f += 250)
             held = held && std::abs (opened.tracks[0].volumeEnvelope.valueAt (f) - oldVolume.valueAt (f < 3000 ? f : f < 5000 ? 3000 : f - 2000)) < 1.0e-4f
                    && std::abs (opened.tracks[1].panEnvelope.valueAt (f) - oldPan.valueAt (f < 3000 ? f : f < 5000 ? 3000 : f - 2000)) < 1.0e-6f;
 
@@ -1416,7 +1416,7 @@ void runBounceTests()
         SessionEdits::pasteTime (onto, markedCopy, 8000);
         auto shaped = true;
 
-        for (juce::int64 f = 0; f < 15000; f += 250)
+        for (torq::int64 f = 0; f < 15000; f += 250)
             shaped = shaped && std::abs (onto.tracks[0].volumeEnvelope.valueAt (f) - old.valueAt (f < 8000 ? f : f < 11000 ? f - 6000 : f - 3000)) < 1.0e-4f;
 
         auto plain = original;
@@ -1446,10 +1446,10 @@ void runBounceTests()
         // Export Regions: each region in time order, numbered among the regions, points left out.
         auto regioned = session (0.0f);
         regioned.markers = { { 0, 0, "Start" }, { 1000, 4000, "Verse/A" }, { 3000, 0, "Hit" }, { 6000, 3000, "Chorus" } };
-        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory);
+        const auto folder = torq::File::getSpecialLocation (torq::File::tempDirectory);
         const auto files = Bounce::regionFiles (regioned, "Song", folder);
-        check (files.size() == 2 && files[0].first == juce::Range<juce::int64> (1000, 5000) && files[0].second == folder.getChildFile (Bounce::stemFileName ("Song", 1, "Verse/A"))
-                   && files[1].first == juce::Range<juce::int64> (6000, 9000) && files[1].second.getFileName() == "Song - 02 Chorus.wav"
+        check (files.size() == 2 && files[0].first == torq::Range<torq::int64> (1000, 5000) && files[0].second == folder.getChildFile (Bounce::stemFileName ("Song", 1, "Verse/A"))
+                   && files[1].first == torq::Range<torq::int64> (6000, 9000) && files[1].second.getFileName() == "Song - 02 Chorus.wav"
                    && Bounce::regionFiles (session (0.0f), "Song", folder).empty(),
                "export regions: a file for each region in time order, numbered and named as stems are; point markers left out");
 
@@ -1472,10 +1472,10 @@ void runBounceTests()
         grouped.sampleRate = rate;
         grouped.addTrack();
         grouped.addTrack();
-        SessionEdits::addClip (grouped, 0, juce::File ("/takes/a.wav"), ramp (1, 1000, 0.5f), 0);
-        SessionEdits::addClip (grouped, 1, juce::File ("/takes/b.wav"), ramp (1, 1000, 0.5f), 500);
-        SessionEdits::addClip (grouped, 0, juce::File ("/takes/c.wav"), ramp (1, 500, 0.5f), 1500);
-        SessionEdits::addClip (grouped, 1, juce::File ("/takes/d.wav"), ramp (1, 1000, 0.5f), 5000);
+        SessionEdits::addClip (grouped, 0, torq::File ("/takes/a.wav"), ramp (1, 1000, 0.5f), 0);
+        SessionEdits::addClip (grouped, 1, torq::File ("/takes/b.wav"), ramp (1, 1000, 0.5f), 500);
+        SessionEdits::addClip (grouped, 0, torq::File ("/takes/c.wav"), ramp (1, 500, 0.5f), 1500);
+        SessionEdits::addClip (grouped, 1, torq::File ("/takes/d.wav"), ramp (1, 1000, 0.5f), 5000);
         const auto groupCount = SessionEdits::regionsOverClips (grouped);
         check (groupCount == 2 && grouped.markers == Markers { { 0, 2000, "Region 01" }, { 5000, 1000, "Region 02" } }
                    && SessionEdits::regionsOverClips (grouped) == 0,
@@ -1488,12 +1488,12 @@ void runBounceTests()
         auto ends = true;
 
         for (auto shape : FadeShapes::all)
-            ends = ends && juce::exactlyEqual (FadeShapes::level (shape, 0, 1000), 0.0f) && juce::exactlyEqual (FadeShapes::level (shape, 1000, 1000), 1.0f)
+            ends = ends && torq::exactlyEqual (FadeShapes::level (shape, 0, 1000), 0.0f) && torq::exactlyEqual (FadeShapes::level (shape, 1000, 1000), 1.0f)
                    && FadeShapes::fromId (FadeShapes::id (shape)) == shape;
 
         auto power = true;
 
-        for (juce::int64 f = 0; f <= 1000; f += 10)
+        for (torq::int64 f = 0; f <= 1000; f += 10)
             power = power && std::abs (std::pow (FadeShapes::level (FadeShape::equalPower, f, 1000), 2.0f)
                                        + std::pow (FadeShapes::level (FadeShape::equalPower, 1000 - f, 1000), 2.0f) - 1.0f) < 1.0e-6f;
 
@@ -1502,7 +1502,7 @@ void runBounceTests()
                    && std::abs (half (FadeShape::fast) - 0.75f) < 1.0e-6f && FadeShapes::fromId ("unknown") == FadeShape::sCurve,
                "fade shapes: from 0 to 1, half way at 0.5, 0.5, 0.707, 0.25 and 0.75; equal-power fades keep the power at 1 across a crossfade");
 
-        juce::AudioBuffer<float> steady (1, 4000);
+        torq::AudioBuffer<float> steady (1, 4000);
 
         for (int i = 0; i < steady.getNumSamples(); ++i)
             steady.setSample (0, i, 0.5f);
@@ -1514,7 +1514,7 @@ void runBounceTests()
             SessionState faded;
             faded.sampleRate = rate;
             faded.addTrack();
-            const auto id = SessionEdits::addClip (faded, 0, juce::File ("/takes/steady.wav"), AudioEdits::fromBuffer (juce::AudioBuffer<float> (steady)), 0);
+            const auto id = SessionEdits::addClip (faded, 0, torq::File ("/takes/steady.wav"), AudioEdits::fromBuffer (torq::AudioBuffer<float> (steady)), 0);
             SessionEdits::setClipFades (faded, id, 1000, 1000);
             SessionEdits::setClipFadeShape (faded, id, false, shape);
             SessionEdits::setClipFadeShape (faded, id, true, shape);
@@ -1529,7 +1529,7 @@ void runBounceTests()
         SessionState fixedClip;
         fixedClip.sampleRate = rate;
         fixedClip.addTrack();
-        const auto fixedId = SessionEdits::addClip (fixedClip, 0, juce::File ("/takes/steady.wav"), AudioEdits::fromBuffer (juce::AudioBuffer<float> (steady)), 0);
+        const auto fixedId = SessionEdits::addClip (fixedClip, 0, torq::File ("/takes/steady.wav"), AudioEdits::fromBuffer (torq::AudioBuffer<float> (steady)), 0);
         const auto same = ! SessionEdits::setClipFadeShape (fixedClip, fixedId, false, FadeShape::sCurve);
         SessionEdits::setClipLocked (fixedClip, fixedId, true);
         check (followed && same && ! SessionEdits::setClipFadeShape (fixedClip, fixedId, true, FadeShape::linear),

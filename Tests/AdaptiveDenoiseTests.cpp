@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AdaptiveDenoise.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,19 +10,19 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Six seconds: noise at -40 dB for the first three and -28 dB for the last three, with a
         voice-like buzz (150 Hz, twenty harmonics) from 1 to 2 s and from 4 to 5 s. */
-    juce::AudioBuffer<float> scene (bool withVoice)
+    torq::AudioBuffer<float> scene (bool withVoice)
     {
-        juce::Random r (11);
-        juce::AudioBuffer<float> b (1, 6 * 48000);
+        torq::Random r (11);
+        torq::AudioBuffer<float> b (1, 6 * 48000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -31,7 +31,7 @@ namespace
 
             if (withVoice && ((t >= 1.0 && t < 2.0) || (t >= 4.0 && t < 5.0)))
                 for (int h = 1; h <= 20; ++h)
-                    v += 0.25 / h * std::sin (juce::MathConstants<double>::twoPi * 150.0 * h * t);
+                    v += 0.25 / h * std::sin (torq::MathConstants<double>::twoPi * 150.0 * h * t);
 
             b.setSample (0, i, (float) v);
         }
@@ -39,23 +39,23 @@ namespace
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
         for (int i = from; i < to; ++i)
             sum += (double) b.getSample (0, i) * b.getSample (0, i);
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-20, sum / (to - from)));
+        return 10.0 * std::log10 (torq::jmax (1.0e-20, sum / (to - from)));
     }
 
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -73,7 +73,7 @@ void runAdaptiveDenoiseTests()
     // harmonics stay, 0 dB leaves the audio as it was, it can be cancelled, bad settings are refused.
     {
         const auto in = scene (true);
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         AdaptiveDenoise::Settings s;
         s.reductionDb = 12.0f;
         const auto out = readAll (*AdaptiveDenoise::reduce (*snap, 0, in.getNumSamples(), rate, s));
@@ -86,7 +86,7 @@ void runAdaptiveDenoiseTests()
             for (auto from : { 52000, 196000 })
             {
                 const auto moved = 20.0 * std::log10 (amplitude (out, 150.0 * h, from, 24000) / amplitude (in, 150.0 * h, from, 24000));
-                worstHarmonic = juce::jmax (worstHarmonic, std::abs (moved));
+                worstHarmonic = torq::jmax (worstHarmonic, std::abs (moved));
             }
 
         AdaptiveDenoise::Settings none;
@@ -95,7 +95,7 @@ void runAdaptiveDenoiseTests()
         auto worstUntouched = 0.0;
 
         for (int i = 0; i < in.getNumSamples(); ++i)
-            worstUntouched = juce::jmax (worstUntouched, (double) std::abs (untouched.getSample (0, i) - in.getSample (0, i)));
+            worstUntouched = torq::jmax (worstUntouched, (double) std::abs (untouched.getSample (0, i) - in.getSample (0, i)));
 
         const auto cancelled = AdaptiveDenoise::reduce (*snap, 0, in.getNumSamples(), rate, s, [] (float) { return false; }) == nullptr;
         AdaptiveDenoise::Settings bad;
@@ -116,8 +116,8 @@ void runAdaptiveDenoiseTests()
     // noise alone is printed: its step stands clear until the tracker has followed it.
     {
         const auto words = scene (true), stepping = scene (false);
-        juce::Random r (12);
-        juce::AudioBuffer<float> steady (1, 6 * 48000);
+        torq::Random r (12);
+        torq::AudioBuffer<float> steady (1, 6 * 48000);
 
         for (int i = 0; i < steady.getNumSamples(); ++i)
             steady.setSample (0, i, (float) (0.01 * (r.nextDouble() * 2.0 - 1.0)));
@@ -125,9 +125,9 @@ void runAdaptiveDenoiseTests()
         AdaptiveDenoise::Settings s;
         s.reductionDb = 12.0f;
         AdaptiveDenoise::Report withWords, alone, stepped;
-        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (words)), 0, words.getNumSamples(), rate, s, {}, &withWords);
-        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (steady)), 0, steady.getNumSamples(), rate, s, {}, &alone);
-        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (stepping)), 0, stepping.getNumSamples(), rate, s, {}, &stepped);
+        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (words)), 0, words.getNumSamples(), rate, s, {}, &withWords);
+        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (steady)), 0, steady.getNumSamples(), rate, s, {}, &alone);
+        AdaptiveDenoise::reduce (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (stepping)), 0, stepping.getNumSamples(), rate, s, {}, &stepped);
         std::cout << "      report: with the words " << withWords.signalShare << " of the frames clear of the noise, the typical block " << withWords.loweredDb
                   << " dB; steady noise alone " << alone.signalShare << ", " << alone.loweredDb << " dB; the stepping noise alone " << stepped.signalShare << ", " << stepped.loweredDb << " dB" << std::endl;
         check (withWords.signalShare > 0.25f && withWords.signalShare < 0.6f && alone.signalShare < 0.1f && alone.loweredDb < -9.0f && alone.loweredDb > -13.0f,

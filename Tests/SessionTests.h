@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Multitrack sessions: the mixer, undo, and session files. */
-void runSessionTests (juce::AudioFormatManager&);
+void runSessionTests (torq::AudioFormatManager&);

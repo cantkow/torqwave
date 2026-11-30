@@ -27,7 +27,7 @@ namespace Exciter
     /** How far past full scale the curve's bend sits at 0 dB of drive. */
     constexpr double headroomDb = 12.0;
 
-    const juce::StringArray& curveNames();
+    const torq::StringArray& curveNames();
 
     /** The curve's output for an input (any size; from -1 to 1 for a full-scale sample). */
     double shape (Curve, double x) noexcept;
@@ -90,5 +90,5 @@ namespace Exciter
     /** Runs the exciter over [start, end) (as Multiband::runPrimed: the result lands where the audio
         was, the latency taken off, primed on the audio before). Nullptr for settings that aren't
         valid or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

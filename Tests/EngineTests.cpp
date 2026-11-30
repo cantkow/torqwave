@@ -2,7 +2,7 @@
 // worker, the audio device (including multi-output interfaces) and rack save/restore with real plug-ins.
 // The player is never started, so nothing is heard.
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Sampler.h"
 #include "../Source/SequenceLibrary.h"
 #include "../Source/AudioEngine.h"
@@ -155,7 +155,7 @@ namespace
     using TestUtils::check;
     using TestUtils::runUntil;
 
-    juce::AudioPluginFormat* findFormat (AudioEngine& engine, const juce::String& name)
+    torq::AudioPluginFormat* findFormat (AudioEngine& engine, const torq::String& name)
     {
         for (auto* f : engine.pluginFormatManager.getFormats())
             if (f->getName() == name)
@@ -164,7 +164,7 @@ namespace
         return nullptr;
     }
 
-    void testScanner (AudioEngine& engine, juce::Array<juce::PluginDescription>& found)
+    void testScanner (AudioEngine& engine, torq::Array<torq::PluginDescription>& found)
     {
         // The built app is the worker, exactly as in production.
         OutOfProcessScanner scanner (TestUtils::appExecutable);
@@ -172,9 +172,9 @@ namespace
         if (auto* au = findFormat (engine, "AudioUnit"))
         {
             // Apple's AUDelay ships with macOS: type aufx, subtype dely, manufacturer appl.
-            juce::OwnedArray<juce::PluginDescription> results;
+            torq::OwnedArray<torq::PluginDescription> results;
             const auto ok = scanner.findPluginTypesFor (*au, results, "AudioUnit:Effects/aufx,dely,appl");
-            check (ok && results.size() == 1, "out-of-process scan finds Apple AUDelay (" + juce::String (results.size()) + ")");
+            check (ok && results.size() == 1, "out-of-process scan finds Apple AUDelay (" + torq::String (results.size()) + ")");
 
             for (auto* d : results)
                 found.add (*d);
@@ -182,19 +182,19 @@ namespace
 
         if (auto* vst3 = findFormat (engine, "VST3"))
         {
-            juce::StringArray candidates;
+            torq::StringArray candidates;
 
-           #if JUCE_WINDOWS
-            const auto env = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}); };
-            const juce::Array<juce::File> dirs { juce::File (env ("CommonProgramFiles") + "/VST3"),
-                                                 juce::File (env ("LOCALAPPDATA") + "/Programs/Common/VST3") };
+           #if TORQ_WINDOWS
+            const auto env = [] (const char* name) { return torq::SystemStats::getEnvironmentVariable (name, {}); };
+            const torq::Array<torq::File> dirs { torq::File (env ("CommonProgramFiles") + "/VST3"),
+                                                 torq::File (env ("LOCALAPPDATA") + "/Programs/Common/VST3") };
            #else
-            const juce::Array<juce::File> dirs { juce::File ("/Library/Audio/Plug-Ins/VST3"),
-                                                 juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST3") };
+            const torq::Array<torq::File> dirs { torq::File ("/Library/Audio/Plug-Ins/VST3"),
+                                                 torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST3") };
            #endif
 
             for (auto& dir : dirs)
-                for (auto& f : dir.findChildFiles (juce::File::findDirectories, false, "*.vst3"))
+                for (auto& f : dir.findChildFiles (torq::File::findDirectories, false, "*.vst3"))
                     candidates.add (f.getFullPathName());
 
             candidates.sort (true);
@@ -205,11 +205,11 @@ namespace
                 if (scanned == 8)
                     break;
 
-                juce::OwnedArray<juce::PluginDescription> results;
+                torq::OwnedArray<torq::PluginDescription> results;
                 const auto ok = scanner.findPluginTypesFor (*vst3, results, path);
                 ++scanned;
-                std::cout << "      VST3 " << juce::File (path).getFileName() << ": "
-                          << (ok ? juce::String (results.size()) + " type(s)" : juce::String ("worker failed")) << std::endl;
+                std::cout << "      VST3 " << torq::File (path).getFileName() << ": "
+                          << (ok ? torq::String (results.size()) + " type(s)" : torq::String ("worker failed")) << std::endl;
 
                 if (ok && ! results.isEmpty())
                 {
@@ -221,12 +221,12 @@ namespace
                 }
             }
 
-           #if ! JUCE_MAC
+           #if ! TORQ_MAC
             if (candidates.isEmpty())   // macOS always has some; a fresh Windows machine none
                 std::cout << "      (no VST3 plug-ins installed; scan of installed bundles skipped)" << std::endl;
             else
            #endif
-            check (withTypes > 0, "out-of-process scan reads VST3 bundles (" + juce::String (withTypes) + "/" + juce::String (scanned) + ")");
+            check (withTypes > 0, "out-of-process scan reads VST3 bundles (" + torq::String (withTypes) + "/" + torq::String (scanned) + ")");
         }
 
         scanner.scanFinished();
@@ -235,7 +235,7 @@ namespace
     void testDevice (AudioEngine& engine)
     {
         const auto error = engine.openDevice (nullptr);
-        check (error.isEmpty(), "device opens" + (error.isEmpty() ? juce::String() : ": " + error));
+        check (error.isEmpty(), "device opens" + (error.isEmpty() ? torq::String() : ": " + error));
 
         auto* device = engine.deviceManager.getCurrentAudioDevice();
 
@@ -245,8 +245,8 @@ namespace
         {
             // The probe at launch asks for the same device the engine opens, off the message thread,
             // and for a saved one that has gone, the default.
-            juce::String probed, savedProbed, goneProbed;
-            juce::XmlElement saved ("DEVICESETUP"), gone ("DEVICESETUP");
+            torq::String probed, savedProbed, goneProbed;
+            torq::XmlElement saved ("DEVICESETUP"), gone ("DEVICESETUP");
             saved.setAttribute ("audioOutputDeviceName", device->getName());
             gone.setAttribute ("audioOutputDeviceName", "No Such Interface");
             std::thread ([&]
@@ -260,7 +260,7 @@ namespace
                    "and the default for one that has gone");
 
             // A setup saved while no device was open names none; it is passed over, so the default opens.
-            juce::XmlElement none ("DEVICESETUP");
+            torq::XmlElement none ("DEVICESETUP");
             none.setAttribute ("deviceType", "");
             none.setAttribute ("audioOutputDeviceName", "");
             none.setAttribute ("audioInputDeviceName", "");
@@ -269,7 +269,7 @@ namespace
             auto* opened = fresh.deviceManager.getCurrentAudioDevice();
             check (AudioEngine::namingADevice (&none) == nullptr && AudioEngine::namingADevice (&saved) == &saved
                        && freshError.isEmpty() && opened != nullptr && opened->getName() == probed,
-                   "device: a saved setup naming no device opens the default (" + (opened != nullptr ? opened->getName() : juce::String ("none")) + ")");
+                   "device: a saved setup naming no device opens the default (" + (opened != nullptr ? opened->getName() : torq::String ("none")) + ")");
         }
 
         const auto names = device->getOutputChannelNames();
@@ -314,7 +314,7 @@ namespace
             engine.session.apply (s, "Track Output");
             TestUtils::runUntil ([&] { return ! engine.playsOutOf (6); }, 5000);
             check (connected && beyond && ! engine.playsOutOf (6) && ! engine.playsOutOf (7),
-                   "interface outputs: a track set to outputs 7/8 of the " + juce::String (names.size()) + "-output interface turns them on "
+                   "interface outputs: a track set to outputs 7/8 of the " + torq::String (names.size()) + "-output interface turns them on "
                    "and is connected to them; a pair it doesn't have is left out; back to the mix, disconnected");
             engine.session.reset (SessionState(), {});
             engine.getPlayer().setMode (DocumentPlayerProcessor::Mode::document);
@@ -354,7 +354,7 @@ namespace
         device = engine.deviceManager.getCurrentAudioDevice();
         const auto active = device->getActiveInputChannels();
         check (error.isEmpty() && active[0] && active[1] && engine.getRecorder().isInputActive(),
-               "input 1/2 armed" + (error.isEmpty() ? juce::String() : ": " + error));
+               "input 1/2 armed" + (error.isEmpty() ? torq::String() : ": " + error));
 
         const auto rate = device->getCurrentSampleRate();
         const auto latency = engine.getRoundTripLatency();
@@ -362,7 +362,7 @@ namespace
                   << device->getCurrentBufferSizeSamples() << "-frame buffer" << std::endl;
         check (latency > 0, "round-trip latency is reported");
 
-        juce::AudioBuffer<float> silence (2, (int) (rate * 3.0));
+        torq::AudioBuffer<float> silence (2, (int) (rate * 3.0));
         silence.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (silence)), rate, {}, 24);
         engine.getPlayer().resetSource();
@@ -370,9 +370,9 @@ namespace
         auto& recorder = engine.getRecorder();
         check (recorder.start(), "recorder starts on the live device");
         engine.getPlayer().play (0, -1);
-        const auto startMs = juce::Time::getMillisecondCounterHiRes();
+        const auto startMs = torq::Time::getMillisecondCounterHiRes();
         runUntil ([] { return false; }, 1000);
-        const auto elapsed = (juce::Time::getMillisecondCounterHiRes() - startMs) / 1000.0;
+        const auto elapsed = (torq::Time::getMillisecondCounterHiRes() - startMs) / 1000.0;
         const auto take = recorder.stop();
         engine.getPlayer().pause();
 
@@ -390,35 +390,35 @@ namespace
     }
 
     /** The plug-ins to add, as the rack and the tracks offer them: a submenu a format, then a maker. */
-    void testPluginMenu (const juce::Array<juce::PluginDescription>& found)
+    void testPluginMenu (const torq::Array<torq::PluginDescription>& found)
     {
-        juce::Array<juce::PluginDescription> types;
+        torq::Array<torq::PluginDescription> types;
 
         for (auto& d : found)
             if (! d.isInstrument)
                 types.add (d);
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         PluginMenu::add (menu, types);
-        juce::StringArray formats;
+        torq::StringArray formats;
         std::vector<int> seen ((size_t) types.size(), 0);
         auto placed = true, sorted = true;
         int maxId = 0;
 
-        for (juce::PopupMenu::MenuItemIterator top (menu); top.next();)
+        for (torq::PopupMenu::MenuItemIterator top (menu); top.next();)
         {
             const auto& format = top.getItem();
             formats.add (format.text);
-            juce::String lastMaker;
+            torq::String lastMaker;
 
-            for (juce::PopupMenu::MenuItemIterator makers (*format.subMenu); makers.next();)
+            for (torq::PopupMenu::MenuItemIterator makers (*format.subMenu); makers.next();)
             {
                 const auto& maker = makers.getItem();
                 sorted = sorted && lastMaker.compareIgnoreCase (maker.text) < 0;
                 lastMaker = maker.text;
-                juce::String lastName;
+                torq::String lastName;
 
-                for (juce::PopupMenu::MenuItemIterator items (*maker.subMenu); items.next();)
+                for (torq::PopupMenu::MenuItemIterator items (*maker.subMenu); items.next();)
                 {
                     const auto& item = items.getItem();
                     const auto index = PluginMenu::chosen (types, item.itemID);
@@ -431,9 +431,9 @@ namespace
 
                     const auto& d = types.getReference (index);
                     seen[(size_t) index]++;
-                    maxId = juce::jmax (maxId, item.itemID);
+                    maxId = torq::jmax (maxId, item.itemID);
                     placed = placed && d.name == item.text && PluginMenu::formatTitle (d.pluginFormatName) == format.text
-                             && (d.manufacturerName.trim().isEmpty() ? juce::String ("Unknown maker") : d.manufacturerName.trim()) == maker.text;
+                             && (d.manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker") : d.manufacturerName.trim()) == maker.text;
                     sorted = sorted && lastName.compareIgnoreCase (item.text) <= 0;
                     lastName = item.text;
                 }
@@ -445,17 +445,17 @@ namespace
         const auto vst3Next = ! formats.contains ("VST3") || formats.indexOf ("VST3") == (formats.contains ("Audio Units") ? 1 : 0);
         check (! types.isEmpty() && once && placed && sorted && auFirst && vst3Next && maxId < 1000000 && PluginMenu::chosen (types, 0) == -1
                    && PluginMenu::chosen (types, types.size() + 1) == -1,
-               "plug-in menu: " + juce::String (types.size()) + " effects under " + formats.joinIntoString (", ")
+               "plug-in menu: " + torq::String (types.size()) + " effects under " + formats.joinIntoString (", ")
                    + ", each once, under its maker, sorted; its ids stay below the track menu's slot actions");
     }
 
-    void testRack (AudioEngine& engine, const juce::Array<juce::PluginDescription>& found)
+    void testRack (AudioEngine& engine, const torq::Array<torq::PluginDescription>& found)
     {
         int added = 0;
 
         // Apple's own effects first: third-party plug-ins may stop for a licence or activation
         // alert, which blocks an unattended run (and puts a dialog on the user's screen).
-        juce::Array<juce::PluginDescription> candidates;
+        torq::Array<torq::PluginDescription> candidates;
 
         for (auto& d : found)
             if (d.manufacturerName == "Apple" && ! d.isInstrument)
@@ -470,14 +470,14 @@ namespace
                 break;
 
             bool finished = false;
-            juce::String error;
-            engine.addPlugin (d, [&] (const juce::String& e) { error = e; finished = true; });
+            torq::String error;
+            engine.addPlugin (d, [&] (const torq::String& e) { error = e; finished = true; });
             runUntil ([&] { return finished; }, 30000);
-            std::cout << "      add " << d.pluginFormatName << " " << d.name << ": " << (error.isEmpty() ? juce::String ("ok") : error) << std::endl;
+            std::cout << "      add " << d.pluginFormatName << " " << d.name << ": " << (error.isEmpty() ? torq::String ("ok") : error) << std::endl;
             added += error.isEmpty() ? 1 : 0;
         }
 
-        check (engine.getNumRackSlots() == added && added > 0, "plug-ins load into the rack (" + juce::String (added) + ")");
+        check (engine.getNumRackSlots() == added && added > 0, "plug-ins load into the rack (" + torq::String (added) + ")");
 
         if (added == 0)
             return;
@@ -486,15 +486,15 @@ namespace
             // The device manager also announces device-list changes, which some plug-ins set off many
             // times a second; they must neither reach the engine's listeners nor rebuild the rack's
             // rows (a row replaced under the mouse loses its click).
-            struct Counter final : public juce::ChangeListener
+            struct Counter final : public torq::ChangeListener
             {
-                void changeListenerCallback (juce::ChangeBroadcaster*) override  { ++count; }
+                void changeListenerCallback (torq::ChangeBroadcaster*) override  { ++count; }
                 int count = 0;
             } counter;
 
             RackView view (engine);
             view.setSize (400, 300);
-            juce::Array<juce::Component*> before;
+            torq::Array<torq::Component*> before;
 
             for (auto* c : view.getChildren())
                 before.add (c);
@@ -504,17 +504,17 @@ namespace
             for (int i = 0; i < 20; ++i)
                 engine.deviceManager.sendSynchronousChangeMessage();
 
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (100);
             const auto quietEngine = counter.count == 0;
             engine.sendChangeMessage();
             runUntil ([&] { return counter.count > 0; }, 1000);
 
-            juce::Array<juce::Component*> after;
+            torq::Array<torq::Component*> after;
 
             for (auto* c : view.getChildren())
                 after.add (c);
 
-            const juce::Component::SafePointer<juce::Component> row (before.getLast());   // a row is gone once rebuilt
+            const torq::Component::SafePointer<torq::Component> row (before.getLast());   // a row is gone once rebuilt
             engine.setRackSlotBypassed (0, true);
             runUntil ([&] { return counter.count > 1; }, 1000);
             const auto rebuilt = row == nullptr;
@@ -529,7 +529,7 @@ namespace
 
         // Change a parameter and bypass so restore can be told apart from defaults.
         auto* first = engine.getRackPlugin (0);
-        juce::AudioProcessorParameter* param = nullptr;
+        torq::AudioProcessorParameter* param = nullptr;
 
         // A continuous one: a switch or a choice would snap the value set below to another.
         for (auto* p : first->getParameters())
@@ -540,7 +540,7 @@ namespace
             }
 
         float setValue = -1.0f;
-        juce::String paramName;   // the plug-in is destroyed by clearRack(), so keep the name, not the pointer
+        torq::String paramName;   // the plug-in is destroyed by clearRack(), so keep the name, not the pointer
 
         if (param != nullptr)
         {
@@ -561,8 +561,8 @@ namespace
         check (engine.getNumRackSlots() == 0, "rack clears");
 
         bool finished = false;
-        juce::String errors;
-        engine.loadRackXml (*xml, [&] (const juce::String& e) { errors = e; finished = true; });
+        torq::String errors;
+        engine.loadRackXml (*xml, [&] (const torq::String& e) { errors = e; finished = true; });
         runUntil ([&] { return finished; }, 60000);
 
         check (finished && errors.isEmpty() && engine.getNumRackSlots() == added, "rack restores from XML");
@@ -578,7 +578,7 @@ namespace
                 if (p->getName (64) == paramName)
                 {
                     check (std::abs (p->getValue() - setValue) < 0.01f,
-                           "parameter '" + p->getName (64) + "' survives save/load (" + juce::String (p->getValue(), 3) + ")");
+                           "parameter '" + p->getName (64) + "' survives save/load (" + torq::String (p->getValue(), 3) + ")");
                     break;
                 }
             }
@@ -593,18 +593,18 @@ namespace
         engine.session.reset (s, {});
 
         finished = false;
-        engine.addTrackPlugin (trackId, candidates[0], [&] (const juce::String& e) { errors = e; finished = true; });
+        engine.addTrackPlugin (trackId, candidates[0], [&] (const torq::String& e) { errors = e; finished = true; });
         runUntil ([&] { return finished; }, 30000);
         check (finished && errors.isEmpty() && engine.getTrackEffects().getNumSlots (trackId) == 1 && engine.session.isDirty(),
                "a real plug-in loads onto a session track");
 
         engine.setTrackPluginBypassed (trackId, 0, true);
-        std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> saved;
+        std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> saved;
         saved[trackId] = engine.getTrackEffects().createXml (trackId);
         engine.clearTrackEffects();
 
         finished = false;
-        engine.loadTrackEffects (saved, [&] (const juce::String& e) { errors = e; finished = true; });
+        engine.loadTrackEffects (saved, [&] (const torq::String& e) { errors = e; finished = true; });
         runUntil ([&] { return finished; }, 30000);
         check (finished && errors.isEmpty() && engine.getTrackEffects().getNumSlots (trackId) == 1
                    && engine.getTrackEffects().isBypassed (trackId, 0),
@@ -625,36 +625,36 @@ static int runSynthIdentity (bool record)
     return 1;
    #endif
 
-    const auto fixtures = juce::File::getCurrentWorkingDirectory().getChildFile ("Tests/Fixtures/SynthIdentity");
-    const auto work = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-identity-" + juce::String (juce::Random().nextInt64()));
+    const auto fixtures = torq::File::getCurrentWorkingDirectory().getChildFile ("Tests/Fixtures/SynthIdentity");
+    const auto work = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-identity-" + torq::String (torq::Random().nextInt64()));
     work.createDirectory();
-    std::map<juce::String, juce::StringArray> now;
+    std::map<torq::String, torq::StringArray> now;
 
     // The patches.
     writePatchHashes (work.getChildFile ("patches.txt"));
-    now["patches"] = juce::StringArray::fromLines (work.getChildFile ("patches.txt").loadFileAsString().trim());
+    now["patches"] = torq::StringArray::fromLines (work.getChildFile ("patches.txt").loadFileAsString().trim());
 
     // The reference renders, the synth's states loaded from the fixtures' copies.
     const auto states = work.getChildFile ("reference");
     states.createDirectory();
-    for (const auto& f : juce::RangedDirectoryIterator (fixtures.getChildFile ("states"), false, "*.bin"))
+    for (const auto& f : torq::RangedDirectoryIterator (fixtures.getChildFile ("states"), false, "*.bin"))
         f.getFile().copyFileTo (states.getChildFile (f.getFile().getFileName()));
     writeSynthReference (states);
-    now["reference"] = juce::StringArray::fromLines (states.getChildFile ("hashes.txt").loadFileAsString().trim());
+    now["reference"] = torq::StringArray::fromLines (states.getChildFile ("hashes.txt").loadFileAsString().trim());
 
     // The presets, each a float WAV.
     const auto clips = work.getChildFile ("presets");
-    writeSequenceClips (juce::File::getCurrentWorkingDirectory().getChildFile ("Data/Presets"), clips, true);
+    writeSequenceClips (torq::File::getCurrentWorkingDirectory().getChildFile ("Data/Presets"), clips, true);
     {
-        juce::StringArray lines;
-        for (const auto& f : juce::RangedDirectoryIterator (clips, false, "*.wav"))
+        torq::StringArray lines;
+        for (const auto& f : torq::RangedDirectoryIterator (clips, false, "*.wav"))
         {
-            juce::MemoryBlock bytes;
+            torq::MemoryBlock bytes;
             f.getFile().loadFileAsData (bytes);
-            juce::uint64 hash = 1469598103934665603ull;   // FNV-1a over the file
+            torq::uint64 hash = 1469598103934665603ull;   // FNV-1a over the file
             for (size_t i = 0; i < bytes.getSize(); ++i)
-                hash = (hash ^ (juce::uint8) bytes[i]) * 1099511628211ull;
-            lines.add (f.getFile().getFileName() + "|" + juce::String::toHexString ((juce::int64) hash));
+                hash = (hash ^ (torq::uint8) bytes[i]) * 1099511628211ull;
+            lines.add (f.getFile().getFileName() + "|" + torq::String::toHexString ((torq::int64) hash));
         }
         lines.sort (false);
         now["presets"] = lines;
@@ -669,12 +669,12 @@ static int runSynthIdentity (bool record)
             work.deleteRecursively();
             return 1;
         }
-        now["sessions"] = juce::StringArray::fromLines (out.getChildFile ("hashes.txt").loadFileAsString().trim());
+        now["sessions"] = torq::StringArray::fromLines (out.getChildFile ("hashes.txt").loadFileAsString().trim());
     }
 
     // A state file written as the reference ran is one the fixtures were missing.
-    juce::StringArray newStates;
-    for (const auto& f : juce::RangedDirectoryIterator (states, false, "*.bin"))
+    torq::StringArray newStates;
+    for (const auto& f : torq::RangedDirectoryIterator (states, false, "*.bin"))
         if (! fixtures.getChildFile ("states").getChildFile (f.getFile().getFileName()).existsAsFile())
             newStates.add (f.getFile().getFileName());
 
@@ -709,12 +709,12 @@ static int runSynthIdentity (bool record)
         for (auto& [name, lines] : now)
         {
             // Every line the fixture has, the same now; lines it doesn't have (patches added since) pass by.
-            std::map<juce::String, juce::String> byKey;
+            std::map<torq::String, torq::String> byKey;
             for (auto& l : lines)
                 byKey[l.upToLastOccurrenceOf ("|", false, false)] = l;
 
-            const auto was = juce::StringArray::fromLines (fixtures.getChildFile (name + ".txt").loadFileAsString().trim());
-            juce::StringArray changed;
+            const auto was = torq::StringArray::fromLines (fixtures.getChildFile (name + ".txt").loadFileAsString().trim());
+            torq::StringArray changed;
 
             for (auto& l : was)
                 if (l.isNotEmpty() && byKey[l.upToLastOccurrenceOf ("|", false, false)] != l)
@@ -723,7 +723,7 @@ static int runSynthIdentity (bool record)
             const auto ok = was.size() > 0 && changed.isEmpty();
             failures += ok ? 0 : 1;
             std::cout << (ok ? "PASS    " : "FAILED  ") << "synth identity: all " << was.size() << " " << name << " render as 0.22.0's engine rendered them, sample for sample"
-                      << (changed.isEmpty() ? juce::String() : " (not: " + changed.joinIntoString (", ").substring (0, 2000) + ")") << std::endl;
+                      << (changed.isEmpty() ? torq::String() : " (not: " + changed.joinIntoString (", ").substring (0, 2000) + ")") << std::endl;
         }
     }
 
@@ -788,27 +788,27 @@ int main (int argc, char* argv[])
     //   --decrypt-measure       only Decrypt's two sets of ten, in 16 rounds and until settled, with times (minutes)
     //   --decrypt-eval <url> <model>  only Decrypt's ten clips, alone and helped by the model at that server
     //                           add --ai-eval-set unseen (or all) for the requests it was never tuned on, session, sequence, library, decrypt or followup (requests that follow a conversation)
-    juce::StringArray args;
+    torq::StringArray args;
 
     for (int i = 1; i < argc; ++i)
         args.add (argv[i]);
 
     const auto liveInput = args.contains ("--live-input");
-    const auto valueOf = [&] (const char* flag) { const auto i = args.indexOf (flag); return i >= 0 ? args[i + 1] : juce::String(); };
+    const auto valueOf = [&] (const char* flag) { const auto i = args.indexOf (flag); return i >= 0 ? args[i + 1] : torq::String(); };
 
     if (const auto app = valueOf ("--app"); app.isNotEmpty())
-        TestUtils::appExecutable = juce::File::getCurrentWorkingDirectory().getChildFile (app);
+        TestUtils::appExecutable = torq::File::getCurrentWorkingDirectory().getChildFile (app);
 
-    juce::ScopedJuceInitialiser_GUI juceInit;
+    torq::ScopedTorqInitialiser_GUI juceInit;
 
     // The patch tool reads and writes only what it is given: it runs before anything shared is touched.
     if (int result = 0; runPatchTool (args, result))
         return result;
 
-    juce::Array<juce::PluginDescription> found;
+    torq::Array<torq::PluginDescription> found;
 
     // The factory presets stay out of the tests' libraries (and out of this Mac's own copy) unless a test unpacks them.
-    const auto factoryPresets = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("TorqwaveTestFactoryPresets").getChildFile ("set");
+    const auto factoryPresets = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("TorqwaveTestFactoryPresets").getChildFile ("set");
     factoryPresets.getParentDirectory().deleteRecursively();
     SequenceLibrary::setFactoryFolder (factoryPresets);
     SequenceLibrary::setSearchesFile (factoryPresets.getSiblingFile ("Sequence Searches.xml"));
@@ -824,7 +824,7 @@ int main (int argc, char* argv[])
 
         ~FactorySamples()       { folder.deleteRecursively(); }
 
-        juce::File folder = juce::File::createTempFile ("factorysamples");
+        torq::File folder = torq::File::createTempFile ("factorysamples");
     } factorySamples;
 
     if (args.contains ("--decrypt-repeatable"))
@@ -835,7 +835,7 @@ int main (int argc, char* argv[])
 
     if (const auto i = args.indexOf ("--decrypt-variety"); i >= 0)
     {
-        juce::StringArray files;
+        torq::StringArray files;
 
         for (int f = i + 1; f < args.size() && ! args[f].startsWith ("--"); ++f)
             files.add (args[f]);
@@ -845,7 +845,7 @@ int main (int argc, char* argv[])
 
     if (const auto i = args.indexOf ("--decrypt-chords"); i >= 0)
     {
-        juce::StringArray files;
+        torq::StringArray files;
 
         for (int f = i + 1; f < args.size() && ! args[f].startsWith ("--"); ++f)
             files.add (args[f]);
@@ -855,7 +855,7 @@ int main (int argc, char* argv[])
 
     if (const auto i = args.indexOf ("--decrypt-real"); i >= 0)
     {
-        juce::StringArray files;
+        torq::StringArray files;
 
         for (int f = i + 1; f < args.size() && ! args[f].startsWith ("--"); ++f)
             files.add (args[f]);
@@ -870,53 +870,53 @@ int main (int argc, char* argv[])
         return runDecryptMeasure();
 
     if (const auto i = args.indexOf ("--decrypt-eval"); i >= 0)
-        return runDecryptEval (args[i + 1], args[i + 2], juce::SystemStats::getEnvironmentVariable ("TORQWAVE_AI_KEY", {}));
+        return runDecryptEval (args[i + 1], args[i + 2], torq::SystemStats::getEnvironmentVariable ("TORQWAVE_AI_KEY", {}));
 
     if (const auto i = args.indexOf ("--ai-eval"); i >= 0)
-        return runAiEval (args[i + 1], args[i + 2], juce::SystemStats::getEnvironmentVariable ("TORQWAVE_AI_KEY", {}), valueOf ("--ai-eval-set")) == 0 ? 0 : 1;
+        return runAiEval (args[i + 1], args[i + 2], torq::SystemStats::getEnvironmentVariable ("TORQWAVE_AI_KEY", {}), valueOf ("--ai-eval-set")) == 0 ? 0 : 1;
 
     if (args.contains ("--crossfades"))
     {
         AudioEngine engine;
         runCrossfadeTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--drums-demo"); folder.isNotEmpty())
     {
-        saveDrumMachineDemos (juce::File (folder));
+        saveDrumMachineDemos (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--drums-sounds"); folder.isNotEmpty())
     {
-        saveDrumMachineSounds (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
+        saveDrumMachineSounds (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--drums-window"); folder.isNotEmpty())
     {
-        saveDrumMachineWindow (juce::File (folder));
+        saveDrumMachineWindow (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--drums-guide"); folder.isNotEmpty())
     {
-        saveDrumGuidePictures (juce::File (folder));
+        saveDrumGuidePictures (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--sequencer-guide"); folder.isNotEmpty())
     {
         AudioEngine engine;
-        saveSequencerGuidePicture (engine, juce::File (folder));
+        saveSequencerGuidePicture (engine, torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--drums-sources"); folder.isNotEmpty())
     {
-        saveDrumSourceClips (juce::File (folder));
+        saveDrumSourceClips (torq::File (folder));
         return 0;
     }
 
@@ -924,14 +924,14 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runDrumMachineTests (engine, args.contains ("--drums-levels"));
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto list = valueOf ("--battery-kit-files"); list.isNotEmpty())
     {
-        juce::StringArray files;
-        files.addLines (juce::File::getCurrentWorkingDirectory().getChildFile (list).loadFileAsString());
+        torq::StringArray files;
+        files.addLines (torq::File::getCurrentWorkingDirectory().getChildFile (list).loadFileAsString());
         files.removeEmptyStrings();
         return runBatteryKitFiles (files);
     }
@@ -939,14 +939,14 @@ int main (int argc, char* argv[])
     if (args.contains ("--battery-kit"))
     {
         runBatteryKitTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto list = valueOf ("--maschine-kit-files"); list.isNotEmpty())
     {
-        juce::StringArray files;
-        files.addLines (juce::File::getCurrentWorkingDirectory().getChildFile (list).loadFileAsString());
+        torq::StringArray files;
+        files.addLines (torq::File::getCurrentWorkingDirectory().getChildFile (list).loadFileAsString());
         files.removeEmptyStrings();
         return runMaschineKitFiles (files);
     }
@@ -954,42 +954,42 @@ int main (int argc, char* argv[])
     if (args.contains ("--maschine-kit"))
     {
         runMaschineKitTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto list = valueOf ("--massivex-files"); list.isNotEmpty())
     {
-        juce::StringArray files;
-        files.addLines (juce::File (list).loadFileAsString());
+        torq::StringArray files;
+        files.addLines (torq::File (list).loadFileAsString());
         files.removeEmptyStrings();
         return runMassiveXFiles (files);
     }
 
     if (const auto list = valueOf ("--massivex-compare"); list.isNotEmpty())
     {
-        juce::StringArray files;
-        const juce::File lf (list);
+        torq::StringArray files;
+        const torq::File lf (list);
         if (lf.hasFileExtension (".nksf"))
             files.add (lf.getFullPathName());
         else
             files.addLines (lf.loadFileAsString());
         files.removeEmptyStrings();
         const auto outDir = valueOf ("--out");
-        return runMassiveXCompare (files, outDir.isNotEmpty() ? juce::File (outDir) : juce::File::getCurrentWorkingDirectory().getChildFile ("tmp/mx-ab"));
+        return runMassiveXCompare (files, outDir.isNotEmpty() ? torq::File (outDir) : torq::File::getCurrentWorkingDirectory().getChildFile ("tmp/mx-ab"));
     }
 
     if (args.contains ("--024"))
     {
         runMaschineKitTests();
         runRelease024Tests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--024-pictures"); folder.isNotEmpty())
     {
-        saveRelease024Pictures (juce::File (folder));
+        saveRelease024Pictures (torq::File (folder));
         return 0;
     }
 
@@ -997,60 +997,60 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runSequenceTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--decrypt-pictures"); folder.isNotEmpty())
     {
-        saveDecryptWindow (juce::File (folder));
+        saveDecryptWindow (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--console-window"); folder.isNotEmpty())
     {
-        saveSignalConsoleWindow (juce::File (folder));
+        saveSignalConsoleWindow (torq::File (folder));
         return 0;
     }
 
     if (args.contains ("--decrypt-model"))
     {
         runDecryptModelTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--decrypt-heard"))
     {
         runDecryptHeardTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--decrypt-window"))
     {
         runDecryptWindowTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--decrypt"))
     {
         runDecryptTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--console"))
     {
         runSignalConsoleTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--synth-window"); folder.isNotEmpty())
     {
-        saveSynthWindow (juce::File (folder));
+        saveSynthWindow (torq::File (folder));
         return 0;
     }
 
@@ -1062,13 +1062,13 @@ int main (int argc, char* argv[])
 
     if (const auto file = valueOf ("--patch-hashes"); file.isNotEmpty())
     {
-        writePatchHashes (juce::File (file));
+        writePatchHashes (torq::File (file));
         return 0;
     }
 
     if (const auto folder = valueOf ("--synth-reference"); folder.isNotEmpty())
     {
-        writeSynthReference (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
+        writeSynthReference (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
         return 0;
     }
 
@@ -1078,57 +1078,57 @@ int main (int argc, char* argv[])
     if (const auto folder = valueOf ("--session-reference"); folder.isNotEmpty())
     {
         AudioEngine engine;
-        return writeSessionReference (engine, juce::File::getCurrentWorkingDirectory().getChildFile (folder), args.contains ("--write-session-fixtures")) ? 0 : 1;
+        return writeSessionReference (engine, torq::File::getCurrentWorkingDirectory().getChildFile (folder), args.contains ("--write-session-fixtures")) ? 0 : 1;
     }
 
     if (const auto file = valueOf ("--patch-values"); file.isNotEmpty())
     {
-        writePatchValues (juce::File::getCurrentWorkingDirectory().getChildFile (file));
+        writePatchValues (torq::File::getCurrentWorkingDirectory().getChildFile (file));
         return 0;
     }
 
     if (const auto folder = valueOf ("--complex-clips"); folder.isNotEmpty())
     {
-        writeComplexClips (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
+        writeComplexClips (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--sound-demos"); folder.isNotEmpty())
     {
-        writeSoundDemos (juce::File::getCurrentWorkingDirectory().getChildFile (folder), juce::StringArray::fromTokens (valueOf ("--only"), ",", ""));
+        writeSoundDemos (torq::File::getCurrentWorkingDirectory().getChildFile (folder), torq::StringArray::fromTokens (valueOf ("--only"), ",", ""));
         return 0;
     }
 
     if (const auto folder = valueOf ("--sequence-clips"); folder.isNotEmpty())
     {
-        writeSequenceClips (juce::File::getCurrentWorkingDirectory().getChildFile (folder), juce::File::getCurrentWorkingDirectory().getChildFile (valueOf ("--into")), args.contains ("--exact"));
+        writeSequenceClips (torq::File::getCurrentWorkingDirectory().getChildFile (folder), torq::File::getCurrentWorkingDirectory().getChildFile (valueOf ("--into")), args.contains ("--exact"));
         return 0;
     }
 
     if (const auto folder = valueOf ("--quality-demos"); folder.isNotEmpty())
     {
-        writeQualityDemos (juce::File::getCurrentWorkingDirectory().getChildFile (folder), juce::StringArray::fromTokens (valueOf ("--also"), ",", ""));
+        writeQualityDemos (torq::File::getCurrentWorkingDirectory().getChildFile (folder), torq::StringArray::fromTokens (valueOf ("--also"), ",", ""));
         return 0;
     }
 
     if (const auto folder = valueOf ("--swarm-window"); folder.isNotEmpty())
     {
-        saveSwarmGuitarWindow (juce::File (folder));
+        saveSwarmGuitarWindow (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--sampler-window"); folder.isNotEmpty())
     {
-        saveSamplerWindow (juce::File (folder));
+        saveSamplerWindow (torq::File (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--sampler-folder"); folder.isNotEmpty())
-        return trySamplerFolder (juce::File (folder));
+        return trySamplerFolder (torq::File (folder));
 
     if (const auto folder = valueOf ("--sampler-content"); folder.isNotEmpty())
     {
-        writeSamplerContent (juce::File (folder));
+        writeSamplerContent (torq::File (folder));
         return 0;
     }
 
@@ -1148,21 +1148,21 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runDrumGridTests (engine.formatManager);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--synth-events"))
     {
         runSynthEventTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--complex"))
     {
         runComplexPatchTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1170,7 +1170,7 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runWaveSynthTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1178,7 +1178,7 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runSwarmGuitarTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1187,14 +1187,14 @@ int main (int argc, char* argv[])
         AudioEngine engine;
         runSamplerTests (engine);
         runSamplerTrackTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--keys"))
     {
         runInstrumentKeysTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1202,7 +1202,7 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runEffectPreviewTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1216,14 +1216,14 @@ int main (int argc, char* argv[])
     if (args.contains ("--restoration"))
     {
         runRestorationTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--clicks"))
     {
         runClickTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1231,21 +1231,21 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runMetronomeTests (engine.formatManager);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--maximizer"))
     {
         runMaximizerTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--tempo"))
     {
         runTempoFollowTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1253,20 +1253,20 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runSoundDesignTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--resume-demo-unsaved"); folder.isNotEmpty())
     {
-        const auto made = makeResumeDemo (juce::File::getCurrentWorkingDirectory().getChildFile (folder), true);
+        const auto made = makeResumeDemo (torq::File::getCurrentWorkingDirectory().getChildFile (folder), true);
         std::cout << (made ? "Made " : "Could not make ") << folder << std::endl;
         return made ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--resume-demo"); folder.isNotEmpty())
     {
-        const auto made = makeResumeDemo (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
+        const auto made = makeResumeDemo (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
         std::cout << (made ? "Made " : "Could not make ") << folder << std::endl;
         return made ? 0 : 1;
     }
@@ -1274,7 +1274,7 @@ int main (int argc, char* argv[])
     if (args.contains ("--resume"))
     {
         runResumeTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1282,7 +1282,7 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runPictureTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1290,7 +1290,7 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runSmallPiecesTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1299,7 +1299,7 @@ int main (int argc, char* argv[])
         AudioEngine engine;
         runSoundControlsTests();
         runInstrumentTests (engine);
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1308,14 +1308,14 @@ int main (int argc, char* argv[])
         runRelease023Tests();
         runMaschineKitTests();
         runRelease024Tests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (args.contains ("--ai"))
     {
         runAiTests();
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1325,8 +1325,8 @@ int main (int argc, char* argv[])
     if (const auto dir = valueOf ("--theme-sweep"); dir.isNotEmpty())
     {
         Theme::LookAndFeel look;
-        juce::LookAndFeel::setDefaultLookAndFeel (&look);
-        const juce::File folder (dir);
+        torq::LookAndFeel::setDefaultLookAndFeel (&look);
+        const torq::File folder (dir);
         folder.createDirectory();
         const double rate = 48000.0;
 
@@ -1334,21 +1334,21 @@ int main (int argc, char* argv[])
         {
             Theme::apply (Theme::make (name, "Blue"));
             AudioEngine engine;
-            juce::AudioBuffer<float> buf (2, (int) (2 * rate));
-            juce::Random rnd (1);
+            torq::AudioBuffer<float> buf (2, (int) (2 * rate));
+            torq::Random rnd (1);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < buf.getNumSamples(); ++i)
-                    buf.setSample (ch, i, (float) (0.4 * std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / rate) * (0.5 + 0.5 * std::sin (juce::MathConstants<double>::twoPi * 0.7 * i / rate))
+                    buf.setSample (ch, i, (float) (0.4 * std::sin (torq::MathConstants<double>::twoPi * 220.0 * i / rate) * (0.5 + 0.5 * std::sin (torq::MathConstants<double>::twoPi * 0.7 * i / rate))
                                                    + 0.05 * (rnd.nextFloat() * 2.0f - 1.0f)));
 
-            engine.document.reset (AudioEdits::fromBuffer (juce::AudioBuffer<float> (buf)), rate, {}, 24, Markers { { 12000, 0, "Intro" }, { 48000, 30000, "Verse" } });
+            engine.document.reset (AudioEdits::fromBuffer (torq::AudioBuffer<float> (buf)), rate, {}, 24, Markers { { 12000, 0, "Intro" }, { 48000, 30000, "Verse" } });
             WaveformView view (engine);
             view.setBounds (0, 0, 900, 420);
             view.setDisplay (WaveformView::Display::both);
             view.zoomToFit();
             view.setSelection ({ 30000, 60000 });
-            juce::ApplicationCommandManager commands;
+            torq::ApplicationCommandManager commands;
             EditorBar bar (commands, view, engine.document, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 });
             bar.setBounds (0, 0, 900, EditorBar::height);
             view.setSpectralTool (WaveformView::SpectralTool::lasso);
@@ -1357,7 +1357,7 @@ int main (int argc, char* argv[])
             stats.setBounds (0, 0, 450, 420);
             auto snapshot = engine.document.getSnapshot();
             stats.readSource = [snapshot, rate] { return std::optional<Statistics::Panel::Source> (Statistics::Panel::Source { snapshot, 0, 96000, rate }); };
-            stats.formatTime = [rate] (juce::int64 f) { return TimeFormat::format (f, rate); };
+            stats.formatTime = [rate] (torq::int64 f) { return TimeFormat::format (f, rate); };
             stats.scan();
 
             TonalBalance::Panel tonal;
@@ -1368,8 +1368,8 @@ int main (int argc, char* argv[])
             s.addTrack(); s.addTrack(); s.addBus();
             s.tracks[0].name = "Voice"; s.tracks[1].name = "Music";
             s.markers = { { 12000, 0, "Intro" }, { 48000, 30000, "Verse" } };
-            SessionEdits::addClip (s, 0, juce::File ("/takes/voice.wav"), AudioEdits::fromBuffer (juce::AudioBuffer<float> (buf)), 6000);
-            SessionEdits::addClip (s, 1, juce::File ("/takes/music.wav"), AudioEdits::fromBuffer (juce::AudioBuffer<float> (buf)), 40000);
+            SessionEdits::addClip (s, 0, torq::File ("/takes/voice.wav"), AudioEdits::fromBuffer (torq::AudioBuffer<float> (buf)), 6000);
+            SessionEdits::addClip (s, 1, torq::File ("/takes/music.wav"), AudioEdits::fromBuffer (torq::AudioBuffer<float> (buf)), 40000);
             engine.session.reset (s, {});
             MultitrackView multi (engine);
             multi.setBounds (0, 0, 900, 300);
@@ -1377,53 +1377,53 @@ int main (int argc, char* argv[])
             MarkerTable markers (engine.session, { {}, {}, {} });
             markers.setBounds (0, 0, 450, 160);
             TestUtils::runUntil ([&] { return ! stats.isScanning(); }, 5000);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
 
-            juce::Image page (juce::Image::RGB, 1360, 1000, true);
-            juce::Graphics g (page);
-            g.fillAll (juce::Colours::red);
+            torq::Image page (torq::Image::RGB, 1360, 1000, true);
+            torq::Graphics g (page);
+            g.fillAll (torq::Colours::red);
             g.drawImageAt (view.createComponentSnapshot (view.getLocalBounds()), 0, 0);
             g.drawImageAt (bar.createComponentSnapshot (bar.getLocalBounds()), 0, 424);
             g.drawImageAt (multi.createComponentSnapshot (multi.getLocalBounds()), 0, 452);
             g.drawImageAt (stats.createComponentSnapshot (stats.getLocalBounds()), 905, 0);
             g.drawImageAt (tonal.createComponentSnapshot (tonal.getLocalBounds()), 905, 424);
             g.drawImageAt (markers.createComponentSnapshot (markers.getLocalBounds()), 905, 628);
-            g.setColour (juce::Colours::white);
-            g.drawText (name, 0, 760, 400, 30, juce::Justification::centredLeft);
+            g.setColour (torq::Colours::white);
+            g.drawText (name, 0, 760, 400, 30, torq::Justification::centredLeft);
             const auto file = folder.getChildFile (name.replaceCharacter (' ', '-') + ".png");
             file.deleteFile();
-            juce::FileOutputStream out { file };
-            juce::PNGImageFormat().writeImageToStream (page, out);
+            torq::FileOutputStream out { file };
+            torq::PNGImageFormat().writeImageToStream (page, out);
         }
 
-        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
         return 0;
     }
 
     if (const auto report = valueOf ("--plugin-sweep"); report.isNotEmpty())
     {
         AudioEngine engine;
-        runPluginSweep (engine, juce::File::getCurrentWorkingDirectory().getChildFile (report));
+        runPluginSweep (engine, torq::File::getCurrentWorkingDirectory().getChildFile (report));
         return 0;
     }
 
     if (const auto folder = valueOf ("--write-check"); folder.isNotEmpty())
     {
-        runWriteCheckOn (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        runWriteCheckOn (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
     if (const auto folder = valueOf ("--023-demos"); folder.isNotEmpty())
     {
-        renderRelease023Demos (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
+        renderRelease023Demos (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
         return 0;
     }
 
     if (const auto folder = valueOf ("--library"); folder.isNotEmpty())
     {
-        runSoundLibraryOn (juce::File::getCurrentWorkingDirectory().getChildFile (folder));
-        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : juce::String (TestUtils::failures) + " FAILED") << std::endl;
+        runSoundLibraryOn (torq::File::getCurrentWorkingDirectory().getChildFile (folder));
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
@@ -1578,6 +1578,6 @@ int main (int argc, char* argv[])
     }
 
     const auto failures = TestUtils::failures;
-    std::cout << (failures == 0 ? "ALL PASSED" : juce::String (failures) + " FAILED") << std::endl;
+    std::cout << (failures == 0 ? "ALL PASSED" : torq::String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;
 }

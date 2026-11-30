@@ -12,10 +12,10 @@ namespace
 
 /** Scans on a thread of its own, through its own connection to the index; a scan asked for while
     one runs follows it. */
-class SoundLibraryView::Scanner final : private juce::Thread
+class SoundLibraryView::Scanner final : private torq::Thread
 {
 public:
-    explicit Scanner (const juce::File& db) : juce::Thread ("Sound Library scan"), database (db)
+    explicit Scanner (const torq::File& db) : torq::Thread ("Sound Library scan"), database (db)
     {
         AudioFileIO::registerFormats (formats);
     }
@@ -27,7 +27,7 @@ public:
         wanted = true;
 
         if (! isThreadRunning())
-            startThread (juce::Thread::Priority::low);
+            startThread (torq::Thread::Priority::low);
     }
 
     bool busy() const                       { return isThreadRunning() || wanted.load(); }
@@ -36,14 +36,14 @@ public:
     void poll()
     {
         if (wanted && ! isThreadRunning())
-            startThread (juce::Thread::Priority::low);
+            startThread (torq::Thread::Priority::low);
     }
     int lookedAt() const                    { return looked.load(); }
 
     /** What the last scan did, taken once. */
     std::optional<SoundLibrary::ScanResult> takeResult()
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         auto r = finished;
         finished.reset();
         return r;
@@ -58,22 +58,22 @@ private:
         {
             looked = 0;
             const auto result = connection.scan (formats, [this] (int n) { looked = n; return ! threadShouldExit(); });
-            const juce::ScopedLock sl (lock);
+            const torq::ScopedLock sl (lock);
             finished = result;
         }
     }
 
-    juce::File database;
-    juce::AudioFormatManager formats;
+    torq::File database;
+    torq::AudioFormatManager formats;
     std::atomic<bool> wanted { false };
     std::atomic<int> looked { 0 };
-    juce::CriticalSection lock;
+    torq::CriticalSection lock;
     std::optional<SoundLibrary::ScanResult> finished;
 };
 
 /** The categories on the left: All Sounds, No Category, then each UCS category, opening into its
     subcategories, each with its count. */
-class SoundLibraryView::Categories final : public juce::TreeView
+class SoundLibraryView::Categories final : public torq::TreeView
 {
 public:
     explicit Categories (SoundLibraryView& v) : view (v)
@@ -81,7 +81,7 @@ public:
         setRootItemVisible (false);
         setDefaultOpenness (false);
         setIndentSize (14);
-        Theme::follow (*this, juce::TreeView::backgroundColourId, Theme::surface);
+        Theme::follow (*this, torq::TreeView::backgroundColourId, Theme::surface);
         root.addSubItem (new Item (*this, Kind::all, {}, {}));
         root.addSubItem (new Item (*this, Kind::none, {}, {}));
 
@@ -89,7 +89,7 @@ public:
             root.addSubItem (new Item (*this, Kind::category, c, {}));
 
         setRootItem (&root);
-        root.getSubItem (0)->setSelected (true, true, juce::dontSendNotification);
+        root.getSubItem (0)->setSelected (true, true, torq::dontSendNotification);
     }
 
     ~Categories() override              { setRootItem (nullptr); }
@@ -98,19 +98,19 @@ public:
     void chooseAll()
     {
         if (auto* all = root.getSubItem (0))
-            all->setSelected (true, true, juce::dontSendNotification);
+            all->setSelected (true, true, torq::dontSendNotification);
     }
 
 private:
     enum class Kind { all, none, category, subCategory };
 
-    struct Item final : public juce::TreeViewItem
+    struct Item final : public torq::TreeViewItem
     {
-        Item (Categories& o, Kind k, juce::String c, juce::String id) : owner (o), kind (k), category (std::move (c)), catId (std::move (id)) {}
+        Item (Categories& o, Kind k, torq::String c, torq::String id) : owner (o), kind (k), category (std::move (c)), catId (std::move (id)) {}
 
         bool mightContainSubItems() override            { return kind == Kind::category; }
         int getItemHeight() const override              { return 22; }
-        juce::String getUniqueName() const override     { return juce::String ((int) kind) + category + "/" + catId; }
+        torq::String getUniqueName() const override     { return torq::String ((int) kind) + category + "/" + catId; }
 
         void itemOpennessChanged (bool open) override
         {
@@ -122,16 +122,16 @@ private:
         void itemSelectionChanged (bool selected) override
         {
             if (selected)
-                owner.view.showCategory (kind == Kind::all || kind == Kind::none ? juce::String() : category, catId, kind == Kind::none);
+                owner.view.showCategory (kind == Kind::all || kind == Kind::none ? torq::String() : category, catId, kind == Kind::none);
         }
 
-        void paintItem (juce::Graphics& g, int width, int height) override
+        void paintItem (torq::Graphics& g, int width, int height) override
         {
             auto& v = owner.view;
             const auto n = kind == Kind::all ? v.found() : kind == Kind::none ? v.countWithCatId ({})
                          : kind == Kind::category ? v.countInCategory (category) : v.countWithCatId (catId);
             const auto* e = kind == Kind::subCategory ? Ucs::byCatId (catId) : nullptr;
-            const auto label = kind == Kind::all ? juce::String ("All Sounds") : kind == Kind::none ? juce::String ("No Category")
+            const auto label = kind == Kind::all ? torq::String ("All Sounds") : kind == Kind::none ? torq::String ("No Category")
                              : e != nullptr ? e->subCategory : category;
 
             if (isSelected())
@@ -139,20 +139,20 @@ private:
 
             g.setFont (13.0f);
             g.setColour (n > 0 || kind == Kind::all ? Theme::text : Theme::dimText);
-            g.drawText (label, 4, 0, width - 60, height, juce::Justification::centredLeft, true);
+            g.drawText (label, 4, 0, width - 60, height, torq::Justification::centredLeft, true);
             g.setColour (Theme::dimText);
-            g.drawText (juce::String (n), width - 60, 0, 54, height, juce::Justification::centredRight);
+            g.drawText (torq::String (n), width - 60, 0, 54, height, torq::Justification::centredRight);
         }
 
         Categories& owner;
         Kind kind;
-        juce::String category, catId;
+        torq::String category, catId;
     };
 
-    struct Root final : public juce::TreeViewItem
+    struct Root final : public torq::TreeViewItem
     {
         bool mightContainSubItems() override            { return true; }
-        juce::String getUniqueName() const override     { return "root"; }   // so the tree's openness can be saved and restored
+        torq::String getUniqueName() const override     { return "root"; }   // so the tree's openness can be saved and restored
     };
 
     SoundLibraryView& view;
@@ -162,7 +162,7 @@ private:
 /** The folders the sounds are in, from the index: each watched folder, opening into the folders
     inside it that hold sounds, with how many sounds are in each (and deeper). Choosing one shows
     only its sounds; right-clicking one shows it in the Finder. */
-class SoundLibraryView::Folders final : public juce::TreeView
+class SoundLibraryView::Folders final : public torq::TreeView
 {
 public:
     explicit Folders (SoundLibraryView& v) : view (v)
@@ -170,7 +170,7 @@ public:
         setRootItemVisible (false);
         setDefaultOpenness (false);
         setIndentSize (14);
-        Theme::follow (*this, juce::TreeView::backgroundColourId, Theme::surface);
+        Theme::follow (*this, torq::TreeView::backgroundColourId, Theme::surface);
         setRootItem (&root);
         rebuild();
     }
@@ -182,7 +182,7 @@ public:
     void rebuild()
     {
         const auto state = getOpennessState (true);
-        const juce::ScopedValueSetter<bool> quiet (rebuilding, true);
+        const torq::ScopedValueSetter<bool> quiet (rebuilding, true);
         root.clearSubItems();
         root.addSubItem (new Item (*this, {}));
 
@@ -193,25 +193,25 @@ public:
             restoreOpennessState (*state, true);
 
         if (getNumSelectedItems() == 0)
-            root.getSubItem (0)->setSelected (true, false, juce::dontSendNotification);
+            root.getSubItem (0)->setSelected (true, false, torq::dontSendNotification);
     }
 
     /** Chooses "All Folders", without telling the view (it has cleared the folder itself). */
     void chooseAll()
     {
         if (auto* all = root.getSubItem (0))
-            all->setSelected (true, true, juce::dontSendNotification);
+            all->setSelected (true, true, torq::dontSendNotification);
     }
 
 private:
-    struct Item final : public juce::TreeViewItem
+    struct Item final : public torq::TreeViewItem
     {
-        Item (Folders& o, juce::File f) : owner (o), folder (std::move (f)) {}
+        Item (Folders& o, torq::File f) : owner (o), folder (std::move (f)) {}
 
-        bool isAll() const                              { return folder == juce::File(); }
+        bool isAll() const                              { return folder == torq::File(); }
         bool mightContainSubItems() override            { return ! isAll() && (! listed || getNumSubItems() > 0); }
         int getItemHeight() const override              { return 22; }
-        juce::String getUniqueName() const override     { return isAll() ? juce::String ("*all") : folder.getFullPathName(); }
+        torq::String getUniqueName() const override     { return isAll() ? torq::String ("*all") : folder.getFullPathName(); }
 
         void itemOpennessChanged (bool open) override
         {
@@ -232,16 +232,16 @@ private:
                 owner.view.showFolder (folder);
         }
 
-        void itemClicked (const juce::MouseEvent& e) override
+        void itemClicked (const torq::MouseEvent& e) override
         {
             if (! e.mods.isPopupMenu() || isAll())
                 return;
 
-            juce::PopupMenu menu;
+            torq::PopupMenu menu;
             menu.addItem (Platform::showInFileManager(), folder.exists(), false, [f = folder] { f.revealToUser(); });
             const auto out = owner.view.foldersLeftOut.contains (folder);
             menu.addItem (out ? "Show in the List Again" : "Leave Out of the List", true, false,
-                          [v = juce::Component::SafePointer<SoundLibraryView> (&owner.view), f = folder, out]
+                          [v = torq::Component::SafePointer<SoundLibraryView> (&owner.view), f = folder, out]
                           {
                               if (v == nullptr)
                                   return;
@@ -251,22 +251,22 @@ private:
                               else
                                   v->leaveOutFolder (f);
                           });
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (owner).withMousePosition());
+            menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (owner).withMousePosition());
         }
 
-        void paintItem (juce::Graphics& g, int width, int height) override
+        void paintItem (torq::Graphics& g, int width, int height) override
         {
             if (count < 0)
                 count = isAll() ? owner.view.total : owner.view.index.countWithin (folder);
 
             const auto top = getParentItem() == &owner.root;
             const auto out = ! isAll() && owner.view.foldersLeftOut.contains (folder);
-            const auto label = isAll() ? juce::String ("All Folders") : folder.getFileName() + (out ? " (left out)" : "");
+            const auto label = isAll() ? torq::String ("All Folders") : folder.getFileName() + (out ? " (left out)" : "");
 
             if (isSelected())
                 g.fillAll (Theme::selection);
 
-            const juce::Font font (juce::FontOptions (13.0f));
+            const torq::Font font (torq::FontOptions (13.0f));
             g.setFont (font);
             const auto nameColour = (count > 0 || isAll()) && ! out ? Theme::text : Theme::dimText;
             auto x = 4;
@@ -282,45 +282,45 @@ private:
                 if (! where.endsWithChar ('/'))
                     where += "/";
 
-                const auto nameWidth = (int) std::ceil (juce::GlyphArrangement::getStringWidth (font, label));
+                const auto nameWidth = (int) std::ceil (torq::GlyphArrangement::getStringWidth (font, label));
                 const auto whereRoom = room - nameWidth - 2;
                 auto cut = false;
 
-                while (where.isNotEmpty() && juce::GlyphArrangement::getStringWidth (font, (cut ? juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : juce::String()) + where) > (float) whereRoom)
+                while (where.isNotEmpty() && torq::GlyphArrangement::getStringWidth (font, (cut ? torq::String (torq::CharPointer_UTF8 ("\xe2\x80\xa6")) : torq::String()) + where) > (float) whereRoom)
                 {
                     const auto slash = where.indexOfChar (1, '/');
-                    where = slash > 0 ? where.substring (slash) : juce::String();
+                    where = slash > 0 ? where.substring (slash) : torq::String();
                     cut = true;
                 }
 
                 if (where.isNotEmpty())
                 {
-                    const auto shown = (cut ? juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : juce::String()) + where;
-                    const auto shownWidth = (int) std::ceil (juce::GlyphArrangement::getStringWidth (font, shown));
+                    const auto shown = (cut ? torq::String (torq::CharPointer_UTF8 ("\xe2\x80\xa6")) : torq::String()) + where;
+                    const auto shownWidth = (int) std::ceil (torq::GlyphArrangement::getStringWidth (font, shown));
                     g.setColour (Theme::dimText);
-                    g.drawText (shown, x, 0, shownWidth, height, juce::Justification::centredLeft, false);
+                    g.drawText (shown, x, 0, shownWidth, height, torq::Justification::centredLeft, false);
                     x += shownWidth;
                 }
             }
 
             g.setColour (nameColour);
-            g.drawText (label, x, 0, juce::jmax (0, room + 4 - x), height, juce::Justification::centredLeft, true);
+            g.drawText (label, x, 0, torq::jmax (0, room + 4 - x), height, torq::Justification::centredLeft, true);
             g.setColour (Theme::dimText);
-            g.drawText (juce::String (count), width - 60, 0, 54, height, juce::Justification::centredRight);
+            g.drawText (torq::String (count), width - 60, 0, 54, height, torq::Justification::centredRight);
         }
 
-        juce::String getTooltip() override              { return folder.getFullPathName(); }
+        torq::String getTooltip() override              { return folder.getFullPathName(); }
 
         Folders& owner;
-        juce::File folder;   // none: all folders
+        torq::File folder;   // none: all folders
         bool listed = false;
-        juce::int64 count = -1;
+        torq::int64 count = -1;
     };
 
-    struct Root final : public juce::TreeViewItem
+    struct Root final : public torq::TreeViewItem
     {
         bool mightContainSubItems() override            { return true; }
-        juce::String getUniqueName() const override     { return "root"; }   // so the tree's openness can be saved and restored
+        torq::String getUniqueName() const override     { return "root"; }   // so the tree's openness can be saved and restored
     };
 
     SoundLibraryView& view;
@@ -328,11 +328,11 @@ private:
     bool rebuilding = false;
 };
 
-SoundLibraryView::SoundLibraryView (const juce::File& db)
+SoundLibraryView::SoundLibraryView (const torq::File& db)
     : index (db), database (db), scanner (std::make_unique<Scanner> (db)), preview (db.getSiblingFile ("Parts"))
 {
     search.setTextToShowWhenEmpty ("Search names and descriptions", Theme::dimText);
-    Theme::follow (search, juce::TextEditor::backgroundColourId, Theme::inset);
+    Theme::follow (search, torq::TextEditor::backgroundColourId, Theme::inset);
     search.onTextChange = [this] { text = search.getText(); refresh(); };
     search.onEscapeKey = [this] { setSearch ({}); };
     addAndMakeVisible (search);
@@ -342,7 +342,7 @@ SoundLibraryView::SoundLibraryView (const juce::File& db)
     addAndMakeVisible (addButton);
     addAndMakeVisible (foldersButton);
 
-    const auto unsorted = juce::TableHeaderComponent::defaultFlags & ~juce::TableHeaderComponent::sortable;
+    const auto unsorted = torq::TableHeaderComponent::defaultFlags & ~torq::TableHeaderComponent::sortable;
     auto& header = table.getHeader();
     header.addColumn ("Name", name, 260);
     header.addColumn ({}, favourite, 26, 26, 26, unsorted);
@@ -360,13 +360,13 @@ SoundLibraryView::SoundLibraryView (const juce::File& db)
     favouritesButton.onClick = [this] { showFavouritesOnly (favouritesButton.getToggleState()); };
     addAndMakeVisible (favouritesButton);
     ratingChoice.addItemList ({ "Any Rating", "1 Star or More", "2 Stars or More", "3 Stars or More", "4 Stars or More", "5 Stars" }, 1);
-    ratingChoice.setSelectedId (1, juce::dontSendNotification);
+    ratingChoice.setSelectedId (1, torq::dontSendNotification);
     ratingChoice.onChange = [this] { showMinRating (ratingChoice.getSelectedId() - 1); };
     addAndMakeVisible (ratingChoice);
     tagChoice.onChange = [this]
     {
         const auto i = tagChoice.getSelectedId() - 2;
-        showTag (juce::isPositiveAndBelow (i, (int) tagCounts.size()) ? tagCounts[(size_t) i].first : juce::String());
+        showTag (torq::isPositiveAndBelow (i, (int) tagCounts.size()) ? tagCounts[(size_t) i].first : torq::String());
     };
     addAndMakeVisible (tagChoice);
     formatsButton.setTooltip ("Which formats to list: WAV to start with, so the same sounds as WAV and AIFF show once; add the rest here");
@@ -374,7 +374,7 @@ SoundLibraryView::SoundLibraryView (const juce::File& db)
     formatsButton.onClick = [this] { showFormatsMenu(); };
     addAndMakeVisible (formatsButton);
     header.setSortColumnId (name, true);
-    Theme::follow (table, juce::ListBox::backgroundColourId, Theme::surface);
+    Theme::follow (table, torq::ListBox::backgroundColourId, Theme::surface);
     table.setRowHeight (22);
     table.setMultipleSelectionEnabled (true);
     table.addMouseListener (this, true);
@@ -391,21 +391,21 @@ SoundLibraryView::SoundLibraryView (const juce::File& db)
         addAndMakeVisible (*b);
     }
 
-    byFolderButton.setConnectedEdges (juce::Button::ConnectedOnRight);
-    byCategoryButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    byFolderButton.setToggleState (true, juce::dontSendNotification);
+    byFolderButton.setConnectedEdges (torq::Button::ConnectedOnRight);
+    byCategoryButton.setConnectedEdges (torq::Button::ConnectedOnLeft);
+    byFolderButton.setToggleState (true, torq::dontSendNotification);
     byFolderButton.onClick = [this] { if (byFolderButton.getToggleState()) showPane (Pane::folders); };
     byCategoryButton.onClick = [this] { if (byCategoryButton.getToggleState()) showPane (Pane::categories); };
 
-    divider.onDrag = [this] (int x) { paneWidth = juce::jmax (120, x - 3); resized(); };
+    divider.onDrag = [this] (int x) { paneWidth = torq::jmax (120, x - 3); resized(); };
     divider.onDragEnd = [this] { if (onPaneWidthChanged != nullptr) onPaneWidthChanged (paneWidth); };
     addAndMakeVisible (divider);
 
-    Theme::follow (summary, juce::Label::textColourId, Theme::dimText);
+    Theme::follow (summary, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (summary);
 
-    onDragOut = [this] (const juce::StringArray& files) { juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this); };
-    preview.onDragOut = [this] (const juce::StringArray& files) { juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, &preview); };
+    onDragOut = [this] (const torq::StringArray& files) { torq::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this); };
+    preview.onDragOut = [this] (const torq::StringArray& files) { torq::DragAndDropContainer::performExternalDragDropOfFiles (files, false, &preview); };
     addAndMakeVisible (preview);
     previewPlayer.setSource (&preview.getPlayer());
     setWantsKeyboardFocus (true);
@@ -427,7 +427,7 @@ SoundLibraryView::~SoundLibraryView()
     table.removeMouseListener (this);
 }
 
-void SoundLibraryView::setAudioDevice (juce::AudioDeviceManager* manager)
+void SoundLibraryView::setAudioDevice (torq::AudioDeviceManager* manager)
 {
     if (device != nullptr)
         device->removeAudioCallback (&previewPlayer);
@@ -438,15 +438,15 @@ void SoundLibraryView::setAudioDevice (juce::AudioDeviceManager* manager)
         device->addAudioCallback (&previewPlayer);
 }
 
-bool SoundLibraryView::keyPressed (const juce::KeyPress& key)
+bool SoundLibraryView::keyPressed (const torq::KeyPress& key)
 {
     if (search.hasKeyboardFocus (false))
         return false;
 
-    if (key == juce::KeyPress::returnKey)
+    if (key == torq::KeyPress::returnKey)
         return insertSelection() || true;
 
-    if (key == juce::KeyPress::spaceKey)
+    if (key == torq::KeyPress::spaceKey)
     {
         preview.togglePlay();
         return true;
@@ -456,7 +456,7 @@ bool SoundLibraryView::keyPressed (const juce::KeyPress& key)
     if (const auto c = key.getTextCharacter(); c >= '0' && c <= '5' && ! key.getModifiers().isAnyModifierKeyDown())
         return setRatingOfSelection (c - '0') || true;
 
-    if (key == juce::KeyPress ('f') || key == juce::KeyPress ('F', juce::ModifierKeys::shiftModifier, 'F'))
+    if (key == torq::KeyPress ('f') || key == torq::KeyPress ('F', torq::ModifierKeys::shiftModifier, 'F'))
     {
         auto allFavourites = true;
         const auto selected = table.getSelectedRows();
@@ -477,13 +477,13 @@ void SoundLibraryView::selectedRowsChanged (int lastRowSelected)
         return;
 
     const auto* s = soundAt (lastRowSelected);
-    const auto file = s != nullptr ? s->file : juce::File();
+    const auto file = s != nullptr ? s->file : torq::File();
 
     if (file != preview.getPlayer().getFile())
         preview.show (file);
 }
 
-bool SoundLibraryView::addFolder (const juce::File& folder)
+bool SoundLibraryView::addFolder (const torq::File& folder)
 {
     if (! index.addFolder (folder))
     {
@@ -498,12 +498,12 @@ bool SoundLibraryView::addFolder (const juce::File& folder)
     return true;
 }
 
-bool SoundLibraryView::removeFolder (const juce::File& folder)
+bool SoundLibraryView::removeFolder (const torq::File& folder)
 {
     const auto removed = index.removeFolder (folder);
 
     if (removed && (filterWithin == folder || filterWithin.isAChildOf (folder)))
-        filterWithin = juce::File();
+        filterWithin = torq::File();
 
     folderTree->rebuild();
     refresh();
@@ -521,7 +521,7 @@ bool SoundLibraryView::isScanning() const
     return scanner->busy();
 }
 
-void SoundLibraryView::setSearch (const juce::String& t)
+void SoundLibraryView::setSearch (const torq::String& t)
 {
     search.setText (t, false);
     text = t;
@@ -571,7 +571,7 @@ void SoundLibraryView::refresh (bool keepSelection)
 
     tagCounts = index.tagCounts();
     updateTagChoices();
-    const juce::ScopedValueSetter<bool> quiet (refreshing, true);
+    const torq::ScopedValueSetter<bool> quiet (refreshing, true);
 
     // Rating or tagging the selection keeps it, unless that changed which sounds are listed.
     if (! keepSelection || rows != before)
@@ -584,9 +584,9 @@ void SoundLibraryView::refresh (bool keepSelection)
 
 void SoundLibraryView::updateSummary()
 {
-    const auto number = [] (juce::int64 n)
+    const auto number = [] (torq::int64 n)
     {
-        auto s = juce::String (n);
+        auto s = torq::String (n);
 
         for (int i = s.length() - 3; i > 0; i -= 3)
             s = s.substring (0, i) + "," + s.substring (i);
@@ -594,13 +594,13 @@ void SoundLibraryView::updateSummary()
         return s;
     };
     const auto folders = index.getFolders().size();
-    juce::String line;
+    torq::String line;
 
     if (folders == 0)
         line = "No folders yet: Add Folder... chooses the folders of sounds to scan. Nothing else is scanned.";
     else if (text.isEmpty() && filterCategory.isEmpty() && filterCatId.isEmpty() && ! filterWithout && ! filterFavourites
-             && filterRating == 0 && filterTag.isEmpty() && filterWithin == juce::File() && foldersLeftOut.isEmpty() && rows == total)
-        line = number (total) + (total == 1 ? " sound in " : " sounds in ") + juce::String (folders) + (folders == 1 ? " folder" : " folders");
+             && filterRating == 0 && filterTag.isEmpty() && filterWithin == torq::File() && foldersLeftOut.isEmpty() && rows == total)
+        line = number (total) + (total == 1 ? " sound in " : " sounds in ") + torq::String (folders) + (folders == 1 ? " folder" : " folders");
     else
         line = number (rows) + " of " + number (total) + " sounds match";
 
@@ -609,7 +609,7 @@ void SoundLibraryView::updateSummary()
     else if (scanNote.isNotEmpty())
         line << ". " << scanNote;
 
-    summary.setText (line, juce::dontSendNotification);
+    summary.setText (line, torq::dontSendNotification);
 }
 
 void SoundLibraryView::timerCallback()
@@ -620,8 +620,8 @@ void SoundLibraryView::timerCallback()
 
     if (auto result = scanner->takeResult())
     {
-        scanNote = (writtenNote.isNotEmpty() ? writtenNote + ". " : juce::String()) + "Last scan: " + juce::String (result->added) + " added, " + juce::String (result->updated) + " updated, "
-                   + juce::String (result->removed) + " removed" + (result->unreadable > 0 ? ", " + juce::String (result->unreadable) + " unreadable" : juce::String())
+        scanNote = (writtenNote.isNotEmpty() ? writtenNote + ". " : torq::String()) + "Last scan: " + torq::String (result->added) + " added, " + torq::String (result->updated) + " updated, "
+                   + torq::String (result->removed) + " removed" + (result->unreadable > 0 ? ", " + torq::String (result->unreadable) + " unreadable" : torq::String())
                    + (result->stopped ? " (stopped)" : "");
         writtenNote = {};
         folderTree->rebuild();
@@ -633,8 +633,8 @@ void SoundLibraryView::timerCallback()
     {
         const auto selected = table.getSelectedRows();
         refresh();
-        const juce::ScopedValueSetter<bool> quiet (refreshing, true);
-        table.setSelectedRows (selected, juce::dontSendNotification);
+        const torq::ScopedValueSetter<bool> quiet (refreshing, true);
+        table.setSelectedRows (selected, torq::dontSendNotification);
     }
     else
     {
@@ -644,12 +644,12 @@ void SoundLibraryView::timerCallback()
 
 int SoundLibraryView::getNumRows()
 {
-    return (int) juce::jmin (rows, (juce::int64) std::numeric_limits<int>::max());
+    return (int) torq::jmin (rows, (torq::int64) std::numeric_limits<int>::max());
 }
 
 const SoundLibrary::Sound* SoundLibraryView::soundAt (int row)
 {
-    if (! juce::isPositiveAndBelow (row, getNumRows()))
+    if (! torq::isPositiveAndBelow (row, getNumRows()))
         return nullptr;
 
     const auto page = row / pageSize;
@@ -667,7 +667,7 @@ const SoundLibrary::Sound* SoundLibraryView::soundAt (int row)
     return at < it->second.size() ? &it->second[at] : nullptr;
 }
 
-juce::String SoundLibraryView::getText (int row, int column)
+torq::String SoundLibraryView::getText (int row, int column)
 {
     const auto* s = soundAt (row);
 
@@ -681,39 +681,39 @@ juce::String SoundLibraryView::getText (int row, int column)
         {
             const auto seconds = s->seconds();
             const auto minutes = (int) (seconds / 60.0);
-            return minutes > 0 ? juce::String (minutes) + ":" + juce::String (seconds - 60.0 * minutes, 2).paddedLeft ('0', 5)
-                               : juce::String (seconds, 2) + " s";
+            return minutes > 0 ? torq::String (minutes) + ":" + torq::String (seconds - 60.0 * minutes, 2).paddedLeft ('0', 5)
+                               : torq::String (seconds, 2) + " s";
         }
         case rate:
         {
             const auto khz = s->sampleRate / 1000.0;
-            return (juce::exactlyEqual (khz, std::round (khz)) ? juce::String ((int) khz) : juce::String (khz, 1)) + " kHz";
+            return (torq::exactlyEqual (khz, std::round (khz)) ? torq::String ((int) khz) : torq::String (khz, 1)) + " kHz";
         }
-        case channels:    return juce::String (s->channels);
-        case bits:        return s->bitDepth > 0 ? juce::String (s->bitDepth) : juce::String();
+        case channels:    return torq::String (s->channels);
+        case bits:        return s->bitDepth > 0 ? torq::String (s->bitDepth) : torq::String();
         case format:      return s->format.upToFirstOccurrenceOf (" file", false, true);
         case location:    return s->file.getParentDirectory().getRelativePathFrom (s->folder.getParentDirectory());
         case description: return s->description;
-        case favourite:   return s->favourite ? juce::String (juce::CharPointer_UTF8 ("\xe2\x99\xa5")) : juce::String();
-        case rating:      return s->rating > 0 ? juce::String (s->rating) : juce::String();
+        case favourite:   return s->favourite ? torq::String (torq::CharPointer_UTF8 ("\xe2\x99\xa5")) : torq::String();
+        case rating:      return s->rating > 0 ? torq::String (s->rating) : torq::String();
         case tags:        return s->tags.joinIntoString (", ");
         case category:
         {
             const auto* e = Ucs::byCatId (s->catId);
-            return e != nullptr ? e->describe() : juce::String();
+            return e != nullptr ? e->describe() : torq::String();
         }
         default:          return {};
     }
 }
 
-void SoundLibraryView::selectRows (const juce::SparseSet<int>& selected)
+void SoundLibraryView::selectRows (const torq::SparseSet<int>& selected)
 {
-    table.setSelectedRows (selected, juce::sendNotification);
+    table.setSelectedRows (selected, torq::sendNotification);
 }
 
-juce::StringArray SoundLibraryView::getSelectedFiles()
+torq::StringArray SoundLibraryView::getSelectedFiles()
 {
-    juce::StringArray files;
+    torq::StringArray files;
     const auto selected = table.getSelectedRows();
 
     for (int i = 0; i < selected.size(); ++i)
@@ -723,12 +723,12 @@ juce::StringArray SoundLibraryView::getSelectedFiles()
     return files;
 }
 
-void SoundLibraryView::paintRowBackground (juce::Graphics& g, int, int, int, bool isSelected)
+void SoundLibraryView::paintRowBackground (torq::Graphics& g, int, int, int, bool isSelected)
 {
     g.fillAll (isSelected ? Theme::selection : Theme::surface);
 }
 
-void SoundLibraryView::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
+void SoundLibraryView::paintCell (torq::Graphics& g, int row, int column, int width, int height, bool)
 {
     if (column == rating || column == favourite)
     {
@@ -743,7 +743,7 @@ void SoundLibraryView::paintCell (juce::Graphics& g, int row, int column, int wi
         {
             // A heart: two lobes and a point.
             const auto cx = (float) width * 0.5f, r = 3.2f;
-            juce::Path heart;
+            torq::Path heart;
             heart.startNewSubPath (cx, cy + 5.5f);
             heart.cubicTo (cx - 2.0f * r - 1.0f, cy + 1.0f, cx - 2.0f * r, cy - 2.5f * r, cx, cy - 1.2f);
             heart.cubicTo (cx + 2.0f * r, cy - 2.5f * r, cx + 2.0f * r + 1.0f, cy + 1.0f, cx, cy + 5.5f);
@@ -753,14 +753,14 @@ void SoundLibraryView::paintCell (juce::Graphics& g, int row, int column, int wi
             if (s->favourite)
                 g.fillPath (heart);
             else
-                g.strokePath (heart, juce::PathStrokeType (1.0f));
+                g.strokePath (heart, torq::PathStrokeType (1.0f));
 
             return;
         }
 
         for (int i = 0; i < 5; ++i)
         {
-            juce::Path star;
+            torq::Path star;
             star.addStar ({ 6.0f + (float) starWidth * ((float) i + 0.5f), cy }, 5, 2.4f, 5.6f);
             g.setColour (i < s->rating ? Theme::accent : Theme::dimText.withAlpha (0.3f));
             g.fillPath (star);
@@ -772,10 +772,10 @@ void SoundLibraryView::paintCell (juce::Graphics& g, int row, int column, int wi
     g.setColour (column == name ? Theme::textStrong : Theme::text);
     g.setFont (13.0f);
     const auto right = column == length || column == rate || column == channels || column == bits;
-    g.drawText (getText (row, column), 6, 0, width - 12, height, right ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+    g.drawText (getText (row, column), 6, 0, width - 12, height, right ? torq::Justification::centredRight : torq::Justification::centredLeft, true);
 }
 
-void SoundLibraryView::cellDoubleClicked (int row, int, const juce::MouseEvent&)
+void SoundLibraryView::cellDoubleClicked (int row, int, const torq::MouseEvent&)
 {
     if (const auto* s = soundAt (row); s != nullptr && onOpen != nullptr)
         onOpen (s->file);
@@ -798,11 +798,11 @@ SoundLibrary::Query SoundLibraryView::query (int offset, int limit) const
 
 void SoundLibraryView::setPaneWidth (int width)
 {
-    paneWidth = juce::jmax (0, width);
+    paneWidth = torq::jmax (0, width);
     resized();
 }
 
-void SoundLibraryView::showFolder (const juce::File& folder)
+void SoundLibraryView::showFolder (const torq::File& folder)
 {
     filterWithin = folder;
     refresh();
@@ -812,8 +812,8 @@ void SoundLibraryView::showPane (Pane pane)
 {
     // Each pane chooses on its own: changing over shows every sound again.
     const auto folders = pane == Pane::folders;
-    byFolderButton.setToggleState (folders, juce::dontSendNotification);
-    byCategoryButton.setToggleState (! folders, juce::dontSendNotification);
+    byFolderButton.setToggleState (folders, torq::dontSendNotification);
+    byCategoryButton.setToggleState (! folders, torq::dontSendNotification);
     folderTree->setVisible (folders);
     categories->setVisible (! folders);
 
@@ -826,7 +826,7 @@ void SoundLibraryView::showPane (Pane pane)
     else
     {
         folderTree->chooseAll();
-        filterWithin = juce::File();
+        filterWithin = torq::File();
     }
 
     refresh();
@@ -837,23 +837,23 @@ SoundLibraryView::Pane SoundLibraryView::getPane() const
     return folderTree->isVisible() ? Pane::folders : Pane::categories;
 }
 
-void SoundLibraryView::showCategory (const juce::String& cat, const juce::String& catId, bool withoutCategory)
+void SoundLibraryView::showCategory (const torq::String& cat, const torq::String& catId, bool withoutCategory)
 {
-    filterCategory = catId.isEmpty() ? cat : juce::String();
+    filterCategory = catId.isEmpty() ? cat : torq::String();
     filterCatId = catId;
     filterWithout = withoutCategory;
     refresh();
 }
 
-juce::int64 SoundLibraryView::countWithCatId (const juce::String& catId) const
+torq::int64 SoundLibraryView::countWithCatId (const torq::String& catId) const
 {
     const auto it = counts.find (catId);
     return it != counts.end() ? it->second : 0;
 }
 
-juce::int64 SoundLibraryView::found() const
+torq::int64 SoundLibraryView::found() const
 {
-    juce::int64 n = 0;
+    torq::int64 n = 0;
 
     for (const auto& [id, count] : counts)
         n += count;
@@ -861,15 +861,15 @@ juce::int64 SoundLibraryView::found() const
     return n;
 }
 
-juce::int64 SoundLibraryView::countInCategory (const juce::String& cat) const
+torq::int64 SoundLibraryView::countInCategory (const torq::String& cat) const
 {
     const auto it = categoryCounts.find (cat);
     return it != categoryCounts.end() ? it->second : 0;
 }
 
-bool SoundLibraryView::setCategoryOfSelection (const juce::String& catId)
+bool SoundLibraryView::setCategoryOfSelection (const torq::String& catId)
 {
-    std::vector<juce::int64> ids;
+    std::vector<torq::int64> ids;
     const auto selected = table.getSelectedRows();
 
     for (int i = 0; i < selected.size(); ++i)
@@ -881,12 +881,12 @@ bool SoundLibraryView::setCategoryOfSelection (const juce::String& catId)
     return done;
 }
 
-void SoundLibraryView::cellClicked (int row, int column, const juce::MouseEvent& e)
+void SoundLibraryView::cellClicked (int row, int column, const torq::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
         showCategoryMenu();
     else if (column == rating || column == favourite)
-        clickCell (row, (Column) column, juce::roundToInt (e.getEventRelativeTo (&table).position.x) - table.getCellPosition (column, row, true).getX());
+        clickCell (row, (Column) column, torq::roundToInt (e.getEventRelativeTo (&table).position.x) - table.getCellPosition (column, row, true).getX());
 }
 
 void SoundLibraryView::clickCell (int row, Column column, int x)
@@ -900,16 +900,16 @@ void SoundLibraryView::clickCell (int row, Column column, int x)
         index.setFavourite ({ s->id }, ! s->favourite);
     else if (column == rating)
     {
-        const auto stars = juce::jlimit (1, 5, (x - 6) / starWidth + 1);
+        const auto stars = torq::jlimit (1, 5, (x - 6) / starWidth + 1);
         index.setRating ({ s->id }, stars == s->rating ? 0 : stars);
     }
 
     refresh (true);
 }
 
-std::vector<juce::int64> SoundLibraryView::selectedIds()
+std::vector<torq::int64> SoundLibraryView::selectedIds()
 {
-    std::vector<juce::int64> ids;
+    std::vector<torq::int64> ids;
     const auto selected = table.getSelectedRows();
 
     for (int i = 0; i < selected.size(); ++i)
@@ -935,7 +935,7 @@ bool SoundLibraryView::setFavouriteOfSelection (bool on)
     return done;
 }
 
-bool SoundLibraryView::addTagToSelection (const juce::String& tag)
+bool SoundLibraryView::addTagToSelection (const torq::String& tag)
 {
     const auto ids = selectedIds();
     const auto done = ! ids.empty() && index.addTag (ids, tag);
@@ -943,7 +943,7 @@ bool SoundLibraryView::addTagToSelection (const juce::String& tag)
     return done;
 }
 
-bool SoundLibraryView::removeTagFromSelection (const juce::String& tag)
+bool SoundLibraryView::removeTagFromSelection (const torq::String& tag)
 {
     const auto ids = selectedIds();
     const auto done = ! ids.empty() && index.removeTag (ids, tag);
@@ -954,40 +954,40 @@ bool SoundLibraryView::removeTagFromSelection (const juce::String& tag)
 void SoundLibraryView::showFavouritesOnly (bool on)
 {
     filterFavourites = on;
-    favouritesButton.setToggleState (on, juce::dontSendNotification);
+    favouritesButton.setToggleState (on, torq::dontSendNotification);
     refresh();
 }
 
 void SoundLibraryView::showMinRating (int stars)
 {
-    filterRating = juce::jlimit (0, 5, stars);
-    ratingChoice.setSelectedId (filterRating + 1, juce::dontSendNotification);
+    filterRating = torq::jlimit (0, 5, stars);
+    ratingChoice.setSelectedId (filterRating + 1, torq::dontSendNotification);
     refresh();
 }
 
-void SoundLibraryView::showTag (const juce::String& tag)
+void SoundLibraryView::showTag (const torq::String& tag)
 {
     filterTag = tag;
     refresh();
 }
 
-void SoundLibraryView::showFormats (const juce::StringArray& formatNames)
+void SoundLibraryView::showFormats (const torq::StringArray& formatNames)
 {
-    juce::StringArray kept;
+    torq::StringArray kept;
 
     for (const auto& choice : SoundLibrary::formatChoices())
         if (formatNames.contains (choice.name))
             kept.add (choice.name);
 
-    shownFormats = kept.isEmpty() ? juce::StringArray { "WAV file" } : kept;
+    shownFormats = kept.isEmpty() ? torq::StringArray { "WAV file" } : kept;
     formatsButton.setButtonText (describeShownFormats());
     refresh();
 }
 
-juce::String SoundLibraryView::describeShownFormats() const
+torq::String SoundLibraryView::describeShownFormats() const
 {
     const auto choices = SoundLibrary::formatChoices();
-    juce::StringArray labels;
+    torq::StringArray labels;
 
     for (const auto& choice : choices)
         if (shownFormats.contains (choice.name))
@@ -999,10 +999,10 @@ juce::String SoundLibraryView::describeShownFormats() const
     if (labels.size() <= 2)
         return labels.joinIntoString (", ");
 
-    return juce::String (labels.size()) + " Formats";
+    return torq::String (labels.size()) + " Formats";
 }
 
-void SoundLibraryView::toggleFormat (const juce::String& formatName)
+void SoundLibraryView::toggleFormat (const torq::String& formatName)
 {
     auto wanted = shownFormats;
 
@@ -1032,20 +1032,20 @@ void SoundLibraryView::toggleFormat (const juce::String& formatName)
         onShownFormatsChanged (shownFormats);
 }
 
-void SoundLibraryView::setFoldersLeftOut (const juce::Array<juce::File>& folders)
+void SoundLibraryView::setFoldersLeftOut (const torq::Array<torq::File>& folders)
 {
     foldersLeftOut.clear();
 
     for (const auto& f : folders)
-        if (f != juce::File())
+        if (f != torq::File())
             foldersLeftOut.addIfNotAlreadyThere (f);
 
     refresh();
 }
 
-void SoundLibraryView::leaveOutFolder (const juce::File& folder)
+void SoundLibraryView::leaveOutFolder (const torq::File& folder)
 {
-    if (folder == juce::File() || foldersLeftOut.contains (folder))
+    if (folder == torq::File() || foldersLeftOut.contains (folder))
         return;
 
     auto wanted = foldersLeftOut;
@@ -1056,7 +1056,7 @@ void SoundLibraryView::leaveOutFolder (const juce::File& folder)
         onFoldersLeftOutChanged (foldersLeftOut);
 }
 
-void SoundLibraryView::showFolderAgain (const juce::File& folder)
+void SoundLibraryView::showFolderAgain (const torq::File& folder)
 {
     if (! foldersLeftOut.contains (folder))
         return;
@@ -1071,7 +1071,7 @@ void SoundLibraryView::showFolderAgain (const juce::File& folder)
 
 void SoundLibraryView::showFormatsMenu()
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto choices = SoundLibrary::formatChoices();
     menu.addItem (1, "All Formats", true, shownFormats.size() == (int) choices.size());
     menu.addSeparator();
@@ -1079,26 +1079,26 @@ void SoundLibraryView::showFormatsMenu()
     for (size_t i = 0; i < choices.size(); ++i)
     {
         const auto shown = shownFormats.contains (choices[i].name);
-        menu.addItem ((int) i + 2, choices[i].label + (choices[i].detail.isEmpty() ? juce::String() : " (" + choices[i].detail + ")"),
+        menu.addItem ((int) i + 2, choices[i].label + (choices[i].detail.isEmpty() ? torq::String() : " (" + choices[i].detail + ")"),
                       ! (shown && shownFormats.size() == 1), shown);
     }
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&formatsButton),
-                        [safe = juce::Component::SafePointer<SoundLibraryView> (this), choices] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (&formatsButton),
+                        [safe = torq::Component::SafePointer<SoundLibraryView> (this), choices] (int result)
     {
         if (safe == nullptr || result == 0)
             return;
 
         if (result == 1)
             safe->toggleFormat ({});
-        else if (juce::isPositiveAndBelow (result - 2, (int) choices.size()))
+        else if (torq::isPositiveAndBelow (result - 2, (int) choices.size()))
             safe->toggleFormat (choices[(size_t) (result - 2)].name);
     });
 }
 
-juce::StringArray SoundLibraryView::getTagChoices() const
+torq::StringArray SoundLibraryView::getTagChoices() const
 {
-    juce::StringArray choices;
+    torq::StringArray choices;
 
     for (int i = 0; i < tagChoice.getNumItems(); ++i)
         choices.add (tagChoice.getItemText (i));
@@ -1108,12 +1108,12 @@ juce::StringArray SoundLibraryView::getTagChoices() const
 
 void SoundLibraryView::updateTagChoices()
 {
-    juce::StringArray wanted { "Any Tag" };
+    torq::StringArray wanted { "Any Tag" };
     auto chosen = 1;
 
     for (size_t i = 0; i < tagCounts.size(); ++i)
     {
-        wanted.add (tagCounts[i].first + " (" + juce::String (tagCounts[i].second) + ")");
+        wanted.add (tagCounts[i].first + " (" + torq::String (tagCounts[i].second) + ")");
 
         if (tagCounts[i].first.equalsIgnoreCase (filterTag))
             chosen = (int) i + 2;
@@ -1121,22 +1121,22 @@ void SoundLibraryView::updateTagChoices()
 
     if (wanted != getTagChoices())
     {
-        tagChoice.clear (juce::dontSendNotification);
+        tagChoice.clear (torq::dontSendNotification);
         tagChoice.addItemList (wanted, 1);
     }
 
-    tagChoice.setSelectedId (chosen, juce::dontSendNotification);
+    tagChoice.setSelectedId (chosen, torq::dontSendNotification);
 }
 
-juce::StringArray SoundLibraryView::getFilesToInsert()
+torq::StringArray SoundLibraryView::getFilesToInsert()
 {
     auto files = getSelectedFiles();
     const auto part = preview.getSelection();
 
-    if (files.size() == 1 && ! part.isEmpty() && juce::File (files[0]) == preview.getPlayer().getFile())
+    if (files.size() == 1 && ! part.isEmpty() && torq::File (files[0]) == preview.getPlayer().getFile())
     {
         const auto written = SoundLibraryPreview::writePart (preview.getPlayer().getFile(), part, preview.getPartsFolder());
-        return written != juce::File() ? juce::StringArray { written.getFullPathName() } : juce::StringArray();
+        return written != torq::File() ? torq::StringArray { written.getFullPathName() } : torq::StringArray();
     }
 
     return files;
@@ -1151,9 +1151,9 @@ bool SoundLibraryView::insertSelection()
     return ! files.isEmpty() && onInsert (files);
 }
 
-juce::String SoundLibraryView::Written::describe() const
+torq::String SoundLibraryView::Written::describe() const
 {
-    auto line = "Wrote " + juce::String (written) + (written == 1 ? " file" : " files");
+    auto line = "Wrote " + torq::String (written) + (written == 1 ? " file" : " files");
 
     if (skipped > 0)
         line << ", skipped " << skipped << " with no category or tag";
@@ -1200,14 +1200,14 @@ void SoundLibraryView::writeSelectionIntoFiles()
         if (const auto* s = soundAt (selected[i]))
             sounds.push_back (*s);
 
-    struct Job final : public juce::Thread
+    struct Job final : public torq::Thread
     {
-        Job (SoundLibraryView& v, std::vector<SoundLibrary::Sound> s) : juce::Thread ("Sound Library writing"), view (&v), sounds (std::move (s)) {}
+        Job (SoundLibraryView& v, std::vector<SoundLibrary::Sound> s) : torq::Thread ("Sound Library writing"), view (&v), sounds (std::move (s)) {}
 
         void run() override
         {
             const auto result = writeIntoFiles (sounds, [this] { return ! threadShouldExit(); });
-            juce::MessageManager::callAsync ([v = view, result]
+            torq::MessageManager::callAsync ([v = view, result]
             {
                 if (v == nullptr)
                     return;
@@ -1219,14 +1219,14 @@ void SoundLibraryView::writeSelectionIntoFiles()
             });
         }
 
-        juce::Component::SafePointer<SoundLibraryView> view;
+        torq::Component::SafePointer<SoundLibraryView> view;
         std::vector<SoundLibrary::Sound> sounds;
     };
 
     if (writer != nullptr)
         writer->stopThread (-1);
 
-    scanNote = "Writing into " + juce::String ((int) sounds.size()) + " files...";
+    scanNote = "Writing into " + torq::String ((int) sounds.size()) + " files...";
     updateSummary();
     writer = std::make_unique<Job> (*this, std::move (sounds));
     writer->startThread();
@@ -1235,13 +1235,13 @@ void SoundLibraryView::writeSelectionIntoFiles()
 void SoundLibraryView::askToWriteIntoFiles()
 {
     const auto many = table.getNumSelectedRows();
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+    torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::QuestionIcon)
                                       .withTitle ("Write into Files")
-                                      .withMessage ("Write the categories and tags of " + juce::String (many) + (many == 1 ? " sound" : " sounds")
+                                      .withMessage ("Write the categories and tags of " + torq::String (many) + (many == 1 ? " sound" : " sounds")
                                                     + " into their files?\n\nOnly WAV files are written, in their iXML. Each is rewritten through a "
                                                       "checked copy that replaces it only when whole; its audio and other chunks are kept byte for byte.")
                                       .withButton ("Write").withButton ("Cancel").withAssociatedComponent (this),
-                                  [safe = juce::Component::SafePointer<SoundLibraryView> (this)] (int result)
+                                  [safe = torq::Component::SafePointer<SoundLibraryView> (this)] (int result)
                                   {
                                       if (safe != nullptr && result == 1)
                                           safe->writeSelectionIntoFiles();
@@ -1250,11 +1250,11 @@ void SoundLibraryView::askToWriteIntoFiles()
 
 void SoundLibraryView::askForTag()
 {
-    auto* window = new juce::AlertWindow ("Add Tag", "A tag for the selected sounds:", juce::MessageBoxIconType::NoIcon, this);
+    auto* window = new torq::AlertWindow ("Add Tag", "A tag for the selected sounds:", torq::MessageBoxIconType::NoIcon, this);
     window->addTextEditor ("tag", {}, {});
-    window->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([this, window] (int result)
+    window->addButton ("Add", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    window->enterModalState (true, torq::ModalCallbackFunction::create ([this, window] (int result)
     {
         if (result == 1)
             addTagToSelection (window->getTextEditorContents ("tag"));
@@ -1264,10 +1264,10 @@ void SoundLibraryView::askForTag()
 void SoundLibraryView::showCategoryMenu()
 {
     // Item ids: 1 clears, 100 + n sets the n-th subcategory of the list.
-    juce::PopupMenu menu, set;
+    torq::PopupMenu menu, set;
     const auto& entries = Ucs::list();
-    juce::String current;
-    juce::PopupMenu sub;
+    torq::String current;
+    torq::PopupMenu sub;
 
     for (size_t n = 0; n < entries.size(); ++n)
     {
@@ -1285,14 +1285,14 @@ void SoundLibraryView::showCategoryMenu()
 
     set.addSubMenu (current, sub);
     const auto many = table.getNumSelectedRows();
-    menu.addSectionHeader (juce::String (many) + (many == 1 ? " sound" : " sounds"));
-    juce::PopupMenu ratings, removeTags;
+    menu.addSectionHeader (torq::String (many) + (many == 1 ? " sound" : " sounds"));
+    torq::PopupMenu ratings, removeTags;
     ratings.addItem (10, "No Rating");
 
     for (int stars = 1; stars <= 5; ++stars)
-        ratings.addItem (10 + stars, juce::String (stars) + (stars == 1 ? " Star" : " Stars"));
+        ratings.addItem (10 + stars, torq::String (stars) + (stars == 1 ? " Star" : " Stars"));
 
-    juce::StringArray selectedTags;
+    torq::StringArray selectedTags;
     const auto chosenRows = table.getSelectedRows();
 
     for (int i = 0; i < chosenRows.size(); ++i)
@@ -1317,15 +1317,15 @@ void SoundLibraryView::showCategoryMenu()
     menu.addSeparator();
     menu.addItem (60, "Insert at Cursor", onInsert != nullptr);
     menu.addSeparator();
-    juce::File rowFolder;
+    torq::File rowFolder;
 
     if (const auto* s = chosenRows.size() > 0 ? soundAt (chosenRows[0]) : nullptr)
         rowFolder = s->file.getParentDirectory();
 
-    menu.addItem (70, "Leave \"" + rowFolder.getFileName() + "\" Out of the List", rowFolder != juce::File() && ! foldersLeftOut.contains (rowFolder));
+    menu.addItem (70, "Leave \"" + rowFolder.getFileName() + "\" Out of the List", rowFolder != torq::File() && ! foldersLeftOut.contains (rowFolder));
     menu.addSeparator();
     menu.addItem (50, "Write Category and Tags into Files...", ! writing);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [this, selectedTags, rowFolder] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options(), [this, selectedTags, rowFolder] (int result)
     {
         if (result == 70)
             leaveOutFolder (rowFolder);
@@ -1339,7 +1339,7 @@ void SoundLibraryView::showCategoryMenu()
             askToWriteIntoFiles();
         else if (result == 60)
             insertSelection();
-        else if (juce::isPositiveAndBelow (result - 40, selectedTags.size()))
+        else if (torq::isPositiveAndBelow (result - 40, selectedTags.size()))
             removeTagFromSelection (selectedTags[result - 40]);
         else if (result == 1)
             setCategoryOfSelection ({});
@@ -1348,7 +1348,7 @@ void SoundLibraryView::showCategoryMenu()
     });
 }
 
-void SoundLibraryView::mouseDown (const juce::MouseEvent& e)
+void SoundLibraryView::mouseDown (const torq::MouseEvent& e)
 {
     // A drag carries the selection out only when it starts on a selected row.
     const auto at = e.getEventRelativeTo (&table).getPosition();
@@ -1357,7 +1357,7 @@ void SoundLibraryView::mouseDown (const juce::MouseEvent& e)
     dragFromSelection = e.eventComponent != &table.getHeader() && table.isRowSelected (row);
 }
 
-void SoundLibraryView::mouseDrag (const juce::MouseEvent& e)
+void SoundLibraryView::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragStarted || ! dragFromSelection || e.getDistanceFromDragStart() < 6 || onDragOut == nullptr)
         return;
@@ -1371,19 +1371,19 @@ void SoundLibraryView::mouseDrag (const juce::MouseEvent& e)
 
 void SoundLibraryView::chooseFolder()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Add a folder of sounds to the Sound Library",
-                                                   juce::File::getSpecialLocation (juce::File::userHomeDirectory));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Add a folder of sounds to the Sound Library",
+                                                   torq::File::getSpecialLocation (torq::File::userHomeDirectory));
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              if (const auto folder = fc.getResult(); folder != juce::File())
+                              if (const auto folder = fc.getResult(); folder != torq::File())
                                   addFolder (folder);
                           });
 }
 
 void SoundLibraryView::showFoldersMenu()
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto folders = index.getFolders();
     menu.addItem (1, "Rescan All Folders", ! folders.isEmpty() && ! scanner->busy());
 
@@ -1392,7 +1392,7 @@ void SoundLibraryView::showFoldersMenu()
 
     for (int i = 0; i < folders.size(); ++i)
     {
-        juce::PopupMenu sub;
+        torq::PopupMenu sub;
         sub.addItem (1000 + i, Platform::showInFileManager());
         sub.addItem (2000 + i, "Remove from the Sound Library", ! scanner->busy());
         menu.addSubMenu (folders[i].getFullPathName(), sub);
@@ -1407,21 +1407,21 @@ void SoundLibraryView::showFoldersMenu()
 
         for (int i = 0; i < leftOut.size(); ++i)
         {
-            juce::PopupMenu sub;
+            torq::PopupMenu sub;
             sub.addItem (3000 + i, "Show in the List Again");
             menu.addSubMenu (leftOut[i].getFullPathName(), sub);
         }
     }
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&foldersButton), [this, folders, leftOut] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (&foldersButton), [this, folders, leftOut] (int result)
     {
-        if (juce::isPositiveAndBelow (result - 3000, leftOut.size()))
+        if (torq::isPositiveAndBelow (result - 3000, leftOut.size()))
             showFolderAgain (leftOut[result - 3000]);
         else if (result == 1)
             rescan();
-        else if (juce::isPositiveAndBelow (result - 1000, folders.size()))
+        else if (torq::isPositiveAndBelow (result - 1000, folders.size()))
             folders[result - 1000].revealToUser();
-        else if (juce::isPositiveAndBelow (result - 2000, folders.size()))
+        else if (torq::isPositiveAndBelow (result - 2000, folders.size()))
             removeFolder (folders[result - 2000]);
     });
 }
@@ -1444,9 +1444,9 @@ void SoundLibraryView::resized()
     filters.removeFromLeft (6);
     formatsButton.setBounds (filters.removeFromLeft (150));
     summary.setBounds (r.removeFromBottom (24).reduced (4, 0));
-    preview.setBounds (r.removeFromBottom (juce::jlimit (110, 220, r.getHeight() / 3)));
-    const auto widest = juce::jmax (120, r.getWidth() - 320);
-    auto left = r.removeFromLeft (juce::jlimit (120, widest, paneWidth > 0 ? paneWidth : juce::jlimit (170, 280, r.getWidth() / 5)));
+    preview.setBounds (r.removeFromBottom (torq::jlimit (110, 220, r.getHeight() / 3)));
+    const auto widest = torq::jmax (120, r.getWidth() - 320);
+    auto left = r.removeFromLeft (torq::jlimit (120, widest, paneWidth > 0 ? paneWidth : torq::jlimit (170, 280, r.getWidth() / 5)));
     divider.setBounds (r.removeFromLeft (6));
     auto tabs = left.removeFromTop (26).reduced (4, 2);
     byFolderButton.setBounds (tabs.removeFromLeft (tabs.getWidth() / 2));
@@ -1456,7 +1456,7 @@ void SoundLibraryView::resized()
     table.setBounds (r);
 }
 
-SoundLibraryWindow::SoundLibraryWindow (const juce::File& database)
+SoundLibraryWindow::SoundLibraryWindow (const torq::File& database)
     : DocumentWindow ("Sound Library", Theme::base, DocumentWindow::allButtons)
 {
     setUsingNativeTitleBar (true);

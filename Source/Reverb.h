@@ -65,5 +65,5 @@ namespace RoomReverb
         audio after the range, added on top of it, for the tail's length or to the end of the file.
         Starts from silence, as the live effect does. Nullptr for settings that aren't valid or an
         empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

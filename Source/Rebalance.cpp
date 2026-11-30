@@ -14,7 +14,7 @@ namespace
         std::vector<float> w ((size_t) size);
 
         for (int i = 0; i < size; ++i)
-            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / size));
+            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / size));
 
         return w;
     }
@@ -38,14 +38,14 @@ bool isValid (const Settings& s)
     return s.bassCornerHz >= 60.0 && s.bassCornerHz <= 300.0;
 }
 
-AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings,
+AudioDocument::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings,
                                const std::function<bool (float)>& progress)
 {
     if (! isValid (settings) || sampleRate <= 0.0)
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (end - start < size || end - start > std::numeric_limits<int>::max() / 8)
         return nullptr;
@@ -55,7 +55,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     const auto window = rootHann();
     const auto binHz = sampleRate / size;
     const auto padded = frames + 2 * size;
-    juce::AudioBuffer<float> in (channels, padded), out (channels, padded);
+    torq::AudioBuffer<float> in (channels, padded), out (channels, padded);
     in.clear();
     out.clear();
     s.read (in, size, start, frames);
@@ -83,14 +83,14 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     const auto gains = std::array<double, 4> { std::pow (10.0, settings.voiceDb / 20.0), std::pow (10.0, settings.bassDb / 20.0),
                                                std::pow (10.0, settings.drumsDb / 20.0), std::pow (10.0, settings.restDb / 20.0) };
     const auto threshold = DialogueIsolation::thresholdFor (50.0f);
-    const auto eightyHz = (int) std::ceil (80.0 / binHz), fourK = juce::jmin (bins - 1, (int) (4000.0 / binHz)), eightK = juce::jmin (bins - 1, (int) (8000.0 / binHz));
+    const auto eightyHz = (int) std::ceil (80.0 / binHz), fourK = torq::jmin (bins - 1, (int) (4000.0 / binHz)), eightK = torq::jmin (bins - 1, (int) (8000.0 / binHz));
     std::vector<float> acrossTime, acrossFrequency, voiceMask ((size_t) bins), bassMask ((size_t) bins);
 
     for (int k = 0; k < bins; ++k)
     {
         // The bass: all below the corner, fading out over half an octave above it.
         const auto hz = k * binHz;
-        bassMask[(size_t) k] = (float) (hz <= settings.bassCornerHz ? 1.0 : juce::jlimit (0.0, 1.0, 1.0 - std::log2 (hz / settings.bassCornerHz) / 0.5));
+        bassMask[(size_t) k] = (float) (hz <= settings.bassCornerHz ? 1.0 : torq::jlimit (0.0, 1.0, 1.0 - std::log2 (hz / settings.bassCornerHz) / 0.5));
     }
 
     const auto analyse = [&] (int step)
@@ -135,7 +135,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
             for (int h = 1; h * pitch.frequency <= 4000.0; ++h)
             {
                 const auto middle = h * pitch.frequency;
-                const auto from = juce::jmax (eightyHz, (int) std::ceil ((middle - pitch.frequency / 4.0) / binHz)), to = juce::jmin (fourK, (int) ((middle + pitch.frequency / 4.0) / binHz));
+                const auto from = torq::jmax (eightyHz, (int) std::ceil ((middle - pitch.frequency / 4.0) / binHz)), to = torq::jmin (fourK, (int) ((middle + pitch.frequency / 4.0) / binHz));
 
                 for (int k = from; k <= to; ++k)
                     voiceMask[(size_t) k] = 1.0f;
@@ -145,7 +145,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
                 voiceMask[(size_t) k] = 1.0f;
         }
 
-        const auto oldest = juce::jmax (0, centre - medianReach), latest = juce::jmin (newest, centre + medianReach);
+        const auto oldest = torq::jmax (0, centre - medianReach), latest = torq::jmin (newest, centre + medianReach);
 
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -163,7 +163,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
                 for (int j = oldest; j <= latest; ++j)
                     acrossTime.push_back (frameRing[(size_t) (j % ring)].magnitude[(size_t) ch][(size_t) k]);
 
-                for (int j = juce::jmax (0, k - medianReach); j <= juce::jmin (bins - 1, k + medianReach); ++j)
+                for (int j = torq::jmax (0, k - medianReach); j <= torq::jmin (bins - 1, k + medianReach); ++j)
                     acrossFrequency.push_back (magnitude[(size_t) j]);
 
                 const auto harmonic = medianOf (acrossTime), percussive = medianOf (acrossFrequency);
@@ -178,7 +178,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
                 auto voice = notBass * voiceMask[(size_t) k];
 
                 if (channels >= 2)
-                    voice *= magnitude[(size_t) k] > 0.0f ? juce::jmin (1.0, (double) f.mixMagnitude[(size_t) k] / magnitude[(size_t) k]) : 0.0;
+                    voice *= magnitude[(size_t) k] > 0.0f ? torq::jmin (1.0, (double) f.mixMagnitude[(size_t) k] / magnitude[(size_t) k]) : 0.0;
 
                 const auto rest = notBass - voice;
                 const auto gain = voice * gains[0] + bass * gains[1] + drums * gains[2] + rest * gains[3];
@@ -205,10 +205,10 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
             shape (step - medianReach, step);
     }
 
-    for (int centre = juce::jmax (0, steps - medianReach); centre < steps; ++centre)
+    for (int centre = torq::jmax (0, steps - medianReach); centre < steps; ++centre)
         shape (centre, steps - 1);
 
-    return AudioEdits::processRange (s, start, end, [&out] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&out] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             b.copyFrom (ch, 0, out, ch, size, b.getNumSamples());

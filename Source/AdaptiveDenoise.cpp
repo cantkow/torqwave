@@ -14,7 +14,7 @@ namespace
         std::vector<float> w ((size_t) size);
 
         for (int i = 0; i < size; ++i)
-            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / size));
+            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / size));
 
         return w;
     }
@@ -26,14 +26,14 @@ bool isValid (const Settings& s)
         && s.trackingSeconds >= 0.5f && s.trackingSeconds <= 5.0f;
 }
 
-AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, Settings settings,
+AudioDocument::Snapshot reduce (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, Settings settings,
                                 const std::function<bool (float)>& progress, Report* report)
 {
     if (! isValid (settings) || sampleRate <= 0.0)
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (start == end || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
@@ -43,15 +43,15 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
     const auto window = rootHann();
     const auto floorGain = std::pow (10.0f, -settings.reductionDb / 20.0f);
     const auto threshold = std::pow (10.0f, settings.thresholdDb / 10.0f);
-    const auto span = juce::jmax (1, (int) (settings.trackingSeconds * sampleRate / hop));
+    const auto span = torq::jmax (1, (int) (settings.trackingSeconds * sampleRate / hop));
 
     // The range with a frame either side: the audio there where the file has it (for the tracking
     // to settle on), silence where it hasn't.
     const auto padded = frames + 2 * size;
-    juce::AudioBuffer<float> in (channels, padded), out (channels, padded);
+    torq::AudioBuffer<float> in (channels, padded), out (channels, padded);
     in.clear();
     out.clear();
-    const auto before = (int) juce::jmin ((juce::int64) size, start), after = (int) juce::jmin ((juce::int64) size, s.getNumFrames() - end);
+    const auto before = (int) torq::jmin ((torq::int64) size, start), after = (int) torq::jmin ((torq::int64) size, s.getNumFrames() - end);
     s.read (in, size - before, start - before, frames + before + after);
 
     tq::Fft fft (fftOrder);
@@ -82,8 +82,8 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
     }
 
     const auto steps = (padded - size) / hop + 1;
-    const auto subSpan = juce::jmax (2, span / 4);
-    const auto lowBin = (int) (100.0 / (sampleRate / size)), highBin = juce::jmin (bins - 1, (int) (8000.0 / (sampleRate / size)));
+    const auto subSpan = torq::jmax (2, span / 4);
+    const auto lowBin = (int) (100.0 / (sampleRate / size)), highBin = torq::jmin (bins - 1, (int) (8000.0 / (sampleRate / size)));
     auto inSubWindow = 0;
     auto reportFrames = 0, clearFrames = 0;   // the range's tracked frames, and those with sound 6 dB over the noise
 
@@ -96,8 +96,8 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
 
         // Full inside the range, easing over a frame at each edge (the padding's frames are silence).
         const auto centre = pos + size / 2 - size;
-        const auto edge = juce::jmin (centre, frames - centre);
-        const auto timeWeight = (float) juce::jlimit (0.0, 1.0, (double) (edge + size / 2) / size);
+        const auto edge = torq::jmin (centre, frames - centre);
+        const auto timeWeight = (float) torq::jlimit (0.0, 1.0, (double) (edge + size / 2) / size);
 
         // Tracked only from frames wholly within the audio there is (a frame over the silence
         // either side would read as noise falling to nothing).
@@ -129,7 +129,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
                     auto& sm = t.smoothed[(size_t) b];
                     sm = sm <= 0.0f ? p : powerSmoothing * sm + (1.0f - powerSmoothing) * p;
                     auto& current = t.least[0][(size_t) b];
-                    current = juce::jmin (current, sm);
+                    current = torq::jmin (current, sm);
 
                     if (b >= lowBin && b <= highBin && inSubWindow >= 8 && t.noise[(size_t) b] > 0.0f)
                     {
@@ -152,9 +152,9 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
                     auto spanLeast = current;
 
                     for (int w = 1; w < 4; ++w)
-                        spanLeast = juce::jmin (spanLeast, t.least[(size_t) w][(size_t) b]);
+                        spanLeast = torq::jmin (spanLeast, t.least[(size_t) w][(size_t) b]);
 
-                    const auto reference = broadRise ? juce::jmax (spanLeast, current) : spanLeast;
+                    const auto reference = broadRise ? torq::jmax (spanLeast, current) : spanLeast;
 
                     if (sm <= nearMinimum * reference)
                     {
@@ -203,7 +203,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
                 {
                     auto& cl = t.clean[(size_t) b];
                     const auto posterior = p / noiseHere;
-                    const auto prior = smoothing * cl / noiseHere + (1.0f - smoothing) * juce::jmax (0.0f, posterior - 1.0f);
+                    const auto prior = smoothing * cl / noiseHere + (1.0f - smoothing) * torq::jmax (0.0f, posterior - 1.0f);
                     const auto wiener = prior / (1.0f + prior);
                     cl = wiener * wiener * p;
                     gain = floorGain + (1.0f - floorGain) * wiener;
@@ -262,14 +262,14 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
             auto inPower = 0.0, outPower = 0.0;
 
             for (int ch = 0; ch < channels; ++ch)
-                for (int i = from; i < juce::jmin (from + size, size + frames); ++i)
+                for (int i = from; i < torq::jmin (from + size, size + frames); ++i)
                 {
                     inPower += (double) in.getSample (ch, i) * in.getSample (ch, i);
                     outPower += (double) out.getSample (ch, i) * out.getSample (ch, i);
                 }
 
             if (inPower > 0.0)
-                falls.push_back (juce::jmin (0.0, 10.0 * std::log10 ((outPower + 1.0e-30) / inPower)));
+                falls.push_back (torq::jmin (0.0, 10.0 * std::log10 ((outPower + 1.0e-30) / inPower)));
         }
 
         std::sort (falls.begin(), falls.end());
@@ -278,7 +278,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& s, juce::int64 start, juce:
         report->loweredDb = falls.empty() ? 0.0f : (float) falls[falls.size() / 2];
     }
 
-    return AudioEdits::processRange (s, start, end, [&out] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&out] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             b.copyFrom (ch, 0, out, ch, size, b.getNumSamples());

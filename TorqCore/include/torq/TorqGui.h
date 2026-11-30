@@ -47,15 +47,23 @@ namespace torq
             NoCursor
         };
         StandardCursorType type = NormalCursor;
-        constexpr MouseCursor (StandardCursorType t = NormalCursor) noexcept : type (t) {}
-        bool operator== (const MouseCursor& o) const noexcept { return type == o.type; }
-        bool operator!= (const MouseCursor& o) const noexcept { return type != o.type; }
+        bool custom = false;
+        constexpr MouseCursor (StandardCursorType t = NormalCursor) noexcept : type (t), custom (false) {}
+        MouseCursor (const Image&, int, int, float = 1.0f) noexcept : type (NormalCursor), custom (true) {}
+        MouseCursor (const ScaledImage&, Point<int>) noexcept : type (NormalCursor), custom (true) {}
+        bool operator== (const MouseCursor& o) const noexcept { return type == o.type && custom == o.custom; }
+        bool operator!= (const MouseCursor& o) const noexcept { return ! (*this == o); }
     };
 
     class MouseInputSource
     {
     public:
         enum InputSourceType { mouse = 0, touch, pen };
+        static constexpr float defaultPressure    = 0.0f;
+        static constexpr float defaultOrientation = 0.0f;
+        static constexpr float defaultRotation    = 0.0f;
+        static constexpr float defaultTiltX       = 0.0f;
+        static constexpr float defaultTiltY       = 0.0f;
         [[nodiscard]] int getIndex() const noexcept { return 0; }
         [[nodiscard]] InputSourceType getType() const noexcept { return mouse; }
         [[nodiscard]] bool isMouse() const noexcept { return true; }
@@ -83,17 +91,19 @@ namespace torq
         Component* originalComponent = nullptr;
         Time eventTime;
         Point<float> mouseDownPos;
+        Point<float> mouseDownPosition;
         Time mouseDownTime;
         int numberOfClicks = 1;
         int x = 0;
         int y = 0;
+        bool wasDraggedFlag = false;
 
         MouseEvent() = default;
         MouseEvent (MouseInputSource src, Point<float> pos, ModifierKeys m, float, float, float, float, float,
-                    Component* evComp, Component* origComp, Time evTime, Point<float> downPos, Time downTime, int clicks, bool)
+                    Component* evComp, Component* origComp, Time evTime, Point<float> downPos, Time downTime, int clicks, bool dragged)
             : source (src), position (pos), mods (m), eventComponent (evComp), originalComponent (origComp),
-              eventTime (evTime), mouseDownPos (downPos), mouseDownTime (downTime), numberOfClicks (clicks),
-              x (roundToInt (pos.x)), y (roundToInt (pos.y)) {}
+              eventTime (evTime), mouseDownPos (downPos), mouseDownPosition (downPos), mouseDownTime (downTime), numberOfClicks (clicks),
+              x (roundToInt (pos.x)), y (roundToInt (pos.y)), wasDraggedFlag (dragged) {}
 
         [[nodiscard]] Point<int> getPosition() const noexcept { return { x, y }; }
         [[nodiscard]] Point<int> getMouseDownPosition() const noexcept { return mouseDownPos.roundToInt(); }
@@ -102,14 +112,11 @@ namespace torq
         [[nodiscard]] int getDistanceFromDragStartX() const noexcept { return x - getMouseDownX(); }
         [[nodiscard]] int getDistanceFromDragStartY() const noexcept { return y - getMouseDownY(); }
         [[nodiscard]] int getDistanceFromDragStart() const noexcept { return roundToInt (position.getDistanceFrom (mouseDownPos)); }
-        [[nodiscard]] bool mouseWasClicked() const noexcept { return getDistanceFromDragStart() < 6; }
-        [[nodiscard]] bool mouseWasDraggedSinceMouseDown() const noexcept { return getDistanceFromDragStart() >= 4; }
+        [[nodiscard]] bool mouseWasClicked() const noexcept { return ! wasDraggedFlag && getDistanceFromDragStart() < 6; }
+        [[nodiscard]] bool mouseWasDraggedSinceMouseDown() const noexcept { return wasDraggedFlag || getDistanceFromDragStart() >= 4; }
         [[nodiscard]] int getNumberOfClicks() const noexcept { return numberOfClicks; }
         [[nodiscard]] Point<int> getScreenPosition() const noexcept { return source.screenPos.roundToInt(); }
-        [[nodiscard]] MouseEvent getEventRelativeTo (Component* other) const noexcept
-        {
-            auto e = *this; e.eventComponent = other; return e;
-        }
+        [[nodiscard]] MouseEvent getEventRelativeTo (Component* other) const noexcept;
     };
 
     namespace ModalCallbackFunction
@@ -152,6 +159,32 @@ namespace torq
         virtual void drawComboBox (Graphics&, int, int, bool, int, int, int, int, ComboBox&) {}
         virtual void drawPopupMenuBackground (Graphics&, int, int) {}
         virtual void drawPopupMenuItem (Graphics&, const Rectangle<int>&, bool, bool, bool, bool, bool, const String&, const String&, const void*, const Colour*) {}
+        template <typename OptionsT>
+        void getIdealPopupMenuItemSizeWithOptions (const String& text, bool, int standardMenuItemHeight, int& idealWidth, int& idealHeight, const OptionsT&)
+        {
+            idealWidth = getPopupMenuFont().getStringWidth (text) + 32;
+            idealHeight = standardMenuItemHeight > 0 ? standardMenuItemHeight : 22;
+        }
+        template <typename OptionsT>
+        void drawPopupMenuBackgroundWithOptions (Graphics& g, int w, int h, const OptionsT&)
+        {
+            drawPopupMenuBackground (g, w, h);
+        }
+        template <typename OptionsT>
+        void drawPopupMenuSectionHeaderWithOptions (Graphics& g, const Rectangle<int>& area, const String& sectionName, const OptionsT&)
+        {
+            g.setColour (Colour (0xff9aa3b2u));
+            g.setFont (getPopupMenuFont().boldened());
+            g.drawText (sectionName, area.reduced (8, 0), Justification::centredLeft);
+        }
+        template <typename ItemT, typename OptionsT>
+        void drawPopupMenuItemWithOptions (Graphics& g, const Rectangle<int>& area, bool isHighlighted, const ItemT& item, const OptionsT&)
+        {
+            if (isHighlighted) { g.setColour (Colour (0xffff5c1fu)); g.fillRect (area); }
+            g.setColour (isHighlighted ? Colours::white : Colour (0xffe6e9efu));
+            g.setFont (getPopupMenuFont());
+            g.drawText (item.text, area.reduced (8, 0), Justification::centredLeft);
+        }
         virtual void drawLabel (Graphics&, Label&) {}
         virtual void drawScrollbar (Graphics&, ScrollBar&, int, int, int, int, bool, int, int, bool, bool) {}
         virtual void drawTextEditorOutline (Graphics&, int, int, TextEditor&) {}
@@ -160,6 +193,9 @@ namespace torq
         virtual Font getLabelFont (Label&) { return Font (13.0f); }
         virtual Font getComboBoxFont (ComboBox&) { return Font (13.0f); }
         virtual Font getPopupMenuFont() { return Font (13.0f); }
+        virtual Font getAlertWindowMessageFont() { return Font (13.0f); }
+        virtual void drawTooltip (Graphics&, const String&, int, int) {}
+        virtual Rectangle<int> getTooltipBounds (const String&, Point<int> screenPos, Rectangle<int>) { return { screenPos.x, screenPos.y, 120, 24 }; }
 
     private:
         std::map<int, Colour> colours;
@@ -169,13 +205,41 @@ namespace torq
     class LookAndFeel_V4 : public LookAndFeel
     {
     public:
-        struct ColourScheme {};
+        struct ColourScheme
+        {
+            Colour windowBackground, widgetBackground, menuBackground, outline, defaultText,
+                   defaultFill, highlightedText, highlightedFill, menuText;
+            ColourScheme() = default;
+            ColourScheme (Colour wb, Colour wgb, Colour mb, Colour ol, Colour dt,
+                          Colour df, Colour ht, Colour hf, Colour mt) noexcept
+                : windowBackground (wb), widgetBackground (wgb), menuBackground (mb), outline (ol),
+                  defaultText (dt), defaultFill (df), highlightedText (ht), highlightedFill (hf), menuText (mt) {}
+        };
         LookAndFeel_V4() = default;
+        void setColourScheme (const ColourScheme& cs) { scheme = cs; }
+        [[nodiscard]] const ColourScheme& getCurrentColourScheme() const noexcept { return scheme; }
+    private:
+        ColourScheme scheme;
     };
 
     class ComponentPeer
     {
     public:
+        enum StyleFlags
+        {
+            windowAppearsOnTaskbar  = 1 << 0,
+            windowIsTemporary       = 1 << 1,
+            windowIgnoresMouseClicks = 1 << 2,
+            windowHasTitleBar       = 1 << 3,
+            windowIsResizable       = 1 << 4,
+            windowHasMinimiseButton = 1 << 5,
+            windowHasMaximiseButton = 1 << 6,
+            windowHasCloseButton    = 1 << 7,
+            windowHasDropShadow     = 1 << 8,
+            windowRepaintedExplicitly = 1 << 9,
+            windowIgnoresKeyPresses = 1 << 10,
+            windowIsSemiTransparent = 1 << 11
+        };
         virtual ~ComponentPeer() = default;
         [[nodiscard]] void* getNativeHandle() const noexcept { return nativeHandle; }
         void setNativeHandle (void* h) noexcept { nativeHandle = h; }
@@ -192,6 +256,7 @@ namespace torq
         {
             Rectangle<int> totalArea { 0, 0, 1440, 900 };
             Rectangle<int> userArea  { 0, 25, 1440, 875 };
+            Rectangle<int> userBounds { 0, 25, 1440, 875 };
             double scale = 1.0;
             bool isMain = true;
         };
@@ -209,6 +274,7 @@ namespace torq
         [[nodiscard]] float getGlobalScaleFactor() const noexcept { return scaleFactor; }
         [[nodiscard]] const Displays& getDisplays() const noexcept { return disp; }
         [[nodiscard]] MouseInputSource getMainMouseSource() const noexcept { return mainMouse; }
+        [[nodiscard]] static Point<int> getMousePosition() noexcept { return getInstance().mainMouse.screenPos.roundToInt(); }
         [[nodiscard]] int getNumComponents() const noexcept { return static_cast<int> (topLevel.size()); }
         [[nodiscard]] Component* getComponent (int i) const noexcept { return isPositiveAndBelow (i, getNumComponents()) ? topLevel[static_cast<size_t> (i)] : nullptr; }
         void registerTopLevel (Component* c) { if (c && std::find (topLevel.begin(), topLevel.end(), c) == topLevel.end()) topLevel.push_back (c); }
@@ -241,7 +307,7 @@ namespace torq
     public:
         virtual ~SettableTooltipClient() = default;
         virtual void setTooltip (const String& t) { tooltip = t; }
-        [[nodiscard]] virtual String getTooltip() const { return tooltip; }
+        [[nodiscard]] virtual String getTooltip() { return tooltip; }
     private:
         String tooltip;
     };
@@ -258,16 +324,43 @@ namespace torq
         virtual void mouseUp (const MouseEvent&) {}
         virtual void mouseDoubleClick (const MouseEvent&) {}
         virtual void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) {}
+        virtual void mouseMagnify (const MouseEvent&, float) {}
     };
 
     class Component : public MouseListener
     {
         TORQ_DECLARE_WEAK_REFERENCEABLE (Component)
     public:
+        template <typename ComponentType = Component>
+        class SafePointer
+        {
+        public:
+            SafePointer() = default;
+            SafePointer (std::nullptr_t) noexcept {}
+            SafePointer (ComponentType* c) : ref (c) {}
+            SafePointer& operator= (ComponentType* c) { ref = c; return *this; }
+            SafePointer& operator= (std::nullptr_t) noexcept { ref = nullptr; return *this; }
+            [[nodiscard]] ComponentType* getComponent() const noexcept { return ref.get(); }
+            [[nodiscard]] ComponentType* get() const noexcept          { return ref.get(); }
+            [[nodiscard]] operator ComponentType*() const noexcept     { return ref.get(); }
+            [[nodiscard]] ComponentType* operator->() const noexcept   { return ref.get(); }
+            [[nodiscard]] ComponentType& operator*() const noexcept    { return *ref.get(); }
+            [[nodiscard]] explicit operator bool() const noexcept      { return ref.get() != nullptr; }
+            void deleteAndZero() { if (auto* p = ref.get()) { ref = nullptr; delete p; } }
+            bool operator== (const SafePointer& o) const noexcept { return ref.get() == o.ref.get(); }
+            bool operator!= (const SafePointer& o) const noexcept { return ref.get() != o.ref.get(); }
+            bool operator== (const ComponentType* p) const noexcept { return ref.get() == p; }
+            bool operator!= (const ComponentType* p) const noexcept { return ref.get() != p; }
+            bool operator== (std::nullptr_t) const noexcept { return ref.get() == nullptr; }
+            bool operator!= (std::nullptr_t) const noexcept { return ref.get() != nullptr; }
+        private:
+            WeakReference<ComponentType> ref;
+        };
         Component() = default;
         explicit Component (const String& n) : compName (n) {}
         ~Component() override
         {
+            if (focusedComponent() == this) focusedComponent() = nullptr;
             for (auto* l : compListeners) l->componentBeingDeleted (*this);
             Desktop::getInstance().unregisterTopLevel (this);
             if (parent) parent->removeChildComponent (this);
@@ -287,9 +380,11 @@ namespace torq
             const bool moved = (r.getX() != bounds.getX() || r.getY() != bounds.getY());
             const bool resizedFlag = (r.getWidth() != bounds.getWidth() || r.getHeight() != bounds.getHeight());
             bounds = r;
+            if (moved) this->moved();
             if (resizedFlag) resized();
             if (moved || resizedFlag)
             {
+                if (parent) parent->childBoundsChanged (this);
                 for (auto* l : compListeners) l->componentMovedOrResized (*this, moved, resizedFlag);
                 repaint();
             }
@@ -302,6 +397,7 @@ namespace torq
         void centreWithSize (int w, int h) { setBounds ((1440 - w) / 2, (900 - h) / 2, w, h); }
 
         [[nodiscard]] Rectangle<int> getBounds() const noexcept      { return bounds; }
+        [[nodiscard]] Rectangle<int> getBoundsInParent() const noexcept { return bounds; }
         [[nodiscard]] Rectangle<int> getLocalBounds() const noexcept { return { 0, 0, bounds.getWidth(), bounds.getHeight() }; }
         [[nodiscard]] int getX() const noexcept      { return bounds.getX(); }
         [[nodiscard]] int getY() const noexcept      { return bounds.getY(); }
@@ -324,7 +420,45 @@ namespace torq
             const auto me = localPointToGlobal ({ 0, 0 });
             return g - me;
         }
+        [[nodiscard]] Point<float> getLocalPoint (const Component* source, Point<float> pt) const noexcept
+        {
+            const auto srcOrigin = source ? source->localPointToGlobal ({ 0, 0 }).toFloat() : Point<float>();
+            const auto myOrigin  = localPointToGlobal ({ 0, 0 }).toFloat();
+            return pt + srcOrigin - myOrigin;
+        }
+        [[nodiscard]] bool contains (Point<int> pt) const noexcept
+        {
+            return pt.x >= 0 && pt.y >= 0 && pt.x < bounds.getWidth() && pt.y < bounds.getHeight();
+        }
+        [[nodiscard]] bool contains (Point<float> pt) const noexcept
+        {
+            return pt.x >= 0.0f && pt.y >= 0.0f && pt.x < static_cast<float> (bounds.getWidth()) && pt.y < static_cast<float> (bounds.getHeight());
+        }
+        [[nodiscard]] Component* getComponentAt (int x, int y)
+        {
+            if (! visible || ! contains (Point<int> { x, y })) return nullptr;
+            for (int i = static_cast<int> (children.size()) - 1; i >= 0; --i)
+            {
+                auto* c = children[static_cast<size_t> (i)];
+                if (c->isVisible())
+                    if (auto* hit = c->getComponentAt (x - c->getX(), y - c->getY()))
+                        return hit;
+            }
+            return hitTest (x, y) ? this : nullptr;
+        }
+        [[nodiscard]] Component* getComponentAt (Point<int> p) { return getComponentAt (p.x, p.y); }
+        [[nodiscard]] Rectangle<int> localAreaToGlobal (Rectangle<int> area) const noexcept
+        {
+            return area.withPosition (localPointToGlobal (area.getPosition()));
+        }
+        [[nodiscard]] Rectangle<int> getLocalArea (const Component* source, Rectangle<int> area) const noexcept
+        {
+            return area.withPosition (getLocalPoint (source, area.getPosition()));
+        }
+        void setTransform (const AffineTransform& t) noexcept { transform = t; repaint(); }
+        [[nodiscard]] AffineTransform getTransform() const noexcept { return transform; }
         [[nodiscard]] Rectangle<int> getScreenBounds() const noexcept { return bounds.withPosition (localPointToGlobal ({ 0, 0 })); }
+        [[nodiscard]] Point<int> getScreenPosition() const noexcept   { return localPointToGlobal ({ 0, 0 }); }
         [[nodiscard]] int getScreenX() const noexcept { return getScreenBounds().getX(); }
         [[nodiscard]] int getScreenY() const noexcept { return getScreenBounds().getY(); }
 
@@ -361,8 +495,18 @@ namespace torq
         void setDescription (const String& d) { accessibleDesc = d; }
         void setHelpText (const String& h) { helpText = h; }
         void setBufferedToImage (bool) noexcept {}
+        void setRepaintsOnMouseActivity (bool) noexcept {}
 
-        void grabKeyboardFocus() { focusedComponent() = this; focusGained (0); }
+        void grabKeyboardFocus()
+        {
+            if (auto* prev = focusedComponent(); prev != this)
+            {
+                focusedComponent() = this;
+                if (prev) prev->focusLost (0);
+                focusGained (0);
+            }
+        }
+        void giveAwayKeyboardFocus() { if (focusedComponent() == this) { focusedComponent() = nullptr; focusLost (0); } }
         [[nodiscard]] bool hasKeyboardFocus (bool includeChildren) const noexcept
         {
             auto* f = focusedComponent();
@@ -442,7 +586,12 @@ namespace torq
         [[nodiscard]] Component* getChildComponent (int i) const noexcept { return isPositiveAndBelow (i, getNumChildComponents()) ? children[static_cast<size_t> (i)] : nullptr; }
         [[nodiscard]] const std::vector<Component*>& getChildren() const noexcept { return children; }
 
-        void setLookAndFeel (LookAndFeel* lf) { customLaf = lf; lookAndFeelChanged(); repaint(); }
+        void setLookAndFeel (LookAndFeel* lf) { customLaf = lf; sendLookAndFeelChange(); repaint(); }
+        void sendLookAndFeelChange()
+        {
+            lookAndFeelChanged();
+            for (auto* c : children) c->sendLookAndFeelChange();
+        }
         [[nodiscard]] LookAndFeel& getLookAndFeel() const noexcept
         {
             for (const Component* c = this; c != nullptr; c = c->parent)
@@ -467,6 +616,7 @@ namespace torq
 
         virtual void paint (Graphics&) {}
         virtual void paintOverChildren (Graphics&) {}
+        virtual void moved() {}
         virtual void resized() {}
         virtual void visibilityChanged() {}
         virtual void enablementChanged() {}
@@ -476,6 +626,7 @@ namespace torq
         virtual void focusGained (int) {}
         virtual void focusLost (int) {}
         virtual void childrenChanged() {}
+        virtual void childBoundsChanged (Component*) {}
         virtual bool keyPressed (const KeyPress& k)
         {
             for (auto* kl : keyListeners) if (kl->keyPressed (k, this)) return true;
@@ -492,12 +643,13 @@ namespace torq
 
         void repaint() { dirty = true; if (parent) parent->repaint(); }
         void repaint (Rectangle<int>) { repaint(); }
+        void repaint (Rectangle<float>) { repaint(); }
         void repaint (int, int, int, int) { repaint(); }
 
         /** Design G1 software paint traversal of this component subtree into a Graphics context. */
         void paintEntireComponent (Graphics& g, bool)
         {
-            if (! visible || bounds.isEmpty()) return;
+            if (bounds.isEmpty()) return;
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (getLocalBounds());
             paint (g);
@@ -512,12 +664,14 @@ namespace torq
             dirty = false;
         }
 
-        [[nodiscard]] Image createComponentSnapshot (Rectangle<int> areaToGrab, bool = true, float scale = 1.0f)
+        Image createComponentSnapshot (Rectangle<int> areaToGrab, bool = true, float scale = 1.0f)
         {
-            const int w = jmax (1, roundToInt (areaToGrab.getWidth() * scale));
-            const int h = jmax (1, roundToInt (areaToGrab.getHeight() * scale));
+            const int w = jmax (1, roundToInt (static_cast<float> (areaToGrab.getWidth()) * scale));
+            const int h = jmax (1, roundToInt (static_cast<float> (areaToGrab.getHeight()) * scale));
             Image img (Image::ARGB, w, h, true);
             Graphics g (img);
+            if (! approximatelyEqual (scale, 1.0f, 1.0e-5f))
+                g.addTransform (AffineTransform::scale (scale));
             g.setOrigin (-areaToGrab.getX(), -areaToGrab.getY());
             paintEntireComponent (g, true);
             return img;
@@ -541,6 +695,7 @@ namespace torq
         [[nodiscard]] bool isMouseButtonDown (bool = false) const noexcept { return false; }
         [[nodiscard]] bool isMouseOverOrDragging (bool = false) const noexcept { return false; }
         [[nodiscard]] Point<int> getMouseXYRelative() const noexcept { return {}; }
+        [[nodiscard]] bool isActiveWindow() const noexcept { return visible; }
         void setBoundsInset (int) {}
 
     private:
@@ -550,6 +705,7 @@ namespace torq
         bool interceptsClicks = true, interceptsChildClicks = true, wantsFocus = false;
         bool inModal = false, deleteOnExitModal = false;
         float alpha = 1.0f;
+        AffineTransform transform;
         MouseCursor cursor;
         Component* parent = nullptr;
         std::vector<Component*> children;
@@ -564,9 +720,25 @@ namespace torq
         static Component*& focusedComponent() noexcept { static Component* f = nullptr; return f; }
     };
 
+    inline MouseEvent MouseEvent::getEventRelativeTo (Component* other) const noexcept
+    {
+        auto e = *this;
+        if (other != nullptr && eventComponent != nullptr && other != eventComponent)
+        {
+            e.position = other->getLocalPoint (eventComponent, position);
+            e.mouseDownPos = other->getLocalPoint (eventComponent, mouseDownPos);
+            e.mouseDownPosition = e.mouseDownPos;
+            e.x = roundToInt (e.position.x);
+            e.y = roundToInt (e.position.y);
+        }
+        e.eventComponent = other;
+        return e;
+    }
+
     class TooltipWindow : public Component
     {
     public:
+        enum ColourIds { backgroundColourId = 0x1001b00, textColourId, outlineColourId };
         explicit TooltipWindow (Component* = nullptr, int = 700) {}
     };
 
@@ -609,11 +781,17 @@ namespace torq
             editableSingle = editOnSingle; editableDouble = editOnDouble; (void) cancelOnFocusLoss;
         }
         [[nodiscard]] bool isEditable() const noexcept { return editableSingle || editableDouble; }
+        [[nodiscard]] bool isBeingEdited() const noexcept { return activeEditor != nullptr; }
+        void showEditor();
+        void hideEditor (bool discardCurrentEditorContents);
         void attachToComponent (Component*, bool) {}
         void setMinimumHorizontalScale (float) {}
         void addListener (Listener* l) { if (l) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
+        [[nodiscard]] TextEditor* getCurrentTextEditor() const noexcept { return activeEditor.get(); }
         std::function<void()> onTextChange;
+        std::function<void()> onEditorShow;
+        std::function<void()> onEditorHide;
 
         void paint (Graphics& g) override
         {
@@ -629,6 +807,7 @@ namespace torq
         Justification justification = Justification::centredLeft;
         bool editableSingle = false, editableDouble = false;
         std::vector<Listener*> listeners;
+        std::shared_ptr<TextEditor> activeEditor;
     };
 
     class Button : public Component, public SettableTooltipClient
@@ -650,7 +829,16 @@ namespace torq
             if (toggleState == shouldBeOn) return;
             toggleState = shouldBeOn;
             repaint();
-            if (n != dontSendNotification) triggerClick();
+            if (n != dontSendNotification)
+            {
+                if (onStateChange) onStateChange();
+                if (onClick) onClick();
+                for (auto* l : listeners)
+                {
+                    l->buttonStateChanged (this);
+                    l->buttonClicked (this);
+                }
+            }
         }
         [[nodiscard]] bool getToggleState() const noexcept { return toggleState; }
         void setClickingTogglesState (bool b) noexcept { clickToggles = b; }
@@ -663,6 +851,7 @@ namespace torq
         void setTriggeredOnMouseDown (bool) {}
         void triggerClick()
         {
+            if (! isEnabled()) return;
             if (clickToggles) toggleState = ! toggleState;
             if (cmdMgr && cmdId != 0) cmdMgr->invokeDirectly (cmdId, true);
             if (onClick) onClick();
@@ -675,6 +864,8 @@ namespace torq
         std::function<void()> onStateChange;
 
         void mouseUp (const MouseEvent&) override { if (isEnabled()) triggerClick(); }
+        virtual void paintButton (Graphics&, bool, bool) {}
+        void paint (Graphics& g) override { paintButton (g, isMouseOver(), isMouseButtonDown()); }
 
         enum ConnectedEdgeFlags { ConnectedOnLeft = 1, ConnectedOnRight = 2, ConnectedOnTop = 4, ConnectedOnBottom = 8 };
 
@@ -692,14 +883,27 @@ namespace torq
     public:
         enum ColourIds { buttonColourId = 0x1000100, buttonOnColourId, textColourOffId, textColourOnId };
         explicit TextButton (const String& name = {}, const String& tip = {}) : Button (name) { if (tip.isNotEmpty()) setTooltip (tip); }
+        [[nodiscard]] int getBestWidthForHeight (int buttonHeight) const noexcept
+        {
+            return jmax (buttonHeight, Font (13.0f).getStringWidth (buttonText) + 18);
+        }
         void paint (Graphics& g) override
         {
-            const auto r = getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (toggleState ? Colour (0xffff5c1fu) : Colour (0xff262a32u));
-            g.fillRoundedRectangle (r, 4.0f);
-            g.setColour (Colour (0xff3a404cu));
-            g.drawRoundedRectangle (r, 4.0f, 1.0f);
-            g.setColour (Colours::white);
+            const int bgId = toggleState ? buttonOnColourId : buttonColourId;
+            const Colour bg = isColourSpecified (bgId) || getLookAndFeel().isColourSpecified (bgId)
+                                  ? findColour (bgId)
+                                  : (toggleState ? Colour (0xffff5c1fu) : Colour (0xff262a32u));
+            getLookAndFeel().drawButtonBackground (g, *this, bg, isMouseOver(), isMouseButtonDown());
+            if (! getLookAndFeel().isColourSpecified (bgId) && ! isColourSpecified (bgId))
+            {
+                const auto r = getLocalBounds().toFloat().reduced (0.5f);
+                g.setColour (bg);
+                g.fillRoundedRectangle (r, 4.0f);
+                g.setColour (Colour (0xff3a404cu));
+                g.drawRoundedRectangle (r, 4.0f, 1.0f);
+            }
+            const int txtId = toggleState ? textColourOnId : textColourOffId;
+            g.setColour (isColourSpecified (txtId) || getLookAndFeel().isColourSpecified (txtId) ? findColour (txtId) : Colours::white);
             g.drawText (buttonText, getLocalBounds(), Justification::centred);
         }
     };
@@ -760,33 +964,39 @@ namespace torq
             virtual void sliderDragEnded (Slider*) {}
         };
 
-        Slider() = default;
-        explicit Slider (SliderStyle s, TextEntryBoxPosition tb = TextBoxBelow) : style (s), textPos (tb) {}
-        explicit Slider (const String& name) : Component (name) {}
+        Slider() { initValueBox(); }
+        explicit Slider (SliderStyle s, TextEntryBoxPosition tb = TextBoxBelow) : style (s), textPos (tb) { initValueBox(); }
+        explicit Slider (const String& name) : Component (name) { initValueBox(); }
 
         void setSliderStyle (SliderStyle s) noexcept { style = s; repaint(); }
         [[nodiscard]] SliderStyle getSliderStyle() const noexcept { return style; }
-        void setTextBoxStyle (TextEntryBoxPosition pos, bool, int, int) noexcept { textPos = pos; repaint(); }
+        void setTextBoxStyle (TextEntryBoxPosition pos, bool, int, int)
+        {
+            textPos = pos;
+            valueBox.setVisible (textPos != NoTextBox);
+            updateText();
+        }
         void setTextBoxIsEditable (bool) {}
-        void setTextValueSuffix (const String& s) { suffix = s; repaint(); }
+        void setTextValueSuffix (const String& s) { suffix = s; updateText(); }
         void setNumDecimalPlacesToDisplay (int) {}
         void setRange (double minV, double maxV, double interval = 0.0)
         {
             range = NormalisableRange<double> (minV, maxV, interval);
             value = jlimit (minV, maxV, value);
-            repaint();
+            updateText();
         }
         void setRange (Range<double> r, double interval = 0.0) { setRange (r.getStart(), r.getEnd(), interval); }
-        void setNormalisableRange (NormalisableRange<double> r) { range = r; value = jlimit (r.start, r.end, value); repaint(); }
+        void setNormalisableRange (NormalisableRange<double> r) { range = r; value = jlimit (r.start, r.end, value); updateText(); }
         void setSkewFactor (double f, bool symmetric = false) { range.skew = f; range.symmetricSkew = symmetric; }
         void setSkewFactorFromMidPoint (double mid) { range.setSkewForCentre (mid); }
         void setDoubleClickReturnValue (bool enabled, double val) { hasDefault = enabled; defaultVal = val; }
         void setValue (double v, NotificationType n = sendNotificationAsync)
         {
             const double clamped = range.snapToLegalValue (v);
-            if (approximatelyEqual (clamped, value, 1e-12)) return;
+            const bool changed = ! approximatelyEqual (clamped, value, 1e-12);
             value = clamped;
-            repaint();
+            updateText();
+            if (! changed) return;
             if (n != dontSendNotification)
             {
                 if (onValueChange) onValueChange();
@@ -801,6 +1011,11 @@ namespace torq
         [[nodiscard]] double proportionOfLengthToValue (double p) const noexcept { return range.convertFrom0to1 (p); }
         [[nodiscard]] String getTextFromValue (double v) const { return textFromValueFunction ? textFromValueFunction (v) : (String (v, 2) + suffix); }
         [[nodiscard]] double getValueFromText (const String& t) const { return valueFromTextFunction ? valueFromTextFunction (t) : t.getDoubleValue(); }
+        void updateText()
+        {
+            valueBox.setText (getTextFromValue (value), dontSendNotification);
+            repaint();
+        }
 
         void addListener (Listener* l) { if (l) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
@@ -822,6 +1037,13 @@ namespace torq
         }
 
     private:
+        void initValueBox()
+        {
+            addChildComponent (valueBox);
+            valueBox.setVisible (textPos != NoTextBox);
+            updateText();
+        }
+        Label valueBox;
         SliderStyle style = LinearHorizontal;
         TextEntryBoxPosition textPos = NoTextBox;
         NormalisableRange<double> range { 0.0, 10.0 };
@@ -874,14 +1096,15 @@ namespace torq
         class Listener { public: virtual ~Listener() = default; virtual void comboBoxChanged (ComboBox*) = 0; };
 
         explicit ComboBox (const String& name = {}) : Component (name) {}
-        void addItem (const String& text, int id) { items.push_back ({ text, id, true, false }); }
+        void addItem (const String& text, int id);
+        void changeItemText (int itemId, const String& newText);
         void addItemList (const StringArray& list, int firstId) { for (int i = 0; i < list.size(); ++i) addItem (list[i], firstId + i); }
-        void addSeparator() { items.push_back ({ {}, 0, false, true }); }
-        void addSectionHeading (const String& text) { items.push_back ({ text, 0, false, false }); }
-        void clear (NotificationType = sendNotificationAsync) { items.clear(); selectedId = 0; repaint(); }
-        [[nodiscard]] int getNumItems() const noexcept { return static_cast<int> (items.size()); }
-        [[nodiscard]] String getItemText (int idx) const { return isPositiveAndBelow (idx, getNumItems()) ? items[static_cast<size_t> (idx)].text : String(); }
-        [[nodiscard]] int getItemId (int idx) const noexcept { return isPositiveAndBelow (idx, getNumItems()) ? items[static_cast<size_t> (idx)].id : 0; }
+        void addSeparator();
+        void addSectionHeading (const String& text);
+        void clear (NotificationType = sendNotificationAsync);
+        [[nodiscard]] int getNumItems() const noexcept;
+        [[nodiscard]] String getItemText (int idx) const;
+        [[nodiscard]] int getItemId (int idx) const noexcept;
         void setSelectedId (int id, NotificationType n = sendNotificationAsync)
         {
             if (selectedId == id) return;
@@ -891,36 +1114,52 @@ namespace torq
         }
         void setSelectedItemIndex (int idx, NotificationType n = sendNotificationAsync)
         {
-            setSelectedId (isPositiveAndBelow (idx, getNumItems()) ? items[static_cast<size_t> (idx)].id : 0, n);
+            setSelectedId (isPositiveAndBelow (idx, getNumItems()) ? getItemId (idx) : 0, n);
         }
         [[nodiscard]] int getSelectedId() const noexcept { return selectedId; }
-        [[nodiscard]] int getSelectedItemIndex() const noexcept
+        [[nodiscard]] int getSelectedItemIndex() const noexcept;
+        [[nodiscard]] String getText() const;
+        void setText (const String& newText, NotificationType n = sendNotificationAsync)
         {
-            for (int i = 0; i < getNumItems(); ++i) if (items[static_cast<size_t> (i)].id == selectedId) return i;
-            return -1;
+            customText = newText;
+            for (int i = 0; i < getNumItems(); ++i)
+                if (getItemText (i) == newText) { setSelectedItemIndex (i, n); return; }
+            repaint();
+            if (n != dontSendNotification) { if (onChange) onChange(); for (auto* l : listeners) l->comboBoxChanged (this); }
         }
-        [[nodiscard]] String getText() const { const int idx = getSelectedItemIndex(); return idx >= 0 ? items[static_cast<size_t> (idx)].text : placeholder; }
+        void setEditableText (bool e) noexcept { editable = e; }
+        [[nodiscard]] bool isTextEditable() const noexcept { return editable; }
         void setTextWhenNothingSelected (const String& s) { placeholder = s; repaint(); }
         void setTextWhenNoChoicesAvailable (const String&) {}
         void setJustificationType (Justification) {}
         void addListener (Listener* l) { if (l) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
+        [[nodiscard]] PopupMenu* getRootMenu();
         std::function<void()> onChange;
 
         void paint (Graphics& g) override
         {
             const auto r = getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (Colour (0xff262a32u));
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff262a32u);
+            g.setColour (bg);
             g.fillRoundedRectangle (r, 4.0f);
-            g.setColour (Colour (0xffe6e9efu));
+            if (isColourSpecified (outlineColourId) || getLookAndFeel().isColourSpecified (outlineColourId))
+            {
+                g.setColour (findColour (outlineColourId));
+                g.drawRoundedRectangle (r, 4.0f, 1.0f);
+            }
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            g.setColour (tc);
             g.drawText (getText(), getLocalBounds().reduced (6, 0), Justification::centredLeft);
         }
     private:
-        struct Item { String text; int id = 0; bool enabled = true; bool sep = false; };
-        std::vector<Item> items;
         int selectedId = 0;
-        String placeholder;
+        String placeholder, customText;
+        bool editable = false;
         std::vector<Listener*> listeners;
+        std::shared_ptr<PopupMenu> rootMenu;
     };
 
     class CaretComponent : public Component
@@ -954,13 +1193,28 @@ namespace torq
         [[nodiscard]] const String& getText() const noexcept { return text; }
         [[nodiscard]] bool isEmpty() const noexcept { return text.isEmpty(); }
         void clear() { setText ({}, true); }
-        void insertTextAtCaret (const String& t) { setText (text.substring (0, caretPos) + t + text.substring (caretPos), true); }
+        void insertTextAtCaret (const String& t)
+        {
+            String filtered = allowedChars.isEmpty() ? t : t.retainCharacters (allowedChars);
+            if (maxChars > 0)
+            {
+                const int room = jmax (0, maxChars - text.length());
+                if (filtered.length() > room)
+                    filtered = filtered.substring (0, room);
+            }
+            if (filtered.isEmpty()) return;
+            setText (text.substring (0, caretPos) + filtered + text.substring (caretPos), true);
+        }
         void setCaretPosition (int p) noexcept { caretPos = jlimit (0, text.length(), p); }
         [[nodiscard]] int getCaretPosition() const noexcept { return caretPos; }
         void moveCaretToEnd() noexcept { caretPos = text.length(); }
         void selectAll() {}
         void setMultiLine (bool m, bool = true) noexcept { multiLine = m; }
         void setReturnKeyStartsNewLine (bool b) noexcept { returnNewLine = b; }
+        void setTabKeyUsedAsCharacter (bool) noexcept {}
+        void setPasswordCharacter (torq_wchar c) noexcept { passChar = c; repaint(); }
+        void setSelectAllWhenFocused (bool) noexcept {}
+        void setEscapeAndReturnKeysConsumed (bool b) noexcept { escapeAndReturnConsumed = b; }
         void setReadOnly (bool r) noexcept { readOnly = r; }
         [[nodiscard]] bool isReadOnly() const noexcept { return readOnly; }
         void setScrollbarsShown (bool) {}
@@ -987,20 +1241,28 @@ namespace torq
             if (readOnly) return false;
             if (k.isKeyCode (KeyPress::returnKey))
             {
-                if (multiLine && returnNewLine) insertTextAtCaret ("\n");
-                else { if (onReturnKey) onReturnKey(); for (auto* l : listeners) l->textEditorReturnKeyPressed (*this); }
-                return true;
+                if (multiLine && returnNewLine) { insertTextAtCaret ("\n"); return true; }
+                if (onReturnKey) onReturnKey();
+                for (auto* l : listeners) l->textEditorReturnKeyPressed (*this);
+                return escapeAndReturnConsumed;
             }
-            if (k.isKeyCode (KeyPress::escapeKey)) { if (onEscapeKey) onEscapeKey(); for (auto* l : listeners) l->textEditorEscapeKeyPressed (*this); return true; }
+            if (k.isKeyCode (KeyPress::escapeKey))
+            {
+                if (onEscapeKey) onEscapeKey();
+                for (auto* l : listeners) l->textEditorEscapeKeyPressed (*this);
+                return escapeAndReturnConsumed;
+            }
             if (k.isKeyCode (KeyPress::backspaceKey) && caretPos > 0)
             {
                 setText (text.substring (0, caretPos - 1) + text.substring (caretPos), true);
                 return true;
             }
-            if (k.getTextCharacter() >= 32)
+            if (const auto ch = k.getTextCharacter(); ch >= 32)
             {
+                if (allowedChars.isNotEmpty() && ! allowedChars.containsChar (ch))
+                    return false;
                 if (maxChars <= 0 || text.length() < maxChars)
-                    insertTextAtCaret (String::charToString (k.getTextCharacter()));
+                    insertTextAtCaret (String::charToString (ch));
                 return true;
             }
             return Component::keyPressed (k);
@@ -1008,9 +1270,13 @@ namespace torq
 
         void paint (Graphics& g) override
         {
-            g.setColour (Colour (0xff1c1f25u));
+            const Colour bg = isColourSpecified (backgroundColourId) || getLookAndFeel().isColourSpecified (backgroundColourId)
+                                  ? findColour (backgroundColourId) : Colour (0xff1c1f25u);
+            g.setColour (bg);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f);
-            g.setColour (text.isEmpty() ? Colour (0xff9aa3b2u) : Colour (0xffe6e9efu));
+            const Colour tc = isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                                  ? findColour (textColourId) : Colour (0xffe6e9efu);
+            g.setColour (text.isEmpty() ? Colour (0xff9aa3b2u) : tc);
             g.setFont (font);
             g.drawText (text.isEmpty() ? placeholder : text, getLocalBounds().reduced (6, 2), just);
         }
@@ -1019,11 +1285,33 @@ namespace torq
         String text, placeholder, allowedChars;
         torq_wchar passChar = 0;
         int caretPos = 0, maxChars = 0;
-        bool multiLine = false, returnNewLine = false, readOnly = false;
+        bool multiLine = false, returnNewLine = false, readOnly = false, escapeAndReturnConsumed = true;
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
         std::vector<Listener*> listeners;
     };
+
+    inline void Label::showEditor()
+    {
+        if (activeEditor != nullptr) return;
+        activeEditor = std::make_shared<TextEditor> (getName());
+        activeEditor->setText (text, false);
+        activeEditor->setBounds (getLocalBounds());
+        addAndMakeVisible (activeEditor.get());
+        if (onEditorShow) onEditorShow();
+        for (auto* l : listeners) l->editorShown (this, *activeEditor);
+    }
+
+    inline void Label::hideEditor (bool discardCurrentEditorContents)
+    {
+        if (activeEditor == nullptr) return;
+        auto ed = std::move (activeEditor);
+        removeChildComponent (ed.get());
+        if (! discardCurrentEditorContents)
+            setText (ed->getText(), sendNotificationSync);
+        if (onEditorHide) onEditorHide();
+        for (auto* l : listeners) l->editorHidden (this, *ed);
+    }
 
     class ScrollBar : public Component
     {
@@ -1045,9 +1333,38 @@ namespace torq
         [[nodiscard]] double getCurrentRangeSize() const noexcept  { return curSize; }
         [[nodiscard]] double getMinimumRangeLimit() const noexcept { return minV; }
         [[nodiscard]] double getMaximumRangeLimit() const noexcept { return maxV; }
+        [[nodiscard]] bool isVertical() const noexcept { return vertical; }
         void setAutoHide (bool) {}
         void addListener (Listener* l) { if (l) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
+        void paint (Graphics& g) override
+        {
+            const auto bounds = getLocalBounds();
+            if (bounds.isEmpty()) return;
+            if (isColourSpecified (trackColourId) || getLookAndFeel().isColourSpecified (trackColourId))
+            {
+                const Colour track = findColour (trackColourId);
+                if (! track.isTransparent()) { g.setColour (track); g.fillRect (bounds); }
+            }
+            const double span = jmax (1.0e-9, maxV - minV);
+            const double startFrac = jlimit (0.0, 1.0, (curStart - minV) / span);
+            const double sizeFrac  = jlimit (0.05, 1.0, curSize / span);
+            const Colour thumb = isColourSpecified (thumbColourId) || getLookAndFeel().isColourSpecified (thumbColourId)
+                                     ? findColour (thumbColourId) : Colour (0xff666e7au);
+            g.setColour (thumb);
+            if (vertical)
+            {
+                const int ty = roundToInt (static_cast<double> (bounds.getHeight()) * startFrac);
+                const int th = jmax (8, roundToInt (static_cast<double> (bounds.getHeight()) * sizeFrac));
+                g.fillRect (bounds.getX(), bounds.getY() + ty, bounds.getWidth(), th);
+            }
+            else
+            {
+                const int tx = roundToInt (static_cast<double> (bounds.getWidth()) * startFrac);
+                const int tw = jmax (8, roundToInt (static_cast<double> (bounds.getWidth()) * sizeFrac));
+                g.fillRect (bounds.getX() + tx, bounds.getY(), tw, bounds.getHeight());
+            }
+        }
     private:
         bool vertical = true;
         double minV = 0.0, maxV = 1.0, curStart = 0.0, curSize = 1.0;
@@ -1067,6 +1384,7 @@ namespace torq
         [[nodiscard]] Component* getViewedComponent() const noexcept { return viewed; }
         void setScrollBarsShown (bool, bool, bool = false, bool = false) {}
         void setScrollBarThickness (int t) noexcept { sbThick = t; }
+        void setSingleStepSizes (int, int) noexcept {}
         [[nodiscard]] int getScrollBarThickness() const noexcept { return sbThick; }
         void setViewPosition (int x, int y) { viewX = jmax (0, x); viewY = jmax (0, y); if (viewed) viewed->setTopLeftPosition (-viewX, -viewY); }
         void setViewPosition (Point<int> p) { setViewPosition (p.x, p.y); }
@@ -1077,6 +1395,7 @@ namespace torq
         [[nodiscard]] int getMaximumVisibleHeight() const noexcept { return jmax (0, getHeight() - sbThick); }
         [[nodiscard]] ScrollBar& getVerticalScrollBar() noexcept   { return vBar; }
         [[nodiscard]] ScrollBar& getHorizontalScrollBar() noexcept { return hBar; }
+        [[nodiscard]] bool isVerticalScrollBarShown() const noexcept { return viewed != nullptr && viewed->getHeight() > getHeight(); }
         ~Viewport() override { if (viewed && ownsViewed) { removeChildComponent (viewed); delete viewed; } }
     private:
         Component* viewed = nullptr;
@@ -1112,6 +1431,8 @@ namespace torq
         void setRowHeight (int h) noexcept { rowHeight = jmax (1, h); repaint(); }
         [[nodiscard]] int getRowHeight() const noexcept { return rowHeight; }
         void setMultipleSelectionEnabled (bool b) noexcept { multiSelect = b; }
+        void setRowSelectedOnMouseDown (bool) noexcept {}
+        [[nodiscard]] int getVisibleRowWidth() const noexcept { return getWidth(); }
         void setOutlineThickness (int) {}
         void updateContent() { repaint(); }
         void selectRow (int row, bool dontScroll = false, bool deselectOthers = true)
@@ -1165,6 +1486,7 @@ namespace torq
     class TableHeaderComponent : public Component
     {
     public:
+        enum ColourIds { textColourId = 0x1003800, backgroundColourId, outlineColourId, highlightColourId };
         enum ColumnPropertyFlags
         {
             visible = 1, resizable = 2, draggable = 4, appearsOnColumnMenu = 8, sortable = 16,
@@ -1230,6 +1552,19 @@ namespace torq
         void setHeaderHeight (int h) noexcept { headerHeight = h; }
         [[nodiscard]] int getHeaderHeight() const noexcept { return headerHeight; }
         void autoSizeAllColumns() { header.resizeAllColumnsToFit (getWidth()); }
+        [[nodiscard]] Rectangle<int> getCellPosition (int colId, int rowNumber, bool relativeToComponentTopLeft) const noexcept
+        {
+            (void) relativeToComponentTopLeft;
+            int x = 0;
+            for (int ci = 0; ci < header.getNumColumns(); ++ci)
+            {
+                const int id = header.getColumnIdOfIndex (ci);
+                const int w = header.getColumnWidth (id);
+                if (id == colId) return { x, headerHeight + rowNumber * rowHeight, w, rowHeight };
+                x += w;
+            }
+            return { 0, headerHeight + rowNumber * rowHeight, 0, rowHeight };
+        }
     private:
         int getNumRows() override { return tableModel ? tableModel->getNumRows() : 0; }
         void paintListBoxItem (int row, Graphics& g, int w, int h, bool sel) override
@@ -1256,6 +1591,52 @@ namespace torq
         int headerHeight = 24;
     };
 
+    class DragAndDropTarget
+    {
+    public:
+        struct SourceDetails
+        {
+            var description;
+            Component::SafePointer<Component> sourceComponent;
+            Point<int> localPosition;
+        };
+        virtual ~DragAndDropTarget() = default;
+        virtual bool isInterestedInDragSource (const SourceDetails&) = 0;
+        virtual void itemDragEnter (const SourceDetails&) {}
+        virtual void itemDragMove (const SourceDetails&) {}
+        virtual void itemDragExit (const SourceDetails&) {}
+        virtual void itemDropped (const SourceDetails&) = 0;
+    };
+
+    class DragAndDropContainer
+    {
+    public:
+        virtual ~DragAndDropContainer() = default;
+        void startDragging (const var&, Component*, const ScaledImage& = {}, bool = false, const Point<int>* = nullptr, const MouseInputSource* = nullptr) {}
+        [[nodiscard]] bool isDragAndDropActive() const noexcept { return false; }
+        virtual void dragOperationStarted (const DragAndDropTarget::SourceDetails&) {}
+        virtual void dragOperationEnded (const DragAndDropTarget::SourceDetails&) {}
+        virtual bool shouldDropFilesWhenDraggedExternally (const DragAndDropTarget::SourceDetails&, StringArray&, bool&) { return false; }
+        static bool performExternalDragDropOfFiles (const StringArray&, bool, Component* = nullptr, std::function<void()> = {}) { return false; }
+        static DragAndDropContainer* findParentDragContainerFor (Component* c)
+        {
+            for (Component* p = c; p != nullptr; p = p->getParentComponent())
+                if (auto* d = dynamic_cast<DragAndDropContainer*> (p)) return d;
+            return nullptr;
+        }
+    };
+
+    class FileDragAndDropTarget
+    {
+    public:
+        virtual ~FileDragAndDropTarget() = default;
+        virtual bool isInterestedInFileDrag (const StringArray&) = 0;
+        virtual void fileDragEnter (const StringArray&, int, int) {}
+        virtual void fileDragMove (const StringArray&, int, int) {}
+        virtual void fileDragExit (const StringArray&) {}
+        virtual void filesDropped (const StringArray&, int, int) = 0;
+    };
+
     class TreeView;
 
     class TreeViewItem
@@ -1272,6 +1653,7 @@ namespace torq
         virtual void itemDoubleClicked (const MouseEvent&) {}
         virtual void itemSelectionChanged (bool) {}
         virtual var getDragSourceDescription() { return {}; }
+        virtual String getTooltip() { return {}; }
 
         void addSubItem (TreeViewItem* item, int idx = -1)
         {
@@ -1288,9 +1670,32 @@ namespace torq
         [[nodiscard]] TreeView* getOwnerView() const noexcept { return ownerView; }
         void setOpen (bool shouldBeOpen) { if (open != shouldBeOpen) { open = shouldBeOpen; itemOpennessChanged (open); } }
         [[nodiscard]] bool isOpen() const noexcept { return open; }
-        void setSelected (bool sel, bool) { if (selected != sel) { selected = sel; itemSelectionChanged (sel); } }
+        void setSelected (bool sel, bool, NotificationType = sendNotification) { if (selected != sel) { selected = sel; itemSelectionChanged (sel); } }
         [[nodiscard]] bool isSelected() const noexcept { return selected; }
+        virtual bool isInterestedInDragSource (const DragAndDropTarget::SourceDetails&) { return false; }
+        virtual void itemDropped (const DragAndDropTarget::SourceDetails&, int) {}
+        virtual bool isInterestedInFileDrag (const StringArray&) { return false; }
+        virtual void filesDropped (const StringArray&, int) {}
         void repaintItem() {}
+        void treeHasChanged() {}
+        [[nodiscard]] std::unique_ptr<XmlElement> getOpennessState (bool = true) const
+        {
+            auto xml = std::make_unique<XmlElement> ("CLOSED");
+            xml->setTagName (open ? "OPEN" : "CLOSED");
+            xml->setAttribute ("id", getUniqueName());
+            for (auto* c : subItems) xml->addChildElement (c->getOpennessState().release());
+            return xml;
+        }
+        void restoreOpennessState (const XmlElement& xml)
+        {
+            setOpen (xml.hasTagName ("OPEN"));
+            for (auto* childXml : xml.getChildIterator())
+            {
+                const String id = childXml->getStringAttribute ("id");
+                for (auto* c : subItems)
+                    if (c->getUniqueName() == id) { c->restoreOpennessState (*childXml); break; }
+            }
+        }
         void setOwnerView (TreeView* tv) { ownerView = tv; for (auto* c : subItems) c->setOwnerView (tv); }
 
     private:
@@ -1311,12 +1716,42 @@ namespace torq
         void setDefaultOpenness (bool o) noexcept { defaultOpen = o; }
         void setIndentSize (int s) noexcept { indent = s; }
         void setMultiSelectEnabled (bool) {}
-        void clearSelectedItems() {}
-        [[nodiscard]] int getNumSelectedItems() const noexcept { return 0; }
-        [[nodiscard]] TreeViewItem* getSelectedItem (int) const noexcept { return nullptr; }
+        void clearSelectedItems()
+        {
+            std::vector<TreeViewItem*> sel;
+            collectSelected (root, sel);
+            for (auto* it : sel) it->setSelected (false, false);
+        }
+        [[nodiscard]] int getNumSelectedItems() const noexcept
+        {
+            std::vector<TreeViewItem*> sel;
+            collectSelected (root, sel);
+            return static_cast<int> (sel.size());
+        }
+        [[nodiscard]] TreeViewItem* getSelectedItem (int idx) const noexcept
+        {
+            std::vector<TreeViewItem*> sel;
+            collectSelected (root, sel);
+            return isPositiveAndBelow (idx, static_cast<int> (sel.size())) ? sel[static_cast<size_t> (idx)] : nullptr;
+        }
         [[nodiscard]] Viewport* getViewport() noexcept { return &vp; }
         void scrollToKeepItemVisible (TreeViewItem*) {}
+        [[nodiscard]] std::unique_ptr<XmlElement> getOpennessState (bool alsoIncludeScrollPosition = true) const
+        {
+            return root ? root->getOpennessState (alsoIncludeScrollPosition) : std::make_unique<XmlElement> ("CLOSED");
+        }
+        void restoreOpennessState (const XmlElement& xml, bool = true)
+        {
+            if (root) root->restoreOpennessState (xml);
+        }
     private:
+        static void collectSelected (TreeViewItem* item, std::vector<TreeViewItem*>& out) noexcept
+        {
+            if (! item) return;
+            if (item->isSelected()) out.push_back (item);
+            for (int i = 0; i < item->getNumSubItems(); ++i)
+                collectSelected (item->getSubItem (i), out);
+        }
         TreeViewItem* root = nullptr;
         bool rootVisible = true, defaultOpen = true;
         int indent = 16;
@@ -1326,6 +1761,7 @@ namespace torq
     class TabbedButtonBar : public Component
     {
     public:
+        enum ColourIds { tabOutlineColourId = 0x1005812, tabTextColourId, frontOutlineColourId, frontTextColourId };
         enum Orientation { TabsAtTop = 0, TabsAtBottom, TabsAtLeft, TabsAtRight };
         explicit TabbedButtonBar (Orientation o = TabsAtTop) : orient (o) {}
         [[nodiscard]] Orientation getOrientation() const noexcept { return orient; }
@@ -1336,6 +1772,7 @@ namespace torq
     class TabbedComponent : public Component
     {
     public:
+        enum ColourIds { backgroundColourId = 0x1005800, outlineColourId };
         explicit TabbedComponent (TabbedButtonBar::Orientation o = TabbedButtonBar::TabsAtTop) : bar (o) {}
         void addTab (const String& name, Colour bg, Component* content, bool deleteWhenRemoved, int = -1)
         {
@@ -1398,15 +1835,19 @@ namespace torq
     class PopupMenu
     {
     public:
+        enum ColourIds { backgroundColourId = 0x1000700, textColourId, headerTextColourId, highlightedBackgroundColourId, highlightedTextColourId };
         struct Options
         {
             Rectangle<int> targetArea;
             Component* targetComp = nullptr;
             [[nodiscard]] Options withTargetComponent (Component* c) const { auto o = *this; o.targetComp = c; return o; }
+            [[nodiscard]] Options withTargetComponent (Component& c) const { return withTargetComponent (&c); }
             [[nodiscard]] Options withTargetScreenArea (Rectangle<int> r) const { auto o = *this; o.targetArea = r; return o; }
+            [[nodiscard]] Options withMousePosition() const { return *this; }
             [[nodiscard]] Options withMinimumWidth (int) const { return *this; }
             [[nodiscard]] Options withMaximumNumColumns (int) const { return *this; }
             [[nodiscard]] Options withParentComponent (Component*) const { return *this; }
+            [[nodiscard]] Options withInitiallySelectedItem (int) const { return *this; }
         };
 
         struct Item
@@ -1428,8 +1869,9 @@ namespace torq
             explicit Item (const String& t) : text (t) {}
             [[nodiscard]] Item& setID (int id) { itemID = id; return *this; }
             [[nodiscard]] Item& setEnabled (bool e) { isEnabled = e; return *this; }
-            [[nodiscard]] Item& setTicked (bool t) { isTicked = t; return *this; }
-            [[nodiscard]] Item& setAction (std::function<void()> fn) { action = std::move (fn); return *this; }
+            Item& setTicked (bool t) { isTicked = t; return *this; }
+            Item& setColour (Colour c) { colour = c; return *this; }
+            Item& setAction (std::function<void()> fn) { action = std::move (fn); return *this; }
         };
 
         void addItem (int id, const String& text, bool isActive = true, bool isTicked = false)
@@ -1465,6 +1907,12 @@ namespace torq
         void addSubMenu (const String& subName, const PopupMenu& sub, bool isActive = true)
         {
             Item it (subName); it.isEnabled = isActive; it.subMenu = std::make_shared<PopupMenu> (sub);
+            items.push_back (std::move (it));
+        }
+        void addSubMenu (const String& subName, const PopupMenu& sub, bool isActive, const Image*, bool isTicked, int itemId = 0)
+        {
+            Item it (subName); it.itemID = itemId; it.isEnabled = isActive; it.isTicked = isTicked;
+            it.subMenu = std::make_shared<PopupMenu> (sub);
             items.push_back (std::move (it));
         }
         void addSeparator() { Item it; it.isSeparator = true; items.push_back (it); }
@@ -1516,6 +1964,83 @@ namespace torq
         std::vector<Item> items;
         int nextAutoId = 100000;
     };
+
+    inline PopupMenu* ComboBox::getRootMenu()
+    {
+        if (! rootMenu) rootMenu = std::make_shared<PopupMenu>();
+        return rootMenu.get();
+    }
+    inline void ComboBox::addItem (const String& text, int id) { getRootMenu()->addItem (id, text); }
+    inline void ComboBox::addSeparator() { getRootMenu()->addSeparator(); }
+    inline void ComboBox::addSectionHeading (const String& text) { getRootMenu()->addSectionHeader (text); }
+    inline void ComboBox::clear (NotificationType)
+    {
+        if (rootMenu) rootMenu->clear();
+        selectedId = 0;
+        repaint();
+    }
+    inline void ComboBox::changeItemText (int itemId, const String& newText)
+    {
+        if (! rootMenu) return;
+        PopupMenu::MenuItemIterator it (*rootMenu, true);
+        while (it.next())
+        {
+            if (it.getItem().itemID == itemId && ! it.getItem().isSeparator && ! it.getItem().isSectionHeader)
+            {
+                it.getItem().text = newText;
+                repaint();
+                return;
+            }
+        }
+    }
+    inline int ComboBox::getNumItems() const noexcept
+    {
+        if (! rootMenu) return 0;
+        int n = 0;
+        PopupMenu::MenuItemIterator it (*rootMenu, true);
+        while (it.next())
+            if (it.getItem().itemID != 0 && ! it.getItem().isSeparator && ! it.getItem().isSectionHeader && ! it.getItem().subMenu)
+                ++n;
+        return n;
+    }
+    inline String ComboBox::getItemText (int idx) const
+    {
+        if (! rootMenu || idx < 0) return {};
+        int n = 0;
+        PopupMenu::MenuItemIterator it (*rootMenu, true);
+        while (it.next())
+            if (it.getItem().itemID != 0 && ! it.getItem().isSeparator && ! it.getItem().isSectionHeader && ! it.getItem().subMenu)
+                if (n++ == idx) return it.getItem().text;
+        return {};
+    }
+    inline int ComboBox::getItemId (int idx) const noexcept
+    {
+        if (! rootMenu || idx < 0) return 0;
+        int n = 0;
+        PopupMenu::MenuItemIterator it (*rootMenu, true);
+        while (it.next())
+            if (it.getItem().itemID != 0 && ! it.getItem().isSeparator && ! it.getItem().isSectionHeader && ! it.getItem().subMenu)
+                if (n++ == idx) return it.getItem().itemID;
+        return 0;
+    }
+    inline int ComboBox::getSelectedItemIndex() const noexcept
+    {
+        if (! rootMenu || selectedId == 0) return -1;
+        int n = 0;
+        PopupMenu::MenuItemIterator it (*rootMenu, true);
+        while (it.next())
+            if (it.getItem().itemID != 0 && ! it.getItem().isSeparator && ! it.getItem().isSectionHeader && ! it.getItem().subMenu)
+            {
+                if (it.getItem().itemID == selectedId) return n;
+                ++n;
+            }
+        return -1;
+    }
+    inline String ComboBox::getText() const
+    {
+        const int idx = getSelectedItemIndex();
+        return idx >= 0 ? getItemText (idx) : (customText.isNotEmpty() ? customText : placeholder);
+    }
 
     class MenuBarModel
     {
@@ -1614,7 +2139,18 @@ namespace torq
         AlertWindow (const String& title, const String& msg, MessageBoxIconType = MessageBoxIconType::NoIcon, Component* = nullptr)
             : windowTitle (title), message (msg) {}
 
-        void addButton (const String& name, int returnVal, const KeyPress& = {}, const KeyPress& = {}) { buttons.push_back ({ name, returnVal }); }
+        void setMessage (const String& msg) { message = msg; repaint(); }
+        void addButton (const String& name, int returnVal, const KeyPress& = {}, const KeyPress& = {})
+        {
+            auto b = std::make_unique<TextButton> (name);
+            b->onClick = [this, returnVal] { exitModalState (returnVal); };
+            buttons.push_back ({ name, returnVal, std::move (b) });
+        }
+        [[nodiscard]] TextButton* getButton (const String& name) const noexcept
+        {
+            for (const auto& b : buttons) if (b.name == name) return b.widget.get();
+            return nullptr;
+        }
         void addTextEditor (const String& name, const String& initialContents, const String& = {}, bool = false)
         {
             auto ed = std::make_unique<TextEditor> (name);
@@ -1662,8 +2198,9 @@ namespace torq
         static void showAsync (const MessageBoxOptions&, ModalCallbackFunction::Callback* cb) { if (cb) { cb->modalStateFinished (0); delete cb; } }
 
     private:
+        struct ButtonEntry { String name; int ret = 0; std::unique_ptr<TextButton> widget; };
         String windowTitle, message;
-        std::vector<std::pair<String, int>> buttons;
+        std::vector<ButtonEntry> buttons;
         std::map<std::string, std::unique_ptr<TextEditor>> editors;
         std::map<std::string, std::unique_ptr<ComboBox>> combos;
     };
@@ -1684,11 +2221,23 @@ namespace torq
 
     //==========================================================================
     // ResizableWindow, DocumentWindow, DialogWindow, ThreadWithProgressWindow
+    struct ComponentBoundsConstrainer
+    {
+        void setFixedAspectRatio (double r) noexcept { fixedAspect = r; }
+        void setSizeLimits (int, int, int, int) noexcept {}
+        void setMinimumSize (int, int) noexcept {}
+        void setMaximumSize (int, int) noexcept {}
+        double fixedAspect = 0.0;
+    };
+
     class ResizableWindow : public Component
     {
     public:
         enum ColourIds { backgroundColourId = 0x1005700 };
         ResizableWindow (const String& name, Colour bg, bool) : Component (name), background (bg) {}
+        void setBackgroundColour (Colour bg) { background = bg; repaint(); }
+        [[nodiscard]] ComponentBoundsConstrainer* getConstrainer() noexcept { return &constrainer; }
+        virtual void activeWindowStatusChanged() {}
         void setContentOwned (Component* content, bool resizeToFit)
         {
             if (ownedContent.get() == content) return;
@@ -1742,6 +2291,7 @@ namespace torq
         Component* contentComp = nullptr;
         std::unique_ptr<Component> ownedContent;
         bool fullScreen = false, minimised = false;
+        ComponentBoundsConstrainer constrainer;
     };
 
     class DocumentWindow : public ResizableWindow
@@ -1765,16 +2315,23 @@ namespace torq
     public:
         struct LaunchOptions
         {
+            struct ContentHolder
+            {
+                Component* ptr = nullptr;
+                bool owned = false;
+                void setOwned (Component* c) { ptr = c; owned = true; }
+                void setNonOwned (Component* c) { ptr = c; owned = false; }
+                Component* get() const noexcept { return ptr; }
+                operator Component*() const noexcept { return ptr; }
+            };
             String dialogTitle;
             Colour dialogBackgroundColour { 0xff1c1f25u };
-            Component* content = nullptr;
-            bool ownsContent = false;
+            ContentHolder content;
             Component* componentToCentreAround = nullptr;
             bool escapeKeyTriggersCloseButton = true;
             bool useNativeTitleBar = true;
             bool resizable = true;
             bool useBottomRightCornerResizer = false;
-            void contentSetOwned (Component* c) { content = c; ownsContent = true; }
             DialogWindow* launchAsync() { return new DialogWindow (dialogTitle, dialogBackgroundColour, escapeKeyTriggersCloseButton); }
         };
         DialogWindow (const String& name, Colour bg, bool escapeCloses, bool addToDesk = true)
@@ -1803,48 +2360,7 @@ namespace torq
     };
 
     //==========================================================================
-    // DragAndDrop, MidiKeyboardComponent, AudioDeviceSelectorComponent, PluginListComponent, Editors, RecentlyOpenedFilesList, NSViewComponent, VideoComponent
-    class DragAndDropTarget
-    {
-    public:
-        struct SourceDetails
-        {
-            var description;
-            Component* sourceComponent = nullptr;
-            Point<int> localPosition;
-        };
-        virtual ~DragAndDropTarget() = default;
-        virtual bool isInterestedInDragSource (const SourceDetails&) = 0;
-        virtual void itemDragEnter (const SourceDetails&) {}
-        virtual void itemDragMove (const SourceDetails&) {}
-        virtual void itemDragExit (const SourceDetails&) {}
-        virtual void itemDropped (const SourceDetails&) = 0;
-    };
-
-    class DragAndDropContainer
-    {
-    public:
-        virtual ~DragAndDropContainer() = default;
-        void startDragging (const var&, Component*, const ScaledImage& = {}, bool = false, const Point<int>* = nullptr, const MouseInputSource* = nullptr) {}
-        [[nodiscard]] bool isDragAndDropActive() const noexcept { return false; }
-        static DragAndDropContainer* findParentDragContainerFor (Component* c)
-        {
-            for (Component* p = c; p != nullptr; p = p->getParentComponent())
-                if (auto* d = dynamic_cast<DragAndDropContainer*> (p)) return d;
-            return nullptr;
-        }
-    };
-
-    class FileDragAndDropTarget
-    {
-    public:
-        virtual ~FileDragAndDropTarget() = default;
-        virtual bool isInterestedInFileDrag (const StringArray&) = 0;
-        virtual void fileDragEnter (const StringArray&, int, int) {}
-        virtual void fileDragMove (const StringArray&, int, int) {}
-        virtual void fileDragExit (const StringArray&) {}
-        virtual void filesDropped (const StringArray&, int, int) = 0;
-    };
+    // MidiKeyboardComponent, AudioDeviceSelectorComponent, PluginListComponent, Editors, RecentlyOpenedFilesList, NSViewComponent, VideoComponent
 
     class MidiKeyboardComponent : public Component
     {
@@ -1862,17 +2378,25 @@ namespace torq
         void setKeyPressBaseOctave (int) {}
         void setScrollButtonsVisible (bool) {}
         void setOctaveForMiddleC (int) {}
+        void clearKeyMappings() {}
+        void setVelocity (float, bool) {}
         [[nodiscard]] int getNoteAtPosition (Point<float> p) const noexcept
         {
             return jlimit (lowNote, highNote, lowestVisible + static_cast<int> (p.x / jmax (4.0f, keyWidth)));
         }
+        [[nodiscard]] Rectangle<float> getRectangleForKey (int noteNumber) const noexcept
+        {
+            const float x = static_cast<float> (noteNumber - lowestVisible) * keyWidth;
+            return { x, 0.0f, keyWidth, static_cast<float> (getHeight()) };
+        }
         void paint (Graphics& g) override
         {
+            (void) state; (void) orient;
             g.fillAll (Colour (0xff14161au));
-            const int numWhite = jmax (1, static_cast<int> (getWidth() / jmax (8.0f, keyWidth)));
+            const int numWhite = jmax (1, static_cast<int> (static_cast<float> (getWidth()) / jmax (8.0f, keyWidth)));
             for (int i = 0; i < numWhite; ++i)
             {
-                const Rectangle<float> kr (i * keyWidth, 0.0f, keyWidth - 1.0f, static_cast<float> (getHeight()));
+                const Rectangle<float> kr (static_cast<float> (i) * keyWidth, 0.0f, keyWidth - 1.0f, static_cast<float> (getHeight()));
                 g.setColour (Colour (0xffe6e9efu));
                 g.fillRect (kr);
             }
@@ -1890,6 +2414,7 @@ namespace torq
         AudioDeviceSelectorComponent (AudioDeviceManager& mgr, int, int, int, int, bool, bool, bool, bool) : manager (mgr) {}
         void paint (Graphics& g) override
         {
+            (void) manager;
             g.fillAll (Colour (0xff181b20u));
             g.setColour (Colour (0xffe6e9efu));
             g.drawText ("Audio Device Settings", getLocalBounds().reduced (12), Justification::topLeft);
@@ -1903,8 +2428,11 @@ namespace torq
     public:
         PluginListComponent (AudioPluginFormatManager& fm, KnownPluginList& list, const File&, PropertiesFile*, bool = true)
             : formats (fm), plugins (list) {}
+        [[nodiscard]] TextButton& getOptionsButton() noexcept { return optionsButton; }
+        void removeSelectedPlugins() {}
         void paint (Graphics& g) override
         {
+            (void) formats;
             g.fillAll (Colour (0xff181b20u));
             g.setColour (Colour (0xffe6e9efu));
             g.drawText ("Plug-Ins (" + String (plugins.getNumTypes()) + ")", getLocalBounds().reduced (12), Justification::topLeft);
@@ -1912,6 +2440,7 @@ namespace torq
     private:
         AudioPluginFormatManager& formats;
         KnownPluginList& plugins;
+        TextButton optionsButton { "Options..." };
     };
 
     class AudioProcessorEditor : public Component
@@ -1920,9 +2449,14 @@ namespace torq
         explicit AudioProcessorEditor (AudioProcessor& p) : processor (p) {}
         explicit AudioProcessorEditor (AudioProcessor* p) : processor (*p) {}
         [[nodiscard]] AudioProcessor* getAudioProcessor() const noexcept { return &processor; }
-        void setResizable (bool, bool) {}
+        void setResizable (bool allowHostResize, bool) noexcept { resizableFlag = allowHostResize; }
+        [[nodiscard]] bool isResizable() const noexcept { return resizableFlag; }
         void setResizeLimits (int, int, int, int) {}
+        [[nodiscard]] ComponentBoundsConstrainer* getConstrainer() noexcept { return &constrainer; }
         AudioProcessor& processor;
+    private:
+        bool resizableFlag = false;
+        ComponentBoundsConstrainer constrainer;
     };
 
     class GenericAudioProcessorEditor : public AudioProcessorEditor

@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace torq
@@ -40,7 +41,9 @@ namespace torq
         void runDispatchLoop() { while (! hasStopMessageBeenSent()) runDispatchLoopUntil (16); }
         void stopDispatchLoop() { tq::MessageLoop::instance().requestQuit(); }
         [[nodiscard]] bool hasStopMessageBeenSent() const noexcept { return tq::MessageLoop::instance().quitRequested(); }
-        [[nodiscard]] bool isThisTheMessageThread() const noexcept { return true; }
+        [[nodiscard]] bool isThisTheMessageThread() const noexcept { return std::this_thread::get_id() == messageThreadId; }
+        [[nodiscard]] static bool existsAndIsCurrentThread() noexcept { return getInstance()->isThisTheMessageThread(); }
+        void setCurrentThreadAsMessageThread() noexcept { messageThreadId = std::this_thread::get_id(); }
         void registerBroadcastListener (ChangeListener*) {}
         void deregisterBroadcastListener (ChangeListener*) {}
 
@@ -50,6 +53,9 @@ namespace torq
             explicit Lock (Thread*) {}
             bool lockWasGained() const noexcept { return true; }
         };
+
+    private:
+        std::thread::id messageThreadId { std::this_thread::get_id() };
     };
 
     //==========================================================================
@@ -92,6 +98,7 @@ namespace torq
         static ModifierKeys getCurrentModifiers() noexcept { return ModifierKeys (currentModFlags); }
         static ModifierKeys getCurrentModifiersRealtime() noexcept { return ModifierKeys (currentModFlags); }
         static void setCurrentModifiers (ModifierKeys m) noexcept { currentModFlags = m.flags; }
+        static const ModifierKeys currentModifiers;
 
         bool operator== (const ModifierKeys& o) const noexcept { return flags == o.flags; }
         bool operator!= (const ModifierKeys& o) const noexcept { return flags != o.flags; }
@@ -100,6 +107,8 @@ namespace torq
         int flags = 0;
         static inline int currentModFlags = 0;
     };
+
+    inline const ModifierKeys ModifierKeys::currentModifiers {};
 
     class KeyPress
     {
@@ -324,6 +333,17 @@ namespace torq
             auto it = bindings.find (id);
             if (it != bindings.end()) { it->second.remove (index); sendChangeMessage(); }
         }
+        void removeKeyPress (const KeyPress& kp)
+        {
+            bool changed = false;
+            for (auto& [id, arr] : bindings)
+            {
+                for (int i = arr.size() - 1; i >= 0; --i)
+                    if (arr[i] == kp) { arr.remove (i); changed = true; }
+            }
+            if (changed) sendChangeMessage();
+        }
+        [[nodiscard]] ApplicationCommandManager& getCommandManager() const noexcept { return manager; }
         [[nodiscard]] Array<KeyPress> getKeyPressesAssignedToCommand (CommandID id) const
         {
             auto it = bindings.find (id);
@@ -336,29 +356,31 @@ namespace torq
             return 0;
         }
         void resetToDefaultMappings();
-        [[nodiscard]] std::unique_ptr<XmlElement> createXml (bool = false) const
-        {
-            auto xml = std::make_unique<XmlElement> ("KEYMAPPINGS");
-            for (const auto& [id, arr] : bindings)
-            {
-                for (const auto& kp : arr)
-                {
-                    auto* m = xml->createNewChildElement ("MAPPING");
-                    m->setAttribute ("commandId", String::toHexString (id));
-                    m->setAttribute ("key", kp.getTextDescription());
-                }
-            }
-            return xml;
-        }
+        [[nodiscard]] std::unique_ptr<XmlElement> createXml (bool saveDifferencesFromDefaultSet = false) const;
         bool restoreFromXml (const XmlElement& xml)
         {
             if (! xml.hasTagName ("KEYMAPPINGS")) return false;
-            bindings.clear();
+            if (xml.getBoolAttribute ("basedOnDefaults", false))
+                resetToDefaultMappings();
+            else
+                bindings.clear();
+            std::map<CommandID, Array<KeyPress>> overrides;
             for (auto* m : xml.getChildWithTagNameIterator ("MAPPING"))
             {
                 const CommandID id = m->getStringAttribute ("commandId").getHexValue32();
-                const KeyPress kp = KeyPress::createFromDescription (m->getStringAttribute ("key"));
-                if (id != 0 && kp.isValid()) bindings[id].add (kp);
+                if (id == 0) continue;
+                auto& arr = overrides[id];
+                const String desc = m->getStringAttribute ("key");
+                if (desc.isNotEmpty())
+                {
+                    const KeyPress kp = KeyPress::createFromDescription (desc);
+                    if (kp.isValid()) arr.add (kp);
+                }
+            }
+            for (const auto& [id, arr] : overrides)
+            {
+                if (arr.isEmpty()) bindings.erase (id);
+                else bindings[id] = arr;
             }
             sendChangeMessage();
             return true;
@@ -468,6 +490,63 @@ namespace torq
                 for (const auto& kp : info->defaultKeypresses)
                     bindings[info->commandID].add (kp);
         sendChangeMessage();
+    }
+
+    inline std::unique_ptr<XmlElement> KeyPressMappingSet::createXml (bool saveDifferencesFromDefaultSet) const
+    {
+        auto xml = std::make_unique<XmlElement> ("KEYMAPPINGS");
+        if (! saveDifferencesFromDefaultSet)
+        {
+            for (const auto& [id, arr] : bindings)
+                for (const auto& kp : arr)
+                {
+                    auto* m = xml->createNewChildElement ("MAPPING");
+                    m->setAttribute ("commandId", String::toHexString (id));
+                    m->setAttribute ("key", kp.getTextDescription());
+                }
+            return xml;
+        }
+        xml->setAttribute ("basedOnDefaults", true);
+
+        auto sameKeySet = [] (const Array<KeyPress>& a, const Array<KeyPress>& b) {
+            if (a.size() != b.size()) return false;
+            for (const auto& k : a)
+                if (! b.contains (k)) return false;
+            return true;
+        };
+
+        std::map<CommandID, Array<KeyPress>> defaults;
+        for (int i = 0; i < manager.getNumCommands(); ++i)
+            if (auto* info = manager.getCommandForIndex (i))
+                defaults[info->commandID] = info->defaultKeypresses;
+
+        std::set<CommandID> allIds;
+        for (const auto& [id, _] : defaults) allIds.insert (id);
+        for (const auto& [id, _] : bindings) allIds.insert (id);
+
+        for (CommandID id : allIds)
+        {
+            const auto cur = getKeyPressesAssignedToCommand (id);
+            const auto defIt = defaults.find (id);
+            const Array<KeyPress> def = defIt != defaults.end() ? defIt->second : Array<KeyPress>();
+            if (sameKeySet (cur, def)) continue;
+            if (cur.isEmpty())
+            {
+                auto* m = xml->createNewChildElement ("MAPPING");
+                m->setAttribute ("commandId", String::toHexString (id));
+                m->setAttribute ("key", String());
+            }
+            else
+            {
+                for (const auto& kp : cur)
+                {
+                    auto* m = xml->createNewChildElement ("MAPPING");
+                    m->setAttribute ("commandId", String::toHexString (id));
+                    m->setAttribute ("key", kp.getTextDescription());
+                }
+            }
+        }
+        return xml;
     }
 
     inline bool KeyPressMappingSet::keyPressed (const KeyPress& key, Component*)

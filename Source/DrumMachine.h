@@ -29,8 +29,8 @@ namespace DrumMachine
     int padNote (Sound);
 
     /** Its name ("Closed Hat") and its parameters' prefix ("closedHat"). */
-    juce::String nameOf (Sound);
-    juce::String idOf (Sound);
+    torq::String nameOf (Sound);
+    torq::String idOf (Sound);
 
     /** Notes that cut each other off as one instrument does: the hats (42, 44, 46), the triangle
         (80, 81) and the cuica (78, 79). 0 for a note in no group. A note struck again always cuts its
@@ -82,11 +82,11 @@ namespace DrumMachine
 
         bool operator== (const Settings& o) const
         {
-            return juce::exactlyEqual (tune, o.tune) && juce::exactlyEqual (decay, o.decay) && juce::exactlyEqual (tone, o.tone)
-                && juce::exactlyEqual (level, o.level) && juce::exactlyEqual (pan, o.pan) && juce::exactlyEqual (drive, o.drive)
-                && filter == o.filter && juce::exactlyEqual (cutoff, o.cutoff) && juce::exactlyEqual (resonance, o.resonance)
-                && juce::exactlyEqual (crush, o.crush) && juce::exactlyEqual (reverb, o.reverb) && juce::exactlyEqual (delay, o.delay)
-                && type == o.type && juce::exactlyEqual (start, o.start) && reverse == o.reverse && juce::exactlyEqual (bend, o.bend)
+            return torq::exactlyEqual (tune, o.tune) && torq::exactlyEqual (decay, o.decay) && torq::exactlyEqual (tone, o.tone)
+                && torq::exactlyEqual (level, o.level) && torq::exactlyEqual (pan, o.pan) && torq::exactlyEqual (drive, o.drive)
+                && filter == o.filter && torq::exactlyEqual (cutoff, o.cutoff) && torq::exactlyEqual (resonance, o.resonance)
+                && torq::exactlyEqual (crush, o.crush) && torq::exactlyEqual (reverb, o.reverb) && torq::exactlyEqual (delay, o.delay)
+                && type == o.type && torq::exactlyEqual (start, o.start) && reverse == o.reverse && torq::exactlyEqual (bend, o.bend)
                 && effects == o.effects && choke == o.choke && source == o.source && outputBus == o.outputBus;
         }
     };
@@ -94,7 +94,7 @@ namespace DrumMachine
     constexpr int classicType = 0, modernType = 1, sampleType = 2;
     constexpr int numChokeGroups = 8;
     constexpr int numAuxBuses = 8;
-    juce::StringArray outputBusNames();
+    torq::StringArray outputBusNames();
 
     //==============================================================================
     // Sources: synthesized sounds beside the 30, which belong to no note. Any pad can play one in
@@ -114,7 +114,7 @@ namespace DrumMachine
     };
 
     const SourceInfo& sourceInfo (int source);          // 1 to numSources
-    int sourceWithId (const juce::String& id);          // 0 when there is none of that id
+    int sourceWithId (const torq::String& id);          // 0 when there is none of that id
 
     //==============================================================================
     // Pads. The 30 sounds are the first 30 pads, in the order of Sound. After them come 34 user
@@ -144,13 +144,13 @@ namespace DrumMachine
         every sound had before there were two, unchanged: a hit's level follows how hard it is
         struck and nothing else. A Modern sound is also duller, and where it suits shorter or less
         bent in pitch, the softer it is struck. */
-    juce::StringArray typeNames();
+    torq::StringArray typeNames();
     bool hasTypes (Sound);
 
     /** The types a sound's selector offers, in order: "Classic", "Modern" where it has one, and
         "Sample"; the type (classicType, modernType, sampleType) at a place in that list, and a
         type's place in it. */
-    juce::StringArray typeNamesFor (Sound);
+    torq::StringArray typeNamesFor (Sound);
     int typeAt (Sound, int index);
     int typeIndexFor (Sound, int type);
 
@@ -163,7 +163,7 @@ namespace DrumMachine
     struct Layer
     {
         Sampler::SamplePtr sample;     // none when its file can't be read
-        juce::File file;               // where it is from, kept when it can't be read so it can be found again
+        torq::File file;               // where it is from, kept when it can't be read so it can be found again
         int lowVelocity = 1, highVelocity = 127;
 
         bool plays (int velocity) const noexcept   { return sample != nullptr && velocity >= lowVelocity && velocity <= highVelocity; }
@@ -175,7 +175,7 @@ namespace DrumMachine
     struct Samples
     {
         PadLayers pads;                // the 30 sounds' in the order of Sound, then the user pads'
-        juce::uint32 generation = 0;
+        torq::uint32 generation = 0;
     };
 
     using SamplesPtr = std::shared_ptr<const Samples>;
@@ -186,12 +186,12 @@ namespace DrumMachine
 
     /** The kick's three characters. */
     enum class KickCharacter { boom, punch, hard };
-    juce::StringArray kickCharacterNames();
+    torq::StringArray kickCharacterNames();
 
     /** The filter's types ("Off", "Low-pass", "Band-pass", "High-pass") and the delay's times
         ("1/16" to "1/4 dotted"), with each time's length in beats. */
-    juce::StringArray filterNames();
-    juce::StringArray delayTimeNames();
+    torq::StringArray filterNames();
+    torq::StringArray delayTimeNames();
     double delayBeats (int index);
 
     /** Everything a kit sets. */
@@ -215,8 +215,8 @@ namespace DrumMachine
 
         bool operator== (const KitSettings& o) const
         {
-            return sounds == o.sounds && user == o.user && kick == o.kick && juce::exactlyEqual (drive, o.drive) && juce::exactlyEqual (glue, o.glue) && juce::exactlyEqual (level, o.level)
-                && juce::exactlyEqual (reverbSize, o.reverbSize) && delayTime == o.delayTime && juce::exactlyEqual (feedback, o.feedback);
+            return sounds == o.sounds && user == o.user && kick == o.kick && torq::exactlyEqual (drive, o.drive) && torq::exactlyEqual (glue, o.glue) && torq::exactlyEqual (level, o.level)
+                && torq::exactlyEqual (reverbSize, o.reverbSize) && delayTime == o.delayTime && torq::exactlyEqual (feedback, o.feedback);
         }
     };
 
@@ -228,12 +228,12 @@ namespace DrumMachine
         the seven that were there before them. */
     struct Kit
     {
-        juce::String name, description;
+        torq::String name, description;
         KitSettings settings;
     };
 
     const std::vector<Kit>& kits();
-    int kitIndex (const juce::String& name);   // -1 if there is none of that name
+    int kitIndex (const torq::String& name);   // -1 if there is none of that name
 
     /** The synthesis. A voice for each note, so a tom fill or two congas ring over each other; a
         note struck again, or choked, fades its last hit out over 3 ms instead of stopping it dead,
@@ -259,7 +259,7 @@ namespace DrumMachine
             the sample it started with, which whoever set it must keep until oldestSamplesInUse()
             has passed its generation. */
         void setSamples (SamplesPtr);
-        juce::uint32 oldestSamplesInUse() const noexcept;
+        torq::uint32 oldestSamplesInUse() const noexcept;
 
         /** A note: its sound, if it is one of 35 to 81, and every user pad on that note. */
         void noteOn (int note, float velocity);
@@ -286,9 +286,9 @@ namespace DrumMachine
         int getNumSounding() const;
 
         /** For lights: a count of each sound's hits, and the last one's velocity. Any thread. */
-        juce::uint32 hitsOf (Sound s) const noexcept               { return hitCount[(size_t) s].load (std::memory_order_relaxed); }
+        torq::uint32 hitsOf (Sound s) const noexcept               { return hitCount[(size_t) s].load (std::memory_order_relaxed); }
         float lastVelocityOf (Sound s) const noexcept              { return lastVelocity[(size_t) s].load (std::memory_order_relaxed); }
-        juce::uint32 hitsOfPad (int pad) const noexcept            { return hitCount[(size_t) pad].load (std::memory_order_relaxed); }
+        torq::uint32 hitsOfPad (int pad) const noexcept            { return hitCount[(size_t) pad].load (std::memory_order_relaxed); }
         float lastVelocityOfPad (int pad) const noexcept           { return lastVelocity[(size_t) pad].load (std::memory_order_relaxed); }
 
         /** The layer a pad's last hit played, counted from 0 in the pad's list; -1 when it played
@@ -310,10 +310,10 @@ namespace DrumMachine
 
         /** One hit of a sound (its pad's note unless note is given) at full velocity alone,
             through nothing else: what the window draws. */
-        static juce::AudioBuffer<float> renderOne (const KitSettings&, Sound, double sampleRate, double seconds, int note = -1, SamplesPtr = {});
+        static torq::AudioBuffer<float> renderOne (const KitSettings&, Sound, double sampleRate, double seconds, int note = -1, SamplesPtr = {});
 
         /** The same for any pad, a user pad among them. */
-        static juce::AudioBuffer<float> renderPad (const KitSettings&, int pad, double sampleRate, double seconds, SamplesPtr = {});
+        static torq::AudioBuffer<float> renderPad (const KitSettings&, int pad, double sampleRate, double seconds, SamplesPtr = {});
 
         struct Hit;
 
@@ -333,28 +333,28 @@ namespace DrumMachine
         double rate = 48000.0;
         KitSettings settings;
         SamplesPtr samples;
-        std::array<juce::uint32, (size_t) numPads> turns {};     // each pad's hits on its samples so far: whose turn it is
+        std::array<torq::uint32, (size_t) numPads> turns {};     // each pad's hits on its samples so far: whose turn it is
         std::vector<Hit> hits, fading;   // one each per note
         std::vector<Hit> userHits, userFading;   // and one each per user pad
         int fadeLength = 144;
 
         // The kit's bus: drive, glue and level, smoothed.
-        juce::SmoothedValue<float> driveAmount, glueAmount, outputGain;
+        torq::SmoothedValue<float> driveAmount, glueAmount, outputGain;
         float glueEnvelope = 0.0f, glueAttack = 0.0f, glueRelease = 0.0f;
 
         // The sends' effects: a reverb, and a ping-pong delay timed to the tempo.
         static constexpr int chunk = 256;
         std::array<float, chunk> sendReverbL {}, sendReverbR {}, sendDelayL {}, sendDelayR {};
-        juce::Reverb reverb;
+        torq::Reverb reverb;
         float reverbSizeSet = -1.0f;
         std::vector<float> delayL, delayR;
         int delayWrite = 0;
         double tempo = 120.0;
         float delaySamples = 0.0f, delayGlide = 0.0f, delayToneK = 0.0f, delayToneL = 0.0f, delayToneR = 0.0f;
         int effectsFade = 0;    // samples left of the effects fading after All Sound Off
-        juce::SmoothedValue<float> feedbackAmount;
+        torq::SmoothedValue<float> feedbackAmount;
 
-        std::array<std::atomic<juce::uint32>, (size_t) numPads> hitCount {};
+        std::array<std::atomic<torq::uint32>, (size_t) numPads> hitCount {};
         std::array<std::atomic<float>, (size_t) numPads> lastVelocity {};
         std::array<std::atomic<int>, (size_t) numPads> lastLayer {};   // one more than the layer; 0 for none
         std::array<std::atomic<float>, (size_t) numPads> padReduction {};
@@ -364,7 +364,7 @@ namespace DrumMachine
 
 namespace BuiltInEffects
 {
-    juce::PluginDescription basicDrumsDescription();
+    torq::PluginDescription basicDrumsDescription();
 
     /** Basic Drums, the drum machine built in (DrumMachine), as an instrument: each sound's tune,
         decay, tone, level, pan and drive, its type, the kick's character and the
@@ -382,9 +382,9 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override              { return 10.0; }
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
         using Sound = DrumMachine::Sound;
         static std::optional<Sound> soundFor (int note)            { return DrumMachine::soundFor (note); }
@@ -400,7 +400,7 @@ namespace BuiltInEffects
         void applySettings (const DrumMachine::KitSettings&);
 
         /** The kit last chosen ("Standard" to start with); whether the parameters still hold it exactly. */
-        juce::String getKitName() const                            { return kitName; }
+        torq::String getKitName() const                            { return kitName; }
         bool kitModified() const;
 
         /** Plays a note now, as a pad does: added to the next block. Any thread. */
@@ -417,10 +417,10 @@ namespace BuiltInEffects
             colour (none set: transparent, and the window picks one); and its note. A sound's pad
             can be given a name and a colour too, which show while its type is Sample (its note is
             its own and stays). Names, colours and notes are kept in the state and in presets. Message thread. */
-        juce::String getPadName (int pad) const;
-        void setPadName (int pad, const juce::String&);
-        juce::Colour getPadColour (int pad) const;
-        void setPadColour (int pad, juce::Colour);
+        torq::String getPadName (int pad) const;
+        void setPadName (int pad, const torq::String&);
+        torq::Colour getPadColour (int pad) const;
+        void setPadColour (int pad, torq::Colour);
         int getPadNote (int pad) const;
         void setPadNote (int pad, int note);
 
@@ -452,7 +452,7 @@ namespace BuiltInEffects
         void setEffects (int pad, const DrumMachine::PadEffects&);
 
         /** Counts up when any pad's effects change. */
-        juce::uint32 getEffectsVersion() const noexcept             { return effectsVersion.load(); }
+        torq::uint32 getEffectsVersion() const noexcept             { return effectsVersion.load(); }
 
         /** The kit as the piano roll's drum grid lists it: General MIDI's 47 rows, a row of a
             sound's pad that plays samples under the name given to it, and a row for each user pad
@@ -466,11 +466,11 @@ namespace BuiltInEffects
         bool hasOwnLook (int pad) const;
 
         /** Counts up when a user pad's name, colour or note changes. */
-        juce::uint32 getPadsVersion() const noexcept                { return padsVersion.load(); }
+        torq::uint32 getPadsVersion() const noexcept                { return padsVersion.load(); }
 
-        juce::AudioParameterFloat* parameterOf (int pad, const juce::String& what) const;
-        juce::AudioParameterChoice* filterParameter (int pad) const noexcept  { return of (pad).filter; }
-        juce::AudioParameterBool* reverseParameter (int pad) const noexcept   { return of (pad).reverse; }
+        torq::AudioParameterFloat* parameterOf (int pad, const torq::String& what) const;
+        torq::AudioParameterChoice* filterParameter (int pad) const noexcept  { return of (pad).filter; }
+        torq::AudioParameterBool* reverseParameter (int pad) const noexcept   { return of (pad).reverse; }
 
         /** Whether a pad plays samples now: a user pad, or a sound whose type is Sample, that has no source. */
         bool playsSamples (int pad) const;
@@ -479,11 +479,11 @@ namespace BuiltInEffects
 
         /** A parameter of a sound, by its suffix: "tune", "decay", "tone", "level", "pan", "drive",
             "cutoff", "resonance", "crush", "reverb", "delay", and for a Sample "start" or "bend"; and its filter's type. */
-        juce::AudioParameterFloat* parameterOf (Sound, const juce::String& what) const;
-        juce::AudioParameterChoice* filterParameter (Sound s) const noexcept { return sounds[(size_t) s].filter; }
+        torq::AudioParameterFloat* parameterOf (Sound, const torq::String& what) const;
+        torq::AudioParameterChoice* filterParameter (Sound s) const noexcept { return sounds[(size_t) s].filter; }
 
         /** A sound's type: a choice among DrumMachine::typeNamesFor (s). */
-        juce::AudioParameterChoice* typeParameter (Sound s) const noexcept   { return sounds[(size_t) s].type; }
+        torq::AudioParameterChoice* typeParameter (Sound s) const noexcept   { return sounds[(size_t) s].type; }
 
         /** A sound's type as the engine knows it (DrumMachine::classicType, modernType, sampleType);
             setting one the sound hasn't (Modern, for nine of them) sets Classic. */
@@ -491,7 +491,7 @@ namespace BuiltInEffects
         void setType (Sound, int type);
 
         /** A Sample's own settings: where it starts ("start"), how far off pitch ("bend"), and backwards or not. */
-        juce::AudioParameterBool* reverseParameter (Sound s) const noexcept  { return sounds[(size_t) s].reverse; }
+        torq::AudioParameterBool* reverseParameter (Sound s) const noexcept  { return sounds[(size_t) s].reverse; }
 
         //==============================================================================
         // Samples on the pads. Message thread; the hits take them up at their next block.
@@ -506,35 +506,35 @@ namespace BuiltInEffects
             velocity after the ones there (so they take turns), the pad's type becomes Sample, and
             its decay is made long enough for the longest of them to play whole. An error (no room
             for a layer or for its memory: what fitted is kept), or empty. */
-        juce::String addSamples (int pad, const std::vector<std::pair<Sampler::SamplePtr, juce::File>>&);
-        juce::String addSamples (Sound s, const std::vector<std::pair<Sampler::SamplePtr, juce::File>>& given)   { return addSamples ((int) s, given); }
+        torq::String addSamples (int pad, const std::vector<std::pair<Sampler::SamplePtr, torq::File>>&);
+        torq::String addSamples (Sound s, const std::vector<std::pair<Sampler::SamplePtr, torq::File>>& given)   { return addSamples ((int) s, given); }
 
         /** Files given to a pad: read through the store every sampler shares, then as addSamples. */
-        juce::String addFiles (int pad, const juce::Array<juce::File>&);
-        juce::String addFiles (Sound s, const juce::Array<juce::File>& files)      { return addFiles ((int) s, files); }
+        torq::String addFiles (int pad, const torq::Array<torq::File>&);
+        torq::String addFiles (Sound s, const torq::Array<torq::File>& files)      { return addFiles ((int) s, files); }
 
         /** Counts up each time any pad's layers are set, so a window knows to read them again. */
-        juce::uint32 getSamplesVersion() const noexcept                { return samplesVersion.load(); }
+        torq::uint32 getSamplesVersion() const noexcept                { return samplesVersion.load(); }
         DrumMachine::SamplesPtr getSamples() const;
 
         /** Samples named in its state that could not be read when it was last restored, with why;
             the files its layers name, each once; and the memory its samples take, each counted once. */
-        juce::StringArray getMissing() const                           { return missing; }
-        juce::Array<juce::File> getFiles() const;
-        juce::int64 bytesHeld() const;
+        torq::StringArray getMissing() const                           { return missing; }
+        torq::Array<torq::File> getFiles() const;
+        torq::int64 bytesHeld() const;
 
         /** Looks for its missing samples, as Torqwave Sampler does: `found` is one of them where it
             is now, or a folder they may be in. How many layers got their sample back. */
-        int locate (const juce::File& found);
+        int locate (const torq::File& found);
 
         /** Writes the kit as it is now into a folder (made if need be): a kit file named after the
             folder, and beside it, in Samples, a copy of every sample its layers play, which the kit
             file names relative to itself, so the folder can be moved to another computer. Files that
             aren't there are added to `missing`. An error, or empty. */
-        juce::String saveKitWithSamples (const juce::File& folder, juce::StringArray& missing);
+        torq::String saveKitWithSamples (const torq::File& folder, torq::StringArray& missing);
 
         /** Loads a kit file saved that way: its settings, and its samples from beside it. An error, or empty. */
-        juce::String loadKitFile (const juce::File&);
+        torq::String loadKitFile (const torq::File&);
         static constexpr const char* kitFileExtension = ".tqdrums";
 
         /** What a preset carries besides its values: the pads' layers ("samples", as the state keeps
@@ -549,84 +549,84 @@ namespace BuiltInEffects
 
         /** Optional host callback: drops an imported MIDI pattern (such as a Maschine .mxgrp groove)
             directly onto this Basic Drums track at the session cursor. Returns true if placed. */
-        std::function<bool (const juce::MidiFile&, const juce::String& clipName)> onDropPattern;
+        std::function<bool (const torq::MidiFile&, const torq::String& clipName)> onDropPattern;
 
         /** For the tests: what it may hold, in place of Sampler::mostBytes. */
-        void setMostBytes (juce::int64 bytes)                          { most = bytes; }
-        juce::AudioParameterChoice* kickCharacterParameter() const noexcept   { return kickCharacter; }
-        juce::AudioParameterFloat* kitDriveParameter() const noexcept         { return kitDrive; }
-        juce::AudioParameterFloat* glueParameter() const noexcept             { return glue; }
-        juce::AudioParameterFloat* levelParameter() const noexcept            { return level; }
-        juce::AudioParameterFloat* reverbSizeParameter() const noexcept       { return reverbSize; }
-        juce::AudioParameterChoice* delayTimeParameter() const noexcept       { return delayTime; }
-        juce::AudioParameterFloat* feedbackParameter() const noexcept         { return feedback; }
+        void setMostBytes (torq::int64 bytes)                          { most = bytes; }
+        torq::AudioParameterChoice* kickCharacterParameter() const noexcept   { return kickCharacter; }
+        torq::AudioParameterFloat* kitDriveParameter() const noexcept         { return kitDrive; }
+        torq::AudioParameterFloat* glueParameter() const noexcept             { return glue; }
+        torq::AudioParameterFloat* levelParameter() const noexcept            { return level; }
+        torq::AudioParameterFloat* reverbSizeParameter() const noexcept       { return reverbSize; }
+        torq::AudioParameterChoice* delayTimeParameter() const noexcept       { return delayTime; }
+        torq::AudioParameterFloat* feedbackParameter() const noexcept         { return feedback; }
 
     private:
-        void addToState (juce::XmlElement&) const override;
-        void readFromState (const juce::XmlElement&) override;
+        void addToState (torq::XmlElement&) const override;
+        void readFromState (const torq::XmlElement&) override;
 
         struct SoundParameters
         {
-            juce::AudioParameterFloat *tune = nullptr, *decay = nullptr, *tone = nullptr, *level = nullptr, *pan = nullptr, *drive = nullptr;
-            juce::AudioParameterChoice *filter = nullptr, *type = nullptr;
-            juce::AudioParameterFloat *cutoff = nullptr, *resonance = nullptr, *crush = nullptr, *reverb = nullptr, *delay = nullptr;
-            juce::AudioParameterFloat *start = nullptr, *bend = nullptr;
-            juce::AudioParameterBool* reverse = nullptr;
+            torq::AudioParameterFloat *tune = nullptr, *decay = nullptr, *tone = nullptr, *level = nullptr, *pan = nullptr, *drive = nullptr;
+            torq::AudioParameterChoice *filter = nullptr, *type = nullptr;
+            torq::AudioParameterFloat *cutoff = nullptr, *resonance = nullptr, *crush = nullptr, *reverb = nullptr, *delay = nullptr;
+            torq::AudioParameterFloat *start = nullptr, *bend = nullptr;
+            torq::AudioParameterBool* reverse = nullptr;
         };
 
         void setSamples (DrumMachine::PadLayers);
         void clearSamples();
-        void writeSamples (juce::XmlElement& into) const;
-        void readSamples (const juce::XmlElement& from);
-        void writePads (juce::XmlElement& into) const;
-        void readPads (const juce::XmlElement& from);
+        void writeSamples (torq::XmlElement& into) const;
+        void readSamples (const torq::XmlElement& from);
+        void writePads (torq::XmlElement& into) const;
+        void readPads (const torq::XmlElement& from);
         void resetPads();
-        void writeEffects (juce::XmlElement& into) const;
-        void readEffects (const juce::XmlElement& from);
+        void writeEffects (torq::XmlElement& into) const;
+        void readEffects (const torq::XmlElement& from);
         static void setUserDefaults (const SoundParameters&);
-        static juce::String idOfPad (int pad);
+        static torq::String idOfPad (int pad);
         const SoundParameters& of (int pad) const noexcept;
 
         std::array<SoundParameters, (size_t) DrumMachine::numSounds> sounds;
         std::array<SoundParameters, (size_t) DrumMachine::numUserPads> users;   // the user pads': no type, they play samples
 
         // The user pads' names, colours (transparent: none chosen) and notes.
-        std::array<juce::String, (size_t) DrumMachine::numUserPads> userNames;
-        std::array<juce::Colour, (size_t) DrumMachine::numUserPads> userColours;
-        std::array<juce::String, (size_t) DrumMachine::numSounds> soundNames;      // a sound's pad's, shown while it is a Sample
-        std::array<juce::Colour, (size_t) DrumMachine::numSounds> soundColours;
+        std::array<torq::String, (size_t) DrumMachine::numUserPads> userNames;
+        std::array<torq::Colour, (size_t) DrumMachine::numUserPads> userColours;
+        std::array<torq::String, (size_t) DrumMachine::numSounds> soundNames;      // a sound's pad's, shown while it is a Sample
+        std::array<torq::Colour, (size_t) DrumMachine::numSounds> soundColours;
         std::array<std::atomic<int>, (size_t) DrumMachine::numUserPads> userNotes;
         std::array<std::atomic<int>, (size_t) DrumMachine::numPads> chokes {};
         std::array<std::atomic<int>, (size_t) DrumMachine::numPads> sources {};
         std::array<std::atomic<int>, (size_t) DrumMachine::numPads> outputBuses {};
-        std::atomic<juce::uint32> padsVersion { 0 };
+        std::atomic<torq::uint32> padsVersion { 0 };
 
         // Every pad's effects, a value at a time so the audio thread reads them without waiting.
         std::array<std::array<std::atomic<float>, (size_t) DrumMachine::numFx>, (size_t) DrumMachine::numPads> effects;
-        std::atomic<juce::uint32> effectsVersion { 0 };
-        juce::AudioParameterChoice* kickCharacter = nullptr;
-        juce::AudioParameterFloat *kitDrive = nullptr, *glue = nullptr, *level = nullptr, *reverbSize = nullptr, *feedback = nullptr;
-        juce::AudioParameterChoice* delayTime = nullptr;
+        std::atomic<torq::uint32> effectsVersion { 0 };
+        torq::AudioParameterChoice* kickCharacter = nullptr;
+        torq::AudioParameterFloat *kitDrive = nullptr, *glue = nullptr, *level = nullptr, *reverbSize = nullptr, *feedback = nullptr;
+        torq::AudioParameterChoice* delayTime = nullptr;
         DrumMachine::Engine engine;
         float volume = 1.0f;   // CC 7, squared as MIDI's volume usually is
-        juce::String kitName { "Standard" };
+        torq::String kitName { "Standard" };
 
         // Pads clicked in the window, waiting for the audio thread.
-        juce::SpinLock auditionLock;
+        torq::SpinLock auditionLock;
         std::vector<std::pair<int, float>> auditions;
 
         // The pads' layers: swapped under the lock, which the audio thread only tries. Ones taken
         // away are kept until no hit plays from them.
         DrumMachine::SamplesPtr samples, pendingSamples;
         std::vector<DrumMachine::SamplesPtr> retiredSamples;
-        juce::SpinLock samplesLock;
+        torq::SpinLock samplesLock;
         std::atomic<bool> samplesChanged { false };
-        std::atomic<juce::uint32> oldestSamplesInUse { 0 }, samplesVersion { 0 };
-        juce::uint32 samplesGenerations = 0;
-        juce::StringArray missing;
-        juce::File kitFolder;                  // while a kit file is read: where its samples are beside
-        juce::int64 most = Sampler::mostBytes;
+        std::atomic<torq::uint32> oldestSamplesInUse { 0 }, samplesVersion { 0 };
+        torq::uint32 samplesGenerations = 0;
+        torq::StringArray missing;
+        torq::File kitFolder;                  // while a kit file is read: where its samples are beside
+        torq::int64 most = Sampler::mostBytes;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BasicDrumsProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BasicDrumsProcessor)
     };
 }

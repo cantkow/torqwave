@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "EffectPresets.h"
 
 /** The dialog every built-in effect is set up in: a slider with its value for each number (the
@@ -11,39 +11,39 @@
 
     It doesn't apply or preview anything itself: it says when the settings change, when they have
     stayed put for settleMs, and when the switches or buttons are used. */
-class EffectDialog final : public juce::Component,
-                           private juce::Timer
+class EffectDialog final : public torq::Component,
+                           private torq::Timer
 {
 public:
     static constexpr int settleMs = 250;
 
     struct Field
     {
-        juce::String id, label;
+        torq::String id, label;
         double value = 0.0;
         int decimals = 0;
-        juce::StringArray choices {};        // a menu, its value the choice's index
+        torq::StringArray choices {};        // a menu, its value the choice's index
         double min = 0.0, max = 0.0;         // a number's range
         double step = 0.0;                   // a wheel notch or arrow key; 0: one in the last decimal shown
 
         // A text field instead (digits to dial, a time as 1:30): not among the values or presets.
         bool isText = false;
-        juce::String text {}, allowed {};    // allowed: the characters it takes (Space never: it starts the preview)
+        torq::String text {}, allowed {};    // allowed: the characters it takes (Space never: it starts the preview)
         int maxLength = 0;
 
-        static Field textField (juce::String id, juce::String label, juce::String text, juce::String allowed, int maxLength);
+        static Field textField (torq::String id, torq::String label, torq::String text, torq::String allowed, int maxLength);
     };
 
     using Values = EffectPresets::Values;
 
     struct Options
     {
-        juce::String message;                // above the settings; empty for none
+        torq::String message;                // above the settings; empty for none
         std::vector<Field> fields;
-        juce::String presetKey;              // empty: no presets
+        torq::String presetKey;              // empty: no presets
         bool canPreview = true;
-        juce::String applyText = "Apply";
-        juce::String extraText {};           // a button at the left of Apply and Cancel ("Instrument Window..."); empty for none
+        torq::String applyText = "Apply";
+        torq::String extraText {};           // a button at the left of Apply and Cancel ("Instrument Window..."); empty for none
     };
 
     explicit EffectDialog (Options);
@@ -53,22 +53,22 @@ public:
     Values getValues() const;
 
     /** A text field's text, trimmed. */
-    juce::String getText (const juce::String& id) const;
+    torq::String getText (const torq::String& id) const;
 
     /** Every text field's text, trimmed, by its ID. */
-    std::map<juce::String, juce::String> getTexts() const;
+    std::map<torq::String, torq::String> getTexts() const;
 
     /** Sets the fields named (others are left), as a preset does, then calls onChange. */
     void setValues (const Values&);
 
     bool isPreviewOn() const;
-    void setPreviewOn (bool on, juce::NotificationType = juce::sendNotification);
+    void setPreviewOn (bool on, torq::NotificationType = torq::sendNotification);
     bool isBypassed() const;
-    void setBypassed (bool, juce::NotificationType = juce::sendNotification);
+    void setBypassed (bool, torq::NotificationType = torq::sendNotification);
 
     /** A line beside the switches: what the preview is doing ("Processing..."), or why it can't. */
-    void setStatus (const juce::String&);
-    juce::String getStatus() const;
+    void setStatus (const torq::String&);
+    torq::String getStatus() const;
 
     std::function<void (const Values&)> onChange;    // a field changed (each step of a drag too)
     std::function<void (const Values&)> onSettled;   // no change for settleMs since the last one
@@ -82,19 +82,19 @@ public:
     void nudge();
 
     /** Opens it in a modal window of its own over `parent`; the window owns it. */
-    static void show (std::unique_ptr<EffectDialog>, const juce::String& title, juce::Component* parent);
+    static void show (std::unique_ptr<EffectDialog>, const torq::String& title, torq::Component* parent);
 
     /** Closes its window (as Cancel does, unless after Apply). */
     void close();
 
     /** The slider, menu or text field of a field, for tests. */
-    juce::Slider* getSlider (const juce::String& id) const;
-    juce::ComboBox* getMenu (const juce::String& id) const;
-    juce::TextEditor* getTextField (const juce::String& id) const;
+    torq::Slider* getSlider (const torq::String& id) const;
+    torq::ComboBox* getMenu (const torq::String& id) const;
+    torq::TextEditor* getTextField (const torq::String& id) const;
 
     void resized() override;
-    void paint (juce::Graphics&) override;
-    bool keyPressed (const juce::KeyPress&) override;
+    void paint (torq::Graphics&) override;
+    bool keyPressed (const torq::KeyPress&) override;
 
     /** How far a wheel move or arrow key moves a number: notches (a mouse wheel's click is one;
         a trackpad gives fractions) times its step, a tenth of it with Shift; kept in range. */
@@ -111,12 +111,12 @@ private:
 
     Options options;
     std::vector<std::unique_ptr<Row>> rows;
-    juce::Label message;
+    torq::Label message;
     std::unique_ptr<EffectPresets::Bar> presets;
-    juce::ToggleButton preview { "Preview" }, bypass { "Bypass" };
-    juce::Label status;
-    juce::TextButton applyButton, cancelButton { "Cancel" }, extraButton;
+    torq::ToggleButton preview { "Preview" }, bypass { "Bypass" };
+    torq::Label status;
+    torq::TextButton applyButton, cancelButton { "Cancel" }, extraButton;
     bool closing = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectDialog)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectDialog)
 };

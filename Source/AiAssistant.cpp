@@ -6,27 +6,27 @@ namespace Ai
 {
 namespace
 {
-    juce::var message (const juce::String& role, const juce::String& content)
+    torq::var message (const torq::String& role, const torq::String& content)
     {
-        auto m = std::make_unique<juce::DynamicObject>();
+        auto m = std::make_unique<torq::DynamicObject>();
         m->setProperty ("role", role);
         m->setProperty ("content", content);
-        return juce::var (m.release());
+        return torq::var (m.release());
     }
 
-    juce::String savedKey (const Settings& s)
+    torq::String savedKey (const Settings& s)
     {
         const auto key = AiKeychain::load (s.keyAccount().toStdString());
-        return key ? juce::String::fromUTF8 (key->c_str(), (int) key->size()) : juce::String();
+        return key ? torq::String::fromUTF8 (key->c_str(), (int) key->size()) : torq::String();
     }
 
     /** A tool call as a line for the log: its name and its arguments, compactly. */
-    juce::String callText (const juce::String& tool, const juce::String& arguments)
+    torq::String callText (const torq::String& tool, const torq::String& arguments)
     {
-        juce::var args;
-        juce::JSON::parse (arguments, args);
-        const auto compact = args.isObject() && args.getDynamicObject()->getProperties().isEmpty() ? juce::String()
-                                                                                                    : " " + juce::JSON::toString (args, true);
+        torq::var args;
+        torq::JSON::parse (arguments, args);
+        const auto compact = args.isObject() && args.getDynamicObject()->getProperties().isEmpty() ? torq::String()
+                                                                                                    : " " + torq::JSON::toString (args, true);
         return tool + compact.substring (0, 300);
     }
 
@@ -43,15 +43,15 @@ namespace
 namespace
 {
     /** The requests made in any Ask Torq window while the program runs, oldest first. */
-    juce::StringArray& asked()
+    torq::StringArray& asked()
     {
-        static juce::StringArray requests;
+        static torq::StringArray requests;
         return requests;
     }
 
-    juce::String thousands (int n)
+    torq::String thousands (int n)
     {
-        auto digits = juce::String (n);
+        auto digits = torq::String (n);
 
         for (int i = digits.length() - 3; i > 0; i -= 3)
             digits = digits.substring (0, i) + "," + digits.substring (i);
@@ -60,13 +60,13 @@ namespace
     }
 }
 
-juce::String Usage::text() const
+torq::String Usage::text() const
 {
-    juce::String t;
+    torq::String t;
     t << "Context: " << (estimated ? "about " : "") << thousands (contextTokens);
 
     if (window > 0)
-        t << " of " << thousands (window) << " tokens (" << juce::roundToInt (100.0 * share()) << " %)";
+        t << " of " << thousands (window) << " tokens (" << torq::roundToInt (100.0 * share()) << " %)";
     else
         t << " tokens (the server doesn't say the model's limit)";
 
@@ -78,20 +78,20 @@ juce::String Usage::text() const
     return t;
 }
 
-juce::String Turn::said() const
+torq::String Turn::said() const
 {
     return answer.substring (0, maxAnswerSent).trim();
 }
 
-juce::String Turn::after() const
+torq::String Turn::after() const
 {
-    juce::String text;
+    torq::String text;
 
     if (! plan.isEmpty())
     {
         text << "The plan shown for the request before this: ";
 
-        for (int i = 0; i < juce::jmin (plan.size(), maxPlanStepsSent); ++i)
+        for (int i = 0; i < torq::jmin (plan.size(), maxPlanStepsSent); ++i)
             text << (i + 1) << ". " << plan[i] << (i + 1 < plan.size() ? "; " : "");
 
         if (plan.size() > maxPlanStepsSent)
@@ -111,12 +111,12 @@ juce::String Turn::after() const
     return text.isEmpty() ? text : "[" + text.trim() + "]";
 }
 
-juce::String releaseNotesFor()
+torq::String releaseNotesFor()
 {
     return "0.24.1";
 }
 
-bool asksAboutRelease (const juce::String& request)
+bool asksAboutRelease (const torq::String& request)
 {
     const auto r = request.toLowerCase();
 
@@ -127,9 +127,9 @@ bool asksAboutRelease (const juce::String& request)
     return false;
 }
 
-juce::String aboutThisRelease (bool withNotes)
+torq::String aboutThisRelease (bool withNotes)
 {
-    const juce::String line ("This is Torqwave " JUCE_APPLICATION_VERSION_STRING ", a free, open-source audio editor and DAW.");
+    const torq::String line ("This is Torqwave " TORQ_APPLICATION_VERSION_STRING ", a free, open-source audio editor and DAW.");
 
     if (! withNotes)
         return line;
@@ -172,8 +172,8 @@ juce::String aboutThisRelease (bool withNotes)
            "Drums, instruments played from the computer's keys, and over a thousand factory sequence presets.";
 }
 
-Agent::Agent (Settings s, juce::String key, Workspace::Start start, juce::String r, std::vector<Turn> before)
-    : juce::Thread ("Ask Torq"), client (std::move (s), std::move (key)), workspace (std::move (start)), request (std::move (r)),
+Agent::Agent (Settings s, torq::String key, Workspace::Start start, torq::String r, std::vector<Turn> before)
+    : torq::Thread ("Ask Torq"), client (std::move (s), std::move (key)), workspace (std::move (start)), request (std::move (r)),
       earlier (std::move (before))
 {
     workspace.shouldStop = [this] { return threadShouldExit(); };
@@ -201,7 +201,7 @@ void Agent::cancel()
 void Agent::post (Event e)
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         events.push_back (std::move (e));
     }
 
@@ -239,7 +239,7 @@ void Agent::run()
     // The conversation: what the program and the open file are, the turns before (the last few,
     // cut short: the model's context is small), and the request. Each request works on a fresh
     // copy of the file as it is now, so the turns say whether their plans were applied.
-    juce::Array<juce::var> messages { message ("system", workspace.systemMessage() + "\n\n" + aboutThisRelease (asksAboutRelease (request))
+    torq::Array<torq::var> messages { message ("system", workspace.systemMessage() + "\n\n" + aboutThisRelease (asksAboutRelease (request))
                                                              + (earlier.empty() ? "" : "\n\nThis conversation has earlier requests. Each request starts "
                                                                                        "from the file as it is now: an earlier plan is in it only if the "
                                                                                        "user applied it.")) };
@@ -247,7 +247,7 @@ void Agent::run()
     // What became of each plan goes in with the request after it, as the program's note in
     // brackets, not in the model's own words: given as its words, a real model took to ending its
     // answers with a plan and a line saying the user had applied it.
-    juce::String note;
+    torq::String note;
 
     for (auto i = earlier.size() > (size_t) maxTurnsSent ? earlier.size() - (size_t) maxTurnsSent : (size_t) 0; i < earlier.size(); ++i)
     {
@@ -258,48 +258,48 @@ void Agent::run()
 
     messages.add (message ("user", note.isEmpty() ? request : note + "\n\n" + request));
     const auto tools = workspace.tools();
-    std::map<juce::String, int> callsMade;   // each tool and its arguments, how often called
+    std::map<torq::String, int> callsMade;   // each tool and its arguments, how often called
 
     for (int round = 0; round < maxRounds; ++round)
     {
-        const auto reply = client.chat (messages, tools, [this] (const juce::String& text, bool reasoning)
+        const auto reply = client.chat (messages, tools, [this] (const torq::String& text, bool reasoning)
         {
             post ({ reasoning ? Event::Kind::reasoning : Event::Kind::text, text, {}, {} });
         });
 
         if (reply.error.isNotEmpty() || threadShouldExit())
         {
-            post ({ Event::Kind::done, reply.content, threadShouldExit() ? juce::String ("Cancelled.") : reply.error, {} });
+            post ({ Event::Kind::done, reply.content, threadShouldExit() ? torq::String ("Cancelled.") : reply.error, {} });
             return;
         }
 
         count (reply);
 
         // The answer goes back into the conversation as it came, tool calls and all.
-        auto said = std::make_unique<juce::DynamicObject>();
+        auto said = std::make_unique<torq::DynamicObject>();
         said->setProperty ("role", "assistant");
         said->setProperty ("content", reply.content);
 
         if (! reply.toolCalls.empty())
         {
-            juce::Array<juce::var> calls;
+            torq::Array<torq::var> calls;
 
             for (auto& c : reply.toolCalls)
             {
-                auto function = std::make_unique<juce::DynamicObject>();
+                auto function = std::make_unique<torq::DynamicObject>();
                 function->setProperty ("name", c.name);
-                function->setProperty ("arguments", c.arguments.isEmpty() ? juce::String ("{}") : c.arguments);
-                auto call = std::make_unique<juce::DynamicObject>();
+                function->setProperty ("arguments", c.arguments.isEmpty() ? torq::String ("{}") : c.arguments);
+                auto call = std::make_unique<torq::DynamicObject>();
                 call->setProperty ("id", c.id);
                 call->setProperty ("type", "function");
-                call->setProperty ("function", juce::var (function.release()));
-                calls.add (juce::var (call.release()));
+                call->setProperty ("function", torq::var (function.release()));
+                calls.add (torq::var (call.release()));
             }
 
             said->setProperty ("tool_calls", calls);
         }
 
-        messages.add (juce::var (said.release()));
+        messages.add (torq::var (said.release()));
 
         if (reply.toolCalls.empty())
         {
@@ -318,27 +318,27 @@ void Agent::run()
             // A model in a loop asks the same thing again and again. Counted with the plan's length,
             // so a call after a change is a new one: the third time with nothing changed in between,
             // it is told so instead.
-            const auto times = ++callsMade[juce::String (workspace.getSteps().size()) + " " + c.name + " " + c.arguments.trim()];
+            const auto times = ++callsMade[torq::String (workspace.getSteps().size()) + " " + c.name + " " + c.arguments.trim()];
             const auto result = times > 2
-                                    ? juce::String ("{\"ok\": false, \"error\": \"This exact call was already made twice and its result has not changed. Use what it returned, try something else, or finish.\"}")
+                                    ? torq::String ("{\"ok\": false, \"error\": \"This exact call was already made twice and its result has not changed. Use what it returned, try something else, or finish.\"}")
                                     : workspace.run (c.name, c.arguments);
             post ({ Event::Kind::tool, c.name, c.arguments, result });
 
-            auto answer = std::make_unique<juce::DynamicObject>();
+            auto answer = std::make_unique<torq::DynamicObject>();
             answer->setProperty ("role", "tool");
             answer->setProperty ("tool_call_id", c.id);
             answer->setProperty ("content", result);
-            messages.add (juce::var (answer.release()));
+            messages.add (torq::var (answer.release()));
         }
     }
 
     // Out of rounds: the model gets one last turn, without tools, to say what it planned, and
     // the plan so far is offered as it stands rather than thrown away.
-    post ({ Event::Kind::text, "\n\n[It used all " + juce::String (maxRounds) + " rounds of tool calls, so it was asked to finish. The plan may be incomplete.]\n", {}, {} });
+    post ({ Event::Kind::text, "\n\n[It used all " + torq::String (maxRounds) + " rounds of tool calls, so it was asked to finish. The plan may be incomplete.]\n", {}, {} });
     messages.add (message ("user", "You have used every round of tool calls; no more can be made. Say in a few sentences what the plan "
                                    "you made does, and what of the request it leaves undone."));
 
-    const auto reply = client.chat (messages, juce::var (juce::Array<juce::var>()), [this] (const juce::String& text, bool reasoning)
+    const auto reply = client.chat (messages, torq::var (torq::Array<torq::var>()), [this] (const torq::String& text, bool reasoning)
     {
         post ({ reasoning ? Event::Kind::reasoning : Event::Kind::text, text, {}, {} });
     });
@@ -346,7 +346,7 @@ void Agent::run()
     if (reply.error.isEmpty())
         count (reply);
 
-    post ({ Event::Kind::done, reply.content, threadShouldExit() ? juce::String ("Cancelled.") : juce::String(), {} });
+    post ({ Event::Kind::done, reply.content, threadShouldExit() ? torq::String ("Cancelled.") : torq::String(), {} });
 }
 
 void Agent::handleAsyncUpdate()
@@ -354,7 +354,7 @@ void Agent::handleAsyncUpdate()
     std::vector<Event> taken;
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         taken.swap (events);
     }
 
@@ -387,18 +387,18 @@ void Agent::handleAsyncUpdate()
 
 //==============================================================================
 AskPanel::AskPanel (Settings s, std::function<std::optional<Workspace::Start>()> start,
-                    std::function<juce::String (Workspace&, const juce::String&)> apply)
+                    std::function<torq::String (Workspace&, const torq::String&)> apply)
     : settings (std::move (s)), makeStart (std::move (start)), applyPlan (std::move (apply))
 {
     banner.setText ("Experimental. Describe an edit to the open file, to the session in the multitrack view, or (from the Sequencer's Ask Torq button) to "
                     "the sequence in the Sequencer. The model on your server (" + settings.model + ") "
                     "works on a copy: nothing changes until you read its plan and press Apply, and Apply is one undo step.",
-                    juce::dontSendNotification);
-    banner.setColour (juce::Label::textColourId, Theme::warn);
-    banner.setJustificationType (juce::Justification::topLeft);
+                    torq::dontSendNotification);
+    banner.setColour (torq::Label::textColourId, Theme::warn);
+    banner.setJustificationType (torq::Justification::topLeft);
     addAndMakeVisible (banner);
 
-    prompt.setText ("What should change?", juce::dontSendNotification);
+    prompt.setText ("What should change?", torq::dontSendNotification);
     addAndMakeVisible (prompt);
 
     requestBox.setMultiLine (true, true);
@@ -408,9 +408,9 @@ AskPanel::AskPanel (Settings s, std::function<std::optional<Workspace::Start>()>
     requestBox.addKeyListener (this);   // up and down: the requests made before
     addAndMakeVisible (requestBox);
 
-    stats.setColour (juce::Label::textColourId, Theme::dimText);
-    stats.setFont (juce::FontOptions (12.0f));
-    stats.setJustificationType (juce::Justification::topLeft);
+    stats.setColour (torq::Label::textColourId, Theme::dimText);
+    stats.setFont (torq::FontOptions (12.0f));
+    stats.setJustificationType (torq::Justification::topLeft);
     stats.setMinimumHorizontalScale (1.0f);
     addAndMakeVisible (stats);
     showStats (nullptr);
@@ -468,7 +468,7 @@ AskPanel::~AskPanel()
     agent.reset();
 }
 
-void AskPanel::paint (juce::Graphics& g)
+void AskPanel::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 }
@@ -502,14 +502,14 @@ void AskPanel::resized()
 
     if (! suggestionButtons.isEmpty())
     {
-        suggestionView.setBounds (r.removeFromBottom (juce::jmin (suggestionButtons.size() * rowHeight, r.getHeight() / 2)));
+        suggestionView.setBounds (r.removeFromBottom (torq::jmin (suggestionButtons.size() * rowHeight, r.getHeight() / 2)));
         r.removeFromBottom (8);
         const auto width = suggestionView.getMaximumVisibleWidth();
         suggestionRows.setSize (width, suggestionButtons.size() * rowHeight);
 
         for (int i = 0; i < suggestionButtons.size(); ++i)
         {
-            auto row = juce::Rectangle<int> (0, i * rowHeight, width, rowHeight).reduced (0, 2);
+            auto row = torq::Rectangle<int> (0, i * rowHeight, width, rowHeight).reduced (0, 2);
             suggestionButtons[i]->setBounds (row.removeFromRight (90).withSizeKeepingCentre (90, 26));
             suggestionLabels[i]->setBounds (row.withTrimmedRight (8));
         }
@@ -518,9 +518,9 @@ void AskPanel::resized()
     log.setBounds (r);
 }
 
-void AskPanel::setSubject (const juce::String& text, const juce::String& example)
+void AskPanel::setSubject (const torq::String& text, const torq::String& example)
 {
-    prompt.setText (text, juce::dontSendNotification);
+    prompt.setText (text, torq::dontSendNotification);
     requestBox.setTextToShowWhenEmpty (example, Theme::faintText);
 }
 
@@ -539,13 +539,13 @@ void AskPanel::showSuggestions()
         for (auto& suggestion : tools->getSuggestions())
         {
             const auto index = suggestionButtons.size();
-            auto* label = suggestionLabels.add (new juce::Label ({}, juce::String (index + 1) + ". " + suggestion.describe (beatsPerBar)));
-            label->setJustificationType (juce::Justification::centredLeft);
-            label->setFont (juce::FontOptions (13.0f));
+            auto* label = suggestionLabels.add (new torq::Label ({}, torq::String (index + 1) + ". " + suggestion.describe (beatsPerBar)));
+            label->setJustificationType (torq::Justification::centredLeft);
+            label->setFont (torq::FontOptions (13.0f));
             label->setMinimumHorizontalScale (1.0f);
             label->setTooltip (suggestion.describe (beatsPerBar));
 
-            auto* button = suggestionButtons.add (new juce::TextButton (suggestion.canApply() ? "Apply" : "Advice"));
+            auto* button = suggestionButtons.add (new torq::TextButton (suggestion.canApply() ? "Apply" : "Advice"));
             button->setTooltip (suggestion.canApply() ? "Applies this suggestion by itself, as one undo step in the Sequencer"
                                                       : "A sequence can't keep instrument automation: draw it on the track once the sequence is in a session");
             button->onClick = [this, index] { applySuggestion (index); };
@@ -599,15 +599,15 @@ void AskPanel::applyChosen (const std::vector<int>& which)
         return;
     }
 
-    juce::StringArray numbers;
+    torq::StringArray numbers;
 
     for (auto i : chosen)
     {
         applied[(size_t) i] = true;
-        numbers.add (juce::String (i + 1));
+        numbers.add (torq::String (i + 1));
     }
 
-    addLog ("\nApplied " + (chosen.size() == 1 ? "suggestion " : juce::String ("suggestions ")) + numbers.joinIntoString (", ")
+    addLog ("\nApplied " + (chosen.size() == 1 ? "suggestion " : torq::String ("suggestions ")) + numbers.joinIntoString (", ")
                 + " as one undo step: the Sequencer's Undo takes it back.\n", Theme::good);
     updateButtons();
 }
@@ -639,10 +639,10 @@ void AskPanel::updateButtons()
     applyAllButton.setEnabled (! working && anyLeft);
 }
 
-void AskPanel::addLog (const juce::String& text, juce::Colour colour)
+void AskPanel::addLog (const torq::String& text, torq::Colour colour)
 {
     log.moveCaretToEnd();
-    log.setColour (juce::TextEditor::textColourId, colour);
+    log.setColour (torq::TextEditor::textColourId, colour);
     log.insertTextAtCaret (text);
 }
 
@@ -707,12 +707,12 @@ void AskPanel::ask()
     if (lastUsage.share() > fullEnoughToForget && ! earlier.empty())
     {
         earlier.clear();
-        addLog ("The model's context is " + juce::String (juce::roundToInt (100.0 * lastUsage.share()))
+        addLog ("The model's context is " + torq::String (torq::roundToInt (100.0 * lastUsage.share()))
                     + " % full, so this request goes without the earlier ones.\n\n", Theme::warn);
     }
 
     agent = std::make_unique<Agent> (settings, savedKey (settings), std::move (*start), text, std::move (earlier));
-    agent->onText = [this] (const juce::String& t, bool reasoning)
+    agent->onText = [this] (const torq::String& t, bool reasoning)
     {
         if (reasoning && ! reasoningShown)
         {
@@ -727,7 +727,7 @@ void AskPanel::ask()
 
         addLog (t, reasoning ? Theme::faintText : Theme::text);
     };
-    agent->onTool = [this] (const juce::String& tool, const juce::String& arguments, const juce::String& result)
+    agent->onTool = [this] (const torq::String& tool, const torq::String& arguments, const torq::String& result)
     {
         if (reasoningShown)
         {
@@ -735,8 +735,8 @@ void AskPanel::ask()
             reasoningShown = false;
         }
 
-        juce::var r;
-        juce::JSON::parse (result, r);
+        torq::var r;
+        torq::JSON::parse (result, r);
         addLog ("\n> " + callText (tool, arguments) + "\n", Theme::dimText);
 
         if (! (bool) r["ok"])
@@ -744,7 +744,7 @@ void AskPanel::ask()
         else if (const auto step = r["step"].toString(); step.isNotEmpty())
             addLog ("  plan: " + step + "\n", Theme::accentLight);
     };
-    agent->onDone = [this] (const juce::String& answer, const juce::String& error) { finish (answer, error); };
+    agent->onDone = [this] (const torq::String& answer, const torq::String& error) { finish (answer, error); };
     agent->onUsage = [this] (const Usage& u) { showStats (&u); };
     agent->start();
     updateButtons();
@@ -754,10 +754,10 @@ void AskPanel::showStats (const Usage* u)
 {
     lastUsage = u != nullptr ? *u : Usage();
     stats.setText (u != nullptr ? u->text()
-                                : "Context: nothing sent yet. Sent with a request: the last " + juce::String (maxTurnsSent) + " before it, "
-                                      + juce::String (maxAnswerSent) + " characters of each answer.",
-                   juce::dontSendNotification);
-    stats.setColour (juce::Label::textColourId, lastUsage.share() > fullEnoughToForget ? Theme::warn : Theme::dimText);
+                                : "Context: nothing sent yet. Sent with a request: the last " + torq::String (maxTurnsSent) + " before it, "
+                                      + torq::String (maxAnswerSent) + " characters of each answer.",
+                   torq::dontSendNotification);
+    stats.setColour (torq::Label::textColourId, lastUsage.share() > fullEnoughToForget ? Theme::warn : Theme::dimText);
 }
 
 void AskPanel::recall (int direction)
@@ -776,7 +776,7 @@ void AskPanel::recall (int direction)
         recalled = requests.size();
     }
 
-    recalled = juce::jmax (0, recalled + direction);
+    recalled = torq::jmax (0, recalled + direction);
 
     if (recalled >= requests.size())
     {
@@ -791,20 +791,20 @@ void AskPanel::recall (int direction)
     requestBox.moveCaretToEnd();
 }
 
-bool AskPanel::keyPressed (const juce::KeyPress& key, juce::Component*)
+bool AskPanel::keyPressed (const torq::KeyPress& key, torq::Component*)
 {
     // Up on the box's first line and down on its last walk the earlier requests; elsewhere in a
     // request of several lines they move the caret, as they do in any text.
     const auto text = requestBox.getText();
     const auto caret = requestBox.getCaretPosition();
 
-    if (key == juce::KeyPress::upKey && ! text.substring (0, caret).containsChar ('\n'))
+    if (key == torq::KeyPress::upKey && ! text.substring (0, caret).containsChar ('\n'))
     {
         recall (-1);
         return true;
     }
 
-    if (key == juce::KeyPress::downKey && recalled >= 0 && ! text.substring (caret).containsChar ('\n'))
+    if (key == torq::KeyPress::downKey && recalled >= 0 && ! text.substring (caret).containsChar ('\n'))
     {
         recall (1);
         return true;
@@ -833,7 +833,7 @@ void AskPanel::newChat()
     updateButtons();
 }
 
-void AskPanel::finish (const juce::String& answer, const juce::String& error)
+void AskPanel::finish (const torq::String& answer, const torq::String& error)
 {
     if (error.isNotEmpty())
     {
@@ -878,7 +878,7 @@ void AskPanel::finish (const juce::String& answer, const juce::String& error)
         addLog (allInOneStep (w) ? "\n\nThe plan, applied as one undo step:\n" : "\n\nThe plan:\n", Theme::textStrong);
 
         for (int i = 0; i < steps.size(); ++i)
-            addLog (juce::String (i + 1) + ". " + steps[i] + "\n", Theme::text);
+            addLog (torq::String (i + 1) + ". " + steps[i] + "\n", Theme::text);
 
         if (w.rackChanged())
             addLog ("The effects rack is changed too; that isn't part of the undo step.\n", Theme::warn);
@@ -903,13 +903,13 @@ void AskPanel::finish (const juce::String& answer, const juce::String& error)
 
 //==============================================================================
 SettingsView::SettingsView (std::function<Settings()> get, std::function<void (const Settings&)> set)
-    : juce::Thread ("AI settings"), getSettings (std::move (get)), setSettings (std::move (set))
+    : torq::Thread ("AI settings"), getSettings (std::move (get)), setSettings (std::move (set))
 {
-    endpointLabel.setText ("Endpoint", juce::dontSendNotification);
-    nameLabel.setText ("Name", juce::dontSendNotification);
-    urlLabel.setText ("Server", juce::dontSendNotification);
-    keyLabel.setText ("Key", juce::dontSendNotification);
-    modelLabel.setText ("Model", juce::dontSendNotification);
+    endpointLabel.setText ("Endpoint", torq::dontSendNotification);
+    nameLabel.setText ("Name", torq::dontSendNotification);
+    urlLabel.setText ("Server", torq::dontSendNotification);
+    keyLabel.setText ("Key", torq::dontSendNotification);
+    modelLabel.setText ("Model", torq::dontSendNotification);
 
     for (auto* l : { &endpointLabel, &nameLabel, &urlLabel, &keyLabel, &modelLabel, &keyNote, &status })
         addAndMakeVisible (l);
@@ -934,18 +934,18 @@ SettingsView::SettingsView (std::function<Settings()> get, std::function<void (c
     nameBox.setTextToShowWhenEmpty ("a name for this server", Theme::faintText);
     nameBox.onTextChange = [this] { saveFromFields(); };   // kept as it is typed
 
-    for (auto* c : std::initializer_list<juce::Component*> { &endpointBox, &addButton, &deleteButton, &nameBox })
+    for (auto* c : std::initializer_list<torq::Component*> { &endpointBox, &addButton, &deleteButton, &nameBox })
         addAndMakeVisible (c);
 
-    keyNote.setColour (juce::Label::textColourId, Theme::dimText);
-    status.setColour (juce::Label::textColourId, Theme::dimText);
-    status.setJustificationType (juce::Justification::topLeft);
+    keyNote.setColour (torq::Label::textColourId, Theme::dimText);
+    status.setColour (torq::Label::textColourId, Theme::dimText);
+    status.setJustificationType (torq::Justification::topLeft);
 
     urlBox.setTextToShowWhenEmpty ("http://localhost:11434/v1", Theme::faintText);
     urlBox.onTextChange = [this] { saveFromFields(); };    // kept as it is typed
     addAndMakeVisible (urlBox);
 
-    keyBox.setPasswordCharacter ((juce::juce_wchar) 0x2022);
+    keyBox.setPasswordCharacter ((torq::torq_wchar) 0x2022);
     keyBox.setTextToShowWhenEmpty ("only if the server asks for one", Theme::faintText);
     keyBox.setEnabled (AiKeychain::canStore());
     addAndMakeVisible (keyBox);
@@ -960,8 +960,8 @@ SettingsView::SettingsView (std::function<Settings()> get, std::function<void (c
 
         const auto ok = AiKeychain::store (account.toStdString(), keyBox.getText().toStdString());
         keyBox.clear();
-        status.setText (ok ? "The key is saved in " + juce::String (AiKeychain::whereKept()) + "." : "The key couldn't be saved.",
-                        juce::dontSendNotification);
+        status.setText (ok ? "The key is saved in " + torq::String (AiKeychain::whereKept()) + "." : "The key couldn't be saved.",
+                        torq::dontSendNotification);
         resized();
     };
     forgetKeyButton.onClick = [this]
@@ -969,7 +969,7 @@ SettingsView::SettingsView (std::function<Settings()> get, std::function<void (c
         if (const auto account = getSettings().keyAccount(); account.isNotEmpty())
             AiKeychain::erase (account.toStdString());
 
-        status.setText ("No key is kept for this server.", juce::dontSendNotification);
+        status.setText ("No key is kept for this server.", torq::dontSendNotification);
         resized();
     };
     saveKeyButton.setEnabled (AiKeychain::canStore());
@@ -994,15 +994,15 @@ SettingsView::SettingsView (std::function<Settings()> get, std::function<void (c
     refreshButton.onClick = [this] { startJob (false); };
     testButton.onClick = [this] { startJob (true); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &modelBox, &saveKeyButton, &forgetKeyButton, &refreshButton, &testButton })
+    for (auto* c : std::initializer_list<torq::Component*> { &modelBox, &saveKeyButton, &forgetKeyButton, &refreshButton, &testButton })
         addAndMakeVisible (c);
 
-    keyNote.setText (AiKeychain::canStore() ? "Kept in " + juce::String (AiKeychain::whereKept()) + ", never in Torqwave's settings."
-                                            : "Read from " + juce::String (AiKeychain::whereKept()) + ".",
-                     juce::dontSendNotification);
-    status.setText ("Any server that speaks the OpenAI-compatible API: Ollama, LM Studio, llama.cpp, vLLM and the like.", juce::dontSendNotification);
-    savedNote.setColour (juce::Label::textColourId, Theme::dimText);
-    savedNote.setText ("Changes here are saved as you make them.", juce::dontSendNotification);
+    keyNote.setText (AiKeychain::canStore() ? "Kept in " + torq::String (AiKeychain::whereKept()) + ", never in Torqwave's settings."
+                                            : "Read from " + torq::String (AiKeychain::whereKept()) + ".",
+                     torq::dontSendNotification);
+    status.setText ("Any server that speaks the OpenAI-compatible API: Ollama, LM Studio, llama.cpp, vLLM and the like.", torq::dontSendNotification);
+    savedNote.setColour (torq::Label::textColourId, Theme::dimText);
+    savedNote.setText ("Changes here are saved as you make them.", torq::dontSendNotification);
     addAndMakeVisible (savedNote);
     showEndpoint();
 }
@@ -1011,24 +1011,24 @@ void SettingsView::showEndpoint()
 {
     const auto s = getSettings();
     const auto list = s.listed();
-    endpointBox.clear (juce::dontSendNotification);
+    endpointBox.clear (torq::dontSendNotification);
 
     for (size_t i = 0; i < list.size(); ++i)
-        endpointBox.addItem (list[i].name.isNotEmpty() ? list[i].name : "Server " + juce::String ((int) i + 1), (int) i + 1);
+        endpointBox.addItem (list[i].name.isNotEmpty() ? list[i].name : "Server " + torq::String ((int) i + 1), (int) i + 1);
 
-    if (juce::isPositiveAndBelow (s.current, (int) list.size()))
-        endpointBox.setSelectedItemIndex (s.current, juce::dontSendNotification);
+    if (torq::isPositiveAndBelow (s.current, (int) list.size()))
+        endpointBox.setSelectedItemIndex (s.current, torq::dontSendNotification);
 
     const auto any = ! list.empty();
-    const auto* shown = any && juce::isPositiveAndBelow (s.current, (int) list.size()) ? &list[(size_t) s.current] : nullptr;
-    nameBox.setText (shown != nullptr ? shown->name : juce::String(), false);
+    const auto* shown = any && torq::isPositiveAndBelow (s.current, (int) list.size()) ? &list[(size_t) s.current] : nullptr;
+    nameBox.setText (shown != nullptr ? shown->name : torq::String(), false);
     urlBox.setText (s.serverUrl, false);
-    modelBox.clear (juce::dontSendNotification);
+    modelBox.clear (torq::dontSendNotification);
 
     if (s.model.isNotEmpty())
     {
         modelBox.addItem (s.model, 1);
-        modelBox.setSelectedId (1, juce::dontSendNotification);
+        modelBox.setSelectedId (1, torq::dontSendNotification);
     }
 
     deleteButton.setEnabled (any);
@@ -1043,7 +1043,7 @@ void SettingsView::addEndpoint()
     setSettings (s);
     showEndpoint();
     noteSaved ("a new endpoint");
-    status.setText ("Give the new server's address, then list its models.", juce::dontSendNotification);
+    status.setText ("Give the new server's address, then list its models.", torq::dontSendNotification);
     urlBox.grabKeyboardFocus();
 }
 
@@ -1052,7 +1052,7 @@ void SettingsView::deleteEndpoint()
     auto s = getSettings();
     const auto list = s.listed();
 
-    if (! juce::isPositiveAndBelow (s.current, (int) list.size()))
+    if (! torq::isPositiveAndBelow (s.current, (int) list.size()))
         return;
 
     // Its key goes too, unless another server in the list has the same address.
@@ -1073,13 +1073,13 @@ void SettingsView::deleteEndpoint()
     showEndpoint();
     noteSaved (name.quoted() + " deleted");
     status.setText (name.quoted() + " is deleted" + (account.isNotEmpty() && ! shared && AiKeychain::canStore() ? ", with its key." : "."),
-                    juce::dontSendNotification);
+                    torq::dontSendNotification);
 }
 
 SettingsView::~SettingsView()
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         if (jobClient != nullptr)
             jobClient->cancel();
@@ -1140,9 +1140,9 @@ void SettingsView::resized()
     status.setBounds (r.withTrimmedLeft (70));
 }
 
-void SettingsView::noteSaved (const juce::String& what)
+void SettingsView::noteSaved (const torq::String& what)
 {
-    savedNote.setText ("Saved at " + juce::Time::getCurrentTime().toString (false, true, true, true) + ": " + what + ".", juce::dontSendNotification);
+    savedNote.setText ("Saved at " + torq::Time::getCurrentTime().toString (false, true, true, true) + ": " + what + ".", torq::dontSendNotification);
 }
 
 void SettingsView::saveFromFields()
@@ -1155,7 +1155,7 @@ void SettingsView::saveFromFields()
     s.endpoints = s.listed();
     auto renamed = false;
 
-    if (juce::isPositiveAndBelow (s.current, (int) s.endpoints.size()))
+    if (torq::isPositiveAndBelow (s.current, (int) s.endpoints.size()))
     {
         const auto name = nameBox.getText().trim();
         auto& e = s.endpoints[(size_t) s.current];
@@ -1168,8 +1168,8 @@ void SettingsView::saveFromFields()
 
     const auto first = endpointBox.getNumItems() == 0 && ! s.endpoints.empty();
     setSettings (s);
-    const auto shownName = juce::isPositiveAndBelow (s.current, (int) s.endpoints.size()) && s.endpoints[(size_t) s.current].name.isNotEmpty()
-                               ? s.endpoints[(size_t) s.current].name : juce::String ("the server");
+    const auto shownName = torq::isPositiveAndBelow (s.current, (int) s.endpoints.size()) && s.endpoints[(size_t) s.current].name.isNotEmpty()
+                               ? s.endpoints[(size_t) s.current].name : torq::String ("the server");
 
     if (renamed)
         noteSaved ("the name " + shownName);
@@ -1182,11 +1182,11 @@ void SettingsView::saveFromFields()
     else if (renamed)
     {
         endpointBox.changeItemText (s.current + 1, s.endpoints[(size_t) s.current].name);
-        endpointBox.setSelectedId (s.current + 1, juce::dontSendNotification);   // shows the new text
+        endpointBox.setSelectedId (s.current + 1, torq::dontSendNotification);   // shows the new text
     }
 }
 
-juce::String SettingsView::keyFor (const Settings& s) const
+torq::String SettingsView::keyFor (const Settings& s) const
 {
     return savedKey (s);
 }
@@ -1201,69 +1201,69 @@ void SettingsView::startJob (bool test)
 
     if (jobSettings.baseUrl().isEmpty())
     {
-        status.setText ("Give the server's address first.", juce::dontSendNotification);
+        status.setText ("Give the server's address first.", torq::dontSendNotification);
         return;
     }
 
     if (test && jobSettings.model.isEmpty())
     {
-        status.setText ("Choose a model first: List Models asks the server for them.", juce::dontSendNotification);
+        status.setText ("Choose a model first: List Models asks the server for them.", torq::dontSendNotification);
         return;
     }
 
     jobIsTest = test;
     jobKey = keyFor (jobSettings);
-    status.setText (test ? "Asking " + jobSettings.model + "..." : "Asking " + jobSettings.baseUrl() + " for its models...", juce::dontSendNotification);
+    status.setText (test ? "Asking " + jobSettings.model + "..." : "Asking " + jobSettings.baseUrl() + " for its models...", torq::dontSendNotification);
     startThread();
 }
 
 void SettingsView::run()
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         jobClient = std::make_unique<Client> (jobSettings, jobKey);
     }
 
-    juce::String text, error;
-    juce::StringArray models;
-    const auto started = juce::Time::getMillisecondCounterHiRes();
+    torq::String text, error;
+    torq::StringArray models;
+    const auto started = torq::Time::getMillisecondCounterHiRes();
 
     if (jobIsTest)
     {
-        const auto r = jobClient->chat (juce::Array<juce::var> { message ("user", "Reply with exactly these words: Torqwave is connected.") }, {});
-        const auto seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        const auto r = jobClient->chat (torq::Array<torq::var> { message ("user", "Reply with exactly these words: Torqwave is connected.") }, {});
+        const auto seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
         error = r.error;
-        text = "It answered in " + juce::String (seconds, 1) + " s: " + r.content.trim().substring (0, 200).quoted();
+        text = "It answered in " + torq::String (seconds, 1) + " s: " + r.content.trim().substring (0, 200).quoted();
     }
     else
     {
         models = jobClient->listModels (error);
-        text = juce::String (models.size()) + (models.size() == 1 ? " model." : " models.");
+        text = torq::String (models.size()) + (models.size() == 1 ? " model." : " models.");
     }
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         jobClient.reset();
     }
 
-    juce::MessageManager::callAsync ([safe = self, text, error, models]
+    torq::MessageManager::callAsync ([safe = self, text, error, models]
     {
         if (safe == nullptr)
             return;
 
-        safe->status.setText (error.isNotEmpty() ? error : text, juce::dontSendNotification);
+        safe->status.setText (error.isNotEmpty() ? error : text, torq::dontSendNotification);
 
         if (! models.isEmpty())
         {
             const auto current = safe->getSettings().model;
-            safe->modelBox.clear (juce::dontSendNotification);
+            safe->modelBox.clear (torq::dontSendNotification);
             safe->modelBox.addItemList (models, 1);
             const auto index = models.indexOf (current);
 
             if (index >= 0)
-                safe->modelBox.setSelectedItemIndex (index, juce::dontSendNotification);
+                safe->modelBox.setSelectedItemIndex (index, torq::dontSendNotification);
             else
-                safe->modelBox.setSelectedItemIndex (0, juce::sendNotification);
+                safe->modelBox.setSelectedItemIndex (0, torq::sendNotification);
         }
     });
 }

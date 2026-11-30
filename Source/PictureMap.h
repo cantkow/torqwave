@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 class AudioSnapshot;
 
@@ -39,8 +39,8 @@ public:
     /** From pieces (merged where they join up; the identity when they are). */
     static PictureMap fromPieces (std::vector<Piece>);
 
-    juce::String toString() const;
-    static PictureMap fromString (const juce::String&);
+    torq::String toString() const;
+    static PictureMap fromString (const torq::String&);
 
     bool operator== (const PictureMap& other) const;
     bool operator!= (const PictureMap& other) const   { return ! operator== (other); }

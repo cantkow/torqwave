@@ -15,13 +15,13 @@ OpenFiles::~OpenFiles()
 
 const AudioDocument& OpenFiles::documentAt (int index) const
 {
-    jassert (juce::isPositiveAndBelow (index, size()));
+    jassert (torq::isPositiveAndBelow (index, size()));
     return index == active ? engine.document : *entries[(size_t) index].aside;
 }
 
 AudioDocument& OpenFiles::documentAt (int index)
 {
-    jassert (juce::isPositiveAndBelow (index, size()));
+    jassert (torq::isPositiveAndBelow (index, size()));
     return index == active ? engine.document : *entries[(size_t) index].aside;
 }
 
@@ -33,18 +33,18 @@ void OpenFiles::closeAll()
     close (0);
 }
 
-juce::String OpenFiles::nameAt (int index) const
+torq::String OpenFiles::nameAt (int index) const
 {
     if (const auto link = linkAt (index))
         return link->clipName + " (Clip)";
 
     const auto file = documentAt (index).getFile();
-    return file == juce::File() ? juce::String ("Untitled") : file.getFileName();
+    return file == torq::File() ? torq::String ("Untitled") : file.getFileName();
 }
 
-juce::uint32 OpenFiles::addToSession (SessionState& s, int index, int track, juce::int64 position) const
+torq::uint32 OpenFiles::addToSession (SessionState& s, int index, int track, torq::int64 position) const
 {
-    if (! juce::isPositiveAndBelow (index, size()) || ! documentAt (index).hasAudio())
+    if (! torq::isPositiveAndBelow (index, size()) || ! documentAt (index).hasAudio())
         return 0;
 
     const auto& doc = documentAt (index);
@@ -52,21 +52,21 @@ juce::uint32 OpenFiles::addToSession (SessionState& s, int index, int track, juc
 
     if (s.getLength() == 0)
         s.sampleRate = doc.getSampleRate();
-    else if (! juce::exactlyEqual (doc.getSampleRate(), s.sampleRate))
+    else if (! torq::exactlyEqual (doc.getSampleRate(), s.sampleRate))
         audio = SampleRateConverter::convert (*audio, doc.getSampleRate(), s.sampleRate);
 
     const auto id = SessionEdits::addClip (s, track, doc.getFile(), std::move (audio), position);
 
     if (const auto where = s.findClip (id))
-        s.tracks[(size_t) where->first].clips[(size_t) where->second].name = doc.getFile() != juce::File() ? doc.getFile().getFileNameWithoutExtension()
+        s.tracks[(size_t) where->first].clips[(size_t) where->second].name = doc.getFile() != torq::File() ? doc.getFile().getFileNameWithoutExtension()
                                                                                                              : nameAt (index);
 
     return id;
 }
 
-int OpenFiles::indexOf (const juce::File& file) const
+int OpenFiles::indexOf (const torq::File& file) const
 {
-    if (file == juce::File())
+    if (file == torq::File())
         return -1;
 
     for (int i = 0; i < size(); ++i)
@@ -78,7 +78,7 @@ int OpenFiles::indexOf (const juce::File& file) const
 
 void OpenFiles::setLink (int index, std::shared_ptr<const SoundDesign::ClipEdit> link)
 {
-    if (! juce::isPositiveAndBelow (index, size()))
+    if (! torq::isPositiveAndBelow (index, size()))
         return;
 
     entries[(size_t) index].link = std::move (link);
@@ -87,10 +87,10 @@ void OpenFiles::setLink (int index, std::shared_ptr<const SoundDesign::ClipEdit>
 
 std::shared_ptr<const SoundDesign::ClipEdit> OpenFiles::linkAt (int index) const
 {
-    return juce::isPositiveAndBelow (index, size()) ? entries[(size_t) index].link : nullptr;
+    return torq::isPositiveAndBelow (index, size()) ? entries[(size_t) index].link : nullptr;
 }
 
-int OpenFiles::indexOfClip (juce::uint32 clipId) const
+int OpenFiles::indexOfClip (torq::uint32 clipId) const
 {
     for (int i = 0; i < size(); ++i)
         if (entries[(size_t) i].link != nullptr && entries[(size_t) i].link->clipId == clipId)
@@ -101,7 +101,7 @@ int OpenFiles::indexOfClip (juce::uint32 clipId) const
 
 bool OpenFiles::isBlank (const AudioDocument& doc) const
 {
-    return ! doc.hasAudio() && doc.getFile() == juce::File() && ! doc.isDirty();
+    return ! doc.hasAudio() && doc.getFile() == torq::File() && ! doc.isDirty();
 }
 
 void OpenFiles::prepareForAnother (const FilePlace& place)
@@ -118,7 +118,7 @@ void OpenFiles::prepareForAnother (const FilePlace& place)
 
 std::optional<FilePlace> OpenFiles::activate (int index, const FilePlace& place)
 {
-    if (index == active || ! juce::isPositiveAndBelow (index, size()))
+    if (index == active || ! torq::isPositiveAndBelow (index, size()))
         return std::nullopt;
 
     entries[(size_t) active].place = place;
@@ -134,7 +134,7 @@ std::optional<FilePlace> OpenFiles::activate (int index, const FilePlace& place)
 
 std::optional<FilePlace> OpenFiles::close (int index)
 {
-    if (! juce::isPositiveAndBelow (index, size()))
+    if (! torq::isPositiveAndBelow (index, size()))
         return std::nullopt;
 
     if (index != active)
@@ -169,9 +169,9 @@ std::optional<FilePlace> OpenFiles::close (int index)
     return place;
 }
 
-juce::Array<int> OpenFiles::unsaved() const
+torq::Array<int> OpenFiles::unsaved() const
 {
-    juce::Array<int> out;
+    torq::Array<int> out;
 
     for (int i = 0; i < size(); ++i)
         if (documentAt (i).isDirty() && documentAt (i).hasAudio())
@@ -183,15 +183,15 @@ juce::Array<int> OpenFiles::unsaved() const
 //==============================================================================
 namespace
 {
-    juce::String lengthText (juce::int64 frames, double rate)
+    torq::String lengthText (torq::int64 frames, double rate)
     {
-        const auto ms = rate > 0.0 ? (juce::int64) std::llround ((double) frames * 1000.0 / rate) : 0;
-        return juce::String::formatted ("%d:%02d.%03d", (int) (ms / 60000), (int) ((ms / 1000) % 60), (int) (ms % 1000));
+        const auto ms = rate > 0.0 ? (torq::int64) std::llround ((double) frames * 1000.0 / rate) : 0;
+        return torq::String::formatted ("%d:%02d.%03d", (int) (ms / 60000), (int) ((ms / 1000) % 60), (int) (ms % 1000));
     }
 
-    juce::String rateText (double rate)
+    torq::String rateText (double rate)
     {
-        return juce::String (rate / 1000.0, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " kHz";
+        return torq::String (rate / 1000.0, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " kHz";
     }
 }
 
@@ -199,7 +199,7 @@ FilesPanel::FilesPanel (OpenFiles& f) : files (f)
 {
     list.setRowHeight (rowHeight);
     list.setRowSelectedOnMouseDown (false);   // a click switches on mouse up, so a drag does not switch
-    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+    list.setColour (torq::ListBox::backgroundColourId, torq::Colours::transparentBlack);
     list.setOutlineThickness (0);
     addAndMakeVisible (list);
     files.addChangeListener (this);
@@ -210,9 +210,9 @@ FilesPanel::~FilesPanel()
     files.removeChangeListener (this);
 }
 
-juce::String FilesPanel::describeRow (int row) const
+torq::String FilesPanel::describeRow (int row) const
 {
-    if (! juce::isPositiveAndBelow (row, files.size()))
+    if (! torq::isPositiveAndBelow (row, files.size()))
         return {};
 
     const auto& doc = files.documentAt (row);
@@ -223,13 +223,13 @@ juce::String FilesPanel::describeRow (int row) const
 
     const auto channels = doc.getNumChannels();
     return text + " - " + lengthText (doc.getNumFrames(), doc.getSampleRate()) + ", " + rateText (doc.getSampleRate()) + ", "
-           + (channels == 1 ? juce::String ("mono") : channels == 2 ? juce::String ("stereo") : juce::String (channels) + " ch")
-           + ", " + juce::String (doc.getSourceBitDepth()) + "-bit";
+           + (channels == 1 ? torq::String ("mono") : channels == 2 ? torq::String ("stereo") : torq::String (channels) + " ch")
+           + ", " + torq::String (doc.getSourceBitDepth()) + "-bit";
 }
 
 void FilesPanel::clickRow (int row, bool close)
 {
-    if (! juce::isPositiveAndBelow (row, files.size()))
+    if (! torq::isPositiveAndBelow (row, files.size()))
         return;
 
     if (close)
@@ -243,12 +243,12 @@ void FilesPanel::clickRow (int row, bool close)
     }
 }
 
-juce::var FilesPanel::dragDescription (int row)
+torq::var FilesPanel::dragDescription (int row)
 {
-    return "openfile:" + juce::String (row);
+    return "openfile:" + torq::String (row);
 }
 
-int FilesPanel::rowOfDrag (const juce::var& description)
+int FilesPanel::rowOfDrag (const torq::var& description)
 {
     const auto text = description.toString();
 
@@ -259,9 +259,9 @@ int FilesPanel::rowOfDrag (const juce::var& description)
     return rest.containsOnly ("0123456789") && rest.isNotEmpty() ? rest.getIntValue() : -1;
 }
 
-juce::var FilesPanel::getDragSourceDescription (const juce::SparseSet<int>& rows)
+torq::var FilesPanel::getDragSourceDescription (const torq::SparseSet<int>& rows)
 {
-    if (rows.size() != 1 || ! juce::isPositiveAndBelow (rows[0], files.size()) || ! files.documentAt (rows[0]).hasAudio())
+    if (rows.size() != 1 || ! torq::isPositiveAndBelow (rows[0], files.size()) || ! files.documentAt (rows[0]).hasAudio())
         return {};
 
     return dragDescription (rows[0]);
@@ -273,26 +273,26 @@ void FilesPanel::resized()
     list.setBounds (r);
 }
 
-void FilesPanel::paint (juce::Graphics& g)
+void FilesPanel::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 
     if (files.size() == 1 && ! files.documentAt (0).hasAudio())
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawFittedText ("No files open. Open some with File > Open, or drop them on the editor.", list.getBounds().reduced (6), juce::Justification::centredTop, 3);
+        g.setFont (torq::FontOptions (13.0f));
+        g.drawFittedText ("No files open. Open some with File > Open, or drop them on the editor.", list.getBounds().reduced (6), torq::Justification::centredTop, 3);
     }
 }
 
-void FilesPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool)
+void FilesPanel::paintListBoxItem (int row, torq::Graphics& g, int width, int height, bool)
 {
-    if (! juce::isPositiveAndBelow (row, files.size()) || (files.size() == 1 && ! files.documentAt (0).hasAudio()))
+    if (! torq::isPositiveAndBelow (row, files.size()) || (files.size() == 1 && ! files.documentAt (0).hasAudio()))
         return;
 
     const auto isActive = row == files.getActiveIndex();
     const auto& doc = files.documentAt (row);
-    auto r = juce::Rectangle<int> (width, height).reduced (0, 2);
+    auto r = torq::Rectangle<int> (width, height).reduced (0, 2);
 
     g.setColour (isActive ? Theme::accentDeep : Theme::raised);
     g.fillRoundedRectangle (r.toFloat(), 4.0f);
@@ -311,13 +311,13 @@ void FilesPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int he
     r.removeFromRight (30);
     const auto unsaved = doc.isDirty() && doc.hasAudio();
     g.setColour (isActive ? Theme::textStrong : Theme::text);
-    g.setFont (juce::FontOptions (14.0f, isActive ? juce::Font::bold : juce::Font::plain));
-    g.drawText (files.nameAt (row) + (unsaved ? juce::String (" " + juce::String::charToString (0x2022)) : juce::String()),
-                r.removeFromTop (r.getHeight() / 2 + 1), juce::Justification::bottomLeft, true);
+    g.setFont (torq::FontOptions (14.0f, isActive ? torq::Font::bold : torq::Font::plain));
+    g.drawText (files.nameAt (row) + (unsaved ? torq::String (" " + torq::String::charToString (0x2022)) : torq::String()),
+                r.removeFromTop (r.getHeight() / 2 + 1), torq::Justification::bottomLeft, true);
 
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (describeRow (row).fromFirstOccurrenceOf (" - ", false, false), r, juce::Justification::topLeft, true);
+    g.setFont (torq::FontOptions (12.0f));
+    g.drawText (describeRow (row).fromFirstOccurrenceOf (" - ", false, false), r, torq::Justification::topLeft, true);
 
     const auto c = closeBounds (width).toFloat().reduced (5.0f);
     g.setColour (Theme::dimText);
@@ -325,21 +325,21 @@ void FilesPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int he
     g.drawLine ({ c.getTopRight(), c.getBottomLeft() }, 1.4f);
 }
 
-void FilesPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
+void FilesPanel::listBoxItemClicked (int row, const torq::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
     {
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem ("Show in Editor", [this, row] { clickRow (row, false); });
         menu.addItem ("Close " + files.nameAt (row), [this, row] { clickRow (row, true); });
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         return;
     }
 
     clickRow (row, closeBounds (list.getVisibleRowWidth()).contains (e.getPosition()));
 }
 
-void FilesPanel::changeListenerCallback (juce::ChangeBroadcaster*)
+void FilesPanel::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     list.updateContent();
     list.repaint();
@@ -359,7 +359,7 @@ FileTabs::~FileTabs()
 
 bool FileTabs::hasTabs() const
 {
-    return files.size() > 1 || files.documentAt (0).hasAudio() || files.documentAt (0).getFile() != juce::File();
+    return files.size() > 1 || files.documentAt (0).hasAudio() || files.documentAt (0).getFile() != torq::File();
 }
 
 int FileTabs::tabWidth (int index) const
@@ -368,8 +368,8 @@ int FileTabs::tabWidth (int index) const
     const auto wanted = [this] (int i)
     {
         const auto name = files.nameAt (i) + " *";
-        return juce::jlimit (narrowest, widest,
-                             juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (12.0f)), name) + 38);
+        return torq::jlimit (narrowest, widest,
+                             torq::GlyphArrangement::getStringWidthInt (torq::Font (torq::FontOptions (12.0f)), name) + 38);
     };
 
     auto total = 0;
@@ -380,12 +380,12 @@ int FileTabs::tabWidth (int index) const
     if (total <= getWidth())
         return wanted (index);
 
-    return juce::jmax (narrowest / 2, getWidth() / juce::jmax (1, files.size()));
+    return torq::jmax (narrowest / 2, getWidth() / torq::jmax (1, files.size()));
 }
 
-juce::Rectangle<int> FileTabs::getTabBounds (int index) const
+torq::Rectangle<int> FileTabs::getTabBounds (int index) const
 {
-    if (! juce::isPositiveAndBelow (index, files.size()))
+    if (! torq::isPositiveAndBelow (index, files.size()))
         return {};
 
     auto x = 0;
@@ -396,13 +396,13 @@ juce::Rectangle<int> FileTabs::getTabBounds (int index) const
     return { x, 0, tabWidth (index), getHeight() };
 }
 
-juce::Rectangle<int> FileTabs::getCloseBounds (int index) const
+torq::Rectangle<int> FileTabs::getCloseBounds (int index) const
 {
     const auto tab = getTabBounds (index);
-    return tab.isEmpty() ? tab : juce::Rectangle<int> (tab.getRight() - 20, tab.getCentreY() - 7, 14, 14);
+    return tab.isEmpty() ? tab : torq::Rectangle<int> (tab.getRight() - 20, tab.getCentreY() - 7, 14, 14);
 }
 
-int FileTabs::tabAt (juce::Point<int> p) const
+int FileTabs::tabAt (torq::Point<int> p) const
 {
     for (int i = 0; i < files.size(); ++i)
         if (getTabBounds (i).contains (p))
@@ -411,7 +411,7 @@ int FileTabs::tabAt (juce::Point<int> p) const
     return -1;
 }
 
-void FileTabs::paint (juce::Graphics& g)
+void FileTabs::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
 
@@ -436,8 +436,8 @@ void FileTabs::paint (juce::Graphics& g)
 
         auto text = tab.withTrimmedLeft (10).withTrimmedRight (24);
         g.setColour (active ? Theme::textStrong : Theme::dimText);
-        g.setFont (juce::FontOptions (12.0f, active ? juce::Font::bold : juce::Font::plain));
-        g.drawText (files.nameAt (i), text, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (12.0f, active ? torq::Font::bold : torq::Font::plain));
+        g.drawText (files.nameAt (i), text, torq::Justification::centredLeft, true);
 
         // The ×, or a dot in its place while unsaved and not under the mouse.
         const auto c = getCloseBounds (i).toFloat();
@@ -460,7 +460,7 @@ void FileTabs::paint (juce::Graphics& g)
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 }
 
-void FileTabs::mouseDown (const juce::MouseEvent& e)
+void FileTabs::mouseDown (const torq::MouseEvent& e)
 {
     pressed = tabAt (e.getPosition());
     pressedClose = pressed >= 0 && getCloseBounds (pressed).contains (e.getPosition());
@@ -471,9 +471,9 @@ void FileTabs::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         const auto index = std::exchange (pressed, -1);
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem ("Close " + files.nameAt (index), [this, index] { if (onClose != nullptr) onClose (index); });
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         return;
     }
 
@@ -482,7 +482,7 @@ void FileTabs::mouseDown (const juce::MouseEvent& e)
         onChoose (pressed);
 }
 
-void FileTabs::mouseUp (const juce::MouseEvent& e)
+void FileTabs::mouseUp (const torq::MouseEvent& e)
 {
     const auto index = std::exchange (pressed, -1);
 
@@ -490,23 +490,23 @@ void FileTabs::mouseUp (const juce::MouseEvent& e)
         onClose (index);
 }
 
-void FileTabs::mouseMove (const juce::MouseEvent& e)
+void FileTabs::mouseMove (const torq::MouseEvent& e)
 {
     if (const auto over = tabAt (e.getPosition()); over != hovered)
     {
         hovered = over;
-        setTooltip (over >= 0 ? files.documentAt (over).getFile().getFullPathName() : juce::String());
+        setTooltip (over >= 0 ? files.documentAt (over).getFile().getFullPathName() : torq::String());
         repaint();
     }
 }
 
-void FileTabs::mouseExit (const juce::MouseEvent&)
+void FileTabs::mouseExit (const torq::MouseEvent&)
 {
     hovered = -1;
     repaint();
 }
 
-void FileTabs::changeListenerCallback (juce::ChangeBroadcaster*)
+void FileTabs::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     repaint();
 

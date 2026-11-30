@@ -5,9 +5,9 @@
 
 using Segment = AudioSnapshot::Segment;
 
-juce::int64 AudioClip::getNumFrames() const
+torq::int64 AudioClip::getNumFrames() const
 {
-    juce::int64 total = 0;
+    torq::int64 total = 0;
 
     for (auto& s : segments)
         total += s.length;
@@ -19,10 +19,10 @@ namespace AudioEdits
 {
 namespace
 {
-    juce::Range<juce::int64> clampRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+    torq::Range<torq::int64> clampRange (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
     {
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        return { start, juce::jlimit (start, s.getNumFrames(), end) };
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        return { start, torq::jlimit (start, s.getNumFrames(), end) };
     }
 
     Snapshot assemble (int numChannels, std::vector<Segment> before, std::vector<Segment> middle, std::vector<Segment> after)
@@ -38,19 +38,19 @@ namespace
         return std::make_shared<const AudioSnapshot> (numChannels, std::move (all));
     }
 
-    juce::AudioBuffer<float> readRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+    torq::AudioBuffer<float> readRange (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
     {
         jassert (end - start <= std::numeric_limits<int>::max());
-        juce::AudioBuffer<float> buffer (s.getNumChannels(), (int) (end - start));
+        torq::AudioBuffer<float> buffer (s.getNumChannels(), (int) (end - start));
         s.read (buffer, 0, start, buffer.getNumSamples());
         return buffer;
     }
 }
 
-Snapshot fromBuffer (juce::AudioBuffer<float>&& buffer)
+Snapshot fromBuffer (torq::AudioBuffer<float>&& buffer)
 {
     const auto channels = buffer.getNumChannels();
-    const auto frames = (juce::int64) buffer.getNumSamples();
+    const auto frames = (torq::int64) buffer.getNumSamples();
     auto block = std::make_shared<const AudioBlock> (std::move (buffer));
     std::vector<Segment> segs;
 
@@ -60,56 +60,56 @@ Snapshot fromBuffer (juce::AudioBuffer<float>&& buffer)
     return std::make_shared<const AudioSnapshot> (channels, std::move (segs));
 }
 
-Snapshot blank (int numChannels, juce::int64 frames)
+Snapshot blank (int numChannels, torq::int64 frames)
 {
     constexpr int chunk = 65536;
     std::vector<Segment> segs;
 
     if (numChannels > 0 && frames > 0)
     {
-        juce::AudioBuffer<float> zeros (numChannels, (int) juce::jmin ((juce::int64) chunk, frames));
+        torq::AudioBuffer<float> zeros (numChannels, (int) torq::jmin ((torq::int64) chunk, frames));
         zeros.clear();
         auto block = std::make_shared<const AudioBlock> (std::move (zeros));
 
-        for (juce::int64 at = 0; at < frames; at += chunk)
-            segs.push_back ({ block, 0, juce::jmin ((juce::int64) chunk, frames - at) });
+        for (torq::int64 at = 0; at < frames; at += chunk)
+            segs.push_back ({ block, 0, torq::jmin ((torq::int64) chunk, frames - at) });
     }
 
-    return std::make_shared<const AudioSnapshot> (juce::jmax (0, numChannels), std::move (segs));
+    return std::make_shared<const AudioSnapshot> (torq::jmax (0, numChannels), std::move (segs));
 }
 
-AudioClip copy (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate)
+AudioClip copy (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate)
 {
     const auto r = clampRange (s, start, end);
     return { s.getNumChannels(), sampleRate, s.slice (r.getStart(), r.getEnd()) };
 }
 
-Snapshot remove (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot remove (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     const auto r = clampRange (s, start, end);
     return assemble (s.getNumChannels(), s.slice (0, r.getStart()), {}, s.slice (r.getEnd(), s.getNumFrames()));
 }
 
-Snapshot crop (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot crop (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     const auto r = clampRange (s, start, end);
     return assemble (s.getNumChannels(), {}, s.slice (r.getStart(), r.getEnd()), {});
 }
 
-juce::AudioBuffer<float> matchChannels (const juce::AudioBuffer<float>& source, int numChannels)
+torq::AudioBuffer<float> matchChannels (const torq::AudioBuffer<float>& source, int numChannels)
 {
     const auto srcChannels = source.getNumChannels();
 
     if (srcChannels == numChannels)
         return source;
 
-    juce::AudioBuffer<float> out (numChannels, source.getNumSamples());
+    torq::AudioBuffer<float> out (numChannels, source.getNumSamples());
     out.clear();
 
     // 5.1 or 7.1 to stereo or mono: folded down (mono is the average of the two sides).
     if (Surround::isSurround (srcChannels) && numChannels <= 2)
     {
-        juce::AudioBuffer<float> sides (2, source.getNumSamples());
+        torq::AudioBuffer<float> sides (2, source.getNumSamples());
         Surround::foldDown (source.getArrayOfReadPointers(), srcChannels, sides.getWritePointer (0), sides.getWritePointer (1), source.getNumSamples());
 
         if (numChannels == 2)
@@ -138,12 +138,12 @@ juce::AudioBuffer<float> matchChannels (const juce::AudioBuffer<float>& source, 
 
 Snapshot convertChannels (const AudioSnapshot& s, int numChannels)
 {
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     std::vector<AudioSnapshot::Segment> segments;
 
-    for (juce::int64 start = 0; start < s.getNumFrames(); start += blockSize)
+    for (torq::int64 start = 0; start < s.getNumFrames(); start += blockSize)
     {
-        const auto block = fromBuffer (matchChannels (readRange (s, start, juce::jmin (s.getNumFrames(), start + blockSize)), numChannels));
+        const auto block = fromBuffer (matchChannels (readRange (s, start, torq::jmin (s.getNumFrames(), start + blockSize)), numChannels));
         segments.insert (segments.end(), block->getSegments().begin(), block->getSegments().end());
     }
 
@@ -152,16 +152,16 @@ Snapshot convertChannels (const AudioSnapshot& s, int numChannels)
 
 Snapshot extractChannel (const AudioSnapshot& s, int channel)
 {
-    if (! juce::isPositiveAndBelow (channel, s.getNumChannels()))
+    if (! torq::isPositiveAndBelow (channel, s.getNumChannels()))
         return nullptr;
 
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     std::vector<AudioSnapshot::Segment> segments;
 
-    for (juce::int64 start = 0; start < s.getNumFrames(); start += blockSize)
+    for (torq::int64 start = 0; start < s.getNumFrames(); start += blockSize)
     {
-        const auto all = readRange (s, start, juce::jmin (s.getNumFrames(), start + blockSize));
-        juce::AudioBuffer<float> one (1, all.getNumSamples());
+        const auto all = readRange (s, start, torq::jmin (s.getNumFrames(), start + blockSize));
+        torq::AudioBuffer<float> one (1, all.getNumSamples());
         one.copyFrom (0, 0, all, channel, 0, all.getNumSamples());
         const auto block = fromBuffer (std::move (one));
         segments.insert (segments.end(), block->getSegments().begin(), block->getSegments().end());
@@ -173,7 +173,7 @@ Snapshot extractChannel (const AudioSnapshot& s, int channel)
 Snapshot combineChannels (const std::vector<const AudioSnapshot*>& parts)
 {
     int channels = 0;
-    juce::int64 length = 0;
+    torq::int64 length = 0;
 
     for (auto* p : parts)
     {
@@ -181,24 +181,24 @@ Snapshot combineChannels (const std::vector<const AudioSnapshot*>& parts)
             return nullptr;
 
         channels += p->getNumChannels();
-        length = juce::jmax (length, p->getNumFrames());
+        length = torq::jmax (length, p->getNumFrames());
     }
 
     if (channels == 0)
         return nullptr;
 
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     std::vector<AudioSnapshot::Segment> segments;
 
-    for (juce::int64 start = 0; start < length; start += blockSize)
+    for (torq::int64 start = 0; start < length; start += blockSize)
     {
-        juce::AudioBuffer<float> block (channels, (int) juce::jmin (blockSize, length - start));
+        torq::AudioBuffer<float> block (channels, (int) torq::jmin (blockSize, length - start));
         block.clear();
         int at = 0;
 
         for (auto* p : parts)
         {
-            const auto n = (int) juce::jlimit ((juce::int64) 0, (juce::int64) block.getNumSamples(), p->getNumFrames() - start);
+            const auto n = (int) torq::jlimit ((torq::int64) 0, (torq::int64) block.getNumSamples(), p->getNumFrames() - start);
 
             if (n > 0)
             {
@@ -218,7 +218,7 @@ Snapshot combineChannels (const std::vector<const AudioSnapshot*>& parts)
     return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
 }
 
-Snapshot replaceWithClip (const AudioSnapshot& s, juce::int64 start, juce::int64 end, const AudioClip& clip)
+Snapshot replaceWithClip (const AudioSnapshot& s, torq::int64 start, torq::int64 end, const AudioClip& clip)
 {
     const auto r = clampRange (s, start, end);
     auto middle = clip.segments;
@@ -234,7 +234,7 @@ Snapshot replaceWithClip (const AudioSnapshot& s, juce::int64 start, juce::int64
     return assemble (s.getNumChannels(), s.slice (0, r.getStart()), std::move (middle), s.slice (r.getEnd(), s.getNumFrames()));
 }
 
-Snapshot mixClip (const AudioSnapshot& s, juce::int64 at, const AudioClip& clip)
+Snapshot mixClip (const AudioSnapshot& s, torq::int64 at, const AudioClip& clip)
 {
     const auto frames = clip.getNumFrames();
 
@@ -244,10 +244,10 @@ Snapshot mixClip (const AudioSnapshot& s, juce::int64 at, const AudioClip& clip)
     const AudioSnapshot clipSnapshot (clip.numChannels, clip.segments);
     const auto added = matchChannels (readRange (clipSnapshot, 0, frames), s.getNumChannels());
     const auto total = s.getNumFrames();
-    at = juce::jlimit ((juce::int64) 0, total, at);
-    const auto overlap = (int) juce::jmin (frames, total - at);
+    at = torq::jlimit ((torq::int64) 0, total, at);
+    const auto overlap = (int) torq::jmin (frames, total - at);
 
-    auto next = processRange (s, at, at + overlap, [&added] (juce::AudioBuffer<float>& b)
+    auto next = processRange (s, at, at + overlap, [&added] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             b.addFrom (ch, 0, added, ch, 0, b.getNumSamples());
@@ -256,7 +256,7 @@ Snapshot mixClip (const AudioSnapshot& s, juce::int64 at, const AudioClip& clip)
     if (overlap == (int) frames)
         return next;
 
-    juce::AudioBuffer<float> tail (s.getNumChannels(), (int) frames - overlap);
+    torq::AudioBuffer<float> tail (s.getNumChannels(), (int) frames - overlap);
 
     for (int ch = 0; ch < tail.getNumChannels(); ++ch)
         tail.copyFrom (ch, 0, added, ch, overlap, tail.getNumSamples());
@@ -265,17 +265,17 @@ Snapshot mixClip (const AudioSnapshot& s, juce::int64 at, const AudioClip& clip)
     return replaceWithClip (*next, total, total, rest);
 }
 
-Snapshot insertSilence (const AudioSnapshot& s, juce::int64 at, juce::int64 frames)
+Snapshot insertSilence (const AudioSnapshot& s, torq::int64 at, torq::int64 frames)
 {
-    jassert (juce::isPositiveAndBelow (frames, (juce::int64) std::numeric_limits<int>::max()));
-    juce::AudioBuffer<float> zeros (s.getNumChannels(), (int) frames);
+    jassert (torq::isPositiveAndBelow (frames, (torq::int64) std::numeric_limits<int>::max()));
+    torq::AudioBuffer<float> zeros (s.getNumChannels(), (int) frames);
     zeros.clear();
     const AudioClip clip { s.getNumChannels(), 0.0, fromBuffer (std::move (zeros))->getSegments() };
     return replaceWithClip (s, at, at, clip);
 }
 
-Snapshot processRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end,
-                       const std::function<void (juce::AudioBuffer<float>&)>& process)
+Snapshot processRange (const AudioSnapshot& s, torq::int64 start, torq::int64 end,
+                       const std::function<void (torq::AudioBuffer<float>&)>& process)
 {
     const auto r = clampRange (s, start, end);
     auto buffer = readRange (s, r.getStart(), r.getEnd());
@@ -285,15 +285,15 @@ Snapshot processRange (const AudioSnapshot& s, juce::int64 start, juce::int64 en
     return assemble (s.getNumChannels(), s.slice (0, r.getStart()), std::move (middle), s.slice (r.getEnd(), s.getNumFrames()));
 }
 
-Snapshot gain (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float decibels)
+Snapshot gain (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float decibels)
 {
-    const auto factor = juce::Decibels::decibelsToGain (decibels, -1000.0f);
+    const auto factor = torq::Decibels::decibelsToGain (decibels, -1000.0f);
     return processRange (s, start, end, [factor] (auto& b) { b.applyGain (factor); });
 }
 
-Snapshot gainRamp (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float fromDecibels, float toDecibels)
+Snapshot gainRamp (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float fromDecibels, float toDecibels)
 {
-    return processRange (s, start, end, [fromDecibels, toDecibels] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [fromDecibels, toDecibels] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples();
         const auto step = n > 1 ? ((double) toDecibels - fromDecibels) / (n - 1) : 0.0;
@@ -308,14 +308,14 @@ Snapshot gainRamp (const AudioSnapshot& s, juce::int64 start, juce::int64 end, f
     });
 }
 
-Snapshot tremolo (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, double rateHz, float depth)
+Snapshot tremolo (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, double rateHz, float depth)
 {
     if (sampleRate <= 0.0 || rateHz <= 0.0 || depth < 0.0f || depth > 1.0f)
         return nullptr;
 
-    const auto step = juce::MathConstants<double>::twoPi * rateHz / sampleRate;
+    const auto step = torq::MathConstants<double>::twoPi * rateHz / sampleRate;
 
-    return processRange (s, start, end, [step, depth] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [step, depth] (torq::AudioBuffer<float>& b)
     {
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -327,29 +327,29 @@ Snapshot tremolo (const AudioSnapshot& s, juce::int64 start, juce::int64 end, do
     });
 }
 
-Snapshot echo (const AudioSnapshot& s, juce::int64 start, juce::int64 end, juce::int64 delayFrames, float feedback)
+Snapshot echo (const AudioSnapshot& s, torq::int64 start, torq::int64 end, torq::int64 delayFrames, float feedback)
 {
     if (delayFrames <= 0 || feedback < 0.0f || feedback > maxEchoFeedback)
         return nullptr;
 
-    return processRange (s, start, end, [delayFrames, feedback] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [delayFrames, feedback] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
         {
             auto* x = b.getWritePointer (ch);
 
-            for (juce::int64 i = delayFrames; i < b.getNumSamples(); ++i)
+            for (torq::int64 i = delayFrames; i < b.getNumSamples(); ++i)
                 x[i] += feedback * x[i - delayFrames];
         }
     });
 }
 
-Snapshot silence (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot silence (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     return processRange (s, start, end, [] (auto& b) { b.clear(); });
 }
 
-Snapshot silenceOutside (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot silenceOutside (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     const auto r = clampRange (s, start, end);
 
@@ -364,12 +364,12 @@ Snapshot silenceOutside (const AudioSnapshot& s, juce::int64 start, juce::int64 
     return next;
 }
 
-Snapshot invert (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot invert (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     return processRange (s, start, end, [] (auto& b) { b.applyGain (-1.0f); });
 }
 
-Snapshot invertChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 end, int channel)
+Snapshot invertChannel (const AudioSnapshot& s, torq::int64 start, torq::int64 end, int channel)
 {
     if (channel < 0 || channel >= s.getNumChannels())
         return nullptr;
@@ -377,7 +377,7 @@ Snapshot invertChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 e
     return processRange (s, start, end, [channel] (auto& b) { b.applyGain (channel, 0, b.getNumSamples(), -1.0f); });
 }
 
-Snapshot silenceChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 end, int channel)
+Snapshot silenceChannel (const AudioSnapshot& s, torq::int64 start, torq::int64 end, int channel)
 {
     if (channel < 0 || channel >= s.getNumChannels())
         return nullptr;
@@ -385,7 +385,7 @@ Snapshot silenceChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 
     return processRange (s, start, end, [channel] (auto& b) { b.clear (channel, 0, b.getNumSamples()); });
 }
 
-Snapshot copyChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 end, int from, int to)
+Snapshot copyChannel (const AudioSnapshot& s, torq::int64 start, torq::int64 end, int from, int to)
 {
     const auto n = s.getNumChannels();
 
@@ -395,14 +395,14 @@ Snapshot copyChannel (const AudioSnapshot& s, juce::int64 start, juce::int64 end
     return processRange (s, start, end, [from, to] (auto& b) { b.copyFrom (to, 0, b, from, 0, b.getNumSamples()); });
 }
 
-Snapshot repair (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot repair (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     if (start >= end || end - start > maxRepairFrames || start < 2 || end + 2 > s.getNumFrames())
         return nullptr;
 
     // The buffer holds two frames before the range and two after it; the curve runs from index 1
     // to index n + 2 (the frames either side of the range) over n + 1 steps.
-    return processRange (s, start - 2, end + 2, [] (juce::AudioBuffer<float>& b)
+    return processRange (s, start - 2, end + 2, [] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples() - 4;
         const auto steps = (double) (n + 1);
@@ -422,14 +422,14 @@ Snapshot repair (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
     });
 }
 
-Snapshot reverse (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot reverse (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     return processRange (s, start, end, [] (auto& b) { b.reverse (0, b.getNumSamples()); });
 }
 
-Snapshot removeDcOffset (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot removeDcOffset (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
-    return processRange (s, start, end, [] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples();
 
@@ -442,14 +442,14 @@ Snapshot removeDcOffset (const AudioSnapshot& s, juce::int64 start, juce::int64 
                 sum += samples[i];
 
             if (n > 0)
-                juce::FloatVectorOperations::add (samples, (float) (-sum / n), n);
+                torq::FloatVectorOperations::add (samples, (float) (-sum / n), n);
         }
     });
 }
 
-Snapshot balance (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float pan)
+Snapshot balance (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float pan)
 {
-    return processRange (s, start, end, [pan] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [pan] (torq::AudioBuffer<float>& b)
     {
         if (b.getNumChannels() != 2)
             return;
@@ -460,12 +460,12 @@ Snapshot balance (const AudioSnapshot& s, juce::int64 start, juce::int64 end, fl
     });
 }
 
-Snapshot balanceRamp (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float fromPan, float toPan)
+Snapshot balanceRamp (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float fromPan, float toPan)
 {
     if (s.getNumChannels() != 2)
         return nullptr;
 
-    return processRange (s, start, end, [fromPan, toPan] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [fromPan, toPan] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples();
         auto* left = b.getWritePointer (0);
@@ -481,12 +481,12 @@ Snapshot balanceRamp (const AudioSnapshot& s, juce::int64 start, juce::int64 end
     });
 }
 
-Snapshot stereoWidth (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float width)
+Snapshot stereoWidth (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float width)
 {
     if (s.getNumChannels() != 2 || width < 0.0f)
         return nullptr;
 
-    return processRange (s, start, end, [width] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [width] (torq::AudioBuffer<float>& b)
     {
         auto* left = b.getWritePointer (0);
         auto* right = b.getWritePointer (1);
@@ -501,9 +501,9 @@ Snapshot stereoWidth (const AudioSnapshot& s, juce::int64 start, juce::int64 end
     });
 }
 
-Snapshot swapChannels (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+Snapshot swapChannels (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
-    return processRange (s, start, end, [] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [] (torq::AudioBuffer<float>& b)
     {
         if (b.getNumChannels() < 2)
             return;
@@ -514,9 +514,9 @@ Snapshot swapChannels (const AudioSnapshot& s, juce::int64 start, juce::int64 en
     });
 }
 
-Snapshot fadeIn (const AudioSnapshot& s, juce::int64 start, juce::int64 end, FadeShape shape)
+Snapshot fadeIn (const AudioSnapshot& s, torq::int64 start, torq::int64 end, FadeShape shape)
 {
-    return processRange (s, start, end, [shape] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [shape] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples();
 
@@ -530,9 +530,9 @@ Snapshot fadeIn (const AudioSnapshot& s, juce::int64 start, juce::int64 end, Fad
     });
 }
 
-Snapshot fadeOut (const AudioSnapshot& s, juce::int64 start, juce::int64 end, FadeShape shape)
+Snapshot fadeOut (const AudioSnapshot& s, torq::int64 start, torq::int64 end, FadeShape shape)
 {
-    return processRange (s, start, end, [shape] (juce::AudioBuffer<float>& b)
+    return processRange (s, start, end, [shape] (torq::AudioBuffer<float>& b)
     {
         const auto n = b.getNumSamples();
 
@@ -546,7 +546,7 @@ Snapshot fadeOut (const AudioSnapshot& s, juce::int64 start, juce::int64 end, Fa
     });
 }
 
-float peakLevel (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+float peakLevel (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     const auto r = clampRange (s, start, end);
     float peak = 0.0f;
@@ -554,23 +554,23 @@ float peakLevel (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
     for (int ch = 0; ch < s.getNumChannels(); ++ch)
     {
         const auto range = s.getPeak (ch, r.getStart(), r.getEnd());
-        peak = juce::jmax (peak, std::abs (range.getStart()), std::abs (range.getEnd()));
+        peak = torq::jmax (peak, std::abs (range.getStart()), std::abs (range.getEnd()));
     }
 
     return peak;
 }
 
-std::optional<juce::Range<juce::int64>> audibleRange (const AudioSnapshot& s, float threshold)
+std::optional<torq::Range<torq::int64>> audibleRange (const AudioSnapshot& s, float threshold)
 {
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     const auto total = s.getNumFrames();
 
     // The first frame in [start, end) above the threshold (the last, unless fromStart), or -1.
-    const auto findIn = [&s, threshold] (juce::int64 start, juce::int64 end, bool fromStart) -> juce::int64
+    const auto findIn = [&s, threshold] (torq::int64 start, torq::int64 end, bool fromStart) -> torq::int64
     {
         const auto block = readRange (s, start, end);
         const auto n = block.getNumSamples();
-        juce::int64 found = -1;
+        torq::int64 found = -1;
 
         for (int ch = 0; ch < block.getNumChannels(); ++ch)
         {
@@ -591,34 +591,34 @@ std::optional<juce::Range<juce::int64>> audibleRange (const AudioSnapshot& s, fl
         return found;
     };
 
-    juce::int64 first = -1;
+    torq::int64 first = -1;
 
-    for (juce::int64 start = 0; start < total && first < 0; start += blockSize)
-        first = findIn (start, juce::jmin (total, start + blockSize), true);
+    for (torq::int64 start = 0; start < total && first < 0; start += blockSize)
+        first = findIn (start, torq::jmin (total, start + blockSize), true);
 
     if (first < 0)
         return std::nullopt;
 
-    juce::int64 last = -1;
+    torq::int64 last = -1;
 
     for (auto end = total; end > first && last < 0; end -= blockSize)
-        last = findIn (juce::jmax (first, end - blockSize), end, false);
+        last = findIn (torq::jmax (first, end - blockSize), end, false);
 
-    return juce::Range<juce::int64> (first, last + 1);
+    return torq::Range<torq::int64> (first, last + 1);
 }
 
-Snapshot normalize (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float targetDecibels)
+Snapshot normalize (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float targetDecibels)
 {
     const auto peak = peakLevel (s, start, end);
 
     if (peak <= 0.0f)
         return nullptr;
 
-    const auto factor = juce::Decibels::decibelsToGain (targetDecibels) / peak;
+    const auto factor = torq::Decibels::decibelsToGain (targetDecibels) / peak;
     return processRange (s, start, end, [factor] (auto& b) { b.applyGain (factor); });
 }
 
-Snapshot normalizeChannels (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float targetDecibels)
+Snapshot normalizeChannels (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float targetDecibels)
 {
     const auto r = clampRange (s, start, end);
     std::vector<float> factors;
@@ -627,31 +627,31 @@ Snapshot normalizeChannels (const AudioSnapshot& s, juce::int64 start, juce::int
     for (int ch = 0; ch < s.getNumChannels(); ++ch)
     {
         const auto range = s.getPeak (ch, r.getStart(), r.getEnd());
-        const auto peak = juce::jmax (std::abs (range.getStart()), std::abs (range.getEnd()));
+        const auto peak = torq::jmax (std::abs (range.getStart()), std::abs (range.getEnd()));
         anySound = anySound || peak > 0.0f;
-        factors.push_back (peak > 0.0f ? juce::Decibels::decibelsToGain (targetDecibels) / peak : 1.0f);
+        factors.push_back (peak > 0.0f ? torq::Decibels::decibelsToGain (targetDecibels) / peak : 1.0f);
     }
 
     if (! anySound)
         return nullptr;
 
-    return processRange (s, r.getStart(), r.getEnd(), [&factors] (juce::AudioBuffer<float>& b)
+    return processRange (s, r.getStart(), r.getEnd(), [&factors] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             b.applyGain (ch, 0, b.getNumSamples(), factors[(size_t) ch]);
     });
 }
 
-std::vector<ChannelLevels> channelLevels (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+std::vector<ChannelLevels> channelLevels (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     const auto r = clampRange (s, start, end);
     std::vector<ChannelLevels> levels ((size_t) s.getNumChannels());
     std::vector<double> sums (levels.size()), squares (levels.size());
 
     for (auto from = r.getStart(); from < r.getEnd(); from += blockSize)
     {
-        const auto block = readRange (s, from, juce::jmin (r.getEnd(), from + blockSize));
+        const auto block = readRange (s, from, torq::jmin (r.getEnd(), from + blockSize));
 
         for (int ch = 0; ch < block.getNumChannels(); ++ch)
         {
@@ -660,7 +660,7 @@ std::vector<ChannelLevels> channelLevels (const AudioSnapshot& s, juce::int64 st
 
             for (int i = 0; i < block.getNumSamples(); ++i)
             {
-                level.peak = juce::jmax (level.peak, std::abs (samples[i]));
+                level.peak = torq::jmax (level.peak, std::abs (samples[i]));
                 sums[(size_t) ch] += samples[i];
                 squares[(size_t) ch] += (double) samples[i] * samples[i];
             }
@@ -677,18 +677,18 @@ std::vector<ChannelLevels> channelLevels (const AudioSnapshot& s, juce::int64 st
     return levels;
 }
 
-std::optional<double> stereoCorrelation (const AudioSnapshot& s, juce::int64 start, juce::int64 end)
+std::optional<double> stereoCorrelation (const AudioSnapshot& s, torq::int64 start, torq::int64 end)
 {
     if (s.getNumChannels() != 2)
         return std::nullopt;
 
-    constexpr juce::int64 blockSize = 65536;
+    constexpr torq::int64 blockSize = 65536;
     const auto r = clampRange (s, start, end);
     double both = 0.0, left = 0.0, right = 0.0;
 
     for (auto from = r.getStart(); from < r.getEnd(); from += blockSize)
     {
-        const auto block = readRange (s, from, juce::jmin (r.getEnd(), from + blockSize));
+        const auto block = readRange (s, from, torq::jmin (r.getEnd(), from + blockSize));
         const auto* l = block.getReadPointer (0);
         const auto* rr = block.getReadPointer (1);
 
@@ -703,22 +703,22 @@ std::optional<double> stereoCorrelation (const AudioSnapshot& s, juce::int64 sta
     if (left <= 0.0 || right <= 0.0)
         return std::nullopt;
 
-    return juce::jlimit (-1.0, 1.0, both / std::sqrt (left * right));
+    return torq::jlimit (-1.0, 1.0, both / std::sqrt (left * right));
 }
 
 namespace
 {
     /** The first run of at least minRun frames from `from` on for which matches (block, index) holds. */
     template <typename Matches>
-    std::optional<juce::Range<juce::int64>> nextRun (const AudioSnapshot& s, juce::int64 from, juce::int64 minRun, Matches&& matches)
+    std::optional<torq::Range<torq::int64>> nextRun (const AudioSnapshot& s, torq::int64 from, torq::int64 minRun, Matches&& matches)
     {
-        constexpr juce::int64 blockSize = 65536;
+        constexpr torq::int64 blockSize = 65536;
         const auto total = s.getNumFrames();
-        juce::int64 runStart = -1;
+        torq::int64 runStart = -1;
 
-        for (auto start = juce::jmax ((juce::int64) 0, from); start < total; start += blockSize)
+        for (auto start = torq::jmax ((torq::int64) 0, from); start < total; start += blockSize)
         {
-            const auto block = readRange (s, start, juce::jmin (total, start + blockSize));
+            const auto block = readRange (s, start, torq::jmin (total, start + blockSize));
 
             for (int i = 0; i < block.getNumSamples(); ++i)
             {
@@ -732,7 +732,7 @@ namespace
                 else if (runStart >= 0)
                 {
                     if (frame - runStart >= minRun)
-                        return juce::Range<juce::int64> (runStart, frame);
+                        return torq::Range<torq::int64> (runStart, frame);
 
                     runStart = -1;
                 }
@@ -740,15 +740,15 @@ namespace
         }
 
         if (runStart >= 0 && total - runStart >= minRun)
-            return juce::Range<juce::int64> (runStart, total);
+            return torq::Range<torq::int64> (runStart, total);
 
         return std::nullopt;
     }
 }
 
-std::optional<juce::Range<juce::int64>> nextClipping (const AudioSnapshot& s, juce::int64 from, float level, int minRun)
+std::optional<torq::Range<torq::int64>> nextClipping (const AudioSnapshot& s, torq::int64 from, float level, int minRun)
 {
-    return nextRun (s, from, minRun, [level] (const juce::AudioBuffer<float>& b, int i)
+    return nextRun (s, from, minRun, [level] (const torq::AudioBuffer<float>& b, int i)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             if (std::abs (b.getSample (ch, i)) >= level)
@@ -758,9 +758,9 @@ std::optional<juce::Range<juce::int64>> nextClipping (const AudioSnapshot& s, ju
     });
 }
 
-std::optional<juce::Range<juce::int64>> nextQuiet (const AudioSnapshot& s, juce::int64 from, float level, juce::int64 minFrames)
+std::optional<torq::Range<torq::int64>> nextQuiet (const AudioSnapshot& s, torq::int64 from, float level, torq::int64 minFrames)
 {
-    return nextRun (s, from, juce::jmax ((juce::int64) 1, minFrames), [level] (const juce::AudioBuffer<float>& b, int i)
+    return nextRun (s, from, torq::jmax ((torq::int64) 1, minFrames), [level] (const torq::AudioBuffer<float>& b, int i)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             if (std::abs (b.getSample (ch, i)) > level)
@@ -770,10 +770,10 @@ std::optional<juce::Range<juce::int64>> nextQuiet (const AudioSnapshot& s, juce:
     });
 }
 
-std::vector<juce::Range<juce::int64>> pauses (const AudioSnapshot& s, float level, juce::int64 minFrames, size_t maxCount)
+std::vector<torq::Range<torq::int64>> pauses (const AudioSnapshot& s, float level, torq::int64 minFrames, size_t maxCount)
 {
-    std::vector<juce::Range<juce::int64>> found;
-    juce::int64 from = 0;
+    std::vector<torq::Range<torq::int64>> found;
+    torq::int64 from = 0;
 
     while (found.size() < maxCount)
     {
@@ -791,7 +791,7 @@ std::vector<juce::Range<juce::int64>> pauses (const AudioSnapshot& s, float leve
     return found;
 }
 
-Snapshot gateQuiet (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float level, juce::int64 minFrames, juce::int64 fadeFrames)
+Snapshot gateQuiet (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float level, torq::int64 minFrames, torq::int64 fadeFrames)
 {
     const auto r = clampRange (s, start, end);
     Snapshot gated;
@@ -809,8 +809,8 @@ Snapshot gateQuiet (const AudioSnapshot& s, juce::int64 start, juce::int64 end, 
         if (quiet.getLength() < minFrames)
             continue;
 
-        const auto fade = (int) juce::jlimit ((juce::int64) 0, quiet.getLength() / 2, fadeFrames);
-        gated = processRange (gated != nullptr ? *gated : s, quiet.getStart(), quiet.getEnd(), [fade] (juce::AudioBuffer<float>& b)
+        const auto fade = (int) torq::jlimit ((torq::int64) 0, quiet.getLength() / 2, fadeFrames);
+        gated = processRange (gated != nullptr ? *gated : s, quiet.getStart(), quiet.getEnd(), [fade] (torq::AudioBuffer<float>& b)
         {
             const auto n = b.getNumSamples();
             b.applyGainRamp (0, fade, 1.0f, 0.0f);
@@ -822,9 +822,9 @@ Snapshot gateQuiet (const AudioSnapshot& s, juce::int64 start, juce::int64 end, 
     return gated;
 }
 
-std::vector<juce::int64> clippingStarts (const AudioSnapshot& s, float level, int minRun, size_t maxCount)
+std::vector<torq::int64> clippingStarts (const AudioSnapshot& s, float level, int minRun, size_t maxCount)
 {
-    std::vector<juce::int64> starts;
+    std::vector<torq::int64> starts;
 
     for (auto run = nextClipping (s, 0, level, minRun); run && starts.size() < maxCount; run = nextClipping (s, run->getEnd(), level, minRun))
         starts.push_back (run->getStart());
@@ -832,10 +832,10 @@ std::vector<juce::int64> clippingStarts (const AudioSnapshot& s, float level, in
     return starts;
 }
 
-std::vector<juce::Range<juce::int64>> soundsBetween (const AudioSnapshot& s, float level, juce::int64 minFrames, size_t maxCount)
+std::vector<torq::Range<torq::int64>> soundsBetween (const AudioSnapshot& s, float level, torq::int64 minFrames, size_t maxCount)
 {
-    std::vector<juce::Range<juce::int64>> sounds;
-    juce::int64 from = 0;
+    std::vector<torq::Range<torq::int64>> sounds;
+    torq::int64 from = 0;
 
     while (from < s.getNumFrames() && sounds.size() < maxCount)
     {
@@ -854,32 +854,32 @@ std::vector<juce::Range<juce::int64>> soundsBetween (const AudioSnapshot& s, flo
     return sounds;
 }
 
-std::optional<juce::Range<juce::int64>> nextSound (const AudioSnapshot& s, juce::int64 from, float level, juce::int64 minFrames)
+std::optional<torq::Range<torq::int64>> nextSound (const AudioSnapshot& s, torq::int64 from, float level, torq::int64 minFrames)
 {
     const auto total = s.getNumFrames();
-    const auto quiet = nextQuiet (s, juce::jmax ((juce::int64) 0, from), level, minFrames);
+    const auto quiet = nextQuiet (s, torq::jmax ((torq::int64) 0, from), level, minFrames);
     const auto start = from <= 0 && (! quiet || quiet->getStart() > 0) ? 0 : quiet ? quiet->getEnd() : total;
 
     if (start >= total)
         return std::nullopt;
 
     const auto after = nextQuiet (s, start, level, minFrames);
-    return juce::Range<juce::int64> (start, after ? after->getStart() : total);
+    return torq::Range<torq::int64> (start, after ? after->getStart() : total);
 }
 
-std::optional<juce::Range<juce::int64>> previousSound (const AudioSnapshot& s, juce::int64 to, float level, juce::int64 minFrames)
+std::optional<torq::Range<torq::int64>> previousSound (const AudioSnapshot& s, torq::int64 to, float level, torq::int64 minFrames)
 {
     const auto total = s.getNumFrames();
-    std::optional<juce::Range<juce::int64>> found;
+    std::optional<torq::Range<torq::int64>> found;
 
     // The sounds in order, as soundsBetween finds them; none starting at or after `to` can end before it.
-    for (juce::int64 from = 0; from < total && from < to;)
+    for (torq::int64 from = 0; from < total && from < to;)
     {
         const auto quiet = nextQuiet (s, from, level, minFrames);
         const auto end = quiet ? quiet->getStart() : total;
 
         if (end > from && (end < to || (end == total && to >= total)))
-            found = juce::Range<juce::int64> (from, end);
+            found = torq::Range<torq::int64> (from, end);
 
         if (! quiet)
             break;
@@ -890,9 +890,9 @@ std::optional<juce::Range<juce::int64>> previousSound (const AudioSnapshot& s, j
     return found;
 }
 
-std::vector<juce::int64> quietMiddles (const AudioSnapshot& s, float level, juce::int64 minFrames, size_t maxCount)
+std::vector<torq::int64> quietMiddles (const AudioSnapshot& s, float level, torq::int64 minFrames, size_t maxCount)
 {
-    std::vector<juce::int64> middles;
+    std::vector<torq::int64> middles;
 
     for (auto run : pauses (s, level, minFrames, maxCount))
         middles.push_back (run.getStart() + run.getLength() / 2);
@@ -900,10 +900,10 @@ std::vector<juce::int64> quietMiddles (const AudioSnapshot& s, float level, juce
     return middles;
 }
 
-std::vector<juce::Range<juce::int64>> pauseCuts (const std::vector<juce::Range<juce::int64>>& found, juce::int64 keepFrames)
+std::vector<torq::Range<torq::int64>> pauseCuts (const std::vector<torq::Range<torq::int64>>& found, torq::int64 keepFrames)
 {
-    std::vector<juce::Range<juce::int64>> cuts;
-    keepFrames = juce::jmax ((juce::int64) 0, keepFrames);
+    std::vector<torq::Range<torq::int64>> cuts;
+    keepFrames = torq::jmax ((torq::int64) 0, keepFrames);
 
     for (auto run : found)
         if (run.getLength() > keepFrames)
@@ -912,7 +912,7 @@ std::vector<juce::Range<juce::int64>> pauseCuts (const std::vector<juce::Range<j
     return cuts;
 }
 
-std::optional<juce::Range<juce::int64>> audibleRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end, float threshold)
+std::optional<torq::Range<torq::int64>> audibleRange (const AudioSnapshot& s, torq::int64 start, torq::int64 end, float threshold)
 {
     const auto r = clampRange (s, start, end);
 
@@ -934,7 +934,7 @@ int fitRegionsToSound (const AudioSnapshot& s, Markers& markers, float threshold
         if (! m.isRegion() || m.start >= s.getNumFrames())
             continue;
 
-        const auto end = juce::jmin (m.getEnd(), s.getNumFrames());
+        const auto end = torq::jmin (m.getEnd(), s.getNumFrames());
 
         if (const auto audible = audibleRange (s, m.start, end, threshold);
             audible && (audible->getStart() > m.start || audible->getEnd() < end))
@@ -949,25 +949,25 @@ int fitRegionsToSound (const AudioSnapshot& s, Markers& markers, float threshold
     return changed;
 }
 
-juce::Range<juce::int64> stepSelection (juce::Range<juce::int64> range, juce::int64 total, bool later)
+torq::Range<torq::int64> stepSelection (torq::Range<torq::int64> range, torq::int64 total, bool later)
 {
     if (range.isEmpty() || range.getLength() > total)
         return range;
 
-    const auto start = juce::jlimit ((juce::int64) 0, total - range.getLength(), range.getStart() + (later ? range.getLength() : -range.getLength()));
+    const auto start = torq::jlimit ((torq::int64) 0, total - range.getLength(), range.getStart() + (later ? range.getLength() : -range.getLength()));
     return range.movedToStartAt (start);
 }
 
-juce::Range<juce::int64> resizeSelection (juce::Range<juce::int64> range, juce::int64 total, bool longer)
+torq::Range<torq::int64> resizeSelection (torq::Range<torq::int64> range, torq::int64 total, bool longer)
 {
     if (range.isEmpty())
         return range;
 
-    const auto length = longer ? juce::jmin (total - range.getStart(), range.getLength() * 2) : juce::jmax ((juce::int64) 1, range.getLength() / 2);
+    const auto length = longer ? torq::jmin (total - range.getStart(), range.getLength() * 2) : torq::jmax ((torq::int64) 1, range.getLength() / 2);
     return range.withLength (length);
 }
 
-juce::Range<juce::int64> nudgeSelection (juce::Range<juce::int64> r, juce::int64 total, bool start, bool later, juce::int64 step)
+torq::Range<torq::int64> nudgeSelection (torq::Range<torq::int64> r, torq::int64 total, bool start, bool later, torq::int64 step)
 {
     if (r.isEmpty() || step <= 0)
         return r;
@@ -975,12 +975,12 @@ juce::Range<juce::int64> nudgeSelection (juce::Range<juce::int64> r, juce::int64
     const auto by = later ? step : -step;
 
     if (start)
-        return { juce::jlimit ((juce::int64) 0, r.getEnd() - 1, r.getStart() + by), r.getEnd() };
+        return { torq::jlimit ((torq::int64) 0, r.getEnd() - 1, r.getStart() + by), r.getEnd() };
 
-    return { r.getStart(), juce::jlimit (r.getStart() + 1, total, r.getEnd() + by) };
+    return { r.getStart(), torq::jlimit (r.getStart() + 1, total, r.getEnd() + by) };
 }
 
-juce::int64 zeroCrossingNear (Snapshot s, juce::int64 frame, juce::int64 within)
+torq::int64 zeroCrossingNear (Snapshot s, torq::int64 frame, torq::int64 within)
 {
     if (s == nullptr)
         return frame;
@@ -991,21 +991,21 @@ juce::int64 zeroCrossingNear (Snapshot s, juce::int64 frame, juce::int64 within)
     return SessionEdits::zeroCrossingNear (whole, frame, within);
 }
 
-juce::int64 zeroCrossingFrom (Snapshot s, juce::int64 frame, bool later, juce::int64 within)
+torq::int64 zeroCrossingFrom (Snapshot s, torq::int64 frame, bool later, torq::int64 within)
 {
     if (s == nullptr || within <= 0)
         return frame;
 
     // Frames whose sample and the one before it exist, from frame on the way asked.
     const auto total = s->getNumFrames();
-    const auto first = juce::jmax ((juce::int64) 1, later ? frame : frame - within);
-    const auto last = juce::jmin (total - 1, later ? frame + within : frame);
+    const auto first = torq::jmax ((torq::int64) 1, later ? frame : frame - within);
+    const auto last = torq::jmin (total - 1, later ? frame + within : frame);
 
     if (last < first)
         return frame;
 
     const auto count = (int) (last - first + 2);
-    juce::AudioBuffer<float> b (s->getNumChannels(), count);
+    torq::AudioBuffer<float> b (s->getNumChannels(), count);
     s->read (b, 0, first - 1, count);
     std::vector<float> sum ((size_t) count, 0.0f);
 
@@ -1017,7 +1017,7 @@ juce::int64 zeroCrossingFrom (Snapshot s, juce::int64 frame, bool later, juce::i
     const auto crossing = [&sum] (int i)
     {
         const auto before = sum[(size_t) i - 1], at = sum[(size_t) i];
-        return juce::exactlyEqual (at, 0.0f) || (before < 0.0f) != (at < 0.0f);
+        return torq::exactlyEqual (at, 0.0f) || (before < 0.0f) != (at < 0.0f);
     };
 
     if (later)
@@ -1036,7 +1036,7 @@ juce::int64 zeroCrossingFrom (Snapshot s, juce::int64 frame, bool later, juce::i
     return frame;
 }
 
-juce::Range<juce::int64> toZeroCrossings (Snapshot s, juce::Range<juce::int64> range, juce::int64 within)
+torq::Range<torq::int64> toZeroCrossings (Snapshot s, torq::Range<torq::int64> range, torq::int64 within)
 {
     if (s == nullptr || range.isEmpty())
         return range;
@@ -1047,10 +1047,10 @@ juce::Range<juce::int64> toZeroCrossings (Snapshot s, juce::Range<juce::int64> r
     whole.length = whole.audio->getNumFrames();
     const auto start = SessionEdits::zeroCrossingNear (whole, range.getStart(), within);
     const auto end = SessionEdits::zeroCrossingNear (whole, range.getEnd(), within);
-    return end > start ? juce::Range<juce::int64> (start, end) : range;
+    return end > start ? torq::Range<torq::int64> (start, end) : range;
 }
 
-int markersToZeroCrossings (Snapshot s, Markers& markers, juce::int64 within)
+int markersToZeroCrossings (Snapshot s, Markers& markers, torq::int64 within)
 {
     if (s == nullptr)
         return 0;
@@ -1081,7 +1081,7 @@ int markersToZeroCrossings (Snapshot s, Markers& markers, juce::int64 within)
     return changed;
 }
 
-Snapshot crossfadeLoop (const AudioSnapshot& s, juce::int64 start, juce::int64 end, juce::int64 fade)
+Snapshot crossfadeLoop (const AudioSnapshot& s, torq::int64 start, torq::int64 end, torq::int64 fade)
 {
     const auto r = clampRange (s, start, end);
 
@@ -1090,7 +1090,7 @@ Snapshot crossfadeLoop (const AudioSnapshot& s, juce::int64 start, juce::int64 e
 
     const auto lead = readRange (s, r.getStart() - fade, r.getStart());
 
-    return processRange (s, r.getEnd() - fade, r.getEnd(), [&lead, fade] (juce::AudioBuffer<float>& b)
+    return processRange (s, r.getEnd() - fade, r.getEnd(), [&lead, fade] (torq::AudioBuffer<float>& b)
     {
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -1103,7 +1103,7 @@ Snapshot crossfadeLoop (const AudioSnapshot& s, juce::int64 start, juce::int64 e
     });
 }
 
-Snapshot repeatRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end, int times)
+Snapshot repeatRange (const AudioSnapshot& s, torq::int64 start, torq::int64 end, int times)
 {
     const auto r = clampRange (s, start, end);
 
@@ -1119,7 +1119,7 @@ Snapshot repeatRange (const AudioSnapshot& s, juce::int64 start, juce::int64 end
     return replaceWithClip (s, r.getEnd(), r.getEnd(), copies);
 }
 
-Snapshot fillWithClip (const AudioSnapshot& s, juce::int64 start, juce::int64 end, const AudioClip& clip)
+Snapshot fillWithClip (const AudioSnapshot& s, torq::int64 start, torq::int64 end, const AudioClip& clip)
 {
     const auto r = clampRange (s, start, end);
     const auto once = clip.getNumFrames();
@@ -1148,10 +1148,10 @@ Snapshot fillWithClip (const AudioSnapshot& s, juce::int64 start, juce::int64 en
     return replaceWithClip (s, r.getStart(), r.getEnd(), filled);
 }
 
-Snapshot fadeEdges (const AudioSnapshot& s, juce::int64 start, juce::int64 end, juce::int64 fadeFrames, FadeShape shape)
+Snapshot fadeEdges (const AudioSnapshot& s, torq::int64 start, torq::int64 end, torq::int64 fadeFrames, FadeShape shape)
 {
     const auto r = clampRange (s, start, end);
-    const auto fade = juce::jmin (fadeFrames, r.getLength() / 2);
+    const auto fade = torq::jmin (fadeFrames, r.getLength() / 2);
 
     if (fade <= 0)
         return nullptr;
@@ -1160,16 +1160,16 @@ Snapshot fadeEdges (const AudioSnapshot& s, juce::int64 start, juce::int64 end, 
     return fadeOut (*faded, r.getEnd() - fade, r.getEnd(), shape);
 }
 
-juce::Range<juce::int64> withMargins (juce::Range<juce::int64> r, juce::int64 margin, juce::int64 total)
+torq::Range<torq::int64> withMargins (torq::Range<torq::int64> r, torq::int64 margin, torq::int64 total)
 {
-    margin = juce::jmax ((juce::int64) 0, margin);
-    return { juce::jmax ((juce::int64) 0, r.getStart() - margin), juce::jmin (total, r.getEnd() + margin) };
+    margin = torq::jmax ((torq::int64) 0, margin);
+    return { torq::jmax ((torq::int64) 0, r.getStart() - margin), torq::jmin (total, r.getEnd() + margin) };
 }
 
 // Runs `edit` on each region in time order, skipping (and counting) one that overlaps a region
 // already done or that the edit refuses.
 static Snapshot editEachRegion (const AudioSnapshot& s, const Markers& markers, int& skipped,
-                                const std::function<Snapshot (const AudioSnapshot&, juce::int64, juce::int64)>& edit)
+                                const std::function<Snapshot (const AudioSnapshot&, torq::int64, torq::int64)>& edit)
 {
     auto regions = markers;
     regions.erase (std::remove_if (regions.begin(), regions.end(), [&s] (const Marker& m) { return ! m.isRegion() || m.start >= s.getNumFrames(); }),
@@ -1177,7 +1177,7 @@ static Snapshot editEachRegion (const AudioSnapshot& s, const Markers& markers, 
     MarkerEdits::sort (regions);
     skipped = 0;
     Snapshot next;
-    juce::int64 doneTo = 0;
+    torq::int64 doneTo = 0;
 
     for (const auto& m : regions)
     {
@@ -1198,19 +1198,19 @@ static Snapshot editEachRegion (const AudioSnapshot& s, const Markers& markers, 
 
 Snapshot normalizeRegions (const AudioSnapshot& s, const Markers& markers, float targetDecibels, int& skipped)
 {
-    return editEachRegion (s, markers, skipped, [targetDecibels] (const AudioSnapshot& a, juce::int64 start, juce::int64 end)
+    return editEachRegion (s, markers, skipped, [targetDecibels] (const AudioSnapshot& a, torq::int64 start, torq::int64 end)
                            { return normalize (a, start, end, targetDecibels); });
 }
 
-Snapshot fadeRegions (const AudioSnapshot& s, const Markers& markers, juce::int64 fadeFrames, FadeShape shape, int& skipped)
+Snapshot fadeRegions (const AudioSnapshot& s, const Markers& markers, torq::int64 fadeFrames, FadeShape shape, int& skipped)
 {
-    return editEachRegion (s, markers, skipped, [fadeFrames, shape] (const AudioSnapshot& a, juce::int64 start, juce::int64 end)
+    return editEachRegion (s, markers, skipped, [fadeFrames, shape] (const AudioSnapshot& a, torq::int64 start, torq::int64 end)
                            { return fadeEdges (a, start, end, fadeFrames, shape); });
 }
 
 Snapshot reverseRegions (const AudioSnapshot& s, const Markers& markers, int& skipped)
 {
-    return editEachRegion (s, markers, skipped, [] (const AudioSnapshot& a, juce::int64 start, juce::int64 end)
-                           { return juce::jmin (end, a.getNumFrames()) - start < 2 ? nullptr : reverse (a, start, end); });
+    return editEachRegion (s, markers, skipped, [] (const AudioSnapshot& a, torq::int64 start, torq::int64 end)
+                           { return torq::jmin (end, a.getNumFrames()) - start < 2 ? nullptr : reverse (a, start, end); });
 }
 }

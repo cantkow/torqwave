@@ -39,7 +39,7 @@ namespace Plosive
         int getLatency() const noexcept      { return ahead; }
 
         /** The low band's gain at the last frame, in dB (0 or less). */
-        double getGainDb() const noexcept    { return 20.0 * std::log10 (juce::jmax (1.0e-9, gain)); }
+        double getGainDb() const noexcept    { return 20.0 * std::log10 (torq::jmax (1.0e-9, gain)); }
 
     private:
         struct Channel
@@ -60,5 +60,5 @@ namespace Plosive
 
     /** Lowers the plosives in [start, end), primed on up to a second of the audio before (kept as
         it was). Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

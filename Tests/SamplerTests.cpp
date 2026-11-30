@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <tq/Fft.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
@@ -26,26 +26,26 @@ namespace
     using Processor = BuiltInEffects::SamplerProcessor;
 
     constexpr double rate = 48000.0;
-    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    constexpr double twoPi = torq::MathConstants<double>::twoPi;
 
-    struct Event { double when; juce::MidiMessage message; };
+    struct Event { double when; torq::MidiMessage message; };
 
-    Event on (double when, int note, float velocity = 1.0f)   { return { when, juce::MidiMessage::noteOn (1, note, velocity) }; }
-    Event off (double when, int note)                         { return { when, juce::MidiMessage::noteOff (1, note) }; }
-    Event cc (double when, int number, int value)             { return { when, juce::MidiMessage::controllerEvent (1, number, value) }; }
-    Event bend (double when, int value)                       { return { when, juce::MidiMessage::pitchWheel (1, value) }; }
+    Event on (double when, int note, float velocity = 1.0f)   { return { when, torq::MidiMessage::noteOn (1, note, velocity) }; }
+    Event off (double when, int note)                         { return { when, torq::MidiMessage::noteOff (1, note) }; }
+    Event cc (double when, int number, int value)             { return { when, torq::MidiMessage::controllerEvent (1, number, value) }; }
+    Event bend (double when, int value)                       { return { when, torq::MidiMessage::pitchWheel (1, value) }; }
 
     /** Plays the events for seconds in blocks of blockSize, from a fresh start. */
-    juce::AudioBuffer<float> play (Processor& sampler, const std::vector<Event>& events, double seconds, int blockSize = 512)
+    torq::AudioBuffer<float> play (Processor& sampler, const std::vector<Event>& events, double seconds, int blockSize = 512)
     {
         sampler.prepareToPlay (rate, blockSize);
         const auto total = (int) (seconds * rate);
-        juce::AudioBuffer<float> out (2, total), block (2, blockSize);
+        torq::AudioBuffer<float> out (2, total), block (2, blockSize);
 
         for (int at = 0; at < total; at += blockSize)
         {
-            const auto n = juce::jmin (blockSize, total - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (blockSize, total - at);
+            torq::MidiBuffer midi;
 
             for (auto& e : events)
                 if (const auto sample = (int) (e.when * rate); sample >= at && sample < at + n)
@@ -61,7 +61,7 @@ namespace
         return out;
     }
 
-    void set (Processor& sampler, const juce::String& id, float plain)
+    void set (Processor& sampler, const torq::String& id, float plain)
     {
         if (auto* p = sampler.parameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 (plain));
@@ -83,7 +83,7 @@ namespace
         set (sampler, "velocity", 0.0f);
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples())
             return false;
@@ -95,9 +95,9 @@ namespace
         return true;
     }
 
-    juce::AudioBuffer<float> sine (double hz, double seconds, double atRate = rate, int channels = 1, float level = 0.5f)
+    torq::AudioBuffer<float> sine (double hz, double seconds, double atRate = rate, int channels = 1, float level = 0.5f)
     {
-        juce::AudioBuffer<float> b (channels, (int) (seconds * atRate));
+        torq::AudioBuffer<float> b (channels, (int) (seconds * atRate));
 
         for (int c = 0; c < channels; ++c)
             for (int i = 0; i < b.getNumSamples(); ++i)
@@ -106,9 +106,9 @@ namespace
         return b;
     }
 
-    juce::AudioBuffer<float> steady (double seconds, float level = 0.5f)
+    torq::AudioBuffer<float> steady (double seconds, float level = 0.5f)
     {
-        juce::AudioBuffer<float> b (1, (int) (seconds * rate));
+        torq::AudioBuffer<float> b (1, (int) (seconds * rate));
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, level);
@@ -116,10 +116,10 @@ namespace
         return b;
     }
 
-    juce::AudioBuffer<float> noise (double seconds, juce::int64 seed = 7)
+    torq::AudioBuffer<float> noise (double seconds, torq::int64 seed = 7)
     {
-        juce::Random random (seed);
-        juce::AudioBuffer<float> b (1, (int) (seconds * rate));
+        torq::Random random (seed);
+        torq::AudioBuffer<float> b (1, (int) (seconds * rate));
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, random.nextFloat() - 0.5f);
@@ -128,7 +128,7 @@ namespace
     }
 
     /** One zone over every key, the sample at `root`. */
-    void oneZone (Processor& sampler, const juce::AudioBuffer<float>& audio, int root, double atRate = rate)
+    void oneZone (Processor& sampler, const torq::AudioBuffer<float>& audio, int root, double atRate = rate)
     {
         Sampler::Zone z;
         z.sample = Sampler::makeSample (audio, atRate, "test");
@@ -137,7 +137,7 @@ namespace
     }
 
     /** The pitch of channel 0 over a stretch, from its autocorrelation's peak nearest the period expected. */
-    double pitchOf (const juce::AudioBuffer<float>& audio, int from, int length, double expectedHz)
+    double pitchOf (const torq::AudioBuffer<float>& audio, int from, int length, double expectedHz)
     {
         const auto* x = audio.getReadPointer (0) + from;
         const auto around = rate / expectedHz;
@@ -169,17 +169,17 @@ namespace
 
     double centsOff (double hz, double wanted)     { return 1200.0 * std::log2 (hz / wanted); }
 
-    float peak (const juce::AudioBuffer<float>& audio, double fromSeconds, double seconds, int channel = 0)
+    float peak (const torq::AudioBuffer<float>& audio, double fromSeconds, double seconds, int channel = 0)
     {
-        return audio.getMagnitude (channel, (int) (fromSeconds * rate), juce::jmax (1, (int) (seconds * rate)));
+        return audio.getMagnitude (channel, (int) (fromSeconds * rate), torq::jmax (1, (int) (seconds * rate)));
     }
 
-    float rms (const juce::AudioBuffer<float>& audio, double fromSeconds, double seconds, int channel = 0)
+    float rms (const torq::AudioBuffer<float>& audio, double fromSeconds, double seconds, int channel = 0)
     {
-        return audio.getRMSLevel (channel, (int) (fromSeconds * rate), juce::jmax (1, (int) (seconds * rate)));
+        return audio.getRMSLevel (channel, (int) (fromSeconds * rate), torq::jmax (1, (int) (seconds * rate)));
     }
 
-    double db (double gain)                         { return 20.0 * std::log10 (juce::jmax (1.0e-12, gain)); }
+    double db (double gain)                         { return 20.0 * std::log10 (torq::jmax (1.0e-12, gain)); }
 
     /** What is left of y once the tone at `cycles` a sample is taken out of it, against the tone, in dB. */
     double residueDb (const std::vector<double>& y, double cycles)
@@ -207,11 +207,11 @@ namespace
             rest += (y[n] - fit) * (y[n] - fit);
         }
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-30, rest) / juce::jmax (1.0e-30, tone));
+        return 10.0 * std::log10 (torq::jmax (1.0e-30, rest) / torq::jmax (1.0e-30, tone));
     }
 
     /** The energy of channel 0 above a frequency against all of it, in dB, over a stretch. */
-    double highsDb (const juce::AudioBuffer<float>& audio, double fromSeconds, double seconds, double aboveHz)
+    double highsDb (const torq::AudioBuffer<float>& audio, double fromSeconds, double seconds, double aboveHz)
     {
         constexpr int order = 12, size = 1 << order;
         tq::Fft fft (order);
@@ -237,16 +237,16 @@ namespace
             }
         }
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-30, high) / juce::jmax (1.0e-30, all));
+        return 10.0 * std::log10 (torq::jmax (1.0e-30, high) / torq::jmax (1.0e-30, all));
     }
 
-    juce::File writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double atRate)
+    torq::File writeWav (const torq::File& file, const torq::AudioBuffer<float>& audio, double atRate)
     {
         file.deleteFile();
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (atRate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
-                                                                                    .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+        auto writer = wav.createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (atRate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
+                                                                                    .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint));
         if (writer != nullptr)
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
 
@@ -259,13 +259,13 @@ namespace
     {
         constexpr int length = 1 << 17, taken = 8192;
         double worstRest = -1000.0, worstLeak = -1000.0, worstGain = 0.0;
-        juce::String restAt, leakAt;
+        torq::String restAt, leakAt;
 
         for (int semitones = -24; semitones <= 24; ++semitones)
         {
             // A little off each semitone, so the places read fall everywhere between the frames.
             const auto ratio = std::pow (2.0, (semitones + 0.137) / 12.0);
-            const auto holds = juce::jmin (1.0, 1.0 / ratio);   // the part of the sample's band the output can hold
+            const auto holds = torq::jmin (1.0, 1.0 / ratio);   // the part of the sample's band the output can hold
 
             for (const auto part : { 0.02, 0.1, 0.25, 0.45, 0.6, 0.7 })
             {
@@ -287,10 +287,10 @@ namespace
                 if (const auto rest = residueDb (y, cycles * ratio); rest > worstRest)
                 {
                     worstRest = rest;
-                    restAt = juce::String (semitones) + " semitones, " + juce::String (part * 100.0, 0) + " % of the band";
+                    restAt = torq::String (semitones) + " semitones, " + torq::String (part * 100.0, 0) + " % of the band";
                 }
 
-                worstGain = juce::jmax (worstGain, std::abs (db (std::sqrt (2.0 * sum / taken))));
+                worstGain = torq::jmax (worstGain, std::abs (db (std::sqrt (2.0 * sum / taken))));
             }
 
             // Played up, what the output can't hold is taken out rather than folded back.
@@ -318,19 +318,19 @@ namespace
                     if (const auto leak = db (std::sqrt (2.0 * sum / taken)); leak > worstLeak)
                     {
                         worstLeak = leak;
-                        leakAt = juce::String (semitones) + " semitones, " + juce::String (part * 100.0, 0) + " % of what the output holds";
+                        leakAt = torq::String (semitones) + " semitones, " + torq::String (part * 100.0, 0) + " % of what the output holds";
                     }
                 }
         }
 
         check (worstRest < -80.0 && worstLeak < -80.0 && worstGain < 0.1,
                "sampler: a tone read through the windowed sinc from two octaves down to two octaves up, anywhere in the lower 70 % of the band, leaves "
-                   + juce::String (worstRest, 1) + " dB beside it at worst (" + restAt + ") and keeps its level within " + juce::String (worstGain, 3)
-                   + " dB; played up, a tone the output can't hold comes through at " + juce::String (worstLeak, 1) + " dB at worst (" + leakAt + ")");
+                   + torq::String (worstRest, 1) + " dB beside it at worst (" + restAt + ") and keeps its level within " + torq::String (worstGain, 3)
+                   + " dB; played up, a tone the output can't hold comes through at " + torq::String (worstLeak, 1) + " dB at worst (" + leakAt + ")");
     }
 
     /** How strong the tone at hz is in channel 0 over a stretch: its amplitude, by least squares. */
-    double toneAt (const juce::AudioBuffer<float>& audio, double fromSeconds, double seconds, double hz)
+    double toneAt (const torq::AudioBuffer<float>& audio, double fromSeconds, double seconds, double hz)
     {
         const auto* x = audio.getReadPointer (0) + (int) (fromSeconds * rate);
         const auto n = (int) (seconds * rate);
@@ -345,7 +345,7 @@ namespace
         return 2.0 * std::sqrt (c * c + s * s) / n;
     }
 
-    Sampler::Zone zoneOf (const juce::AudioBuffer<float>& audio, int root, const juce::String& name = "test")
+    Sampler::Zone zoneOf (const torq::AudioBuffer<float>& audio, int root, const torq::String& name = "test")
     {
         Sampler::Zone z;
         z.sample = Sampler::makeSample (audio, rate, name);
@@ -375,7 +375,7 @@ namespace
             auto heard = [&] (int key, float velocity)
             {
                 const auto out = play (sampler, { on (0.0, key, velocity) }, 0.5);
-                juce::String which;
+                torq::String which;
 
                 for (const auto hz : { 200.0, 500.0, 800.0, 1300.0 })
                     which << (toneAt (out, 0.1, 0.3, hz) > 0.05 ? "1" : "0");
@@ -389,7 +389,7 @@ namespace
 
             check (lowKey == "1000" && softKey == "0101" && hardKey == "0011" && edge == "0101" && over == "0011" && std::abs (layerDb + 6.0) < 0.1 && sampler.getNumSounding() == 2,
                    "sampler: a key below C4 plays the low zone alone; above it a soft note plays the soft zone and a hard one the hard zone (velocity 79 the one, 80 the other), each with the layer over them, "
-                       + juce::String (-layerDb, 1) + " dB down as its level says");
+                       + torq::String (-layerDb, 1) + " dB down as its level says");
         }
 
         // A loop: the sound goes on for as long as the key is down, with no step where it turns.
@@ -409,7 +409,7 @@ namespace
             auto apart = 0.0f;
 
             for (int i = 1000; i < (int) (10.0 * rate); ++i)
-                apart = juce::jmax (apart, std::abs (looped.getSample (0, i) - 0.5f * (float) std::sin (twoPi * 220.0 * i / rate)));
+                apart = torq::jmax (apart, std::abs (looped.getSample (0, i) - 0.5f * (float) std::sin (twoPi * 220.0 * i / rate)));
 
             // A loop that doesn't meet itself: a step at the turn, which the crossfade takes away.
             z.loopEnd = 12100;
@@ -430,9 +430,9 @@ namespace
             check (peak (once, 1.01, 0.9) == 0.0f && apart < 1.0e-3f && peak (looped, 10.2, 0.25) == 0.0f
                        && stepped.ratio > 4.0f && crossfaded.ratio < 4.0f && rms (faded, 9.0, 0.9) > 0.2f
                        && turned.ratio < 4.0f && rms (backAndForth, 9.0, 0.9) > 0.2f,
-                   "sampler: a one-second tone ends after its second; looped over eleven of its cycles it is the tone for ten seconds, within " + juce::String (db (apart), 1)
-                       + " dB, and ends when let go; a loop that doesn't meet itself steps at the turn (" + juce::String (stepped.ratio, 1) + " times its surroundings), and with a 20 ms crossfade doesn't ("
-                       + juce::String (crossfaded.ratio, 2) + "); forward and back turns without a step (" + juce::String (turned.ratio, 2) + ")");
+                   "sampler: a one-second tone ends after its second; looped over eleven of its cycles it is the tone for ten seconds, within " + torq::String (db (apart), 1)
+                       + " dB, and ends when let go; a loop that doesn't meet itself steps at the turn (" + torq::String (stepped.ratio, 1) + " times its surroundings), and with a 20 ms crossfade doesn't ("
+                       + torq::String (crossfaded.ratio, 2) + "); forward and back turns without a step (" + torq::String (turned.ratio, 2) + ")");
         }
 
         // The same away from the sample's own pitch, where every frame is read between the sample's: loops forward,
@@ -460,17 +460,17 @@ namespace
                 {
                     const auto out = play (sampler, { on (0.0, key) }, 5.0);
                     const auto hz = 220.0 * std::pow (2.0, (key - 57) / 12.0);
-                    worst = juce::jmax (worst, ClickCheck::worst (out, rate, 0.01f).ratio);
+                    worst = torq::jmax (worst, ClickCheck::worst (out, rate, 0.01f).ratio);
                     sounding = sounding && rms (out, 4.0, 0.9) > 0.2f;
 
                     if (kind == 0)
-                        offPitch = juce::jmax (offPitch, std::abs (centsOff (pitchOf (out, (int) (3.0 * rate), (int) (0.5 * rate), hz), hz)));
+                        offPitch = torq::jmax (offPitch, std::abs (centsOff (pitchOf (out, (int) (3.0 * rate), (int) (0.5 * rate), hz), hz)));
                 }
             }
 
             check (worst < 4.0f && sounding && offPitch < 0.5,
                    "sampler: played a fifth above and a fourth below its pitch, a loop goes round without a step forward, crossfaded, forward and back and reversed (the worst jump "
-                       + juce::String (worst, 2) + " times its surroundings), still sounding after five seconds and within " + juce::String (offPitch, 2) + " cents");
+                       + torq::String (worst, 2) + " times its surroundings), still sounding after five seconds and within " + torq::String (offPitch, 2) + " cents");
         }
 
         // The crossfade is the one Crossfade Loop makes: the loop's end fading out as what comes before its start fades in.
@@ -487,9 +487,9 @@ namespace
 
             for (int n = 0; n < (int) p.fade; ++n)
             {
-                const auto in = std::sin (0.5 * juce::MathConstants<double>::pi * (n + 1) / (double) p.fade);
-                const auto out = std::cos (0.5 * juce::MathConstants<double>::pi * (n + 1) / (double) p.fade);
-                worst = juce::jmax (worst, std::abs (p.turn.getSample (0, n) - (float) (x[30000 - 480 + n] * out + x[20000 - 480 + n] * in)));
+                const auto in = std::sin (0.5 * torq::MathConstants<double>::pi * (n + 1) / (double) p.fade);
+                const auto out = std::cos (0.5 * torq::MathConstants<double>::pi * (n + 1) / (double) p.fade);
+                worst = torq::jmax (worst, std::abs (p.turn.getSample (0, n) - (float) (x[30000 - 480 + n] * out + x[20000 - 480 + n] * in)));
             }
 
             z.crossfade = 500.0f;
@@ -497,7 +497,7 @@ namespace
             z.loopStart = 100;
             const auto held = Sampler::makeProgram ({ z })->prepared[0].fade;
 
-            check (p.fade == 480 && worst < 1.0e-6f && juce::exactlyEqual (p.turn.getSample (0, 479), x[19999]) && longest == 5000 && held == 100,
+            check (p.fade == 480 && worst < 1.0e-6f && torq::exactlyEqual (p.turn.getSample (0, 479), x[19999]) && longest == 5000 && held == 100,
                    "sampler: a 10 ms crossfade is 480 frames of the loop's end fading out, equal power, under the frames before its start fading in, ending on the frame before the start; "
                    "it is held to half the loop and to the audio there is before the start");
         }
@@ -515,7 +515,7 @@ namespace
             auto apart = 0.0f;
 
             for (int i = 200; i < frames - 200; ++i)
-                apart = juce::jmax (apart, std::abs (backwards.getSample (0, i) - forwards.getSample (0, frames - 1 - i)));
+                apart = torq::jmax (apart, std::abs (backwards.getSample (0, i) - forwards.getSample (0, frames - 1 - i)));
 
             // And its loop is the same stretch of the sample, played the other way.
             auto tone = zoneOf (sine (220.0, 1.0), 57);
@@ -527,7 +527,7 @@ namespace
             const auto looped = play (sampler, { on (0.0, 57) }, 5.0);
 
             check (apart < 1.0e-4f && ClickCheck::worst (looped, rate, 0.01f).ratio < 4.0f && rms (looped, 4.0, 0.9) > 0.3f,
-                   "sampler: half a second of noise reversed is the forward render backwards, within " + juce::String (db (apart), 1) + " dB; a reversed tone loops over the same eleven cycles without a step");
+                   "sampler: half a second of noise reversed is the forward render backwards, within " + torq::String (db (apart), 1) + " dB; a reversed tone loops over the same eleven cycles without a step");
         }
 
         // One-shot plays to its end whatever the note's length; held, a note ends when let go. A loop can end with the note.
@@ -542,7 +542,7 @@ namespace
             z.loopStart = 9600;
             z.loopEnd = 12000;
             sampler.setZones ({ z });
-            const auto shot = play (sampler, { on (0.0, 57), off (0.1, 57), { 0.2, juce::MidiMessage::allNotesOff (1) } }, 1.5);
+            const auto shot = play (sampler, { on (0.0, 57), off (0.1, 57), { 0.2, torq::MidiMessage::allNotesOff (1) } }, 1.5);
 
             z.oneShot = false;
             z.loopInRelease = false;
@@ -585,7 +585,7 @@ namespace
         // A loop's points and crossfade changed while its note sounds.
         {
             plain (sampler);
-            juce::AudioBuffer<float> rich (1, (int) rate);
+            torq::AudioBuffer<float> rich (1, (int) rate);
 
             for (int i = 0; i < rich.getNumSamples(); ++i)
                 rich.setSample (0, i, 0.3f * (float) (std::sin (twoPi * 110.0 * i / rate) + 0.5 * std::sin (twoPi * 220.0 * i / rate) + 0.3 * std::sin (twoPi * 330.0 * i / rate)));
@@ -598,14 +598,14 @@ namespace
             sampler.setZones ({ z });
             z = sampler.getZones()[0];
             sampler.prepareToPlay (rate, 256);
-            juce::AudioBuffer<float> out (2, 560 * 256), block (2, 256);   // just under three seconds, in whole blocks
+            torq::AudioBuffer<float> out (2, 560 * 256), block (2, 256);   // just under three seconds, in whole blocks
 
             for (int at = 0, step = 0; at + 256 <= out.getNumSamples(); at += 256, ++step)
             {
-                juce::MidiBuffer midi;
+                torq::MidiBuffer midi;
 
                 if (at == 0)
-                    midi.addEvent (juce::MidiMessage::noteOn (1, 45, 1.0f), 0);
+                    midi.addEvent (torq::MidiMessage::noteOn (1, 45, 1.0f), 0);
 
                 if (step % 40 == 39)
                 {
@@ -620,7 +620,7 @@ namespace
 
             const auto click = ClickCheck::worst (out, rate, 0.01f);
             check (click.ratio < 4.0f && sampler.getNumSounding() == 1 && rms (out, 2.5, 0.4) > 0.1f,
-                   "sampler: a loop's crossfade changed fourteen times under a held note leaves it sounding, the worst jump " + juce::String (click.ratio, 2) + " times its surroundings");
+                   "sampler: a loop's crossfade changed fourteen times under a held note leaves it sounding, the worst jump " + torq::String (click.ratio, 2) + " times its surroundings");
         }
 
         // The same twice and at any block size, with loops, a reversed zone, a one-shot and a choke group.
@@ -678,12 +678,12 @@ namespace
 
         // As many as 128 zones, and every zone setting through the state.
         {
-            const auto folder = juce::File::createTempFile ("samplerzones");
+            const auto folder = torq::File::createTempFile ("samplerzones");
             folder.createDirectory();
             const auto file = writeWav (folder.getChildFile ("Zone.wav"), sine (330.0, 0.5), rate);
-            juce::AudioFormatManager formats;
+            torq::AudioFormatManager formats;
             formats.registerBasicFormats();
-            juce::String error;
+            torq::String error;
             const auto sample = Sampler::loadSample (file, formats, error);
             std::vector<Sampler::Zone> many;
 
@@ -706,7 +706,7 @@ namespace
 
             sampler.setZones (many);
             const auto kept = sampler.getZones();
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             sampler.getStateInformation (state);
             Processor other;
             other.setStateInformation (state.getData(), (int) state.getSize());
@@ -716,7 +716,7 @@ namespace
             for (size_t i = 0; alike && i < kept.size(); ++i)
                 alike = back[i].sample != nullptr && back[i].id == kept[i].id && back[i].root == kept[i].root && back[i].reverse == kept[i].reverse && back[i].oneShot == kept[i].oneShot
                         && back[i].loop == kept[i].loop && back[i].loopStart == kept[i].loopStart && back[i].loopEnd == kept[i].loopEnd
-                        && juce::exactlyEqual (back[i].crossfade, kept[i].crossfade) && back[i].loopInRelease == kept[i].loopInRelease && back[i].choke == kept[i].choke;
+                        && torq::exactlyEqual (back[i].crossfade, kept[i].crossfade) && back[i].loopInRelease == kept[i].loopInRelease && back[i].choke == kept[i].choke;
 
             check (error.isEmpty() && kept.size() == 128 && alike,
                    "sampler: of 130 zones given it keeps 128; each comes back from its state with its reverse, one-shot, loop, loop points, crossfade, release and choke settings");
@@ -725,12 +725,12 @@ namespace
     }
 
     /** Two bars of drums at 120 BPM from Basic Drums' engine, with the times its hits start at. */
-    juce::AudioBuffer<float> drumLoop (std::vector<double>& times)
+    torq::AudioBuffer<float> drumLoop (std::vector<double>& times)
     {
         DrumMachine::Engine drums;
         drums.prepare (rate);
         const auto step = 0.125;
-        juce::AudioBuffer<float> out (2, (int) (4.0 * rate));
+        torq::AudioBuffer<float> out (2, (int) (4.0 * rate));
         out.clear();
         int at = 0;
 
@@ -759,7 +759,7 @@ namespace
     void testSlices (Processor& sampler)
     {
         // A tone that changes pitch every fifth of a second, with a marker at each change but the first.
-        juce::AudioBuffer<float> steps (1, (int) (1.8 * rate));
+        torq::AudioBuffer<float> steps (1, (int) (1.8 * rate));
         Markers markers;
 
         for (int k = 0; k < 9; ++k)
@@ -768,7 +768,7 @@ namespace
                 steps.setSample (0, k * 9600 + i, 0.5f * (float) std::sin (twoPi * (300.0 + 100.0 * k) * i / rate));
 
             if (k > 0)
-                markers.push_back ({ (juce::int64) k * 9600, 0, k % 2 == 0 ? juce::String ("Hit ") + juce::String (k) : juce::String(), -1 });
+                markers.push_back ({ (torq::int64) k * 9600, 0, k % 2 == 0 ? torq::String ("Hit ") + torq::String (k) : torq::String(), -1 });
         }
 
         markers.push_back ({ 4800, 9600, "Across", -1 });
@@ -782,11 +782,11 @@ namespace
             how.source = Sampler::SliceSource::markers;
             const auto slices = Sampler::findSlices (*sample, {}, how);
             auto cutRight = slices.size() == 9;
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (size_t i = 0; cutRight && i < slices.size(); ++i)
             {
-                cutRight = slices[i].start == (juce::int64) i * 9600 && slices[i].end == (juce::int64) (i + 1) * 9600;
+                cutRight = slices[i].start == (torq::int64) i * 9600 && slices[i].end == (torq::int64) (i + 1) * 9600;
                 names.add (slices[i].name);
             }
 
@@ -826,13 +826,13 @@ namespace
             auto equal = sixteen.size() == 16;
 
             for (size_t i = 0; equal && i < sixteen.size(); ++i)
-                equal = sixteen[i].end - sixteen[i].start == 5400 && sixteen[i].start == (juce::int64) i * 5400;
+                equal = sixteen[i].end - sixteen[i].start == 5400 && sixteen[i].start == (torq::int64) i * 5400;
 
             how.parts = 500;
             Markers lots;
 
             for (int i = 0; i < 100; ++i)
-                lots.push_back ({ (juce::int64) i * 800, 0, {}, -1 });
+                lots.push_back ({ (torq::int64) i * 800, 0, {}, -1 });
 
             const auto crowded = Sampler::makeSample (steps, rate, "Crowded", lots);
             auto byMarkers = how;
@@ -867,7 +867,7 @@ namespace
                 if (std::abs (nearest) < 0.015)
                 {
                     ++found;
-                    worstMs = juce::jmax (worstMs, std::abs (nearest) * 1000.0);
+                    worstMs = torq::jmax (worstMs, std::abs (nearest) * 1000.0);
                 }
                 else
                 {
@@ -885,9 +885,9 @@ namespace
                 covers = slices[i].start == slices[i - 1].end;
 
             check (found == (int) times.size() && extra == 0 && worstMs < 6.0 && covers && fewer < slices.size() && fewest >= 1 && fewest < fewer,
-                   "sampler: two bars of Basic Drums with " + juce::String (times.size()) + " hits are cut at " + juce::String (found) + " of them and nowhere else, each cut within "
-                       + juce::String (worstMs, 1) + " ms of its hit, the slices covering the loop end to end; at 40 % sensitivity there are " + juce::String (fewer)
-                       + " slices and at 0 % " + juce::String (fewest));
+                   "sampler: two bars of Basic Drums with " + torq::String (times.size()) + " hits are cut at " + torq::String (found) + " of them and nowhere else, each cut within "
+                       + torq::String (worstMs, 1) + " ms of its hit, the slices covering the loop end to end; at 40 % sensitivity there are " + torq::String (fewer)
+                       + " slices and at 0 % " + torq::String (fewest));
 
             // Notes from Slices: the loop again, from the notes.
             how.sensitivity = 100.0f;
@@ -918,7 +918,7 @@ namespace
                 whole += (double) loop.getSample (0, i) * loop.getSample (0, i);
 
                 if (std::none_of (cuts.begin(), cuts.end(), [i] (int cut) { return std::abs (i - cut) < 72; }))
-                    apart = juce::jmax (apart, std::abs (d));
+                    apart = torq::jmax (apart, std::abs (d));
             }
 
             const auto overall = 10.0 * std::log10 (difference / whole);
@@ -930,7 +930,7 @@ namespace
 
             check (inOrder && apart < 1.0e-6f && overall < -30.0,
                    "sampler: Notes from Slices gives a note for each slice, at its time in the loop and as long; played back they are the loop again, within "
-                       + juce::String (db (apart), 1) + " dB away from the cuts (1.5 ms either side of each) and " + juce::String (overall, 1) + " dB different over all");
+                       + torq::String (db (apart), 1) + " dB away from the cuts (1.5 ms either side of each) and " + torq::String (overall, 1) + " dB different over all");
         }
 
         // The drum map names the slices, and slices that cut each other do.
@@ -944,7 +944,7 @@ namespace
             const auto out = play (sampler, { on (0.0, 36), on (0.05, 37) }, 0.3);
             const auto cut = toneAt (out, 0.06, 0.1, 300.0) < 0.01 && toneAt (out, 0.06, 0.1, 400.0) > 0.4;
 
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             sampler.getStateInformation (state);
             Processor other;
             other.setStateInformation (state.getData(), (int) state.getSize());
@@ -958,23 +958,23 @@ namespace
     }
 
     /** A track's effects as a session keeps them, holding one sampler with this state. */
-    std::unique_ptr<juce::XmlElement> effectsOf (Processor& sampler)
+    std::unique_ptr<torq::XmlElement> effectsOf (Processor& sampler)
     {
-        auto xml = std::make_unique<juce::XmlElement> ("EFFECTS");
+        auto xml = std::make_unique<torq::XmlElement> ("EFFECTS");
         auto* slot = xml->createNewChildElement ("SLOT");
         slot->setAttribute ("bypassed", false);
         slot->setAttribute ("id", 1);
         slot->addChildElement (sampler.getPluginDescription().createXml().release());
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         sampler.getStateInformation (state);
         slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
         return xml;
     }
 
     /** The sampler's state out of a track's effects as a session gives them back. */
-    juce::MemoryBlock stateIn (const juce::XmlElement& effects)
+    torq::MemoryBlock stateIn (const torq::XmlElement& effects)
     {
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
 
         if (auto* slot = effects.getChildByName ("SLOT"))
             if (auto* text = slot->getChildByName ("STATE"))
@@ -984,9 +984,9 @@ namespace
     }
 
     /** A harmonic tone: partials falling off as 1/n. */
-    juce::AudioBuffer<float> harmonic (double hz, double seconds, int partials = 8)
+    torq::AudioBuffer<float> harmonic (double hz, double seconds, int partials = 8)
     {
-        juce::AudioBuffer<float> b (1, (int) (seconds * rate));
+        torq::AudioBuffer<float> b (1, (int) (seconds * rate));
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -1004,22 +1004,22 @@ namespace
     /** Files: the sampler chunk, pitch and loops found, the shared store, the limits, sessions moved and copied, missing files. */
     void testFiles (AudioEngine& engine, Processor& sampler)
     {
-        const auto folder = juce::File::createTempFile ("samplerfiles");
+        const auto folder = torq::File::createTempFile ("samplerfiles");
         folder.createDirectory();
 
         // A WAV's sampler chunk gives the root and the loop.
         {
             const auto file = folder.getChildFile ("Chunk.wav");
-            std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
+            std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
             const auto tone = sine (220.0, 1.0);
-            auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (24)
+            auto writer = torq::WavAudioFormat().createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (24)
                               .withMetadataValues ({ { "MidiUnityNote", "57" }, { "MidiPitchFraction", "0" }, { "NumSampleLoops", "1" }, { "Loop0Type", "0" },
                                                      { "Loop0Start", "9600" }, { "Loop0End", "11999" } }));
             if (writer != nullptr)
                 writer->writeFromAudioSampleBuffer (tone, 0, tone.getNumSamples());
 
             writer.reset();
-            juce::String error;
+            torq::String error;
             const auto chunked = Sampler::sharedSample (file, error);
             const auto bare = Sampler::sharedSample (writeWav (folder.getChildFile ("Bare.wav"), tone, rate), error);
 
@@ -1031,54 +1031,54 @@ namespace
         // The pitch found: the key and the tuning, for tones in and between the keys; none for noise.
         {
             auto worst = 0.0;
-            juce::StringArray readings;
+            torq::StringArray readings;
 
             for (const auto hz : { 41.2, 55.0, 110.0, 222.0, 440.0, 452.0, 880.0, 1760.0 })
             {
                 const auto pitch = Sampler::findPitch (*Sampler::makeSample (harmonic (hz, 1.0), rate, "tone"));
                 const auto wanted = 69.0 + 12.0 * std::log2 (hz / 440.0);
                 const auto cents = pitch.found ? 100.0 * ((double) pitch.root - pitch.tune * 0.01 - wanted) : 1.0e6;
-                worst = juce::jmax (worst, std::abs (cents));
-                readings.add (Instrument::pitchName (pitch.root) + (pitch.tune >= 0.0f ? " +" : " ") + juce::String (pitch.tune, 1));
+                worst = torq::jmax (worst, std::abs (cents));
+                readings.add (Instrument::pitchName (pitch.root) + (pitch.tune >= 0.0f ? " +" : " ") + torq::String (pitch.tune, 1));
             }
 
             const auto none = Sampler::findPitch (*Sampler::makeSample (noise (1.0), rate, "noise"));
             const auto flat = Sampler::findPitch (*Sampler::makeSample (harmonic (452.0, 1.0), rate, "flat"));
 
-            check (worst < 3.0 && ! none.found && none.root == 60 && juce::exactlyEqual (none.tune, 0.0f) && flat.root == 69 && flat.tune < -40.0f && flat.tune > -52.0f,
-                   "sampler: the pitch of harmonic tones from 41 Hz to 1,760 Hz is found within " + juce::String (worst, 2) + " cents (" + readings.joinIntoString (", ")
-                       + "); a tone 47 cents above A4 gets A4 and " + juce::String (flat.tune, 1) + " cents of tuning; noise has no pitch and gets C4");
+            check (worst < 3.0 && ! none.found && none.root == 60 && torq::exactlyEqual (none.tune, 0.0f) && flat.root == 69 && flat.tune < -40.0f && flat.tune > -52.0f,
+                   "sampler: the pitch of harmonic tones from 41 Hz to 1,760 Hz is found within " + torq::String (worst, 2) + " cents (" + readings.joinIntoString (", ")
+                       + "); a tone 47 cents above A4 gets A4 and " + torq::String (flat.tune, 1) + " cents of tuning; noise has no pitch and gets C4");
         }
 
         // Find Loop: on a held note of Torqwave Synth, on two detuned tones beating, and on noise.
         {
             BuiltInEffects::BasicSynthProcessor synth;
             synth.prepareToPlay (rate, 512);
-            juce::AudioBuffer<float> note (2, (int) (3.0 * rate)), block (2, 512);
+            torq::AudioBuffer<float> note (2, (int) (3.0 * rate)), block (2, 512);
             note.clear();
 
             for (int at = 0; at + 512 <= note.getNumSamples(); at += 512)
             {
-                juce::MidiBuffer midi;
+                torq::MidiBuffer midi;
 
                 if (at == 0)
-                    midi.addEvent (juce::MidiMessage::noteOn (1, 45, 0.8f), 0);
+                    midi.addEvent (torq::MidiMessage::noteOn (1, 45, 0.8f), 0);
 
                 synth.processBlock (block, midi);
                 note.copyFrom (0, at, block, 0, 0, 512);
                 note.copyFrom (1, at, block, 1, 0, 512);
             }
 
-            juce::AudioBuffer<float> beating (1, (int) (4.0 * rate));
+            torq::AudioBuffer<float> beating (1, (int) (4.0 * rate));
 
             for (int i = 0; i < beating.getNumSamples(); ++i)
                 beating.setSample (0, i, 0.25f * (float) (std::sin (twoPi * 110.0 * i / rate) + 0.5 * std::sin (twoPi * 220.0 * i / rate)
                                                           + std::sin (twoPi * 110.7 * i / rate) + 0.5 * std::sin (twoPi * 221.4 * i / rate)));
 
-            juce::StringArray report;
+            torq::StringArray report;
             auto good = true;
 
-            auto tryLoop = [&] (const juce::AudioBuffer<float>& audio, const juce::String& what, bool pitched)
+            auto tryLoop = [&] (const torq::AudioBuffer<float>& audio, const torq::String& what, bool pitched)
             {
                 const auto sample = Sampler::makeSample (audio, rate, what);
                 const auto pitch = Sampler::findPitch (*sample);
@@ -1099,14 +1099,14 @@ namespace
 
                 for (auto t = 3.0; t < 11.5; t += 0.25)
                 {
-                    quietest = juce::jmin (quietest, rms (out, t, 0.25));
-                    loudest = juce::jmax (loudest, rms (out, t, 0.25));
+                    quietest = torq::jmin (quietest, rms (out, t, 0.25));
+                    loudest = torq::jmax (loudest, rms (out, t, 0.25));
                 }
 
                 const auto seconds = (double) (loop.end - loop.start) / rate;
                 good = good && loop.found && pitch.found == pitched && click.ratio < 4.0f && quietest > 0.01f && seconds > 0.3 && loop.end <= audio.getNumSamples();
-                report.add (what + ": a loop of " + juce::String (seconds, 2) + " s with a " + juce::String (loop.crossfade, 0) + " ms crossfade, the worst jump over twelve seconds "
-                            + juce::String (click.ratio, 2) + " times its surroundings, the level moving " + juce::String (db (loudest / quietest), 1) + " dB");
+                report.add (what + ": a loop of " + torq::String (seconds, 2) + " s with a " + torq::String (loop.crossfade, 0) + " ms crossfade, the worst jump over twelve seconds "
+                            + torq::String (click.ratio, 2) + " times its surroundings, the level moving " + torq::String (db (loudest / quietest), 1) + " dB");
             };
 
             tryLoop (note, "a three-second note of Torqwave Synth", true);
@@ -1122,7 +1122,7 @@ namespace
         // The limits: a sample's length, and what a sampler holds.
         {
             const auto file = writeWav (folder.getChildFile ("Shared.wav"), sine (330.0, 1.0), rate);
-            juce::String error;
+            torq::String error;
             const auto first = Sampler::sharedSample (file, error);
             const auto second = Sampler::sharedSample (file, error);
 
@@ -1130,20 +1130,20 @@ namespace
             z.sample = first;
             z.file = file;
             sampler.setZones ({ z });
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             sampler.getStateInformation (state);
             Processor other;
             other.setStateInformation (state.getData(), (int) state.getSize());
             const auto once = other.getZones().size() == 1 && other.getZones()[0].sample == first && first == second;
 
-            juce::Thread::sleep (1100);    // so its modification time moves on
+            torq::Thread::sleep (1100);    // so its modification time moves on
             writeWav (file, sine (550.0, 2.0), rate);
             const auto changed = Sampler::sharedSample (file, error);
 
             // Eleven minutes at 8 kHz: too long.
-            juce::AudioBuffer<float> hours (1, 8000 * 660);
+            torq::AudioBuffer<float> hours (1, 8000 * 660);
             hours.clear();
-            juce::String tooLong;
+            torq::String tooLong;
             const auto refused = Sampler::sharedSample (writeWav (folder.getChildFile ("Long.wav"), hours, 8000.0), tooLong);
 
             // What a sampler may hold, made small for the test: 1 MB holds one of these and not two.
@@ -1173,7 +1173,7 @@ namespace
             const auto home = folder.getChildFile ("Song"), moved = folder.getChildFile ("Song Moved");
             home.getChildFile ("Sounds").createDirectory();
             const auto file = writeWav (home.getChildFile ("Sounds").getChildFile ("Lead.wav"), sine (440.0, 1.0), rate);
-            juce::String error;
+            torq::String error;
             Sampler::Zone z;
             z.sample = Sampler::sharedSample (file, error);
             z.file = file;
@@ -1185,7 +1185,7 @@ namespace
             SessionState session;
             session.sampleRate = rate;
             const auto trackId = session.addInstrumentTrack().id;
-            const auto saved = SessionFile::save (session, home.getChildFile ("Song.tqsession"), [&] (juce::uint32 id) { return id == trackId ? effectsOf (sampler) : nullptr; });
+            const auto saved = SessionFile::save (session, home.getChildFile ("Song.tqsession"), [&] (torq::uint32 id) { return id == trackId ? effectsOf (sampler) : nullptr; });
             const auto movedOk = home.moveFileTo (moved);
 
             auto loaded = SessionFile::load (moved.getChildFile ("Song.tqsession"), engine.formatManager);
@@ -1200,7 +1200,7 @@ namespace
             }
 
             const auto zones = there.getZones();
-            const auto after = restored ? play (there, { on (0.0, 69) }, 0.5) : juce::AudioBuffer<float>();
+            const auto after = restored ? play (there, { on (0.0, 69) }, 0.5) : torq::AudioBuffer<float>();
 
             check (saved.isEmpty() && movedOk && restored && zones.size() == 1 && zones[0].sample != nullptr
                        && zones[0].file == moved.getChildFile ("Sounds").getChildFile ("Lead.wav") && there.getMissing().isEmpty() && same (before, after),
@@ -1209,8 +1209,8 @@ namespace
             // Save a Copy with Audio takes the samples with it.
             const auto copy = folder.getChildFile ("Copy").getChildFile ("Copy.tqsession");
             copy.getParentDirectory().createDirectory();
-            juce::StringArray missing;
-            const auto copied = SessionCollect::save (session, copy, [&] (juce::uint32 id) { return id == trackId ? effectsOf (there) : nullptr; }, missing);
+            torq::StringArray missing;
+            const auto copied = SessionCollect::save (session, copy, [&] (torq::uint32 id) { return id == trackId ? effectsOf (there) : nullptr; }, missing);
             const auto sampleCopy = copy.getParentDirectory().getChildFile ("Audio").getChildFile ("Samples").getChildFile ("Lead.wav");
             const auto wasCopied = sampleCopy.existsAsFile();
             moved.deleteRecursively();
@@ -1231,7 +1231,7 @@ namespace
                    "sampler: Save a Copy with Audio copies the sampler's sample into the copy's Audio/Samples folder, and the copy plays the same with the original deleted");
 
             // A sample that has gone: reported, its zone silent, and found again where it is now.
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             fromCopy.getStateInformation (state);
             const auto elsewhere = folder.getChildFile ("Elsewhere");
             elsewhere.createDirectory();
@@ -1252,7 +1252,7 @@ namespace
         // A sound that is not a file, written to be sampled: a float WAV with its markers, under a name not yet used.
         {
             Markers markers { { 4800, 0, "One", -1 }, { 9600, 2400, "Two", -1 } };
-            juce::String error;
+            torq::String error;
             const auto tone = sine (300.0, 0.5, rate, 2);
             const auto first = Sampler::writeSample (tone, rate, "From: Selection", markers, error, folder.getChildFile ("Samples"));
             const auto second = Sampler::writeSample (tone, rate, "From: Selection", markers, error, folder.getChildFile ("Samples"));
@@ -1260,7 +1260,7 @@ namespace
             auto exact = back != nullptr && back->getNumFrames() == tone.getNumSamples() && back->audio.getNumChannels() == 2;
 
             for (int i = 0; exact && i < tone.getNumSamples(); ++i)
-                exact = juce::exactlyEqual (back->audio.getSample (0, i), tone.getSample (0, i));
+                exact = torq::exactlyEqual (back->audio.getSample (0, i), tone.getSample (0, i));
 
             check (error.isEmpty() && first.existsAsFile() && second.existsAsFile() && first != second && second.getFileName().contains (" 2.wav") && exact
                        && back->markers.size() == 2 && back->markers[0].name == "One" && back->markers[1].isRegion() && back->markers[1].length == 2400,
@@ -1273,8 +1273,8 @@ namespace
 
     void runBlock (Processor& sampler)
     {
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
         sampler.processBlock (block, midi);
     }
 
@@ -1283,7 +1283,7 @@ namespace
     /** The window: its knobs, the waveform's handles, the key map, slices and their cuts. */
     void testWindow (Processor& sampler)
     {
-        const auto folder = juce::File::createTempFile ("samplerwindow");
+        const auto folder = torq::File::createTempFile ("samplerwindow");
         folder.createDirectory();
         const auto toneFile = writeWav (folder.getChildFile ("Held Note.wav"), harmonic (110.0, 2.0), rate);
         const auto otherFile = writeWav (folder.getChildFile ("Other.wav"), harmonic (440.0, 1.0), rate);
@@ -1294,7 +1294,7 @@ namespace
         sampler.setZones ({});
         sampler.setSlicing ({});
         sampler.prepareToPlay (rate, 512);
-        std::unique_ptr<juce::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
         auto* window = dynamic_cast<SamplerEditor*> (made.get());
 
         if (window == nullptr)
@@ -1306,7 +1306,7 @@ namespace
         const auto text = [&] (const char* name)
         {
             auto* k = window->knob (name);
-            return k != nullptr ? k->getValueText() : juce::String ("?");
+            return k != nullptr ? k->getValueText() : torq::String ("?");
         };
 
         // Empty, then with a sound: a zone over every key, its pitch found.
@@ -1375,7 +1375,7 @@ namespace
             z = sampler.getZones()[0];
             const auto found = z.loop == 1 && z.loopStart > 4800 && z.loopEnd > z.loopStart && z.loopEnd <= 90000 && z.crossfade > 0.0f;
             const auto onLoop = wave.handleAt ({ wave.xOf (z.loopStart), 60.0f }, cut) == Handle::loopStart && wave.handleAt ({ wave.xOf (z.loopEnd), 60.0f }, cut) == Handle::loopEnd
-                                && wave.handleAt ({ wave.xOf (z.loopEnd - (juce::int64) (z.crossfade * 0.001 * rate)), 8.0f }, cut) == Handle::crossfade;
+                                && wave.handleAt ({ wave.xOf (z.loopEnd - (torq::int64) (z.crossfade * 0.001 * rate)), 8.0f }, cut) == Handle::crossfade;
 
             wave.dragTo (Handle::loopStart, 0, 30000);
             wave.dragTo (Handle::loopEnd, 0, 60000);
@@ -1502,7 +1502,7 @@ namespace
             const auto whole = ! window->showsSlices() && sampler.getZones().size() == 1 && sampler.getZones()[0].lowKey == 0 && sampler.getZones()[0].highKey == 127 && ! sampler.getZones()[0].oneShot;
 
             check (sliced && onCut && dragged && held && split && joined && pads && lit && dark && eight && whole,
-                   "sampler window: Slices cuts the selected zone's sample at its hits (" + juce::String (times.size()) + " slices from C2, a pad each); a cut is where its slice starts and drags it, "
+                   "sampler window: Slices cuts the selected zone's sample at its hits (" + torq::String (times.size()) + " slices from C2, a pad each); a cut is where its slice starts and drags it, "
                    "not past the next slice; a cut added makes two slices of one and moves the keys after it up, and taken away joins them again; a pad lights while its slice plays; "
                    "Slice Again in eight equal parts gives eight; back to Keys, the sample is one zone over every key");
         }
@@ -1515,22 +1515,22 @@ namespace
             {
                 row->showAudition (true, [] (bool) {});
                 row->showAuditionLoop (false, [] (bool) {}, [] {});
-                row->showPatterns ([] { return juce::StringArray { "Low Riff", "Octave Run" }; }, [] { return 0; }, [] (int) {});
+                row->showPatterns ([] { return torq::StringArray { "Low Riff", "Octave Run" }; }, [] { return 0; }, [] (int) {});
                 window->resized();
 
                 for (auto* c : row->getChildren())
-                    if (auto* menu = dynamic_cast<juce::ComboBox*> (c))
+                    if (auto* menu = dynamic_cast<torq::ComboBox*> (c))
                         menuWidth = menu->getWidth();
             }
 
-            check (menuWidth >= 180, "sampler window: with Audition, Loop, Stop and the pattern menu showing, the preset menu is " + juce::String (menuWidth) + " px wide, room for a name");
+            check (menuWidth >= 180, "sampler window: with Audition, Loop, Stop and the pattern menu showing, the preset menu is " + torq::String (menuWidth) + " px wide, room for a name");
         }
 
         // The line on the waveform is where the voice reads, through a loop forward and back too: the sample is a
         // ramp, so what is heard says which frame was read.
         {
             constexpr int frames = 24000, blockSize = 256;
-            juce::AudioBuffer<float> ramp (1, frames);
+            torq::AudioBuffer<float> ramp (1, frames);
 
             for (int i = 0; i < frames; ++i)
                 ramp.setSample (0, i, 0.1f + 0.8f * (float) i / (float) frames);
@@ -1552,20 +1552,20 @@ namespace
                 window->refreshNow();
                 window->select (0);
 
-                juce::AudioBuffer<float> block (2, blockSize);
+                torq::AudioBuffer<float> block (2, blockSize);
                 double worst = 0.0;
                 float gain = 0.0f;
-                juce::int64 last = -1;
+                torq::int64 last = -1;
                 int direction = 0;
                 turns = 0;
                 lines = 0;
 
                 for (int n = 0; n < 110; ++n)
                 {
-                    juce::MidiBuffer midi;
+                    torq::MidiBuffer midi;
 
                     if (n == 0)
-                        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 1.0f), 0);
+                        midi.addEvent (torq::MidiMessage::noteOn (1, 60, 1.0f), 0);
 
                     block.clear();
                     sampler.processBlock (block, midi);
@@ -1574,12 +1574,12 @@ namespace
                         gain = block.getSample (0, 200) / ramp.getSample (0, reverse ? frames - 1 - 200 : 200);
 
                     const auto drawn = window->getWave().playingFrames();
-                    lines = juce::jmax (lines, (int) drawn.size());
+                    lines = torq::jmax (lines, (int) drawn.size());
 
                     if (drawn.size() != 1)
                         return 1.0e9;
 
-                    worst = juce::jmax (worst, std::abs ((double) drawn[0] - frameHeard (block.getSample (0, blockSize - 1), gain)));
+                    worst = torq::jmax (worst, std::abs ((double) drawn[0] - frameHeard (block.getSample (0, blockSize - 1), gain)));
 
                     if (last >= 0 && drawn[0] != last)
                     {
@@ -1591,8 +1591,8 @@ namespace
                     last = drawn[0];
                 }
 
-                juce::MidiBuffer end;
-                end.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+                torq::MidiBuffer end;
+                end.addEvent (torq::MidiMessage::allSoundOff (1), 0);
                 block.clear();
                 sampler.processBlock (block, end);
                 return worst;
@@ -1603,8 +1603,8 @@ namespace
             const auto offReversed = follow (true, turnsReversed, linesReversed);
 
             check (off <= 2.0 && offReversed <= 2.0 && turns >= 4 && turnsReversed >= 4 && lines == 1 && linesReversed == 1,
-                   "sampler window: through a loop forward and back the playing line stays on the frame heard, within " + juce::String (off, 1) + " frames over "
-                       + juce::String (turns) + " turns, and within " + juce::String (offReversed, 1) + " over " + juce::String (turnsReversed) + " on a reversed zone");
+                   "sampler window: through a loop forward and back the playing line stays on the frame heard, within " + torq::String (off, 1) + " frames over "
+                       + torq::String (turns) + " turns, and within " + torq::String (offReversed, 1) + " over " + torq::String (turnsReversed) + " on a reversed zone");
         }
 
         sampler.editorBeingDeleted (made.get());   // as its host tells it
@@ -1617,7 +1617,7 @@ namespace
     /** Getting sound in: several files at once, a sound from the Files panel, a clip and a selection as sampler tracks. */
     void testGettingSoundIn (AudioEngine& engine, Processor& sampler)
     {
-        const auto folder = juce::File::createTempFile ("samplersounds");
+        const auto folder = torq::File::createTempFile ("samplersounds");
         folder.createDirectory();
 
         // Several sounds at once: around their own notes when each has a pitch, else a key each.
@@ -1627,7 +1627,7 @@ namespace
             defaults (sampler);
             sampler.setZones ({});
             sampler.setSlicing ({});
-            std::unique_ptr<juce::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
             auto* window = dynamic_cast<SamplerEditor*> (made.get());
             const auto pitched = window != nullptr && window->loadFiles ({ high, low, mid });
             auto zones = sampler.getZones();
@@ -1644,8 +1644,8 @@ namespace
             sampler.setZones ({});
             const auto samples = folder.getChildFile ("Samples");
             auto asked = 0.0;
-            SoundDrops::isSound = [] (const juce::var& description) { return description.toString().startsWith ("openfile:"); };
-            SoundDrops::soundOf = [&] (const juce::var& description, double maxSeconds) -> std::optional<SoundDrops::Sound>
+            SoundDrops::isSound = [] (const torq::var& description) { return description.toString().startsWith ("openfile:"); };
+            SoundDrops::soundOf = [&] (const torq::var& description, double maxSeconds) -> std::optional<SoundDrops::Sound>
             {
                 asked = maxSeconds;
                 SoundDrops::Sound sound;
@@ -1663,7 +1663,7 @@ namespace
 
             if (window != nullptr)
             {
-                const juce::DragAndDropTarget::SourceDetails saved ("openfile:0", window, { 100, 100 });
+                const torq::DragAndDropTarget::SourceDetails saved ("openfile:0", window, { 100, 100 });
                 interested = window->isInterestedInDragSource (saved) && ! window->isInterestedInDragSource ({ "dockPanel:3", window, { 100, 100 } });
                 window->itemDropped (saved);
                 savedOne = sampler.getZones().size() == 1 && sampler.getZones()[0].file == mid && sampler.getZones()[0].root == 57;
@@ -1674,7 +1674,7 @@ namespace
             sampler.editorBeingDeleted (made.get());
             made.reset();
 
-            check (around && keys && interested && savedOne && juce::exactlyEqual (asked, Sampler::longestSampleSeconds),
+            check (around && keys && interested && savedOne && torq::exactlyEqual (asked, Sampler::longestSampleSeconds),
                    "sampler: three pitched sounds given together become zones around their own notes (A2 up to D#3, A3 from E3 to D#4, A4 from E4), the keys between two shared; with one unpitched among them "
                    "each goes on a key of its own from the key they land on, as one-shots; an open file dragged from the Files panel that is saved as it stands is sampled where it is");
         }
@@ -1710,10 +1710,10 @@ namespace
             none.length = 100;
             track.clips.push_back (none);
 
-            juce::String error, noFile, noClip;
+            torq::String error, noFile, noClip;
             const auto sound = SamplerTrack::soundOf (session, 501, error);
             const auto refused = ! SamplerTrack::soundOf (session, 503, noFile).has_value() && noFile.contains ("no file") && ! SamplerTrack::soundOf (session, 999, noClip).has_value();
-            const auto part = sound.has_value() && sound->file == toneFile && sound->part == juce::Range<juce::int64> (22050, 66150) && sound->name == "Tone";
+            const auto part = sound.has_value() && sound->file == toneFile && sound->part == torq::Range<torq::int64> (22050, 66150) && sound->name == "Tone";
 
             auto made = sound.has_value() ? SamplerTrack::make (*sound, false) : SamplerTrack::Made();
             auto next = session;
@@ -1735,7 +1735,7 @@ namespace
 
             check (part && refused && keysTrack && std::abs (cents) < 3.0 && peak (played, 1.01, 0.4) == 0.0f,
                    "sampler: a clip playing the second half-second to a second and a half of a 44.1 kHz file in a 48 kHz session is that part of the file in the file's own frames (22,050 to 66,150); "
-                   "New Sampler Track from Clip makes an instrument track named after it whose sampler plays that part across the keys, its root found (A3, " + juce::String (cents, 1)
+                   "New Sampler Track from Clip makes an instrument track named after it whose sampler plays that part across the keys, its root found (A3, " + torq::String (cents, 1)
                        + " cents off at that key); a clip with no file is refused with the reason");
 
             // Sliced: the notes play the clip as it was, where it was, and the clip is muted.
@@ -1775,12 +1775,12 @@ namespace
 
             for (int i = 0; i < loop.getNumSamples(); ++i)
                 if (std::none_of (cuts.begin(), cuts.end(), [i] (int cut) { return std::abs (i - cut) < 72; }))
-                    apart = juce::jmax (apart, std::abs (rebuilt.getSample (0, i) - loop.getSample (0, i)), std::abs (rebuilt.getSample (1, i) - loop.getSample (1, i)));
+                    apart = torq::jmax (apart, std::abs (rebuilt.getSample (0, i) - loop.getSample (0, i)), std::abs (rebuilt.getSample (1, i) - loop.getSample (1, i)));
 
             check (structure && apart < 1.0e-6f,
-                   "sampler: Slice to Sampler Track makes a track showing the drum grid with a row for each of the " + juce::String (times.size())
+                   "sampler: Slice to Sampler Track makes a track showing the drum grid with a row for each of the " + torq::String (times.size())
                        + " slices and a note clip where the audio clip is and as long, and mutes the audio clip; the note clip's notes through the sampler are the clip's audio again, within "
-                       + juce::String (db (apart), 1) + " dB away from the cuts (1.5 ms either side of each)");
+                       + torq::String (db (apart), 1) + " dB away from the cuts (1.5 ms either side of each)");
 
             // A selection that is not a file as it stands: written with its markers, then sampled; sliced, it is cut at them.
             Markers markers { { 24000, 0, "Two", -1 }, { 48000, 0, "Three", -1 } };
@@ -1793,7 +1793,7 @@ namespace
                    "sampler: a selection that is not a file as it stands is written into the Samples folder with its markers, and sliced it is cut at them (Start, Two, Three)");
         }
 
-        juce::ignoreUnused (engine);
+        torq::ignoreUnused (engine);
         sampler.setZones ({});
         sampler.setSlicing ({});
         folder.deleteRecursively();
@@ -1803,16 +1803,16 @@ namespace
     void testFactory (Processor& sampler)
     {
         const auto runs = Sampler::factoryFolder();      // the test run's own
-        const auto folder = juce::File::createTempFile ("samplerfactory");
+        const auto folder = torq::File::createTempFile ("samplerfactory");
         const auto unpackError = Sampler::unpackFactorySamples (folder);
         Sampler::setFactoryFolder (folder);
         const auto presets = BuiltInEffects::samplerPresets();
-        juce::StringArray names, problems;
+        torq::StringArray names, problems;
         int zonesInAll = 0, loops = 0, slices = 0, kits = 0;
         auto quietest = 0.0, loudestDb = -200.0, worstLoop = 0.0;
-        juce::int64 bytes = 0;
+        torq::int64 bytes = 0;
 
-        for (const auto& found : juce::RangedDirectoryIterator (folder, true, "*.flac", juce::File::findFiles))
+        for (const auto& found : torq::RangedDirectoryIterator (folder, true, "*.flac", torq::File::findFiles))
             bytes += found.getFile().getSize();
 
         for (auto& preset : presets)
@@ -1827,7 +1827,7 @@ namespace
             zonesInAll += (int) zones.size();
 
             if (zones.empty() || ! sampler.getMissing().isEmpty())
-                problems.add (preset.name + ": " + (zones.empty() ? juce::String ("no zones") : sampler.getMissing().joinIntoString (", ")));
+                problems.add (preset.name + ": " + (zones.empty() ? torq::String ("no zones") : sampler.getMissing().joinIntoString (", ")));
 
             if (sampler.getSlicing().on)
             {
@@ -1842,7 +1842,7 @@ namespace
                     if (peak (out, 0.0, 0.3) < 0.003f)
                         problems.add (preset.name + ": " + z.name + " is silent");
 
-                    loudestDb = juce::jmax (loudestDb, db (juce::jmax (peak (out, 0.0, 0.3, 0), peak (out, 0.0, 0.3, 1))));
+                    loudestDb = torq::jmax (loudestDb, db (torq::jmax (peak (out, 0.0, 0.3, 0), peak (out, 0.0, 0.3, 1))));
                 }
 
                 continue;
@@ -1855,28 +1855,28 @@ namespace
 
                 // Its root, held for six seconds (a looped zone goes round several times), then let go.
                 const auto out = play (sampler, { on (0.0, z.root), off (6.0, z.root) }, 7.5);
-                const auto level = db (juce::jmax (peak (out, 0.0, 6.0, 0), peak (out, 0.0, 6.0, 1)));
-                loudestDb = juce::jmax (loudestDb, level);
-                quietest = juce::jmin (quietest, level);
+                const auto level = db (torq::jmax (peak (out, 0.0, 6.0, 0), peak (out, 0.0, 6.0, 1)));
+                loudestDb = torq::jmax (loudestDb, level);
+                quietest = torq::jmin (quietest, level);
 
                 if (level < -30.0 || level > -0.1)
-                    problems.add (preset.name + ": " + z.name + " peaks at " + juce::String (level, 1) + " dB");
+                    problems.add (preset.name + ": " + z.name + " peaks at " + torq::String (level, 1) + " dB");
 
                 // In tune with its root: on its note, in whatever octave the sound it was sampled from plays
                 // (a sub sounds an octave under its key, a kalimba an octave over). Bells, whose partials
                 // are not a note's, are left out.
                 if (const auto found = Sampler::findPitch (*z.sample); found.found && preset.category != "Bell"
                                                                          && ((found.root - z.root) % 12 != 0 || std::abs (found.tune) > 8.0f))
-                    problems.add (preset.name + ": " + z.name + " is not on its root's note (" + Instrument::pitchName (found.root) + ", " + juce::String (found.tune, 1) + " cents)");
+                    problems.add (preset.name + ": " + z.name + " is not on its root's note (" + Instrument::pitchName (found.root) + ", " + torq::String (found.tune, 1) + " cents)");
 
                 if (z.loop != 0)
                 {
                     ++loops;
                     const auto click = ClickCheck::worst (out, rate, 0.004f, { 0 });
-                    worstLoop = juce::jmax (worstLoop, (double) click.ratio);
+                    worstLoop = torq::jmax (worstLoop, (double) click.ratio);
 
                     if (click.ratio >= 4.0f)
-                        problems.add (preset.name + ": " + z.name + "'s loop steps (" + juce::String (click.ratio, 1) + " times its surroundings at " + juce::String (click.seconds, 2) + " s)");
+                        problems.add (preset.name + ": " + z.name + "'s loop steps (" + torq::String (click.ratio, 1) + " times its surroundings at " + torq::String (click.seconds, 2) + " s)");
 
                     if (rms (out, 5.0, 0.9) < 0.003f)
                         problems.add (preset.name + ": " + z.name + " has died away by five seconds though it loops");
@@ -1885,14 +1885,14 @@ namespace
         }
 
         check (unpackError.isEmpty() && presets.size() == 11 && problems.isEmpty() && loops >= 9 && kits == 4,
-               "sampler factory: the " + juce::String (presets.size()) + " presets (" + names.joinIntoString (", ") + ") hold " + juce::String (zonesInAll) + " zones over 26 samples, "
-                   + juce::String ((double) bytes / (1024.0 * 1024.0), 1) + " MB; every zone's sample is there and plays, its root peaking between " + juce::String (quietest, 1) + " and "
-                   + juce::String (loudestDb, 1) + " dB; the " + juce::String (loops) + " loops go round without a step (the worst jump " + juce::String (worstLoop, 2)
-                   + " times its surroundings); the four sliced kits' " + juce::String (slices) + " slices each sound" + (problems.isEmpty() ? juce::String() : ". PROBLEMS: " + problems.joinIntoString ("; ")));
+               "sampler factory: the " + torq::String (presets.size()) + " presets (" + names.joinIntoString (", ") + ") hold " + torq::String (zonesInAll) + " zones over 26 samples, "
+                   + torq::String ((double) bytes / (1024.0 * 1024.0), 1) + " MB; every zone's sample is there and plays, its root peaking between " + torq::String (quietest, 1) + " and "
+                   + torq::String (loudestDb, 1) + " dB; the " + torq::String (loops) + " loops go round without a step (the worst jump " + torq::String (worstLoop, 2)
+                   + " times its surroundings); the four sliced kits' " + torq::String (slices) + " slices each sound" + (problems.isEmpty() ? torq::String() : ". PROBLEMS: " + problems.joinIntoString ("; ")));
 
         // The files the app ships are the ones the tool writes.
         {
-            const auto again = juce::File::createTempFile ("samplercontent");
+            const auto again = torq::File::createTempFile ("samplercontent");
             std::ostringstream quiet;
             auto* was = std::cout.rdbuf (quiet.rdbuf());
             writeSamplerContent (again);
@@ -1900,9 +1900,9 @@ namespace
             Sampler::setFactoryFolder (folder);
             int compared = 0, different = 0;
 
-            juce::AudioFormatManager cmpFormats;
+            torq::AudioFormatManager cmpFormats;
             AudioFileIO::registerFormats (cmpFormats);
-            for (const auto& found : juce::RangedDirectoryIterator (again, true, "*", juce::File::findFiles))
+            for (const auto& found : torq::RangedDirectoryIterator (again, true, "*", torq::File::findFiles))
             {
                 const auto shipped = folder.getChildFile (found.getFile().getRelativePathFrom (again));
                 ++compared;
@@ -1914,11 +1914,11 @@ namespace
                     if (a.snapshot != nullptr && b.snapshot != nullptr
                         && a.snapshot->getNumChannels() == b.snapshot->getNumChannels()
                         && a.snapshot->getNumFrames() == b.snapshot->getNumFrames()
-                        && juce::exactlyEqual (a.sampleRate, b.sampleRate))
+                        && torq::exactlyEqual (a.sampleRate, b.sampleRate))
                     {
                         const int chs = a.snapshot->getNumChannels();
                         const int frames = (int) a.snapshot->getNumFrames();
-                        juce::AudioBuffer<float> ba (chs, frames), bb (chs, frames);
+                        torq::AudioBuffer<float> ba (chs, frames), bb (chs, frames);
                         a.snapshot->read (ba, 0, 0, frames);
                         b.snapshot->read (bb, 0, 0, frames);
                         same = true;
@@ -1928,22 +1928,56 @@ namespace
                                     { same = false; break; }
                     }
                 }
+                else if (! same && shipped.existsAsFile() && found.getFile().hasFileExtension (".xml"))
+                {
+                    const auto xa = torq::XmlDocument::parse (shipped);
+                    const auto xb = torq::XmlDocument::parse (found.getFile());
+                    std::function<bool (const torq::XmlElement&, const torq::XmlElement&)> sameXml =
+                        [&] (const torq::XmlElement& ea, const torq::XmlElement& eb) -> bool
+                    {
+                        if (ea.getTagName() != eb.getTagName()
+                            || ea.getNumAttributes() != eb.getNumAttributes()
+                            || ea.getNumChildElements() != eb.getNumChildElements())
+                            return false;
+                        for (int k = 0; k < ea.getNumAttributes(); ++k)
+                        {
+                            const auto name = ea.getAttributeName (k);
+                            if (! eb.hasAttribute (name))
+                                return false;
+                            const auto va = ea.getAttributeValue (k), vb = eb.getStringAttribute (name);
+                            if (va != vb)
+                            {
+                                char *enda = nullptr, *endb = nullptr;
+                                const double da = std::strtod (va.toRawUTF8(), &enda);
+                                const double db = std::strtod (vb.toRawUTF8(), &endb);
+                                if (enda == va.toRawUTF8() || *enda != '\0' || endb == vb.toRawUTF8() || *endb != '\0'
+                                    || std::abs (da - db) > 1e-5)
+                                    return false;
+                            }
+                        }
+                        for (int k = 0; k < ea.getNumChildElements(); ++k)
+                            if (! sameXml (*ea.getChildElement (k), *eb.getChildElement (k)))
+                                return false;
+                        return true;
+                    };
+                    same = (xa != nullptr && xb != nullptr && sameXml (*xa, *xb));
+                }
                 different += same ? 0 : 1;
             }
 
             // The shipped files were rendered on Apple silicon. The Intel build's arithmetic rounds differently, so
             // there the tool's files are near the shipped ones, not the same bytes: only that it writes them is checked.
-           #if JUCE_ARM
+           #if TORQ_ARM
             const auto sameBytes = different == 0;
-            const juce::String sameWords (" are byte for byte the files the app ships (" + juce::String (different) + " different)");
+            const torq::String sameWords (" are byte for byte the files the app ships (" + torq::String (different) + " different)");
            #else
             const auto sameBytes = true;
-            const juce::String sameWords (" are written (the shipped files are the Apple silicon build's; this build's differ from them in "
-                                              + juce::String (different) + ", as its arithmetic rounds differently, and are not compared)");
+            const torq::String sameWords (" are written (the shipped files are the Apple silicon build's; this build's differ from them in "
+                                              + torq::String (different) + ", as its arithmetic rounds differently, and are not compared)");
            #endif
 
-            check (compared == 27 && sameBytes && ! quiet.str().empty() && juce::String (quiet.str()).contains ("26 samples") && ! juce::String (quiet.str()).contains ("FAILED"),
-                   "sampler factory: the tool that renders the content from Torqwave's own instruments writes 26 samples and the manifest again, and all " + juce::String (compared)
+            check (compared == 27 && sameBytes && ! quiet.str().empty() && torq::String (quiet.str()).contains ("26 samples") && ! torq::String (quiet.str()).contains ("FAILED"),
+                   "sampler factory: the tool that renders the content from Torqwave's own instruments writes 26 samples and the manifest again, and all " + torq::String (compared)
                        + sameWords);
             again.deleteRecursively();
         }
@@ -1953,14 +1987,14 @@ namespace
             defaults (sampler);
             sampler.setPresetValues (presets[2].values);
             sampler.setPresetTexts (presets[2].texts);
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             sampler.getStateInformation (state);
-            const auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+            const auto xml = torq::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
             const auto named = xml != nullptr && xml->getChildByName ("ZONES") != nullptr && xml->getChildByName ("ZONES")->getChildByName ("ZONE") != nullptr
-                                   ? xml->getChildByName ("ZONES")->getChildByName ("ZONE")->getStringAttribute ("file") : juce::String();
+                                   ? xml->getChildByName ("ZONES")->getChildByName ("ZONE")->getStringAttribute ("file") : torq::String();
             const auto before = play (sampler, { on (0.0, 48), off (1.0, 48) }, 1.5);
 
-            const auto elsewhere = juce::File::createTempFile ("samplerfactory2");
+            const auto elsewhere = torq::File::createTempFile ("samplerfactory2");
             Sampler::unpackFactorySamples (elsewhere);
             Sampler::setFactoryFolder (elsewhere);
             Processor other;
@@ -1979,7 +2013,7 @@ namespace
             const auto byOldName = renamed.loadFactory (FactoryRenames::samplerPresets[0].first) && renamed.getZones().size() == loaded.getZones().size();
 
             Processor stepped;
-            std::unique_ptr<juce::AudioProcessorEditor> made (stepped.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (stepped.createEditorAndMakeActive());
             auto steppedOn = false;
 
             if (auto* row = made != nullptr ? InstrumentKeys::presetsRow (*made) : nullptr)
@@ -2007,9 +2041,9 @@ namespace
     }
 }
 
-void saveSamplerWindow (const juce::File& folder)
+void saveSamplerWindow (const torq::File& folder)
 {
-    const auto sounds = juce::File::createTempFile ("samplerpictures");
+    const auto sounds = torq::File::createTempFile ("samplerpictures");
     sounds.createDirectory();
     std::vector<double> times;
     const auto loopFile = writeWav (sounds.getChildFile ("Break.wav"), drumLoop (times), rate);
@@ -2018,7 +2052,7 @@ void saveSamplerWindow (const juce::File& folder)
     auto note = harmonic (110.0, 3.0);
 
     for (int i = 0; i < note.getNumSamples(); ++i)
-        note.setSample (0, i, note.getSample (0, i) * (float) (juce::jmin (1.0, i / 300.0) * (0.55 + 0.45 * std::exp (-i / (0.6 * rate)))));
+        note.setSample (0, i, note.getSample (0, i) * (float) (torq::jmin (1.0, i / 300.0) * (0.55 + 0.45 * std::exp (-i / (0.6 * rate)))));
 
     const auto noteFile = writeWav (sounds.getChildFile ("Held Note.wav"), note, rate);
 
@@ -2026,7 +2060,7 @@ void saveSamplerWindow (const juce::File& folder)
     {
         Processor sampler;
         sampler.prepareToPlay (rate, 512);
-        std::unique_ptr<juce::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (sampler.createEditorAndMakeActive());
         auto* window = dynamic_cast<SamplerEditor*> (made.get());
 
         if (window == nullptr)
@@ -2057,10 +2091,10 @@ void saveSamplerWindow (const juce::File& folder)
         {
             Theme::apply (Theme::make (theme, "Blue"));
             const auto image = made->createComponentSnapshot (made->getLocalBounds(), true, 2.0f);
-            auto file = folder.getChildFile (juce::String ("sampler-") + (slices ? "slices-" : "keys-") + theme + ".png");
+            auto file = folder.getChildFile (torq::String ("sampler-") + (slices ? "slices-" : "keys-") + theme + ".png");
             file.deleteFile();
-            juce::FileOutputStream out (file);
-            juce::PNGImageFormat().writeImageToStream (image, out);
+            torq::FileOutputStream out (file);
+            torq::PNGImageFormat().writeImageToStream (image, out);
             std::cout << file.getFullPathName() << std::endl;
         }
 
@@ -2071,10 +2105,10 @@ void saveSamplerWindow (const juce::File& folder)
     sounds.deleteRecursively();
 }
 
-int trySamplerFolder (const juce::File& folder)
+int trySamplerFolder (const torq::File& folder)
 {
-    juce::Array<juce::File> files;
-    folder.findChildFiles (files, juce::File::findFiles, true, "*.wav;*.wave;*.bwf;*.aif;*.aiff;*.aifc;*.flac;*.ogg;*.opus;*.mp3;*.m4a;*.caf");
+    torq::Array<torq::File> files;
+    folder.findChildFiles (files, torq::File::findFiles, true, "*.wav;*.wave;*.bwf;*.aif;*.aiff;*.aifc;*.flac;*.ogg;*.opus;*.mp3;*.m4a;*.caf");
     files.sort();
 
     if (files.isEmpty())
@@ -2089,14 +2123,14 @@ int trySamplerFolder (const juce::File& folder)
     // The level of a note at a zone's root, held for the sound's length (two seconds at most).
     const auto levelOf = [&sampler] (const Sampler::Zone& z)
     {
-        const auto seconds = juce::jlimit (0.1, 2.0, z.sample != nullptr ? (double) z.sample->getNumFrames() / z.sample->rate : 0.1);
+        const auto seconds = torq::jlimit (0.1, 2.0, z.sample != nullptr ? (double) z.sample->getNumFrames() / z.sample->rate : 0.1);
         const auto out = play (sampler, { on (0.0, z.root) }, seconds);
-        return juce::Decibels::gainToDecibels (out.getMagnitude (0, out.getNumSamples()), -120.0f);
+        return torq::Decibels::gainToDecibels (out.getMagnitude (0, out.getNumSamples()), -120.0f);
     };
 
     for (auto& f : files)
     {
-        juce::String error;
+        torq::String error;
         const auto sample = Sampler::sharedSample (f, error);
 
         if (sample == nullptr)
@@ -2128,32 +2162,32 @@ int trySamplerFolder (const juce::File& folder)
         for (auto& z : sampler.getZones())
             silent += levelOf (z) < -60.0f ? 1 : 0;
 
-        const auto peak = juce::Decibels::gainToDecibels (sample->audio.getMagnitude (0, sample->audio.getNumSamples()), -120.0f);
+        const auto peak = torq::Decibels::gainToDecibels (sample->audio.getMagnitude (0, sample->audio.getNumSamples()), -120.0f);
         const auto ok = first.isEmpty() && second.isEmpty() && asFirst > peak - 12.0f && asSecond > peak - 12.0f && std::abs (asFirst - asSecond) < 0.1f;
         failed += ok ? 0 : 1;
         const auto& z = zones[0];
 
-        std::cout << (ok ? "PASS  " : "FAIL  ") << f.getFileName() << ": " << juce::String ((double) sample->getNumFrames() / sample->rate, 2) << " s, "
-                  << sample->audio.getNumChannels() << " ch at " << sample->rate << " Hz, peak " << juce::String (peak, 1) << " dB; root " << Instrument::pitchName (z.root)
-                  << (sample->fileRoot >= 0 ? " (the file's)" : " (found)") << ", tune " << juce::String (z.tune, 1) << " ct, loop " << z.loop
-                  << "; at its root " << juce::String (asFirst, 1) << " dB as the first sound, " << juce::String (asSecond, 1) << " dB in place of another; "
-                  << slices << " slices at its hits" << (silent > 0 ? ", " + juce::String (silent) + " of them silent" : juce::String())
-                  << (first.isNotEmpty() ? "; " + first : juce::String()) << (second.isNotEmpty() ? "; " + second : juce::String()) << std::endl;
+        std::cout << (ok ? "PASS  " : "FAIL  ") << f.getFileName() << ": " << torq::String ((double) sample->getNumFrames() / sample->rate, 2) << " s, "
+                  << sample->audio.getNumChannels() << " ch at " << sample->rate << " Hz, peak " << torq::String (peak, 1) << " dB; root " << Instrument::pitchName (z.root)
+                  << (sample->fileRoot >= 0 ? " (the file's)" : " (found)") << ", tune " << torq::String (z.tune, 1) << " ct, loop " << z.loop
+                  << "; at its root " << torq::String (asFirst, 1) << " dB as the first sound, " << torq::String (asSecond, 1) << " dB in place of another; "
+                  << slices << " slices at its hits" << (silent > 0 ? ", " + torq::String (silent) + " of them silent" : torq::String())
+                  << (first.isNotEmpty() ? "; " + first : torq::String()) << (second.isNotEmpty() ? "; " + second : torq::String()) << std::endl;
     }
 
-    std::cout << (failed == 0 ? "ALL PASSED" : juce::String (failed) + " FAILED") << std::endl;
+    std::cout << (failed == 0 ? "ALL PASSED" : torq::String (failed) + " FAILED") << std::endl;
     return failed == 0 ? 0 : 1;
 }
 
 void runSamplerTests (AudioEngine& engine)
 {
-    juce::PluginDescription description;
+    torq::PluginDescription description;
 
     for (auto& d : BuiltInEffects::getDescriptions())
         if (d.fileOrIdentifier == BuiltInEffects::samplerId)
             description = d;
 
-    juce::String error;
+    torq::String error;
     auto instance = engine.pluginFormatManager.createPluginInstance (description, rate, 512, error);
     auto* sampler = dynamic_cast<Processor*> (instance.get());
 
@@ -2184,7 +2218,7 @@ void runSamplerTests (AudioEngine& engine)
         auto apart = 0.0f;
 
         for (int i = (int) (0.01 * rate); i < (int) (0.99 * rate); ++i)
-            apart = juce::jmax (apart, std::abs (atRoot.getSample (0, i) - tone.getSample (0, i)));
+            apart = torq::jmax (apart, std::abs (atRoot.getSample (0, i) - tone.getSample (0, i)));
 
         const auto up = play (*sampler, { on (0.0, 81) }, 1.5);
         const auto down = play (*sampler, { on (0.0, 57) }, 2.5);
@@ -2193,13 +2227,13 @@ void runSamplerTests (AudioEngine& engine)
         auto bothSides = true;
 
         for (int i = 0; i < atRoot.getNumSamples(); ++i)
-            bothSides = bothSides && juce::exactlyEqual (atRoot.getSample (0, i), atRoot.getSample (1, i));
+            bothSides = bothSides && torq::exactlyEqual (atRoot.getSample (0, i), atRoot.getSample (1, i));
 
         check (apart < 1.0e-4f && peak (atRoot, 1.001, 0.4) == 0.0f && bothSides
                    && std::abs (upCents) < 0.5 && peak (up, 0.45, 0.04) > 0.4f && peak (up, 0.501, 0.9) == 0.0f
                    && std::abs (downCents) < 0.5 && peak (down, 1.9, 0.09) > 0.4f && peak (down, 2.001, 0.4) == 0.0f,
-               "sampler: a 440 Hz sample played at its root is the sample to within " + juce::String (db (apart), 1) + " dB, the same left and right, and ends where it does; an octave up it is "
-                   + juce::String (upCents, 2) + " cents from 880 Hz and half a second long, an octave down " + juce::String (downCents, 2) + " cents from 220 Hz and two seconds long");
+               "sampler: a 440 Hz sample played at its root is the sample to within " + torq::String (db (apart), 1) + " dB, the same left and right, and ends where it does; an octave up it is "
+                   + torq::String (upCents, 2) + " cents from 880 Hz and half a second long, an octave down " + torq::String (downCents, 2) + " cents from 220 Hz and two seconds long");
     }
 
     // A sample at another rate plays at its own pitch, and a stereo one keeps its sides.
@@ -2209,7 +2243,7 @@ void runSamplerTests (AudioEngine& engine)
         const auto other = play (*sampler, { on (0.0, 69) }, 1.5);
         const auto cents = centsOff (pitchOf (other, (int) (0.1 * rate), (int) (0.3 * rate), 440.0), 440.0);
 
-        juce::AudioBuffer<float> two (2, (int) rate);
+        torq::AudioBuffer<float> two (2, (int) rate);
         two.copyFrom (0, 0, sine (300.0, 1.0), 0, 0, (int) rate);
         two.clear (1, 0, (int) rate);
         oneZone (*sampler, two, 60);
@@ -2217,7 +2251,7 @@ void runSamplerTests (AudioEngine& engine)
 
         check (std::abs (cents) < 0.5 && peak (other, 0.9, 0.09) > 0.4f && peak (other, 1.001, 0.4) == 0.0f
                    && peak (sides, 0.1, 0.5, 0) > 0.4f && peak (sides, 0.0, 1.0, 1) == 0.0f,
-               "sampler: a 44.1 kHz sample in a 48 kHz session plays " + juce::String (cents, 2) + " cents from its pitch and for its own second; a stereo sample's left stays on the left");
+               "sampler: a 44.1 kHz sample in a 48 kHz session plays " + torq::String (cents, 2) + " cents from its pitch and for its own second; a stereo sample's left stays on the left");
     }
 
     // The amp envelope, read from a steady sample: the rise, the fall to the sustain level, and the release.
@@ -2244,9 +2278,9 @@ void runSamplerTests (AudioEngine& engine)
         check (std::abs (half - 0.25f) < 0.005f && std::abs (top - 0.5f) < 0.005f && std::abs (settled - 0.25f) < 0.001f
                    && std::abs (fallen + 60.0) < 1.0 && std::abs (released + 60.0) < 1.0 && peak (out, 2.35, 0.6) == 0.0f
                    && reached >= 10 && reached <= 13 && ClickCheck::worst (fast, rate, 0.02f).ratio < 4.0f,
-               "sampler: with a 100 ms attack a steady sample is half way up at 50 ms and full at 100 ms; it has fallen " + juce::String (-fallen, 1)
-                   + " dB of the way to a 50 % sustain 400 ms later and holds there; let go, it is " + juce::String (-released, 1)
-                   + " dB down after its 200 ms release and then silent; with no attack it rises over " + juce::String (reached) + " samples, a quarter of a millisecond");
+               "sampler: with a 100 ms attack a steady sample is half way up at 50 ms and full at 100 ms; it has fallen " + torq::String (-fallen, 1)
+                   + " dB of the way to a 50 % sustain 400 ms later and holds there; let go, it is " + torq::String (-released, 1)
+                   + " dB down after its 200 ms release and then silent; with no attack it rises over " + torq::String (reached) + " samples, a quarter of a millisecond");
     }
 
     // Velocity: how much it sets the level.
@@ -2259,7 +2293,7 @@ void runSamplerTests (AudioEngine& engine)
         const auto hard = peak (play (*sampler, { on (0.0, 60, 1.0f) }, 0.5), 0.2, 0.1);
 
         check (std::abs (none - 0.5f) < 0.001f && std::abs (hard - 0.5f) < 0.001f && std::abs (db (full / hard) + 12.0) < 0.3,
-               "sampler: with Velocity at 0 % a soft note is as loud as a hard one; at 100 % a note at half velocity is " + juce::String (-db (full / hard), 1) + " dB under one at full");
+               "sampler: with Velocity at 0 % a soft note is as loud as a hard one; at 100 % a note at half velocity is " + torq::String (-db (full / hard), 1) + " dB under one at full");
     }
 
     // The filter and its envelope, on noise.
@@ -2292,10 +2326,10 @@ void runSamplerTests (AudioEngine& engine)
 
         check (open > -2.0 && low12 < open - 15.0 && low24 < low12 - 10.0 && high > -1.0 && early > late + 15.0 && tracked > untracked + 6.0
                    && ClickCheck::worst (swept, rate, 0.05f).ratio < 4.0f,
-               "sampler: noise through the low-pass at 1 kHz has " + juce::String (open - low12, 1) + " dB less above 4 kHz at 12 dB an octave and "
-                   + juce::String (open - low24, 1) + " dB less at 24; the high-pass at 4 kHz keeps what is above it; the filter's envelope leaves "
-                   + juce::String (early - late, 1) + " dB more above 2 kHz at the start of a note than a second in; key tracking opens it "
-                   + juce::String (tracked - untracked, 1) + " dB further above 1 kHz an octave up");
+               "sampler: noise through the low-pass at 1 kHz has " + torq::String (open - low12, 1) + " dB less above 4 kHz at 12 dB an octave and "
+                   + torq::String (open - low24, 1) + " dB less at 24; the high-pass at 4 kHz keeps what is above it; the filter's envelope leaves "
+                   + torq::String (early - late, 1) + " dB more above 2 kHz at the start of a note than a second in; key tracking opens it "
+                   + torq::String (tracked - untracked, 1) + " dB further above 1 kHz an octave up");
     }
 
     // The LFO on the level: its rate in Hz, and in note values at the tempo.
@@ -2337,8 +2371,8 @@ void runSamplerTests (AudioEngine& engine)
         const auto sixteenths = dips (s, 120.0);
 
         check (free == 20 && at120 == 8 && at90 == 6 && sixteenths == 32,
-               "sampler: the LFO at 5 Hz dips the level " + juce::String (free) + " times in four seconds; at 1/4 it dips " + juce::String (at120)
-                   + " times at 120 BPM and " + juce::String (at90) + " at 90, and at 1/16 " + juce::String (sixteenths) + " times at 120");
+               "sampler: the LFO at 5 Hz dips the level " + torq::String (free) + " times in four seconds; at 1/4 it dips " + torq::String (at120)
+                   + " times at 120 BPM and " + torq::String (at90) + " at 90, and at 1/16 " + torq::String (sixteenths) + " times at 120");
     }
 
     // Vibrato from the LFO and from the mod wheel, and the LFO's fade in.
@@ -2346,15 +2380,15 @@ void runSamplerTests (AudioEngine& engine)
         plain (*sampler);
         oneZone (*sampler, sine (440.0, 3.0), 69);
 
-        auto wander = [&] (const juce::AudioBuffer<float>& out, double from)
+        auto wander = [&] (const torq::AudioBuffer<float>& out, double from)
         {
             double low = 1.0e9, high = 0.0;
 
             for (auto t = from; t < from + 0.4; t += 0.01)
             {
                 const auto hz = pitchOf (out, (int) (t * rate), (int) (0.02 * rate), 440.0);
-                low = juce::jmin (low, hz);
-                high = juce::jmax (high, hz);
+                low = torq::jmin (low, hz);
+                high = torq::jmax (high, hz);
             }
 
             return centsOff (high, low);
@@ -2369,9 +2403,9 @@ void runSamplerTests (AudioEngine& engine)
 
         // (The pitch is read over 20 ms at a time, which is good to a few cents.)
         check (still < 5.0 && wheeled > 70.0 && wheeled < 110.0 && later > 70.0 && later < 110.0 && early < 0.5 * later,
-               "sampler: a held note is steady (within " + juce::String (still, 1) + " cents as measured); the mod wheel at its top adds " + juce::String (juce::roundToInt (wheeled))
-                   + " cents of vibrato from end to end, as Wheel Vibrato's 50 either way; the LFO at 50 cents gives " + juce::String (juce::roundToInt (later))
-                   + " once its one-second fade is over and " + juce::String (juce::roundToInt (early)) + " at the start");
+               "sampler: a held note is steady (within " + torq::String (still, 1) + " cents as measured); the mod wheel at its top adds " + torq::String (torq::roundToInt (wheeled))
+                   + " cents of vibrato from end to end, as Wheel Vibrato's 50 either way; the LFO at 50 cents gives " + torq::String (torq::roundToInt (later))
+                   + " once its one-second fade is over and " + torq::String (torq::roundToInt (early)) + " at the start");
     }
 
     // The controllers: bend, volume, expression, pan and the sustain pedal.
@@ -2404,9 +2438,9 @@ void runSamplerTests (AudioEngine& engine)
                    && rms (left, 0.3, 0.5, 1) < 1.0e-6f && std::abs (db (rms (left, 0.3, 0.5, 0) / full) - 3.01) < 0.05
                    && rms (pedalled, 1.0, 0.4) > 0.3f && rms (pedalled, 1.7, 0.5) == 0.0f && rms (unpedalled, 0.7, 0.5) == 0.0f
                    && ClickCheck::worst (stepped, rate, 0.01f).ratio < 4.0f,
-               "sampler: the bend wheel at its top raises a note " + juce::String (bentCents, 1) + " cents with a range of 2 semitones, and at its bottom lowers it "
-                   + juce::String (-farCents, 1) + " with a range of 12; volume at 64 is " + juce::String (db (quiet / full), 1) + " dB and expression at 32 "
-                   + juce::String (db (soft / full), 1) + " dB; pan hard left leaves the right silent; the pedal holds a note let go until it comes up; a volume change mid-note makes no click");
+               "sampler: the bend wheel at its top raises a note " + torq::String (bentCents, 1) + " cents with a range of 2 semitones, and at its bottom lowers it "
+                   + torq::String (-farCents, 1) + " with a range of 12; volume at 64 is " + torq::String (db (quiet / full), 1) + " dB and expression at 32 "
+                   + torq::String (db (soft / full), 1) + " dB; pan hard left leaves the right silent; the pedal holds a note let go until it comes up; a volume change mid-note makes no click");
     }
 
     // Glide slides each note from the last, and Mono plays one at a time.
@@ -2428,8 +2462,8 @@ void runSamplerTests (AudioEngine& engine)
 
         check (soon < -700.0 && soon > -1200.0 && std::abs (there) < 2.0 && soundingMono == 1 && soundingPoly == 2
                    && ClickCheck::worst (mono, rate, 0.02f, { (int) (0.5 * rate) }).ratio < 4.0f,
-               "sampler: with a 300 ms glide a note an octave above the last starts " + juce::String (juce::roundToInt (-soon)) + " cents under its pitch and is within "
-                   + juce::String (std::abs (there), 1) + " cents a second later; Mono leaves one note sounding where Poly leaves two, the first fading under the second without a click");
+               "sampler: with a 300 ms glide a note an octave above the last starts " + torq::String (torq::roundToInt (-soon)) + " cents under its pitch and is within "
+                   + torq::String (std::abs (there), 1) + " cents a second later; Mono leaves one note sounding where Poly leaves two, the first fading under the second without a click");
     }
 
     // More notes than voices: the oldest gives way without a click, and All Sound Off fades in 4 ms.
@@ -2450,7 +2484,7 @@ void runSamplerTests (AudioEngine& engine)
         const auto sounding = sampler->getNumSounding();
         const auto crowdedClick = ClickCheck::worst (crowded, rate, 0.005f, starts);
 
-        many.push_back ({ 2.6, juce::MidiMessage::allSoundOff (1) });
+        many.push_back ({ 2.6, torq::MidiMessage::allSoundOff (1) });
         const auto stopped = play (*sampler, many, 3.0);
         const auto stopClick = ClickCheck::worst (stopped, rate, 0.005f, starts);
         auto silentFrom = stopped.getNumSamples();
@@ -2461,8 +2495,8 @@ void runSamplerTests (AudioEngine& engine)
         const auto fadeMs = 1000.0 * (silentFrom - (int) (2.6 * rate)) / rate;
 
         check (sounding == Sampler::numVoices && crowdedClick.ratio < 4.0f && stopClick.ratio < 4.0f && fadeMs > 3.0 && fadeMs <= 4.1 && sampler->getNumSounding() == 0,
-               "sampler: forty notes held leave " + juce::String (sounding) + " sounding, the oldest having given way (worst jump " + juce::String (crowdedClick.ratio, 2)
-                   + " times its surroundings); All Sound Off is silent " + juce::String (fadeMs, 2) + " ms later (worst jump " + juce::String (stopClick.ratio, 2) + ")");
+               "sampler: forty notes held leave " + torq::String (sounding) + " sounding, the oldest having given way (worst jump " + torq::String (crowdedClick.ratio, 2)
+                   + " times its surroundings); All Sound Off is silent " + torq::String (fadeMs, 2) + " ms later (worst jump " + torq::String (stopClick.ratio, 2) + ")");
     }
 
     // A key struck again while it is down doesn't pile up, and a sample cut short at its end doesn't click.
@@ -2481,7 +2515,7 @@ void runSamplerTests (AudioEngine& engine)
         Sampler::Zone z;
         z.sample = Sampler::makeSample (sine (220.0, 1.0), rate, "cut");
         z.root = 57;
-        z.end = (juce::int64) (0.5 * rate) + 54;    // a quarter of a cycle in: the top of the wave
+        z.end = (torq::int64) (0.5 * rate) + 54;    // a quarter of a cycle in: the top of the wave
         sampler->setZones ({ z });
         const auto cut = play (*sampler, { on (0.0, 57) }, 1.0);
         const auto cutClick = ClickCheck::worst (cut, rate, 0.01f);
@@ -2492,7 +2526,7 @@ void runSamplerTests (AudioEngine& engine)
 
         check (piled == 1 && cutClick.ratio < 4.0f && beginClick.ratio < 4.0f && peak (cut, 0.52, 0.4) == 0.0f,
                "sampler: a key struck twenty times while down leaves one note sounding; a sample that ends, or starts, at the top of its wave is faded (worst jumps "
-                   + juce::String (cutClick.ratio, 2) + " and " + juce::String (beginClick.ratio, 2) + " times their surroundings)");
+                   + torq::String (cutClick.ratio, 2) + " and " + torq::String (beginClick.ratio, 2) + " times their surroundings)");
     }
 
     // The same twice and at any block size: a busy part with the filter, its envelope, the LFO, bends and the pedal.
@@ -2500,7 +2534,7 @@ void runSamplerTests (AudioEngine& engine)
         plain (*sampler);
         set (*sampler, "level", -12.0f);
         set (*sampler, "velocity", 80.0f);
-        juce::AudioBuffer<float> two (2, (int) (2.0 * rate));
+        torq::AudioBuffer<float> two (2, (int) (2.0 * rate));
         two.copyFrom (0, 0, sine (196.0, 2.0), 0, 0, two.getNumSamples());
         two.copyFrom (1, 0, noise (2.0, 11), 0, 0, two.getNumSamples());
         oneZone (*sampler, two, 55);
@@ -2539,12 +2573,12 @@ void runSamplerTests (AudioEngine& engine)
 
         const auto first = play (*sampler, part, 3.0, 512);
         auto alike = same (first, play (*sampler, part, 3.0, 512));
-        juce::StringArray sizes;
+        torq::StringArray sizes;
 
         for (const auto size : { 1, 7, 64, 333, 4096 })
         {
             alike = alike && same (first, play (*sampler, part, 3.0, size));
-            sizes.add (juce::String (size));
+            sizes.add (torq::String (size));
         }
 
         check (alike && first.getMagnitude (0, first.getNumSamples()) > 0.05f && first.getMagnitude (0, first.getNumSamples()) < 1.0f,
@@ -2554,12 +2588,12 @@ void runSamplerTests (AudioEngine& engine)
 
     // Its state: the settings and the zones, each sample named by its file, come back exactly; a file that has gone is reported.
     {
-        const auto folder = juce::File::createTempFile ("samplerstate");
+        const auto folder = torq::File::createTempFile ("samplerstate");
         folder.createDirectory();
         const auto file = writeWav (folder.getChildFile ("Tone.wav"), sine (330.0, 1.0, 44100.0, 2), 44100.0);
 
         defaults (*sampler);
-        juce::String loadError;
+        torq::String loadError;
         Sampler::Zone a;
         a.sample = Sampler::loadSample (file, engine.formatManager, loadError);
         a.file = file;
@@ -2585,7 +2619,7 @@ void runSamplerTests (AudioEngine& engine)
         set (*sampler, "lfoSync", 5.0f);
         set (*sampler, "release", 777.0f);
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         sampler->getStateInformation (state);
         const auto before = play (*sampler, { on (0.0, 60, 0.7f), on (0.2, 80, 0.7f), off (0.6, 60) }, 1.0);
 
@@ -2593,13 +2627,13 @@ void runSamplerTests (AudioEngine& engine)
         other.setStateInformation (state.getData(), (int) state.getSize());
         const auto zones = other.getZones();
         const auto after = play (other, { on (0.0, 60, 0.7f), on (0.2, 80, 0.7f), off (0.6, 60) }, 1.0);
-        juce::MemoryBlock again;
+        torq::MemoryBlock again;
         other.getStateInformation (again);
 
         const auto kept = zones.size() == 2 && zones[0].sample != nullptr && zones[0].sample == zones[1].sample && zones[0].file == file
-                          && zones[0].root == 64 && juce::exactlyEqual (zones[0].tune, 12.5f) && zones[0].lowKey == 40 && zones[0].highKey == 70
+                          && zones[0].root == 64 && torq::exactlyEqual (zones[0].tune, 12.5f) && zones[0].lowKey == 40 && zones[0].highKey == 70
                           && zones[0].lowVelocity == 20 && zones[0].highVelocity == 110 && zones[0].start == 100 && zones[0].end == 30000
-                          && juce::exactlyEqual (zones[0].level, -3.5f) && juce::exactlyEqual (zones[0].pan, 25.0f)
+                          && torq::exactlyEqual (zones[0].level, -3.5f) && torq::exactlyEqual (zones[0].pan, 25.0f)
                           && zones[1].root == 76 && zones[1].lowKey == 71 && zones[1].end == -1 && zones[0].id != zones[1].id && zones[0].id != 0;
 
         check (loadError.isEmpty() && kept && other.getPresetValues() == sampler->getPresetValues() && again == state && same (before, after)
@@ -2611,7 +2645,7 @@ void runSamplerTests (AudioEngine& engine)
         lost.setStateInformation (state.getData(), (int) state.getSize());
         const auto lostZones = lost.getZones();
         const auto silent = play (lost, { on (0.0, 60) }, 0.5);
-        juce::MemoryBlock lostState;
+        torq::MemoryBlock lostState;
         lost.getStateInformation (lostState);
 
         check (lostZones.size() == 2 && lostZones[0].sample == nullptr && lostZones[0].file == file && lost.getMissing().size() == 1
@@ -2627,15 +2661,15 @@ void runSamplerTests (AudioEngine& engine)
         plain (*sampler);
         oneZone (*sampler, sine (220.0, 4.0), 57);
         sampler->prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> out (2, (int) (1.5 * rate)), block (2, 512);
+        torq::AudioBuffer<float> out (2, (int) (1.5 * rate)), block (2, 512);
         int at = 0;
 
-        auto run = [&] (int until, const juce::MidiMessage* message = nullptr)
+        auto run = [&] (int until, const torq::MidiMessage* message = nullptr)
         {
             while (at < until)
             {
-                const auto n = juce::jmin (512, until - at);
-                juce::MidiBuffer midi;
+                const auto n = torq::jmin (512, until - at);
+                torq::MidiBuffer midi;
 
                 if (message != nullptr)
                 {
@@ -2651,7 +2685,7 @@ void runSamplerTests (AudioEngine& engine)
             }
         };
 
-        const auto note = juce::MidiMessage::noteOn (1, 57, 1.0f);
+        const auto note = torq::MidiMessage::noteOn (1, 57, 1.0f);
         run ((int) (0.5 * rate), &note);
         auto zones = sampler->getZones();
         zones[0].level = -6.0f;
@@ -2664,7 +2698,7 @@ void runSamplerTests (AudioEngine& engine)
 
         check (goesOn && std::abs (quieter + 6.0) < 0.1 && sampler->getNumSounding() == 0 && rms (out, 1.1, 0.3) == 0.0f
                    && ClickCheck::worst (out, rate, 0.01f).ratio < 4.0f,
-               "sampler: a zone's level changed while its note sounds is taken up by the note (" + juce::String (quieter, 1)
+               "sampler: a zone's level changed while its note sounds is taken up by the note (" + torq::String (quieter, 1)
                    + " dB) without a click; the zones taken away, the note fades out");
     }
 

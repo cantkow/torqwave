@@ -3,7 +3,7 @@
 // Factory sounds renamed in 0.22.0, named for what they play rather than a scene: old name first.
 // A session, preset, favourite or setting saved before then names the old one, and finds the new.
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <utility>
 
 namespace FactoryRenames
@@ -36,7 +36,7 @@ namespace FactoryRenames
 
     /** A name as it is now: the new one for an old one in `renames`, any other as it is. */
     template <size_t n>
-    juce::String now (const std::pair<const char*, const char*> (&renames)[n], const juce::String& name)
+    torq::String now (const std::pair<const char*, const char*> (&renames)[n], const torq::String& name)
     {
         for (auto& [before, after] : renames)
             if (name == before)

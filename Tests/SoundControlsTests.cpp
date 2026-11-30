@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SoundControls.h"
 #include "../Source/Theme.h"
 #include "TestUtils.h"
@@ -9,56 +9,56 @@ namespace
     using TestUtils::check;
 
     /** A processor holding a few parameters, counting the gestures the host is told of. */
-    struct Holder final : public juce::AudioProcessor,
-                          private juce::AudioProcessorListener
+    struct Holder final : public torq::AudioProcessor,
+                          private torq::AudioProcessorListener
     {
         Holder()
         {
-            addParameter (cutoff = new juce::AudioParameterFloat (juce::ParameterID { "cutoff", 1 }, "Cutoff", juce::NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f,
-                                                                  juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-            addParameter (on = new juce::AudioParameterBool (juce::ParameterID { "on", 1 }, "On", false));
-            addParameter (shape = new juce::AudioParameterChoice (juce::ParameterID { "shape", 1 }, "Shape", juce::StringArray { "Sine", "Saw", "Square" }, 0));
+            addParameter (cutoff = new torq::AudioParameterFloat (torq::ParameterID { "cutoff", 1 }, "Cutoff", torq::NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f,
+                                                                  torq::AudioParameterFloatAttributes().withLabel ("Hz")));
+            addParameter (on = new torq::AudioParameterBool (torq::ParameterID { "on", 1 }, "On", false));
+            addParameter (shape = new torq::AudioParameterChoice (torq::ParameterID { "shape", 1 }, "Shape", torq::StringArray { "Sine", "Saw", "Square" }, 0));
             addListener (this);
         }
 
         ~Holder() override                                         { removeListener (this); }
 
-        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override        { ++changes; }
-        void audioProcessorChanged (juce::AudioProcessor*, const juce::AudioProcessorListener::ChangeDetails&) override {}
-        void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override    { ++begins; }
-        void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override      { ++ends; }
+        void audioProcessorParameterChanged (torq::AudioProcessor*, int, float) override        { ++changes; }
+        void audioProcessorChanged (torq::AudioProcessor*, const torq::AudioProcessorListener::ChangeDetails&) override {}
+        void audioProcessorParameterChangeGestureBegin (torq::AudioProcessor*, int) override    { ++begins; }
+        void audioProcessorParameterChangeGestureEnd (torq::AudioProcessor*, int) override      { ++ends; }
 
-        const juce::String getName() const override                { return "Holder"; }
+        const torq::String getName() const override                { return "Holder"; }
         void prepareToPlay (double, int) override                  {}
         void releaseResources() override                           {}
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override {}
         double getTailLengthSeconds() const override               { return 0.0; }
         bool acceptsMidi() const override                          { return false; }
         bool producesMidi() const override                         { return false; }
-        juce::AudioProcessorEditor* createEditor() override        { return nullptr; }
+        torq::AudioProcessorEditor* createEditor() override        { return nullptr; }
         bool hasEditor() const override                            { return false; }
         int getNumPrograms() override                              { return 1; }
         int getCurrentProgram() override                           { return 0; }
         void setCurrentProgram (int) override                      {}
-        const juce::String getProgramName (int) override           { return {}; }
-        void changeProgramName (int, const juce::String&) override {}
-        void getStateInformation (juce::MemoryBlock&) override     {}
+        const torq::String getProgramName (int) override           { return {}; }
+        void changeProgramName (int, const torq::String&) override {}
+        void getStateInformation (torq::MemoryBlock&) override     {}
         void setStateInformation (const void*, int) override       {}
 
-        juce::AudioParameterFloat* cutoff = nullptr;
-        juce::AudioParameterBool* on = nullptr;
-        juce::AudioParameterChoice* shape = nullptr;
+        torq::AudioParameterFloat* cutoff = nullptr;
+        torq::AudioParameterBool* on = nullptr;
+        torq::AudioParameterChoice* shape = nullptr;
         int begins = 0, ends = 0, changes = 0;
     };
 
     /** Whether a component draws something other than its background colour. */
-    bool drawsSomething (juce::Component& c, juce::Colour background)
+    bool drawsSomething (torq::Component& c, torq::Colour background)
     {
-        juce::Image image (juce::Image::ARGB, c.getWidth() * 2, c.getHeight() * 2, true);
+        torq::Image image (torq::Image::ARGB, c.getWidth() * 2, c.getHeight() * 2, true);
         {
-            juce::Graphics g (image);
+            torq::Graphics g (image);
             g.fillAll (background);
-            g.addTransform (juce::AffineTransform::scale (2.0f));
+            g.addTransform (torq::AffineTransform::scale (2.0f));
             c.paintEntireComponent (g, false);
         }
 
@@ -85,11 +85,11 @@ void runSoundControlsTests()
            "controls: values read in their units (Hz and kHz, dB and -inf, ms and s, %, semitones and cents signed)");
 
     // Dragging: 250 points for the whole range, a tenth as fast with Shift, held to the ends.
-    check (juce::exactlyEqual (dragged (0.5f, 125.0f, false), 1.0f) && juce::exactlyEqual (dragged (0.5f, -500.0f, false), 0.0f)
+    check (torq::exactlyEqual (dragged (0.5f, 125.0f, false), 1.0f) && torq::exactlyEqual (dragged (0.5f, -500.0f, false), 0.0f)
                && std::abs (dragged (0.5f, 125.0f, true) - 0.55f) < 1e-6f && std::abs (dragged (0.2f, 25.0f, false) - 0.3f) < 1e-6f,
            "controls: a drag turns a knob its whole range in 250 points, a tenth as fast with Shift, and stops at the ends");
 
-    check (sourceFromDragText (modDragText (7)) == 7 && sourceFromDragText (juce::var ("mod:")) == -1 && sourceFromDragText (juce::var ("file:3")) == -1
+    check (sourceFromDragText (modDragText (7)) == 7 && sourceFromDragText (torq::var ("mod:")) == -1 && sourceFromDragText (torq::var ("file:3")) == -1
                && sourceColour (0) != sourceColour (4) && sourceColour (4) != sourceColour (10),
            "controls: a modulation source travels in a drag as its index, other drags are refused, and sources have their own colours");
 
@@ -116,8 +116,8 @@ void runSoundControlsTests()
         // A modulation source dropped on it is handed on; other drags are not taken.
         int dropped = -1;
         knob.onModulationDropped = [&dropped] (int s) { dropped = s; };
-        juce::Component source;
-        const juce::DragAndDropTarget::SourceDetails mod (modDragText (5), &source, {}), other (juce::var ("file:x"), &source, {});
+        torq::Component source;
+        const torq::DragAndDropTarget::SourceDetails mod (modDragText (5), &source, {}), other (torq::var ("file:x"), &source, {});
         const auto interested = knob.isInterestedInDragSource (mod), notInterested = knob.isInterestedInDragSource (other);
         knob.itemDropped (mod);
         check (interested && ! notInterested && dropped == 5, "controls: a knob takes a modulation source dropped on it, and only that");
@@ -174,7 +174,7 @@ void runSoundControlsTests()
             chip.setBounds (0, 0, 70, 20);
             Panel panel ("Oscillator 1");
             panel.setBounds (0, 0, 200, 120);
-            juce::Component* all[] = { &small, &normal, &large, &toggle, &selector, &readout, &chip, &panel };
+            torq::Component* all[] = { &small, &normal, &large, &toggle, &selector, &readout, &chip, &panel };
 
             for (auto* c : all)
                 drawsAll = drawsAll && drawsSomething (*c, Theme::base);

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/TrackEffects.h"
@@ -17,10 +17,10 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> noise (int channels, int frames, int seed)
+    torq::AudioBuffer<float> noise (int channels, int frames, int seed)
     {
-        juce::Random random (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random random (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -30,17 +30,17 @@ namespace
     }
 
     /** Plays the buffer through the processor in blocks of 1, 7, 512 and 3,000 frames in turn. */
-    juce::AudioBuffer<float> play (juce::AudioProcessor& p, const juce::AudioBuffer<float>& in)
+    torq::AudioBuffer<float> play (torq::AudioProcessor& p, const torq::AudioBuffer<float>& in)
     {
-        juce::AudioBuffer<float> out (in);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> out (in);
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
         int pos = 0;
 
         for (int k = 0; pos < out.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], out.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (out.getArrayOfWritePointers(), out.getNumChannels(), pos, n);
+            const auto n = torq::jmin (sizes[k % 4], out.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (out.getArrayOfWritePointers(), out.getNumChannels(), pos, n);
             p.processBlock (block, midi);
             pos += n;
         }
@@ -48,21 +48,21 @@ namespace
         return out;
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    bool identical (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool identical (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples())
             return false;
 
         for (int ch = 0; ch < a.getNumChannels(); ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                if (! juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
+                if (! torq::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
                     return false;
 
         return true;
@@ -80,7 +80,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
 {
     // Created by description, through the app's own format manager.
     const auto descriptions = BuiltInEffects::getDescriptions();
-    juce::String error;
+    torq::String error;
     auto instance = descriptions.size() == 36 ? engine.pluginFormatManager.createPluginInstance (descriptions[0], rate, 512, error) : nullptr;
     auto* eq = dynamic_cast<ParametricEqProcessor*> (instance.get());
     check (eq != nullptr && error.isEmpty() && eq->getPluginDescription().fileOrIdentifier == BuiltInEffects::parametricEqId
@@ -97,12 +97,12 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     const auto input = noise (2, 100000, 7);
     const auto live = play (*eq, input);
     const auto bands = eq->getActiveBands (rate);
-    const auto offline = readAll (*Equalizer::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (input)), 0, 100000, rate, bands));
+    const auto offline = readAll (*Equalizer::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (input)), 0, 100000, rate, bands));
     check (bands.size() == 3 && identical (live, offline),
            "built-in parametric eq: three bands played in blocks of 1, 7, 512 and 3,000 frames give the offline EQ's samples bit for bit");
 
     // Its state, saved and loaded into a new one, plays the same.
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
     eq->getStateInformation (state);
     ParametricEqProcessor copy;
     copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -113,8 +113,8 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     for (int i = 0; i < ParametricEqProcessor::numBands; ++i)
     {
         const auto a = eq->getBands()[(size_t) i], b = copy.getBands()[(size_t) i];
-        sameBands = sameBands && a.first == b.first && a.second.type == b.second.type && juce::exactlyEqual (a.second.frequency, b.second.frequency)
-                 && juce::exactlyEqual (a.second.gainDb, b.second.gainDb) && juce::exactlyEqual (a.second.q, b.second.q);
+        sameBands = sameBands && a.first == b.first && a.second.type == b.second.type && torq::exactlyEqual (a.second.frequency, b.second.frequency)
+                 && torq::exactlyEqual (a.second.gainDb, b.second.gainDb) && torq::exactlyEqual (a.second.q, b.second.q);
     }
 
     check (sameBands && identical (play (copy, input), offline), "built-in parametric eq: its state restores every band exactly, and plays the same");
@@ -127,16 +127,16 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     const auto passed = play (*eq, input);
     eq->setBand (2, true, { BandType::peak, 1000.0, 6.0, 2.0 });
     const auto back = play (*eq, input);
-    const auto onlyBell = readAll (*Equalizer::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (input)), 0, 100000, rate,
+    const auto onlyBell = readAll (*Equalizer::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (input)), 0, 100000, rate,
                                                       { eq->getActiveBands (rate) }));
     check (identical (passed, input) && eq->getActiveBands (rate).size() == 1 && identical (back, onlyBell),
            "built-in parametric eq: every band off passes the audio bit for bit; a band switched back on plays as if from the start");
 
     // Mono, and a band at Nyquist for the rate is passed by.
     ParametricEqProcessor mono;
-    juce::AudioProcessor::BusesLayout monoLayout;
-    monoLayout.inputBuses.add (juce::AudioChannelSet::mono());
-    monoLayout.outputBuses.add (juce::AudioChannelSet::mono());
+    torq::AudioProcessor::BusesLayout monoLayout;
+    monoLayout.inputBuses.add (torq::AudioChannelSet::mono());
+    monoLayout.outputBuses.add (torq::AudioChannelSet::mono());
     const auto monoOk = mono.setBusesLayout (monoLayout);
     mono.setBand (1, true, { BandType::peak, 15000.0, 6.0, 1.0 });
     mono.prepareToPlay (22050.0, 512);
@@ -145,7 +145,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
            "built-in parametric eq: runs mono; a 15 kHz band at 22.05 kHz is past Nyquist and passes the audio unchanged");
 
     // The plug-in list takes it once however often it is added, and the scanner has nothing to scan for it.
-    juce::KnownPluginList list;
+    torq::KnownPluginList list;
     BuiltInEffects::addTo (list);
     BuiltInEffects::addTo (list);
     auto* format = [&]
@@ -154,7 +154,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
             if (f->getName() == BuiltInEffects::formatName)
                 return f;
 
-        return (juce::AudioPluginFormat*) nullptr;
+        return (torq::AudioPluginFormat*) nullptr;
     }();
     check (list.getNumTypes() == 36 && format != nullptr
                && ! format->canScanForPlugins() && format->searchPathsForPlugins ({}, true, false).isEmpty(),
@@ -163,11 +163,11 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     // Its window: the EQ panel on the parameters, both ways.
     {
         ParametricEqProcessor shownEq;
-        std::unique_ptr<juce::AudioProcessorEditor> made (shownEq.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (shownEq.createEditorAndMakeActive());
         auto* editor = dynamic_cast<BuiltInEffects::ParametricEqEditor*> (made.get());
         auto gestures = 0;
 
-        struct Gestures final : juce::AudioProcessorParameter::Listener
+        struct Gestures final : torq::AudioProcessorParameter::Listener
         {
             int& count;
             explicit Gestures (int& c) : count (c) {}
@@ -181,14 +181,14 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         if (editor != nullptr)
         {
             auto& row = editor->getPanel().getRow (2);
-            row.gain.setValue (4.5, juce::sendNotificationSync);
-            row.q.setValue (3.0, juce::sendNotificationSync);
+            row.gain.setValue (4.5, torq::sendNotificationSync);
+            row.q.setValue (3.0, torq::sendNotificationSync);
             const auto band = shownEq.getBands()[2].second;
-            panelToEq = shownEq.getBands()[2].first && juce::exactlyEqual (band.gainDb, 4.5) && std::abs (band.q - 3.0) < 1.0e-5
+            panelToEq = shownEq.getBands()[2].first && torq::exactlyEqual (band.gainDb, 4.5) && std::abs (band.q - 3.0) < 1.0e-5
                      && shownEq.getActiveBands (rate).size() == 1 && gestures == 2;
 
             for (int i = 0; i < ParametricEqProcessor::numBands; ++i)
-                untouched = untouched && (i == 2 || juce::exactlyEqual (shownEq.getBands()[(size_t) i].second.gainDb, 0.0));
+                untouched = untouched && (i == 2 || torq::exactlyEqual (shownEq.getBands()[(size_t) i].second.gainDb, 0.0));
 
             shownEq.setBand (0, true, { BandType::highPass, 120.0, 0.0, 0.7071067811865476 });
             editor->refresh();
@@ -207,7 +207,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         shownEq.editorBeingDeleted (made.get());
         const auto letGo = shownEq.getActiveEditor() == nullptr;
         made.reset();
-        std::unique_ptr<juce::AudioProcessorEditor> again (shownEq.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> again (shownEq.createEditorAndMakeActive());
         check (wasActive && letGo && dynamic_cast<BuiltInEffects::ParametricEqEditor*> (again.get()) != nullptr,
                "built-in parametric eq window: the processor holds the editor as active until told it has gone, then makes another");
         shownEq.editorBeingDeleted (again.get());
@@ -231,15 +231,15 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         comp.setPlayConfigDetails (2, 2, rate, 512);
         comp.prepareToPlay (rate, 3000);
         const auto liveComp = play (comp, steps);
-        const auto offlineComp = readAll (*Dynamics::compress (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (steps)), 0, 96000, rate, comp.getSettings()));
+        const auto offlineComp = readAll (*Dynamics::compress (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (steps)), 0, 96000, rate, comp.getSettings()));
 
-        juce::MemoryBlock compState;
+        torq::MemoryBlock compState;
         comp.getStateInformation (compState);
         BuiltInEffects::CompressorProcessor compCopy;
         compCopy.setStateInformation (compState.getData(), (int) compState.getSize());
         const auto a = comp.getSettings(), b = compCopy.getSettings();
-        const auto compRestored = juce::exactlyEqual (a.thresholdDb, b.thresholdDb) && juce::exactlyEqual (a.ratio, b.ratio) && juce::exactlyEqual (a.kneeDb, b.kneeDb)
-                               && juce::exactlyEqual (a.attackMs, b.attackMs) && juce::exactlyEqual (a.releaseMs, b.releaseMs) && juce::exactlyEqual (a.makeupDb, b.makeupDb);
+        const auto compRestored = torq::exactlyEqual (a.thresholdDb, b.thresholdDb) && torq::exactlyEqual (a.ratio, b.ratio) && torq::exactlyEqual (a.kneeDb, b.kneeDb)
+                               && torq::exactlyEqual (a.attackMs, b.attackMs) && torq::exactlyEqual (a.releaseMs, b.releaseMs) && torq::exactlyEqual (a.makeupDb, b.makeupDb);
         check (identical (liveComp, offlineComp) && ! identical (liveComp, steps) && compRestored && comp.getLatencySamples() == 0,
                "built-in compressor: played in blocks of 1, 7, 512 and 3,000 frames it gives Compressor's samples bit for bit; its state restores every setting exactly; no latency");
     }
@@ -255,26 +255,26 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         lim.setPlayConfigDetails (2, 2, rate, 512);
         lim.prepareToPlay (rate, 3000);
         const auto ahead = lim.getLatencySamples();
-        juce::AudioBuffer<float> padded (2, 48000 + ahead);
+        torq::AudioBuffer<float> padded (2, 48000 + ahead);
         padded.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             padded.copyFrom (ch, 0, hot, ch, 0, 48000);
 
         const auto liveLim = play (lim, padded);
-        const auto offlineLim = readAll (*Dynamics::limit (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (hot)), 0, 48000, rate, lim.getSettings()));
+        const auto offlineLim = readAll (*Dynamics::limit (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (hot)), 0, 48000, rate, lim.getSettings()));
         auto lateExactly = true, leadingSilence = true;
         float loudest = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < padded.getNumSamples(); ++i)
             {
-                loudest = juce::jmax (loudest, std::abs (liveLim.getSample (ch, i)));
+                loudest = torq::jmax (loudest, std::abs (liveLim.getSample (ch, i)));
 
                 if (i < ahead)
-                    leadingSilence = leadingSilence && juce::exactlyEqual (liveLim.getSample (ch, i), 0.0f);
+                    leadingSilence = leadingSilence && torq::exactlyEqual (liveLim.getSample (ch, i), 0.0f);
                 else
-                    lateExactly = lateExactly && juce::exactlyEqual (liveLim.getSample (ch, i), offlineLim.getSample (ch, i - ahead));
+                    lateExactly = lateExactly && torq::exactlyEqual (liveLim.getSample (ch, i), offlineLim.getSample (ch, i - ahead));
             }
 
         check (ahead == 240 && leadingSilence && lateExactly && (double) loudest <= Dynamics::ceilingGain (lim.getSettings().ceilingDb) && std::abs (lim.getSettings().ceilingDb + 1.0) < 1.0e-5,
@@ -293,14 +293,14 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         const auto in = noise (2, 96000, 21);
         const auto offlineOf = [&in] (const auto& settings)
         {
-            const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+            const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
 
             if constexpr (std::is_same_v<std::decay_t<decltype (settings)>, Modulation::Phaser>)
                 return readAll (*Modulation::phaser (*snap, 0, 96000, rate, settings));
             else
                 return readAll (*Modulation::sweptDelay (*snap, 0, 96000, rate, settings));
         };
-        const auto prepared = [] (juce::AudioProcessor& p)
+        const auto prepared = [] (torq::AudioProcessor& p)
         {
             p.setPlayConfigDetails (2, 2, rate, 512);
             p.prepareToPlay (rate, 3000);
@@ -319,14 +319,14 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         const auto f = flanger.getSettings(), fd = Modulation::flangerDefaults();
         const auto flangerStarts = std::abs (f.delayMs - fd.delayMs) < 1.0e-5 && std::abs (f.feedback - fd.feedback) < 1.0e-6;
 
-        juce::MemoryBlock phaserState;
+        torq::MemoryBlock phaserState;
         phaser.getStateInformation (phaserState);
         BuiltInEffects::PhaserProcessor phaserCopy;
         phaserCopy.setStateInformation (phaserState.getData(), (int) phaserState.getSize());
         const auto a = phaser.getSettings(), b = phaserCopy.getSettings();
-        const auto restored = juce::exactlyEqual (a.rateHz, b.rateHz) && juce::exactlyEqual (a.lowHz, b.lowHz) && juce::exactlyEqual (a.highHz, b.highHz)
-                           && a.stages == b.stages && a.stages == 8 && juce::exactlyEqual (a.feedback, b.feedback)
-                           && juce::exactlyEqual (a.mixPercent, b.mixPercent) && juce::exactlyEqual (a.spreadDegrees, b.spreadDegrees);
+        const auto restored = torq::exactlyEqual (a.rateHz, b.rateHz) && torq::exactlyEqual (a.lowHz, b.lowHz) && torq::exactlyEqual (a.highHz, b.highHz)
+                           && a.stages == b.stages && a.stages == 8 && torq::exactlyEqual (a.feedback, b.feedback)
+                           && torq::exactlyEqual (a.mixPercent, b.mixPercent) && torq::exactlyEqual (a.spreadDegrees, b.spreadDegrees);
 
         check (identical (chorusLive, offlineOf (chorus.getSettings())) && identical (flangerLive, offlineOf (flanger.getSettings()))
                    && identical (phaserLive, offlineOf (phaser.getSettings())) && ! identical (chorusLive, in) && flangerStarts && restored
@@ -343,7 +343,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         reverb.setPlayConfigDetails (2, 2, rate, 512);
         reverb.prepareToPlay (rate, 3000);
         const auto reverbLive = play (reverb, in);
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto reverbOffline = readAll (*RoomReverb::apply (*snap, 0, 96000, rate, reverb.getSettings()));
         const auto s = reverb.getSettings();
         check (identical (reverbLive, reverbOffline) && ! identical (reverbLive, in) && reverb.getLatencySamples() == 0
@@ -362,22 +362,22 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         BuiltInEffects::setExactly (*conv.mix, 45.0f);
         conv.setImpulse (impulse);
         const auto convAhead = conv.getLatencySamples();
-        juce::AudioBuffer<float> padded (2, 30000 + convAhead);
+        torq::AudioBuffer<float> padded (2, 30000 + convAhead);
         padded.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             padded.copyFrom (ch, 0, in, ch, 0, 30000);
 
         const auto convLive = play (conv, padded);
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto convOffline = readAll (*Convolver::apply (*snap, 0, 30000, rate, impulse, 45.0));
         auto lateExactly = true;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 30000; ++i)
-                lateExactly = lateExactly && juce::exactlyEqual (convLive.getSample (ch, i + convAhead), convOffline.getSample (ch, i));
+                lateExactly = lateExactly && torq::exactlyEqual (convLive.getSample (ch, i + convAhead), convOffline.getSample (ch, i));
 
-        juce::MemoryBlock convState;
+        torq::MemoryBlock convState;
         conv.getStateInformation (convState);
         BuiltInEffects::ConvolutionProcessor convCopy;
         convCopy.setStateInformation (convState.getData(), (int) convState.getSize());
@@ -386,7 +386,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
 
         for (int ch = 0; ch < 2 && samplesKept; ++ch)
             for (int i = 0; i < 4000; ++i)
-                samplesKept = samplesKept && juce::exactlyEqual (restoredImpulse.samples.getSample (ch, i), impulse.samples.getSample (ch, i));
+                samplesKept = samplesKept && torq::exactlyEqual (restoredImpulse.samples.getSample (ch, i), impulse.samples.getSample (ch, i));
 
         // With no impulse, the sound passes through a block late.
         BuiltInEffects::ConvolutionProcessor empty;
@@ -397,9 +397,9 @@ void runBuiltInEffectsTests (AudioEngine& engine)
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 30000; ++i)
-                through = through && juce::exactlyEqual (emptyOut.getSample (ch, i + convAhead), in.getSample (ch, i));
+                through = through && torq::exactlyEqual (emptyOut.getSample (ch, i + convAhead), in.getSample (ch, i));
 
-        check (convAhead == Convolver::blockSize && lateExactly && samplesKept && restoredImpulse.name == "room" && juce::exactlyEqual (convCopy.mix->get(), conv.mix->get())
+        check (convAhead == Convolver::blockSize && lateExactly && samplesKept && restoredImpulse.name == "room" && torq::exactlyEqual (convCopy.mix->get(), conv.mix->get())
                    && through && std::abs (conv.getTailLengthSeconds() - 4000.0 / rate) < 1.0e-12,
                "built-in convolution reverb: reports 512 frames of latency and, that late, gives Convolver's samples bit for bit; its state keeps the impulse's "
                "samples and name and the mix exactly; with no impulse the sound passes through 512 frames late; its tail is the impulse's length");
@@ -440,8 +440,8 @@ void runBuiltInEffectsTests (AudioEngine& engine)
         const auto trackId = session.addTrack().id;
         engine.session.reset (session, {});
         MultitrackView view (engine);
-        juce::AudioPluginInstance* opened = nullptr;
-        view.onEditPlugin = [&] (juce::AudioPluginInstance& p) { opened = &p; };
+        torq::AudioPluginInstance* opened = nullptr;
+        view.onEditPlugin = [&] (torq::AudioPluginInstance& p) { opened = &p; };
         view.addTrackEffect (trackId, descriptions[0]);
         runUntil ([&] { return opened != nullptr; }, 10000);
         check (opened != nullptr && opened == engine.getTrackEffects().getPlugin (trackId, 0),
@@ -452,7 +452,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     // In the master rack: added by description, set, saved and restored with its bands.
     engine.clearRack();
     auto added = false;
-    engine.addPlugin (descriptions[0], [&] (const juce::String& e) { error = e; added = true; });
+    engine.addPlugin (descriptions[0], [&] (const torq::String& e) { error = e; added = true; });
     runUntil ([&] { return added; }, 10000);
     auto* inRack = engine.getNumRackSlots() == 1 ? dynamic_cast<ParametricEqProcessor*> (engine.getRackPlugin (0)) : nullptr;
 
@@ -462,18 +462,18 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     const auto rackXml = engine.createRackXml();
     engine.clearRack();
     auto loaded = false;
-    engine.loadRackXml (*rackXml, [&] (const juce::String& e) { error += e; loaded = true; });
+    engine.loadRackXml (*rackXml, [&] (const torq::String& e) { error += e; loaded = true; });
     runUntil ([&] { return loaded; }, 10000);
     auto* restored = engine.getNumRackSlots() == 1 ? dynamic_cast<ParametricEqProcessor*> (engine.getRackPlugin (0)) : nullptr;
     check (added && inRack != nullptr && loaded && error.isEmpty() && restored != nullptr && restored->getActiveBands (rate).size() == 3
-               && juce::exactlyEqual (restored->getBands()[2].second.gainDb, 6.0),
+               && torq::exactlyEqual (restored->getBands()[2].second.gainDb, 6.0),
            "built-in parametric eq in the rack: added by description, and saved and restored with its bands");
     engine.clearRack();
 
     // The same rack as SpectraBlade (the app's name up to 0.15.10) saved it: its rack tag, its
     // built-in effects' format and identifiers, and the effect's own state under its old tag.
     {
-        auto old = juce::XmlDocument::parse (rackXml->toString().replace ("TORQWAVE_", "SPECTRABLADE_").replace ("torqwave:", "spectrablade:")
+        auto old = torq::XmlDocument::parse (rackXml->toString().replace ("TORQWAVE_", "SPECTRABLADE_").replace ("torqwave:", "spectrablade:")
                                                                 .replace ("=\"Torqwave\"", "=\"SpectraBlade\""));
         auto renamed = old != nullptr && old->hasTagName ("SPECTRABLADE_RACK");
 
@@ -481,31 +481,31 @@ void runBuiltInEffectsTests (AudioEngine& engine)
 
         if (auto* stateXml = slot != nullptr ? slot->getChildByName ("STATE") : nullptr)
         {
-            juce::MemoryBlock block;
+            torq::MemoryBlock block;
             block.fromBase64Encoding (stateXml->getAllSubText());
-            auto inner = juce::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
+            auto inner = torq::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
             renamed = renamed && inner != nullptr && inner->getTagName().startsWith ("TORQWAVE_");
 
             if (inner != nullptr)
             {
                 inner->setTagName ("SPECTRABLADE_" + inner->getTagName().fromFirstOccurrenceOf ("TORQWAVE_", false, false));
                 block.reset();
-                juce::AudioProcessor::copyXmlToBinary (*inner, block);
+                torq::AudioProcessor::copyXmlToBinary (*inner, block);
                 stateXml->deleteAllTextElements();
                 stateXml->addTextElement (block.toBase64Encoding());
             }
         }
 
         auto oldLoaded = false;
-        juce::String oldError;
+        torq::String oldError;
 
         if (old != nullptr)
-            engine.loadRackXml (*old, [&] (const juce::String& e) { oldError += e; oldLoaded = true; });
+            engine.loadRackXml (*old, [&] (const torq::String& e) { oldError += e; oldLoaded = true; });
 
         runUntil ([&] { return oldLoaded; }, 10000);
         auto* fromOld = engine.getNumRackSlots() == 1 ? dynamic_cast<ParametricEqProcessor*> (engine.getRackPlugin (0)) : nullptr;
         check (renamed && oldLoaded && oldError.isEmpty() && fromOld != nullptr && fromOld->getActiveBands (rate).size() == 3
-                   && juce::exactlyEqual (fromOld->getBands()[2].second.gainDb, 6.0)
+                   && torq::exactlyEqual (fromOld->getBands()[2].second.gainDb, 6.0)
                    && fromOld->getPluginDescription().fileOrIdentifier == BuiltInEffects::parametricEqId,
                "built-in parametric eq in a SpectraBlade rack (SPECTRABLADE_RACK, spectrablade:parametric-eq, its state under its old tag): "
                "restored with its bands, as Torqwave's own effect");
@@ -516,7 +516,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
     // the offline ranges as well as the defaults.
     {
         // A skewed range can't give every float, so each is held to the nearest it gives.
-        const auto near = [] (double held, double wanted) { return std::abs (held - wanted) <= 1.0e-6 * juce::jmax (1.0, std::abs (wanted)); };
+        const auto near = [] (double held, double wanted) { return std::abs (held - wanted) <= 1.0e-6 * torq::jmax (1.0, std::abs (wanted)); };
         auto exactCompressor = true;
 
         for (const auto& s : { Dynamics::Compressor {}, Dynamics::Compressor { -80.0, 100.0, 0.0, 0.01, 5000.0, -48.0 },
@@ -540,7 +540,7 @@ void runBuiltInEffectsTests (AudioEngine& engine)
             l.prepareToPlay (rate, 512);
             const auto g = l.getSettings();
             exactLimiter = exactLimiter && near (g.inputGainDb, s.inputGainDb) && near (g.ceilingDb, s.ceilingDb) && near (g.releaseMs, s.releaseMs)
-                        && juce::exactlyEqual (g.lookaheadMs, s.lookaheadMs)
+                        && torq::exactlyEqual (g.lookaheadMs, s.lookaheadMs)
                         && l.getLatencySamples() == Dynamics::lookaheadFrames (s, rate);
         }
 

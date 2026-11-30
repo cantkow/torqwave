@@ -1,13 +1,13 @@
 #include "PacketReader.h"
 
-#if JUCE_WINDOWS
+#if TORQ_WINDOWS
 
-PacketReader::PacketReader (juce::InputStream* in, const juce::String& formatName, Stream s, double fileRate,
+PacketReader::PacketReader (torq::InputStream* in, const torq::String& formatName, Stream s, double fileRate,
                             std::unique_ptr<MediaFoundation::Decoder> d)
     : AudioFormatReader (in, formatName), stream (std::move (s)), decoder (std::move (d))
 {
     // HE-AAC decodes at twice the rate its file states: positions in the file scale with it.
-    scale = juce::jmax (1, juce::roundToInt (decoder->getSampleRate() / fileRate));
+    scale = torq::jmax (1, torq::roundToInt (decoder->getSampleRate() / fileRate));
     sampleRate = decoder->getSampleRate();
     numChannels = (unsigned int) decoder->getChannels();
     bitsPerSample = 32;
@@ -16,7 +16,7 @@ PacketReader::PacketReader (juce::InputStream* in, const juce::String& formatNam
 }
 
 bool PacketReader::readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
-                                juce::int64 startSampleInFile, int numSamples)
+                                torq::int64 startSampleInFile, int numSamples)
 {
     clearSamplesBeyondAvailableLength (destChannels, numDestChannels, startOffsetInDestBuffer, startSampleInFile,
                                        numSamples, lengthInSamples);
@@ -30,7 +30,7 @@ bool PacketReader::readSamples (int* const* destChannels, int numDestChannels, i
         if (! decodeUpTo (position))
             break;
 
-        const auto available = (int) juce::jmin ((juce::int64) (numSamples - done), cacheStart + cachedFrames() - position);
+        const auto available = (int) torq::jmin ((torq::int64) (numSamples - done), cacheStart + cachedFrames() - position);
 
         if (available <= 0)
             break;
@@ -65,18 +65,18 @@ bool PacketReader::readSamples (int* const* destChannels, int numDestChannels, i
     return true;
 }
 
-bool PacketReader::decodeUpTo (juce::int64 position)
+bool PacketReader::decodeUpTo (torq::int64 position)
 {
     if (stream.packets.empty())
         return false;
 
-    const auto packetFrames = (juce::int64) stream.packets[0].frames * scale;
+    const auto packetFrames = (torq::int64) stream.packets[0].frames * scale;
 
     if (cacheStart < 0 || position < cacheStart || position > cacheStart + cachedFrames() + 4 * packetFrames)
     {
         // The packet holding the position, and the ones before it the decoder needs to settle.
         auto k = (size_t) (std::upper_bound (stream.packets.begin(), stream.packets.end(), position,
-                                             [this] (juce::int64 p, const Mp4File::Packet& q) { return p < q.start * scale; })
+                                             [this] (torq::int64 p, const Mp4File::Packet& q) { return p < q.start * scale; })
                            - stream.packets.begin());
         k = k > 0 ? k - 1 : 0;
         const auto first = k > (size_t) stream.preroll ? k - (size_t) stream.preroll : 0;
@@ -95,7 +95,7 @@ bool PacketReader::decodeUpTo (juce::int64 position)
         // position can be past what is cached, by a few packets).
         if (const auto behind = position - cacheStart; behind > 4 * packetFrames)
         {
-            const auto frames = juce::jmin (behind - packetFrames, cachedFrames());
+            const auto frames = torq::jmin (behind - packetFrames, cachedFrames());
             cache.erase (cache.begin(), cache.begin() + (std::ptrdiff_t) ((size_t) frames * numChannels));
             cacheStart += frames;
         }

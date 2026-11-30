@@ -185,7 +185,7 @@ namespace
         { "Welded Spin", "Brutal Tension" },
     };
 
-    int indexOfPatch (const juce::String& name)
+    int indexOfPatch (const torq::String& name)
     {
         const auto& all = factoryPatches();
 
@@ -198,7 +198,7 @@ namespace
 
     /** The name itself if it is a factory patch, the patch it was merged into if it was taken out,
         or nothing. */
-    juce::String stillAFactoryPatch (const juce::String& asSaved)
+    torq::String stillAFactoryPatch (const torq::String& asSaved)
     {
         const auto name = patchNamedNow (asSaved);
 
@@ -207,7 +207,7 @@ namespace
 
         for (auto& [old, kept] : mergedPatches)
             if (name == old)
-                return indexOfPatch (kept) >= 0 ? juce::String (kept) : juce::String();
+                return indexOfPatch (kept) >= 0 ? torq::String (kept) : torq::String();
 
         return {};
     }
@@ -219,7 +219,7 @@ namespace
     }
 }
 
-Favourites::Favourites (juce::File f) : file (std::move (f))
+Favourites::Favourites (torq::File f) : file (std::move (f))
 {
     read();
 }
@@ -232,12 +232,12 @@ Favourites& Favourites::shared()
     return *sharedOnes();
 }
 
-juce::File Favourites::defaultFile()
+torq::File Favourites::defaultFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Synth Favourites.txt");
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Synth Favourites.txt");
 }
 
-void Favourites::useFile (const juce::File& f)
+void Favourites::useFile (const torq::File& f)
 {
     sharedOnes() = std::make_unique<Favourites> (f);
 }
@@ -246,7 +246,7 @@ void Favourites::read()
 {
     marked.clear();
 
-    for (auto& line : juce::StringArray::fromLines (file.loadFileAsString()))
+    for (auto& line : torq::StringArray::fromLines (file.loadFileAsString()))
         if (const auto name = stillAFactoryPatch (line.trim()); name.isNotEmpty())
             marked.addIfNotAlreadyThere (name);
 
@@ -259,12 +259,12 @@ void Favourites::write() const
     file.replaceWithText (marked.joinIntoString ("\n") + (marked.isEmpty() ? "" : "\n"));
 }
 
-bool Favourites::contains (const juce::String& name) const
+bool Favourites::contains (const torq::String& name) const
 {
     return marked.contains (name);
 }
 
-void Favourites::set (const juce::String& name, bool favourite)
+void Favourites::set (const torq::String& name, bool favourite)
 {
     if (favourite == contains (name) || (favourite && indexOfPatch (name) < 0))
         return;
@@ -280,7 +280,7 @@ void Favourites::set (const juce::String& name, bool favourite)
     write();
 }
 
-bool Favourites::toggle (const juce::String& name)
+bool Favourites::toggle (const torq::String& name)
 {
     set (name, ! contains (name));
     return contains (name);

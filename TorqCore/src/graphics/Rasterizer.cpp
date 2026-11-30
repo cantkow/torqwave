@@ -539,21 +539,30 @@ void Canvas::drawImage (const ImageBuffer& src, Rect<float> destRect)
     if (! src.isValid() || ! img.isValid() || destRect.isEmpty())
         return;
 
-    const int x0 = max (state.clip.getX(), static_cast<int> (std::floor (destRect.x)));
-    const int y0 = max (state.clip.getY(), static_cast<int> (std::floor (destRect.y)));
-    const int x1 = min (state.clip.getRight(), static_cast<int> (std::ceil (destRect.getRight())));
-    const int y1 = min (state.clip.getBottom(), static_cast<int> (std::ceil (destRect.getBottom())));
+    const auto p0 = state.transform.transformPoint ({ destRect.x, destRect.y });
+    const auto p1 = state.transform.transformPoint ({ destRect.getRight(), destRect.getBottom() });
+    const Rect<float> mapped {
+        min (p0.x, p1.x), min (p0.y, p1.y),
+        std::abs (p1.x - p0.x), std::abs (p1.y - p0.y)
+    };
+    if (mapped.isEmpty())
+        return;
+
+    const int x0 = max (state.clip.getX(), static_cast<int> (std::floor (mapped.x)));
+    const int y0 = max (state.clip.getY(), static_cast<int> (std::floor (mapped.y)));
+    const int x1 = min (state.clip.getRight(), static_cast<int> (std::ceil (mapped.getRight())));
+    const int y1 = min (state.clip.getBottom(), static_cast<int> (std::ceil (mapped.getBottom())));
 
     for (int y = y0; y < y1; ++y)
     {
-        const float v = ((static_cast<float> (y) + 0.5f - destRect.y) / destRect.h) * static_cast<float> (src.height) - 0.5f;
+        const float v = ((static_cast<float> (y) + 0.5f - mapped.y) / mapped.h) * static_cast<float> (src.height) - 0.5f;
         const int sy0 = clamp (0, src.height - 1, static_cast<int> (std::floor (v)));
         const int sy1 = clamp (0, src.height - 1, sy0 + 1);
         const float fy = clamp (0.0f, 1.0f, v - static_cast<float> (sy0));
 
         for (int x = x0; x < x1; ++x)
         {
-            const float u = ((static_cast<float> (x) + 0.5f - destRect.x) / destRect.w) * static_cast<float> (src.width) - 0.5f;
+            const float u = ((static_cast<float> (x) + 0.5f - mapped.x) / mapped.w) * static_cast<float> (src.width) - 0.5f;
             const int sx0 = clamp (0, src.width - 1, static_cast<int> (std::floor (u)));
             const int sx1 = clamp (0, src.width - 1, sx0 + 1);
             const float fx = clamp (0.0f, 1.0f, u - static_cast<float> (sx0));

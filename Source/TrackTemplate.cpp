@@ -3,14 +3,14 @@
 
 namespace TrackTemplate
 {
-std::unique_ptr<juce::XmlElement> create (const SessionState& s, juce::uint32 trackId, std::unique_ptr<juce::XmlElement> effects)
+std::unique_ptr<torq::XmlElement> create (const SessionState& s, torq::uint32 trackId, std::unique_ptr<torq::XmlElement> effects)
 {
     const auto* t = s.findTrack (trackId);
 
     if (t == nullptr)
         return nullptr;
 
-    auto xml = std::make_unique<juce::XmlElement> ("TRACKTEMPLATE");
+    auto xml = std::make_unique<torq::XmlElement> ("TRACKTEMPLATE");
     xml->setAttribute ("name", t->name);
     xml->setAttribute ("bus", t->isBus);
     xml->setAttribute ("instrument", t->isInstrument);
@@ -69,7 +69,7 @@ std::unique_ptr<juce::XmlElement> create (const SessionState& s, juce::uint32 tr
     return xml;
 }
 
-Added add (SessionState& s, const juce::XmlElement& xml)
+Added add (SessionState& s, const torq::XmlElement& xml)
 {
     Added added;
 
@@ -80,9 +80,9 @@ Added add (SessionState& s, const juce::XmlElement& xml)
     t.musical = ! t.isBus && xml.getBoolAttribute ("musical", t.musical);
     t.name = xml.getStringAttribute ("name", t.name);
     t.gainDb = (float) xml.getDoubleAttribute ("gainDb");
-    t.pan = juce::jlimit (-1.0f, 1.0f, (float) xml.getDoubleAttribute ("pan"));
+    t.pan = torq::jlimit (-1.0f, 1.0f, (float) xml.getDoubleAttribute ("pan"));
     t.invertPolarity = xml.getBoolAttribute ("invert");
-    t.colour = juce::jlimit (-1, (int) TrackColours::palette.size() - 1, xml.getIntAttribute ("colour", -1));
+    t.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, xml.getIntAttribute ("colour", -1));
     t.note = xml.getStringAttribute ("note");
     t.input.first = xml.getIntAttribute ("inputFirst", t.input.first);
     t.input.channels = xml.getIntAttribute ("inputChannels", t.input.channels);
@@ -124,7 +124,7 @@ Added add (SessionState& s, const juce::XmlElement& xml)
         SessionEdits::setTrackDeviceOutput (s, id, xml.getIntAttribute ("deviceOutput", -1));
 
     if (const auto* effects = xml.getChildByName ("EFFECTS"))
-        added.effects = std::make_shared<juce::XmlElement> (*effects);
+        added.effects = std::make_shared<torq::XmlElement> (*effects);
 
     // Envelopes at the same times here; effect envelopes follow the effects' slots, loaded with them.
     const auto rate = xml.getDoubleAttribute ("sampleRate", s.sampleRate);
@@ -134,7 +134,7 @@ Added add (SessionState& s, const juce::XmlElement& xml)
     return added;
 }
 
-Applied apply (SessionState& s, juce::uint32 trackId, const juce::XmlElement& xml)
+Applied apply (SessionState& s, torq::uint32 trackId, const torq::XmlElement& xml)
 {
     Applied applied;
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
@@ -149,7 +149,7 @@ Applied apply (SessionState& s, juce::uint32 trackId, const juce::XmlElement& xm
     if (t.isVca)
         return applied;
 
-    t.pan = juce::jlimit (-1.0f, 1.0f, (float) xml.getDoubleAttribute ("pan"));
+    t.pan = torq::jlimit (-1.0f, 1.0f, (float) xml.getDoubleAttribute ("pan"));
     t.invertPolarity = xml.getBoolAttribute ("invert");
     SessionEdits::setSurroundPan (s, trackId, { (float) xml.getDoubleAttribute ("surroundX", 0.0), (float) xml.getDoubleAttribute ("surroundY", 1.0),
                                                 (float) xml.getDoubleAttribute ("surroundWidth", 1.0),
@@ -191,7 +191,7 @@ Applied apply (SessionState& s, juce::uint32 trackId, const juce::XmlElement& xm
 
     // The chain, its slots taking new ids here (the track's effect envelopes name its old ones).
     const auto* target = s.findTrack (trackId);
-    auto effects = std::make_shared<juce::XmlElement> ("EFFECTS");
+    auto effects = std::make_shared<torq::XmlElement> ("EFFECTS");
     auto hasInstrument = false;
 
     if (const auto* chain = xml.getChildByName ("EFFECTS"))
@@ -205,7 +205,7 @@ Applied apply (SessionState& s, juce::uint32 trackId, const juce::XmlElement& xm
                 continue;
 
             hasInstrument = hasInstrument || instrument;
-            auto* copy = new juce::XmlElement (*slot);
+            auto* copy = new torq::XmlElement (*slot);
             copy->removeAttribute ("id");
             effects->addChildElement (copy);
         }
@@ -219,42 +219,42 @@ Applied apply (SessionState& s, juce::uint32 trackId, const juce::XmlElement& xm
 
 namespace ChannelStrips
 {
-Store::Store (juce::File f) : folder (std::move (f)) {}
+Store::Store (torq::File f) : folder (std::move (f)) {}
 
-juce::StringArray Store::getNames() const
+torq::StringArray Store::getNames() const
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
-    for (const auto& f : folder.findChildFiles (juce::File::findFiles, false, juce::String ("*") + TrackTemplate::extension))
+    for (const auto& f : folder.findChildFiles (torq::File::findFiles, false, torq::String ("*") + TrackTemplate::extension))
         names.add (f.getFileNameWithoutExtension());
 
     names.sortNatural();
     return names;
 }
 
-juce::File Store::fileFor (const juce::String& name) const
+torq::File Store::fileFor (const torq::String& name) const
 {
-    return folder.getChildFile (juce::File::createLegalFileName (name.trim()) + TrackTemplate::extension);
+    return folder.getChildFile (torq::File::createLegalFileName (name.trim()) + TrackTemplate::extension);
 }
 
-bool Store::save (const juce::String& name, const juce::XmlElement& strip) const
+bool Store::save (const torq::String& name, const torq::XmlElement& strip) const
 {
     return name.trim().isNotEmpty() && folder.createDirectory().wasOk() && strip.writeTo (fileFor (name));
 }
 
-std::unique_ptr<juce::XmlElement> Store::load (const juce::String& name) const
+std::unique_ptr<torq::XmlElement> Store::load (const torq::String& name) const
 {
-    return juce::XmlDocument::parse (fileFor (name));
+    return torq::XmlDocument::parse (fileFor (name));
 }
 
-bool Store::remove (const juce::String& name) const
+bool Store::remove (const torq::String& name) const
 {
     return fileFor (name).deleteFile();
 }
 
 Store& userStore()
 {
-    static Store store (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    static Store store (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                             .getChildFile ("Torqwave").getChildFile ("Channel Strips"));
     return store;
 }

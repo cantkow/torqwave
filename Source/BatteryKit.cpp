@@ -4,10 +4,10 @@ namespace BatteryKit
 {
 namespace
 {
-    using juce::uint8;
-    using juce::uint16;
-    using juce::uint32;
-    using juce::uint64;
+    using torq::uint8;
+    using torq::uint16;
+    using torq::uint32;
+    using torq::uint64;
 
     constexpr char itemTag[] = "hsin", dataDomain[] = "DSIN", kontaktDomain[] = "4KIN";
 
@@ -38,12 +38,12 @@ namespace
     // The unpacker's far back-references start past this distance.
     constexpr size_t nearDistance = 8191;
 
-    const juce::String notAKit = "This is not a Battery 4 kit or cell file.";
-    const juce::String damaged = "The kit file is damaged or cut short.";
+    const torq::String notAKit = "This is not a Battery 4 kit or cell file.";
+    const torq::String damaged = "The kit file is damaged or cut short.";
 
-    juce::String unknownVersion (const juce::String& what, int version)
+    torq::String unknownVersion (const torq::String& what, int version)
     {
-        return "This kit was saved by a version of Battery this cannot read yet (its " + what + " record is version " + juce::String (version) + ").";
+        return "This kit was saved by a version of Battery this cannot read yet (its " + what + " record is version " + torq::String (version) + ").";
     }
 
     //==============================================================================
@@ -102,8 +102,8 @@ namespace
             return low | ((uint64) u32() << 32);
         }
 
-        int i16() noexcept                          { return (int) (juce::int16) u16(); }
-        int i32() noexcept                          { return (int) (juce::int32) u32(); }
+        int i16() noexcept                          { return (int) (torq::int16) u16(); }
+        int i32() noexcept                          { return (int) (torq::int32) u32(); }
 
         /** A number that is not one (an infinity, a NaN) reads as `otherwise`. */
         float f32 (float otherwise) noexcept
@@ -139,7 +139,7 @@ namespace
         }
 
         /** A short name in ASCII: its length, then its bytes. */
-        juce::String ascii()
+        torq::String ascii()
         {
             const auto length = u32();
 
@@ -149,7 +149,7 @@ namespace
                 return {};
             }
 
-            juce::String s;
+            torq::String s;
 
             for (uint32 i = 0; i < length; ++i)
             {
@@ -161,7 +161,7 @@ namespace
         }
 
         /** Text: its length in characters, then UTF-16. */
-        juce::String text()
+        torq::String text()
         {
             const auto length = u32();
 
@@ -171,16 +171,16 @@ namespace
                 return {};
             }
 
-            std::vector<juce::juce_wchar> chars;
+            std::vector<torq::torq_wchar> chars;
             chars.reserve ((size_t) length + 1);
 
             for (uint32 i = 0; i < length; ++i)
             {
-                juce::juce_wchar c = u16();
+                torq::torq_wchar c = u16();
 
                 if (c >= 0xd800 && c <= 0xdbff && i + 1 < length)
                 {
-                    const auto next = (juce::juce_wchar) (data[at] | (data[at + 1] << 8));
+                    const auto next = (torq::torq_wchar) (data[at] | (data[at + 1] << 8));
 
                     if (next >= 0xdc00 && next <= 0xdfff)
                     {
@@ -198,7 +198,7 @@ namespace
             }
 
             chars.push_back (0);
-            return juce::String (juce::CharPointer_UTF32 (chars.data()));
+            return torq::String (torq::CharPointer_UTF32 (chars.data()));
         }
     };
 
@@ -385,9 +385,9 @@ namespace
 
                     c.envelopeRead = true;
                     c.envelopeOn = ! bypassed;
-                    c.attack = juce::jlimit (0.0f, 60000.0f, attack);
-                    c.hold = juce::jlimit (0.0f, 60000.0f, hold);
-                    c.decay = juce::jlimit (0.0f, 60000.0f, decay);
+                    c.attack = torq::jlimit (0.0f, 60000.0f, attack);
+                    c.hold = torq::jlimit (0.0f, 60000.0f, hold);
+                    c.decay = torq::jlimit (0.0f, 60000.0f, decay);
                     return;
                 }
             }
@@ -396,7 +396,7 @@ namespace
         }
     }
 
-    juce::String readCells (In list, std::vector<Cell>& cells)
+    torq::String readCells (In list, std::vector<Cell>& cells)
     {
         const auto count = list.u32();
 
@@ -419,9 +419,9 @@ namespace
             c.index = (int) i;
             auto& pub = parts.pub;
             c.name = pub.text().trim();
-            c.gain = juce::jlimit (0.0f, 16.0f, pub.f32 (1.0f));
-            c.pan = juce::jlimit (-1.0f, 1.0f, pub.f32 (0.0f));
-            c.tune = juce::jlimit (1.0f / 64.0f, 64.0f, pub.f32 (1.0f));
+            c.gain = torq::jlimit (0.0f, 16.0f, pub.f32 (1.0f));
+            c.pan = torq::jlimit (-1.0f, 1.0f, pub.f32 (0.0f));
+            c.tune = torq::jlimit (1.0f / 64.0f, 64.0f, pub.f32 (1.0f));
             c.keyTracking = pub.u8() != 0;
             c.reverse = pub.u8() != 0;
             pub.skip (8);
@@ -438,9 +438,9 @@ namespace
                 auto priv = parts.priv;
                 priv.skip (cellColourAt);
                 const auto colour = priv.i32(), low = priv.i32(), high = priv.i32();
-                c.colour = juce::isPositiveAndBelow (colour, 256) ? colour : -1;
+                c.colour = torq::isPositiveAndBelow (colour, 256) ? colour : -1;
 
-                if (juce::isPositiveAndBelow (low, 128) && juce::isPositiveAndBelow (high, 128) && low <= high)
+                if (torq::isPositiveAndBelow (low, 128) && torq::isPositiveAndBelow (high, 128) && low <= high)
                 {
                     c.lowKey = low;
                     c.highKey = high;
@@ -465,7 +465,7 @@ namespace
         return {};
     }
 
-    juce::String readZones (In list, std::vector<Cell>& cells)
+    torq::String readZones (In list, std::vector<Cell>& cells)
     {
         const auto count = list.u32();
 
@@ -494,9 +494,9 @@ namespace
             const auto fadeLow = pub.i16(), fadeHigh = pub.i16();
             pub.skip (4);
             const auto root = pub.i16();
-            l.gain = juce::jlimit (0.0f, 16.0f, pub.f32 (1.0f));
-            l.pan = juce::jlimit (-1.0f, 1.0f, pub.f32 (0.0f));
-            l.tune = juce::jlimit (1.0f / 64.0f, 64.0f, pub.f32 (1.0f));
+            l.gain = torq::jlimit (0.0f, 16.0f, pub.f32 (1.0f));
+            l.pan = torq::jlimit (-1.0f, 1.0f, pub.f32 (0.0f));
+            l.tune = torq::jlimit (1.0f / 64.0f, 64.0f, pub.f32 (1.0f));
 
             if (parts.version == zoneVersionWithMore)
                 pub.skip (6);
@@ -508,18 +508,18 @@ namespace
             if (! pub.ok)
                 return damaged;
 
-            l.lowVelocity = juce::jlimit (1, 127, lowVelocity);
-            l.highVelocity = juce::jlimit (l.lowVelocity, 127, highVelocity);
-            l.lowKey = juce::jlimit (0, 127, lowKey);
-            l.highKey = juce::jlimit (l.lowKey, 127, highKey);
-            l.rootKey = juce::jlimit (0, 127, root);
-            l.fadeLow = juce::jlimit (0, 127, fadeLow);
-            l.fadeHigh = juce::jlimit (0, 127, fadeHigh);
-            l.frames = juce::jmax (0, frames);
-            l.start = juce::jlimit (0, l.frames, start);
+            l.lowVelocity = torq::jlimit (1, 127, lowVelocity);
+            l.highVelocity = torq::jlimit (l.lowVelocity, 127, highVelocity);
+            l.lowKey = torq::jlimit (0, 127, lowKey);
+            l.highKey = torq::jlimit (l.lowKey, 127, highKey);
+            l.rootKey = torq::jlimit (0, 127, root);
+            l.fadeLow = torq::jlimit (0, 127, fadeLow);
+            l.fadeHigh = torq::jlimit (0, 127, fadeHigh);
+            l.frames = torq::jmax (0, frames);
+            l.start = torq::jlimit (0, l.frames, start);
 
             // An end is kept as how far back from the sample's end it is: nothing, or less than nothing.
-            l.endBack = (int) juce::jlimit ((juce::int64) 0, (juce::int64) (l.frames - l.start), -(juce::int64) juce::jmin (0, end));
+            l.endBack = (int) torq::jlimit ((torq::int64) 0, (torq::int64) (l.frames - l.start), -(torq::int64) torq::jmin (0, end));
             cells[cell].layers.push_back (l);
         }
 
@@ -538,9 +538,9 @@ namespace
 
             g.name = list.text();
             list.skip (3);
-            g.voices = juce::jlimit (0, 4096, list.i32());
+            g.voices = torq::jlimit (0, 4096, list.i32());
             list.skip (4);
-            g.exclusiveGroup = juce::jmax (-1, list.i32());
+            g.exclusiveGroup = torq::jmax (-1, list.i32());
             return list.ok;
         };
 
@@ -582,7 +582,7 @@ namespace
         The newer one (what a current Battery 4 saves) starts with the kit file itself, so the zones name
         the samples from 1, says one more than how many paths it holds, and follows each path with
         some bytes about its file. kitFirst says which it was. */
-    juce::String readPaths (In table, std::vector<Path>& paths, bool& kitFirst)
+    torq::String readPaths (In table, std::vector<Path>& paths, bool& kitFirst)
     {
         constexpr int upPart = 3, folderPart = 2, filePart = 4;
         const auto version = (int) table.u16();
@@ -612,7 +612,7 @@ namespace
         if (! table.ok || count > (uint32) mostPaths)
             return damaged;
 
-        paths.reserve (juce::jmin ((size_t) count, table.left() / 4));
+        paths.reserve (torq::jmin ((size_t) count, table.left() / 4));
 
         for (uint32 i = 0; i < count; ++i)
         {
@@ -644,7 +644,7 @@ namespace
                     // A kind of part this does not know has no length to step over: the paths
                     // from here on are left empty, and their layers come over without a sample.
                     paths.resize (count);
-                    return table.ok ? juce::String() : damaged;
+                    return table.ok ? torq::String() : damaged;
                 }
             }
 
@@ -660,7 +660,7 @@ namespace
         return {};
     }
 
-    juce::String readRecords (In records, Kit& kit)
+    torq::String readRecords (In records, Kit& kit)
     {
         std::vector<Cell> cells;
         bool program = false, pathTable = false, kitFirst = false;
@@ -747,12 +747,12 @@ namespace
                 if (kitFirst)
                     l.path = l.path >= 1 ? l.path - 1 : -1;
 
-                if (! juce::isPositiveAndBelow (l.path, (int) kit.paths.size()))
+                if (! torq::isPositiveAndBelow (l.path, (int) kit.paths.size()))
                     l.path = -1;
             }
 
             // A cell may be in a group the kit does not keep, which is then as a group starts.
-            if (! kit.voiceGroupsRead || ! juce::isPositiveAndBelow (c.voiceGroup, numVoiceGroups))
+            if (! kit.voiceGroupsRead || ! torq::isPositiveAndBelow (c.voiceGroup, numVoiceGroups))
                 c.voiceGroup = -1;
             else if (c.voiceGroup >= (int) kit.voiceGroups.size())
                 kit.voiceGroups.resize ((size_t) c.voiceGroup + 1);
@@ -787,10 +787,10 @@ namespace
             u32 (bits);
         }
 
-        void text (const juce::String& s)
+        void text (const torq::String& s)
         {
             const auto utf16 = s.toUTF16();
-            const auto units = juce::CharPointer_UTF16::getBytesRequiredFor (s.getCharPointer()) / 2;
+            const auto units = torq::CharPointer_UTF16::getBytesRequiredFor (s.getCharPointer()) / 2;
             u32 ((uint32) units);
 
             for (size_t i = 0; i < units; ++i)
@@ -877,14 +877,14 @@ namespace
         return o;
     }
 
-    bool safePart (const juce::String& part)
+    bool safePart (const torq::String& part)
     {
-        return part.isNotEmpty() && part != "." && part != ".." && ! part.containsAnyOf ("/\\") && ! part.containsChar ((juce::juce_wchar) 0xfffd);
+        return part.isNotEmpty() && part != "." && part != ".." && ! part.containsAnyOf ("/\\") && ! part.containsChar ((torq::torq_wchar) 0xfffd);
     }
 }
 
 //==============================================================================
-bool unpack (const void* packed, size_t packedSize, juce::MemoryBlock& out, size_t size)
+bool unpack (const void* packed, size_t packedSize, torq::MemoryBlock& out, size_t size)
 {
     if (size > mostUnpackedBytes)
         return false;
@@ -969,7 +969,7 @@ bool unpack (const void* packed, size_t packedSize, juce::MemoryBlock& out, size
     return at == size;
 }
 
-juce::MemoryBlock pack (const void* data, size_t size, bool runs)
+torq::MemoryBlock pack (const void* data, size_t size, bool runs)
 {
     const auto* in = (const uint8*) data;
     std::vector<uint8> out;
@@ -979,7 +979,7 @@ juce::MemoryBlock pack (const void* data, size_t size, bool runs)
     {
         for (size_t i = 0; i < plain.size(); i += 32)
         {
-            const auto n = juce::jmin ((size_t) 32, plain.size() - i);
+            const auto n = torq::jmin ((size_t) 32, plain.size() - i);
             out.push_back ((uint8) ((out.empty() ? 0x20 : 0) | (n - 1)));
             out.insert (out.end(), plain.begin() + (std::ptrdiff_t) i, plain.begin() + (std::ptrdiff_t) (i + n));
         }
@@ -1053,11 +1053,11 @@ juce::MemoryBlock pack (const void* data, size_t size, bool runs)
     }
 
     flush();
-    return juce::MemoryBlock (out.data(), out.size());
+    return torq::MemoryBlock (out.data(), out.size());
 }
 
 //==============================================================================
-juce::String read (const void* data, size_t size, Kit& kit)
+torq::String read (const void* data, size_t size, Kit& kit)
 {
     kit = {};
 
@@ -1065,7 +1065,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
         return notAKit;
 
     if (size > mostFileBytes)
-        return "The file is larger than any Battery kit (" + juce::File::descriptionOfSizeInBytes ((juce::int64) mostFileBytes) + " is the most this reads).";
+        return "The file is larger than any Battery kit (" + torq::File::descriptionOfSizeInBytes ((torq::int64) mostFileBytes) + " is the most this reads).";
 
     In file { (const uint8*) data, size, 0, true };
     In block;
@@ -1075,7 +1075,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
 
     block.skip (4);
     const auto packed = block.u8();
-    juce::MemoryBlock unpacked;
+    torq::MemoryBlock unpacked;
     In inner;
 
     if (packed == 1)
@@ -1086,7 +1086,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
             return damaged;
 
         if ((size_t) unpackedSize > mostUnpackedBytes)
-            return "The kit unpacks to more than " + juce::File::descriptionOfSizeInBytes ((juce::int64) mostUnpackedBytes) + ", the most this reads.";
+            return "The kit unpacks to more than " + torq::File::descriptionOfSizeInBytes ((torq::int64) mostUnpackedBytes) + ", the most this reads.";
 
         if (! unpack (block.data + block.at, block.left(), unpacked, (size_t) unpackedSize))
             return damaged;
@@ -1122,17 +1122,17 @@ juce::String read (const void* data, size_t size, Kit& kit)
     return {};
 }
 
-juce::String read (const juce::File& file, Kit& kit)
+torq::String read (const torq::File& file, Kit& kit)
 {
     kit = {};
 
     if (! file.existsAsFile())
         return file.getFileName() + " is not there.";
 
-    if (file.getSize() > (juce::int64) mostFileBytes)
+    if (file.getSize() > (torq::int64) mostFileBytes)
         return read (nullptr, mostFileBytes + 1, kit).replace ("The file", file.getFileName());
 
-    juce::MemoryBlock data;
+    torq::MemoryBlock data;
 
     if (! file.loadFileAsData (data))
         return file.getFileName() + " could not be read.";
@@ -1140,7 +1140,7 @@ juce::String read (const juce::File& file, Kit& kit)
     return read (data.getData(), data.getSize(), kit);
 }
 
-juce::File resolve (const Path& path, const juce::File& kitFolder)
+torq::File resolve (const Path& path, const torq::File& kitFolder)
 {
     if (path.parts.isEmpty() || path.up < 0 || path.up > mostPathParts)
         return {};
@@ -1161,7 +1161,7 @@ juce::File resolve (const Path& path, const juce::File& kitFolder)
     return file;
 }
 
-juce::File resolveUnder (const Path& path, const juce::File& folder)
+torq::File resolveUnder (const Path& path, const torq::File& folder)
 {
     for (auto& part : path.parts)
         if (! safePart (part))
@@ -1182,13 +1182,13 @@ juce::File resolveUnder (const Path& path, const juce::File& folder)
 }
 
 //==============================================================================
-juce::MemoryBlock write (const Kit& kit, const WriteOptions& options)
+torq::MemoryBlock write (const Kit& kit, const WriteOptions& options)
 {
-    const auto numCells = juce::jlimit (0, mostCells, options.numCells);
+    const auto numCells = torq::jlimit (0, mostCells, options.numCells);
     std::vector<const Cell*> byPlace ((size_t) numCells, nullptr);
 
     for (auto& c : kit.cells)
-        if (juce::isPositiveAndBelow (c.index, numCells))
+        if (torq::isPositiveAndBelow (c.index, numCells))
             byPlace[(size_t) c.index] = &c;
 
     Out cells, zones;
@@ -1413,6 +1413,6 @@ juce::MemoryBlock write (const Kit& kit, const WriteOptions& options)
     const auto blockItem = item (frame (dataDomain, 116, {}, &blockFrames), {});
     const auto preset = item (frame (kontaktDomain, 3, version, &end), { { dataDomain, 116, blockItem } });
     const auto whole = item (end, { { kontaktDomain, 3, preset } });
-    return juce::MemoryBlock (whole.bytes.data(), whole.bytes.size());
+    return torq::MemoryBlock (whole.bytes.data(), whole.bytes.size());
 }
 }

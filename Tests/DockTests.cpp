@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Dock.h"
 #include "TestUtils.h"
 #include "DockTests.h"
@@ -11,11 +11,11 @@ namespace
 
     /** A layout as text: a leaf as its tabs joined by '|' (the one in front starred), a split as
         row(...) or col(...) with each child's share in percent. */
-    juce::String describe (const Dock::Node& n)
+    torq::String describe (const Dock::Node& n)
     {
         if (n.isLeaf())
         {
-            juce::StringArray t;
+            torq::StringArray t;
 
             for (int i = 0; i < n.tabs.size(); ++i)
                 t.add (n.tabs[i] + (i == n.current && n.tabs.size() > 1 ? "*" : ""));
@@ -28,15 +28,15 @@ namespace
         for (auto w : n.weights)
             sum += w;
 
-        juce::StringArray parts;
+        torq::StringArray parts;
 
         for (size_t i = 0; i < n.children.size(); ++i)
-            parts.add (describe (n.children[i]) + ":" + juce::String (juce::roundToInt (100.0 * n.weights[i] / sum)));
+            parts.add (describe (n.children[i]) + ":" + torq::String (torq::roundToInt (100.0 * n.weights[i] / sum)));
 
-        return juce::String (n.column ? "col(" : "row(") + parts.joinIntoString (" ") + ")";
+        return torq::String (n.column ? "col(" : "row(") + parts.joinIntoString (" ") + ")";
     }
 
-    juce::String describe (const Layout& l)
+    torq::String describe (const Layout& l)
     {
         auto s = describe (l.root);
 
@@ -46,10 +46,10 @@ namespace
         return s;
     }
 
-    void expect (const Layout& l, const juce::String& wanted, const juce::String& what)
+    void expect (const Layout& l, const torq::String& wanted, const torq::String& what)
     {
         const auto got = describe (l);
-        check (got == wanted, what + (got == wanted ? juce::String() : ": got [" + got + "], wanted [" + wanted + "]"));
+        check (got == wanted, what + (got == wanted ? torq::String() : ": got [" + got + "], wanted [" + wanted + "]"));
     }
 
     void testLayout()
@@ -118,14 +118,14 @@ namespace
         l.dock ("selection", "rack", Side::bottom, 0.2);
         l.floatPanel ("mixer", { 40, 50, 600, 300 });
 
-        const juce::StringArray known { "editor", "rack", "markers", "selection", "mixer" };
+        const torq::StringArray known { "editor", "rack", "markers", "selection", "mixer" };
         const auto xml = l.toXml();
         const auto back = Layout::fromXml (*xml, known, "editor");
         check (back.has_value() && *back == l, "Dock: a layout reads back as it was written");
 
-        const auto parsed = juce::parseXML (xml->toString());
+        const auto parsed = torq::parseXML (xml->toString());
         const auto again = parsed != nullptr ? Layout::fromXml (*parsed, known, "editor") : std::nullopt;
-        check (again.has_value() && describe (*again) == describe (l) && again->floating[0].bounds == juce::Rectangle<int> (40, 50, 600, 300),
+        check (again.has_value() && describe (*again) == describe (l) && again->floating[0].bounds == torq::Rectangle<int> (40, 50, 600, 300),
                "Dock: and through its text, the floating window's place included");
 
         const auto fewer = Layout::fromXml (*xml, { "editor", "rack", "selection" }, "editor");
@@ -134,19 +134,19 @@ namespace
 
         check (! Layout::fromXml (*xml, { "rack", "markers" }, "editor").has_value(), "Dock: a layout without the editor is refused");
 
-        auto doubled = juce::parseXML ("<DOCK><SPLIT column=\"0\"><TABS current=\"5\"><PANEL id=\"editor\"/><PANEL id=\"rack\"/></TABS>"
+        auto doubled = torq::parseXML ("<DOCK><SPLIT column=\"0\"><TABS current=\"5\"><PANEL id=\"editor\"/><PANEL id=\"rack\"/></TABS>"
                                        "<TABS weight=\"-3\"><PANEL id=\"rack\"/><PANEL id=\"mixer\"/></TABS></SPLIT></DOCK>");
         const auto cleaned = Layout::fromXml (*doubled, known, "editor");
         check (cleaned.has_value() && describe (*cleaned) == "row(editor|rack*:50 mixer:50)",
                "Dock: a panel named twice is kept once, a tab out of range and a weight below zero are put right");
 
-        auto broken = juce::parseXML ("<DOCK><SPLIT><SOMETHING/></SPLIT></DOCK>");
+        auto broken = torq::parseXML ("<DOCK><SPLIT><SOMETHING/></SPLIT></DOCK>");
         check (! Layout::fromXml (*broken, known, "editor").has_value(), "Dock: an unreadable layout is refused");
     }
 
     void testWorkspaces()
     {
-        const juce::StringArray known { "editor", "rack", "files", "mixer" };
+        const torq::StringArray known { "editor", "rack", "files", "mixer" };
         auto classic = Layout::single ("editor");
         classic.dock ("rack", "editor", Side::right);
         auto mixing = Layout::single ("editor");
@@ -204,27 +204,27 @@ namespace
     /** A dock with plain panels, each a component of its own. */
     struct TestHost final : Dock::Host
     {
-        std::map<juce::String, std::unique_ptr<juce::Component>> panels;
-        juce::StringArray hidden;
+        std::map<torq::String, std::unique_ptr<torq::Component>> panels;
+        torq::StringArray hidden;
         int changes = 0;
 
-        juce::Component* getPanel (const juce::String& id) override
+        torq::Component* getPanel (const torq::String& id) override
         {
             auto& p = panels[id];
 
             if (p == nullptr)
-                p = std::make_unique<juce::Component> (id);
+                p = std::make_unique<torq::Component> (id);
 
             return p.get();
         }
 
-        void panelHidden (const juce::String& id) override             { hidden.add (id); panels.erase (id); }
-        juce::String getTitle (const juce::String& id) override         { return id.toUpperCase(); }
-        bool isMovable (const juce::String& id) override                { return id != "editor"; }
+        void panelHidden (const torq::String& id) override             { hidden.add (id); panels.erase (id); }
+        torq::String getTitle (const torq::String& id) override         { return id.toUpperCase(); }
+        bool isMovable (const torq::String& id) override                { return id != "editor"; }
         void layoutChanged() override                                   { ++changes; }
-        std::pair<juce::String, Side> defaultPlace (const juce::String& id) override
+        std::pair<torq::String, Side> defaultPlace (const torq::String& id) override
         {
-            return id == "mixer" ? std::pair { juce::String ("editor"), Side::bottom } : std::pair { juce::String ("rack"), Side::centre };
+            return id == "mixer" ? std::pair { torq::String ("editor"), Side::bottom } : std::pair { torq::String ("rack"), Side::centre };
         }
     };
 
@@ -246,7 +246,7 @@ namespace
                    && editor->getParentComponent()->getWidth() == 800 && rack->getParentComponent()->getWidth() == 200
                    && rack->getParentComponent()->getX() == 800 + Dock::Area::barSize,
                "Dock area: the groups share the width by their weights with a bar between, each panel under its tabs (editor group "
-                   + juce::String (editor->getParentComponent()->getWidth()) + " wide)");
+                   + torq::String (editor->getParentComponent()->getWidth()) + " wide)");
 
         area.show ("markers");
         check (area.getLayout().isFront ("markers") && host.panels["markers"]->getParentComponent() != nullptr
@@ -273,7 +273,7 @@ namespace
 
         area.setWeights ({}, { 1.0, 1.0, 3.0 });
         check (rack->getParentComponent()->getWidth() == 596 && host.panels["markers"]->getParentComponent()->getWidth() == 199,
-               "Dock area: weights share the room, " + juce::String (rack->getParentComponent()->getWidth()) + " wide for the larger");
+               "Dock area: weights share the room, " + torq::String (rack->getParentComponent()->getWidth()) + " wide for the larger");
 
         const auto before = host.changes;
         area.floatPanel ("markers", { 200, 200, 300, 240 });
@@ -290,10 +290,10 @@ namespace
         check (area.getLayout().isDocked ("editor"), "Dock area: the editor can't be floated");
     }
 
-    juce::MouseEvent click (juce::Component& c, juce::Point<int> at, int clicks)
+    torq::MouseEvent click (torq::Component& c, torq::Point<int> at, int clicks)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(), {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at.toFloat(), {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
                                  now, at.toFloat(), now, clicks, false);
     }
 
@@ -301,7 +301,7 @@ namespace
     void settle (std::function<bool()> done)
     {
         for (int i = 0; i < 50 && ! done(); ++i)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
     }
 
     void testMaximise()
@@ -350,7 +350,7 @@ namespace
         // A double-click under the tabs, in the panel, does nothing.
         editorGroup = host.panels["editor"]->getParentComponent();
         editorGroup->mouseDoubleClick (click (*editorGroup, { 20, Dock::Area::tabHeight + 40 }, 2));
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         check (area.getMaximised().isEmpty(), "Dock maximise: a double-click below the tabs leaves the layout alone");
 
         area.maximise ("rack");

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
-#if JUCE_WINDOWS || JUCE_LINUX
+#if TORQ_WINDOWS || TORQ_LINUX
 
 /** .m4a files read through Windows' own AAC and Apple Lossless decoders, as Core Audio reads them on
     the Mac: from the first frame of the audio to its last, the encoder's delay and padding left out
@@ -11,21 +11,21 @@
 
     On Linux, which has no decoders of its own for them, the file is decoded whole by the user's ffmpeg
     (which also leaves out the priming and padding by the edit list) into a temporary WAV, read from there. */
-class M4aFormat final : public juce::AudioFormat
+class M4aFormat final : public torq::AudioFormat
 {
 public:
     M4aFormat();
 
-    juce::Array<int> getPossibleSampleRates() override    { return {}; }
-    juce::Array<int> getPossibleBitDepths() override      { return {}; }
+    torq::Array<int> getPossibleSampleRates() override    { return {}; }
+    torq::Array<int> getPossibleBitDepths() override      { return {}; }
     bool canDoStereo() override                           { return true; }
     bool canDoMono() override                             { return true; }
     bool isCompressed() override                          { return true; }
 
-    juce::AudioFormatReader* createReaderFor (juce::InputStream*, bool deleteStreamIfOpeningFails) override;
+    torq::AudioFormatReader* createReaderFor (torq::InputStream*, bool deleteStreamIfOpeningFails) override;
 
-    std::unique_ptr<juce::AudioFormatWriter> createWriterFor (std::unique_ptr<juce::OutputStream>&,
-                                                              const juce::AudioFormatWriterOptions&) override
+    std::unique_ptr<torq::AudioFormatWriter> createWriterFor (std::unique_ptr<torq::OutputStream>&,
+                                                              const torq::AudioFormatWriterOptions&) override
     {
         return {};
     }

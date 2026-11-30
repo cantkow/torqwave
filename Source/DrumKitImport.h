@@ -17,7 +17,7 @@ namespace DrumKitImport
 
     struct PadLayer
     {
-        juce::File file;
+        torq::File file;
         int lowVelocity = 1, highVelocity = 127;
     };
 
@@ -25,9 +25,9 @@ namespace DrumKitImport
     struct Pad
     {
         int pad = -1;                  // which of the 64, once place() has said; -1 before
-        juce::String name;
+        torq::String name;
         int note = 36;                 // the note it was on; a sound's pad plays its own
-        juce::Colour colour;           // transparent: none given
+        torq::Colour colour;           // transparent: none given
         float tune = 0.0f;             // semitones
         float level = 0.0f;            // dB
         float pan = 0.0f;              // -100 to 100
@@ -58,10 +58,10 @@ namespace DrumKitImport
 
     struct Plan
     {
-        juce::String name;
+        torq::String name;
         std::vector<Pad> pads;         // in the kit's order, every one with a place
-        juce::StringArray report;      // what was mapped, approximated or left out, a line each
-        juce::StringArray missing;     // samples that are not where the kit says
+        torq::StringArray report;      // what was mapped, approximated or left out, a line each
+        torq::StringArray missing;     // samples that are not where the kit says
 
         // Optional kit-bus defaults translated from group FX
         float kitDrive = 0.0f;         // 0..100
@@ -73,17 +73,17 @@ namespace DrumKitImport
 
     /** A Battery kit as a plan. Samples are looked for where the kit points from its own folder,
         then under `library` if one is given (a library that has moved). */
-    Plan fromBattery (const BatteryKit::Kit&, const juce::File& kitFile, const juce::File& library = {});
+    Plan fromBattery (const BatteryKit::Kit&, const torq::File& kitFile, const torq::File& library = {});
 
     /** A Maschine 2/3 Group (.mxgrp) or Sound (.mxsnd) as a plan: sample zones, clean-room mapped
         synthesized drum sources (Kick, Snare, Hi-Hat, Tom, Perc, Cymbal), and clean-room mapped
         per-pad & kit-bus effects (EQ, Filter, Saturator, Transient Shaper, Compressor, Bitcrusher,
         Reverb/Delay sends). */
-    Plan fromMaschine (const MaschineKit::Kit&, const juce::File& kitFile, const juce::File& library = {});
+    Plan fromMaschine (const MaschineKit::Kit&, const torq::File& kitFile, const torq::File& library = {});
 
     /** An Akai MPC Drum (.xpm) program as a plan: pad layers, velocity ranges, tune, level, pan,
         start, reverse, choke/mute groups, filter, and volume envelope. */
-    Plan fromMpc (const MpcKit::Program&, const juce::File& xpmFile, const juce::File& library = {});
+    Plan fromMpc (const MpcKit::Program&, const torq::File& xpmFile, const torq::File& library = {});
 
     /** A folder of sound files as a plan (the folders inside it too), each file's pad chosen from
         its name:
@@ -96,7 +96,7 @@ namespace DrumKitImport
         - else a pad and a note of its own, from 82 up.
         Files alike but for a mark are one pad's layers: "v1", "v2" (or "vel1") split the velocities
         between them in that order, and "rr1", "rr2" take turns. */
-    Plan fromFolder (const juce::File& folder);
+    Plan fromFolder (const torq::File& folder);
 
     /** The most files a folder import looks at. */
     constexpr int mostFolderFiles = 2000;
@@ -110,43 +110,43 @@ namespace DrumKitImport
     /** Puts a plan on the pads, in place of the kit there: its samples read, the sounds no pad of
         the plan took left as the Standard kit's. Adds what could not be read to the report.
         Message thread. An error (nothing changed), or empty. */
-    juce::String apply (BuiltInEffects::BasicDrumsProcessor&, Plan&);
+    torq::String apply (BuiltInEffects::BasicDrumsProcessor&, Plan&);
 
     //==============================================================================
     /** The whole of an import from the window: asks for a kit file (or takes the one given), asks
         for the library's folder if samples are not where the kit says, puts the kit on the pads
         and shows the report. `done` is called with a line to say once the pads have changed. */
-    void importBatteryKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<juce::FileChooser>&,
-                           std::function<void (const juce::String&)> done, const juce::File& kitFile = {});
+    void importBatteryKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<torq::FileChooser>&,
+                           std::function<void (const torq::String&)> done, const torq::File& kitFile = {});
 
     /** The same for a Maschine 2/3 Group (.mxgrp) or Sound (.mxsnd). */
-    void importMaschineKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<juce::FileChooser>&,
-                            std::function<void (const juce::String&)> done, const juce::File& kitFile = {});
+    void importMaschineKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<torq::FileChooser>&,
+                            std::function<void (const torq::String&)> done, const torq::File& kitFile = {});
 
     /** The same for an Akai MPC Drum program (.xpm). */
-    void importMpcKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<juce::FileChooser>&,
-                       std::function<void (const juce::String&)> done, const juce::File& xpmFile = {});
+    void importMpcKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<torq::FileChooser>&,
+                       std::function<void (const torq::String&)> done, const torq::File& xpmFile = {});
 
     /** Exports embedded MIDI patterns from a Maschine .mxgrp file to a chosen .mid file,
         mapped to Basic Drums' notes. */
-    void exportMaschineMidi (juce::Component& window, std::unique_ptr<juce::FileChooser>&,
-                             std::function<void (const juce::String&)> done, const juce::File& kitFile = {});
+    void exportMaschineMidi (torq::Component& window, std::unique_ptr<torq::FileChooser>&,
+                             std::function<void (const torq::String&)> done, const torq::File& kitFile = {});
 
     /** Drops an embedded Maschine .mxgrp MIDI pattern directly onto the Basic Drums track at the
         session cursor via BasicDrumsProcessor::onDropPattern. */
-    void dropMaschinePattern (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<juce::FileChooser>&,
-                              std::function<void (const juce::String&)> done, const juce::File& kitFile = {});
+    void dropMaschinePattern (torq::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<torq::FileChooser>&,
+                              std::function<void (const torq::String&)> done, const torq::File& kitFile = {});
 
     /** The same for a folder of sounds: asks for one, or takes the one given. */
-    void importFolder (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<juce::FileChooser>&,
-                       std::function<void (const juce::String&)> done, const juce::File& folder = {});
+    void importFolder (torq::Component& window, BuiltInEffects::BasicDrumsProcessor&, std::unique_ptr<torq::FileChooser>&,
+                       std::function<void (const torq::String&)> done, const torq::File& folder = {});
 
     /** Whether a file is one importBatteryKit takes. */
-    bool isBatteryKit (const juce::File&);
+    bool isBatteryKit (const torq::File&);
 
     /** Whether a file is one importMaschineKit takes (.mxgrp or .mxsnd). */
-    bool isMaschineKit (const juce::File&);
+    bool isMaschineKit (const torq::File&);
 
     /** Whether a file is one importMpcKit takes (.xpm). */
-    bool isMpcKit (const juce::File&);
+    bool isMpcKit (const torq::File&);
 }

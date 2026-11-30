@@ -28,9 +28,9 @@ namespace WaveSynthPatchBuilder
             patch.category = category;
         }
 
-        Builder& set (const juce::String& id, double v)       { patch.values[id] = v; return *this; }
+        Builder& set (const torq::String& id, double v)       { patch.values[id] = v; return *this; }
 
-        static juce::String o (int n, const char* field)       { return "osc" + juce::String (n) + field; }
+        static torq::String o (int n, const char* field)       { return "osc" + torq::String (n) + field; }
 
         Builder& osc (int n, int table, float position, float level = 80.0f)
         {
@@ -71,7 +71,7 @@ namespace WaveSynthPatchBuilder
 
         Builder& filter (int n, int type, float hz, float res = 10.0f, float drive = 0.0f, float key = 0.0f)
         {
-            const auto f = "filter" + juce::String (n);
+            const auto f = "filter" + torq::String (n);
             return set (f + "Type", type).set (f + "Cutoff", hz).set (f + "Resonance", res).set (f + "Drive", drive).set (f + "KeyTrack", key);
         }
 
@@ -79,7 +79,7 @@ namespace WaveSynthPatchBuilder
 
         Builder& env (int n, float a, float d, float s, float r, float curve = 50.0f)
         {
-            const auto e = "env" + juce::String (n);
+            const auto e = "env" + torq::String (n);
             return set (e + "Attack", a).set (e + "Decay", d).set (e + "Sustain", s).set (e + "Release", r).set (e + "Curve", curve);
         }
 
@@ -92,37 +92,37 @@ namespace WaveSynthPatchBuilder
 
         Builder& lfo (int n, int shape, float hz, int mode = 1, float smooth = 0.0f)
         {
-            const auto l = "lfo" + juce::String (n);
+            const auto l = "lfo" + torq::String (n);
             return set (l + "Shape", shape).set (l + "Sync", 0).set (l + "Rate", hz).set (l + "Mode", mode).set (l + "Smooth", smooth);
         }
 
         Builder& lfoSync (int n, int shape, int division, int mode = 1, float smooth = 0.0f)
         {
-            const auto l = "lfo" + juce::String (n);
+            const auto l = "lfo" + torq::String (n);
             return set (l + "Shape", shape).set (l + "Sync", 1).set (l + "Division", division).set (l + "Mode", mode).set (l + "Smooth", smooth);
         }
 
-        Builder& lfoFade (int n, float ms)                               { return set ("lfo" + juce::String (n) + "Fade", ms); }
+        Builder& lfoFade (int n, float ms)                               { return set ("lfo" + torq::String (n) + "Fade", ms); }
 
         Builder& stepPattern (int n, std::initializer_list<float> s)
         {
             int i = 1;
             for (auto v : s)
-                set ("lfo" + juce::String (n) + "Step" + juce::String (i++), v);
+                set ("lfo" + torq::String (n) + "Step" + torq::String (i++), v);
             return *this;
         }
 
         Builder& mod (int source, const char* destination, float amount)
         {
             jassert (slot < numSlots && destinationIds().contains (destination));
-            const auto m = "mod" + juce::String (++slot);
+            const auto m = "mod" + torq::String (++slot);
             return set (m + "Source", source).set (m + "Destination", destinationIds().indexOf (destination) + 1).set (m + "Amount", amount);
         }
 
         Builder& macro (int n, const char* name, float value = 0.0f)
         {
             patch.macroNames[(size_t) n - 1] = name;
-            return set ("macro" + juce::String (n), value);
+            return set ("macro" + torq::String (n), value);
         }
 
         Builder& drive (int type, float amount, float tone = 12000.0f, float mix = 100.0f)
@@ -188,5 +188,5 @@ namespace WaveSynthPatchBuilder
     void addComplex (std::vector<Builder>&);
 
     /** The second bank's patches by name: the ones Tests/WaveSynthBankTests.cpp holds to its limits. */
-    const juce::StringArray& secondBankNames();
+    const torq::StringArray& secondBankNames();
 }

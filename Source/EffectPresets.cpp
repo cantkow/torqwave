@@ -8,7 +8,7 @@ namespace EffectPresets
 namespace
 {
     /** 17 significant digits, which reads back as the same double. */
-    juce::String exactly (double v)
+    torq::String exactly (double v)
     {
         std::ostringstream s;
         s.imbue (std::locale::classic());
@@ -17,7 +17,7 @@ namespace
         return s.str();
     }
 
-    double parse (const juce::String& text)
+    double parse (const torq::String& text)
     {
         std::istringstream s (text.toStdString());
         s.imbue (std::locale::classic());
@@ -27,34 +27,34 @@ namespace
     }
 }
 
-Store::Store (juce::File f) : folder (std::move (f)) {}
+Store::Store (torq::File f) : folder (std::move (f)) {}
 
-juce::File Store::fileFor (const juce::String& effectKey) const
+torq::File Store::fileFor (const torq::String& effectKey) const
 {
     // "torqwave:compressor" keeps its presets in compressor.xml.
-    return folder.getChildFile (juce::File::createLegalFileName (effectKey.fromLastOccurrenceOf (":", false, false)) + ".xml");
+    return folder.getChildFile (torq::File::createLegalFileName (effectKey.fromLastOccurrenceOf (":", false, false)) + ".xml");
 }
 
-std::unique_ptr<juce::XmlElement> Store::read (const juce::String& effectKey) const
+std::unique_ptr<torq::XmlElement> Store::read (const torq::String& effectKey) const
 {
-    auto xml = juce::XmlDocument::parse (fileFor (effectKey));
+    auto xml = torq::XmlDocument::parse (fileFor (effectKey));
 
     if (xml == nullptr || ! PreviousName::hasTag (*xml, "TORQWAVE_PRESETS"))
-        return std::make_unique<juce::XmlElement> ("TORQWAVE_PRESETS");
+        return std::make_unique<torq::XmlElement> ("TORQWAVE_PRESETS");
 
     // Presets saved by SpectraBlade name their effect "spectrablade:compressor".
     if (const auto effect = xml->getStringAttribute ("effect");
         effect != effectKey && effect != "spectrablade:" + effectKey.fromFirstOccurrenceOf (":", false, false))
-        return std::make_unique<juce::XmlElement> ("TORQWAVE_PRESETS");
+        return std::make_unique<torq::XmlElement> ("TORQWAVE_PRESETS");
 
     xml->setTagName ("TORQWAVE_PRESETS");
     xml->setAttribute ("effect", effectKey);
     return xml;
 }
 
-juce::StringArray Store::getNames (const juce::String& effectKey) const
+torq::StringArray Store::getNames (const torq::String& effectKey) const
 {
-    juce::StringArray names;
+    torq::StringArray names;
     const auto xml = read (effectKey);
 
     for (auto* p : xml->getChildWithTagNameIterator ("PRESET"))
@@ -65,7 +65,7 @@ juce::StringArray Store::getNames (const juce::String& effectKey) const
     return names;
 }
 
-std::optional<Values> Store::load (const juce::String& effectKey, const juce::String& name) const
+std::optional<Values> Store::load (const torq::String& effectKey, const torq::String& name) const
 {
     const auto xml = read (effectKey);
 
@@ -85,7 +85,7 @@ std::optional<Values> Store::load (const juce::String& effectKey, const juce::St
     return std::nullopt;
 }
 
-Texts Store::loadTexts (const juce::String& effectKey, const juce::String& name) const
+Texts Store::loadTexts (const torq::String& effectKey, const torq::String& name) const
 {
     Texts t;
     const auto xml = read (effectKey);
@@ -102,7 +102,7 @@ Texts Store::loadTexts (const juce::String& effectKey, const juce::String& name)
     return t;
 }
 
-bool Store::save (const juce::String& effectKey, const juce::String& name, const Values& values, const Texts& texts)
+bool Store::save (const torq::String& effectKey, const torq::String& name, const Values& values, const Texts& texts)
 {
     if (name.trim().isEmpty())
         return false;
@@ -133,7 +133,7 @@ bool Store::save (const juce::String& effectKey, const juce::String& name, const
     return folder.createDirectory().wasOk() && xml->writeTo (fileFor (effectKey));
 }
 
-bool Store::remove (const juce::String& effectKey, const juce::String& name)
+bool Store::remove (const torq::String& effectKey, const torq::String& name)
 {
     auto xml = read (effectKey);
     auto* old = xml->getChildByAttribute ("name", name);
@@ -147,13 +147,13 @@ bool Store::remove (const juce::String& effectKey, const juce::String& name)
 
 Store& userStore()
 {
-    static Store store (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    static Store store (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                             .getChildFile ("Torqwave").getChildFile ("Presets"));
     return store;
 }
 
 //==============================================================================
-Bar::Bar (Store& s, juce::String effectKey, std::function<Values()> current, std::function<void (const Values&)> apply)
+Bar::Bar (Store& s, torq::String effectKey, std::function<Values()> current, std::function<void (const Values&)> apply)
     : store (s), key (std::move (effectKey)), currentValues (std::move (current)), applyValues (std::move (apply))
 {
     list.setTextWhenNothingSelected ("Presets");
@@ -177,7 +177,7 @@ Bar::Bar (Store& s, juce::String effectKey, std::function<Values()> current, std
         {
             const auto& made = factory (key);
 
-            if (juce::isPositiveAndNotGreaterThan (id, (int) made.size()))
+            if (torq::isPositiveAndNotGreaterThan (id, (int) made.size()))
             {
                 applyValues (made[(size_t) id - 1].values);
 
@@ -230,7 +230,7 @@ Bar::Bar (Store& s, juce::String effectKey, std::function<Values()> current, std
         if (patternNames == nullptr)
             return;
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addSectionHeader ("Audition Pattern");
         const auto names = patternNames();
         const auto now = patternChosen != nullptr ? patternChosen() : 0;
@@ -238,8 +238,8 @@ Bar::Bar (Store& s, juce::String effectKey, std::function<Values()> current, std
         for (int i = 0; i < names.size(); ++i)
             menu.addItem (i + 1, names[i], true, i == now);
 
-        juce::Component::SafePointer<Bar> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&pattern), [safe] (int id)
+        torq::Component::SafePointer<Bar> safe (this);
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (&pattern), [safe] (int id)
         {
             if (safe != nullptr && id > 0 && safe->choosePattern != nullptr)
             {
@@ -267,7 +267,7 @@ void Bar::refresh()
 {
     const auto chosenId = list.getSelectedId();
     const auto chosen = list.getText();
-    list.clear (juce::dontSendNotification);
+    list.clear (torq::dontSendNotification);
     const auto& made = factory (key);
     const auto names = store.getNames (key);
 
@@ -276,7 +276,7 @@ void Bar::refresh()
         list.addSectionHeading ("Factory");
 
         // Those with a category in a sub-menu each, in the order the categories first come; the rest in the list.
-        juce::StringArray categories;
+        torq::StringArray categories;
 
         for (auto& f : made)
             if (f.category.isNotEmpty())
@@ -284,7 +284,7 @@ void Bar::refresh()
 
         for (auto& c : categories)
         {
-            juce::PopupMenu sub;
+            torq::PopupMenu sub;
 
             for (size_t i = 0; i < made.size(); ++i)
                 if (made[i].category == c)
@@ -309,9 +309,9 @@ void Bar::refresh()
 
     // The same one chosen again: a factory preset by its place, one of the user's by its name.
     if (chosenId > 0 && chosenId <= userBase && chosenId <= (int) made.size())
-        list.setSelectedId (chosenId, juce::dontSendNotification);
+        list.setSelectedId (chosenId, torq::dontSendNotification);
     else if (names.contains (chosen))
-        list.setSelectedId (userBase + names.indexOf (chosen) + 1, juce::dontSendNotification);
+        list.setSelectedId (userBase + names.indexOf (chosen) + 1, torq::dontSendNotification);
 
     remove.setEnabled (list.getSelectedId() > userBase);
     const auto any = ! made.empty() || ! names.isEmpty();
@@ -322,7 +322,7 @@ void Bar::refresh()
 void Bar::showAudition (bool on, std::function<void (bool)> changed)
 {
     auditionChanged = std::move (changed);
-    audition.setToggleState (on, juce::dontSendNotification);
+    audition.setToggleState (on, torq::dontSendNotification);
     audition.setVisible (true);
     resized();
 }
@@ -331,14 +331,14 @@ void Bar::showAuditionLoop (bool on, std::function<void (bool)> changed, std::fu
 {
     loopChanged = std::move (changed);
     stopNow = std::move (stopping);
-    loop.setToggleState (on, juce::dontSendNotification);
+    loop.setToggleState (on, torq::dontSendNotification);
     loop.setVisible (true);
     stop.setVisible (true);
     stop.setEnabled (false);
     resized();
 }
 
-void Bar::showPatterns (std::function<juce::StringArray()> names, std::function<int()> chosen, std::function<void (int)> choose)
+void Bar::showPatterns (std::function<torq::StringArray()> names, std::function<int()> chosen, std::function<void (int)> choose)
 {
     patternNames = std::move (names);
     patternChosen = std::move (chosen);
@@ -358,15 +358,15 @@ void Bar::showPatternName()
     pattern.setTooltip ("Audition pattern: " + name + ". Click to choose what the audition plays (basses, leads and chords have a dozen each, kits twenty)");
 
     if (pattern.getWidth() >= 80)
-        pattern.setButtonText (name + juce::String::fromUTF8 (" \xe2\x96\xbe"));
+        pattern.setButtonText (name + torq::String::fromUTF8 (" \xe2\x96\xbe"));
     else
-        pattern.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xbe"));
+        pattern.setButtonText (torq::String::fromUTF8 ("\xe2\x96\xbe"));
 }
 
 void Bar::setAuditionState (bool on, bool looping, bool playing)
 {
-    audition.setToggleState (on, juce::dontSendNotification);
-    loop.setToggleState (looping, juce::dontSendNotification);
+    audition.setToggleState (on, torq::dontSendNotification);
+    loop.setToggleState (looping, torq::dontSendNotification);
     stop.setEnabled (playing);
 }
 
@@ -375,7 +375,7 @@ std::vector<int> Bar::orderedIds() const
     // As the menu shows them: each category's in turn, then the factory ones without one, then the user's.
     std::vector<int> ids;
     const auto& made = factory (key);
-    juce::StringArray categories;
+    torq::StringArray categories;
 
     for (auto& f : made)
         if (f.category.isNotEmpty())
@@ -396,9 +396,9 @@ std::vector<int> Bar::orderedIds() const
     return ids;
 }
 
-juce::StringArray Bar::getOrder() const
+torq::StringArray Bar::getOrder() const
 {
-    juce::StringArray order;
+    torq::StringArray order;
     const auto& made = factory (key);
     const auto names = store.getNames (key);
 
@@ -418,19 +418,19 @@ bool Bar::step (int by)
     const auto count = (int) ids.size();
     const auto found = std::find (ids.begin(), ids.end(), list.getSelectedId());
     const auto at = found != ids.end() ? (int) (found - ids.begin()) + by : (by > 0 ? 0 : count - 1);
-    list.setSelectedId (ids[(size_t) (((at % count) + count) % count)], juce::sendNotificationSync);
+    list.setSelectedId (ids[(size_t) (((at % count) + count) % count)], torq::sendNotificationSync);
     return true;
 }
 
-bool Bar::keyPressed (const juce::KeyPress& k)
+bool Bar::keyPressed (const torq::KeyPress& k)
 {
-    if (k == juce::KeyPress::leftKey || k == juce::KeyPress::rightKey)
-        return step (k == juce::KeyPress::rightKey ? 1 : -1);
+    if (k == torq::KeyPress::leftKey || k == torq::KeyPress::rightKey)
+        return step (k == torq::KeyPress::rightKey ? 1 : -1);
 
     return false;
 }
 
-void Bar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& d)
+void Bar::mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails& d)
 {
     // A notch of a wheel, or a third of a line's worth of a trackpad's glide, is one preset.
     wheel += d.deltaY;
@@ -450,11 +450,11 @@ void Bar::carryTexts (std::function<Texts()> current, std::function<void (const 
 
 void Bar::saveAs()
 {
-    auto* box = new juce::AlertWindow ("Save Preset", "A name for these settings (an existing name is replaced).", juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Save Preset", "A name for these settings (an existing name is replaced).", torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", list.getText(), "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<Bar> (this), box] (int result)
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<Bar> (this), box] (int result)
     {
         const auto name = box->getTextEditorContents ("name").trim();
 
@@ -463,14 +463,14 @@ void Bar::saveAs()
 
         if (! safe->store.save (safe->key, name, safe->currentValues(), safe->currentTexts != nullptr ? safe->currentTexts() : Texts {}))
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save Preset",
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Save Preset",
                                                     "The preset couldn't be written to " + safe->store.getFolder().getFullPathName() + ".");
             return;
         }
 
-        safe->list.setSelectedId (0, juce::dontSendNotification);
+        safe->list.setSelectedId (0, torq::dontSendNotification);
         safe->refresh();
-        safe->list.setSelectedId (userBase + safe->store.getNames (safe->key).indexOf (name) + 1, juce::dontSendNotification);
+        safe->list.setSelectedId (userBase + safe->store.getNames (safe->key).indexOf (name) + 1, torq::dontSendNotification);
         safe->remove.setEnabled (true);
     }), true);
 }
@@ -482,15 +482,15 @@ void Bar::removeChosen()
     if (list.getSelectedId() <= userBase || ! store.getNames (key).contains (name))
         return;
 
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Delete Preset", "Delete the preset " + name.quoted() + "?",
+    torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Delete Preset", "Delete the preset " + name.quoted() + "?",
                                         "Delete", "Cancel", this,
-                                        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<Bar> (this), name] (int result)
+                                        torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<Bar> (this), name] (int result)
     {
         if (safe == nullptr || result != 1)
             return;
 
         safe->store.remove (safe->key, name);
-        safe->list.setSelectedId (0, juce::dontSendNotification);
+        safe->list.setSelectedId (0, torq::dontSendNotification);
         safe->refresh();
     }));
 }
@@ -516,14 +516,14 @@ void Bar::resized()
         const auto rest = [this] (bool words) { return (loop.isVisible() ? (words ? 94 : 56) : 0) + (pattern.isVisible() ? (words ? 122 : 24) : 0); };
         const auto words = room - 86 - rest (true) >= menuRoom;
         const auto named = room - 86 - rest (words) >= menuRoom;
-        audition.setButtonText (named ? juce::String::fromUTF8 ("\xe2\x99\xaa Audition") : juce::String::fromUTF8 ("\xe2\x99\xaa"));
+        audition.setButtonText (named ? torq::String::fromUTF8 ("\xe2\x99\xaa Audition") : torq::String::fromUTF8 ("\xe2\x99\xaa"));
         r.removeFromLeft (2);
         audition.setBounds (r.removeFromLeft (named ? 84 : 26));
 
         if (loop.isVisible())
         {
-            loop.setButtonText (words ? juce::String ("Loop") : juce::String::fromUTF8 ("\xe2\x86\xbb"));
-            stop.setButtonText (words ? juce::String ("Stop") : juce::String::fromUTF8 ("\xe2\x96\xa0"));
+            loop.setButtonText (words ? torq::String ("Loop") : torq::String::fromUTF8 ("\xe2\x86\xbb"));
+            stop.setButtonText (words ? torq::String ("Stop") : torq::String::fromUTF8 ("\xe2\x96\xa0"));
             r.removeFromLeft (2);
             loop.setBounds (r.removeFromLeft (words ? 46 : 26));
             r.removeFromLeft (2);

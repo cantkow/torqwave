@@ -8,32 +8,32 @@ namespace
 {
     using SequenceFile::ticksPerBeat;
 
-    juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
+    torq::var object (std::initializer_list<std::pair<const char*, torq::var>> properties)
     {
-        auto* o = new juce::DynamicObject();
+        auto* o = new torq::DynamicObject();
 
         for (auto& [name, value] : properties)
             o->setProperty (name, value);
 
-        return juce::var (o);
+        return torq::var (o);
     }
 
-    juce::var refused (const juce::String& error)    { return object ({ { "ok", false }, { "error", error } }); }
+    torq::var refused (const torq::String& error)    { return object ({ { "ok", false }, { "error", error } }); }
 
-    bool isNumber (const juce::var& v)                { return v.isInt() || v.isInt64() || v.isDouble(); }
+    bool isNumber (const torq::var& v)                { return v.isInt() || v.isInt64() || v.isDouble(); }
 
     /** A whole number given as a number (5 or 5.0), or nothing. */
-    std::optional<juce::int64> wholeNumber (const juce::var& v)
+    std::optional<torq::int64> wholeNumber (const torq::var& v)
     {
         if (! isNumber (v) || ! std::isfinite ((double) v))
             return std::nullopt;
 
         const auto d = (double) v;
 
-        if (! juce::exactlyEqual (std::floor (d), d) || std::abs (d) > 1.0e12)
+        if (! torq::exactlyEqual (std::floor (d), d) || std::abs (d) > 1.0e12)
             return std::nullopt;
 
-        return (juce::int64) d;
+        return (torq::int64) d;
     }
 
     // An instrument's parameters named to the model: all of Torqwave Synth's 376, with room.
@@ -85,14 +85,14 @@ namespace
         "required": ["review", "suggestions"] } }
 ])JSON";
 
-    juce::String kindName (Ai::SequenceTools::Suggestion::Kind k)
+    torq::String kindName (Ai::SequenceTools::Suggestion::Kind k)
     {
         using Kind = Ai::SequenceTools::Suggestion::Kind;
         return k == Kind::notes ? "notes" : k == Kind::lanes ? "lanes" : k == Kind::effect ? "effect" : "automation";
     }
 
     /** The first note at this pitch starting on this tick. */
-    std::vector<SequenceFile::Note>::iterator findNote (std::vector<SequenceFile::Note>& notes, int pitch, juce::int64 start)
+    std::vector<SequenceFile::Note>::iterator findNote (std::vector<SequenceFile::Note>& notes, int pitch, torq::int64 start)
     {
         return std::find_if (notes.begin(), notes.end(), [&] (const SequenceFile::Note& n) { return n.pitch == pitch && n.start == start; });
     }
@@ -105,9 +105,9 @@ namespace
     }
 
     /** A number of beats as written: "2", "2.5", "1.333". */
-    juce::String beatsText (double beats)
+    torq::String beatsText (double beats)
     {
-        auto text = juce::String (beats, 3);
+        auto text = torq::String (beats, 3);
 
         while (text.containsChar ('.') && (text.endsWithChar ('0') || text.endsWithChar ('.')))
             text = text.dropLastCharacters (1);
@@ -115,29 +115,29 @@ namespace
         return text;
     }
 
-    juce::String ticksText (juce::int64 ticks)
+    torq::String ticksText (torq::int64 ticks)
     {
         const auto beats = (double) ticks / ticksPerBeat;
-        return beatsText (beats) + (juce::exactlyEqual (beats, 1.0) ? " beat" : " beats");
+        return beatsText (beats) + (torq::exactlyEqual (beats, 1.0) ? " beat" : " beats");
     }
 }
 
 namespace Ai
 {
     //==============================================================================
-    juce::String SequenceTools::Suggestion::describe (int beatsPerBar) const
+    torq::String SequenceTools::Suggestion::describe (int beatsPerBar) const
     {
-        juce::String what;
+        torq::String what;
 
         switch (kind)
         {
             case Kind::notes:
             {
-                juce::StringArray parts;
+                torq::StringArray parts;
 
-                if (! change.empty())  parts.add ("changes " + juce::String ((int) change.size()) + (change.size() == 1 ? " note" : " notes"));
-                if (! remove.empty())  parts.add ("takes out " + juce::String ((int) remove.size()) + (remove.size() == 1 ? " note" : " notes"));
-                if (! add.empty())     parts.add ("adds " + juce::String ((int) add.size()) + (add.size() == 1 ? " note" : " notes"));
+                if (! change.empty())  parts.add ("changes " + torq::String ((int) change.size()) + (change.size() == 1 ? " note" : " notes"));
+                if (! remove.empty())  parts.add ("takes out " + torq::String ((int) remove.size()) + (remove.size() == 1 ? " note" : " notes"));
+                if (! add.empty())     parts.add ("adds " + torq::String ((int) add.size()) + (add.size() == 1 ? " note" : " notes"));
 
                 what = parts.joinIntoString (", ");
                 break;
@@ -145,7 +145,7 @@ namespace Ai
 
             case Kind::lanes:
             {
-                juce::StringArray names;
+                torq::StringArray names;
 
                 for (auto& l : lanes)
                     names.add (ControllerLane::nameOf (l.controller));
@@ -160,30 +160,30 @@ namespace Ai
 
             case Kind::automation:
             {
-                juce::StringArray at;
+                torq::StringArray at;
 
                 for (auto& p : points)
-                    at.add (juce::String (p.value, 2) + " at " + placeOf (p.tick, beatsPerBar));
+                    at.add (torq::String (p.value, 2) + " at " + placeOf (p.tick, beatsPerBar));
 
                 what = "advice only: draw " + parameter + " on the instrument's track in a session (" + at.joinIntoString ("; ") + ")";
                 break;
             }
         }
 
-        return title + (what.isNotEmpty() ? " (" + what + ")" : juce::String()) + (why.isNotEmpty() ? ". " + why : juce::String());
+        return title + (what.isNotEmpty() ? " (" + what + ")" : torq::String()) + (why.isNotEmpty() ? ". " + why : torq::String());
     }
 
     //==============================================================================
-    SequenceTools::SequenceTools (Context c, juce::StringArray& planSteps, FindEffect find)
+    SequenceTools::SequenceTools (Context c, torq::StringArray& planSteps, FindEffect find)
         : context (std::move (c)), sequence (context.sequence), steps (planSteps), findEffect (std::move (find))
     {
     }
 
-    juce::Array<juce::var> SequenceTools::toolDefinitions()
+    torq::Array<torq::var> SequenceTools::toolDefinitions()
     {
-        const auto text = juce::String (toolsJson).replace ("NOTES", notesSchema).replace ("LANES", lanesSchema);
-        const auto parsed = juce::JSON::parse (text);
-        juce::Array<juce::var> tools;
+        const auto text = torq::String (toolsJson).replace ("NOTES", notesSchema).replace ("LANES", lanesSchema);
+        const auto parsed = torq::JSON::parse (text);
+        torq::Array<torq::var> tools;
 
         if (auto* list = parsed.getArray())
             for (auto& t : *list)
@@ -193,7 +193,7 @@ namespace Ai
         return tools;
     }
 
-    juce::String SequenceTools::instructions()
+    torq::String SequenceTools::instructions()
     {
         return "You are working on a sequence: one part (a drum pattern, a bass line, a pad...) open in the Sequencer, written in ticks, "
                "960 to a beat, so a 4/4 bar is 3840 ticks and a sixteenth 240. Pitches are MIDI notes, 60 being middle C (C4). Velocity "
@@ -201,14 +201,14 @@ namespace Ai
                "Drum instruments mostly follow General MIDI: kick 36, snare 38, clap 39, closed hi-hat 42, open hi-hat 46, crash 49, ride 51. "
                "Asked to write, call get_sequence, then write_sequence once with the whole part; it goes into the plan, and into the "
                "Sequencer as one undo step when the user applies it. Asked to look at, review or improve it, call get_sequence, then "
-               "suggest_for_sequence once with a short review and up to " + juce::String (maxSuggestions) + " suggestions; the user applies "
+               "suggest_for_sequence once with a short review and up to " + torq::String (maxSuggestions) + " suggestions; the user applies "
                "them one at a time or all together. In a review, name every note outside the key (get_sequence lists them under outside_key) "
                "and say whether it works as a passing or chromatic note. Effects for the voice come from list_plugins, with their default "
                "settings. A sequence can't keep automation of the instrument's parameters, so give those as advice (kind automation), or "
                "as a controller lane when the instrument answers one. Then stop and say in a sentence or two what you did.";
     }
 
-    std::optional<juce::var> SequenceTools::run (const juce::String& tool, const juce::var& args)
+    std::optional<torq::var> SequenceTools::run (const torq::String& tool, const torq::var& args)
     {
         if (tool == "get_sequence")            return getSequenceTool();
         if (tool == "write_sequence")          return writeSequence (args);
@@ -218,21 +218,21 @@ namespace Ai
     }
 
     //==============================================================================
-    juce::String SequenceTools::noteName (int pitch)
+    torq::String SequenceTools::noteName (int pitch)
     {
-        return juce::MidiMessage::getMidiNoteName (pitch, true, true, 4);
+        return torq::MidiMessage::getMidiNoteName (pitch, true, true, 4);
     }
 
-    juce::String SequenceTools::placeOf (juce::int64 tick, int beatsPerBar)
+    torq::String SequenceTools::placeOf (torq::int64 tick, int beatsPerBar)
     {
-        const auto bar = (juce::int64) ticksPerBeat * juce::jmax (1, beatsPerBar);
-        return "bar " + juce::String (tick / bar + 1) + ", beat " + beatsText ((double) (tick % bar) / ticksPerBeat + 1.0);
+        const auto bar = (torq::int64) ticksPerBeat * torq::jmax (1, beatsPerBar);
+        return "bar " + torq::String (tick / bar + 1) + ", beat " + beatsText ((double) (tick % bar) / ticksPerBeat + 1.0);
     }
 
-    juce::StringArray SequenceTools::notesOutsideKey (const SequenceFile::Sequence& q)
+    torq::StringArray SequenceTools::notesOutsideKey (const SequenceFile::Sequence& q)
     {
         const auto scale = NoteTools::parseKey (q.key);
-        juce::StringArray outside;
+        torq::StringArray outside;
 
         if (! scale)
             return outside;
@@ -244,18 +244,18 @@ namespace Ai
         return outside;
     }
 
-    juce::var SequenceTools::describe (const Context& c, const SequenceFile::Sequence& q)
+    torq::var SequenceTools::describe (const Context& c, const SequenceFile::Sequence& q)
     {
-        juce::Array<juce::var> notes, lanes;
+        torq::Array<torq::var> notes, lanes;
 
         for (auto& n : q.notes)
             notes.add (object ({ { "pitch", n.pitch }, { "name", noteName (n.pitch) }, { "start", n.start }, { "length", n.length },
-                                 { "velocity", juce::jlimit (1, 127, juce::roundToInt (n.velocity * 127.0f)) },
+                                 { "velocity", torq::jlimit (1, 127, torq::roundToInt (n.velocity * 127.0f)) },
                                  { "probability", std::round ((double) n.probability * 1000.0) / 1000.0 } }));
 
         for (auto& l : q.lanes)
         {
-            juce::Array<juce::var> points;
+            torq::Array<torq::var> points;
 
             for (auto& p : l.points)
                 points.add (object ({ { "tick", p.tick }, { "value", std::round ((double) p.value * 1000.0) / 1000.0 } }));
@@ -263,7 +263,7 @@ namespace Ai
             lanes.add (object ({ { "controller", l.controller }, { "name", ControllerLane::nameOf (l.controller) }, { "points", points } }));
         }
 
-        juce::StringArray parameters;
+        torq::StringArray parameters;
 
         for (auto& name : c.instrumentParameters)
             parameters.add (name);
@@ -272,14 +272,14 @@ namespace Ai
                                 { "name", q.name },
                                 { "role", q.role },
                                 { "sub_role", q.subRole },
-                                { "key", q.key.isNotEmpty() ? juce::var (q.key) : juce::var ("none set") },
+                                { "key", q.key.isNotEmpty() ? torq::var (q.key) : torq::var ("none set") },
                                 { "beats_per_bar", q.beatsPerBar },
                                 { "ticks_per_beat", ticksPerBeat },
                                 { "length", q.length },
                                 { "bars", std::round (q.bars() * 1000.0) / 1000.0 },
                                 { "loop_length", q.loopLength },
                                 { "tempo", c.tempo },
-                                { "instrument", c.instrument.isNotEmpty() ? juce::var (c.instrument) : juce::var ("none: it plays nothing until one is chosen") },
+                                { "instrument", c.instrument.isNotEmpty() ? torq::var (c.instrument) : torq::var ("none: it plays nothing until one is chosen") },
                                 { "instrument_parameters", parameters },
                                 { "effects", c.effects },
                                 { "notes", notes },
@@ -302,28 +302,28 @@ namespace Ai
         return result;
     }
 
-    juce::var SequenceTools::getSequenceTool()
+    torq::var SequenceTools::getSequenceTool()
     {
         return describe (context, sequence);
     }
 
     //==============================================================================
-    std::optional<SequenceFile::Note> SequenceTools::readNote (const juce::var& n, juce::int64 length, const juce::String& which, juce::String& error) const
+    std::optional<SequenceFile::Note> SequenceTools::readNote (const torq::var& n, torq::int64 length, const torq::String& which, torq::String& error) const
     {
         const auto pitch = wholeNumber (n["pitch"]), start = wholeNumber (n["start"]), noteLength = wholeNumber (n["length"]);
         const auto velocity = n["velocity"].isVoid() ? 100.0 : (isNumber (n["velocity"]) ? (double) n["velocity"] : -1.0);
         const auto probability = n["probability"].isVoid() ? 1.0 : (isNumber (n["probability"]) ? (double) n["probability"] : -1.0);
-        const auto room = sequence.loopLength > 0 ? juce::jmin (sequence.loopLength, length) : length;
+        const auto room = sequence.loopLength > 0 ? torq::jmin (sequence.loopLength, length) : length;
 
         if (! pitch || *pitch < 0 || *pitch > 127)
             error = which + "pitch is a whole number from 0 to 127";
         else if (! start || ! noteLength || *start < 0 || *noteLength < 1)
             error = which + "start and length are whole numbers of ticks, start from 0 and length at least 1";
         else if (*start >= room)
-            error = which + "starts at tick " + juce::String (*start) + ", past the " + (sequence.loopLength > 0 ? "loop's" : "sequence's")
-                  + " length of " + juce::String (room) + " ticks, so it would never play";
+            error = which + "starts at tick " + torq::String (*start) + ", past the " + (sequence.loopLength > 0 ? "loop's" : "sequence's")
+                  + " length of " + torq::String (room) + " ticks, so it would never play";
         else if (*start + *noteLength > length)
-            error = which + "ends at tick " + juce::String (*start + *noteLength) + ", past the sequence's end at " + juce::String (length);
+            error = which + "ends at tick " + torq::String (*start + *noteLength) + ", past the sequence's end at " + torq::String (length);
         else if (! std::isfinite (velocity) || velocity < 1.0 || velocity > 127.0)
             error = which + "velocity is 1 to 127";
         else if (! std::isfinite (probability) || probability <= 0.0 || probability > 1.0)
@@ -335,7 +335,7 @@ namespace Ai
         return SequenceFile::Note { (int) *pitch, *start, *noteLength, (float) (velocity / 127.0), (float) probability };
     }
 
-    std::optional<SequenceFile::Lane> SequenceTools::readLane (const juce::var& l, juce::int64 length, const juce::String& which, juce::String& error) const
+    std::optional<SequenceFile::Lane> SequenceTools::readLane (const torq::var& l, torq::int64 length, const torq::String& which, torq::String& error) const
     {
         const auto controller = wholeNumber (l["controller"]);
         const auto* points = l["points"].getArray();
@@ -343,7 +343,7 @@ namespace Ai
         if (! controller || *controller < 0 || *controller > ControllerLane::pitchBend)
             error = which + "controller is a CC from 0 to 127, or 128 for pitch bend";
         else if (points == nullptr || points->isEmpty() || points->size() > maxPoints)
-            error = which + "points is a list of 1 to " + juce::String (maxPoints) + " points, each with tick and value";
+            error = which + "points is a list of 1 to " + torq::String (maxPoints) + " points, each with tick and value";
 
         if (error.isNotEmpty())
             return std::nullopt;
@@ -355,10 +355,10 @@ namespace Ai
             const auto& p = (*points)[i];
             const auto tick = wholeNumber (p["tick"]);
             const auto value = isNumber (p["value"]) ? (double) p["value"] : -1.0;
-            const auto at = which + "point " + juce::String (i + 1) + ": ";
+            const auto at = which + "point " + torq::String (i + 1) + ": ";
 
             if (! tick || *tick < 0 || *tick > length)
-                error = at + "tick is a whole number from 0 to the sequence's length, " + juce::String (length);
+                error = at + "tick is a whole number from 0 to the sequence's length, " + torq::String (length);
             else if (! std::isfinite (value) || value < 0.0 || value > 1.0)
                 error = at + "value is 0 to 1";
             else if (! lane.points.empty() && *tick < lane.points.back().tick)
@@ -373,7 +373,7 @@ namespace Ai
         return lane;
     }
 
-    juce::var SequenceTools::writeSequence (const juce::var& a)
+    torq::var SequenceTools::writeSequence (const torq::var& a)
     {
         auto length = sequence.length;
         auto loop = sequence.loopLength;
@@ -382,7 +382,7 @@ namespace Ai
         {
             const auto l = wholeNumber (a["length"]);
 
-            if (! l || *l < ticksPerBeat || *l % ticksPerBeat != 0 || *l > (juce::int64) ticksPerBeat * 16 * 256)
+            if (! l || *l < ticksPerBeat || *l % ticksPerBeat != 0 || *l > (torq::int64) ticksPerBeat * 16 * 256)
                 return refused ("length is a whole number of beats in ticks (960 a beat), from one beat to 256 bars");
 
             length = *l;
@@ -393,7 +393,7 @@ namespace Ai
             const auto l = wholeNumber (a["loop_length"]);
 
             if (! l || *l < 0 || *l > length)
-                return refused ("loop_length is ticks from 0 (no loop) to the length, " + juce::String (length));
+                return refused ("loop_length is ticks from 0 (no loop) to the length, " + torq::String (length));
 
             loop = *l;
         }
@@ -407,22 +407,22 @@ namespace Ai
             if (k.isNotEmpty() && ! NoteTools::parseKey (k))
                 return refused (k.quoted() + " isn't a key: give a pitch and a scale, such as \"A minor\" or \"Bb dorian\"");
 
-            key = k.isNotEmpty() ? NoteTools::parseKey (k)->name() : juce::String();
+            key = k.isNotEmpty() ? NoteTools::parseKey (k)->name() : torq::String();
         }
 
         const auto* notes = a["notes"].getArray();
 
         if (notes == nullptr || notes->size() > maxNotes)
-            return refused ("notes is a list of up to " + juce::String (maxNotes) + " notes, each with pitch, start and length in ticks");
+            return refused ("notes is a list of up to " + torq::String (maxNotes) + " notes, each with pitch, start and length in ticks");
 
         // Checked against the length and loop as they will be.
         const auto keptLoop = sequence.loopLength;
         sequence.loopLength = loop;
         std::vector<SequenceFile::Note> read;
-        juce::String error;
+        torq::String error;
 
         for (int i = 0; i < notes->size() && error.isEmpty(); ++i)
-            if (const auto n = readNote ((*notes)[i], length, "note " + juce::String (i + 1) + ": ", error))
+            if (const auto n = readNote ((*notes)[i], length, "note " + torq::String (i + 1) + ": ", error))
                 read.push_back (*n);
 
         sequence.loopLength = keptLoop;
@@ -443,14 +443,14 @@ namespace Ai
 
             for (int i = 0; i < given->size(); ++i)
             {
-                const auto lane = readLane ((*given)[i], length, "lane " + juce::String (i + 1) + ": ", error);
+                const auto lane = readLane ((*given)[i], length, "lane " + torq::String (i + 1) + ": ", error);
 
                 if (! lane)
                     return refused (error);
 
                 for (auto& l : lanes)
                     if (l.controller == lane->controller)
-                        return refused ("lane " + juce::String (i + 1) + ": there is already a lane for " + ControllerLane::nameOf (lane->controller));
+                        return refused ("lane " + torq::String (i + 1) + ": there is already a lane for " + ControllerLane::nameOf (lane->controller));
 
                 lanes.push_back (*lane);
             }
@@ -472,7 +472,7 @@ namespace Ai
         wrote = true;
 
         const auto count = (int) sequence.notes.size();
-        juce::String step = "Write " + juce::String (count) + (count == 1 ? " note" : " notes");
+        torq::String step = "Write " + torq::String (count) + (count == 1 ? " note" : " notes");
 
         if (! sequence.lanes.empty())
             step << " and " << (int) sequence.lanes.size() << (sequence.lanes.size() == 1 ? " lane" : " lanes");
@@ -487,7 +487,7 @@ namespace Ai
     }
 
     //==============================================================================
-    juce::var SequenceTools::suggest (const juce::var& a)
+    torq::var SequenceTools::suggest (const torq::var& a)
     {
         const auto text = a["review"].toString().trim();
         const auto* list = a["suggestions"].getArray();
@@ -496,7 +496,7 @@ namespace Ai
             return refused ("review is a few sentences on the sequence");
 
         if (list == nullptr || list->size() > maxSuggestions)
-            return refused ("suggestions is a list of up to " + juce::String (maxSuggestions) + " suggestions");
+            return refused ("suggestions is a list of up to " + torq::String (maxSuggestions) + " suggestions");
 
         std::vector<Suggestion> made;
         const auto length = sequence.length;
@@ -504,12 +504,12 @@ namespace Ai
         for (int i = 0; i < list->size(); ++i)
         {
             const auto& s = (*list)[i];
-            const auto which = "suggestion " + juce::String (i + 1) + ": ";
+            const auto which = "suggestion " + torq::String (i + 1) + ": ";
             Suggestion out;
             out.title = s["title"].toString().trim();
             out.why = s["why"].toString().trim();
             const auto kind = s["kind"].toString().trim().toLowerCase();
-            juce::String error;
+            torq::String error;
 
             if (out.title.isEmpty())
                 return refused (which + "give it a title");
@@ -547,7 +547,7 @@ namespace Ai
                             return refused (which + "each change has \"to\": what changes (pitch, start, length, velocity, probability)");
 
                         // The note as it is, with what changes.
-                        auto merged = juce::var (new juce::DynamicObject());
+                        auto merged = torq::var (new torq::DynamicObject());
                         auto* m = merged.getDynamicObject();
                         m->setProperty ("pitch", found->pitch);
                         m->setProperty ("start", found->start);
@@ -576,7 +576,7 @@ namespace Ai
                 if (const auto* given = s["add"].getArray())
                     for (int n = 0; n < given->size(); ++n)
                     {
-                        const auto note = readNote ((*given)[n], length, which + "note " + juce::String (n + 1) + " to add: ", error);
+                        const auto note = readNote ((*given)[n], length, which + "note " + torq::String (n + 1) + " to add: ", error);
 
                         if (! note)
                             return refused (error);
@@ -597,7 +597,7 @@ namespace Ai
 
                 for (int l = 0; l < given->size(); ++l)
                 {
-                    const auto lane = readLane ((*given)[l], length, which + "lane " + juce::String (l + 1) + ": ", error);
+                    const auto lane = readLane ((*given)[l], length, which + "lane " + torq::String (l + 1) + ": ", error);
 
                     if (! lane)
                         return refused (error);
@@ -648,7 +648,7 @@ namespace Ai
                     out.parameter = context.instrumentParameters[index];
                 }
 
-                juce::var lane (new juce::DynamicObject());
+                torq::var lane (new torq::DynamicObject());
                 lane.getDynamicObject()->setProperty ("controller", 1);
                 lane.getDynamicObject()->setProperty ("points", s["points"]);
                 const auto read = readLane (lane, length, which, error);
@@ -667,7 +667,7 @@ namespace Ai
         review = text;
         suggestions = std::move (made);
 
-        juce::Array<juce::var> listed;
+        torq::Array<torq::var> listed;
 
         for (size_t i = 0; i < suggestions.size(); ++i)
             listed.add (object ({ { "number", (int) i + 1 }, { "title", suggestions[i].title }, { "kind", kindName (suggestions[i].kind) },
@@ -680,7 +680,7 @@ namespace Ai
     }
 
     //==============================================================================
-    std::optional<SequenceFile::Sequence> SequenceTools::apply (const SequenceFile::Sequence& in, const std::vector<Suggestion>& chosen, juce::String& error)
+    std::optional<SequenceFile::Sequence> SequenceTools::apply (const SequenceFile::Sequence& in, const std::vector<Suggestion>& chosen, torq::String& error)
     {
         auto q = in;
 
@@ -745,7 +745,7 @@ namespace Ai
                     }
 
                     // As a track's chain is written: a SLOT holding the plug-in, with no STATE (its defaults).
-                    auto voice = std::make_shared<juce::XmlElement> (*q.voice);
+                    auto voice = std::make_shared<torq::XmlElement> (*q.voice);
                     auto* effects = voice->getChildByName ("EFFECTS");
 
                     if (effects == nullptr)
@@ -767,7 +767,7 @@ namespace Ai
     //==============================================================================
     namespace SequencerLink
     {
-        SequenceTools::Context contextFor (SequencerView& view, const PluginCatalogue* catalogue, double sessionTempo, const juce::String& sessionKey)
+        SequenceTools::Context contextFor (SequencerView& view, const PluginCatalogue* catalogue, double sessionTempo, const torq::String& sessionKey)
         {
             SequenceTools::Context c;
             c.sequence = view.currentSequence();
@@ -803,7 +803,7 @@ namespace Ai
             return c;
         }
 
-        juce::String applyPlan (SequencerView& view, const Workspace& w, const juce::String& request)
+        torq::String applyPlan (SequencerView& view, const Workspace& w, const torq::String& request)
         {
             const auto* tools = w.getSequenceTools();
 
@@ -826,7 +826,7 @@ namespace Ai
             return {};
         }
 
-        juce::String applySuggestions (SequencerView& view, const Workspace& w, const std::vector<int>& which)
+        torq::String applySuggestions (SequencerView& view, const Workspace& w, const std::vector<int>& which)
         {
             const auto* tools = w.getSequenceTools();
 
@@ -843,13 +843,13 @@ namespace Ai
             if (chosen.empty())
                 return "None of those suggestions can be applied.";
 
-            juce::String error;
+            torq::String error;
             const auto edited = SequenceTools::apply (view.currentSequence(), chosen, error);
 
             if (! edited)
                 return error;
 
-            view.applyEdit (*edited, "Ask Torq: " + (chosen.size() == 1 ? chosen.front().title : juce::String ((int) chosen.size()) + " suggestions"));
+            view.applyEdit (*edited, "Ask Torq: " + (chosen.size() == 1 ? chosen.front().title : torq::String ((int) chosen.size()) + " suggestions"));
             return {};
         }
     }

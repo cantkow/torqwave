@@ -14,18 +14,18 @@ namespace
 
     double smoothStep (double x)
     {
-        x = juce::jlimit (0.0, 1.0, x);
+        x = torq::jlimit (0.0, 1.0, x);
         return x * x * (3.0 - 2.0 * x);
     }
 
     /** changeBand, or changeOutsideBand when outside is set: the same frames, the gain on the
         other side of the band's edges. */
-    AudioDocument::Snapshot processBand (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
-                                         juce::Range<double> band, double sampleRate, float gainDb, bool outside)
+    AudioDocument::Snapshot processBand (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end,
+                                         torq::Range<double> band, double sampleRate, float gainDb, bool outside)
     {
         const auto length = snapshot.getNumFrames();
-        start = juce::jlimit ((juce::int64) 0, length, start);
-        end = juce::jlimit (start, length, end);
+        start = torq::jlimit ((torq::int64) 0, length, start);
+        end = torq::jlimit (start, length, end);
 
         if (end <= start || band.isEmpty())
             return nullptr;
@@ -36,16 +36,16 @@ namespace
         auto workLength = (int) (end - start) + 4 * size;
         workLength += (hop - (workLength - size) % hop) % hop;
 
-        juce::AudioBuffer<float> work (snapshot.getNumChannels(), workLength);
+        torq::AudioBuffer<float> work (snapshot.getNumChannels(), workLength);
         snapshot.read (work, 0, workStart, workLength);
-        juce::AudioBuffer<float> out (snapshot.getNumChannels(), workLength);
+        torq::AudioBuffer<float> out (snapshot.getNumChannels(), workLength);
         out.clear();
 
         tq::Fft fft (fftOrder);
         std::vector<float> window ((size_t) size), data ((size_t) size * 2);
 
         for (int i = 0; i < size; ++i)
-            window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * i / size)));
+            window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (torq::MathConstants<double>::twoPi * i / size)));
 
         // The windows multiply to a periodic Hann; at 75% overlap those sum to 2. The FFT pair's own
         // scale is measured rather than assumed.
@@ -58,7 +58,7 @@ namespace
 
         // Gain per bin: the target inside the band (or, for outside, everywhere but the band),
         // tapering to one over a few bins at the band's edges.
-        const auto gain = juce::Decibels::decibelsToGain (gainDb, -300.0f);
+        const auto gain = torq::Decibels::decibelsToGain (gainDb, -300.0f);
         const auto binHz = sampleRate / size;
         std::vector<double> bandWeight ((size_t) size / 2 + 1);
 
@@ -66,7 +66,7 @@ namespace
         {
             const auto bin = b * binHz;
             const auto below = (band.getStart() - bin) / binHz, above = (bin - band.getEnd()) / binHz;
-            const auto inside = 1.0 - smoothStep (juce::jmax (below, above) / edgeBins);
+            const auto inside = 1.0 - smoothStep (torq::jmax (below, above) / edgeBins);
             bandWeight[(size_t) b] = outside ? 1.0 - inside : inside;
         }
 
@@ -80,7 +80,7 @@ namespace
                 // Time weight from where the frame's centre falls: full inside the selection,
                 // easing out over one hop either side.
                 const auto centre = (double) (workStart + p + size / 2);
-                const auto timeWeight = smoothStep (juce::jmin (centre - ((double) start - hop), ((double) end + hop) - centre) / (2.0 * hop));
+                const auto timeWeight = smoothStep (torq::jmin (centre - ((double) start - hop), ((double) end + hop) - centre) / (2.0 * hop));
 
                 for (int i = 0; i < size; ++i)
                     data[(size_t) i] = in[p + i] * window[(size_t) i];
@@ -113,9 +113,9 @@ namespace
         }
 
         // Replace the selection plus one frame each side (inside the file) with the result.
-        const auto replaceStart = juce::jmax ((juce::int64) 0, start - size);
-        const auto replaceEnd = juce::jmin (length, end + size);
-        juce::AudioBuffer<float> result (out.getNumChannels(), (int) (replaceEnd - replaceStart));
+        const auto replaceStart = torq::jmax ((torq::int64) 0, start - size);
+        const auto replaceEnd = torq::jmin (length, end + size);
+        torq::AudioBuffer<float> result (out.getNumChannels(), (int) (replaceEnd - replaceStart));
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             result.copyFrom (ch, 0, out, ch, (int) (replaceStart - workStart), result.getNumSamples());
@@ -125,14 +125,14 @@ namespace
     }
 }
 
-AudioDocument::Snapshot changeBand (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
-                                    juce::Range<double> band, double sampleRate, float gainDb)
+AudioDocument::Snapshot changeBand (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end,
+                                    torq::Range<double> band, double sampleRate, float gainDb)
 {
     return processBand (snapshot, start, end, band, sampleRate, gainDb, false);
 }
 
-AudioDocument::Snapshot changeOutsideBand (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
-                                           juce::Range<double> band, double sampleRate, float gainDb)
+AudioDocument::Snapshot changeOutsideBand (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end,
+                                           torq::Range<double> band, double sampleRate, float gainDb)
 {
     return processBand (snapshot, start, end, band, sampleRate, gainDb, true);
 }
@@ -141,10 +141,10 @@ AudioDocument::Snapshot changeOutsideBand (const AudioSnapshot& snapshot, juce::
 
 namespace
 {
-    std::vector<juce::Range<double>> merged (std::vector<juce::Range<double>> ranges)
+    std::vector<torq::Range<double>> merged (std::vector<torq::Range<double>> ranges)
     {
         std::sort (ranges.begin(), ranges.end(), [] (auto a, auto b) { return a.getStart() < b.getStart(); });
-        std::vector<juce::Range<double>> out;
+        std::vector<torq::Range<double>> out;
 
         for (auto r : ranges)
         {
@@ -161,9 +161,9 @@ namespace
     }
 }
 
-std::vector<juce::Range<double>> Stroke::octavesAt (double frame) const
+std::vector<torq::Range<double>> Stroke::octavesAt (double frame) const
 {
-    std::vector<juce::Range<double>> ranges;
+    std::vector<torq::Range<double>> ranges;
 
     if (lasso.size() >= 3)
     {
@@ -186,7 +186,7 @@ std::vector<juce::Range<double>> Stroke::octavesAt (double frame) const
 
     for (auto& d : dabs)
     {
-        const auto dx = (frame - d.frame) / juce::jmax (1.0e-9, d.frameRadius);
+        const auto dx = (frame - d.frame) / torq::jmax (1.0e-9, d.frameRadius);
 
         if (std::abs (dx) <= 1.0)
         {
@@ -203,7 +203,7 @@ bool Shape::isEmpty() const noexcept
     return std::none_of (strokes.begin(), strokes.end(), [] (auto& s) { return ! s.subtract && ! s.isEmpty(); });
 }
 
-std::vector<std::pair<juce::Range<double>, float>> Shape::weightsAt (double frame) const
+std::vector<std::pair<torq::Range<double>, float>> Shape::weightsAt (double frame) const
 {
     // The weight over the octaves as steps: each holds from its octave to the next step's, and
     // there is nothing before the first. Each stroke's ranges change the steps inside them.
@@ -229,7 +229,7 @@ std::vector<std::pair<juce::Range<double>, float>> Shape::weightsAt (double fram
     {
         const auto it = std::lower_bound (steps.begin(), steps.end(), octave, [] (const Step& s, double o) { return s.octave < o; });
 
-        if (it == steps.end() || ! juce::exactlyEqual (it->octave, octave))
+        if (it == steps.end() || ! torq::exactlyEqual (it->octave, octave))
             steps.insert (it, { octave, weightBefore (octave) });
     };
 
@@ -248,16 +248,16 @@ std::vector<std::pair<juce::Range<double>, float>> Shape::weightsAt (double fram
 
             for (auto& s : steps)
                 if (s.octave >= r.getStart() && s.octave < r.getEnd())
-                    s.weight = stroke.subtract ? juce::jmin (s.weight, 1.0f - stroke.strength) : juce::jmax (s.weight, stroke.strength);
+                    s.weight = stroke.subtract ? torq::jmin (s.weight, 1.0f - stroke.strength) : torq::jmax (s.weight, stroke.strength);
         }
     }
 
-    std::vector<std::pair<juce::Range<double>, float>> out;
+    std::vector<std::pair<torq::Range<double>, float>> out;
 
     for (size_t i = 0; i + 1 < steps.size(); ++i)
         if (steps[i].weight > 0.0f && steps[i + 1].octave > steps[i].octave)
         {
-            if (! out.empty() && out.back().first.getEnd() >= steps[i].octave && juce::exactlyEqual (out.back().second, steps[i].weight))
+            if (! out.empty() && out.back().first.getEnd() >= steps[i].octave && torq::exactlyEqual (out.back().second, steps[i].weight))
                 out.back().first.setEnd (steps[i + 1].octave);
             else
                 out.push_back ({ { steps[i].octave, steps[i + 1].octave }, steps[i].weight });
@@ -266,9 +266,9 @@ std::vector<std::pair<juce::Range<double>, float>> Shape::weightsAt (double fram
     return out;
 }
 
-std::vector<juce::Range<double>> Shape::octavesAt (double frame) const
+std::vector<torq::Range<double>> Shape::octavesAt (double frame) const
 {
-    std::vector<juce::Range<double>> ranges;
+    std::vector<torq::Range<double>> ranges;
 
     for (auto& [r, w] : weightsAt (frame))
         ranges.push_back (r);
@@ -290,10 +290,10 @@ float Shape::weightAt (double frame, double frequency) const
     return 0.0f;
 }
 
-juce::Range<double> Shape::frames() const
+torq::Range<double> Shape::frames() const
 {
-    std::optional<juce::Range<double>> span;
-    const auto add = [&span] (juce::Range<double> r) { span = span ? span->getUnionWith (r) : r; };
+    std::optional<torq::Range<double>> span;
+    const auto add = [&span] (torq::Range<double> r) { span = span ? span->getUnionWith (r) : r; };
 
     for (auto& stroke : strokes)
     {
@@ -308,13 +308,13 @@ juce::Range<double> Shape::frames() const
             add ({ d.frame - d.frameRadius, d.frame + d.frameRadius });
     }
 
-    return span.value_or (juce::Range<double>());
+    return span.value_or (torq::Range<double>());
 }
 
-juce::Range<double> Shape::frequencies() const
+torq::Range<double> Shape::frequencies() const
 {
-    std::optional<juce::Range<double>> span;
-    const auto add = [&span] (juce::Range<double> r) { span = span ? span->getUnionWith (r) : r; };
+    std::optional<torq::Range<double>> span;
+    const auto add = [&span] (torq::Range<double> r) { span = span ? span->getUnionWith (r) : r; };
 
     for (auto& stroke : strokes)
     {
@@ -329,10 +329,10 @@ juce::Range<double> Shape::frequencies() const
             add ({ d.octave - d.octaveRadius, d.octave + d.octaveRadius });
     }
 
-    return span ? juce::Range<double> (std::exp2 (span->getStart()), std::exp2 (span->getEnd())) : juce::Range<double>();
+    return span ? torq::Range<double> (std::exp2 (span->getStart()), std::exp2 (span->getEnd())) : torq::Range<double>();
 }
 
-Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
+Mask maskFor (const Shape& shape, double sampleRate, torq::int64 numFrames)
 {
     Mask mask;
     const auto span = shape.frames();
@@ -343,13 +343,13 @@ Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
     constexpr int bins = shapeSize / 2 + 1;
     constexpr int step = shapeHop / 4;          // the shape is looked at every 128 frames
     constexpr int pad = 2;                      // frames of fade each side
-    const auto from = juce::jmax ((juce::int64) 0, (juce::int64) std::floor (span.getStart()));
-    const auto to = juce::jmin (numFrames, (juce::int64) std::ceil (span.getEnd()));
+    const auto from = torq::jmax ((torq::int64) 0, (torq::int64) std::floor (span.getStart()));
+    const auto to = torq::jmin (numFrames, (torq::int64) std::ceil (span.getEnd()));
 
     // A frame is in wherever its window meets the shape: frames centred up to half a window
     // either side of it.
-    const auto first = (juce::int64) std::floor ((double) (from - shapeSize / 2) / shapeHop);
-    const auto last = (juce::int64) std::ceil ((double) (to + shapeSize / 2) / shapeHop);
+    const auto first = (torq::int64) std::floor ((double) (from - shapeSize / 2) / shapeHop);
+    const auto last = (torq::int64) std::ceil ((double) (to + shapeSize / 2) / shapeHop);
     mask.firstFrame = first - pad;
     std::vector<std::vector<float>> rows ((size_t) (last - first + 1 + 2 * pad), std::vector<float> ((size_t) bins, 0.0f));
 
@@ -377,10 +377,10 @@ Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
             {
                 for (int b = 1; b < bins; ++b)
                     if (binOctave[(size_t) b] >= r.getStart() && binOctave[(size_t) b] <= r.getEnd())
-                        row[(size_t) b] = juce::jmax (row[(size_t) b], w);
+                        row[(size_t) b] = torq::jmax (row[(size_t) b], w);
 
-                const auto b = juce::jlimit (1, bins - 1, (int) std::round (std::exp2 (0.5 * (r.getStart() + r.getEnd())) / binHz));
-                row[(size_t) b] = juce::jmax (row[(size_t) b], w);
+                const auto b = torq::jlimit (1, bins - 1, (int) std::round (std::exp2 (0.5 * (r.getStart() + r.getEnd())) / binHz));
+                row[(size_t) b] = torq::jmax (row[(size_t) b], w);
             }
         }
     }
@@ -399,7 +399,7 @@ Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
             float sum = 0.0f;
 
             for (int j = -2; j <= 2; ++j)
-                sum += kernel[j + 2] * copy[(size_t) juce::jlimit (0, bins - 1, b + j)];
+                sum += kernel[j + 2] * copy[(size_t) torq::jlimit (0, bins - 1, b + j)];
 
             row[(size_t) b] = sum;
         }
@@ -420,7 +420,7 @@ Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
                     sum += kernel[j + 2] * across[(size_t) r][(size_t) b];
             }
 
-            soft[k][(size_t) b] = juce::jmax (sum, rows[k][(size_t) b]);
+            soft[k][(size_t) b] = torq::jmax (sum, rows[k][(size_t) b]);
         }
 
     // Trim frames with nothing in them from the ends.
@@ -433,7 +433,7 @@ Mask maskFor (const Shape& shape, double sampleRate, juce::int64 numFrames)
     while (hi > lo && empty (soft[hi - 1]))
         --hi;
 
-    mask.firstFrame += (juce::int64) lo;
+    mask.firstFrame += (torq::int64) lo;
     mask.rows.assign (soft.begin() + (std::ptrdiff_t) lo, soft.begin() + (std::ptrdiff_t) hi);
     return mask;
 }
@@ -447,21 +447,21 @@ namespace
         frame of the mask's span, with everyFrame), and the audio under the masked frames is put
         back from them. */
     AudioDocument::Snapshot processMasked (const AudioSnapshot& snapshot, const Mask& mask, double sampleRate,
-                                           const std::function<void (std::vector<std::vector<float>>&, juce::int64 firstSpectrum)>& op,
+                                           const std::function<void (std::vector<std::vector<float>>&, torq::int64 firstSpectrum)>& op,
                                            bool everyFrame = false)
     {
         if (mask.rows.empty())
             return nullptr;
 
         const auto length = snapshot.getNumFrames();
-        const auto first = mask.firstFrame, last = mask.firstFrame + (juce::int64) mask.rows.size() - 1;
+        const auto first = mask.firstFrame, last = mask.firstFrame + (torq::int64) mask.rows.size() - 1;
         const auto k0 = first - 2 * refFrames, k1 = last + 2 * refFrames;
         const auto workStart = k0 * shapeHop - shapeSize / 2;
         const auto workLength = (int) ((k1 - k0) * shapeHop + shapeSize);
 
-        juce::AudioBuffer<float> work (snapshot.getNumChannels(), workLength);
+        torq::AudioBuffer<float> work (snapshot.getNumChannels(), workLength);
         snapshot.read (work, 0, workStart, workLength);
-        juce::AudioBuffer<float> out (snapshot.getNumChannels(), workLength);
+        torq::AudioBuffer<float> out (snapshot.getNumChannels(), workLength);
         out.clear();
 
         constexpr int order = 11;
@@ -470,7 +470,7 @@ namespace
         std::vector<float> window ((size_t) shapeSize);
 
         for (int i = 0; i < shapeSize; ++i)
-            window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * i / shapeSize)));
+            window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (torq::MathConstants<double>::twoPi * i / shapeSize)));
 
         std::vector<float> probe ((size_t) shapeSize * 2, 0.0f);
         probe[0] = 1.0f;
@@ -479,7 +479,7 @@ namespace
         const auto roundTrip = probe[0];
         const auto scale = 1.0f / (2.0f * roundTrip);
 
-        const auto masked = [&mask, first, last, everyFrame] (juce::int64 k)
+        const auto masked = [&mask, first, last, everyFrame] (torq::int64 k)
         {
             if (k < first || k > last)
                 return false;
@@ -532,13 +532,13 @@ namespace
         }
 
         // Put back only the audio under the masked frames' windows.
-        const auto replaceStart = juce::jlimit ((juce::int64) 0, length, first * shapeHop - shapeSize / 2);
-        const auto replaceEnd = juce::jlimit (replaceStart, length, last * shapeHop + shapeSize / 2);
+        const auto replaceStart = torq::jlimit ((torq::int64) 0, length, first * shapeHop - shapeSize / 2);
+        const auto replaceEnd = torq::jlimit (replaceStart, length, last * shapeHop + shapeSize / 2);
 
         if (replaceEnd <= replaceStart)
             return nullptr;
 
-        juce::AudioBuffer<float> result (out.getNumChannels(), (int) (replaceEnd - replaceStart));
+        torq::AudioBuffer<float> result (out.getNumChannels(), (int) (replaceEnd - replaceStart));
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             result.copyFrom (ch, 0, out, ch, (int) (replaceStart - workStart), result.getNumSamples());
@@ -547,23 +547,23 @@ namespace
         return AudioEdits::replaceWithClip (snapshot, replaceStart, replaceEnd, clip);
     }
 
-    float weightAt (const Mask& mask, juce::int64 k, int bin)
+    float weightAt (const Mask& mask, torq::int64 k, int bin)
     {
         const auto r = k - mask.firstFrame;
-        return r >= 0 && r < (juce::int64) mask.rows.size() ? mask.rows[(size_t) r][(size_t) bin] : 0.0f;
+        return r >= 0 && r < (torq::int64) mask.rows.size() ? mask.rows[(size_t) r][(size_t) bin] : 0.0f;
     }
 }
 
 AudioDocument::Snapshot changeShape (const AudioSnapshot& snapshot, const Shape& shape, double sampleRate, float gainDb)
 {
     const auto mask = maskFor (shape, sampleRate, snapshot.getNumFrames());
-    const auto gain = (double) juce::Decibels::decibelsToGain (gainDb, -300.0f);
+    const auto gain = (double) torq::Decibels::decibelsToGain (gainDb, -300.0f);
 
-    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, juce::int64 k0)
+    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, torq::int64 k0)
     {
         for (size_t i = 0; i < spectra.size(); ++i)
             for (int b = 0; b <= shapeSize / 2; ++b)
-                if (const auto w = weightAt (mask, k0 + (juce::int64) i, b); w > 0.0f)
+                if (const auto w = weightAt (mask, k0 + (torq::int64) i, b); w > 0.0f)
                 {
                     const auto g = (float) (1.0 + (gain - 1.0) * w);
                     spectra[i][(size_t) (2 * b)] *= g;
@@ -575,14 +575,14 @@ AudioDocument::Snapshot changeShape (const AudioSnapshot& snapshot, const Shape&
 AudioDocument::Snapshot changeOutsideShape (const AudioSnapshot& snapshot, const Shape& shape, double sampleRate, float gainDb)
 {
     const auto mask = maskFor (shape, sampleRate, snapshot.getNumFrames());
-    const auto gain = (double) juce::Decibels::decibelsToGain (gainDb, -300.0f);
-    const auto first = mask.firstFrame, last = mask.firstFrame + (juce::int64) mask.rows.size() - 1;
+    const auto gain = (double) torq::Decibels::decibelsToGain (gainDb, -300.0f);
+    const auto first = mask.firstFrame, last = mask.firstFrame + (torq::int64) mask.rows.size() - 1;
 
-    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, juce::int64 k0)
+    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, torq::int64 k0)
     {
         for (size_t i = 0; i < spectra.size(); ++i)
         {
-            const auto k = k0 + (juce::int64) i;
+            const auto k = k0 + (torq::int64) i;
 
             if (k < first || k > last)
                 continue;   // beyond the shape's span: left as it is
@@ -602,7 +602,7 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
 {
     const auto mask = maskFor (shape, sampleRate, snapshot.getNumFrames());
 
-    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, juce::int64 k0)
+    return processMasked (snapshot, mask, sampleRate, [&] (std::vector<std::vector<float>>& spectra, torq::int64 k0)
     {
         const auto n = (int) spectra.size();
         std::vector<std::vector<double>> targets ((size_t) n, std::vector<double> ((size_t) shapeSize / 2 + 1, -1.0));   // -1: left as it is
@@ -639,7 +639,7 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
                     int count = 0;
 
                     for (int r = from; r >= 0 && r < n && count < refFrames && weightAt (mask, k0 + r, b) <= 0.0f; r += direction, ++count)
-                        sum += juce::square (magnitude (r, b));
+                        sum += torq::square (magnitude (r, b));
 
                     return count > 0 ? std::optional<double> (std::sqrt (sum / count)) : std::nullopt;
                 };
@@ -651,7 +651,7 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
 
                 if (before)
                 {
-                    const auto lo = std::log (juce::jmax (*before, 1.0e-12)), hi = std::log (juce::jmax (*after, 1.0e-12));
+                    const auto lo = std::log (torq::jmax (*before, 1.0e-12)), hi = std::log (torq::jmax (*after, 1.0e-12));
 
                     // The phase carries on from the frame before the shape at the rate it was
                     // turning there (or back from the frame after it, at the file's start), so a
@@ -676,13 +676,13 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
                             else                               break;
                         }
 
-                    const auto peakExpected = juce::MathConstants<double>::twoPi * peak * shapeHop / shapeSize;
+                    const auto peakExpected = torq::MathConstants<double>::twoPi * peak * shapeHop / shapeSize;
                     const auto peakTurn = [&] (int f, int g)
                     {
                         if (f < 0 || f >= n || g < 0 || g >= n)
                             return peakExpected;
 
-                        return peakExpected + std::remainder (phaseAt (g, peak) - phaseAt (f, peak) - peakExpected, juce::MathConstants<double>::twoPi);
+                        return peakExpected + std::remainder (phaseAt (g, peak) - phaseAt (f, peak) - peakExpected, torq::MathConstants<double>::twoPi);
                     };
                     const auto rate = fromBefore ? peakTurn (i - 2, i - 1) : peakTurn (j, j + 1);
                     const auto anchorPhase = anchor < n ? phaseAt (anchor, b) : 0.0;
@@ -715,7 +715,7 @@ AudioDocument::Snapshot heal (const AudioSnapshot& snapshot, const Shape& shape,
         std::vector<float> window ((size_t) shapeSize), data ((size_t) shapeSize * 2);
 
         for (int x = 0; x < shapeSize; ++x)
-            window[(size_t) x] = (float) std::sqrt (0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * x / shapeSize)));
+            window[(size_t) x] = (float) std::sqrt (0.5 * (1.0 - std::cos (torq::MathConstants<double>::twoPi * x / shapeSize)));
 
         std::fill (data.begin(), data.end(), 0.0f);
         data[0] = 1.0f;

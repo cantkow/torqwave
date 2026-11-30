@@ -5,9 +5,9 @@ namespace BuiltInEffects
 {
 namespace
 {
-    juce::PluginDescription describeCreative (const char* name, const char* category, const char* id, int uid)
+    torq::PluginDescription describeCreative (const char* name, const char* category, const char* id, int uid)
     {
-        juce::PluginDescription d;
+        torq::PluginDescription d;
         d.name = d.descriptiveName = name;
         d.pluginFormatName = formatName;
         d.category = category;
@@ -20,9 +20,9 @@ namespace
         return d;
     }
 
-    const juce::StringArray& syncDivisionNames()
+    const torq::StringArray& syncDivisionNames()
     {
-        static const juce::StringArray names {
+        static const torq::StringArray names {
             "2 bars", "1 bar", "1/2", "1/2 T", "1/4 D", "1/4", "1/4 T",
             "1/8 D", "1/8", "1/8 T", "1/16 D", "1/16", "1/16 T", "1/32"
         };
@@ -35,7 +35,7 @@ namespace
             8.0, 4.0, 2.0, 4.0 / 3.0, 1.5, 1.0, 2.0 / 3.0,
             0.75, 0.5, 1.0 / 3.0, 0.375, 0.25, 1.0 / 6.0, 0.125
         };
-        return beats[juce::jlimit (0, (int) std::size (beats) - 1, index)];
+        return beats[torq::jlimit (0, (int) std::size (beats) - 1, index)];
     }
 
     struct PlayheadTiming
@@ -46,7 +46,7 @@ namespace
         bool hasPpq = false;
     };
 
-    PlayheadTiming readPlayhead (juce::AudioPlayHead* head) noexcept
+    PlayheadTiming readPlayhead (torq::AudioPlayHead* head) noexcept
     {
         PlayheadTiming t;
         if (head == nullptr)
@@ -69,17 +69,17 @@ namespace
 
     inline float onePoleCoeff (double hz, double rate) noexcept
     {
-        return (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * juce::jlimit (5.0, rate * 0.45, hz) / juce::jmax (1.0, rate)));
+        return (float) (1.0 - std::exp (-torq::MathConstants<double>::twoPi * torq::jlimit (5.0, rate * 0.45, hz) / torq::jmax (1.0, rate)));
     }
 
     inline float smoothCoeffMs (double ms, double rate) noexcept
     {
         if (ms <= 0.01)
             return 1.0f;
-        return (float) (1.0 - std::exp (-1.0 / (ms * 0.001 * juce::jmax (1.0, rate))));
+        return (float) (1.0 - std::exp (-1.0 / (ms * 0.001 * torq::jmax (1.0, rate))));
     }
 
-    inline float nextRand01 (juce::uint32& state) noexcept
+    inline float nextRand01 (torq::uint32& state) noexcept
     {
         state = state * 1664525u + 1013904223u;
         return (float) (state >> 8) * (1.0f / 16777216.0f);
@@ -90,7 +90,7 @@ namespace
         const auto p = phase - std::floor (phase);
         switch (shape)
         {
-            case 0: return (float) std::sin (juce::MathConstants<double>::twoPi * p);            // Sine
+            case 0: return (float) std::sin (torq::MathConstants<double>::twoPi * p);            // Sine
             case 1: return (float) (1.0 - 4.0 * std::abs (p - 0.5));                              // Triangle
             case 2: return (float) (2.0 * p - 1.0);                                               // Saw Up
             case 3: return (float) (1.0 - 2.0 * p);                                               // Saw Down
@@ -113,10 +113,10 @@ namespace
                 return s - b0;
             }
             case 2: // Soft Clip
-                return (2.0 / juce::MathConstants<double>::pi) * std::atan (y * 1.5)
-                     - (2.0 / juce::MathConstants<double>::pi) * std::atan (bias * 1.5);
+                return (2.0 / torq::MathConstants<double>::pi) * std::atan (y * 1.5)
+                     - (2.0 / torq::MathConstants<double>::pi) * std::atan (bias * 1.5);
             case 3: // Hard Clip
-                return juce::jlimit (-1.0, 1.0, y) - juce::jlimit (-1.0, 1.0, bias);
+                return torq::jlimit (-1.0, 1.0, y) - torq::jlimit (-1.0, 1.0, bias);
             case 4: // Wavefold
             {
                 const auto f = y * 0.25 + 0.25;
@@ -129,16 +129,16 @@ namespace
 }
 
 //==============================================================================
-juce::PluginDescription delayDescription()        { return describeCreative ("Delay", "Delay", delayId, 0x5451444c); }
-juce::PluginDescription distortionDescription()   { return describeCreative ("Distortion", "Distortion", distortionId, 0x54514453); }
-juce::PluginDescription autoFilterDescription()   { return describeCreative ("Auto-Filter", "Filter", autoFilterId, 0x54514146); }
-juce::PluginDescription volumeShaperDescription() { return describeCreative ("Volume Shaper", "Dynamics", volumeShaperId, 0x54515653); }
-juce::PluginDescription noiseGateDescription()    { return describeCreative ("Noise Gate", "Dynamics", noiseGateId, 0x54514e47); }
-juce::PluginDescription tremoloDescription()          { return describeCreative ("Tremolo & Auto-Pan", "Modulation", tremoloId, 0x54515452); }
-juce::PluginDescription frequencyShifterDescription() { return describeCreative ("Frequency Shifter", "Modulation", frequencyShifterId, 0x54514653); }
-juce::PluginDescription shimmerDelayDescription()     { return describeCreative ("Shimmer Delay", "Delay", shimmerDelayId, 0x54515348); }
-juce::PluginDescription vocoderDescription()          { return describeCreative ("Vocoder", "Modulation", vocoderId, 0x54515643); }
-juce::PluginDescription spectralFreezeDescription()   { return describeCreative ("Spectral Freeze", "Reverb", spectralFreezeId, 0x54515346); }
+torq::PluginDescription delayDescription()        { return describeCreative ("Delay", "Delay", delayId, 0x5451444c); }
+torq::PluginDescription distortionDescription()   { return describeCreative ("Distortion", "Distortion", distortionId, 0x54514453); }
+torq::PluginDescription autoFilterDescription()   { return describeCreative ("Auto-Filter", "Filter", autoFilterId, 0x54514146); }
+torq::PluginDescription volumeShaperDescription() { return describeCreative ("Volume Shaper", "Dynamics", volumeShaperId, 0x54515653); }
+torq::PluginDescription noiseGateDescription()    { return describeCreative ("Noise Gate", "Dynamics", noiseGateId, 0x54514e47); }
+torq::PluginDescription tremoloDescription()          { return describeCreative ("Tremolo & Auto-Pan", "Modulation", tremoloId, 0x54515452); }
+torq::PluginDescription frequencyShifterDescription() { return describeCreative ("Frequency Shifter", "Modulation", frequencyShifterId, 0x54514653); }
+torq::PluginDescription shimmerDelayDescription()     { return describeCreative ("Shimmer Delay", "Delay", shimmerDelayId, 0x54515348); }
+torq::PluginDescription vocoderDescription()          { return describeCreative ("Vocoder", "Modulation", vocoderId, 0x54515643); }
+torq::PluginDescription spectralFreezeDescription()   { return describeCreative ("Spectral Freeze", "Reverb", spectralFreezeId, 0x54515346); }
 
 //==============================================================================
 // DelayProcessor
@@ -163,7 +163,7 @@ DelayProcessor::DelayProcessor()
 
 void DelayProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     const auto maxSamples = (int) std::ceil (rate * 4.5) + 64;
     for (auto& l : lines)
         l.assign ((size_t) maxSamples, 0.0f);
@@ -184,15 +184,15 @@ void DelayProcessor::reset()
 
 double DelayProcessor::getTailLengthSeconds() const
 {
-    const auto fb = juce::jlimit (0.0, 0.95, (double) feedback->get() * 0.01);
+    const auto fb = torq::jlimit (0.0, 0.95, (double) feedback->get() * 0.01);
     const auto baseSec = sync->get() ? (syncDivisionBeats (division->getIndex()) * 0.5) : ((double) timeMs->get() * 0.001);
     if (fb < 0.01)
         return baseSec;
     const auto repeats = std::min (24.0, std::log (0.001) / std::log (fb));
-    return juce::jlimit (0.05, 16.0, baseSec * repeats);
+    return torq::jlimit (0.05, 16.0, baseSec * repeats);
 }
 
-void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DelayProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
     const auto numCh = buffer.getNumChannels();
@@ -208,8 +208,8 @@ void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         baseSec = syncDivisionBeats (division->getIndex()) * (60.0 / timing.bpm);
 
     const auto offFrac = (double) offset->get() * 0.01;
-    const auto targetDelayL = juce::jlimit (1.0f, maxDelay, (float) (baseSec * (1.0 - 0.5 * juce::jmax (0.0, offFrac)) * rate));
-    const auto targetDelayR = juce::jlimit (1.0f, maxDelay, (float) (baseSec * (1.0 + 0.5 * juce::jmin (0.0, offFrac) + 0.5 * juce::jmax (0.0, offFrac)) * rate));
+    const auto targetDelayL = torq::jlimit (1.0f, maxDelay, (float) (baseSec * (1.0 - 0.5 * torq::jmax (0.0, offFrac)) * rate));
+    const auto targetDelayR = torq::jlimit (1.0f, maxDelay, (float) (baseSec * (1.0 + 0.5 * torq::jmin (0.0, offFrac) + 0.5 * torq::jmax (0.0, offFrac)) * rate));
 
     const auto m = mode->getIndex();
     const auto fb = feedback->get() * 0.01f;
@@ -247,7 +247,7 @@ void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         const auto inR = right != nullptr ? right[i] : inL;
 
         // Input envelope for wet ducking
-        const auto inMag = juce::jmax (std::abs (inL), std::abs (inR));
+        const auto inMag = torq::jmax (std::abs (inL), std::abs (inR));
         duckEnv += (inMag > duckEnv ? duckAtk : duckRel) * (inMag - duckEnv);
         const auto duckGain = duckAmt > 0.0f ? 1.0f / (1.0f + duckEnv * duckAmt * 12.0f) : 1.0f;
 
@@ -256,10 +256,10 @@ void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
         wowPhase += wowInc;
         if (wowPhase >= 1.0) wowPhase -= 1.0;
-        const auto modSamp = wowAmt > 0.0f ? (float) (std::sin (juce::MathConstants<double>::twoPi * wowPhase) * 0.003 * rate * wowAmt) : 0.0f;
+        const auto modSamp = wowAmt > 0.0f ? (float) (std::sin (torq::MathConstants<double>::twoPi * wowPhase) * 0.003 * rate * wowAmt) : 0.0f;
 
-        const auto dL = readLine (lines[0], writePos, juce::jlimit (1.0f, maxDelay, smoothDelayL + modSamp));
-        const auto dR = readLine (lines[1], writePos, juce::jlimit (1.0f, maxDelay, smoothDelayR - modSamp * 0.7f));
+        const auto dL = readLine (lines[0], writePos, torq::jlimit (1.0f, maxDelay, smoothDelayL + modSamp));
+        const auto dR = readLine (lines[1], writePos, torq::jlimit (1.0f, maxDelay, smoothDelayR - modSamp * 0.7f));
 
         // Filter and saturate feedback
         auto filt = [&] (float x, int ch) noexcept -> float
@@ -270,7 +270,7 @@ void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             auto y = lpState[(size_t) ch];
             if (driveAmt > 0.001f)
                 y = std::tanh (y * (1.0f + driveAmt * 3.5f)) / (1.0f + driveAmt * 1.2f);
-            return juce::jlimit (-4.0f, 4.0f, y);
+            return torq::jlimit (-4.0f, 4.0f, y);
         };
 
         const auto fL = filt (dL, 0);
@@ -300,7 +300,7 @@ void DelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         if (right != nullptr)
             right[i] = inR * actualDry + wetR * wetMix;
     }
-    juce::ignoreUnused (dryMix);
+    torq::ignoreUnused (dryMix);
 }
 
 //==============================================================================
@@ -323,7 +323,7 @@ DistortionProcessor::DistortionProcessor()
 
 void DistortionProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
     setLatencySamples (oversample->getIndex() == 1 ? Oversampler4::latency : 0);
 }
@@ -341,10 +341,10 @@ void DistortionProcessor::reset()
     dcOut = {};
 }
 
-void DistortionProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DistortionProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
-    const auto numCh = juce::jmin (2, buffer.getNumChannels());
+    const auto numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -352,16 +352,16 @@ void DistortionProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const auto useOs = (oversample->getIndex() == 1) && (m != 5);
     setLatencySamples (useOs ? Oversampler4::latency : 0);
 
-    const auto driveGain = (double) juce::Decibels::decibelsToGain (driveDb->get());
+    const auto driveGain = (double) torq::Decibels::decibelsToGain (driveDb->get());
     const auto biasVal = (double) bias->get() * 0.005;
-    const auto outGain = juce::Decibels::decibelsToGain (outputDb->get());
+    const auto outGain = torq::Decibels::decibelsToGain (outputDb->get());
     const auto wetMix = mix->get() * 0.01f;
     const auto hpOn = preHp->get() > 21.0f;
     const auto lpOn = postLp->get() < 19900.0f;
     const auto hpC = onePoleCoeff ((double) preHp->get(), rate);
     const auto lpC = onePoleCoeff ((double) postLp->get(), rate);
-    const auto crushSteps = std::exp2 (juce::jlimit (2.0f, 16.0f, bits->get()) - 1.0f);
-    const auto dsFactor = juce::jmax (1.0f, downsample->get());
+    const auto crushSteps = std::exp2 (torq::jlimit (2.0f, 16.0f, bits->get()) - 1.0f);
+    const auto dsFactor = torq::jmax (1.0f, downsample->get());
     constexpr int delayLen = Oversampler4::latency + 1;
 
     for (int i = 0; i < numSamples; ++i)
@@ -447,7 +447,7 @@ AutoFilterProcessor::AutoFilterProcessor()
 
 void AutoFilterProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     const auto maxComb = (int) std::ceil (rate / 20.0) + 16;
     for (auto& c : combLines)
         c.assign ((size_t) maxComb, 0.0f);
@@ -468,11 +468,11 @@ void AutoFilterProcessor::reset()
     combDamp = {};
 }
 
-void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void AutoFilterProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     auto main = getBusBuffer (buffer, true, 0);
     const auto numSamples = main.getNumSamples();
-    const auto numCh = juce::jmin (2, main.getNumChannels());
+    const auto numCh = torq::jmin (2, main.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -482,7 +482,7 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const auto timing = readPlayhead (getPlayHead());
     const auto fType = filterType->getIndex();
     const auto baseCut = (double) cutoff->get();
-    const auto res = juce::jlimit (0.0f, 0.95f, resonance->get() * 0.01f);
+    const auto res = torq::jlimit (0.0f, 0.95f, resonance->get() * 0.01f);
     const auto drv = 1.0f + drive->get() * 0.04f;
     const auto lDepth = lfoDepth->get() * 0.01f;
     const auto eAmt = envAmount->get() * 0.01f;
@@ -498,7 +498,7 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const double phaseInc = cycleHz / rate;
 
     if (sync->get() && timing.playing && timing.hasPpq)
-        lfoPhase = std::fmod (juce::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
+        lfoPhase = std::fmod (torq::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
 
     const auto runSvf = [] (SvfStage& st, float x, float g, float k, int modeIdx) noexcept -> float
     {
@@ -524,7 +524,7 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         // Key envelope
         float keyMag = 0.0f;
         for (int kc = 0; kc < keyBuf.getNumChannels(); ++kc)
-            keyMag = juce::jmax (keyMag, std::abs (keyBuf.getSample (kc, i)));
+            keyMag = torq::jmax (keyMag, std::abs (keyBuf.getSample (kc, i)));
         envLevel += (keyMag > envLevel ? atkC : relC) * (keyMag - envLevel);
 
         const auto pL = lfoPhase;
@@ -542,7 +542,7 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         {
             const auto dry = main.getSample (ch, i);
             const auto oct = ch == 0 ? modL : modR;
-            const auto hz = juce::jlimit (20.0, rate * 0.44, baseCut * std::exp2 ((double) oct));
+            const auto hz = torq::jlimit (20.0, rate * 0.44, baseCut * std::exp2 ((double) oct));
             auto x = drv > 1.001f ? std::tanh (dry * drv) / std::tanh (drv) : dry;
             float y = x;
 
@@ -552,7 +552,7 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 const auto n = (int) line.size();
                 if (n >= 4)
                 {
-                    const auto period = juce::jlimit (2.0f, (float) (n - 3), (float) (rate / hz));
+                    const auto period = torq::jlimit (2.0f, (float) (n - 3), (float) (rate / hz));
                     auto r = (float) combWrite[(size_t) ch] - period;
                     if (r < 0.0f) r += (float) n;
                     const auto i0 = (int) r;
@@ -561,18 +561,18 @@ void AutoFilterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                     combDamp[(size_t) ch] += 0.5f * (delayed - combDamp[(size_t) ch]);
                     const auto fb = res * 0.92f;
                     y = x + fb * combDamp[(size_t) ch];
-                    line[(size_t) combWrite[(size_t) ch]] = juce::jlimit (-4.0f, 4.0f, y);
+                    line[(size_t) combWrite[(size_t) ch]] = torq::jlimit (-4.0f, 4.0f, y);
                     combWrite[(size_t) ch] = (combWrite[(size_t) ch] + 1) % n;
                     y *= (1.0f - 0.45f * fb);
                 }
             }
             else
             {
-                const auto g = (float) std::tan (juce::MathConstants<double>::pi * hz / rate);
+                const auto g = (float) std::tan (torq::MathConstants<double>::pi * hz / rate);
                 const auto k = 2.0f - 1.92f * res;
                 y = runSvf (stage1[(size_t) ch], x, g, k, fType);
                 if (fType == 1) // 24 dB = 2 cascaded LP stages
-                    y = runSvf (stage2[(size_t) ch], y, g, juce::jmax (0.35f, k * 1.15f), 0);
+                    y = runSvf (stage2[(size_t) ch], y, g, torq::jmax (0.35f, k * 1.15f), 0);
             }
 
             main.setSample (ch, i, dry * (1.0f - wetMix) + y * wetMix);
@@ -598,12 +598,12 @@ VolumeShaperProcessor::VolumeShaperProcessor()
 
     static constexpr float defaultSteps[numSteps] = { 0.0f, 35.0f, 80.0f, 100.0f, 100.0f, 95.0f, 85.0f, 60.0f };
     for (int s = 0; s < numSteps; ++s)
-        steps[(size_t) s] = addFloat ("step" + juce::String (s + 1), "Step " + juce::String (s + 1), { 0.0f, 100.0f }, defaultSteps[s], "%");
+        steps[(size_t) s] = addFloat ("step" + torq::String (s + 1), "Step " + torq::String (s + 1), { 0.0f, 100.0f }, defaultSteps[s], "%");
 }
 
 void VolumeShaperProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -620,19 +620,19 @@ float VolumeShaperProcessor::curveGainAt (double phase) const noexcept
     switch (shape->getIndex())
     {
         case 0: // Club Pump (smooth quarter-note rise after kick transient)
-            return p < 0.08 ? 0.0f : (float) std::pow (juce::jlimit (0.0, 1.0, (p - 0.08) / 0.55), 0.7);
+            return p < 0.08 ? 0.0f : (float) std::pow (torq::jlimit (0.0, 1.0, (p - 0.08) / 0.55), 0.7);
         case 1: // Tight Duck (quick 25% dip, fast recovery)
-            return p < 0.04 ? 0.0f : (float) juce::jlimit (0.0, 1.0, (p - 0.04) / 0.28);
+            return p < 0.04 ? 0.0f : (float) torq::jlimit (0.0, 1.0, (p - 0.04) / 0.28);
         case 2: // Deep Duck (long scoop, peaks near end of beat)
             return p < 0.15 ? 0.0f : (float) std::pow ((p - 0.15) / 0.85, 1.3);
         case 3: // Trance Gate (16th-note rhythmic pattern across cycle)
         {
-            const auto idx = juce::jlimit (0, 7, (int) (p * 8.0));
+            const auto idx = torq::jlimit (0, 7, (int) (p * 8.0));
             static constexpr float gatePat[8] = { 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f };
             return gatePat[idx];
         }
         case 4: // Half-Time (off first half, smooth swell second half)
-            return p < 0.45 ? 0.0f : (float) juce::jlimit (0.0, 1.0, (p - 0.45) / 0.35);
+            return p < 0.45 ? 0.0f : (float) torq::jlimit (0.0, 1.0, (p - 0.45) / 0.35);
         case 5: // Saw Up
             return (float) p;
         case 6: // Saw Down
@@ -640,7 +640,7 @@ float VolumeShaperProcessor::curveGainAt (double phase) const noexcept
         default: // Custom 8-step piecewise linear
         {
             const auto pos = p * numSteps;
-            const auto i0 = juce::jlimit (0, numSteps - 1, (int) std::floor (pos));
+            const auto i0 = torq::jlimit (0, numSteps - 1, (int) std::floor (pos));
             const auto i1 = (i0 + 1) % numSteps;
             const auto f = (float) (pos - std::floor (pos));
             const auto v0 = steps[(size_t) i0]->get() * 0.01f;
@@ -650,10 +650,10 @@ float VolumeShaperProcessor::curveGainAt (double phase) const noexcept
     }
 }
 
-void VolumeShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void VolumeShaperProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
-    const auto numCh = juce::jmin (2, buffer.getNumChannels());
+    const auto numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -672,7 +672,7 @@ void VolumeShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     double ph = freePhase;
     if (sync->get() && timing.playing && timing.hasPpq)
-        ph = std::fmod (juce::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
+        ph = std::fmod (torq::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -721,7 +721,7 @@ NoiseGateProcessor::NoiseGateProcessor()
 
 void NoiseGateProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -733,7 +733,7 @@ void NoiseGateProcessor::reset()
     scHpState = scLpState = 0.0f;
 }
 
-void NoiseGateProcessor::processInternal (juce::AudioBuffer<float>& main, const juce::AudioBuffer<float>* key)
+void NoiseGateProcessor::processInternal (torq::AudioBuffer<float>& main, const torq::AudioBuffer<float>* key)
 {
     const auto numSamples = main.getNumSamples();
     const auto numCh = main.getNumChannels();
@@ -743,12 +743,12 @@ void NoiseGateProcessor::processInternal (juce::AudioBuffer<float>& main, const 
     const auto& det = key != nullptr && key->getNumChannels() > 0 ? *key : main;
     const auto detCh = det.getNumChannels();
 
-    const auto openThresh = juce::Decibels::decibelsToGain (thresholdDb->get());
-    const auto closeThresh = juce::Decibels::decibelsToGain (thresholdDb->get() - hysteresisDb->get());
-    const auto floorGain = rangeDb->get() <= -79.5f ? 0.0f : juce::Decibels::decibelsToGain (rangeDb->get());
+    const auto openThresh = torq::Decibels::decibelsToGain (thresholdDb->get());
+    const auto closeThresh = torq::Decibels::decibelsToGain (thresholdDb->get() - hysteresisDb->get());
+    const auto floorGain = rangeDb->get() <= -79.5f ? 0.0f : torq::Decibels::decibelsToGain (rangeDb->get());
     const auto atkC = smoothCoeffMs ((double) attackMs->get(), rate);
     const auto relC = smoothCoeffMs ((double) releaseMs->get(), rate);
-    const auto holdSamp = juce::roundToInt (holdMs->get() * 0.001 * rate);
+    const auto holdSamp = torq::roundToInt (holdMs->get() * 0.001 * rate);
     const auto useHp = scHp->get() > 21.0f;
     const auto useLp = scLp->get() < 19900.0f;
     const auto hpC = onePoleCoeff ((double) scHp->get(), rate);
@@ -798,7 +798,7 @@ void NoiseGateProcessor::processInternal (juce::AudioBuffer<float>& main, const 
     }
 }
 
-void NoiseGateProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void NoiseGateProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     auto main = getBusBuffer (buffer, true, 0);
     const bool hasKey = sidechain->get() && getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
@@ -813,7 +813,7 @@ void NoiseGateProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     }
 }
 
-bool NoiseGateProcessor::processLinked (juce::AudioBuffer<float>& buffer)
+bool NoiseGateProcessor::processLinked (torq::AudioBuffer<float>& buffer)
 {
     processInternal (buffer, nullptr);
     return true;
@@ -836,7 +836,7 @@ TremoloProcessor::TremoloProcessor()
 
 void TremoloProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -849,10 +849,10 @@ void TremoloProcessor::reset()
     rng = 0x3b71a9c5u;
 }
 
-void TremoloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TremoloProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
-    const auto numCh = juce::jmin (2, buffer.getNumChannels());
+    const auto numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -868,7 +868,7 @@ void TremoloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const double phaseInc = cycleHz / rate;
 
     if (sync->get() && timing.playing && timing.hasPpq)
-        phase = std::fmod (juce::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
+        phase = std::fmod (torq::jmax (0.0, timing.ppq) / syncDivisionBeats (division->getIndex()), 1.0);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -911,7 +911,7 @@ FrequencyShifterProcessor::FrequencyShifterProcessor()
 
 void FrequencyShifterProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -923,10 +923,10 @@ void FrequencyShifterProcessor::reset()
     fbState = {};
 }
 
-void FrequencyShifterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void FrequencyShifterProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
-    const auto numCh = juce::jmin (2, buffer.getNumChannels());
+    const auto numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -951,7 +951,7 @@ void FrequencyShifterProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const double lfoD = (double) lfoDepth->get();
     const float wet = mix->get() * 0.01f;
     const float dry = 1.0f - wet;
-    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    constexpr double twoPi = torq::MathConstants<double>::twoPi;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -1015,7 +1015,7 @@ ShimmerDelayProcessor::ShimmerDelayProcessor()
 
 void ShimmerDelayProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     const size_t maxDelay = (size_t) std::ceil (rate * 2.5) + 16;
     const size_t maxGrain = (size_t) std::ceil (rate * 0.25) + 16;
 
@@ -1042,10 +1042,10 @@ double ShimmerDelayProcessor::getTailLengthSeconds() const
     return 3.0;
 }
 
-void ShimmerDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ShimmerDelayProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numSamples = buffer.getNumSamples();
-    const auto numCh = juce::jmin (2, buffer.getNumChannels());
+    const auto numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0 || delayLines[0].empty() || grainBuf[0].empty())
         return;
 
@@ -1056,15 +1056,15 @@ void ShimmerDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     const double baseDelaySec = sync->get()
         ? (syncDivisionBeats (division->getIndex()) * 60.0 / timing.bpm)
         : ((double) timeMs->get() * 0.001);
-    const double baseSamples = juce::jlimit (32.0, (double) (dLen - 4), baseDelaySec * rate);
+    const double baseSamples = torq::jlimit (32.0, (double) (dLen - 4), baseDelaySec * rate);
     const double spreadOffset = (double) spread->get() * 0.0015 * baseSamples;
 
     const double ratio = std::pow (2.0, (double) pitchSt->get() / 12.0);
-    const double windowSamples = juce::jlimit (256.0, (double) (gLen - 4), (double) grainMs->get() * 0.001 * rate);
+    const double windowSamples = torq::jlimit (256.0, (double) (gLen - 4), (double) grainMs->get() * 0.001 * rate);
     const double phaseInc = (1.0 - ratio) / windowSamples;
 
     const float fb = feedback->get() * 0.01f;
-    const float dampC = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * dampHz->get() / (float) rate);
+    const float dampC = 1.0f - std::exp (-torq::MathConstants<float>::twoPi * dampHz->get() / (float) rate);
     const float diffG = diffusion->get() * 0.0065f;
     const float wet = mix->get() * 0.01f;
     const float dry = 1.0f - wet;
@@ -1088,8 +1088,8 @@ void ShimmerDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         double p1 = grainPhase + 0.5;
         if (p1 >= 1.0) p1 -= 1.0;
 
-        const float w0 = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) p0);
-        const float w1 = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) p1);
+        const float w0 = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) p0);
+        const float w1 = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) p1);
         const double d0 = p0 * windowSamples;
         const double d1 = p1 * windowSamples;
 
@@ -1099,7 +1099,7 @@ void ShimmerDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         for (int ch = 0; ch < numCh; ++ch)
         {
             const float in = buffer.getSample (ch, i);
-            const double chDelay = juce::jlimit (32.0, (double) (dLen - 4), baseSamples + (ch == 1 ? spreadOffset : -spreadOffset));
+            const double chDelay = torq::jlimit (32.0, (double) (dLen - 4), baseSamples + (ch == 1 ? spreadOffset : -spreadOffset));
             const float delayed = readInterp (delayLines[(size_t) ch], delayWrite, chDelay);
 
             // Feed delayed tap into granular pitch shifter
@@ -1155,14 +1155,14 @@ void VocoderProcessor::updateBands()
 
     for (int b = 0; b < numBands; ++b)
     {
-        const double fc = juce::jlimit (30.0, rate * 0.42, lowHz * std::pow (ratio, (double) b));
-        bandG[(size_t) b] = (float) std::tan (juce::MathConstants<double>::pi * fc / rate);
+        const double fc = torq::jlimit (30.0, rate * 0.42, lowHz * std::pow (ratio, (double) b));
+        bandG[(size_t) b] = (float) std::tan (torq::MathConstants<double>::pi * fc / rate);
     }
 }
 
 void VocoderProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     updateBands();
     reset();
 }
@@ -1178,10 +1178,10 @@ void VocoderProcessor::reset()
     rng = 0x91e10da5u;
 }
 
-void VocoderProcessor::processInternal (juce::AudioBuffer<float>& main, const juce::AudioBuffer<float>* carrierBus)
+void VocoderProcessor::processInternal (torq::AudioBuffer<float>& main, const torq::AudioBuffer<float>* carrierBus)
 {
     const int numSamples = main.getNumSamples();
-    const int numCh = juce::jmin (2, main.getNumChannels());
+    const int numCh = torq::jmin (2, main.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
@@ -1274,9 +1274,9 @@ void VocoderProcessor::processInternal (juce::AudioBuffer<float>& main, const ju
             for (int b = 0; b < numBands; ++b)
             {
                 const float cBp = carFilters[(size_t) ch][(size_t) b].process (carSamp[ch], bandG[(size_t) b], svfK);
-                const float srcPos = juce::jlimit (0.0f, (float) (numBands - 1), (float) b - bandShift);
+                const float srcPos = torq::jlimit (0.0f, (float) (numBands - 1), (float) b - bandShift);
                 const int b0 = (int) srcPos;
-                const int b1 = juce::jmin (numBands - 1, b0 + 1);
+                const int b1 = torq::jmin (numBands - 1, b0 + 1);
                 const float frac = srcPos - (float) b0;
                 const float bandEnv = env[(size_t) b0] + frac * (env[(size_t) b1] - env[(size_t) b0]);
                 sum += cBp * bandEnv * 3.8f;
@@ -1289,7 +1289,7 @@ void VocoderProcessor::processInternal (juce::AudioBuffer<float>& main, const ju
     }
 }
 
-void VocoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void VocoderProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     auto main = getBusBuffer (buffer, true, 0);
     const bool hasCarrier = carrier->getIndex() == 3 && getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
@@ -1304,7 +1304,7 @@ void VocoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 }
 
-bool VocoderProcessor::processLinked (juce::AudioBuffer<float>& buffer)
+bool VocoderProcessor::processLinked (torq::AudioBuffer<float>& buffer)
 {
     processInternal (buffer, nullptr);
     return true;
@@ -1323,12 +1323,12 @@ SpectralFreezeProcessor::SpectralFreezeProcessor()
     mix     = addFloat ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, "%");
 
     for (int i = 0; i < fftSize; ++i)
-        window[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) fftSize);
+        window[(size_t) i] = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) fftSize);
 }
 
 void SpectralFreezeProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     setLatencySamples (fftSize);
     reset();
 }
@@ -1356,7 +1356,7 @@ double SpectralFreezeProcessor::getTailLengthSeconds() const
 
 void SpectralFreezeProcessor::processFrame (int ch, bool frozen, float blurCoeff, float shiftRatio, float tiltSlope)
 {
-    constexpr float twoPi = juce::MathConstants<float>::twoPi;
+    constexpr float twoPi = torq::MathConstants<float>::twoPi;
 
     // Analysis window from circular input ring
     for (int i = 0; i < fftSize; ++i)
@@ -1402,7 +1402,7 @@ void SpectralFreezeProcessor::processFrame (int ch, bool frozen, float blurCoeff
         }
 
         // Wrap phase cleanly to [-pi, pi]
-        if (synP[(size_t) k] > juce::MathConstants<float>::pi || synP[(size_t) k] < -juce::MathConstants<float>::pi)
+        if (synP[(size_t) k] > torq::MathConstants<float>::pi || synP[(size_t) k] < -torq::MathConstants<float>::pi)
             synP[(size_t) k] -= twoPi * std::round (synP[(size_t) k] / twoPi);
     }
 
@@ -1448,16 +1448,16 @@ void SpectralFreezeProcessor::processFrame (int ch, bool frozen, float blurCoeff
     }
 }
 
-void SpectralFreezeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SpectralFreezeProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const int numSamples = buffer.getNumSamples();
-    const int numCh = juce::jmin (2, buffer.getNumChannels());
+    const int numCh = torq::jmin (2, buffer.getNumChannels());
     if (numSamples <= 0 || numCh <= 0)
         return;
 
     const bool frozen = freeze->get();
     const float blurNorm = blur->get() * 0.01f;
-    const float blurCoeff = blurNorm <= 0.001f ? 0.0f : juce::jlimit (0.0f, 0.985f, std::pow (blurNorm, 0.45f) * 0.985f);
+    const float blurCoeff = blurNorm <= 0.001f ? 0.0f : torq::jlimit (0.0f, 0.985f, std::pow (blurNorm, 0.45f) * 0.985f);
     const float shiftRatio = std::pow (2.0f, shiftSt->get() / 12.0f);
     const float tiltSlope = tilt->get() * 0.025f;
     const float wet = mix->get() * 0.01f;

@@ -8,7 +8,7 @@ namespace
     using SequenceFile::ticksPerBeat;
 
     /** Sharps (above 0) or flats (below) of a major or minor key's signature; nothing for other modes. */
-    std::optional<std::pair<int, bool>> signatureOf (const juce::String& key)
+    std::optional<std::pair<int, bool>> signatureOf (const torq::String& key)
     {
         const auto scale = NoteTools::parseKey (key);
 
@@ -25,7 +25,7 @@ namespace
         return std::pair<int, bool> { sharps, minor };
     }
 
-    juce::String keyOfSignature (int sharps, bool minor)
+    torq::String keyOfSignature (int sharps, bool minor)
     {
         const auto major = ((sharps * 7) % 12 + 12) % 12;
         auto scale = NoteTools::parseKey (minor ? "C minor" : "C major");
@@ -35,18 +35,18 @@ namespace
 
     /** The passes of a sequence's notes: calls `each` with every pass's start, in ticks from the
         sequence's start, while it is before the end. */
-    void forEachPass (const SequenceFile::Sequence& q, const std::function<void (juce::int64 shift)>& each)
+    void forEachPass (const SequenceFile::Sequence& q, const std::function<void (torq::int64 shift)>& each)
     {
         const auto period = q.loopLength > 0 ? q.loopLength : q.offset + q.length;
 
         if (q.length <= 0 || period <= 0)
             return;
 
-        for (juce::int64 pass = 0; pass * period - q.offset < q.length; ++pass)
+        for (torq::int64 pass = 0; pass * period - q.offset < q.length; ++pass)
             each (pass * period - q.offset);
     }
 
-    juce::int64 periodOf (const SequenceFile::Sequence& q)
+    torq::int64 periodOf (const SequenceFile::Sequence& q)
     {
         return q.loopLength > 0 ? q.loopLength : q.offset + q.length;
     }
@@ -57,7 +57,7 @@ std::vector<SequenceFile::Note> playedNotes (const SequenceFile::Sequence& q)
     std::vector<SequenceFile::Note> out;
     const auto period = periodOf (q);
 
-    forEachPass (q, [&] (juce::int64 shift)
+    forEachPass (q, [&] (torq::int64 shift)
     {
         for (auto& n : q.notes)
         {
@@ -68,7 +68,7 @@ std::vector<SequenceFile::Note> playedNotes (const SequenceFile::Sequence& q)
 
             auto played = n;
             played.start = start;
-            played.length = juce::jmin (start + n.length, q.length) - start;
+            played.length = torq::jmin (start + n.length, q.length) - start;
             out.push_back (played);
         }
     });
@@ -77,28 +77,28 @@ std::vector<SequenceFile::Note> playedNotes (const SequenceFile::Sequence& q)
     return out;
 }
 
-juce::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>& sequences)
+torq::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>& sequences)
 {
-    juce::MidiFile file;
+    torq::MidiFile file;
     file.setTicksPerQuarterNote (ticksPerBeat);
-    juce::int64 end = 0;
+    torq::int64 end = 0;
 
     for (auto& q : sequences)
-        end = juce::jmax (end, q.length);
+        end = torq::jmax (end, q.length);
 
-    juce::MidiMessageSequence conductor;
+    torq::MidiMessageSequence conductor;
 
     if (! sequences.empty())
     {
         const auto& first = sequences.front();
-        conductor.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::lround (60000000.0 / juce::jlimit (20.0, 400.0, first.writtenTempo))), 0.0);
-        conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (first.beatsPerBar, 4), 0.0);
+        conductor.addEvent (torq::MidiMessage::tempoMetaEvent ((int) std::lround (60000000.0 / torq::jlimit (20.0, 400.0, first.writtenTempo))), 0.0);
+        conductor.addEvent (torq::MidiMessage::timeSignatureMetaEvent (first.beatsPerBar, 4), 0.0);
 
         if (const auto signature = signatureOf (first.key))
-            conductor.addEvent (juce::MidiMessage::keySignatureMetaEvent (signature->first, signature->second), 0.0);
+            conductor.addEvent (torq::MidiMessage::keySignatureMetaEvent (signature->first, signature->second), 0.0);
     }
 
-    conductor.addEvent (juce::MidiMessage::endOfTrack(), (double) end);
+    conductor.addEvent (torq::MidiMessage::endOfTrack(), (double) end);
     file.addTrack (conductor);
 
     for (auto& q : sequences)
@@ -107,24 +107,24 @@ juce::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>& sequences)
         // same pitch is read back as two notes.
         struct Event
         {
-            juce::int64 tick;
+            torq::int64 tick;
             int order;   // 0 a controller, 1 a note-off, 2 a note-on
-            juce::MidiMessage message;
+            torq::MidiMessage message;
         };
 
         std::vector<Event> events;
 
         for (auto& n : playedNotes (q))
         {
-            const auto velocity = (juce::uint8) juce::jlimit (1, 127, (int) std::lround (n.velocity * 127.0f));
-            events.push_back ({ n.start, 2, juce::MidiMessage::noteOn (q.channel, n.pitch, velocity) });
-            events.push_back ({ n.start + n.length, 1, juce::MidiMessage::noteOff (q.channel, n.pitch) });
+            const auto velocity = (torq::uint8) torq::jlimit (1, 127, (int) std::lround (n.velocity * 127.0f));
+            events.push_back ({ n.start, 2, torq::MidiMessage::noteOn (q.channel, n.pitch, velocity) });
+            events.push_back ({ n.start + n.length, 1, torq::MidiMessage::noteOff (q.channel, n.pitch) });
         }
 
         const auto period = periodOf (q);
 
         for (auto& lane : q.lanes)
-            forEachPass (q, [&] (juce::int64 shift)
+            forEachPass (q, [&] (torq::int64 shift)
             {
                 for (auto& p : lane.points)
                     if (const auto tick = p.tick + shift; p.tick < period && tick >= 0 && tick < q.length)
@@ -133,29 +133,29 @@ juce::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>& sequences)
 
         std::stable_sort (events.begin(), events.end(), [] (auto& a, auto& b) { return a.tick != b.tick ? a.tick < b.tick : a.order < b.order; });
 
-        juce::MidiMessageSequence track;
-        track.addEvent (juce::MidiMessage::textMetaEvent (3, q.name), 0.0);
+        torq::MidiMessageSequence track;
+        track.addEvent (torq::MidiMessage::textMetaEvent (3, q.name), 0.0);
 
         for (auto& e : events)
             track.addEvent (e.message, (double) e.tick);
 
-        track.addEvent (juce::MidiMessage::endOfTrack(), (double) q.length);
+        track.addEvent (torq::MidiMessage::endOfTrack(), (double) q.length);
         file.addTrack (track);
     }
 
     return file;
 }
 
-juce::String exportFile (const std::vector<SequenceFile::Sequence>& sequences, const juce::File& target)
+torq::String exportFile (const std::vector<SequenceFile::Sequence>& sequences, const torq::File& target)
 {
     if (sequences.empty())
         return "There is nothing to export.";
 
     const auto midi = toMidiFile (sequences);
-    juce::TemporaryFile temp (target);
+    torq::TemporaryFile temp (target);
 
     {
-        juce::FileOutputStream out (temp.getFile());
+        torq::FileOutputStream out (temp.getFile());
 
         if (! out.openedOk() || ! midi.writeTo (out, 1))
             return "Couldn't write " + target.getFullPathName() + ".";
@@ -167,7 +167,7 @@ juce::String exportFile (const std::vector<SequenceFile::Sequence>& sequences, c
     return {};
 }
 
-Imported read (const juce::MidiFile& original, const juce::String& fileName)
+Imported read (const torq::MidiFile& original, const torq::String& fileName)
 {
     Imported out;
     auto midi = original;
@@ -176,7 +176,7 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
     // The first tempo, time signature and key anywhere in the file.
     double tempo = 120.0;
     int beatsPerBar = 4;
-    juce::String key;
+    torq::String key;
     bool hasTempo = false, hasSignature = false, hasKey = false;
 
     for (int t = 0; t < midi.getNumTracks(); ++t)
@@ -186,14 +186,14 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
 
             if (m.isTempoMetaEvent() && ! hasTempo && m.getTempoSecondsPerQuarterNote() > 0.0)
             {
-                tempo = juce::jlimit (20.0, 400.0, 60.0 / m.getTempoSecondsPerQuarterNote());
+                tempo = torq::jlimit (20.0, 400.0, 60.0 / m.getTempoSecondsPerQuarterNote());
                 hasTempo = true;
             }
             else if (m.isTimeSignatureMetaEvent() && ! hasSignature)
             {
                 int numerator = 4, denominator = 4;
                 m.getTimeSignatureInfo (numerator, denominator);
-                beatsPerBar = juce::jlimit (1, 32, denominator > 0 ? (int) std::lround (numerator * 4.0 / denominator) : 4);
+                beatsPerBar = torq::jlimit (1, 32, denominator > 0 ? (int) std::lround (numerator * 4.0 / denominator) : 4);
                 hasSignature = true;
             }
             else if (m.isKeySignatureMetaEvent() && ! hasKey)
@@ -209,8 +209,8 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
 
     const auto tickOf = [format, tempo] (double stamp)
     {
-        return format > 0 ? (juce::int64) std::llround (stamp * ticksPerBeat / format)
-                          : (juce::int64) std::llround (stamp * tempo / 60.0 * ticksPerBeat);
+        return format > 0 ? (torq::int64) std::llround (stamp * ticksPerBeat / format)
+                          : (torq::int64) std::llround (stamp * tempo / 60.0 * ticksPerBeat);
     };
 
     int withNotes = 0;
@@ -233,18 +233,18 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
         q.writtenTempo = tempo;
         q.beatsPerBar = beatsPerBar;
         q.key = key;
-        juce::String trackName;
-        juce::int64 last = 0;
+        torq::String trackName;
+        torq::int64 last = 0;
         int channel = 0;
         std::map<int, SequenceFile::Lane> lanes;
 
         for (auto* event : track)
         {
             const auto& m = event->message;
-            const auto tick = juce::jmax ((juce::int64) 0, tickOf (m.getTimeStamp()));
+            const auto tick = torq::jmax ((torq::int64) 0, tickOf (m.getTimeStamp()));
 
             if (m.isTrackNameEvent() && trackName.isEmpty())
-                trackName = m.getTextFromTextMetaEvent().trim();
+                trackName = torq::String (m.getTextFromTextMetaEvent()).trim();
 
             if (m.isController() || m.isPitchWheel())
             {
@@ -252,15 +252,15 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
                 auto& lane = lanes[controller];
                 lane.controller = controller;
                 lane.points.push_back ({ tick, m.isPitchWheel() ? (float) m.getPitchWheelValue() / 16383.0f : (float) m.getControllerValue() / 127.0f });
-                last = juce::jmax (last, tick);
+                last = torq::jmax (last, tick);
             }
 
             if (! m.isNoteOn() || event->noteOffObject == nullptr)
                 continue;
 
-            const auto off = juce::jmax (tick + 1, tickOf (event->noteOffObject->message.getTimeStamp()));
+            const auto off = torq::jmax (tick + 1, tickOf (event->noteOffObject->message.getTimeStamp()));
             q.notes.push_back ({ m.getNoteNumber(), tick, off - tick, m.getFloatVelocity() });
-            last = juce::jmax (last, off);
+            last = torq::jmax (last, off);
 
             if (channel == 0)
                 channel = m.getChannel();
@@ -270,12 +270,12 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
             continue;
 
         ++number;
-        const auto base = juce::File::createLegalFileName (fileName).upToLastOccurrenceOf (".", false, false);
-        q.name = trackName.isNotEmpty() ? trackName : withNotes > 1 ? base + " " + juce::String (number) : base;
-        q.channel = juce::jlimit (1, 16, channel);
+        const auto base = torq::File::createLegalFileName (fileName).upToLastOccurrenceOf (".", false, false);
+        q.name = trackName.isNotEmpty() ? trackName : withNotes > 1 ? base + " " + torq::String (number) : base;
+        q.channel = torq::jlimit (1, 16, channel);
 
-        const auto bar = (juce::int64) ticksPerBeat * beatsPerBar;
-        q.length = juce::jmax ((juce::int64) 1, (last + bar - 1) / bar) * bar;
+        const auto bar = (torq::int64) ticksPerBeat * beatsPerBar;
+        q.length = torq::jmax ((torq::int64) 1, (last + bar - 1) / bar) * bar;
 
         for (auto& [controller, lane] : lanes)
             q.lanes.push_back (std::move (lane));
@@ -290,10 +290,10 @@ Imported read (const juce::MidiFile& original, const juce::String& fileName)
     return out;
 }
 
-Imported importFile (const juce::File& file)
+Imported importFile (const torq::File& file)
 {
-    juce::FileInputStream in (file);
-    juce::MidiFile midi;
+    torq::FileInputStream in (file);
+    torq::MidiFile midi;
 
     if (! in.openedOk())
         return { {}, "Could not read " + file.getFileName() + "." };

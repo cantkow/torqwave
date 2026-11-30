@@ -8,19 +8,19 @@ namespace Dynamics
 {
 namespace
 {
-    bool rangeOk (const AudioSnapshot& s, juce::int64& start, juce::int64& end)
+    bool rangeOk (const AudioSnapshot& s, torq::int64& start, torq::int64& end)
     {
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        end = juce::jlimit (start, s.getNumFrames(), end);
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        end = torq::jlimit (start, s.getNumFrames(), end);
         return start < end && end - start <= std::numeric_limits<int>::max();
     }
 
-    double loudest (const juce::AudioBuffer<float>& b, int i)
+    double loudest (const torq::AudioBuffer<float>& b, int i)
     {
         double peak = 0.0;
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
-            peak = juce::jmax (peak, (double) std::abs (b.getSample (ch, i)));
+            peak = torq::jmax (peak, (double) std::abs (b.getSample (ch, i)));
 
         return peak;
     }
@@ -48,12 +48,12 @@ double staticGainDb (const Compressor& c, double levelDb)
     return slope * into * into / (2.0 * c.kneeDb);
 }
 
-AudioEdits::Snapshot compress (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Compressor& c)
+AudioEdits::Snapshot compress (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Compressor& c)
 {
     if (! isValid (c) || sampleRate <= 0.0 || ! rangeOk (s, start, end))
         return nullptr;
 
-    return AudioEdits::processRange (s, start, end, [&c, sampleRate] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&c, sampleRate] (torq::AudioBuffer<float>& b)
     {
         CompressorCore core;
         core.set (c, sampleRate);
@@ -106,12 +106,12 @@ float limiterNeed (double peak, double inputGain, double ceiling)
 
 int lookaheadFrames (const Limiter& l, double sampleRate)
 {
-    return juce::jmax (1, (int) std::lround (l.lookaheadMs / 1000.0 * sampleRate));
+    return torq::jmax (1, (int) std::lround (l.lookaheadMs / 1000.0 * sampleRate));
 }
 
 void LimiterCore::prepare (int lookahead, double releaseCoefficient)
 {
-    ahead = juce::jmax (1, lookahead);
+    ahead = torq::jmax (1, lookahead);
     release = releaseCoefficient;
     sum = 0.0;
     gain = 1.0;
@@ -144,7 +144,7 @@ std::optional<double> LimiterCore::push (float need)
     sum += (double) least - (double) leasts[oldest];
     leasts[oldest] = least;
     oldest = (oldest + 1) % leasts.size();
-    const auto average = juce::jmin (1.0, (sum + (double) (ahead + 1)) / (double) (ahead + 1));
+    const auto average = torq::jmin (1.0, (sum + (double) (ahead + 1)) / (double) (ahead + 1));
 
     // Down at once to the averaged gain, up with the release; never above the average.
     gain = average < gain ? average : average + release * (gain - average);
@@ -158,15 +158,15 @@ namespace
     /** Calls use (frame, peak) for every frame of b, where peak is the largest magnitude of any
         channel within half a frame of it after 4x oversampling (or of the frame itself), with silence
         outside b. Works through b in chunks, each with context either side for the filter. */
-    void forEachTruePeak (const juce::AudioBuffer<float>& b, double sampleRate, const std::function<void (int, float)>& use)
+    void forEachTruePeak (const torq::AudioBuffer<float>& b, double sampleRate, const std::function<void (int, float)>& use)
     {
         const auto n = b.getNumSamples(), channels = b.getNumChannels();
-        juce::AudioBuffer<float> span (channels, chunk + 2 * context), up;
+        torq::AudioBuffer<float> span (channels, chunk + 2 * context), up;
 
         for (int pos = 0; pos < n; pos += chunk)
         {
-            const auto count = juce::jmin (chunk, n - pos);
-            const auto before = juce::jmin (context, pos), after = juce::jmin (context, n - pos - count);
+            const auto count = torq::jmin (chunk, n - pos);
+            const auto before = torq::jmin (context, pos), after = torq::jmin (context, n - pos - count);
             span.clear();
 
             for (int ch = 0; ch < channels; ++ch)
@@ -182,11 +182,11 @@ namespace
 
                 for (int ch = 0; ch < channels; ++ch)
                 {
-                    peak = juce::jmax (peak, std::abs (b.getSample (ch, pos + i)));
+                    peak = torq::jmax (peak, std::abs (b.getSample (ch, pos + i)));
 
                     for (int k = centre - oversampling / 2; k <= centre + oversampling / 2; ++k)
-                        if (juce::isPositiveAndBelow (k, up.getNumSamples()))
-                            peak = juce::jmax (peak, std::abs (up.getSample (ch, k)));
+                        if (torq::isPositiveAndBelow (k, up.getNumSamples()))
+                            peak = torq::jmax (peak, std::abs (up.getSample (ch, k)));
                 }
 
                 use (pos + i, peak);
@@ -194,12 +194,12 @@ namespace
         }
     }
 
-    void limitBuffer (juce::AudioBuffer<float>& b, double sampleRate, const Limiter& l, double ceilingDb)
+    void limitBuffer (torq::AudioBuffer<float>& b, double sampleRate, const Limiter& l, double ceilingDb)
     {
         const auto n = b.getNumSamples();
         const auto input = std::pow (10.0, l.inputGainDb / 20.0);
         const auto ceiling = ceilingGain (ceilingDb);
-        const auto unity = juce::exactlyEqual (l.inputGainDb, 0.0);
+        const auto unity = torq::exactlyEqual (l.inputGainDb, 0.0);
 
         // The gain each frame needs on its own, one float a frame.
         std::vector<float> need ((size_t) n);
@@ -222,31 +222,31 @@ namespace
             const auto gain = core.push (j < n ? need[(size_t) j] : 1.0f);
             const auto i = j - ahead;
 
-            if (! gain.has_value() || (unity && juce::exactlyEqual (*gain, 1.0)))
+            if (! gain.has_value() || (unity && torq::exactlyEqual (*gain, 1.0)))
                 continue;
 
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
             {
                 const auto y = (double) b.getSample (ch, i) * input * *gain;
-                b.setSample (ch, i, (float) juce::jlimit (-ceiling, ceiling, y));  // only float rounding can reach past it
+                b.setSample (ch, i, (float) torq::jlimit (-ceiling, ceiling, y));  // only float rounding can reach past it
             }
         }
     }
 
-    double truePeakOf (const juce::AudioBuffer<float>& b, double sampleRate)
+    double truePeakOf (const torq::AudioBuffer<float>& b, double sampleRate)
     {
         float peak = 0.0f;
-        forEachTruePeak (b, sampleRate, [&peak] (int, float p) { peak = juce::jmax (peak, p); });
+        forEachTruePeak (b, sampleRate, [&peak] (int, float p) { peak = torq::jmax (peak, p); });
         return peak > 0.0f ? 20.0 * std::log10 ((double) peak) : -HUGE_VAL;
     }
 }
 
-AudioEdits::Snapshot limit (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Limiter& l)
+AudioEdits::Snapshot limit (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Limiter& l)
 {
     if (! isValid (l) || sampleRate <= 0.0 || ! rangeOk (s, start, end))
         return nullptr;
 
-    return AudioEdits::processRange (s, start, end, [sampleRate, &l] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [sampleRate, &l] (torq::AudioBuffer<float>& b)
     {
         if (! l.truePeak)
         {
@@ -254,7 +254,7 @@ AudioEdits::Snapshot limit (const AudioSnapshot& s, juce::int64 start, juce::int
             return;
         }
 
-        const juce::AudioBuffer<float> original (b);
+        const torq::AudioBuffer<float> original (b);
         auto ceiling = l.ceilingDb;
 
         for (int pass = 0; pass < 4; ++pass)
@@ -273,17 +273,17 @@ AudioEdits::Snapshot limit (const AudioSnapshot& s, juce::int64 start, juce::int
     });
 }
 
-double truePeakDb (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate)
+double truePeakDb (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate)
 {
     if (sampleRate <= 0.0 || ! rangeOk (s, start, end))
         return -HUGE_VAL;
 
-    juce::AudioBuffer<float> b (s.getNumChannels(), (int) (end - start));
+    torq::AudioBuffer<float> b (s.getNumChannels(), (int) (end - start));
     s.read (b, 0, start, b.getNumSamples());
     return truePeakOf (b, sampleRate);
 }
 
-Matched matchLoudness (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate,
+Matched matchLoudness (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate,
                        double integrated, double targetLufs, double ceilingDbtp)
 {
     Matched m;
@@ -291,12 +291,12 @@ Matched matchLoudness (const AudioSnapshot& s, juce::int64 start, juce::int64 en
     if (! std::isfinite (integrated) || ! std::isfinite (targetLufs) || ! std::isfinite (ceilingDbtp) || ! rangeOk (s, start, end))
         return m;
 
-    m.gainDb = juce::jlimit (-48.0, 48.0, targetLufs - integrated);
+    m.gainDb = torq::jlimit (-48.0, 48.0, targetLufs - integrated);
     auto lastGain = m.gainDb, lastLoudness = integrated;
 
     for (int pass = 0; pass < 8; ++pass)
     {
-        auto next = limit (s, start, end, sampleRate, Limiter { m.gainDb, juce::jlimit (-48.0, 0.0, ceilingDbtp), 50.0, 5.0, true });
+        auto next = limit (s, start, end, sampleRate, Limiter { m.gainDb, torq::jlimit (-48.0, 0.0, ceilingDbtp), 50.0, 5.0, true });
 
         if (next == nullptr)
             return {};
@@ -315,10 +315,10 @@ Matched matchLoudness (const AudioSnapshot& s, juce::int64 start, juce::int64 en
             break;
 
         // What a dB of gain gained last time (1 before any limiting), never taken under a quarter.
-        const auto gained = ! juce::exactlyEqual (m.gainDb, lastGain) ? juce::jlimit (0.25, 1.0, (r->integrated - lastLoudness) / (m.gainDb - lastGain)) : 1.0;
+        const auto gained = ! torq::exactlyEqual (m.gainDb, lastGain) ? torq::jlimit (0.25, 1.0, (r->integrated - lastLoudness) / (m.gainDb - lastGain)) : 1.0;
         lastGain = m.gainDb;
         lastLoudness = r->integrated;
-        m.gainDb = juce::jmin (48.0, m.gainDb + shortfall / gained);
+        m.gainDb = torq::jmin (48.0, m.gainDb + shortfall / gained);
     }
 
     return m;

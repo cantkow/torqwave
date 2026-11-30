@@ -1,7 +1,7 @@
 #include "WindowPlaces.h"
 #include "Theme.h"
 
-WindowPlaces::WindowPlaces (juce::PropertiesFile& s) : settings (s) {}
+WindowPlaces::WindowPlaces (torq::PropertiesFile& s) : settings (s) {}
 
 WindowPlaces::~WindowPlaces()
 {
@@ -9,7 +9,7 @@ WindowPlaces::~WindowPlaces()
         window->removeComponentListener (this);
 }
 
-bool WindowPlaces::watch (juce::ResizableWindow& window, const juce::String& name, bool keepSize)
+bool WindowPlaces::watch (torq::ResizableWindow& window, const torq::String& name, bool keepSize)
 {
     auto used = false;
     const auto saved = settings.getValue (keyFor (name));
@@ -24,9 +24,9 @@ bool WindowPlaces::watch (juce::ResizableWindow& window, const juce::String& nam
 
         if (! window.isFullScreen())
         {
-            juce::Array<juce::Rectangle<int>> screens;
+            torq::Array<torq::Rectangle<int>> screens;
 
-            for (auto& display : juce::Desktop::getInstance().getDisplays().displays)
+            for (auto& display : torq::Desktop::getInstance().getDisplays().displays)
                 screens.add (display.userBounds.getSmallestIntegerContainer());
 
             if (const auto kept = reachable (window.getBounds(), screens); kept != window.getBounds())
@@ -39,7 +39,7 @@ bool WindowPlaces::watch (juce::ResizableWindow& window, const juce::String& nam
     return used;
 }
 
-juce::Rectangle<int> WindowPlaces::reachable (juce::Rectangle<int> bounds, const juce::Array<juce::Rectangle<int>>& screens)
+torq::Rectangle<int> WindowPlaces::reachable (torq::Rectangle<int> bounds, const torq::Array<torq::Rectangle<int>>& screens)
 {
     if (screens.isEmpty())
         return bounds;
@@ -55,12 +55,12 @@ juce::Rectangle<int> WindowPlaces::reachable (juce::Rectangle<int> bounds, const
     }
 
     const auto& main = screens.getReference (0);
-    return main.withSizeKeepingCentre (juce::jmin (bounds.getWidth(), main.getWidth()), juce::jmin (bounds.getHeight(), main.getHeight()));
+    return main.withSizeKeepingCentre (torq::jmin (bounds.getWidth(), main.getWidth()), torq::jmin (bounds.getHeight(), main.getHeight()));
 }
 
-void WindowPlaces::componentMovedOrResized (juce::Component& c, bool, bool)
+void WindowPlaces::componentMovedOrResized (torq::Component& c, bool, bool)
 {
-    auto* window = dynamic_cast<juce::ResizableWindow*> (&c);
+    auto* window = dynamic_cast<torq::ResizableWindow*> (&c);
 
     if (window == nullptr || window->isMinimised())
         return;
@@ -74,7 +74,7 @@ void WindowPlaces::componentMovedOrResized (juce::Component& c, bool, bool)
             settings.setValue (keyFor (name), place);
 }
 
-void WindowPlaces::componentBeingDeleted (juce::Component& c)
+void WindowPlaces::componentBeingDeleted (torq::Component& c)
 {
     c.removeComponentListener (this);
     watched.erase (std::remove_if (watched.begin(), watched.end(), [&c] (auto& w) { return w.first == &c; }), watched.end());
@@ -83,23 +83,23 @@ void WindowPlaces::componentBeingDeleted (juce::Component& c)
 //==============================================================================
 DividerBar::DividerBar()
 {
-    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    setMouseCursor (torq::MouseCursor::LeftRightResizeCursor);
     setRepaintsOnMouseActivity (true);
 }
 
-void DividerBar::paint (juce::Graphics& g)
+void DividerBar::paint (torq::Graphics& g)
 {
     g.setColour (Theme::lineStrong.withAlpha (isMouseOverOrDragging() ? 1.0f : 0.35f));
     g.fillRect (getLocalBounds().withSizeKeepingCentre (2, getHeight()));
 }
 
-void DividerBar::mouseDrag (const juce::MouseEvent& e)
+void DividerBar::mouseDrag (const torq::MouseEvent& e)
 {
     if (onDrag != nullptr && getParentComponent() != nullptr)
         onDrag (e.getEventRelativeTo (getParentComponent()).getPosition().x);
 }
 
-void DividerBar::mouseUp (const juce::MouseEvent&)
+void DividerBar::mouseUp (const torq::MouseEvent&)
 {
     if (onDragEnd != nullptr)
         onDragEnd();

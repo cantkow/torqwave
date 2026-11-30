@@ -20,7 +20,7 @@ namespace SignalConsole
     using Synth = BuiltInEffects::BasicSynthProcessor;
 
     enum Part { oscillators, filter, envelopes, modulation, effects, numParts };
-    const juce::StringArray& partNames();
+    const torq::StringArray& partNames();
 
     constexpr int numNodes = 12;
 
@@ -30,16 +30,16 @@ namespace SignalConsole
     {
         EffectPresets::Values values;
         std::array<std::shared_ptr<const WaveTables::Sampled>, WaveSynth::numOscillators> tables;
-        std::array<juce::String, WaveSynth::numMacros> macroNames;
-        juce::String name;
+        std::array<torq::String, WaveSynth::numMacros> macroNames;
+        torq::String name;
     };
 
     Patch capture (const Synth&);
     void apply (Synth&, const Patch&);
 
     /** A patch's address: the same settings and tables always give the same one. As text, four hex digits. */
-    juce::uint32 addressOf (const Patch&);
-    juce::String addressText (juce::uint32 address);
+    torq::uint32 addressOf (const Patch&);
+    torq::String addressText (torq::uint32 address);
 
     /** What a second of a patch sounds like, measured: its spectrum in 48 bands from 40 Hz to 16 kHz
         (each 0 to 1 over the 48 dB below its strongest), its peak, where its weight sits (0 dark
@@ -57,7 +57,7 @@ namespace SignalConsole
         far as a share of its range. */
     struct Change
     {
-        juce::String id, name, text;
+        torq::String id, name, text;
         float amount = 0.0f;
     };
 
@@ -66,7 +66,7 @@ namespace SignalConsole
         Patch patch;
         int part = oscillators;        // the part that changed most
         float distance = 0.0f;         // 0 (the node held) to 1 (as far as Reach goes)
-        juce::uint32 address = 0;
+        torq::uint32 address = 0;
         Signature signature;
         std::vector<Change> changes;   // the settings that moved most, furthest first (up to four)
     };
@@ -74,14 +74,14 @@ namespace SignalConsole
     struct Settings
     {
         float reach = 0.35f;                       // 0 (every node the one held) to 1
-        juce::uint32 seed = 1;
+        torq::uint32 seed = 1;
         std::array<bool, numParts> firewall {};
         std::shared_ptr<const Patch> bridge;       // a second patch to lay the nodes toward
     };
 
     /** The part a parameter belongs to, or -1 for one the console never moves (the amp's level, which
         levelling sets, and how the keys are played: pan, velocity, voice mode, glide, bend). */
-    int partOf (const juce::String& parameterId);
+    int partOf (const torq::String& parameterId);
 
     /** Renders patches on a synth of its own and measures them. Not for the audio thread; one
         renderer is for one thread at a time. */
@@ -92,9 +92,9 @@ namespace SignalConsole
         ~Renderer();
 
         /** A second of the patch: middle C held for 0.6 s at velocity 0.8, and its tail. */
-        juce::AudioBuffer<float> render (const Patch&);
+        torq::AudioBuffer<float> render (const Patch&);
         Signature measure (const Patch&);
-        static Signature measure (const juce::AudioBuffer<float>&, double sampleRate);
+        static Signature measure (const torq::AudioBuffer<float>&, double sampleRate);
 
         /** The synth it renders on, holding the last patch rendered: for reading a parameter's range. */
         Synth& synth() noexcept                     { return *scratch; }
@@ -110,13 +110,13 @@ namespace SignalConsole
         parts kept), at reach from a third of `reach` to all of it, without rendering or levelling them:
         for a search that scores them itself (Decrypt). rangesFrom gives the parameters' ranges. The
         same arguments give the same patches; a patch nothing could move in is left out. */
-    std::vector<Patch> variations (const Patch& held, Synth& rangesFrom, float reach, juce::uint32 seed,
+    std::vector<Patch> variations (const Patch& held, Synth& rangesFrom, float reach, torq::uint32 seed,
                                    const std::array<bool, numParts>& firewall, int count);
 
     /** Like variations, but each moves only one to three settings of one part (each part in turn),
         chosen at random: small, sparse steps that reach a patch with many settings (sixteen
         modulation routes, step patterns) where moving all of a part at once rarely lands. */
-    std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, juce::uint32 seed, const std::array<bool, numParts>& firewall, int count);
+    std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, torq::uint32 seed, const std::array<bool, numParts>& firewall, int count);
 
     /** Fitted steps: `settings` of the held patch's settings, from the `first` in an order that puts
         what shapes the sound most first (filter types, an off filter's too, cutoffs, levels, tables,
@@ -166,7 +166,7 @@ namespace SignalConsole
         /** Plays a sound once (one or two channels, at its own rate), mixed into the synth's output as
             a node heard is, the patch left alone: Decrypt's signal and its candidates. Another sound
             played cuts it. */
-        void play (const juce::AudioBuffer<float>&, double sampleRate);
+        void play (const torq::AudioBuffer<float>&, double sampleRate);
 
         /** Makes a node the synth's patch and the node held; the map is made again round it. */
         void jump (int node);
@@ -183,14 +183,14 @@ namespace SignalConsole
 
         // For the synth: its sample rate, and the audition added to its output (the audio thread).
         void prepare (double sampleRate, int blockSize);
-        void addAudition (juce::AudioBuffer<float>&) noexcept;
+        void addAudition (torq::AudioBuffer<float>&) noexcept;
         void notePlayed (int note) noexcept                         { lastNote.store (note, std::memory_order_relaxed); }
 
     private:
         class Scanner;
         void hold (const Patch&, bool addToRoute);
         void startScan();
-        void install (std::vector<Node>, juce::uint32 scan);
+        void install (std::vector<Node>, torq::uint32 scan);
 
         Synth& synth;
         Settings settings;
@@ -198,23 +198,23 @@ namespace SignalConsole
         std::vector<Node> nodes, route;
         int position = 0;
         bool scanning = false;
-        juce::uint32 scanCount = 0;
+        torq::uint32 scanCount = 0;
         Renderer renderer;
         std::unique_ptr<Scanner> scanner;
         std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
 
         // The audition.
         std::unique_ptr<Synth> player;
-        juce::AudioBuffer<float> scratch;
+        torq::AudioBuffer<float> scratch;
         std::atomic<int> lastNote { 60 }, strike { -1 };
         int sounding = -1, remaining = 0, tail = 0;
         double rate = 48000.0;
 
         // Sounds played: three buffers, so the one being written is never the one playing or the one about to.
-        std::array<juce::AudioBuffer<float>, 3> sounds;
+        std::array<torq::AudioBuffer<float>, 3> sounds;
         std::atomic<int> soundReady { -1 }, soundPlaying { -1 };
         int soundAt = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Console)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Console)
     };
 }

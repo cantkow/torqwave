@@ -4,13 +4,13 @@ namespace SfzImport
 {
 namespace
 {
-    using Opcodes = std::map<juce::String, juce::String>;
+    using Opcodes = std::map<torq::String, torq::String>;
 
-    juce::String stripComments (const juce::String& text)
+    torq::String stripComments (const torq::String& text)
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
         lines.addLines (text);
-        juce::String out;
+        torq::String out;
         for (auto& line : lines)
         {
             const auto pos = line.indexOf ("//");
@@ -20,24 +20,24 @@ namespace
     }
 
     /** Parses opcodes inside a section body (handling spaces inside `sample=` and `default_path=`). */
-    Opcodes parseOpcodes (const juce::String& body)
+    Opcodes parseOpcodes (const torq::String& body)
     {
         Opcodes ops;
         const auto len = body.length();
         int i = 0;
 
-        auto isKeyChar = [] (juce::juce_wchar c) noexcept
+        auto isKeyChar = [] (torq::torq_wchar c) noexcept
         {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
         };
 
         // Find all `key=` token starts
-        struct Match { int keyStart, eqPos; juce::String key; };
+        struct Match { int keyStart, eqPos; torq::String key; };
         std::vector<Match> matches;
 
         while (i < len)
         {
-            while (i < len && juce::CharacterFunctions::isWhitespace (body[i]))
+            while (i < len && torq::CharacterFunctions::isWhitespace (body[i]))
                 ++i;
             if (i >= len)
                 break;
@@ -53,7 +53,7 @@ namespace
             }
             else
             {
-                while (i < len && ! juce::CharacterFunctions::isWhitespace (body[i]))
+                while (i < len && ! torq::CharacterFunctions::isWhitespace (body[i]))
                     ++i;
             }
         }
@@ -87,7 +87,7 @@ namespace
             dst[k] = v;
     }
 
-    int parseIntOrNote (const Opcodes& ops, const juce::String& key, int fallback)
+    int parseIntOrNote (const Opcodes& ops, const torq::String& key, int fallback)
     {
         const auto it = ops.find (key);
         if (it == ops.end())
@@ -96,20 +96,20 @@ namespace
         return n >= 0 ? n : fallback;
     }
 
-    float parseFloat (const Opcodes& ops, const juce::String& key, float fallback)
+    float parseFloat (const Opcodes& ops, const torq::String& key, float fallback)
     {
         const auto it = ops.find (key);
         return it != ops.end() ? it->second.getFloatValue() : fallback;
     }
 
-    juce::int64 parseInt64 (const Opcodes& ops, const juce::String& key, juce::int64 fallback)
+    torq::int64 parseInt64 (const Opcodes& ops, const torq::String& key, torq::int64 fallback)
     {
         const auto it = ops.find (key);
         return it != ops.end() ? it->second.getLargeIntValue() : fallback;
     }
 }
 
-int parseNote (const juce::String& raw) noexcept
+int parseNote (const torq::String& raw) noexcept
 {
     const auto s = raw.trim().toLowerCase();
     if (s.isEmpty())
@@ -139,13 +139,13 @@ int parseNote (const juce::String& raw) noexcept
     return (midi >= 0 && midi <= 127) ? midi : -1;
 }
 
-Result parse (const juce::String& sfzText, const juce::File& baseFolder)
+Result parse (const torq::String& sfzText, const torq::File& baseFolder)
 {
     Result result;
     const auto clean = stripComments (sfzText);
 
     // Split into <header> + body chunks
-    struct Section { juce::String header, body; };
+    struct Section { torq::String header, body; };
     std::vector<Section> sections;
 
     int pos = 0;
@@ -172,7 +172,7 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
         return result;
     }
 
-    juce::String defaultPath;
+    torq::String defaultPath;
     Opcodes globalOps, groupOps;
 
     for (const auto& sec : sections)
@@ -213,7 +213,7 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
             }
 
             const auto sampleFile = baseFolder.getChildFile (rel);
-            juce::String loadErr;
+            torq::String loadErr;
             auto samplePtr = sampleFile.existsAsFile() ? Sampler::sharedSample (sampleFile, loadErr) : Sampler::SamplePtr {};
             if (samplePtr == nullptr)
             {
@@ -237,20 +237,20 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
             if (z.lowKey > z.highKey)
                 std::swap (z.lowKey, z.highKey);
 
-            z.lowVelocity = juce::jlimit (1, 127, juce::roundToInt (parseFloat (merged, "lovel", 1.0f)));
-            z.highVelocity = juce::jlimit (1, 127, juce::roundToInt (parseFloat (merged, "hivel", 127.0f)));
+            z.lowVelocity = torq::jlimit (1, 127, torq::roundToInt (parseFloat (merged, "lovel", 1.0f)));
+            z.highVelocity = torq::jlimit (1, 127, torq::roundToInt (parseFloat (merged, "hivel", 127.0f)));
             if (z.lowVelocity > z.highVelocity)
                 std::swap (z.lowVelocity, z.highVelocity);
 
             const auto transposeSt = parseFloat (merged, "transpose", 0.0f);
             const auto tuneCents = parseFloat (merged, "tune", 0.0f);
-            z.root = juce::jlimit (0, 127, z.root - juce::roundToInt (transposeSt));
-            z.tune = juce::jlimit (-100.0f, 100.0f, tuneCents);
+            z.root = torq::jlimit (0, 127, z.root - torq::roundToInt (transposeSt));
+            z.tune = torq::jlimit (-100.0f, 100.0f, tuneCents);
 
-            z.level = juce::jlimit (-48.0f, 12.0f, parseFloat (merged, "volume", 0.0f));
-            z.pan = juce::jlimit (-100.0f, 100.0f, parseFloat (merged, "pan", 0.0f));
+            z.level = torq::jlimit (-48.0f, 12.0f, parseFloat (merged, "volume", 0.0f));
+            z.pan = torq::jlimit (-100.0f, 100.0f, parseFloat (merged, "pan", 0.0f));
 
-            z.start = juce::jmax ((juce::int64) 0, parseInt64 (merged, "offset", 0));
+            z.start = torq::jmax ((torq::int64) 0, parseInt64 (merged, "offset", 0));
             const auto endOp = parseInt64 (merged, "end", -1);
             z.end = endOp > 0 ? endOp + 1 : -1;
 
@@ -271,25 +271,25 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
                 }
             }
             if (merged.count ("loop_start") > 0)
-                z.loopStart = juce::jmax ((juce::int64) 0, parseInt64 (merged, "loop_start", 0));
+                z.loopStart = torq::jmax ((torq::int64) 0, parseInt64 (merged, "loop_start", 0));
             if (merged.count ("loop_end") > 0)
                 z.loopEnd = parseInt64 (merged, "loop_end", -1) + 1;
 
             if (const auto offBy = parseInt64 (merged, "off_by", 0); offBy > 0)
-                z.choke = juce::jlimit (1, 16, (int) offBy);
+                z.choke = torq::jlimit (1, 16, (int) offBy);
             else if (const auto grp = parseInt64 (merged, "group", 0); grp > 0 && merged.count ("off_by") > 0)
-                z.choke = juce::jlimit (1, 16, (int) grp);
+                z.choke = torq::jlimit (1, 16, (int) grp);
 
             if (const auto seqLen = parseInt64 (merged, "seq_length", 0); seqLen > 1)
-                z.roundRobinGroup = juce::jlimit (1, 16, (int) std::max<juce::int64> (1, parseInt64 (merged, "group", 1)));
+                z.roundRobinGroup = torq::jlimit (1, 16, (int) std::max<torq::int64> (1, parseInt64 (merged, "group", 1)));
 
             if (! result.hasEnvelope && (merged.count ("ampeg_attack") || merged.count ("ampeg_decay") || merged.count ("ampeg_sustain") || merged.count ("ampeg_release")))
             {
                 result.hasEnvelope = true;
-                result.settings.attack  = juce::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_attack", 0.001f) * 1000.0f);
-                result.settings.decay   = juce::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_decay", 0.3f) * 1000.0f);
-                result.settings.sustain = juce::jlimit (0.0f, 100.0f, parseFloat (merged, "ampeg_sustain", 100.0f));
-                result.settings.release = juce::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_release", 0.1f) * 1000.0f);
+                result.settings.attack  = torq::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_attack", 0.001f) * 1000.0f);
+                result.settings.decay   = torq::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_decay", 0.3f) * 1000.0f);
+                result.settings.sustain = torq::jlimit (0.0f, 100.0f, parseFloat (merged, "ampeg_sustain", 100.0f));
+                result.settings.release = torq::jlimit (0.0f, 10000.0f, parseFloat (merged, "ampeg_release", 0.1f) * 1000.0f);
             }
 
             result.zones.push_back (std::move (z));
@@ -300,13 +300,13 @@ Result parse (const juce::String& sfzText, const juce::File& baseFolder)
 
     if (result.zones.empty())
         result.error = result.missingSamples > 0
-            ? ("None of the SFZ samples could be loaded (" + juce::String (result.missingSamples) + " missing).")
+            ? ("None of the SFZ samples could be loaded (" + torq::String (result.missingSamples) + " missing).")
             : "The SFZ file contains no playable regions.";
 
     return result;
 }
 
-Result loadFile (const juce::File& sfzFile)
+Result loadFile (const torq::File& sfzFile)
 {
     Result r;
     if (! sfzFile.existsAsFile())

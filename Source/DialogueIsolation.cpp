@@ -15,7 +15,7 @@ namespace
         std::vector<float> w ((size_t) size);
 
         for (int i = 0; i < size; ++i)
-            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / size));
+            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / size));
 
         return w;
     }
@@ -28,15 +28,15 @@ bool isValid (const Settings& s)
 
 float thresholdFor (float sensitivity)
 {
-    return 0.75f - 0.3f * juce::jlimit (0.0f, 100.0f, sensitivity) / 100.0f;
+    return 0.75f - 0.3f * torq::jlimit (0.0f, 100.0f, sensitivity) / 100.0f;
 }
 
-Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
+Pitch pitchOf (const torq::AudioBuffer<float>& audio, int at, double sampleRate)
 {
     // The frame (the channels mixed, Hann-windowed, zero-padded to twice its length so the
     // autocorrelation is the linear one) and its power spectrum.
     static const tq::Fft fft (pitchOrder + 1);
-    static const auto window = [] { std::vector<float> w ((size_t) pitchFrame); for (int i = 0; i < pitchFrame; ++i) w[(size_t) i] = (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / pitchFrame)); return w; }();
+    static const auto window = [] { std::vector<float> w ((size_t) pitchFrame); for (int i = 0; i < pitchFrame; ++i) w[(size_t) i] = (float) (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / pitchFrame)); return w; }();
     static const auto windowCorrelation = [] { std::vector<double> c ((size_t) pitchFrame); for (int lag = 0; lag < pitchFrame; ++lag) { auto sum = 0.0; for (int i = 0; i + lag < pitchFrame; ++i) sum += (double) window[(size_t) i] * window[(size_t) (i + lag)]; c[(size_t) lag] = sum; } return c; }();
     constexpr int padded = 2 * pitchFrame, paddedBins = padded / 2 + 1;
     std::vector<float> data ((size_t) (2 * padded), 0.0f);
@@ -87,12 +87,12 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
     // window's own taper taken out; the best, and the shortest lag whose own peak comes within 15 %
     // of it (the period itself over its multiples, even where something between the harmonics
     // turns over at the period and not at twice it), refined between the lags round it.
-    const auto shortest = juce::jmax (1, (int) (sampleRate / highestPitch)), longest = juce::jmin (pitchFrame - 2, (int) (sampleRate / lowestPitch));
+    const auto shortest = torq::jmax (1, (int) (sampleRate / highestPitch)), longest = torq::jmin (pitchFrame - 2, (int) (sampleRate / lowestPitch));
 
     if (longest <= shortest)
         return {};
 
-    const auto correlationAt = [&] (int lag) { return juce::jlimit (-1.0, 1.0, (double) data[(size_t) lag] / energy / (windowCorrelation[(size_t) lag] / windowCorrelation[0])); };
+    const auto correlationAt = [&] (int lag) { return torq::jlimit (-1.0, 1.0, (double) data[(size_t) lag] / energy / (windowCorrelation[(size_t) lag] / windowCorrelation[0])); };
     std::vector<double> correlation ((size_t) (longest + 2), 0.0);
 
     for (int lag = 1; lag <= longest + 1; ++lag)
@@ -105,11 +105,11 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
     while (trough <= longest && correlation[(size_t) trough + 1] > 0.3)
         ++trough;
 
-    const auto first = juce::jmax (shortest, trough + 1);
+    const auto first = torq::jmax (shortest, trough + 1);
     auto best = 0.0;
 
     for (int lag = first; lag <= longest; ++lag)
-        best = juce::jmax (best, correlation[(size_t) lag]);
+        best = torq::jmax (best, correlation[(size_t) lag]);
 
     if (best <= 0.0)
         return {};
@@ -136,8 +136,8 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
     {
         const auto left = correlation[(size_t) lag - 1], middle = correlation[(size_t) lag], right = correlation[(size_t) lag + 1];
         const auto curve = left - 2.0 * middle + right;
-        const auto offset = curve < 0.0 ? juce::jlimit (-0.5, 0.5, 0.5 * (left - right) / curve) : 0.0;
-        return Pitch { sampleRate / (lag + offset), juce::jlimit (0.0, 1.0, middle - 0.25 * (left - right) * offset) };
+        const auto offset = curve < 0.0 ? torq::jlimit (-0.5, 0.5, 0.5 * (left - right) / curve) : 0.0;
+        return Pitch { sampleRate / (lag + offset), torq::jlimit (0.0, 1.0, middle - 0.25 * (left - right) * offset) };
     };
 
     // Which of a pitch's first twelve harmonics (under 4 kHz) stand over the gaps round them, each
@@ -152,7 +152,7 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
         for (int h = 1; h <= harmonicsCounted && h * frequency <= 4000.0; ++h)
         {
             const auto centre = h * frequency;
-            const auto from = juce::jmax (lastBin + 1, (int) std::ceil ((centre - frequency / 4.0) / binHz)), to = juce::jmin (paddedBins - 1, (int) ((centre + frequency / 4.0) / binHz));
+            const auto from = torq::jmax (lastBin + 1, (int) std::ceil ((centre - frequency / 4.0) / binHz)), to = torq::jmin (paddedBins - 1, (int) ((centre + frequency / 4.0) / binHz));
 
             if (to < from)
                 continue;
@@ -174,7 +174,7 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
         for (size_t i = 0; i < windows.size(); ++i)
         {
             const auto before = windows[i].second, after = i + 1 < windows.size() ? windows[i + 1].second : -1.0;
-            const auto gap = juce::jmax (before, after);
+            const auto gap = torq::jmax (before, after);
 
             if (gap >= 0.0 && windows[i].first > 2.0 * gap)
                 found.push_back ((int) i);
@@ -210,14 +210,14 @@ Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate)
     return {};
 }
 
-AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, Settings settings,
+AudioDocument::Snapshot isolate (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, Settings settings,
                                  const std::function<bool (float)>& progress, Report* report)
 {
     if (! isValid (settings) || sampleRate <= 0.0)
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (start == end || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
@@ -228,12 +228,12 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
     const auto floorGain = std::pow (10.0, -settings.reductionDb / 20.0);
     const auto threshold = thresholdFor (settings.sensitivity);
     const auto binHz = sampleRate / size;
-    const auto fourK = juce::jmin (bins - 1, (int) (4000.0 / binHz)), eightK = juce::jmin (bins - 1, (int) (8000.0 / binHz)), twoK = (int) (2000.0 / binHz);
+    const auto fourK = torq::jmin (bins - 1, (int) (4000.0 / binHz)), eightK = torq::jmin (bins - 1, (int) (8000.0 / binHz)), twoK = (int) (2000.0 / binHz);
     const auto eightyHz = (int) std::ceil (80.0 / binHz);
 
     // The audio with a frame of silence before and after, so every frame of the range is covered.
     const auto padded = frames + 2 * size;
-    juce::AudioBuffer<float> in (channels, padded), out (channels, padded);
+    torq::AudioBuffer<float> in (channels, padded), out (channels, padded);
     in.clear();
     out.clear();
     s.read (in, size, start, frames);
@@ -243,10 +243,10 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
     std::vector<float> power ((size_t) bins), smoothed ((size_t) bins, 0.0f), background ((size_t) bins, 1.0e30f), gains ((size_t) bins, 1.0f);
     std::vector<float> minimumOver ((size_t) bins, 1.0e30f);   // the running minimum being gathered
     const auto steps = (padded - size) / hop + 1;
-    const auto minimumSpan = juce::jmax (1, (int) (1.5 * sampleRate / hop));   // frames the minimum is taken over
+    const auto minimumSpan = torq::jmax (1, (int) (1.5 * sampleRate / hop));   // frames the minimum is taken over
     auto gathered = 0;
     auto cancelled = false;
-    const auto holdFrames = juce::jmax (1, (int) std::lround (0.08 * sampleRate / hop));
+    const auto holdFrames = torq::jmax (1, (int) std::lround (0.08 * sampleRate / hop));
     Pitch held;
     auto heldFor = 0;
     auto reportFrames = 0, speechFrames = 0;   // the range's frames, and those read as speech
@@ -285,8 +285,8 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
         for (int k = 0; k < bins; ++k)
         {
             smoothed[(size_t) k] = step == 0 ? power[(size_t) k] : 0.7f * smoothed[(size_t) k] + 0.3f * power[(size_t) k];
-            minimumOver[(size_t) k] = juce::jmin (minimumOver[(size_t) k], smoothed[(size_t) k]);
-            background[(size_t) k] = juce::jmin (background[(size_t) k], smoothed[(size_t) k]);
+            minimumOver[(size_t) k] = torq::jmin (minimumOver[(size_t) k], smoothed[(size_t) k]);
+            background[(size_t) k] = torq::jmin (background[(size_t) k], smoothed[(size_t) k]);
         }
 
         if (++gathered >= minimumSpan)
@@ -338,7 +338,7 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
             for (int h = 1; h * pitch.frequency <= 4000.0; ++h)
             {
                 const auto centre = h * pitch.frequency;
-                const auto from = juce::jmax (eightyHz, (int) std::ceil ((centre - pitch.frequency / 4.0) / binHz)), to = juce::jmin (fourK, (int) ((centre + pitch.frequency / 4.0) / binHz));
+                const auto from = torq::jmax (eightyHz, (int) std::ceil ((centre - pitch.frequency / 4.0) / binHz)), to = torq::jmin (fourK, (int) ((centre + pitch.frequency / 4.0) / binHz));
 
                 for (int k = from; k <= to; ++k)
                     keep[(size_t) k] = 1;
@@ -391,14 +391,14 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
             auto inPower = 0.0, outPower = 0.0;
 
             for (int ch = 0; ch < channels; ++ch)
-                for (int i = from; i < juce::jmin (from + size, size + frames); ++i)
+                for (int i = from; i < torq::jmin (from + size, size + frames); ++i)
                 {
                     inPower += (double) in.getSample (ch, i) * in.getSample (ch, i);
                     outPower += (double) out.getSample (ch, i) * out.getSample (ch, i);
                 }
 
             if (inPower > 0.0)
-                falls.push_back (juce::jmin (0.0, 10.0 * std::log10 ((outPower + 1.0e-30) / inPower)));
+                falls.push_back (torq::jmin (0.0, 10.0 * std::log10 ((outPower + 1.0e-30) / inPower)));
         }
 
         std::sort (falls.begin(), falls.end());
@@ -407,7 +407,7 @@ AudioDocument::Snapshot isolate (const AudioSnapshot& s, juce::int64 start, juce
         report->loweredDb = falls.empty() ? 0.0f : (float) falls[falls.size() / 2];
     }
 
-    return AudioEdits::processRange (s, start, end, [&out] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&out] (torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             b.copyFrom (ch, 0, out, ch, size, b.getNumSamples());

@@ -4,7 +4,7 @@
 # a disk image:
 #   dist/Torqwave-<version>.dmg (the app and the licence) and its .sha256
 #
-# Usage: Scripts/package.sh [--juce <JUCE checkout>] [--jobs <n>] [--skip-tests] [--release-kit]
+# Usage: Scripts/package.sh [--jobs <n>] [--skip-tests] [--release-kit]
 #
 # Without a Developer ID the app is signed ad hoc: it runs on any Mac, but Gatekeeper asks the
 # first time it is opened (see README, "Installing").
@@ -19,14 +19,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build-release"
 dist="$root/dist"
-juce=""
 jobs=4
 tests=1
 release_kit=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --juce) juce="$2"; shift 2 ;;
         --jobs) jobs="$2"; shift 2 ;;
         --skip-tests) tests=0; shift ;;
         --release-kit) release_kit=1; shift ;;
@@ -39,7 +37,7 @@ version="$(sed -n 's/^project(Torqwave VERSION \([0-9.]*\).*/\1/p' "$root/CMakeL
 
 echo "== Building Torqwave $version (arm64 and x86_64)"
 cmake -S "$root" -B "$build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" ${juce:+-DTORQWAVE_JUCE_DIR="$juce"}
+      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave.app"

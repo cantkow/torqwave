@@ -22,7 +22,7 @@ namespace TonalBalance
 {
     enum class Style { fullMix, bassHeavy, bright, speech, orchestral };
 
-    const juce::StringArray& styleNames();
+    const torq::StringArray& styleNames();
 
     /** The target's lower and upper bounds at each twelfth-octave point, in dB relative to the mean
         over 100 Hz to 10 kHz (the centre curve has that mean at zero). */
@@ -41,13 +41,13 @@ namespace TonalBalance
         30 Hz to 16 kHz. */
     double shareWithin (const std::array<double, MatchEq::numPoints>& relativeDb, const Target&);
 
-    class Panel final : public juce::Component,
-                        private juce::Timer
+    class Panel final : public torq::Component,
+                        private torq::Timer
     {
     public:
         /** Fills the buffer (2 channels, Analysis::fftSize frames) with the newest output; returns
             the sample rate, 0 if none. */
-        std::function<double (juce::AudioBuffer<float>&)> readOutput;
+        std::function<double (torq::AudioBuffer<float>&)> readOutput;
 
         Panel();
         ~Panel() override;
@@ -64,22 +64,22 @@ namespace TonalBalance
         void setStyle (Style);
         Style getStyle() const noexcept                                            { return style; }
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
         void timerCallback() override;
         void refresh();
-        juce::Rectangle<float> plotArea() const;
+        torq::Rectangle<float> plotArea() const;
 
-        juce::ComboBox styles;
+        torq::ComboBox styles;
         Style style = Style::fullMix;
         Target target;
         std::array<double, MatchEq::numPoints> power {}, shown {};
         bool anything = false;
         double share = 0.0;
-        juce::AudioBuffer<float> recent { 2, Analysis::fftSize };
+        torq::AudioBuffer<float> recent { 2, Analysis::fftSize };
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
     };
 }

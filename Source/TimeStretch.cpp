@@ -14,10 +14,10 @@ namespace
         slope carries on through the end, so the stretcher starts and ends inside sound that
         continues smoothly and the output keeps its level to its edges (a plain mirror turns the
         slope back, and the stretcher smears that kink into the audio kept). */
-    juce::AudioBuffer<float> reflected (const juce::AudioBuffer<float>& input, int pad)
+    torq::AudioBuffer<float> reflected (const torq::AudioBuffer<float>& input, int pad)
     {
         const auto length = input.getNumSamples();
-        juce::AudioBuffer<float> padded (input.getNumChannels(), length + 2 * pad);
+        torq::AudioBuffer<float> padded (input.getNumChannels(), length + 2 * pad);
 
         for (int ch = 0; ch < input.getNumChannels(); ++ch)
         {
@@ -27,8 +27,8 @@ namespace
 
             for (int i = 1; i <= pad; ++i)
             {
-                out[pad - i] = 2.0f * in[0] - in[juce::jmin (i, length - 1)];
-                out[pad + length - 1 + i] = 2.0f * in[length - 1] - in[juce::jmax (length - 1 - i, 0)];
+                out[pad - i] = 2.0f * in[0] - in[torq::jmin (i, length - 1)];
+                out[pad + length - 1 + i] = 2.0f * in[length - 1] - in[torq::jmax (length - 1 - i, 0)];
             }
         }
 
@@ -38,13 +38,13 @@ namespace
     /** The input (ratio within shortest to longest) to round (length * ratio) samples, through a
         stretcher already set up for its pitch. As the library's exact(), but in pieces so progress
         hears how far it is and can stop it (an empty buffer then). */
-    juce::AudioBuffer<float> run (Stretcher& stretcher, const juce::AudioBuffer<float>& input, double ratio,
+    torq::AudioBuffer<float> run (Stretcher& stretcher, const torq::AudioBuffer<float>& input, double ratio,
                                   const std::function<bool (float)>& progress)
     {
         const auto channels = input.getNumChannels();
         const auto length = input.getNumSamples();
         const auto outLength = (int) std::llround ((double) length * ratio);
-        juce::AudioBuffer<float> out (channels, outLength);
+        torq::AudioBuffer<float> out (channels, outLength);
         out.clear();
 
         if (length == 0 || outLength == 0 || channels == 0)
@@ -59,7 +59,7 @@ namespace
         const auto outTotal = (int) std::llround ((double) inTotal * ratio);
         const auto rate = (float) inTotal / (float) outTotal;
         const auto seek = stretcher.outputSeekLength (rate);
-        juce::AudioBuffer<float> whole (channels, outTotal);
+        torq::AudioBuffer<float> whole (channels, outTotal);
         whole.clear();
 
         const auto inputsFrom = [&padded] (int offset)
@@ -88,22 +88,22 @@ namespace
 
         // 8192 samples of output at a time (a sixth of a second at 48 kHz), so stopping is soon
         // heard; the input to each piece in proportion.
-        const auto pieces = juce::jmax (1, outputEnd / 8192);
+        const auto pieces = torq::jmax (1, outputEnd / 8192);
 
         for (int k = 0; k < pieces; ++k)
         {
             if (progress != nullptr && ! progress ((float) k / (float) pieces))
                 return {};
 
-            const auto inFrom = (int) ((juce::int64) inputCount * k / pieces), inTo = (int) ((juce::int64) inputCount * (k + 1) / pieces);
-            const auto outFrom = (int) ((juce::int64) outputEnd * k / pieces), outTo = (int) ((juce::int64) outputEnd * (k + 1) / pieces);
+            const auto inFrom = (int) ((torq::int64) inputCount * k / pieces), inTo = (int) ((torq::int64) inputCount * (k + 1) / pieces);
+            const auto outFrom = (int) ((torq::int64) outputEnd * k / pieces), outTo = (int) ((torq::int64) outputEnd * (k + 1) / pieces);
             stretcher.process (inputsFrom (seek + inFrom), inTo - inFrom, outputsFrom (outFrom), outTo - outFrom);
         }
 
         stretcher.flush (outputsFrom (outputEnd), outTotal - outputEnd, rate);
 
         // The part that came from the input itself.
-        const auto first = juce::jlimit (0, outTotal - outLength, (int) std::llround ((double) pad * ratio));
+        const auto first = torq::jlimit (0, outTotal - outLength, (int) std::llround ((double) pad * ratio));
 
         for (int ch = 0; ch < channels; ++ch)
             out.copyFrom (ch, 0, whole, ch, first, outLength);
@@ -117,20 +117,20 @@ namespace
     }
 }
 
-juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double ratio, double sampleRate,
+torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, double ratio, double sampleRate,
                                   const std::function<bool (float)>& progress, Method method)
 {
-    ratio = juce::jlimit (shortest, longest, ratio);
+    ratio = torq::jlimit (shortest, longest, ratio);
 
     if (method == Method::torqwave)
         return PhaseVocoder::stretch (input, ratio, sampleRate, progress);
 
     Stretcher stretcher;
-    setUp (stretcher, juce::jmax (1, input.getNumChannels()), sampleRate);
+    setUp (stretcher, torq::jmax (1, input.getNumChannels()), sampleRate);
     return run (stretcher, input, ratio, progress);
 }
 
-juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, const std::vector<MapPoint>& map, double sampleRate,
+torq::AudioBuffer<float> stretchAlong (const torq::AudioBuffer<float>& input, const std::vector<MapPoint>& map, double sampleRate,
                                        const std::function<bool (float)>& progress)
 {
     const auto channels = input.getNumChannels();
@@ -149,9 +149,9 @@ juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, co
     // its neighbours, and the parts crossfaded over joinSeconds where they meet.
     const auto outLength = (int) std::llround (map.back().out);
     const auto context = (int) std::llround (0.25 * sampleRate);
-    const auto half = juce::jmax (1, (int) std::llround (joinSeconds * sampleRate) / 2);
+    const auto half = torq::jmax (1, (int) std::llround (joinSeconds * sampleRate) / 2);
     const auto parts = map.size() - 1;
-    juce::AudioBuffer<float> out (channels, outLength);
+    torq::AudioBuffer<float> out (channels, outLength);
     out.clear();
 
     for (size_t i = 1; i < map.size(); ++i)
@@ -159,10 +159,10 @@ juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, co
         const auto& a = map[i - 1];
         const auto& b = map[i];
         const auto ratio = (b.out - a.out) / (b.in - a.in);
-        const auto from = juce::jmax (0, (int) std::floor (a.in) - context);
-        const auto to = juce::jmin (length, (int) std::ceil (b.in) + context);
+        const auto from = torq::jmax (0, (int) std::floor (a.in) - context);
+        const auto to = torq::jmin (length, (int) std::ceil (b.in) + context);
 
-        juce::AudioBuffer<float> piece (channels, to - from);
+        torq::AudioBuffer<float> piece (channels, to - from);
 
         for (int ch = 0; ch < channels; ++ch)
             piece.copyFrom (ch, 0, input, ch, from, to - from);
@@ -188,11 +188,11 @@ juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, co
         const auto last = i < map.size() - 1 ? outB : outLength;
         const auto shift = (a.in - (double) from) * ratio - a.out;
 
-        for (int o = juce::jmax (0, first); o < juce::jmin (outLength, last); ++o)
+        for (int o = torq::jmax (0, first); o < torq::jmin (outLength, last); ++o)
         {
             const auto at = (int) std::llround ((double) o + shift);
 
-            if (! juce::isPositiveAndBelow (at, stretched.getNumSamples()))
+            if (! torq::isPositiveAndBelow (at, stretched.getNumSamples()))
                 continue;
 
             auto weight = 1.0f;
@@ -211,20 +211,20 @@ juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, co
     return out;
 }
 
-juce::AudioBuffer<float> shiftPitch (const juce::AudioBuffer<float>& input, double semitones, double sampleRate,
+torq::AudioBuffer<float> shiftPitch (const torq::AudioBuffer<float>& input, double semitones, double sampleRate,
                                      const std::function<bool (float)>& progress, Method method)
 {
     if (method == Method::torqwave)
     {
         // Longer by the pitch ratio, then played that much faster: higher by it, and as long as before.
-        const auto ratio = std::pow (2.0, juce::jlimit (-widestShift, widestShift, semitones) / 12.0);
+        const auto ratio = std::pow (2.0, torq::jlimit (-widestShift, widestShift, semitones) / 12.0);
         const auto part = [&progress] (float from, float to)
         {
             return [&progress, from, to] (float p) { return progress == nullptr || progress (from + (to - from) * p); };
         };
 
         const auto stretched = PhaseVocoder::stretch (input, ratio, sampleRate, part (0.0f, 0.8f));
-        juce::AudioBuffer<float> out;
+        torq::AudioBuffer<float> out;
 
         if (stretched.getNumSamples() == 0 && input.getNumSamples() > 0)
             return {};
@@ -238,8 +238,8 @@ juce::AudioBuffer<float> shiftPitch (const juce::AudioBuffer<float>& input, doub
     }
 
     Stretcher stretcher;
-    setUp (stretcher, juce::jmax (1, input.getNumChannels()), sampleRate);
-    stretcher.setTransposeSemitones ((float) juce::jlimit (-widestShift, widestShift, semitones));
+    setUp (stretcher, torq::jmax (1, input.getNumChannels()), sampleRate);
+    stretcher.setTransposeSemitones ((float) torq::jlimit (-widestShift, widestShift, semitones));
     return run (stretcher, input, 1.0, progress);
 }
 
@@ -249,10 +249,10 @@ namespace
         (or a quarter of the range when that is shorter), from the original into the processed
         at the start and back at the end, so the joins don't click. A join at the file's start
         or end needs none. */
-    void blendJoins (juce::AudioBuffer<float>& processed, const juce::AudioBuffer<float>& original, bool atStart, bool atEnd, double rate)
+    void blendJoins (torq::AudioBuffer<float>& processed, const torq::AudioBuffer<float>& original, bool atStart, bool atEnd, double rate)
     {
         const auto length = processed.getNumSamples(), originalLength = original.getNumSamples();
-        const auto frames = juce::jmin ((int) std::llround (joinSeconds * rate), length / 4, originalLength / 4);
+        const auto frames = torq::jmin ((int) std::llround (joinSeconds * rate), length / 4, originalLength / 4);
 
         if (frames <= 0)
             return;
@@ -279,19 +279,19 @@ namespace
     }
 }
 
-AudioDocument::Snapshot processRange (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double ratio, double rate,
-                                      const std::function<juce::AudioBuffer<float> (const juce::AudioBuffer<float>&)>& process)
+AudioDocument::Snapshot processRange (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double ratio, double rate,
+                                      const std::function<torq::AudioBuffer<float> (const torq::AudioBuffer<float>&)>& process)
 {
     constexpr double contextSeconds = 0.25;
-    start = juce::jlimit ((juce::int64) 0, audio.getNumFrames(), start);
-    end = juce::jlimit (start, audio.getNumFrames(), end);
-    const auto context = (juce::int64) std::llround (contextSeconds * rate);
-    const auto from = juce::jmax ((juce::int64) 0, start - context), to = juce::jmin (audio.getNumFrames(), end + context);
+    start = torq::jlimit ((torq::int64) 0, audio.getNumFrames(), start);
+    end = torq::jlimit (start, audio.getNumFrames(), end);
+    const auto context = (torq::int64) std::llround (contextSeconds * rate);
+    const auto from = torq::jmax ((torq::int64) 0, start - context), to = torq::jmin (audio.getNumFrames(), end + context);
 
     if (end <= start || to - from > std::numeric_limits<int>::max())
         return nullptr;
 
-    juce::AudioBuffer<float> wide (audio.getNumChannels(), (int) (to - from));
+    torq::AudioBuffer<float> wide (audio.getNumChannels(), (int) (to - from));
     audio.read (wide, 0, from, wide.getNumSamples());
     const auto worked = process (wide);
 
@@ -299,9 +299,9 @@ AudioDocument::Snapshot processRange (const AudioSnapshot& audio, juce::int64 st
         return nullptr;
 
     const auto length = (int) (end - start);
-    const auto first = juce::jlimit (0, worked.getNumSamples(), (int) std::llround ((double) (start - from) * ratio));
-    const auto count = juce::jmin (worked.getNumSamples() - first, (int) std::llround ((double) length * ratio));
-    juce::AudioBuffer<float> original (audio.getNumChannels(), length), processed (worked.getNumChannels(), count);
+    const auto first = torq::jlimit (0, worked.getNumSamples(), (int) std::llround ((double) (start - from) * ratio));
+    const auto count = torq::jmin (worked.getNumSamples() - first, (int) std::llround ((double) length * ratio));
+    torq::AudioBuffer<float> original (audio.getNumChannels(), length), processed (worked.getNumChannels(), count);
 
     for (int ch = 0; ch < wide.getNumChannels(); ++ch)
     {
@@ -310,21 +310,21 @@ AudioDocument::Snapshot processRange (const AudioSnapshot& audio, juce::int64 st
     }
 
     blendJoins (processed, original, start == 0, end == audio.getNumFrames(), rate);
-    const auto frames = (juce::int64) processed.getNumSamples();
+    const auto frames = (torq::int64) processed.getNumSamples();
     AudioClip clip { processed.getNumChannels(), rate, { { std::make_shared<const AudioBlock> (std::move (processed)), 0, frames } } };
     return AudioEdits::replaceWithClip (audio, start, end, clip);
 }
 
-AudioDocument::Snapshot stretchRange (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double ratio, double rate,
+AudioDocument::Snapshot stretchRange (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double ratio, double rate,
                                       const std::function<bool (float)>& progress, Method method)
 {
-    ratio = juce::jlimit (shortest, longest, ratio);
-    return processRange (audio, start, end, ratio, rate, [&] (const juce::AudioBuffer<float>& in) { return stretch (in, ratio, rate, progress, method); });
+    ratio = torq::jlimit (shortest, longest, ratio);
+    return processRange (audio, start, end, ratio, rate, [&] (const torq::AudioBuffer<float>& in) { return stretch (in, ratio, rate, progress, method); });
 }
 
-AudioDocument::Snapshot shiftRange (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double semitones, double rate,
+AudioDocument::Snapshot shiftRange (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double semitones, double rate,
                                     const std::function<bool (float)>& progress, Method method)
 {
-    return processRange (audio, start, end, 1.0, rate, [&] (const juce::AudioBuffer<float>& in) { return shiftPitch (in, semitones, rate, progress, method); });
+    return processRange (audio, start, end, 1.0, rate, [&] (const torq::AudioBuffer<float>& in) { return shiftPitch (in, semitones, rate, progress, method); });
 }
 }

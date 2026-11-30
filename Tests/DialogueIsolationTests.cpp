@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/DialogueIsolation.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,19 +10,19 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Three seconds: a voice-like buzz (150 Hz, twenty harmonics falling 6 dB an octave) from 1 to
         2 s, over a steady background of noise at -30 dB and a 525 Hz tone at -24 dB throughout. */
-    juce::AudioBuffer<float> scene (bool withVoice, bool withBackground)
+    torq::AudioBuffer<float> scene (bool withVoice, bool withBackground)
     {
-        juce::Random r (9);
-        juce::AudioBuffer<float> b (1, 3 * 48000);
+        torq::Random r (9);
+        torq::AudioBuffer<float> b (1, 3 * 48000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -31,10 +31,10 @@ namespace
 
             if (withVoice && t >= 1.0 && t < 2.0)
                 for (int h = 1; h <= 20; ++h)
-                    v += 0.25 / h * std::sin (juce::MathConstants<double>::twoPi * 150.0 * h * t);
+                    v += 0.25 / h * std::sin (torq::MathConstants<double>::twoPi * 150.0 * h * t);
 
             if (withBackground)
-                v += 0.03 * (r.nextDouble() * 2.0 - 1.0) + 0.06 * std::sin (juce::MathConstants<double>::twoPi * 525.0 * t);
+                v += 0.03 * (r.nextDouble() * 2.0 - 1.0) + 0.06 * std::sin (torq::MathConstants<double>::twoPi * 525.0 * t);
 
             b.setSample (0, i, (float) v);
         }
@@ -42,23 +42,23 @@ namespace
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
         for (int i = from; i < to; ++i)
             sum += (double) b.getSample (0, i) * b.getSample (0, i);
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-20, sum / (to - from)));
+        return 10.0 * std::log10 (torq::jmax (1.0e-20, sum / (to - from)));
     }
 
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -90,22 +90,22 @@ void runDialogueIsolationTests()
         for (const auto hz : { 48000.0, 96000.0 })
             for (const auto formant : { 6.0, 1.0 })
             {
-                juce::AudioBuffer<float> b (1, 8192);
+                torq::AudioBuffer<float> b (1, 8192);
 
                 for (int i = 0; i < b.getNumSamples(); ++i)
                 {
                     auto v = 0.0;
 
                     for (int h = 1; h <= 24; ++h)
-                        v += (h == 3 ? formant : h == 1 && formant > 1.0 ? 0.2 : 1.0) / h * std::sin (juce::MathConstants<double>::twoPi * 80.0 * h * i / hz + 0.7 * h);
+                        v += (h == 3 ? formant : h == 1 && formant > 1.0 ? 0.2 : 1.0) / h * std::sin (torq::MathConstants<double>::twoPi * 80.0 * h * i / hz + 0.7 * h);
 
                     b.setSample (0, i, (float) (0.1 * v));
                 }
 
                 const auto p = DialogueIsolation::pitchOf (b, 2048, hz);
                 std::cout << "      pitch at " << hz << " Hz, formant x" << formant << ": " << p.frequency << " Hz, voicing " << p.voicing << std::endl;
-                worstFrequency = juce::jmax (worstFrequency, std::abs (p.frequency - 80.0));
-                (formant > 1.0 ? leastFormantVoicing : leastPlainVoicing) = juce::jmin (formant > 1.0 ? leastFormantVoicing : leastPlainVoicing, p.voicing);
+                worstFrequency = torq::jmax (worstFrequency, std::abs (p.frequency - 80.0));
+                (formant > 1.0 ? leastFormantVoicing : leastPlainVoicing) = torq::jmin (formant > 1.0 ? leastFormantVoicing : leastPlainVoicing, p.voicing);
             }
 
         check (worstFrequency < 80.0 * 0.045 && leastFormantVoicing > 0.8 && leastPlainVoicing > 0.75,
@@ -117,7 +117,7 @@ void runDialogueIsolationTests()
     // voice too (it is not a harmonic of 150 Hz); a clean voice passes within 0.5 dB; cancelling.
     {
         const auto in = scene (true, true);
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         DialogueIsolation::Settings s;
         s.reductionDb = 12.0f;
         const auto out = readAll (*DialogueIsolation::isolate (*snap, 0, in.getNumSamples(), rate, s));
@@ -125,12 +125,12 @@ void runDialogueIsolationTests()
         auto worstHarmonic = 0.0;
 
         for (int h = 1; h <= 8; ++h)
-            worstHarmonic = juce::jmax (worstHarmonic, std::abs (20.0 * std::log10 (amplitude (out, 150.0 * h, 56000, 24000) / amplitude (in, 150.0 * h, 56000, 24000))));
+            worstHarmonic = torq::jmax (worstHarmonic, std::abs (20.0 * std::log10 (amplitude (out, 150.0 * h, 56000, 24000) / amplitude (in, 150.0 * h, 56000, 24000))));
 
         const auto toneDuring = 20.0 * std::log10 (amplitude (out, 525.0, 56000, 24000) / amplitude (in, 525.0, 56000, 24000));
 
         const auto clean = scene (true, false);
-        const auto cleanOut = readAll (*DialogueIsolation::isolate (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (clean)), 0, clean.getNumSamples(), rate, s));
+        const auto cleanOut = readAll (*DialogueIsolation::isolate (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (clean)), 0, clean.getNumSamples(), rate, s));
         const auto cleanKept = rmsDb (cleanOut, 52000, 92000) - rmsDb (clean, 52000, 92000);
 
         const auto cancelled = DialogueIsolation::isolate (*snap, 0, in.getNumSamples(), rate, s, [] (float) { return false; }) == nullptr;
@@ -153,8 +153,8 @@ void runDialogueIsolationTests()
         s.reductionDb = 12.0f;
         const auto in = scene (true, true), alone = scene (false, true);
         DialogueIsolation::Report withVoice, background;
-        DialogueIsolation::isolate (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s, {}, &withVoice);
-        DialogueIsolation::isolate (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (alone)), 0, alone.getNumSamples(), rate, s, {}, &background);
+        DialogueIsolation::isolate (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s, {}, &withVoice);
+        DialogueIsolation::isolate (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (alone)), 0, alone.getNumSamples(), rate, s, {}, &background);
         std::cout << "      report: with the voice, speech in " << withVoice.speechShare << " of the frames, the typical block " << withVoice.loweredDb
                   << " dB; the background alone " << background.speechShare << ", " << background.loweredDb << " dB" << std::endl;
         check (withVoice.speechShare > 0.25f && withVoice.speechShare < 0.5f && background.speechShare < 0.1f && background.loweredDb < -9.0f && background.loweredDb > -13.0f,

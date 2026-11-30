@@ -1,14 +1,14 @@
 #include "RackCopy.h"
 #include "TrackEffects.h"
 
-RackCopy::RackCopy (juce::AudioProcessorGraph::Node::Ptr s, std::unique_ptr<juce::AudioPluginInstance> c)
-    : AudioProcessor (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                       .withOutput ("Out", juce::AudioChannelSet::stereo(), true)),
+RackCopy::RackCopy (torq::AudioProcessorGraph::Node::Ptr s, std::unique_ptr<torq::AudioPluginInstance> c)
+    : AudioProcessor (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                       .withOutput ("Out", torq::AudioChannelSet::stereo(), true)),
       slot (std::move (s)), copy (std::move (c))
 {
-    if (auto* original = dynamic_cast<juce::AudioPluginInstance*> (slot->getProcessor()))
+    if (auto* original = dynamic_cast<torq::AudioPluginInstance*> (slot->getProcessor()))
     {
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         original->getStateInformation (state);
         copy->setStateInformation (state.getData(), (int) state.getSize());
     }
@@ -23,30 +23,30 @@ void RackCopy::prepareToPlay (double sampleRate, int maximumBlockSize)
     p.enableAllBuses();
 
     if (p.getBusCount (true) > 0)
-        p.setChannelLayoutOfBus (true, 0, juce::AudioChannelSet::stereo());
+        p.setChannelLayoutOfBus (true, 0, torq::AudioChannelSet::stereo());
     if (p.getBusCount (false) > 0)
-        p.setChannelLayoutOfBus (false, 0, juce::AudioChannelSet::stereo());
+        p.setChannelLayoutOfBus (false, 0, torq::AudioChannelSet::stereo());
 
     p.setRateAndBufferSizeDetails (sampleRate, maximumBlockSize);
     p.prepareToPlay (sampleRate, maximumBlockSize);
-    work.setSize (juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), maximumBlockSize);
+    work.setSize (torq::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), maximumBlockSize);
     setLatencySamples (p.getLatencySamples());
 }
 
-void RackCopy::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void RackCopy::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     auto& p = *copy;
     const auto n = buffer.getNumSamples();
 
-    if (auto* original = dynamic_cast<juce::AudioPluginInstance*> (slot->getProcessor()))
+    if (auto* original = dynamic_cast<torq::AudioPluginInstance*> (slot->getProcessor()))
         TrackEffects::followParameters (*original, p);
 
     if (n > work.getNumSamples())
         work.setSize (work.getNumChannels(), n, false, false, true);
 
-    juce::AudioBuffer<float> view (work.getArrayOfWritePointers(), work.getNumChannels(), n);
+    torq::AudioBuffer<float> view (work.getArrayOfWritePointers(), work.getNumChannels(), n);
     view.clear();
-    const auto ins = juce::jmin (2, juce::jmax (1, p.getBusCount (true) > 0 ? p.getChannelCountOfBus (true, 0) : 0));
+    const auto ins = torq::jmin (2, torq::jmax (1, p.getBusCount (true) > 0 ? p.getChannelCountOfBus (true, 0) : 0));
     view.copyFrom (0, 0, buffer, 0, 0, n);
 
     if (ins == 1)

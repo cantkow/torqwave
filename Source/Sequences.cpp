@@ -147,7 +147,7 @@ namespace
         return list;
     }
 
-    const Kind* find (const juce::String& id)
+    const Kind* find (const torq::String& id)
     {
         for (auto& k : table())
             if (id == k.id)
@@ -183,7 +183,7 @@ namespace
 
         for (size_t b = 0; b < 3; ++b)
         {
-            const juce::String id (ids[b]);
+            const torq::String id (ids[b]);
             s.bands[b] = { get (v, (id + "Attack").toRawUTF8()), get (v, (id + "Sustain").toRawUTF8()) };
         }
 
@@ -202,12 +202,12 @@ namespace
 
     Dither::Settings ditherOf (const Values& v)
     {
-        return { juce::roundToInt (get (v, "bits")) == 1 ? 24 : 16, (Dither::Shaping) juce::jlimit (0, 2, juce::roundToInt (get (v, "shaping"))) };
+        return { torq::roundToInt (get (v, "bits")) == 1 ? 24 : 16, (Dither::Shaping) torq::jlimit (0, 2, torq::roundToInt (get (v, "shaping"))) };
     }
 
     Maximizer::Settings maximizerOf (const Values& v)
     {
-        return { get (v, "gain"), get (v, "ceiling"), (Maximizer::Character) juce::jlimit (0, 2, juce::roundToInt (get (v, "character"))), get (v, "emphasis") };
+        return { get (v, "gain"), get (v, "ceiling"), (Maximizer::Character) torq::jlimit (0, 2, torq::roundToInt (get (v, "character"))), get (v, "emphasis") };
     }
 
     Exciter::Settings exciterOf (const Values& v)
@@ -221,8 +221,8 @@ namespace
 
         for (size_t b = 0; b < 3; ++b)
         {
-            const juce::String id (ids[b]);
-            s.bands[b] = { get (v, (id + "Drive").toRawUTF8()), (Exciter::Curve) juce::jlimit (0, 2, juce::roundToInt (get (v, (id + "Curve").toRawUTF8()))),
+            const torq::String id (ids[b]);
+            s.bands[b] = { get (v, (id + "Drive").toRawUTF8()), (Exciter::Curve) torq::jlimit (0, 2, torq::roundToInt (get (v, (id + "Curve").toRawUTF8()))),
                            get (v, (id + "Mix").toRawUTF8()) };
         }
 
@@ -231,7 +231,7 @@ namespace
 
     Multiband::DeEsser deEsserOf (const Values& v)
     {
-        return { get (v, "frequency"), get (v, "threshold"), get (v, "reduction"), juce::roundToInt (get (v, "mode")) == 1, get (v, "linearPhase") > 0.5 };
+        return { get (v, "frequency"), get (v, "threshold"), get (v, "reduction"), torq::roundToInt (get (v, "mode")) == 1, get (v, "linearPhase") > 0.5 };
     }
 
     Modulation::Delay delayOf (const Values& v)
@@ -252,7 +252,7 @@ namespace
 
     PitchCorrection::Settings tuningOf (const Values& v)
     {
-        return { (int) std::lround (get (v, "key")), (PitchCorrection::Scale) juce::jlimit (0, 2, (int) std::lround (get (v, "scale"))),
+        return { (int) std::lround (get (v, "key")), (PitchCorrection::Scale) torq::jlimit (0, 2, (int) std::lround (get (v, "scale"))),
                  (float) get (v, "speed"), (float) get (v, "strength") };
     }
 
@@ -274,25 +274,25 @@ namespace
 
     Equalizer::Band bandOf (const Values& v)
     {
-        return { (Equalizer::BandType) juce::jlimit (0, 4, (int) get (v, "type")), get (v, "frequency"), get (v, "gain"), get (v, "q") };
+        return { (Equalizer::BandType) torq::jlimit (0, 4, (int) get (v, "type")), get (v, "frequency"), get (v, "gain"), get (v, "q") };
     }
 
-    juce::String number (double x)
+    torq::String number (double x)
     {
-        auto s = juce::String (x, 3);
+        auto s = torq::String (x, 3);
 
         if (s.containsChar ('.'))
             s = s.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
 
-        return s == "-0" ? juce::String ("0") : s;
+        return s == "-0" ? torq::String ("0") : s;
     }
 }
 
-const juce::StringArray& kinds()
+const torq::StringArray& kinds()
 {
-    static const juce::StringArray list = []
+    static const torq::StringArray list = []
     {
-        juce::StringArray ids;
+        torq::StringArray ids;
 
         for (auto& k : table())
             ids.add (k.id);
@@ -302,10 +302,10 @@ const juce::StringArray& kinds()
     return list;
 }
 
-juce::String Step::name() const
+torq::String Step::name() const
 {
     if (kind == "gain")
-        return "Gain " + juce::String ((float) get (values, "db"), 2) + " dB";
+        return "Gain " + torq::String ((float) get (values, "db"), 2) + " dB";
 
     if (kind == "matchLoudness")
         return "Match Loudness " + Loudness::format (get (values, "target"), "LUFS");
@@ -314,49 +314,49 @@ juce::String Step::name() const
         return "Meet " + Delivery::specFor (get (values, "target"), get (values, "tolerance"), get (values, "ceiling")).name;
 
     if (kind == "convertRate")
-        return "Convert to " + juce::String (get (values, "rate") / 1000.0, 1) + " kHz";
+        return "Convert to " + torq::String (get (values, "rate") / 1000.0, 1) + " kHz";
 
     if (kind == "levelSpeech")
         return "Level Speech to " + Loudness::format (get (values, "target"), "LUFS");
 
     if (kind == "centre")
-        return juce::String (get (values, "keep") > 0.5 ? "Extract" : "Remove") + " Centre " + juce::String (get (values, "reduction"), 1) + " dB";
+        return torq::String (get (values, "keep") > 0.5 ? "Extract" : "Remove") + " Centre " + torq::String (get (values, "reduction"), 1) + " dB";
 
     if (kind == "dereverb")
-        return "Reduce Reverb " + juce::String (get (values, "reduction"), 1) + " dB";
+        return "Reduce Reverb " + torq::String (get (values, "reduction"), 1) + " dB";
 
     // Torqwave's own stretch is named; Signalsmith Stretch, the default, is not.
-    const auto method = juce::String (get (values, "method") > 0.5 ? " (Torqwave Stretch)" : "");
+    const auto method = torq::String (get (values, "method") > 0.5 ? " (Torqwave Stretch)" : "");
 
     if (kind == "stretch")
-        return "Stretch to " + juce::String (get (values, "percent"), 1) + "%" + method;
+        return "Stretch to " + torq::String (get (values, "percent"), 1) + "%" + method;
 
     if (kind == "extremeStretch")
-        return "Extreme Stretch " + juce::String (get (values, "factor"), 1) + "x";
+        return "Extreme Stretch " + torq::String (get (values, "factor"), 1) + "x";
 
     if (kind == "pitch")
     {
         const auto semitones = get (values, "semitones");
-        return "Shift Pitch " + juce::String (semitones > 0.0 ? "+" : "") + juce::String (semitones, 2) + " Semitones" + method;
+        return "Shift Pitch " + torq::String (semitones > 0.0 ? "+" : "") + torq::String (semitones, 2) + " Semitones" + method;
     }
 
     const auto* k = find (kind);
-    return k != nullptr ? juce::String (k->name) : kind;
+    return k != nullptr ? torq::String (k->name) : kind;
 }
 
-juce::String Step::settingsText() const
+torq::String Step::settingsText() const
 {
     if (kind == "rack")
     {
         const auto slots = rack != nullptr ? rack->getNumChildElements() : 0;
-        return juce::String (slots) + (slots == 1 ? " effect" : " effects");
+        return torq::String (slots) + (slots == 1 ? " effect" : " effects");
     }
 
-    juce::StringArray parts;
+    torq::StringArray parts;
 
     if (const auto* k = find (kind))
         for (auto* id : k->values)
-            parts.add (juce::String (id) + " " + number (get (values, id)));
+            parts.add (torq::String (id) + " " + number (get (values, id)));
 
     return parts.joinIntoString (", ");
 }
@@ -364,10 +364,10 @@ juce::String Step::settingsText() const
 namespace
 {
     /** The ranges of the newer kinds' settings, as their dialogs allow. */
-    const std::map<juce::String, std::pair<double, double>>& rangesOf (const juce::String& kind)
+    const std::map<torq::String, std::pair<double, double>>& rangesOf (const torq::String& kind)
     {
-        using R = std::map<juce::String, std::pair<double, double>>;
-        static const std::map<juce::String, R> all {
+        using R = std::map<torq::String, std::pair<double, double>>;
+        static const std::map<torq::String, R> all {
             { "removeHum", { { "frequency", { 20, 1000 } }, { "harmonics", { 1, 40 } }, { "q", { 5, 200 } } } },
             { "declip", { { "threshold", { 50, 100 } }, { "keepPeak", { 0, 1 } } } },
             { "gainRamp", { { "from", { -96, 24 } }, { "to", { -96, 24 } } } },
@@ -407,7 +407,7 @@ namespace
     }
 }
 
-juce::String problem (const Step& step, double rate)
+torq::String problem (const Step& step, double rate)
 {
     const auto* k = find (step.kind);
 
@@ -416,10 +416,10 @@ juce::String problem (const Step& step, double rate)
 
     for (auto* id : k->values)
         if (step.values.count (id) == 0 || ! std::isfinite (step.values.at (id)))
-            return "it has no " + juce::String (id) + " setting.";
+            return "it has no " + torq::String (id) + " setting.";
 
     const auto& v = step.values;
-    const auto bad = [] { return juce::String ("a setting is out of range."); };
+    const auto bad = [] { return torq::String ("a setting is out of range."); };
 
     for (const auto& [id, range] : rangesOf (step.kind))
         if (get (v, id.toRawUTF8()) < range.first || get (v, id.toRawUTF8()) > range.second)
@@ -431,7 +431,7 @@ juce::String problem (const Step& step, double rate)
         || ((step.kind == "noiseReduction" || step.kind == "ambienceMatch") && get (v, "printEnd") <= get (v, "printStart"))
         || (step.kind == "spectralRecovery" && get (v, "cutoff") > 0.0 && get (v, "cutoff") < 1000.0)
         || (step.kind == "generateNoise"
-            && get (v, "level") > Generator::maxLevelDb ((Generator::Colour) juce::jlimit (0, 2, juce::roundToInt (get (v, "colour"))))))
+            && get (v, "level") > Generator::maxLevelDb ((Generator::Colour) torq::jlimit (0, 2, torq::roundToInt (get (v, "colour"))))))
         return bad();
 
     if (step.kind == "rack" && step.rack == nullptr)
@@ -445,11 +445,11 @@ juce::String problem (const Step& step, double rate)
 
     if ((step.kind == "stretch" && (get (v, "percent") < TimeStretch::shortest * 100.0 || get (v, "percent") > TimeStretch::longest * 100.0))
         || (step.kind == "pitch" && std::abs (get (v, "semitones")) > TimeStretch::widestShift)
-        || ((step.kind == "stretch" || step.kind == "pitch") && ! juce::exactlyEqual (get (v, "method"), 0.0) && ! juce::exactlyEqual (get (v, "method"), 1.0)))
+        || ((step.kind == "stretch" || step.kind == "pitch") && ! torq::exactlyEqual (get (v, "method"), 0.0) && ! torq::exactlyEqual (get (v, "method"), 1.0)))
         return bad();
 
     if ((step.kind == "deEsser" || step.kind == "multibandWidth" || step.kind == "exciter" || step.kind == "transientShaper")
-        && ! juce::exactlyEqual (get (v, "linearPhase"), 0.0) && ! juce::exactlyEqual (get (v, "linearPhase"), 1.0))
+        && ! torq::exactlyEqual (get (v, "linearPhase"), 0.0) && ! torq::exactlyEqual (get (v, "linearPhase"), 1.0))
         return bad();
 
     if (step.kind == "deliverySpec" && ! Delivery::isValid (get (v, "target"), get (v, "tolerance"), get (v, "ceiling")))
@@ -485,14 +485,14 @@ juce::String problem (const Step& step, double rate)
     return {};
 }
 
-Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::int64 end, double rate,
-              const Markers& markers, juce::AudioPluginFormatManager* plugins, const std::function<bool (float)>& progress)
+Result apply (const Step& step, const Snapshot& audio, torq::int64 start, torq::int64 end, double rate,
+              const Markers& markers, torq::AudioPluginFormatManager* plugins, const std::function<bool (float)>& progress)
 {
     Result out;
     out.sampleRate = rate;
     out.markers = markers;
-    start = juce::jlimit ((juce::int64) 0, audio->getNumFrames(), start);
-    end = juce::jlimit (start, audio->getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, audio->getNumFrames(), start);
+    end = torq::jlimit (start, audio->getNumFrames(), end);
     out.start = start;
     out.end = end;
 
@@ -503,14 +503,14 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     const auto& v = step.values;
     const auto& k = step.kind;
 
-    const auto toFrames = [rate] (double seconds) { return (juce::int64) std::llround (seconds * rate); };
+    const auto toFrames = [rate] (double seconds) { return (torq::int64) std::llround (seconds * rate); };
     const auto keepGoing = [&progress] (float f) { return progress == nullptr || progress (f); };
-    const auto shapeOf = [&v] { return (FadeShape) juce::jlimit (0, 4, juce::roundToInt (get (v, "shape"))); };
+    const auto shapeOf = [&v] { return (FadeShape) torq::jlimit (0, 4, torq::roundToInt (get (v, "shape"))); };
     int skipped = 0;
 
     if (k == "removeHum")
     {
-        out.snapshot = Restoration::removeHum (s, start, end, rate, { get (v, "frequency"), juce::roundToInt (get (v, "harmonics")), get (v, "q") });
+        out.snapshot = Restoration::removeHum (s, start, end, rate, { get (v, "frequency"), torq::roundToInt (get (v, "harmonics")), get (v, "q") });
     }
     else if (k == "declip")
     {
@@ -520,12 +520,12 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
         if (r.audio == nullptr)
             out.notes.add ("no clipping found to repair");
         else if (r.tooLong > 0)
-            out.notes.add (juce::String (r.tooLong) + " clipped runs too long to rebuild");
+            out.notes.add (torq::String (r.tooLong) + " clipped runs too long to rebuild");
     }
     else if (k == "gainRamp")       out.snapshot = AudioEdits::gainRamp (s, start, end, (float) get (v, "from"), (float) get (v, "to"));
     else if (k == "panRamp")        out.snapshot = AudioEdits::balanceRamp (s, start, end, (float) (get (v, "from") / 100.0), (float) (get (v, "to") / 100.0));
     else if (k == "fadeEdges")      out.snapshot = AudioEdits::fadeEdges (s, start, end, toFrames (get (v, "ms") / 1000.0), shapeOf());
-    else if (k == "noiseGate")      out.snapshot = AudioEdits::gateQuiet (s, start, end, juce::Decibels::decibelsToGain ((float) get (v, "level"), -200.0f),
+    else if (k == "noiseGate")      out.snapshot = AudioEdits::gateQuiet (s, start, end, torq::Decibels::decibelsToGain ((float) get (v, "level"), -200.0f),
                                                                           toFrames (get (v, "length")), toFrames (0.01));
     else if (k == "silenceOutside") out.snapshot = AudioEdits::silenceOutside (s, start, end);
     else if (k == "silenceLeft")    out.snapshot = AudioEdits::silenceChannel (s, start, end, 0);
@@ -542,7 +542,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
         }
 
         out.snapshot = r->snapshot;
-        out.notes.add (juce::String (r->repaired) + " clicks repaired" + (r->skipped > 0 ? ", " + juce::String (r->skipped) + " left (too long)" : juce::String()));
+        out.notes.add (torq::String (r->repaired) + " clicks repaired" + (r->skipped > 0 ? ", " + torq::String (r->skipped) + " left (too long)" : torq::String()));
     }
     else if (k == "adaptiveDenoise")
         out.snapshot = AdaptiveDenoise::reduce (s, start, end, rate, { (float) get (v, "reduction"), (float) get (v, "threshold"), (float) get (v, "tracking") }, keepGoing);
@@ -576,7 +576,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
 
         for (size_t b = 0; b < 3; ++b)
         {
-            const juce::String id (ids[b]);
+            const torq::String id (ids[b]);
             auto& c = m.bands[b];
             c.thresholdDb = get (v, (id + "Threshold").toRawUTF8());
             c.ratio = get (v, (id + "Ratio").toRawUTF8());
@@ -607,7 +607,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     else if (k == "shortenPauses")
     {
         const auto keep = toFrames (get (v, "length"));
-        const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (s, juce::Decibels::decibelsToGain ((float) get (v, "level"), -200.0f),
+        const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (s, torq::Decibels::decibelsToGain ((float) get (v, "level"), -200.0f),
                                                                      keep + 1, std::numeric_limits<size_t>::max()), keep);
         auto shortened = audio;
 
@@ -627,8 +627,8 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     }
     else if (k == "noiseReduction" || k == "ambienceMatch")
     {
-        const auto printStart = juce::jlimit ((juce::int64) 0, s.getNumFrames(), toFrames (get (v, "printStart")));
-        const auto printEnd = juce::jlimit (printStart, s.getNumFrames(), toFrames (get (v, "printEnd")));
+        const auto printStart = torq::jlimit ((torq::int64) 0, s.getNumFrames(), toFrames (get (v, "printStart")));
+        const auto printEnd = torq::jlimit (printStart, s.getNumFrames(), toFrames (get (v, "printEnd")));
 
         if (k == "noiseReduction")
         {
@@ -651,23 +651,23 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     else if (k == "spectralAttenuate" || k == "spectralRemove")
     {
         const auto db = k == "spectralRemove" ? -std::numeric_limits<float>::infinity() : (float) get (v, "db");
-        out.snapshot = SpectralEdit::changeBand (s, start, end, { get (v, "low"), juce::jmin (get (v, "high"), rate / 2.0) }, rate, db);
+        out.snapshot = SpectralEdit::changeBand (s, start, end, { get (v, "low"), torq::jmin (get (v, "high"), rate / 2.0) }, rate, db);
     }
     else if (k == "generateTone" || k == "generateNoise")
     {
         // Inserted at the range's start, pushing what follows later.
         const auto length = (int) toFrames (get (v, "length"));
-        juce::AudioBuffer<float> made;
+        torq::AudioBuffer<float> made;
 
         if (k == "generateTone")
-            made = Generator::tone ({ (Generator::Wave) juce::jlimit (0, 3, juce::roundToInt (get (v, "wave"))), get (v, "frequency"), get (v, "endFrequency"),
+            made = Generator::tone ({ (Generator::Wave) torq::jlimit (0, 3, torq::roundToInt (get (v, "wave"))), get (v, "frequency"), get (v, "endFrequency"),
                                       get (v, "level"), get (v, "fade") }, s.getNumChannels(), length, rate);
         else
-            made = Generator::noise ({ (Generator::Colour) juce::jlimit (0, 2, juce::roundToInt (get (v, "colour"))), get (v, "level"), get (v, "fade"), 1 },
+            made = Generator::noise ({ (Generator::Colour) torq::jlimit (0, 2, torq::roundToInt (get (v, "colour"))), get (v, "level"), get (v, "fade"), 1 },
                                      s.getNumChannels(), length, rate);
 
         out.snapshot = Generator::insert (s, start, made);
-        out.markers = MarkerEdits::afterReplace (markers, start, start, (juce::int64) made.getNumSamples());
+        out.markers = MarkerEdits::afterReplace (markers, start, start, (torq::int64) made.getNumSamples());
         out.start = start;
         out.end = start + made.getNumSamples();
     }
@@ -740,7 +740,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     else if (k == "phase")
     {
         const auto most = get (v, "most");
-        const auto ms = [rate] (double frames) { return juce::String (std::abs (frames) * 1000.0 / rate, 3) + " ms (" + juce::String (std::abs (frames), 2) + " frames)"; };
+        const auto ms = [rate] (double frames) { return torq::String (std::abs (frames) * 1000.0 / rate, 3) + " ms (" + torq::String (std::abs (frames), 2) + " frames)"; };
 
         if (s.getNumChannels() != 2)
         {
@@ -766,7 +766,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
 
             if (! found.has_value() || std::abs (found->correlation) < PhaseCorrection::weakest)
             {
-                out.notes.add ("no offset between the channels was found within " + juce::String (most, 1) + " ms (they may be unrelated, too short, "
+                out.notes.add ("no offset between the channels was found within " + torq::String (most, 1) + " ms (they may be unrelated, too short, "
                                "silent or further apart), so they were left as they were");
             }
             else
@@ -776,13 +776,13 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
                 const auto moved = std::abs (found->offset) >= 0.01;
 
                 out.notes.add (moved ? "the right channel was " + ms (found->offset) + (found->offset > 0.0 ? " late" : " early") + " on the left"
-                                     : juce::String ("the channels were already in line"));
+                                     : torq::String ("the channels were already in line"));
 
                 if (upsideDown)
-                    out.notes.add (turnOver ? juce::String ("the right channel was upside down, and was turned over")
-                                            : juce::String ("the right channel looks upside down; it was left so"));
+                    out.notes.add (turnOver ? torq::String ("the right channel was upside down, and was turned over")
+                                            : torq::String ("the right channel looks upside down; it was left so"));
 
-                out.notes.add ("correlation " + juce::String (std::abs (found->correlation), 2));
+                out.notes.add ("correlation " + torq::String (std::abs (found->correlation), 2));
 
                 if (moved || turnOver)
                     out.snapshot = PhaseCorrection::correct (s, start, end, rate, moved ? found->offset : 0.0, turnOver);
@@ -804,13 +804,13 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
             }
 
             if (used < set - 0.005f)
-                out.notes.add ("the recording's own sounds die away in about " + juce::String (used, 2) + " s, so the reverb time was taken as that, not "
-                               + juce::String (set, 2) + " s (a longer time would cut into the sounds themselves)");
+                out.notes.add ("the recording's own sounds die away in about " + torq::String (used, 2) + " s, so the reverb time was taken as that, not "
+                               + torq::String (set, 2) + " s (a longer time would cut into the sounds themselves)");
         }
     }
     else if (k == "normalize")
     {
-        const auto db = juce::jmin ((float) get (v, "db"), 0.0f);
+        const auto db = torq::jmin ((float) get (v, "db"), 0.0f);
         out.snapshot = get (v, "apart") > 0.5 ? AudioEdits::normalizeChannels (s, start, end, db) : AudioEdits::normalize (s, start, end, db);
 
         if (out.snapshot == nullptr)
@@ -818,25 +818,25 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     }
     else if (k == "balance")
     {
-        if (const auto pan = juce::roundToInt (get (v, "pan")); pan != 0 && end > start)
+        if (const auto pan = torq::roundToInt (get (v, "pan")); pan != 0 && end > start)
             out.snapshot = AudioEdits::balance (s, start, end, (float) pan / 100.0f);
     }
     else if (k == "stereoWidth")
     {
-        if (const auto width = juce::roundToInt (get (v, "width")); width != 100 && end > start)
+        if (const auto width = torq::roundToInt (get (v, "width")); width != 100 && end > start)
             out.snapshot = AudioEdits::stereoWidth (s, start, end, (float) width / 100.0f);
     }
     else if (k == "echo")
     {
-        const auto feedback = juce::roundToInt (get (v, "feedback"));
-        const auto delay = (juce::int64) std::llround (juce::roundToInt (get (v, "delay")) / 1000.0 * rate);
+        const auto feedback = torq::roundToInt (get (v, "feedback"));
+        const auto delay = (torq::int64) std::llround (torq::roundToInt (get (v, "delay")) / 1000.0 * rate);
 
         if (feedback > 0 && end > start)
             out.snapshot = AudioEdits::echo (s, start, end, delay, (float) feedback / 100.0f);
     }
     else if (k == "tremolo")
     {
-        if (const auto depth = juce::roundToInt (get (v, "depth")); depth > 0 && end > start)
+        if (const auto depth = torq::roundToInt (get (v, "depth")); depth > 0 && end > start)
             out.snapshot = AudioEdits::tremolo (s, start, end, rate, get (v, "rate"), (float) depth / 100.0f);
     }
     else if (k == "mono" || k == "stereo")
@@ -866,7 +866,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
             out.snapshot = std::move (d.snapshot);
 
             if (d.limited)
-                out.notes.add ("limited, with " + juce::String (d.gainDb, 1) + " dB of gain into the true-peak limiter");
+                out.notes.add ("limited, with " + torq::String (d.gainDb, 1) + " dB of gain into the true-peak limiter");
 
             out.notes.add (Delivery::summary (spec, d.after));
         }
@@ -883,13 +883,13 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
         else
         {
             const auto wanted = target - measured->integrated;
-            const auto gain = juce::jmin (wanted, ceiling - measured->truePeak);
+            const auto gain = torq::jmin (wanted, ceiling - measured->truePeak);
 
             if (get (v, "limit") > 0.5 && gain < wanted)
             {
                 auto matched = Dynamics::matchLoudness (s, start, end, rate, measured->integrated, target, ceiling);
                 out.snapshot = std::move (matched.snapshot);
-                out.notes.add ("limited, with " + juce::String (matched.gainDb, 1) + " dB of gain into the limiter");
+                out.notes.add ("limited, with " + torq::String (matched.gainDb, 1) + " dB of gain into the limiter");
 
                 if (std::abs (matched.integrated - target) > 0.05)
                     out.notes.add ("reached " + Loudness::format (matched.integrated, "LUFS"));
@@ -899,7 +899,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
                 out.snapshot = AudioEdits::gain (s, start, end, (float) gain);
 
                 if (gain < wanted - 0.05)
-                    out.notes.add ("the true-peak ceiling allowed " + juce::String (gain, 1) + " dB, so it is at "
+                    out.notes.add ("the true-peak ceiling allowed " + torq::String (gain, 1) + " dB, so it is at "
                                    + Loudness::format (measured->integrated + gain, "LUFS"));
             }
         }
@@ -926,7 +926,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
         // A whole number of hundredths, as the dialog takes them; nothing to do at 100% or 0.
         const auto amount = std::round (get (v, k == "stretch" ? "percent" : "semitones") * 100.0) / 100.0;
 
-        if (end > start && ! juce::exactlyEqual (amount, k == "stretch" ? 100.0 : 0.0))
+        if (end > start && ! torq::exactlyEqual (amount, k == "stretch" ? 100.0 : 0.0))
         {
             // An optional setting: 1 for Torqwave's own stretch, else Signalsmith Stretch.
             const auto method = get (v, "method") > 0.5 ? TimeStretch::Method::torqwave : TimeStretch::Method::signalsmith;
@@ -948,7 +948,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     {
         const auto newRate = get (v, "rate");
 
-        if (! juce::exactlyEqual (newRate, rate))
+        if (! torq::exactlyEqual (newRate, rate))
         {
             out.snapshot = SampleRateConverter::convert (s, rate, newRate, progress);
 
@@ -958,7 +958,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
                 return out;
             }
 
-            const auto scale = [&] (juce::int64 frame) { return (juce::int64) std::llround ((double) frame * newRate / rate); };
+            const auto scale = [&] (torq::int64 frame) { return (torq::int64) std::llround ((double) frame * newRate / rate); };
             out.markers = SampleRateConverter::convert (markers, rate, newRate);
             out.sampleRate = newRate;
             out.start = scale (start);
@@ -976,7 +976,7 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
         if (step.rack->getNumChildElements() == 0 || end <= start)
             return out;
 
-        juce::AudioBuffer<float> buffer (s.getNumChannels(), (int) (end - start));
+        torq::AudioBuffer<float> buffer (s.getNumChannels(), (int) (end - start));
         s.read (buffer, 0, start, buffer.getNumSamples());
 
         if (const auto error = OfflineRender::processThroughRack (*step.rack, *plugins, rate, buffer, progress); error.isNotEmpty())
@@ -992,8 +992,8 @@ Result apply (const Step& step, const Snapshot& audio, juce::int64 start, juce::
     return out;
 }
 
-Result run (const Sequence& sequence, const Snapshot& audio, juce::int64 start, juce::int64 end, double rate,
-            const Markers& markers, juce::AudioPluginFormatManager* plugins, const std::function<bool (float)>& progress)
+Result run (const Sequence& sequence, const Snapshot& audio, torq::int64 start, torq::int64 end, double rate,
+            const Markers& markers, torq::AudioPluginFormatManager* plugins, const std::function<bool (float)>& progress)
 {
     Result out;
     out.snapshot = audio;
@@ -1001,7 +1001,7 @@ Result run (const Sequence& sequence, const Snapshot& audio, juce::int64 start, 
     out.markers = markers;
     out.start = start;
     out.end = end;
-    const auto count = (float) juce::jmax ((size_t) 1, sequence.steps.size());
+    const auto count = (float) torq::jmax ((size_t) 1, sequence.steps.size());
 
     for (size_t i = 0; i < sequence.steps.size(); ++i)
     {
@@ -1009,7 +1009,7 @@ Result run (const Sequence& sequence, const Snapshot& audio, juce::int64 start, 
         const auto stepProgress = [&progress, i, count] (float p) { return progress == nullptr || progress (((float) i + p) / count); };
 
         // Stopped or refused, nothing is changed.
-        const auto fail = [&] (const juce::String& error)
+        const auto fail = [&] (const torq::String& error)
         {
             Result failed;
             failed.snapshot = audio;
@@ -1044,9 +1044,9 @@ Result run (const Sequence& sequence, const Snapshot& audio, juce::int64 start, 
     return out;
 }
 
-std::unique_ptr<juce::XmlElement> toXml (const Sequence& sequence)
+std::unique_ptr<torq::XmlElement> toXml (const Sequence& sequence)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_SEQUENCE");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_SEQUENCE");
     xml->setAttribute ("version", 1);
     xml->setAttribute ("name", sequence.name);
 
@@ -1063,13 +1063,13 @@ std::unique_ptr<juce::XmlElement> toXml (const Sequence& sequence)
         }
 
         if (step.rack != nullptr)
-            e->addChildElement (new juce::XmlElement (*step.rack));
+            e->addChildElement (new torq::XmlElement (*step.rack));
     }
 
     return xml;
 }
 
-std::optional<Sequence> fromXml (const juce::XmlElement& xml)
+std::optional<Sequence> fromXml (const torq::XmlElement& xml)
 {
     if (! PreviousName::hasTag (xml, "TORQWAVE_SEQUENCE"))
         return std::nullopt;
@@ -1089,7 +1089,7 @@ std::optional<Sequence> fromXml (const juce::XmlElement& xml)
             step.values[value->getStringAttribute ("id")] = value->getDoubleAttribute ("value");
 
         if (auto* rack = PreviousName::getChild (*e, "TORQWAVE_RACK"))
-            step.rack = std::make_shared<const juce::XmlElement> (*rack);
+            step.rack = std::make_shared<const torq::XmlElement> (*rack);
 
         sequence.steps.push_back (std::move (step));
     }
@@ -1097,19 +1097,19 @@ std::optional<Sequence> fromXml (const juce::XmlElement& xml)
     return sequence;
 }
 
-Store::Store (juce::File f) : folder (std::move (f)) {}
+Store::Store (torq::File f) : folder (std::move (f)) {}
 
-juce::File Store::fileFor (const juce::String& name) const
+torq::File Store::fileFor (const torq::String& name) const
 {
-    return folder.getChildFile (juce::File::createLegalFileName (name) + ".sbsequence");
+    return folder.getChildFile (torq::File::createLegalFileName (name) + ".sbsequence");
 }
 
-juce::StringArray Store::names() const
+torq::StringArray Store::names() const
 {
-    juce::StringArray list;
+    torq::StringArray list;
 
-    for (auto& f : folder.findChildFiles (juce::File::findFiles, false, "*.sbsequence"))
-        if (auto xml = juce::XmlDocument::parse (f))
+    for (auto& f : folder.findChildFiles (torq::File::findFiles, false, "*.sbsequence"))
+        if (auto xml = torq::XmlDocument::parse (f))
             if (auto s = fromXml (*xml); s.has_value() && s->name.isNotEmpty())
                 list.addIfNotAlreadyThere (s->name);
 
@@ -1117,15 +1117,15 @@ juce::StringArray Store::names() const
     return list;
 }
 
-std::optional<Sequence> Store::load (const juce::String& name) const
+std::optional<Sequence> Store::load (const torq::String& name) const
 {
-    if (auto xml = juce::XmlDocument::parse (fileFor (name)))
+    if (auto xml = torq::XmlDocument::parse (fileFor (name)))
         return fromXml (*xml);
 
     return std::nullopt;
 }
 
-bool Store::contains (const juce::String& name) const    { return fileFor (name).existsAsFile(); }
+bool Store::contains (const torq::String& name) const    { return fileFor (name).existsAsFile(); }
 
 bool Store::save (const Sequence& sequence)
 {
@@ -1135,11 +1135,11 @@ bool Store::save (const Sequence& sequence)
     return toXml (sequence)->writeTo (fileFor (sequence.name));
 }
 
-bool Store::remove (const juce::String& name)    { return fileFor (name).deleteFile(); }
+bool Store::remove (const torq::String& name)    { return fileFor (name).deleteFile(); }
 
 Store& userStore()
 {
-    static Store store (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    static Store store (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                             .getChildFile ("Torqwave").getChildFile ("Sequences"));
     return store;
 }
@@ -1157,7 +1157,7 @@ void Recorder::add (Step step)
         recorded.push_back (std::move (step));
 }
 
-void Recorder::skip (const juce::String& edit)
+void Recorder::skip (const torq::String& edit)
 {
     if (recording)
         notRecorded.add (edit);

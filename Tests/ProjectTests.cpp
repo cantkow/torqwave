@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
@@ -12,11 +12,11 @@ namespace
 
     AudioDocument::Snapshot tone (int frames, double hz, float level)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
-                b.setSample (ch, i, level * (float) std::sin (juce::MathConstants<double>::twoPi * hz * (i + 7 * ch) / 48000.0));
+                b.setSample (ch, i, level * (float) std::sin (torq::MathConstants<double>::twoPi * hz * (i + 7 * ch) / 48000.0));
 
         return AudioEdits::fromBuffer (std::move (b));
     }
@@ -26,7 +26,7 @@ namespace
         if (a.getNumChannels() != b.getNumChannels() || a.getNumFrames() != b.getNumFrames())
             return false;
 
-        juce::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
+        torq::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
         a.read (x, 0, 0, x.getNumSamples());
         b.read (y, 0, 0, y.getNumSamples());
 
@@ -39,11 +39,11 @@ namespace
 
     bool samePlace (const FilePlace& a, const FilePlace& b)
     {
-        return a.selection == b.selection && a.cursor == b.cursor && juce::exactlyEqual (a.viewStart, b.viewStart)
-            && juce::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.band == b.band;
+        return a.selection == b.selection && a.cursor == b.cursor && torq::exactlyEqual (a.viewStart, b.viewStart)
+            && torq::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.band == b.band;
     }
 
-    juce::MemoryBlock bytes (const juce::File& f)   { juce::MemoryBlock m; f.loadFileAsData (m); return m; }
+    torq::MemoryBlock bytes (const torq::File& f)   { torq::MemoryBlock m; f.loadFileAsData (m); return m; }
 }
 
 void runProjectTests()
@@ -51,7 +51,7 @@ void runProjectTests()
     AudioEngine engine;
     OpenFiles files (engine);
 
-    juce::TemporaryFile workTemp;
+    torq::TemporaryFile workTemp;
     const auto work = workTemp.getFile();
     work.getChildFile ("Proj").createDirectory();
 
@@ -75,7 +75,7 @@ void runProjectTests()
     // B's history: a gain, a marker, tags with a cover, a cut, and the cut undone (so it can be redone).
     auto& docB = engine.document;
     docB.apply (AudioEdits::gain (*docB.getSnapshot(), 0, 24000, -6.0f), "Gain");
-    auto appliedRack = std::make_shared<juce::XmlElement> ("RACK");
+    auto appliedRack = std::make_shared<torq::XmlElement> ("RACK");
     appliedRack->createNewChildElement ("SLOT")->setAttribute ("name", "Gain Plug");
     docB.setRackApplied (appliedRack);   // as if the gain had been the rack, written in and emptied
     docB.setMarkers ({ { 1000, 0, "Hit", 3 } }, "Add Marker");
@@ -83,7 +83,7 @@ void runProjectTests()
     tags.title = "Take B";
     tags.comment = "second take";
     const char fakeJpeg[] = "\xff\xd8\xff\xe0 not much of a JPEG";
-    tags.cover = std::make_shared<const juce::MemoryBlock> (fakeJpeg, sizeof (fakeJpeg) - 1);
+    tags.cover = std::make_shared<const torq::MemoryBlock> (fakeJpeg, sizeof (fakeJpeg) - 1);
     docB.setInfo (tags, "File Info");
     docB.apply (AudioEdits::remove (*docB.getSnapshot(), 2000, 4000), "Delete", MarkerEdits::afterReplace (docB.getMarkers(), 2000, 4000, 0));
     const auto cut = docB.getSnapshot();
@@ -103,12 +103,12 @@ void runProjectTests()
     const auto descriptions = BuiltInEffects::getDescriptions();
     auto added = false;
     engine.clearRack();
-    engine.addPlugin (descriptions[0], [&] (const juce::String&) { added = true; });
+    engine.addPlugin (descriptions[0], [&] (const torq::String&) { added = true; });
     TestUtils::runUntil ([&] { return added; }, 10000);
     auto* effect = engine.getNumRackSlots() == 1 ? engine.getRackPlugin (0) : nullptr;
 
     // Band 1's gain, a plain number (the first parameters are switches).
-    const auto gainOf = [] (juce::AudioProcessor* p) -> juce::AudioProcessorParameter*
+    const auto gainOf = [] (torq::AudioProcessor* p) -> torq::AudioProcessorParameter*
     {
         if (p != nullptr)
             for (auto* param : p->getParameters())
@@ -141,7 +141,7 @@ void runProjectTests()
 
     for (size_t i = 0; i < histories.size(); ++i)
         if (histories[i] != nullptr && writeError.isEmpty())
-            writeError = Project::writeHistory (*histories[i], Project::historyFolder (project).getChildFile (juce::String ((int) i + 1)), engine.formatManager);
+            writeError = Project::writeHistory (*histories[i], Project::historyFolder (project).getChildFile (torq::String ((int) i + 1)), engine.formatManager);
 
     Project::adoptCopies (files, copies);
     const auto [sessionFile, sessionError] = Project::saveSession (engine, project);
@@ -149,10 +149,10 @@ void runProjectTests()
     Project::attachHistories (state, files, histories);
     const auto saveError = Project::save (state, project);
     const auto blocksWritten = histories[1] != nullptr ? (int) histories[1]->blockFiles.size() : 0;
-    const auto keptFor = juce::String (histories[0] == nullptr ? "-" : "A") + (histories[1] == nullptr ? "-" : "B") + (histories[2] == nullptr ? "-" : "C");
+    const auto keptFor = torq::String (histories[0] == nullptr ? "-" : "A") + (histories[1] == nullptr ? "-" : "B") + (histories[2] == nullptr ? "-" : "C");
     const auto folder = Project::filesFolder (project);
 
-    juce::StringArray copied;
+    torq::StringArray copied;
 
     for (auto& c : copies)
         copied.add (c.target.getRelativePathFrom (work).replaceCharacter ('\\', '/'));   // the same on every system
@@ -187,7 +187,7 @@ void runProjectTests()
 
     if (loaded.state.rack != nullptr)
     {
-        engine.loadRackXml (*loaded.state.rack, [&] (const juce::String&) { rackBack = true; });
+        engine.loadRackXml (*loaded.state.rack, [&] (const torq::String&) { rackBack = true; });
         TestUtils::runUntil ([&] { return rackBack; }, 10000);
 
         if (auto* g = gainOf (engine.getNumRackSlots() == 1 ? engine.getRackPlugin (0) : nullptr))
@@ -203,12 +203,12 @@ void runProjectTests()
                && files.documentAt (0).getVideo() == moved.getChildFile ("Scene.mp4") && identical (*files.documentAt (1).getSnapshot(), *edited)
                && identical (*files.documentAt (2).getSnapshot(), *generatedAudio) && samePlace (restored.place, placeB)
                && samePlace (files.placeAt (0), placeA) && samePlace (files.placeAt (2), placeC) && restored.missing.isEmpty()
-               && added && juce::approximatelyEqual (rackValue, setValue) && rackValue >= 0.0f
+               && added && torq::approximatelyEqual (rackValue, setValue) && rackValue >= 0.0f
                && loaded.state.session == movedFolder.getChildFile ("My Mix.tqsession") && sessionBack.error.isEmpty()
                && sessionBack.state.tracks.size() == 1 && sessionBack.state.tracks[0].clips.size() == 1,
            "projects: opened again after its folder moved, the three files come back in order, the second shown, each with its audio "
            "(edits included, bit for bit), selection, cursor, zoom and spectral band, the first with its video; the rack's effect with its "
-           "Band 1 Gain (" + juce::String (rackValue, 3) + " for " + juce::String (setValue, 3) + "); the session with its track and clip; "
+           "Band 1 Gain (" + torq::String (rackValue, 3) + " for " + torq::String (setValue, 3) + "); the session with its track and clip; "
            "the session in front");
 
     // B's undo history came back with it: where it was, what it was saved at, every step's audio,
@@ -216,7 +216,7 @@ void runProjectTests()
     {
         auto& d = files.documentAt (1);
         const auto steps = d.getSteps();
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& st : steps)
             names.add (st.description);
@@ -238,7 +238,7 @@ void runProjectTests()
 
         check (keptFor == "-B-" && names.joinIntoString (",") == ",Gain,Add Marker,File Info,Delete" && atSaved && withTags && withMarker
                    && nowAudio && redone && atStart && appliedBack && blocksWritten >= 2,
-               "projects: a file's undo history is kept (" + juce::String ((int) steps.size()) + " steps, its audio in " + juce::String (blocksWritten)
+               "projects: a file's undo history is kept (" + torq::String ((int) steps.size()) + " steps, its audio in " + torq::String (blocksWritten)
                + " shared blocks): it opens at the step it was at and saved at, with that step's markers and tags (the cover's bytes "
                "too); redo brings back the undone cut, its picture map included; the rack the Gain step applied comes back on that step alone; "
                "going back to the start gives the file as first opened, bit for bit; files with no steps keep none");
@@ -249,7 +249,7 @@ void runProjectTests()
     a.deleteFile();
     const auto without = Project::load (movedProject);
     const auto again = Project::restoreFiles (without.state, files, engine);
-    auto wrong = juce::XmlElement ("SOMETHING_ELSE");
+    auto wrong = torq::XmlElement ("SOMETHING_ELSE");
     auto newer = Project::toXml ({}, movedProject);
     newer->setAttribute ("version", 99);
 
@@ -263,8 +263,8 @@ void runProjectTests()
     // A history whose audio is gone: the file opens as saved, and that is said.
     {
         const auto history = Project::historyFolder (movedProject);
-        juce::Array<juce::File> blocks;
-        history.findChildFiles (blocks, juce::File::findFiles, true, "*.wav");
+        torq::Array<torq::File> blocks;
+        history.findChildFiles (blocks, torq::File::findFiles, true, "*.wav");
 
         for (auto& f : blocks)
             f.deleteFile();
@@ -277,7 +277,7 @@ void runProjectTests()
     }
 
     // Saved again with nothing changed: nothing more written.
-    check (Project::copiesNeeded (files, movedProject).empty() && Project::saveSession (engine, movedProject).first == juce::File(),
+    check (Project::copiesNeeded (files, movedProject).empty() && Project::saveSession (engine, movedProject).first == torq::File(),
            "projects: saved again with nothing changed, no audio is written; with no session, none is kept");
 
     files.closeAll();

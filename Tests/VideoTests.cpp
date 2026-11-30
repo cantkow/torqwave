@@ -1,7 +1,7 @@
 // The muted player's volume is checked to be exactly 0.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioDocument.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
@@ -18,30 +18,30 @@ namespace
     using TestUtils::check;
 
     /** Runs a program to the end; what it wrote (stdout and stderr), or "" when it failed. */
-    juce::String runTool (const juce::StringArray& command)
+    torq::String runTool (const torq::StringArray& command)
     {
-        juce::ChildProcess p;
+        torq::ChildProcess p;
 
         if (! p.start (command))
             return {};
 
         const auto out = p.readAllProcessOutput();
-        return p.getExitCode() == 0 ? out : juce::String();
+        return p.getExitCode() == 0 ? out : torq::String();
     }
 
     /** The MD5 of each picture stream's packets, as copied (not decoded). */
-    juce::String pictureHash (const juce::File& ffmpeg, const juce::File& video)
+    torq::String pictureHash (const torq::File& ffmpeg, const torq::File& video)
     {
         return runTool ({ ffmpeg.getFullPathName(), "-v", "error", "-i", video.getFullPathName(), "-map", "0:v", "-c", "copy",
                           "-f", "streamhash", "-hash", "md5", "-" }).trim();
     }
 
     /** Each stream's type and codec, as "video:h264 audio:aac". */
-    juce::String streams (const juce::File& ffprobe, const juce::File& video)
+    torq::String streams (const torq::File& ffprobe, const torq::File& video)
     {
-        auto lines = juce::StringArray::fromLines (runTool ({ ffprobe.getFullPathName(), "-v", "error", "-show_entries", "stream=codec_type,codec_name",
+        auto lines = torq::StringArray::fromLines (runTool ({ ffprobe.getFullPathName(), "-v", "error", "-show_entries", "stream=codec_type,codec_name",
                                                               "-of", "csv=p=0", video.getFullPathName() }).trim());
-        juce::StringArray out;
+        torq::StringArray out;
 
         for (auto& l : lines)
             if (l.contains (","))
@@ -60,13 +60,13 @@ namespace
         const auto before = Video::sessionPicture (1.0, 2.5), at = Video::sessionPicture (3.25, 2.5), from0 = Video::sessionPicture (0.75, 0.0);
         const auto range = Video::sessionRange (2.5, 2.0, 48000.0);
         check (before.blank && ! at.blank && std::abs (at.picture - 0.75) < 1.0e-9 && ! from0.blank && std::abs (from0.picture - 0.75) < 1.0e-9
-                   && range == juce::Range<juce::int64> (120000, 216000),
+                   && range == torq::Range<torq::int64> (120000, 216000),
                "session video: a video starting 2.5 s in shows black at 1 s and its 0.75 s at 3.25 s, and takes the session's frames "
                "120000 to 216000 for its 2 s");
 
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
-        juce::TemporaryFile folderTemp;
+        torq::TemporaryFile folderTemp;
         const auto folder = folderTemp.getFile();
         const auto moved = folder.getChildFile ("Moved");
         moved.createDirectory();
@@ -89,10 +89,10 @@ namespace
         const auto plainFile = folder.getChildFile ("Without.tqsession");
         SessionFile::save (SessionState(), plainFile);
         const auto plain = SessionFile::load (plainFile, formats);
-        const auto xml = juce::parseXML (plainFile);
+        const auto xml = torq::parseXML (plainFile);
 
         check (saveError.isEmpty() && loaded.error.isEmpty() && loaded.state.video == video && std::abs (loaded.state.videoStart - 2.5) < 1.0e-9
-                   && movedLoaded.state.video == moved.getChildFile ("Film.mp4") && plain.state.video == juce::File()
+                   && movedLoaded.state.video == moved.getChildFile ("Film.mp4") && plain.state.video == torq::File()
                    && xml != nullptr && xml->getChildByName ("VIDEO") == nullptr,
                "session video: kept in the session file with its start (2.5 s), found beside the session when both are moved, "
                "and a session without one has none");
@@ -104,7 +104,7 @@ namespace
         session.apply (std::move (next), "Attach Video");
         const auto attached = session.getState()->video == video;
         session.undo();
-        check (attached && session.getState()->video == juce::File() && juce::exactlyEqual (session.getState()->videoStart, 0.0),
+        check (attached && session.getState()->video == torq::File() && torq::exactlyEqual (session.getState()->videoStart, 0.0),
                "session video: attaching one is a step to undo");
 
         folder.deleteRecursively();
@@ -154,7 +154,7 @@ void runVideoTests()
                 }
 
                 if (t > seconds - 1.0)
-                    worst = juce::jmax (worst, std::abs (fake.at (now) - audio));
+                    worst = torq::jmax (worst, std::abs (fake.at (now) - audio));
             }
 
             return worst;
@@ -179,16 +179,16 @@ void runVideoTests()
         check (first <= Video::driftAllowed && firstSeeks <= 3 && std::abs (learned - 0.1) < 0.034 && stopped.stop && stopped.seek && stopped.to == 4.0
                    && second <= Video::driftAllowed && seeks == 1 && moved.seek && moved.to == 2.0 && ! moved.play && ! still.seek && ! still.stop
                    && pastEnd.stop && pastEnd.seek && pastEnd.to == 10.0,
-               "video: with a player starting 0.1 s late, the picture learns to aim " + juce::String (learned, 3) + " s ahead in "
-               + juce::String (firstSeeks) + " seeks and stays within " + juce::String (first * 1000.0, 1) + " ms of the sound; played "
-               "again, it is within " + juce::String (second * 1000.0, 1) + " ms with one seek; stopped, it shows the frame at the "
+               "video: with a player starting 0.1 s late, the picture learns to aim " + torq::String (learned, 3) + " s ahead in "
+               + torq::String (firstSeeks) + " seeks and stays within " + torq::String (first * 1000.0, 1) + " ms of the sound; played "
+               "again, it is within " + torq::String (second * 1000.0, 1) + " ms with one seek; stopped, it shows the frame at the "
                "sound's place when that changes; past its end it stops on its last frame");
     }
 
     // The picture following edits that change the sound's length.
     {
         const auto rate = 1000.0;   // a frame a millisecond, to read the times easily
-        juce::AudioBuffer<float> b (1, 10000);
+        torq::AudioBuffer<float> b (1, 10000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, (float) std::sin (0.01 * i));
@@ -198,17 +198,17 @@ void runVideoTests()
         const auto describe = [] (const PictureMap& m)
         {
             if (m.isIdentity())
-                return juce::String ("identity");
+                return torq::String ("identity");
 
-            juce::StringArray parts;
+            torq::StringArray parts;
 
             for (auto& p : m.getPieces())
-                parts.add (juce::String (p.start, 1) + "+" + juce::String (p.length, 1) + (p.picture < 0.0 ? juce::String (" black") : "@" + juce::String (p.picture, 1)));
+                parts.add (torq::String (p.start, 1) + "+" + torq::String (p.length, 1) + (p.picture < 0.0 ? torq::String (" black") : "@" + torq::String (p.picture, 1)));
 
             return parts.joinIntoString (" ");
         };
 
-        juce::StringArray steps;
+        torq::StringArray steps;
         const auto note = [&] { steps.add (describe (doc.getPictureMap())); };
 
         doc.apply (AudioEdits::gain (*doc.getSnapshot(), 1000, 2000, -6.0f), "Gain");                 // in place
@@ -232,7 +232,7 @@ void runVideoTests()
         const auto saved = PictureMap::fromString (doc.getPictureMap().toString());
 
         const auto map = doc.getPictureMap();
-        const auto at = [&] (double t) { const auto p = map.pictureAt (t); return p.has_value() ? juce::String (*p, 2) : juce::String ("black"); };
+        const auto at = [&] (double t) { const auto p = map.pictureAt (t); return p.has_value() ? torq::String (*p, 2) : torq::String ("black"); };
 
         check (steps.joinIntoString (" | ") == "identity | 0.0+2.0@0.0 2.0+7.0@3.0 | 0.0+0.5@0.0 0.5+0.5 black 1.0+1.5@0.5 2.5+7.0@3.0"
                                                 " | 0.0+1.0@8.5 1.0+0.5@0.0 1.5+0.5 black 2.0+1.5@0.5 3.5+7.0@3.0"
@@ -248,14 +248,14 @@ void runVideoTests()
 
     // The video a file remembers.
     {
-        const auto movie = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Scene.MOV");
+        const auto movie = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("Scene.MOV");
         const auto sound = movie.withFileExtension ("wav");
         const auto other = movie.withFileExtension ("mp4");
-        auto one = AudioEdits::fromBuffer (juce::AudioBuffer<float> (2, 10));
+        auto one = AudioEdits::fromBuffer (torq::AudioBuffer<float> (2, 10));
         AudioDocument a, b;
         a.reset (one, 48000.0, movie, 24);
         b.reset (one, 48000.0, sound, 24);
-        const auto fromVideo = a.getVideo() == movie && b.getVideo() == juce::File();
+        const auto fromVideo = a.getVideo() == movie && b.getVideo() == torq::File();
         b.setVideo (other);
         a.markSaved (sound, 24);
         const auto keptOnSave = a.getVideo() == movie;
@@ -264,7 +264,7 @@ void runVideoTests()
         b.reset (one, 48000.0, sound, 24);
 
         check (Video::isVideoFile (movie) && Video::isVideoFile (other) && ! Video::isVideoFile (sound) && ! Video::isVideoFile (movie.withFileExtension ("m4a"))
-                   && fromVideo && keptOnSave && swapped && b.getVideo() == juce::File(),
+                   && fromVideo && keptOnSave && swapped && b.getVideo() == torq::File(),
                "video: a file opened from a video (MP4, M4V, MOV, MKV, WebM, AVI, any case) remembers it, through Save As and switching "
                "files; one attached is kept the same way; opening another file forgets it");
     }
@@ -272,47 +272,47 @@ void runVideoTests()
     const auto ffmpeg = Ffmpeg::find();
     const auto ffprobe = ffmpeg.getSiblingFile ("ffprobe" + ffmpeg.getFileExtension());   // ffprobe.exe on Windows
 
-    if (ffmpeg == juce::File() || ! ffprobe.existsAsFile())
+    if (ffmpeg == torq::File() || ! ffprobe.existsAsFile())
     {
         std::cout << "NOTE  video tests with ffmpeg skipped: no ffmpeg and ffprobe installed" << std::endl;
         return;
     }
 
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     AudioFileIO::registerFormats (formats);
-    juce::TemporaryFile folderTemp;
+    torq::TemporaryFile folderTemp;
     const auto folder = folderTemp.getFile();
     folder.createDirectory();
 
     // The new sound: 2 s at 48 kHz, a different tone on each side, made here.
     const auto rate = 48000.0;
     const int n = 96000;
-    juce::AudioBuffer<float> fresh (2, n);
+    torq::AudioBuffer<float> fresh (2, n);
 
     for (int i = 0; i < n; ++i)
     {
-        fresh.setSample (0, i, (float) (0.4 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate)));
-        fresh.setSample (1, i, (float) (0.3 * std::sin (juce::MathConstants<double>::twoPi * 660.0 * i / rate)));
+        fresh.setSample (0, i, (float) (0.4 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate)));
+        fresh.setSample (1, i, (float) (0.3 * std::sin (torq::MathConstants<double>::twoPi * 660.0 * i / rate)));
     }
 
     const auto freshWav = folder.getChildFile ("fresh.wav");
-    AudioFileIO::save (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (fresh)), rate, freshWav, 32, formats);
+    AudioFileIO::save (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (fresh)), rate, freshWav, 32, formats);
 
     // A test video of each type: 2 s of a moving test picture, 320 x 240 at 25 frames a second,
     // with a 440 Hz tone as its sound.
-    struct Kind { juce::String extension; juce::StringArray codecs; juce::String picture, sound; };
+    struct Kind { torq::String extension; torq::StringArray codecs; torq::String picture, sound; };
     const std::vector<Kind> kinds { { "mp4", { "-c:v", "libx264", "-c:a", "aac" }, "h264", "aac" },
                                     { "m4v", { "-c:v", "libx264", "-c:a", "aac", "-f", "mp4" }, "h264", "aac" },
                                     { "mov", { "-c:v", "libx264", "-c:a", "aac" }, "h264", "pcm_s24le" },
                                     { "mkv", { "-c:v", "libx264", "-c:a", "aac" }, "h264", "flac" },
                                     { "webm", { "-c:v", "libvpx-vp9", "-c:a", "libopus" }, "vp9", "opus" },
                                     { "avi", { "-c:v", "mpeg4", "-c:a", "pcm_s16le" }, "mpeg4", "pcm_s24le" } };
-    std::map<juce::String, juce::File> made;
+    std::map<torq::String, torq::File> made;
 
     for (auto& k : kinds)
     {
         const auto video = folder.getChildFile ("Clip." + k.extension);
-        juce::StringArray command { ffmpeg.getFullPathName(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2",
+        torq::StringArray command { ffmpeg.getFullPathName(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2",
                                     "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2", "-ac", "2", "-pix_fmt", "yuv420p" };
         command.addArray (k.codecs);
         command.add (video.getFullPathName());
@@ -342,14 +342,14 @@ void runVideoTests()
         if (back.snapshot != nullptr)
         {
             frames = (int) back.snapshot->getNumFrames();
-            juce::AudioBuffer<float> b (back.snapshot->getNumChannels(), frames);
+            torq::AudioBuffer<float> b (back.snapshot->getNumChannels(), frames);
             back.snapshot->read (b, 0, 0, frames);
 
             for (int ch = 0; ch < 2 && ch < b.getNumChannels(); ++ch)
-                for (int i = 0; i < juce::jmin (n, frames); ++i)
+                for (int i = 0; i < torq::jmin (n, frames); ++i)
                 {
                     const auto e = (double) b.getSample (ch, i) - fresh.getSample (ch, i);
-                    worst = juce::jmax (worst, std::abs (e));
+                    worst = torq::jmax (worst, std::abs (e));
 
                     if (i >= 24000 && i < 72000)
                     {
@@ -367,9 +367,9 @@ void runVideoTests()
         check (opened.snapshot != nullptr && std::abs (opened.snapshot->getNumFrames() - n) <= 2048 && error.isEmpty() && got == expected
                    && pictureHash (ffmpeg, target).isNotEmpty() && pictureHash (ffmpeg, target) == pictureHash (ffmpeg, video) && soundOk,
                "video ." + k.extension + ": its sound opens, and the new sound goes into a copy with the picture's packets unchanged "
-               "(same MD5) and one sound track, " + got + ", " + (lossless ? "within 1 step of 24 bits (worst " + juce::String (worst * 8388608.0, 2) + " steps)"
-                                                                           : juce::String (snr, 1) + " dB signal to error over its middle second")
-               + ", " + juce::String (frames) + " frames back of " + juce::String (n) + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+               "(same MD5) and one sound track, " + got + ", " + (lossless ? "within 1 step of 24 bits (worst " + torq::String (worst * 8388608.0, 2) + " steps)"
+                                                                           : torq::String (snr, 1) + " dB signal to error over its middle second")
+               + ", " + torq::String (frames) + " frames back of " + torq::String (n) + (error.isNotEmpty() ? " (" + error + ")" : torq::String()));
     }
 
     // Cut to follow edits: a 4 s, 25 frame-a-second video whose frame N is a flat grey of 30 + 2N (up to 228, inside video's 16-235),
@@ -384,7 +384,7 @@ void runVideoTests()
         auto opened = AudioFileIO::load (video, formats);
         const auto soundRate = opened.sampleRate;
         doc.reset (opened.snapshot, soundRate, video, 32);
-        const auto f = [&] (double s) { return (juce::int64) std::llround (s * soundRate); };
+        const auto f = [&] (double s) { return (torq::int64) std::llround (s * soundRate); };
         doc.apply (AudioEdits::remove (*doc.getSnapshot(), f (1.0), f (2.0)), "Delete");          // 1-2 s cut
         doc.apply (AudioEdits::insertSilence (*doc.getSnapshot(), f (0.5), f (0.4)), "Silence");  // 0.4 s of black at 0.5 s
         const auto map = doc.getPictureMap();
@@ -396,11 +396,11 @@ void runVideoTests()
         const auto error = Ffmpeg::replaceAudio (ffmpeg, video, wav, target, {}, map, seconds);
 
         // Each frame written, as its mean brightness, against what the map says it should show.
-        juce::ChildProcess decode;
-        juce::MemoryOutputStream raw;
+        torq::ChildProcess decode;
+        torq::MemoryOutputStream raw;
 
-        if (decode.start (juce::StringArray { ffmpeg.getFullPathName(), "-v", "error", "-i", target.getFullPathName(), "-map", "0:v",
-                                              "-f", "rawvideo", "-pix_fmt", "gray", "-" }, juce::ChildProcess::wantStdOut))
+        if (decode.start (torq::StringArray { ffmpeg.getFullPathName(), "-v", "error", "-i", target.getFullPathName(), "-map", "0:v",
+                                              "-f", "rawvideo", "-pix_fmt", "gray", "-" }, torq::ChildProcess::wantStdOut))
         {
             char buffer[8192];
 
@@ -410,11 +410,11 @@ void runVideoTests()
 
         const auto frames = (int) (raw.getDataSize() / 256);
         auto wrong = 0;
-        juce::StringArray firstWrong;
+        torq::StringArray firstWrong;
 
         for (int k = 0; k < frames; ++k)
         {
-            const auto* px = static_cast<const juce::uint8*> (raw.getData()) + k * 256;
+            const auto* px = static_cast<const torq::uint8*> (raw.getData()) + k * 256;
             auto sum = 0;
 
             for (int i = 0; i < 256; ++i)
@@ -441,15 +441,15 @@ void runVideoTests()
                 ++wrong;
 
                 if (firstWrong.size() < 4)
-                    firstWrong.add (juce::String (k) + ":" + juce::String (mean, 1) + "/" + juce::String (expected, 1));
+                    firstWrong.add (torq::String (k) + ":" + torq::String (mean, 1) + "/" + torq::String (expected, 1));
             }
         }
 
         check (error.isEmpty() && frames == 85 && wrong == 0 && streams (ffprobe, target) == "video:h264 audio:aac",
-               "video: with 1 s of sound cut and 0.4 s of silence inserted, the picture is cut to follow on whole frames: " + juce::String (frames)
-               + " frames for 3.4 s, each one the source frame the map gives, or black (" + juce::String (wrong) + " wrong, read by brightness), "
-               "encoded again as H.264 with the sound" + (firstWrong.isEmpty() ? juce::String() : " (" + firstWrong.joinIntoString (" ") + ")")
-               + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+               "video: with 1 s of sound cut and 0.4 s of silence inserted, the picture is cut to follow on whole frames: " + torq::String (frames)
+               + " frames for 3.4 s, each one the source frame the map gives, or black (" + torq::String (wrong) + " wrong, read by brightness), "
+               "encoded again as H.264 with the sound" + (firstWrong.isEmpty() ? torq::String() : " (" + firstWrong.joinIntoString (" ") + ")")
+               + (error.isNotEmpty() ? " (" + error + ")" : torq::String()));
     }
 
     // Writing over the video itself is refused, and the video is left as it was.
@@ -468,32 +468,32 @@ void runVideoTests()
         Video::Panel panel;
         panel.setSize (400, 320);
 
-       #if JUCE_WINDOWS
+       #if TORQ_WINDOWS
         // DirectShow draws into a window of its own inside the panel's, so the panel has to be on the
         // screen (in the app it is in the main window).
         panel.setVisible (true);
-        panel.addToDesktop (juce::ComponentPeer::windowIsTemporary);
+        panel.addToDesktop (torq::ComponentPeer::windowIsTemporary);
        #endif
         auto audio = 1.0;
         auto playing = false;
         panel.readPlayhead = [&] { return std::optional<Video::Panel::Playhead> ({ audio, playing, false }); };
 
         // DirectShow, which plays video on Windows, has no MP4 or QuickTime reader: only AVI is shown as it is there.
-       #if JUCE_WINDOWS
-        const juce::StringArray previewed { "mp4", "m4v", "mov", "mkv", "webm" };
-        const juce::String expectedShown ("mp4 (preview),m4v (preview),mov (preview),mkv (preview),webm (preview),avi");
-       #elif JUCE_LINUX
+       #if TORQ_WINDOWS
+        const torq::StringArray previewed { "mp4", "m4v", "mov", "mkv", "webm" };
+        const torq::String expectedShown ("mp4 (preview),m4v (preview),mov (preview),mkv (preview),webm (preview),avi");
+       #elif TORQ_LINUX
         // FramePlayer decodes every type with ffmpeg: no previews.
-        const juce::StringArray previewed;
-        const juce::String expectedShown ("mp4,m4v,mov,mkv,webm,avi");
+        const torq::StringArray previewed;
+        const torq::String expectedShown ("mp4,m4v,mov,mkv,webm,avi");
        #else
-        const juce::StringArray previewed { "mkv", "webm" };
-        const juce::String expectedShown ("mp4,m4v,mov,mkv (preview),webm (preview),avi");
+        const torq::StringArray previewed { "mkv", "webm" };
+        const torq::String expectedShown ("mp4,m4v,mov,mkv (preview),webm (preview),avi");
        #endif
-        juce::StringArray shown, refused;
+        torq::StringArray shown, refused;
         auto refusalSaid = true, previewsOk = true;
-        juce::String previewSeen;   // a preview that wasn't right: its length and size
-        juce::Array<juce::int64> previewTimes;
+        torq::String previewSeen;   // a preview that wasn't right: its length and size
+        torq::Array<torq::int64> previewTimes;
         auto reopenMs = 0.0;
 
         for (auto& k : kinds)
@@ -511,40 +511,40 @@ void runVideoTests()
                 // The player can still be reading the preview's length and size when the panel is
                 // ready (seen on a busy machine): given a few seconds to have them.
                 auto* pp = panel.getPlayer();
-                const auto previewRight = [pp] { return std::abs (pp->getVideoDuration() - 2.0) < 0.05 && pp->getVideoNativeSize() == juce::Rectangle<int> (320, 240); };
+                const auto previewRight = [pp] { return std::abs (pp->getVideoDuration() - 2.0) < 0.05 && pp->getVideoNativeSize() == torq::Rectangle<int> (320, 240); };
                 TestUtils::runUntil (previewRight, 5000);
                 previewsOk = previewsOk && previewRight() && Video::previewFile (made[k.extension]).existsAsFile();
 
                 if (! previewRight())
-                    previewSeen << k.extension << ": " << juce::String (pp->getVideoDuration(), 3) << " s, " << pp->getVideoNativeSize().toString() << "; ";
+                    previewSeen << k.extension << ": " << torq::String (pp->getVideoDuration(), 3) << " s, " << pp->getVideoNativeSize().toString() << "; ";
                 previewTimes.add (Video::previewFile (made[k.extension]).getLastModificationTime().toMilliseconds());
             }
         }
 
         // Shown again: the preview kept is used, not made again.
-        juce::Array<juce::int64> timesAgain;
+        torq::Array<torq::int64> timesAgain;
 
         for (auto e : previewed)
             if (made.count (e) > 0)
             {
                 panel.setFile ({});
-                const auto start = juce::Time::getMillisecondCounterHiRes();
+                const auto start = torq::Time::getMillisecondCounterHiRes();
                 panel.setFile (made[e]);
                 TestUtils::runUntil ([&] { panel.update(); return panel.isReady(); }, 8000);
-                reopenMs = juce::jmax (reopenMs, juce::Time::getMillisecondCounterHiRes() - start);
+                reopenMs = torq::jmax (reopenMs, torq::Time::getMillisecondCounterHiRes() - start);
                 timesAgain.add (Video::previewFile (made[e]).getLastModificationTime().toMilliseconds());
             }
 
-        panel.setFile (made.count ("mp4") > 0 ? made["mp4"] : juce::File());
+        panel.setFile (made.count ("mp4") > 0 ? made["mp4"] : torq::File());
         TestUtils::runUntil ([&] { panel.update(); return panel.isReady(); }, 8000);
         auto* p = panel.getPlayer();
         TestUtils::runUntil ([p] { return p == nullptr || (std::abs (p->getVideoDuration() - 2.0) < 0.05 && ! p->getVideoNativeSize().isEmpty()); }, 5000);
         const auto opened = p != nullptr && panel.isReady() && std::abs (p->getVideoDuration() - 2.0) < 0.05
-                            && p->getVideoNativeSize() == juce::Rectangle<int> (320, 240)
+                            && p->getVideoNativeSize() == torq::Rectangle<int> (320, 240)
                             && (p->getAudioVolume() == 0.0f || panel.isShowingPreview());   // a preview has no sound to turn down
-        const auto openedSeen = p == nullptr ? juce::String ("opened (no player)")
-                                             : "opened (" + juce::String (p->getVideoDuration(), 3) + " s, " + p->getVideoNativeSize().toString()
-                                                   + ", volume " + juce::String (p->getAudioVolume(), 2) + ")";
+        const auto openedSeen = p == nullptr ? torq::String ("opened (no player)")
+                                             : "opened (" + torq::String (p->getVideoDuration(), 3) + " s, " + p->getVideoNativeSize().toString()
+                                                   + ", volume " + torq::String (p->getAudioVolume(), 2) + ")";
 
         audio = 1.24;
         panel.update();
@@ -555,13 +555,13 @@ void runVideoTests()
         // the player starts).
         playing = true;
         audio = 0.2;
-        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto start = torq::Time::getMillisecondCounterHiRes();
         panel.update();
         TestUtils::runUntil ([&]
         {
-            audio = 0.2 + (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0;
+            audio = 0.2 + (torq::Time::getMillisecondCounterHiRes() - start) / 1000.0;
             panel.update();
-            return juce::Time::getMillisecondCounterHiRes() - start > 1500.0;
+            return torq::Time::getMillisecondCounterHiRes() - start > 1500.0;
         }, 3000);
         const auto drift = p != nullptr ? std::abs (p->getPlayPosition() - audio) : 99.0;
         const auto wasPlaying = p != nullptr && p->isPlaying();
@@ -576,10 +576,10 @@ void runVideoTests()
         const auto none = panel.getPlayer() == nullptr && panel.getMessage().isNotEmpty();
 
         // Named when they fail, so a failure on a busy machine says which part.
-        juce::StringArray failed;
+        torq::StringArray failed;
 
-        for (auto [ok, part] : std::initializer_list<std::pair<bool, juce::String>> { { shown.joinIntoString (",") == expectedShown && refused.isEmpty(), "shown" },
-                                 { refusalSaid, "refusal" }, { previewsOk, previewSeen.isEmpty() ? juce::String ("previews") : "previews (" + previewSeen.trimEnd() + ")" },
+        for (auto [ok, part] : std::initializer_list<std::pair<bool, torq::String>> { { shown.joinIntoString (",") == expectedShown && refused.isEmpty(), "shown" },
+                                 { refusalSaid, "refusal" }, { previewsOk, previewSeen.isEmpty() ? torq::String ("previews") : "previews (" + previewSeen.trimEnd() + ")" },
                                  { previewTimes == timesAgain && previewTimes.size() == previewed.size(), "previews kept" }, { opened, openedSeen },
                                  { std::abs (stoppedAt - 1.24) < 0.001, "stopped" }, { wasPlaying, "playing" },
                                  { drift <= Video::driftAllowed, "drift" }, { stoppedAgain, "stopped again" }, { none, "none" } })
@@ -588,11 +588,11 @@ void runVideoTests()
 
         check (failed.isEmpty(),
                "video panel: shows MP4, M4V, MOV and an MPEG-4 AVI itself, and MKV and WebM through a preview ffmpeg makes (2 s long, "
-               "320 x 240), kept and used again without being made again (shown again within " + juce::String (juce::roundToInt (reopenMs)) + " ms) (shown: "
+               "320 x 240), kept and used again without being made again (shown again within " + torq::String (torq::roundToInt (reopenMs)) + " ms) (shown: "
                + shown.joinIntoString (", ") + "; not: " + refused.joinIntoString (", ") + "); "
-               "320 x 240 and 2 s long, silent; stopped, it shows the frame at the playhead (" + juce::String (stoppedAt, 3) + " s for 1.24); "
-               "playing, it plays along, " + juce::String (drift * 1000.0, 1) + " ms from the sound after 1.5 s; stopped again, back to "
-               "the playhead; with no video, a message" + (failed.isEmpty() ? juce::String() : " (failed: " + failed.joinIntoString (", ") + ")"));
+               "320 x 240 and 2 s long, silent; stopped, it shows the frame at the playhead (" + torq::String (stoppedAt, 3) + " s for 1.24); "
+               "playing, it plays along, " + torq::String (drift * 1000.0, 1) + " ms from the sound after 1.5 s; stopped again, back to "
+               "the playhead; with no video, a message" + (failed.isEmpty() ? torq::String() : " (failed: " + failed.joinIntoString (", ") + ")"));
     }
 
     // A session's mix into its video: from the video's start for its length. A stereo tone from
@@ -601,12 +601,12 @@ void runVideoTests()
     {
         SessionState state;
         state.sampleRate = rate;
-        juce::AudioBuffer<float> tone (2, 3 * 48000);
+        torq::AudioBuffer<float> tone (2, 3 * 48000);
 
         for (int i = 0; i < tone.getNumSamples(); ++i)
         {
-            tone.setSample (0, i, (float) (0.4 * std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate)));
-            tone.setSample (1, i, (float) (0.3 * std::sin (juce::MathConstants<double>::twoPi * 550.0 * i / rate)));
+            tone.setSample (0, i, (float) (0.4 * std::sin (torq::MathConstants<double>::twoPi * 440.0 * i / rate)));
+            tone.setSample (1, i, (float) (0.3 * std::sin (torq::MathConstants<double>::twoPi * 550.0 * i / rate)));
         }
 
         SessionClip clip;
@@ -622,7 +622,7 @@ void runVideoTests()
         const auto target = folder.getChildFile ("Clip (mix).mov");
         const auto error = Video::saveMixInto (state, nullptr, ffmpeg, target, formats);
         const auto back = AudioFileIO::load (target, formats);
-        juce::AudioBuffer<float> expected;
+        torq::AudioBuffer<float> expected;
         OfflineRender::mixSession (state, { 24000, 24000 + n }, expected, nullptr, {});
 
         auto worst = 1.0;
@@ -631,13 +631,13 @@ void runVideoTests()
         if (back.snapshot != nullptr && back.snapshot->getNumFrames() == n && expected.getNumSamples() == n)
         {
             worst = 0.0;
-            juce::AudioBuffer<float> b (2, n);
+            torq::AudioBuffer<float> b (2, n);
             back.snapshot->read (b, 0, 0, n);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < n; ++i)
                 {
-                    worst = juce::jmax (worst, std::abs ((double) b.getSample (ch, i) - expected.getSample (ch, i)));
+                    worst = torq::jmax (worst, std::abs ((double) b.getSample (ch, i) - expected.getSample (ch, i)));
 
                     if (firstSound < 0 && std::abs (b.getSample (ch, i)) > 1.0e-4f)
                         firstSound = i;
@@ -647,9 +647,9 @@ void runVideoTests()
         check (error.isEmpty() && worst <= 1.0 / 8388608.0 && firstSound >= 24000 && firstSound < 24000 + 48
                    && pictureHash (ffmpeg, target).isNotEmpty() && pictureHash (ffmpeg, target) == pictureHash (ffmpeg, made["mov"]),
                "session video: the mix from the video's start (0.5 s) for its 2 s goes into a copy with the picture's packets unchanged "
-               "(same MD5), the session's own mix of that time within 1 step of 24 bits (worst " + juce::String (worst * 8388608.0, 2)
-                   + " steps), the tone coming in at frame " + juce::String (firstSound) + " (24000 is 0.5 s)"
-                   + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+               "(same MD5), the session's own mix of that time within 1 step of 24 bits (worst " + torq::String (worst * 8388608.0, 2)
+                   + " steps), the tone coming in at frame " + torq::String (firstSound) + " (24000 is 0.5 s)"
+                   + (error.isNotEmpty() ? " (" + error + ")" : torq::String()));
 
         const auto stoppedTarget = folder.getChildFile ("Clip (stopped).mov");
         const auto stopped = Video::saveMixInto (state, nullptr, ffmpeg, stoppedTarget, formats, [] (float) { return false; });

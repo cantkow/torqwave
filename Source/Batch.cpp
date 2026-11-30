@@ -9,10 +9,10 @@ namespace Batch
 {
 namespace
 {
-    bool isNative (const juce::String& type)    { return type == "wav" || type == "aiff" || type == "flac"; }
-    bool isLossy (const juce::String& type)     { return type == "mp3" || type == "aac"; }
+    bool isNative (const torq::String& type)    { return type == "wav" || type == "aiff" || type == "flac"; }
+    bool isLossy (const torq::String& type)     { return type == "mp3" || type == "aac"; }
 
-    const Ffmpeg::Target* ffmpegTarget (const juce::String& type)
+    const Ffmpeg::Target* ffmpegTarget (const torq::String& type)
     {
         for (auto& t : Ffmpeg::targets())
             if (type == "ffmpeg:" + t.codec)
@@ -22,7 +22,7 @@ namespace
     }
 }
 
-juce::String Settings::problem() const
+torq::String Settings::problem() const
 {
     if (! isNative (type) && ! isLossy (type) && ffmpegTarget (type) == nullptr)
         return "Choose a file type.";
@@ -45,7 +45,7 @@ juce::String Settings::problem() const
     if (level == Level::spec && ! Delivery::isValid (specLufs, specToleranceLu, specCeilingDbtp))
         return "Choose a delivery spec with a target from -70 to 0 LUFS, a tolerance from 0.1 to 10 LU and a true-peak ceiling from -30 to 0 dBTP.";
 
-    if (folder != juce::File() && ! folder.isDirectory())
+    if (folder != torq::File() && ! folder.isDirectory())
         return "The folder to write into isn't there.";
 
     if (suffix.containsAnyOf ("/:"))
@@ -54,9 +54,9 @@ juce::String Settings::problem() const
     return {};
 }
 
-juce::StringArray types (bool withFfmpeg)
+torq::StringArray types (bool withFfmpeg)
 {
-    juce::StringArray list { "wav", "aiff", "flac", "mp3", "aac" };
+    torq::StringArray list { "wav", "aiff", "flac", "mp3", "aac" };
 
     if (withFfmpeg)
         for (auto& t : Ffmpeg::targets())
@@ -65,7 +65,7 @@ juce::StringArray types (bool withFfmpeg)
     return list;
 }
 
-juce::String nameOf (const juce::String& type)
+torq::String nameOf (const torq::String& type)
 {
     if (const auto* t = ffmpegTarget (type))
         return t->name + " (ffmpeg)";
@@ -73,7 +73,7 @@ juce::String nameOf (const juce::String& type)
     return type == "aac" ? "AAC (.m4a)" : type.toUpperCase();
 }
 
-juce::String extensionOf (const juce::String& type)
+torq::String extensionOf (const torq::String& type)
 {
     if (const auto* t = ffmpegTarget (type))
         return t->extension.trimCharactersAtStart (".");
@@ -81,21 +81,21 @@ juce::String extensionOf (const juce::String& type)
     return type == "aac" ? "m4a" : type;
 }
 
-juce::File targetFor (const juce::File& source, const Settings& settings)
+torq::File targetFor (const torq::File& source, const Settings& settings)
 {
-    const auto folder = settings.folder != juce::File() ? settings.folder : source.getParentDirectory();
-    const auto name = juce::File::createLegalFileName (source.getFileNameWithoutExtension() + settings.suffix);
+    const auto folder = settings.folder != torq::File() ? settings.folder : source.getParentDirectory();
+    const auto name = torq::File::createLegalFileName (source.getFileNameWithoutExtension() + settings.suffix);
     const auto extension = "." + extensionOf (settings.type);
     auto target = folder.getChildFile (name + extension);
 
     for (int n = 2; target.exists() || target == source; ++n)
-        target = folder.getChildFile (name + " " + juce::String (n) + extension);
+        target = folder.getChildFile (name + " " + torq::String (n) + extension);
 
     return target;
 }
 
-Outcome process (const juce::File& source, const Settings& settings, juce::AudioFormatManager& formats,
-                 const juce::XmlElement* rack, juce::AudioPluginFormatManager* plugins,
+Outcome process (const torq::File& source, const Settings& settings, torq::AudioFormatManager& formats,
+                 const torq::XmlElement* rack, torq::AudioPluginFormatManager* plugins,
                  const std::function<bool (float)>& progress)
 {
     Outcome out;
@@ -129,7 +129,7 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
     // The effects rack, at the file's own rate.
     if (settings.applyRack && rack != nullptr && plugins != nullptr && rack->getNumChildElements() > 0)
     {
-        juce::AudioBuffer<float> buffer (audio->getNumChannels(), (int) audio->getNumFrames());
+        torq::AudioBuffer<float> buffer (audio->getNumChannels(), (int) audio->getNumFrames());
         audio->read (buffer, 0, 0, buffer.getNumSamples());
 
         if (const auto error = OfflineRender::processThroughRack (*rack, *plugins, rate, buffer,
@@ -162,7 +162,7 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
     }
 
     // The sample rate, with the markers moved to match.
-    if (settings.sampleRate > 0.0 && ! juce::exactlyEqual (settings.sampleRate, rate))
+    if (settings.sampleRate > 0.0 && ! torq::exactlyEqual (settings.sampleRate, rate))
     {
         auto converted = SampleRateConverter::convert (*audio, rate, settings.sampleRate,
                                                        [&keepGoing] (float p) { return keepGoing (0.5f + 0.2f * p); });
@@ -206,7 +206,7 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
             audio = std::move (d.snapshot);
 
             if (d.limited)
-                out.notes.add (prefix + "limited, with " + juce::String (d.gainDb, 1) + " dB of gain into the true-peak limiter");
+                out.notes.add (prefix + "limited, with " + torq::String (d.gainDb, 1) + " dB of gain into the true-peak limiter");
 
             out.notes.add (prefix + Delivery::summary (spec, d.after));
             out.delivery = Delivery::report (spec, d, source.getFileName());
@@ -243,7 +243,7 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
     // Written through a temporary name, so a file is there only when it is whole.
     const auto target = targetFor (source, settings);
     const auto writeProgress = [&keepGoing] (float p) { return keepGoing (0.8f + 0.2f * p); };
-    juce::String error;
+    torq::String error;
 
     if (isNative (settings.type))
     {
@@ -253,8 +253,8 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
         if (! depths.contains (depth))
         {
             if (depth != 0 && settings.bitDepth == 0)
-                out.notes.add (juce::String (depth == 32 ? "32-bit float" : juce::String (depth) + "-bit") + " isn't held by "
-                               + nameOf (settings.type) + ", so " + juce::String (depths[0]) + "-bit");
+                out.notes.add (torq::String (depth == 32 ? "32-bit float" : torq::String (depth) + "-bit") + " isn't held by "
+                               + nameOf (settings.type) + ", so " + torq::String (depths[0]) + "-bit");
 
             depth = depths.isEmpty() ? 24 : depths[0];
         }
@@ -275,7 +275,7 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
         const auto ffmpeg = Ffmpeg::find();
         const auto* t = ffmpegTarget (settings.type);
 
-        if (ffmpeg == juce::File() || t == nullptr)
+        if (ffmpeg == torq::File() || t == nullptr)
         {
             error = "Writing " + nameOf (settings.type) + " files needs ffmpeg, which isn't installed.";
         }
@@ -290,10 +290,10 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
                         kbps = r;
 
                 if (kbps != settings.ffmpegKbps)
-                    out.notes.add (t->name + " at " + juce::String (kbps) + " kbps, the nearest it offers");
+                    out.notes.add (t->name + " at " + torq::String (kbps) + " kbps, the nearest it offers");
             }
 
-            juce::TemporaryFile wav (".wav");
+            torq::TemporaryFile wav (".wav");
             error = AudioFileIO::save (*audio, rate, wav.getFile(), 32, formats);
 
             if (error.isEmpty())
@@ -314,9 +314,9 @@ Outcome process (const juce::File& source, const Settings& settings, juce::Audio
     return out;
 }
 
-juce::Array<juce::File> collect (const juce::Array<juce::File>& chosen, juce::AudioFormatManager& formats)
+torq::Array<torq::File> collect (const torq::Array<torq::File>& chosen, torq::AudioFormatManager& formats)
 {
-    juce::StringArray extensions;
+    torq::StringArray extensions;
 
     for (auto* f : formats)
         for (auto e : f->getFileExtensions())
@@ -325,19 +325,19 @@ juce::Array<juce::File> collect (const juce::Array<juce::File>& chosen, juce::Au
     for (auto& e : Ffmpeg::importExtensions())
         extensions.addIfNotAlreadyThere (e.toLowerCase());
 
-    const auto isAudio = [&extensions] (const juce::File& f)
+    const auto isAudio = [&extensions] (const torq::File& f)
     {
         // Dot files count as hidden everywhere, as on the Mac: on Windows they're the Mac's "._" leftovers on shared drives.
         return f.existsAsFile() && ! f.isHidden() && ! f.getFileName().startsWithChar ('.') && extensions.contains (f.getFileExtension().trimCharactersAtStart (".").toLowerCase());
     };
 
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
 
     for (auto& c : chosen)
     {
         if (c.isDirectory())
         {
-            auto found = c.findChildFiles (juce::File::findFiles, true);
+            auto found = c.findChildFiles (torq::File::findFiles, true);
             found.sort();
 
             for (auto& f : found)
@@ -353,22 +353,22 @@ juce::Array<juce::File> collect (const juce::Array<juce::File>& chosen, juce::Au
     return files;
 }
 
-juce::String report (const std::vector<Outcome>& outcomes)
+torq::String report (const std::vector<Outcome>& outcomes)
 {
     int written = 0;
 
     for (auto& o : outcomes)
-        written += o.written != juce::File() ? 1 : 0;
+        written += o.written != torq::File() ? 1 : 0;
 
     const auto failed = (int) outcomes.size() - written;
-    juce::String text = juce::String (written) + " of " + juce::String ((int) outcomes.size()) + " files written"
-                        + (failed > 0 ? ", " + juce::String (failed) + " not" : juce::String()) + ".\n";
+    torq::String text = torq::String (written) + " of " + torq::String ((int) outcomes.size()) + " files written"
+                        + (failed > 0 ? ", " + torq::String (failed) + " not" : torq::String()) + ".\n";
 
     for (auto& o : outcomes)
     {
         text << "\n" << o.source.getFileName() << ": ";
 
-        if (o.written != juce::File())
+        if (o.written != torq::File())
             text << "written as " << o.written.getFileName();
         else
             text << "not written. " << o.error;
@@ -380,7 +380,7 @@ juce::String report (const std::vector<Outcome>& outcomes)
     return text;
 }
 
-juce::String deliveryReport (const std::vector<Outcome>& outcomes, const Settings& settings)
+torq::String deliveryReport (const std::vector<Outcome>& outcomes, const Settings& settings)
 {
     if (settings.level != Level::spec)
         return {};
@@ -389,17 +389,17 @@ juce::String deliveryReport (const std::vector<Outcome>& outcomes, const Setting
     int meeting = 0;
 
     for (auto& o : outcomes)
-        meeting += o.written != juce::File() && o.meetsSpec ? 1 : 0;
+        meeting += o.written != torq::File() && o.meetsSpec ? 1 : 0;
 
-    juce::StringArray out;
-    out.add ("Delivery report: " + juce::String (meeting) + " of " + juce::String ((int) outcomes.size()) + " files meet " + spec.name + ".");
+    torq::StringArray out;
+    out.add ("Delivery report: " + torq::String (meeting) + " of " + torq::String ((int) outcomes.size()) + " files meet " + spec.name + ".");
 
     for (auto& o : outcomes)
     {
         out.add ({});
         out.add ("----");
 
-        if (o.written == juce::File())
+        if (o.written == torq::File())
             out.add (o.source.getFileName() + ": not written. " + o.error);
         else if (o.delivery.isEmpty())
             out.add (o.source.getFileName() + ": written as " + o.written.getFileName() + ", not brought to the spec ("
@@ -411,23 +411,23 @@ juce::String deliveryReport (const std::vector<Outcome>& outcomes, const Setting
     return out.joinIntoString ("\n") + "\n";
 }
 
-juce::File writeDeliveryReport (const std::vector<Outcome>& outcomes, const Settings& settings, juce::Time when)
+torq::File writeDeliveryReport (const std::vector<Outcome>& outcomes, const Settings& settings, torq::Time when)
 {
     const auto text = deliveryReport (outcomes, settings);
-    const auto first = std::find_if (outcomes.begin(), outcomes.end(), [] (auto& o) { return o.written != juce::File(); });
+    const auto first = std::find_if (outcomes.begin(), outcomes.end(), [] (auto& o) { return o.written != torq::File(); });
 
     if (text.isEmpty() || first == outcomes.end())
         return {};
 
-    const auto folder = settings.folder != juce::File() ? settings.folder : first->written.getParentDirectory();
+    const auto folder = settings.folder != torq::File() ? settings.folder : first->written.getParentDirectory();
 
     // Numbered " 2", " 3"... when taken, as the batch's files are.
     const auto name = "Delivery Report " + when.formatted ("%Y-%m-%d %H%M%S");
     auto file = folder.getChildFile (name + ".txt");
 
     for (int n = 2; file.exists(); ++n)
-        file = folder.getChildFile (name + " " + juce::String (n) + ".txt");
+        file = folder.getChildFile (name + " " + torq::String (n) + ".txt");
 
-    return file.replaceWithText (text) ? file : juce::File();
+    return file.replaceWithText (text) ? file : torq::File();
 }
 }

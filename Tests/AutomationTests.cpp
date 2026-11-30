@@ -1,7 +1,7 @@
 // A constant envelope must play exactly as the setting it replaces, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/SessionMixer.h"
 #include "../Source/TrackEffects.h"
@@ -19,8 +19,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -30,7 +30,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    void addClip (SessionState& s, SessionTrack& t, int channels, juce::int64 position, int frames, int seed)
+    void addClip (SessionState& s, SessionTrack& t, int channels, torq::int64 position, int frames, int seed)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -60,9 +60,9 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts = nullptr)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts = nullptr)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
@@ -70,23 +70,23 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    float worst (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float worst (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         float w = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                w = juce::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                w = torq::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
 
         return w;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         return worst (a, b) == 0.0f;
     }
@@ -123,7 +123,7 @@ namespace
                 std::vector<float> values (6000);
 
                 for (int p = 0; p < 6000; p += block)
-                    env->fill (p, values.data() + p, juce::jmin (block, 6000 - p));
+                    env->fill (p, values.data() + p, torq::jmin (block, 6000 - p));
 
                 for (int i = 0; i < 6000; ++i)
                     ok = ok && values[(size_t) i] == env->valueAt (i);
@@ -249,7 +249,7 @@ namespace
                    "automation: constant pan envelopes on tracks and a bus, and a constant bus volume envelope, play exactly as their settings");
 
             const auto w = worst (play (automate (s, true), 0, length, length), plain);
-            check (w < 1.0e-7f, "automation: constant track volume envelopes too, to float rounding (worst " + juce::String (w, 10) + ")");
+            check (w < 1.0e-7f, "automation: constant track volume envelopes too, to float rounding (worst " + torq::String (w, 10) + ")");
         }
 
         // A volume ramp, on a track alone, gives each frame the gain of the envelope there.
@@ -268,11 +268,11 @@ namespace
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < length; ++i)
-                error = juce::jmax (error, std::abs (ramped.getSample (ch, i) - unity.getSample (ch, i)
-                                                         * juce::Decibels::decibelsToGain (ramp.tracks[0].volumeEnvelope.valueAt (i))));
+                error = torq::jmax (error, std::abs (ramped.getSample (ch, i) - unity.getSample (ch, i)
+                                                         * torq::Decibels::decibelsToGain (ramp.tracks[0].volumeEnvelope.valueAt (i))));
 
         check (error < 1.0e-7f, "automation: a volume ramp from 0 to -40 dB scales every frame by the envelope's gain there (worst "
-                                     + juce::String (error, 10) + ")");
+                                     + torq::String (error, 10) + ")");
 
         // Panning a mono track hard left then hard right: all left, then all right.
         auto panned = s;
@@ -284,7 +284,7 @@ namespace
         float leak = 0.0f;
 
         for (int i = 0; i < length; ++i)
-            leak = juce::jmax (leak, std::abs (sides.getSample (i < 4000 ? 1 : 0, i)));   // the side it isn't panned to
+            leak = torq::jmax (leak, std::abs (sides.getSample (i < 4000 ? 1 : 0, i)));   // the side it isn't panned to
 
         check (leak < 1.0e-6f, "automation: a pan step from left to right moves a mono track across at the step");
 
@@ -309,7 +309,7 @@ namespace
             fader.tracks[1].gainDb = -60.0f;
             const auto w = worst (play (quiet, 0, length, 512), play (fader, 0, length, 512));
             check (w < 1.0e-7f, "automation: sends follow a volume envelope as they follow the fader: pre-fader ones not at all (worst "
-                                    + juce::String (w, 10) + ")");
+                                    + torq::String (w, 10) + ")");
         }
 
         // With effects delaying the track and its bus, the envelope still acts at its own frames.
@@ -351,12 +351,12 @@ namespace
         const auto after = track();
         auto outside = 0.0f;
 
-        for (juce::int64 f = 0; f < 12000; f += 50)
+        for (torq::int64 f = 0; f < 12000; f += 50)
             if (f < 2000 || f >= 4500)
-                outside = juce::jmax (outside, std::abs (after.valueAt (AutomationParameter::volume, f) - before.valueAt (AutomationParameter::volume, f)));
+                outside = torq::jmax (outside, std::abs (after.valueAt (AutomationParameter::volume, f) - before.valueAt (AutomationParameter::volume, f)));
 
         check (outside < 1.0e-5f && after.valueAt (AutomationParameter::volume, 3000) == 0.0f && after.volumeEnvelope.points.size() == 7,
-               "writing automation: over a ramp, the envelope outside the pass is unchanged (worst " + juce::String (outside, 7) + " dB)");
+               "writing automation: over a ramp, the envelope outside the pass is unchanged (worst " + torq::String (outside, 7) + " dB)");
 
         // Values are kept in range, and a pass with no points writes nothing.
         SessionEdits::writeAutomation (s, id, AutomationParameter::pan, { { 100, -3.0f }, { 200, 2.0f } }, 0);
@@ -375,7 +375,7 @@ namespace
         addClip (s, t, 1, 4000, 4000, 62);
         addClip (s, t, 1, 5000, 1000, 63);
         const auto a = t.clips[0].id, b = t.clips[1].id, c = t.clips[2].id;
-        const auto clip = [&s] (juce::uint32 id) { const auto w = s.findClip (id); return s.tracks[(size_t) w->first].clips[(size_t) w->second]; };
+        const auto clip = [&s] (torq::uint32 id) { const auto w = s.findClip (id); return s.tracks[(size_t) w->first].clips[(size_t) w->second]; };
 
         check (SessionEdits::crossfade (s, b) && clip (b).fadeIn == 1000 && clip (a).fadeOut == 1000 && clip (b).fadeOut == 0
                    && clip (c).fadeIn == 0 && clip (c).fadeOut == 0,
@@ -399,18 +399,18 @@ namespace
 
         // The mix through a crossfade: two clips of the same constant level stay at that level,
         // to within the curves' half-frame offset (sin (pi / 2N) for an N-frame overlap).
-        for (const juce::int64 overlap : { 2, 7, 480, 4800 })
+        for (const torq::int64 overlap : { 2, 7, 480, 4800 })
         {
             SessionState m;
             m.sampleRate = rate;
             auto& track = m.addTrack();
 
-            for (const juce::int64 start : { (juce::int64) 0, 6000 - overlap })
+            for (const torq::int64 start : { (torq::int64) 0, 6000 - overlap })
             {
-                juce::AudioBuffer<float> level (2, 6000);
+                torq::AudioBuffer<float> level (2, 6000);
 
                 for (int ch = 0; ch < 2; ++ch)
-                    juce::FloatVectorOperations::fill (level.getWritePointer (ch), 0.25f, 6000);
+                    torq::FloatVectorOperations::fill (level.getWritePointer (ch), 0.25f, 6000);
 
                 SessionClip clipAtLevel;
                 clipAtLevel.id = m.nextId++;
@@ -426,16 +426,16 @@ namespace
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < mix.getNumSamples(); ++i)
-                    deviation = juce::jmax (deviation, std::abs (mix.getSample (ch, i) / 0.25f - 1.0f));
+                    deviation = torq::jmax (deviation, std::abs (mix.getSample (ch, i) / 0.25f - 1.0f));
 
-            const auto bound = std::sin (juce::MathConstants<float>::pi / (2.0f * (float) overlap));
+            const auto bound = std::sin (torq::MathConstants<float>::pi / (2.0f * (float) overlap));
             check (deviation <= bound + 1.0e-6f,
-                   "crossfades: through a " + juce::String (overlap) + "-frame crossfade the level stays within "
-                       + juce::String (bound, 6) + " of steady (worst " + juce::String (deviation, 6) + ")");
+                   "crossfades: through a " + torq::String (overlap) + "-frame crossfade the level stays within "
+                       + torq::String (bound, 6) + " of steady (worst " + torq::String (deviation, 6) + ")");
         }
     }
 
-    void testFile (juce::AudioFormatManager& formats)
+    void testFile (torq::AudioFormatManager& formats)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -445,7 +445,7 @@ namespace
         auto& bus = s.addBus();
         bus.panEnvelope.points = { { 7, 1.0f }, { 96000, -1.0f } };
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, formats);
 
@@ -495,15 +495,15 @@ namespace
 
         auto shapeKept = true;
 
-        for (juce::int64 f = 10000; f < 15000; f += 50)
+        for (torq::int64 f = 10000; f < 15000; f += 50)
             shapeKept = shapeKept && std::abs (e.valueAt (f - 8000) - old.valueAt (f)) < 1.0e-4f;
 
         auto outsideKept = true;   // before the new place and after where the line came back
 
-        for (juce::int64 f = 0; f < 2000; f += 50)
+        for (torq::int64 f = 0; f < 2000; f += 50)
             outsideKept = outsideKept && std::abs (e.valueAt (f) - old.valueAt (f)) < 1.0e-4f;
 
-        for (juce::int64 f = 20000; f < 40000; f += 50)
+        for (torq::int64 f = 20000; f < 40000; f += 50)
             outsideKept = outsideKept && std::abs (e.valueAt (f) - old.valueAt (f)) < 1.0e-4f;
 
         const auto noneLeft = std::none_of (e.points.begin(), e.points.end(), [] (auto& p) { return p.frame >= 10000 && p.frame < 15000; });
@@ -546,14 +546,14 @@ namespace
         const auto& pOld = nBefore.findTrack (inst)->panEnvelope;
         auto together = true;
 
-        for (juce::int64 f = 0; f < 8000; f += 25)
+        for (torq::int64 f = 0; f < 8000; f += 25)
             together = together && std::abs (pe.valueAt (f + 6000) - pOld.valueAt (f)) < 1.0e-4f;
 
         check (together, "automation: two note clips moved 6000 frames later together take all the pan points under them, each where it was against its clip");
     }
 }
 
-void runAutomationTests (juce::AudioFormatManager& formats)
+void runAutomationTests (torq::AudioFormatManager& formats)
 {
     testCarry();
     testEnvelopes();

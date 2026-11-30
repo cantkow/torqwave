@@ -42,7 +42,7 @@ namespace DialogueIsolation
         voice whose shortest repeat is a harmonic's (a strong formant) is read at its own period
         when that holds five harmonics, one among the first three. */
     struct Pitch { double frequency = 0.0; double voicing = 0.0; };
-    Pitch pitchOf (const juce::AudioBuffer<float>& audio, int at, double sampleRate);
+    Pitch pitchOf (const torq::AudioBuffer<float>& audio, int at, double sampleRate);
 
     /** What an isolation found: the share of the range's frames (0 to 1) read as speech (voiced,
         or a fricative), and how far the range's typical block came down (the median over its
@@ -54,6 +54,6 @@ namespace DialogueIsolation
     /** Isolates speech over frames [start, end). progress gets 0..1 and returns false to cancel;
         then this returns nullptr. Nullptr too for settings that aren't valid or an empty range.
         The report, when wanted, is filled for a result. */
-    AudioDocument::Snapshot isolate (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, Settings,
+    AudioDocument::Snapshot isolate (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, Settings,
                                      const std::function<bool (float)>& progress = {}, Report* report = nullptr);
 }

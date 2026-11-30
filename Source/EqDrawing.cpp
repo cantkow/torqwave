@@ -4,36 +4,36 @@
 
 namespace EqDrawing
 {
-juce::Colour bandColour (int index)
+torq::Colour bandColour (int index)
 {
     // Five hues spread round the wheel, bright enough to read on a dark or a light drawing.
-    static const juce::Colour colours[] { juce::Colour (0xffff7a59), juce::Colour (0xfff2c14e), juce::Colour (0xff5fd38d),
-                                          juce::Colour (0xff4fb3f6), juce::Colour (0xffb58cf5) };
-    return colours[(size_t) (juce::jmax (0, index) % 5)];
+    static const torq::Colour colours[] { torq::Colour (0xffff7a59), torq::Colour (0xfff2c14e), torq::Colour (0xff5fd38d),
+                                          torq::Colour (0xff4fb3f6), torq::Colour (0xffb58cf5) };
+    return colours[(size_t) (torq::jmax (0, index) % 5)];
 }
 
-float xForFrequency (juce::Rectangle<float> area, double frequency)
+float xForFrequency (torq::Rectangle<float> area, double frequency)
 {
     return area.getX() + area.getWidth() * (float) (std::log (frequency / minHz) / std::log (maxHz / minHz));
 }
 
-double frequencyForX (juce::Rectangle<float> area, float x)
+double frequencyForX (torq::Rectangle<float> area, float x)
 {
     return minHz * std::pow (maxHz / minHz, (double) ((x - area.getX()) / area.getWidth()));
 }
 
 void HeldSpectrum::take (const std::vector<float>& reading, double sampleRate)
 {
-    if (levels.size() != reading.size() || ! juce::exactlyEqual (rate, sampleRate))
+    if (levels.size() != reading.size() || ! torq::exactlyEqual (rate, sampleRate))
         levels.assign (reading.size(), -150.0f);
 
     rate = sampleRate;
 
     for (size_t i = 0; i < reading.size(); ++i)
-        levels[i] = juce::jmax (reading[i], levels[i] - 0.6f);
+        levels[i] = torq::jmax (reading[i], levels[i] - 0.6f);
 }
 
-bool HeldSpectrum::read (const std::function<double (juce::AudioBuffer<float>&)>& reader, juce::AudioBuffer<float>& scratch)
+bool HeldSpectrum::read (const std::function<double (torq::AudioBuffer<float>&)>& reader, torq::AudioBuffer<float>& scratch)
 {
     if (reader == nullptr)
         return false;
@@ -53,14 +53,14 @@ bool HeldSpectrum::read (const std::function<double (juce::AudioBuffer<float>&)>
     return true;
 }
 
-void paintWell (juce::Graphics& g, juce::Rectangle<float> area)
+void paintWell (torq::Graphics& g, torq::Rectangle<float> area)
 {
-    g.setGradientFill (juce::ColourGradient (Theme::canvas.brighter (0.06f), area.getX(), area.getY(),
+    g.setGradientFill (torq::ColourGradient (Theme::canvas.brighter (0.06f), area.getX(), area.getY(),
                                              Theme::canvas.darker (0.25f), area.getX(), area.getBottom(), false));
     g.fillRoundedRectangle (area, 6.0f);
 }
 
-void paintSpectrum (juce::Graphics& g, juce::Rectangle<float> area, const HeldSpectrum& held)
+void paintSpectrum (torq::Graphics& g, torq::Rectangle<float> area, const HeldSpectrum& held)
 {
     const auto& spectrum = held.levels;
 
@@ -68,7 +68,7 @@ void paintSpectrum (juce::Graphics& g, juce::Rectangle<float> area, const HeldSp
         return;
 
     constexpr float floorDb = -90.0f;
-    juce::Path shape;
+    torq::Path shape;
     shape.startNewSubPath (area.getX(), area.getBottom());
 
     const auto binOf = [&held] (double hz) { return hz * Analysis::fftSize / held.rate; };
@@ -81,31 +81,31 @@ void paintSpectrum (juce::Graphics& g, juce::Rectangle<float> area, const HeldSp
 
         if (to - from < 1.0)
         {
-            const auto below = juce::jlimit (0, last, (int) std::floor (from));
-            const auto above = juce::jmin (last, below + 1);
-            level = juce::jmap ((float) (from - std::floor (from)), spectrum[(size_t) below], spectrum[(size_t) above]);
+            const auto below = torq::jlimit (0, last, (int) std::floor (from));
+            const auto above = torq::jmin (last, below + 1);
+            level = torq::jmap ((float) (from - std::floor (from)), spectrum[(size_t) below], spectrum[(size_t) above]);
         }
         else
         {
-            for (auto b = juce::jlimit (0, last, (int) std::floor (from)); b <= juce::jlimit (0, last, (int) std::ceil (to)); ++b)
-                level = juce::jmax (level, spectrum[(size_t) b]);
+            for (auto b = torq::jlimit (0, last, (int) std::floor (from)); b <= torq::jlimit (0, last, (int) std::ceil (to)); ++b)
+                level = torq::jmax (level, spectrum[(size_t) b]);
         }
 
-        shape.lineTo (x, area.getBottom() - area.getHeight() * juce::jlimit (0.0f, 1.0f, (level - floorDb) / -floorDb));
+        shape.lineTo (x, area.getBottom() - area.getHeight() * torq::jlimit (0.0f, 1.0f, (level - floorDb) / -floorDb));
     }
 
     shape.lineTo (area.getRight(), area.getBottom());
     shape.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (Theme::overlay.withAlpha (0.16f), area.getX(), area.getY(),
+    g.setGradientFill (torq::ColourGradient (Theme::overlay.withAlpha (0.16f), area.getX(), area.getY(),
                                              Theme::overlay.withAlpha (0.03f), area.getX(), area.getBottom(), false));
     g.fillPath (shape);
     g.setColour (Theme::overlay.withAlpha (0.22f));
-    g.strokePath (shape, juce::PathStrokeType (1.0f));
+    g.strokePath (shape, torq::PathStrokeType (1.0f));
 }
 
-void paintGrid (juce::Graphics& g, juce::Rectangle<float> area, double rangeDb)
+void paintGrid (torq::Graphics& g, torq::Rectangle<float> area, double rangeDb)
 {
-    g.setFont (juce::FontOptions (10.5f));
+    g.setFont (torq::FontOptions (10.5f));
 
     for (auto hz : { 30.0, 50.0, 100.0, 200.0, 300.0, 500.0, 1000.0, 2000.0, 3000.0, 5000.0, 10000.0 })
     {
@@ -114,8 +114,8 @@ void paintGrid (juce::Graphics& g, juce::Rectangle<float> area, double rangeDb)
         g.setColour (Theme::overlay.withAlpha (major ? 0.12f : 0.06f));
         g.drawVerticalLine ((int) x, area.getY(), area.getBottom());
         g.setColour (Theme::dimText);
-        g.drawText (hz >= 1000.0 ? juce::String ((int) (hz / 1000.0)) + "k" : juce::String ((int) hz),
-                    juce::Rectangle<float> (x - 15.0f, area.getBottom() - 15.0f, 30.0f, 12.0f), juce::Justification::centred);
+        g.drawText (hz >= 1000.0 ? torq::String ((int) (hz / 1000.0)) + "k" : torq::String ((int) hz),
+                    torq::Rectangle<float> (x - 15.0f, area.getBottom() - 15.0f, 30.0f, 12.0f), torq::Justification::centred);
     }
 
     for (auto db = -rangeDb + 6.0; db < rangeDb - 1.0; db += 6.0)
@@ -127,70 +127,70 @@ void paintGrid (juce::Graphics& g, juce::Rectangle<float> area, double rangeDb)
         if (std::abs (db) > 3.0 && std::fmod (std::abs (db), 12.0) < 0.5)
         {
             g.setColour (Theme::dimText);
-            g.drawText ((db > 0.0 ? "+" : "") + juce::String ((int) db), juce::Rectangle<float> (area.getRight() - 30.0f, y - 7.0f, 26.0f, 14.0f),
-                        juce::Justification::right);
+            g.drawText ((db > 0.0 ? "+" : "") + torq::String ((int) db), torq::Rectangle<float> (area.getRight() - 30.0f, y - 7.0f, 26.0f, 14.0f),
+                        torq::Justification::right);
         }
     }
 }
 
-void paintGlow (juce::Graphics& g, const juce::Path& curve)
+void paintGlow (torq::Graphics& g, const torq::Path& curve)
 {
     const auto glow = Theme::accentLight;
     g.setColour (glow.withAlpha (0.10f));
-    g.strokePath (curve, juce::PathStrokeType (9.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (curve, torq::PathStrokeType (9.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     g.setColour (glow.withAlpha (0.22f));
-    g.strokePath (curve, juce::PathStrokeType (4.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (glow.interpolatedWith (juce::Colours::white, 0.5f));
-    g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (curve, torq::PathStrokeType (4.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+    g.setColour (glow.interpolatedWith (torq::Colours::white, 0.5f));
+    g.strokePath (curve, torq::PathStrokeType (2.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 }
 
-void paintHandle (juce::Graphics& g, juce::Point<float> p, int index, bool strong, bool picked)
+void paintHandle (torq::Graphics& g, torq::Point<float> p, int index, bool strong, bool picked)
 {
     const auto colour = bandColour (index);
     const auto radius = strong ? 9.5f : 8.0f;
     g.setColour (colour.withAlpha (strong ? 0.30f : 0.16f));
-    g.fillEllipse (juce::Rectangle<float> (radius * 3.2f, radius * 3.2f).withCentre (p));
+    g.fillEllipse (torq::Rectangle<float> (radius * 3.2f, radius * 3.2f).withCentre (p));
     g.setColour (colour);
-    g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p));
+    g.fillEllipse (torq::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p));
 
     if (picked)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.9f));
-        g.drawEllipse (juce::Rectangle<float> (radius * 2.0f + 5.0f, radius * 2.0f + 5.0f).withCentre (p), 1.5f);
+        g.setColour (torq::Colours::white.withAlpha (0.9f));
+        g.drawEllipse (torq::Rectangle<float> (radius * 2.0f + 5.0f, radius * 2.0f + 5.0f).withCentre (p), 1.5f);
     }
 
-    g.setColour (juce::Colour (0xff15171c));
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText (juce::String (index + 1), juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p), juce::Justification::centred);
+    g.setColour (torq::Colour (0xff15171c));
+    g.setFont (torq::FontOptions (11.0f, torq::Font::bold));
+    g.drawText (torq::String (index + 1), torq::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p), torq::Justification::centred);
 }
 
-void paintChannelTag (juce::Graphics& g, juce::Point<float> p, int index, Equalizer::Channel channel)
+void paintChannelTag (torq::Graphics& g, torq::Point<float> p, int index, Equalizer::Channel channel)
 {
     if (channel == Equalizer::Channel::all)
         return;
 
-    const auto box = juce::Rectangle<float> (13.0f, 13.0f).withCentre (p.translated (11.0f, -11.0f));
-    g.setColour (juce::Colour (0xff15171c).withAlpha (0.85f));
+    const auto box = torq::Rectangle<float> (13.0f, 13.0f).withCentre (p.translated (11.0f, -11.0f));
+    g.setColour (torq::Colour (0xff15171c).withAlpha (0.85f));
     g.fillRoundedRectangle (box, 3.0f);
     g.setColour (bandColour (index));
-    g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-    g.drawText (Equalizer::channelNames()[(int) channel].substring (0, 1), box, juce::Justification::centred);
+    g.setFont (torq::FontOptions (9.0f, torq::Font::bold));
+    g.drawText (Equalizer::channelNames()[(int) channel].substring (0, 1), box, torq::Justification::centred);
 }
 
-void paintOffRing (juce::Graphics& g, juce::Point<float> p, int index, bool strong)
+void paintOffRing (torq::Graphics& g, torq::Point<float> p, int index, bool strong)
 {
     g.setColour (bandColour (index).withAlpha (strong ? 0.8f : 0.35f));
-    g.drawEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (p), 1.5f);
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText (juce::String (index + 1), juce::Rectangle<float> (14.0f, 14.0f).withCentre (p), juce::Justification::centred);
+    g.drawEllipse (torq::Rectangle<float> (14.0f, 14.0f).withCentre (p), 1.5f);
+    g.setFont (torq::FontOptions (11.0f, torq::Font::bold));
+    g.drawText (torq::String (index + 1), torq::Rectangle<float> (14.0f, 14.0f).withCentre (p), torq::Justification::centred);
 }
 
-void paintReadout (juce::Graphics& g, juce::Rectangle<float> area, juce::Point<float> at, const juce::String& text, juce::Colour edge)
+void paintReadout (torq::Graphics& g, torq::Rectangle<float> area, torq::Point<float> at, const torq::String& text, torq::Colour edge)
 {
-    const juce::Font font (juce::FontOptions (12.0f));
-    const auto width = juce::GlyphArrangement::getStringWidth (font, text) + 16.0f;
-    auto box = juce::Rectangle<float> (width, 22.0f).withCentre (at.translated (0.0f, at.y - area.getY() > 40.0f ? -30.0f : 30.0f));
-    box = box.withX (juce::jlimit (area.getX() + 2.0f, area.getRight() - width - 2.0f, box.getX()));
+    const torq::Font font (torq::FontOptions (12.0f));
+    const auto width = torq::GlyphArrangement::getStringWidth (font, text) + 16.0f;
+    auto box = torq::Rectangle<float> (width, 22.0f).withCentre (at.translated (0.0f, at.y - area.getY() > 40.0f ? -30.0f : 30.0f));
+    box = box.withX (torq::jlimit (area.getX() + 2.0f, area.getRight() - width - 2.0f, box.getX()));
 
     g.setColour (Theme::inset.withAlpha (0.92f));
     g.fillRoundedRectangle (box, 5.0f);
@@ -198,6 +198,6 @@ void paintReadout (juce::Graphics& g, juce::Rectangle<float> area, juce::Point<f
     g.drawRoundedRectangle (box, 5.0f, 1.0f);
     g.setColour (Theme::textStrong);
     g.setFont (font);
-    g.drawText (text, box, juce::Justification::centred);
+    g.drawText (text, box, torq::Justification::centred);
 }
 }

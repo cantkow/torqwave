@@ -14,17 +14,17 @@ namespace SfzImport
         Sampler::Settings settings;
         bool hasEnvelope = false;
         int missingSamples = 0;
-        juce::String error;
+        torq::String error;
 
         bool ok() const noexcept { return error.isEmpty() && ! zones.empty(); }
     };
 
     /** Parses an SFZ note token (MIDI integer "60" or note name "c4", "f#2", "bb3") -> 0..127, or -1. */
-    int parseNote (const juce::String& token) noexcept;
+    int parseNote (const torq::String& token) noexcept;
 
     /** Parses SFZ text with sample paths resolved relative to `baseFolder`. */
-    Result parse (const juce::String& sfzText, const juce::File& baseFolder);
+    Result parse (const torq::String& sfzText, const torq::File& baseFolder);
 
     /** Loads an SFZ file from disk into Sampler zones. */
-    Result loadFile (const juce::File& sfzFile);
+    Result loadFile (const torq::File& sfzFile);
 }

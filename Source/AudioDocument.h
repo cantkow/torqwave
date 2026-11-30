@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Markers.h"
 #include "FileInfo.h"
 #include "PictureMap.h"
@@ -11,20 +11,20 @@
 class AudioBlock
 {
 public:
-    explicit AudioBlock (juce::AudioBuffer<float>&& samples);
+    explicit AudioBlock (torq::AudioBuffer<float>&& samples);
 
     int getNumChannels() const noexcept           { return data.getNumChannels(); }
-    juce::int64 getNumFrames() const noexcept     { return data.getNumSamples(); }
+    torq::int64 getNumFrames() const noexcept     { return data.getNumSamples(); }
     const float* getChannel (int ch) const        { return data.getReadPointer (ch); }
 
     /** Min/max of one channel over frames [start, end), using precomputed peaks where possible. */
-    juce::Range<float> getPeak (int channel, juce::int64 start, juce::int64 end) const;
+    torq::Range<float> getPeak (int channel, torq::int64 start, torq::int64 end) const;
 
     static constexpr int framesPerPeak = 256;
 
 private:
-    juce::AudioBuffer<float> data;
-    std::vector<std::vector<juce::Range<float>>> peaks;   // [channel][chunk]
+    torq::AudioBuffer<float> data;
+    std::vector<std::vector<torq::Range<float>>> peaks;   // [channel][chunk]
 };
 
 //==============================================================================
@@ -35,37 +35,37 @@ public:
     struct Segment
     {
         std::shared_ptr<const AudioBlock> block;
-        juce::int64 offset = 0;   // first frame used in the block
-        juce::int64 length = 0;   // frames used
+        torq::int64 offset = 0;   // first frame used in the block
+        torq::int64 length = 0;   // frames used
     };
 
     AudioSnapshot (int numChannels, std::vector<Segment> segments);
 
     int getNumChannels() const noexcept           { return numChannels; }
-    juce::int64 getNumFrames() const noexcept     { return totalFrames; }
+    torq::int64 getNumFrames() const noexcept     { return totalFrames; }
     const std::vector<Segment>& getSegments() const noexcept { return segments; }
 
     /** Copies frames [start, start + numFrames) into dest at destStart. Frames past the end read as silence. */
-    void read (juce::AudioBuffer<float>& dest, int destStart, juce::int64 start, int numFrames) const;
+    void read (torq::AudioBuffer<float>& dest, int destStart, torq::int64 start, int numFrames) const;
 
-    juce::Range<float> getPeak (int channel, juce::int64 start, juce::int64 end) const;
+    torq::Range<float> getPeak (int channel, torq::int64 start, torq::int64 end) const;
 
     /** The segments covering [start, end), trimmed to it. */
-    std::vector<Segment> slice (juce::int64 start, juce::int64 end) const;
+    std::vector<Segment> slice (torq::int64 start, torq::int64 end) const;
 
 private:
-    int findSegment (juce::int64 frame) const;
+    int findSegment (torq::int64 frame) const;
 
     int numChannels;
     std::vector<Segment> segments;
-    std::vector<juce::int64> starts;   // document frame where each segment begins
-    juce::int64 totalFrames = 0;
+    std::vector<torq::int64> starts;   // document frame where each segment begins
+    torq::int64 totalFrames = 0;
 };
 
 //==============================================================================
 /** The open audio file: current snapshot and markers, sample rate, undo history and dirty state.
     Edit methods must be called on the message thread. getSnapshot() may be called from any thread. */
-class AudioDocument final : public juce::ChangeBroadcaster
+class AudioDocument final : public torq::ChangeBroadcaster
 {
 public:
     AudioDocument();
@@ -73,10 +73,10 @@ public:
     using Snapshot = std::shared_ptr<const AudioSnapshot>;
 
     /** Replaces everything (new file); clears undo history. */
-    void reset (Snapshot initial, double sampleRate, const juce::File& file, int sourceBitDepth, Markers = {}, FileInfo = {});
+    void reset (Snapshot initial, double sampleRate, const torq::File& file, int sourceBitDepth, Markers = {}, FileInfo = {});
 
     Snapshot getSnapshot() const;
-    juce::uint32 getVersion() const noexcept      { return version.load(); }
+    torq::uint32 getVersion() const noexcept      { return version.load(); }
 
     /** Message thread only. */
     const Markers& getMarkers() const noexcept    { return history[(size_t) position].markers; }
@@ -90,14 +90,14 @@ public:
     bool hasAudio() const                         { return getSnapshot()->getNumFrames() > 0; }
     double getSampleRate() const noexcept         { return sampleRate.load(); }
     int getNumChannels() const                    { return getSnapshot()->getNumChannels(); }
-    juce::int64 getNumFrames() const              { return getSnapshot()->getNumFrames(); }
-    juce::File getFile() const                    { return file; }
+    torq::int64 getNumFrames() const              { return getSnapshot()->getNumFrames(); }
+    torq::File getFile() const                    { return file; }
     int getSourceBitDepth() const noexcept        { return sourceBitDepth; }
 
     /** The video the sound goes with: the file itself when opened from a video, or one attached
         (Video::isVideoFile). Kept through Save As; not an undo step. Message thread only. */
-    juce::File getVideo() const                   { return video; }
-    void setVideo (const juce::File&);
+    torq::File getVideo() const                   { return video; }
+    void setVideo (const torq::File&);
 
     /** Which part of the video goes with each stretch of the sound, as edits that change the length
         have left it (undone and redone with them). Message thread only. */
@@ -106,34 +106,34 @@ public:
     /** The effects rack a step wrote into the audio and emptied (AudioEngine::createRackXml()), kept
         so undoing that step can bring the rack back; null for every other step or a step that is
         not there. Set on the step the document is at. Message thread only. */
-    std::shared_ptr<const juce::XmlElement> getRackAppliedAt (int step) const;
-    void setRackApplied (std::shared_ptr<const juce::XmlElement>);
+    std::shared_ptr<const torq::XmlElement> getRackAppliedAt (int step) const;
+    void setRackApplied (std::shared_ptr<const torq::XmlElement>);
 
     //==============================================================================
     /** Applies a new state as one undoable step. The first form keeps the markers as they are
         (for edits that do not move audio in time). */
-    void apply (Snapshot next, const juce::String& description);
-    void apply (Snapshot next, const juce::String& description, Markers);
+    void apply (Snapshot next, const torq::String& description);
+    void apply (Snapshot next, const torq::String& description, Markers);
 
     /** Replaces the audio with a version at another sample rate, as one undoable step. */
-    void applyNewRate (Snapshot next, double newSampleRate, Markers, const juce::String& description);
+    void applyNewRate (Snapshot next, double newSampleRate, Markers, const torq::String& description);
 
     /** Changes only the markers, as one undoable step. */
-    void setMarkers (Markers, const juce::String& description);
+    void setMarkers (Markers, const torq::String& description);
 
     /** Changes only the file info, as one undoable step. */
-    void setInfo (FileInfo, const juce::String& description);
+    void setInfo (FileInfo, const torq::String& description);
 
     bool canUndo() const noexcept                 { return position > 0; }
     bool canRedo() const noexcept                 { return position + 1 < (int) history.size(); }
-    juce::String getUndoDescription() const;
-    juce::String getRedoDescription() const;
+    torq::String getUndoDescription() const;
+    torq::String getRedoDescription() const;
     void undo();
     void redo();
 
     /** The undo steps, oldest first: the first is where the file started (no description), and
         getPosition() is the one it is at. Steps after it can be redone. */
-    juce::StringArray getHistory() const;
+    torq::StringArray getHistory() const;
     int getPosition() const noexcept              { return position; }
 
     /** Goes back or forward to a step in getHistory(), as that many undos or redos would. */
@@ -150,10 +150,10 @@ public:
         Snapshot snapshot;
         Markers markers;
         double sampleRate = 44100.0;
-        juce::String description;
+        torq::String description;
         FileInfo info;
         PictureMap picture;
-        std::shared_ptr<const juce::XmlElement> rackApplied;
+        std::shared_ptr<const torq::XmlElement> rackApplied;
     };
 
     /** Every undo step, oldest first (getPosition() is the one it is at). Message thread only. */
@@ -161,8 +161,8 @@ public:
 
     /** Replaces everything with these steps, at position, saved at savedPosition (-1: none), as a
         file read from `file` (counted as a new file). Message thread only. */
-    void restoreHistory (std::vector<Step>, int position, int savedPosition, const juce::File& file, int sourceBitDepth);
-    void markSaved (const juce::File& savedAs, int bitDepth);
+    void restoreHistory (std::vector<Step>, int position, int savedPosition, const torq::File& file, int sourceBitDepth);
+    void markSaved (const torq::File& savedAs, int bitDepth);
 
     /** Trades everything with another document (its audio, undo history, markers, file, video and saved
         point), as switching between open files does; counted as a new file by both. The audio
@@ -178,19 +178,19 @@ private:
         Snapshot snapshot;
         Markers markers;
         double sampleRate;
-        juce::String description;
+        torq::String description;
         FileInfo info {};
         PictureMap picture {};
-        std::shared_ptr<const juce::XmlElement> rackApplied {};
+        std::shared_ptr<const torq::XmlElement> rackApplied {};
     };
 
     void setCurrent (const Entry&);
     void push (Entry, bool keepInfo = true, bool sameTime = false);
     void retire (Snapshot);
 
-    mutable juce::SpinLock lock;
+    mutable torq::SpinLock lock;
     Snapshot current;
-    std::atomic<juce::uint32> version { 0 };
+    std::atomic<torq::uint32> version { 0 };
 
     std::vector<Entry> history;
     int position = 0;
@@ -198,9 +198,9 @@ private:
     std::vector<Snapshot> pendingRelease;
 
     std::atomic<double> sampleRate { 44100.0 };
-    juce::File file, video;
+    torq::File file, video;
     int sourceBitDepth = 24;
     int resetCount = 0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioDocument)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioDocument)
 };

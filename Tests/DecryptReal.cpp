@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "DecryptReal.h"
 #include "../Source/Decrypt.h"
 #include "TestUtils.h"
@@ -11,16 +11,16 @@ namespace
 
     struct Recording
     {
-        juce::String name;
-        juce::AudioBuffer<float> audio;
+        torq::String name;
+        torq::AudioBuffer<float> audio;
         double sampleRate = 48000.0;
     };
 
-    std::optional<Recording> read (const juce::File& file)
+    std::optional<Recording> read (const torq::File& file)
     {
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         formats.registerBasicFormats();
-        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        const std::unique_ptr<torq::AudioFormatReader> reader (formats.createReaderFor (file));
 
         if (reader == nullptr || reader->lengthInSamples <= 0)
             return std::nullopt;
@@ -28,8 +28,8 @@ namespace
         Recording r;
         r.name = file.getFileNameWithoutExtension();
         r.sampleRate = reader->sampleRate;
-        const auto length = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
-        r.audio.setSize ((int) juce::jmin (2u, reader->numChannels), length);
+        const auto length = (int) torq::jmin (reader->lengthInSamples, (torq::int64) (reader->sampleRate * 10.0));
+        r.audio.setSize ((int) torq::jmin (2u, reader->numChannels), length);
         reader->read (&r.audio, 0, length, 0, true, r.audio.getNumChannels() > 1);
         return r;
     }
@@ -42,14 +42,14 @@ namespace
 
     /** How strict the measure is on this recording: the recording against itself shifted 5 ms,
         with noise 40 dB under its peak, and through a gentle low-pass at 8 kHz. */
-    juce::String strictness (const Target& t)
+    torq::String strictness (const Target& t)
     {
         const auto n = t.audio.getNumSamples();
         const auto* x = t.audio.getReadPointer (0);
         std::vector<float> shifted ((size_t) n, 0.0f), noisy ((size_t) n), dull ((size_t) n);
-        juce::Random random (7);
+        torq::Random random (7);
         float lp = 0.0f;
-        const auto a = (float) std::exp (-juce::MathConstants<double>::twoPi * 8000.0 / rate);
+        const auto a = (float) std::exp (-torq::MathConstants<double>::twoPi * 8000.0 / rate);
 
         for (int i = 0; i < n; ++i)
         {
@@ -61,8 +61,8 @@ namespace
 
         // Changes anyone hears: a low-pass at 2 kHz, a high-pass at 300 Hz, a 60 ms fade-in, the tail cut short.
         std::vector<float> dark ((size_t) n), thin ((size_t) n), slow ((size_t) n), cut ((size_t) n);
-        const auto a2 = (float) std::exp (-juce::MathConstants<double>::twoPi * 2000.0 / rate);
-        const auto a3 = (float) std::exp (-juce::MathConstants<double>::twoPi * 300.0 / rate);
+        const auto a2 = (float) std::exp (-torq::MathConstants<double>::twoPi * 2000.0 / rate);
+        const auto a3 = (float) std::exp (-torq::MathConstants<double>::twoPi * 300.0 / rate);
         float l2 = 0.0f, l3 = 0.0f;
 
         for (int i = 0; i < n; ++i)
@@ -71,12 +71,12 @@ namespace
             dark[(size_t) i] = l2;
             l3 = (1.0f - a3) * x[i] + a3 * l3;
             thin[(size_t) i] = x[i] - l3;
-            slow[(size_t) i] = x[i] * juce::jmin (1.0f, (float) i / (0.06f * (float) rate));
+            slow[(size_t) i] = x[i] * torq::jmin (1.0f, (float) i / (0.06f * (float) rate));
             const auto from = (float) n * 0.4f;
             cut[(size_t) i] = x[i] * ((float) i < from ? 1.0f : std::exp (-((float) i - from) / (0.03f * (float) rate)));
         }
 
-        return juce::String::formatted ("unheard: 5 ms later %.2f, noise at -40 dB %.2f, low-pass 8 kHz %.2f; heard: low-pass 2 kHz %.2f, high-pass 300 Hz %.2f, 60 ms fade-in %.2f, tail cut at 40 %% %.2f",
+        return torq::String::formatted ("unheard: 5 ms later %.2f, noise at -40 dB %.2f, low-pass 8 kHz %.2f; heard: low-pass 2 kHz %.2f, high-pass 300 Hz %.2f, 60 ms fade-in %.2f, tail cut at 40 %% %.2f",
                                         distanceOf (t, shifted), distanceOf (t, noisy), distanceOf (t, dull),
                                         distanceOf (t, dark), distanceOf (t, thin), distanceOf (t, slow), distanceOf (t, cut));
     }
@@ -94,17 +94,17 @@ namespace
         v["filter1Type"] = 0.0; v["filter2Type"] = 0.0;
 
         for (int s = 1; s <= WaveSynth::numSlots; ++s)
-            v["mod" + juce::String (s) + "Destination"] = 0.0;
+            v["mod" + torq::String (s) + "Destination"] = 0.0;
 
         const auto& m = t.measures;
         int peak = 0;
         for (int f = 0; f < m.frames; ++f)
             if (m.loudness[(size_t) f] > m.loudness[(size_t) peak]) peak = f;
-        const auto heldFrame = juce::jlimit (0, m.frames - 1, t.held / Measures::hop);
-        v["env1Attack"] = juce::jmax (1.0, peak * 10.0);
-        v["env1Decay"] = juce::jmax (10.0, (heldFrame - peak) * 10.0);
+        const auto heldFrame = torq::jlimit (0, m.frames - 1, t.held / Measures::hop);
+        v["env1Attack"] = torq::jmax (1.0, peak * 10.0);
+        v["env1Decay"] = torq::jmax (10.0, (heldFrame - peak) * 10.0);
         v["env1Sustain"] = 100.0 * std::pow (10.0, m.loudness[(size_t) heldFrame] / 20.0);
-        v["env1Release"] = juce::jmax (10.0, (m.frames - heldFrame) * 10.0 * 0.5);
+        v["env1Release"] = torq::jmax (10.0, (m.frames - heldFrame) * 10.0 * 0.5);
         v["env1Curve"] = 0.0;
         const auto seconds = (double) t.audio.getNumSamples() / rate;
         v["env4Attack"] = 0.0; v["env4Decay"] = seconds * 1000.0; v["env4Sustain"] = 0.0; v["env4Release"] = seconds * 1000.0;
@@ -116,7 +116,7 @@ namespace
     }
 
     /** A factory patch through its own effects (reverb, delay, drive...), as a recording of it would be. */
-    Recording wet (const juce::String& patch, const std::vector<int>& notes, double hold, double length, bool effects = true)
+    Recording wet (const torq::String& patch, const std::vector<int>& notes, double hold, double length, bool effects = true)
     {
         Synth synth;
         synth.setPlayConfigDetails (0, 2, 48000.0, 512);
@@ -133,16 +133,16 @@ namespace
         Recording r;
         r.name = patch + (effects ? " (wet)" : "");
         r.audio.setSize (2, total);
-        juce::AudioBuffer<float> part (2, 512);
+        torq::AudioBuffer<float> part (2, 512);
 
         for (int at = 0; at < total; at += 512)
         {
-            const auto n = juce::jmin (512, total - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (512, total - at);
+            torq::MidiBuffer midi;
             for (auto note : notes)
             {
-                if (at == 0) midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
-                if (off >= at && off < at + n) midi.addEvent (juce::MidiMessage::noteOff (1, note), off - at);
+                if (at == 0) midi.addEvent (torq::MidiMessage::noteOn (1, note, 0.8f), 0);
+                if (off >= at && off < at + n) midi.addEvent (torq::MidiMessage::noteOff (1, note), off - at);
             }
             part.setSize (2, n, false, false, true);
             part.clear();
@@ -153,32 +153,32 @@ namespace
         return r;
     }
 
-    Recording wet (const juce::String& patch, int note, double hold, double length, bool effects = true)
+    Recording wet (const torq::String& patch, int note, double hold, double length, bool effects = true)
     {
         return wet (patch, std::vector<int> { note }, hold, length, effects);
     }
 }
 
-int runDecryptReal (const juce::StringArray& filesAndFlags)
+int runDecryptReal (const torq::StringArray& filesAndFlags)
 {
     auto files = filesAndFlags;
-    juce::File wavDir;
+    torq::File wavDir;
     const auto strictOnly = files.contains ("strict");
     files.removeString ("strict");
 
-    for (auto& f : juce::StringArray (files))
-        if (f.startsWith ("wav=")) { wavDir = juce::File (f.fromFirstOccurrenceOf ("=", false, false)); files.removeString (f); }
+    for (auto& f : torq::StringArray (files))
+        if (f.startsWith ("wav=")) { wavDir = torq::File (f.fromFirstOccurrenceOf ("=", false, false)); files.removeString (f); }
 
     std::vector<Recording> recordings;
 
     for (auto& path : files)
-        if (auto r = read (juce::File (path)))
+        if (auto r = read (torq::File (path)))
             recordings.push_back (std::move (*r));
         else
-            std::printf ("%s couldn't be read\n", juce::File (path).getFileName().toRawUTF8());
+            std::printf ("%s couldn't be read\n", torq::File (path).getFileName().toRawUTF8());
 
     for (auto* sound : { "Submarine", "Bottle", "Basso" })
-        if (auto r = read (juce::File ("/System/Library/Sounds").getChildFile (juce::String (sound) + ".aiff")))
+        if (auto r = read (torq::File ("/System/Library/Sounds").getChildFile (torq::String (sound) + ".aiff")))
             recordings.push_back (std::move (*r));
 
     recordings.push_back (wet ("Concrete Pad", 57, 1.2, 2.5));
@@ -210,7 +210,7 @@ int runDecryptReal (const juce::StringArray& filesAndFlags)
         Options options;
         options.untilSettled = true;
         Search search (target, options);
-        juce::StringArray rounds;
+        torq::StringArray rounds;
         int lastRound = -1;
         search.onChange = [&]
         {
@@ -219,7 +219,7 @@ int runDecryptReal (const juce::StringArray& filesAndFlags)
             if (p.round != lastRound && ! p.best.empty())
             {
                 lastRound = p.round;
-                rounds.add (juce::String (p.best.front().distance.total, 2));
+                rounds.add (torq::String (p.best.front().distance.total, 2));
             }
         };
         search.start();
@@ -235,16 +235,16 @@ int runDecryptReal (const juce::StringArray& filesAndFlags)
 
         // The chain, as the search made it: each link's lock, and how far its sound is from the link before's.
         {
-            juce::StringArray links;
+            torq::StringArray links;
 
             for (auto& l : end.chain)
-                links.add (juce::String (l.candidate.lock, 1) + " %" + (links.isEmpty() ? juce::String() : " (" + juce::String (l.movedDb, 1) + " dB on)"));
+                links.add (torq::String (l.candidate.lock, 1) + " %" + (links.isEmpty() ? torq::String() : " (" + torq::String (l.movedDb, 1) + " dB on)"));
 
             std::printf ("%s's chain, %d links: %s\n", r.name.toRawUTF8(), (int) end.chain.size(), links.joinIntoString (", ").toRawUTF8());
         }
 
         // The chain as the window plays it: the signal, then each link, a breath apart.
-        if (wavDir != juce::File())
+        if (wavDir != torq::File())
         {
             std::vector<Patch> chain;
             std::vector<float> chainDb;
@@ -253,30 +253,30 @@ int runDecryptReal (const juce::StringArray& filesAndFlags)
                 chain.push_back (l.candidate.patch), chainDb.push_back (l.candidate.distance.total);
 
             const auto gap = (int) (0.4 * rate), length = target.audio.getNumSamples();
-            juce::AudioBuffer<float> out (1, (int) (chain.size() + 1) * (length + gap));
+            torq::AudioBuffer<float> out (1, (int) (chain.size() + 1) * (length + gap));
             out.clear();
             out.copyFrom (0, 0, target.audio, 0, 0, length);
-            juce::StringArray steps;
+            torq::StringArray steps;
 
             for (size_t i = 0; i < chain.size(); ++i)
             {
                 const auto audio = render (renderer, chain[i], target);
-                auto mono = juce::AudioBuffer<float> (1, length);
+                auto mono = torq::AudioBuffer<float> (1, length);
                 mono.clear();
                 for (int ch = 0; ch < audio.getNumChannels(); ++ch)
-                    mono.addFrom (0, 0, audio, ch, 0, juce::jmin (length, audio.getNumSamples()), 1.0f / (float) audio.getNumChannels());
+                    mono.addFrom (0, 0, audio, ch, 0, torq::jmin (length, audio.getNumSamples()), 1.0f / (float) audio.getNumChannels());
                 const auto peak = mono.getMagnitude (0, length);
                 if (peak > 1.0e-6f) mono.applyGain (0.5f / peak);
                 out.copyFrom (0, (int) (i + 1) * (length + gap), mono, 0, 0, length);
-                steps.add (juce::String (chainDb[i], 2));
+                steps.add (torq::String (chainDb[i], 2));
             }
 
             wavDir.createDirectory();
             const auto file = wavDir.getChildFile (r.name.replaceCharacters (" ()", "___") + "-chain.wav");
             file.deleteFile();
-            juce::WavAudioFormat wavFormat;
-            std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-            if (auto writer = wavFormat.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24)))
+            torq::WavAudioFormat wavFormat;
+            std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+            if (auto writer = wavFormat.createWriterFor (stream, torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24)))
                 writer->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
             std::printf ("  chain written: the signal, then steps at %s dB\n", steps.joinIntoString (", ").toRawUTF8());
         }
@@ -311,12 +311,12 @@ namespace
     std::vector<Recording> unpitched()
     {
         std::vector<Recording> all;
-        const auto make = [&all] (const char* name, double seconds, const std::function<float (int, juce::Random&)>& sample)
+        const auto make = [&all] (const char* name, double seconds, const std::function<float (int, torq::Random&)>& sample)
         {
             Recording r;
             r.name = name;
             r.audio.setSize (1, (int) (seconds * 48000.0));
-            juce::Random random (11);
+            torq::Random random (11);
 
             for (int i = 0; i < r.audio.getNumSamples(); ++i)
                 r.audio.setSample (0, i, sample (i, random));
@@ -324,40 +324,40 @@ namespace
             all.push_back (std::move (r));
         };
 
-        make ("noise burst", 1.2, [] (int i, juce::Random& r) { return (r.nextFloat() * 2.0f - 1.0f) * 0.7f * std::exp (-(float) i / 9600.0f); });
+        make ("noise burst", 1.2, [] (int i, torq::Random& r) { return (r.nextFloat() * 2.0f - 1.0f) * 0.7f * std::exp (-(float) i / 9600.0f); });
 
         {
             float low = 0.0f, band = 0.0f;
-            make ("noise sweep", 3.0, [&] (int i, juce::Random& r)
+            make ("noise sweep", 3.0, [&] (int i, torq::Random& r)
             {
                 const auto t = (float) i / 144000.0f;
-                const auto f = 2.0f * std::sin (juce::MathConstants<float>::pi * (6000.0f * std::pow (0.05f, t)) / 48000.0f);
+                const auto f = 2.0f * std::sin (torq::MathConstants<float>::pi * (6000.0f * std::pow (0.05f, t)) / 48000.0f);
                 const auto high = (r.nextFloat() * 2.0f - 1.0f) - low - 0.4f * band;
                 band += f * high;
                 low += f * band;
-                return band * 0.5f * juce::jmin (1.0f, (float) i / 2400.0f) * juce::jmin (1.0f, (float) (144000 - i) / 9600.0f);
+                return band * 0.5f * torq::jmin (1.0f, (float) i / 2400.0f) * torq::jmin (1.0f, (float) (144000 - i) / 9600.0f);
             });
         }
 
-        make ("metal sheet", 2.5, [] (int i, juce::Random&)
+        make ("metal sheet", 2.5, [] (int i, torq::Random&)
         {
             static const float partials[] { 211.0f, 347.0f, 523.7f, 811.3f, 1289.0f, 1873.1f, 2741.0f, 3907.0f };
             const auto t = (float) i / 48000.0f;
             auto x = 0.0f;
 
             for (int k = 0; k < 8; ++k)
-                x += std::sin (juce::MathConstants<float>::twoPi * partials[k] * t) * std::exp (-t * (1.2f + 0.5f * (float) k)) / (1.0f + 0.4f * (float) k);
+                x += std::sin (torq::MathConstants<float>::twoPi * partials[k] * t) * std::exp (-t * (1.2f + 0.5f * (float) k)) / (1.0f + 0.4f * (float) k);
 
             return x * 0.25f;
         });
 
-        make ("claps", 0.8, [] (int i, juce::Random& r)
+        make ("claps", 0.8, [] (int i, torq::Random& r)
         {
             auto e = 0.0f;
 
             for (auto at : { 0, 720, 1500 })
                 if (i >= at)
-                    e = juce::jmax (e, std::exp (-(float) (i - at) / (at == 1500 ? 4800.0f : 400.0f)));
+                    e = torq::jmax (e, std::exp (-(float) (i - at) / (at == 1500 ? 4800.0f : 400.0f)));
 
             return (r.nextFloat() * 2.0f - 1.0f) * 0.6f * e;
         });
@@ -375,13 +375,13 @@ namespace
     }
 }
 
-int runDecryptVariety (const juce::StringArray& filesAndFlags)
+int runDecryptVariety (const torq::StringArray& filesAndFlags)
 {
     struct Group
     {
-        juce::String name;
+        torq::String name;
         std::vector<Recording> sounds;
-        std::vector<juce::String> leaveOut;
+        std::vector<torq::String> leaveOut;
     };
 
     std::vector<Group> groups;
@@ -394,9 +394,9 @@ int runDecryptVariety (const juce::StringArray& filesAndFlags)
         int n = 0;
 
         for (auto& path : files)
-            if (auto r = read (juce::File (path)))
+            if (auto r = read (torq::File (path)))
             {
-                r->name = "file " + juce::String (++n);    // never by name
+                r->name = "file " + torq::String (++n);    // never by name
                 local.sounds.push_back (std::move (*r));
                 local.leaveOut.push_back ({});
             }
@@ -433,7 +433,7 @@ int runDecryptVariety (const juce::StringArray& filesAndFlags)
         Group g { "system sounds and wet patches", {}, {} };
 
         for (auto* sound : { "Submarine", "Bottle", "Basso" })
-            if (auto r = read (juce::File ("/System/Library/Sounds").getChildFile (juce::String (sound) + ".aiff")))
+            if (auto r = read (torq::File ("/System/Library/Sounds").getChildFile (torq::String (sound) + ".aiff")))
                 g.sounds.push_back (std::move (*r));
 
         g.sounds.push_back (wet ("Concrete Pad", 57, 1.2, 2.5));
@@ -478,8 +478,8 @@ int runDecryptVariety (const juce::StringArray& filesAndFlags)
                 measures.push_back (measureRender (render (renderer, c.patch, target)));
 
             std::vector<float> apart, nearestOther (end.best.size(), 1000.0f);
-            std::set<juce::String> from;
-            juce::StringArray shown;
+            std::set<torq::String> from;
+            torq::StringArray shown;
 
             for (size_t i = 0; i < end.best.size(); ++i)
             {
@@ -489,24 +489,24 @@ int runDecryptVariety (const juce::StringArray& filesAndFlags)
                 {
                     const auto d = distance (measures[i], measures[j]).total;
                     apart.push_back (d);
-                    nearestOther[i] = juce::jmin (nearestOther[i], d);
-                    nearestOther[j] = juce::jmin (nearestOther[j], d);
+                    nearestOther[i] = torq::jmin (nearestOther[i], d);
+                    nearestOther[j] = torq::jmin (nearestOther[j], d);
                 }
             }
 
             for (size_t i = 0; i < end.best.size(); ++i)
-                shown.add (juce::String (juce::roundToInt (end.best[i].lock)) + "/" + juce::String (nearestOther[i] >= 1000.0f ? 0.0f : nearestOther[i], 1));
+                shown.add (torq::String (torq::roundToInt (end.best[i].lock)) + "/" + torq::String (nearestOther[i] >= 1000.0f ? 0.0f : nearestOther[i], 1));
 
             const auto near = (int) std::count_if (nearestOther.begin(), nearestOther.end(), [] (float d) { return d < 1.5f; });
-            juce::StringArray chain;
+            torq::StringArray chain;
             auto linkLeast = 1000.0f;
 
             for (size_t i = 0; i < end.chain.size(); ++i)
             {
-                chain.add (juce::String (juce::roundToInt (end.chain[i].candidate.lock)) + (i > 0 ? "(" + juce::String (end.chain[i].movedDb, 1) + ")" : juce::String()));
+                chain.add (torq::String (torq::roundToInt (end.chain[i].candidate.lock)) + (i > 0 ? "(" + torq::String (end.chain[i].movedDb, 1) + ")" : torq::String()));
 
                 if (i > 0)
-                    linkLeast = juce::jmin (linkLeast, end.chain[i].movedDb);
+                    linkLeast = torq::jmin (linkLeast, end.chain[i].movedDb);
             }
 
             const auto leastApart = apart.empty() ? 0.0f : *std::min_element (apart.begin(), apart.end());
@@ -550,7 +550,7 @@ void testDecryptVariety()
     // What Decrypt shows must be choices that sound different, on sounds with a pitch and without: the candidates
     // shown each shownApartDb or more from every other (rendered again here and measured, not as the search kept
     // them), from several factory patches; the chain's neighbours linkApartDb or more apart and each clearly nearer.
-    std::vector<std::pair<Recording, juce::String>> sounds;
+    std::vector<std::pair<Recording, torq::String>> sounds;
 
     for (auto& r : unpitched())
         if (r.name != "noise sweep")    // three seconds: left to --decrypt-variety
@@ -558,7 +558,7 @@ void testDecryptVariety()
 
     sounds.push_back ({ wet ("Abyss Reese", 45, 0.8, 1.5, false), "Abyss Reese" });
     sounds.push_back ({ wet ("Foundry Knell", 69, 0.8, 1.5, false), "Foundry Knell" });
-    juce::StringArray faults, said;
+    torq::StringArray faults, said;
     Synth renderer;
     auto leastShown = 1000.0f, leastLink = 1000.0f;
     int fewestShown = 1000, fewestFrom = 1000, noPitch = 0;
@@ -576,7 +576,7 @@ void testDecryptVariety()
         const auto end = search.runNow();
         noPitch += target.pitchHz > 0.0 ? 0 : 1;
         std::vector<Measures> measures;
-        std::set<juce::String> from;
+        std::set<torq::String> from;
 
         for (auto& c : end.best)
         {
@@ -588,58 +588,58 @@ void testDecryptVariety()
 
         for (size_t i = 0; i < measures.size(); ++i)
             for (size_t j = i + 1; j < measures.size(); ++j)
-                least = juce::jmin (least, distance (measures[i], measures[j]).total);
+                least = torq::jmin (least, distance (measures[i], measures[j]).total);
 
         auto link = 1000.0f;
         auto nearer = true, sameLock = false;
 
         for (size_t i = 1; i < end.chain.size(); ++i)
         {
-            link = juce::jmin (link, end.chain[i].movedDb);
+            link = torq::jmin (link, end.chain[i].movedDb);
             nearer = nearer && (i + 1 == end.chain.size() || end.chain[i - 1].candidate.distance.total - end.chain[i].candidate.distance.total >= linkNearerDb - 0.001f);
-            sameLock = sameLock || juce::roundToInt (end.chain[i].candidate.lock) == juce::roundToInt (end.chain[i - 1].candidate.lock);
+            sameLock = sameLock || torq::roundToInt (end.chain[i].candidate.lock) == torq::roundToInt (end.chain[i - 1].candidate.lock);
         }
 
-        if (end.best.size() < 3)                faults.add (r.name + ": only " + juce::String ((int) end.best.size()) + " shown");
-        if (from.size() < 3)                    faults.add (r.name + ": shown from only " + juce::String ((int) from.size()) + " factory patches");
-        if (least < shownApartDb - 0.05f)       faults.add (r.name + ": two shown are " + juce::String (least, 2) + " dB apart");
-        if (link < linkApartDb - 0.05f)         faults.add (r.name + ": two links are " + juce::String (link, 2) + " dB apart");
-        if (! nearer)                           faults.add (r.name + ": a link is not " + juce::String (linkNearerDb, 1) + " dB nearer than the one before");
+        if (end.best.size() < 3)                faults.add (r.name + ": only " + torq::String ((int) end.best.size()) + " shown");
+        if (from.size() < 3)                    faults.add (r.name + ": shown from only " + torq::String ((int) from.size()) + " factory patches");
+        if (least < shownApartDb - 0.05f)       faults.add (r.name + ": two shown are " + torq::String (least, 2) + " dB apart");
+        if (link < linkApartDb - 0.05f)         faults.add (r.name + ": two links are " + torq::String (link, 2) + " dB apart");
+        if (! nearer)                           faults.add (r.name + ": a link is not " + torq::String (linkNearerDb, 1) + " dB nearer than the one before");
         if (sameLock)                           faults.add (r.name + ": two neighbouring links have the same lock");
         if (end.chain.empty())                  faults.add (r.name + ": no chain");
 
-        leastShown = juce::jmin (leastShown, least);
-        leastLink = juce::jmin (leastLink, link);
-        fewestShown = juce::jmin (fewestShown, (int) end.best.size());
-        fewestFrom = juce::jmin (fewestFrom, (int) from.size());
-        said.add (r.name + ": lock " + juce::String (juce::roundToInt (end.best.empty() ? 0.0f : end.best.front().lock)) + " %, " + juce::String ((int) end.best.size()) + " shown, "
-                  + juce::String ((int) end.chain.size()) + " links");
+        leastShown = torq::jmin (leastShown, least);
+        leastLink = torq::jmin (leastLink, link);
+        fewestShown = torq::jmin (fewestShown, (int) end.best.size());
+        fewestFrom = torq::jmin (fewestFrom, (int) from.size());
+        said.add (r.name + ": lock " + torq::String (torq::roundToInt (end.best.empty() ? 0.0f : end.best.front().lock)) + " %, " + torq::String ((int) end.best.size()) + " shown, "
+                  + torq::String ((int) end.chain.size()) + " links");
     }
 
     TestUtils::check (faults.isEmpty() && noPitch >= 2,
-                      "decrypt: on " + juce::String ((int) sounds.size()) + " sounds (" + juce::String (noPitch) + " with no pitch to find) the candidates shown are choices that sound different: at least "
-                      + juce::String (fewestShown) + " shown from at least " + juce::String (fewestFrom) + " factory patches, no two nearer than " + juce::String (leastShown, 2) + " dB to each other by Decrypt's measure ("
-                      + juce::String (shownApartDb, 1) + " asked), and no two neighbouring links of a chain nearer than " + juce::String (leastLink >= 1000.0f ? 0.0f : leastLink, 2) + " dB (" + juce::String (linkApartDb, 1)
+                      "decrypt: on " + torq::String ((int) sounds.size()) + " sounds (" + torq::String (noPitch) + " with no pitch to find) the candidates shown are choices that sound different: at least "
+                      + torq::String (fewestShown) + " shown from at least " + torq::String (fewestFrom) + " factory patches, no two nearer than " + torq::String (leastShown, 2) + " dB to each other by Decrypt's measure ("
+                      + torq::String (shownApartDb, 1) + " asked), and no two neighbouring links of a chain nearer than " + torq::String (leastLink >= 1000.0f ? 0.0f : leastLink, 2) + " dB (" + torq::String (linkApartDb, 1)
                       + " asked), each link clearly nearer the signal than the one before (" + said.joinIntoString ("; ") + ")"
-                      + (faults.isEmpty() ? juce::String() : " (failed: " + faults.joinIntoString ("; ") + ")"));
+                      + (faults.isEmpty() ? torq::String() : " (failed: " + faults.joinIntoString ("; ") + ")"));
 }
 
-int runDecryptChords (const juce::StringArray& files)
+int runDecryptChords (const torq::StringArray& files)
 {
     const auto keysOf = [] (const std::vector<int>& keys)
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto k : keys)
             names.add (noteName (k));
 
-        return names.isEmpty() ? juce::String ("none") : names.joinIntoString (" ");
+        return names.isEmpty() ? torq::String ("none") : names.joinIntoString (" ");
     };
 
     int n = 0;
 
     for (auto& path : files)
-        if (auto r = read (juce::File (path)))
+        if (auto r = read (torq::File (path)))
         {
             const auto t = prepare (r->audio, r->sampleRate);
             std::printf ("file %d: pitch %.1f Hz, chord %s\n", ++n, t.pitchHz, keysOf (findChord (t.audio.getReadPointer (0), t.audio.getNumSamples())).toRawUTF8());
@@ -697,15 +697,15 @@ void testDecryptChords()
 
     const auto textOf = [] (const std::vector<int>& keys)
     {
-        juce::StringArray s;
+        torq::StringArray s;
 
         for (auto k : keys)
             s.add (noteName (k));
 
-        return s.isEmpty() ? juce::String ("none") : s.joinIntoString (" ");
+        return s.isEmpty() ? torq::String ("none") : s.joinIntoString (" ");
     };
 
-    juce::StringArray faults;
+    torq::StringArray faults;
     const std::vector<std::vector<int>> chords { { 60, 64, 67 }, { 49, 52, 56, 59 }, { 60, 63, 67, 70, 74 } };
 
     for (auto& keys : chords)
@@ -733,7 +733,7 @@ void testDecryptChords()
             ++singles;
 
             if (t.problem.isEmpty() && ! t.chord.empty())
-                faults.add (juce::String (patch) + "'s one " + noteName (key) + " taken for " + textOf (t.chord));
+                faults.add (torq::String (patch) + "'s one " + noteName (key) + " taken for " + textOf (t.chord));
         }
 
     for (auto& r : unpitched())
@@ -774,7 +774,7 @@ void testDecryptChords()
         faults.add ("the search's best on " + textOf (keys) + " sounds " + textOf (heard));
 
     TestUtils::check (faults.isEmpty(), "decrypt: a sound of several notes is matched as its chord: a pad's three chords found key for key and a brass patch's by name, "
-                                            + juce::String (singles) + " single notes and four sounds without pitch never taken for one, and the search's best on "
-                                            + textOf (keys) + " (lock " + juce::String (lock, 1) + " %) sounds " + textOf (heard)
-                                            + (faults.isEmpty() ? juce::String() : ": " + faults.joinIntoString ("; ")));
+                                            + torq::String (singles) + " single notes and four sounds without pitch never taken for one, and the search's best on "
+                                            + textOf (keys) + " (lock " + torq::String (lock, 1) + " %) sounds " + textOf (heard)
+                                            + (faults.isEmpty() ? torq::String() : ": " + faults.joinIntoString ("; ")));
 }

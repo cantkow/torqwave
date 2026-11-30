@@ -5,16 +5,16 @@
 
 using Tool = MultitrackView::Tool;
 
-class TrackTools::ToolButton final : public juce::Button
+class TrackTools::ToolButton final : public torq::Button
 {
 public:
-    ToolButton (Tool t, int commandId) : juce::Button ({}), tool (t)
+    ToolButton (Tool t, int commandId) : torq::Button ({}), tool (t)
     {
-        setComponentID (juce::String (commandId));
+        setComponentID (torq::String (commandId));
         setClickingTogglesState (false);
     }
 
-    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    void paintButton (torq::Graphics& g, bool highlighted, bool down) override
     {
         const auto r = getLocalBounds().toFloat().reduced (1.0f);
         const auto on = getToggleState();
@@ -27,15 +27,15 @@ public:
 
         const auto ink = ! isEnabled() ? Theme::faintText : on ? Theme::textStrong : Theme::text;
         g.setColour (ink);
-        const auto box = juce::Rectangle<float> (16.0f, 16.0f).withCentre (r.getCentre());
-        const auto stroke = juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        const auto box = torq::Rectangle<float> (16.0f, 16.0f).withCentre (r.getCentre());
+        const auto stroke = torq::PathStrokeType (1.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded);
 
         switch (tool)
         {
             case Tool::select:
             {
                 // A pointer: an arrowhead with its tail.
-                juce::Path arrow;
+                torq::Path arrow;
                 arrow.startNewSubPath (box.getX() + 3.0f, box.getY() + 1.5f);
                 arrow.lineTo (box.getX() + 3.0f, box.getBottom() - 3.5f);
                 arrow.lineTo (box.getX() + 6.5f, box.getBottom() - 6.5f);
@@ -52,11 +52,11 @@ public:
             {
                 // A pencil, slanted, its tip at the bottom left.
                 const auto centre = box.getCentre();
-                const auto turn = juce::AffineTransform::rotation (juce::MathConstants<float>::pi / 4.0f, centre.x, centre.y);
-                juce::Path body;
-                body.addRoundedRectangle (juce::Rectangle<float> (5.0f, 11.0f).withCentre ({ centre.x, centre.y - 1.5f }), 1.0f);
+                const auto turn = torq::AffineTransform::rotation (torq::MathConstants<float>::pi / 4.0f, centre.x, centre.y);
+                torq::Path body;
+                body.addRoundedRectangle (torq::Rectangle<float> (5.0f, 11.0f).withCentre ({ centre.x, centre.y - 1.5f }), 1.0f);
                 g.fillPath (body, turn);
-                juce::Path tip;
+                torq::Path tip;
                 tip.addTriangle (centre.x - 2.5f, centre.y + 4.5f, centre.x + 2.5f, centre.y + 4.5f, centre.x, centre.y + 8.0f);
                 g.fillPath (tip, turn);
                 break;
@@ -65,7 +65,7 @@ public:
             case Tool::split:
             {
                 // Scissors: two blades crossing, their rings below.
-                juce::Path blades;
+                torq::Path blades;
                 blades.startNewSubPath (box.getX() + 4.0f, box.getBottom() - 4.0f);
                 blades.lineTo (box.getRight() - 3.0f, box.getY() + 1.5f);
                 blades.startNewSubPath (box.getRight() - 4.0f, box.getBottom() - 4.0f);
@@ -80,7 +80,7 @@ public:
             {
                 // A two-headed arrow between two bars.
                 const auto y = box.getCentreY();
-                juce::Path arrows;
+                torq::Path arrows;
                 arrows.startNewSubPath (box.getX() + 3.5f, y);
                 arrows.lineTo (box.getRight() - 3.5f, y);
                 arrows.startNewSubPath (box.getX() + 6.5f, y - 3.0f);
@@ -107,10 +107,10 @@ public:
             case Tool::range:
             {
                 // A dashed box: a span picked out of the lanes.
-                juce::Path outline, dashed;
+                torq::Path outline, dashed;
                 outline.addRectangle (box.reduced (1.5f, 2.5f));
                 const float dashes[] = { 2.5f, 2.0f };
-                juce::PathStrokeType (1.5f).createDashedStroke (dashed, outline, dashes, 2);
+                torq::PathStrokeType (1.5f).createDashedStroke (dashed, outline, dashes, 2);
                 g.fillPath (dashed);
                 break;
             }
@@ -119,7 +119,7 @@ public:
             {
                 // A speaker with a cross beside it: sound stopped.
                 const auto y = box.getCentreY();
-                juce::Path speaker;
+                torq::Path speaker;
                 speaker.startNewSubPath (box.getX() + 1.0f, y - 2.5f);
                 speaker.lineTo (box.getX() + 4.0f, y - 2.5f);
                 speaker.lineTo (box.getX() + 8.0f, box.getY() + 2.0f);
@@ -128,7 +128,7 @@ public:
                 speaker.lineTo (box.getX() + 1.0f, y + 2.5f);
                 speaker.closeSubPath();
                 g.fillPath (speaker);
-                juce::Path cross;
+                torq::Path cross;
                 cross.startNewSubPath (box.getRight() - 5.5f, y - 2.5f);
                 cross.lineTo (box.getRight() - 1.0f, y + 2.5f);
                 cross.startNewSubPath (box.getRight() - 1.0f, y - 2.5f);
@@ -143,7 +143,7 @@ private:
     Tool tool;
 };
 
-TrackTools::TrackTools (juce::ApplicationCommandManager& c, MultitrackView& v, AudioEngine& e, Commands commandIds)
+TrackTools::TrackTools (torq::ApplicationCommandManager& c, MultitrackView& v, AudioEngine& e, Commands commandIds)
     : commands (c), view (v), engine (e), ids (commandIds)
 {
     run = [this] (int id) { commands.invokeDirectly (id, true); };
@@ -159,7 +159,7 @@ TrackTools::TrackTools (juce::ApplicationCommandManager& c, MultitrackView& v, A
 
     for (auto* b : { &tempoButton, &barsButton, &snapButton, &tapButton })
     {
-        Theme::follow (*b, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+        Theme::follow (*b, torq::TextButton::buttonOnColourId, Theme::accentDeep);
         addAndMakeVisible (b);
     }
 
@@ -192,11 +192,11 @@ TrackTools::TrackTools (juce::ApplicationCommandManager& c, MultitrackView& v, A
     for (auto [field, start] : { std::pair (&loopStartField, true), std::pair (&loopEndField, false) })
     {
         field->setEditable (false, true, false);
-        field->setJustificationType (juce::Justification::centred);
-        field->setFont (juce::FontOptions (12.0f));
-        Theme::follow (*field, juce::Label::backgroundColourId, Theme::inset);
-        Theme::follow (*field, juce::Label::textColourId, Theme::text);
-        Theme::follow (*field, juce::Label::outlineColourId, Theme::line);
+        field->setJustificationType (torq::Justification::centred);
+        field->setFont (torq::FontOptions (12.0f));
+        Theme::follow (*field, torq::Label::backgroundColourId, Theme::inset);
+        Theme::follow (*field, torq::Label::textColourId, Theme::text);
+        Theme::follow (*field, torq::Label::outlineColourId, Theme::line);
         field->setTooltip (start ? "Where the loop starts; double-click to type a place (bar.beat.16th.tick in bars and beats)"
                                    : "Where the loop ends; double-click to type a place (bar.beat.16th.tick in bars and beats)");
         field->onTextChange = [this, isStart = start] { locatorTyped (isStart); };
@@ -208,12 +208,12 @@ TrackTools::TrackTools (juce::ApplicationCommandManager& c, MultitrackView& v, A
 
 TrackTools::~TrackTools() = default;
 
-juce::Button& TrackTools::getToolButton (Tool tool)
+torq::Button& TrackTools::getToolButton (Tool tool)
 {
     return *tools[(int) tool];
 }
 
-juce::String TrackTools::hintFor (Tool tool)
+torq::String TrackTools::hintFor (Tool tool)
 {
     switch (tool)
     {
@@ -229,9 +229,9 @@ juce::String TrackTools::hintFor (Tool tool)
     return {};
 }
 
-juce::String TrackTools::tempoText (double tempo, int beatsPerBar)
+torq::String TrackTools::tempoText (double tempo, int beatsPerBar)
 {
-    return juce::String (tempo, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, " + juce::String (beatsPerBar) + "/4";
+    return torq::String (tempo, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, " + torq::String (beatsPerBar) + "/4";
 }
 
 void TrackTools::timerCallback()
@@ -244,15 +244,15 @@ void TrackTools::update()
     const auto tool = view.getTool();
 
     for (int i = 0; i < tools.size(); ++i)
-        tools[i]->setToggleState (i == (int) tool, juce::dontSendNotification);
+        tools[i]->setToggleState (i == (int) tool, torq::dontSendNotification);
 
     for (auto [button, name] : { std::pair (tools[(int) Tool::select], "Select"), std::pair (tools[(int) Tool::draw], "Draw"),
                                  std::pair (tools[(int) Tool::split], "Split"), std::pair (tools[(int) Tool::stretch], "Stretch"),
                                  std::pair (tools[(int) Tool::glue], "Glue"), std::pair (tools[(int) Tool::range], "Range"),
                                  std::pair (tools[(int) Tool::mute], "Mute") })
     {
-        const auto keys = commands.getKeyMappings() != nullptr ? commands.getKeyMappings()->getKeyPressesAssignedToCommand (button->getComponentID().getIntValue()) : juce::Array<juce::KeyPress>();
-        button->setTooltip (juce::String (name) + " tool" + (keys.isEmpty() ? juce::String() : " (" + keys[0].getTextDescription() + ")"));
+        const auto keys = commands.getKeyMappings() != nullptr ? commands.getKeyMappings()->getKeyPressesAssignedToCommand (button->getComponentID().getIntValue()) : torq::Array<torq::KeyPress>();
+        button->setTooltip (torq::String (name) + " tool" + (keys.isEmpty() ? torq::String() : " (" + keys[0].getTextDescription() + ")"));
     }
 
     const auto state = engine.session.getState();
@@ -261,16 +261,16 @@ void TrackTools::update()
     if (tempoButton.getButtonText() != tempo)
         tempoButton.setButtonText (tempo);
 
-    barsButton.setToggleState (view.isShowingBars(), juce::dontSendNotification);
-    snapButton.setToggleState (view.isSnapping(), juce::dontSendNotification);
+    barsButton.setToggleState (view.isShowingBars(), torq::dontSendNotification);
+    snapButton.setToggleState (view.isSnapping(), torq::dontSendNotification);
 
     const auto loop = view.getLoop();
 
     for (auto [field, frame] : { std::pair (&loopStartField, loop.getStart()), std::pair (&loopEndField, loop.getEnd()) })
         if (! field->isBeingEdited())
-            if (const auto text = loop.isEmpty() ? juce::String ("-") : locatorText (frame); field->getText() != text)
-                field->setText (text, juce::dontSendNotification);
-    gridBox.setSelectedId ((int) view.getGridSize() + 1, juce::dontSendNotification);
+            if (const auto text = loop.isEmpty() ? torq::String ("-") : locatorText (frame); field->getText() != text)
+                field->setText (text, torq::dontSendNotification);
+    gridBox.setSelectedId ((int) view.getGridSize() + 1, torq::dontSendNotification);
     gridBox.setEnabled (view.isShowingBars());
 
     if (shownTool != tool)
@@ -280,16 +280,16 @@ void TrackTools::update()
     }
 }
 
-juce::String TrackTools::locatorText (juce::int64 frame) const
+torq::String TrackTools::locatorText (torq::int64 frame) const
 {
     const auto state = engine.session.getState();
-    return view.isShowingBars() ? Metronome::positionText (state->tempoMap(), frame) : TimeFormat::format (frame, juce::jmax (1.0, state->sampleRate), state->timecode);
+    return view.isShowingBars() ? Metronome::positionText (state->tempoMap(), frame) : TimeFormat::format (frame, torq::jmax (1.0, state->sampleRate), state->timecode);
 }
 
-std::optional<juce::int64> TrackTools::parseLocator (const juce::String& text) const
+std::optional<torq::int64> TrackTools::parseLocator (const torq::String& text) const
 {
     const auto state = engine.session.getState();
-    return view.isShowingBars() ? Metronome::parsePosition (state->tempoMap(), text) : TimeFormat::parse (text, juce::jmax (1.0, state->sampleRate), state->timecode);
+    return view.isShowingBars() ? Metronome::parsePosition (state->tempoMap(), text) : TimeFormat::parse (text, torq::jmax (1.0, state->sampleRate), state->timecode);
 }
 
 void TrackTools::locatorTyped (bool isStart)
@@ -302,8 +302,8 @@ void TrackTools::locatorTyped (bool isStart)
         // With no loop yet, the other end goes a bar away (four beats at the tempo there).
         const auto state = engine.session.getState();
         const auto map = state->tempoMap();
-        const auto barAfter = [&map] (juce::int64 f) { return map.frameAtBeatPosition (map.beatPosition (f) + map.beatsPerBarAt (f)); };
-        const auto barBefore = [&map] (juce::int64 f) { return map.frameAtBeatPosition (juce::jmax (0.0, map.beatPosition (f) - map.beatsPerBarAt (f))); };
+        const auto barAfter = [&map] (torq::int64 f) { return map.frameAtBeatPosition (map.beatPosition (f) + map.beatsPerBarAt (f)); };
+        const auto barBefore = [&map] (torq::int64 f) { return map.frameAtBeatPosition (torq::jmax (0.0, map.beatPosition (f) - map.beatsPerBarAt (f))); };
         const auto start = isStart ? *typed : loop.isEmpty() ? barBefore (*typed) : loop.getStart();
         const auto end = isStart ? (loop.isEmpty() ? barAfter (*typed) : loop.getEnd()) : *typed;
 
@@ -314,7 +314,7 @@ void TrackTools::locatorTyped (bool isStart)
     update();
 }
 
-void TrackTools::paint (juce::Graphics& g)
+void TrackTools::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
     g.setColour (Theme::line);
@@ -328,8 +328,8 @@ void TrackTools::paint (juce::Graphics& g)
     if (right > left + 40)
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText (hintFor (shownTool), left, 0, right - left, getHeight(), juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (12.0f));
+        g.drawText (hintFor (shownTool), left, 0, right - left, getHeight(), torq::Justification::centredLeft, true);
     }
 }
 

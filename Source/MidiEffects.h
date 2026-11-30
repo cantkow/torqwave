@@ -10,13 +10,13 @@ namespace BuiltInEffects
     constexpr const char* midiScaleId = "torqwave:midi-scale";
     constexpr const char* midiEchoId  = "torqwave:midi-echo";
 
-    juce::PluginDescription midiArpDescription();
-    juce::PluginDescription midiChordDescription();
-    juce::PluginDescription midiScaleDescription();
-    juce::PluginDescription midiEchoDescription();
+    torq::PluginDescription midiArpDescription();
+    torq::PluginDescription midiChordDescription();
+    torq::PluginDescription midiScaleDescription();
+    torq::PluginDescription midiEchoDescription();
 
     /** True for built-in or third-party MIDI effects that transform MIDI before an instrument. */
-    inline bool isMidiEffectPlugin (const juce::AudioPluginInstance& p)
+    inline bool isMidiEffectPlugin (const torq::AudioPluginInstance& p)
     {
         return ! p.getPluginDescription().isInstrument && p.acceptsMidi() && p.producesMidi();
     }
@@ -33,16 +33,16 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         struct HeldNote { int pitch = 60; float velocity = 0.8f; int channel = 1; };
 
         void buildOrder();
 
-        juce::AudioParameterChoice *mode = nullptr, *division = nullptr, *velocityMode = nullptr;
-        juce::AudioParameterFloat *octaves = nullptr, *gate = nullptr, *swing = nullptr;
-        juce::AudioParameterBool* latch = nullptr;
+        torq::AudioParameterChoice *mode = nullptr, *division = nullptr, *velocityMode = nullptr;
+        torq::AudioParameterFloat *octaves = nullptr, *gate = nullptr, *swing = nullptr;
+        torq::AudioParameterBool* latch = nullptr;
 
         double rate = 48000.0;
         std::vector<HeldNote> held;
@@ -52,9 +52,9 @@ namespace BuiltInEffects
         double samplesUntilStep = 0.0;
         int activePitch = -1, activeChannel = 1;
         int samplesUntilOff = 0;
-        juce::uint32 rng = 0x71c3a509u;
+        torq::uint32 rng = 0x71c3a509u;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiArpProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiArpProcessor)
     };
 
     /** Real-time MIDI chord trigger (triads, 7ths, 9ths, sus, diatonic scale chords, inversions, strum). */
@@ -69,21 +69,21 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        struct PendingNote { int delaySamples = 0; juce::MidiMessage message; };
+        struct PendingNote { int delaySamples = 0; torq::MidiMessage message; };
         std::vector<int> chordPitchesFor (int rootPitch) const;
 
-        juce::AudioParameterChoice *chordType = nullptr, *scaleRoot = nullptr, *scaleMode = nullptr;
-        juce::AudioParameterFloat *inversion = nullptr, *strumMs = nullptr;
-        juce::AudioParameterFloat *custom1 = nullptr, *custom2 = nullptr, *custom3 = nullptr;
+        torq::AudioParameterChoice *chordType = nullptr, *scaleRoot = nullptr, *scaleMode = nullptr;
+        torq::AudioParameterFloat *inversion = nullptr, *strumMs = nullptr;
+        torq::AudioParameterFloat *custom1 = nullptr, *custom2 = nullptr, *custom3 = nullptr;
 
         double rate = 48000.0;
         std::array<std::vector<int>, 128> soundingForKey;
         std::vector<PendingNote> pending;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiChordProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiChordProcessor)
     };
 
     /** Real-time MIDI scale quantizer / filter with transpose and stuck-note-safe note-off tracking. */
@@ -98,17 +98,17 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         int mapPitch (int pitch) const noexcept;
 
-        juce::AudioParameterChoice *root = nullptr, *mode = nullptr, *action = nullptr;
-        juce::AudioParameterFloat* transpose = nullptr;
+        torq::AudioParameterChoice *root = nullptr, *mode = nullptr, *action = nullptr;
+        torq::AudioParameterFloat* transpose = nullptr;
 
         std::array<int, 128> activeMapping {}; // -1: not held / filtered
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiScaleProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiScaleProcessor)
     };
 
     /** Real-time tempo-synced MIDI note echo with repeat count, velocity decay, and pitch shift per echo. */
@@ -123,19 +123,19 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        struct Scheduled { juce::int64 sampleTime = 0; juce::MidiMessage message; };
+        struct Scheduled { torq::int64 sampleTime = 0; torq::MidiMessage message; };
 
-        juce::AudioParameterBool* sync = nullptr;
-        juce::AudioParameterChoice* division = nullptr;
-        juce::AudioParameterFloat *timeMs = nullptr, *repeats = nullptr, *decay = nullptr, *pitchShift = nullptr, *gate = nullptr;
+        torq::AudioParameterBool* sync = nullptr;
+        torq::AudioParameterChoice* division = nullptr;
+        torq::AudioParameterFloat *timeMs = nullptr, *repeats = nullptr, *decay = nullptr, *pitchShift = nullptr, *gate = nullptr;
 
         double rate = 48000.0;
-        juce::int64 sampleClock = 0;
+        torq::int64 sampleClock = 0;
         std::vector<Scheduled> queue;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiEchoProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiEchoProcessor)
     };
 }

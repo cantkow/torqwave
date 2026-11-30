@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/SequenceFile.h"
@@ -22,22 +22,22 @@ namespace
 
     struct Event
     {
-        juce::int64 frame;
-        juce::MidiMessage message;
+        torq::int64 frame;
+        torq::MidiMessage message;
     };
 
     /** A preset's notes and lanes as MIDI at its tempo, with the voice's synth state. */
     struct Played
     {
-        juce::String name;
-        juce::MemoryBlock state;
+        torq::String name;
+        torq::MemoryBlock state;
         std::vector<Event> events;
-        juce::int64 length = 0;
+        torq::int64 length = 0;
     };
 
-    std::optional<Played> fromPreset (const juce::File& folder, const juce::String& path)
+    std::optional<Played> fromPreset (const torq::File& folder, const torq::String& path)
     {
-        juce::String error;
+        torq::String error;
         const auto q = SequenceFile::load (folder.getChildFile (path), error);
 
         if (! q.has_value() || q->voice == nullptr)
@@ -53,12 +53,12 @@ namespace
             return {};
 
         const auto framesPerTick = rate * 60.0 / (q->writtenTempo * SequenceFile::ticksPerBeat);
-        const auto frame = [framesPerTick] (juce::int64 tick) { return (juce::int64) std::llround ((double) tick * framesPerTick); };
+        const auto frame = [framesPerTick] (torq::int64 tick) { return (torq::int64) std::llround ((double) tick * framesPerTick); };
 
         for (auto& n : q->notes)
         {
-            p.events.push_back ({ frame (n.start + n.length), juce::MidiMessage::noteOff (1, n.pitch) });
-            p.events.push_back ({ frame (n.start), juce::MidiMessage::noteOn (1, n.pitch, n.velocity) });
+            p.events.push_back ({ frame (n.start + n.length), torq::MidiMessage::noteOff (1, n.pitch) });
+            p.events.push_back ({ frame (n.start), torq::MidiMessage::noteOn (1, n.pitch, n.velocity) });
         }
 
         // Lanes, a point every block between their points (128 is the pitch bend).
@@ -70,29 +70,29 @@ namespace
 
                 for (auto f = frame (a.tick); f < frame (b.tick); f += block)
                 {
-                    const auto t = (double) (f - frame (a.tick)) / (double) juce::jmax ((juce::int64) 1, frame (b.tick) - frame (a.tick));
+                    const auto t = (double) (f - frame (a.tick)) / (double) torq::jmax ((torq::int64) 1, frame (b.tick) - frame (a.tick));
                     const auto v = a.value + (float) t * (b.value - a.value);
-                    p.events.push_back ({ f, lane.controller == 128 ? juce::MidiMessage::pitchWheel (1, juce::jlimit (0, 16383, (int) std::lround (v * 16383.0f)))
-                                                                    : juce::MidiMessage::controllerEvent (1, juce::jlimit (0, 127, lane.controller), juce::jlimit (0, 127, (int) std::lround (v * 127.0f))) });
+                    p.events.push_back ({ f, lane.controller == 128 ? torq::MidiMessage::pitchWheel (1, torq::jlimit (0, 16383, (int) std::lround (v * 16383.0f)))
+                                                                    : torq::MidiMessage::controllerEvent (1, torq::jlimit (0, 127, lane.controller), torq::jlimit (0, 127, (int) std::lround (v * 127.0f))) });
                 }
             }
 
-        p.length = frame (q->length) + (juce::int64) (2.0 * rate);
+        p.length = frame (q->length) + (torq::int64) (2.0 * rate);
         return p;
     }
 
     /** Plays the events through a fresh synth at the state, in blocks; offs before ons at a frame. */
-    juce::AudioBuffer<float> play (AudioEngine& engine, const Played& p)
+    torq::AudioBuffer<float> play (AudioEngine& engine, const Played& p)
     {
-        juce::PluginDescription description;
+        torq::PluginDescription description;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
                 description = d;
 
-        juce::String error;
+        torq::String error;
         auto synth = engine.pluginFormatManager.createPluginInstance (description, rate, block, error);
-        juce::AudioBuffer<float> out (2, (int) p.length);
+        torq::AudioBuffer<float> out (2, (int) p.length);
         out.clear();
 
         if (synth == nullptr)
@@ -110,16 +110,16 @@ namespace
             return a.frame < b.frame || (a.frame == b.frame && a.message.isNoteOff() && ! b.message.isNoteOff());
         });
         size_t next = 0;
-        juce::AudioBuffer<float> b (2, block);
+        torq::AudioBuffer<float> b (2, block);
 
-        for (juce::int64 at = 0; at < p.length; at += block)
+        for (torq::int64 at = 0; at < p.length; at += block)
         {
-            const auto n = (int) juce::jmin ((juce::int64) block, p.length - at);
-            juce::MidiBuffer midi;
+            const auto n = (int) torq::jmin ((torq::int64) block, p.length - at);
+            torq::MidiBuffer midi;
 
             while (next < events.size() && events[next].frame < at + n)
             {
-                midi.addEvent (events[next].message, (int) juce::jmax ((juce::int64) 0, events[next].frame - at));
+                midi.addEvent (events[next].message, (int) torq::jmax ((torq::int64) 0, events[next].frame - at));
                 ++next;
             }
 
@@ -136,7 +136,7 @@ namespace
     }
 
     /** The largest step between two samples, and where. */
-    std::pair<float, int> largestStep (const juce::AudioBuffer<float>& b)
+    std::pair<float, int> largestStep (const torq::AudioBuffer<float>& b)
     {
         auto jump = 0.0f;
         int at = 0;
@@ -166,7 +166,7 @@ void runSynthClickTests (AudioEngine& engine)
 
     // The presets as the app unpacks them, into a folder of their own.
     const auto before = SequenceLibrary::factoryFolder();
-    const auto base = juce::File::createTempFile ("click-presets");
+    const auto base = torq::File::createTempFile ("click-presets");
     const auto folder = base.getChildFile ("set");
     SequenceLibrary::setFactoryFolder (folder);
     SequenceLibrary::unpackFactoryPresets();
@@ -178,7 +178,7 @@ void runSynthClickTests (AudioEngine& engine)
     SequenceLibrary::setFactoryFolder (before);
 
     // The unpacked files are read-only: made writable again to be deleted.
-    for (const auto& f : juce::RangedDirectoryIterator (base, true, "*", juce::File::findFilesAndDirectories))
+    for (const auto& f : torq::RangedDirectoryIterator (base, true, "*", torq::File::findFilesAndDirectories))
         f.getFile().setReadOnly (false);
 
     base.deleteRecursively();
@@ -190,31 +190,31 @@ void runSynthClickTests (AudioEngine& engine)
         Played t;
         t.name = "retrigger, steal, release and All Sound Off";
         t.state = cases.back().state;
-        const auto f = [] (double seconds) { return (juce::int64) (seconds * rate); };
+        const auto f = [] (double seconds) { return (torq::int64) (seconds * rate); };
 
-        t.events.push_back ({ f (0.0), juce::MidiMessage::noteOn (1, 45, 1.0f) });
-        t.events.push_back ({ f (0.3), juce::MidiMessage::noteOn (1, 45, 1.0f) });     // again while it sounds
-        t.events.push_back ({ f (0.61), juce::MidiMessage::noteOn (1, 45, 0.6f) });
-        t.events.push_back ({ f (0.9), juce::MidiMessage::noteOff (1, 45) });
+        t.events.push_back ({ f (0.0), torq::MidiMessage::noteOn (1, 45, 1.0f) });
+        t.events.push_back ({ f (0.3), torq::MidiMessage::noteOn (1, 45, 1.0f) });     // again while it sounds
+        t.events.push_back ({ f (0.61), torq::MidiMessage::noteOn (1, 45, 0.6f) });
+        t.events.push_back ({ f (0.9), torq::MidiMessage::noteOff (1, 45) });
 
         for (int i = 0; i < 17; ++i)                                                    // the seventeenth steals the first
-            t.events.push_back ({ f (1.0 + 0.02 * i), juce::MidiMessage::noteOn (1, 36 + i, 0.9f) });
+            t.events.push_back ({ f (1.0 + 0.02 * i), torq::MidiMessage::noteOn (1, 36 + i, 0.9f) });
 
-        t.events.push_back ({ f (1.6), juce::MidiMessage::noteOn (1, 30, 1.0f) });     // the eighteenth too
-        t.events.push_back ({ f (1.9), juce::MidiMessage::allNotesOff (1) });
-        t.events.push_back ({ f (2.5), juce::MidiMessage::noteOn (1, 40, 1.0f) });
-        t.events.push_back ({ f (2.5013), juce::MidiMessage::noteOff (1, 40) });       // released 1.3 ms into its attack
-        t.events.push_back ({ f (3.0), juce::MidiMessage::noteOn (1, 33, 1.0f) });
-        t.events.push_back ({ f (3.0), juce::MidiMessage::noteOn (1, 40, 1.0f) });
-        t.events.push_back ({ f (3.0), juce::MidiMessage::noteOn (1, 45, 1.0f) });
-        t.events.push_back ({ f (3.4), juce::MidiMessage::allSoundOff (1) });
-        t.events.push_back ({ f (3.8), juce::MidiMessage::noteOn (1, 33, 1.0f) });
-        t.events.push_back ({ f (4.1), juce::MidiMessage::allSoundOff (1) });
+        t.events.push_back ({ f (1.6), torq::MidiMessage::noteOn (1, 30, 1.0f) });     // the eighteenth too
+        t.events.push_back ({ f (1.9), torq::MidiMessage::allNotesOff (1) });
+        t.events.push_back ({ f (2.5), torq::MidiMessage::noteOn (1, 40, 1.0f) });
+        t.events.push_back ({ f (2.5013), torq::MidiMessage::noteOff (1, 40) });       // released 1.3 ms into its attack
+        t.events.push_back ({ f (3.0), torq::MidiMessage::noteOn (1, 33, 1.0f) });
+        t.events.push_back ({ f (3.0), torq::MidiMessage::noteOn (1, 40, 1.0f) });
+        t.events.push_back ({ f (3.0), torq::MidiMessage::noteOn (1, 45, 1.0f) });
+        t.events.push_back ({ f (3.4), torq::MidiMessage::allSoundOff (1) });
+        t.events.push_back ({ f (3.8), torq::MidiMessage::noteOn (1, 33, 1.0f) });
+        t.events.push_back ({ f (4.1), torq::MidiMessage::allSoundOff (1) });
         t.length = f (5.0);
         cases.push_back (t);
     }
 
-    juce::StringArray results, clicks;
+    torq::StringArray results, clicks;
     auto loud = true;
 
     for (auto& c : cases)
@@ -222,7 +222,7 @@ void runSynthClickTests (AudioEngine& engine)
         const auto out = play (engine, c);
         const auto [jump, at] = largestStep (out);
         loud = loud && out.getMagnitude (0, out.getNumSamples()) > 0.01f;
-        results.add (c.name + " " + juce::String (jump, 3) + " at " + juce::String ((double) at / rate, 3) + " s");
+        results.add (c.name + " " + torq::String (jump, 3) + " at " + torq::String ((double) at / rate, 3) + " s");
 
         if (jump > limit)
             clicks.add (c.name);
@@ -230,5 +230,5 @@ void runSynthClickTests (AudioEngine& engine)
 
     check (cases.size() == 4 && loud && clicks.isEmpty(),
            "synth: no clicks: Falling Note Ramp, Minor Bell Motif and Low Boom on their voices, and a retrigger, a steal, a release in the attack "
-           "and All Sound Off, each sound's largest step between samples under " + juce::String (limit) + " (" + results.joinIntoString ("; ") + ")");
+           "and All Sound Off, each sound's largest step between samples under " + torq::String (limit) + " (" + results.joinIntoString ("; ") + ")");
 }

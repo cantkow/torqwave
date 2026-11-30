@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "AudioDocument.h"
 #include "Sequences.h"
 
@@ -18,18 +18,18 @@ public:
     struct Rendered
     {
         AudioDocument::Snapshot snapshot;    // the whole audio, the range processed; null: left as it was
-        juce::int64 start = 0, end = 0;      // where the processed range is now (a stretch moves its end)
-        juce::String error;
-        juce::String note {};                // said while it plays (a generator's "Playing the first 30 s"; an effect's finding)
+        torq::int64 start = 0, end = 0;      // where the processed range is now (a stretch moves its end)
+        torq::String error;
+        torq::String note {};                // said while it plays (a generator's "Playing the first 30 s"; an effect's finding)
     };
 
     /** Processes [start, end) of the audio; progress gets 0 to 1 and returns false to stop. */
-    using Render = std::function<Rendered (const AudioDocument::Snapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    using Render = std::function<Rendered (const AudioDocument::Snapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                            const std::function<bool (float)>& progress)>;
 
     struct Request
     {
-        juce::String key;          // the settings, so the same ones aren't processed again
+        torq::String key;          // the settings, so the same ones aren't processed again
         Render render;
         bool wholeRange = false;   // processes all of the range (the result depends on all of it)
         bool generates = false;    // puts new audio in rather than processing the range: start and end
@@ -42,17 +42,17 @@ public:
 
     /** Generated audio put in at `at` (clamped to the audio's length), as Generate does: make runs on
         the preview's thread, and only its first longestSeconds go in (the note says so). */
-    static Request generated (const juce::String& key, juce::int64 at, std::function<juce::AudioBuffer<float>()> make);
+    static Request generated (const torq::String& key, torq::int64 at, std::function<torq::AudioBuffer<float>()> make);
 
     /** What a request processes of a range: the range's first longestSeconds, or all of it. */
-    static juce::Range<juce::int64> partOf (juce::Range<juce::int64> range, double sampleRate, bool wholeRange);
+    static torq::Range<torq::int64> partOf (torq::Range<torq::int64> range, double sampleRate, bool wholeRange);
 
     EffectPreview();
     ~EffectPreview();   // waits for a render under way (stopped at its next progress check)
 
     /** Processes the request on part of the range (partOf) on the preview's own thread, then calls
         done on the message thread, unless a newer request or cancel() came first. */
-    void render (const Request&, AudioDocument::Snapshot, juce::Range<juce::int64> range, double sampleRate,
+    void render (const Request&, AudioDocument::Snapshot, torq::Range<torq::int64> range, double sampleRate,
                  std::function<void (const Rendered&)> done);
 
     /** Drops the request waiting or under way: its callback isn't called. */
@@ -64,11 +64,11 @@ public:
 private:
     struct State
     {
-        std::atomic<juce::uint32> newest { 0 }, answered { 0 };   // the newest request, and the last one answered or dropped
+        std::atomic<torq::uint32> newest { 0 }, answered { 0 };   // the newest request, and the last one answered or dropped
     };
 
-    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Effect Preview").withNumberOfThreads (1) };
+    torq::ThreadPool pool { torq::ThreadPoolOptions{}.withThreadName ("Effect Preview").withNumberOfThreads (1) };
     std::shared_ptr<State> state = std::make_shared<State>();   // outlives the preview in callbacks on their way
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectPreview)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectPreview)
 };

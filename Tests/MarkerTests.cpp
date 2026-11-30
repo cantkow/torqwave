@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
@@ -9,20 +9,20 @@ namespace
 {
     using TestUtils::check;
 
-    juce::String describe (const Markers& markers)
+    torq::String describe (const Markers& markers)
     {
-        juce::StringArray parts;
+        torq::StringArray parts;
 
         for (auto& m : markers)
-            parts.add (m.name + "@" + juce::String (m.start) + (m.isRegion() ? "+" + juce::String (m.length) : juce::String()));
+            parts.add (m.name + "@" + torq::String (m.start) + (m.isRegion() ? "+" + torq::String (m.length) : torq::String()));
 
         return parts.joinIntoString (" ");
     }
 
-    void expect (const Markers& actual, const juce::String& expected, const juce::String& what)
+    void expect (const Markers& actual, const torq::String& expected, const torq::String& what)
     {
         const auto got = describe (actual);
-        check (got == expected, what + (got == expected ? juce::String() : ": got [" + got + "], wanted [" + expected + "]"));
+        check (got == expected, what + (got == expected ? torq::String() : ": got [" + got + "], wanted [" + expected + "]"));
     }
 
     const Markers sample { { 100, 0, "a" }, { 200, 0, "b" }, { 300, 0, "c" },
@@ -62,7 +62,7 @@ namespace
                "markers: new names fill the first free number");
 
         // Spans between stops: marker starts and region ends, [150, 250) and [220, 240) among them.
-        using Span = std::optional<juce::Range<juce::int64>>;
+        using Span = std::optional<torq::Range<torq::int64>>;
         const auto spans = sorted (sample);
         const auto between = MarkerEdits::spanAround (spans, 205, 1000) == Span ({ 200, 220 });
         const auto onStop = MarkerEdits::spanAround (spans, 200, 1000) == Span ({ 200, 220 });
@@ -89,10 +89,10 @@ namespace
         // Markers at intervals: every 100 frames through [50, 400), skipping the existing one at 150.
         auto spaced = Markers { { 150, 0, "Marker 01" }, { 0, 1000, "Region 01" } };
         const auto added = MarkerEdits::addAtIntervals (spaced, { 50, 400 }, 100);
-        juce::StringArray placed;
+        torq::StringArray placed;
 
         for (auto& m : spaced)
-            placed.add (m.name + "@" + juce::String (m.start) + (m.isRegion() ? "+" + juce::String (m.length) : juce::String()));
+            placed.add (m.name + "@" + torq::String (m.start) + (m.isRegion() ? "+" + torq::String (m.length) : torq::String()));
 
         Markers scratch = spaced;
         const auto refused = MarkerEdits::addAtIntervals (scratch, { 0, 400 }, 0) == 0
@@ -102,10 +102,10 @@ namespace
         // last to the end; a point at the end stays a point; names and colours kept.
         auto toRegions = Markers { { 100, 0, "Intro" }, { 300, 0, "Verse", 2 }, { 150, 50, "Hit" }, { 700, 0, "Coda" }, { 1000, 0, "End" } };
         const auto turned = MarkerEdits::regionsFromPoints (toRegions, 1000);
-        juce::StringArray made;
+        torq::StringArray made;
 
         for (auto& m : toRegions)
-            made.add (m.name + "@" + juce::String (m.start) + "+" + juce::String (m.length) + (m.colour >= 0 ? "c" + juce::String (m.colour) : juce::String()));
+            made.add (m.name + "@" + torq::String (m.start) + "+" + torq::String (m.length) + (m.colour >= 0 ? "c" + torq::String (m.colour) : torq::String()));
 
         check (turned == 3 && made.joinIntoString (" ") == "Intro@100+200 Hit@150+50 Verse@300+400c2 Coda@700+300 End@1000+0",
                "markers: regions from markers run each point to the next and the last to the end, keeping names and colours ("
@@ -115,10 +115,10 @@ namespace
         // regions and points at or past the end left out; none without points; no "Start" at frame 0.
         const auto describePieces = [] (const Markers& pieces)
         {
-            juce::StringArray out;
+            torq::StringArray out;
 
             for (auto& m : pieces)
-                out.add (m.name + "@" + juce::String (m.start) + "+" + juce::String (m.length));
+                out.add (m.name + "@" + torq::String (m.start) + "+" + torq::String (m.length));
 
             return out.joinIntoString (" ");
         };
@@ -147,7 +147,7 @@ namespace
 
         // Renaming in sequence: time order, regions included, colours kept; an empty name refused.
         auto renamed = toRegions;
-        juce::StringArray names;
+        torq::StringArray names;
 
         if (MarkerEdits::renameInSequence (renamed, "  Take "))
             for (auto& m : renamed)
@@ -156,7 +156,7 @@ namespace
         auto many = Markers (100, Marker {});
 
         for (size_t i = 0; i < many.size(); ++i)
-            many[i].start = (juce::int64) i;
+            many[i].start = (torq::int64) i;
 
         auto untouched = toRegions;
         check (names.joinIntoString (",") == "Take 01,Take 02,Take 03,Take 04,Take 05" && renamed[2].colour == 2
@@ -192,7 +192,7 @@ namespace
     void testUndo (AudioEngine& engine)
     {
         auto& doc = engine.document;
-        juce::AudioBuffer<float> b (2, 1000);
+        torq::AudioBuffer<float> b (2, 1000);
         b.clear();
         doc.reset (AudioEdits::fromBuffer (std::move (b)), 48000.0, {}, 24, { { 500, 0, "m" } });
 
@@ -219,26 +219,26 @@ namespace
     void testFiles (AudioEngine& engine)
     {
         const auto rate = 48000.0;
-        juce::AudioBuffer<float> b (2, 96000);
+        torq::AudioBuffer<float> b (2, 96000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, (float) std::sin (i * 0.01) * 0.5f), b.setSample (1, i, 0.25f);
 
         const auto snap = AudioEdits::fromBuffer (std::move (b));
-        const Markers markers { { 0, 0, "Start" }, { 12345, 0, juce::String (juce::CharPointer_UTF8 ("Chorus \xc3\xbc")) },
+        const Markers markers { { 0, 0, "Start" }, { 12345, 0, torq::String (torq::CharPointer_UTF8 ("Chorus \xc3\xbc")) },
                                 { 24000, 48000, "Verse" }, { 95999, 0, "Last" } };
 
         for (auto ext : { ".wav", ".aiff", ".flac" })
         {
-            juce::TemporaryFile temp (ext);
+            torq::TemporaryFile temp (ext);
             const auto error = AudioFileIO::save (*snap, rate, temp.getFile(), 24, engine.formatManager, markers);
             const auto loaded = AudioFileIO::load (temp.getFile(), engine.formatManager);
-            const juce::String name (ext);
+            const torq::String name (ext);
 
             if (name == ".wav")
                 expect (loaded.markers, describe (markers), "markers: WAV keeps points, regions and names");
             else if (name == ".aiff")
-                expect (loaded.markers, juce::String (juce::CharPointer_UTF8 ("Start@0 Chorus \xc3\xbc@12345 Verse@24000 Last@95999")),
+                expect (loaded.markers, torq::String (torq::CharPointer_UTF8 ("Start@0 Chorus \xc3\xbc@12345 Verse@24000 Last@95999")),
                         "markers: AIFF keeps points and names (regions become their start)");
             else
                 check (error.isEmpty() && loaded.markers.empty() && ! AudioFileIO::canStoreMarkers (temp.getFile()),

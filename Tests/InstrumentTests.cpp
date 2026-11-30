@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Instrument.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
@@ -18,19 +18,19 @@ namespace
     constexpr double rate = 48000.0;
 
     /** Sets a parameter by its ID to a plain value (a choice's index). */
-    void setPlain (juce::AudioPluginInstance& p, const juce::String& id, float plain)
+    void setPlain (torq::AudioPluginInstance& p, const torq::String& id, float plain)
     {
         for (auto* param : p.getParameters())
         {
-            if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (param); f != nullptr && f->paramID == id)
+            if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (param); f != nullptr && f->paramID == id)
                 BuiltInEffects::setExactly (*f, plain);
-            else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (param); c != nullptr && c->paramID == id)
+            else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (param); c != nullptr && c->paramID == id)
                 *c = (int) plain;
         }
     }
 
     /** The synth bare: one sine at 0 dB, the amp envelope as short as it goes and held, no filter. */
-    void setBare (juce::AudioPluginInstance& synth)
+    void setBare (torq::AudioPluginInstance& synth)
     {
         for (auto* p : synth.getParameters())
             p->setValueNotifyingHost (p->getDefaultValue());
@@ -45,7 +45,7 @@ namespace
         setPlain (synth, "filter1Type", 0.0f);
     }
 
-    int countNonZero (const juce::AudioBuffer<float>& b, int channel)
+    int countNonZero (const torq::AudioBuffer<float>& b, int channel)
     {
         int n = 0;
 
@@ -78,7 +78,7 @@ void runInstrumentTests (AudioEngine& engine)
     // Phrases: together, in turn, their limits and their MIDI.
     const auto tog = together ({ 60, 64 }, 0.5, 2.0, 0.8f);
     const auto turn = inTurn ({ 60, 64, 67 }, 0.25, 1.0, 1.0f);
-    check (tog.notes.size() == 2 && tog.notes[1] == Note { 64, 0.0, 0.5, 0.8f } && juce::exactlyEqual (tog.lengthSeconds, 2.0)
+    check (tog.notes.size() == 2 && tog.notes[1] == Note { 64, 0.0, 0.5, 0.8f } && torq::exactlyEqual (tog.lengthSeconds, 2.0)
                && turn.notes.size() == 3 && turn.notes[1] == Note { 64, 0.25, 0.25, 1.0f } && turn.notes[2] == Note { 67, 0.5, 0.25, 1.0f }
                && isValid (tog) && isValid (turn)
                && ! isValid (together ({ 128 }, 1.0, 1.0, 1.0f)) && ! isValid (together ({ 60 }, 0.0, 1.0, 1.0f)) && ! isValid (together ({ 60 }, 1.0, 0.0, 1.0f))
@@ -106,19 +106,19 @@ void runInstrumentTests (AudioEngine& engine)
     }
 
     // The built-in synth, made from its description by the app's format manager.
-    juce::PluginDescription synthDescription;
+    torq::PluginDescription synthDescription;
 
     for (auto& d : BuiltInEffects::getDescriptions())
         if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
             synthDescription = d;
 
-    juce::String error;
+    torq::String error;
     auto instance = engine.pluginFormatManager.createPluginInstance (synthDescription, rate, 512, error);
     auto* synth = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (instance.get());
     check (synth != nullptr && error.isEmpty() && synthDescription.isInstrument && synthDescription.numInputChannels == 0
                && synth->acceptsMidi() && ! synth->producesMidi() && synth->getTotalNumInputChannels() == 0 && synth->getTotalNumOutputChannels() == 2
                && synth->getPluginDescription().isInstrument && synth->getParameters().size() > 190,
-           "instrument: the basic synth is made from its description, is an instrument that takes MIDI, has no audio input and a stereo output, and its " + juce::String (synth != nullptr ? synth->getParameters().size() : 0) + " parameters");
+           "instrument: the basic synth is made from its description, is an instrument that takes MIDI, has no audio input and a stereo output, and its " + torq::String (synth != nullptr ? synth->getParameters().size() : 0) + " parameters");
 
     if (synth == nullptr)
         return;
@@ -133,14 +133,14 @@ void runInstrumentTests (AudioEngine& engine)
     // Rendering through any instrument: latency dropped, a mono output on every channel, the notes delivered in order, stopping.
     {
         TestPlugins::ClickInstrument click (100);
-        juce::AudioBuffer<float> out;
+        torq::AudioBuffer<float> out;
         const auto err = render (click, inTurn ({ 60, 62 }, 0.01, 0.05, 1.0f), rate, 2, out);   // notes at frames 0 and 480
         check (err.isEmpty() && out.getNumChannels() == 2 && out.getNumSamples() == 2400
                    && out.getSample (0, 0) == 1.0f && out.getSample (1, 0) == 1.0f && out.getSample (0, 480) == 1.0f && out.getSample (1, 480) == 1.0f
                    && countNonZero (out, 0) == 2 && countNonZero (out, 1) == 2
-                   && click.notes == std::vector<std::pair<int, juce::int64>> { { 60, 0 }, { 62, 480 } }
-                   && click.offs == std::vector<std::pair<int, juce::int64>> { { 60, 480 }, { 62, 960 } }
-                   && click.prepared == 1 && click.released == 1 && juce::exactlyEqual (click.preparedRate, rate) && click.wasNonRealtime,
+                   && click.notes == std::vector<std::pair<int, torq::int64>> { { 60, 0 }, { 62, 480 } }
+                   && click.offs == std::vector<std::pair<int, torq::int64>> { { 60, 480 }, { 62, 960 } }
+                   && click.prepared == 1 && click.released == 1 && torq::exactlyEqual (click.preparedRate, rate) && click.wasNonRealtime,
                "instrument: an instrument's latency is dropped so its sound starts where the note does, a mono output plays on every channel, "
                "the notes arrive at their frames, and it is prepared offline at the rate and released");
 
@@ -163,9 +163,9 @@ void runInstrumentTests (AudioEngine& engine)
         setBare (*synth);
         setPlain (*synth, "osc1Position", 33.33f);
         setPlain (*synth, "ampLevel", -3.0f);
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         synth->getStateInformation (state);
-        juce::AudioBuffer<float> fromInstance, fromDescription, fromDefaults;
+        torq::AudioBuffer<float> fromInstance, fromDescription, fromDefaults;
         const auto phrase = together ({ 64 }, 0.5, 0.75, 0.9f);
         const auto err1 = render (*synth, phrase, rate, 2, fromInstance);
         const auto err2 = render (engine.pluginFormatManager, synthDescription, state, phrase, rate, 2, fromDescription);
@@ -173,16 +173,16 @@ void runInstrumentTests (AudioEngine& engine)
         auto same = fromInstance.getNumSamples() == fromDescription.getNumSamples() && fromInstance.getNumSamples() > 0;
 
         for (int i = 0; same && i < fromInstance.getNumSamples(); ++i)
-            same = juce::exactlyEqual (fromInstance.getSample (0, i), fromDescription.getSample (0, i));
+            same = torq::exactlyEqual (fromInstance.getSample (0, i), fromDescription.getSample (0, i));
 
         auto differs = false;
 
-        for (int i = 0; ! differs && i < juce::jmin (fromDefaults.getNumSamples(), fromInstance.getNumSamples()); ++i)
-            differs = ! juce::exactlyEqual (fromDefaults.getSample (0, i), fromInstance.getSample (0, i));
+        for (int i = 0; ! differs && i < torq::jmin (fromDefaults.getNumSamples(), fromInstance.getNumSamples()); ++i)
+            differs = ! torq::exactlyEqual (fromDefaults.getSample (0, i), fromInstance.getSample (0, i));
 
-        juce::PluginDescription unknown = synthDescription;
+        torq::PluginDescription unknown = synthDescription;
         unknown.fileOrIdentifier = "torqwave:no-such-instrument";
-        juce::AudioBuffer<float> none;
+        torq::AudioBuffer<float> none;
         const auto err4 = render (engine.pluginFormatManager, unknown, {}, phrase, rate, 2, none);
         check (err1.isEmpty() && err2.isEmpty() && err3.isEmpty() && same && differs && err4.isNotEmpty() && none.getNumSamples() == 0,
                "instrument: a fresh instance from the description and state plays exactly what the instance plays, the defaults play otherwise, "

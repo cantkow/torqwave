@@ -37,11 +37,11 @@ namespace WowFlutter
 
     /** The speed curve over [start, end), from the partials. Empty for a range under half a second
         or when cancelled. */
-    Drift measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    Drift measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                    const std::function<bool (float)>& progress = {});
 
     /** Takes the drift out over [start, end). Nullptr for settings that aren't valid, a range under
         half a second, or when cancelled. */
-    AudioDocument::Snapshot correct (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    AudioDocument::Snapshot correct (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                                      const std::function<bool (float)>& progress = {});
 }

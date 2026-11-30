@@ -16,16 +16,16 @@ namespace Sf2Import
     {
         int bank = 0;
         int program = 0;
-        juce::String name;
+        torq::String name;
     };
 
     struct Result
     {
-        juce::String bankName;
-        juce::String presetName;
+        torq::String bankName;
+        torq::String presetName;
         std::vector<PresetSummary> presets;
         std::vector<Sampler::Zone> zones;
-        juce::String error;
+        torq::String error;
 
         bool ok() const noexcept { return error.isEmpty() && ! zones.empty(); }
     };
@@ -34,13 +34,13 @@ namespace Sf2Import
     Result parse (const void* data, size_t size, int presetIndex = 0);
 
     /** Loads an SF2 file from disk into Sampler zones (default presetIndex = 0). */
-    Result loadFile (const juce::File& sf2File, int presetIndex = 0);
+    Result loadFile (const torq::File& sf2File, int presetIndex = 0);
 
     /** Lists all presets in an SF2 file without decoding PCM audio. */
-    std::vector<PresetSummary> listPresets (const juce::File& sf2File, juce::String& error);
+    std::vector<PresetSummary> listPresets (const torq::File& sf2File, torq::String& error);
 
     /** Builds a minimal valid SoundFont 2 (.sf2) binary in memory for unit/round-trip/fuzz tests. */
-    juce::MemoryBlock writeMinimal (const juce::String& presetName, const std::vector<int16_t>& pcm,
+    torq::MemoryBlock writeMinimal (const torq::String& presetName, const std::vector<int16_t>& pcm,
                                     int sampleRate = 44100, int rootKey = 60, int lowKey = 0, int highKey = 127,
                                     int lowVel = 1, int highVel = 127, bool looped = false,
                                     int loopStart = 0, int loopEnd = 0);
@@ -48,10 +48,10 @@ namespace Sf2Import
     /** Builds a multi-preset valid SoundFont 2 (.sf2) bank in memory for unit tests. */
     struct BankPresetSpec
     {
-        juce::String name;
+        torq::String name;
         int bank = 0, program = 0;
         int rootKey = 60, lowKey = 0, highKey = 127;
         std::vector<int16_t> pcm;
     };
-    juce::MemoryBlock writeBank (const std::vector<BankPresetSpec>& presets, int sampleRate = 44100);
+    torq::MemoryBlock writeBank (const std::vector<BankPresetSpec>& presets, int sampleRate = 44100);
 }

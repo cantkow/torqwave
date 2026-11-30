@@ -25,10 +25,10 @@ namespace
             if (p < floor || p <= power[(size_t) k - 1] || p < power[(size_t) k + 1])
                 continue;
 
-            const auto a = std::log (juce::jmax (1.0e-20f, power[(size_t) k - 1])), b = std::log (p), c = std::log (juce::jmax (1.0e-20f, power[(size_t) k + 1]));
+            const auto a = std::log (torq::jmax (1.0e-20f, power[(size_t) k - 1])), b = std::log (p), c = std::log (torq::jmax (1.0e-20f, power[(size_t) k + 1]));
             const auto denominator = a - 2.0 * b + c;
             const auto offset = std::abs (denominator) > 1.0e-12 ? 0.5 * (a - c) / denominator : 0.0;
-            peaks.push_back ({ (k + juce::jlimit (-0.5, 0.5, offset)) * binHz, (double) p });
+            peaks.push_back ({ (k + torq::jlimit (-0.5, 0.5, offset)) * binHz, (double) p });
         }
 
         return peaks;
@@ -44,7 +44,7 @@ namespace
         if (n < 3 || cutoffHz >= frameRate / 2.0)
             return;
 
-        const auto pad = juce::jmin (n - 1, juce::jmax (8, (int) std::lround (2.0 * frameRate / cutoffHz)));
+        const auto pad = torq::jmin (n - 1, torq::jmax (8, (int) std::lround (2.0 * frameRate / cutoffHz)));
         std::vector<double> x ((size_t) (n + 2 * pad));
 
         for (int i = 0; i < n + 2 * pad; ++i)
@@ -82,14 +82,14 @@ bool isValid (const Settings& s)
     return s.fastestHz >= 0.5 && s.fastestHz <= 20.0 && s.amountPercent >= 0.0 && s.amountPercent <= 100.0;
 }
 
-Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings,
+Drift measure (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings,
                const std::function<bool (float)>& progress)
 {
     Drift d;
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
-    if (! isValid (settings) || sampleRate <= 0.0 || end - start < (juce::int64) (0.5 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
+    if (! isValid (settings) || sampleRate <= 0.0 || end - start < (torq::int64) (0.5 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
         return d;
 
     const auto channels = s.getNumChannels();
@@ -98,10 +98,10 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
     d.hop = hop;
     tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size)), power ((size_t) bins), hann ((size_t) size);
-    juce::AudioBuffer<float> block (channels, size);
+    torq::AudioBuffer<float> block (channels, size);
 
     for (int i = 0; i < size; ++i)
-        hann[(size_t) i] = (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / size));
+        hann[(size_t) i] = (float) (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / size));
 
     // Each frame's peaks, each on a track: the peak within 3 % of it in the frame before continues
     // that peak's track, any other begins one.
@@ -117,7 +117,7 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
         if (progress && (step % 16) == 0 && ! progress (0.6f * (float) step / (float) steps))
             return {};
 
-        s.read (block, 0, start + (juce::int64) step * hop, size);
+        s.read (block, 0, start + (torq::int64) step * hop, size);
         std::fill (data.begin(), data.end(), 0.0f);
 
         for (int i = 0; i < size; ++i)
@@ -181,8 +181,8 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
     // at 1. Read this way, nothing is summed from frame to frame, so an error stays in its own
     // frame; and no reading goes past 3 %, as no machine's wow does.
     const auto frameRate = sampleRate / hop;
-    const auto reach = juce::jmax (1, (int) std::lround (1.5 * frameRate)), shortest = juce::jmax (2, (int) std::lround (0.3 * frameRate));
-    const auto held = juce::jmax (shortest, (int) std::lround (1.0 * frameRate));
+    const auto reach = torq::jmax (1, (int) std::lround (1.5 * frameRate)), shortest = torq::jmax (2, (int) std::lround (0.3 * frameRate));
+    const auto held = torq::jmax (shortest, (int) std::lround (1.0 * frameRate));
     std::vector<std::vector<double>> deviations ((size_t) steps);
     std::vector<std::vector<char>> long_ ((size_t) steps);
 
@@ -208,7 +208,7 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
         {
             // The 3 s round the member, slid along within the track at its ends so the span stays
             // whole (a wow's periods balance over a whole span, not over a part of one).
-            const auto from = juce::jlimit (0, juce::jmax (0, (int) m.size() - 1 - 2 * reach), j - reach), to = juce::jmin ((int) m.size() - 1, from + 2 * reach);
+            const auto from = torq::jlimit (0, torq::jmax (0, (int) m.size() - 1 - 2 * reach), j - reach), to = torq::jmin ((int) m.size() - 1, from + 2 * reach);
             window.clear();
 
             for (int i = from; i <= to; ++i)
@@ -267,7 +267,7 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
             }
 
         if (agreeing >= 0.8 * total && heldAgreeing >= 3)
-            logSpeed[(size_t) step] = juce::jlimit (-0.03, 0.03, middle);
+            logSpeed[(size_t) step] = torq::jlimit (-0.03, 0.03, middle);
     }
 
     // Smoothed to the drift asked for (a fourth-order Butterworth low-pass at the fastest drift,
@@ -290,7 +290,7 @@ Drift measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, doubl
     return d;
 }
 
-AudioDocument::Snapshot correct (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings,
+AudioDocument::Snapshot correct (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings,
                                  const std::function<bool (float)>& progress)
 {
     const auto drift = measure (s, start, end, sampleRate, settings, progress);
@@ -298,10 +298,10 @@ AudioDocument::Snapshot correct (const AudioSnapshot& s, juce::int64 start, juce
     if (drift.speed.empty())
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
-    return AudioEdits::processRange (s, start, end, [&drift, &progress] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&drift, &progress] (torq::AudioBuffer<float>& b)
     {
         // The speed at any frame: between the curve's points (each at its frame's centre), flat past
         // the ends. The audio is read at the inverse speed; the read position is scaled at the end
@@ -310,9 +310,9 @@ AudioDocument::Snapshot correct (const AudioSnapshot& s, juce::int64 start, juce
         const auto speedAt = [&drift] (double frame)
         {
             const auto position = (frame - drift.hop * 2.0) / drift.hop;   // the first frame's centre is at 2 hops (half a window)
-            const auto i = juce::jlimit (0, (int) drift.speed.size() - 1, (int) std::floor (position));
-            const auto j = juce::jmin ((int) drift.speed.size() - 1, i + 1);
-            const auto t = juce::jlimit (0.0, 1.0, position - i);
+            const auto i = torq::jlimit (0, (int) drift.speed.size() - 1, (int) std::floor (position));
+            const auto j = torq::jmin ((int) drift.speed.size() - 1, i + 1);
+            const auto t = torq::jlimit (0.0, 1.0, position - i);
             return drift.speed[(size_t) i] + t * (drift.speed[(size_t) j] - drift.speed[(size_t) i]);
         };
 
@@ -326,11 +326,11 @@ AudioDocument::Snapshot correct (const AudioSnapshot& s, juce::int64 start, juce
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
         {
-            const juce::AudioBuffer<float> source (b.getNumChannels(), frames);
-            const_cast<juce::AudioBuffer<float>&> (source).copyFrom (ch, 0, b, ch, 0, frames);
+            const torq::AudioBuffer<float> source (b.getNumChannels(), frames);
+            const_cast<torq::AudioBuffer<float>&> (source).copyFrom (ch, 0, b, ch, 0, frames);
             const auto* x = source.getReadPointer (ch);
             auto* y = b.getWritePointer (ch);
-            const auto at = [x, frames] (int i) { return (double) x[juce::jlimit (0, frames - 1, i)]; };
+            const auto at = [x, frames] (int i) { return (double) x[torq::jlimit (0, frames - 1, i)]; };
 
             for (int n = 0; n < frames; ++n)
             {

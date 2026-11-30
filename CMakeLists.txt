@@ -10,18 +10,8 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 # Redistributable installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# Use a local JUCE checkout with -DTORQWAVE_JUCE_DIR=/path/to/JUCE, otherwise fetch the pinned release.
-set(TORQWAVE_JUCE_DIR "" CACHE PATH "Local JUCE checkout (optional)")
-
-if(TORQWAVE_JUCE_DIR)
-    add_subdirectory("${TORQWAVE_JUCE_DIR}" JUCE)
-else()
-    include(FetchContent)
-    FetchContent_Declare(JUCE
-        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG        9.0.4
-        GIT_SHALLOW    TRUE)
-    FetchContent_MakeAvailable(JUCE)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
 # LAME's MP3 encoder, built from its pinned source release. Use a local copy of that release with
@@ -133,31 +123,21 @@ else()
     target_link_libraries(TorqwaveSqlite INTERFACE sqlite3)
 endif()
 
-juce_add_gui_app(Torqwave
-    PRODUCT_NAME                 "Torqwave"
-    COMPANY_NAME                 "Torqwave"
-    COMPANY_COPYRIGHT            "Copyright (C) 2026 BobClawblaw. Licensed under the GNU AGPLv3."
-    BUNDLE_ID                    org.torqwave.editor
-    ICON_BIG                     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"
-    ICON_SMALL                   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png"
-    PLUGINHOST_AU                TRUE
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT   "Torqwave records from your audio interface."
-    HARDENED_RUNTIME_ENABLED     TRUE
-    # Third-party plug-ins are signed by other teams, so library validation must be off to load them.
-    HARDENED_RUNTIME_OPTIONS     com.apple.security.cs.disable-library-validation
-                                 com.apple.security.device.audio-input
-    # Finder's Open With and double-clicks: the audio types AudioFileIO::openedFromFinder names,
-    # sessions, sequences and kits.
-    DOCUMENT_EXTENSIONS          wav aif aiff aifc flac ogg mp3 m4a caf tqsession tqproject sbsession sbproject tqseq tqkit
-    NEEDS_WEB_BROWSER            FALSE
-    # The only requests the app makes are to the AI server named in Settings > AI, most often a
-    # model server on the user's own network over plain HTTP, which App Transport Security
-    # would otherwise refuse unless it is a .local name.
-    PLIST_TO_MERGE               "<plist><dict><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict><key>NSLocalNetworkUsageDescription</key><string>Ask Torq connects to the language model server you name in Settings, which may be on your local network.</string></dict></plist>"
-    NEEDS_CURL                   FALSE)
-
-juce_generate_juce_header(Torqwave)
+if(APPLE)
+    add_executable(Torqwave MACOSX_BUNDLE)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Info.plist.in" "${CMAKE_BINARY_DIR}/Torqwave-Info.plist" @ONLY)
+    set_target_properties(Torqwave PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-Info.plist"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+elseif(WIN32)
+    add_executable(Torqwave WIN32)
+    set_target_properties(Torqwave PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+else()
+    add_executable(Torqwave)
+    set_target_properties(Torqwave PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+endif()
 
 target_sources(Torqwave PRIVATE
     Source/Main.cpp
@@ -378,20 +358,9 @@ target_sources(Torqwave PRIVATE
     Source/Home.cpp)
 
 target_compile_definitions(Torqwave PRIVATE
-    JUCE_PLUGINHOST_AU=1
-    JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_VST=0
-    JUCE_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
-    JUCE_PLUGINHOST_ARA=0
-    # ASIO devices on Windows, from the ASIO SDK headers JUCE bundles. Steinberg licenses the SDK
-    # under GPLv3 as one of its two licences (since SDK 2.3.4), which combines with the AGPLv3.
-    JUCE_ASIO=$<IF:$<PLATFORM_ID:Windows>,1,0>
-    JUCE_USE_FLAC=0
-    JUCE_USE_OGGVORBIS=0
-    JUCE_USE_MP3AUDIOFORMAT=0
-    JUCE_WEB_BROWSER=0
-    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_PRODUCT_NAME>"
-    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_VERSION>")
+    TORQ_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
+    TORQ_APPLICATION_NAME_STRING="Torqwave"
+    TORQ_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
 # What this build is (a release, or a test build with its time and commit), written at every
 # build into TorqwaveBuildStamp.h for Source/BuildStamp.h.
@@ -477,22 +446,20 @@ target_link_libraries(Torqwave PRIVATE
     TorqwaveStretch
     TorqwaveClap
     TorqCore
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    TorqwaveSqlite
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags
-    juce::juce_recommended_warning_flags)
+    TorqwaveSqlite)
 
 # Windows' own AAC encoder and AAC and Apple Lossless decoders (Media Foundation), for .m4a files.
 if(WIN32)
     target_link_libraries(Torqwave PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
     target_link_options(Torqwave PRIVATE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
+elseif(APPLE)
+    target_link_libraries(Torqwave PRIVATE "-framework Security")
 endif()
 
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
-juce_add_console_app(TorqwaveTests PRODUCT_NAME "TorqwaveTests" PLUGINHOST_AU TRUE NEEDS_CURL FALSE)
-juce_generate_juce_header(TorqwaveTests)
+add_executable(TorqwaveTests)
+set_target_properties(TorqwaveTests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/TorqwaveTests_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
 target_sources(TorqwaveTests PRIVATE
     Tests/EngineTests.cpp
     Tests/DocumentTests.cpp
@@ -901,7 +868,7 @@ target_compile_definitions(CrashingBundle PRIVATE TEST_BUNDLE_CRASHES=1)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_TEST_BUNDLES="${CMAKE_BINARY_DIR}/TestBundles")
 
 get_target_property(torqwave_defs Torqwave COMPILE_DEFINITIONS)
-target_compile_definitions(TorqwaveTests PRIVATE ${torqwave_defs} JUCE_MODAL_LOOPS_PERMITTED=1)
+target_compile_definitions(TorqwaveTests PRIVATE ${torqwave_defs})
 add_dependencies(TorqwaveTests Torqwave)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_APP_EXECUTABLE="$<TARGET_FILE:Torqwave>")
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -910,6 +877,8 @@ target_include_directories(TorqwaveTests PRIVATE ${TORQWAVE_STAMP_DIR})
 if(WIN32)
     target_link_libraries(TorqwaveTests PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
     target_link_options(TorqwaveTests PRIVATE /DELAYLOAD:mfplat.dll)
+elseif(APPLE)
+    target_link_libraries(TorqwaveTests PRIVATE "-framework Security")
 endif()
 target_link_libraries(TorqwaveTests PRIVATE
     TorqwaveArt
@@ -920,18 +889,4 @@ target_link_libraries(TorqwaveTests PRIVATE
     TorqwaveStretch
     TorqwaveClap
     TorqCore
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    TorqwaveSqlite
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_warning_flags)
-
-# JUCE writes each target's Windows version resource (its .rc, from the version) once and never again:
-# its rule doesn't depend on the version, so a build folder made at an older version kept stamping
-# that version into the program's file properties. Removed at each configure, it is made again.
-if(WIN32)
-    foreach(rc_target IN ITEMS Torqwave TorqwaveTests)
-        get_target_property(rc_dir ${rc_target} JUCE_GENERATED_SOURCES_DIRECTORY)
-        file(REMOVE "${rc_dir}/${rc_target}_resources.rc")
-    endforeach()
-endif()
+    TorqwaveSqlite)

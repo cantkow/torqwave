@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <complex>
 #include "../Source/DrumMachine.h"
 #include "../Source/DrumMachineEditor.h"
@@ -21,30 +21,30 @@ namespace
 
     /** Plays notes (pitch, second, velocity; each held 10 ms) for seconds in blocks of blockSize,
         with All Sound Off at allOffAt seconds if it is given. */
-    juce::AudioBuffer<float> play (BuiltInEffects::BasicDrumsProcessor& drums, const Notes& notes, double seconds, int blockSize = 512, double allOffAt = -1.0)
+    torq::AudioBuffer<float> play (BuiltInEffects::BasicDrumsProcessor& drums, const Notes& notes, double seconds, int blockSize = 512, double allOffAt = -1.0)
     {
         drums.prepareToPlay (rate, blockSize);
         const auto total = (int) (seconds * rate);
-        juce::AudioBuffer<float> out (2, total), block (2, blockSize);
+        torq::AudioBuffer<float> out (2, total), block (2, blockSize);
 
         for (int at = 0; at < total; at += blockSize)
         {
-            const auto n = juce::jmin (blockSize, total - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (blockSize, total - at);
+            torq::MidiBuffer midi;
 
             for (auto [pitch, when, velocity] : notes)
             {
                 const auto on = (int) std::round (when * rate), off = on + (int) (0.01 * rate);
 
                 if (on >= at && on < at + n)
-                    midi.addEvent (juce::MidiMessage::noteOn (10, pitch, velocity), on - at);
+                    midi.addEvent (torq::MidiMessage::noteOn (10, pitch, velocity), on - at);
 
                 if (off >= at && off < at + n)
-                    midi.addEvent (juce::MidiMessage::noteOff (10, pitch), off - at);
+                    midi.addEvent (torq::MidiMessage::noteOff (10, pitch), off - at);
             }
 
             if (const auto off = (int) std::round (allOffAt * rate); allOffAt >= 0.0 && off >= at && off < at + n)
-                midi.addEvent (juce::MidiMessage::allSoundOff (10), off - at);
+                midi.addEvent (torq::MidiMessage::allSoundOff (10), off - at);
 
             block.setSize (2, n, false, false, true);
             drums.processBlock (block, midi);
@@ -56,29 +56,29 @@ namespace
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumSamples() != b.getNumSamples() || a.getNumChannels() != b.getNumChannels())
             return false;
 
         for (int ch = 0; ch < a.getNumChannels(); ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                if (! juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
+                if (! torq::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
                     return false;
 
         return true;
     }
 
-    float peakOf (const juce::AudioBuffer<float>& b, int from = 0, int n = -1)
+    float peakOf (const torq::AudioBuffer<float>& b, int from = 0, int n = -1)
     {
         n = n < 0 ? b.getNumSamples() - from : n;
-        return b.getNumSamples() == 0 ? 0.0f : b.getMagnitude (from, juce::jmin (n, b.getNumSamples() - from));
+        return b.getNumSamples() == 0 ? 0.0f : b.getMagnitude (from, torq::jmin (n, b.getNumSamples() - from));
     }
 
     /** a minus b, sample by sample. */
-    juce::AudioBuffer<float> minus (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    torq::AudioBuffer<float> minus (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
-        juce::AudioBuffer<float> d (a);
+        torq::AudioBuffer<float> d (a);
 
         for (int ch = 0; ch < d.getNumChannels(); ++ch)
             d.addFrom (ch, 0, b, ch, 0, d.getNumSamples(), -1.0f);
@@ -87,19 +87,19 @@ namespace
     }
 
     /** The largest move from one sample to the next in [from, to), on either side. */
-    float largestStep (const juce::AudioBuffer<float>& b, int from, int to)
+    float largestStep (const torq::AudioBuffer<float>& b, int from, int to)
     {
         float most = 0.0f;
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
-            for (int i = juce::jmax (1, from); i < juce::jmin (to, b.getNumSamples()); ++i)
-                most = juce::jmax (most, std::abs (b.getSample (ch, i) - b.getSample (ch, i - 1)));
+            for (int i = torq::jmax (1, from); i < torq::jmin (to, b.getNumSamples()); ++i)
+                most = torq::jmax (most, std::abs (b.getSample (ch, i) - b.getSample (ch, i - 1)));
 
         return most;
     }
 
     /** The sample a buffer last sounds at (-1 for none). */
-    int lastSounding (const juce::AudioBuffer<float>& b)
+    int lastSounding (const torq::AudioBuffer<float>& b)
     {
         for (int i = b.getNumSamples(); --i >= 0;)
             if (b.getSample (0, i) != 0.0f || b.getSample (1, i) != 0.0f)
@@ -108,7 +108,7 @@ namespace
         return -1;
     }
 
-    void set (juce::AudioParameterFloat* p, float v)                   { BuiltInEffects::setExactly (*p, v); }
+    void set (torq::AudioParameterFloat* p, float v)                   { BuiltInEffects::setExactly (*p, v); }
 
     /** Whether a hit cut at `at` (with the rest of what plays subtracted, so the hit alone is
         left) fades out rather than stopping: from one sample to the next it moves no further than
@@ -116,34 +116,34 @@ namespace
         silent once the fade is done. With the hit as it sounds when nothing cuts it, the sound's own
         moves are also those it would have made while it fades: noise does not move the same from one
         moment to the next. */
-    bool fadesOut (const juce::AudioBuffer<float>& left, int at, juce::String& why, const juce::AudioBuffer<float>* uncut = nullptr)
+    bool fadesOut (const torq::AudioBuffer<float>& left, int at, torq::String& why, const torq::AudioBuffer<float>* uncut = nullptr)
     {
         const auto fade = (int) std::round (0.003 * rate);
-        const auto before = juce::jmax (largestStep (left, at - 96, at), uncut != nullptr ? largestStep (*uncut, at, at + fade + 4) : 0.0f);
+        const auto before = torq::jmax (largestStep (left, at - 96, at), uncut != nullptr ? largestStep (*uncut, at, at + fade + 4) : 0.0f);
         const auto level = peakOf (left, at - 96, 96);
         const auto step = largestStep (left, at, at + fade + 4);
         const auto allowed = before + level / (float) fade * 1.1f + 1.0e-4f;
         const auto after = peakOf (left, at + fade + 1, (int) (0.05 * rate));
-        why = "step " + juce::String (step, 4) + " (allowed " + juce::String (allowed, 4) + "), " + juce::String (after, 6) + " after";
+        why = "step " + torq::String (step, 4) + " (allowed " + torq::String (allowed, 4) + "), " + torq::String (after, 6) + " after";
         return step <= allowed && after < 1.0e-6f;
     }
 
     void testMade (AudioEngine& engine)
     {
-        juce::PluginDescription description;
+        torq::PluginDescription description;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::basicDrumsId)
                 description = d;
 
-        juce::String error;
+        torq::String error;
         auto instance = engine.pluginFormatManager.createPluginInstance (description, rate, 512, error);
         auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (instance.get());
         check (drums != nullptr && error.isEmpty() && description.isInstrument && description.numInputChannels == 0 && description.name == "Basic Drums"
                    && description.uniqueId == 0x53424452 && drums->acceptsMidi() && drums->getTotalNumInputChannels() == 0
                    && drums->getTotalNumOutputChannels() == 2 && drums->getParameters().size() == DrumMachine::numSounds * 12 + 21 + 7 + 9 + DrumMachine::numSounds * 3 + DrumMachine::numUserPads * 15,
                "drums: Basic Drums is made from its description (the same ID, so sessions find it), an instrument with no audio input, a stereo output and "
-                   + juce::String (drums != nullptr ? drums->getParameters().size() : 0) + " parameters (twelve for each of 30 sounds, a type for the 21 that have a Modern one, the kick's character, the kit's drive, glue, level, reverb size, delay time and feedback, and after all those a type for the other nine, a Sample's start, reverse and pitch envelope for each sound, and fifteen for each of 34 user pads)");
+                   + torq::String (drums != nullptr ? drums->getParameters().size() : 0) + " parameters (twelve for each of 30 sounds, a type for the 21 that have a Modern one, the kick's character, the kit's drive, glue, level, reverb size, delay time and feedback, and after all those a type for the other nine, a Sample's start, reverse and pitch envelope for each sound, and fifteen for each of 34 user pads)");
 
         BuiltInEffects::addTo (engine.knownPlugins);
         const auto known = Instrument::known (engine.knownPlugins);
@@ -156,10 +156,10 @@ namespace
     {
         BuiltInEffects::BasicDrumsProcessor drums;
         drums.prepareToPlay (rate, 512);
-        std::unique_ptr<juce::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
         auto* window = dynamic_cast<DrumMachineEditor*> (made.get());
         check (window != nullptr && window->getWidth() >= 900 && window->getHeight() >= 560 && window->getSelected() == Sound::kick,
-               "drums window: opens on the kick (" + juce::String (made != nullptr ? made->getWidth() : 0) + " by " + juce::String (made != nullptr ? made->getHeight() : 0) + ")");
+               "drums window: opens on the kick (" + torq::String (made != nullptr ? made->getWidth() : 0) + " by " + torq::String (made != nullptr ? made->getHeight() : 0) + ")");
 
         if (window == nullptr)
             return;
@@ -182,10 +182,10 @@ namespace
         // Clicking a pad plays it and selects it; with no keys under the window, at the usual velocity of 100.
         const auto hits = drums.getEngine().hitsOf (Sound::snare);
         window->clickPad (Sound::snare);
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
         drums.processBlock (block, midi);
-        check (window->getSelected() == Sound::snare && drums.getEngine().hitsOf (Sound::snare) == hits + 1 && juce::roundToInt (drums.getEngine().lastVelocityOf (Sound::snare) * 127.0f) == 100
+        check (window->getSelected() == Sound::snare && drums.getEngine().hitsOf (Sound::snare) == hits + 1 && torq::roundToInt (drums.getEngine().lastVelocityOf (Sound::snare) * 127.0f) == 100
                    && block.getMagnitude (0, 512) > 0.05f,
                "drums window: clicking the snare's pad plays it and selects it, at velocity 100 with no keys under the window");
 
@@ -206,8 +206,8 @@ namespace
         window->select (Sound::snare);
         const auto shortPicture = window->getPictureSeconds();
         check (longPicture > 0.6 && longPicture < 0.8 && shortPicture > 0.15 && shortPicture < 0.4,
-               "drums window: the picture shows the whole hit, " + juce::String (longPicture * 1000.0, 0) + " ms at a 640 ms decay and "
-                   + juce::String (shortPicture * 1000.0, 0) + " ms at 160 ms");
+               "drums window: the picture shows the whole hit, " + torq::String (longPicture * 1000.0, 0) + " ms at a 640 ms decay and "
+                   + torq::String (shortPicture * 1000.0, 0) + " ms at 160 ms");
 
         // Every sound has a selector for its type, and its picture follows it; a sound with no Modern type is offered Classic and Sample.
         const auto classicShown = window->getTypeText();
@@ -220,8 +220,8 @@ namespace
         drums.setType (Sound::snare, DrumMachine::classicType);
         window->select (Sound::kick);
         check (classicShown == "Classic" && modernShown == "Modern" && rimShown == "Classic" && window->getTypeText() == "Classic" && classicSeconds > 0.0
-                   && DrumMachine::typeNamesFor (Sound::rim) == juce::StringArray ({ "Classic", "Sample" })
-                   && DrumMachine::typeNamesFor (Sound::snare) == juce::StringArray ({ "Classic", "Modern", "Sample" }) && ! window->showsLayers(),
+                   && DrumMachine::typeNamesFor (Sound::rim) == torq::StringArray ({ "Classic", "Sample" })
+                   && DrumMachine::typeNamesFor (Sound::snare) == torq::StringArray ({ "Classic", "Modern", "Sample" }) && ! window->showsLayers(),
                "drums window: the snare's type reads Classic, then Modern once chosen, of Classic, Modern and Sample; the rim's reads Classic, of Classic and Sample; no layers are shown for either");
 
         // The kits: choosing one sets every sound; a knob moved marks it edited.
@@ -235,7 +235,7 @@ namespace
         {
             Theme::apply (Theme::make (theme, "Blue"));
             const auto image = window->createComponentSnapshot (window->getLocalBounds());
-            check (image.isValid() && image.getWidth() == window->getWidth(), juce::String ("drums window: paints in the ") + theme + " theme");
+            check (image.isValid() && image.getWidth() == window->getWidth(), torq::String ("drums window: paints in the ") + theme + " theme");
         }
     }
 
@@ -247,24 +247,24 @@ namespace
             drums.applyKit (kit);
             auto ok = true;
             float loudest = 0.0f, quietest = 10.0f;
-            juce::StringArray bad;
+            torq::StringArray bad;
 
             for (int note = DrumMachine::firstNote; note <= DrumMachine::lastNote; ++note)
             {
                 const auto out = play (drums, { { note, 0.0, 1.0f } }, 0.6);
                 const auto peak = peakOf (out);
-                loudest = juce::jmax (loudest, peak);
-                quietest = juce::jmin (quietest, peak);
+                loudest = torq::jmax (loudest, peak);
+                quietest = torq::jmin (quietest, peak);
 
                 if (peak <= 0.03f || peak >= 0.98f)
                 {
                     ok = false;
-                    bad.add (juce::String (note) + " " + juce::String (peak, 3));
+                    bad.add (torq::String (note) + " " + torq::String (peak, 3));
                 }
             }
 
-            check (ok, "drums: in the " + kit.name + " kit every note from 35 to 81 sounds, none clipping: peaks from " + juce::String (quietest, 2) + " to "
-                           + juce::String (loudest, 2) + " at full velocity" + (bad.isEmpty() ? juce::String() : " (out of range: " + bad.joinIntoString (", ") + ")"));
+            check (ok, "drums: in the " + kit.name + " kit every note from 35 to 81 sounds, none clipping: peaks from " + torq::String (quietest, 2) + " to "
+                           + torq::String (loudest, 2) + " at full velocity" + (bad.isEmpty() ? torq::String() : " (out of range: " + bad.joinIntoString (", ") + ")"));
         }
 
         drums.applyKit (DrumMachine::kits()[0]);
@@ -279,50 +279,50 @@ namespace
     /** In a kit with no drive or glue on the bus, so hits add as they are: Standard for the Classic
         sounds, Modern for the Modern ones. */
     /** The kit as it stands: nothing in it steps. */
-    void checkNoClicks (BuiltInEffects::BasicDrumsProcessor& drums, const juce::String& tag)
+    void checkNoClicks (BuiltInEffects::BasicDrumsProcessor& drums, const torq::String& tag)
     {
         // Each note starts from silence, ends falling to nothing, and struck again 60 ms in, fades its
         // last hit rather than cutting it.
-        juce::StringArray starts, ends, cuts;
+        torq::StringArray starts, ends, cuts;
         float worstStart = 0.0f, worstEnd = 0.0f;
 
         for (int note = DrumMachine::firstNote; note <= DrumMachine::lastNote; ++note)
         {
             const auto alone = play (drums, { { note, 0.0, 1.0f } }, 6.5);
             const auto peak = peakOf (alone);
-            const auto first = juce::jmax (std::abs (alone.getSample (0, 0)), std::abs (alone.getSample (1, 0)));
-            const auto second = juce::jmax (std::abs (alone.getSample (0, 1)), std::abs (alone.getSample (1, 1)));
-            worstStart = juce::jmax (worstStart, second / peak);
+            const auto first = torq::jmax (std::abs (alone.getSample (0, 0)), std::abs (alone.getSample (1, 0)));
+            const auto second = torq::jmax (std::abs (alone.getSample (0, 1)), std::abs (alone.getSample (1, 1)));
+            worstStart = torq::jmax (worstStart, second / peak);
 
             if (first > 0.02f * peak || second > 0.2f * peak)
-                starts.add (juce::String (note));
+                starts.add (torq::String (note));
 
             const auto last = lastSounding (alone);
-            const auto tail = peakOf (alone, juce::jmax (0, last - 48), 49);
-            worstEnd = juce::jmax (worstEnd, tail / peak);
+            const auto tail = peakOf (alone, torq::jmax (0, last - 48), 49);
+            worstEnd = torq::jmax (worstEnd, tail / peak);
 
             if (last < 0 || last >= alone.getNumSamples() - 1 || tail > 0.01f * peak)
-                ends.add (juce::String (note));
+                ends.add (torq::String (note));
 
             const auto at = (int) std::round (0.06 * rate);
             const auto both = play (drums, { { note, 0.0, 1.0f }, { note, 0.06, 1.0f } }, 0.2);
             const auto second60 = play (drums, { { note, 0.06, 1.0f } }, 0.2);
-            juce::String why;
+            torq::String why;
 
             if (! fadesOut (minus (both, second60), at, why, &alone))
-                cuts.add (juce::String (note) + " (" + why + ")");
+                cuts.add (torq::String (note) + " (" + why + ")");
         }
 
-        check (starts.isEmpty(), tag + "every note starts from silence, its second sample at most " + juce::String (worstStart * 100.0f, 1)
-                                     + " % of its peak" + (starts.isEmpty() ? juce::String() : " (steps: " + starts.joinIntoString (", ") + ")"));
-        check (ends.isEmpty(), tag + "every note ends falling to nothing, its last millisecond at most " + juce::String (worstEnd * 100.0f, 2)
-                                   + " % of its peak" + (ends.isEmpty() ? juce::String() : " (cut off: " + ends.joinIntoString (", ") + ")"));
+        check (starts.isEmpty(), tag + "every note starts from silence, its second sample at most " + torq::String (worstStart * 100.0f, 1)
+                                     + " % of its peak" + (starts.isEmpty() ? torq::String() : " (steps: " + starts.joinIntoString (", ") + ")"));
+        check (ends.isEmpty(), tag + "every note ends falling to nothing, its last millisecond at most " + torq::String (worstEnd * 100.0f, 2)
+                                   + " % of its peak" + (ends.isEmpty() ? torq::String() : " (cut off: " + ends.joinIntoString (", ") + ")"));
         check (cuts.isEmpty(), tag + "every note struck again 60 ms in fades its last hit over 3 ms, moving no further than the sound itself does"
-                                   + (cuts.isEmpty() ? juce::String() : " (clicks: " + cuts.joinIntoString ("; ") + ")"));
+                                   + (cuts.isEmpty() ? torq::String() : " (clicks: " + cuts.joinIntoString ("; ") + ")"));
 
         // The choke groups: a closed or pedal hat cuts the open one, the mute triangle and cuica the
         // open ones (and back); each choked hit fades rather than stops.
-        juce::StringArray chokes;
+        torq::StringArray chokes;
 
         for (auto [ringing, choker] : std::vector<std::pair<int, int>> { { 46, 42 }, { 46, 44 }, { 42, 46 }, { 81, 80 }, { 80, 81 }, { 79, 78 }, { 78, 79 } })
         {
@@ -330,11 +330,11 @@ namespace
             const auto both = play (drums, { { ringing, 0.0, 1.0f }, { choker, 0.05, 1.0f } }, 0.4);
             const auto chokerAlone = play (drums, { { choker, 0.05, 1.0f } }, 0.4);
             const auto ringingAlone = play (drums, { { ringing, 0.0, 1.0f } }, 0.4);
-            juce::String why;
+            torq::String why;
             const auto rangOn = peakOf (ringingAlone, at + 400, 2000) > 1.0e-3f;
 
             if (! (fadesOut (minus (both, chokerAlone), at, why, &ringingAlone) && rangOn))
-                chokes.add (juce::String (choker) + " on " + juce::String (ringing) + " (" + why + ")");
+                chokes.add (torq::String (choker) + " on " + torq::String (ringing) + " (" + why + ")");
         }
 
         // A note in no group doesn't choke another: the open hat rings on under a kick.
@@ -344,7 +344,7 @@ namespace
 
         check (chokes.isEmpty() && hatLeft > 1.0e-3f,
                tag + "the choke groups (closed and pedal hat on the open hat, mute and open triangle, mute and open cuica) fade the choked hit over 3 ms; a kick chokes nothing"
-                   + (chokes.isEmpty() ? juce::String() : " (failed: " + chokes.joinIntoString ("; ") + ")"));
+                   + (chokes.isEmpty() ? torq::String() : " (failed: " + chokes.joinIntoString ("; ") + ")"));
 
         // A tom fill rings over itself: 41 and 43 share the low tom's settings but not a voice.
         const auto fill = play (drums, { { 41, 0.0, 1.0f }, { 43, 0.05, 1.0f } }, 0.4);
@@ -360,7 +360,7 @@ namespace
 
         const auto at = (int) std::round (0.1 * rate);
         const auto stopped = play (drums, kit, 0.3, 512, 0.1);
-        juce::String why;
+        torq::String why;
         check (fadesOut (stopped, at, why) && drums.getNumSounding() == 0, tag + "All Sound Off fades a whole kit out over 3 ms, no click (" + why + ")");
 
         // Every sound ends: a whole kit is silent within six and a half seconds.
@@ -368,10 +368,10 @@ namespace
         check (drums.getNumSounding() == 0 && peakOf (all, (int) (6.5 * rate)) == 0.0f, tag + "every sound ends, a whole kit silent within 6.5 seconds");
     }
 
-    void testNoClicks (BuiltInEffects::BasicDrumsProcessor& drums, const juce::String& kitName)
+    void testNoClicks (BuiltInEffects::BasicDrumsProcessor& drums, const torq::String& kitName)
     {
         drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex (kitName)]);
-        checkNoClicks (drums, kitName == "Standard" ? juce::String ("drums: ") : "drums (the " + kitName + " kit's sounds): ");
+        checkNoClicks (drums, kitName == "Standard" ? torq::String ("drums: ") : "drums (the " + kitName + " kit's sounds): ");
     }
 
     void testSettings (BuiltInEffects::BasicDrumsProcessor& drums)
@@ -379,7 +379,7 @@ namespace
         drums.applyKit (DrumMachine::kits()[0]);
 
         // Each of the six settings changes each sound.
-        juce::StringArray unchanged;
+        torq::StringArray unchanged;
 
         for (int i = 0; i < DrumMachine::numSounds; ++i)
         {
@@ -392,7 +392,7 @@ namespace
                 auto* p = drums.parameterOf (sound, what);
                 const auto was = p->get();
                 const auto range = p->getNormalisableRange();
-                set (p, juce::String (what) == "decay" ? was * 0.5f : juce::String (what) == "drive" ? 60.0f
+                set (p, torq::String (what) == "decay" ? was * 0.5f : torq::String (what) == "drive" ? 60.0f
                         : was + (range.end - was > was - range.start ? 1.0f : -1.0f) * 0.3f * (range.end - range.start));
                 const auto after = play (drums, { { note, 0.0, 1.0f } }, 1.0);
                 set (p, was);
@@ -403,22 +403,22 @@ namespace
         }
 
         check (unchanged.isEmpty(), "drums: tune, decay, tone, level, pan and drive each change every one of the 30 sounds"
-                                        + (unchanged.isEmpty() ? juce::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
+                                        + (unchanged.isEmpty() ? torq::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
 
         // Level in dB, exactly; decay halves the length; tune moves the kick's pitch.
         const auto kick = play (drums, { { 36, 0.0, 1.0f } }, 1.0);
         set (drums.parameterOf (Sound::kick, "level"), -6.0f);
         const auto quieter = play (drums, { { 36, 0.0, 1.0f } }, 1.0);
         set (drums.parameterOf (Sound::kick, "level"), 0.0f);
-        check (std::abs (peakOf (quieter) / peakOf (kick) - juce::Decibels::decibelsToGain (-6.0f)) < 1.0e-3f, "drums: a sound's level is in dB, exactly");
+        check (std::abs (peakOf (quieter) / peakOf (kick) - torq::Decibels::decibelsToGain (-6.0f)) < 1.0e-3f, "drums: a sound's level is in dB, exactly");
 
         set (drums.parameterOf (Sound::snare, "decay"), 640.0f);
         const auto longer = play (drums, { { 38, 0.0, 1.0f } }, 1.0);
         set (drums.parameterOf (Sound::snare, "decay"), 320.0f);
         const auto shorter = play (drums, { { 38, 0.0, 1.0f } }, 1.0);
         check (lastSounding (longer) > (int) (0.6 * rate) && lastSounding (shorter) < (int) (0.36 * rate),
-               "drums: decay is in ms: the snare at 320 ms ends by " + juce::String (lastSounding (shorter) / rate * 1000.0, 0) + " ms, at 640 ms it rings to "
-                   + juce::String (lastSounding (longer) / rate * 1000.0, 0) + " ms");
+               "drums: decay is in ms: the snare at 320 ms ends by " + torq::String (lastSounding (shorter) / rate * 1000.0, 0) + " ms, at 640 ms it rings to "
+                   + torq::String (lastSounding (longer) / rate * 1000.0, 0) + " ms");
 
         // Stereo: pan moves a sound between the sides; the crash and the clap's room are wide of themselves.
         set (drums.parameterOf (Sound::snare, "pan"), -100.0f);
@@ -428,10 +428,10 @@ namespace
         auto centredSame = true;
 
         for (int n = 0; n < centred.getNumSamples(); ++n)
-            centredSame = centredSame && juce::exactlyEqual (centred.getSample (0, n), centred.getSample (1, n));
+            centredSame = centredSame && torq::exactlyEqual (centred.getSample (0, n), centred.getSample (1, n));
 
         const auto crash = play (drums, { { 49, 0.0, 1.0f } }, 0.5), clap = play (drums, { { 39, 0.0, 1.0f } }, 0.5);
-        const auto differs = [] (const juce::AudioBuffer<float>& b)
+        const auto differs = [] (const torq::AudioBuffer<float>& b)
         {
             double sum = 0.0, diff = 0.0;
 
@@ -441,13 +441,13 @@ namespace
                 diff += std::pow (b.getSample (0, n) - b.getSample (1, n), 2.0);
             }
 
-            return diff / juce::jmax (1.0e-12, sum);
+            return diff / torq::jmax (1.0e-12, sum);
         };
 
         check (peakOf (leftSnare) > 0.1f && leftSnare.getMagnitude (1, 0, leftSnare.getNumSamples()) < 1.0e-6f && centredSame
                    && differs (crash) > 0.05 && differs (clap) > 0.005,
                "drums: stereo out: a snare panned hard left is in the left alone, centred it is the same both sides; the crash ("
-                   + juce::String (differs (crash), 3) + ") and the clap's room (" + juce::String (differs (clap), 3) + ") differ side to side");
+                   + torq::String (differs (crash), 3) + ") and the clap's room (" + torq::String (differs (clap), 3) + ") differ side to side");
 
         // The kick's characters differ.
         const auto punch = play (drums, { { 36, 0.0, 1.0f } }, 0.5);
@@ -474,9 +474,9 @@ namespace
         set (drums.glueParameter(), 80.0f);
         const auto glued = play (drums, groove, 0.6);
         drums.prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> hit (2, 512);
-        juce::MidiBuffer kickNow;
-        kickNow.addEvent (juce::MidiMessage::noteOn (10, 36, 1.0f), 0);
+        torq::AudioBuffer<float> hit (2, 512);
+        torq::MidiBuffer kickNow;
+        kickNow.addEvent (torq::MidiMessage::noteOn (10, 36, 1.0f), 0);
         drums.processBlock (hit, kickNow);
         const auto reduction = drums.getEngine().getReductionDb();
         set (drums.glueParameter(), 0.0f);
@@ -484,22 +484,22 @@ namespace
         set (drums.levelParameter(), kitLevel - 6.0f);
         const auto down = play (drums, groove, 0.6);
         set (drums.levelParameter(), kitLevel);
-        check (scaled && ! same (dry, driven) && ! same (dry, glued) && reduction < -3.0f && std::abs (peakOf (down) / peakOf (dry) - juce::Decibels::decibelsToGain (-6.0f)) < 1.0e-3f,
+        check (scaled && ! same (dry, driven) && ! same (dry, glued) && reduction < -3.0f && std::abs (peakOf (down) / peakOf (dry) - torq::Decibels::decibelsToGain (-6.0f)) < 1.0e-3f,
                "drums: velocity scales a hit exactly; the kit's drive and glue change it (glue at 80 % last turning it down "
-                   + juce::String (-reduction, 1) + " dB), its level is in dB");
+                   + torq::String (-reduction, 1) + " dB), its level is in dB");
 
         // CC 7 turns it down, squared.
         drums.prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> block (2, 4800);
-        juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::controllerEvent (10, 7, 64), 0);
-        midi.addEvent (juce::MidiMessage::noteOn (10, 36, 1.0f), 0);
+        torq::AudioBuffer<float> block (2, 4800);
+        torq::MidiBuffer midi;
+        midi.addEvent (torq::MidiMessage::controllerEvent (10, 7, 64), 0);
+        midi.addEvent (torq::MidiMessage::noteOn (10, 36, 1.0f), 0);
         drums.processBlock (block, midi);
         check (std::abs (block.getMagnitude (0, 0, 4800) / peakOf (full, 0, 4800) - std::pow (64.0f / 127.0f, 2.0f)) < 1.0e-3f, "drums: CC 7 sets its volume, squared");
     }
 
     /** How bright a hit is: the energy of its sample-to-sample moves over its energy. */
-    double brightnessOf (const juce::AudioBuffer<float>& b)
+    double brightnessOf (const torq::AudioBuffer<float>& b)
     {
         double moves = 0.0, energy = 0.0;
 
@@ -509,7 +509,7 @@ namespace
             energy += std::pow (b.getSample (0, n), 2.0);
         }
 
-        return moves / juce::jmax (1.0e-12, energy);
+        return moves / torq::jmax (1.0e-12, energy);
     }
 
     void testTypes (BuiltInEffects::BasicDrumsProcessor& drums)
@@ -518,7 +518,7 @@ namespace
         const auto setType = [&drums] (Sound s, int index) { drums.setType (s, index); };
 
         // Twenty-one sounds have a Modern type: another sound at the level of the Classic one, which is left as it was.
-        juce::StringArray sameSound, offLevel, noTone, rigid;
+        torq::StringArray sameSound, offLevel, noTone, rigid;
         int withTypes = 0;
         float mostApart = 0.0f;
 
@@ -547,7 +547,7 @@ namespace
                 auto* p = drums.parameterOf (sound, what);
                 const auto was = p->get();
                 const auto range = p->getNormalisableRange();
-                set (p, juce::String (what) == "decay" ? was * 0.5f : juce::String (what) == "drive" ? 60.0f
+                set (p, torq::String (what) == "decay" ? was * 0.5f : torq::String (what) == "drive" ? 60.0f
                         : was + (range.end - was > was - range.start ? 1.0f : -1.0f) * 0.3f * (range.end - range.start));
 
                 if (same (modern, play (drums, { { note, 0.0, 1.0f } }, 1.0)))
@@ -557,29 +557,29 @@ namespace
             }
 
             setType (sound, 0);
-            const auto apart = std::abs (juce::Decibels::gainToDecibels (peakOf (modern)) - juce::Decibels::gainToDecibels (peakOf (classic)));
-            mostApart = juce::jmax (mostApart, apart);
+            const auto apart = std::abs (torq::Decibels::gainToDecibels (peakOf (modern)) - torq::Decibels::gainToDecibels (peakOf (classic)));
+            mostApart = torq::jmax (mostApart, apart);
 
             if (same (classic, modern) || ! same (classic, play (drums, { { note, 0.0, 1.0f } }, 1.0)))
                 sameSound.add (DrumMachine::nameOf (sound));
 
             if (apart > 1.0f)
-                offLevel.add (DrumMachine::nameOf (sound) + " " + juce::String (apart, 1) + " dB");
+                offLevel.add (DrumMachine::nameOf (sound) + " " + torq::String (apart, 1) + " dB");
 
             // Struck softer a Modern sound is quieter and duller, not the same hit turned down.
             if (! (peakOf (soft) < 0.45f * peakOf (modern) && brightnessOf (soft) < 0.97 * brightnessOf (modern)))
-                rigid.add (DrumMachine::nameOf (sound) + " " + juce::String (brightnessOf (soft) / brightnessOf (modern), 2));
+                rigid.add (DrumMachine::nameOf (sound) + " " + torq::String (brightnessOf (soft) / brightnessOf (modern), 2));
         }
 
-        check (withTypes == 21 && DrumMachine::typeNames() == juce::StringArray ({ "Classic", "Modern" }) && sameSound.isEmpty(),
+        check (withTypes == 21 && DrumMachine::typeNames() == torq::StringArray ({ "Classic", "Modern" }) && sameSound.isEmpty(),
                "drums: 21 of the 30 sounds have a second type, Modern, another sound than Classic, which plays as before once chosen again"
-                   + (sameSound.isEmpty() ? juce::String() : " (failed: " + sameSound.joinIntoString (", ") + ")"));
-        check (offLevel.isEmpty(), "drums: each Modern sound peaks within 1 dB of its Classic one at full velocity (the furthest " + juce::String (mostApart, 2) + " dB apart)"
-                                       + (offLevel.isEmpty() ? juce::String() : " (off: " + offLevel.joinIntoString (", ") + ")"));
+                   + (sameSound.isEmpty() ? torq::String() : " (failed: " + sameSound.joinIntoString (", ") + ")"));
+        check (offLevel.isEmpty(), "drums: each Modern sound peaks within 1 dB of its Classic one at full velocity (the furthest " + torq::String (mostApart, 2) + " dB apart)"
+                                       + (offLevel.isEmpty() ? torq::String() : " (off: " + offLevel.joinIntoString (", ") + ")"));
         check (noTone.isEmpty(), "drums: tune, decay, tone, level, pan and drive each change every Modern sound"
-                                     + (noTone.isEmpty() ? juce::String() : " (no change: " + noTone.joinIntoString (", ") + ")"));
+                                     + (noTone.isEmpty() ? torq::String() : " (no change: " + noTone.joinIntoString (", ") + ")"));
         check (rigid.isEmpty(), "drums: a Modern sound struck at a third of full velocity is quieter and duller than at full"
-                                    + (rigid.isEmpty() ? juce::String() : " (not duller: " + rigid.joinIntoString (", ") + ")"));
+                                    + (rigid.isEmpty() ? torq::String() : " (not duller: " + rigid.joinIntoString (", ") + ")"));
     }
 
     void testEffects (BuiltInEffects::BasicDrumsProcessor& drums)
@@ -588,14 +588,14 @@ namespace
 
         // Each effect changes each sound: the filter (and, with it on, its cutoff and resonance),
         // the crush, and the two sends.
-        const auto choose = [] (juce::AudioParameterChoice* p, int index) { p->setValueNotifyingHost (p->convertTo0to1 ((float) index)); };
-        juce::StringArray unchanged;
+        const auto choose = [] (torq::AudioParameterChoice* p, int index) { p->setValueNotifyingHost (p->convertTo0to1 ((float) index)); };
+        torq::StringArray unchanged;
 
         for (int i = 0; i < DrumMachine::numSounds; ++i)
         {
             const auto sound = (Sound) i;
             const auto note = DrumMachine::padNote (sound);
-            const auto differs = [&] (const juce::String& what, auto&& change, auto&& undo)
+            const auto differs = [&] (const torq::String& what, auto&& change, auto&& undo)
             {
                 const auto before = play (drums, { { note, 0.0, 1.0f } }, 0.6);
                 change();
@@ -626,7 +626,7 @@ namespace
         }
 
         check (unchanged.isEmpty(), "drums: the filter's three types, its cutoff and resonance, the crush and the reverb and delay sends each change every one of the 30 sounds"
-                                        + (unchanged.isEmpty() ? juce::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
+                                        + (unchanged.isEmpty() ? torq::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
 
         // The reverb rings on after the snare has ended, more in a bigger room.
         const auto snare = play (drums, { { 38, 0.0, 1.0f } }, 2.0);
@@ -638,7 +638,7 @@ namespace
         set (drums.parameterOf (Sound::snare, "reverb"), 0.0f);
         const auto after = (int) (0.6 * rate), lateFrom = (int) (1.2 * rate);
         check (peakOf (snare, after) == 0.0f && peakOf (room, after) > 1.0e-3f && peakOf (hall, lateFrom) > peakOf (room, lateFrom) && peakOf (room) < 1.0f,
-               "drums: a snare's reverb send rings on after it ends (" + juce::String (juce::Decibels::gainToDecibels (peakOf (room, after) / peakOf (snare)), 1)
+               "drums: a snare's reverb send rings on after it ends (" + torq::String (torq::Decibels::gainToDecibels (peakOf (room, after) / peakOf (snare)), 1)
                    + " dB at 0.6 s against its hit), longer in a bigger room");
 
         // The delay echoes on the beat: at 120 bpm an eighth goes left at 0.25 s, then right at 0.5 s.
@@ -651,7 +651,7 @@ namespace
         choose (drums.delayTimeParameter(), DrumMachine::defaultKit().delayTime);
         set (drums.feedbackParameter(), DrumMachine::defaultKit().feedback);
         set (drums.parameterOf (Sound::rim, "delay"), 0.0f);
-        const auto within = [] (const juce::AudioBuffer<float>& b, int channel, double from, double to)
+        const auto within = [] (const torq::AudioBuffer<float>& b, int channel, double from, double to)
         {
             return b.getMagnitude (channel, (int) (from * rate), (int) ((to - from) * rate));
         };
@@ -667,8 +667,8 @@ namespace
         const auto stopped = play (drums, { { 38, 0.0, 1.0f } }, 1.0, 512, 0.4);
         set (drums.parameterOf (Sound::snare, "reverb"), 0.0f);
         set (drums.parameterOf (Sound::snare, "delay"), 0.0f);
-        juce::String why;
-        juce::AudioBuffer<float> left (1, stopped.getNumSamples());
+        torq::String why;
+        torq::AudioBuffer<float> left (1, stopped.getNumSamples());
         left.copyFrom (0, 0, stopped, 0, 0, stopped.getNumSamples());
         check (peakOf (stopped, at - 200, 200) > 1.0e-3f && fadesOut (left, at, why) && peakOf (stopped, at + (int) (0.004 * rate)) == 0.0f,
                "drums: All Sound Off fades the reverb and delay over 3 ms with the hits (" + why + "), then they are silent");
@@ -684,20 +684,20 @@ namespace
         for (int n = from + 1; n < to; ++n)
             held += std::abs (crushed.getSample (0, n) - crushed.getSample (0, n - 1)) < 1.0e-4f ? 1 : 0;
 
-        check (held > (to - from) * 3 / 4, "drums: crush at 100 % holds each sample for 20 (" + juce::String (held) + " of " + juce::String (to - from) + " steps flat)");
+        check (held > (to - from) * 3 / 4, "drums: crush at 100 % holds each sample for 20 (" + torq::String (held) + " of " + torq::String (to - from) + " steps flat)");
     }
 
     void testKitsAndState (BuiltInEffects::BasicDrumsProcessor& drums)
     {
         const auto& all = DrumMachine::kits();
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& k : all)
             names.add (k.name);
 
         // Switching kits changes the sound; a kit set is reported as unchanged until a knob moves.
         Notes groove { { 36, 0.0, 1.0f }, { 42, 0.0, 0.8f }, { 38, 0.25, 1.0f }, { 46, 0.25, 0.7f } };
-        std::vector<juce::AudioBuffer<float>> renders;
+        std::vector<torq::AudioBuffer<float>> renders;
         auto clean = true;
 
         for (auto& kit : all)
@@ -747,7 +747,7 @@ namespace
         // The state keeps the kit's name and every setting.
         drums.applyKit (all[(size_t) DrumMachine::kitIndex ("Industrial")]);
         set (drums.parameterOf (Sound::clap, "pan"), -40.0f);
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         drums.getStateInformation (state);
         BuiltInEffects::BasicDrumsProcessor another;
         another.setStateInformation (state.getData(), (int) state.getSize());
@@ -757,15 +757,15 @@ namespace
 
         // The types are kept too; a state from before there were types (none in it) plays every sound Classic.
         drums.applyKit (all[(size_t) DrumMachine::kitIndex ("Warehouse")]);
-        juce::MemoryBlock modernState;
+        torq::MemoryBlock modernState;
         drums.getStateInformation (modernState);
         BuiltInEffects::BasicDrumsProcessor warehouse;
         warehouse.setStateInformation (modernState.getData(), (int) modernState.getSize());
 
         drums.applyKit (all[(size_t) DrumMachine::kitIndex ("Low Rumble")]);
-        juce::MemoryBlock full;
+        torq::MemoryBlock full;
         drums.getStateInformation (full);
-        auto before = juce::AudioProcessor::getXmlFromBinary (full.getData(), (int) full.getSize());
+        auto before = torq::AudioProcessor::getXmlFromBinary (full.getData(), (int) full.getSize());
         int removed = 0;
 
         // (Nor had it what came with samples on the pads: nine more types, and a Sample's own three settings.)
@@ -777,10 +777,10 @@ namespace
                     ++removed;
                 }
 
-        juce::MemoryBlock beforeTypes;
+        torq::MemoryBlock beforeTypes;
 
         if (before != nullptr)
-            juce::AudioProcessor::copyXmlToBinary (*before, beforeTypes);
+            torq::AudioProcessor::copyXmlToBinary (*before, beforeTypes);
 
         BuiltInEffects::BasicDrumsProcessor untyped;
         untyped.setStateInformation (beforeTypes.getData(), (int) beforeTypes.getSize());
@@ -791,7 +791,7 @@ namespace
 
         // A session from before (a kick, snare, hat and tom tune and decay in percent) loads into
         // the nearest settings. First a state as 0.19.2 wrote it, then the factory presets' Machine kit.
-        juce::XmlElement old ("TORQWAVE_BASIC_DRUMS");
+        torq::XmlElement old ("TORQWAVE_BASIC_DRUMS");
         old.setAttribute ("version", 1);
         old.setAttribute ("level", -3.0);
         old.setAttribute ("kickTune", -5.0);
@@ -799,15 +799,15 @@ namespace
         old.setAttribute ("hatTune", 2.0);
         old.setAttribute ("hatDecay", 50.0);
         old.setAttribute ("tomDecay", 150.0);
-        juce::MemoryBlock oldState;
-        juce::AudioProcessor::copyXmlToBinary (old, oldState);
+        torq::MemoryBlock oldState;
+        torq::AudioProcessor::copyXmlToBinary (old, oldState);
         BuiltInEffects::BasicDrumsProcessor loaded;
         loaded.setStateInformation (oldState.getData(), (int) oldState.getSize());
         const auto k = loaded.currentSettings();
-        const auto near = [] (float a, float b) { return std::abs (a - b) < 1.0e-2f * juce::jmax (1.0f, std::abs (b)); };
+        const auto near = [] (float a, float b) { return std::abs (a - b) < 1.0e-2f * torq::jmax (1.0f, std::abs (b)); };
         const auto standard = DrumMachine::defaultKit();
 
-        juce::MemoryBlock machine;
+        torq::MemoryBlock machine;
         machine.fromBase64Encoding ("79.VMjLgXD....OT8jTQcUPVUzWBEzTIMzWDIUUMMEH1Ulbyk1at0iHwHBHy4VXxUFQkMVX40iHwXCLt.iHffVXzQTYiEVd8HxMv3BLh7hO..");
         BuiltInEffects::BasicDrumsProcessor machineKit;
         machineKit.setStateInformation (machine.getData(), (int) machine.getSize());
@@ -843,15 +843,15 @@ namespace
         const auto first = play (drums, pattern, 2.5), again = play (drums, pattern, 2.5), odd = play (drums, pattern, 2.5, 37), one = play (drums, pattern, 2.5, 1);
         check (same (first, again) && same (first, odd) && same (first, one) && peakOf (first) < 1.0f,
                "drums: a pattern renders bit-identically twice, in 37-sample blocks and sample by sample, the Industrial kit's crush, reverb, delay, drive and glue on (peak "
-                   + juce::String (peakOf (first), 2) + ")");
+                   + torq::String (peakOf (first), 2) + ")");
 
         // A pad clicked in the window plays in the next block, and the engine counts the hit for its light.
         drums.applyKit (DrumMachine::kits()[0]);
         drums.prepareToPlay (rate, 512);
         const auto hits = drums.getEngine().hitsOf (Sound::snare);
         drums.audition (38, 0.9f);
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer none;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer none;
         drums.processBlock (block, none);
         check (peakOf (block) > 0.05f && drums.getEngine().hitsOf (Sound::snare) == hits + 1 && std::abs (drums.getEngine().lastVelocityOf (Sound::snare) - 0.9f) < 1.0e-6f,
                "drums: a pad's audition plays at once, and the hit is counted for the pad's light");
@@ -866,9 +866,9 @@ namespace
 
         // Mono: the two sides mixed.
         drums.prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> mono (1, 4800);
-        juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::noteOn (10, 49, 1.0f), 0);
+        torq::AudioBuffer<float> mono (1, 4800);
+        torq::MidiBuffer midi;
+        midi.addEvent (torq::MidiMessage::noteOn (10, 49, 1.0f), 0);
         drums.processBlock (mono, midi);
         check (peakOf (mono) > 0.05f, "drums: played into one channel, it mixes its two sides");
     }
@@ -880,13 +880,13 @@ namespace
 
     /** A tone: a sine (a cosine when fromPeak, so it starts off zero) at a level, dying away with
         a time constant when one is given. */
-    juce::AudioBuffer<float> tone (double hz, int frames, float level, bool fromPeak = false, double dieAway = 0.0, double sampleRate = rate, int channels = 1)
+    torq::AudioBuffer<float> tone (double hz, int frames, float level, bool fromPeak = false, double dieAway = 0.0, double sampleRate = rate, int channels = 1)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int i = 0; i < frames; ++i)
         {
-            const auto angle = juce::MathConstants<double>::twoPi * hz * (double) i / sampleRate;
+            const auto angle = torq::MathConstants<double>::twoPi * hz * (double) i / sampleRate;
             const auto fall = dieAway > 0.0 ? std::exp (-(double) i / (dieAway * sampleRate)) : 1.0;
             b.setSample (0, i, level * (float) ((fromPeak ? std::cos (angle) : std::sin (angle)) * fall));
 
@@ -897,23 +897,23 @@ namespace
         return b;
     }
 
-    juce::File writeSound (const juce::File& folder, const juce::String& name, const juce::AudioBuffer<float>& audio, double sampleRate = rate)
+    torq::File writeSound (const torq::File& folder, const torq::String& name, const torq::AudioBuffer<float>& audio, double sampleRate = rate)
     {
-        juce::String error;
+        torq::String error;
         return Sampler::writeSample (audio, sampleRate, name, {}, error, folder);
     }
 
     /** The furthest the left side of `out` is, from `at` on, from `expected` times `gain` (its
         frames from `from`, read backwards when `back`), over `count` samples after the first `skip`. */
-    float furthestFrom (const juce::AudioBuffer<float>& out, int at, const juce::AudioBuffer<float>& expected, float gain, int count, int skip = 12, int from = 0, bool back = false)
+    float furthestFrom (const torq::AudioBuffer<float>& out, int at, const torq::AudioBuffer<float>& expected, float gain, int count, int skip = 12, int from = 0, bool back = false)
     {
         float most = 0.0f;
 
         for (int i = skip; i < count; ++i)
         {
             const auto frame = back ? expected.getNumSamples() - 1 - from - i : from + i;
-            const auto want = juce::isPositiveAndBelow (frame, expected.getNumSamples()) ? expected.getSample (0, frame) * gain : 0.0f;
-            most = juce::jmax (most, std::abs (out.getSample (0, at + i) - want));
+            const auto want = torq::isPositiveAndBelow (frame, expected.getNumSamples()) ? expected.getSample (0, frame) * gain : 0.0f;
+            most = torq::jmax (most, std::abs (out.getSample (0, at + i) - want));
         }
 
         return most;
@@ -922,7 +922,7 @@ namespace
     void testSamples()
     {
         using BuiltInEffects::BasicDrumsProcessor;
-        const auto folder = juce::File::createTempFile ("drumsamples");
+        const auto folder = torq::File::createTempFile ("drumsamples");
         folder.createDirectory();
 
         // The sounds: a thud that starts off zero and dies away, a tone cut off at its peak, three
@@ -966,15 +966,15 @@ namespace
             const auto out = play (drums, { { kick, 0.0, 1.0f } }, 0.5);
             const auto off = furthestFrom (out, 0, thud, 1.0f, 12000 - 30);
             const auto half = play (drums, { { kick, 0.0, middling } }, 0.5);
-            check (error.isEmpty() && juce::exactlyEqual (silentBefore, 0.0f) && drums.getType (Sound::kick) == DrumMachine::sampleType && drums.getLayers (Sound::kick).size() == 1 && off < 2.0e-6f
+            check (error.isEmpty() && torq::exactlyEqual (silentBefore, 0.0f) && drums.getType (Sound::kick) == DrumMachine::sampleType && drums.getLayers (Sound::kick).size() == 1 && off < 2.0e-6f
                        && furthestFrom (half, 0, thud, middling, 12000 - 30) < 2.0e-6f && std::abs (peakOf (out) - 0.8f) < 0.02f,
                    "drum samples: a pad whose type is Sample is silent with no layers; given a sound it plays it as it is, frame for frame (at most "
-                       + juce::String (off, 8) + " away), at the level it was recorded at, and at half the velocity at half that");
+                       + torq::String (off, 8) + " away), at the level it was recorded at, and at half the velocity at half that");
 
             // It starts off zero, so it rises over a quarter of a millisecond; its end is where the sample's is.
             const auto startStep = largestStep (out, 0, 14);
-            check (juce::exactlyEqual (out.getSample (0, 0), 0.0f) && startStep < 0.8f / 12.0f * 1.3f && lastSounding (out) < 12000 && lastSounding (out) > 11900,
-                   "drum samples: a sample that starts off zero rises from silence (its largest step " + juce::String (startStep, 4) + " of a 0.8 start) and ends where the sample does");
+            check (torq::exactlyEqual (out.getSample (0, 0), 0.0f) && startStep < 0.8f / 12.0f * 1.3f && lastSounding (out) < 12000 && lastSounding (out) > 11900,
+                   "drum samples: a sample that starts off zero rises from silence (its largest step " + torq::String (startStep, 4) + " of a 0.8 start) and ends where the sample does");
 
             // The decay: shorter than the sample, it fades it to nothing; at its top or longer, the sample plays whole.
             set (drums.parameterOf (Sound::kick, "decay"), 100.0f);
@@ -984,8 +984,8 @@ namespace
             const auto whole = play (drums, { { kick, 0.0, 1.0f } }, 0.5);
             check (lastSounding (shortened) < 4800 && lastSounding (shortened) > 4000 && furthestFrom (shortened, 0, thud, 1.0f, 2880) < 2.0e-6f
                        && fadeStep <= ownStep * 1.05f + 1.0e-4f && same (whole, out),
-                   "drum samples: a decay of 100 ms fades a 250 ms sample to nothing by then, untouched for the first 60 ms and with no step (" + juce::String (fadeStep, 4)
-                       + " against the sample's own " + juce::String (ownStep, 4) + "); at the decay's top it plays whole");
+                   "drum samples: a decay of 100 ms fades a 250 ms sample to nothing by then, untouched for the first 60 ms and with no step (" + torq::String (fadeStep, 4)
+                       + " against the sample's own " + torq::String (ownStep, 4) + "); at the decay's top it plays whole");
 
             // Tune repitches it; start skips into it; reverse plays it backwards; the pitch envelope bends its start.
             set (drums.parameterOf (Sound::kick, "tune"), 12.0f);
@@ -1002,7 +1002,7 @@ namespace
             set (drums.parameterOf (Sound::kick, "bend"), 0.0f);
             check (std::abs (up - 6000) < 40 && furthestFrom (later, 0, thud, 1.0f, 5900, 12, 6000) < 2.0e-6f && furthestFrom (backwards, 0, thud, 1.0f, 11900, 12, 0, true) < 2.0e-6f
                        && ! same (bent, out) && lastSounding (bent) < lastSounding (out) - 200,
-                   "drum samples: an octave up it lasts half as long (" + juce::String (up) + " samples of 12000); a start of 50 % plays from its middle; reverse plays it backwards; a pitch envelope of an octave makes it another sound that ends sooner");
+                   "drum samples: an octave up it lasts half as long (" + torq::String (up) + " samples of 12000); a start of 50 % plays from its middle; reverse plays it backwards; a pitch envelope of an octave makes it another sound that ends sooner");
 
             // A sample cut off at its own end is faded there; one at another rate plays at its own pitch; a stereo one keeps its sides.
             drums.setLayers (Sound::kick, {});
@@ -1016,13 +1016,13 @@ namespace
             drums.addFiles (Sound::kick, { leftFile });
             const auto sides = play (drums, { { kick, 0.0, 1.0f } }, 0.3);
             check (endStep < 0.8f / 24.0f * 1.3f + 0.011f && lastSounding (ended) < 4920 && std::abs (slowed - 12000) < 60
-                       && sides.getMagnitude (0, 0, sides.getNumSamples()) > 0.45f && juce::exactlyEqual (sides.getMagnitude (1, 0, sides.getNumSamples()), 0.0f),
-                   "drum samples: a sample that stops at its peak is faded over its last half millisecond (largest step " + juce::String (endStep, 4)
-                       + "); one recorded at 24 kHz lasts as long at 48 kHz (" + juce::String (slowed) + " samples for 6000 frames); a sample on the left alone stays there");
+                       && sides.getMagnitude (0, 0, sides.getNumSamples()) > 0.45f && torq::exactlyEqual (sides.getMagnitude (1, 0, sides.getNumSamples()), 0.0f),
+                   "drum samples: a sample that stops at its peak is faded over its last half millisecond (largest step " + torq::String (endStep, 4)
+                       + "); one recorded at 24 kHz lasts as long at 48 kHz (" + torq::String (slowed) + " samples for 6000 frames); a sample on the left alone stays there");
         }
 
         // Which of the three short tones a hit at `at` played ('A', 'B', 'C'; '-' silence, '?' something else).
-        const auto heard = [&] (const juce::AudioBuffer<float>& out, double second, float velocity)
+        const auto heard = [&] (const torq::AudioBuffer<float>& out, double second, float velocity)
         {
             const auto at = (int) std::round (second * rate);
 
@@ -1036,13 +1036,13 @@ namespace
             return '?';
         };
 
-        const auto layersOf = [&] (std::initializer_list<std::tuple<juce::File, int, int>> wanted)
+        const auto layersOf = [&] (std::initializer_list<std::tuple<torq::File, int, int>> wanted)
         {
             std::vector<DrumMachine::Layer> layers;
 
             for (auto& [file, low, high] : wanted)
             {
-                juce::String error;
+                torq::String error;
                 DrumMachine::Layer l;
                 l.sample = Sampler::sharedSample (file, error);
                 l.file = file;
@@ -1062,7 +1062,7 @@ namespace
             const auto three = drums.getLayers (Sound::snare);
             const Notes six { { snare, 0.0, 1.0f }, { snare, 0.1, 1.0f }, { snare, 0.2, 1.0f }, { snare, 0.3, 1.0f }, { snare, 0.4, 1.0f }, { snare, 0.5, 1.0f } };
             const auto turns = play (drums, six, 0.7);
-            juce::String order;
+            torq::String order;
 
             for (int i = 0; i < 6; ++i)
                 order << heard (turns, 0.1 * i, 1.0f);
@@ -1074,13 +1074,13 @@ namespace
 
             drums.setLayers (Sound::snare, layersOf ({ { aFile, 1, 63 }, { bFile, 64, 127 } }));
             const auto split = play (drums, { { snare, 0.0, soft }, { snare, 0.1, hard }, { snare, 0.2, soft } }, 0.4);
-            const auto splitOrder = juce::String::charToString ((juce::juce_wchar) heard (split, 0.0, soft)) + heard (split, 0.1, hard) + heard (split, 0.2, soft);
+            const auto splitOrder = torq::String::charToString ((torq::torq_wchar) heard (split, 0.0, soft)) + heard (split, 0.1, hard) + heard (split, 0.2, soft);
             drums.setLayers (Sound::snare, layersOf ({ { aFile, 1, 40 }, { bFile, 80, 127 } }));
             const auto gap = play (drums, { { snare, 0.0, middling } }, 0.2);
             drums.setLayers (Sound::snare, layersOf ({ { aFile, 1, 127 }, { bFile, 64, 127 }, { cFile, 64, 127 } }));
             const auto mixed = play (drums, { { snare, 0.0, 1.0f }, { snare, 0.1, soft }, { snare, 0.2, 1.0f }, { snare, 0.3, 1.0f }, { snare, 0.4, soft } }, 0.6);
-            const auto mixedOrder = juce::String::charToString ((juce::juce_wchar) heard (mixed, 0.0, 1.0f)) + heard (mixed, 0.1, soft) + heard (mixed, 0.2, 1.0f) + heard (mixed, 0.3, 1.0f) + heard (mixed, 0.4, soft);
-            check (splitOrder == "ABA" && juce::exactlyEqual (peakOf (gap), 0.0f) && mixedOrder == "AACAA",
+            const auto mixedOrder = torq::String::charToString ((torq::torq_wchar) heard (mixed, 0.0, 1.0f)) + heard (mixed, 0.1, soft) + heard (mixed, 0.2, 1.0f) + heard (mixed, 0.3, 1.0f) + heard (mixed, 0.4, soft);
+            check (splitOrder == "ABA" && torq::exactlyEqual (peakOf (gap), 0.0f) && mixedOrder == "AACAA",
                    "drum samples: a soft layer and a hard one play for their own velocities (" + splitOrder + "); a velocity no layer takes is silent; with one layer for every velocity and two more for hard hits, each hit moves the turn on among the layers for its velocity ("
                        + mixedOrder + ")");
 
@@ -1088,7 +1088,7 @@ namespace
             const auto rim = DrumMachine::padNote (Sound::rim);
             drums.addFiles (Sound::rim, { aFile });
             const auto rimOut = play (drums, { { rim, 0.0, 1.0f } }, 0.5);
-            juce::StringArray unchanged;
+            torq::StringArray unchanged;
 
             for (auto [what, value] : { std::pair { "tone", 60.0f }, std::pair { "level", -6.0f }, std::pair { "pan", 50.0f }, std::pair { "drive", 60.0f },
                                         std::pair { "crush", 60.0f }, std::pair { "reverb", 50.0f }, std::pair { "delay", 50.0f } })
@@ -1110,7 +1110,7 @@ namespace
 
             check (drums.getType (Sound::rim) == DrumMachine::sampleType && heard (rimOut, 0.0, 1.0f) == 'A' && unchanged.isEmpty(),
                    "drum samples: the rim, which has no Modern type, plays a sample given to it; tone, level, pan, drive, crush, the two sends and the filter each change a sampled sound"
-                       + (unchanged.isEmpty() ? juce::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
+                       + (unchanged.isEmpty() ? torq::String() : " (no change: " + unchanged.joinIntoString (", ") + ")"));
         }
 
         // Chokes work across types, and nothing stops dead.
@@ -1119,7 +1119,7 @@ namespace
             clean (drums);
             const auto open = DrumMachine::padNote (Sound::openHat), closed = DrumMachine::padNote (Sound::closedHat);
             const auto at = (int) (0.1 * rate);
-            juce::String whySampled, whySynth, whyAgain, whyOff;
+            torq::String whySampled, whySynth, whyAgain, whyOff;
 
             // A sampled open hat cut by a synthesized closed one.
             drums.addFiles (Sound::openHat, { heldFile });
@@ -1141,8 +1141,8 @@ namespace
 
         // The state keeps the layers, each sample named by its file; a kit with samples is its own, edited.
         const Notes groove { { kick, 0.0, 1.0f }, { snare, 0.1, soft }, { snare, 0.2, 1.0f }, { kick, 0.3, middling }, { snare, 0.4, 1.0f } };
-        juce::MemoryBlock state;
-        juce::AudioBuffer<float> sound;
+        torq::MemoryBlock state;
+        torq::AudioBuffer<float> sound;
         EffectPresets::Values presetValues;
         EffectPresets::Texts presetTexts;
         {
@@ -1185,7 +1185,7 @@ namespace
             fromPreset.setPresetValues (older);
             fromPreset.setPresetTexts ({});
             const auto olderClean = fromPreset.getFiles().isEmpty() && fromPreset.getType (Sound::rim) == DrumMachine::classicType && fromPreset.getType (Sound::snare) == DrumMachine::modernType
-                                    && juce::exactlyEqual (fromPreset.parameterOf (Sound::kick, "start")->get(), 0.0f);
+                                    && torq::exactlyEqual (fromPreset.parameterOf (Sound::kick, "start")->get(), 0.0f);
             another.applyKit (DrumMachine::kits()[1]);
             check (presetSame && olderClean && another.getFiles().isEmpty() && ! another.kitModified() && another.getType (Sound::snare) == DrumMachine::classicType,
                    "drum samples: a preset carries the layers and plays the same; a preset from before samples takes them away and sets what it does not name back to where it starts; a factory kit has no samples");
@@ -1193,7 +1193,7 @@ namespace
 
         // A sample that has moved: missing when the state is read, silent, and found again in the folder it is in now.
         {
-            const auto moved = juce::File::createTempFile ("drumsmoved");
+            const auto moved = torq::File::createTempFile ("drumsmoved");
             moved.createDirectory();
 
             for (auto& f : { thudFile, aFile, bFile, cFile })
@@ -1205,27 +1205,27 @@ namespace
             const auto silent = peakOf (play (drums, groove, 0.7));
             const auto layersKept = drums.getLayers (Sound::snare).size();
             const auto found = drums.locate (moved);
-            check (missing == 4 && juce::exactlyEqual (silent, 0.0f) && layersKept == 3 && found == 4 && drums.getMissing().isEmpty() && same (play (drums, groove, 0.7), sound)
+            check (missing == 4 && torq::exactlyEqual (silent, 0.0f) && layersKept == 3 && found == 4 && drums.getMissing().isEmpty() && same (play (drums, groove, 0.7), sound)
                        && drums.getLayers (Sound::kick)[0].file == moved.getChildFile (thudFile.getFileName()),
                    "drum samples: with its four samples moved, the state loads with four missing and the pads silent, their layers kept; pointed at the folder they are in now, all four come back and it sounds the same");
 
             // Saved into a session, a sample is named relative to it too, so the session's folder can be moved.
-            const auto session = juce::File::createTempFile ("drumsession");
+            const auto session = torq::File::createTempFile ("drumsession");
             session.getChildFile ("Samples").createDirectory();
 
             for (auto name : { "Thud", "A", "B", "C" })
-                moved.getChildFile (juce::String (name) + ".wav").moveFileTo (session.getChildFile ("Samples").getChildFile (juce::String (name) + ".wav"));
+                moved.getChildFile (torq::String (name) + ".wav").moveFileTo (session.getChildFile ("Samples").getChildFile (torq::String (name) + ".wav"));
 
             BasicDrumsProcessor inSession;
             inSession.setStateInformation (state.getData(), (int) state.getSize());
             inSession.locate (session.getChildFile ("Samples"));
-            juce::MemoryBlock sessionState;
+            torq::MemoryBlock sessionState;
             {
                 const Sampler::SavingInto saving (session);
                 inSession.getStateInformation (sessionState);
             }
 
-            const auto elsewhere = juce::File::createTempFile ("drumsessionmoved");
+            const auto elsewhere = torq::File::createTempFile ("drumsessionmoved");
             session.moveFileTo (elsewhere);
             const auto folderBefore = Sampler::getSessionFolder();
             Sampler::setSessionFolder (elsewhere);
@@ -1237,11 +1237,11 @@ namespace
                    "drum samples: saved into a session its samples are named relative to it, and are found beside the session after its folder has moved");
 
             // Save Kit with Samples: the kit and copies of its samples in one folder, which opens from wherever it is moved to.
-            const auto kitFolder = juce::File::createTempFile ("drumkit").getSiblingFile ("Test Kit " + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
-            juce::StringArray notThere;
+            const auto kitFolder = torq::File::createTempFile ("drumkit").getSiblingFile ("Test Kit " + torq::String::toHexString (torq::Random::getSystemRandom().nextInt()));
+            torq::StringArray notThere;
             const auto saveError = reopened.saveKitWithSamples (kitFolder, notThere);
             const auto kitFile = kitFolder.getChildFile (kitFolder.getFileName() + BasicDrumsProcessor::kitFileExtension);
-            const auto copies = kitFolder.getChildFile ("Samples").findChildFiles (juce::File::findFiles, false, "*.wav").size();
+            const auto copies = kitFolder.getChildFile ("Samples").findChildFiles (torq::File::findFiles, false, "*.wav").size();
             const auto kitMoved = kitFolder.getSiblingFile (kitFolder.getFileName() + " moved");
             const auto written = kitFile.existsAsFile();
             kitFolder.moveFileTo (kitMoved);
@@ -1255,7 +1255,7 @@ namespace
                        && opened.getLayers (Sound::kick)[0].file == kitMoved.getChildFile ("Samples").getChildFile ("Thud.wav")
                        && refused.isNotEmpty() && notAKit.getKitName() == "Standard",
                    "drum samples: Save Kit with Samples writes the kit file and four copies of its samples into one folder; moved, with the originals gone, the kit opens from it and sounds the same; a file that is no kit is refused"
-                       + (saveError.isEmpty() && openError.isEmpty() ? juce::String() : " (" + saveError + openError + ")"));
+                       + (saveError.isEmpty() && openError.isEmpty() ? torq::String() : " (" + saveError + openError + ")"));
 
             kitMoved.deleteRecursively();
             moved.deleteRecursively();
@@ -1263,25 +1263,25 @@ namespace
 
         // The limits: sixteen layers a pad, and what one kit may hold in memory. A sample longer than the pad's decay lengthens it.
         {
-            const auto many = juce::File::createTempFile ("drumsmany");
+            const auto many = torq::File::createTempFile ("drumsmany");
             many.createDirectory();
-            juce::Array<juce::File> seventeen;
+            torq::Array<torq::File> seventeen;
 
             for (int i = 0; i < 17; ++i)
-                seventeen.add (writeSound (many, "Hit " + juce::String (i + 1), tone (150.0 + 20.0 * i, 1200, 0.4f)));
+                seventeen.add (writeSound (many, "Hit " + torq::String (i + 1), tone (150.0 + 20.0 * i, 1200, 0.4f)));
 
             BasicDrumsProcessor drums;
             const auto tooMany = drums.addFiles (Sound::clap, seventeen);
             BasicDrumsProcessor small;
-            small.setMostBytes (3 * 1200 * (juce::int64) sizeof (float));
+            small.setMostBytes (3 * 1200 * (torq::int64) sizeof (float));
             const auto tooMuch = small.addFiles (Sound::clap, seventeen);
             const auto longOne = writeSound (many, "Long", tone (90.0, 48000, 0.4f));
             const auto before = drums.parameterOf (Sound::closedHat, "decay")->get();
             drums.addFiles (Sound::closedHat, { longOne });
             check (drums.getLayers (Sound::clap).size() == 16 && tooMany.contains ("16 layers") && small.getLayers (Sound::clap).size() == 3 && tooMuch.contains ("held in memory")
-                       && before < 200.0f && juce::exactlyEqual (drums.parameterOf (Sound::closedHat, "decay")->get(), 1000.0f),
+                       && before < 200.0f && torq::exactlyEqual (drums.parameterOf (Sound::closedHat, "decay")->get(), 1000.0f),
                    "drum samples: a pad takes sixteen layers and says so of the seventeenth; a kit that may hold three samples' memory takes three and says why; a one-second sample on the closed hat (decay "
-                       + juce::String (before, 0) + " ms) lengthens its decay to 1000 ms");
+                       + torq::String (before, 0) + " ms) lengthens its decay to 1000 ms");
             many.deleteRecursively();
         }
 
@@ -1290,18 +1290,18 @@ namespace
         // under the window. (From use: two layers spread on a user pad seemed to be one, because a click's
         // velocity came from its height on the pad, not from the keys' Velocity, and nothing showed it.)
         {
-            const auto there = juce::File::createTempFile ("drumshits");
+            const auto there = torq::File::createTempFile ("drumshits");
             there.createDirectory();
             const auto quiet = writeSound (there, "Soft", a), loud = writeSound (there, "Hard", b);
             BasicDrumsProcessor drums;
             drums.prepareToPlay (rate, 512);
-            std::unique_ptr<juce::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
 
             if (auto* window = dynamic_cast<DrumMachineEditor*> (made.get()))
             {
                 // The window with its keys under it, as an instrument's window holds them.
-                juce::Component holder;
-                InstrumentKeys::Strip keys ([] (const juce::MidiMessage&) {});
+                torq::Component holder;
+                InstrumentKeys::Strip keys ([] (const torq::MidiMessage&) {});
                 holder.addAndMakeVisible (*window);
                 holder.addAndMakeVisible (keys);
                 constexpr int pad = 51;   // the 52nd pad, a user pad
@@ -1310,13 +1310,13 @@ namespace
                 window->pressLayerButton ("spread");
                 const auto before = window->getHitText().isEmpty() && window->getLitLayer() == -1;
 
-                juce::AudioBuffer<float> block (2, 512);
+                torq::AudioBuffer<float> block (2, 512);
                 const auto play = [&] (int velocity)
                 {
-                    juce::MidiBuffer midi;
+                    torq::MidiBuffer midi;
 
                     if (velocity > 0)
-                        midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) velocity), 0);
+                        midi.addEvent (torq::MidiMessage::noteOn (1, note, (torq::uint8) velocity), 0);
 
                     drums.processBlock (block, midi);
                     window->showHits();
@@ -1360,7 +1360,7 @@ namespace
                 holder.removeAllChildren();
 
                 check (before && low && high && played && harder && none && other && named,
-                       juce::String ("drums window: the layers say the last hit's velocity and light the layer it played, for a click on the pad (at the velocity of the keys under the window) and for a note; a velocity no layer takes says so; the pad's note is named with middle C as C4")
+                       torq::String ("drums window: the layers say the last hit's velocity and light the layer it played, for a click on the pad (at the velocity of the keys under the window) and for a note; a velocity no layer takes says so; the pad's note is named with middle C as C4")
                            + (before ? "" : " [before]") + (low ? "" : " [low]") + (high ? "" : " [high]") + (played ? "" : " [note]") + (harder ? "" : " [harder]")
                            + (none ? "" : " [none]") + (other ? "" : " [other]") + (named ? "" : " [named " + window->getPadText (pad) + "]"));
             }
@@ -1371,7 +1371,7 @@ namespace
         // The keys strip under the window: a key clicked on its piano and a typed key both play at the
         // strip's Velocity (C and V), and that is the velocity the layer is chosen by.
         {
-            const auto there = juce::File::createTempFile ("drumskeys");
+            const auto there = torq::File::createTempFile ("drumskeys");
             there.createDirectory();
             const auto quiet = writeSound (there, "Soft", a), loud = writeSound (there, "Hard", b);
             BasicDrumsProcessor drums;
@@ -1384,33 +1384,33 @@ namespace
             layers[1].lowVelocity = 64;
             drums.setLayers (pad, layers);
 
-            juce::MidiBuffer sent;
-            InstrumentKeys::Strip strip ([&sent] (const juce::MidiMessage& m) { sent.addEvent (m, 0); });
+            torq::MidiBuffer sent;
+            InstrumentKeys::Strip strip ([&sent] (const torq::MidiMessage& m) { sent.addEvent (m, 0); });
             strip.setSize (1100, InstrumentKeys::Strip::height);
             strip.setVisible (true);
             strip.addToDesktop (0);   // a click is taken only by a piano that is somewhere
             strip.setAlwaysOnTop (true);
             strip.setTopLeftPosition (40, 80);
             strip.toFront (false);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
-            juce::AudioBuffer<float> block (2, 512);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (300);
+            torq::AudioBuffer<float> block (2, 512);
             const auto takeIn = [&]
             {
                 drums.processBlock (block, sent);
                 sent.clear();
-                return std::pair { juce::roundToInt (drums.getEngine().lastVelocityOfPad (pad) * 127.0f), drums.getEngine().lastLayerOfPad (pad) };
+                return std::pair { torq::roundToInt (drums.getEngine().lastVelocityOfPad (pad) * 127.0f), drums.getEngine().lastLayerOfPad (pad) };
             };
 
-            juce::MidiKeyboardComponent* piano = nullptr;
+            torq::MidiKeyboardComponent* piano = nullptr;
 
             for (auto* child : strip.getChildren())
-                if (auto* k = dynamic_cast<juce::MidiKeyboardComponent*> (child))
+                if (auto* k = dynamic_cast<torq::MidiKeyboardComponent*> (child))
                     piano = k;
 
             // A click is taken only by a piano the screen shows at that place: where it cannot be (a
             // locked screen, a window over it), the typed keys alone are checked, and the line says so.
             const auto clickable = piano != nullptr && piano->contains (piano->getRectangleForKey (note).getCentre());
-            juce::String got = clickable ? "" : " piano not clickable here, typed keys only;";
+            torq::String got = clickable ? "" : " piano not clickable here, typed keys only;";
             auto good = piano != nullptr;
 
             for (auto velocity : { 20, 100 })
@@ -1424,9 +1424,9 @@ namespace
 
                     for (auto down : { 0.2f, 0.9f })   // high and low on the key: its height sets nothing
                     {
-                        const auto at = juce::Point<float> (key.getCentreX(), key.getY() + key.getHeight() * down);
-                        const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                  piano, piano, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
+                        const auto at = torq::Point<float> (key.getCentreX(), key.getY() + key.getHeight() * down);
+                        const torq::MouseEvent e (torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                  piano, piano, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false);
                         piano->mouseDown (e);
                         const auto [v, l] = takeIn();
                         piano->mouseUp (e);
@@ -1438,9 +1438,9 @@ namespace
 
                 // A typed key: the octave is set so that the first key of the row is the pad's note's C.
                 strip.setOctave (note / 12 - 1);
-                juce::juce_wchar typed = 0;
+                torq::torq_wchar typed = 0;
 
-                for (auto letter : juce::String ("qwertyuiop234567890asdfghjkl"))
+                for (auto letter : torq::String ("qwertyuiop234567890asdfghjkl"))
                     if (InstrumentKeys::noteFor (letter, strip.getOctave()) == note)
                         typed = letter;
 
@@ -1458,12 +1458,12 @@ namespace
 
         // The window: sounds dropped on a pad become its layers; the list shows them, and its buttons work on them.
         {
-            const auto there = juce::File::createTempFile ("drumswindow");
+            const auto there = torq::File::createTempFile ("drumswindow");
             there.createDirectory();
             const auto one = writeSound (there, "One", a), two = writeSound (there, "Two", b);
             BasicDrumsProcessor drums;
             drums.prepareToPlay (rate, 512);
-            std::unique_ptr<juce::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (drums.createEditorAndMakeActive());
 
             if (auto* window = dynamic_cast<DrumMachineEditor*> (made.get()))
             {
@@ -1489,7 +1489,7 @@ namespace
                 const auto nowhere = ! window->padAt ({ 30, 30 }).has_value() && window->getMessage().isNotEmpty() && drums.getLayers (Sound::cowbell).size() == 1;
                 window->select (Sound::kick);
                 check (interested && dropped && spread && reordered && removed && onPanel && nowhere && ! window->showsLayers() && window->getTypeText() == "Classic",
-                       juce::String ("drum samples window: two sounds dropped on the clap's pad select it, make it a Sample and show two layers with their names and velocities; ")
+                       torq::String ("drum samples window: two sounds dropped on the clap's pad select it, make it a Sample and show two layers with their names and velocities; ")
                            + "Spread gives each its own range, the arrows reorder, - removes; a drop on the selected sound's panel goes to it, one on neither is refused with a line; a pad that is not a Sample shows no layers ("
                            + (interested ? "" : "interest ") + (dropped ? "" : "drop ") + (spread ? "" : "spread ") + (reordered ? "" : "order ") + (removed ? "" : "remove ")
                            + (onPanel ? "" : "panel ") + (nowhere ? "" : "nowhere ") + ")");
@@ -1505,18 +1505,18 @@ namespace
 
         // The 34 user pads: each plays samples on a note of its own, with a name and a colour.
         {
-            const auto there = juce::File::createTempFile ("drumuserpads");
+            const auto there = torq::File::createTempFile ("drumuserpads");
             there.createDirectory();
             const auto aHere = writeSound (there, "A", a), bHere = writeSound (there, "B", b), thudHere = writeSound (there, "Thud", thud);
             const auto first = DrumMachine::numSounds, second = first + 1;
             BasicDrumsProcessor drums;
             clean (drums);
             const auto startsEmpty = drums.getPadName (first) == "Pad 31" && drums.getPadNote (first) == 82 && drums.getPadNote (DrumMachine::numPads - 1) == 115
-                                     && drums.playsSamples (first) && ! BasicDrumsProcessor().kitModified() && juce::exactlyEqual (peakOf (play (drums, { { 82, 0.0, 1.0f } }, 0.2)), 0.0f);
+                                     && drums.playsSamples (first) && ! BasicDrumsProcessor().kitModified() && torq::exactlyEqual (peakOf (play (drums, { { 82, 0.0, 1.0f } }, 0.2)), 0.0f);
             const auto error = drums.addFiles (first, { thudHere });
             const auto on82 = play (drums, { { 82, 0.0, 1.0f } }, 0.5);
             const auto elsewhere = peakOf (play (drums, { { 83, 0.0, 1.0f }, { 20, 0.1, 1.0f } }, 0.3));
-            check (startsEmpty && error.isEmpty() && furthestFrom (on82, 0, thud, 1.0f, 12000 - 30) < 2.0e-6f && juce::exactlyEqual (elsewhere, 0.0f) && drums.kitModified(),
+            check (startsEmpty && error.isEmpty() && furthestFrom (on82, 0, thud, 1.0f, 12000 - 30) < 2.0e-6f && torq::exactlyEqual (elsewhere, 0.0f) && drums.kitModified(),
                    "drum user pads: 34 pads after the 30 sounds, named Pad 31 to Pad 64 on notes 82 to 115, silent until given a sound; pad 31 then plays its sample whole on note 82, as it is, and on no other note");
 
             // On a note a sound has, both play; clicked, the pad plays alone.
@@ -1527,42 +1527,42 @@ namespace
             drums.auditionPad (first, 1.0f);
             const auto clicked = play (drums, {}, 0.5);
             check (layered < 1.0e-5f && furthestFrom (clicked, 0, thud, 1.0f, 12000 - 30) < 2.0e-6f && drums.getPadNote (first) == kick,
-                   "drum user pads: moved to the kick's note, the pad's sample plays with the kick (the two together less the kick alone is the sample, at most " + juce::String (layered, 7)
+                   "drum user pads: moved to the kick's note, the pad's sample plays with the kick (the two together less the kick alone is the sample, at most " + torq::String (layered, 7)
                        + " away); a click on the pad plays it alone");
 
             // Struck again a user pad fades its last hit; its layers take turns; the render is the same at any block size.
             drums.setPadNote (first, 90);
             drums.setLayers (first, {});
             drums.addFiles (first, { heldFile.existsAsFile() ? heldFile : writeSound (there, "Held", held) });
-            juce::String whyAgain;
+            torq::String whyAgain;
             const auto restruck = fadesOut (minus (play (drums, { { 90, 0.0, 1.0f }, { 90, 0.1, 1.0f } }, 0.4), play (drums, { { 90, 0.1, 1.0f } }, 0.4)), 4800, whyAgain);
             drums.addFiles (second, { aHere, bHere });
             const Notes four { { 83, 0.0, 1.0f }, { 83, 0.1, 1.0f }, { 83, 0.2, 1.0f }, { 83, 0.3, 1.0f } };
             const auto turns = play (drums, four, 0.5);
-            const auto order = juce::String::charToString ((juce::juce_wchar) heard (turns, 0.0, 1.0f)) + heard (turns, 0.1, 1.0f) + heard (turns, 0.2, 1.0f) + heard (turns, 0.3, 1.0f);
+            const auto order = torq::String::charToString ((torq::torq_wchar) heard (turns, 0.0, 1.0f)) + heard (turns, 0.1, 1.0f) + heard (turns, 0.2, 1.0f) + heard (turns, 0.3, 1.0f);
             check (restruck && order == "ABAB" && same (turns, play (drums, four, 0.5, 64)) && same (turns, play (drums, four, 0.5, 37)),
                    "drum user pads: a pad struck again fades its last hit over 3 ms (" + whyAgain + "); two layers take turns (" + order + "), the same at blocks of 512, 64 and 37");
 
             // The state and a preset keep a user pad's name, colour, note, settings and layers; a factory kit and an older state have none.
             drums.setPadName (second, "Clang");
-            drums.setPadColour (second, juce::Colour (0xff2fb8a6));
+            drums.setPadColour (second, torq::Colour (0xff2fb8a6));
             drums.setPadNote (second, 60);
             set (drums.parameterOf (second, "tune"), -5.0f);
             const Notes line { { 60, 0.0, 1.0f }, { 90, 0.1, soft }, { 60, 0.2, hard } };
             const auto padSound = play (drums, line, 0.8);
-            juce::MemoryBlock padState;
+            torq::MemoryBlock padState;
             drums.getStateInformation (padState);
             BasicDrumsProcessor another;
             another.setStateInformation (padState.getData(), (int) padState.getSize());
             BasicDrumsProcessor fromPreset;
             fromPreset.setPresetValues (drums.getPresetValues());
             fromPreset.setPresetTexts (drums.getPresetTexts());
-            const auto kept = another.getPadName (second) == "Clang" && another.getPadColour (second) == juce::Colour (0xff2fb8a6) && another.getPadNote (second) == 60
+            const auto kept = another.getPadName (second) == "Clang" && another.getPadColour (second) == torq::Colour (0xff2fb8a6) && another.getPadNote (second) == 60
                               && another.getPadNote (first) == 90 && another.getLayers (second).size() == 2 && another.currentSettings() == drums.currentSettings()
                               && same (play (another, line, 0.8), padSound);
             const auto presetKept = fromPreset.getPadName (second) == "Clang" && fromPreset.getPadNote (second) == 60 && same (play (fromPreset, line, 0.8), padSound);
 
-            auto older = juce::AudioProcessor::getXmlFromBinary (padState.getData(), (int) padState.getSize());
+            auto older = torq::AudioProcessor::getXmlFromBinary (padState.getData(), (int) padState.getSize());
             int removed = 0;
 
             if (older != nullptr)
@@ -1578,29 +1578,29 @@ namespace
                 older->deleteAllChildElementsWithTagName ("SAMPLES");
             }
 
-            juce::MemoryBlock olderState;
+            torq::MemoryBlock olderState;
 
             if (older != nullptr)
-                juce::AudioProcessor::copyXmlToBinary (*older, olderState);
+                torq::AudioProcessor::copyXmlToBinary (*older, olderState);
 
             BasicDrumsProcessor fromOlder;
             fromOlder.setPadName (second, "Left Over");
             fromOlder.setStateInformation (olderState.getData(), (int) olderState.getSize());
             const auto olderPlain = fromOlder.getPadName (second) == "Pad 32" && fromOlder.getPadNote (second) == 83 && fromOlder.getFiles().isEmpty()
-                                    && juce::exactlyEqual (fromOlder.parameterOf (second, "tune")->get(), 0.0f);
+                                    && torq::exactlyEqual (fromOlder.parameterOf (second, "tune")->get(), 0.0f);
             fromPreset.applyKit (DrumMachine::kits()[2]);
             const auto kitPlain = fromPreset.getPadName (second) == "Pad 32" && fromPreset.getPadNote (second) == 83 && fromPreset.getFiles().isEmpty() && ! fromPreset.kitModified()
-                                  && juce::exactlyEqual (fromPreset.parameterOf (second, "tune")->get(), 0.0f);
+                                  && torq::exactlyEqual (fromPreset.parameterOf (second, "tune")->get(), 0.0f);
             drums.clearPad (second);
             check (kept && presetKept && removed == DrumMachine::numUserPads * 15 && olderPlain && kitPlain && drums.getLayers (second).empty() && drums.getPadName (second) == "Pad 32"
-                       && drums.getPadNote (second) == 83 && juce::exactlyEqual (drums.parameterOf (second, "tune")->get(), 0.0f),
-                   juce::String ("drum user pads: the state and a preset bring back a pad's name, colour, note, settings and layers, and the same sound; a state with none of that in it, and a factory kit, leave every user pad as it starts; emptying a pad does the same for one (")
+                       && drums.getPadNote (second) == 83 && torq::exactlyEqual (drums.parameterOf (second, "tune")->get(), 0.0f),
+                   torq::String ("drum user pads: the state and a preset bring back a pad's name, colour, note, settings and layers, and the same sound; a state with none of that in it, and a factory kit, leave every user pad as it starts; emptying a pad does the same for one (")
                        + (kept ? "" : "state ") + (presetKept ? "" : "preset ") + (olderPlain ? "" : "older ") + (kitPlain ? "" : "kit ") + ")");
 
             // The window: all 64 pads; a drop on a user pad fills it; its menu's choices work on it.
             BasicDrumsProcessor shown;
             shown.prepareToPlay (rate, 512);
-            std::unique_ptr<juce::AudioProcessorEditor> made (shown.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (shown.createEditorAndMakeActive());
 
             if (auto* window = dynamic_cast<DrumMachineEditor*> (made.get()))
             {
@@ -1623,11 +1623,11 @@ namespace
                 window->selectPad (first);
                 const auto renamed = window->getPadText (first);
                 window->changeUserPad (first, "colour", (int) 0xffe8604c);
-                const auto coloured = shown.getPadColour (first) == juce::Colour (0xffe8604c);
+                const auto coloured = shown.getPadColour (first) == torq::Colour (0xffe8604c);
                 window->changeUserPad (first, "clear");
                 window->select (Sound::snare);
-                check (allInside && places.size() == 64 && before == "Pad 31 / 82 " + juce::MidiMessage::getMidiNoteName (82, true, true, 4) && dropped
-                           && renamed == "Sub Layer / 36 " + juce::MidiMessage::getMidiNoteName (36, true, true, 4) && coloured
+                check (allInside && places.size() == 64 && before == "Pad 31 / 82 " + torq::MidiMessage::getMidiNoteName (82, true, true, 4) && dropped
+                           && renamed == "Sub Layer / 36 " + torq::MidiMessage::getMidiNoteName (36, true, true, 4) && coloured
                            && window->getPadText (first) == before && shown.getLayers (first).empty() && window->getSelectedPad() == (int) Sound::snare && ! window->showsLayers(),
                        "drum user pads window: 64 pads, each in its own place inside the window; a sound dropped on pad 31 selects it and shows its layer; given another note, a name and a colour its card reads "
                            + renamed + "; emptied, it reads " + before + " again");
@@ -1642,18 +1642,18 @@ namespace
                 BasicDrumsProcessor named;
                 named.addFiles (Sound::clap, { aHere });
                 named.setPadName ((int) Sound::clap, "Metal Hit");
-                named.setPadColour ((int) Sound::clap, juce::Colour (0xff4f9be8));
+                named.setPadColour ((int) Sound::clap, torq::Colour (0xff4f9be8));
                 named.setPadNote ((int) Sound::clap, 90);
-                const auto asSample = named.getPadName ((int) Sound::clap) == "Metal Hit" && named.getPadColour ((int) Sound::clap) == juce::Colour (0xff4f9be8)
+                const auto asSample = named.getPadName ((int) Sound::clap) == "Metal Hit" && named.getPadColour ((int) Sound::clap) == torq::Colour (0xff4f9be8)
                                       && named.getPadNote ((int) Sound::clap) == DrumMachine::padNote (Sound::clap) && named.kitModified();
-                juce::MemoryBlock block;
+                torq::MemoryBlock block;
                 named.getStateInformation (block);
                 BasicDrumsProcessor back;
                 back.setStateInformation (block.getData(), (int) block.getSize());
                 BasicDrumsProcessor viaPreset;
                 viaPreset.setPresetValues (named.getPresetValues());
                 viaPreset.setPresetTexts (named.getPresetTexts());
-                const auto lookKept = back.getPadName ((int) Sound::clap) == "Metal Hit" && back.getPadColour ((int) Sound::clap) == juce::Colour (0xff4f9be8)
+                const auto lookKept = back.getPadName ((int) Sound::clap) == "Metal Hit" && back.getPadColour ((int) Sound::clap) == torq::Colour (0xff4f9be8)
                                   && viaPreset.getPadName ((int) Sound::clap) == "Metal Hit";
                 back.setType (Sound::clap, DrumMachine::classicType);
                 const auto asClassic = back.getPadName ((int) Sound::clap) == "Clap" && back.getPadColour ((int) Sound::clap).isTransparent() && back.hasOwnLook ((int) Sound::clap);
@@ -1661,14 +1661,14 @@ namespace
                 const auto shownAgain = back.getPadName ((int) Sound::clap) == "Metal Hit";
 
                 named.prepareToPlay (rate, 512);
-                std::unique_ptr<juce::AudioProcessorEditor> shownNamed (named.createEditorAndMakeActive());
+                std::unique_ptr<torq::AudioProcessorEditor> shownNamed (named.createEditorAndMakeActive());
                 auto* namedWindow = dynamic_cast<DrumMachineEditor*> (shownNamed.get());
-                const auto card = namedWindow != nullptr ? namedWindow->getPadText ((int) Sound::clap) : juce::String();
+                const auto card = namedWindow != nullptr ? namedWindow->getPadText ((int) Sound::clap) : torq::String();
 
                 if (namedWindow != nullptr)
                     namedWindow->changeUserPad ((int) Sound::clap, "clear");
 
-                const auto cardAfter = namedWindow != nullptr ? namedWindow->getPadText ((int) Sound::clap) : juce::String();
+                const auto cardAfter = namedWindow != nullptr ? namedWindow->getPadText ((int) Sound::clap) : torq::String();
                 shownNamed = nullptr;
                 viaPreset.applyKit (DrumMachine::kits()[0]);
                 check (asSample && lookKept && asClassic && shownAgain && card == "Metal Hit / 39" && cardAfter == "Clap / 39" && named.getLayers (Sound::clap).size() == 1
@@ -1689,20 +1689,20 @@ namespace
     using DrumMachine::Fx;
 
     /** One pad's hit alone at full velocity, through nothing of the kit's (its bus, reverb and delay). */
-    juce::AudioBuffer<float> hitOf (BuiltInEffects::BasicDrumsProcessor& d, int pad, double seconds)
+    torq::AudioBuffer<float> hitOf (BuiltInEffects::BasicDrumsProcessor& d, int pad, double seconds)
     {
         return DrumMachine::Engine::renderPad (d.currentSettings(), pad, rate, seconds, d.getSamples());
     }
 
-    float dbOf (double gain)   { return (float) (20.0 * std::log10 (juce::jmax (1.0e-9, gain))); }
+    float dbOf (double gain)   { return (float) (20.0 * std::log10 (torq::jmax (1.0e-9, gain))); }
 
     /** How much of one frequency there is in a stretch of the left side, as an amplitude, with its phase. */
-    std::complex<double> partialOf (const juce::AudioBuffer<float>& b, int from, int n, double hz)
+    std::complex<double> partialOf (const torq::AudioBuffer<float>& b, int from, int n, double hz)
     {
         std::complex<double> sum;
 
         for (int i = 0; i < n; ++i)
-            sum += (double) b.getSample (0, from + i) * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * (double) i / rate);
+            sum += (double) b.getSample (0, from + i) * std::polar (1.0, -torq::MathConstants<double>::twoPi * hz * (double) i / rate);
 
         return sum * (2.0 / (double) n);
     }
@@ -1725,13 +1725,13 @@ namespace
     {
         using BuiltInEffects::BasicDrumsProcessor;
         using DrumMachine::PadEffects;
-        const auto folder = juce::File::createTempFile ("drumeffects");
+        const auto folder = torq::File::createTempFile ("drumeffects");
         folder.createDirectory();
 
         // A steady tone, a thud that dies away, and a single tick, each on a user pad of its own.
         const auto held = tone (300.0, 28800, 0.5f);
         const auto thud = tone (110.0, 12000, 0.8f, true, 0.05);
-        juce::AudioBuffer<float> tick (1, 9600);
+        torq::AudioBuffer<float> tick (1, 9600);
         tick.clear();
         tick.setSample (0, 2400, 0.5f);
         const auto heldFile = writeSound (folder, "Held", held), thudFile = writeSound (folder, "Thud", thud), tickFile = writeSound (folder, "Tick", tick);
@@ -1798,7 +1798,7 @@ namespace
         // The envelope: the hit times the shape drawn, on a sample and on a synthesized sound, and no longer than it.
         {
             const auto dry = hitOf (drums, tonePad, 0.7);
-            juce::StringArray said;
+            torq::StringArray said;
             auto good = true;
 
             for (auto curve : { 0.0f, 100.0f, -100.0f })
@@ -1810,13 +1810,13 @@ namespace
                 auto furthest = 0.0f;
 
                 for (int i = 0; i < length - tail; ++i)
-                    furthest = juce::jmax (furthest, std::abs (wet.getSample (0, i) - dry.getSample (0, i) * DrumMachine::envelopeGain (fx, (double) i / rate)));
+                    furthest = torq::jmax (furthest, std::abs (wet.getSample (0, i) - dry.getSample (0, i) * DrumMachine::envelopeGain (fx, (double) i / rate)));
 
                 const auto middle = peakOf (wet, (int) (0.105 * rate), (int) (0.01 * rate)) / peakOf (dry, (int) (0.105 * rate), (int) (0.01 * rate));
                 const auto last = lastSounding (wet);
                 good = good && furthest < 2.0e-5f && last < length && last > length - 4 && std::abs (wet.getSample (0, last)) < 0.01f
                     && largestStep (wet, length - tail - 48, length + 48) < 0.03f;
-                said.add ("curve " + juce::String ((int) curve) + ": " + juce::String (furthest, 7) + " away, " + juce::String (juce::roundToInt (middle * 100.0f)) + " % halfway down its fall");
+                said.add ("curve " + torq::String ((int) curve) + ": " + torq::String (furthest, 7) + " away, " + torq::String (torq::roundToInt (middle * 100.0f)) + " % halfway down its fall");
             }
 
             off (tonePad);
@@ -1828,20 +1828,20 @@ namespace
             auto kickFurthest = 0.0f;
 
             for (int i = 0; i < (int) (0.075 * rate); ++i)
-                kickFurthest = juce::jmax (kickFurthest, std::abs (kickWet.getSample (0, i) - kickDry.getSample (0, i) * DrumMachine::envelopeGain (kickFx, (double) i / rate)));
+                kickFurthest = torq::jmax (kickFurthest, std::abs (kickWet.getSample (0, i) - kickDry.getSample (0, i) * DrumMachine::envelopeGain (kickFx, (double) i / rate)));
 
             const auto kickLast = lastSounding (kickWet);
             off (kickPad);
             check (good && kickFurthest < 2.0e-5f && kickLast < (int) (0.08 * rate) && kickLast > (int) (0.079 * rate) && lastSounding (kickDry) > (int) (0.2 * rate),
                    "drum pad effects: the envelope (attack 10 ms, hold 50, decay 100) is the hit times the shape drawn, to its last 5 ms, and ends the hit where it ends ("
-                       + said.joinIntoString ("; ") + "); the same on the synthesized kick, which stops at 80 ms with hold 20 and decay 60 (" + juce::String (kickFurthest, 7) + " away)");
+                       + said.joinIntoString ("; ") + "); the same on the synthesized kick, which stops at 80 ms with hold 20 and decay 60 (" + torq::String (kickFurthest, 7) + " away)");
         }
 
         // The transient shaper: Attack moves the start of a hit and leaves its tail, Sustain the other way round.
         {
             const auto dry = hitOf (drums, thudPad, 0.3);
-            const auto startOf = [] (const juce::AudioBuffer<float>& b) { return peakOf (b, 0, (int) (0.004 * rate)); };
-            const auto tailOf = [] (const juce::AudioBuffer<float>& b) { return b.getRMSLevel (0, (int) (0.1 * rate), (int) (0.06 * rate)); };
+            const auto startOf = [] (const torq::AudioBuffer<float>& b) { return peakOf (b, 0, (int) (0.004 * rate)); };
+            const auto tailOf = [] (const torq::AudioBuffer<float>& b) { return b.getRMSLevel (0, (int) (0.1 * rate), (int) (0.06 * rate)); };
             const auto shapedBy = [&] (float attack, float sustain, float& start, float& tail)
             {
                 set1 (thudPad, { { Fx::transOn, 1.0f }, { Fx::transAttack, attack }, { Fx::transSustain, sustain } });
@@ -1860,16 +1860,16 @@ namespace
             check (upStart > 6.0f && upStart <= 12.1f && std::abs (upTail) < 1.5f && downStart < -6.0f && downStart >= -12.1f && std::abs (downTail) < 1.5f
                        && longTail > 4.0f && longTail <= 12.1f && std::abs (longStart) < 1.0f && shortTail < -4.0f && shortTail >= -12.1f && std::abs (shortStart) < 1.0f
                        && stepUp < 4.1f * largestStep (dry, 0, dry.getNumSamples()),
-                   "drum pad effects: the transient shaper's Attack at +100 % lifts a thud's first 4 ms by " + juce::String (upStart, 1) + " dB and its tail by " + juce::String (upTail, 1)
-                       + "; at -100 % " + juce::String (downStart, 1) + " and " + juce::String (downTail, 1) + "; Sustain at +100 % lifts the tail (100 to 160 ms) by " + juce::String (longTail, 1)
-                       + " dB and the start by " + juce::String (longStart, 1) + "; at -100 % " + juce::String (shortTail, 1) + " and " + juce::String (shortStart, 1) + "; never more than 12 dB");
+                   "drum pad effects: the transient shaper's Attack at +100 % lifts a thud's first 4 ms by " + torq::String (upStart, 1) + " dB and its tail by " + torq::String (upTail, 1)
+                       + "; at -100 % " + torq::String (downStart, 1) + " and " + torq::String (downTail, 1) + "; Sustain at +100 % lifts the tail (100 to 160 ms) by " + torq::String (longTail, 1)
+                       + " dB and the start by " + torq::String (longStart, 1) + "; at -100 % " + torq::String (shortTail, 1) + " and " + torq::String (shortStart, 1) + "; never more than 12 dB");
         }
 
         // The saturator: each curve is the curve drawn, sample for sample; Tube's lopsidedness leaves no offset; Mix blends.
         {
             const auto dry = hitOf (drums, tonePad, 0.5);
             const auto from = 2400, to = 19200;
-            juce::StringArray said;
+            torq::StringArray said;
             auto good = true;
             std::array<double, 4> second {};
 
@@ -1884,7 +1884,7 @@ namespace
                 for (int i = from; i < to; ++i)
                 {
                     const auto want = DrumMachine::saturated (fx, dry.getSample (0, i));
-                    furthest = juce::jmax (furthest, std::abs (wet.getSample (0, i) - want));
+                    furthest = torq::jmax (furthest, std::abs (wet.getSample (0, i) - want));
                     mean += wet.getSample (0, i) / (double) (to - from);
                     curveMean += want / (double) (to - from);
                 }
@@ -1894,8 +1894,8 @@ namespace
                 // Tube's curve is lopsided, so it has an offset, which is taken off: what is left is the curve less its mean.
                 good = good && (curve == 1 ? std::abs (mean) < 0.004 && std::abs (curveMean) > 0.02 && second[1] > 0.01
                                            : furthest < 2.0e-5f && second[(size_t) curve] < 1.0e-4);
-                said.add (DrumMachine::saturationNames()[curve] + (curve == 1 ? " offset " + juce::String (mean, 4) + " (its curve's " + juce::String (curveMean, 3) + "), second harmonic " + juce::String (second[1], 3)
-                                                                            : " " + juce::String (furthest, 7) + " away"));
+                said.add (DrumMachine::saturationNames()[curve] + (curve == 1 ? " offset " + torq::String (mean, 4) + " (its curve's " + torq::String (curveMean, 3) + "), second harmonic " + torq::String (second[1], 3)
+                                                                            : " " + torq::String (furthest, 7) + " away"));
             }
 
             set1 (tonePad, { { Fx::satType, 2.0f }, { Fx::satAmount, 100.0f } });
@@ -1905,7 +1905,7 @@ namespace
             auto halfFurthest = 0.0f;
 
             for (int i = from; i < to; ++i)
-                halfFurthest = juce::jmax (halfFurthest, std::abs (half.getSample (0, i) - 0.5f * (dry.getSample (0, i) + clipped.getSample (0, i))));
+                halfFurthest = torq::jmax (halfFurthest, std::abs (half.getSample (0, i) - 0.5f * (dry.getSample (0, i) + clipped.getSample (0, i))));
 
             // Then the EQ and the compressor come after it: a clipped tone is no longer square, nor at full scale.
             set1 (tonePad, { { Fx::satMix, 100.0f }, { Fx::eqOn, 1.0f }, { Fx::eqHighFreq, 1000.0f }, { Fx::eqHighGain, -18.0f } });
@@ -1914,9 +1914,9 @@ namespace
             const auto held1 = peakOf (hitOf (drums, tonePad, 0.5), from, to - from);
             off (tonePad);
             check (good && std::abs (peakOf (clipped, from, to - from) - 1.0f) < 1.0e-6f && halfFurthest < 1.0e-6f && fifth < 0.3 && held1 < 0.1f,
-                   "drum pad effects: the saturator's curves at 60 % on a steady tone: " + said.joinIntoString ("; ") + "; Clip at 100 % holds it at full scale (" + juce::String (peakOf (clipped, from, to - from), 7) + "); Mix at 50 % is halfway ("
-                       + juce::String (halfFurthest, 8) + " away); the EQ after it (a high shelf, -18 dB from 1 kHz) takes the clipped tone's fifth harmonic to " + juce::String (juce::roundToInt (fifth * 100.0))
-                       + " %, and the compressor after it holds the square to " + juce::String (dbOf (held1), 1) + " dB");
+                   "drum pad effects: the saturator's curves at 60 % on a steady tone: " + said.joinIntoString ("; ") + "; Clip at 100 % holds it at full scale (" + torq::String (peakOf (clipped, from, to - from), 7) + "); Mix at 50 % is halfway ("
+                       + torq::String (halfFurthest, 8) + " away); the EQ after it (a high shelf, -18 dB from 1 kHz) takes the clipped tone's fifth harmonic to " + torq::String (torq::roundToInt (fifth * 100.0))
+                       + " %, and the compressor after it holds the square to " + torq::String (dbOf (held1), 1) + " dB");
         }
 
         // The EQ: a tick through it measures as the curve drawn.
@@ -1928,13 +1928,13 @@ namespace
             const auto wet = hitOf (drums, tickPad, 0.25);
             const auto n = (int) (0.2 * rate);
             auto furthest = 0.0f;
-            juce::StringArray said;
+            torq::StringArray said;
 
             for (auto hz : { 30.0, 100.0, 300.0, 500.0, 1000.0, 3000.0, 8000.0, 15000.0 })
             {
                 const auto measured = dbOf (std::abs (partialOf (wet, 0, n, hz)) / std::abs (partialOf (dry, 0, n, hz)));
-                furthest = juce::jmax (furthest, std::abs (measured - DrumMachine::eqGainDb (fx, hz, rate)));
-                said.add (juce::String (juce::roundToInt (hz)) + " Hz " + juce::String (measured, 1));
+                furthest = torq::jmax (furthest, std::abs (measured - DrumMachine::eqGainDb (fx, hz, rate)));
+                said.add (torq::String (torq::roundToInt (hz)) + " Hz " + torq::String (measured, 1));
             }
 
             // And the curve is what its settings say: a bell alone at its centre and its width's edges, a shelf far from its corner and at it.
@@ -1950,7 +1950,7 @@ namespace
             off (tickPad);
             check (furthest < 0.05f && asSet,
                    "drum pad effects: the EQ (low shelf +6 dB at 100 Hz, bells -9 at 500 and +4 at 3 kHz, high shelf -6 at 8 kHz) measures as its curve, at most "
-                       + juce::String (furthest, 3) + " dB away (" + said.joinIntoString (", ") + " dB); a bell is its gain at its centre and half of it an octave apart, a shelf its gain far out and half at its corner");
+                       + torq::String (furthest, 3) + " dB away (" + said.joinIntoString (", ") + " dB); a bell is its gain at its centre and half of it an octave apart, a shelf its gain far out and half at its corner");
         }
 
         // The compressor: a steady tone settles where its curve says, the gain is added after, and the window's meter says how far.
@@ -1971,10 +1971,10 @@ namespace
             const auto meter = drums.getEngine().padReductionDb (tonePad), other = drums.getEngine().padReductionDb (thudPad);
             off (tonePad);
             check (std::abs (want - (in - 9.0f)) < 0.05f && std::abs (out - want) < 0.5f && onset > out + 6.0f && std::abs (louder - out - 6.0f) < 0.01f && std::abs (one - in) < 0.01f
-                       && std::abs (meter + 9.0f) < 0.5f && juce::exactlyEqual (other, 0.0f),
-                   "drum pad effects: the compressor (threshold -18 dB, 4:1) settles a " + juce::String (in, 1) + " dB tone at " + juce::String (out, 1) + " dB (its curve says "
-                       + juce::String (want, 1) + "), its first 5 ms through a 20 ms attack reaching " + juce::String (onset, 1) + "; Gain +6 dB adds 6.0; at 1:1 it does nothing; the pad's meter reads "
-                       + juce::String (meter, 1) + " dB, another pad's 0");
+                       && std::abs (meter + 9.0f) < 0.5f && torq::exactlyEqual (other, 0.0f),
+                   "drum pad effects: the compressor (threshold -18 dB, 4:1) settles a " + torq::String (in, 1) + " dB tone at " + torq::String (out, 1) + " dB (its curve says "
+                       + torq::String (want, 1) + "), its first 5 ms through a 20 ms attack reaching " + torq::String (onset, 1) + "; Gain +6 dB adds 6.0; at 1:1 it does nothing; the pad's meter reads "
+                       + torq::String (meter, 1) + " dB, another pad's 0");
         }
 
         // A change is heard from the next hit: the one sounding goes on as it was, to the last bit, so no switch can click.
@@ -1982,17 +1982,17 @@ namespace
             const auto run = [&drums] (bool change)
             {
                 drums.prepareToPlay (rate, 2400);
-                juce::AudioBuffer<float> out (2, 9600), block (2, 2400);
+                torq::AudioBuffer<float> out (2, 9600), block (2, 2400);
 
                 for (int at = 0; at < 9600; at += 2400)
                 {
-                    juce::MidiBuffer midi;
+                    torq::MidiBuffer midi;
 
                     if (at == 0)
-                        midi.addEvent (juce::MidiMessage::noteOn (10, 49, 1.0f), 0);
+                        midi.addEvent (torq::MidiMessage::noteOn (10, 49, 1.0f), 0);
 
                     if (at == 4800)
-                        midi.addEvent (juce::MidiMessage::noteOn (10, 38, 1.0f), 0);
+                        midi.addEvent (torq::MidiMessage::noteOn (10, 38, 1.0f), 0);
 
                     if (change && at == 2400)
                         allEffectsOn (drums);
@@ -2009,7 +2009,7 @@ namespace
             const auto steady = run (false), changed = run (true);
             auto sameUntil = 0;
 
-            while (sameUntil < 9600 && juce::exactlyEqual (steady.getSample (0, sameUntil), changed.getSample (0, sameUntil)) && juce::exactlyEqual (steady.getSample (1, sameUntil), changed.getSample (1, sameUntil)))
+            while (sameUntil < 9600 && torq::exactlyEqual (steady.getSample (0, sameUntil), changed.getSample (0, sameUntil)) && torq::exactlyEqual (steady.getSample (1, sameUntil), changed.getSample (1, sameUntil)))
                 ++sameUntil;
 
             for (int pad = 0; pad < DrumMachine::numPads; ++pad)
@@ -2017,7 +2017,7 @@ namespace
 
             check (sameUntil >= 4800 && sameUntil < 4800 + 48,
                    "drum pad effects: every effect switched on 50 ms into a crash leaves the crash as it was, bit for bit; the snare struck 50 ms later is the first to have them (the two differ from sample "
-                       + juce::String (sameUntil) + ")");
+                       + torq::String (sameUntil) + ")");
         }
 
         // With every effect on on every pad: no clicks, and the same at any block size.
@@ -2046,9 +2046,9 @@ namespace
 
                 for (int pass = 0; pass < 3; ++pass)
                 {
-                    const auto began = juce::Time::getMillisecondCounterHiRes();
+                    const auto began = torq::Time::getMillisecondCounterHiRes();
                     play (d, dense, 8.0);
-                    best = juce::jmin (best, juce::Time::getMillisecondCounterHiRes() - began);
+                    best = torq::jmin (best, torq::Time::getMillisecondCounterHiRes() - began);
                 }
 
                 play (d, dense, 7.9);
@@ -2061,28 +2061,28 @@ namespace
             int plainSounding = 0, busySounding = 0;
             const auto without = timed (plain, plainSounding), with = timed (drums, busySounding);
             check (with < 2000.0,
-                   "drum pad effects: 8 seconds of 96 notes a second (" + juce::String (plainSounding) + " hits sounding at the end with them off, " + juce::String (busySounding)
-                       + " with them on) render in " + juce::String (juce::roundToInt (without)) + " ms with every pad's effects off and " + juce::String (juce::roundToInt (with)) + " ms with all five on on every pad: "
-                       + juce::String (without / 80.0, 1) + " % and " + juce::String (with / 80.0, 1) + " % of real time on one core");
+                   "drum pad effects: 8 seconds of 96 notes a second (" + torq::String (plainSounding) + " hits sounding at the end with them off, " + torq::String (busySounding)
+                       + " with them on) render in " + torq::String (torq::roundToInt (without)) + " ms with every pad's effects off and " + torq::String (torq::roundToInt (with)) + " ms with all five on on every pad: "
+                       + torq::String (without / 80.0, 1) + " % and " + torq::String (with / 80.0, 1) + " % of real time on one core");
         }
 
         // Kept: by the state, a preset and a kit file; a state or preset from before has none; a factory kit takes them off.
         {
             drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Industrial")]);
             const auto unedited = ! drums.kitModified();
-            juce::MemoryBlock before;
+            torq::MemoryBlock before;
             drums.getStateInformation (before);
-            const auto plainXml = juce::AudioProcessor::getXmlFromBinary (before.getData(), (int) before.getSize());
+            const auto plainXml = torq::AudioProcessor::getXmlFromBinary (before.getData(), (int) before.getSize());
 
             set1 ((int) Sound::kick, { { Fx::compOn, 1.0f }, { Fx::compRatio, 500.0f }, { Fx::eqOn, 1.0f }, { Fx::eqBell1Gain, 7.5f } });
             set1 (thudPad, { { Fx::satOn, 1.0f }, { Fx::satType, 3.0f }, { Fx::envOn, 1.0f }, { Fx::envDecay, 90.0f } });
-            const auto limited = juce::exactlyEqual (drums.getEffect ((int) Sound::kick, Fx::compRatio), 20.0f);
+            const auto limited = torq::exactlyEqual (drums.getEffect ((int) Sound::kick, Fx::compRatio), 20.0f);
             const auto edited = drums.kitModified();
             const auto sound = play (drums, pattern, 2.5);
 
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             drums.getStateInformation (state);
-            const auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+            const auto xml = torq::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
             const auto* kept = xml != nullptr ? xml->getChildByName ("PADEFFECTS") : nullptr;
             BasicDrumsProcessor another;
             another.setStateInformation (state.getData(), (int) state.getSize());
@@ -2099,7 +2099,7 @@ namespace
             const auto oldPreset = viaPreset.getEffects ((int) Sound::kick) == PadEffects() && viaPreset.getEffects (thudPad) == PadEffects();
 
             const auto kitFolder = folder.getChildFile ("Effects Kit");
-            juce::StringArray notThere;
+            torq::StringArray notThere;
             const auto saveError = drums.saveKitWithSamples (kitFolder, notThere);
             BasicDrumsProcessor opened;
             const auto openError = opened.loadKitFile (kitFolder.getChildFile (kitFolder.getFileName() + BasicDrumsProcessor::kitFileExtension));
@@ -2121,7 +2121,7 @@ namespace
             BasicDrumsProcessor shown;
             shown.applyKit (DrumMachine::kits()[0]);
             shown.addFiles (thudPad, { thudFile });
-            std::unique_ptr<juce::AudioProcessorEditor> made (shown.createEditor());
+            std::unique_ptr<torq::AudioProcessorEditor> made (shown.createEditor());
             auto* window = dynamic_cast<DrumMachineEditor*> (made.get());
             check (window != nullptr, "drum pad effects: the window opens");
 
@@ -2160,11 +2160,11 @@ namespace
                 // The saturator's curve by its selector; the EQ's bands by a drag of a point or the selector.
                 view.setPage (DrumPadEffectsView::satPage);
                 view.stepSelector (1);
-                const auto tube = view.getSelectorText() == "Tube" && juce::exactlyEqual (shown.getEffect (kickPad, Fx::satType), 1.0f) && view.getKnobLabels().joinIntoString (", ") == "Amount, Mix";
+                const auto tube = view.getSelectorText() == "Tube" && torq::exactlyEqual (shown.getEffect (kickPad, Fx::satType), 1.0f) && view.getKnobLabels().joinIntoString (", ") == "Amount, Mix";
                 view.setPage (DrumPadEffectsView::eqPage);
                 view.dragPoint (2, 1000.0, -6.0f);
                 const auto dragged = view.getSelectorText() == "3 Bell" && std::abs (shown.getEffect (kickPad, Fx::eqBell2Freq) - 1000.0f) < 0.5f
-                                  && juce::exactlyEqual (shown.getEffect (kickPad, Fx::eqBell2Gain), -6.0f) && view.getKnobText ("Gain") == "-6.0 dB" && view.getKnobLabels().joinIntoString (", ") == "Freq, Gain, Width";
+                                  && torq::exactlyEqual (shown.getEffect (kickPad, Fx::eqBell2Gain), -6.0f) && view.getKnobText ("Gain") == "-6.0 dB" && view.getKnobLabels().joinIntoString (", ") == "Freq, Gain, Width";
                 view.stepSelector (-2);
                 const auto shelf = view.getSelectorText() == "1 Low" && view.getKnobLabels().joinIntoString (", ") == "Freq, Gain" && view.getKnobText ("Freq") == "100 Hz";
 
@@ -2206,13 +2206,13 @@ namespace
     void testDrumRows()
     {
         using BuiltInEffects::BasicDrumsProcessor;
-        const auto folder = juce::File::createTempFile ("drumrows");
+        const auto folder = torq::File::createTempFile ("drumrows");
         folder.createDirectory();
         const auto file = writeSound (folder, "Hit", tone (200.0, 2400, 0.5f));
         const auto user = DrumMachine::numSounds;
         const auto nameAt = [] (const std::vector<DrumSound>& rows, int pitch)
         {
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (auto& r : rows)
                 if (r.pitch == pitch)
@@ -2259,8 +2259,8 @@ namespace
         shown.drumMap = drums.drumSounds();
         NoteEditor editor;
         editor.readClip = [&shown] { return std::optional<NoteEditor::Shown> (shown); };
-        editor.apply = [&shown] (const NoteClip& c, const juce::String&) { shown.clip = c; };
-        editor.applyDrumMap = [&shown] (const std::vector<DrumSound>& map, const juce::String&) { shown.drumMap = map.empty() ? DrumSound::generalMidi() : map; };
+        editor.apply = [&shown] (const NoteClip& c, const torq::String&) { shown.clip = c; };
+        editor.applyDrumMap = [&shown] (const std::vector<DrumSound>& map, const torq::String&) { shown.drumMap = map.empty() ? DrumSound::generalMidi() : map; };
         editor.setBounds (0, 0, 1000, 600);
         editor.refresh();
         const auto inGrid = editor.drumRows() == drums.drumSounds() && nameAt (editor.drumRows(), 82) == "Zap";
@@ -2290,7 +2290,7 @@ namespace
     void testChokeGroups()
     {
         using BuiltInEffects::BasicDrumsProcessor;
-        const auto folder = juce::File::createTempFile ("drumchokes");
+        const auto folder = torq::File::createTempFile ("drumchokes");
         folder.createDirectory();
         const auto file = writeSound (folder, "Ring", tone (300.0, 28800, 0.4f));
         const auto user = DrumMachine::numSounds, userNote = DrumMachine::firstUserNote;
@@ -2306,7 +2306,7 @@ namespace
             noneAtFirst = noneAtFirst && drums.getChoke (pad) == 0;
 
         /** Whether `ringing`, struck at 0, is faded out by `choker` struck 50 ms later (and rang on by itself). */
-        const auto cuts = [&] (int ringing, int choker, juce::String& why)
+        const auto cuts = [&] (int ringing, int choker, torq::String& why)
         {
             const auto both = play (drums, { { ringing, 0.0, 1.0f }, { choker, 0.05, 1.0f } }, 0.4);
             const auto chokerAlone = play (drums, { { choker, 0.05, 1.0f } }, 0.4);
@@ -2330,12 +2330,12 @@ namespace
         drums.setChoke (crashPad, 3);
         drums.setChoke ((int) Sound::ride, 3);
         drums.setChoke (user, 3);
-        juce::StringArray failed;
-        juce::String why;
+        torq::StringArray failed;
+        torq::String why;
 
         for (auto [ringing, choker] : std::vector<std::pair<int, int>> { { crashNote, rideNote }, { rideNote, crashNote }, { userNote, crashNote }, { crashNote, userNote } })
             if (! cuts (ringing, choker, why))
-                failed.add (juce::String (choker) + " on " + juce::String (ringing) + " (" + why + ")");
+                failed.add (torq::String (choker) + " on " + torq::String (ringing) + " (" + why + ")");
 
         // A pad outside the group cuts nothing and is not cut; nor does a pad in another group.
         drums.setChoke ((int) Sound::clap, 4);
@@ -2370,7 +2370,7 @@ namespace
                "drum choke groups: no pad is in one to begin with; a crash, a ride and a user pad put in group 3 fade each other over 3 ms, both ways, with no click; a kick outside it and a clap in group 4 "
                "cut nothing of theirs; the hats still choke each other, and an open hat also in group 3 cuts and is cut by the crash; a sound's two notes (41 and 43) cut each other once the sound is in a group; "
                "a sound and a user pad on one note in one group both play; the same in 37-sample blocks and sample by sample"
-                   + (failed.isEmpty() ? juce::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
+                   + (failed.isEmpty() ? torq::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
 
         // Kept: by the state, a preset and a kit file; a state from before has none; a factory kit and Empty This Pad take them off.
         {
@@ -2378,7 +2378,7 @@ namespace
             drums.setChoke (kickPad, 99);
             const auto limited = drums.getChoke (kickPad) == DrumMachine::numChokeGroups;
             drums.setChoke (kickPad, 0);
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             drums.getStateInformation (state);
             BasicDrumsProcessor another;
             another.setStateInformation (state.getData(), (int) state.getSize());
@@ -2386,7 +2386,7 @@ namespace
                                 && another.getChoke ((int) Sound::lowTom) == 5 && another.getChoke (kickPad) == 0 && another.currentSettings() == drums.currentSettings()
                                 && same (play (another, busy, 0.6), first);
 
-            auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+            auto xml = torq::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
             auto stripped = 0;
 
             if (xml != nullptr)
@@ -2398,10 +2398,10 @@ namespace
                             ++stripped;
                         }
 
-            juce::MemoryBlock old;
+            torq::MemoryBlock old;
 
             if (xml != nullptr)
-                juce::AudioProcessor::copyXmlToBinary (*xml, old);
+                torq::AudioProcessor::copyXmlToBinary (*xml, old);
 
             another.setStateInformation (old.getData(), (int) old.getSize());
             const auto oldState = stripped == 5 && another.getChoke (crashPad) == 0 && another.getChoke (user) == 0 && another.getLayers (user).size() == 1;
@@ -2411,16 +2411,16 @@ namespace
             const auto fromPreset = viaPreset.getChoke (crashPad) == 3 && viaPreset.getChoke (user) == 3 && viaPreset.getChoke ((int) Sound::clap) == 4;
 
             const auto kitFolder = folder.getChildFile ("Choke Kit");
-            juce::StringArray notThere;
+            torq::StringArray notThere;
             const auto saveError = drums.saveKitWithSamples (kitFolder, notThere);
             BasicDrumsProcessor opened;
             const auto openError = opened.loadKitFile (kitFolder.getChildFile (kitFolder.getFileName() + BasicDrumsProcessor::kitFileExtension));
             const auto fromKit = opened.getChoke (crashPad) == 3 && opened.getChoke (user) == 3 && opened.getChoke ((int) Sound::lowTom) == 5;
 
             // The window: the pad's menu sets it, and the line under the knobs says who is in the group.
-            std::unique_ptr<juce::AudioProcessorEditor> made (drums.createEditor());
+            std::unique_ptr<torq::AudioProcessorEditor> made (drums.createEditor());
             auto* window = dynamic_cast<DrumMachineEditor*> (made.get());
-            juce::String crashText, kickText, hatText, userText, aloneText;
+            torq::String crashText, kickText, hatText, userText, aloneText;
 
             if (window != nullptr)
             {
@@ -2460,9 +2460,9 @@ namespace
     // The sources: 24 more synthesized sounds, which any pad can play in place of its own.
 
     /** Where a sound's energy sits, as one frequency: that of a sine that moves as much from sample to sample for its level. */
-    double registerOf (const juce::AudioBuffer<float>& b)
+    double registerOf (const torq::AudioBuffer<float>& b)
     {
-        return rate / juce::MathConstants<double>::pi * std::asin (juce::jmin (1.0, 0.5 * std::sqrt (brightnessOf (b))));
+        return rate / torq::MathConstants<double>::pi * std::asin (torq::jmin (1.0, 0.5 * std::sqrt (brightnessOf (b))));
     }
 
     void testSources()
@@ -2473,7 +2473,7 @@ namespace
 
         // The 24, by family, each with an id of its own that finds it again.
         {
-            juce::StringArray ids, families;
+            torq::StringArray ids, families;
             auto found = true;
 
             for (int s = 1; s <= n; ++s)
@@ -2501,23 +2501,23 @@ namespace
             BasicDrumsProcessor drums;
             drums.applyKit (DrumMachine::kits()[0]);
             set (drums.levelParameter(), 0.0f);
-            const auto silentBefore = juce::exactlyEqual (peakOf (play (drums, { { userNote, 0.0, 1.0f } }, 0.2)), 0.0f);
-            juce::StringArray said, bad;
+            const auto silentBefore = torq::exactlyEqual (peakOf (play (drums, { { userNote, 0.0, 1.0f } }, 0.2)), 0.0f);
+            torq::StringArray said, bad;
             float worstStart = 0.0f, worstEnd = 0.0f;
 
             for (int s = 1; s <= n; ++s)
             {
                 const auto& info = DrumMachine::sourceInfo (s);
-                const juce::String name (info.name);
+                const torq::String name (info.name);
                 drums.setSource (user, s);
                 const auto decay = drums.parameterOf (user, "decay")->get();
                 const auto seconds = decay * 0.001 + 0.5;
                 const auto out = play (drums, { { userNote, 0.0, 1.0f } }, seconds);
-                const auto peak = peakOf (out), peakDb = juce::Decibels::gainToDecibels (peak);
+                const auto peak = peakOf (out), peakDb = torq::Decibels::gainToDecibels (peak);
                 const auto hz = registerOf (out);
                 const auto last = lastSounding (out);
-                const auto* range = std::find_if (std::begin (ranges), std::end (ranges), [&info] (const Range& r) { return juce::String (r.family) == info.family; });
-                said.add (name + " " + juce::String (peakDb, 1) + " dB " + juce::String (juce::roundToInt (hz)) + " Hz " + juce::String (juce::roundToInt (last / rate * 1000.0)) + " ms");
+                const auto* range = std::find_if (std::begin (ranges), std::end (ranges), [&info] (const Range& r) { return torq::String (r.family) == info.family; });
+                said.add (name + " " + torq::String (peakDb, 1) + " dB " + torq::String (torq::roundToInt (hz)) + " Hz " + torq::String (torq::roundToInt (last / rate * 1000.0)) + " ms");
 
                 if (std::abs (decay - info.decayMs) > 1.0e-4f * info.decayMs || drums.getPadName (user) != name)
                     bad.add (name + ": its decay or its name is not the pad's");
@@ -2527,13 +2527,13 @@ namespace
 
                 // It lasts about its decay: no longer than it and 60 ms, no shorter than two fifths of it.
                 if (last > (int) ((decay * 0.001 + 0.06) * rate) || last < (int) (decay * 0.0004 * rate))
-                    bad.add (name + ": ends at " + juce::String (juce::roundToInt (last / rate * 1000.0)) + " ms");
+                    bad.add (name + ": ends at " + torq::String (torq::roundToInt (last / rate * 1000.0)) + " ms");
 
-                const auto first = juce::jmax (std::abs (out.getSample (0, 0)), std::abs (out.getSample (1, 0)));
-                const auto second = juce::jmax (std::abs (out.getSample (0, 1)), std::abs (out.getSample (1, 1)));
-                const auto tail = peakOf (out, juce::jmax (0, last - 48), 49);
-                worstStart = juce::jmax (worstStart, second / peak);
-                worstEnd = juce::jmax (worstEnd, tail / peak);
+                const auto first = torq::jmax (std::abs (out.getSample (0, 0)), std::abs (out.getSample (1, 0)));
+                const auto second = torq::jmax (std::abs (out.getSample (0, 1)), std::abs (out.getSample (1, 1)));
+                const auto tail = peakOf (out, torq::jmax (0, last - 48), 49);
+                worstStart = torq::jmax (worstStart, second / peak);
+                worstEnd = torq::jmax (worstEnd, tail / peak);
 
                 if (first > 0.02f * peak || second > 0.2f * peak || tail > 0.01f * peak)
                     bad.add (name + ": steps at its start or end");
@@ -2557,25 +2557,25 @@ namespace
 
                 // (What is all at the top already has nowhere higher to go: it is only another sound.)
                 if (same (up, out) || (hz < 8000.0 && registerOf (up) < hz * 1.05))
-                    bad.add (name + ": tune (" + juce::String (juce::roundToInt (registerOf (up))) + " Hz an octave up)");
+                    bad.add (name + ": tune (" + torq::String (torq::roundToInt (registerOf (up))) + " Hz an octave up)");
 
                 if (lastSounding (shorter) > last - (int) (decay * 0.0002 * rate))
                     bad.add (name + ": decay");
 
                 if (registerOf (bright) <= registerOf (dark))
-                    bad.add (name + ": tone (" + juce::String (juce::roundToInt (registerOf (dark))) + " to " + juce::String (juce::roundToInt (registerOf (bright))) + " Hz)");
+                    bad.add (name + ": tone (" + torq::String (torq::roundToInt (registerOf (dark))) + " to " + torq::String (torq::roundToInt (registerOf (bright))) + " Hz)");
             }
 
             // Taken off, the pad is silent again and its decay back at the top.
             drums.setSource (user, 0);
-            const auto silentAfter = juce::exactlyEqual (peakOf (play (drums, { { userNote, 0.0, 1.0f } }, 0.2)), 0.0f) && juce::exactlyEqual (drums.parameterOf (user, "decay")->get(), 5000.0f)
+            const auto silentAfter = torq::exactlyEqual (peakOf (play (drums, { { userNote, 0.0, 1.0f } }, 0.2)), 0.0f) && torq::exactlyEqual (drums.parameterOf (user, "decay")->get(), 5000.0f)
                                   && drums.getPadName (user) == "Pad 31";
 
             check (silentBefore && bad.isEmpty() && silentAfter,
                    "drum sources: each on a user pad sounds at its family's level and register, lasts about its decay, starts from silence (its second sample at most "
-                       + juce::String (worstStart * 100.0f, 1) + " % of its peak) and ends at nothing (" + juce::String (worstEnd * 100.0f, 2) + " %); half the velocity is half the level, "
+                       + torq::String (worstStart * 100.0f, 1) + " % of its peak) and ends at nothing (" + torq::String (worstEnd * 100.0f, 2) + " %); half the velocity is half the level, "
                        "an octave of Tune moves it up, half the Decay shortens it, Tone brightens it; taken off, the pad is silent again: " + said.joinIntoString ("; ")
-                       + (bad.isEmpty() ? juce::String() : " (FAILED: " + bad.joinIntoString ("; ") + ")"));
+                       + (bad.isEmpty() ? torq::String() : " (FAILED: " + bad.joinIntoString ("; ") + ")"));
         }
 
         // On the sounds' pads, a source in place of each sound: the kit's no-click checks, restrikes, the hats' chokes and All Sound Off among them.
@@ -2638,7 +2638,7 @@ namespace
             const auto sameAtAnySize = same (first, again) && same (first, odd) && same (first, one) && peakOf (first) > 0.05f && peakOf (first) < 1.0f;
 
             // A long source cut by a short one in its group fades, with no click (in a kit with nothing on its bus, so the one can be taken from the other).
-            juce::String why;
+            torq::String why;
             const auto choked = [&why, userNote]
             {
                 BasicDrumsProcessor plain;
@@ -2655,13 +2655,13 @@ namespace
 
             // The state, a preset and a kit file keep them, by id; a state that names a source there is none of has none on that pad.
             const auto edited = drums.kitModified();
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             drums.getStateInformation (state);
             BasicDrumsProcessor another;
             another.setStateInformation (state.getData(), (int) state.getSize());
             const auto fromState = another.currentSettings() == drums.currentSettings() && same (play (another, pattern, 2.5), first)
                                 && another.getSource ((int) Sound::kick) == DrumMachine::sourceWithId ("rumbleKick");
-            auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+            auto xml = torq::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
             auto renamed = 0, named = 0;
 
             if (xml != nullptr)
@@ -2678,10 +2678,10 @@ namespace
                             }
                         }
 
-            juce::MemoryBlock strange;
+            torq::MemoryBlock strange;
 
             if (xml != nullptr)
-                juce::AudioProcessor::copyXmlToBinary (*xml, strange);
+                torq::AudioProcessor::copyXmlToBinary (*xml, strange);
 
             another.setStateInformation (strange.getData(), (int) strange.getSize());
             const auto unknown = named == 14 && renamed == 1 && another.getSource ((int) Sound::kick) == 0 && another.getSource (user) == 1;
@@ -2691,8 +2691,8 @@ namespace
             viaPreset.setPresetTexts (drums.getPresetTexts());
             const auto fromPreset = viaPreset.currentSettings() == drums.currentSettings();
 
-            const auto folder = juce::File::createTempFile ("drumsources");
-            juce::StringArray notThere;
+            const auto folder = torq::File::createTempFile ("drumsources");
+            torq::StringArray notThere;
             const auto saveError = drums.saveKitWithSamples (folder, notThere);
             BasicDrumsProcessor opened;
             const auto openError = opened.loadKitFile (folder.getChildFile (folder.getFileName() + BasicDrumsProcessor::kitFileExtension));
@@ -2724,7 +2724,7 @@ namespace
         {
             BasicDrumsProcessor drums;
             drums.applyKit (DrumMachine::kits()[0]);
-            std::unique_ptr<juce::AudioProcessorEditor> made (drums.createEditor());
+            std::unique_ptr<torq::AudioProcessorEditor> made (drums.createEditor());
             auto* window = dynamic_cast<DrumMachineEditor*> (made.get());
             check (window != nullptr, "drum sources: the window opens");
 
@@ -2766,8 +2766,8 @@ namespace
             for (int i = 0; i < n; ++i)
                 sum += std::pow (0.5 * (out.getSample (0, i) + out.getSample (1, i)), 2.0);
 
-            std::cout << note << " " << DrumMachine::nameOf (*DrumMachine::soundFor (note)) << ": peak " << juce::Decibels::gainToDecibels (peakOf (out))
-                      << " dB, rms(100ms) " << juce::Decibels::gainToDecibels ((float) std::sqrt (sum / n)) << " dB";
+            std::cout << note << " " << DrumMachine::nameOf (*DrumMachine::soundFor (note)) << ": peak " << torq::Decibels::gainToDecibels (peakOf (out))
+                      << " dB, rms(100ms) " << torq::Decibels::gainToDecibels ((float) std::sqrt (sum / n)) << " dB";
 
             // Its Modern type against it, for modernTrimDb.
             if (const auto sound = *DrumMachine::soundFor (note); DrumMachine::hasTypes (sound))
@@ -2775,8 +2775,8 @@ namespace
                 drums.setType (sound, DrumMachine::modernType);
                 const auto modern = play (drums, { { note, 0.0, 1.0f } }, 0.5);
                 drums.setType (sound, DrumMachine::classicType);
-                std::cout << "; Modern peak " << juce::Decibels::gainToDecibels (peakOf (modern)) << " dB ("
-                          << juce::Decibels::gainToDecibels (peakOf (modern)) - juce::Decibels::gainToDecibels (peakOf (out)) << " dB against it)";
+                std::cout << "; Modern peak " << torq::Decibels::gainToDecibels (peakOf (modern)) << " dB ("
+                          << torq::Decibels::gainToDecibels (peakOf (modern)) - torq::Decibels::gainToDecibels (peakOf (out)) << " dB against it)";
             }
 
             std::cout << std::endl;
@@ -2788,43 +2788,43 @@ namespace
             drums.setSource (DrumMachine::numSounds, source);
             const auto out = play (drums, { { DrumMachine::firstUserNote, 0.0, 1.0f } }, 4.0);
             const auto last = lastSounding (out);
-            std::cout << "source " << source << " " << DrumMachine::sourceInfo (source).name << ": peak " << juce::Decibels::gainToDecibels (peakOf (out))
-                      << " dB, rms(100ms) " << juce::Decibels::gainToDecibels (out.getRMSLevel (0, 0, (int) (0.1 * rate))) << " dB, ends at " << juce::roundToInt (last / rate * 1000.0)
-                      << " ms, 60 dB down by " << juce::roundToInt ([&] { auto i = last; const auto floor = peakOf (out) * 0.001f; while (i > 0 && std::abs (out.getSample (0, i)) < floor && std::abs (out.getSample (1, i)) < floor) --i; return i; }() / rate * 1000.0)
+            std::cout << "source " << source << " " << DrumMachine::sourceInfo (source).name << ": peak " << torq::Decibels::gainToDecibels (peakOf (out))
+                      << " dB, rms(100ms) " << torq::Decibels::gainToDecibels (out.getRMSLevel (0, 0, (int) (0.1 * rate))) << " dB, ends at " << torq::roundToInt (last / rate * 1000.0)
+                      << " ms, 60 dB down by " << torq::roundToInt ([&] { auto i = last; const auto floor = peakOf (out) * 0.001f; while (i > 0 && std::abs (out.getSample (0, i)) < floor && std::abs (out.getSample (1, i)) < floor) --i; return i; }() / rate * 1000.0)
                       << " ms, trim " << DrumMachine::sourceInfo (source).trimDb << std::endl;
         }
     }
 }
 
-void saveDrumMachineWindow (const juce::File& folder)
+void saveDrumMachineWindow (const torq::File& folder)
 {
     folder.createDirectory();
     BuiltInEffects::BasicDrumsProcessor drums;
     drums.prepareToPlay (rate, 512);
     drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Warehouse")]);
-    std::unique_ptr<juce::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
+    std::unique_ptr<torq::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
 
     for (auto theme : { "Dark", "Light" })
     {
         Theme::apply (Theme::make (theme, "Blue"));
         const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
-        auto file = folder.getChildFile (juce::String ("drums-") + theme + ".png");
+        auto file = folder.getChildFile (torq::String ("drums-") + theme + ".png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << std::endl;
     }
 
     // And with a pad that plays samples selected: three layers on the snare, made here, spread across the velocities.
-    const auto sounds = juce::File::createTempFile ("drumwindowsounds");
+    const auto sounds = torq::File::createTempFile ("drumwindowsounds");
     sounds.createDirectory();
-    juce::Array<juce::File> hits;
+    torq::Array<torq::File> hits;
     int n = 0;
 
     for (auto name : { "Snare Soft", "Snare Medium", "Snare Hard" })
     {
-        juce::Random random (17 + n);
-        juce::AudioBuffer<float> hit (1, 9600 + 2400 * n);
+        torq::Random random (17 + n);
+        torq::AudioBuffer<float> hit (1, 9600 + 2400 * n);
 
         for (int i = 0; i < hit.getNumSamples(); ++i)
             hit.setSample (0, i, (0.3f + 0.2f * (float) n) * (float) std::exp (-(double) i / (1500.0 + 500.0 * n))
@@ -2839,7 +2839,7 @@ void saveDrumMachineWindow (const juce::File& folder)
         // A user pad too, with a name and a colour of its own, on the kick's note.
         drums.addFiles (DrumMachine::numSounds, { hits[2] });
         drums.setPadName (DrumMachine::numSounds, "Kick Layer");
-        drums.setPadColour (DrumMachine::numSounds, juce::Colour (0xffe8604c));
+        drums.setPadColour (DrumMachine::numSounds, torq::Colour (0xffe8604c));
         drums.setPadNote (DrumMachine::numSounds, 36);
         drumWindow->addFiles (Sound::snare, hits);
         drumWindow->pressLayerButton ("spread");
@@ -2848,8 +2848,8 @@ void saveDrumMachineWindow (const juce::File& folder)
         // A hit on it, so the layers say its velocity and the one that played is lit.
         {
             drums.auditionPad ((int) Sound::snare, 100.0f / 127.0f);
-            juce::AudioBuffer<float> block (2, 512);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> block (2, 512);
+            torq::MidiBuffer midi;
             drums.processBlock (block, midi);
             drumWindow->showHits();
         }
@@ -2858,10 +2858,10 @@ void saveDrumMachineWindow (const juce::File& folder)
         {
             Theme::apply (Theme::make (theme, "Blue"));
             const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
-            auto file = folder.getChildFile (juce::String ("drums-sample-") + theme + ".png");
+            auto file = folder.getChildFile (torq::String ("drums-sample-") + theme + ".png");
             file.deleteFile();
-            juce::FileOutputStream out (file);
-            juce::PNGImageFormat().writeImageToStream (image, out);
+            torq::FileOutputStream out (file);
+            torq::PNGImageFormat().writeImageToStream (image, out);
             std::cout << file.getFullPathName() << std::endl;
         }
 
@@ -2879,8 +2879,8 @@ void saveDrumMachineWindow (const juce::File& folder)
             drums.setEffect (snare, f, v);
 
         drums.auditionPad (snare, 100.0f / 127.0f);
-        juce::AudioBuffer<float> block (2, 4800);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 4800);
+        torq::MidiBuffer midi;
         drums.processBlock (block, midi);
         Theme::apply (Theme::make ("Dark", "Blue"));
         auto& effects = drumWindow->getEffectsView();
@@ -2892,8 +2892,8 @@ void saveDrumMachineWindow (const juce::File& folder)
             const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
             auto file = folder.getChildFile ("drums-effects-" + DrumPadEffectsView::pageNames()[page].toLowerCase() + ".png");
             file.deleteFile();
-            juce::FileOutputStream out (file);
-            juce::PNGImageFormat().writeImageToStream (image, out);
+            torq::FileOutputStream out (file);
+            torq::PNGImageFormat().writeImageToStream (image, out);
             std::cout << file.getFullPathName() << std::endl;
         }
     }
@@ -2911,7 +2911,7 @@ struct DemoRow
 
 /** Renders four bars of a groove fitting each kit (a fill in the last bar, a crash on the first)
     to <folder>/Basic Drums - <kit>.wav, 48 kHz, 24-bit, with the tail. */
-void saveDrumMachineDemos (const juce::File& folder)
+void saveDrumMachineDemos (const torq::File& folder)
 {
     struct Groove
     {
@@ -2965,11 +2965,11 @@ void saveDrumMachineDemos (const juce::File& folder)
     for (auto& groove : all)
     {
         // A playhead at the groove's tempo, so the delay echoes in time with it.
-        struct Tempo final : juce::AudioPlayHead
+        struct Tempo final : torq::AudioPlayHead
         {
             double bpm = 120.0;
 
-            juce::Optional<PositionInfo> getPosition() const override
+            torq::Optional<PositionInfo> getPosition() const override
             {
                 PositionInfo info;
                 info.setBpm (bpm);
@@ -2994,16 +2994,16 @@ void saveDrumMachineDemos (const juce::File& folder)
         notes.push_back ({ 49, 64 * step, 0.9f });
         notes.push_back ({ 36, 64 * step, 1.0f });
         const auto audio = play (drums, notes, 64 * step + 3.0);
-        auto file = folder.getChildFile (juce::String ("Basic Drums - ") + groove.kit + ".wav");
+        auto file = folder.getChildFile (torq::String ("Basic Drums - ") + groove.kit + ".wav");
         file.deleteFile();
 
-        std::unique_ptr<juce::OutputStream> stream (new juce::FileOutputStream (file));
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
+        std::unique_ptr<torq::OutputStream> stream (new torq::FileOutputStream (file));
+        const auto options = torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
 
-        if (auto writer = juce::WavAudioFormat().createWriterFor (stream, options))
+        if (auto writer = torq::WavAudioFormat().createWriterFor (stream, options))
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
 
-        std::cout << file.getFileName() << ": peak " << juce::Decibels::gainToDecibels (peakOf (audio)) << " dB" << std::endl;
+        std::cout << file.getFileName() << ": peak " << torq::Decibels::gainToDecibels (peakOf (audio)) << " dB" << std::endl;
     }
 }
 
@@ -3013,38 +3013,38 @@ void saveDrumMachineDemos (const juce::File& folder)
     guide-drums-effects.png (the Effects' EQ page), guide-drums-sources.png (the selector's menu
     of the pad's own choices and the sources, drawn with the app's menu drawing) and guide-drums-import.png (the report after a folder of sounds is
     imported). Every sample is made here, in a folder of this run's own that is taken away. */
-void saveDrumGuidePictures (const juce::File& folder)
+void saveDrumGuidePictures (const torq::File& folder)
 {
     folder.createDirectory();
     Theme::apply (Theme::make ("Dark", "Blue"));
-    const auto sounds = juce::File::createTempFile ("drumguidesounds");
+    const auto sounds = torq::File::createTempFile ("drumguidesounds");
     sounds.createDirectory();
 
-    const auto hitNamed = [&sounds] (const juce::String& name, int seed, int frames, double ring, const juce::File& in = {})
+    const auto hitNamed = [&sounds] (const torq::String& name, int seed, int frames, double ring, const torq::File& in = {})
     {
-        juce::Random random (seed);
-        juce::AudioBuffer<float> hit (1, frames);
+        torq::Random random (seed);
+        torq::AudioBuffer<float> hit (1, frames);
 
         for (int i = 0; i < frames; ++i)
             hit.setSample (0, i, 0.5f * (float) std::exp (-(double) i / ring) * (0.6f * (random.nextFloat() * 2.0f - 1.0f) + 0.4f * (float) std::sin (0.024 * i)));
 
-        return writeSound (in == juce::File() ? sounds : in, name, hit);
+        return writeSound (in == torq::File() ? sounds : in, name, hit);
     };
 
-    const auto save = [&folder] (const juce::String& name, const juce::Image& image)
+    const auto save = [&folder] (const torq::String& name, const torq::Image& image)
     {
         auto file = folder.getChildFile (name + ".png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << " " << image.getWidth() << " x " << image.getHeight() << std::endl;
     };
 
     const auto hitPad = [] (BuiltInEffects::BasicDrumsProcessor& drums, DrumMachineEditor& window, int pad, int velocity)
     {
         drums.auditionPad (pad, (float) velocity / 127.0f);
-        juce::AudioBuffer<float> block (2, 4800);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 4800);
+        torq::MidiBuffer midi;
         drums.processBlock (block, midi);
         window.showHits();
         window.getEffectsView().refresh();
@@ -3055,7 +3055,7 @@ void saveDrumGuidePictures (const juce::File& folder)
         BuiltInEffects::BasicDrumsProcessor drums;
         drums.prepareToPlay (rate, 512);
         drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Bunker")]);
-        std::unique_ptr<juce::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
         save ("guide-drums", window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f));
 
         // The selector's menu open on the kick's pad: the pad's own choices, then the sources under their families.
@@ -3065,10 +3065,10 @@ void saveDrumGuidePictures (const juce::File& folder)
             // it is drawn here with the app's own menu drawing: the same rows, headings and tick.
             auto base = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
             auto& look = window->getLookAndFeel();
-            const juce::PopupMenu::Options options;
-            struct Row { juce::String text; bool heading; };
+            const torq::PopupMenu::Options options;
+            struct Row { torq::String text; bool heading; };
             std::vector<Row> rows;
-            juce::String family;
+            torq::String family;
 
             for (auto& own : DrumMachine::typeNamesFor (Sound::kick))
                 rows.push_back ({ own, false });
@@ -3102,12 +3102,12 @@ void saveDrumGuidePictures (const juce::File& folder)
                 tall[i >= second ? 1 : 0] += h;
             }
 
-            const auto total = juce::jmax (tall[0], tall[1]);
-            juce::Image menu (juce::Image::ARGB, width * 4, total * 2, true);
+            const auto total = torq::jmax (tall[0], tall[1]);
+            torq::Image menu (torq::Image::ARGB, width * 4, total * 2, true);
             {
-                juce::Graphics g (menu);
-                g.addTransform (juce::AffineTransform::scale (2.0f));
-                g.fillAll (look.findColour (juce::PopupMenu::backgroundColourId).withAlpha (1.0f));
+                torq::Graphics g (menu);
+                g.addTransform (torq::AffineTransform::scale (2.0f));
+                g.fillAll (look.findColour (torq::PopupMenu::backgroundColourId).withAlpha (1.0f));
                 look.drawPopupMenuBackgroundWithOptions (g, width * 2, total, options);
                 int y = 2;
 
@@ -3116,7 +3116,7 @@ void saveDrumGuidePictures (const juce::File& folder)
                     if (i == second)
                         y = 2;
 
-                    const juce::Rectangle<int> area (i >= second ? width : 0, y, width, heights[i]);
+                    const torq::Rectangle<int> area (i >= second ? width : 0, y, width, heights[i]);
 
                     if (rows[i].heading)
                     {
@@ -3124,7 +3124,7 @@ void saveDrumGuidePictures (const juce::File& folder)
                     }
                     else
                     {
-                        juce::PopupMenu::Item item (rows[i].text);
+                        torq::PopupMenu::Item item (rows[i].text);
                         item.setID ((int) i + 1);
                         item.setTicked (rows[i].text == drumWindow->getTypeText());
                         look.drawPopupMenuItemWithOptions (g, area, rows[i].text == "Distorted Kick", item, options);
@@ -3136,10 +3136,10 @@ void saveDrumGuidePictures (const juce::File& folder)
 
             {
                 const auto where = (selector->getScreenBounds().getBottomLeft() - window->getScreenPosition()) * 2;
-                const auto x = juce::jmin (where.x, base.getWidth() - menu.getWidth() - 16);
-                const auto y = juce::jmax (8, juce::jmin (where.y + 4, base.getHeight() - menu.getHeight() - 8));
-                juce::Graphics g (base);
-                g.setColour (juce::Colours::black.withAlpha (0.4f));
+                const auto x = torq::jmin (where.x, base.getWidth() - menu.getWidth() - 16);
+                const auto y = torq::jmax (8, torq::jmin (where.y + 4, base.getHeight() - menu.getHeight() - 8));
+                torq::Graphics g (base);
+                g.setColour (torq::Colours::black.withAlpha (0.4f));
                 g.fillRect (x - 6, y - 6, menu.getWidth() + 12, menu.getHeight() + 12);
                 g.setOpacity (1.0f);
                 g.drawImageAt (menu, x, y);
@@ -3154,13 +3154,13 @@ void saveDrumGuidePictures (const juce::File& folder)
         BuiltInEffects::BasicDrumsProcessor drums;
         drums.prepareToPlay (rate, 512);
         drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Warehouse")]);
-        std::unique_ptr<juce::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
 
         if (auto* drumWindow = dynamic_cast<DrumMachineEditor*> (window.get()))
         {
             drums.addFiles (DrumMachine::numSounds, { hitNamed ("Low Thud", 5, 12000, 2500.0) });
             drums.setPadName (DrumMachine::numSounds, "Kick Layer");
-            drums.setPadColour (DrumMachine::numSounds, juce::Colour (0xffe8604c));
+            drums.setPadColour (DrumMachine::numSounds, torq::Colour (0xffe8604c));
             drums.setPadNote (DrumMachine::numSounds, 36);
             drums.setSource (DrumMachine::numSounds + 1, DrumMachine::sourceWithId ("zap"));
             drums.setChoke ((int) Sound::snare, 2);
@@ -3198,7 +3198,7 @@ void saveDrumGuidePictures (const juce::File& folder)
 
         BuiltInEffects::BasicDrumsProcessor drums;
         drums.prepareToPlay (rate, 512);
-        std::unique_ptr<juce::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> window (drums.createEditorAndMakeActive());
         auto plan = DrumKitImport::fromFolder (kit);
         DrumKitImport::place (plan);
         const auto error = DrumKitImport::apply (drums, plan);
@@ -3209,11 +3209,11 @@ void saveDrumGuidePictures (const juce::File& folder)
             auto base = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
 
             // The report as the import shows it: the same title, words and button.
-            juce::AlertWindow report ("Imported " + plan.name, plan.report.joinIntoString ("\n\n"), juce::MessageBoxIconType::InfoIcon);
+            torq::AlertWindow report ("Imported " + plan.name, plan.report.joinIntoString ("\n\n"), torq::MessageBoxIconType::InfoIcon);
             report.addButton ("OK", 1);
             const auto box = report.createComponentSnapshot (report.getLocalBounds(), true, 2.0f);
-            juce::Graphics g (base);
-            g.fillAll (juce::Colours::black.withAlpha (0.35f));
+            torq::Graphics g (base);
+            g.fillAll (torq::Colours::black.withAlpha (0.35f));
             g.drawImageAt (box, (base.getWidth() - box.getWidth()) / 2, (base.getHeight() - box.getHeight()) / 2);
             save ("guide-drums-import", base);
         }
@@ -3230,22 +3230,22 @@ void saveDrumGuidePictures (const juce::File& folder)
     a hard hit, a softer one, then five semitones down and five up), and each in two bars at
     130 BPM in the part its family plays, over a plain groove of the Low Rumble kit ("NN Name -
     pattern.wav"). The kit's level is at 0 dB for the hits alone. */
-void saveDrumSourceClips (const juce::File& folder)
+void saveDrumSourceClips (const torq::File& folder)
 {
     folder.createDirectory();
     const auto user = DrumMachine::numSounds, note = DrumMachine::firstUserNote;
 
-    const auto write = [&folder] (const juce::String& name, const juce::AudioBuffer<float>& audio)
+    const auto write = [&folder] (const torq::String& name, const torq::AudioBuffer<float>& audio)
     {
         auto file = folder.getChildFile (name + ".wav");
         file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream (new juce::FileOutputStream (file));
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
+        std::unique_ptr<torq::OutputStream> stream (new torq::FileOutputStream (file));
+        const auto options = torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
 
-        if (auto writer = juce::WavAudioFormat().createWriterFor (stream, options))
+        if (auto writer = torq::WavAudioFormat().createWriterFor (stream, options))
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
 
-        std::cout << file.getFileName() << ": peak " << juce::Decibels::gainToDecibels (peakOf (audio)) << " dB" << std::endl;
+        std::cout << file.getFileName() << ": peak " << torq::Decibels::gainToDecibels (peakOf (audio)) << " dB" << std::endl;
     };
 
     // The part each family plays (x hard, o soft), and what of the groove gives way to it.
@@ -3258,7 +3258,7 @@ void saveDrumSourceClips (const juce::File& folder)
     for (int s = 1; s <= DrumMachine::numSources; ++s)
     {
         const auto& info = DrumMachine::sourceInfo (s);
-        const auto name = juce::String (s).paddedLeft ('0', 2) + " " + info.name;
+        const auto name = torq::String (s).paddedLeft ('0', 2) + " " + info.name;
         const auto gap = info.decayMs * 0.001 + 0.25;
 
         BuiltInEffects::BasicDrumsProcessor alone;
@@ -3271,7 +3271,7 @@ void saveDrumSourceClips (const juce::File& folder)
         {
             set (alone.parameterOf (user, "tune"), semitones);
             const auto tuned = play (alone, { { note, 0.0, 1.0f } }, gap + 0.3);
-            juce::AudioBuffer<float> longer (2, clip.getNumSamples() + tuned.getNumSamples());
+            torq::AudioBuffer<float> longer (2, clip.getNumSamples() + tuned.getNumSamples());
 
             for (int ch = 0; ch < 2; ++ch)
             {
@@ -3285,9 +3285,9 @@ void saveDrumSourceClips (const juce::File& folder)
         write (name, clip);
 
         // A cymbal rings across the bar: the ride on the beats, the crash on the one.
-        const auto* part = std::find_if (std::begin (parts), std::end (parts), [&info] (const Part& p) { return juce::String (p.family) == info.family; });
-        const auto steps = juce::String (info.id) == "darkRide" ? "x...x...x...x..." : juce::String (info.id) == "trashCrash" ? "x..............." : juce::String (info.id) == "subDrop" ? "x..............." : part->steps;
-        const auto instead = juce::String (info.id) == "darkRide" || juce::String (info.id) == "trashCrash" ? -1 : part->instead;
+        const auto* part = std::find_if (std::begin (parts), std::end (parts), [&info] (const Part& p) { return torq::String (p.family) == info.family; });
+        const auto steps = torq::String (info.id) == "darkRide" ? "x...x...x...x..." : torq::String (info.id) == "trashCrash" ? "x..............." : torq::String (info.id) == "subDrop" ? "x..............." : part->steps;
+        const auto instead = torq::String (info.id) == "darkRide" || torq::String (info.id) == "trashCrash" ? -1 : part->instead;
 
         BuiltInEffects::BasicDrumsProcessor kit;
         kit.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Low Rumble")]);
@@ -3308,22 +3308,22 @@ void saveDrumSourceClips (const juce::File& folder)
                     notes.push_back ({ note, (bar * 16 + i) * step, steps[i] == 'x' ? 1.0f : 0.6f });
         }
 
-        write (name + " - pattern", play (kit, notes, 32 * step + juce::jmin (3.0, info.decayMs * 0.001 + 0.5)));
+        write (name + " - pattern", play (kit, notes, 32 * step + torq::jmin (3.0, info.decayMs * 0.001 + 0.5)));
     }
 }
 
-void saveDrumMachineSounds (const juce::File& folder)
+void saveDrumMachineSounds (const torq::File& folder)
 {
     folder.createDirectory();
 
-    const auto write = [&folder] (const juce::String& name, const juce::AudioBuffer<float>& audio)
+    const auto write = [&folder] (const torq::String& name, const torq::AudioBuffer<float>& audio)
     {
         auto file = folder.getChildFile (name + ".wav");
         file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream (new juce::FileOutputStream (file));
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
+        std::unique_ptr<torq::OutputStream> stream (new torq::FileOutputStream (file));
+        const auto options = torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
 
-        if (auto writer = juce::WavAudioFormat().createWriterFor (stream, options))
+        if (auto writer = torq::WavAudioFormat().createWriterFor (stream, options))
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
     };
 
@@ -3335,17 +3335,17 @@ void saveDrumMachineSounds (const juce::File& folder)
     for (int note = DrumMachine::firstNote; note <= DrumMachine::lastNote; ++note)
     {
         const auto sound = *DrumMachine::soundFor (note);
-        const auto seconds = juce::jmin (6.0, drums.parameterOf (sound, "decay")->get() * 0.001 * 1.3 + 0.3);
+        const auto seconds = torq::jmin (6.0, drums.parameterOf (sound, "decay")->get() * 0.001 * 1.3 + 0.3);
 
         for (auto velocity : { 127, 80, 40 })
         {
-            write ("Standard " + juce::String (note) + " " + DrumMachine::nameOf (sound) + " v" + juce::String (velocity),
+            write ("Standard " + torq::String (note) + " " + DrumMachine::nameOf (sound) + " v" + torq::String (velocity),
                    play (drums, { { note, 0.0, (float) velocity / 127.0f } }, seconds));
 
             if (DrumMachine::hasTypes (sound))
             {
                 drums.setType (sound, DrumMachine::modernType);
-                write ("Modern " + juce::String (note) + " " + DrumMachine::nameOf (sound) + " v" + juce::String (velocity),
+                write ("Modern " + torq::String (note) + " " + DrumMachine::nameOf (sound) + " v" + torq::String (velocity),
                        play (drums, { { note, 0.0, (float) velocity / 127.0f } }, seconds));
                 drums.setType (sound, DrumMachine::classicType);
             }

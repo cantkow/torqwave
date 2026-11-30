@@ -8,36 +8,36 @@ namespace ClipEffects
 {
 namespace
 {
-    juce::String address (const AudioDocument::Snapshot& s)
+    torq::String address (const AudioDocument::Snapshot& s)
     {
-        return juce::String::toHexString ((juce::pointer_sized_int) s.get());
+        return torq::String::toHexString ((torq::pointer_sized_int) s.get());
     }
 
-    std::unique_ptr<juce::XmlElement> parse (const juce::String& chain)
+    std::unique_ptr<torq::XmlElement> parse (const torq::String& chain)
     {
-        auto xml = chain.isNotEmpty() ? juce::parseXML (chain) : nullptr;
-        return xml != nullptr && xml->hasTagName ("TORQWAVE_RACK") ? std::move (xml) : std::make_unique<juce::XmlElement> ("TORQWAVE_RACK");
+        auto xml = chain.isNotEmpty() ? torq::parseXML (chain) : nullptr;
+        return xml != nullptr && xml->hasTagName ("TORQWAVE_RACK") ? std::move (xml) : std::make_unique<torq::XmlElement> ("TORQWAVE_RACK");
     }
 
-    juce::String text (const juce::XmlElement& rack)
+    torq::String text (const torq::XmlElement& rack)
     {
-        return rack.getNumChildElements() > 0 ? rack.toString (juce::XmlElement::TextFormat().singleLine().withoutHeader()) : juce::String();
+        return rack.getNumChildElements() > 0 ? rack.toString (torq::XmlElement::TextFormat().singleLine().withoutHeader()) : torq::String();
     }
 
-    juce::XmlElement* slotAt (juce::XmlElement& rack, int index)
+    torq::XmlElement* slotAt (torq::XmlElement& rack, int index)
     {
-        return juce::isPositiveAndBelow (index, rack.getNumChildElements()) ? rack.getChildElement (index) : nullptr;
+        return torq::isPositiveAndBelow (index, rack.getNumChildElements()) ? rack.getChildElement (index) : nullptr;
     }
 }
 
-juce::String key (const SessionState& s, const SessionClip& c)
+torq::String key (const SessionState& s, const SessionClip& c)
 {
     if (! c.effects.isOn() || c.audio == nullptr)
         return {};
 
-    juce::String k;
-    k << juce::String (s.sampleRate, 1) << " st" << juce::String (c.effects.semitones, 6)
-      << " fx" << juce::String::toHexString (c.effects.chain.hashCode64()) << ":" << c.effects.chain.length()
+    torq::String k;
+    k << torq::String (s.sampleRate, 1) << " st" << torq::String (c.effects.semitones, 6)
+      << " fx" << torq::String::toHexString (c.effects.chain.hashCode64()) << ":" << c.effects.chain.length()
       << " n" << c.length;
 
     if (c.comp.empty() || c.takes.empty())
@@ -75,7 +75,7 @@ void dropStale (SessionState& s)
             }
 }
 
-AudioDocument::Snapshot render (const SessionState& s, const SessionClip& c, juce::AudioPluginFormatManager& formats, juce::String& error,
+AudioDocument::Snapshot render (const SessionState& s, const SessionClip& c, torq::AudioPluginFormatManager& formats, torq::String& error,
                                 const std::function<bool (float)>& progress)
 {
     error = {};
@@ -84,11 +84,11 @@ AudioDocument::Snapshot render (const SessionState& s, const SessionClip& c, juc
     if (dry == nullptr || ! c.effects.isOn())
         return nullptr;
 
-    juce::AudioBuffer<float> audio (dry->getNumChannels(), (int) dry->getNumFrames());
+    torq::AudioBuffer<float> audio (dry->getNumChannels(), (int) dry->getNumFrames());
     dry->read (audio, 0, 0, audio.getNumSamples());
 
     // The pitch first, then the chain, each its share of the progress.
-    const auto shifting = ! juce::exactlyEqual (c.effects.semitones, 0.0);
+    const auto shifting = ! torq::exactlyEqual (c.effects.semitones, 0.0);
     const auto chained = c.effects.chain.isNotEmpty();
     const auto pitchShare = shifting && chained ? 0.5f : 1.0f;
 
@@ -125,15 +125,15 @@ AudioDocument::Snapshot render (const SessionState& s, const SessionClip& c, juc
     return AudioEdits::fromBuffer (std::move (audio));
 }
 
-juce::String renderAll (SessionState& s, juce::AudioPluginFormatManager& formats)
+torq::String renderAll (SessionState& s, torq::AudioPluginFormatManager& formats)
 {
-    juce::StringArray errors;
+    torq::StringArray errors;
 
     for (auto& t : s.tracks)
         for (auto& c : t.clips)
             if (isStale (s, c))
             {
-                juce::String error;
+                torq::String error;
 
                 if (auto audio = render (s, c, formats, error))
                 {
@@ -150,7 +150,7 @@ juce::String renderAll (SessionState& s, juce::AudioPluginFormatManager& formats
 }
 
 //==============================================================================
-std::vector<Slot> slotsOf (const juce::String& chain)
+std::vector<Slot> slotsOf (const torq::String& chain)
 {
     std::vector<Slot> slots;
     const auto rack = parse (chain);
@@ -162,7 +162,7 @@ std::vector<Slot> slotsOf (const juce::String& chain)
         if (auto* d = slot->getChildByName ("PLUGIN"))
             s.plugin.loadFromXml (*d);
 
-        s.name = s.plugin.name.isNotEmpty() ? s.plugin.name : juce::String ("Unknown effect");
+        s.name = s.plugin.name.isNotEmpty() ? s.plugin.name : torq::String ("Unknown effect");
         s.bypassed = slot->getBoolAttribute ("bypassed");
         slots.push_back (std::move (s));
     }
@@ -170,7 +170,7 @@ std::vector<Slot> slotsOf (const juce::String& chain)
     return slots;
 }
 
-juce::String withSlot (const juce::String& chain, const juce::PluginDescription& plugin, const juce::MemoryBlock& state)
+torq::String withSlot (const torq::String& chain, const torq::PluginDescription& plugin, const torq::MemoryBlock& state)
 {
     auto rack = parse (chain);
     rack->setAttribute ("version", 1);
@@ -184,7 +184,7 @@ juce::String withSlot (const juce::String& chain, const juce::PluginDescription&
     return text (*rack);
 }
 
-juce::String withoutSlot (const juce::String& chain, int index)
+torq::String withoutSlot (const torq::String& chain, int index)
 {
     auto rack = parse (chain);
 
@@ -194,7 +194,7 @@ juce::String withoutSlot (const juce::String& chain, int index)
     return text (*rack);
 }
 
-juce::String withBypass (const juce::String& chain, int index, bool bypassed)
+torq::String withBypass (const torq::String& chain, int index, bool bypassed)
 {
     auto rack = parse (chain);
 
@@ -204,7 +204,7 @@ juce::String withBypass (const juce::String& chain, int index, bool bypassed)
     return text (*rack);
 }
 
-juce::String withState (const juce::String& chain, int index, const juce::MemoryBlock& state)
+torq::String withState (const torq::String& chain, int index, const torq::MemoryBlock& state)
 {
     auto rack = parse (chain);
 
@@ -219,15 +219,15 @@ juce::String withState (const juce::String& chain, int index, const juce::Memory
     return text (*rack);
 }
 
-juce::String withMove (const juce::String& chain, int from, int to)
+torq::String withMove (const torq::String& chain, int from, int to)
 {
     auto rack = parse (chain);
     const auto count = rack->getNumChildElements();
 
-    if (! juce::isPositiveAndBelow (from, count) || ! juce::isPositiveAndBelow (to, count) || from == to)
+    if (! torq::isPositiveAndBelow (from, count) || ! torq::isPositiveAndBelow (to, count) || from == to)
         return text (*rack);
 
-    std::vector<std::unique_ptr<juce::XmlElement>> slots;
+    std::vector<std::unique_ptr<torq::XmlElement>> slots;
 
     while (rack->getNumChildElements() > 0)
     {
@@ -246,10 +246,10 @@ juce::String withMove (const juce::String& chain, int from, int to)
     return text (*rack);
 }
 
-juce::MemoryBlock stateOf (const juce::String& chain, int index)
+torq::MemoryBlock stateOf (const torq::String& chain, int index)
 {
     const auto rack = parse (chain);
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
 
     if (auto* slot = slotAt (*rack, index))
         if (auto* stateXml = slot->getChildByName ("STATE"))
@@ -258,12 +258,12 @@ juce::MemoryBlock stateOf (const juce::String& chain, int index)
     return state;
 }
 
-juce::String describe (const SessionClip::Effects& e)
+torq::String describe (const SessionClip::Effects& e)
 {
-    juce::StringArray parts;
+    torq::StringArray parts;
 
-    if (! juce::exactlyEqual (e.semitones, 0.0))
-        parts.add ((e.semitones > 0.0 ? "+" : "") + juce::String (e.semitones, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " st");
+    if (! torq::exactlyEqual (e.semitones, 0.0))
+        parts.add ((e.semitones > 0.0 ? "+" : "") + torq::String (e.semitones, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " st");
 
     for (auto& slot : slotsOf (e.chain))
         parts.add (slot.bypassed ? slot.name + " (off)" : slot.name);
@@ -272,10 +272,10 @@ juce::String describe (const SessionClip::Effects& e)
 }
 
 //==============================================================================
-Renderer::Renderer (Session& s, juce::AudioPluginFormatManager& f) : juce::Thread ("Clip effects"), session (s), formats (f)
+Renderer::Renderer (Session& s, torq::AudioPluginFormatManager& f) : torq::Thread ("Clip effects"), session (s), formats (f)
 {
     session.addChangeListener (this);
-    startThread (juce::Thread::Priority::low);
+    startThread (torq::Thread::Priority::low);
     look();
 }
 
@@ -308,7 +308,7 @@ bool Renderer::isUpToDate() const
     return true;
 }
 
-void Renderer::changeListenerCallback (juce::ChangeBroadcaster*)
+void Renderer::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     look();
 }
@@ -318,7 +318,7 @@ void Renderer::look()
     const auto state = session.getState();
     std::optional<SessionState> next;
     std::vector<Job> wanting;
-    std::set<juce::String> keys;
+    std::set<torq::String> keys;
 
     for (size_t t = 0; t < state->tracks.size(); ++t)
         for (size_t i = 0; i < state->tracks[t].clips.size(); ++i)
@@ -355,7 +355,7 @@ void Renderer::look()
         }
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         // The one being rendered goes on if it is still wanted.
         wanting.erase (std::remove_if (wanting.begin(), wanting.end(), [this] (auto& j) { return j.key == working; }), wanting.end());
@@ -392,7 +392,7 @@ void Renderer::run()
             Job job;
 
             {
-                const juce::ScopedLock sl (lock);
+                const torq::ScopedLock sl (lock);
 
                 if (jobs.empty())
                 {
@@ -411,12 +411,12 @@ void Renderer::run()
                 continue;
 
             const auto& clip = job.state->tracks[(size_t) where->first].clips[(size_t) where->second];
-            juce::String error;
+            torq::String error;
 
             // Stops when no clip wants this any more.
             auto audio = render (*job.state, clip, formats, error, [this, &job] (float)
             {
-                const juce::ScopedLock sl (lock);
+                const torq::ScopedLock sl (lock);
                 return ! threadShouldExit() && wanted.count (job.key) > 0;
             });
 
@@ -426,7 +426,7 @@ void Renderer::run()
             if (audio == nullptr && error.isEmpty())
                 continue;
 
-            juce::MessageManager::callAsync ([safe = juce::WeakReference<Renderer> (this), k = job.key, audio, error, from = job.state,
+            torq::MessageManager::callAsync ([safe = torq::WeakReference<Renderer> (this), k = job.key, audio, error, from = job.state,
                                               name = clip.name]
             {
                 auto* r = safe.get();

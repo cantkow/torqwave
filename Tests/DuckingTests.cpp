@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/SessionMixer.h"
 #include "TestUtils.h"
@@ -12,7 +12,7 @@ namespace
 
     AudioDocument::Snapshot audio (int frames, const std::function<float (int)>& sample)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int i = 0; i < frames; ++i)
             b.setSample (0, i, sample (i)), b.setSample (1, i, sample (i));
@@ -21,7 +21,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (2, std::move (segments));
     }
 
-    void addClip (SessionState& s, SessionTrack& t, AudioDocument::Snapshot a, juce::int64 at)
+    void addClip (SessionState& s, SessionTrack& t, AudioDocument::Snapshot a, torq::int64 at)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -40,26 +40,26 @@ namespace
         auto& music = s.addTrack();
         addClip (s, music, audio (length, [] (int) { return 0.25f; }), 0);
         auto& voice = s.addTrack();
-        addClip (s, voice, audio ((int) (0.5 * rate), [] (int i) { return 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate); }),
-                 (juce::int64) (0.5 * rate));
+        addClip (s, voice, audio ((int) (0.5 * rate), [] (int i) { return 0.5f * (float) std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate); }),
+                 (torq::int64) (0.5 * rate));
         SessionEdits::setDucking (s, s.tracks[0].id, { s.tracks[1].id, -12.0f, -40.0f, 10.0f, 300.0f });
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, int block = 512)
+    torq::AudioBuffer<float> play (const SessionState& s, int block = 512)
     {
-        juce::AudioBuffer<float> out (2, length);
+        torq::AudioBuffer<float> out (2, length);
         SessionMixer::Buffers buffers;
         buffers.reserve (block);
 
         for (int p = 0; p < length; p += block)
-            SessionMixer::render (s, p, out, p, juce::jmin (block, length - p), buffers);
+            SessionMixer::render (s, p, out, p, torq::jmin (block, length - p), buffers);
 
         return out;
     }
 
     /** The mix less the voice alone: the music as it plays. */
-    juce::AudioBuffer<float> musicIn (const SessionState& s, int block = 512)
+    torq::AudioBuffer<float> musicIn (const SessionState& s, int block = 512)
     {
         auto voiceOnly = s;
         voiceOnly.tracks[0].clips.clear();
@@ -72,12 +72,12 @@ namespace
         return mix;
     }
 
-    double gainDbAt (const juce::AudioBuffer<float>& music, double seconds)
+    double gainDbAt (const torq::AudioBuffer<float>& music, double seconds)
     {
-        return juce::Decibels::gainToDecibels ((double) music.getSample (0, (int) (seconds * rate)) / 0.25, -200.0);
+        return torq::Decibels::gainToDecibels ((double) music.getSample (0, (int) (seconds * rate)) / 0.25, -200.0);
     }
 
-    juce::String r (double v, int places = 2)   { return juce::String (v, places); }
+    torq::String r (double v, int places = 2)   { return torq::String (v, places); }
 
     void testMix()
     {
@@ -86,7 +86,7 @@ namespace
         bool untouched = true;
 
         for (int i = 0; i < (int) (0.5 * rate); ++i)
-            untouched = untouched && juce::exactlyEqual (music.getSample (0, i), 0.25f) && juce::exactlyEqual (music.getSample (1, i), 0.25f);
+            untouched = untouched && torq::exactlyEqual (music.getSample (0, i), 0.25f) && torq::exactlyEqual (music.getSample (1, i), 0.25f);
 
         const auto attack = gainDbAt (music, 0.5 + 0.010);
         const auto held = gainDbAt (music, 0.75), late = gainDbAt (music, 0.999);
@@ -94,7 +94,7 @@ namespace
         double during = 0.0;
 
         for (double t = 0.6; t < 1.0; t += 0.01)
-            during = juce::jmax (during, std::abs (gainDbAt (music, t) + 12.0));
+            during = torq::jmax (during, std::abs (gainDbAt (music, t) + 12.0));
 
         // After the voice stops, its held level falls below -40 dB about 78 ms later (20 ms
         // holding from 0.5), and the release then takes 300 ms to bring the music up 63% of the way.
@@ -110,7 +110,7 @@ namespace
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < length; ++i)
-                sameBlocks = sameBlocks && juce::exactlyEqual (other.getSample (ch, i), music.getSample (ch, i));
+                sameBlocks = sameBlocks && torq::exactlyEqual (other.getSample (ch, i), music.getSample (ch, i));
 
         auto mutedVoice = s;
         mutedVoice.tracks[1].mute = true;
@@ -118,7 +118,7 @@ namespace
         bool steady = true;
 
         for (int i = 0; i < length; ++i)
-            steady = steady && juce::exactlyEqual (notDucked.getSample (0, i), 0.25f);
+            steady = steady && torq::exactlyEqual (notDucked.getSample (0, i), 0.25f);
 
         check (sameBlocks && steady,
                "ducking: the same bit for bit in 37-frame blocks as in 512 (the voice is mixed first though listed after); a muted voice ducks nothing");
@@ -145,8 +145,8 @@ namespace
         };
 
         const auto pre = busShare (true), post = busShare (false);
-        const auto preDb = juce::Decibels::gainToDecibels ((double) pre.getSample (0, (int) (0.8 * rate)) / 0.25);
-        const auto postDb = juce::Decibels::gainToDecibels ((double) post.getSample (0, (int) (0.8 * rate)) / 0.25);
+        const auto preDb = torq::Decibels::gainToDecibels ((double) pre.getSample (0, (int) (0.8 * rate)) / 0.25);
+        const auto postDb = torq::Decibels::gainToDecibels ((double) post.getSample (0, (int) (0.8 * rate)) / 0.25);
         check (std::abs (preDb) < 0.001 && std::abs (postDb + 12.0) < 0.01,
                "ducking: it acts with the volume: a pre-fader send stays at " + r (preDb, 3) + " dB while the voice talks, a post-fader send dips to " + r (postDb));
     }
@@ -183,9 +183,9 @@ namespace
                "turns it off; freezing renders without it");
 
         // Session files: the key listed after the track that ducks.
-        auto dir = juce::File::createTempFile ("ducking");
+        auto dir = torq::File::createTempFile ("ducking");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         auto noClips = session();
         SessionEdits::setDucking (noClips, noClips.tracks[0].id, { noClips.tracks[1].id, -18.0f, -30.0f, 25.0f, 800.0f });
@@ -197,8 +197,8 @@ namespace
         const auto saved = SessionFile::save (noClips, target).isEmpty();
         const auto loaded = SessionFile::load (target, formats).state;
         const auto& d = loaded.tracks[0].ducking;
-        check (saved && d.keyTrackId == loaded.tracks[1].id && juce::exactlyEqual (d.amountDb, -18.0f) && juce::exactlyEqual (d.thresholdDb, -30.0f)
-                   && juce::exactlyEqual (d.attackMs, 25.0f) && juce::exactlyEqual (d.releaseMs, 800.0f) && ! loaded.tracks[1].ducking.isOn(),
+        check (saved && d.keyTrackId == loaded.tracks[1].id && torq::exactlyEqual (d.amountDb, -18.0f) && torq::exactlyEqual (d.thresholdDb, -30.0f)
+                   && torq::exactlyEqual (d.attackMs, 25.0f) && torq::exactlyEqual (d.releaseMs, 800.0f) && ! loaded.tracks[1].ducking.isOn(),
                "ducking: kept in session files, the key found though it comes later in the list");
         dir.deleteRecursively();
     }

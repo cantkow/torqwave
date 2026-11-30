@@ -4,7 +4,7 @@ namespace MpcKit
 {
 namespace
 {
-    bool isSafeToken (const juce::String& s)
+    bool isSafeToken (const torq::String& s)
     {
         if (s.isEmpty() || s.length() > 512)
             return false;
@@ -14,7 +14,7 @@ namespace
         if (norm.startsWithChar ('/') || (norm.length() >= 2 && norm[1] == ':'))
             return false;
 
-        const auto parts = juce::StringArray::fromTokens (norm, "/", "");
+        const auto parts = torq::StringArray::fromTokens (norm, "/", "");
 
         for (auto& p : parts)
             if (p.isEmpty() || p == "." || p == "..")
@@ -23,7 +23,7 @@ namespace
         return ! parts.isEmpty();
     }
 
-    float childFloat (const juce::XmlElement& el, const char* tag, float fallback)
+    float childFloat (const torq::XmlElement& el, const char* tag, float fallback)
     {
         if (auto* c = el.getChildByName (tag))
         {
@@ -39,7 +39,7 @@ namespace
         return fallback;
     }
 
-    int childInt (const juce::XmlElement& el, const char* tag, int fallback)
+    int childInt (const torq::XmlElement& el, const char* tag, int fallback)
     {
         if (auto* c = el.getChildByName (tag))
         {
@@ -50,7 +50,7 @@ namespace
         return fallback;
     }
 
-    bool childBool (const juce::XmlElement& el, const char* tag, bool fallback)
+    bool childBool (const torq::XmlElement& el, const char* tag, bool fallback)
     {
         if (auto* c = el.getChildByName (tag))
         {
@@ -62,7 +62,7 @@ namespace
         return fallback;
     }
 
-    juce::String childText (const juce::XmlElement& el, const char* tag)
+    torq::String childText (const torq::XmlElement& el, const char* tag)
     {
         if (auto* c = el.getChildByName (tag))
             return c->getAllSubText().trim();
@@ -81,19 +81,19 @@ namespace
     }
 }
 
-juce::String parse (const juce::String& xmlText, Program& prog)
+torq::String parse (const torq::String& xmlText, Program& prog)
 {
     prog = {};
 
     if (xmlText.isEmpty())
         return "This is not an Akai MPC program (.xpm) file.";
 
-    auto root = juce::XmlDocument::parse (xmlText);
+    auto root = torq::XmlDocument::parse (xmlText);
 
     if (root == nullptr)
         return "This is not a valid Akai MPC program (.xpm) XML file.";
 
-    const juce::XmlElement* programEl = root->hasTagName ("Program") ? root.get() : root->getChildByName ("Program");
+    const torq::XmlElement* programEl = root->hasTagName ("Program") ? root.get() : root->getChildByName ("Program");
 
     if (programEl == nullptr)
         return "This XML file does not contain an Akai MPC <Program>.";
@@ -144,29 +144,29 @@ juce::String parse (const juce::String& xmlText, Program& prog)
 
         Instrument inst;
         inst.number = instEl->getIntAttribute ("number", (int) prog.instruments.size() + 1);
-        inst.lowNote = juce::jlimit (0, 127, childInt (*instEl, "LowNote", padNoteMap.count (inst.number) ? padNoteMap[inst.number] : (35 + inst.number)));
-        inst.highNote = juce::jlimit (inst.lowNote, 127, childInt (*instEl, "HighNote", inst.lowNote));
+        inst.lowNote = torq::jlimit (0, 127, childInt (*instEl, "LowNote", padNoteMap.count (inst.number) ? padNoteMap[inst.number] : (35 + inst.number)));
+        inst.highNote = torq::jlimit (inst.lowNote, 127, childInt (*instEl, "HighNote", inst.lowNote));
 
         if (! prog.isKeygroup && padNoteMap.count (inst.number))
             inst.lowNote = inst.highNote = padNoteMap[inst.number];
 
         inst.muteGroup = childInt (*instEl, "MuteGroup", padGroupMap.count (inst.number) ? padGroupMap[inst.number] : 0);
-        inst.volume = juce::jlimit (0.0f, 2.0f, childFloat (*instEl, "Volume", 0.707946f));
-        inst.pan = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "Pan", 0.5f));
-        inst.tuneCoarse = juce::jlimit (-36.0f, 36.0f, childFloat (*instEl, "TuneCoarse", 0.0f));
-        inst.tuneFine = juce::jlimit (-100.0f, 100.0f, childFloat (*instEl, "TuneFine", 0.0f));
+        inst.volume = torq::jlimit (0.0f, 2.0f, childFloat (*instEl, "Volume", 0.707946f));
+        inst.pan = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "Pan", 0.5f));
+        inst.tuneCoarse = torq::jlimit (-36.0f, 36.0f, childFloat (*instEl, "TuneCoarse", 0.0f));
+        inst.tuneFine = torq::jlimit (-100.0f, 100.0f, childFloat (*instEl, "TuneFine", 0.0f));
         inst.filterType = mapMpcFilterType (childInt (*instEl, "FilterType", 0));
-        inst.cutoff = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "Cutoff", 1.0f));
-        inst.resonance = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "Resonance", 0.0f));
+        inst.cutoff = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "Cutoff", 1.0f));
+        inst.resonance = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "Resonance", 0.0f));
 
         if (instEl->getChildByName ("VolumeAttack") != nullptr || instEl->getChildByName ("VolumeDecay") != nullptr)
         {
             inst.hasEnvelope = true;
-            inst.attack = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeAttack", 0.0f));
-            inst.hold = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeHold", 0.0f));
-            inst.decay = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeDecay", 0.5f));
-            inst.sustain = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeSustain", 1.0f));
-            inst.release = juce::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeRelease", 0.05f));
+            inst.attack = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeAttack", 0.0f));
+            inst.hold = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeHold", 0.0f));
+            inst.decay = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeDecay", 0.5f));
+            inst.sustain = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeSustain", 1.0f));
+            inst.release = torq::jlimit (0.0f, 1.0f, childFloat (*instEl, "VolumeRelease", 0.05f));
         }
 
         if (auto* layersEl = instEl->getChildByName ("Layers"))
@@ -185,19 +185,19 @@ juce::String parse (const juce::String& xmlText, Program& prog)
                 Layer l;
                 l.sampleName = sName;
                 l.sampleFile = sFile;
-                l.lowVelocity = juce::jlimit (0, 127, childInt (*layEl, "VelStart", 0));
-                l.highVelocity = juce::jlimit (l.lowVelocity, 127, childInt (*layEl, "VelEnd", 127));
-                l.volume = juce::jlimit (0.0f, 2.0f, childFloat (*layEl, "Volume", 1.0f));
-                l.pan = juce::jlimit (0.0f, 1.0f, childFloat (*layEl, "Pan", 0.5f));
-                l.tuneCoarse = juce::jlimit (-36.0f, 36.0f, childFloat (*layEl, "Pitch", childFloat (*layEl, "TuneCoarse", 0.0f)));
-                l.tuneFine = juce::jlimit (-100.0f, 100.0f, childFloat (*layEl, "TuneFine", 0.0f));
-                l.rootNote = juce::jlimit (0, 127, childInt (*layEl, "RootNote", inst.lowNote));
-                l.sliceStart = juce::jmax (0, childInt (*layEl, "SliceStart", 0));
-                l.sliceEnd = juce::jmax (0, childInt (*layEl, "SliceEnd", 0));
+                l.lowVelocity = torq::jlimit (0, 127, childInt (*layEl, "VelStart", 0));
+                l.highVelocity = torq::jlimit (l.lowVelocity, 127, childInt (*layEl, "VelEnd", 127));
+                l.volume = torq::jlimit (0.0f, 2.0f, childFloat (*layEl, "Volume", 1.0f));
+                l.pan = torq::jlimit (0.0f, 1.0f, childFloat (*layEl, "Pan", 0.5f));
+                l.tuneCoarse = torq::jlimit (-36.0f, 36.0f, childFloat (*layEl, "Pitch", childFloat (*layEl, "TuneCoarse", 0.0f)));
+                l.tuneFine = torq::jlimit (-100.0f, 100.0f, childFloat (*layEl, "TuneFine", 0.0f));
+                l.rootNote = torq::jlimit (0, 127, childInt (*layEl, "RootNote", inst.lowNote));
+                l.sliceStart = torq::jmax (0, childInt (*layEl, "SliceStart", 0));
+                l.sliceEnd = torq::jmax (0, childInt (*layEl, "SliceEnd", 0));
                 l.reverse = childBool (*layEl, "Direction", false);
                 l.loop = childBool (*layEl, "SliceLoop", false) || childInt (*layEl, "SliceLoop", 0) > 0;
-                l.loopStart = juce::jmax (0, childInt (*layEl, "SliceLoopStart", 0));
-                l.loopEnd = juce::jmax (0, childInt (*layEl, "SliceLoopEnd", 0));
+                l.loopStart = torq::jmax (0, childInt (*layEl, "SliceLoopStart", 0));
+                l.loopEnd = torq::jmax (0, childInt (*layEl, "SliceLoopEnd", 0));
                 inst.layers.push_back (std::move (l));
             }
         }
@@ -206,8 +206,8 @@ juce::String parse (const juce::String& xmlText, Program& prog)
         {
             const auto first = inst.layers.front().sampleName.isNotEmpty()
                                    ? inst.layers.front().sampleName
-                                   : juce::File (inst.layers.front().sampleFile).getFileNameWithoutExtension();
-            inst.name = first.isNotEmpty() ? first : ("Pad " + juce::String (inst.number));
+                                   : torq::File (inst.layers.front().sampleFile).getFileNameWithoutExtension();
+            inst.name = first.isNotEmpty() ? first : ("Pad " + torq::String (inst.number));
             prog.instruments.push_back (std::move (inst));
         }
     }
@@ -218,7 +218,7 @@ juce::String parse (const juce::String& xmlText, Program& prog)
     return {};
 }
 
-juce::String read (const juce::File& file, Program& prog)
+torq::String read (const torq::File& file, Program& prog)
 {
     prog = {};
 
@@ -236,11 +236,11 @@ juce::String read (const juce::File& file, Program& prog)
     return err;
 }
 
-juce::File resolve (const Layer& layer, const juce::File& xpmFile, const juce::File& library)
+torq::File resolve (const Layer& layer, const torq::File& xpmFile, const torq::File& library)
 {
-    juce::StringArray candidates;
+    torq::StringArray candidates;
 
-    auto addName = [&] (const juce::String& s)
+    auto addName = [&] (const torq::String& s)
     {
         if (! isSafeToken (s))
             return;
@@ -264,10 +264,10 @@ juce::File resolve (const Layer& layer, const juce::File& xpmFile, const juce::F
     if (candidates.isEmpty())
         return {};
 
-    juce::Array<juce::File> roots;
+    torq::Array<torq::File> roots;
     const auto dir = xpmFile.isDirectory() ? xpmFile : xpmFile.getParentDirectory();
 
-    if (dir != juce::File())
+    if (dir != torq::File())
     {
         roots.add (dir);
         roots.add (dir.getChildFile ("Samples"));
@@ -279,7 +279,7 @@ juce::File resolve (const Layer& layer, const juce::File& xpmFile, const juce::F
         }
     }
 
-    if (library != juce::File() && library.isDirectory())
+    if (library != torq::File() && library.isDirectory())
     {
         roots.add (library);
         roots.add (library.getChildFile ("Samples"));
@@ -293,7 +293,7 @@ juce::File resolve (const Layer& layer, const juce::File& xpmFile, const juce::F
         for (auto& cand : candidates)
         {
             auto cur = root;
-            for (auto& part : juce::StringArray::fromTokens (cand, "/", ""))
+            for (auto& part : torq::StringArray::fromTokens (cand, "/", ""))
                 cur = cur.getChildFile (part);
 
             if (cur.existsAsFile())
@@ -304,7 +304,7 @@ juce::File resolve (const Layer& layer, const juce::File& xpmFile, const juce::F
     return dir.getChildFile (candidates[0]);
 }
 
-SamplerResult toSamplerZones (const Program& prog, const juce::File& xpmFile, const juce::File& library)
+SamplerResult toSamplerZones (const Program& prog, const torq::File& xpmFile, const torq::File& library)
 {
     SamplerResult res;
 
@@ -320,7 +320,7 @@ SamplerResult toSamplerZones (const Program& prog, const juce::File& xpmFile, co
                 continue;
             }
 
-            juce::String why;
+            torq::String why;
             const auto sample = Sampler::sharedSample (file, why);
 
             if (sample == nullptr)
@@ -338,18 +338,18 @@ SamplerResult toSamplerZones (const Program& prog, const juce::File& xpmFile, co
             const float totalSemis = inst.tuneCoarse + lay.tuneCoarse + (inst.tuneFine + lay.tuneFine) * 0.01f;
             const int coarseShift = (int) std::round (totalSemis);
             const int baseRoot = lay.rootNote > 0 ? lay.rootNote : inst.lowNote;
-            z.root = juce::jlimit (0, 127, baseRoot - coarseShift);
-            z.tune = juce::jlimit (-100.0f, 100.0f, (totalSemis - (float) coarseShift) * 100.0f);
-            z.lowVelocity = juce::jlimit (1, 127, lay.lowVelocity <= 0 ? 1 : lay.lowVelocity);
-            z.highVelocity = juce::jlimit (z.lowVelocity, 127, lay.highVelocity <= 0 ? 127 : lay.highVelocity);
-            const float gain = juce::jmax (1.0e-4f, (inst.volume / 0.707946f) * lay.volume);
-            z.level = juce::jlimit (-48.0f, 12.0f, 20.0f * std::log10 (gain));
-            z.pan = juce::jlimit (-100.0f, 100.0f, ((inst.pan - 0.5f) + (lay.pan - 0.5f)) * 200.0f);
+            z.root = torq::jlimit (0, 127, baseRoot - coarseShift);
+            z.tune = torq::jlimit (-100.0f, 100.0f, (totalSemis - (float) coarseShift) * 100.0f);
+            z.lowVelocity = torq::jlimit (1, 127, lay.lowVelocity <= 0 ? 1 : lay.lowVelocity);
+            z.highVelocity = torq::jlimit (z.lowVelocity, 127, lay.highVelocity <= 0 ? 127 : lay.highVelocity);
+            const float gain = torq::jmax (1.0e-4f, (inst.volume / 0.707946f) * lay.volume);
+            z.level = torq::jlimit (-48.0f, 12.0f, 20.0f * std::log10 (gain));
+            z.pan = torq::jlimit (-100.0f, 100.0f, ((inst.pan - 0.5f) + (lay.pan - 0.5f)) * 200.0f);
             z.reverse = lay.reverse;
             const int numFrames = sample->getNumFrames();
-            z.start = juce::jlimit (0, juce::jmax (0, numFrames - 1), lay.sliceStart);
+            z.start = torq::jlimit (0, torq::jmax (0, numFrames - 1), lay.sliceStart);
             z.end = lay.sliceEnd > z.start && lay.sliceEnd <= numFrames ? lay.sliceEnd : numFrames;
-            z.choke = juce::jlimit (0, 8, inst.muteGroup);
+            z.choke = torq::jlimit (0, 8, inst.muteGroup);
 
             if (lay.loop && lay.loopEnd > lay.loopStart && lay.loopEnd <= numFrames)
             {
@@ -369,9 +369,9 @@ SamplerResult toSamplerZones (const Program& prog, const juce::File& xpmFile, co
     return res;
 }
 
-juce::String writeXml (const Program& prog)
+torq::String writeXml (const Program& prog)
 {
-    juce::XmlElement root ("MPCVObject");
+    torq::XmlElement root ("MPCVObject");
     auto* p = root.createNewChildElement ("Program");
     p->setAttribute ("type", prog.isKeygroup ? "Keygroup" : "Drum");
     p->createNewChildElement ("ProgramName")->addTextElement (prog.name.isNotEmpty() ? prog.name : "MPC Program");
@@ -382,24 +382,24 @@ juce::String writeXml (const Program& prog)
     {
         auto* ie = insts->createNewChildElement ("Instrument");
         ie->setAttribute ("number", inst.number);
-        ie->createNewChildElement ("LowNote")->addTextElement (juce::String (inst.lowNote));
-        ie->createNewChildElement ("HighNote")->addTextElement (juce::String (inst.highNote));
-        ie->createNewChildElement ("MuteGroup")->addTextElement (juce::String (inst.muteGroup));
-        ie->createNewChildElement ("Volume")->addTextElement (juce::String (inst.volume, 4));
-        ie->createNewChildElement ("Pan")->addTextElement (juce::String (inst.pan, 4));
-        ie->createNewChildElement ("TuneCoarse")->addTextElement (juce::String (inst.tuneCoarse, 2));
-        ie->createNewChildElement ("TuneFine")->addTextElement (juce::String (inst.tuneFine, 2));
-        ie->createNewChildElement ("FilterType")->addTextElement (juce::String (inst.filterType));
-        ie->createNewChildElement ("Cutoff")->addTextElement (juce::String (inst.cutoff, 4));
-        ie->createNewChildElement ("Resonance")->addTextElement (juce::String (inst.resonance, 4));
+        ie->createNewChildElement ("LowNote")->addTextElement (torq::String (inst.lowNote));
+        ie->createNewChildElement ("HighNote")->addTextElement (torq::String (inst.highNote));
+        ie->createNewChildElement ("MuteGroup")->addTextElement (torq::String (inst.muteGroup));
+        ie->createNewChildElement ("Volume")->addTextElement (torq::String (inst.volume, 4));
+        ie->createNewChildElement ("Pan")->addTextElement (torq::String (inst.pan, 4));
+        ie->createNewChildElement ("TuneCoarse")->addTextElement (torq::String (inst.tuneCoarse, 2));
+        ie->createNewChildElement ("TuneFine")->addTextElement (torq::String (inst.tuneFine, 2));
+        ie->createNewChildElement ("FilterType")->addTextElement (torq::String (inst.filterType));
+        ie->createNewChildElement ("Cutoff")->addTextElement (torq::String (inst.cutoff, 4));
+        ie->createNewChildElement ("Resonance")->addTextElement (torq::String (inst.resonance, 4));
 
         if (inst.hasEnvelope)
         {
-            ie->createNewChildElement ("VolumeAttack")->addTextElement (juce::String (inst.attack, 4));
-            ie->createNewChildElement ("VolumeHold")->addTextElement (juce::String (inst.hold, 4));
-            ie->createNewChildElement ("VolumeDecay")->addTextElement (juce::String (inst.decay, 4));
-            ie->createNewChildElement ("VolumeSustain")->addTextElement (juce::String (inst.sustain, 4));
-            ie->createNewChildElement ("VolumeRelease")->addTextElement (juce::String (inst.release, 4));
+            ie->createNewChildElement ("VolumeAttack")->addTextElement (torq::String (inst.attack, 4));
+            ie->createNewChildElement ("VolumeHold")->addTextElement (torq::String (inst.hold, 4));
+            ie->createNewChildElement ("VolumeDecay")->addTextElement (torq::String (inst.decay, 4));
+            ie->createNewChildElement ("VolumeSustain")->addTextElement (torq::String (inst.sustain, 4));
+            ie->createNewChildElement ("VolumeRelease")->addTextElement (torq::String (inst.release, 4));
         }
 
         auto* layers = ie->createNewChildElement ("Layers");
@@ -411,20 +411,20 @@ juce::String writeXml (const Program& prog)
             le->setAttribute ("number", num++);
             if (l.sampleName.isNotEmpty()) le->createNewChildElement ("SampleName")->addTextElement (l.sampleName);
             if (l.sampleFile.isNotEmpty()) le->createNewChildElement ("SampleFile")->addTextElement (l.sampleFile);
-            le->createNewChildElement ("VelStart")->addTextElement (juce::String (l.lowVelocity));
-            le->createNewChildElement ("VelEnd")->addTextElement (juce::String (l.highVelocity));
-            le->createNewChildElement ("Volume")->addTextElement (juce::String (l.volume, 4));
-            le->createNewChildElement ("Pan")->addTextElement (juce::String (l.pan, 4));
-            le->createNewChildElement ("Pitch")->addTextElement (juce::String (l.tuneCoarse, 2));
-            le->createNewChildElement ("RootNote")->addTextElement (juce::String (l.rootNote));
-            le->createNewChildElement ("SliceStart")->addTextElement (juce::String (l.sliceStart));
-            le->createNewChildElement ("SliceEnd")->addTextElement (juce::String (l.sliceEnd));
+            le->createNewChildElement ("VelStart")->addTextElement (torq::String (l.lowVelocity));
+            le->createNewChildElement ("VelEnd")->addTextElement (torq::String (l.highVelocity));
+            le->createNewChildElement ("Volume")->addTextElement (torq::String (l.volume, 4));
+            le->createNewChildElement ("Pan")->addTextElement (torq::String (l.pan, 4));
+            le->createNewChildElement ("Pitch")->addTextElement (torq::String (l.tuneCoarse, 2));
+            le->createNewChildElement ("RootNote")->addTextElement (torq::String (l.rootNote));
+            le->createNewChildElement ("SliceStart")->addTextElement (torq::String (l.sliceStart));
+            le->createNewChildElement ("SliceEnd")->addTextElement (torq::String (l.sliceEnd));
             le->createNewChildElement ("Direction")->addTextElement (l.reverse ? "True" : "False");
             if (l.loop)
             {
                 le->createNewChildElement ("SliceLoop")->addTextElement ("1");
-                le->createNewChildElement ("SliceLoopStart")->addTextElement (juce::String (l.loopStart));
-                le->createNewChildElement ("SliceLoopEnd")->addTextElement (juce::String (l.loopEnd));
+                le->createNewChildElement ("SliceLoopStart")->addTextElement (torq::String (l.loopStart));
+                le->createNewChildElement ("SliceLoopEnd")->addTextElement (torq::String (l.loopEnd));
             }
         }
     }

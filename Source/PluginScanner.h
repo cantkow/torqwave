@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Command-line token that makes the app start as a plug-in scanning worker instead of the editor. */
 inline constexpr const char* scannerProcessUID = "torqwave-plugin-scanner";
@@ -13,38 +13,38 @@ inline constexpr const char* scannerProcessUID = "torqwave-plugin-scanner";
 
     A plug-in that crashes takes down only this process, which exits at once instead of leaving
     a crash report for macOS to show. */
-class ScannerWorker final : private juce::ChildProcessWorker,
-                            private juce::AsyncUpdater
+class ScannerWorker final : private torq::ChildProcessWorker,
+                            private torq::AsyncUpdater
 {
 public:
     ScannerWorker();
 
     /** Starts the worker if the command line asks for one; hides it from the Dock. */
-    bool initialiseFromCommandLine (const juce::String& commandLine, const juce::String& uid);
+    bool initialiseFromCommandLine (const torq::String& commandLine, const torq::String& uid);
 
     /** Empty when the plug-in works, otherwise why it doesn't. */
-    static juce::String check (juce::AudioPluginFormat&, const juce::PluginDescription&);
-    static juce::String check (juce::AudioPluginInstance&);
+    static torq::String check (torq::AudioPluginFormat&, const torq::PluginDescription&);
+    static torq::String check (torq::AudioPluginInstance&);
 
 private:
-    void handleMessageFromCoordinator (const juce::MemoryBlock&) override;
+    void handleMessageFromCoordinator (const torq::MemoryBlock&) override;
     void handleConnectionMade() override;
     void handleConnectionLost() override;
     void handleAsyncUpdate() override;
 
     /** Finds the types in a plug-in file and checks each. */
-    juce::XmlElement scan (juce::AudioPluginFormat&, const juce::String& identifier);
-    void scanAudioUnit (juce::AudioPluginFormat&, const juce::String& identifier);
+    torq::XmlElement scan (torq::AudioPluginFormat&, const torq::String& identifier);
+    void scanAudioUnit (torq::AudioPluginFormat&, const torq::String& identifier);
 
     /** Opens one plug-in type and replies with its facts for the plug-in catalogue. */
-    void describe (juce::AudioPluginFormat&, const juce::PluginDescription&);
-    void reply (const juce::XmlElement&);
-    static juce::String missingCodeReason (const juce::String& formatName, const juce::String& identifier);
+    void describe (torq::AudioPluginFormat&, const torq::PluginDescription&);
+    void reply (const torq::XmlElement&);
+    static torq::String missingCodeReason (const torq::String& formatName, const torq::String& identifier);
 
     bool waitingForAudioUnit = false;   // a plug-in being created asynchronously; guarded by mutex
     std::mutex mutex;
-    std::queue<juce::MemoryBlock> pending;
-    juce::AudioPluginFormatManager formatManager;
+    std::queue<torq::MemoryBlock> pending;
+    torq::AudioPluginFormatManager formatManager;
 };
 
 //==============================================================================
@@ -53,18 +53,18 @@ private:
     A crash, a hang (past the timeout) or a failed check makes the scan report failure, and the
     list then marks that file as not working instead of the editor going down with it. Each
     failure is written to the log with its reason; nothing is asked. */
-class OutOfProcessScanner final : public juce::KnownPluginList::CustomScanner
+class OutOfProcessScanner final : public torq::KnownPluginList::CustomScanner
 {
     class Coordinator;   // one worker process
 
 public:
     /** By default the worker is this app itself, started with the scanner token. A plug-in that
         takes longer than timeoutMs to load and play counts as hung. */
-    explicit OutOfProcessScanner (const juce::File& workerExecutable = {}, int timeoutMs = perPluginTimeoutMs);
+    explicit OutOfProcessScanner (const torq::File& workerExecutable = {}, int timeoutMs = perPluginTimeoutMs);
     ~OutOfProcessScanner() override;
 
-    bool findPluginTypesFor (juce::AudioPluginFormat&, juce::OwnedArray<juce::PluginDescription>&,
-                             const juce::String& fileOrIdentifier) override;
+    bool findPluginTypesFor (torq::AudioPluginFormat&, torq::OwnedArray<torq::PluginDescription>&,
+                             const torq::String& fileOrIdentifier) override;
     void scanFinished() override;
 
     /** Files checked so far that work, and that don't. */
@@ -80,20 +80,20 @@ public:
     class Describer
     {
     public:
-        explicit Describer (const juce::File& workerExecutable = {}, int timeoutMs = perPluginTimeoutMs);
+        explicit Describer (const torq::File& workerExecutable = {}, int timeoutMs = perPluginTimeoutMs);
         ~Describer();
 
         /** The facts, or void with the reason it failed (or nothing when shouldExit stopped it). */
-        juce::var describe (const juce::PluginDescription&, juce::String& reason, const std::function<bool()>& shouldExit);
+        torq::var describe (const torq::PluginDescription&, torq::String& reason, const std::function<bool()>& shouldExit);
 
     private:
-        const juce::File workerExecutable;
+        const torq::File workerExecutable;
         const int timeoutMs;
         std::unique_ptr<Coordinator> coordinator;
     };
 
 private:
-    const juce::File workerExecutable;
+    const torq::File workerExecutable;
     const int timeoutMs;
     std::mutex coordinatorsLock;
     std::map<std::thread::id, std::unique_ptr<Coordinator>> coordinators;
@@ -110,8 +110,8 @@ class PluginScan final
 public:
     /** With retryNotWorking, plug-ins marked not working are tried again. The worker is this
         app unless another executable is given. */
-    PluginScan (juce::AudioPluginFormatManager&, juce::KnownPluginList&, bool retryNotWorking,
-                const juce::File& workerExecutable = {});
+    PluginScan (torq::AudioPluginFormatManager&, torq::KnownPluginList&, bool retryNotWorking,
+                const torq::File& workerExecutable = {});
     ~PluginScan();
 
     static constexpr int numThreads = 4;
@@ -120,18 +120,18 @@ public:
     double getProgress() const;
     int getNumWorking() const noexcept             { return scanner->getNumWorking(); }
     int getNumNotWorking() const noexcept          { return scanner->getNumNotWorking(); }
-    juce::String getCurrentName() const;
+    torq::String getCurrentName() const;
 
 private:
     class Job;
 
-    juce::KnownPluginList& list;
+    torq::KnownPluginList& list;
     OutOfProcessScanner* scanner = nullptr;   // owned by the list
-    std::vector<juce::AudioPluginFormat*> scannedFormats;
-    std::vector<std::unique_ptr<juce::PluginDirectoryScanner>> formatScanners;   // one per format, in the same order
+    std::vector<torq::AudioPluginFormat*> scannedFormats;
+    std::vector<std::unique_ptr<torq::PluginDirectoryScanner>> formatScanners;   // one per format, in the same order
     std::atomic<int> jobsLeft { numThreads };
     mutable std::mutex nameLock;
-    juce::String currentName;
+    torq::String currentName;
 
-    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withNumberOfThreads (numThreads) };
+    torq::ThreadPool pool { torq::ThreadPoolOptions{}.withNumberOfThreads (numThreads) };
 };

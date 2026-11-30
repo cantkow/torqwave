@@ -17,23 +17,23 @@ namespace Mackie
 
     float positionOfDb (float db) noexcept
     {
-        const auto proportion = (double) (juce::jlimit (minDb, maxDb, db) - minDb) / (double) (maxDb - minDb);
+        const auto proportion = (double) (torq::jlimit (minDb, maxDb, db) - minDb) / (double) (maxDb - minDb);
         return (float) std::pow (proportion, skew());
     }
 
     float dbOfPosition (float position) noexcept
     {
-        const auto p = juce::jlimit (0.0, 1.0, (double) position);
+        const auto p = torq::jlimit (0.0, 1.0, (double) position);
         return p <= 0.0 ? minDb : (float) (minDb + (maxDb - minDb) * std::exp (std::log (p) / skew()));
     }
 
-    juce::MidiMessage fader (int strip, float position)
+    torq::MidiMessage fader (int strip, float position)
     {
-        const auto value = juce::jlimit (0, 16383, (int) std::lround (juce::jlimit (0.0f, 1.0f, position) * 16383.0f));
-        return juce::MidiMessage::pitchWheel (juce::jlimit (0, master, strip) + 1, value);
+        const auto value = torq::jlimit (0, 16383, (int) std::lround (torq::jlimit (0.0f, 1.0f, position) * 16383.0f));
+        return torq::MidiMessage::pitchWheel (torq::jlimit (0, master, strip) + 1, value);
     }
 
-    std::optional<std::pair<int, float>> faderMoved (const juce::MidiMessage& m)
+    std::optional<std::pair<int, float>> faderMoved (const torq::MidiMessage& m)
     {
         if (! m.isPitchWheel() || m.getChannel() > master + 1)
             return std::nullopt;
@@ -41,12 +41,12 @@ namespace Mackie
         return std::pair<int, float> { m.getChannel() - 1, (float) m.getPitchWheelValue() / 16383.0f };
     }
 
-    juce::MidiMessage led (int note, bool on)
+    torq::MidiMessage led (int note, bool on)
     {
-        return juce::MidiMessage::noteOn (1, juce::jlimit (0, 127, note), (juce::uint8) (on ? 127 : 0));
+        return torq::MidiMessage::noteOn (1, torq::jlimit (0, 127, note), (torq::uint8) (on ? 127 : 0));
     }
 
-    std::optional<std::pair<int, bool>> button (const juce::MidiMessage& m)
+    std::optional<std::pair<int, bool>> button (const torq::MidiMessage& m)
     {
         if (m.isNoteOn (true) && m.getChannel() == 1)
             return std::pair<int, bool> { m.getNoteNumber(), m.getVelocity() > 0 };
@@ -57,7 +57,7 @@ namespace Mackie
         return std::nullopt;
     }
 
-    std::optional<std::pair<int, int>> vpotTurned (const juce::MidiMessage& m)
+    std::optional<std::pair<int, int>> vpotTurned (const torq::MidiMessage& m)
     {
         if (! m.isController() || m.getControllerNumber() < 0x10 || m.getControllerNumber() >= 0x10 + strips)
             return std::nullopt;
@@ -67,28 +67,28 @@ namespace Mackie
         return std::pair<int, int> { m.getControllerNumber() - 0x10, (v & 0x40) != 0 ? -ticks : ticks };
     }
 
-    juce::MidiMessage vpotRing (int strip, float pan)
+    torq::MidiMessage vpotRing (int strip, float pan)
     {
-        const auto place = 1 + (int) std::lround ((juce::jlimit (-1.0f, 1.0f, pan) + 1.0f) * 5.0f);   // 1 to 11, 6 the centre
-        return juce::MidiMessage::controllerEvent (1, 0x30 + juce::jlimit (0, strips - 1, strip), (place == 6 ? 0x40 : 0) | place);
+        const auto place = 1 + (int) std::lround ((torq::jlimit (-1.0f, 1.0f, pan) + 1.0f) * 5.0f);   // 1 to 11, 6 the centre
+        return torq::MidiMessage::controllerEvent (1, 0x30 + torq::jlimit (0, strips - 1, strip), (place == 6 ? 0x40 : 0) | place);
     }
 
-    juce::MidiMessage scribble (int place, const juce::String& text)
+    torq::MidiMessage scribble (int place, const torq::String& text)
     {
-        std::vector<juce::uint8> data { 0x00, 0x00, 0x66, 0x14, 0x12, (juce::uint8) juce::jlimit (0, 111, place) };
+        std::vector<torq::uint8> data { 0x00, 0x00, 0x66, 0x14, 0x12, (torq::uint8) torq::jlimit (0, 111, place) };
 
         for (auto c : text)
-            data.push_back ((juce::uint8) (c >= 0x20 && c < 0x7f ? c : '?'));
+            data.push_back ((torq::uint8) (c >= 0x20 && c < 0x7f ? c : '?'));
 
-        return juce::MidiMessage::createSysExMessage (data.data(), (int) data.size());
+        return torq::MidiMessage::createSysExMessage (data.data(), (int) data.size());
     }
 
-    juce::String stripText (const juce::String& text)
+    torq::String stripText (const torq::String& text)
     {
-        juce::String out;
+        torq::String out;
 
         for (auto c : text)
-            out += (c >= 0x20 && c < 0x7f) ? juce::String::charToString (c) : juce::String ("?");
+            out += (c >= 0x20 && c < 0x7f) ? torq::String::charToString (c) : torq::String ("?");
 
         return out.substring (0, stripChars).paddedRight (' ', stripChars);
     }
@@ -97,7 +97,7 @@ namespace Mackie
 //==============================================================================
 namespace ExternalControl
 {
-    void move (AudioEngine& engine, MultitrackView* w, juce::uint32 trackId, AutomationParameter p, float value)
+    void move (AudioEngine& engine, MultitrackView* w, torq::uint32 trackId, AutomationParameter p, float value)
     {
         auto& player = engine.getPlayer();
         const auto playing = player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::session;
@@ -130,7 +130,7 @@ namespace ExternalControl
                 if (p == AutomationParameter::volume)
                     t.gainDb = value;
                 else
-                    t.pan = juce::jlimit (-1.0f, 1.0f, value);
+                    t.pan = torq::jlimit (-1.0f, 1.0f, value);
 
                 SessionEdits::followGroup (next, before);
                 engine.session.apply (std::move (next), p == AutomationParameter::volume ? "Track Volume" : "Track Pan", true);
@@ -138,13 +138,13 @@ namespace ExternalControl
             }
     }
 
-    void release (MultitrackView* w, juce::uint32 trackId, AutomationParameter p)
+    void release (MultitrackView* w, torq::uint32 trackId, AutomationParameter p)
     {
         if (w != nullptr)
             w->releaseAutomationPass (trackId, p);
     }
 
-    void setSwitch (AudioEngine& engine, juce::uint32 trackId, bool solo, bool on)
+    void setSwitch (AudioEngine& engine, torq::uint32 trackId, bool solo, bool on)
     {
         auto next = *engine.session.getState();
 
@@ -175,7 +175,7 @@ ControlSurface::~ControlSurface()
     close();
 }
 
-juce::String ControlSurface::open (const juce::String& inputId, const juce::String& outputId)
+torq::String ControlSurface::open (const torq::String& inputId, const torq::String& outputId)
 {
     close();
 
@@ -183,17 +183,17 @@ juce::String ControlSurface::open (const juce::String& inputId, const juce::Stri
         return {};
 
     engine.setControlSurfaceInput (inputId);
-    auto in = inputId.isNotEmpty() ? juce::MidiInput::openDevice (inputId, this) : nullptr;
-    auto out = outputId.isNotEmpty() ? juce::MidiOutput::openDevice (outputId) : nullptr;
+    auto in = inputId.isNotEmpty() ? torq::MidiInput::openDevice (inputId, this) : nullptr;
+    auto out = outputId.isNotEmpty() ? torq::MidiOutput::openDevice (outputId) : nullptr;
 
     if ((inputId.isNotEmpty() && in == nullptr) || (outputId.isNotEmpty() && out == nullptr))
-        return "The control surface's MIDI " + juce::String (in == nullptr && inputId.isNotEmpty() ? "input" : "output") + " could not be opened.";
+        return "The control surface's MIDI " + torq::String (in == nullptr && inputId.isNotEmpty() ? "input" : "output") + " could not be opened.";
 
     use (std::move (in), std::move (out));
     return {};
 }
 
-void ControlSurface::use (std::unique_ptr<juce::MidiInput> in, std::unique_ptr<juce::MidiOutput> out)
+void ControlSurface::use (std::unique_ptr<torq::MidiInput> in, std::unique_ptr<torq::MidiOutput> out)
 {
     close();
     input = std::move (in);
@@ -229,7 +229,7 @@ void ControlSurface::close()
             if (shown.leds[(size_t) note] > 0)
                 send (Mackie::led (note, false));
 
-        send (Mackie::scribble (0, juce::String::repeatedString (" ", 112)));
+        send (Mackie::scribble (0, torq::String::repeatedString (" ", 112)));
     }
 
     output.reset();
@@ -244,31 +244,31 @@ void ControlSurface::forget()
     shown.top = shown.bottom = "\x01";   // nothing the strips could show
 }
 
-void ControlSurface::send (const juce::MidiMessage& m)
+void ControlSurface::send (const torq::MidiMessage& m)
 {
     if (output != nullptr)
         output->sendMessageNow (m);
 }
 
-juce::uint32 ControlSurface::trackOn (int strip) const
+torq::uint32 ControlSurface::trackOn (int strip) const
 {
     const auto state = engine.session.getState();
     const auto place = bankStart + strip;
-    return juce::isPositiveAndBelow (strip, Mackie::strips) && juce::isPositiveAndBelow (place, (int) state->tracks.size())
+    return torq::isPositiveAndBelow (strip, Mackie::strips) && torq::isPositiveAndBelow (place, (int) state->tracks.size())
                ? state->tracks[(size_t) place].id : 0;
 }
 
 void ControlSurface::moveBank (int by)
 {
     const auto count = (int) engine.session.getState()->tracks.size();
-    bankStart = juce::jlimit (0, juce::jmax (0, count - 1), bankStart + by);
+    bankStart = torq::jlimit (0, torq::jmax (0, count - 1), bankStart + by);
     refresh();
 }
 
-void ControlSurface::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m)
+void ControlSurface::handleIncomingMidiMessage (torq::MidiInput*, const torq::MidiMessage& m)
 {
     {
-        const juce::ScopedLock sl (incomingLock);
+        const torq::ScopedLock sl (incomingLock);
         incoming.push_back (m);
     }
 
@@ -277,10 +277,10 @@ void ControlSurface::handleIncomingMidiMessage (juce::MidiInput*, const juce::Mi
 
 void ControlSurface::handleAsyncUpdate()
 {
-    std::vector<juce::MidiMessage> now;
+    std::vector<torq::MidiMessage> now;
 
     {
-        const juce::ScopedLock sl (incomingLock);
+        const torq::ScopedLock sl (incomingLock);
         now.swap (incoming);
     }
 
@@ -288,7 +288,7 @@ void ControlSurface::handleAsyncUpdate()
         handle (m);
 }
 
-void ControlSurface::handle (const juce::MidiMessage& m)
+void ControlSurface::handle (const torq::MidiMessage& m)
 {
     auto* w = writer != nullptr ? writer() : nullptr;
 
@@ -314,7 +314,7 @@ void ControlSurface::handle (const juce::MidiMessage& m)
                 const auto frame = engine.getPlayer().getPositionFrames();
                 ExternalControl::move (engine, w, id, AutomationParameter::pan, t->valueAt (AutomationParameter::pan, frame) + 0.02f * (float) turned->second);
                 panTurned[(size_t) strip] = id;
-                panTurnedAt[(size_t) strip] = juce::Time::getMillisecondCounterHiRes();
+                panTurnedAt[(size_t) strip] = torq::Time::getMillisecondCounterHiRes();
             }
 
         return;
@@ -385,7 +385,7 @@ void ControlSurface::handle (const juce::MidiMessage& m)
 void ControlSurface::timerCallback()
 {
     // A V-pot at rest half a second: its pan pass ends.
-    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto now = torq::Time::getMillisecondCounterHiRes();
 
     for (int i = 0; i < Mackie::strips; ++i)
         if (panTurned[(size_t) i] != 0 && now - panTurnedAt[(size_t) i] > 500.0)
@@ -409,7 +409,7 @@ void ControlSurface::refresh (bool everything)
     auto& player = engine.getPlayer();
     const auto frame = player.getPositionFrames();
     const auto selected = selectedTrack != nullptr ? selectedTrack() : 0;
-    juce::String top, bottom;
+    torq::String top, bottom;
     std::array<int, 128> leds;
     leds.fill (0);
 
@@ -436,7 +436,7 @@ void ControlSurface::refresh (bool everything)
 
         if (ring != shown.ring[(size_t) i])
         {
-            send (t != nullptr ? Mackie::vpotRing (i, pan) : juce::MidiMessage::controllerEvent (1, 0x30 + i, 0));
+            send (t != nullptr ? Mackie::vpotRing (i, pan) : torq::MidiMessage::controllerEvent (1, 0x30 + i, 0));
             shown.ring[(size_t) i] = ring;
         }
 
@@ -449,14 +449,14 @@ void ControlSurface::refresh (bool everything)
         }
 
         // The top line names the tracks; the bottom shows the volume, or the pan while a V-pot turns it.
-        top += Mackie::stripText (t != nullptr ? t->name : juce::String());
+        top += Mackie::stripText (t != nullptr ? t->name : torq::String());
 
-        juce::String value;
+        torq::String value;
 
         if (t != nullptr && panTurned[(size_t) i] == id)
-            value = std::abs (pan) < 0.005f ? juce::String ("C") : juce::String (std::lround (std::abs (pan) * 100.0f)) + (pan < 0.0f ? "L" : "R");
+            value = std::abs (pan) < 0.005f ? torq::String ("C") : torq::String (std::lround (std::abs (pan) * 100.0f)) + (pan < 0.0f ? "L" : "R");
         else if (t != nullptr)
-            value = db <= -60.0f ? juce::String ("-inf") : juce::String (db, 1);
+            value = db <= -60.0f ? torq::String ("-inf") : torq::String (db, 1);
 
         bottom += Mackie::stripText (value.paddedLeft (' ', 6));
     }
@@ -501,29 +501,29 @@ MidiLearn::~MidiLearn()
 
 void MidiLearn::learn (const MidiBinding::Target& target)
 {
-    const juce::SpinLock::ScopedLockType sl (lock);
+    const torq::SpinLock::ScopedLockType sl (lock);
     learning = target;
 }
 
 void MidiLearn::cancel()
 {
-    const juce::SpinLock::ScopedLockType sl (lock);
+    const torq::SpinLock::ScopedLockType sl (lock);
     learning.reset();
 }
 
 std::optional<MidiBinding::Target> MidiLearn::getLearning() const
 {
-    const juce::SpinLock::ScopedLockType sl (lock);
+    const torq::SpinLock::ScopedLockType sl (lock);
     return learning;
 }
 
-bool MidiLearn::offer (const juce::MidiMessage& m)
+bool MidiLearn::offer (const torq::MidiMessage& m)
 {
     if (! m.isController())
         return false;
 
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         const auto channel = m.getChannel(), controller = m.getControllerNumber();
         const auto isBound = std::any_of (bound.begin(), bound.end(), [&] (auto& b) { return b.channel == channel && b.controller == controller; });
 
@@ -543,7 +543,7 @@ void MidiLearn::handleAsyncUpdate()
     std::vector<std::array<int, 3>> now;
 
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         now.swap (queued);
     }
 
@@ -598,9 +598,9 @@ void MidiLearn::handle (int channel, int controller, int value)
                 return;
 
             const auto volume = target.kind == MidiBinding::Kind::volume;
-            const auto v = volume ? Mackie::dbOfPosition ((float) value / 127.0f) : juce::jlimit (-1.0f, 1.0f, (float) (value - 64) / 63.0f);
+            const auto v = volume ? Mackie::dbOfPosition ((float) value / 127.0f) : torq::jlimit (-1.0f, 1.0f, (float) (value - 64) / 63.0f);
             ExternalControl::move (engine, w, target.trackId, volume ? AutomationParameter::volume : AutomationParameter::pan, v);
-            moving[{ target.trackId, volume ? 0 : 1 }] = juce::Time::getMillisecondCounterHiRes();
+            moving[{ target.trackId, volume ? 0 : 1 }] = torq::Time::getMillisecondCounterHiRes();
             break;
         }
 
@@ -626,7 +626,7 @@ void MidiLearn::timerCallback()
     refreshBound();
 
     // A knob at rest: its volume or pan pass ends.
-    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto now = torq::Time::getMillisecondCounterHiRes();
 
     for (auto it = moving.begin(); it != moving.end();)
     {
@@ -649,7 +649,7 @@ void MidiLearn::refreshBound()
     {
         auto now = engine.session.getState()->midiBindings;
         boundVersion = v;
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         bound.swap (now);
     }
 }

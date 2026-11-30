@@ -4,9 +4,9 @@
 
 namespace TonalBalance
 {
-const juce::StringArray& styleNames()
+const torq::StringArray& styleNames()
 {
-    static const juce::StringArray names { "Full mix", "Bass-heavy", "Bright", "Speech", "Orchestral" };
+    static const torq::StringArray names { "Full mix", "Bass-heavy", "Bright", "Speech", "Orchestral" };
     return names;
 }
 
@@ -121,8 +121,8 @@ Panel::Panel()
     : target (targetFor (Style::fullMix))
 {
     styles.addItemList (styleNames(), 1);
-    styles.setSelectedItemIndex (0, juce::dontSendNotification);
-    styles.onChange = [this] { setStyle ((Style) juce::jmax (0, styles.getSelectedItemIndex())); };
+    styles.setSelectedItemIndex (0, torq::dontSendNotification);
+    styles.onChange = [this] { setStyle ((Style) torq::jmax (0, styles.getSelectedItemIndex())); };
     addAndMakeVisible (styles);
     shown.fill (-150.0);
     setSize (420, 220);
@@ -138,7 +138,7 @@ void Panel::setStyle (Style s)
 {
     style = s;
     target = targetFor (s);
-    styles.setSelectedItemIndex ((int) s, juce::dontSendNotification);
+    styles.setSelectedItemIndex ((int) s, torq::dontSendNotification);
     refresh();
 }
 
@@ -160,8 +160,8 @@ void Panel::take (const std::vector<float>& db, double sampleRate)
         if (to <= from)
             to = from + 1;
 
-        from = juce::jlimit (0, bins - 1, from);
-        to = juce::jlimit (from + 1, bins, to);
+        from = torq::jlimit (0, bins - 1, from);
+        to = torq::jlimit (from + 1, bins, to);
         auto sum = 0.0;
 
         for (int k = from; k < to; ++k)
@@ -187,7 +187,7 @@ void Panel::refresh()
     std::array<double, MatchEq::numPoints> levels {};
 
     for (size_t i = 0; i < levels.size(); ++i)
-        levels[i] = 10.0 * std::log10 (juce::jmax (1.0e-15, power[i]));
+        levels[i] = 10.0 * std::log10 (torq::jmax (1.0e-15, power[i]));
 
     shown = relative (levels);
     share = shareWithin (shown, target);
@@ -212,7 +212,7 @@ void Panel::timerCallback()
     take (Analysis::spectrumDb (mono.data(), Analysis::fftSize), sampleRate);
 }
 
-juce::Rectangle<float> Panel::plotArea() const
+torq::Rectangle<float> Panel::plotArea() const
 {
     return getLocalBounds().withTrimmedTop (30).reduced (8).toFloat();
 }
@@ -222,7 +222,7 @@ void Panel::resized()
     styles.setBounds (getLocalBounds().removeFromTop (30).reduced (8, 4).removeFromLeft (150));
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paint (torq::Graphics& g)
 {
     const auto area = plotArea();
     g.fillAll (Theme::base);
@@ -231,29 +231,29 @@ void Panel::paint (juce::Graphics& g)
     // The scale: 30 Hz to 16 kHz across (log), -18 to +18 dB up.
     constexpr double rangeDb = 18.0;
     const auto xFor = [&area] (double hz) { return area.getX() + area.getWidth() * (float) (std::log (hz / lowestShown) / std::log (highestShown / lowestShown)); };
-    const auto yFor = [&area] (double db) { return area.getCentreY() - (float) (juce::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f; };
+    const auto yFor = [&area] (double db) { return area.getCentreY() - (float) (torq::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f; };
 
-    g.setFont (juce::FontOptions (10.5f));
+    g.setFont (torq::FontOptions (10.5f));
 
     for (auto hz : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
     {
         g.setColour (Theme::overlay.withAlpha (hz == 100.0 || hz == 1000.0 || hz == 10000.0 ? 0.12f : 0.06f));
         g.drawVerticalLine ((int) xFor (hz), area.getY(), area.getBottom());
         g.setColour (Theme::dimText);
-        g.drawText (hz >= 1000.0 ? juce::String ((int) (hz / 1000.0)) + "k" : juce::String ((int) hz), juce::Rectangle<float> (xFor (hz) - 15.0f, area.getBottom() - 15.0f, 30.0f, 12.0f),
-                    juce::Justification::centred);
+        g.drawText (hz >= 1000.0 ? torq::String ((int) (hz / 1000.0)) + "k" : torq::String ((int) hz), torq::Rectangle<float> (xFor (hz) - 15.0f, area.getBottom() - 15.0f, 30.0f, 12.0f),
+                    torq::Justification::centred);
     }
 
     for (auto db : { -12.0, -6.0, 0.0, 6.0, 12.0 })
     {
-        g.setColour (Theme::overlay.withAlpha (juce::exactlyEqual (db, 0.0) ? 0.2f : 0.06f));
+        g.setColour (Theme::overlay.withAlpha (torq::exactlyEqual (db, 0.0) ? 0.2f : 0.06f));
         g.drawHorizontalLine ((int) yFor (db), area.getX(), area.getRight());
         g.setColour (Theme::dimText);
-        g.drawText ((db > 0.0 ? "+" : "") + juce::String ((int) db), juce::Rectangle<float> (area.getRight() - 30.0f, yFor (db) - 7.0f, 26.0f, 14.0f), juce::Justification::right);
+        g.drawText ((db > 0.0 ? "+" : "") + torq::String ((int) db), torq::Rectangle<float> (area.getRight() - 30.0f, yFor (db) - 7.0f, 26.0f, 14.0f), torq::Justification::right);
     }
 
     // The target band, shaded, between its bounds.
-    juce::Path band;
+    torq::Path band;
     auto started = false;
 
     for (int i = 0; i < MatchEq::numPoints; ++i)
@@ -263,7 +263,7 @@ void Panel::paint (juce::Graphics& g)
         if (hz < lowestShown || hz > highestShown)
             continue;
 
-        const auto p = juce::Point<float> (xFor (hz), yFor (target.high[(size_t) i]));
+        const auto p = torq::Point<float> (xFor (hz), yFor (target.high[(size_t) i]));
         started ? band.lineTo (p) : band.startNewSubPath (p);
         started = true;
     }
@@ -280,12 +280,12 @@ void Panel::paint (juce::Graphics& g)
     g.setColour (Theme::accentLight.withAlpha (0.16f));
     g.fillPath (band);
     g.setColour (Theme::accentLight.withAlpha (0.35f));
-    g.strokePath (band, juce::PathStrokeType (1.0f));
+    g.strokePath (band, torq::PathStrokeType (1.0f));
 
     // The curve, in the warning colour where it leaves the band.
     if (anything)
     {
-        juce::Graphics::ScopedSaveState clip (g);
+        torq::Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (area.toNearestInt());
 
         for (int i = 1; i < MatchEq::numPoints; ++i)
@@ -302,8 +302,8 @@ void Panel::paint (juce::Graphics& g)
     }
 
     g.setColour (Theme::textStrong);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (anything ? juce::String (juce::roundToInt (share * 100.0)) + " % within" : "No output yet", getLocalBounds().removeFromTop (30).reduced (8, 4).removeFromRight (120),
-                juce::Justification::centredRight);
+    g.setFont (torq::FontOptions (12.0f));
+    g.drawText (anything ? torq::String (torq::roundToInt (share * 100.0)) + " % within" : "No output yet", getLocalBounds().removeFromTop (30).reduced (8, 4).removeFromRight (120),
+                torq::Justification::centredRight);
 }
 }

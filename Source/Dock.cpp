@@ -9,7 +9,7 @@ namespace
     bool wantsColumn (Side side)        { return side == Side::top || side == Side::bottom; }
     bool goesBefore (Side side)         { return side == Side::left || side == Side::top; }
 
-    Node leafWith (const juce::String& panel)
+    Node leafWith (const torq::String& panel)
     {
         Node n;
         n.tabs.add (panel);
@@ -22,7 +22,7 @@ namespace
     {
         if (node.isLeaf())
         {
-            node.current = node.tabs.isEmpty() ? 0 : juce::jlimit (0, node.tabs.size() - 1, node.current);
+            node.current = node.tabs.isEmpty() ? 0 : torq::jlimit (0, node.tabs.size() - 1, node.current);
             return;
         }
 
@@ -75,7 +75,7 @@ namespace
         node.weights = std::move (weights);
     }
 
-    void collect (const Node& node, juce::StringArray& out)
+    void collect (const Node& node, torq::StringArray& out)
     {
         out.addArray (node.tabs);
 
@@ -83,7 +83,7 @@ namespace
             collect (c, out);
     }
 
-    bool findPath (const Node& node, const juce::String& panel, std::vector<int>& path)
+    bool findPath (const Node& node, const torq::String& panel, std::vector<int>& path)
     {
         if (node.isLeaf())
             return node.tabs.contains (panel);
@@ -101,7 +101,7 @@ namespace
         return false;
     }
 
-    void removeFrom (Node& node, const juce::String& panel)
+    void removeFrom (Node& node, const torq::String& panel)
     {
         if (node.isLeaf())
         {
@@ -112,7 +112,7 @@ namespace
                 node.tabs.remove (index);
 
                 if (node.current > index || node.current >= node.tabs.size())
-                    node.current = juce::jmax (0, node.current - 1);
+                    node.current = torq::jmax (0, node.current - 1);
             }
 
             return;
@@ -122,11 +122,11 @@ namespace
             removeFrom (c, panel);
     }
 
-    std::unique_ptr<juce::XmlElement> nodeToXml (const Node& node)
+    std::unique_ptr<torq::XmlElement> nodeToXml (const Node& node)
     {
         if (node.isLeaf())
         {
-            auto xml = std::make_unique<juce::XmlElement> ("TABS");
+            auto xml = std::make_unique<torq::XmlElement> ("TABS");
             xml->setAttribute ("current", node.current);
 
             for (auto& t : node.tabs)
@@ -135,7 +135,7 @@ namespace
             return xml;
         }
 
-        auto xml = std::make_unique<juce::XmlElement> ("SPLIT");
+        auto xml = std::make_unique<torq::XmlElement> ("SPLIT");
         xml->setAttribute ("column", node.column);
 
         for (size_t i = 0; i < node.children.size(); ++i)
@@ -148,7 +148,7 @@ namespace
         return xml;
     }
 
-    std::optional<Node> nodeFromXml (const juce::XmlElement& xml, const juce::StringArray& known, juce::StringArray& seen, int depth)
+    std::optional<Node> nodeFromXml (const torq::XmlElement& xml, const torq::StringArray& known, torq::StringArray& seen, int depth)
     {
         if (depth > 32)
             return std::nullopt;
@@ -193,24 +193,24 @@ namespace
 }
 
 //==============================================================================
-Layout Layout::single (const juce::String& panel)
+Layout Layout::single (const torq::String& panel)
 {
     Layout l;
     l.root = leafWith (panel);
     return l;
 }
 
-bool Layout::isDocked (const juce::String& panel) const
+bool Layout::isDocked (const torq::String& panel) const
 {
     return pathTo (panel).has_value();
 }
 
-bool Layout::isFloating (const juce::String& panel) const
+bool Layout::isFloating (const torq::String& panel) const
 {
     return std::any_of (floating.begin(), floating.end(), [&] (const Floating& f) { return f.panel == panel; });
 }
 
-bool Layout::isFront (const juce::String& panel) const
+bool Layout::isFront (const torq::String& panel) const
 {
     const auto path = pathTo (panel);
 
@@ -221,9 +221,9 @@ bool Layout::isFront (const juce::String& panel) const
     return leaf->tabs[leaf->current] == panel;
 }
 
-juce::StringArray Layout::panels() const
+torq::StringArray Layout::panels() const
 {
-    juce::StringArray out;
+    torq::StringArray out;
     collect (root, out);
 
     for (auto& f : floating)
@@ -232,20 +232,20 @@ juce::StringArray Layout::panels() const
     return out;
 }
 
-void Layout::remove (const juce::String& panel)
+void Layout::remove (const torq::String& panel)
 {
     removeFrom (root, panel);
     floating.erase (std::remove_if (floating.begin(), floating.end(), [&] (const Floating& f) { return f.panel == panel; }), floating.end());
     normalise (root);
 }
 
-bool Layout::dock (const juce::String& panel, const juce::String& target, Side side, double share)
+bool Layout::dock (const torq::String& panel, const torq::String& target, Side side, double share)
 {
     if (panel == target || ! isDocked (target))
         return false;
 
     remove (panel);
-    share = juce::jlimit (0.05, 0.95, share);
+    share = torq::jlimit (0.05, 0.95, share);
     const auto path = *pathTo (target);
     auto* leaf = nodeAt (path);
 
@@ -285,7 +285,7 @@ bool Layout::dock (const juce::String& panel, const juce::String& target, Side s
     return true;
 }
 
-void Layout::dockAtEdge (const juce::String& panel, Side side, double share)
+void Layout::dockAtEdge (const torq::String& panel, Side side, double share)
 {
     remove (panel);
 
@@ -301,7 +301,7 @@ void Layout::dockAtEdge (const juce::String& panel, Side side, double share)
         side = Side::right;
     }
 
-    share = juce::jlimit (0.05, 0.95, share);
+    share = torq::jlimit (0.05, 0.95, share);
     const auto column = wantsColumn (side);
     const auto before = goesBefore (side);
 
@@ -327,13 +327,13 @@ void Layout::dockAtEdge (const juce::String& panel, Side side, double share)
     root = std::move (split);
 }
 
-void Layout::floatPanel (const juce::String& panel, juce::Rectangle<int> screenBounds)
+void Layout::floatPanel (const torq::String& panel, torq::Rectangle<int> screenBounds)
 {
     remove (panel);
     floating.push_back ({ panel, screenBounds });
 }
 
-void Layout::bringToFront (const juce::String& panel)
+void Layout::bringToFront (const torq::String& panel)
 {
     if (const auto path = pathTo (panel))
     {
@@ -348,7 +348,7 @@ Node* Layout::nodeAt (const std::vector<int>& path)
 
     for (auto i : path)
     {
-        if (! juce::isPositiveAndBelow (i, (int) node->children.size()))
+        if (! torq::isPositiveAndBelow (i, (int) node->children.size()))
             return nullptr;
 
         node = &node->children[(size_t) i];
@@ -362,7 +362,7 @@ const Node* Layout::nodeAt (const std::vector<int>& path) const
     return const_cast<Layout*> (this)->nodeAt (path);
 }
 
-std::optional<std::vector<int>> Layout::pathTo (const juce::String& panel) const
+std::optional<std::vector<int>> Layout::pathTo (const torq::String& panel) const
 {
     std::vector<int> path;
 
@@ -372,9 +372,9 @@ std::optional<std::vector<int>> Layout::pathTo (const juce::String& panel) const
     return std::nullopt;
 }
 
-std::unique_ptr<juce::XmlElement> Layout::toXml() const
+std::unique_ptr<torq::XmlElement> Layout::toXml() const
 {
-    auto xml = std::make_unique<juce::XmlElement> ("DOCK");
+    auto xml = std::make_unique<torq::XmlElement> ("DOCK");
     xml->addChildElement (nodeToXml (root).release());
 
     for (auto& f : floating)
@@ -390,12 +390,12 @@ std::unique_ptr<juce::XmlElement> Layout::toXml() const
     return xml;
 }
 
-std::optional<Layout> Layout::fromXml (const juce::XmlElement& xml, const juce::StringArray& known, const juce::String& required)
+std::optional<Layout> Layout::fromXml (const torq::XmlElement& xml, const torq::StringArray& known, const torq::String& required)
 {
     if (! xml.hasTagName ("DOCK"))
         return std::nullopt;
 
-    juce::StringArray seen;
+    torq::StringArray seen;
     Layout layout;
     bool haveRoot = false;
 
@@ -419,7 +419,7 @@ std::optional<Layout> Layout::fromXml (const juce::XmlElement& xml, const juce::
     for (auto* f : xml.getChildWithTagNameIterator ("FLOATING"))
     {
         const auto id = f->getStringAttribute ("panel");
-        const juce::Rectangle<int> bounds (f->getIntAttribute ("x"), f->getIntAttribute ("y"), f->getIntAttribute ("w"), f->getIntAttribute ("h"));
+        const torq::Rectangle<int> bounds (f->getIntAttribute ("x"), f->getIntAttribute ("y"), f->getIntAttribute ("w"), f->getIntAttribute ("h"));
 
         if (known.contains (id) && ! seen.contains (id) && id != required && ! bounds.isEmpty())
         {
@@ -437,7 +437,7 @@ std::optional<Layout> Layout::fromXml (const juce::XmlElement& xml, const juce::
 }
 
 //==============================================================================
-Workspaces::Workspaces (std::vector<std::pair<juce::String, Layout>> builtIns)
+Workspaces::Workspaces (std::vector<std::pair<torq::String, Layout>> builtIns)
 {
     for (auto& [name, layout] : builtIns)
         list.push_back ({ name, layout, layout, true, {} });
@@ -445,9 +445,9 @@ Workspaces::Workspaces (std::vector<std::pair<juce::String, Layout>> builtIns)
     jassert (! list.empty());
 }
 
-juce::StringArray Workspaces::names() const
+torq::StringArray Workspaces::names() const
 {
-    juce::StringArray out;
+    torq::StringArray out;
 
     for (auto& w : list)
         out.add (w.name);
@@ -455,7 +455,7 @@ juce::StringArray Workspaces::names() const
     return out;
 }
 
-bool Workspaces::select (const juce::String& name)
+bool Workspaces::select (const torq::String& name)
 {
     const auto index = names().indexOf (name);
 
@@ -477,7 +477,7 @@ void Workspaces::reset()
     w.now = w.saved;
 }
 
-bool Workspaces::saveAs (const juce::String& rawName, const Layout& layout)
+bool Workspaces::saveAs (const torq::String& rawName, const Layout& layout)
 {
     const auto name = rawName.trim();
 
@@ -500,7 +500,7 @@ bool Workspaces::saveAs (const juce::String& rawName, const Layout& layout)
     return true;
 }
 
-bool Workspaces::remove (const juce::String& name)
+bool Workspaces::remove (const torq::String& name)
 {
     const auto index = names().indexOf (name);
 
@@ -517,9 +517,9 @@ bool Workspaces::remove (const juce::String& name)
     return true;
 }
 
-std::unique_ptr<juce::XmlElement> Workspaces::toXml() const
+std::unique_ptr<torq::XmlElement> Workspaces::toXml() const
 {
-    auto xml = std::make_unique<juce::XmlElement> ("WORKSPACES");
+    auto xml = std::make_unique<torq::XmlElement> ("WORKSPACES");
     xml->setAttribute ("current", current().name);
 
     for (auto& w : list)
@@ -540,12 +540,12 @@ std::unique_ptr<juce::XmlElement> Workspaces::toXml() const
     return xml;
 }
 
-void Workspaces::restore (const juce::XmlElement& xml, const juce::StringArray& known, const juce::String& required)
+void Workspaces::restore (const torq::XmlElement& xml, const torq::StringArray& known, const torq::String& required)
 {
     if (! xml.hasTagName ("WORKSPACES"))
         return;
 
-    const auto read = [&] (const juce::XmlElement* e, const char* tag) -> std::optional<Layout>
+    const auto read = [&] (const torq::XmlElement* e, const char* tag) -> std::optional<Layout>
     {
         if (auto* holder = e->getChildByName (tag))
             if (auto* dock = holder->getChildByName ("DOCK"))
@@ -594,23 +594,23 @@ void Workspaces::restore (const juce::XmlElement& xml, const juce::StringArray& 
 //==============================================================================
 namespace Palette
 {
-    const juce::Colour& background   = Theme::base;
-    const juce::Colour& header       = Theme::surface;
-    const juce::Colour& tab          = Theme::raised;
-    const juce::Colour& tabFront     = Theme::hover;
-    const juce::Colour& text         = Theme::text;
-    const juce::Colour& dimText      = Theme::dimText;
-    const juce::Colour& accent       = Theme::accent;
-    const juce::Colour& bar          = Theme::inset;
+    const torq::Colour& background   = Theme::base;
+    const torq::Colour& header       = Theme::surface;
+    const torq::Colour& tab          = Theme::raised;
+    const torq::Colour& tabFront     = Theme::hover;
+    const torq::Colour& text         = Theme::text;
+    const torq::Colour& dimText      = Theme::dimText;
+    const torq::Colour& accent       = Theme::accent;
+    const torq::Colour& bar          = Theme::inset;
 }
 
 /** One group: a strip of tabs over the panel in front. A target for dragged tabs, except in a
     floating window. */
-class Area::TabGroup final : public juce::Component,
-                             public juce::DragAndDropTarget
+class Area::TabGroup final : public torq::Component,
+                             public torq::DragAndDropTarget
 {
 public:
-    TabGroup (Area& a, std::vector<int> p, juce::StringArray t, int front, bool floats)
+    TabGroup (Area& a, std::vector<int> p, torq::StringArray t, int front, bool floats)
         : area (a), path (std::move (p)), tabs (std::move (t)), current (front), floating (floats)
     {
         showFront();
@@ -622,7 +622,7 @@ public:
             removeChildComponent (shown);
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         g.fillAll (Palette::background);
         auto header = getLocalBounds().removeFromTop (tabHeight);
@@ -643,7 +643,7 @@ public:
             }
 
             g.setColour (front ? Palette::text : Palette::dimText);
-            g.setFont (juce::FontOptions (12.0f));
+            g.setFont (torq::FontOptions (12.0f));
             auto textArea = r.reduced (8, 0);
 
             if (area.host.isMovable (tabs[i]))
@@ -657,7 +657,7 @@ public:
                 g.setColour (front ? Palette::text : Palette::dimText);
             }
 
-            g.drawText (area.host.getTitle (tabs[i]), textArea, juce::Justification::centredLeft, true);
+            g.drawText (area.host.getTitle (tabs[i]), textArea, torq::Justification::centredLeft, true);
         }
 
         // The group's menu: three dots at the header's right, in the accent while maximised.
@@ -665,10 +665,10 @@ public:
         g.setColour (isMaximised() ? Palette::accent : hoveredMenu ? Palette::text : Palette::dimText);
 
         for (int i = -1; i <= 1; ++i)
-            g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (m.getCentre().translated ((float) i * 5.0f, 0.0f)));
+            g.fillEllipse (torq::Rectangle<float> (3.0f, 3.0f).withCentre (m.getCentre().translated ((float) i * 5.0f, 0.0f)));
     }
 
-    void paintOverChildren (juce::Graphics& g) override
+    void paintOverChildren (torq::Graphics& g) override
     {
         if (! dropZone.has_value())
             return;
@@ -685,7 +685,7 @@ public:
             shown->setBounds (getLocalBounds().withTrimmedTop (tabHeight));
     }
 
-    void mouseMove (const juce::MouseEvent& e) override
+    void mouseMove (const torq::MouseEvent& e) override
     {
         const auto i = tabAt (e.getPosition());
         const auto over = i >= 0 && area.host.isMovable (tabs[i]) && closeBounds (i).contains (e.getPosition()) ? i : -1;
@@ -699,7 +699,7 @@ public:
         }
     }
 
-    void mouseExit (const juce::MouseEvent&) override
+    void mouseExit (const torq::MouseEvent&) override
     {
         if (hoveredClose >= 0 || hoveredMenu)
         {
@@ -709,7 +709,7 @@ public:
         }
     }
 
-    void mouseDoubleClick (const juce::MouseEvent& e) override
+    void mouseDoubleClick (const torq::MouseEvent& e) override
     {
         // A double-click on a tab, or on the header beside them, maximises the group or puts it back.
         if (floating || e.y >= tabHeight || menuBounds().contains (e.getPosition()) || tabs.isEmpty())
@@ -722,7 +722,7 @@ public:
     }
 
     /** Where the group's menu button is, at the header's right. */
-    juce::Rectangle<int> menuBounds() const
+    torq::Rectangle<int> menuBounds() const
     {
         return { getWidth() - 24, (tabHeight - 16) / 2, 20, 16 };
     }
@@ -740,7 +740,7 @@ public:
         });
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const torq::MouseEvent& e) override
     {
         dragging = false;
 
@@ -774,19 +774,19 @@ public:
         select (pressed);
     }
 
-    void mouseDrag (const juce::MouseEvent& e) override
+    void mouseDrag (const torq::MouseEvent& e) override
     {
         if (pressed < 0 || dragging || e.getDistanceFromDragStart() < 6 || ! area.host.isMovable (tabs[pressed]))
             return;
 
         dragging = true;
 
-        if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
+        if (auto* container = torq::DragAndDropContainer::findParentDragContainerFor (this))
         {
             const auto r = tabBounds (pressed);
             auto image = createComponentSnapshot (r, true);
             area.droppedOnTarget = false;
-            container->startDragging (dragPrefix() + tabs[pressed], this, juce::ScaledImage (image), true,
+            container->startDragging (dragPrefix() + tabs[pressed], this, torq::ScaledImage (image), true,
                                       nullptr, &e.source);
         }
     }
@@ -837,33 +837,33 @@ public:
         later ([id, target, side] (Area& a) { a.dropPanel (id, target, side); });
     }
 
-    const juce::StringArray& getTabs() const      { return tabs; }
+    const torq::StringArray& getTabs() const      { return tabs; }
 
 private:
-    static juce::String draggedPanel (const SourceDetails& d)
+    static torq::String draggedPanel (const SourceDetails& d)
     {
         const auto s = d.description.toString();
-        return s.startsWith (dragPrefix()) ? s.fromFirstOccurrenceOf (dragPrefix(), false, false) : juce::String();
+        return s.startsWith (dragPrefix()) ? s.fromFirstOccurrenceOf (dragPrefix(), false, false) : torq::String();
     }
 
     /** Runs something on the area after this callback has returned (it may delete this group). */
     void later (std::function<void (Area&)> action)
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Area> (&area), f = std::move (action)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<Area> (&area), f = std::move (action)]
         {
             if (safe != nullptr)
                 f (*safe);
         });
     }
 
-    void showMenu (const juce::String& id)
+    void showMenu (const torq::String& id)
     {
         // The menu's choices run once it has gone, by when this group may have been rebuilt.
-        const auto run = [safe = juce::Component::SafePointer<Area> (&area)] (std::function<void (Area&)> action)
+        const auto run = [safe = torq::Component::SafePointer<Area> (&area)] (std::function<void (Area&)> action)
         {
             return [safe, f = std::move (action)]
             {
-                juce::MessageManager::callAsync ([safe, f]
+                torq::MessageManager::callAsync ([safe, f]
                 {
                     if (safe != nullptr)
                         f (*safe);
@@ -871,7 +871,7 @@ private:
             };
         };
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         const auto movable = area.host.isMovable (id);
 
         if (! floating)
@@ -888,18 +888,18 @@ private:
 
         if (! floating)
         {
-            const auto bounds = juce::Rectangle<int> (juce::jmax (240, getWidth()), juce::jmax (180, getHeight()))
-                                    .withPosition (getScreenPosition() + juce::Point<int> (30, 30));
+            const auto bounds = torq::Rectangle<int> (torq::jmax (240, getWidth()), torq::jmax (180, getHeight()))
+                                    .withPosition (getScreenPosition() + torq::Point<int> (30, 30));
             menu.addItem ("Float in a Window", movable, false, run ([id, bounds] (Area& a) { a.floatPanel (id, bounds); }));
         }
 
-        juce::PopupMenu edges;
+        torq::PopupMenu edges;
 
         for (auto [name, side] : { std::pair { "Left", Side::left }, { "Right", Side::right }, { "Top", Side::top }, { "Bottom", Side::bottom } })
             edges.addItem (name, movable, false, run ([id, s = side] (Area& a) { a.dockAtEdge (id, s); }));
 
         menu.addSubMenu ("Dock at the Window's Edge", edges, movable);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     void showFront()
@@ -907,7 +907,7 @@ private:
         if (shown != nullptr && shown->getParentComponent() == this)
             removeChildComponent (shown);
 
-        shown = juce::isPositiveAndBelow (current, tabs.size()) ? area.host.getPanel (tabs[current]) : nullptr;
+        shown = torq::isPositiveAndBelow (current, tabs.size()) ? area.host.getPanel (tabs[current]) : nullptr;
 
         if (shown != nullptr)
         {
@@ -932,14 +932,14 @@ private:
         area.host.layoutChanged();
     }
 
-    juce::Rectangle<int> tabBounds (int index) const
+    torq::Rectangle<int> tabBounds (int index) const
     {
         int x = 0;
 
         for (int i = 0; i < tabs.size(); ++i)
         {
             const auto title = area.host.getTitle (tabs[i]);
-            const auto w = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (12.0f)), title) + 16
+            const auto w = torq::GlyphArrangement::getStringWidthInt (torq::Font (torq::FontOptions (12.0f)), title) + 16
                            + (area.host.isMovable (tabs[i]) ? 16 : 0);
 
             if (i == index)
@@ -951,13 +951,13 @@ private:
         return {};
     }
 
-    juce::Rectangle<int> closeBounds (int index) const
+    torq::Rectangle<int> closeBounds (int index) const
     {
         const auto r = tabBounds (index);
         return { r.getRight() - 20, (tabHeight - 14) / 2, 14, 14 };
     }
 
-    int tabAt (juce::Point<int> p) const
+    int tabAt (torq::Point<int> p) const
     {
         if (p.y >= tabHeight)
             return -1;
@@ -969,20 +969,20 @@ private:
         return -1;
     }
 
-    std::optional<Side> zoneAt (juce::Point<int> p) const
+    std::optional<Side> zoneAt (torq::Point<int> p) const
     {
         if (! getLocalBounds().contains (p))
             return std::nullopt;
 
         const auto r = getLocalBounds().toFloat();
-        const auto fx = ((float) p.x - r.getX()) / juce::jmax (1.0f, r.getWidth());
-        const auto fy = ((float) p.y - r.getY()) / juce::jmax (1.0f, r.getHeight());
+        const auto fx = ((float) p.x - r.getX()) / torq::jmax (1.0f, r.getWidth());
+        const auto fy = ((float) p.y - r.getY()) / torq::jmax (1.0f, r.getHeight());
 
         if (p.y < tabHeight || (fx > 0.3f && fx < 0.7f && fy > 0.3f && fy < 0.7f))
             return Side::centre;
 
         // The nearest edge.
-        const auto horizontal = juce::jmin (fx, 1.0f - fx), vertical = juce::jmin (fy, 1.0f - fy);
+        const auto horizontal = torq::jmin (fx, 1.0f - fx), vertical = torq::jmin (fy, 1.0f - fy);
 
         if (horizontal <= vertical)
             return fx < 0.5f ? Side::left : Side::right;
@@ -990,7 +990,7 @@ private:
         return fy < 0.5f ? Side::top : Side::bottom;
     }
 
-    juce::Rectangle<int> zoneBounds (Side side) const
+    torq::Rectangle<int> zoneBounds (Side side) const
     {
         auto r = getLocalBounds();
 
@@ -1008,10 +1008,10 @@ private:
 
     Area& area;
     std::vector<int> path;
-    juce::StringArray tabs;
+    torq::StringArray tabs;
     int current = 0;
     bool floating = false;
-    juce::Component* shown = nullptr;
+    torq::Component* shown = nullptr;
     int pressed = -1, hoveredClose = -1;
     bool dragging = false, hoveredMenu = false;
 
@@ -1021,12 +1021,12 @@ private:
 
 //==============================================================================
 /** Groups side by side or stacked, with bars between them to share the room. */
-class Area::Split final : public juce::Component
+class Area::Split final : public torq::Component
 {
 public:
     Split (Area& a, std::vector<int> p, bool isColumn) : area (a), path (std::move (p)), column (isColumn) {}
 
-    void add (std::unique_ptr<juce::Component> child)
+    void add (std::unique_ptr<torq::Component> child)
     {
         addAndMakeVisible (*child);
         children.push_back (std::move (child));
@@ -1057,10 +1057,10 @@ public:
 
         for (size_t i = 0; i < children.size(); ++i)
         {
-            edge += node->weights[i] / juce::jmax (1.0e-9, sum) * total;
-            const auto end = i + 1 == children.size() ? total : juce::roundToInt (edge);
+            edge += node->weights[i] / torq::jmax (1.0e-9, sum) * total;
+            const auto end = i + 1 == children.size() ? total : torq::roundToInt (edge);
             const auto offset = barSize * (int) i;
-            const auto size = juce::jmax (0, end - start);
+            const auto size = torq::jmax (0, end - start);
 
             if (column)
                 children[i]->setBounds (0, start + offset, getWidth(), size);
@@ -1080,15 +1080,15 @@ public:
     }
 
 private:
-    class Bar final : public juce::Component
+    class Bar final : public torq::Component
     {
     public:
         Bar (Split& s, int i) : split (s), index (i)
         {
-            setMouseCursor (s.column ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+            setMouseCursor (s.column ? torq::MouseCursor::UpDownResizeCursor : torq::MouseCursor::LeftRightResizeCursor);
         }
 
-        void paint (juce::Graphics& g) override
+        void paint (torq::Graphics& g) override
         {
             g.fillAll (Palette::bar);
 
@@ -1099,10 +1099,10 @@ private:
             }
         }
 
-        void mouseEnter (const juce::MouseEvent&) override   { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override    { repaint(); }
+        void mouseEnter (const torq::MouseEvent&) override   { repaint(); }
+        void mouseExit (const torq::MouseEvent&) override    { repaint(); }
 
-        void mouseDrag (const juce::MouseEvent& e) override
+        void mouseDrag (const torq::MouseEvent& e) override
         {
             auto* node = split.area.layout.nodeAt (split.path);
 
@@ -1119,14 +1119,14 @@ private:
             if (room <= 2 * minimumPane)
                 return;
 
-            const auto at = juce::jlimit (minimumPane, room - minimumPane, juce::roundToInt (split.column ? pos.y : pos.x) - start - barSize / 2);
+            const auto at = torq::jlimit (minimumPane, room - minimumPane, torq::roundToInt (split.column ? pos.y : pos.x) - start - barSize / 2);
             const auto pairWeight = node->weights[(size_t) index] + node->weights[(size_t) index + 1];
             node->weights[(size_t) index] = pairWeight * at / room;
             node->weights[(size_t) index + 1] = pairWeight - node->weights[(size_t) index];
             split.resized();
         }
 
-        void mouseUp (const juce::MouseEvent&) override       { split.area.host.layoutChanged(); repaint(); }
+        void mouseUp (const torq::MouseEvent&) override       { split.area.host.layoutChanged(); repaint(); }
 
     private:
         Split& split;
@@ -1136,16 +1136,16 @@ private:
     Area& area;
     std::vector<int> path;
     bool column;
-    std::vector<std::unique_ptr<juce::Component>> children;
+    std::vector<std::unique_ptr<torq::Component>> children;
     std::vector<std::unique_ptr<Bar>> bars;
 };
 
 //==============================================================================
 /** A floating panel: a window of its own, its tab dragged back onto the main window to dock it. */
-class Area::FloatingWindow final : public juce::DocumentWindow
+class Area::FloatingWindow final : public torq::DocumentWindow
 {
 public:
-    FloatingWindow (Area& a, const juce::String& id, juce::Rectangle<int> bounds)
+    FloatingWindow (Area& a, const torq::String& id, torq::Rectangle<int> bounds)
         : DocumentWindow (a.host.getTitle (id), Palette::background, DocumentWindow::closeButton), area (a), panel (id)
     {
         setUsingNativeTitleBar (true);
@@ -1153,9 +1153,9 @@ public:
         setResizable (true, false);
         setResizeLimits (160, 100, 4000, 3000);
 
-        juce::Array<juce::Rectangle<int>> screens;
+        torq::Array<torq::Rectangle<int>> screens;
 
-        for (auto& d : juce::Desktop::getInstance().getDisplays().displays)
+        for (auto& d : torq::Desktop::getInstance().getDisplays().displays)
             screens.add (d.userBounds.getSmallestIntegerContainer());
 
         setBounds (WindowPlaces::reachable (bounds, screens));
@@ -1166,7 +1166,7 @@ public:
 
     void closeButtonPressed() override
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Area> (&area), id = panel]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<Area> (&area), id = panel]
         {
             if (safe != nullptr)
                 safe->hide (id);
@@ -1177,11 +1177,11 @@ public:
     void resized() override    { DocumentWindow::resized(); remember(); }
 
 private:
-    class Content final : public juce::Component,
-                          public juce::DragAndDropContainer
+    class Content final : public torq::Component,
+                          public torq::DragAndDropContainer
     {
     public:
-        Content (Area& a, const juce::String& id) : area (a), group (a, {}, juce::StringArray (id), 0, true)
+        Content (Area& a, const torq::String& id) : area (a), group (a, {}, torq::StringArray (id), 0, true)
         {
             addAndMakeVisible (group);
             setSize (360, 300);
@@ -1189,7 +1189,7 @@ private:
 
         void resized() override    { group.setBounds (getLocalBounds()); }
 
-        void dragOperationEnded (const juce::DragAndDropTarget::SourceDetails&) override   { area.droppedOnTarget = false; }
+        void dragOperationEnded (const torq::DragAndDropTarget::SourceDetails&) override   { area.droppedOnTarget = false; }
 
     private:
         Area& area;
@@ -1210,7 +1210,7 @@ private:
     }
 
     Area& area;
-    juce::String panel;
+    torq::String panel;
     bool ready = false;
 };
 
@@ -1233,7 +1233,7 @@ void Area::setLayout (const Layout& l)
     rebuild();
 }
 
-void Area::maximise (const juce::String& panel)
+void Area::maximise (const torq::String& panel)
 {
     if (! layout.isDocked (panel) || maximised == panel)
         return;
@@ -1253,7 +1253,7 @@ void Area::restore()
     host.layoutChanged();
 }
 
-void Area::toggle (const juce::String& panel)
+void Area::toggle (const torq::String& panel)
 {
     if (layout.isShown (panel))
         hide (panel);
@@ -1261,7 +1261,7 @@ void Area::toggle (const juce::String& panel)
         show (panel);
 }
 
-void Area::show (const juce::String& panel)
+void Area::show (const torq::String& panel)
 {
     if (layout.isDocked (panel))
     {
@@ -1289,7 +1289,7 @@ void Area::show (const juce::String& panel)
     changed();
 }
 
-void Area::hide (const juce::String& panel)
+void Area::hide (const torq::String& panel)
 {
     if (! layout.isShown (panel) || ! host.isMovable (panel))
         return;
@@ -1298,7 +1298,7 @@ void Area::hide (const juce::String& panel)
     changed();
 }
 
-void Area::dropPanel (const juce::String& panel, const juce::String& target, Side side)
+void Area::dropPanel (const torq::String& panel, const torq::String& target, Side side)
 {
     if (! host.isMovable (panel))
         return;
@@ -1307,7 +1307,7 @@ void Area::dropPanel (const juce::String& panel, const juce::String& target, Sid
         changed();
 }
 
-void Area::floatPanel (const juce::String& panel, juce::Rectangle<int> screenBounds)
+void Area::floatPanel (const torq::String& panel, torq::Rectangle<int> screenBounds)
 {
     if (! host.isMovable (panel))
         return;
@@ -1316,13 +1316,13 @@ void Area::floatPanel (const juce::String& panel, juce::Rectangle<int> screenBou
     changed();
 }
 
-juce::DocumentWindow* Area::getWindow (const juce::String& panel) const
+torq::DocumentWindow* Area::getWindow (const torq::String& panel) const
 {
     const auto it = windows.find (panel);
     return it != windows.end() ? it->second.get() : nullptr;
 }
 
-void Area::dockAtEdge (const juce::String& panel, Side side)
+void Area::dockAtEdge (const torq::String& panel, Side side)
 {
     if (! host.isMovable (panel))
         return;
@@ -1349,8 +1349,8 @@ void Area::changed()
 
 void Area::rebuild()
 {
-    std::function<std::unique_ptr<juce::Component> (const Node&, std::vector<int>)> build = [&] (const Node& node, std::vector<int> path)
-        -> std::unique_ptr<juce::Component>
+    std::function<std::unique_ptr<torq::Component> (const Node&, std::vector<int>)> build = [&] (const Node& node, std::vector<int> path)
+        -> std::unique_ptr<torq::Component>
     {
         if (node.isLeaf())
             return std::make_unique<TabGroup> (*this, path, node.tabs, node.current, false);
@@ -1421,12 +1421,12 @@ void Area::resized()
         view->setBounds (getLocalBounds());
 }
 
-void Area::paint (juce::Graphics& g)
+void Area::paint (torq::Graphics& g)
 {
     g.fillAll (Palette::background);
 }
 
-void Area::dragOperationEnded (const juce::DragAndDropTarget::SourceDetails& details)
+void Area::dragOperationEnded (const torq::DragAndDropTarget::SourceDetails& details)
 {
     const auto dropped = std::exchange (droppedOnTarget, false);
     const auto description = details.description.toString();
@@ -1435,7 +1435,7 @@ void Area::dragOperationEnded (const juce::DragAndDropTarget::SourceDetails& det
         return;
 
     // Let go outside the window: the panel floats there.
-    const auto mouse = juce::Desktop::getMousePosition();
+    const auto mouse = torq::Desktop::getMousePosition();
     auto* top = getTopLevelComponent();
 
     if (top == nullptr || top->getScreenBounds().contains (mouse))
@@ -1443,11 +1443,11 @@ void Area::dragOperationEnded (const juce::DragAndDropTarget::SourceDetails& det
 
     const auto id = description.fromFirstOccurrenceOf (dragPrefix(), false, false);
     auto* source = details.sourceComponent.get();
-    const auto width = source != nullptr ? juce::jlimit (240, 900, source->getWidth()) : 320;
-    const auto height = source != nullptr ? juce::jlimit (180, 800, source->getHeight()) : 260;
-    const juce::Rectangle<int> bounds (mouse.x - 40, mouse.y - 12, width, height);
+    const auto width = source != nullptr ? torq::jlimit (240, 900, source->getWidth()) : 320;
+    const auto height = source != nullptr ? torq::jlimit (180, 800, source->getHeight()) : 260;
+    const torq::Rectangle<int> bounds (mouse.x - 40, mouse.y - 12, width, height);
 
-    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Area> (this), id, bounds]
+    torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<Area> (this), id, bounds]
     {
         if (safe != nullptr)
             safe->floatPanel (id, bounds);

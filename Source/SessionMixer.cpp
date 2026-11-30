@@ -13,7 +13,7 @@ std::pair<float, float> panGains (float pan, int sourceChannels)
     if (pan >= 1.0f)
         return { 0.0f, 1.0f };
 
-    constexpr auto halfPi = juce::MathConstants<float>::halfPi;
+    constexpr auto halfPi = torq::MathConstants<float>::halfPi;
 
     if (sourceChannels == 1)
     {
@@ -32,23 +32,23 @@ SurroundGains surroundGains (const SurroundPan& pan, bool sevenOne)
     static const std::vector<int> fiveChannels { 4, 0, 2, 1, 5 }, sevenChannels { 4, 6, 0, 2, 1, 7, 5 };
     const auto& angles = sevenOne ? sevenAngles : fiveAngles;
     const auto& channels = sevenOne ? sevenChannels : fiveChannels;
-    constexpr auto halfPi = juce::MathConstants<double>::halfPi;
+    constexpr auto halfPi = torq::MathConstants<double>::halfPi;
 
     SurroundGains gains {};
-    const auto width = (double) juce::jlimit (0.0f, 1.0f, pan.width);
-    const auto offset = width * std::tan (juce::degreesToRadians (30.0));
-    const auto scale = std::cos ((1.0 - width) * juce::MathConstants<double>::pi / 4.0);
+    const auto width = (double) torq::jlimit (0.0f, 1.0f, pan.width);
+    const auto offset = width * std::tan (torq::degreesToRadians (30.0));
+    const auto scale = std::cos ((1.0 - width) * torq::MathConstants<double>::pi / 4.0);
 
     for (int side = 0; side < 2; ++side)
     {
-        const auto x = juce::jlimit (-1.0, 1.0, (double) pan.x + (side == 0 ? -offset : offset));
-        const auto y = juce::jlimit (-1.0, 1.0, (double) pan.y);
-        const auto d = juce::jmin (1.0, std::hypot (x, y));
+        const auto x = torq::jlimit (-1.0, 1.0, (double) pan.x + (side == 0 ? -offset : offset));
+        const auto y = torq::jlimit (-1.0, 1.0, (double) pan.y);
+        const auto d = torq::jmin (1.0, std::hypot (x, y));
         std::vector<double> p (angles.size(), 0.0);
 
         if (d > 0.0)
         {
-            const auto theta = juce::radiansToDegrees (std::atan2 (x, y));
+            const auto theta = torq::radiansToDegrees (std::atan2 (x, y));
 
             for (size_t i = 0; i < angles.size(); ++i)
             {
@@ -83,14 +83,14 @@ SurroundGains surroundGains (const SurroundPan& pan, bool sevenOne)
             gains[(size_t) side][(size_t) channels[k]] = (float) (scale * std::sqrt (d * d * p[k] * p[k] + spread));
     }
 
-    const auto lfe = pan.lfeDb > SurroundPan::lfeOff ? juce::Decibels::decibelsToGain (pan.lfeDb) * Surround::foldGain : 0.0f;
+    const auto lfe = pan.lfeDb > SurroundPan::lfeOff ? torq::Decibels::decibelsToGain (pan.lfeDb) * Surround::foldGain : 0.0f;
     gains[0][3] = gains[1][3] = lfe;
     return gains;
 }
 
 void Levels::raise (int track, float left, float right) noexcept
 {
-    if (! juce::isPositiveAndBelow (track, maxTracks))
+    if (! torq::isPositiveAndBelow (track, maxTracks))
         return;
 
     for (int reader = 0; reader < readers; ++reader)
@@ -113,7 +113,7 @@ void Levels::raiseTo (std::atomic<float>& peak, float value) noexcept
 
 void Levels::raiseMaster (int channel, float peak) noexcept
 {
-    if (juce::isPositiveAndBelow (channel, 8))
+    if (torq::isPositiveAndBelow (channel, 8))
         for (int reader = 0; reader < readers; ++reader)
             raiseTo (masterPeaks[(size_t) (8 * reader + channel)], peak);
 }
@@ -122,7 +122,7 @@ std::array<float, 8> Levels::takeMaster (int reader) noexcept
 {
     std::array<float, 8> out {};
 
-    if (juce::isPositiveAndBelow (reader, readers))
+    if (torq::isPositiveAndBelow (reader, readers))
         for (int ch = 0; ch < 8; ++ch)
             out[(size_t) ch] = masterPeaks[(size_t) (8 * reader + ch)].exchange (0.0f);
 
@@ -131,7 +131,7 @@ std::array<float, 8> Levels::takeMaster (int reader) noexcept
 
 std::pair<float, float> Levels::take (int track, int reader) noexcept
 {
-    if (! juce::isPositiveAndBelow (track, maxTracks) || ! juce::isPositiveAndBelow (reader, readers))
+    if (! torq::isPositiveAndBelow (track, maxTracks) || ! torq::isPositiveAndBelow (reader, readers))
         return {};
 
     const auto slot = (size_t) (2 * (reader * maxTracks + track));
@@ -140,10 +140,10 @@ std::pair<float, float> Levels::take (int track, int reader) noexcept
 
 namespace
 {
-    float peakOf (const juce::AudioBuffer<float>& b, int channel, int numFrames)
+    float peakOf (const torq::AudioBuffer<float>& b, int channel, int numFrames)
     {
-        const auto range = juce::FloatVectorOperations::findMinAndMax (b.getReadPointer (channel), numFrames);
-        return juce::jmax (-range.getStart(), range.getEnd());
+        const auto range = torq::FloatVectorOperations::findMinAndMax (b.getReadPointer (channel), numFrames);
+        return torq::jmax (-range.getStart(), range.getEnd());
     }
 
     bool plays (const SessionState& state, const SessionTrack& track)
@@ -170,7 +170,7 @@ namespace
         });
     }
 
-    void grow (juce::AudioBuffer<float>& b, int frames)
+    void grow (torq::AudioBuffer<float>& b, int frames)
     {
         if (b.getNumChannels() < 2 || b.getNumSamples() < frames)
             b.setSize (2, frames, false, false, true);
@@ -178,20 +178,20 @@ namespace
 
     /** Adds a VCA fader's volume to a block of volumes (dB): its envelope's, read from a session
         frame, or its setting. */
-    void addVca (const SessionTrack& vca, juce::int64 from, float* volumes, float* scratch, int n)
+    void addVca (const SessionTrack& vca, torq::int64 from, float* volumes, float* scratch, int n)
     {
         if (vca.follows (AutomationParameter::volume))
         {
             vca.volumeEnvelope.fill (from, scratch, n);
-            juce::FloatVectorOperations::add (volumes, scratch, n);
+            torq::FloatVectorOperations::add (volumes, scratch, n);
         }
-        else if (! juce::exactlyEqual (vca.gainDb, 0.0f))
+        else if (! torq::exactlyEqual (vca.gainDb, 0.0f))
         {
-            juce::FloatVectorOperations::add (volumes, vca.gainDb, n);
+            torq::FloatVectorOperations::add (volumes, vca.gainDb, n);
         }
     }
 
-    int latencyOf (Inserts* inserts, juce::uint32 id)
+    int latencyOf (Inserts* inserts, torq::uint32 id)
     {
         return inserts != nullptr && inserts->isActive (id) ? inserts->getLatency (id) : 0;
     }
@@ -209,19 +209,19 @@ namespace
     }
 
     /** A frozen track's audio from frame start, into frames [0, numFrames) of out. */
-    void readFrozen (const SessionTrack& track, juce::int64 start, juce::AudioBuffer<float>& out, int numFrames)
+    void readFrozen (const SessionTrack& track, torq::int64 start, torq::AudioBuffer<float>& out, int numFrames)
     {
         out.clear (0, 0, numFrames);
         out.clear (1, 0, numFrames);
         const auto& audio = *track.frozenAudio;
-        const auto from = juce::jmax ((juce::int64) 0, start), to = juce::jmin (audio.getNumFrames(), start + numFrames);
+        const auto from = torq::jmax ((torq::int64) 0, start), to = torq::jmin (audio.getNumFrames(), start + numFrames);
 
         if (to <= from)
             return;
 
         // Read into the right place of out: frames before 0 stay silent.
         const auto offset = (int) (from - start), count = (int) (to - from);
-        juce::AudioBuffer<float> part (out.getArrayOfWritePointers(), 2, offset, count);
+        torq::AudioBuffer<float> part (out.getArrayOfWritePointers(), 2, offset, count);
         audio.read (part, 0, from, count);
 
         if (audio.getNumChannels() == 1)
@@ -285,7 +285,7 @@ namespace
 
         for (auto& send : track.sends)
             if (const auto* bus = state.findTrack (send.busId); bus != nullptr && bus->takesBusInput())
-                most = juce::jmax (most, pathLatency (state, *bus, inserts));
+                most = torq::jmax (most, pathLatency (state, *bus, inserts));
 
         return most;
     }
@@ -315,7 +315,7 @@ namespace
                     // The audio going into the effect is at start + this.
                     const auto into = t.isBus ? pathLatency (state, t, inserts) - before
                                               : aheadOf (state, t, inserts, depth + 1) + latencyOf (inserts, t) - before;
-                    most = juce::jmax (most, into);
+                    most = torq::jmax (most, into);
                 }
             }
         }
@@ -327,11 +327,11 @@ namespace
         track's), held back by frames, times gain, into dest from destStart: into channels from
         destChannel on, or each into destChannels[ch] times channelGains[ch] (when given). The
         delay line is the path's own, so it carries over from block to block. */
-    void addHeld (Buffers& buffers, std::pair<juce::uint32, juce::uint32> path, int frames, const juce::AudioBuffer<float>& src,
-                  int n, juce::AudioBuffer<float>& dest, int destStart, float gain, int destChannel = 0, int channels = 2,
+    void addHeld (Buffers& buffers, std::pair<torq::uint32, torq::uint32> path, int frames, const torq::AudioBuffer<float>& src,
+                  int n, torq::AudioBuffer<float>& dest, int destStart, float gain, int destChannel = 0, int channels = 2,
                   const int* destChannels = nullptr, const float* channelGains = nullptr)
     {
-        const juce::AudioBuffer<float>* from = &src;
+        const torq::AudioBuffer<float>* from = &src;
 
         if (frames > 0)
         {
@@ -339,7 +339,7 @@ namespace
 
             if (delay.frames != frames || delay.ring.getNumChannels() != channels)
             {
-                delay.ring.setSize (channels, juce::nextPowerOfTwo (frames + 1));
+                delay.ring.setSize (channels, torq::nextPowerOfTwo (frames + 1));
                 delay.ring.clear();
                 delay.frames = frames;
                 delay.write = 0;
@@ -378,7 +378,7 @@ namespace
     /** The first of dest's channels a track's or bus's output goes to when it isn't a bus: 0 for
         the mix, interfaceChannel + the first channel of the interface pair it plays out of, or -1
         when there is no channel for that pair (a mixdown, which is the mix alone). */
-    int outputChannel (const SessionTrack& track, const juce::AudioBuffer<float>& dest, const Buffers& buffers)
+    int outputChannel (const SessionTrack& track, const torq::AudioBuffer<float>& dest, const Buffers& buffers)
     {
         if (track.deviceOutput < 0)
             return 0;
@@ -397,7 +397,7 @@ namespace
         track's surround pan, and clears panIn for the next. An automated pan's gains are worked
         out every surroundStep frames of session time and go in a straight line between, so they
         are the same however the frames are split into blocks. */
-    void addPanned (Buffers& buffers, const SessionState& state, const SessionTrack& t, juce::int64 start, int n)
+    void addPanned (Buffers& buffers, const SessionState& state, const SessionTrack& t, torq::int64 start, int n)
     {
         const auto channels = state.masterChannels();
 
@@ -414,13 +414,13 @@ namespace
             return;
         }
 
-        constexpr juce::int64 surroundStep = 32;
+        constexpr torq::int64 surroundStep = 32;
 
         for (int i = 0; i < n;)
         {
             const auto frame = start + i;
             const auto from = (frame >= 0 ? frame / surroundStep : (frame - surroundStep + 1) / surroundStep) * surroundStep;
-            const auto count = (int) juce::jmin ((juce::int64) (n - i), from + surroundStep - frame);
+            const auto count = (int) torq::jmin ((torq::int64) (n - i), from + surroundStep - frame);
             const auto a = surroundGains (t.surroundPanAt (from), state.sevenOne), b = surroundGains (t.surroundPanAt (from + surroundStep), state.sevenOne);
 
             for (int ch = 0; ch < channels; ++ch)
@@ -465,7 +465,7 @@ namespace
             auto& lined = buffers.sidechains[chain.slotId];
             grow (lined, numFrames);
             lined.clear (0, numFrames);
-            const auto behind = juce::jmax (0, aheadOf (state, *key, inserts) - (into - before));
+            const auto behind = torq::jmax (0, aheadOf (state, *key, inserts) - (into - before));
             addHeld (buffers, { key->id, 0x80000000u | chain.slotId }, behind, keyOut->second, numFrames, lined, 0, 1.0f);
             buffers.keyAudio.push_back ({ chain.slotId, &lined });
         }
@@ -475,9 +475,9 @@ namespace
 
     /** A live input, placed like a clip (a mono one into both channels at monoPlace), into
         frames [0, numFrames) of out. */
-    void addLive (const LiveInput& live, const juce::AudioBuffer<float>& audio, juce::AudioBuffer<float>& out, int numFrames, float monoPlace)
+    void addLive (const LiveInput& live, const torq::AudioBuffer<float>& audio, torq::AudioBuffer<float>& out, int numFrames, float monoPlace)
     {
-        const auto channels = juce::jlimit (1, 2, live.numChannels);
+        const auto channels = torq::jlimit (1, 2, live.numChannels);
         const auto gain = channels == 1 ? monoPlace : 1.0f;
         out.addFrom (0, 0, audio, live.firstChannel, 0, numFrames, gain);
         out.addFrom (1, 0, audio, live.firstChannel + channels - 1, 0, numFrames, gain);
@@ -505,15 +505,15 @@ namespace
 
     /** Reads count frames of a clip from session frame from into scratch (as many channels as
         scratch has), with its fades and gain envelope; returns the channels it has there. */
-    int readClip (const SessionClip& clip, juce::int64 from, int count, juce::AudioBuffer<float>& scratch, juce::AudioBuffer<float>& gains,
-                  juce::AudioBuffer<float>& comp)
+    int readClip (const SessionClip& clip, torq::int64 from, int count, torq::AudioBuffer<float>& scratch, torq::AudioBuffer<float>& gains,
+                  torq::AudioBuffer<float>& comp)
     {
-        auto channels = juce::jmin (scratch.getNumChannels(), clip.audio->getNumChannels());
+        auto channels = torq::jmin (scratch.getNumChannels(), clip.audio->getNumChannels());
 
         // With its effects rendered, what they made, from the clip's start (a clip waiting for its render plays dry).
         if (const auto& rendered = clip.effects.rendered; rendered != nullptr && rendered->getNumFrames() == clip.length)
         {
-            channels = juce::jmin (scratch.getNumChannels(), rendered->getNumChannels());
+            channels = torq::jmin (scratch.getNumChannels(), rendered->getNumChannels());
             rendered->read (scratch, 0, from - clip.position, count);
         }
         else if (clip.comp.empty() || clip.takes.empty())
@@ -523,13 +523,13 @@ namespace
         else
         {
             if (comp.getNumChannels() < scratch.getNumChannels() || comp.getNumSamples() < count)
-                comp.setSize (juce::jmax (comp.getNumChannels(), scratch.getNumChannels()), juce::jmax (comp.getNumSamples(), count), false, false, true);
+                comp.setSize (torq::jmax (comp.getNumChannels(), scratch.getNumChannels()), torq::jmax (comp.getNumSamples(), count), false, false, true);
 
             Comp::read (clip, clip.takeZeroFrame (from), count, scratch, comp);
 
             for (auto& t : clip.takes)
                 if (t.audio != nullptr)
-                    channels = juce::jmax (channels, juce::jmin (scratch.getNumChannels(), t.audio->getNumChannels()));
+                    channels = torq::jmax (channels, torq::jmin (scratch.getNumChannels(), t.audio->getNumChannels()));
         }
 
         if (clip.fadeIn > 0 || clip.fadeOut > 0)
@@ -554,10 +554,10 @@ namespace
             clip.gainEnvelope.fill (clip.offset + (from - clip.position), g, count);
 
             for (int i = 0; i < count; ++i)
-                g[i] = juce::Decibels::decibelsToGain (g[i], -150.0f);
+                g[i] = torq::Decibels::decibelsToGain (g[i], -150.0f);
 
             for (int ch = 0; ch < channels; ++ch)
-                juce::FloatVectorOperations::multiply (scratch.getWritePointer (ch), g, count);
+                torq::FloatVectorOperations::multiply (scratch.getWritePointer (ch), g, count);
         }
 
         return channels;
@@ -572,22 +572,22 @@ namespace
 
     /** A frozen 5.1 or 7.1 track's audio from frame start, all out's channels (6 or 8), into
         frames [0, numFrames) of out (a file of fewer channels placed as a clip of them would be). */
-    void readFrozenWide (const SessionTrack& track, juce::int64 start, juce::AudioBuffer<float>& out, int numFrames,
-                         juce::AudioBuffer<float>& scratch)
+    void readFrozenWide (const SessionTrack& track, torq::int64 start, torq::AudioBuffer<float>& out, int numFrames,
+                         torq::AudioBuffer<float>& scratch)
     {
         out.clear (0, numFrames);
         const auto& audio = *track.frozenAudio;
-        const auto from = juce::jmax ((juce::int64) 0, start), to = juce::jmin (audio.getNumFrames(), start + numFrames);
+        const auto from = torq::jmax ((torq::int64) 0, start), to = torq::jmin (audio.getNumFrames(), start + numFrames);
 
         if (to <= from)
             return;
 
-        const auto count = (int) (to - from), channels = juce::jmin (out.getNumChannels(), audio.getNumChannels());
+        const auto count = (int) (to - from), channels = torq::jmin (out.getNumChannels(), audio.getNumChannels());
 
         if (scratch.getNumChannels() < audio.getNumChannels() || scratch.getNumSamples() < count)
-            scratch.setSize (juce::jmax (8, audio.getNumChannels()), count, false, false, true);
+            scratch.setSize (torq::jmax (8, audio.getNumChannels()), count, false, false, true);
 
-        juce::AudioBuffer<float> part (scratch.getArrayOfWritePointers(), audio.getNumChannels(), count);
+        torq::AudioBuffer<float> part (scratch.getArrayOfWritePointers(), audio.getNumChannels(), count);
         audio.read (part, 0, from, count);
 
         for (int ch = 0; ch < channels; ++ch)
@@ -599,7 +599,7 @@ namespace
         hides the part under it, except where the one on top fades in or out, so a crossfade
         still sounds both; muted clips hide nothing. No allocation: it runs on the audio thread. */
     template <typename Heard>
-    void forEachHeard (const SessionTrack& track, size_t index, bool layered, juce::int64 from, juce::int64 to, Heard&& heard)
+    void forEachHeard (const SessionTrack& track, size_t index, bool layered, torq::int64 from, torq::int64 to, Heard&& heard)
     {
         if (to <= from)
             return;
@@ -610,12 +610,12 @@ namespace
             return;
         }
 
-        const auto covers = [&track, index] (juce::int64 frame, juce::int64& until, juce::int64& nextStart)
+        const auto covers = [&track, index] (torq::int64 frame, torq::int64& until, torq::int64& nextStart)
         {
             // Whether a clip above covers frame (and until where), and where the next cover starts.
             auto covered = false;
             until = frame;
-            nextStart = std::numeric_limits<juce::int64>::max();
+            nextStart = std::numeric_limits<torq::int64>::max();
 
             for (auto i = index + 1; i < track.clips.size(); ++i)
             {
@@ -632,11 +632,11 @@ namespace
                 if (start <= frame && frame < end)
                 {
                     covered = true;
-                    until = juce::jmax (until, end);
+                    until = torq::jmax (until, end);
                 }
                 else if (start > frame)
                 {
-                    nextStart = juce::jmin (nextStart, start);
+                    nextStart = torq::jmin (nextStart, start);
                 }
             }
 
@@ -645,7 +645,7 @@ namespace
 
         for (auto at = from; at < to;)
         {
-            juce::int64 until = 0, nextStart = 0;
+            torq::int64 until = 0, nextStart = 0;
 
             if (covers (at, until, nextStart))
             {
@@ -653,7 +653,7 @@ namespace
                 continue;
             }
 
-            const auto end = juce::jmin (to, nextStart);
+            const auto end = torq::jmin (to, nextStart);
             heard (at, end);
             at = end;
         }
@@ -661,8 +661,8 @@ namespace
 
     /** A 5.1 or 7.1 track's clips, all out's channels (6 or 8), before its volume, into frames
         [0, numFrames) of out. */
-    void renderWide (const SessionTrack& track, juce::int64 start, juce::AudioBuffer<float>& out, int numFrames,
-                     juce::AudioBuffer<float>& scratch, juce::AudioBuffer<float>& gains, juce::AudioBuffer<float>& comp, bool layered)
+    void renderWide (const SessionTrack& track, torq::int64 start, torq::AudioBuffer<float>& out, int numFrames,
+                     torq::AudioBuffer<float>& scratch, torq::AudioBuffer<float>& gains, torq::AudioBuffer<float>& comp, bool layered)
     {
         out.clear (0, numFrames);
         const auto end = start + numFrames;
@@ -674,15 +674,15 @@ namespace
             if (clip.audio == nullptr || clip.muted)
                 continue;
 
-            forEachHeard (track, i, layered, juce::jmax (start, clip.position), juce::jmin (end, clip.getEnd()), [&] (juce::int64 from, juce::int64 to)
+            forEachHeard (track, i, layered, torq::jmax (start, clip.position), torq::jmin (end, clip.getEnd()), [&] (torq::int64 from, torq::int64 to)
             {
                 const auto count = (int) (to - from);
 
                 if (scratch.getNumChannels() < 8 || scratch.getNumSamples() < count)
                     scratch.setSize (8, count, false, false, true);
 
-                const auto channels = juce::jmin (out.getNumChannels(), readClip (clip, from, count, scratch, gains, comp));
-                const auto clipGain = juce::Decibels::decibelsToGain (clip.gainDb, -150.0f);
+                const auto channels = torq::jmin (out.getNumChannels(), readClip (clip, from, count, scratch, gains, comp));
+                const auto clipGain = torq::Decibels::decibelsToGain (clip.gainDb, -150.0f);
 
                 for (int ch = 0; ch < channels; ++ch)
                     out.addFrom (wideChannel (channels, ch, out.getNumChannels()), (int) (from - start), scratch, ch, 0, count, clipGain);
@@ -692,8 +692,8 @@ namespace
 
     /** The track's clips, placed but not yet panned (a mono clip into both channels at
         monoPlace), before its effects, pan and volume, into frames [0, numFrames) of out. */
-    void renderTrack (const SessionTrack& track, juce::int64 start, juce::AudioBuffer<float>& out, int numFrames,
-                      juce::AudioBuffer<float>& scratch, juce::AudioBuffer<float>& gains, juce::AudioBuffer<float>& comp, float monoPlace, bool layered)
+    void renderTrack (const SessionTrack& track, torq::int64 start, torq::AudioBuffer<float>& out, int numFrames,
+                      torq::AudioBuffer<float>& scratch, torq::AudioBuffer<float>& gains, torq::AudioBuffer<float>& comp, float monoPlace, bool layered)
     {
         out.clear (0, 0, numFrames);
         out.clear (1, 0, numFrames);
@@ -706,13 +706,13 @@ namespace
             if (clip.audio == nullptr || clip.muted)
                 continue;
 
-            forEachHeard (track, i, layered, juce::jmax (start, clip.position), juce::jmin (end, clip.getEnd()), [&] (juce::int64 from, juce::int64 to)
+            forEachHeard (track, i, layered, torq::jmax (start, clip.position), torq::jmin (end, clip.getEnd()), [&] (torq::int64 from, torq::int64 to)
             {
                 const auto count = (int) (to - from);
                 grow (scratch, count);
-                const auto channels = juce::jmin (2, readClip (clip, from, count, scratch, gains, comp));
+                const auto channels = torq::jmin (2, readClip (clip, from, count, scratch, gains, comp));
 
-                const auto clipGain = juce::Decibels::decibelsToGain (clip.gainDb, -150.0f) * (channels == 1 ? monoPlace : 1.0f);
+                const auto clipGain = torq::Decibels::decibelsToGain (clip.gainDb, -150.0f) * (channels == 1 ? monoPlace : 1.0f);
                 const auto offset = (int) (from - start);
                 out.addFrom (0, offset, scratch, 0, 0, count, clipGain);
                 out.addFrom (1, offset, scratch, channels - 1, 0, count, clipGain);
@@ -767,26 +767,26 @@ namespace
 
     /** The gains by which a ducked track comes down over frames [0, numFrames), from its key's
         output (two channels), into gains. */
-    void duckGains (const Ducking& d, double sampleRate, Buffers::Duck& state, const juce::AudioBuffer<float>& key, float* gains, int numFrames)
+    void duckGains (const Ducking& d, double sampleRate, Buffers::Duck& state, const torq::AudioBuffer<float>& key, float* gains, int numFrames)
     {
         const auto hold = (float) std::exp (-1.0 / (0.02 * sampleRate));
         const auto attack = (float) (1.0 - std::exp (-1.0 / (d.attackMs * 0.001 * sampleRate)));
         const auto release = (float) (1.0 - std::exp (-1.0 / (d.releaseMs * 0.001 * sampleRate)));
-        const auto threshold = juce::Decibels::decibelsToGain (d.thresholdDb);
+        const auto threshold = torq::Decibels::decibelsToGain (d.thresholdDb);
         const auto* left = key.getReadPointer (0);
         const auto* right = key.getReadPointer (1);
 
         for (int i = 0; i < numFrames; ++i)
         {
-            state.held = juce::jmax (std::abs (left[i]), std::abs (right[i]), state.held * hold);
+            state.held = torq::jmax (std::abs (left[i]), std::abs (right[i]), state.held * hold);
             const auto target = state.held >= threshold ? d.amountDb : 0.0f;
             state.gainDb += (target - state.gainDb) * (target < state.gainDb ? attack : release);
-            gains[i] = juce::Decibels::decibelsToGain (state.gainDb, -150.0f);
+            gains[i] = torq::Decibels::decibelsToGain (state.gainDb, -150.0f);
         }
     }
 }
 
-void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<float>& dest, int destStart, int numFrames,
+void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<float>& dest, int destStart, int numFrames,
              Buffers& buffers, Inserts* inserts, const Live* live)
 {
     for (int ch = 0; ch < dest.getNumChannels(); ++ch)
@@ -862,7 +862,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
 
         // The wide track's own channels, and no more.
         auto& wideFrom = fiveOne ? buffers.wide : buffers.track;
-        juce::AudioBuffer<float> wide (wideFrom.getArrayOfWritePointers(), fiveOne ? width : 2, wideFrom.getNumSamples());
+        torq::AudioBuffer<float> wide (wideFrom.getArrayOfWritePointers(), fiveOne ? width : 2, wideFrom.getNumSamples());
 
         if (track.isFrozen() && fiveOne)
             readFrozenWide (track, start + ahead, wide, numFrames, buffers.wideClip);
@@ -886,8 +886,8 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
                                                                 && in.firstChannel + in.numChannels <= live->audio->getNumChannels())
                 {
                     if (fiveOne)
-                        for (int ch = 0; ch < juce::jlimit (1, 2, in.numChannels); ++ch)
-                            wide.addFrom (wideChannel (juce::jlimit (1, 2, in.numChannels), ch, width), 0, *live->audio, in.firstChannel + ch, 0, numFrames);
+                        for (int ch = 0; ch < torq::jlimit (1, 2, in.numChannels); ++ch)
+                            wide.addFrom (wideChannel (torq::jlimit (1, 2, in.numChannels), ch, width), 0, *live->audio, in.firstChannel + ch, 0, numFrames);
                     else
                         addLive (in, *live->audio, buffers.track, numFrames, monoPlace);
                 }
@@ -900,7 +900,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             for (int ch = 0; ch < (fiveOne ? width : 2); ++ch)
             {
                 auto& b = fiveOne ? wide : buffers.track;
-                juce::FloatVectorOperations::negate (b.getWritePointer (ch), b.getReadPointer (ch), numFrames);
+                torq::FloatVectorOperations::negate (b.getWritePointer (ch), b.getReadPointer (ch), numFrames);
             }
 
         // A 5.1 or 7.1 track: folded down into the track buffer for all it feeds but a surround
@@ -928,21 +928,21 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
                     right[i] *= r;
                 }
             }
-            else if (const auto [l, r] = panGains (track.pan, panWidth); ! juce::exactlyEqual (l, 1.0f) || ! juce::exactlyEqual (r, 1.0f))
+            else if (const auto [l, r] = panGains (track.pan, panWidth); ! torq::exactlyEqual (l, 1.0f) || ! torq::exactlyEqual (r, 1.0f))
             {
-                juce::FloatVectorOperations::multiply (left, l, numFrames);
-                juce::FloatVectorOperations::multiply (right, r, numFrames);
+                torq::FloatVectorOperations::multiply (left, l, numFrames);
+                torq::FloatVectorOperations::multiply (right, r, numFrames);
             }
         }
 
         const auto applyGains = [&] (const float* gains)
         {
             for (int ch = 0; ch < 2; ++ch)
-                juce::FloatVectorOperations::multiply (buffers.track.getWritePointer (ch), gains, numFrames);
+                torq::FloatVectorOperations::multiply (buffers.track.getWritePointer (ch), gains, numFrames);
 
             if (fiveOne)
                 for (int ch = 0; ch < width; ++ch)
-                    juce::FloatVectorOperations::multiply (wide.getWritePointer (ch), gains, numFrames);
+                    torq::FloatVectorOperations::multiply (wide.getWritePointer (ch), gains, numFrames);
         };
 
         // The track's output is now the audio at start + ahead.
@@ -953,7 +953,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             if (bus == nullptr || ! bus->takesBusInput() || ! plays (state, *bus))
                 return;
 
-            const auto gain = juce::Decibels::decibelsToGain (s.gainDb, -150.0f) * (s.preFader ? 1.0f : volume);
+            const auto gain = torq::Decibels::decibelsToGain (s.gainDb, -150.0f) * (s.preFader ? 1.0f : volume);
             addHeld (buffers, { track.id, bus->id }, ahead - pathLatency (state, *bus, inserts), buffers.track, numFrames,
                      buffers.buses[bus->id], 0, gain);
         };
@@ -961,7 +961,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
         // A VCA fader's volume is added to the track's, in dB.
         const auto* vca = state.vcaOf (track);
         const auto vcaAutomated = vca != nullptr && vca->follows (AutomationParameter::volume);
-        auto volume = juce::Decibels::decibelsToGain (track.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f);
+        auto volume = torq::Decibels::decibelsToGain (track.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f);
         const auto volumeAutomated = track.follows (AutomationParameter::volume) || vcaAutomated;
         const auto* key = track.ducking.isOn() ? state.findTrack (track.ducking.keyTrackId) : nullptr;
         const auto ducked = key != nullptr && ! key->isBus && ! key->isControl();
@@ -977,13 +977,13 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             if (track.follows (AutomationParameter::volume))
                 track.volumeEnvelope.fill (start + ahead, volumes, numFrames);
             else
-                juce::FloatVectorOperations::fill (volumes, track.gainDb, numFrames);
+                torq::FloatVectorOperations::fill (volumes, track.gainDb, numFrames);
 
             if (vca != nullptr)
                 addVca (*vca, start + ahead, volumes, vcaVolumes, numFrames);
 
             for (int i = 0; i < numFrames; ++i)
-                volumes[i] = juce::Decibels::decibelsToGain (volumes[i], -150.0f);
+                volumes[i] = torq::Decibels::decibelsToGain (volumes[i], -150.0f);
 
             applyGains (volumes);
             volume = 1.0f;
@@ -995,7 +995,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             // read than this track.
             const auto& keyOut = buffers.keys[key->id];
             const auto behind = aheadOf (state, *key, inserts) - ahead;
-            const juce::AudioBuffer<float>* lined = &keyOut;
+            const torq::AudioBuffer<float>* lined = &keyOut;
             grow (buffers.duckGains, numFrames);
 
             if (behind > 0)
@@ -1012,7 +1012,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
         }
 
         // Its folder's volume scales what it sends on after its own.
-        if (const auto folder = state.folderGain (track); ! juce::exactlyEqual (folder, 1.0f))
+        if (const auto folder = state.folderGain (track); ! torq::exactlyEqual (folder, 1.0f))
             volume *= folder;
 
         if (buffers.levels != nullptr)
@@ -1084,7 +1084,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
 
     for (const auto [negativeDepth, busIndex] : buffers.busOrder)
     {
-        juce::ignoreUnused (negativeDepth);
+        torq::ignoreUnused (negativeDepth);
         const auto& bus = state.tracks[(size_t) busIndex];
 
         if (! plays (state, bus))
@@ -1102,7 +1102,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
 
         if (bus.invertPolarity)
             for (int ch = 0; ch < 2; ++ch)
-                juce::FloatVectorOperations::negate (input.getWritePointer (ch), input.getReadPointer (ch), numFrames);
+                torq::FloatVectorOperations::negate (input.getWritePointer (ch), input.getReadPointer (ch), numFrames);
 
         const auto index = busIndex;
         const auto folder = state.folderGain (bus);
@@ -1111,7 +1111,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
         // bus doesn't play, or in a mixdown for an interface pair).
         const auto channel = outputChannel (bus, dest, buffers);
         auto* out = channel >= 0 ? &dest : nullptr;
-        auto outStart = destStart, outChannel = juce::jmax (0, channel);
+        auto outStart = destStart, outChannel = torq::jmax (0, channel);
 
         if (const auto* next = outputBus (state, bus))
         {
@@ -1134,7 +1134,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
         if (! bus.follows (AutomationParameter::volume) && ! bus.follows (AutomationParameter::pan)
             && (vca == nullptr || ! vca->follows (AutomationParameter::volume)))
         {
-            const auto volume = juce::Decibels::decibelsToGain (bus.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f) * folder;
+            const auto volume = torq::Decibels::decibelsToGain (bus.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f) * folder;
             const auto [left, right] = panGains (bus.pan, 2);
 
             if (out != nullptr)
@@ -1157,7 +1157,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             if (bus.follows (parameter))
                 bus.envelope (parameter).fill (outAt, values, numFrames);
             else
-                juce::FloatVectorOperations::fill (values, parameter == AutomationParameter::volume ? bus.gainDb : bus.pan, numFrames);
+                torq::FloatVectorOperations::fill (values, parameter == AutomationParameter::volume ? bus.gainDb : bus.pan, numFrames);
         }
 
         if (vca != nullptr)
@@ -1172,7 +1172,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
 
         for (int i = 0; i < numFrames; ++i)
         {
-            const auto volume = juce::Decibels::decibelsToGain (volumes[i], -150.0f) * folder;
+            const auto volume = torq::Decibels::decibelsToGain (volumes[i], -150.0f) * folder;
             const auto [left, right] = panGains (pans[i], 2);
 
             if (outLeft != nullptr)
@@ -1181,8 +1181,8 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
                 outRight[i] += inRight[i] * (volume * right);
             }
 
-            peakLeft = juce::jmax (peakLeft, std::abs (inLeft[i] * (volume * left)));
-            peakRight = juce::jmax (peakRight, std::abs (inRight[i] * (volume * right)));
+            peakLeft = torq::jmax (peakLeft, std::abs (inLeft[i] * (volume * left)));
+            peakRight = torq::jmax (peakRight, std::abs (inRight[i] * (volume * right)));
         }
 
         if (buffers.levels != nullptr)
@@ -1196,7 +1196,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
     if (const auto* master = state.findMaster())
     {
         const auto latency = mixLatency (state, inserts);
-        juce::AudioBuffer<float> mix (state.surround ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
+        torq::AudioBuffer<float> mix (state.surround ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
                                       state.surround ? state.masterChannels() : 2, state.surround ? 0 : destStart, numFrames);
 
         if (inserts != nullptr && inserts->isActive (master->id))
@@ -1204,7 +1204,7 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
 
         if (master->invertPolarity)
             for (int ch = 0; ch < mix.getNumChannels(); ++ch)
-                juce::FloatVectorOperations::negate (mix.getWritePointer (ch), mix.getReadPointer (ch), numFrames);
+                torq::FloatVectorOperations::negate (mix.getWritePointer (ch), mix.getReadPointer (ch), numFrames);
 
         if (master->mute)
         {
@@ -1215,14 +1215,14 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
             master->volumeEnvelope.fill (start, volumes, numFrames);
 
             for (int i = 0; i < numFrames; ++i)
-                volumes[i] = juce::Decibels::decibelsToGain (volumes[i], -150.0f);
+                volumes[i] = torq::Decibels::decibelsToGain (volumes[i], -150.0f);
 
             for (int ch = 0; ch < mix.getNumChannels(); ++ch)
-                juce::FloatVectorOperations::multiply (mix.getWritePointer (ch), volumes, numFrames);
+                torq::FloatVectorOperations::multiply (mix.getWritePointer (ch), volumes, numFrames);
         }
-        else if (! juce::exactlyEqual (master->gainDb, 0.0f))
+        else if (! torq::exactlyEqual (master->gainDb, 0.0f))
         {
-            mix.applyGain (juce::Decibels::decibelsToGain (master->gainDb, -150.0f));
+            mix.applyGain (torq::Decibels::decibelsToGain (master->gainDb, -150.0f));
         }
 
         if (buffers.levels != nullptr)
@@ -1252,9 +1252,9 @@ void render (const SessionState& state, juce::int64 start, juce::AudioBuffer<flo
     }
 }
 
-std::map<juce::uint32, int> wideChannels (const SessionState& state)
+std::map<torq::uint32, int> wideChannels (const SessionState& state)
 {
-    std::map<juce::uint32, int> wide;
+    std::map<torq::uint32, int> wide;
 
     for (auto& t : state.tracks)
         if (t.isWide() && ! t.isFrozen())
@@ -1266,7 +1266,7 @@ std::map<juce::uint32, int> wideChannels (const SessionState& state)
     return wide;
 }
 
-void prime (const SessionState& state, juce::int64 start, Buffers& buffers, Inserts& inserts)
+void prime (const SessionState& state, torq::int64 start, Buffers& buffers, Inserts& inserts)
 {
     for (auto& track : state.tracks)
         inserts.reset (track.id);
@@ -1284,13 +1284,13 @@ void prime (const SessionState& state, juce::int64 start, Buffers& buffers, Inse
 
     for (auto& track : state.tracks)
         if (! track.isBus && plays (state, track))
-            longest = juce::jmax (longest, latencyOf (&inserts, track) + aheadOf (state, track, &inserts));
+            longest = torq::jmax (longest, latencyOf (&inserts, track) + aheadOf (state, track, &inserts));
 
-    const auto chunk = juce::jmax (1, buffers.discard.getNumSamples());
+    const auto chunk = torq::jmax (1, buffers.discard.getNumSamples());
 
     for (int done = 0; done < longest;)
     {
-        const auto n = juce::jmin (chunk, longest - done);
+        const auto n = torq::jmin (chunk, longest - done);
         grow (buffers.discard, n);
         render (state, start - longest + done, buffers.discard, 0, n, buffers, &inserts);
         done += n;

@@ -13,12 +13,12 @@
 namespace SampleRateConverter
 {
     /** Frames produced from inputFrames: inputFrames * outRate / inRate, rounded up. */
-    juce::int64 getOutputLength (juce::int64 inputFrames, double inRate, double outRate);
+    torq::int64 getOutputLength (torq::int64 inputFrames, double inRate, double outRate);
 
     /** Converts every channel of input into output (resized to fit). Runs on several threads.
         progress gets 0..1 and returns false to cancel; then this returns false. */
-    bool convert (const juce::AudioBuffer<float>& input, double inRate, double outRate,
-                  juce::AudioBuffer<float>& output, const std::function<bool (float)>& progress = {});
+    bool convert (const torq::AudioBuffer<float>& input, double inRate, double outRate,
+                  torq::AudioBuffer<float>& output, const std::function<bool (float)>& progress = {});
 
     /** Converts a snapshot. Returns nullptr when cancelled. */
     AudioDocument::Snapshot convert (const AudioSnapshot&, double inRate, double outRate,

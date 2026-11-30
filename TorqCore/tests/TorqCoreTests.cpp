@@ -694,7 +694,7 @@ namespace
         tq::MidiFile::Track trk;
         auto on = tq::MidiMessage::noteOn (1, 60, uint8_t (100));
         on.setTimeStamp (0.0);
-        auto off = tq::MidiMessage::noteOff (1, 60, 0);
+        auto off = tq::MidiMessage::noteOff (1, 60, uint8_t (0));
         off.setTimeStamp (480.0);
         trk.events.push_back (on);
         trk.events.push_back (off);
@@ -873,7 +873,10 @@ namespace
                "audiograph: cascaded gain nodes process audio accurately");
 
         // Zero-lilv LV2 host against Torqwave's compiled TestBundles/TorqwaveTestGain.lv2
-        const auto lv2Bundle = std::filesystem::path (TORQCORE_REPO_ROOT) / "build/TestBundles/TorqwaveTestGain.lv2";
+        auto lv2Bundle = tq::File::getCurrentExecutableFile().getParentDirectory().getParentDirectory()
+                             .getChildFile ("TestBundles/TorqwaveTestGain.lv2").nativePath();
+        if (! std::filesystem::exists (lv2Bundle))
+            lv2Bundle = std::filesystem::path (TORQCORE_REPO_ROOT) / "build/TestBundles/TorqwaveTestGain.lv2";
         if (std::filesystem::exists (lv2Bundle))
         {
             std::string err;

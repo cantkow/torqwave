@@ -34,17 +34,17 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
     addAndMakeVisible (tempoSlider);
     addAndMakeVisible (lengthSlider);
     lengthSlider.setTooltip ("The sequence's length in bars, by the beat (an undo step)");
-    lengthSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 80, 24);
-    lengthSlider.textFromValueFunction = [] (double bars) { return juce::String (bars, juce::exactlyEqual (bars, std::round (bars)) ? 0 : 2) + (juce::exactlyEqual (bars, 1.0) ? " bar" : " bars"); };
-    lengthSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    lengthSlider.setTextBoxStyle (torq::Slider::TextBoxLeft, false, 80, 24);
+    lengthSlider.textFromValueFunction = [] (double bars) { return torq::String (bars, torq::exactlyEqual (bars, std::round (bars)) ? 0 : 2) + (torq::exactlyEqual (bars, 1.0) ? " bar" : " bars"); };
+    lengthSlider.valueFromTextFunction = [] (const torq::String& text) { return text.getDoubleValue(); };
     lengthSlider.onValueChange = [this] { setLength (lengthSlider.getValue()); };
     addAndMakeVisible (editor);
 
-    title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    voiceTitle.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    voiceNote.setJustificationType (juce::Justification::topLeft);
-    voiceNote.setFont (juce::FontOptions (12.0f));
-    where.setJustificationType (juce::Justification::centredRight);
+    title.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    voiceTitle.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    voiceNote.setJustificationType (torq::Justification::topLeft);
+    voiceNote.setFont (torq::FontOptions (12.0f));
+    where.setJustificationType (torq::Justification::centredRight);
 
     newButton.setTooltip ("A new sequence in a folder of the library, with an instrument to write it for");
     openButton.setTooltip ("Opens a sequence from the library (or double-click one there, or Edit in Sequencer on its menu)");
@@ -59,21 +59,21 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
     sessionTempoButton.setTooltip ("Plays at the session's tempo at its playhead, instead of the window's own");
     tempoSlider.setTooltip ("The window's own tempo: the notes stay on their beats at any tempo");
 
-    loopButton.setToggleState (true, juce::dontSendNotification);
+    loopButton.setToggleState (true, torq::dontSendNotification);
     tempoSlider.setRange (minTempo, maxTempo, 0.1);
     tempoSlider.setTextValueSuffix (" BPM");
-    tempoSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 80, 24);
-    tempoSlider.setValue (tempo, juce::dontSendNotification);
+    tempoSlider.setTextBoxStyle (torq::Slider::TextBoxLeft, false, 80, 24);
+    tempoSlider.setValue (tempo, torq::dontSendNotification);
     tempoSlider.onValueChange = [this] { setTempo (tempoSlider.getValue()); };
 
     newButton.onClick = [this] { askForNew(); };
     openButton.onClick = [this] { showOpenChooser(); };
     presetsButton.onClick = [this]
     {
-        auto files = std::make_shared<juce::Array<juce::File>>();
+        auto files = std::make_shared<torq::Array<torq::File>>();
         auto menu = presetsMenu (*files);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetsButton),
-                            [safe = juce::WeakReference<SequencerView> (this), files] (int result)
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (presetsButton),
+                            [safe = torq::WeakReference<SequencerView> (this), files] (int result)
         {
             if (auto* self = safe.get(); self != nullptr && result > 0 && result <= files->size())
                 self->openFile ((*files)[result - 1]);
@@ -82,10 +82,10 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
     propertiesButton.onClick = [this] { askForProperties(); };
     saveButton.onClick = [this]
     {
-        if (doc.getFile() == juce::File())
+        if (doc.getFile() == torq::File())
             askToSaveAs();
         else if (const auto error = save(); error.isNotEmpty())
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Save").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Save").withMessage (error).withButton ("OK"), nullptr);
     };
     saveAsButton.onClick = [this] { askToSaveAs(); };
     duplicateButton.onClick = [this] { duplicate (false); };
@@ -146,7 +146,7 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
         s.holdOver = holdOver;
         return s;
     };
-    editor.readPlayhead = [this]() -> std::optional<juce::int64>
+    editor.readPlayhead = [this]() -> std::optional<torq::int64>
     {
         if (! player.isPlaying())
             return std::nullopt;
@@ -156,7 +156,7 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
         const auto pass = shown != nullptr && holdOver ? passLength() : 0;
         return pass > 0 ? position % pass : position;
     };
-    editor.apply = [this] (const NoteClip& clip, const juce::String& description)
+    editor.apply = [this] (const NoteClip& clip, const torq::String& description)
     {
         if (shown == nullptr)
             return;
@@ -169,7 +169,7 @@ SequencerView::SequencerView (AudioEngine& e) : engine (e)
             refreshState();
         }
     };
-    editor.onKeyChosen = [this] (const juce::String& key)
+    editor.onKeyChosen = [this] (const torq::String& key)
     {
         auto q = doc.get();
         q.key = key;
@@ -211,14 +211,14 @@ double SequencerView::rate() const
     return r > 0.0 ? r : engine.session.getSampleRate();
 }
 
-juce::StringArray SequencerView::folderOf (const juce::File& file) const
+torq::StringArray SequencerView::folderOf (const torq::File& file) const
 {
     const auto library = SequenceLibrary{}.getFolder();
 
-    if (file == juce::File() || ! file.isAChildOf (library))
+    if (file == torq::File() || ! file.isAChildOf (library))
         return { "Inbox" };
 
-    return juce::StringArray::fromTokens (file.getParentDirectory().getRelativePathFrom (library), "/\\", {});
+    return torq::StringArray::fromTokens (file.getParentDirectory().getRelativePathFrom (library), "/\\", {});
 }
 
 //==============================================================================
@@ -230,11 +230,11 @@ void SequencerView::whenSaved (std::function<void()> then)
         return;
     }
 
-    const auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle ("Sequencer")
+    const auto options = torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::QuestionIcon).withTitle ("Sequencer")
                              .withMessage ("Save the changes to " + doc.get().name + " first?")
                              .withButton ("Save").withButton ("Don't Save").withButton ("Cancel").withAssociatedComponent (this);
 
-    juce::AlertWindow::showAsync (options, [safe = juce::WeakReference<SequencerView> (this), then] (int result)
+    torq::AlertWindow::showAsync (options, [safe = torq::WeakReference<SequencerView> (this), then] (int result)
     {
         auto* self = safe.get();
 
@@ -243,11 +243,11 @@ void SequencerView::whenSaved (std::function<void()> then)
 
         if (result == 1)
         {
-            const auto error = self->doc.getFile() == juce::File() ? juce::String ("It has no file yet: use Save As first.") : self->save();
+            const auto error = self->doc.getFile() == torq::File() ? torq::String ("It has no file yet: use Save As first.") : self->save();
 
             if (error.isNotEmpty())
             {
-                juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Save").withMessage (error).withButton ("OK"), nullptr);
+                torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Save").withMessage (error).withButton ("OK"), nullptr);
                 return;
             }
         }
@@ -256,21 +256,21 @@ void SequencerView::whenSaved (std::function<void()> then)
     });
 }
 
-void SequencerView::openFile (const juce::File& file)
+void SequencerView::openFile (const torq::File& file)
 {
-    whenSaved ([safe = juce::WeakReference<SequencerView> (this), file]
+    whenSaved ([safe = torq::WeakReference<SequencerView> (this), file]
     {
         auto* self = safe.get();
 
         if (self == nullptr)
             return;
 
-        juce::String error;
+        torq::String error;
         auto q = SequenceFile::load (file, error);
 
         if (! q.has_value())
         {
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Open Sequence").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Open Sequence").withMessage (error).withButton ("OK"), nullptr);
             return;
         }
 
@@ -292,18 +292,18 @@ void SequencerView::openFile (const juce::File& file)
     });
 }
 
-juce::PopupMenu SequencerView::presetsMenu (juce::Array<juce::File>& files)
+torq::PopupMenu SequencerView::presetsMenu (torq::Array<torq::File>& files)
 {
     const auto entries = SequenceLibrary (SequenceLibrary::factoryFolder()).scan();
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
 
     for (auto& role : SequenceLibrary::roles())
     {
-        juce::PopupMenu roleMenu;
+        torq::PopupMenu roleMenu;
 
         for (auto& sub : role.subRoles)
         {
-            juce::PopupMenu subMenu;
+            torq::PopupMenu subMenu;
 
             for (auto& e : entries)
                 if (! e.isKit && e.path[0] == role.name && e.path[1] == sub)
@@ -333,8 +333,8 @@ void SequencerView::opened()
 
     if (! followSession)
     {
-        tempo = juce::jlimit (minTempo, maxTempo, q.writtenTempo);
-        tempoSlider.setValue (tempo, juce::dontSendNotification);
+        tempo = torq::jlimit (minTempo, maxTempo, q.writtenTempo);
+        tempoSlider.setValue (tempo, torq::dontSendNotification);
     }
 
     built = SequencerDocument::sessionFor (q, tempo, rate());
@@ -364,7 +364,7 @@ void SequencerView::loadVoice()
 
     if (loading)
         engine.loadEffectsInto (player.getEffects(), rate(), { { built.trackId, built.effects } },
-                                [safe = juce::WeakReference<SequencerView> (this), alive = loadAlive] (const juce::String& error)
+                                [safe = torq::WeakReference<SequencerView> (this), alive = loadAlive] (const torq::String& error)
                                 {
                                     auto* self = safe.get();
 
@@ -395,7 +395,7 @@ void SequencerView::refreshState()
     refreshControls();
 }
 
-juce::int64 SequencerView::passLength() const
+torq::int64 SequencerView::passLength() const
 {
     if (shown != nullptr)
         if (const auto found = shown->findNoteClip (built.clipId))
@@ -407,24 +407,24 @@ juce::int64 SequencerView::passLength() const
 void SequencerView::refreshControls()
 {
     const auto& q = doc.get();
-    title.setText (q.name + (doc.isDirty() ? " *" : "") + (q.variationOf.isNotEmpty() ? "   (a variation of " + q.variationOf + ")" : juce::String()),
-                   juce::dontSendNotification);
+    title.setText (q.name + (doc.isDirty() ? " *" : "") + (q.variationOf.isNotEmpty() ? "   (a variation of " + q.variationOf + ")" : torq::String()),
+                   torq::dontSendNotification);
     undoButton.setEnabled (doc.canUndo());
     redoButton.setEnabled (doc.canRedo());
-    undoButton.setTooltip (doc.canUndo() ? "Undo " + doc.getUndoDescription() : juce::String());
-    redoButton.setTooltip (doc.canRedo() ? "Redo " + doc.getRedoDescription() : juce::String());
+    undoButton.setTooltip (doc.canUndo() ? "Undo " + doc.getUndoDescription() : torq::String());
+    redoButton.setTooltip (doc.canRedo() ? "Redo " + doc.getRedoDescription() : torq::String());
     playButton.setButtonText (player.isPlaying() ? "Stop" : "Play");
     tempoSlider.setEnabled (! followSession);
 
-    const auto beat = 1.0 / juce::jmax (1, q.beatsPerBar);
+    const auto beat = 1.0 / torq::jmax (1, q.beatsPerBar);
     lengthSlider.setRange (beat, 256.0, beat);
-    lengthSlider.setValue (q.bars(), juce::dontSendNotification);
+    lengthSlider.setValue (q.bars(), torq::dontSendNotification);
 }
 
 void SequencerView::setLength (double bars)
 {
     auto q = doc.get();
-    const auto beats = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (bars * juce::jmax (1, q.beatsPerBar)));
+    const auto beats = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (bars * torq::jmax (1, q.beatsPerBar)));
     const auto length = beats * SequenceFile::ticksPerBeat;
 
     if (length == q.length)
@@ -434,7 +434,7 @@ void SequencerView::setLength (double bars)
         q.loopLength = length;
 
     q.length = length;
-    doc.apply (q, "Length " + lengthSlider.getTextFromValue ((double) beats / juce::jmax (1, q.beatsPerBar)));
+    doc.apply (q, "Length " + lengthSlider.getTextFromValue ((double) beats / torq::jmax (1, q.beatsPerBar)));
     refreshState();
 }
 
@@ -444,8 +444,8 @@ void SequencerView::rebuildVoice()
     const auto* instrument = effects.getInstrument (built.trackId);
     instrumentName.setText (instrument != nullptr ? instrument->getName()
                                 : loading ? "Loading " + SequenceFile::instrumentOf (doc.get()) + "..."
-                                          : juce::String ("No instrument: choose one to hear it"),
-                            juce::dontSendNotification);
+                                          : torq::String ("No instrument: choose one to hear it"),
+                            torq::dontSendNotification);
     editInstrumentButton.setEnabled (instrument != nullptr);
 
     effectButtons.clear();
@@ -459,7 +459,7 @@ void SequencerView::rebuildVoice()
         if (plugin == nullptr)
             continue;
 
-        auto* edit = effectButtons.add (new juce::TextButton (plugin->getName()));
+        auto* edit = effectButtons.add (new torq::TextButton (plugin->getName()));
         edit->setTooltip ("Opens its window");
         edit->onClick = [this, slotId = effects.getSlotId (built.trackId, i)]
         {
@@ -467,11 +467,11 @@ void SequencerView::rebuildVoice()
                 onEditPlugin (*p);
         };
 
-        auto* remove = removeButtons.add (new juce::TextButton (juce::String::fromUTF8 ("\xc3\x97")));
+        auto* remove = removeButtons.add (new torq::TextButton (torq::String::fromUTF8 ("\xc3\x97")));
         remove->setTooltip ("Takes it out of the voice");
         remove->onClick = [this, slot = i]
         {
-            juce::MessageManager::callAsync ([safe = juce::WeakReference<SequencerView> (this), slot]
+            torq::MessageManager::callAsync ([safe = torq::WeakReference<SequencerView> (this), slot]
             {
                 auto* self = safe.get();
 
@@ -495,7 +495,7 @@ void SequencerView::rebuildVoice()
 
     voiceNote.setText (voiceIncomplete ? "Some of the voice didn't load (" + loadError.trim() + "). Saving keeps it as it was in the file until you change it."
                                        : "The instrument and effects saved with the sequence: a drop makes its track from them.",
-                       juce::dontSendNotification);
+                       torq::dontSendNotification);
     resized();
 }
 
@@ -503,13 +503,13 @@ void SequencerView::rebuildVoice()
 void SequencerView::chooseInstrument()
 {
     const auto instruments = Instrument::known (engine.knownPlugins);
-    std::optional<juce::PluginDescription> current;
+    std::optional<torq::PluginDescription> current;
 
     if (auto* p = player.getEffects().getInstrument (built.trackId))
         current = p->getPluginDescription();
 
-    juce::PopupMenu menu;
-    Instrument::addMenu (menu, instruments, [safe = juce::WeakReference<SequencerView> (this)] (const juce::PluginDescription& d)
+    torq::PopupMenu menu;
+    Instrument::addMenu (menu, instruments, [safe = torq::WeakReference<SequencerView> (this)] (const torq::PluginDescription& d)
     {
         if (auto* self = safe.get())
             self->setInstrument (d);
@@ -518,12 +518,12 @@ void SequencerView::chooseInstrument()
     if (instruments.isEmpty())
         menu.addItem ("No instruments are known: scan with Plug-ins... first", false, false, nullptr);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (instrumentButton));
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (instrumentButton));
 }
 
-void SequencerView::setInstrument (const juce::PluginDescription& d)
+void SequencerView::setInstrument (const torq::PluginDescription& d)
 {
-    engine.createPlugin (d, rate(), [safe = juce::WeakReference<SequencerView> (this)] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+    engine.createPlugin (d, rate(), [safe = torq::WeakReference<SequencerView> (this)] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
     {
         auto* view = safe.get();
 
@@ -532,7 +532,7 @@ void SequencerView::setInstrument (const juce::PluginDescription& d)
 
         if (instance == nullptr)
         {
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Instrument").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Instrument").withMessage (error).withButton ("OK"), nullptr);
             return;
         }
 
@@ -561,17 +561,17 @@ void SequencerView::setInstrument (const juce::PluginDescription& d)
 
 void SequencerView::addEffect()
 {
-    juce::Array<juce::PluginDescription> types;
+    torq::Array<torq::PluginDescription> types;
 
     for (auto& type : engine.knownPlugins.getTypes())
         if (! type.isInstrument)
             types.add (type);
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     PluginMenu::add (menu, types);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addEffectButton),
-                        [safe = juce::WeakReference<SequencerView> (this), types] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (addEffectButton),
+                        [safe = torq::WeakReference<SequencerView> (this), types] (int result)
     {
         auto* self = safe.get();
 
@@ -579,7 +579,7 @@ void SequencerView::addEffect()
             return;
 
         self->engine.createPlugin (types.getReference (result - 1), self->rate(),
-                                   [safe] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+                                   [safe] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
         {
             auto* view = safe.get();
 
@@ -588,7 +588,7 @@ void SequencerView::addEffect()
 
             if (instance == nullptr)
             {
-                juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Effect").withMessage (error).withButton ("OK"), nullptr);
+                torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Effect").withMessage (error).withButton ("OK"), nullptr);
                 return;
             }
 
@@ -605,7 +605,7 @@ void SequencerView::addEffect()
     });
 }
 
-std::shared_ptr<const juce::XmlElement> SequencerView::currentVoice() const
+std::shared_ptr<const torq::XmlElement> SequencerView::currentVoice() const
 {
     // Until the voice is all in, the file's stays as it was.
     if (loading || voiceIncomplete)
@@ -615,13 +615,13 @@ std::shared_ptr<const juce::XmlElement> SequencerView::currentVoice() const
         return nullptr;
 
     auto voice = SequenceFile::voiceOf (*shown, built.trackId, player.getEffects().createXml (built.trackId));
-    return voice != nullptr ? std::shared_ptr<const juce::XmlElement> (voice.release()) : nullptr;
+    return voice != nullptr ? std::shared_ptr<const torq::XmlElement> (voice.release()) : nullptr;
 }
 
 //==============================================================================
-juce::String SequencerView::save()
+torq::String SequencerView::save()
 {
-    if (doc.getFile() == juce::File())
+    if (doc.getFile() == torq::File())
         return "It has no file yet: use Save As.";
 
     const auto error = doc.saveTo (doc.getFile(), currentVoice());
@@ -633,7 +633,7 @@ juce::String SequencerView::save()
     return error;
 }
 
-juce::String SequencerView::saveAs (const juce::String& name, const juce::StringArray& folder)
+torq::String SequencerView::saveAs (const torq::String& name, const torq::StringArray& folder)
 {
     SequenceLibrary library;
     library.makeFolders();
@@ -652,7 +652,7 @@ juce::String SequencerView::saveAs (const juce::String& name, const juce::String
     return error;
 }
 
-juce::String SequencerView::duplicate (bool variation, const NoteTools::Vary* changes)
+torq::String SequencerView::duplicate (bool variation, const NoteTools::Vary* changes)
 {
     SequenceLibrary library;
     auto q = variation ? SequencerDocument::variationOf (doc.get()) : doc.get();
@@ -670,7 +670,7 @@ juce::String SequencerView::duplicate (bool variation, const NoteTools::Vary* ch
         }
 
     q.voice = currentVoice();
-    const auto dir = doc.getFile() != juce::File() ? doc.getFile().getParentDirectory() : library.folderAt (folderOf (doc.getFile()));
+    const auto dir = doc.getFile() != torq::File() ? doc.getFile().getParentDirectory() : library.folderAt (folderOf (doc.getFile()));
     const auto target = SequenceLibrary::newFileIn (dir, q.name);
 
     if (const auto error = SequenceFile::save (q, target); error.isNotEmpty())
@@ -688,11 +688,11 @@ juce::String SequencerView::duplicate (bool variation, const NoteTools::Vary* ch
     return {};
 }
 
-void SequencerView::newSequence (const juce::String& name, const juce::StringArray& folder, int bars, const juce::PluginDescription* instrument)
+void SequencerView::newSequence (const torq::String& name, const torq::StringArray& folder, int bars, const torq::PluginDescription* instrument)
 {
     SequenceLibrary library;
     library.makeFolders();
-    auto q = SequencerDocument::blank (name.trim().isNotEmpty() ? name.trim() : juce::String ("New Sequence"), bars, 4, tempo);
+    auto q = SequencerDocument::blank (name.trim().isNotEmpty() ? name.trim() : torq::String ("New Sequence"), bars, 4, tempo);
     SequenceLibrary::setRoleFrom (q, folder);
     doc.open (q, SequenceLibrary::newFileIn (library.folderAt (folder), q.name));
     doc.markVoiceChanged();   // nothing is on disk yet
@@ -701,7 +701,7 @@ void SequencerView::newSequence (const juce::String& name, const juce::StringArr
     if (instrument == nullptr)
         return;
 
-    engine.createPlugin (*instrument, rate(), [safe = juce::WeakReference<SequencerView> (this)] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String&)
+    engine.createPlugin (*instrument, rate(), [safe = torq::WeakReference<SequencerView> (this)] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String&)
     {
         auto* self = safe.get();
 
@@ -716,10 +716,10 @@ void SequencerView::newSequence (const juce::String& name, const juce::StringArr
 
 void SequencerView::setTempo (double bpm)
 {
-    tempo = juce::jlimit (minTempo, maxTempo, bpm);
+    tempo = torq::jlimit (minTempo, maxTempo, bpm);
 
     if (! followSession)
-        tempoSlider.setValue (tempo, juce::dontSendNotification);
+        tempoSlider.setValue (tempo, torq::dontSendNotification);
 
     refreshState();
 }
@@ -755,7 +755,7 @@ SequenceFile::Sequence SequencerView::currentSequence() const
     return q;
 }
 
-void SequencerView::applyEdit (const SequenceFile::Sequence& edited, const juce::String& description)
+void SequencerView::applyEdit (const SequenceFile::Sequence& edited, const torq::String& description)
 {
     const auto live = currentVoice();
     doc.keepVoice (live);
@@ -780,7 +780,7 @@ void SequencerView::askForProperties()
     SequencePropertiesDialog::Options options;
     options.intro = q.name;
 
-    SequencePropertiesDialog::show (this, options, p, [safe = juce::WeakReference<SequencerView> (this)] (const SequencePropertiesDialog::Result& r)
+    SequencePropertiesDialog::show (this, options, p, [safe = torq::WeakReference<SequencerView> (this)] (const SequencePropertiesDialog::Result& r)
     {
         if (auto* self = safe.get())
             self->setProperties (r.properties);
@@ -799,7 +799,7 @@ void SequencerView::setProperties (const SequenceLibrary::Properties& p)
     applyEdit (q, "Properties");
 }
 
-void SequencerView::showAskButton (const juce::String& name, std::function<void()> onClick)
+void SequencerView::showAskButton (const torq::String& name, std::function<void()> onClick)
 {
     askButton.setButtonText (name);
     askButton.onClick = std::move (onClick);
@@ -813,25 +813,25 @@ void SequencerView::askForNew()
     SequenceLibrary{}.makeFolders();
     const auto folders = SequenceLibrary{}.folderNames();
     const auto instruments = Instrument::known (engine.knownPlugins);
-    juce::StringArray names { "None" };
+    torq::StringArray names { "None" };
 
     for (auto& d : instruments)
         names.add (Instrument::title (d));
 
-    const juce::StringArray lengths { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" };
-    auto* box = new juce::AlertWindow ("New Sequence", "A new sequence in the Sequencer, saved in the folder chosen when you save it.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    const torq::StringArray lengths { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" };
+    auto* box = new torq::AlertWindow ("New Sequence", "A new sequence in the Sequencer, saved in the folder chosen when you save it.",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", "New Sequence", "Name");
     box->addComboBox ("folder", folders, "Folder");
-    box->getComboBoxComponent ("folder")->setSelectedItemIndex (juce::jmax (0, folders.indexOf (SequenceLibrary::nameOf (folderOf (doc.getFile())))));
+    box->getComboBoxComponent ("folder")->setSelectedItemIndex (torq::jmax (0, folders.indexOf (SequenceLibrary::nameOf (folderOf (doc.getFile())))));
     box->addComboBox ("instrument", names, "Instrument");
     box->getComboBoxComponent ("instrument")->setSelectedItemIndex (names.size() > 1 ? 1 : 0);
     box->addComboBox ("bars", lengths, "Length");
     box->getComboBoxComponent ("bars")->setSelectedItemIndex (2);
-    box->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Make", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::WeakReference<SequencerView> (this), box, folders, instruments, lengths] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::WeakReference<SequencerView> (this), box, folders, instruments, lengths] (int result)
     {
         if (result != 1 || safe.get() == nullptr)
             return;
@@ -840,7 +840,7 @@ void SequencerView::askForNew()
         const auto folder = SequenceLibrary::pathOf (folders[box->getComboBoxComponent ("folder")->getSelectedItemIndex()]);
         const auto choice = box->getComboBoxComponent ("instrument")->getSelectedItemIndex();
         const auto bars = lengths[box->getComboBoxComponent ("bars")->getSelectedItemIndex()].getIntValue();
-        const auto instrument = choice > 0 && choice <= instruments.size() ? std::optional<juce::PluginDescription> (instruments[choice - 1]) : std::nullopt;
+        const auto instrument = choice > 0 && choice <= instruments.size() ? std::optional<torq::PluginDescription> (instruments[choice - 1]) : std::nullopt;
 
         safe->whenSaved ([safe, name, folder, bars, instrument]
         {
@@ -852,22 +852,22 @@ void SequencerView::askForNew()
 
 void SequencerView::askForVariation()
 {
-    const juce::StringArray amounts { "None", "A little", "Some", "A lot" };
-    const juce::StringArray densities { "Much thinner", "Thinner", "The same", "Denser", "Much denser" };
-    auto* dialog = new juce::AlertWindow ("Make Variation",
+    const torq::StringArray amounts { "None", "A little", "Some", "A lot" };
+    const torq::StringArray densities { "Much thinner", "Thinner", "The same", "Denser", "Much denser" };
+    auto* dialog = new torq::AlertWindow ("Make Variation",
                                           "Saves a copy named as a variation of " + doc.get().name + ", with its notes changed as chosen here "
                                           "(by chance: each time is different), and opens it. Notes move within " + editor.getKey().name() + ".",
-                                          juce::MessageBoxIconType::NoIcon, this);
+                                          torq::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox ("velocity", amounts, "Velocity");
     dialog->addComboBox ("pitch", amounts, "Notes in the key");
     dialog->addComboBox ("density", densities, "Density");
     dialog->getComboBoxComponent ("velocity")->setSelectedItemIndex (0);
     dialog->getComboBoxComponent ("pitch")->setSelectedItemIndex (0);
     dialog->getComboBoxComponent ("density")->setSelectedItemIndex (2);
-    dialog->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    dialog->addButton ("Make", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::WeakReference<SequencerView> (this), dialog] (int result)
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::WeakReference<SequencerView> (this), dialog] (int result)
     {
         auto* self = safe.get();
 
@@ -877,16 +877,16 @@ void SequencerView::askForVariation()
         const float shares[] = { 0.0f, 0.1f, 0.25f, 0.5f };
         const float density[] = { -0.5f, -0.25f, 0.0f, 0.25f, 0.5f };
         NoteTools::Vary changes;
-        changes.velocity = shares[juce::jlimit (0, 3, dialog->getComboBoxComponent ("velocity")->getSelectedItemIndex())];
-        changes.pitch = shares[juce::jlimit (0, 3, dialog->getComboBoxComponent ("pitch")->getSelectedItemIndex())];
-        changes.density = density[juce::jlimit (0, 4, dialog->getComboBoxComponent ("density")->getSelectedItemIndex())];
+        changes.velocity = shares[torq::jlimit (0, 3, dialog->getComboBoxComponent ("velocity")->getSelectedItemIndex())];
+        changes.pitch = shares[torq::jlimit (0, 3, dialog->getComboBoxComponent ("pitch")->getSelectedItemIndex())];
+        changes.density = density[torq::jlimit (0, 4, dialog->getComboBoxComponent ("density")->getSelectedItemIndex())];
         changes.step = self->editor.gridStepFrames() > 0 ? self->editor.gridStepFrames()
-                                                         : (juce::int64) std::llround (15.0 / self->tempo * self->rate());   // a quarter beat
+                                                         : (torq::int64) std::llround (15.0 / self->tempo * self->rate());   // a quarter beat
         changes.scale = self->editor.getKey();
-        changes.seed = (juce::uint32) juce::Random::getSystemRandom().nextInt();
+        changes.seed = (torq::uint32) torq::Random::getSystemRandom().nextInt();
 
         if (const auto error = self->duplicate (true, &changes); error.isNotEmpty())
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Make Variation").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Make Variation").withMessage (error).withButton ("OK"), nullptr);
     }), true);
 }
 
@@ -894,15 +894,15 @@ void SequencerView::askToSaveAs()
 {
     SequenceLibrary{}.makeFolders();
     const auto folders = SequenceLibrary{}.folderNames();
-    auto* box = new juce::AlertWindow ("Save Sequence As", "Saves it under this name in this folder, and goes on with that file.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Save Sequence As", "Saves it under this name in this folder, and goes on with that file.",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", doc.get().name, "Name");
     box->addComboBox ("folder", folders, "Folder");
-    box->getComboBoxComponent ("folder")->setSelectedItemIndex (juce::jmax (0, folders.indexOf (SequenceLibrary::nameOf (folderOf (doc.getFile())))));
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->getComboBoxComponent ("folder")->setSelectedItemIndex (torq::jmax (0, folders.indexOf (SequenceLibrary::nameOf (folderOf (doc.getFile())))));
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::WeakReference<SequencerView> (this), box, folders] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::WeakReference<SequencerView> (this), box, folders] (int result)
     {
         auto* self = safe.get();
 
@@ -912,17 +912,17 @@ void SequencerView::askToSaveAs()
         const auto error = self->saveAs (box->getTextEditorContents ("name"), SequenceLibrary::pathOf (folders[box->getComboBoxComponent ("folder")->getSelectedItemIndex()]));
 
         if (error.isNotEmpty())
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Save As").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Save As").withMessage (error).withButton ("OK"), nullptr);
     }), true);
 }
 
 void SequencerView::showOpenChooser()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open Sequence", SequenceLibrary{}.getFolder(), juce::String ("*") + SequenceFile::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::WeakReference<SequencerView> (this)] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Open Sequence", SequenceLibrary{}.getFolder(), torq::String ("*") + SequenceFile::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::WeakReference<SequencerView> (this)] (const torq::FileChooser& c)
     {
-        if (auto* self = safe.get(); self != nullptr && c.getResult() != juce::File())
+        if (auto* self = safe.get(); self != nullptr && c.getResult() != torq::File())
             self->openFile (c.getResult());
     });
 }
@@ -935,37 +935,37 @@ void SequencerView::timerCallback()
         const auto session = engine.session.getState();   // held: the map refers to its tempo changes
         const auto t = session->tempoMap().tempoAt (engine.getPlayer().getPositionFrames());
 
-        if (! juce::exactlyEqual (t, tempo))
+        if (! torq::exactlyEqual (t, tempo))
             setTempo (t);
     }
 
     if (shown != nullptr)
     {
         const auto map = shown->tempoMap();
-        where.setText (Metronome::positionText (map, player.getPosition()), juce::dontSendNotification);
+        where.setText (Metronome::positionText (map, player.getPosition()), torq::dontSendNotification);
     }
 
     if (playButton.getButtonText() != (player.isPlaying() ? "Stop" : "Play"))
         refreshControls();
 }
 
-bool SequencerView::keyPressed (const juce::KeyPress& key)
+bool SequencerView::keyPressed (const torq::KeyPress& key)
 {
-    const auto command = juce::ModifierKeys::commandModifier;
+    const auto command = torq::ModifierKeys::commandModifier;
 
-    if (key == juce::KeyPress ('z', command, 0))
+    if (key == torq::KeyPress ('z', command, 0))
     {
         undo();
         return true;
     }
 
-    if (key == juce::KeyPress ('z', command | juce::ModifierKeys::shiftModifier, 0))
+    if (key == torq::KeyPress ('z', command | torq::ModifierKeys::shiftModifier, 0))
     {
         redo();
         return true;
     }
 
-    if (key == juce::KeyPress::spaceKey)
+    if (key == torq::KeyPress::spaceKey)
     {
         playButton.triggerClick();
         return true;
@@ -974,7 +974,7 @@ bool SequencerView::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-void SequencerView::paintOverChildren (juce::Graphics& g)
+void SequencerView::paintOverChildren (torq::Graphics& g)
 {
     if (! dropping)
         return;
@@ -985,7 +985,7 @@ void SequencerView::paintOverChildren (juce::Graphics& g)
 
 namespace
 {
-    bool isSequence (const juce::File& f) { return f.hasFileExtension (SequenceFile::extension); }
+    bool isSequence (const torq::File& f) { return f.hasFileExtension (SequenceFile::extension); }
 }
 
 bool SequencerView::isInterestedInDragSource (const SourceDetails& details)
@@ -1003,32 +1003,32 @@ void SequencerView::itemDropped (const SourceDetails& details)
     openFile (SequenceLibraryView::fileOfDrag (details.description));
 }
 
-bool SequencerView::isInterestedInFileDrag (const juce::StringArray& files)
+bool SequencerView::isInterestedInFileDrag (const torq::StringArray& files)
 {
-    return files.size() == 1 && isSequence (juce::File (files[0]));
+    return files.size() == 1 && isSequence (torq::File (files[0]));
 }
 
-void SequencerView::fileDragEnter (const juce::StringArray&, int, int)   { dropping = true; repaint(); }
-void SequencerView::fileDragExit (const juce::StringArray&)               { dropping = false; repaint(); }
+void SequencerView::fileDragEnter (const torq::StringArray&, int, int)   { dropping = true; repaint(); }
+void SequencerView::fileDragExit (const torq::StringArray&)               { dropping = false; repaint(); }
 
-void SequencerView::filesDropped (const juce::StringArray& files, int, int)
+void SequencerView::filesDropped (const torq::StringArray& files, int, int)
 {
     dropping = false;
     repaint();
-    openFile (juce::File (files[0]));
+    openFile (torq::File (files[0]));
 }
 
-void SequencerView::paint (juce::Graphics& g)
+void SequencerView::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
-    g.setColour (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId).contrasting (0.15f));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
+    g.setColour (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId).contrasting (0.15f));
     g.drawVerticalLine (getWidth() - voiceWidth - 1, (float) (2 * rowHeight + 8), (float) getHeight());
 }
 
 void SequencerView::resized()
 {
     auto area = getLocalBounds().reduced (4);
-    const auto place = [] (juce::Rectangle<int>& row, juce::Component& c, int width)
+    const auto place = [] (torq::Rectangle<int>& row, torq::Component& c, int width)
     {
         c.setBounds (row.removeFromLeft (width).reduced (2));
     };

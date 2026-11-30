@@ -6,30 +6,30 @@ namespace
 {
     using DrumMachine::Sound;
 
-    juce::String counted (int n, const juce::String& one, const juce::String& many)
+    torq::String counted (int n, const torq::String& one, const torq::String& many)
     {
-        return juce::String (n) + " " + (n == 1 ? one : many);
+        return torq::String (n) + " " + (n == 1 ? one : many);
     }
 
     /** A Battery cell's colour: its sixteen, in the order of its colour menu, as the cell itself is
         drawn. A kit keeps a colour as a number whose low four bits choose among them (0 to 15 and
         16 to 31 are the same sixteen); any other number is no colour. */
-    juce::Colour batteryColour (int index)
+    torq::Colour batteryColour (int index)
     {
-        static const juce::uint32 colours[16] { 0xfff2403d, 0xffd95f36, 0xffd6801e, 0xffa69129, 0xffabab33, 0xff78a633, 0xff56b856, 0xff2bad82,
+        static const torq::uint32 colours[16] { 0xfff2403d, 0xffd95f36, 0xffd6801e, 0xffa69129, 0xffabab33, 0xff78a633, 0xff56b856, 0xff2bad82,
                                                 0xff2aa8a8, 0xff26acd1, 0xff3b7fed, 0xff816eff, 0xffb163ff, 0xffca54e8, 0xffcc56c2, 0xffe83a6e };
 
-        return juce::isPositiveAndBelow (index, 32) ? juce::Colour (colours[index & 15]) : juce::Colour();
+        return torq::isPositiveAndBelow (index, 32) ? torq::Colour (colours[index & 15]) : torq::Colour();
     }
 
     float decibels (float gain)
     {
-        return gain > 0.0f ? juce::jlimit (-48.0f, 6.0f, 20.0f * std::log10 (gain)) : -48.0f;
+        return gain > 0.0f ? torq::jlimit (-48.0f, 6.0f, 20.0f * std::log10 (gain)) : -48.0f;
     }
 
     float semitones (float ratio)
     {
-        return ratio > 0.0f ? juce::jlimit (-24.0f, 24.0f, 12.0f * std::log2 (ratio)) : 0.0f;
+        return ratio > 0.0f ? torq::jlimit (-24.0f, 24.0f, 12.0f * std::log2 (ratio)) : 0.0f;
     }
 
     /** A value all of a cell's layers share, or none. */
@@ -54,19 +54,19 @@ namespace
         has none (a hit always cuts its own last one). */
     std::map<int, int> chokeSets (const BatteryKit::Kit& kit)
     {
-        std::map<juce::String, std::vector<int>> members;
+        std::map<torq::String, std::vector<int>> members;
 
         for (auto& c : kit.cells)
         {
-            if (c.layers.empty() || ! juce::isPositiveAndBelow (c.voiceGroup, (int) kit.voiceGroups.size()))
+            if (c.layers.empty() || ! torq::isPositiveAndBelow (c.voiceGroup, (int) kit.voiceGroups.size()))
                 continue;
 
             const auto& g = kit.voiceGroups[(size_t) c.voiceGroup];
 
             if (g.exclusiveGroup >= 0)
-                members["x" + juce::String (g.exclusiveGroup)].push_back (c.index);
+                members["x" + torq::String (g.exclusiveGroup)].push_back (c.index);
             else if (g.voices == 1)
-                members["g" + juce::String (c.voiceGroup)].push_back (c.index);
+                members["g" + torq::String (c.voiceGroup)].push_back (c.index);
         }
 
         std::vector<std::vector<int>> sets;
@@ -90,7 +90,7 @@ namespace
 }
 
 //==============================================================================
-Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const juce::File& library)
+Plan fromBattery (const BatteryKit::Kit& kit, const torq::File& kitFile, const torq::File& library)
 {
     Plan plan;
     plan.name = kitFile.getFileNameWithoutExtension();
@@ -144,9 +144,9 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
             else if (fades || b.low == a.high)
             {
                 // A crossfade becomes a split in its middle; ranges that share one velocity give it to the softer.
-                const auto middle = (b.low + juce::jmin (a.high, b.high)) / 2;
-                a.high = juce::jmax (a.low, middle);
-                b.low = juce::jmin (b.high, a.high + 1);
+                const auto middle = (b.low + torq::jmin (a.high, b.high)) / 2;
+                a.high = torq::jmax (a.low, middle);
+                b.low = torq::jmin (b.high, a.high + 1);
                 cellFaded = cellFaded || fades;
             }
             else
@@ -163,17 +163,17 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
         for (auto& r : ranges)
         {
             const auto& l = *r.layer;
-            note = juce::jmin (note, l.lowKey);
+            note = torq::jmin (note, l.lowKey);
             cellWide = cellWide || l.highKey > l.lowKey;
 
-            if (! juce::isPositiveAndBelow (l.path, (int) kit.paths.size()) || kit.paths[(size_t) l.path].parts.isEmpty())
+            if (! torq::isPositiveAndBelow (l.path, (int) kit.paths.size()) || kit.paths[(size_t) l.path].parts.isEmpty())
             {
                 ++unreadable;
                 continue;
             }
 
             const auto& path = kit.paths[(size_t) l.path];
-            const juce::File named (juce::File::getSeparatorString() + path.parts[path.parts.size() - 1]);
+            const torq::File named (torq::File::getSeparatorString() + path.parts[path.parts.size() - 1]);
 
             if (! named.hasFileExtension (soundFileTypes))
             {
@@ -183,14 +183,14 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
 
             auto file = BatteryKit::resolve (path, folder);
 
-            if (file == juce::File())
+            if (file == torq::File())
             {
                 ++unreadable;
                 continue;
             }
 
-            if (! file.existsAsFile() && library != juce::File())
-                if (const auto moved = BatteryKit::resolveUnder (path, library); moved != juce::File())
+            if (! file.existsAsFile() && library != torq::File())
+                if (const auto moved = BatteryKit::resolveUnder (path, library); moved != torq::File())
                     file = moved;
 
             if (! file.existsAsFile())
@@ -238,9 +238,9 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
         pad.name = c.name.isNotEmpty() ? c.name : pad.layers.front().file.getFileNameWithoutExtension();
         pad.note = note;
         pad.level = decibels (c.gain * gain.value_or (1.0f));
-        pad.pan = juce::jlimit (-100.0f, 100.0f, 100.0f * (c.pan + pan.value_or (0.0f)));
+        pad.pan = torq::jlimit (-100.0f, 100.0f, 100.0f * (c.pan + pan.value_or (0.0f)));
         pad.tune = semitones (c.tune * tune.value_or (1.0f));
-        pad.start = juce::jlimit (0.0f, 95.0f, start.value_or (kept.front()->frames > 0 ? 100.0f * (float) kept.front()->start / (float) kept.front()->frames : 0.0f));
+        pad.start = torq::jlimit (0.0f, 95.0f, start.value_or (kept.front()->frames > 0 ? 100.0f * (float) kept.front()->start / (float) kept.front()->frames : 0.0f));
         pad.reverse = c.reverse;
         pad.colour = batteryColour (c.colour);
         pad.envelope = c.envelopeRead && c.envelopeOn;
@@ -265,7 +265,7 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
 
         // A cell over several keys follows them in pitch: on its lowest it is that far below its root.
         if (cellWide && c.keyTracking)
-            pad.tune = juce::jlimit (-24.0f, 24.0f, pad.tune + (float) (note - kept.front()->rootKey));
+            pad.tune = torq::jlimit (-24.0f, 24.0f, pad.tune + (float) (note - kept.front()->rootKey));
 
         samples += (int) pad.layers.size();
         faded += cellFaded ? 1 : 0;
@@ -278,7 +278,7 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
     }
 
     auto& report = plan.report;
-    report.add (counted ((int) plan.pads.size(), "cell has", "cells have") + " samples, " + juce::String (samples) + " in all.");
+    report.add (counted ((int) plan.pads.size(), "cell has", "cells have") + " samples, " + torq::String (samples) + " in all.");
 
     if (faded > 0)
         report.add (counted (faded, "cell fades", "cells fade") + " between layers by velocity. Here a layer has a range of its own, so each fade is a split at its middle.");
@@ -287,8 +287,8 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
         report.add (counted (stacked, "cell has", "cells have") + " several samples on one range of velocities. Here those take turns, one a hit.");
 
     if (thinned > 0)
-        report.add (counted (thinned, "cell has", "cells have") + " more than " + juce::String (DrumMachine::maxLayers) + " layers, the most a pad has: "
-                    + juce::String (DrumMachine::maxLayers) + " spread evenly through them were kept.");
+        report.add (counted (thinned, "cell has", "cells have") + " more than " + torq::String (DrumMachine::maxLayers) + " layers, the most a pad has: "
+                    + torq::String (DrumMachine::maxLayers) + " spread evenly through them were kept.");
 
     if (wide > 0)
         report.add (counted (wide, "cell plays", "cells play") + " over several keys. Each is on its lowest note here, at the pitch it has there.");
@@ -311,7 +311,7 @@ Plan fromBattery (const BatteryKit::Kit& kit, const juce::File& kitFile, const j
 
     if (! chokeSetsDropped.empty())
         report.add ("The kit has " + counted ((int) chokeSetsDropped.size(), "more set", "more sets") + " of cells that cut each other off than the "
-                    + juce::String (DrumMachine::numChokeGroups) + " choke groups here: those cells ring.");
+                    + torq::String (DrumMachine::numChokeGroups) + " choke groups here: those cells ring.");
 
     if (kit.voiceGroupsRead && kit.kitVoices == 1)
         report.add ("The kit as a whole is set to one voice in Battery, where each hit cuts the last. That is not brought over: here only the pads in a choke group cut each other.");
@@ -342,30 +342,30 @@ namespace
         a letter follows a digit, everything else that is not a letter, a digit or a sharp a space.
         With digitsApart, a digit after a letter starts a word too ("bd2" is "bd" and "2"); without,
         it stays ("v2", "c3"). */
-    juce::StringArray wordsOf (const juce::String& name, bool digitsApart)
+    torq::StringArray wordsOf (const torq::String& name, bool digitsApart)
     {
-        juce::String spaced;
-        juce::juce_wchar last = 0;
+        torq::String spaced;
+        torq::torq_wchar last = 0;
 
         for (auto c : name)
         {
-            const auto letter = juce::CharacterFunctions::isLetter (c), digit = juce::CharacterFunctions::isDigit (c);
-            const auto lastLetter = juce::CharacterFunctions::isLetter (last), lastDigit = juce::CharacterFunctions::isDigit (last);
+            const auto letter = torq::CharacterFunctions::isLetter (c), digit = torq::CharacterFunctions::isDigit (c);
+            const auto lastLetter = torq::CharacterFunctions::isLetter (last), lastDigit = torq::CharacterFunctions::isDigit (last);
 
-            if ((letter && juce::CharacterFunctions::isUpperCase (c) && lastLetter && juce::CharacterFunctions::isLowerCase (last)) || (letter && lastDigit) || (digitsApart && digit && lastLetter))
+            if ((letter && torq::CharacterFunctions::isUpperCase (c) && lastLetter && torq::CharacterFunctions::isLowerCase (last)) || (letter && lastDigit) || (digitsApart && digit && lastLetter))
                 spaced << ' ';
 
-            spaced << (letter || digit || c == '#' ? juce::CharacterFunctions::toLowerCase (c) : (juce::juce_wchar) ' ');
+            spaced << (letter || digit || c == '#' ? torq::CharacterFunctions::toLowerCase (c) : (torq::torq_wchar) ' ');
             last = c;
         }
 
-        juce::StringArray words;
+        torq::StringArray words;
         words.addTokens (spaced, " ", {});
         words.removeEmptyStrings();
         return words;
     }
 
-    bool has (const juce::StringArray& words, std::initializer_list<const char*> any)
+    bool has (const torq::StringArray& words, std::initializer_list<const char*> any)
     {
         for (auto* w : any)
             if (words.contains (w))
@@ -375,7 +375,7 @@ namespace
     }
 
     /** The instrument a name speaks of, or none. */
-    std::optional<Sound> soundNamed (const juce::StringArray& w)
+    std::optional<Sound> soundNamed (const torq::StringArray& w)
     {
         const auto hat = has (w, { "hat", "hats", "hihat", "hihats", "hh" });
         const auto tom = has (w, { "tom", "toms" });
@@ -413,17 +413,17 @@ namespace
     }
 
     /** A whole number a word is, or -1. */
-    int numberOf (const juce::String& word)
+    int numberOf (const torq::String& word)
     {
         return word.isNotEmpty() && word.length() <= 3 && word.containsOnly ("0123456789") ? word.getIntValue() : -1;
     }
 
     /** The note a word names ("c2", "f#3", "bb1"; middle C is c4), or -1. */
-    int noteNamed (const juce::String& word)
+    int noteNamed (const torq::String& word)
     {
         static const int steps[] { 9, 11, 0, 2, 4, 5, 7 };   // a to g
 
-        if (word.length() < 2 || word.length() > 3 || word[0] < 'a' || word[0] > 'g' || ! juce::CharacterFunctions::isDigit (word.getLastCharacter()))
+        if (word.length() < 2 || word.length() > 3 || word[0] < 'a' || word[0] > 'g' || ! torq::CharacterFunctions::isDigit (word.getLastCharacter()))
             return -1;
 
         auto step = steps[word[0] - 'a'];
@@ -436,11 +436,11 @@ namespace
         }
 
         const auto note = (word.getLastCharacter() - '0' + 1) * 12 + step;
-        return juce::isPositiveAndBelow (note, 128) ? note : -1;
+        return torq::isPositiveAndBelow (note, 128) ? note : -1;
     }
 
     /** A mark that makes a file one of a pad's layers: "v3" or "vel3" (by velocity), "rr2" (taking turns). */
-    bool layerMark (const juce::String& word, bool& byVelocity, int& number)
+    bool layerMark (const torq::String& word, bool& byVelocity, int& number)
     {
         for (auto* prefix : { "vel", "v", "rr" })
         {
@@ -456,15 +456,15 @@ namespace
     }
 }
 
-Plan fromFolder (const juce::File& folder)
+Plan fromFolder (const torq::File& folder)
 {
     Plan plan;
     plan.name = folder.getFileName();
 
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
     int looked = 0;
 
-    for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles | juce::File::ignoreHiddenFiles))
+    for (const auto& entry : torq::RangedDirectoryIterator (folder, true, "*", torq::File::findFiles | torq::File::ignoreHiddenFiles))
     {
         if (++looked > mostFolderFiles * 4 || files.size() >= mostFolderFiles)
             break;
@@ -474,10 +474,10 @@ Plan fromFolder (const juce::File& folder)
     }
 
     const auto tooMany = files.size() >= mostFolderFiles;
-    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
+    std::sort (files.begin(), files.end(), [] (const torq::File& a, const torq::File& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
 
     // In a folder whose files are numbered from below 35, a number is a count and not a note.
-    std::map<juce::String, bool> numbered;
+    std::map<torq::String, bool> numbered;
 
     for (auto& f : files)
     {
@@ -491,15 +491,15 @@ Plan fromFolder (const juce::File& folder)
     // Files alike but for a layer's mark are one pad.
     struct Group
     {
-        juce::String name;
-        juce::StringArray words;
-        juce::File folder;
-        struct Member { juce::File file; int velocity, turn; };
+        torq::String name;
+        torq::StringArray words;
+        torq::File folder;
+        struct Member { torq::File file; int velocity, turn; };
         std::vector<Member> members;
     };
 
     std::vector<Group> groups;
-    std::map<juce::String, size_t> groupOf;
+    std::map<torq::String, size_t> groupOf;
 
     for (auto& f : files)
     {
@@ -525,7 +525,7 @@ Plan fromFolder (const juce::File& folder)
         if (isNew)
         {
             // Its name is the file's, without the mark where the mark stands as a word of its own.
-            juce::StringArray named;
+            torq::StringArray named;
             named.addTokens (f.getFileNameWithoutExtension(), " _-.", {});
             named.removeEmptyStrings();
             const auto before = named.size();
@@ -548,7 +548,7 @@ Plan fromFolder (const juce::File& folder)
 
     // The folder's own files before its folders'; a plain name before one with a number in it or more
     // words, so that of "Kick", "Kick Sub" and "BD 2" it is "Kick" that gets the kick's pad.
-    const auto depthOf = [&folder] (const juce::File& f) { return f.getRelativePathFrom (folder).retainCharacters ("/\\").length(); };
+    const auto depthOf = [&folder] (const torq::File& f) { return f.getRelativePathFrom (folder).retainCharacters ("/\\").length(); };
 
     std::stable_sort (groups.begin(), groups.end(), [&depthOf] (const Group& a, const Group& b)
     {
@@ -616,7 +616,7 @@ Plan fromFolder (const juce::File& folder)
             pad.note = DrumMachine::padNote (*sound);
             ++byInstrument;
         }
-        else if (const auto named = whole.isEmpty() ? -1 : juce::jmax (noteNamed (whole[0]), noteNamed (whole[whole.size() - 1])); named >= 0 && ! sound.has_value())
+        else if (const auto named = whole.isEmpty() ? -1 : torq::jmax (noteNamed (whole[0]), noteNamed (whole[whole.size() - 1])); named >= 0 && ! sound.has_value())
         {
             pad.note = named;
             ++byNoteName;
@@ -645,24 +645,24 @@ Plan fromFolder (const juce::File& folder)
             for (next = 0; next < 128 && notesTaken.count (next) > 0;)
                 ++next;
 
-        plan.pads[i].note = juce::jmin (127, next);
+        plan.pads[i].note = torq::jmin (127, next);
         notesTaken.insert (plan.pads[i].note);
     }
 
     auto& report = plan.report;
-    report.add (counted ((int) plan.pads.size(), "pad", "pads") + " from " + counted (files.size(), "sound file", "sound files") + ": " + juce::String (byNumber)
-                + " by a drum note's number in the name, " + juce::String (byInstrument) + " by an instrument's name, " + juce::String (byNoteName) + " by a note's name, and "
-                + juce::String ((int) unplaced.size()) + " on notes of their own, from " + juce::String (DrumMachine::firstUserNote) + " up.");
+    report.add (counted ((int) plan.pads.size(), "pad", "pads") + " from " + counted (files.size(), "sound file", "sound files") + ": " + torq::String (byNumber)
+                + " by a drum note's number in the name, " + torq::String (byInstrument) + " by an instrument's name, " + torq::String (byNoteName) + " by a note's name, and "
+                + torq::String ((int) unplaced.size()) + " on notes of their own, from " + torq::String (DrumMachine::firstUserNote) + " up.");
 
     if (layered > 0)
         report.add (counted (layered, "pad has", "pads have") + " several layers, from files alike but for a mark: v1, v2 split the velocities, rr1, rr2 take turns.");
 
     if (thinned > 0)
-        report.add (counted (thinned, "pad was", "pads were") + " given more than " + juce::String (DrumMachine::maxLayers) + " files, the most layers a pad has: the first "
-                    + juce::String (DrumMachine::maxLayers) + " were kept.");
+        report.add (counted (thinned, "pad was", "pads were") + " given more than " + torq::String (DrumMachine::maxLayers) + " files, the most layers a pad has: the first "
+                    + torq::String (DrumMachine::maxLayers) + " were kept.");
 
     if (tooMany)
-        report.add ("The folder has more sound files than an import looks at: the first " + juce::String (mostFolderFiles) + " by name were used.");
+        report.add ("The folder has more sound files than an import looks at: the first " + torq::String (mostFolderFiles) + " by name were used.");
 
     report.add ("Check the pads by ear: names are a guess at what a file is. A pad's note, name and layers can be changed from its menu and its panel.");
     return plan;
@@ -710,19 +710,19 @@ void place (Plan& plan)
 
     if (moved > 0)
         plan.report.add (counted (moved, "cell is", "cells are") + " on a pad whose note is fixed, and so on another note than in the kit: the "
-                         + juce::String (DrumMachine::numUserPads) + " pads that can take any note were full.");
+                         + torq::String (DrumMachine::numUserPads) + " pads that can take any note were full.");
 
     if (dropped > 0)
     {
-        plan.report.add ("The kit has " + juce::String ((int) plan.pads.size()) + " cells with samples. The first " + juce::String (DrumMachine::numPads) + " are on pads; "
+        plan.report.add ("The kit has " + torq::String ((int) plan.pads.size()) + " cells with samples. The first " + torq::String (DrumMachine::numPads) + " are on pads; "
                          + counted (dropped, "was", "were") + " left out.");
         plan.pads.erase (std::remove_if (plan.pads.begin(), plan.pads.end(), [] (const Pad& p) { return p.pad < 0; }), plan.pads.end());
     }
 }
 
-juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
+torq::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
 {
-    const auto placed = std::count_if (plan.pads.begin(), plan.pads.end(), [] (const Pad& p) { return juce::isPositiveAndBelow (p.pad, DrumMachine::numPads); });
+    const auto placed = std::count_if (plan.pads.begin(), plan.pads.end(), [] (const Pad& p) { return torq::isPositiveAndBelow (p.pad, DrumMachine::numPads); });
 
     if (placed == 0)
         return plan.name + " has nothing in it to put on a pad.";
@@ -730,13 +730,13 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
     // Read every sample first, so that a kit none of whose samples can be read changes nothing.
     std::array<std::vector<DrumMachine::Layer>, (size_t) DrumMachine::numPads> layers;
     std::set<const Sampler::Sample*> held;
-    juce::int64 bytes = 0;
+    torq::int64 bytes = 0;
     int read = 0, notThere = 0, notRead = 0, noRoom = 0;
-    juce::String firstReason;
+    torq::String firstReason;
 
     for (auto& p : plan.pads)
     {
-        if (! juce::isPositiveAndBelow (p.pad, DrumMachine::numPads))
+        if (! torq::isPositiveAndBelow (p.pad, DrumMachine::numPads))
             continue;
 
         for (auto& l : p.layers)
@@ -750,7 +750,7 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
                 continue;
             }
 
-            juce::String why;
+            torq::String why;
             const auto sample = Sampler::sharedSample (l.file, why);
 
             if (sample == nullptr)
@@ -786,7 +786,7 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
     {
         const auto synthCount = std::count_if (plan.pads.begin(), plan.pads.end(), [] (const Pad& p)
         {
-            return juce::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised;
+            return torq::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised;
         });
 
         if (synthCount == 0)
@@ -795,49 +795,49 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
     }
 
     auto settings = DrumMachine::defaultKit();
-    settings.drive = juce::jlimit (0.0f, 100.0f, plan.kitDrive);
-    settings.glue = juce::jlimit (0.0f, 100.0f, plan.kitGlue);
-    settings.reverbSize = juce::jlimit (0.0f, 100.0f, plan.reverbSize);
-    settings.delayTime = juce::jlimit (0, DrumMachine::delayTimeNames().size() - 1, plan.delayTime);
-    settings.feedback = juce::jlimit (0.0f, 100.0f, plan.feedback);
+    settings.drive = torq::jlimit (0.0f, 100.0f, plan.kitDrive);
+    settings.glue = torq::jlimit (0.0f, 100.0f, plan.kitGlue);
+    settings.reverbSize = torq::jlimit (0.0f, 100.0f, plan.reverbSize);
+    settings.delayTime = torq::jlimit (0, DrumMachine::delayTimeNames().size() - 1, plan.delayTime);
+    settings.feedback = torq::jlimit (0.0f, 100.0f, plan.feedback);
 
     for (auto& p : plan.pads)
     {
-        const bool hasSamples = juce::isPositiveAndBelow (p.pad, DrumMachine::numPads) && ! layers[(size_t) p.pad].empty();
-        const bool hasSynth = juce::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised && ! hasSamples;
+        const bool hasSamples = torq::isPositiveAndBelow (p.pad, DrumMachine::numPads) && ! layers[(size_t) p.pad].empty();
+        const bool hasSynth = torq::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised && ! hasSamples;
 
         if (! hasSamples && ! hasSynth)
             continue;
 
         auto s = hasSamples ? DrumMachine::defaultUserSettings()
                             : (p.pad < DrumMachine::numSounds ? settings.sounds[(size_t) p.pad] : DrumMachine::defaultUserSettings());
-        s.tune = juce::jlimit (-24.0f, 24.0f, p.tune);
-        s.level = juce::jlimit (-48.0f, 6.0f, p.level);
-        s.pan = juce::jlimit (-100.0f, 100.0f, p.pan);
-        s.choke = juce::jlimit (0, DrumMachine::numChokeGroups, p.choke);
+        s.tune = torq::jlimit (-24.0f, 24.0f, p.tune);
+        s.level = torq::jlimit (-48.0f, 6.0f, p.level);
+        s.pan = torq::jlimit (-100.0f, 100.0f, p.pan);
+        s.choke = torq::jlimit (0, DrumMachine::numChokeGroups, p.choke);
 
         if (hasSamples)
         {
             s.type = DrumMachine::sampleType;
             s.source = 0;
-            s.start = juce::jlimit (0.0f, 95.0f, p.start);
+            s.start = torq::jlimit (0.0f, 95.0f, p.start);
             s.reverse = p.reverse;
         }
         else
         {
             s.type = p.pad < DrumMachine::numSounds ? p.synthType : DrumMachine::classicType;
-            s.source = juce::jlimit (0, DrumMachine::numSources, p.source);
-            s.decay = juce::jlimit (5.0f, 5000.0f, p.synthDecay);
-            s.tone = juce::jlimit (-100.0f, 100.0f, p.tone);
-            s.drive = juce::jlimit (0.0f, 100.0f, p.drive);
+            s.source = torq::jlimit (0, DrumMachine::numSources, p.source);
+            s.decay = torq::jlimit (5.0f, 5000.0f, p.synthDecay);
+            s.tone = torq::jlimit (-100.0f, 100.0f, p.tone);
+            s.drive = torq::jlimit (0.0f, 100.0f, p.drive);
         }
 
-        s.filter = juce::jlimit (0, 3, p.filter);
-        s.cutoff = juce::jlimit (20.0f, 20000.0f, p.cutoff);
-        s.resonance = juce::jlimit (0.0f, 100.0f, p.resonance);
-        s.crush = juce::jlimit (0.0f, 100.0f, p.crush);
-        s.reverb = juce::jlimit (0.0f, 100.0f, p.reverb);
-        s.delay = juce::jlimit (0.0f, 100.0f, p.delay);
+        s.filter = torq::jlimit (0, 3, p.filter);
+        s.cutoff = torq::jlimit (20.0f, 20000.0f, p.cutoff);
+        s.resonance = torq::jlimit (0.0f, 100.0f, p.resonance);
+        s.crush = torq::jlimit (0.0f, 100.0f, p.crush);
+        s.reverb = torq::jlimit (0.0f, 100.0f, p.reverb);
+        s.delay = torq::jlimit (0.0f, 100.0f, p.delay);
         s.effects = p.effects;
 
         if (p.envelope)
@@ -860,8 +860,8 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
 
     for (auto& p : plan.pads)
     {
-        const bool hasSamples = juce::isPositiveAndBelow (p.pad, DrumMachine::numPads) && ! layers[(size_t) p.pad].empty();
-        const bool hasSynth = juce::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised && ! hasSamples;
+        const bool hasSamples = torq::isPositiveAndBelow (p.pad, DrumMachine::numPads) && ! layers[(size_t) p.pad].empty();
+        const bool hasSynth = torq::isPositiveAndBelow (p.pad, DrumMachine::numPads) && p.synthesised && ! hasSamples;
 
         if (! hasSamples && ! hasSynth)
             continue;
@@ -881,7 +881,7 @@ juce::String apply (BuiltInEffects::BasicDrumsProcessor& drums, Plan& plan)
         plan.report.add (counted (notRead, "sample", "samples") + " could not be read. " + firstReason);
 
     if (noRoom > 0)
-        plan.report.add (counted (noRoom, "sample was", "samples were") + " left out for room: one kit holds " + juce::File::descriptionOfSizeInBytes (Sampler::mostBytes)
+        plan.report.add (counted (noRoom, "sample was", "samples were") + " left out for room: one kit holds " + torq::File::descriptionOfSizeInBytes (Sampler::mostBytes)
                          + " of samples, in memory.");
 
     return {};
@@ -897,20 +897,20 @@ namespace
             return -48.0f;
 
         if (norm <= 0.75f)
-            return juce::jlimit (-48.0f, 0.0f, 20.0f * std::log10 (norm / 0.75f));
+            return torq::jlimit (-48.0f, 0.0f, 20.0f * std::log10 (norm / 0.75f));
 
-        return juce::jlimit (0.0f, 6.0f, (norm - 0.75f) * 24.0f);
+        return torq::jlimit (0.0f, 6.0f, (norm - 0.75f) * 24.0f);
     }
 
     float logFreq (float norm, float minHz, float maxHz)
     {
-        const auto t = juce::jlimit (0.0f, 1.0f, norm);
+        const auto t = torq::jlimit (0.0f, 1.0f, norm);
         return minHz * std::pow (maxHz / minHz, t);
     }
 
     /** Clean-room mapping from a Maschine internal Drum Synth module onto Basic Drums' own
         built-in synthesized drum sources (Sound + 24 dedicated industrial/electronic sources). */
-    void mapMaschineDrumSynth (const MaschineKit::Module& m, const juce::String& padName, Pad& pad, int& preferredNote)
+    void mapMaschineDrumSynth (const MaschineKit::Module& m, const torq::String& padName, Pad& pad, int& preferredNote)
     {
         pad.synthesised = true;
         const int engine = m.intParams.empty() ? 0 : m.intParams[0];
@@ -924,9 +924,9 @@ namespace
         const float toneNorm = fp (2, 0.5f);
         const float driveNorm = fp (3, 0.25f);
 
-        pad.tune = juce::jlimit (-24.0f, 24.0f, (tuneNorm - 0.5f) * 24.0f);
-        pad.tone = juce::jlimit (-100.0f, 100.0f, (toneNorm - 0.5f) * 160.0f);
-        pad.drive = juce::jlimit (0.0f, 100.0f, driveNorm * 65.0f);
+        pad.tune = torq::jlimit (-24.0f, 24.0f, (tuneNorm - 0.5f) * 24.0f);
+        pad.tone = torq::jlimit (-100.0f, 100.0f, (toneNorm - 0.5f) * 160.0f);
+        pad.drive = torq::jlimit (0.0f, 100.0f, driveNorm * 65.0f);
 
         const auto lower = padName.toLowerCase();
 
@@ -1013,15 +1013,15 @@ namespace
             auto& fx = pad.effects;
             fx[DrumMachine::eqOn] = 1.0f;
             fx[DrumMachine::eqLowFreq] = logFreq (fp (0, 0.31f), 30.0f, 800.0f);
-            fx[DrumMachine::eqLowGain] = juce::jlimit (-18.0f, 18.0f, fp (1, 0.0f) * 18.0f);
+            fx[DrumMachine::eqLowGain] = torq::jlimit (-18.0f, 18.0f, fp (1, 0.0f) * 18.0f);
             fx[DrumMachine::eqBell1Freq] = logFreq (fp (2, 0.46f), 80.0f, 6000.0f);
-            fx[DrumMachine::eqBell1Gain] = juce::jlimit (-18.0f, 18.0f, fp (3, 0.0f) * 18.0f);
-            fx[DrumMachine::eqBell1Width] = juce::jlimit (0.25f, 3.0f, 0.4f + fp (8, 0.5f) * 2.0f);
+            fx[DrumMachine::eqBell1Gain] = torq::jlimit (-18.0f, 18.0f, fp (3, 0.0f) * 18.0f);
+            fx[DrumMachine::eqBell1Width] = torq::jlimit (0.25f, 3.0f, 0.4f + fp (8, 0.5f) * 2.0f);
             fx[DrumMachine::eqBell2Freq] = logFreq (fp (4, 0.65f), 250.0f, 14000.0f);
-            fx[DrumMachine::eqBell2Gain] = juce::jlimit (-18.0f, 18.0f, fp (5, 0.0f) * 18.0f);
-            fx[DrumMachine::eqBell2Width] = juce::jlimit (0.25f, 3.0f, 0.4f + fp (9, 0.5f) * 2.0f);
+            fx[DrumMachine::eqBell2Gain] = torq::jlimit (-18.0f, 18.0f, fp (5, 0.0f) * 18.0f);
+            fx[DrumMachine::eqBell2Width] = torq::jlimit (0.25f, 3.0f, 0.4f + fp (9, 0.5f) * 2.0f);
             fx[DrumMachine::eqHighFreq] = logFreq (fp (6, 0.66f), 1000.0f, 16000.0f);
-            fx[DrumMachine::eqHighGain] = juce::jlimit (-18.0f, 18.0f, fp (7, 0.0f) * 18.0f);
+            fx[DrumMachine::eqHighGain] = torq::jlimit (-18.0f, 18.0f, fp (7, 0.0f) * 18.0f);
             fx.limit();
             return true;
         }
@@ -1030,7 +1030,7 @@ namespace
             const int mode = ip (0, 0);
             pad.filter = mode == 1 ? 2 : mode == 2 ? 3 : 1; // 1 LP, 2 BP, 3 HP
             pad.cutoff = logFreq (fp (0, 0.5f), 40.0f, 18000.0f);
-            pad.resonance = juce::jlimit (0.0f, 90.0f, fp (2, fp (1, 0.2f)) * 85.0f);
+            pad.resonance = torq::jlimit (0.0f, 90.0f, fp (2, fp (1, 0.2f)) * 85.0f);
             return true;
         }
         if (m.kind == MaschineKit::ModuleKind::saturator)
@@ -1039,8 +1039,8 @@ namespace
             fx[DrumMachine::satOn] = 1.0f;
             const int mode = ip (0, 0); // 0 Classic -> Clip(2), 1 Tape -> Tape(0), 2 Tube -> Tube(1)
             fx[DrumMachine::satType] = (float) (mode == 1 ? 0 : mode == 2 ? 1 : 2);
-            fx[DrumMachine::satAmount] = juce::jlimit (5.0f, 100.0f, fp (0, 0.35f) * 100.0f);
-            fx[DrumMachine::satMix] = juce::jlimit (15.0f, 100.0f, fp (2, 0.75f) * 100.0f);
+            fx[DrumMachine::satAmount] = torq::jlimit (5.0f, 100.0f, fp (0, 0.35f) * 100.0f);
+            fx[DrumMachine::satMix] = torq::jlimit (15.0f, 100.0f, fp (2, 0.75f) * 100.0f);
             fx.limit();
             return true;
         }
@@ -1051,13 +1051,13 @@ namespace
             {
                 fx[DrumMachine::satOn] = 1.0f;
                 fx[DrumMachine::satType] = (float) (m.kind == MaschineKit::ModuleKind::cabinet ? 1 : 3); // Tube or Fold
-                fx[DrumMachine::satAmount] = juce::jlimit (10.0f, 100.0f, fp (0, 0.5f) * 80.0f);
-                fx[DrumMachine::satMix] = juce::jlimit (20.0f, 100.0f, fp (6, 0.65f) * 100.0f);
+                fx[DrumMachine::satAmount] = torq::jlimit (10.0f, 100.0f, fp (0, 0.5f) * 80.0f);
+                fx[DrumMachine::satMix] = torq::jlimit (20.0f, 100.0f, fp (6, 0.65f) * 100.0f);
                 fx.limit();
             }
             else
             {
-                pad.drive = juce::jlimit (pad.drive, 100.0f, pad.drive + fp (0, 0.3f) * 40.0f);
+                pad.drive = torq::jlimit (pad.drive, 100.0f, pad.drive + fp (0, 0.3f) * 40.0f);
             }
             return true;
         }
@@ -1065,8 +1065,8 @@ namespace
         {
             auto& fx = pad.effects;
             fx[DrumMachine::transOn] = 1.0f;
-            fx[DrumMachine::transAttack] = juce::jlimit (-100.0f, 100.0f, fp (1, 0.0f) * 100.0f);
-            fx[DrumMachine::transSustain] = juce::jlimit (-100.0f, 100.0f, fp (2, 0.0f) * 100.0f);
+            fx[DrumMachine::transAttack] = torq::jlimit (-100.0f, 100.0f, fp (1, 0.0f) * 100.0f);
+            fx[DrumMachine::transSustain] = torq::jlimit (-100.0f, 100.0f, fp (2, 0.0f) * 100.0f);
             fx.limit();
             return true;
         }
@@ -1079,19 +1079,19 @@ namespace
                 fx[DrumMachine::compOn] = 1.0f;
                 if (m.kind == MaschineKit::ModuleKind::compressor)
                 {
-                    fx[DrumMachine::compThreshold] = juce::jlimit (-48.0f, -2.0f, -40.0f + fp (0, 0.5f) * 38.0f);
-                    fx[DrumMachine::compRatio] = juce::jlimit (1.5f, 16.0f, 1.5f + fp (1, 0.4f) * 12.0f);
+                    fx[DrumMachine::compThreshold] = torq::jlimit (-48.0f, -2.0f, -40.0f + fp (0, 0.5f) * 38.0f);
+                    fx[DrumMachine::compRatio] = torq::jlimit (1.5f, 16.0f, 1.5f + fp (1, 0.4f) * 12.0f);
                     fx[DrumMachine::compAttack] = logFreq (fp (2, 0.35f), 0.5f, 60.0f);
                     fx[DrumMachine::compRelease] = logFreq (fp (3, 0.35f), 20.0f, 600.0f);
-                    fx[DrumMachine::compGain] = juce::jlimit (0.0f, 12.0f, juce::jmax (0.0f, fp (4, 0.5f) - 0.5f) * 16.0f);
+                    fx[DrumMachine::compGain] = torq::jlimit (0.0f, 12.0f, torq::jmax (0.0f, fp (4, 0.5f) - 0.5f) * 16.0f);
                 }
                 else
                 {
-                    fx[DrumMachine::compThreshold] = juce::jlimit (-24.0f, -3.0f, -6.0f - fp (0, 0.25f) * 16.0f);
+                    fx[DrumMachine::compThreshold] = torq::jlimit (-24.0f, -3.0f, -6.0f - fp (0, 0.25f) * 16.0f);
                     fx[DrumMachine::compRatio] = 12.0f;
                     fx[DrumMachine::compAttack] = 1.0f;
                     fx[DrumMachine::compRelease] = 80.0f;
-                    fx[DrumMachine::compGain] = juce::jlimit (0.0f, 8.0f, fp (0, 0.25f) * 6.0f);
+                    fx[DrumMachine::compGain] = torq::jlimit (0.0f, 8.0f, fp (0, 0.25f) * 6.0f);
                 }
                 fx.limit();
             }
@@ -1102,7 +1102,7 @@ namespace
             const float bits = fp (0, 0.0f);
             const float sr = fp (2, 0.0f);
             const float mix = fp (3, 1.0f);
-            pad.crush = juce::jmax (pad.crush, juce::jlimit (0.0f, 100.0f, juce::jmax (bits, sr) * mix * 100.0f));
+            pad.crush = torq::jmax (pad.crush, torq::jlimit (0.0f, 100.0f, torq::jmax (bits, sr) * mix * 100.0f));
             return true;
         }
         if (m.kind == MaschineKit::ModuleKind::metaverb || m.kind == MaschineKit::ModuleKind::reverb
@@ -1110,8 +1110,8 @@ namespace
         {
             const float mix = fp (0, 0.25f);
             const float room = fp (1, 0.5f);
-            pad.reverb = juce::jmax (pad.reverb, juce::jlimit (0.0f, 100.0f, mix * 75.0f));
-            plan.reverbSize = juce::jlimit (15.0f, 95.0f, room * 100.0f);
+            pad.reverb = torq::jmax (pad.reverb, torq::jlimit (0.0f, 100.0f, mix * 75.0f));
+            plan.reverbSize = torq::jlimit (15.0f, 95.0f, room * 100.0f);
             return true;
         }
         if (m.kind == MaschineKit::ModuleKind::beatDelay || m.kind == MaschineKit::ModuleKind::reflex
@@ -1119,33 +1119,33 @@ namespace
         {
             const float wet = m.kind == MaschineKit::ModuleKind::beatDelay ? fp (4, fp (0, 0.25f)) : fp (0, 0.25f);
             const float fb = fp (1, 0.35f);
-            pad.delay = juce::jmax (pad.delay, juce::jlimit (0.0f, 100.0f, wet * 70.0f));
-            plan.feedback = juce::jlimit (10.0f, 75.0f, fb * 70.0f);
+            pad.delay = torq::jmax (pad.delay, torq::jlimit (0.0f, 100.0f, wet * 70.0f));
+            plan.feedback = torq::jlimit (10.0f, 75.0f, fb * 70.0f);
             return true;
         }
         return false;
     }
 
     /** Clean-room palette for Maschine's 16 pads so imported kits remain visually clear. */
-    juce::Colour maschinePadColour (int index)
+    torq::Colour maschinePadColour (int index)
     {
-        static const juce::uint32 colours[16] {
+        static const torq::uint32 colours[16] {
             0xffe8483c, 0xffd96932, 0xffd48f24, 0xffb8a629,
             0xff7cb038, 0xff3cb568, 0xff2bb096, 0xff28a8c4,
             0xff3b82e8, 0xff6e6ef0, 0xff9d5ef0, 0xffc652de,
             0xffd94ca6, 0xffe6446c, 0xffd97852, 0xff60a5c8
         };
-        return juce::Colour (colours[(size_t) (index & 15)]);
+        return torq::Colour (colours[(size_t) (index & 15)]);
     }
 }
 
-Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const juce::File& library)
+Plan fromMaschine (const MaschineKit::Kit& kit, const torq::File& kitFile, const torq::File& library)
 {
     Plan plan;
     plan.name = kit.name.isNotEmpty() ? kit.name : kitFile.getFileNameWithoutExtension();
 
     int samplePads = 0, synthPads = 0, mappedFx = 0, pluginHosts = 0;
-    std::set<juce::String> mappedFxNames, unmappedFxNames;
+    std::set<torq::String> mappedFxNames, unmappedFxNames;
     std::set<int> notesTaken;
     std::vector<size_t> unplacedNotes;
     int closedHatPadIdx = -1, openHatPadIdx = -1;
@@ -1156,9 +1156,9 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
             continue;
 
         Pad pad;
-        pad.name = s.name.isNotEmpty() ? s.name : ("Pad " + juce::String (s.index + 1));
+        pad.name = s.name.isNotEmpty() ? s.name : ("Pad " + torq::String (s.index + 1));
         pad.level = maschineLevelDb (s.level);
-        pad.pan = juce::jlimit (-100.0f, 100.0f, s.pan * 100.0f);
+        pad.pan = torq::jlimit (-100.0f, 100.0f, s.pan * 100.0f);
         pad.colour = maschinePadColour (s.index);
 
         int preferredNote = -1;
@@ -1176,32 +1176,32 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
 
                     const auto resolved = MaschineKit::resolve (z, kitFile, library);
 
-                    if (resolved == juce::File())
+                    if (resolved == torq::File())
                         continue;
 
                     if (! resolved.existsAsFile())
                         plan.missing.addIfNotAlreadyThere (resolved.getFullPathName());
 
-                    const int lowV = juce::jlimit (1, 127, z.lowVelocity <= 0 ? 1 : z.lowVelocity);
-                    const int highV = juce::jlimit (lowV, 127, z.highVelocity <= 0 ? 127 : z.highVelocity);
+                    const int lowV = torq::jlimit (1, 127, z.lowVelocity <= 0 ? 1 : z.lowVelocity);
+                    const int highV = torq::jlimit (lowV, 127, z.highVelocity <= 0 ? 127 : z.highVelocity);
                     pad.layers.push_back ({ resolved, lowV, highV });
                 }
 
                 if (! m.zones.empty())
                 {
                     const auto& z0 = m.zones.front();
-                    pad.level = juce::jlimit (-48.0f, 6.0f, pad.level + maschineLevelDb (z0.gain));
-                    pad.pan = juce::jlimit (-100.0f, 100.0f, pad.pan + z0.pan * 100.0f);
-                    pad.tune = juce::jlimit (-24.0f, 24.0f, z0.tune + (m.samplerPitch - 0.5f) * 24.0f);
+                    pad.level = torq::jlimit (-48.0f, 6.0f, pad.level + maschineLevelDb (z0.gain));
+                    pad.pan = torq::jlimit (-100.0f, 100.0f, pad.pan + z0.pan * 100.0f);
+                    pad.tune = torq::jlimit (-24.0f, 24.0f, z0.tune + (m.samplerPitch - 0.5f) * 24.0f);
 
                     if (z0.totalFrames > 0 && z0.startFrame > 0)
-                        pad.start = juce::jlimit (0.0f, 95.0f, 100.0f * (float) z0.startFrame / (float) z0.totalFrames);
+                        pad.start = torq::jlimit (0.0f, 95.0f, 100.0f * (float) z0.startFrame / (float) z0.totalFrames);
 
                     if (m.kind == MaschineKit::ModuleKind::sampler && m.samplerFilterMode > 0)
                     {
-                        pad.filter = juce::jlimit (1, 3, m.samplerFilterMode);
+                        pad.filter = torq::jlimit (1, 3, m.samplerFilterMode);
                         pad.cutoff = logFreq (m.samplerCutoff, 40.0f, 18000.0f);
-                        pad.resonance = juce::jlimit (0.0f, 90.0f, m.samplerResonance * 85.0f);
+                        pad.resonance = torq::jlimit (0.0f, 90.0f, m.samplerResonance * 85.0f);
                     }
 
                     hasInstrument = true;
@@ -1289,7 +1289,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
             for (nextNote = 36; nextNote < 128 && notesTaken.count (nextNote) > 0;)
                 ++nextNote;
 
-        plan.pads[i].note = juce::jlimit (0, 127, nextNote);
+        plan.pads[i].note = torq::jlimit (0, 127, nextNote);
         notesTaken.insert (plan.pads[i].note);
     }
 
@@ -1302,7 +1302,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
         if (m.kind == MaschineKit::ModuleKind::saturator || m.kind == MaschineKit::ModuleKind::distortion)
         {
             const float amt = m.floatParams.empty() ? 0.3f : m.floatParams[0];
-            plan.kitDrive = juce::jmax (plan.kitDrive, juce::jlimit (0.0f, 65.0f, amt * 55.0f));
+            plan.kitDrive = torq::jmax (plan.kitDrive, torq::jlimit (0.0f, 65.0f, amt * 55.0f));
             ++mappedFx;
             mappedFxNames.insert ("Group " + MaschineKit::kindName (m.kind));
         }
@@ -1310,7 +1310,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
                  || m.kind == MaschineKit::ModuleKind::limiter)
         {
             const float amt = m.floatParams.empty() ? 0.35f : m.floatParams[0];
-            plan.kitGlue = juce::jmax (plan.kitGlue, juce::jlimit (0.0f, 75.0f, 20.0f + amt * 50.0f));
+            plan.kitGlue = torq::jmax (plan.kitGlue, torq::jlimit (0.0f, 75.0f, 20.0f + amt * 50.0f));
             ++mappedFx;
             mappedFxNames.insert ("Group " + MaschineKit::kindName (m.kind));
         }
@@ -1331,7 +1331,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
     auto& report = plan.report;
     report.add (counted ((int) plan.pads.size(), "pad", "pads") + " imported from " + plan.name
                 + " (" + counted (samplePads, "sample pad", "sample pads")
-                + (synthPads > 0 ? ", " + counted (synthPads, "clean-room synth pad", "clean-room synth pads") : juce::String()) + ").");
+                + (synthPads > 0 ? ", " + counted (synthPads, "clean-room synth pad", "clean-room synth pads") : torq::String()) + ").");
 
     if (synthPads > 0)
         report.add (counted (synthPads, "Maschine Drum Synth pad was", "Maschine Drum Synth pads were")
@@ -1339,7 +1339,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
 
     if (mappedFx > 0)
     {
-        juce::StringArray names;
+        torq::StringArray names;
         for (auto& n : mappedFxNames)
             names.add (n);
         report.add (counted (mappedFx, "effect was", "effects were")
@@ -1348,7 +1348,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
 
     if (! unmappedFxNames.empty())
     {
-        juce::StringArray names;
+        torq::StringArray names;
         for (auto& n : unmappedFxNames)
             names.add (n);
         report.add ("Left out (no direct per-pad equivalent in Basic Drums): " + names.joinIntoString (", ") + ".");
@@ -1365,7 +1365,7 @@ Plan fromMaschine (const MaschineKit::Kit& kit, const juce::File& kitFile, const
     return plan;
 }
 
-Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce::File& library)
+Plan fromMpc (const MpcKit::Program& prog, const torq::File& xpmFile, const torq::File& library)
 {
     Plan plan;
     plan.name = prog.name.isNotEmpty() ? prog.name : xpmFile.getFileNameWithoutExtension();
@@ -1379,13 +1379,13 @@ Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce
 
         Pad pad;
         pad.name = inst.name;
-        pad.note = juce::jlimit (0, 127, inst.lowNote);
+        pad.note = torq::jlimit (0, 127, inst.lowNote);
         pad.colour = maschinePadColour (inst.number > 0 ? inst.number - 1 : 0);
 
-        const float baseGain = juce::jmax (1.0e-4f, inst.volume / 0.707946f);
-        pad.level = juce::jlimit (-48.0f, 6.0f, 20.0f * std::log10 (baseGain));
-        pad.pan = juce::jlimit (-100.0f, 100.0f, (inst.pan - 0.5f) * 200.0f);
-        pad.tune = juce::jlimit (-24.0f, 24.0f, inst.tuneCoarse + inst.tuneFine * 0.01f);
+        const float baseGain = torq::jmax (1.0e-4f, inst.volume / 0.707946f);
+        pad.level = torq::jlimit (-48.0f, 6.0f, 20.0f * std::log10 (baseGain));
+        pad.pan = torq::jlimit (-100.0f, 100.0f, (inst.pan - 0.5f) * 200.0f);
+        pad.tune = torq::jlimit (-24.0f, 24.0f, inst.tuneCoarse + inst.tuneFine * 0.01f);
 
         if (inst.muteGroup > 0 && inst.muteGroup <= DrumMachine::numChokeGroups)
         {
@@ -1395,18 +1395,18 @@ Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce
 
         if (inst.filterType > 0)
         {
-            pad.filter = juce::jlimit (1, 3, inst.filterType);
+            pad.filter = torq::jlimit (1, 3, inst.filterType);
             pad.cutoff = logFreq (inst.cutoff, 40.0f, 18000.0f);
-            pad.resonance = juce::jlimit (0.0f, 90.0f, inst.resonance * 85.0f);
+            pad.resonance = torq::jlimit (0.0f, 90.0f, inst.resonance * 85.0f);
             ++filtered;
         }
 
         if (inst.hasEnvelope)
         {
             pad.envelope = true;
-            pad.attack = juce::jlimit (0.0f, 500.0f, inst.attack * 500.0f);
-            pad.hold = juce::jlimit (0.0f, 2000.0f, inst.hold * 2000.0f);
-            pad.decay = juce::jlimit (5.0f, 5000.0f, 5.0f + inst.decay * 4995.0f);
+            pad.attack = torq::jlimit (0.0f, 500.0f, inst.attack * 500.0f);
+            pad.hold = torq::jlimit (0.0f, 2000.0f, inst.hold * 2000.0f);
+            pad.decay = torq::jlimit (5.0f, 5000.0f, 5.0f + inst.decay * 4995.0f);
             ++enveloped;
         }
 
@@ -1414,14 +1414,14 @@ Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce
         {
             const auto resolved = MpcKit::resolve (lay, xpmFile, library);
 
-            if (resolved == juce::File())
+            if (resolved == torq::File())
                 continue;
 
             if (! resolved.existsAsFile())
                 plan.missing.addIfNotAlreadyThere (resolved.getFullPathName());
 
-            const int loV = juce::jlimit (1, 127, lay.lowVelocity <= 0 ? 1 : lay.lowVelocity);
-            const int hiV = juce::jlimit (loV, 127, lay.highVelocity <= 0 ? 127 : lay.highVelocity);
+            const int loV = torq::jlimit (1, 127, lay.lowVelocity <= 0 ? 1 : lay.lowVelocity);
+            const int hiV = torq::jlimit (loV, 127, lay.highVelocity <= 0 ? 127 : lay.highVelocity);
             pad.layers.push_back ({ resolved, loV, hiV });
         }
 
@@ -1429,9 +1429,9 @@ Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce
         {
             const auto& l0 = inst.layers.front();
             pad.reverse = l0.reverse;
-            pad.tune = juce::jlimit (-24.0f, 24.0f, pad.tune + l0.tuneCoarse + l0.tuneFine * 0.01f);
+            pad.tune = torq::jlimit (-24.0f, 24.0f, pad.tune + l0.tuneCoarse + l0.tuneFine * 0.01f);
             if (l0.sliceEnd > l0.sliceStart && l0.sliceStart > 0)
-                pad.start = juce::jlimit (0.0f, 95.0f, 100.0f * (float) l0.sliceStart / (float) l0.sliceEnd);
+                pad.start = torq::jlimit (0.0f, 95.0f, 100.0f * (float) l0.sliceStart / (float) l0.sliceEnd);
             plan.pads.push_back (std::move (pad));
         }
     }
@@ -1447,26 +1447,26 @@ Plan fromMpc (const MpcKit::Program& prog, const juce::File& xpmFile, const juce
 }
 
 //==============================================================================
-bool isBatteryKit (const juce::File& file)
+bool isBatteryKit (const torq::File& file)
 {
     return file.hasFileExtension ("nbkt;nbcl");
 }
 
-bool isMaschineKit (const juce::File& file)
+bool isMaschineKit (const torq::File& file)
 {
     return file.hasFileExtension ("mxgrp;mxsnd");
 }
 
-bool isMpcKit (const juce::File& file)
+bool isMpcKit (const torq::File& file)
 {
     return file.hasFileExtension ("xpm");
 }
 
 namespace
 {
-    using Say = std::function<void (const juce::String&)>;
+    using Say = std::function<void (const torq::String&)>;
 
-    void finish (juce::Component::SafePointer<juce::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, Plan plan, const Say& done)
+    void finish (torq::Component::SafePointer<torq::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, Plan plan, const Say& done)
     {
         place (plan);
 
@@ -1477,13 +1477,13 @@ namespace
         }
 
         done ("Imported " + plan.name + ": " + counted ((int) plan.pads.size(), "pad", "pads") + ". The samples are read where they are, not copied.");
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::InfoIcon).withTitle ("Imported " + plan.name)
+        torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::InfoIcon).withTitle ("Imported " + plan.name)
                                           .withMessage (plan.report.joinIntoString ("\n\n")).withButton ("OK").withAssociatedComponent (window.getComponent()),
                                       nullptr);
     }
 
-    void importRead (juce::Component::SafePointer<juce::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser,
-                     const Say& done, const juce::File& file)
+    void importRead (torq::Component::SafePointer<torq::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser,
+                     const Say& done, const torq::File& file)
     {
         auto kit = std::make_shared<BatteryKit::Kit>();
 
@@ -1502,12 +1502,12 @@ namespace
         }
 
         // Its samples are not where it says: the library has moved, or is on a drive that is not there.
-        const auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
+        const auto options = torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
                                  .withMessage (counted (plan.missing.size(), "sample is", "samples are") + " not where the kit says. The first is looked for at:\n\n" + plan.missing[0]
                                                + "\n\nIf its library has moved, choose the folder the library is in now.")
                                  .withButton ("Choose Folder...").withButton ("Import Without Them").withButton ("Cancel").withAssociatedComponent (window.getComponent());
 
-        juce::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, kit, plan] (int chosen) mutable
+        torq::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, kit, plan] (int chosen) mutable
         {
             if (window == nullptr || chosen == 0)
                 return;
@@ -1518,16 +1518,16 @@ namespace
                 return;
             }
 
-            chooser = std::make_unique<juce::FileChooser> ("Choose the folder the kit's library is in", file.getParentDirectory(), juce::String());
-            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                                  [window, &drums, done, file, kit] (const juce::FileChooser& c)
+            chooser = std::make_unique<torq::FileChooser> ("Choose the folder the kit's library is in", file.getParentDirectory(), torq::String());
+            chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                                  [window, &drums, done, file, kit] (const torq::FileChooser& c)
             {
-                if (window != nullptr && c.getResult() != juce::File())
+                if (window != nullptr && c.getResult() != torq::File())
                     finish (window, drums, fromBattery (*kit, file, c.getResult()), done);
             });
         });
     }
-    void finishMaschine (juce::Component::SafePointer<juce::Component> window, BuiltInEffects::BasicDrumsProcessor& drums,
+    void finishMaschine (torq::Component::SafePointer<torq::Component> window, BuiltInEffects::BasicDrumsProcessor& drums,
                          Plan plan, std::shared_ptr<MaschineKit::Kit> kit, const Say& done)
     {
         place (plan);
@@ -1546,7 +1546,7 @@ namespace
 
         done ("Imported " + plan.name + ": " + counted ((int) plan.pads.size(), "pad", "pads") + ". The samples are read where they are, not copied.");
 
-        auto opts = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::InfoIcon)
+        auto opts = torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::InfoIcon)
                         .withTitle ("Imported " + plan.name)
                         .withMessage (plan.report.joinIntoString ("\n\n"))
                         .withButton ("OK")
@@ -1554,7 +1554,7 @@ namespace
         if (canDrop)
             opts = opts.withButton ("Drop Pattern on Track");
 
-        juce::AlertWindow::showAsync (opts, [window, &drums, done, kit, soundToNote, planName = plan.name, canDrop] (int chosen)
+        torq::AlertWindow::showAsync (opts, [window, &drums, done, kit, soundToNote, planName = plan.name, canDrop] (int chosen)
         {
             if (window == nullptr || ! canDrop || chosen != 2)
                 return;
@@ -1567,8 +1567,8 @@ namespace
         });
     }
 
-    void importMaschineRead (juce::Component::SafePointer<juce::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser,
-                             const Say& done, const juce::File& file)
+    void importMaschineRead (torq::Component::SafePointer<torq::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser,
+                             const Say& done, const torq::File& file)
     {
         auto kit = std::make_shared<MaschineKit::Kit>();
 
@@ -1586,12 +1586,12 @@ namespace
             return;
         }
 
-        const auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
+        const auto options = torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
                                  .withMessage (counted (plan.missing.size(), "sample is", "samples are") + " not where the Maschine kit says. The first is looked for at:\n\n" + plan.missing[0]
                                                + "\n\nIf its library has moved, choose the folder the library is in now.")
                                  .withButton ("Choose Folder...").withButton ("Import Without Them").withButton ("Cancel").withAssociatedComponent (window.getComponent());
 
-        juce::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, kit, plan] (int chosen) mutable
+        torq::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, kit, plan] (int chosen) mutable
         {
             if (window == nullptr || chosen == 0)
                 return;
@@ -1602,17 +1602,17 @@ namespace
                 return;
             }
 
-            chooser = std::make_unique<juce::FileChooser> ("Choose the folder the Maschine library is in", file.getParentDirectory(), juce::String());
-            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                                  [window, &drums, done, file, kit] (const juce::FileChooser& c)
+            chooser = std::make_unique<torq::FileChooser> ("Choose the folder the Maschine library is in", file.getParentDirectory(), torq::String());
+            chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                                  [window, &drums, done, file, kit] (const torq::FileChooser& c)
             {
-                if (window != nullptr && c.getResult() != juce::File())
+                if (window != nullptr && c.getResult() != torq::File())
                     finishMaschine (window, drums, fromMaschine (*kit, file, c.getResult()), kit, done);
             });
         });
     }
-    void importMpcRead (juce::Component::SafePointer<juce::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser,
-                        const Say& done, const juce::File& file)
+    void importMpcRead (torq::Component::SafePointer<torq::Component> window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser,
+                        const Say& done, const torq::File& file)
     {
         auto prog = std::make_shared<MpcKit::Program>();
 
@@ -1630,11 +1630,11 @@ namespace
             return;
         }
 
-        const auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
+        const auto options = torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::QuestionIcon).withTitle ("Import " + plan.name)
                                  .withMessage (counted (plan.missing.size(), "sample is", "samples are") + " not beside " + file.getFileName() + ".\n\nChoose the folder its samples are in.")
                                  .withButton ("Choose Folder...").withButton ("Import Without Them").withButton ("Cancel").withAssociatedComponent (window.getComponent());
 
-        juce::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, prog, plan] (int chosen) mutable
+        torq::AlertWindow::showAsync (options, [window, &drums, &chooser, done, file, prog, plan] (int chosen) mutable
         {
             if (window == nullptr || chosen == 0)
                 return;
@@ -1645,58 +1645,58 @@ namespace
                 return;
             }
 
-            chooser = std::make_unique<juce::FileChooser> ("Choose the folder the MPC samples are in", file.getParentDirectory(), juce::String());
-            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                                  [window, &drums, done, file, prog] (const juce::FileChooser& c)
+            chooser = std::make_unique<torq::FileChooser> ("Choose the folder the MPC samples are in", file.getParentDirectory(), torq::String());
+            chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                                  [window, &drums, done, file, prog] (const torq::FileChooser& c)
             {
-                if (window != nullptr && c.getResult() != juce::File())
+                if (window != nullptr && c.getResult() != torq::File())
                     finish (window, drums, fromMpc (*prog, file, c.getResult()), done);
             });
         });
     }
 }
 
-void importMaschineKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& kitFile)
+void importMaschineKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& kitFile)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
-    if (kitFile != juce::File())
+    if (kitFile != torq::File())
     {
         importMaschineRead (safe, drums, chooser, done, kitFile);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Import a Maschine kit or sound of yours", juce::File(), "*.mxgrp;*.mxsnd");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Import a Maschine kit or sound of yours", torq::File(), "*.mxgrp;*.mxsnd");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const torq::FileChooser& c)
     {
-        if (safe != nullptr && c.getResult() != juce::File())
+        if (safe != nullptr && c.getResult() != torq::File())
             importMaschineRead (safe, drums, chooser, done, c.getResult());
     });
 }
 
-void importMpcKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& xpmFile)
+void importMpcKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& xpmFile)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
-    if (xpmFile != juce::File())
+    if (xpmFile != torq::File())
     {
         importMpcRead (safe, drums, chooser, done, xpmFile);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Import an Akai MPC Drum program (.xpm)", juce::File(), "*.xpm");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Import an Akai MPC Drum program (.xpm)", torq::File(), "*.xpm");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const torq::FileChooser& c)
     {
-        if (safe != nullptr && c.getResult() != juce::File())
+        if (safe != nullptr && c.getResult() != torq::File())
             importMpcRead (safe, drums, chooser, done, c.getResult());
     });
 }
 
-void exportMaschineMidi (juce::Component& window, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& kitFile)
+void exportMaschineMidi (torq::Component& window, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& kitFile)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
-    auto handleFile = [safe, &chooser, done] (const juce::File& src)
+    auto handleFile = [safe, &chooser, done] (const torq::File& src)
     {
         auto kit = std::make_shared<MaschineKit::Kit>();
 
@@ -1719,11 +1719,11 @@ void exportMaschineMidi (juce::Component& window, std::unique_ptr<juce::FileChoo
             soundToNote[kit->sounds[i].index] = plan.pads[i].note;
 
         const auto suggested = src.getParentDirectory().getChildFile (src.getFileNameWithoutExtension() + ".mid");
-        chooser = std::make_unique<juce::FileChooser> ("Export Maschine pattern as MIDI", suggested, "*.mid");
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [safe, done, kit, soundToNote] (const juce::FileChooser& c)
+        chooser = std::make_unique<torq::FileChooser> ("Export Maschine pattern as MIDI", suggested, "*.mid");
+        chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::warnAboutOverwriting,
+                              [safe, done, kit, soundToNote] (const torq::FileChooser& c)
         {
-            if (safe == nullptr || c.getResult() == juce::File())
+            if (safe == nullptr || c.getResult() == torq::File())
                 return;
 
             const auto out = c.getResult().withFileExtension (".mid");
@@ -1732,23 +1732,23 @@ void exportMaschineMidi (juce::Component& window, std::unique_ptr<juce::FileChoo
         });
     };
 
-    if (kitFile != juce::File())
+    if (kitFile != torq::File())
     {
         handleFile (kitFile);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Choose a Maschine kit (.mxgrp) to export its pattern to MIDI", juce::File(), "*.mxgrp");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, handleFile] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Choose a Maschine kit (.mxgrp) to export its pattern to MIDI", torq::File(), "*.mxgrp");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [safe, handleFile] (const torq::FileChooser& c)
     {
-        if (safe != nullptr && c.getResult() != juce::File())
+        if (safe != nullptr && c.getResult() != torq::File())
             handleFile (c.getResult());
     });
 }
 
-void dropMaschinePattern (juce::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& kitFile)
+void dropMaschinePattern (torq::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& kitFile)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
     if (drums.onDropPattern == nullptr)
     {
@@ -1756,7 +1756,7 @@ void dropMaschinePattern (juce::Component& window, BuiltInEffects::BasicDrumsPro
         return;
     }
 
-    auto handleFile = [safe, &drums, done] (const juce::File& src)
+    auto handleFile = [safe, &drums, done] (const torq::File& src)
     {
         MaschineKit::Kit kit;
         if (const auto err = MaschineKit::read (src, kit); err.isNotEmpty())
@@ -1787,25 +1787,25 @@ void dropMaschinePattern (juce::Component& window, BuiltInEffects::BasicDrumsPro
             done ("Could not drop pattern onto the session track.");
     };
 
-    if (kitFile != juce::File())
+    if (kitFile != torq::File())
     {
         handleFile (kitFile);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Choose a Maschine kit (.mxgrp) to drop its pattern onto this track", juce::File(), "*.mxgrp");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, handleFile] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Choose a Maschine kit (.mxgrp) to drop its pattern onto this track", torq::File(), "*.mxgrp");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [safe, handleFile] (const torq::FileChooser& c)
     {
-        if (safe != nullptr && c.getResult() != juce::File())
+        if (safe != nullptr && c.getResult() != torq::File())
             handleFile (c.getResult());
     });
 }
 
-void importFolder (juce::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& folder)
+void importFolder (torq::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& folder)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
-    const auto import = [] (juce::Component::SafePointer<juce::Component> to, BuiltInEffects::BasicDrumsProcessor& into, const Say& say, const juce::File& from)
+    const auto import = [] (torq::Component::SafePointer<torq::Component> to, BuiltInEffects::BasicDrumsProcessor& into, const Say& say, const torq::File& from)
     {
         auto plan = fromFolder (from);
 
@@ -1815,34 +1815,34 @@ void importFolder (juce::Component& window, BuiltInEffects::BasicDrumsProcessor&
             finish (to, into, std::move (plan), say);
     };
 
-    if (folder != juce::File())
+    if (folder != torq::File())
     {
         import (safe, drums, done, folder);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Import a folder of sounds, laid on the pads by their names", juce::File(), juce::String());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe, &drums, done, import] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Import a folder of sounds, laid on the pads by their names", torq::File(), torq::String());
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories, [safe, &drums, done, import] (const torq::FileChooser& c)
     {
         if (safe != nullptr && c.getResult().isDirectory())
             import (safe, drums, done, c.getResult());
     });
 }
 
-void importBatteryKit (juce::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<juce::FileChooser>& chooser, Say done, const juce::File& kitFile)
+void importBatteryKit (torq::Component& window, BuiltInEffects::BasicDrumsProcessor& drums, std::unique_ptr<torq::FileChooser>& chooser, Say done, const torq::File& kitFile)
 {
-    const juce::Component::SafePointer<juce::Component> safe (&window);
+    const torq::Component::SafePointer<torq::Component> safe (&window);
 
-    if (kitFile != juce::File())
+    if (kitFile != torq::File())
     {
         importRead (safe, drums, chooser, done, kitFile);
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Import a Battery kit of yours", juce::File(), "*.nbkt;*.nbcl");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Import a Battery kit of yours", torq::File(), "*.nbkt;*.nbcl");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [safe, &drums, &chooser, done] (const torq::FileChooser& c)
     {
-        if (safe != nullptr && c.getResult() != juce::File())
+        if (safe != nullptr && c.getResult() != torq::File())
             importRead (safe, drums, chooser, done, c.getResult());
     });
 }

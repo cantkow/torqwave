@@ -8,7 +8,7 @@ using Player = SoundLibraryPreview::Player;
 Player::Player()
 {
     AudioFileIO::registerFormats (formats);
-    readAhead.startThread (juce::Thread::Priority::normal);
+    readAhead.startThread (torq::Thread::Priority::normal);
 }
 
 Player::~Player()
@@ -17,9 +17,9 @@ Player::~Player()
     readAhead.stopThread (2000);
 }
 
-bool Player::load (const juce::File& f)
+bool Player::load (const torq::File& f)
 {
-    std::unique_ptr<juce::AudioFormatReader> opened (formats.createReaderFor (f));
+    std::unique_ptr<torq::AudioFormatReader> opened (formats.createReaderFor (f));
 
     if (opened == nullptr)
     {
@@ -30,10 +30,10 @@ bool Player::load (const juce::File& f)
     const auto rate = opened->sampleRate;
     const auto channels = (int) opened->numChannels;
     const auto frames = opened->lengthInSamples;
-    auto buffered = std::make_unique<juce::BufferingAudioReader> (opened.release(), readAhead, (int) juce::jmax (8192.0, 2.0 * rate));
+    auto buffered = std::make_unique<torq::BufferingAudioReader> (opened.release(), readAhead, (int) torq::jmax (8192.0, 2.0 * rate));
     buffered->setReadTimeout (readTimeout);
 
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     playing = false;
     reader = std::move (buffered);
     file = f;
@@ -43,7 +43,7 @@ bool Player::load (const juce::File& f)
     range = {};
     position = 0;
     flush = true;
-    scratch.setSize (juce::jmax (2, channels), juce::jmax (scratch.getNumSamples(), 4096), false, false, true);
+    scratch.setSize (torq::jmax (2, channels), torq::jmax (scratch.getNumSamples(), 4096), false, false, true);
 
     if (deviceRate > 0.0)
         resampler.setResamplingRatio (rate / deviceRate);
@@ -53,10 +53,10 @@ bool Player::load (const juce::File& f)
 
 void Player::unload()
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     playing = false;
     reader.reset();
-    file = juce::File();
+    file = torq::File();
     fileRate = 0.0;
     flush = true;
     length = 0;
@@ -64,33 +64,33 @@ void Player::unload()
     range = {};
 }
 
-juce::File Player::getFile() const
+torq::File Player::getFile() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     return file;
 }
 
-void Player::setRange (juce::Range<juce::int64> r)
+void Player::setRange (torq::Range<torq::int64> r)
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     range = r.getIntersectionWith ({ 0, length.load() });
 }
 
-juce::Range<juce::int64> Player::getRange() const
+torq::Range<torq::int64> Player::getRange() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     return range;
 }
 
-void Player::setPosition (juce::int64 frame)
+void Player::setPosition (torq::int64 frame)
 {
-    position = juce::jlimit ((juce::int64) 0, length.load(), frame);
+    position = torq::jlimit ((torq::int64) 0, length.load(), frame);
 }
 
 void Player::play()
 {
     const auto r = getRange();
-    const auto part = r.isEmpty() ? juce::Range<juce::int64> (0, length.load()) : r;
+    const auto part = r.isEmpty() ? torq::Range<torq::int64> (0, length.load()) : r;
     const auto at = position.load();
 
     if (at < part.getStart() || at >= part.getEnd())
@@ -99,7 +99,7 @@ void Player::play()
     playing = length.load() > 0;
 }
 
-void Player::playFrom (juce::int64 frame)
+void Player::playFrom (torq::int64 frame)
 {
     setPosition (frame);
     playing = length.load() > 0 && frame < length.load();
@@ -108,15 +108,15 @@ void Player::playFrom (juce::int64 frame)
 void Player::setGainDb (float db) noexcept
 {
     gainDb = db;
-    gain = juce::Decibels::decibelsToGain (db, -100.0f);
+    gain = torq::Decibels::decibelsToGain (db, -100.0f);
 }
 
 void Player::setReadTimeout (int milliseconds)
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     readTimeout = milliseconds;
 
-    if (auto* b = dynamic_cast<juce::BufferingAudioReader*> (reader.get()))
+    if (auto* b = dynamic_cast<torq::BufferingAudioReader*> (reader.get()))
         b->setReadTimeout (milliseconds);
 }
 
@@ -124,8 +124,8 @@ void Player::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {
     deviceRate = sampleRate;
     {
-        const juce::ScopedLock sl (lock);
-        scratch.setSize (juce::jmax (2, fileChannels), juce::jmax (4096, samplesPerBlockExpected * 4), false, false, true);
+        const torq::ScopedLock sl (lock);
+        scratch.setSize (torq::jmax (2, fileChannels), torq::jmax (4096, samplesPerBlockExpected * 4), false, false, true);
     }
 
     if (fileRate > 0.0)
@@ -139,28 +139,28 @@ void Player::releaseResources()
     resampler.releaseResources();
 }
 
-void Player::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+void Player::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     // At the device's rate the sound's own samples, untouched; otherwise through the resampler.
     if (flush.exchange (false))
         resampler.flushBuffers();
 
-    if (fileRate <= 0.0 || juce::approximatelyEqual (fileRate.load(), deviceRate.load()))
+    if (fileRate <= 0.0 || torq::approximatelyEqual (fileRate.load(), deviceRate.load()))
         source.getNextAudioBlock (info);
     else
         resampler.getNextAudioBlock (info);
 }
 
-void Player::Source::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+void Player::Source::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     auto& p = player;
     info.clearActiveBufferRegion();
-    const juce::ScopedTryLock sl (p.lock);
+    const torq::ScopedTryLock sl (p.lock);
 
     if (! sl.isLocked() || p.reader == nullptr || ! p.playing)
         return;
 
-    const auto part = p.range.isEmpty() ? juce::Range<juce::int64> (0, p.length.load()) : p.range;
+    const auto part = p.range.isEmpty() ? torq::Range<torq::int64> (0, p.length.load()) : p.range;
     const auto g = p.gain.load();
     auto& out = *info.buffer;
     int done = 0;
@@ -180,14 +180,14 @@ void Player::Source::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
         if (at < part.getStart() || at >= part.getEnd())
             at = part.getStart();
 
-        const auto n = (int) juce::jmin ((juce::int64) (info.numSamples - done), part.getEnd() - at, (juce::int64) p.scratch.getNumSamples());
+        const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), part.getEnd() - at, (torq::int64) p.scratch.getNumSamples());
         p.reader->read (p.scratch.getArrayOfWritePointers(), p.fileChannels, at, n);
         const auto dest = info.startSample + done;
 
         // Into two channels: mono to both, 5.1 and 7.1 folded down, otherwise the first two.
         if (p.fileChannels == 1)
         {
-            for (int ch = 0; ch < juce::jmin (2, out.getNumChannels()); ++ch)
+            for (int ch = 0; ch < torq::jmin (2, out.getNumChannels()); ++ch)
                 out.copyFrom (ch, dest, p.scratch.getReadPointer (0), n, g);
         }
         else if ((p.fileChannels == 6 || p.fileChannels == 8) && out.getNumChannels() >= 2)
@@ -197,7 +197,7 @@ void Player::Source::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
         }
         else
         {
-            for (int ch = 0; ch < juce::jmin (2, out.getNumChannels(), p.fileChannels); ++ch)
+            for (int ch = 0; ch < torq::jmin (2, out.getNumChannels(), p.fileChannels); ++ch)
                 out.copyFrom (ch, dest, p.scratch.getReadPointer (ch), n, g);
         }
 
@@ -206,11 +206,11 @@ void Player::Source::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
     }
 }
 
-juce::File SoundLibraryPreview::writePart (const juce::File& sound, juce::Range<juce::int64> part, const juce::File& folder)
+torq::File SoundLibraryPreview::writePart (const torq::File& sound, torq::Range<torq::int64> part, const torq::File& folder)
 {
-    juce::AudioFormatManager fm;
+    torq::AudioFormatManager fm;
     AudioFileIO::registerFormats (fm);
-    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (sound));
+    std::unique_ptr<torq::AudioFormatReader> reader (fm.createReaderFor (sound));
 
     if (reader == nullptr)
         return {};
@@ -220,29 +220,29 @@ juce::File SoundLibraryPreview::writePart (const juce::File& sound, juce::Range<
     if (part.isEmpty() || ! folder.createDirectory())
         return {};
 
-    const auto seconds = [&reader] (juce::int64 frame) { return juce::String ((double) frame / reader->sampleRate, 3); };
-    const auto target = folder.getChildFile (juce::File::createLegalFileName (sound.getFileNameWithoutExtension() + " " + seconds (part.getStart())
+    const auto seconds = [&reader] (torq::int64 frame) { return torq::String ((double) frame / reader->sampleRate, 3); };
+    const auto target = folder.getChildFile (torq::File::createLegalFileName (sound.getFileNameWithoutExtension() + " " + seconds (part.getStart())
                                                                               + "-" + seconds (part.getEnd()) + " s") + ".wav");
 
     // The same part again: the file already written, when it still holds it.
     if (target.existsAsFile())
-        if (std::unique_ptr<juce::AudioFormatReader> there (fm.createReaderFor (target));
+        if (std::unique_ptr<torq::AudioFormatReader> there (fm.createReaderFor (target));
             there != nullptr && there->lengthInSamples == part.getLength() && there->numChannels == reader->numChannels)
             return target;
 
     const auto temp = target.getSiblingFile (target.getFileNameWithoutExtension() + ".partial");
     {
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> out (temp.createOutputStream());
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> out (temp.createOutputStream());
 
         if (out == nullptr)
             return {};
 
         const auto bits = reader->usesFloatingPointData ? 32 : (int) reader->bitsPerSample;
-        auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (reader->sampleRate)
+        auto writer = wav.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (reader->sampleRate)
                                                     .withNumChannels ((int) reader->numChannels).withBitsPerSample (bits)
-                                                    .withSampleFormat (reader->usesFloatingPointData ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint
-                                                                                                   : juce::AudioFormatWriterOptions::SampleFormat::integral));
+                                                    .withSampleFormat (reader->usesFloatingPointData ? torq::AudioFormatWriterOptions::SampleFormat::floatingPoint
+                                                                                                   : torq::AudioFormatWriterOptions::SampleFormat::integral));
 
         if (writer == nullptr || ! writer->writeFromAudioReader (*reader, part.getStart(), part.getLength()))
         {
@@ -252,10 +252,10 @@ juce::File SoundLibraryPreview::writePart (const juce::File& sound, juce::Range<
         }
     }
 
-    return temp.moveFileTo (target) ? target : juce::File();
+    return temp.moveFileTo (target) ? target : torq::File();
 }
 
-SoundLibraryPreview::SoundLibraryPreview (const juce::File& parts) : partsFolder (parts)
+SoundLibraryPreview::SoundLibraryPreview (const torq::File& parts) : partsFolder (parts)
 {
     AudioFileIO::registerFormats (formats);
     thumbnail.addChangeListener (this);
@@ -264,19 +264,19 @@ SoundLibraryPreview::SoundLibraryPreview (const juce::File& parts) : partsFolder
     loopButton.onClick = [this] { player.setLooping (loopButton.getToggleState()); };
     addAndMakeVisible (playButton);
     addAndMakeVisible (loopButton);
-    autoButton.setToggleState (true, juce::dontSendNotification);
+    autoButton.setToggleState (true, torq::dontSendNotification);
     addAndMakeVisible (autoButton);
 
     volume.setRange (-40.0, 6.0, 0.5);
-    volume.setValue (0.0, juce::dontSendNotification);
+    volume.setValue (0.0, torq::dontSendNotification);
     volume.setTextValueSuffix (" dB");
-    volume.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    volume.setTextBoxStyle (torq::Slider::TextBoxRight, false, 64, 20);
     volume.onValueChange = [this] { player.setGainDb ((float) volume.getValue()); };
     volume.setTooltip ("Preview volume");
     addAndMakeVisible (volume);
 
-    Theme::follow (time, juce::Label::textColourId, Theme::dimText);
-    time.setJustificationType (juce::Justification::centredRight);
+    Theme::follow (time, torq::Label::textColourId, Theme::dimText);
+    time.setJustificationType (torq::Justification::centredRight);
     addAndMakeVisible (time);
     updateButtons();
 }
@@ -287,18 +287,18 @@ SoundLibraryPreview::~SoundLibraryPreview()
     player.unload();
 }
 
-void SoundLibraryPreview::show (const juce::File& f)
+void SoundLibraryPreview::show (const torq::File& f)
 {
     selection = {};
 
-    if (f == juce::File() || ! player.load (f))
+    if (f == torq::File() || ! player.load (f))
     {
         player.unload();
         thumbnail.clear();
     }
     else
     {
-        thumbnail.setSource (new juce::FileInputSource (f));
+        thumbnail.setSource (new torq::FileInputSource (f));
 
         if (autoButton.getToggleState())
             player.play();
@@ -320,32 +320,32 @@ void SoundLibraryPreview::togglePlay()
 
 void SoundLibraryPreview::setPlayOnSelect (bool on)
 {
-    autoButton.setToggleState (on, juce::dontSendNotification);
+    autoButton.setToggleState (on, torq::dontSendNotification);
 }
 
-void SoundLibraryPreview::setSelection (juce::Range<juce::int64> r)
+void SoundLibraryPreview::setSelection (torq::Range<torq::int64> r)
 {
     selection = r.getIntersectionWith ({ 0, player.getLength() });
     player.setRange (selection);
     repaint();
 }
 
-juce::int64 SoundLibraryPreview::frameAt (float x) const
+torq::int64 SoundLibraryPreview::frameAt (float x) const
 {
     if (wave.getWidth() <= 0)
         return 0;
 
-    const auto proportion = juce::jlimit (0.0, 1.0, (double) (x - (float) wave.getX()) / (double) wave.getWidth());
-    return (juce::int64) std::llround (proportion * (double) player.getLength());
+    const auto proportion = torq::jlimit (0.0, 1.0, (double) (x - (float) wave.getX()) / (double) wave.getWidth());
+    return (torq::int64) std::llround (proportion * (double) player.getLength());
 }
 
-float SoundLibraryPreview::xOf (juce::int64 frame) const
+float SoundLibraryPreview::xOf (torq::int64 frame) const
 {
-    const auto total = juce::jmax ((juce::int64) 1, player.getLength());
+    const auto total = torq::jmax ((torq::int64) 1, player.getLength());
     return (float) wave.getX() + (float) wave.getWidth() * (float) ((double) frame / (double) total);
 }
 
-void SoundLibraryPreview::mouseDown (const juce::MouseEvent& e)
+void SoundLibraryPreview::mouseDown (const torq::MouseEvent& e)
 {
     gesture = Gesture::none;
     moved = false;
@@ -377,7 +377,7 @@ void SoundLibraryPreview::mouseDown (const juce::MouseEvent& e)
     updateButtons();
 }
 
-void SoundLibraryPreview::mouseDrag (const juce::MouseEvent& e)
+void SoundLibraryPreview::mouseDrag (const torq::MouseEvent& e)
 {
     const auto frame = frameAt (e.position.x);
 
@@ -395,7 +395,7 @@ void SoundLibraryPreview::mouseDrag (const juce::MouseEvent& e)
             if (moved || e.getDistanceFromDragStart() > 3)
             {
                 moved = true;
-                setSelection ({ juce::jmin (anchor, frame), juce::jmax (anchor, frame) });
+                setSelection ({ torq::jmin (anchor, frame), torq::jmax (anchor, frame) });
             }
 
             break;
@@ -406,7 +406,7 @@ void SoundLibraryPreview::mouseDrag (const juce::MouseEvent& e)
                 moved = true;
                 const auto part = writePart (player.getFile(), selection, partsFolder);
 
-                if (part != juce::File() && onDragOut != nullptr)
+                if (part != torq::File() && onDragOut != nullptr)
                     onDragOut ({ part.getFullPathName() });
             }
 
@@ -420,7 +420,7 @@ void SoundLibraryPreview::mouseDrag (const juce::MouseEvent& e)
     repaint();
 }
 
-void SoundLibraryPreview::mouseUp (const juce::MouseEvent& e)
+void SoundLibraryPreview::mouseUp (const torq::MouseEvent& e)
 {
     // A click (no drag) plays from there, dropping the selection; in the selection, from there within it.
     if ((gesture == Gesture::select || gesture == Gesture::dragPart) && ! moved)
@@ -450,15 +450,15 @@ void SoundLibraryPreview::updateButtons()
     playButton.setButtonText (playing ? "Stop" : "Play");
     playButton.setEnabled (player.getLength() > 0);
 
-    const auto rate = juce::jmax (1.0, player.getSampleRate());
-    const auto clock = [rate] (juce::int64 frame)
+    const auto rate = torq::jmax (1.0, player.getSampleRate());
+    const auto clock = [rate] (torq::int64 frame)
     {
         const auto s = (double) frame / rate;
         const auto m = (int) (s / 60.0);
-        return juce::String (m) + ":" + juce::String (s - 60.0 * m, 2).paddedLeft ('0', 5);
+        return torq::String (m) + ":" + torq::String (s - 60.0 * m, 2).paddedLeft ('0', 5);
     };
-    time.setText (player.getLength() > 0 ? clock (player.getPosition()) + " / " + clock (player.getLength()) : juce::String(),
-                  juce::dontSendNotification);
+    time.setText (player.getLength() > 0 ? clock (player.getPosition()) + " / " + clock (player.getLength()) : torq::String(),
+                  torq::dontSendNotification);
 
     if (playing && ! isTimerRunning())
         startTimerHz (30);
@@ -466,7 +466,7 @@ void SoundLibraryPreview::updateButtons()
         stopTimer();
 }
 
-void SoundLibraryPreview::paint (juce::Graphics& g)
+void SoundLibraryPreview::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
     g.setColour (Theme::inset);
@@ -476,7 +476,7 @@ void SoundLibraryPreview::paint (juce::Graphics& g)
     {
         g.setColour (Theme::dimText);
         g.setFont (13.0f);
-        g.drawText ("Select a sound to preview it", wave, juce::Justification::centred);
+        g.drawText ("Select a sound to preview it", wave, torq::Justification::centred);
         return;
     }
 
@@ -487,7 +487,7 @@ void SoundLibraryPreview::paint (juce::Graphics& g)
     if (! selection.isEmpty())
     {
         g.setColour (Theme::selection.withAlpha (0.55f));
-        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xOf (selection.getStart()), (float) wave.getY(), xOf (selection.getEnd()),
+        g.fillRect (torq::Rectangle<float>::leftTopRightBottom (xOf (selection.getStart()), (float) wave.getY(), xOf (selection.getEnd()),
                                                                 (float) wave.getBottom()));
     }
 
@@ -495,7 +495,7 @@ void SoundLibraryPreview::paint (juce::Graphics& g)
     thumbnail.drawChannels (g, wave.withTrimmedTop (scrubStripHeight).reduced (0, 2), 0.0, thumbnail.getTotalLength(), 1.0f);
 
     g.setColour (Theme::textStrong);
-    g.fillRect (juce::Rectangle<float> (xOf (player.getPosition()) - 0.75f, (float) wave.getY(), 1.5f, (float) wave.getHeight()));
+    g.fillRect (torq::Rectangle<float> (xOf (player.getPosition()) - 0.75f, (float) wave.getY(), 1.5f, (float) wave.getHeight()));
 }
 
 void SoundLibraryPreview::resized()

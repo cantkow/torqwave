@@ -1,9 +1,9 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "SessionMixer.h"
 
-#if JUCE_MAC
+#if TORQ_MAC
  #include <tq/VideoPlayer.h>
 #else
  #include "FramePlayer.h"
@@ -17,9 +17,9 @@
     panel follows the session's playhead, and the mix from that time can be put into a copy. */
 namespace Video
 {
-   #if JUCE_MAC
+   #if TORQ_MAC
     /** Hosts TorqCore's AVFoundation VideoPlayer inside a native NSViewComponent (zero juce_video). */
-    class MacVideoView final : public juce::Component
+    class MacVideoView final : public torq::Component
     {
     public:
         explicit MacVideoView (bool = false)
@@ -29,7 +29,7 @@ namespace Video
             backend.onError = [this] (const std::string& msg)
             {
                 if (onErrorOccurred != nullptr)
-                    onErrorOccurred (juce::String::fromUTF8 (msg.c_str()));
+                    onErrorOccurred (torq::String::fromUTF8 (msg.c_str()));
             };
         }
 
@@ -39,16 +39,16 @@ namespace Video
             host.setView (nullptr);
         }
 
-        juce::Result load (const juce::File& f)
+        torq::Result load (const torq::File& f)
         {
             const auto err = backend.loadFile (f.getFullPathName().toStdString());
-            return err.empty() ? juce::Result::ok() : juce::Result::fail (juce::String::fromUTF8 (err.c_str()));
+            return err.empty() ? torq::Result::ok() : torq::Result::fail (torq::String::fromUTF8 (err.c_str()));
         }
 
         void closeVideo()                              { backend.close(); }
         bool isVideoOpen() const noexcept              { return backend.isOpen(); }
         double getVideoDuration() const noexcept       { return backend.durationSeconds(); }
-        juce::Rectangle<int> getVideoNativeSize() const { return { backend.nativeWidth(), backend.nativeHeight() }; }
+        torq::Rectangle<int> getVideoNativeSize() const { return { backend.nativeWidth(), backend.nativeHeight() }; }
         void play()                                    { backend.play(); }
         void stop()                                    { backend.stop(); }
         bool isPlaying() const noexcept                { return backend.isPlaying(); }
@@ -59,11 +59,11 @@ namespace Video
 
         void resized() override                        { host.setBounds (getLocalBounds()); }
 
-        std::function<void (const juce::String&)> onErrorOccurred;
+        std::function<void (const torq::String&)> onErrorOccurred;
 
     private:
         tq::VideoPlayer backend;
-        juce::NSViewComponent host;
+        torq::NSViewComponent host;
     };
 
     using Player = MacVideoView;
@@ -72,22 +72,22 @@ namespace Video
    #endif
 
     /** The video types opened (their sound, through ffmpeg) and shown: MP4, M4V, MOV, MKV, WebM, AVI. */
-    const juce::StringArray& extensions();
-    bool isVideoFile (const juce::File&);
+    const torq::StringArray& extensions();
+    bool isVideoFile (const torq::File&);
 
     /** Videos whose picture the system can't show (MKV, WebM on macOS): the panel shows a preview made
         by ffmpeg. None on Linux, where ffmpeg decodes the picture itself. */
-    bool needsPreview (const juce::File&);
+    bool needsPreview (const torq::File&);
 
     /** Where previews are kept, unless set (for tests): ~/Library/Caches/Torqwave/Video Previews on macOS,
         Torqwave/Video Previews in the local application data folder on Windows, and
         $XDG_CACHE_HOME (~/.cache)/Torqwave/Video Previews on Linux. */
-    juce::File previewFolder();
-    void setPreviewFolder (const juce::File&);
+    torq::File previewFolder();
+    void setPreviewFolder (const torq::File&);
 
     /** A video's preview there, named for the video's path, size and time it was changed (so a changed
         video gets a new one). */
-    juce::File previewFile (const juce::File& video);
+    torq::File previewFile (const torq::File& video);
 
     /** While both play, how far off the picture may be before it is put right, in seconds. */
     constexpr double driftAllowed = 0.04;
@@ -132,19 +132,19 @@ namespace Video
     SessionPicture sessionPicture (double sessionSeconds, double videoStart);
 
     /** The session frames a video's length covers from its start: the sound put into it. */
-    juce::Range<juce::int64> sessionRange (double videoStart, double videoSeconds, double sampleRate);
+    torq::Range<torq::int64> sessionRange (double videoStart, double videoSeconds, double sampleRate);
 
     /** Writes target: a copy of the session's video with the session's mix in place of its sound,
         from the video's start for the video's length, so its picture streams are copied as they
         are (Ffmpeg::replaceAudio). inserts: the tracks' effects, or null for none. progress gets
         0..1 and returns false to stop (then "Stopped."). Returns an error message, or empty. */
-    juce::String saveMixInto (const SessionState&, SessionMixer::Inserts* inserts, const juce::File& ffmpeg, const juce::File& target,
-                              juce::AudioFormatManager&, const std::function<bool (float)>& progress = {});
+    torq::String saveMixInto (const SessionState&, SessionMixer::Inserts* inserts, const torq::File& ffmpeg, const torq::File& target,
+                              torq::AudioFormatManager&, const std::function<bool (float)>& progress = {});
 
     /** The Video panel: the picture, kept in step with the playhead each 30th of a second, without
         its own sound. */
-    class Panel final : public juce::Component,
-                        private juce::Timer
+    class Panel final : public torq::Component,
+                        private torq::Timer
     {
     public:
         Panel();
@@ -165,11 +165,11 @@ namespace Video
         bool isBlank() const noexcept                  { return blank; }
 
         /** The video to show, asked as it follows (nothing: none). */
-        std::function<juce::File()> readVideo;
+        std::function<torq::File()> readVideo;
 
         /** Shows this video (nothing: none). The same file again leaves it as it is. */
-        void setFile (const juce::File&);
-        juce::File getFile() const                     { return file; }
+        void setFile (const torq::File&);
+        torq::File getFile() const                     { return file; }
 
         /** The picture's player, while a video is open (for tests). */
         Player* getPlayer() const                      { return player.get(); }
@@ -181,32 +181,32 @@ namespace Video
         bool isShowingPreview() const noexcept         { return usingPreview; }
 
         /** What the panel says instead of a picture, or empty when it shows one. */
-        juce::String getMessage() const                { return message; }
+        torq::String getMessage() const                { return message; }
 
         /** Follows the playhead once, as the timer does. */
         void update();
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
         void timerCallback() override                  { update(); }
-        void failed (const juce::String& why);
-        void load (const juce::File& played);
+        void failed (const torq::String& why);
+        void load (const torq::File& played);
         void startPreview();
-        void previewMade (const juce::File& video, const juce::File& preview, const juce::String& error);
+        void previewMade (const torq::File& video, const torq::File& preview, const torq::String& error);
 
         class PreviewMaker;
         std::unique_ptr<PreviewMaker> maker;
         bool usingPreview = false, blank = false;
 
-        juce::File file;
-        juce::File waitingForWindow;   // Windows: loaded once the panel is on the screen (DirectShow draws in a window of its own)
+        torq::File file;
+        torq::File waitingForWindow;   // Windows: loaded once the panel is on the screen (DirectShow draws in a window of its own)
         std::unique_ptr<Player> player;
-        juce::String message, caption;
+        torq::String message, caption;
         Follower follower;
         int ticksWaiting = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
     };
 }

@@ -28,14 +28,14 @@ namespace Breath
 
     struct Found
     {
-        juce::int64 start = 0, end = 0;   // frames
+        torq::int64 start = 0, end = 0;   // frames
         float overDb = 0.0f;              // how far it stands over its surroundings
     };
 
     /** The breaths in [start, end). Empty for a range under a tenth of a second. */
-    std::vector<Found> find (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    std::vector<Found> find (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 
     /** Lowers the breaths in [start, end); the audio as it was where none are found. Nullptr for
         settings that aren't valid or a range under a tenth of a second. */
-    AudioDocument::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioDocument::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

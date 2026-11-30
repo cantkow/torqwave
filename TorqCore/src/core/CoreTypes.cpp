@@ -13,6 +13,7 @@
  #include <execinfo.h>
  #include <mach-o/dyld.h>
  #include <pthread.h>
+ #include <sys/stat.h>
 #elif defined(_WIN32)
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -23,6 +24,7 @@
  #include <dlfcn.h>
  #include <execinfo.h>
  #include <pthread.h>
+ #include <sys/stat.h>
  #include <unistd.h>
 #endif
 
@@ -256,17 +258,37 @@ int64_t File::getSize() const noexcept
 
 Time File::getLastModificationTime() const noexcept
 {
-    std::error_code ec;
-    const auto ft = std::filesystem::last_write_time (path, ec);
-    if (ec) return Time (0);
-    const auto sysNow = std::chrono::system_clock::now();
-    const auto fileNow = std::filesystem::file_time_type::clock::now();
-    const auto sysTime = std::chrono::time_point_cast<std::chrono::milliseconds> (sysNow + (ft - fileNow));
-    return Time (sysTime.time_since_epoch().count());
+    if (path.empty()) return Time (0);
+   #if defined(__APPLE__)
+    struct stat st {};
+    if (::stat (path.c_str(), &st) != 0) return Time (0);
+    return Time (static_cast<int64_t> (st.st_mtimespec.tv_sec) * 1000LL
+                 + static_cast<int64_t> (st.st_mtimespec.tv_nsec) / 1000000LL);
+   #elif defined(_WIN32)
+    WIN32_FILE_ATTRIBUTE_DATA data {};
+    if (! GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &data)) return Time (0);
+    const uint64_t ticks = (static_cast<uint64_t> (data.ftLastWriteTime.dwHighDateTime) << 32)
+                         | static_cast<uint64_t> (data.ftLastWriteTime.dwLowDateTime);
+    const int64_t ms = static_cast<int64_t> (ticks / 10000ULL) - 11644473600000LL;
+    return Time (ms);
+   #else
+    struct stat st {};
+    if (::stat (path.c_str(), &st) != 0) return Time (0);
+    return Time (static_cast<int64_t> (st.st_mtim.tv_sec) * 1000LL
+                 + static_cast<int64_t> (st.st_mtim.tv_nsec) / 1000000LL);
+   #endif
 }
 
 File File::getParentDirectory() const { return File (path.parent_path()); }
-File File::getChildFile (std::string_view rel) const { return File (path / std::filesystem::path (std::string (rel))); }
+File File::getChildFile (std::string_view rel) const
+{
+    if (rel.empty()) return *this;
+    auto combined = (path / std::filesystem::path (std::string (rel))).lexically_normal();
+    auto s = combined.string();
+    while (s.size() > 1 && (s.back() == '/' || s.back() == '\\'))
+        s.pop_back();
+    return File (std::filesystem::path (std::move (s)));
+}
 
 File File::withFileExtension (std::string_view newExt) const
 {
@@ -470,7 +492,7 @@ Thread::~Thread()
     stopThread (4000);
 }
 
-void Thread::startThread()
+void Thread::startThread (int priority)
 {
     if (running.load (std::memory_order_acquire))
         return;
@@ -478,11 +500,29 @@ void Thread::startThread()
         worker.join();
     shouldExit.store (false, std::memory_order_release);
     running.store (true, std::memory_order_release);
-    worker = std::thread ([this] {
+    worker = std::thread ([this, priority] {
        #if defined(__APPLE__)
         pthread_setname_np (name.substr (0, 63).c_str());
+        if (priority >= 4)
+            pthread_set_qos_class_self_np (QOS_CLASS_USER_INTERACTIVE, 0);
+        else if (priority == 3)
+            pthread_set_qos_class_self_np (QOS_CLASS_USER_INITIATED, 0);
+        else if (priority == 1)
+            pthread_set_qos_class_self_np (QOS_CLASS_UTILITY, 0);
+        else if (priority <= 0)
+            pthread_set_qos_class_self_np (QOS_CLASS_BACKGROUND, 0);
+       #elif defined(_WIN32)
+        if (priority >= 4)
+            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        else if (priority == 3)
+            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+        else if (priority == 1)
+            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        else if (priority <= 0)
+            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_LOWEST);
        #elif defined(__linux__)
         pthread_setname_np (pthread_self(), name.substr (0, 15).c_str());
+        (void) priority;
        #endif
         run();
         running.store (false, std::memory_order_release);

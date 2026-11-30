@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 namespace tq
@@ -26,6 +27,7 @@ namespace tq
         }
 
         [[nodiscard]] int getTotalSize() const noexcept { return totalSize; }
+        void setTotalSize (int newCapacity) noexcept { totalSize = max (1, newCapacity); reset(); }
 
         [[nodiscard]] int getNumReady() const noexcept
         {
@@ -72,6 +74,42 @@ namespace tq
             const int r = readPos.load (std::memory_order_relaxed);
             readPos.store ((r + numRead) % totalSize, std::memory_order_release);
         }
+
+        template <bool isWrite>
+        struct ScopedReadWrite
+        {
+            AbstractFifo* fifo = nullptr;
+            int startIndex1 = 0, blockSize1 = 0, startIndex2 = 0, blockSize2 = 0;
+
+            ScopedReadWrite (AbstractFifo& f, int count) noexcept : fifo (&f)
+            {
+                if constexpr (isWrite) fifo->prepareToWrite (count, startIndex1, blockSize1, startIndex2, blockSize2);
+                else                   fifo->prepareToRead  (count, startIndex1, blockSize1, startIndex2, blockSize2);
+            }
+            ~ScopedReadWrite() noexcept
+            {
+                if (fifo)
+                {
+                    if constexpr (isWrite) fifo->finishedWrite (blockSize1 + blockSize2);
+                    else                   fifo->finishedRead  (blockSize1 + blockSize2);
+                }
+            }
+            ScopedReadWrite (const ScopedReadWrite&) = delete;
+            ScopedReadWrite& operator= (const ScopedReadWrite&) = delete;
+            ScopedReadWrite (ScopedReadWrite&& o) noexcept
+                : fifo (o.fifo), startIndex1 (o.startIndex1), blockSize1 (o.blockSize1),
+                  startIndex2 (o.startIndex2), blockSize2 (o.blockSize2) { o.fifo = nullptr; }
+
+            template <typename Fn>
+            void forEach (Fn&& fn) const
+            {
+                for (int i = 0; i < blockSize1; ++i) fn (startIndex1 + i);
+                for (int i = 0; i < blockSize2; ++i) fn (startIndex2 + i);
+            }
+        };
+
+        [[nodiscard]] ScopedReadWrite<true> write (int numToWrite) noexcept { return { *this, numToWrite }; }
+        [[nodiscard]] ScopedReadWrite<false> read (int numToRead) noexcept  { return { *this, numToRead }; }
 
     private:
         int totalSize = 1;
@@ -189,6 +227,15 @@ namespace tq
 
         [[nodiscard]] bool isTimerRunning() const noexcept { return running; }
         virtual void timerCallback() = 0;
+
+        static void callAfterDelay (int milliseconds, std::function<void()> callback)
+        {
+            if (! callback) return;
+            std::thread ([ms = max (0, milliseconds), cb = std::move (callback)] () mutable {
+                if (ms > 0) std::this_thread::sleep_for (std::chrono::milliseconds (ms));
+                MessageLoop::instance().callAsync (std::move (cb));
+            }).detach();
+        }
 
     private:
         bool running = false;

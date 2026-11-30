@@ -1,7 +1,7 @@
 // The mixer's sums are compared bit for bit where they must be exact.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/SessionMixer.h"
@@ -17,7 +17,7 @@ namespace
     /** A snapshot whose sample i of channel ch is (i + 1) / 100000 * (ch == 0 ? 1 : -1): easy to trace. */
     AudioDocument::Snapshot ramp (int channels, int frames)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -27,7 +27,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    SessionClip clipOf (SessionState& s, AudioDocument::Snapshot audio, juce::int64 position)
+    SessionClip clipOf (SessionState& s, AudioDocument::Snapshot audio, torq::int64 position)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -38,9 +38,9 @@ namespace
         return c;
     }
 
-    juce::AudioBuffer<float> mix (const SessionState& s, juce::int64 start, int frames)
+    torq::AudioBuffer<float> mix (const SessionState& s, torq::int64 start, int frames)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers scratch;
         SessionMixer::render (s, start, out, 0, frames, scratch);
         return out;
@@ -62,8 +62,8 @@ namespace
         t.clips.push_back (top);
         const auto aId = t.clips[0].id, bId = t.clips[1].id;
         const auto a = [] (int i) { return (float) (i + 1) / 100000.0f; };
-        const auto b = [&] (int i) { return (float) (i - 400 + 1) / 100000.0f * juce::Decibels::decibelsToGain (6.0f); };
-        const auto heard = [&] (const juce::AudioBuffer<float>& out, int i, float wanted) { return near (out.getSample (0, i), wanted) && near (out.getSample (1, i), -wanted); };
+        const auto b = [&] (int i) { return (float) (i - 400 + 1) / 100000.0f * torq::Decibels::decibelsToGain (6.0f); };
+        const auto heard = [&] (const torq::AudioBuffer<float>& out, int i, float wanted) { return near (out.getSample (0, i), wanted) && near (out.getSample (1, i), -wanted); };
 
         auto mixed = mix (s, 0, 1000);
         check (heard (mixed, 500, a (500) + b (500)), "layering: off, overlapping clips mix");
@@ -82,11 +82,11 @@ namespace
                "layering: over the top clip's fade in both sound (a crossfade); after it, the top clip alone");
         s.tracks[0].clips[1].fadeIn = 0;
 
-        juce::AudioBuffer<float> pieces (2, 1000);
+        torq::AudioBuffer<float> pieces (2, 1000);
         SessionMixer::Buffers scratch;
 
         for (int p = 0; p < 1000; p += 7)
-            SessionMixer::render (s, p, pieces, p, juce::jmin (7, 1000 - p), scratch);
+            SessionMixer::render (s, p, pieces, p, torq::jmin (7, 1000 - p), scratch);
 
         layered = mix (s, 0, 1000);
         auto same = true;
@@ -109,7 +109,7 @@ namespace
     }
 }
 
-void runSessionTests (juce::AudioFormatManager& formats)
+void runSessionTests (torq::AudioFormatManager& formats)
 {
     testLayering();
 
@@ -157,7 +157,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
         s.tracks[0].gainDb = 0.0f;
         s.tracks[0].clips[0].gainDb = 6.0f;
         out = mix (s, 0, 500);
-        check (near (out.getSample (0, 499), 0.005f * juce::Decibels::decibelsToGain (6.0f)), "mixer: clip gain +6 dB");
+        check (near (out.getSample (0, 499), 0.005f * torq::Decibels::decibelsToGain (6.0f)), "mixer: clip gain +6 dB");
         s.tracks[0].clips[0].gainDb = 0.0f;
 
         auto& second = s.addTrack();
@@ -171,7 +171,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
         s.tracks[1].mute = false;
         s.tracks[1].solo = true;
         s.tracks[1].gainDb = -6.0f;
-        check (near (mix (s, 0, 500).getSample (0, 499), 0.005f * juce::Decibels::decibelsToGain (-6.0f)),
+        check (near (mix (s, 0, 500).getSample (0, 499), 0.005f * torq::Decibels::decibelsToGain (-6.0f)),
                "mixer: with a solo, only the soloed track plays");
     }
 
@@ -210,11 +210,11 @@ void runSessionTests (juce::AudioFormatManager& formats)
         s.addTrack().clips.push_back (clipOf (s, ramp (2, 2000), 1500));
 
         const auto whole = mix (s, 0, 5000);
-        juce::AudioBuffer<float> pieces (2, 5000);
+        torq::AudioBuffer<float> pieces (2, 5000);
         SessionMixer::Buffers scratch;
 
         for (int p = 0; p < 5000; p += 7)
-            SessionMixer::render (s, p, pieces, p, juce::jmin (7, 5000 - p), scratch);
+            SessionMixer::render (s, p, pieces, p, torq::jmin (7, 5000 - p), scratch);
 
         bool same = true;
 
@@ -240,8 +240,8 @@ void runSessionTests (juce::AudioFormatManager& formats)
         player.prepareToPlay (rate, 512);
         player.play (0, 2048);
 
-        juce::AudioBuffer<float> out (2, 4096), block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> out (2, 4096), block (2, 512);
+        torq::MidiBuffer midi;
 
         for (int p = 0; p < 4096; p += 512)
         {
@@ -255,10 +255,10 @@ void runSessionTests (juce::AudioFormatManager& formats)
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 2048; ++i)
-                worst = juce::jmax (worst, std::abs (out.getSample (ch, i) - expected.getSample (ch, i)));
+                worst = torq::jmax (worst, std::abs (out.getSample (ch, i) - expected.getSample (ch, i)));
 
         check (player.getSourceRate() == rate && worst < 1.0e-6f,
-               "player: session mode plays the mix (worst difference " + juce::String (worst, 9) + ")");
+               "player: session mode plays the mix (worst difference " + torq::String (worst, 9) + ")");
         check (out.getMagnitude (2048 + 64, 4096 - 2048 - 64) == 0.0f, "player: session playback stops at the stop frame");
         player.releaseResources();
 
@@ -271,7 +271,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
         player.prepareToPlay (rate, 512);
         player.play (0, -1);
         constexpr int channels = DocumentPlayerProcessor::clickChannel + 2;
-        juce::AudioBuffer<float> wide (channels, 4096), wideBlock (channels, 512);
+        torq::AudioBuffer<float> wide (channels, 4096), wideBlock (channels, 512);
 
         for (int p = 0; p < 4096; p += 512)
         {
@@ -290,21 +290,21 @@ void runSessionTests (juce::AudioFormatManager& formats)
 
             if (pairChannel == 0 || pairChannel == 1)
                 for (int i = 0; i < 4096; ++i)
-                    pairWorst = juce::jmax (pairWorst, std::abs (wide.getSample (ch, i) - expected.getSample (pairChannel, i)));
+                    pairWorst = torq::jmax (pairWorst, std::abs (wide.getSample (ch, i) - expected.getSample (pairChannel, i)));
             else
-                elsewhere = juce::jmax (elsewhere, wide.getMagnitude (ch, 0, 4096));
+                elsewhere = torq::jmax (elsewhere, wide.getMagnitude (ch, 0, 4096));
         }
 
         player.setMode (DocumentPlayerProcessor::Mode::document);
         wideBlock.clear();
 
         for (int ch = 2; ch < channels; ++ch)
-            juce::FloatVectorOperations::fill (wideBlock.getWritePointer (ch), 1.0f, 512);   // what a graph buffer may hold
+            torq::FloatVectorOperations::fill (wideBlock.getWritePointer (ch), 1.0f, 512);   // what a graph buffer may hold
 
         player.processBlock (wideBlock, midi);
         check (pairWorst < 1.0e-6f && elsewhere == 0.0f && wideBlock.getMagnitude (0, 512) == 0.0f,
                "player: a track out of interface outputs 5/6 plays on the player's channels for them as it would into the mix (worst "
-               + juce::String (pairWorst, 9) + "), nothing on the others; playing a document they are silent");
+               + torq::String (pairWorst, 9) + "), nothing on the others; playing a document they are silent");
         player.releaseResources();
     }
 
@@ -312,7 +312,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
     {
         SessionState s;
         s.sampleRate = rate;
-        const auto id = SessionEdits::addClip (s, -1, juce::File ("/a.wav"), ramp (2, 4000), 1000);
+        const auto id = SessionEdits::addClip (s, -1, torq::File ("/a.wav"), ramp (2, 4000), 1000);
         check (s.tracks.size() == 1 && s.tracks[0].clips[0].name == "a" && s.tracks[0].clips[0].length == 4000,
                "edits: adding a clip to no track makes a track");
 
@@ -381,7 +381,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
 
     // Session files: audio by relative path, read once, converted to the session rate.
     {
-        const auto dir = juce::File::createTempFile ("tqsession");
+        const auto dir = torq::File::createTempFile ("tqsession");
         dir.createDirectory();
         const auto wav = dir.getChildFile ("audio/take.wav");
         wav.getParentDirectory().createDirectory();
@@ -456,7 +456,7 @@ void runSessionTests (juce::AudioFormatManager& formats)
 
             const auto& converted = loaded.state.tracks[1].clips[0];
             check (converted.audio->getNumFrames() == 4800, "session file: a 44.1 kHz file joins a 48 kHz session converted ("
-                                                               + juce::String (converted.audio->getNumFrames()) + " frames)");
+                                                               + torq::String (converted.audio->getNumFrames()) + " frames)");
         }
 
         moved.getChildFile ("audio/slow.wav").deleteFile();

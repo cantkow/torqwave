@@ -4,11 +4,11 @@ namespace Sf2Import
 {
 namespace
 {
-    using juce::uint8;
-    using juce::uint16;
-    using juce::uint32;
-    using juce::int16;
-    using juce::int32;
+    using torq::uint8;
+    using torq::uint16;
+    using torq::uint32;
+    using torq::int16;
+    using torq::int32;
 
     uint16 rdU16 (const uint8* d, size_t o) noexcept
     {
@@ -25,12 +25,12 @@ namespace
         return (uint32) d[o] | ((uint32) d[o + 1] << 8) | ((uint32) d[o + 2] << 16) | ((uint32) d[o + 3] << 24);
     }
 
-    juce::String rdZStr (const uint8* d, size_t o, size_t maxLen)
+    torq::String rdZStr (const uint8* d, size_t o, size_t maxLen)
     {
         size_t n = 0;
         while (n < maxLen && d[o + n] != 0)
             ++n;
-        return juce::String::fromUTF8 ((const char*) (d + o), (int) n).trim();
+        return torq::String::fromUTF8 ((const char*) (d + o), (int) n).trim();
     }
 
     struct Chunk
@@ -93,7 +93,7 @@ namespace
             case genInstrument:                 g.instrumentId = raw; break;
             case genKeyRange:                   g.lowKey = raw & 0xff; g.highKey = (raw >> 8) & 0xff; break;
             case genVelRange:                   g.lowVel = raw & 0xff; g.highVel = (raw >> 8) & 0xff; break;
-            case genInitialAttenuation:         g.attenuationCb = juce::jmax (0, (int) s); break;
+            case genInitialAttenuation:         g.attenuationCb = torq::jmax (0, (int) s); break;
             case genCoarseTune:                 g.coarseTune = s; break;
             case genFineTune:                   g.fineTune = s; break;
             case genSampleID:                   g.sampleId = raw; break;
@@ -105,26 +105,26 @@ namespace
 
     struct Shdr
     {
-        juce::String name;
+        torq::String name;
         uint32 start = 0, end = 0, loopStart = 0, loopEnd = 0, sampleRate = 44100;
         uint8 originalPitch = 60;
         int8_t pitchCorrection = 0;
         uint16 sampleLink = 0, sampleType = 1;
     };
 
-    void appendU16 (juce::MemoryBlock& b, uint16 v)
+    void appendU16 (torq::MemoryBlock& b, uint16 v)
     {
         const uint8 bytes[2] { (uint8) (v & 0xff), (uint8) (v >> 8) };
         b.append (bytes, 2);
     }
 
-    void appendU32 (juce::MemoryBlock& b, uint32 v)
+    void appendU32 (torq::MemoryBlock& b, uint32 v)
     {
         const uint8 bytes[4] { (uint8) (v & 0xff), (uint8) ((v >> 8) & 0xff), (uint8) ((v >> 16) & 0xff), (uint8) (v >> 24) };
         b.append (bytes, 4);
     }
 
-    void appendStr20 (juce::MemoryBlock& b, const juce::String& s)
+    void appendStr20 (torq::MemoryBlock& b, const torq::String& s)
     {
         char buf[20] {};
         const auto utf8 = s.toRawUTF8();
@@ -132,7 +132,7 @@ namespace
         b.append (buf, 20);
     }
 
-    void appendSubChunk (juce::MemoryBlock& into, const char* id, const juce::MemoryBlock& body)
+    void appendSubChunk (torq::MemoryBlock& into, const char* id, const torq::MemoryBlock& body)
     {
         into.append (id, 4);
         appendU32 (into, (uint32) body.getSize());
@@ -272,7 +272,7 @@ Result parse (const void* data, size_t size, int presetIndex)
         shdrs.push_back (std::move (s));
     }
 
-    const size_t chosen = (size_t) juce::jlimit (0, (int) res.presets.size() - 1, presetIndex);
+    const size_t chosen = (size_t) torq::jlimit (0, (int) res.presets.size() - 1, presetIndex);
     res.presetName = res.presets[chosen].name;
 
     const size_t pBagStart = rdU16 (phdr.data, chosen * 38 + 24);
@@ -377,10 +377,10 @@ Result parse (const void* data, size_t size, int presetIndex)
             }
 
             // Intersect preset and instrument key/velocity ranges
-            const int lowKey = juce::jmax (pz.lowKey, iz.lowKey);
-            const int highKey = juce::jmin (pz.highKey, iz.highKey);
-            const int lowVel = juce::jlimit (1, 127, juce::jmax (1, juce::jmax (pz.lowVel, iz.lowVel)));
-            const int highVel = juce::jlimit (lowVel, 127, juce::jmin (pz.highVel, iz.highVel));
+            const int lowKey = torq::jmax (pz.lowKey, iz.lowKey);
+            const int highKey = torq::jmin (pz.highKey, iz.highKey);
+            const int lowVel = torq::jlimit (1, 127, torq::jmax (1, torq::jmax (pz.lowVel, iz.lowVel)));
+            const int highVel = torq::jlimit (lowVel, 127, torq::jmin (pz.highVel, iz.highVel));
 
             if (lowKey > highKey)
                 continue;
@@ -395,14 +395,14 @@ Result parse (const void* data, size_t size, int presetIndex)
             const float totalSemis = (float) (iz.coarseTune + pz.coarseTune)
                                    + (float) (iz.fineTune + pz.fineTune + sh.pitchCorrection) * 0.01f;
             const int coarseShift = (int) std::round (totalSemis);
-            z.root = juce::jlimit (0, 127, baseRoot - coarseShift);
-            z.tune = juce::jlimit (-100.0f, 100.0f, (totalSemis - (float) coarseShift) * 100.0f);
+            z.root = torq::jlimit (0, 127, baseRoot - coarseShift);
+            z.tune = torq::jlimit (-100.0f, 100.0f, (totalSemis - (float) coarseShift) * 100.0f);
             z.lowVelocity = lowVel;
             z.highVelocity = highVel;
             z.start = 0;
             z.end = frames;
-            z.pan = juce::jlimit (-100.0f, 100.0f, (float) (iz.pan + pz.pan) * 0.2f);
-            z.level = juce::jlimit (-48.0f, 0.0f, -(float) (iz.attenuationCb + pz.attenuationCb) * 0.04f);
+            z.pan = torq::jlimit (-100.0f, 100.0f, (float) (iz.pan + pz.pan) * 0.2f);
+            z.level = torq::jlimit (-48.0f, 0.0f, -(float) (iz.attenuationCb + pz.attenuationCb) * 0.04f);
 
             if ((iz.sampleModes == 1 || iz.sampleModes == 3) && sh.loopEnd > sh.loopStart)
             {
@@ -428,7 +428,7 @@ Result parse (const void* data, size_t size, int presetIndex)
     return res;
 }
 
-Result loadFile (const juce::File& sf2File, int presetIndex)
+Result loadFile (const torq::File& sf2File, int presetIndex)
 {
     Result res;
 
@@ -444,7 +444,7 @@ Result loadFile (const juce::File& sf2File, int presetIndex)
         return res;
     }
 
-    juce::MemoryBlock bytes;
+    torq::MemoryBlock bytes;
 
     if (! sf2File.loadFileAsData (bytes))
     {
@@ -460,7 +460,7 @@ Result loadFile (const juce::File& sf2File, int presetIndex)
     return res;
 }
 
-std::vector<PresetSummary> listPresets (const juce::File& sf2File, juce::String& error)
+std::vector<PresetSummary> listPresets (const torq::File& sf2File, torq::String& error)
 {
     std::vector<PresetSummary> out;
 
@@ -470,7 +470,7 @@ std::vector<PresetSummary> listPresets (const juce::File& sf2File, juce::String&
         return out;
     }
 
-    juce::MemoryBlock bytes;
+    torq::MemoryBlock bytes;
     if (! sf2File.loadFileAsData (bytes))
     {
         error = "Could not read " + sf2File.getFileName() + ".";
@@ -537,18 +537,18 @@ std::vector<PresetSummary> listPresets (const juce::File& sf2File, juce::String&
     return out;
 }
 
-juce::MemoryBlock writeBank (const std::vector<BankPresetSpec>& specs, int sampleRate)
+torq::MemoryBlock writeBank (const std::vector<BankPresetSpec>& specs, int sampleRate)
 {
     if (specs.empty())
         return {};
 
-    juce::MemoryBlock infoBody;
+    torq::MemoryBlock infoBody;
     infoBody.append ("INFO", 4);
-    juce::MemoryBlock inam;
+    torq::MemoryBlock inam;
     inam.append ("Torqwave Test Bank\0\0", 20);
     appendSubChunk (infoBody, "INAM", inam);
 
-    juce::MemoryBlock smpl, phdr, pbag, pgen, inst, ibag, igen, shdr;
+    torq::MemoryBlock smpl, phdr, pbag, pgen, inst, ibag, igen, shdr;
     std::vector<uint32_t> starts, ends;
 
     for (size_t i = 0; i < specs.size(); ++i)
@@ -563,7 +563,7 @@ juce::MemoryBlock writeBank (const std::vector<BankPresetSpec>& specs, int sampl
         ends.push_back (en);
     }
 
-    juce::MemoryBlock sdtaBody;
+    torq::MemoryBlock sdtaBody;
     sdtaBody.append ("sdta", 4);
     appendSubChunk (sdtaBody, "smpl", smpl);
 
@@ -607,7 +607,7 @@ juce::MemoryBlock writeBank (const std::vector<BankPresetSpec>& specs, int sampl
     appendStr20 (shdr, "EOS");
     for (int z = 0; z < 26; ++z) { uint8_t b = 0; shdr.append (&b, 1); }
 
-    juce::MemoryBlock pdtaBody;
+    torq::MemoryBlock pdtaBody;
     pdtaBody.append ("pdta", 4);
     appendSubChunk (pdtaBody, "phdr", phdr);
     appendSubChunk (pdtaBody, "pbag", pbag);
@@ -617,42 +617,42 @@ juce::MemoryBlock writeBank (const std::vector<BankPresetSpec>& specs, int sampl
     appendSubChunk (pdtaBody, "igen", igen);
     appendSubChunk (pdtaBody, "shdr", shdr);
 
-    juce::MemoryBlock riffBody;
+    torq::MemoryBlock riffBody;
     riffBody.append ("sfbk", 4);
     appendSubChunk (riffBody, "LIST", infoBody);
     appendSubChunk (riffBody, "LIST", sdtaBody);
     appendSubChunk (riffBody, "LIST", pdtaBody);
 
-    juce::MemoryBlock out;
+    torq::MemoryBlock out;
     appendSubChunk (out, "RIFF", riffBody);
     return out;
 }
 
-juce::MemoryBlock writeMinimal (const juce::String& presetName, const std::vector<int16_t>& pcm,
+torq::MemoryBlock writeMinimal (const torq::String& presetName, const std::vector<int16_t>& pcm,
                                 int sampleRate, int rootKey, int lowKey, int highKey,
                                 int lowVel, int highVel, bool looped, int loopStart, int loopEnd)
 {
     // INFO LIST
-    juce::MemoryBlock infoBody;
+    torq::MemoryBlock infoBody;
     infoBody.append ("INFO", 4);
-    juce::MemoryBlock inam;
+    torq::MemoryBlock inam;
     inam.append (presetName.toRawUTF8(), (size_t) presetName.getNumBytesAsUTF8() + 1);
     appendSubChunk (infoBody, "INAM", inam);
 
     // sdta LIST -> smpl
-    juce::MemoryBlock smplData;
+    torq::MemoryBlock smplData;
     for (auto s : pcm)
         appendU16 (smplData, (uint16) s);
     // 46 zero guard samples required by SF2 spec
     for (int i = 0; i < 46; ++i)
         appendU16 (smplData, 0);
 
-    juce::MemoryBlock sdtaBody;
+    torq::MemoryBlock sdtaBody;
     sdtaBody.append ("sdta", 4);
     appendSubChunk (sdtaBody, "smpl", smplData);
 
     // pdta LIST
-    juce::MemoryBlock phdr, pbag, pgen, inst, ibag, igen, shdr;
+    torq::MemoryBlock phdr, pbag, pgen, inst, ibag, igen, shdr;
 
     // 1 preset + EOP
     appendStr20 (phdr, presetName);
@@ -693,7 +693,7 @@ juce::MemoryBlock writeMinimal (const juce::String& presetName, const std::vecto
     appendU32 (shdr, (uint32) loopStart);
     appendU32 (shdr, (uint32) loopEnd);
     appendU32 (shdr, (uint32) sampleRate);
-    const uint8 pitchByte = (uint8) juce::jlimit (0, 127, rootKey);
+    const uint8 pitchByte = (uint8) torq::jlimit (0, 127, rootKey);
     const uint8 corrByte = 0;
     shdr.append (&pitchByte, 1);
     shdr.append (&corrByte, 1);
@@ -707,7 +707,7 @@ juce::MemoryBlock writeMinimal (const juce::String& presetName, const std::vecto
         shdr.append (&z, 1);
     }
 
-    juce::MemoryBlock pdtaBody;
+    torq::MemoryBlock pdtaBody;
     pdtaBody.append ("pdta", 4);
     appendSubChunk (pdtaBody, "phdr", phdr);
     appendSubChunk (pdtaBody, "pbag", pbag);
@@ -717,13 +717,13 @@ juce::MemoryBlock writeMinimal (const juce::String& presetName, const std::vecto
     appendSubChunk (pdtaBody, "igen", igen);
     appendSubChunk (pdtaBody, "shdr", shdr);
 
-    juce::MemoryBlock sfbk;
+    torq::MemoryBlock sfbk;
     sfbk.append ("sfbk", 4);
     appendSubChunk (sfbk, "LIST", infoBody);
     appendSubChunk (sfbk, "LIST", sdtaBody);
     appendSubChunk (sfbk, "LIST", pdtaBody);
 
-    juce::MemoryBlock riff;
+    torq::MemoryBlock riff;
     riff.append ("RIFF", 4);
     appendU32 (riff, (uint32) sfbk.getSize());
     riff.append (sfbk.getData(), sfbk.getSize());

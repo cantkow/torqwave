@@ -1,7 +1,7 @@
 // Samples outside an edit, and audio a gain of 1 leaves, are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Leveller.h"
 #include "../Source/Loudness.h"
 #include "TestUtils.h"
@@ -16,23 +16,23 @@ namespace
     constexpr float roomNoise = 0.0005f;   // uniform, about -72 dBFS RMS: far below any silence threshold
 
     /** Syllables: noise swelling and fading four times a second, with a short gap in each. */
-    std::vector<float> syllables (int frames, juce::Random& random)
+    std::vector<float> syllables (int frames, torq::Random& random)
     {
         std::vector<float> v ((size_t) frames);
 
         for (int i = 0; i < frames; ++i)
         {
             const auto phase = std::fmod ((double) i / rate * 4.0, 1.0);
-            const auto envelope = phase < 0.8 ? std::sin (juce::MathConstants<double>::pi * phase / 0.8) : 0.0;
+            const auto envelope = phase < 0.8 ? std::sin (torq::MathConstants<double>::pi * phase / 0.8) : 0.0;
             v[(size_t) i] = (float) (envelope * (2.0 * random.nextDouble() - 1.0));
         }
 
         return v;
     }
 
-    juce::AudioBuffer<float> stereo (const std::vector<float>& x)
+    torq::AudioBuffer<float> stereo (const std::vector<float>& x)
     {
-        juce::AudioBuffer<float> b (2, (int) x.size());
+        torq::AudioBuffer<float> b (2, (int) x.size());
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -43,9 +43,9 @@ namespace
         return b;
     }
 
-    double lufsOf (const juce::AudioBuffer<float>& b, int from, int to)
+    double lufsOf (const torq::AudioBuffer<float>& b, int from, int to)
     {
-        juce::AudioBuffer<float> part (b.getNumChannels(), to - from);
+        torq::AudioBuffer<float> part (b.getNumChannels(), to - from);
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             part.copyFrom (ch, 0, b, ch, from, to - from);
@@ -55,9 +55,9 @@ namespace
 
     /** Speech passages at the loudnesses given (LUFS, measured on the stereo file), each `length`
         seconds, with `pause` seconds of room noise before, between and after them. */
-    juce::AudioBuffer<float> passages (const std::vector<double>& levels, double length, double pause, std::vector<std::pair<int, int>>& spans)
+    torq::AudioBuffer<float> passages (const std::vector<double>& levels, double length, double pause, std::vector<std::pair<int, int>>& spans)
     {
-        juce::Random random (2024);
+        torq::Random random (2024);
         const auto n = (int) (length * rate), gap = (int) (pause * rate);
         std::vector<float> x ((size_t) (gap + (int) levels.size() * (n + gap)));
 
@@ -82,32 +82,32 @@ namespace
         return stereo (x);
     }
 
-    AudioDocument::Snapshot snapshotOf (const juce::AudioBuffer<float>& b)
+    AudioDocument::Snapshot snapshotOf (const torq::AudioBuffer<float>& b)
     {
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (juce::AudioBuffer<float> (b)), 0, b.getNumSamples() } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (torq::AudioBuffer<float> (b)), 0, b.getNumSamples() } };
         return std::make_shared<const AudioSnapshot> (b.getNumChannels(), std::move (segments));
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
         for (int i = from; i < to; ++i)
             sum += (double) b.getSample (0, i) * b.getSample (0, i);
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-30, sum / (to - from)));
+        return 10.0 * std::log10 (torq::jmax (1.0e-30, sum / (to - from)));
     }
 
-    float largestPeak (const juce::AudioBuffer<float>& b)
+    float largestPeak (const torq::AudioBuffer<float>& b)
     {
-        return juce::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples()));
+        return torq::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples()));
     }
 
     void testPassages()
@@ -125,7 +125,7 @@ namespace
         }
 
         const auto out = readAll (*r);
-        juce::StringArray before, after;
+        torq::StringArray before, after;
         auto spreadBefore = 0.0, worst = 0.0;
         auto low = HUGE_VAL, high = -HUGE_VAL;
 
@@ -134,16 +134,16 @@ namespace
         for (auto [from, to] : spans)
         {
             const auto a = lufsOf (in, from + second / 2, to - second / 2), b = lufsOf (out, from + second / 2, to - second / 2);
-            before.add (juce::String (a, 1));
-            after.add (juce::String (b, 1));
-            low = juce::jmin (low, a);
-            high = juce::jmax (high, a);
-            worst = juce::jmax (worst, std::abs (b - -20.0));
+            before.add (torq::String (a, 1));
+            after.add (torq::String (b, 1));
+            low = torq::jmin (low, a);
+            high = torq::jmax (high, a);
+            worst = torq::jmax (worst, std::abs (b - -20.0));
         }
 
         spreadBefore = high - low;
         check (worst <= 1.0 && spreadBefore > 17.0,
-               "level speech: passages at " + before.joinIntoString (", ") + " LUFS (" + juce::String (spreadBefore, 1)
+               "level speech: passages at " + before.joinIntoString (", ") + " LUFS (" + torq::String (spreadBefore, 1)
                    + " LU apart) come out at " + after.joinIntoString (", ") + " LUFS, each within 1 LU of the -20 target");
 
         // The fastest change: at 6 dB a second the gains rise at most 0.3 dB a step (50 ms), never
@@ -161,10 +161,10 @@ namespace
             if (same)
                 for (size_t k = 0; k < held->size(); ++k)
                 {
-                    over = juce::jmax (over, (*held)[k] - (*free)[k]);
+                    over = torq::jmax (over, (*held)[k] - (*free)[k]);
 
                     if (k > 0)
-                        steepest = juce::jmax (steepest, (*held)[k] - (*held)[k - 1]);
+                        steepest = torq::jmax (steepest, (*held)[k] - (*held)[k - 1]);
                 }
 
             Leveller::Settings top;
@@ -176,9 +176,9 @@ namespace
             std::cout << "      fastest change 6 dB/s: steepest rise " << steepest << " dB a step, over the free gains by " << over
                       << " dB, the quiet passage's last half second at " << quietEnd << " LUFS" << std::endl;
             check (same && steepest <= 0.3f + 1.0e-4f && over <= 1.0e-5f && std::abs (quietEnd - -20.0) <= 1.5,
-                   "level speech: with the fastest change at 6 dB a second the gains rise at most 0.3 dB a step (" + juce::String (steepest, 3)
+                   "level speech: with the fastest change at 6 dB a second the gains rise at most 0.3 dB a step (" + torq::String (steepest, 3)
                        + "), never over the unlimited gains, and the quiet passage's last half second is within 1.5 LU of the target ("
-                       + juce::String (quietEnd, 1) + " LUFS: its 18 dB swing takes 3 s, and the gain starts down early for the next passage); "
+                       + torq::String (quietEnd, 1) + " LUFS: its 18 dB swing takes 3 s, and the gain starts down early for the next passage); "
                        "at 30 dB a second the gains are the unlimited ones bit for bit");
         }
 
@@ -189,7 +189,7 @@ namespace
 
         check (mirrored && largestPeak (out) <= std::pow (10.0f, Leveller::Settings::ceilingDb / 20.0f),
                "level speech: the same length, every channel given the same gain (a right channel that was the left's negative still is, "
-               "bit for bit), and no sample above -1 dBFS (largest " + juce::String (juce::Decibels::gainToDecibels (largestPeak (out)), 2) + " dBFS)");
+               "bit for bit), and no sample above -1 dBFS (largest " + torq::String (torq::Decibels::gainToDecibels (largestPeak (out)), 2) + " dBFS)");
     }
 
     void testPauses()
@@ -203,11 +203,11 @@ namespace
         const auto from = spans[0].second + second, to = spans[1].first - second;
         const auto change = r != nullptr ? rmsDb (readAll (*r), from, to) - rmsDb (in, from, to) : 99.0;
         check (std::abs (change) < 1.0,
-               "level speech: room noise in a 4 s pause between speech at the target keeps its level (" + juce::String (change, 2)
+               "level speech: room noise in a 4 s pause between speech at the target keeps its level (" + torq::String (change, 2)
                    + " dB) rather than being raised to the target");
 
         // Nothing but room noise: no speech, so no gain, bit for bit.
-        juce::Random random (5);
+        torq::Random random (5);
         std::vector<float> quiet ((size_t) (3 * second));
 
         for (auto& s : quiet)
@@ -241,7 +241,7 @@ namespace
         const auto [from, to] = spans[0];
         const auto raised = r != nullptr ? lufsOf (readAll (*r), from + second / 2, to - second / 2) - lufsOf (in, from + second / 2, to - second / 2) : 0.0;
         check (std::abs (raised - 12.0) < 0.5, "level speech: speech at -45 LUFS for a -20 target is raised by the largest boost, 12 dB, and no more ("
-                                                   + juce::String (raised, 2) + " dB)");
+                                                   + torq::String (raised, 2) + " dB)");
 
         // A click in quiet speech: the speech around it is raised only as far as the ceiling allows.
         std::vector<std::pair<int, int>> clickSpans;
@@ -254,8 +254,8 @@ namespace
         const auto peak = clickOut != nullptr ? largestPeak (readAll (*clickOut)) : 1.0f;
         const auto elsewhere = clickOut != nullptr ? lufsOf (readAll (*clickOut), clickSpans[0].first + second / 2, clickSpans[0].first + second) : -99.0;
         check (peak <= std::pow (10.0f, Leveller::Settings::ceilingDb / 20.0f) && peak > 0.8f && elsewhere > -21.0,
-               "level speech: a click at -6 dBFS in speech raised 12 dB comes out at " + juce::String (juce::Decibels::gainToDecibels (peak), 2)
-                   + " dBFS, under the -1 dBFS ceiling, while the speech a second from it still reaches the target (" + juce::String (elsewhere, 1) + " LUFS)");
+               "level speech: a click at -6 dBFS in speech raised 12 dB comes out at " + torq::String (torq::Decibels::gainToDecibels (peak), 2)
+                   + " dBFS, under the -1 dBFS ceiling, while the speech a second from it still reaches the target (" + torq::String (elsewhere, 1) + " LUFS)");
     }
 
     void testRangeAndRefusals()
@@ -263,7 +263,7 @@ namespace
         std::vector<std::pair<int, int>> spans;
         const auto in = passages ({ -32.0, -32.0 }, 3.0, 1.0, spans);
         const auto snapshot = snapshotOf (in);
-        const juce::int64 start = spans[0].first + second, end = spans[1].second - second;
+        const torq::int64 start = spans[0].first + second, end = spans[1].second - second;
         const auto r = Leveller::level (*snapshot, start, end, rate, {});
         auto outsideSame = r != nullptr, raisedInside = false;
         auto edgeStep = 0.0f;
@@ -278,13 +278,13 @@ namespace
                         outsideSame = outsideSame && in.getSample (ch, i) == out.getSample (ch, i);
 
             raisedInside = lufsOf (out, spans[1].first, (int) end) - lufsOf (in, spans[1].first, (int) end) > 6.0;
-            edgeStep = juce::jmax (std::abs (out.getSample (0, (int) start) - in.getSample (0, (int) start)),
+            edgeStep = torq::jmax (std::abs (out.getSample (0, (int) start) - in.getSample (0, (int) start)),
                                    std::abs (out.getSample (0, (int) end - 1) - in.getSample (0, (int) end - 1)));
         }
 
         check (outsideSame && raisedInside && edgeStep < 1.0e-3f,
                "level speech: a selection is levelled, the audio either side bit for bit as it was, and the gain eased in at its edges "
-               "(the first and last samples within " + juce::String (edgeStep, 5) + " of what they were)");
+               "(the first and last samples within " + torq::String (edgeStep, 5) + " of what they were)");
 
         auto calls = 0;
         const auto stopped = Leveller::level (*snapshot, 0, snapshot->getNumFrames(), rate, {}, [&] (float) { return ++calls < 2; });

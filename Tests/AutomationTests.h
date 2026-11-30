@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Envelopes (volume and pan automation), clip fade edits and snapping. */
-void runAutomationTests (juce::AudioFormatManager&);
+void runAutomationTests (torq::AudioFormatManager&);

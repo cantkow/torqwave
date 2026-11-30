@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/OfflineRender.h"
 #include "../Source/PluginScanner.h"
 #include "TestUtils.h"
@@ -12,15 +12,15 @@ namespace
     constexpr double rate = 48000.0;
 
     /** Keeps what is logged, so a test can see that a failure was written down. */
-    struct CapturingLogger final : public juce::Logger
+    struct CapturingLogger final : public torq::Logger
     {
-        void logMessage (const juce::String& message) override
+        void logMessage (const torq::String& message) override
         {
             const std::lock_guard<std::mutex> lock (mutex);
             lines.add (message);
         }
 
-        juce::String find (const juce::String& text) const
+        torq::String find (const torq::String& text) const
         {
             const std::lock_guard<std::mutex> lock (mutex);
 
@@ -32,10 +32,10 @@ namespace
         }
 
         mutable std::mutex mutex;
-        juce::StringArray lines;
+        torq::StringArray lines;
     };
 
-    juce::AudioPluginFormat* findFormat (AudioEngine& engine, const juce::String& name)
+    torq::AudioPluginFormat* findFormat (AudioEngine& engine, const torq::String& name)
     {
         for (auto* f : engine.pluginFormatManager.getFormats())
             if (f->getName() == name)
@@ -47,15 +47,15 @@ namespace
     /** How many scan workers are running on this machine. */
     int countWorkers()
     {
-        juce::ChildProcess pgrep;
-       #if JUCE_WINDOWS
-        pgrep.start (juce::StringArray { "powershell", "-NoProfile", "-Command",
-                                         juce::String ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*")
+        torq::ChildProcess pgrep;
+       #if TORQ_WINDOWS
+        pgrep.start (torq::StringArray { "powershell", "-NoProfile", "-Command",
+                                         torq::String ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*")
                                              + scannerProcessUID + "*' -and $_.Name -ne 'powershell.exe' } | ForEach-Object ProcessId" });
        #else
-        pgrep.start (juce::StringArray { "/usr/bin/pgrep", "-f", scannerProcessUID });
+        pgrep.start (torq::StringArray { "/usr/bin/pgrep", "-f", scannerProcessUID });
        #endif
-        auto pids = juce::StringArray::fromLines (pgrep.readAllProcessOutput());
+        auto pids = torq::StringArray::fromLines (pgrep.readAllProcessOutput());
         pids.removeEmptyStrings();
         return pids.size();
     }
@@ -71,8 +71,8 @@ namespace
 
     // Kilohearts' free gain plug-in, installed as both VST3 and AU: it opens no licence window,
     // and at its default setting it passes audio through unchanged.
-    const juce::String gainVst3 = "/Library/Audio/Plug-Ins/VST3/Kilohearts/kHs Gain.vst3";
-    const juce::String gainComponent = "/Library/Audio/Plug-Ins/Components/kHs Gain.component";
+    const torq::String gainVst3 = "/Library/Audio/Plug-Ins/VST3/Kilohearts/kHs Gain.vst3";
+    const torq::String gainComponent = "/Library/Audio/Plug-Ins/Components/kHs Gain.component";
 
     void testCheck (AudioEngine& engine)
     {
@@ -81,20 +81,20 @@ namespace
         if (au == nullptr)
             return;
 
-        juce::OwnedArray<juce::PluginDescription> types;
+        torq::OwnedArray<torq::PluginDescription> types;
         au->findAllTypesForFile (types, "AudioUnit:Effects/aufx,dely,appl");
         check (types.size() == 1 && ScannerWorker::check (*au, *types[0]).isEmpty(),
                "plug-in check: Apple's AUDelay loads, plays noise and restores its state");
     }
 
-    juce::Array<juce::PluginDescription> testScan (AudioEngine& engine)
+    torq::Array<torq::PluginDescription> testScan (AudioEngine& engine)
     {
-        juce::Array<juce::PluginDescription> found;
+        torq::Array<torq::PluginDescription> found;
         CapturingLogger log;
-        juce::Logger::setCurrentLogger (&log);
+        torq::Logger::setCurrentLogger (&log);
 
         // A bundle that looks like a VST3 but holds no code.
-        const auto dir = juce::File::createTempFile ("plugins");
+        const auto dir = torq::File::createTempFile ("plugins");
         const auto broken = dir.getChildFile ("Broken.vst3");
         broken.getChildFile ("Contents/MacOS").createDirectory();
         broken.getChildFile ("Contents/MacOS/Broken").replaceWithText ("not a plug-in");
@@ -104,28 +104,28 @@ namespace
         inBackground ([&]
         {
             OutOfProcessScanner scanner (TestUtils::appExecutable);
-            juce::OwnedArray<juce::PluginDescription> results;
+            torq::OwnedArray<torq::PluginDescription> results;
 
             if (auto* vst3 = findFormat (engine, "VST3"))
             {
-                const auto start = juce::Time::getMillisecondCounter();
+                const auto start = torq::Time::getMillisecondCounter();
                 const auto ok = scanner.findPluginTypesFor (*vst3, results, broken.getFullPathName());
-                check (! ok && results.isEmpty() && juce::Time::getMillisecondCounter() - start < 20000,
+                check (! ok && results.isEmpty() && torq::Time::getMillisecondCounter() - start < 20000,
                        "plug-in scan: a broken VST3 is reported as not working, without waiting out the timeout");
 
-                const juce::File bundles (TORQWAVE_TEST_BUNDLES);
+                const torq::File bundles (TORQWAVE_TEST_BUNDLES);
 
-               #if JUCE_ARM
+               #if TORQ_ARM
                 results.clear();
                 const auto intelOnly = scanner.findPluginTypesFor (*vst3, results, bundles.getChildFile ("IntelOnlyBundle.vst3").getFullPathName());
                 check (! intelOnly && log.find ("IntelOnlyBundle").contains ("no code for Apple silicon"),
                        "plug-in scan: a VST3 built only for Intel is reported as having no code for Apple silicon");
-               #elif JUCE_MAC
+               #elif TORQ_MAC
                 results.clear();
                 const auto armOnly = scanner.findPluginTypesFor (*vst3, results, bundles.getChildFile ("ArmOnlyBundle.vst3").getFullPathName());
                 check (! armOnly && log.find ("ArmOnlyBundle").contains ("no code for Intel Macs"),
                        "plug-in scan: a VST3 built only for Apple silicon is reported as having no code for Intel Macs");
-               #elif JUCE_WINDOWS
+               #elif TORQ_WINDOWS
                 results.clear();
                 const auto only32 = scanner.findPluginTypesFor (*vst3, results, bundles.getChildFile ("IntelOnlyBundle.vst3").getFullPathName());
                 check (! only32 && log.find ("IntelOnlyBundle").contains ("no 64-bit code"),
@@ -150,10 +150,10 @@ namespace
                 }
 
                 const auto workersGone = runUntil ([&] { return countWorkers() <= workersBefore; }, 5000);
-                check (workersGone, "plug-in scan: the worker stuck in the hung plug-in exits (" + juce::String (countWorkers())
-                                        + " workers running, " + juce::String (workersBefore) + " before)");
+                check (workersGone, "plug-in scan: the worker stuck in the hung plug-in exits (" + torq::String (countWorkers())
+                                        + " workers running, " + torq::String (workersBefore) + " before)");
 
-                if (juce::File (gainVst3).isDirectory())
+                if (torq::File (gainVst3).isDirectory())
                 {
                     results.clear();
                     check (scanner.findPluginTypesFor (*vst3, results, gainVst3) && results.size() == 1,
@@ -178,7 +178,7 @@ namespace
                     results.clear();
                     const auto ok = scanner.findPluginTypesFor (*au, results, id);
                     check (ok && results.size() == 1, "plug-in scan: a third-party Audio Unit (kHs Gain) loads and plays in the app's worker"
-                                                          + (ok ? juce::String() : " (" + log.find (id) + ")"));
+                                                          + (ok ? torq::String() : " (" + log.find (id) + ")"));
 
                     for (auto* d : results)
                         found.add (*d);
@@ -188,17 +188,17 @@ namespace
             scanner.scanFinished();
         });
 
-        juce::Logger::setCurrentLogger (nullptr);
+        torq::Logger::setCurrentLogger (nullptr);
         const auto line = log.find ("Broken.vst3");
         check (line.contains ("Plug-in not working (VST3)"), "plug-in scan: the failure is logged with its reason (" + line + ")");
         dir.deleteRecursively();
         return found;
     }
 
-   #if JUCE_PLUGINHOST_LV2
+   #if TORQ_PLUGINHOST_LV2
     /** LV2: the test gain bundle (built with the tests) is found by the scan in the app's worker,
         then loads here, plays at the gain its control is set to and keeps it in its state. */
-    void testLv2 (AudioEngine& engine, juce::Array<juce::PluginDescription>& found)
+    void testLv2 (AudioEngine& engine, torq::Array<torq::PluginDescription>& found)
     {
         auto* lv2 = findFormat (engine, "LV2");
         check (lv2 != nullptr, "LV2: the plug-in format is there");
@@ -206,8 +206,8 @@ namespace
         if (lv2 == nullptr)
             return;
 
-        const auto bundle = juce::File (TORQWAVE_TEST_BUNDLES).getChildFile ("TorqwaveTestGain.lv2").getFullPathName();
-        juce::OwnedArray<juce::PluginDescription> results;
+        const auto bundle = torq::File (TORQWAVE_TEST_BUNDLES).getChildFile ("TorqwaveTestGain.lv2").getFullPathName();
+        torq::OwnedArray<torq::PluginDescription> results;
         bool ok = false;
 
         inBackground ([&]
@@ -225,17 +225,17 @@ namespace
             return;
 
         // The app knows the plug-ins in the LV2 folders from the start; this bundle is elsewhere.
-        juce::OwnedArray<juce::PluginDescription> here;
+        torq::OwnedArray<torq::PluginDescription> here;
         lv2->findAllTypesForFile (here, bundle);
 
-        juce::String error;
+        torq::String error;
         auto plugin = lv2->createInstanceFromDescription (*results[0], rate, 512, error);
-        check (plugin != nullptr, "LV2: the test gain loads in the app" + (error.isEmpty() ? juce::String() : ": " + error));
+        check (plugin != nullptr, "LV2: the test gain loads in the app" + (error.isEmpty() ? torq::String() : ": " + error));
 
         if (plugin == nullptr)
             return;
 
-        juce::AudioProcessorParameter* gain = nullptr;
+        torq::AudioProcessorParameter* gain = nullptr;
 
         for (auto* p : plugin->getParameters())
             if (p->getName (32) == "Gain")
@@ -250,29 +250,29 @@ namespace
         // next block it plays, so one block goes first.
         plugin->prepareToPlay (rate, 512);
         gain->setValueNotifyingHost (0.25f);
-        juce::AudioBuffer<float> audio (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> audio (2, 512);
+        torq::MidiBuffer midi;
         plugin->processBlock (audio, midi);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
                 audio.setSample (ch, i, 0.8f * std::sin ((float) i * 0.05f + (float) ch));
 
-        const juce::AudioBuffer<float> input (audio);
+        const torq::AudioBuffer<float> input (audio);
         plugin->processBlock (audio, midi);
         float worst = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
-                worst = juce::jmax (worst, std::abs (audio.getSample (ch, i) - 0.5f * input.getSample (ch, i)));
+                worst = torq::jmax (worst, std::abs (audio.getSample (ch, i) - 0.5f * input.getSample (ch, i)));
 
-        check (worst < 1.0e-6f, "LV2: the test gain plays at the level its control is set to (worst " + juce::String (worst, 8) + ")");
+        check (worst < 1.0e-6f, "LV2: the test gain plays at the level its control is set to (worst " + torq::String (worst, 8) + ")");
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         plugin->getStateInformation (state);
         plugin->releaseResources();
         auto second = lv2->createInstanceFromDescription (*results[0], rate, 512, error);
-        juce::AudioProcessorParameter* secondGain = nullptr;
+        torq::AudioProcessorParameter* secondGain = nullptr;
 
         if (second != nullptr)
         {
@@ -290,7 +290,7 @@ namespace
     }
    #endif
 
-    void testThirdPartyInRack (AudioEngine& engine, const juce::Array<juce::PluginDescription>& found)
+    void testThirdPartyInRack (AudioEngine& engine, const torq::Array<torq::PluginDescription>& found)
     {
         for (auto& d : found)
         {
@@ -298,44 +298,44 @@ namespace
                 continue;
 
             bool finished = false;
-            juce::String error;
+            torq::String error;
             engine.clearRack();
-            engine.addPlugin (d, [&] (const juce::String& e) { error = e; finished = true; });
+            engine.addPlugin (d, [&] (const torq::String& e) { error = e; finished = true; });
             runUntil ([&] { return finished; }, 30000);
             check (finished && error.isEmpty() && engine.getNumRackSlots() == 1,
-                   "rack: " + d.pluginFormatName + " " + d.name + " loads in the app's rack" + (error.isEmpty() ? juce::String() : ": " + error));
+                   "rack: " + d.pluginFormatName + " " + d.name + " loads in the app's rack" + (error.isEmpty() ? torq::String() : ": " + error));
 
             if (engine.getNumRackSlots() != 1)
                 continue;
 
             // Noise through it offline, the way Effects > Apply Rack renders: at its default it
             // must hand the audio back unchanged (within float rounding), in time.
-            juce::AudioBuffer<float> audio (2, 48000);
-            juce::Random r (7);
+            torq::AudioBuffer<float> audio (2, 48000);
+            torq::Random r (7);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < audio.getNumSamples(); ++i)
                     audio.setSample (ch, i, (r.nextFloat() - 0.5f) * 0.5f);
 
-            const juce::AudioBuffer<float> input (audio);
+            const torq::AudioBuffer<float> input (audio);
             const auto xml = engine.createRackXml();
-            juce::String renderError;
+            torq::String renderError;
             inBackground ([&] { renderError = OfflineRender::processThroughRack (*xml, engine.pluginFormatManager, rate, audio, {}); });
 
             float worst = 0.0f;
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < audio.getNumSamples(); ++i)
-                    worst = juce::jmax (worst, std::abs (audio.getSample (ch, i) - input.getSample (ch, i)));
+                    worst = torq::jmax (worst, std::abs (audio.getSample (ch, i) - input.getSample (ch, i)));
 
             check (renderError.isEmpty() && worst < 1.0e-5f,
                    "rack: audio through " + d.pluginFormatName + " " + d.name + " comes back unchanged at unity gain (worst "
-                       + juce::String (worst, 8) + ")");
+                       + torq::String (worst, 8) + ")");
 
             // Its state survives a save and reload of the rack.
             finished = false;
             engine.clearRack();
-            engine.loadRackXml (*xml, [&] (const juce::String& e) { error = e; finished = true; });
+            engine.loadRackXml (*xml, [&] (const torq::String& e) { error = e; finished = true; });
             runUntil ([&] { return finished; }, 30000);
             check (finished && error.isEmpty() && engine.getNumRackSlots() == 1 && engine.getRackPlugin (0)->getName() == d.name,
                    "rack: " + d.pluginFormatName + " " + d.name + " restores from a saved rack");
@@ -349,25 +349,25 @@ void runPluginTests (AudioEngine& engine)
 {
     testCheck (engine);
     auto found = testScan (engine);
-   #if JUCE_PLUGINHOST_LV2
+   #if TORQ_PLUGINHOST_LV2
     testLv2 (engine, found);
    #endif
     testThirdPartyInRack (engine, found);
 }
 
-int runPluginSweep (AudioEngine& engine, const juce::File& report)
+int runPluginSweep (AudioEngine& engine, const torq::File& report)
 {
-    juce::KnownPluginList list;
+    torq::KnownPluginList list;
     CapturingLogger log;
-    juce::Logger::setCurrentLogger (&log);
+    torq::Logger::setCurrentLogger (&log);
 
-    const auto start = juce::Time::getMillisecondCounterHiRes();
+    const auto start = torq::Time::getMillisecondCounterHiRes();
     PluginScan scan (engine.pluginFormatManager, list, false, TestUtils::appExecutable);
     auto lastShown = -1;
 
     while (! scan.isFinished())
     {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         const auto percent = (int) (scan.getProgress() * 100.0);
 
         if (percent / 5 != lastShown)
@@ -378,20 +378,20 @@ int runPluginSweep (AudioEngine& engine, const juce::File& report)
         }
     }
 
-    juce::Logger::setCurrentLogger (nullptr);
-    const auto minutes = (juce::Time::getMillisecondCounterHiRes() - start) / 60000.0;
+    torq::Logger::setCurrentLogger (nullptr);
+    const auto minutes = (torq::Time::getMillisecondCounterHiRes() - start) / 60000.0;
 
-    juce::StringArray lines;
-    std::map<juce::String, int> byFormat;
+    torq::StringArray lines;
+    std::map<torq::String, int> byFormat;
 
     for (auto& t : list.getTypes())
         ++byFormat[t.pluginFormatName + (t.isInstrument ? " instruments" : " effects")];
 
-    lines.add ("Plug-in sweep: " + juce::String (list.getNumTypes()) + " working types, "
-               + juce::String (list.getBlacklistedFiles().size()) + " files not working, " + juce::String (minutes, 1) + " min");
+    lines.add ("Plug-in sweep: " + torq::String (list.getNumTypes()) + " working types, "
+               + torq::String (list.getBlacklistedFiles().size()) + " files not working, " + torq::String (minutes, 1) + " min");
 
     for (auto& [kind, count] : byFormat)
-        lines.add ("  " + kind + ": " + juce::String (count));
+        lines.add ("  " + kind + ": " + torq::String (count));
 
     lines.add ({});
     lines.add ("Not working:");

@@ -14,8 +14,8 @@ void LevelsPanel::take (float left, float right)
     for (int ch = 0; ch < 2; ++ch)
     {
         const auto peak = peaks[ch];
-        level[ch] = juce::jmax (peak, level[ch] * 0.8f);
-        highest[ch] = juce::jmax (highest[ch], peak);
+        level[ch] = torq::jmax (peak, level[ch] * 0.8f);
+        highest[ch] = torq::jmax (highest[ch], peak);
 
         if (peak >= hold[ch])
         {
@@ -32,15 +32,15 @@ void LevelsPanel::take (float left, float right)
     }
 }
 
-juce::String LevelsPanel::readout (int channel) const
+torq::String LevelsPanel::readout (int channel) const
 {
     const auto peak = highest[channel];
 
     if (peak <= 0.0f)
         return "-inf";
 
-    const auto db = juce::Decibels::gainToDecibels (peak, -200.0f);
-    return (db > 0.05f ? "+" : "") + juce::String (db, 1);
+    const auto db = torq::Decibels::gainToDecibels (peak, -200.0f);
+    return (db > 0.05f ? "+" : "") + torq::String (db, 1);
 }
 
 void LevelsPanel::reset()
@@ -56,7 +56,7 @@ void LevelsPanel::reset()
 
 float LevelsPanel::xFor (float decibels, float width)
 {
-    return width * juce::jlimit (0.0f, 1.0f, (decibels - floorDb) / -floorDb);
+    return width * torq::jlimit (0.0f, 1.0f, (decibels - floorDb) / -floorDb);
 }
 
 void LevelsPanel::timerCallback()
@@ -69,7 +69,7 @@ void LevelsPanel::timerCallback()
     repaint();
 }
 
-void LevelsPanel::paint (juce::Graphics& g)
+void LevelsPanel::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 
@@ -79,7 +79,7 @@ void LevelsPanel::paint (juce::Graphics& g)
         paintAcross (g);
 }
 
-void LevelsPanel::paintUp (juce::Graphics& g)
+void LevelsPanel::paintUp (torq::Graphics& g)
 {
     auto r = getLocalBounds().reduced (6, 8);
     auto numbers = r.removeFromTop (16);
@@ -89,26 +89,26 @@ void LevelsPanel::paintUp (juce::Graphics& g)
     auto names = r.removeFromBottom (16);
     // The scale goes on the left when there is width for it beside the bars.
     const auto showScale = r.getWidth() >= 60;
-    auto scale = showScale ? r.removeFromLeft (26) : juce::Rectangle<int>();
+    auto scale = showScale ? r.removeFromLeft (26) : torq::Rectangle<int>();
 
     const auto gap = 6;
-    const auto barWidth = juce::jlimit (4, 36, (r.getWidth() - gap) / 2);
+    const auto barWidth = torq::jlimit (4, 36, (r.getWidth() - gap) / 2);
     const auto groupX = r.getCentreX() - (2 * barWidth + gap) / 2;
     const auto height = (float) r.getHeight();
     const auto bottom = (float) r.getBottom();
-    const auto dbAt = [] (float gain) { return juce::Decibels::gainToDecibels (gain, -200.0f); };
+    const auto dbAt = [] (float gain) { return torq::Decibels::gainToDecibels (gain, -200.0f); };
 
     for (int ch = 0; ch < 2; ++ch)
     {
         const auto x = (float) (groupX + ch * (barWidth + gap));
-        const juce::Rectangle<float> bar (x, (float) r.getY(), (float) barWidth, height);
+        const torq::Rectangle<float> bar (x, (float) r.getY(), (float) barWidth, height);
         g.setColour (Theme::inset);
         g.fillRoundedRectangle (bar, 2.0f);
 
         const auto filled = xFor (dbAt (level[ch]), height);
         const auto toMid = xFor (-6.0f, height);
-        g.setGradientFill (juce::ColourGradient::vertical (Theme::meterLow, bottom, Theme::meterMid, bottom - toMid));
-        g.fillRect (x, bottom - juce::jmin (filled, toMid), (float) barWidth, juce::jmin (filled, toMid));
+        g.setGradientFill (torq::ColourGradient::vertical (Theme::meterLow, bottom, Theme::meterMid, bottom - toMid));
+        g.fillRect (x, bottom - torq::jmin (filled, toMid), (float) barWidth, torq::jmin (filled, toMid));
 
         if (filled > toMid)
         {
@@ -124,23 +124,23 @@ void LevelsPanel::paintUp (juce::Graphics& g)
 
         // Each bar's name under it, its clip light and highest peak over it (the peak given at least
         // 40 points, since a number is wider than a narrow bar).
-        const auto column = juce::Rectangle<int> (0, 0, juce::jmax (40, barWidth + gap), 0).withCentre ({ (int) x + barWidth / 2, 0 });
+        const auto column = torq::Rectangle<int> (0, 0, torq::jmax (40, barWidth + gap), 0).withCentre ({ (int) x + barWidth / 2, 0 });
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (Theme::smallText));
-        g.drawText (ch == 0 ? "L" : "R", column.getX(), names.getY(), column.getWidth(), names.getHeight(), juce::Justification::centred);
+        g.setFont (torq::FontOptions (Theme::smallText));
+        g.drawText (ch == 0 ? "L" : "R", column.getX(), names.getY(), column.getWidth(), names.getHeight(), torq::Justification::centred);
 
         g.setColour (clipped[ch] ? Theme::danger : Theme::clipOff);
         g.fillRoundedRectangle (x, (float) lights.getY(), (float) barWidth, (float) lights.getHeight(), 2.0f);
 
         g.setColour (clipped[ch] ? Theme::danger.brighter (0.3f) : Theme::text);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
-        g.drawText (readout (ch), column.getX(), numbers.getY(), column.getWidth(), numbers.getHeight(), juce::Justification::centred);
+        g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 11.0f, torq::Font::plain));
+        g.drawText (readout (ch), column.getX(), numbers.getY(), column.getWidth(), numbers.getHeight(), torq::Justification::centred);
     }
 
     if (! showScale)
         return;
 
-    g.setFont (juce::FontOptions (Theme::smallText - 1.0f));
+    g.setFont (torq::FontOptions (Theme::smallText - 1.0f));
 
     for (auto db : { -60, -48, -36, -24, -18, -12, -9, -6, -3, 0 })
     {
@@ -153,11 +153,11 @@ void LevelsPanel::paintUp (juce::Graphics& g)
         g.setColour (Theme::lineStrong);
         g.fillRect ((float) scale.getRight() - 3.0f, y, 3.0f, 1.0f);
         g.setColour (Theme::dimText);
-        g.drawText (juce::String (db), scale.getX(), juce::roundToInt (y) - 7, scale.getWidth() - 5, 14, juce::Justification::centredRight);
+        g.drawText (torq::String (db), scale.getX(), torq::roundToInt (y) - 7, scale.getWidth() - 5, 14, torq::Justification::centredRight);
     }
 }
 
-void LevelsPanel::paintAcross (juce::Graphics& g)
+void LevelsPanel::paintAcross (torq::Graphics& g)
 {
     auto r = getLocalBounds().reduced (10, 3);
     auto names = r.removeFromLeft (16);
@@ -167,24 +167,24 @@ void LevelsPanel::paintAcross (juce::Graphics& g)
     r.removeFromRight (6);
     // The scale goes when there is too little height for it and the bars.
     const auto showScale = r.getHeight() >= 30;
-    auto scale = showScale ? r.removeFromBottom (14) : juce::Rectangle<int>();
+    auto scale = showScale ? r.removeFromBottom (14) : torq::Rectangle<int>();
     const auto bars = r;
-    const auto barHeight = (float) juce::jmax (3, (bars.getHeight() - 4) / 2);
+    const auto barHeight = (float) torq::jmax (3, (bars.getHeight() - 4) / 2);
     const auto width = (float) bars.getWidth();
 
-    const auto dbAt = [] (float gain) { return juce::Decibels::gainToDecibels (gain, -200.0f); };
+    const auto dbAt = [] (float gain) { return torq::Decibels::gainToDecibels (gain, -200.0f); };
 
     for (int ch = 0; ch < 2; ++ch)
     {
         const auto y = (float) bars.getY() + (float) ch * (barHeight + 4.0f);
-        const juce::Rectangle<float> bar ((float) bars.getX(), y, width, barHeight);
+        const torq::Rectangle<float> bar ((float) bars.getX(), y, width, barHeight);
         g.setColour (Theme::inset);
         g.fillRoundedRectangle (bar, 2.0f);
 
         const auto filled = bar.withWidth (xFor (dbAt (level[ch]), width));
-        g.setGradientFill (juce::ColourGradient::horizontal (Theme::meterLow, bar.getX(), Theme::meterMid,
+        g.setGradientFill (torq::ColourGradient::horizontal (Theme::meterLow, bar.getX(), Theme::meterMid,
                                                              bar.getX() + xFor (-6.0f, width)));
-        g.fillRect (filled.withWidth (juce::jmin (filled.getWidth(), xFor (-6.0f, width))));
+        g.fillRect (filled.withWidth (torq::jmin (filled.getWidth(), xFor (-6.0f, width))));
 
         if (filled.getWidth() > xFor (-6.0f, width))
         {
@@ -199,21 +199,21 @@ void LevelsPanel::paintAcross (juce::Graphics& g)
         }
 
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (Theme::smallText));
-        g.drawText (ch == 0 ? "L" : "R", names.getX(), (int) y, names.getWidth(), (int) barHeight, juce::Justification::centredLeft);
+        g.setFont (torq::FontOptions (Theme::smallText));
+        g.drawText (ch == 0 ? "L" : "R", names.getX(), (int) y, names.getWidth(), (int) barHeight, torq::Justification::centredLeft);
 
         g.setColour (clipped[ch] ? Theme::danger : Theme::clipOff);
         g.fillRoundedRectangle ((float) lights.getX(), y, (float) lights.getWidth(), barHeight, 2.0f);
 
         g.setColour (clipped[ch] ? Theme::danger.brighter (0.3f) : Theme::text);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
-        g.drawText (readout (ch), numbers.getX(), (int) y, numbers.getWidth(), (int) barHeight, juce::Justification::centredRight);
+        g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 12.0f, torq::Font::plain));
+        g.drawText (readout (ch), numbers.getX(), (int) y, numbers.getWidth(), (int) barHeight, torq::Justification::centredRight);
     }
 
     if (! showScale)
         return;
 
-    g.setFont (juce::FontOptions (Theme::smallText - 1.0f));
+    g.setFont (torq::FontOptions (Theme::smallText - 1.0f));
 
     for (auto db : { -60, -48, -36, -24, -18, -12, -9, -6, -3, 0 })
     {
@@ -221,6 +221,6 @@ void LevelsPanel::paintAcross (juce::Graphics& g)
         g.setColour (Theme::lineStrong);
         g.fillRect (x, (float) scale.getY(), 1.0f, 3.0f);
         g.setColour (Theme::dimText);
-        g.drawText (juce::String (db), juce::roundToInt (x) - 15, scale.getY() + 2, 30, scale.getHeight() - 2, juce::Justification::centred);
+        g.drawText (torq::String (db), torq::roundToInt (x) - 15, scale.getY() + 2, 30, scale.getHeight() - 2, torq::Justification::centred);
     }
 }

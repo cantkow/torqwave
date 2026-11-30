@@ -19,12 +19,12 @@ namespace MidiIn
         playing = track.load();
     }
 
-    void Live::addMessage (const juce::MidiMessage& m)
+    void Live::addMessage (const torq::MidiMessage& m)
     {
         auto stamped = m;
 
         if (stamped.getTimeStamp() <= 0.0)
-            stamped.setTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001);
+            stamped.setTimeStamp (torq::Time::getMillisecondCounterHiRes() * 0.001);
 
         collector.addMessageToQueue (stamped);
 
@@ -35,7 +35,7 @@ namespace MidiIn
         }
     }
 
-    bool Live::takeBlock (juce::MidiBuffer& into, int numFrames)
+    bool Live::takeBlock (torq::MidiBuffer& into, int numFrames)
     {
         // A new track takes over only between notes.
         if (sounded.none())
@@ -58,9 +58,9 @@ namespace MidiIn
         }
 
         if (any)
-            sounding = (juce::int64) (tailSeconds * rate);
+            sounding = (torq::int64) (tailSeconds * rate);
         else if (sounding > 0)
-            sounding = juce::jmax ((juce::int64) 0, sounding.load() - numFrames);
+            sounding = torq::jmax ((torq::int64) 0, sounding.load() - numFrames);
 
         // A note whose off never came (a device unplugged) stops holding the track after the tail.
         if (sounding == 0)
@@ -71,17 +71,17 @@ namespace MidiIn
 
     void Live::startCapture()
     {
-        const juce::SpinLock::ScopedLockType sl (captureLock);
+        const torq::SpinLock::ScopedLockType sl (captureLock);
         captured.clear();
         controllers.clear();
         held.fill (-1);
         capturing = true;
     }
 
-    Capture Live::stopCapture (juce::int64 endFrame)
+    Capture Live::stopCapture (torq::int64 endFrame)
     {
         capturing = false;
-        const juce::SpinLock::ScopedLockType sl (captureLock);
+        const torq::SpinLock::ScopedLockType sl (captureLock);
 
         for (int pitch = 0; pitch < 128; ++pitch)
             if (held[(size_t) pitch] >= 0)
@@ -99,8 +99,8 @@ namespace MidiIn
     {
         /** A message into a capture at a frame: a note-on starts a note (ending one held at that
             pitch), a note-off or All Notes Off ends it, a controller or the pitch bend is a move. */
-        void addToCapture (const juce::MidiMessage& m, juce::int64 frame, std::vector<CapturedNote>& notes,
-                           std::vector<CapturedController>& controllers, std::array<juce::int64, 128>& held, std::array<float, 128>& velocity)
+        void addToCapture (const torq::MidiMessage& m, torq::int64 frame, std::vector<CapturedNote>& notes,
+                           std::vector<CapturedController>& controllers, std::array<torq::int64, 128>& held, std::array<float, 128>& velocity)
         {
             if (m.isNoteOn())
             {
@@ -136,13 +136,13 @@ namespace MidiIn
         }
     }
 
-    void Live::captureBlock (const juce::MidiBuffer& block, juce::int64 blockFrame)
+    void Live::captureBlock (const torq::MidiBuffer& block, torq::int64 blockFrame)
     {
         if (! capturing || block.isEmpty())
             return;
 
         // The message thread holds the lock only briefly (start, stop); a block that finds it held is lost.
-        const juce::SpinLock::ScopedTryLockType sl (captureLock);
+        const torq::SpinLock::ScopedTryLockType sl (captureLock);
 
         if (! sl.isLocked())
             return;
@@ -151,7 +151,7 @@ namespace MidiIn
             addToCapture (meta.getMessage(), blockFrame + meta.samplePosition, captured, controllers, held, heldVelocity);
     }
 
-    void Live::rememberBlock (const juce::MidiBuffer& block, int numFrames, juce::int64 sessionFrame)
+    void Live::rememberBlock (const torq::MidiBuffer& block, int numFrames, torq::int64 sessionFrame)
     {
         const auto at = clock.load();
         clock = at + numFrames;
@@ -159,7 +159,7 @@ namespace MidiIn
         if (block.isEmpty())
             return;
 
-        const juce::SpinLock::ScopedTryLockType sl (captureLock);
+        const torq::SpinLock::ScopedTryLockType sl (captureLock);
 
         if (! sl.isLocked() || remembered.empty())
             return;
@@ -176,7 +176,7 @@ namespace MidiIn
             r.sessionFrame = sessionFrame >= 0 ? sessionFrame + meta.samplePosition : -1;
             std::memcpy (r.bytes, m.getRawData(), (size_t) m.getRawDataSize());
             rememberedNext = (rememberedNext + 1) % rememberedSize;
-            rememberedCount = juce::jmin (rememberedSize, rememberedCount + 1);
+            rememberedCount = torq::jmin (rememberedSize, rememberedCount + 1);
         }
     }
 
@@ -185,8 +185,8 @@ namespace MidiIn
         std::vector<Remembered> events;
 
         {
-            const juce::SpinLock::ScopedLockType sl (captureLock);
-            const auto oldest = clock.load() - (juce::int64) (retroSeconds * rate);
+            const torq::SpinLock::ScopedLockType sl (captureLock);
+            const auto oldest = clock.load() - (torq::int64) (retroSeconds * rate);
 
             for (size_t i = 0; i < rememberedCount; ++i)
             {
@@ -207,10 +207,10 @@ namespace MidiIn
 
         // Played while the session played, or else while it was stopped: the last message says which.
         recent.whilePlaying = events.back().sessionFrame >= 0;
-        std::array<juce::int64, 128> on;
+        std::array<torq::int64, 128> on;
         std::array<float, 128> velocity {};
         on.fill (-1);
-        juce::int64 first = -1, last = 0;
+        torq::int64 first = -1, last = 0;
 
         for (auto& r : events)
         {
@@ -221,21 +221,21 @@ namespace MidiIn
                 first = r.clock;
 
             const auto frame = recent.whilePlaying ? r.sessionFrame : r.clock - first;
-            const juce::MidiMessage m (r.bytes, juce::MidiMessage::getMessageLengthFromFirstByte (r.bytes[0]), 0.0);
+            const torq::MidiMessage m (r.bytes, torq::MidiMessage::getMessageLengthFromFirstByte (r.bytes[0]), 0.0);
             addToCapture (m, frame, recent.capture.notes, recent.capture.controllers, on, velocity);
-            last = juce::jmax (last, frame);
+            last = torq::jmax (last, frame);
         }
 
         for (int pitch = 0; pitch < 128; ++pitch)
             if (on[(size_t) pitch] >= 0)
-                recent.capture.notes.push_back ({ pitch, on[(size_t) pitch], juce::jmax (on[(size_t) pitch] + 1, last), velocity[(size_t) pitch] });
+                recent.capture.notes.push_back ({ pitch, on[(size_t) pitch], torq::jmax (on[(size_t) pitch] + 1, last), velocity[(size_t) pitch] });
 
         std::sort (recent.capture.notes.begin(), recent.capture.notes.end(), [] (auto& a, auto& b) { return a.on < b.on; });
         return recent;
     }
 
     //==============================================================================
-    NoteClip clipOf (const Capture& capture, juce::int64 from)
+    NoteClip clipOf (const Capture& capture, torq::int64 from)
     {
         NoteClip clip;
         clip.name = "Recorded";
@@ -244,23 +244,23 @@ namespace MidiIn
         if (notes.empty())
             return clip;
 
-        auto first = std::numeric_limits<juce::int64>::max();
-        juce::int64 last = 0;
+        auto first = std::numeric_limits<torq::int64>::max();
+        torq::int64 last = 0;
 
         for (auto& n : notes)
         {
-            first = juce::jmin (first, n.on);
-            last = juce::jmax (last, n.off);
+            first = torq::jmin (first, n.on);
+            last = torq::jmax (last, n.off);
         }
 
         for (auto& c : capture.controllers)
-            last = juce::jmax (last, c.frame + 1);
+            last = torq::jmax (last, c.frame + 1);
 
-        clip.position = juce::jmax ((juce::int64) 0, juce::jmin (first, from));
-        clip.length = juce::jmax ((juce::int64) 1, last - clip.position);
+        clip.position = torq::jmax ((torq::int64) 0, torq::jmin (first, from));
+        clip.length = torq::jmax ((torq::int64) 1, last - clip.position);
 
         for (auto& n : notes)
-            clip.notes.push_back ({ juce::jlimit (0, 127, n.pitch), n.on - clip.position, juce::jmax ((juce::int64) 1, n.off - n.on), juce::jlimit (0.0f, 1.0f, n.velocity) });
+            clip.notes.push_back ({ torq::jlimit (0, 127, n.pitch), n.on - clip.position, torq::jmax ((torq::int64) 1, n.off - n.on), torq::jlimit (0.0f, 1.0f, n.velocity) });
 
         std::sort (clip.notes.begin(), clip.notes.end(), [] (const ClipNote& a, const ClipNote& b) { return a.start < b.start; });
 
@@ -275,39 +275,39 @@ namespace MidiIn
                 lane = &clip.lanes.back();
             }
 
-            lane->envelope.add (juce::jmax ((juce::int64) 0, c.frame - clip.position), juce::jlimit (0.0f, 1.0f, c.value));
+            lane->envelope.add (torq::jmax ((torq::int64) 0, c.frame - clip.position), torq::jlimit (0.0f, 1.0f, c.value));
         }
 
         return clip;
     }
 
-    NoteClip clipOfRecent (const Live::Recent& recent, juce::int64 cursor, double sessionRate)
+    NoteClip clipOfRecent (const Live::Recent& recent, torq::int64 cursor, double sessionRate)
     {
         auto capture = recent.capture;
 
         if (! recent.whilePlaying)
         {
             const auto scale = sessionRate / recent.rate;
-            const auto at = [&] (juce::int64 frame) { return juce::jmax ((juce::int64) 0, cursor) + (juce::int64) std::llround ((double) frame * scale); };
+            const auto at = [&] (torq::int64 frame) { return torq::jmax ((torq::int64) 0, cursor) + (torq::int64) std::llround ((double) frame * scale); };
 
             for (auto& n : capture.notes)
             {
                 n.on = at (n.on);
-                n.off = juce::jmax (n.on + 1, at (n.off));
+                n.off = torq::jmax (n.on + 1, at (n.off));
             }
 
             for (auto& c : capture.controllers)
                 c.frame = at (c.frame);
         }
 
-        auto clip = clipOf (capture, std::numeric_limits<juce::int64>::max());
+        auto clip = clipOf (capture, std::numeric_limits<torq::int64>::max());
         clip.name = "Captured";
         return clip;
     }
 
-    Imported importFile (const juce::File& file, double sampleRate)
+    Imported importFile (const torq::File& file, double sampleRate)
     {
-        juce::FileInputStream in (file);
+        torq::FileInputStream in (file);
 
         if (! in.openedOk())
             return { {}, "Could not read " + file.getFileName() + "." };
@@ -320,9 +320,9 @@ namespace MidiIn
         return imported;
     }
 
-    Imported importFile (juce::InputStream& in, double sampleRate)
+    Imported importFile (torq::InputStream& in, double sampleRate)
     {
-        juce::MidiFile midi;
+        torq::MidiFile midi;
 
         if (! midi.readFrom (in, true))
             return { {}, "not a Standard MIDI File." };
@@ -340,7 +340,7 @@ namespace MidiIn
             auto sequence = *track;
             sequence.updateMatchedPairs();
             NoteClip clip;
-            juce::int64 last = 0;
+            torq::int64 last = 0;
 
             for (int i = 0; i < sequence.getNumEvents(); ++i)
             {
@@ -348,22 +348,22 @@ namespace MidiIn
                 const auto& m = event->message;
 
                 if (m.isTrackNameEvent() && clip.name.isEmpty())
-                    clip.name = m.getTextFromTextMetaEvent().trim();
+                    clip.name = torq::String (m.getTextFromTextMetaEvent()).trim();
 
                 if (! m.isNoteOn() || event->noteOffObject == nullptr)
                     continue;
 
-                const auto on = (juce::int64) std::llround (m.getTimeStamp() * sampleRate);
-                const auto off = juce::jmax (on + 1, (juce::int64) std::llround (event->noteOffObject->message.getTimeStamp() * sampleRate));
+                const auto on = (torq::int64) std::llround (m.getTimeStamp() * sampleRate);
+                const auto off = torq::jmax (on + 1, (torq::int64) std::llround (event->noteOffObject->message.getTimeStamp() * sampleRate));
                 clip.notes.push_back ({ m.getNoteNumber(), on, off - on, m.getFloatVelocity() });
-                last = juce::jmax (last, off);
+                last = torq::jmax (last, off);
             }
 
             if (clip.notes.empty())
                 continue;
 
             if (clip.name.isEmpty())
-                clip.name = "Track " + juce::String (t + 1);
+                clip.name = "Track " + torq::String (t + 1);
 
             clip.length = last;
             std::sort (clip.notes.begin(), clip.notes.end(), [] (const ClipNote& a, const ClipNote& b) { return a.start < b.start; });
@@ -377,20 +377,20 @@ namespace MidiIn
     }
 
     //==============================================================================
-    KeyboardPanel::KeyboardPanel (Live& l) : strip ([&l] (const juce::MidiMessage& m) { l.addMessage (m); })
+    KeyboardPanel::KeyboardPanel (Live& l) : strip ([&l] (const torq::MidiMessage& m) { l.addMessage (m); })
     {
         addAndMakeVisible (strip);
         addAndMakeVisible (status);
-        status.setFont (juce::Font (juce::FontOptions (12.0f)));
-        Theme::follow (status, juce::Label::textColourId, Theme::dimText);
-        status.setText ("Plays the instrument of the track being worked on.", juce::dontSendNotification);
+        status.setFont (torq::Font (torq::FontOptions (12.0f)));
+        Theme::follow (status, torq::Label::textColourId, Theme::dimText);
+        status.setText ("Plays the instrument of the track being worked on.", torq::dontSendNotification);
     }
 
     KeyboardPanel::~KeyboardPanel() = default;
 
-    void KeyboardPanel::setStatus (const juce::String& text)
+    void KeyboardPanel::setStatus (const torq::String& text)
     {
-        status.setText (text, juce::dontSendNotification);
+        status.setText (text, torq::dontSendNotification);
     }
 
     void KeyboardPanel::resized()
@@ -400,7 +400,7 @@ namespace MidiIn
         strip.setBounds (area);
     }
 
-    void KeyboardPanel::paint (juce::Graphics& g)
+    void KeyboardPanel::paint (torq::Graphics& g)
     {
         g.fillAll (Theme::base);
     }

@@ -2,9 +2,9 @@
 
 namespace Exciter
 {
-const juce::StringArray& curveNames()
+const torq::StringArray& curveNames()
 {
-    static const juce::StringArray names { "Tube", "Tape", "Transistor" };
+    static const torq::StringArray names { "Tube", "Tape", "Transistor" };
     return names;
 }
 
@@ -57,9 +57,9 @@ Settings spaced (Settings s, double sampleRate)
 void Core::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    channels.assign ((size_t) juce::jlimit (1, 64, numChannels), {});
+    channels.assign ((size_t) torq::jlimit (1, 64, numChannels), {});
     split.prepare ((int) channels.size(), rate);
-    blocker = std::exp (-juce::MathConstants<double>::twoPi * 5.0 / rate);
+    blocker = std::exp (-torq::MathConstants<double>::twoPi * 5.0 / rate);
     set (settings);
     reset();
 }
@@ -99,11 +99,11 @@ void Core::set (const Settings& s)
 
 void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, (int) channels.size());
+    const auto n = torq::jmin (numChannels, (int) channels.size());
 
     for (int done = 0; done < numFrames && n > 0;)
     {
-        const auto frames = juce::jmin (Multiband::Split::chunk, numFrames - done);
+        const auto frames = torq::jmin (Multiband::Split::chunk, numFrames - done);
         std::array<const float*, 64> in {};
 
         for (int c = 0; c < n; ++c)
@@ -148,7 +148,7 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     if (! isValid (settings, sampleRate))
         return nullptr;

@@ -537,7 +537,7 @@ void JsonValue::writeTo (std::string& out, int depth, int indentSpaces) const
                     out.append (static_cast<size_t> ((depth + 1) * indentSpaces), ' ');
                 }
                 appendEscapedString (out, obj[i].first);
-                out.append (indentSpaces > 0 ? ": " : ":");
+                out.append (": ");
                 obj[i].second.writeTo (out, depth + 1, indentSpaces);
             }
             if (indentSpaces > 0)

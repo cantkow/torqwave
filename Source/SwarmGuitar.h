@@ -1,13 +1,13 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "BuiltInEffects.h"
 
 namespace BuiltInEffects
 {
     constexpr const char* swarmGuitarId = "torqwave:swarm-guitar";
 
-    juce::PluginDescription swarmGuitarDescription();
+    torq::PluginDescription swarmGuitarDescription();
 
     /** Its factory presets, each with its category (SwarmGuitarPresets.cpp). */
     std::vector<EffectPresets::Factory> swarmGuitarPresets();
@@ -55,7 +55,7 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
 
         /** How many notes are sounding, fading ones among them. */
@@ -74,17 +74,17 @@ namespace BuiltInEffects
         /** Whether it plays strings (false) or a swarm of oscillators (true). */
         bool isSwarm() const;
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
         /** For its window: a parameter by its ID, the two choices, how hard each string (by its
             place on the guitar, 0 the lowest) rang in the last block, the loudest of every guitar's
             and note's, and the note played last (-1 before any). Safe from the message thread. */
-        juce::RangedAudioParameter* parameterFor (const juce::String& id) const;
-        juce::AudioParameterChoice* tuningParameter() const noexcept    { return tuning; }
-        juce::AudioParameterChoice* ampParameter() const noexcept       { return amp; }
-        juce::AudioParameterChoice* sourceParameter() const noexcept    { return source; }
-        juce::AudioParameterChoice* strumSyncParameter() const noexcept { return strumSync; }
-        float getStringLevel (int string) const noexcept                { return ringing[(size_t) juce::jlimit (0, maxStrings - 1, string)].load (std::memory_order_relaxed); }
+        torq::RangedAudioParameter* parameterFor (const torq::String& id) const;
+        torq::AudioParameterChoice* tuningParameter() const noexcept    { return tuning; }
+        torq::AudioParameterChoice* ampParameter() const noexcept       { return amp; }
+        torq::AudioParameterChoice* sourceParameter() const noexcept    { return source; }
+        torq::AudioParameterChoice* strumSyncParameter() const noexcept { return strumSync; }
+        float getStringLevel (int string) const noexcept                { return ringing[(size_t) torq::jlimit (0, maxStrings - 1, string)].load (std::memory_order_relaxed); }
         int getLastNote() const noexcept                                { return lastNote.load (std::memory_order_relaxed); }
 
     private:
@@ -99,7 +99,7 @@ namespace BuiltInEffects
             float pluckLevel = 0.0f;
             int excite = -1, period = 0, lag = 0;   // the pluck going in: where it is, the burst's length, the pick's comb
             float exciteLevel = 0.0f, exciteLowpass = 0.0f, exciteCoefficient = 1.0f;
-            juce::uint32 seed = 0, plucks = 0;
+            torq::uint32 seed = 0, plucks = 0;
         };
 
         /** One oscillator of a swarm. */
@@ -129,10 +129,10 @@ namespace BuiltInEffects
             int note = -1;
             bool down = false, held = false, dying = false;
             float velocity = 0.0f, gain = 1.0f;
-            juce::uint32 age = 0;
-            juce::int64 sinceTouch = 0;    // samples since it was last plucked or let go
+            torq::uint32 age = 0;
+            torq::int64 sinceTouch = 0;    // samples since it was last plucked or let go
             double strumAt = 0.0;          // when the next repeated strum is due, in samples since the note began
-            juce::int64 played = 0;        // samples since the note began
+            torq::int64 played = 0;        // samples since the note began
             bool upstroke = false;
             std::array<std::array<String, maxStrings>, maxLayers> strings;
             Swarm swarm;
@@ -163,7 +163,7 @@ namespace BuiltInEffects
         void noteOn (int note, float velocity);
         void noteOff (int note);
         void allOff (bool fade);
-        void controller (const juce::MidiMessage&);
+        void controller (const torq::MidiMessage&);
         void strum (Voice&, int startingIn, bool repeated);
         void tune (Voice&);
         void free (Voice&);
@@ -180,18 +180,18 @@ namespace BuiltInEffects
         double repeatEvery() const;    // samples between repeated strums (or swarm pulses); 0, none
         int layerCount() const;
 
-        juce::AudioParameterFloat *strings = nullptr, *detune = nullptr, *strumTime = nullptr, *strumRate = nullptr, *layers = nullptr,
+        torq::AudioParameterFloat *strings = nullptr, *detune = nullptr, *strumTime = nullptr, *strumRate = nullptr, *layers = nullptr,
                                   *width = nullptr, *pick = nullptr, *brightness = nullptr, *sustain = nullptr, *release = nullptr,
                                   *drive = nullptr, *tone = nullptr, *level = nullptr,
                                   *spread = nullptr, *converge = nullptr, *glideTime = nullptr, *drift = nullptr, *attack = nullptr,
                                   *decay = nullptr, *sustainLevel = nullptr, *cutoff = nullptr, *resonance = nullptr, *filterEnvelope = nullptr,
                                   *velocitySense = nullptr;
-        juce::AudioParameterChoice *tuning = nullptr, *amp = nullptr, *source = nullptr, *strumSync = nullptr;
+        torq::AudioParameterChoice *tuning = nullptr, *amp = nullptr, *source = nullptr, *strumSync = nullptr;
 
         std::array<Voice, numVoices> voices;
         std::array<Amp, maxLayers> amps;
         std::array<std::vector<float>, maxLayers> buses;
-        juce::uint32 counter = 0;
+        torq::uint32 counter = 0;
         double rate = 48000.0;
         int mask = 0;
         float bend = 0.0f, volume = 1.0f, expression = 1.0f;
@@ -207,6 +207,6 @@ namespace BuiltInEffects
         double tempo = 120.0;          // the session's, for Strum Sync; 120 with no session playing it
         float glideFrom = -1.0f;       // the note the next glides from; below 0, none yet
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwarmGuitarProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwarmGuitarProcessor)
     };
 }

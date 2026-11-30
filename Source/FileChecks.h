@@ -9,18 +9,18 @@
 class FileChecks
 {
 public:
-    using Checker = std::function<bool (const juce::File&)>;
+    using Checker = std::function<bool (const torq::File&)>;
 
     /** Results older than maxAgeMs are checked again the next time they are asked for, so a
         volume that comes back (or goes away) shows within a few seconds. */
-    explicit FileChecks (Checker = [] (const juce::File& f) { return f.existsAsFile(); }, int maxAgeMs = 5000);
+    explicit FileChecks (Checker = [] (const torq::File& f) { return f.existsAsFile(); }, int maxAgeMs = 5000);
     ~FileChecks();
 
     enum class Known { unknown, exists, missing };
 
     /** What is known of the file now; an unknown or old result starts a check (one at a time per
         file). Message thread. */
-    Known check (const juce::File&);
+    Known check (const torq::File&);
 
     /** Called on the message thread when a check finds something new. */
     std::function<void()> onChange;
@@ -38,13 +38,13 @@ private:
 /** Reads an audio file on a thread of its own, then hands the result to the message thread. */
 namespace BackgroundLoad
 {
-    using Loader = std::function<AudioFileIO::Loaded (const juce::File&)>;
+    using Loader = std::function<AudioFileIO::Loaded (const torq::File&)>;
 
     /** The file read with the basic formats, as the engine reads them, or an empty result with no
         error when the file isn't there. */
-    AudioFileIO::Loaded readIfThere (const juce::File&);
+    AudioFileIO::Loaded readIfThere (const torq::File&);
 
     /** Starts the load and returns at once; onLoaded runs on the message thread when it is done.
         Anything onLoaded uses must check it is still alive. */
-    void start (const juce::File&, std::function<void (AudioFileIO::Loaded)> onLoaded, Loader = readIfThere);
+    void start (const torq::File&, std::function<void (AudioFileIO::Loaded)> onLoaded, Loader = readIfThere);
 }

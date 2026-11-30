@@ -16,7 +16,7 @@ SequencerDocument::SequencerDocument()
     history.push_back ({ SequenceFile::Sequence(), {} });
 }
 
-void SequencerDocument::open (SequenceFile::Sequence q, const juce::File& f)
+void SequencerDocument::open (SequenceFile::Sequence q, const torq::File& f)
 {
     history.clear();
     history.push_back ({ std::move (q), {} });
@@ -25,7 +25,7 @@ void SequencerDocument::open (SequenceFile::Sequence q, const juce::File& f)
     file = f;
 }
 
-void SequencerDocument::apply (SequenceFile::Sequence q, const juce::String& description)
+void SequencerDocument::apply (SequenceFile::Sequence q, const torq::String& description)
 {
     if (same (q, get()))
         return;
@@ -45,7 +45,7 @@ void SequencerDocument::apply (SequenceFile::Sequence q, const juce::String& des
     }
 }
 
-juce::String SequencerDocument::saveTo (const juce::File& target, std::shared_ptr<const juce::XmlElement> voice)
+torq::String SequencerDocument::saveTo (const torq::File& target, std::shared_ptr<const torq::XmlElement> voice)
 {
     auto q = get();
 
@@ -64,7 +64,7 @@ juce::String SequencerDocument::saveTo (const juce::File& target, std::shared_pt
     return {};
 }
 
-void SequencerDocument::keepVoice (std::shared_ptr<const juce::XmlElement> voice)
+void SequencerDocument::keepVoice (std::shared_ptr<const torq::XmlElement> voice)
 {
     const auto old = get().voice;
 
@@ -104,7 +104,7 @@ SessionState SequencerDocument::withSequence (const Built& b, const SequenceFile
     return s;
 }
 
-std::optional<SessionState> SequencerDocument::heldOver (const SessionState& state, juce::uint32 clipId)
+std::optional<SessionState> SequencerDocument::heldOver (const SessionState& state, torq::uint32 clipId)
 {
     const auto found = state.findNoteClip (clipId);
 
@@ -119,12 +119,12 @@ std::optional<SessionState> SequencerDocument::heldOver (const SessionState& sta
         return std::nullopt;
 
     c.loopLength = period;
-    c.length = juce::jmax (c.length, (juce::int64) (4.0 * 3600.0 * s.sampleRate));
+    c.length = torq::jmax (c.length, (torq::int64) (4.0 * 3600.0 * s.sampleRate));
     c.length -= c.length % period;
     return s;
 }
 
-SequenceFile::Sequence SequencerDocument::withClip (const SequenceFile::Sequence& q, const SessionState& s, juce::uint32 clipId)
+SequenceFile::Sequence SequencerDocument::withClip (const SequenceFile::Sequence& q, const SessionState& s, torq::uint32 clipId)
 {
     const auto read = SequenceFile::fromClip (s, clipId, nullptr);
 
@@ -149,14 +149,14 @@ SequenceFile::Sequence SequencerDocument::variationOf (const SequenceFile::Seque
     return v;
 }
 
-SequenceFile::Sequence SequencerDocument::blank (const juce::String& name, int bars, int beatsPerBar, double tempo)
+SequenceFile::Sequence SequencerDocument::blank (const torq::String& name, int bars, int beatsPerBar, double tempo)
 {
     SequenceFile::Sequence q;
     q.name = name;
     q.role = "Inbox";
-    q.beatsPerBar = juce::jlimit (1, 16, beatsPerBar);
+    q.beatsPerBar = torq::jlimit (1, 16, beatsPerBar);
     q.writtenTempo = tempo;
-    q.length = (juce::int64) juce::jmax (1, bars) * q.beatsPerBar * SequenceFile::ticksPerBeat;
+    q.length = (torq::int64) torq::jmax (1, bars) * q.beatsPerBar * SequenceFile::ticksPerBeat;
     return q;
 }
 
@@ -172,18 +172,18 @@ SequencerPlayer::SequencerPlayer()
 
 SequencerPlayer::~SequencerPlayer() = default;
 
-void SequencerPlayer::setState (std::shared_ptr<const SessionState> s, juce::uint32 track)
+void SequencerPlayer::setState (std::shared_ptr<const SessionState> s, torq::uint32 track)
 {
-    juce::int64 last = 0;
+    torq::int64 last = 0;
 
     if (s != nullptr)
         if (const auto* t = s->findTrack (track))
             for (auto& c : t->noteClips)
-                last = juce::jmax (last, c.position + c.length);
+                last = torq::jmax (last, c.position + c.length);
 
     std::shared_ptr<const SessionState> old;
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         old = std::exchange (state, std::move (s));
         trackId = track;
         end = last;
@@ -204,8 +204,8 @@ void SequencerPlayer::stop()
 
 void SequencerPlayer::audition (int pitch, float velocity)
 {
-    auto m = velocity > 0.0f ? juce::MidiMessage::noteOn (1, pitch, velocity) : juce::MidiMessage::noteOff (1, pitch);
-    m.setTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001);
+    auto m = velocity > 0.0f ? torq::MidiMessage::noteOn (1, pitch, velocity) : torq::MidiMessage::noteOff (1, pitch);
+    m.setTimeStamp (torq::Time::getMillisecondCounterHiRes() * 0.001);
     collector.addMessageToQueue (m);
 }
 
@@ -213,30 +213,30 @@ void SequencerPlayer::prepareToPlay (int samplesPerBlockExpected, double sampleR
 {
     rate = sampleRate > 0.0 ? sampleRate : 48000.0;
     collector.reset (rate);
-    const auto frames = juce::jmax (TrackEffects::maxBlock, samplesPerBlockExpected);
+    const auto frames = torq::jmax (TrackEffects::maxBlock, samplesPerBlockExpected);
     buffers.reserve (frames);
     mix.setSize (2, frames);
 }
 
-void SequencerPlayer::renderRun (const SessionState& s, juce::int64 start, int destStart, int numFrames, const SessionMixer::Live* live)
+void SequencerPlayer::renderRun (const SessionState& s, torq::int64 start, int destStart, int numFrames, const SessionMixer::Live* live)
 {
     // In pieces no longer than the effects take at once; live notes go with the first.
     for (int done = 0; done < numFrames;)
     {
-        const auto n = juce::jmin (numFrames - done, TrackEffects::maxBlock);
+        const auto n = torq::jmin (numFrames - done, TrackEffects::maxBlock);
         effects.setLiveMidi (trackId, done == 0 && destStart == 0 ? &liveBlock : nullptr);
         SessionMixer::render (s, start + done, mix, destStart + done, n, buffers, &effects, live);
         done += n;
     }
 }
 
-void SequencerPlayer::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+void SequencerPlayer::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     info.clearActiveBufferRegion();
     liveBlock.clear();
     collector.removeNextBlockOfMessages (liveBlock, info.numSamples);
 
-    const juce::SpinLock::ScopedTryLockType sl (lock);
+    const torq::SpinLock::ScopedTryLockType sl (lock);
 
     if (! sl.isLocked() || state == nullptr || info.numSamples > mix.getNumSamples() || info.buffer->getNumChannels() == 0)
         return;
@@ -245,7 +245,7 @@ void SequencerPlayer::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     const auto now = playing.load();
 
     if (! liveBlock.isEmpty())
-        idleFrames = (juce::int64) (3.0 * rate);
+        idleFrames = (torq::int64) (3.0 * rate);
 
     // Stopping: the instruments' notes end. Starting from the top: they start afresh, the
     // first block's notes played (endNotes would leave them out).
@@ -284,7 +284,7 @@ void SequencerPlayer::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
                     effects.endHeldNotes (t.id);
             }
 
-            const auto n = free ? info.numSamples - done : (int) juce::jmin ((juce::int64) (info.numSamples - done), end - at);
+            const auto n = free ? info.numSamples - done : (int) torq::jmin ((torq::int64) (info.numSamples - done), end - at);
             renderRun (s, at, done, n, nullptr);
 
             if (click.load())
@@ -319,6 +319,6 @@ void SequencerPlayer::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
         return;
     }
 
-    for (int ch = 0; ch < juce::jmin (2, info.buffer->getNumChannels()); ++ch)
+    for (int ch = 0; ch < torq::jmin (2, info.buffer->getNumChannels()); ++ch)
         info.buffer->addFrom (ch, info.startSample, mix, ch, 0, info.numSamples);
 }

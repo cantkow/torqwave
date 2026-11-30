@@ -18,7 +18,7 @@ std::function<double()> sessionTempo;
 double auditionSpeed()
 {
     const auto tempo = sessionTempo != nullptr ? sessionTempo() : 0.0;
-    return tempo > 0.0 ? juce::jlimit (20.0, 999.0, tempo) / 125.0 : 1.0;
+    return tempo > 0.0 ? torq::jlimit (20.0, 999.0, tempo) / 125.0 : 1.0;
 }
 
 namespace
@@ -27,12 +27,12 @@ namespace
     bool auditionOn = true;
     bool auditionLoop = false;
 
-    int indexOfKey (juce::juce_wchar key)
+    int indexOfKey (torq::torq_wchar key)
     {
-        return playingKeys().indexOfChar (juce::CharacterFunctions::toLowerCase (key));
+        return playingKeys().indexOfChar (torq::CharacterFunctions::toLowerCase (key));
     }
 
-    EffectPresets::Bar* presetsRowIn (juce::Component& c)
+    EffectPresets::Bar* presetsRowIn (torq::Component& c)
     {
         if (auto* bar = dynamic_cast<EffectPresets::Bar*> (&c))
             return bar;
@@ -47,20 +47,20 @@ namespace
 
 Layout getLayout()                              { return layout; }
 void setLayout (Layout l)                       { layout = l; }
-juce::String keyOf (Layout l)                   { return l == Layout::aRow ? "a" : "q"; }
-Layout layoutOf (const juce::String& key)       { return key == "a" ? Layout::aRow : Layout::qRow; }
-juce::String playingKeys()                      { return layout == Layout::aRow ? "awsedftgyhujkolp;'" : "q2w3er5t6y7ui9o0p"; }
+torq::String keyOf (Layout l)                   { return l == Layout::aRow ? "a" : "q"; }
+Layout layoutOf (const torq::String& key)       { return key == "a" ? Layout::aRow : Layout::qRow; }
+torq::String playingKeys()                      { return layout == Layout::aRow ? "awsedftgyhujkolp;'" : "q2w3er5t6y7ui9o0p"; }
 
 bool getAudition()                              { return auditionOn; }
 void setAudition (bool on)                      { auditionOn = on; }
 bool getAuditionLoop()                          { return auditionLoop; }
 void setAuditionLoop (bool on)                  { auditionLoop = on; }
 
-Kind kindFor (juce::AudioProcessor& p)
+Kind kindFor (torq::AudioProcessor& p)
 {
     if (auto* synth = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (&p))
     {
-        juce::String category;
+        torq::String category;
 
         for (auto& patch : WaveSynth::factoryPatches())
             if (patch.name == synth->getPatchName())
@@ -123,31 +123,31 @@ namespace
 int getPattern (Kind k)
 {
     const auto i = chosenPatterns[(size_t) k];
-    return juce::isPositiveAndBelow (i, (int) patternsFor (k).size()) ? i : 0;
+    return torq::isPositiveAndBelow (i, (int) patternsFor (k).size()) ? i : 0;
 }
 
 void setPattern (Kind k, int index)
 {
-    chosenPatterns[(size_t) k] = juce::jlimit (0, (int) patternsFor (k).size() - 1, index);
+    chosenPatterns[(size_t) k] = torq::jlimit (0, (int) patternsFor (k).size() - 1, index);
 }
 
-juce::String getPatternChoices()
+torq::String getPatternChoices()
 {
-    juce::StringArray out;
+    torq::StringArray out;
 
     for (size_t i = 0; i < kindNames.size(); ++i)
         if (chosenPatterns[i] > 0)
-            out.add (juce::String (kindNames[i]) + "=" + patternsFor ((Kind) i)[(size_t) getPattern ((Kind) i)].name);
+            out.add (torq::String (kindNames[i]) + "=" + patternsFor ((Kind) i)[(size_t) getPattern ((Kind) i)].name);
 
     return out.joinIntoString (";");
 }
 
-void setPatternChoices (const juce::String& text)
+void setPatternChoices (const torq::String& text)
 {
     // By name, so a pattern added or moved in a later version keeps the one chosen.
     chosenPatterns.fill (0);
 
-    for (auto& item : juce::StringArray::fromTokens (text, ";", ""))
+    for (auto& item : torq::StringArray::fromTokens (text, ";", ""))
         for (size_t i = 0; i < kindNames.size(); ++i)
             if (item.upToFirstOccurrenceOf ("=", false, false) == kindNames[i])
             {
@@ -159,13 +159,13 @@ void setPatternChoices (const juce::String& text)
             }
 }
 
-const Pattern& patternFor (juce::AudioProcessor& p)
+const Pattern& patternFor (torq::AudioProcessor& p)
 {
     const auto kind = kindFor (p);
     return patternsFor (kind)[(size_t) getPattern (kind)];
 }
 
-std::vector<PhraseNote> phraseFor (juce::AudioProcessor& p)
+std::vector<PhraseNote> phraseFor (torq::AudioProcessor& p)
 {
     return patternFor (p).notes;
 }
@@ -179,12 +179,12 @@ void Auditioner::start (std::vector<PhraseNote> notes, bool loop, double roundMs
     for (auto& n : notes)
     {
         phrase.push_back ({ n, false, false });
-        end = juce::jmax (end, n.startMs + n.lengthMs);
+        end = torq::jmax (end, n.startMs + n.lengthMs);
     }
 
     // A round: the phrase and a breath, to the next whole beat at 125 BPM, two beats at least.
     constexpr double beat = 480.0;
-    loopLength = roundMs > 0.0 ? roundMs : juce::jmax (2.0 * beat, std::ceil ((end + 200.0) / beat) * beat);
+    loopLength = roundMs > 0.0 ? roundMs : torq::jmax (2.0 * beat, std::ceil ((end + 200.0) / beat) * beat);
     looping = loop;
     at = 0.0;
     advance (0.0);
@@ -262,16 +262,16 @@ void Auditioner::advance (double milliseconds)
     }
 }
 
-int noteFor (juce::juce_wchar key, int octave)
+int noteFor (torq::torq_wchar key, int octave)
 {
     const auto index = indexOfKey (key);
     const auto note = 12 * (octave + 1) + index;
-    return index >= 0 && juce::isPositiveAndBelow (note, 128) ? note : -1;
+    return index >= 0 && torq::isPositiveAndBelow (note, 128) ? note : -1;
 }
 
-EffectPresets::Bar* presetsRow (juce::Component& editor)       { return presetsRowIn (editor); }
+EffectPresets::Bar* presetsRow (torq::Component& editor)       { return presetsRowIn (editor); }
 
-bool toggleFavourite (juce::AudioProcessor& p, bool* handled)
+bool toggleFavourite (torq::AudioProcessor& p, bool* handled)
 {
     auto* synth = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (&p);
     const auto known = synth != nullptr && std::any_of (WaveSynth::factoryPatches().begin(), WaveSynth::factoryPatches().end(),
@@ -283,7 +283,7 @@ bool toggleFavourite (juce::AudioProcessor& p, bool* handled)
     return known && WaveSynth::Favourites::shared().toggle (synth->getPatchName());
 }
 
-juce::String stepSound (juce::AudioProcessor& p, juce::Component* editor, int by)
+torq::String stepSound (torq::AudioProcessor& p, torq::Component* editor, int by)
 {
     if (by == 0)
         return {};
@@ -293,7 +293,7 @@ juce::String stepSound (juce::AudioProcessor& p, juce::Component* editor, int by
     {
         const auto loaded = synth->stepPatch (by);
         return loaded >= 0 ? WaveSynth::factoryPatches()[(size_t) loaded].name
-                           : synth->isBrowsingDecrypted() || synth->isBrowsingComplex() ? synth->getPatchName() : juce::String();   // a Decrypted or Complex patch
+                           : synth->isBrowsingDecrypted() || synth->isBrowsingComplex() ? synth->getPatchName() : torq::String();   // a Decrypted or Complex patch
     }
 
     if (editor != nullptr)
@@ -303,7 +303,7 @@ juce::String stepSound (juce::AudioProcessor& p, juce::Component* editor, int by
     return {};
 }
 
-int velocityFor (const juce::Component& inWindow)
+int velocityFor (const torq::Component& inWindow)
 {
     // The strip is beside the editor in what holds them both: looked for from the component upwards.
     for (auto* c = &inWindow; c != nullptr; c = c->getParentComponent())
@@ -318,9 +318,9 @@ int velocityFor (const juce::Component& inWindow)
 namespace
 {
     /** The strips there are, for silenceEveryStrip(). Message thread only. */
-    juce::Array<Strip*>& everyStrip()
+    torq::Array<Strip*>& everyStrip()
     {
-        static juce::Array<Strip*> strips;
+        static torq::Array<Strip*> strips;
         return strips;
     }
 }
@@ -334,7 +334,7 @@ void silenceEveryStrip()
     }
 }
 
-Strip::Strip (std::function<void (const juce::MidiMessage&)> send) : sendMessage (std::move (send))
+Strip::Strip (std::function<void (const torq::MidiMessage&)> send) : sendMessage (std::move (send))
 {
     everyStrip().add (this);
     sounding.fill (-1);
@@ -349,14 +349,14 @@ Strip::Strip (std::function<void (const juce::MidiMessage&)> send) : sendMessage
 
     for (auto* l : { &settings, &hint })
     {
-        l->setFont (juce::Font (juce::FontOptions (11.5f)));
+        l->setFont (torq::Font (torq::FontOptions (11.5f)));
         l->setInterceptsMouseClicks (false, false);
         addAndMakeVisible (*l);
     }
 
-    Theme::follow (settings, juce::Label::textColourId, Theme::text);
-    Theme::follow (hint, juce::Label::textColourId, Theme::dimText);
-    hint.setJustificationType (juce::Justification::centredRight);
+    Theme::follow (settings, torq::Label::textColourId, Theme::text);
+    Theme::follow (hint, torq::Label::textColourId, Theme::dimText);
+    hint.setJustificationType (torq::Justification::centredRight);
     layoutButton.setTooltip ("Which of the computer's keys play: the Q row (Q W E R T Y U I, with 2 3 5 6 7 for the black keys) or the A row (A S D F G H J K L, with W E T Y U)");
     layoutButton.setWantsKeyboardFocus (false);
     layoutButton.onClick = [this]
@@ -384,16 +384,16 @@ Strip::~Strip()
 void Strip::showSettings()
 {
     const auto q = getLayout() == Layout::qRow;
-    settings.setText ("Keys play from C" + juce::String (octave) + " at velocity " + juce::String (velocity), juce::dontSendNotification);
+    settings.setText ("Keys play from C" + torq::String (octave) + " at velocity " + torq::String (velocity), torq::dontSendNotification);
     layoutButton.setButtonText (q ? "Q row" : "A row");
-    hint.setText (juce::String (q ? "Play: Q to P, 2 3 5 6 7 9 0" : "Play: A to ', W E T Y U O P")
-                      + juce::String::fromUTF8 ("   Octave: Z X   Velocity: C V   Sound: \xe2\x86\x90 \xe2\x86\x92"), juce::dontSendNotification);
+    hint.setText (torq::String (q ? "Play: Q to P, 2 3 5 6 7 9 0" : "Play: A to ', W E T Y U O P")
+                      + torq::String::fromUTF8 ("   Octave: Z X   Velocity: C V   Sound: \xe2\x86\x90 \xe2\x86\x92"), torq::dontSendNotification);
 }
 
 void Strip::setOctave (int o)
 {
     const auto before = octave;
-    octave = juce::jlimit (lowestOctave, highestOctave, o);
+    octave = torq::jlimit (lowestOctave, highestOctave, o);
     showSettings();
 
     // A phrase playing moves with the keys: it starts again an octave up or down.
@@ -403,14 +403,14 @@ void Strip::setOctave (int o)
 
 void Strip::setVelocity (int v)
 {
-    velocity = juce::jlimit (1, 127, v);
+    velocity = torq::jlimit (1, 127, v);
     keyboard.setVelocity ((float) velocity / 127.0f, false);
     showSettings();
 }
 
-bool Strip::keyDown (juce::juce_wchar key)
+bool Strip::keyDown (torq::torq_wchar key)
 {
-    const auto lower = juce::CharacterFunctions::toLowerCase (key);
+    const auto lower = torq::CharacterFunctions::toLowerCase (key);
 
     if (lower == 'z' || lower == 'x')
     {
@@ -448,14 +448,14 @@ bool Strip::keyDown (juce::juce_wchar key)
                 auditioner.stop();
             sounding[(size_t) index] = note;
             state.noteOn (1, note, (float) velocity / 127.0f);
-            lastTick = juce::Time::getMillisecondCounterHiRes();
+            lastTick = torq::Time::getMillisecondCounterHiRes();
             startTimerHz (60);
         }
 
     return true;
 }
 
-bool Strip::keyUp (juce::juce_wchar key)
+bool Strip::keyUp (torq::torq_wchar key)
 {
     const auto index = indexOfKey (key);
 
@@ -480,7 +480,7 @@ bool Strip::readKeys (bool enabled)
     for (int i = 0; i < keys.length(); ++i)
     {
         const auto key = keys[i];
-        const auto down = enabled && juce::KeyPress::isKeyCurrentlyDown ((int) key);
+        const auto down = enabled && torq::KeyPress::isKeyCurrentlyDown ((int) key);
 
         if (down)
             keyDown (key);
@@ -507,17 +507,17 @@ void Strip::audition (std::vector<PhraseNote> notes, bool followOctave, double r
 
     if (followOctave)
         for (auto& n : shifted)
-            n.note = juce::jlimit (0, 127, n.note + 12 * (octave - 3));
+            n.note = torq::jlimit (0, 127, n.note + 12 * (octave - 3));
 
     auditioner.start (std::move (shifted), getAuditionLoop(), phraseRound);
-    lastTick = juce::Time::getMillisecondCounterHiRes();
+    lastTick = torq::Time::getMillisecondCounterHiRes();
     startTimerHz (60);
 }
 
 void Strip::timerCallback()
 {
     const auto keys = playingKeys();
-    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto now = torq::Time::getMillisecondCounterHiRes();
     auditioner.advance ((now - lastTick) * auditionSpeed());    // the session's tempo, read as it goes
     lastTick = now;
     // A key's release can go unheard (the window losing the keyboard mid-note): a key no longer down lets go of its note.
@@ -526,7 +526,7 @@ void Strip::timerCallback()
     for (int i = 0; i < keys.length(); ++i)
         if (sounding[(size_t) i] >= 0)
         {
-            if (juce::KeyPress::isKeyCurrentlyDown ((int) keys[i]))
+            if (torq::KeyPress::isKeyCurrentlyDown ((int) keys[i]))
                 any = true;
             else
                 keyUp (keys[i]);
@@ -546,26 +546,26 @@ void Strip::allUp()
     state.allNotesOff (1);
 }
 
-void Strip::handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float v)
+void Strip::handleNoteOn (torq::MidiKeyboardState*, int channel, int note, float v)
 {
     if (aboutToPlay != nullptr)
         aboutToPlay();
 
     if (sendMessage != nullptr)
-        sendMessage (juce::MidiMessage::noteOn (channel, note, v));
+        sendMessage (torq::MidiMessage::noteOn (channel, note, v));
 }
 
-void Strip::handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float v)
+void Strip::handleNoteOff (torq::MidiKeyboardState*, int channel, int note, float v)
 {
     if (sendMessage != nullptr)
-        sendMessage (juce::MidiMessage::noteOff (channel, note, v));
+        sendMessage (torq::MidiMessage::noteOff (channel, note, v));
 }
 
 void Strip::resized()
 {
     auto area = getLocalBounds().reduced (6, 2);
     auto top = area.removeFromTop (18);
-    settings.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 2)));
+    settings.setBounds (top.removeFromLeft (torq::jmin (220, top.getWidth() / 2)));
     layoutButton.setBounds (top.removeFromLeft (52).reduced (0, 1));
     top.removeFromLeft (10);
     hint.setBounds (top);
@@ -573,7 +573,7 @@ void Strip::resized()
     keyboard.setBounds (area.withTrimmedTop (2));
 }
 
-void Strip::paint (juce::Graphics& g)
+void Strip::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
     g.setColour (Theme::line);

@@ -17,8 +17,8 @@ const std::vector<Spec>& specs()
 Spec specFor (double targetLufs, double toleranceLu, double maxTruePeak)
 {
     for (auto& spec : specs())
-        if (juce::exactlyEqual (spec.targetLufs, targetLufs) && juce::exactlyEqual (spec.toleranceLu, toleranceLu)
-            && juce::exactlyEqual (spec.maxTruePeak, maxTruePeak))
+        if (torq::exactlyEqual (spec.targetLufs, targetLufs) && torq::exactlyEqual (spec.toleranceLu, toleranceLu)
+            && torq::exactlyEqual (spec.maxTruePeak, maxTruePeak))
             return spec;
 
     return { "Delivery spec " + Loudness::format (targetLufs, "LUFS"), targetLufs, toleranceLu, maxTruePeak };
@@ -34,19 +34,19 @@ std::vector<Line> check (const Spec& spec, const Loudness::Result& r)
     std::vector<Line> lines;
     const auto integratedPasses = std::isfinite (r.integrated) && std::abs (r.integrated - spec.targetLufs) <= spec.toleranceLu + 1.0e-9;
     lines.push_back ({ "Integrated loudness", Loudness::format (r.integrated, "LUFS"),
-                       Loudness::format (spec.targetLufs, "LUFS") + " +/- " + juce::String (spec.toleranceLu, 1) + " LU", integratedPasses });
+                       Loudness::format (spec.targetLufs, "LUFS") + " +/- " + torq::String (spec.toleranceLu, 1) + " LU", integratedPasses });
     lines.push_back ({ "True peak", Loudness::format (r.truePeak, "dBTP"), "at most " + Loudness::format (spec.maxTruePeak, "dBTP"),
                        ! (r.truePeak > spec.maxTruePeak + 1.0e-9) });
-    lines.push_back ({ "Loudness range", juce::String (r.range, 1) + " LU", {}, true });
+    lines.push_back ({ "Loudness range", torq::String (r.range, 1) + " LU", {}, true });
     lines.push_back ({ "Loudest momentary", Loudness::format (r.maxMomentary, "LUFS"), {}, true });
     lines.push_back ({ "Loudest short-term", Loudness::format (r.maxShortTerm, "LUFS"), {}, true });
     lines.push_back ({ "Sample peak", Loudness::format (r.samplePeak, "dBFS"), {}, true });
     return lines;
 }
 
-juce::String summary (const Spec& spec, const Loudness::Result& after)
+torq::String summary (const Spec& spec, const Loudness::Result& after)
 {
-    return juce::String (passes (spec, after) ? "meets it at " : "does not meet it, at ") + Loudness::format (after.integrated, "LUFS")
+    return torq::String (passes (spec, after) ? "meets it at " : "does not meet it, at ") + Loudness::format (after.integrated, "LUFS")
            + ", true peak " + Loudness::format (after.truePeak, "dBTP");
 }
 
@@ -56,7 +56,7 @@ bool passes (const Spec& spec, const Loudness::Result& r)
     return std::all_of (lines.begin(), lines.end(), [] (auto& l) { return l.pass; });
 }
 
-Delivered deliver (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const Spec& spec,
+Delivered deliver (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const Spec& spec,
                    const std::function<bool (float)>& progress)
 {
     Delivered d;
@@ -112,7 +112,7 @@ Delivered deliver (const AudioSnapshot& audio, juce::int64 start, juce::int64 en
     return d;
 }
 
-Stems planStems (const Spec& spec, const juce::AudioBuffer<float>& mix, double sampleRate, int stems, const juce::String& title)
+Stems planStems (const Spec& spec, const torq::AudioBuffer<float>& mix, double sampleRate, int stems, const torq::String& title)
 {
     Stems plan;
     Delivered d;
@@ -125,11 +125,11 @@ Stems planStems (const Spec& spec, const juce::AudioBuffer<float>& mix, double s
     }
 
     d.gainDb = plan.gainDb = spec.targetLufs - d.before.integrated;
-    juce::AudioBuffer<float> gained (mix);
-    gained.applyGain ((float) juce::Decibels::decibelsToGain (plan.gainDb, -1000.0));
+    torq::AudioBuffer<float> gained (mix);
+    gained.applyGain ((float) torq::Decibels::decibelsToGain (plan.gainDb, -1000.0));
     d.after = Loudness::measure (gained, sampleRate);
 
-    plan.report = report (spec, d, title).replace ("Gain: ", juce::String (stems) + " stems, each with the same gain: ", false);
+    plan.report = report (spec, d, title).replace ("Gain: ", torq::String (stems) + " stems, each with the same gain: ", false);
 
     if (d.after.truePeak > spec.maxTruePeak)
         plan.report << "\nThe mix's true peak passes the ceiling: it would need limiting, which the stems can't carry and still add up to the mix.";
@@ -137,14 +137,14 @@ Stems planStems (const Spec& spec, const juce::AudioBuffer<float>& mix, double s
     return plan;
 }
 
-juce::String report (const Spec& spec, const Delivered& d, const juce::String& title)
+torq::String report (const Spec& spec, const Delivered& d, const torq::String& title)
 {
-    juce::StringArray out;
+    torq::StringArray out;
     out.add (title);
-    out.add ("Delivery spec: " + spec.name + " (" + Loudness::format (spec.targetLufs, "LUFS") + " +/- " + juce::String (spec.toleranceLu, 1)
+    out.add ("Delivery spec: " + spec.name + " (" + Loudness::format (spec.targetLufs, "LUFS") + " +/- " + torq::String (spec.toleranceLu, 1)
              + " LU, true peak at most " + Loudness::format (spec.maxTruePeak, "dBTP") + ")");
-    out.add (juce::String (d.gainDb >= 0.0 ? "Gain: +" : "Gain: ") + juce::String (d.gainDb, 2) + " dB"
-             + (d.limited ? ", into a true-peak limiter at " + Loudness::format (spec.maxTruePeak - 0.1, "dBTP") : juce::String()));
+    out.add (torq::String (d.gainDb >= 0.0 ? "Gain: +" : "Gain: ") + torq::String (d.gainDb, 2) + " dB"
+             + (d.limited ? ", into a true-peak limiter at " + Loudness::format (spec.maxTruePeak - 0.1, "dBTP") : torq::String()));
     out.add ({});
 
     const auto now = check (spec, d.after), was = check (spec, d.before);
@@ -152,8 +152,8 @@ juce::String report (const Spec& spec, const Delivered& d, const juce::String& t
     for (size_t i = 0; i < now.size(); ++i)
     {
         const auto& l = now[i];
-        out.add ((l.required.isEmpty() ? juce::String ("      ") : juce::String (l.pass ? "PASS  " : "FAIL  ")) + l.what + ": " + l.measured
-                 + (l.required.isNotEmpty() ? " (" + l.required + ")" : juce::String()) + "; before " + was[i].measured);
+        out.add ((l.required.isEmpty() ? torq::String ("      ") : torq::String (l.pass ? "PASS  " : "FAIL  ")) + l.what + ": " + l.measured
+                 + (l.required.isNotEmpty() ? " (" + l.required + ")" : torq::String()) + "; before " + was[i].measured);
     }
 
     out.add ({});

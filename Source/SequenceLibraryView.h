@@ -26,44 +26,44 @@
     and sub-role. They play, drop and drag like the user's own and can be rated and marked as
     favourites, but can't be moved, renamed or trashed: Copy to My Library or a drag onto one of
     the user's folders makes a copy to change, and Edit in Sequencer opens a new copy. */
-class SequenceLibraryView final : public juce::Component,
-                                  public juce::DragAndDropContainer,
-                                  private juce::Timer
+class SequenceLibraryView final : public torq::Component,
+                                  public torq::DragAndDropContainer,
+                                  private torq::Timer
 {
 public:
-    explicit SequenceLibraryView (juce::File folder = SequenceLibrary::defaultFolder());
+    explicit SequenceLibraryView (torq::File folder = SequenceLibrary::defaultFolder());
     ~SequenceLibraryView() override;
 
     /** Asked by a double-click: put this sequence in the session at the cursor. */
-    std::function<void (const juce::File&)> onUse;
+    std::function<void (const torq::File&)> onUse;
 
     /** Asked by Edit in Sequencer on a sequence's menu: open it in the Sequencer window. */
-    std::function<void (const juce::File&)> onEdit;
+    std::function<void (const torq::File&)> onEdit;
 
     /** The session's key ("A minor", or empty), for Fits the Session. */
-    std::function<juce::String()> getSessionKey;
+    std::function<torq::String()> getSessionKey;
 
     /** The instruments a MIDI file's sequences can be given, for Import MIDI Files. */
-    std::function<juce::Array<juce::PluginDescription>()> getInstruments;
+    std::function<torq::Array<torq::PluginDescription>()> getInstruments;
 
     /** Asked by New: start a new sequence, in this folder ("Drums > Kick", "Pads", or empty for
         the Inbox): the folder selected in the tree, or the one holding the selected sequence, or
         the folder right-clicked for New Sequence Here. */
-    std::function<void (const juce::String& folder)> onNew;
+    std::function<void (const torq::String& folder)> onNew;
 
     /** The folder of what is selected, as onNew gives it ("Drums > Kick > Mine"), or empty. */
-    juce::String selectedFolder() const;
+    torq::String selectedFolder() const;
 
     /** Right-click on a folder: New Sequence Here, New Folder, Show in Finder, and for the user's
         own folders Rename and Move to Trash. */
-    void folderMenu (const juce::StringArray& path);
+    void folderMenu (const torq::StringArray& path);
 
     /** Moves the sequence files into the folder at path (copy: copies them, as from the Finder
         or with Option), then shows the first where it went. Errors are shown. */
-    void dropInto (const juce::StringArray& path, const juce::StringArray& files, bool copy);
+    void dropInto (const torq::StringArray& path, const torq::StringArray& files, bool copy);
 
     /** Opens the folders down to a sequence and selects it (without playing it). */
-    void select (const juce::File&);
+    void select (const torq::File&);
 
     /** The player for clicks (not owned); none leaves clicks silent. */
     void setPreview (SequencePreview*);
@@ -77,14 +77,14 @@ public:
     void refresh();
 
     /** What a drag of this sequence describes, and the file a description names (or none). */
-    static juce::var dragDescriptionFor (const juce::File&);
-    static juce::File fileOfDrag (const juce::var& description);
+    static torq::var dragDescriptionFor (const torq::File&);
+    static torq::File fileOfDrag (const torq::var& description);
 
     /** For tests: the sequences shown, in order. */
-    std::vector<juce::File> shownFiles() const;
-    juce::StringArray shownFolders() const;   // every folder in the tree, as "Drums > Kick"
+    std::vector<torq::File> shownFiles() const;
+    torq::StringArray shownFolders() const;   // every folder in the tree, as "Drums > Kick"
 
-    void setSearch (const juce::String&);
+    void setSearch (const torq::String&);
     void setSort (SequenceLibrary::Sort);
     void setFavouritesOnly (bool);
     void setFitsSession (bool);
@@ -96,77 +96,77 @@ public:
     void setFilters (const SequenceLibrary::Filters&);
 
     /** Similar on a sequence's menu: the same role, style and key, the nearest energy first. */
-    void showSimilar (const juce::File&);
+    void showSimilar (const torq::File&);
 
     /** Saves the filters as they are now under this name (Save Search... asks for it), or shows
         a saved one (a click on it under Saved Searches). Errors are shown. */
-    void saveSearch (const juce::String& name);
-    void applySearch (const juce::String& name);
-    juce::StringArray shownSearches() const;   // under Saved Searches
+    void saveSearch (const torq::String& name);
+    void applySearch (const torq::String& name);
+    torq::StringArray shownSearches() const;   // under Saved Searches
 
     /** Properties... on a sequence's menu: Sequence Properties, then written to its file. */
-    void askForProperties (const juce::File&);
+    void askForProperties (const torq::File&);
 
     /** Asked when Transpose Drops to the Session's Key is switched (in the Filters menu), to keep it. */
     std::function<void (bool)> onTransposeDropsChanged;
 
     /** Shows the library in another folder (the one chosen in Settings). */
-    void setFolder (const juce::File&);
-    const juce::File& getFolder() const noexcept   { return library.getFolder(); }
+    void setFolder (const torq::File&);
+    const torq::File& getFolder() const noexcept   { return library.getFolder(); }
 
     /** The sequences and kits selected, in the tree's order. */
-    juce::Array<juce::File> selectedFiles() const;
+    torq::Array<torq::File> selectedFiles() const;
 
     /** Rates the selected sequences and kits (0 clears it), or marks them all as favourites (or,
         when every one is, unmarks them). Errors are shown. */
     void rateSelected (int rating);
     void toggleFavouriteSelected();
 
-    bool keyPressed (const juce::KeyPress&) override;
+    bool keyPressed (const torq::KeyPress&) override;
 
     void resized() override;
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
 
-    bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray& files, bool& canMoveFiles) override;
+    bool shouldDropFilesWhenDraggedExternally (const torq::DragAndDropTarget::SourceDetails&, torq::StringArray& files, bool& canMoveFiles) override;
 
     /** The Settings row for the library's folder: where it is, Choose... to pick another, and
         Standard to go back to ~/Music/Torqwave/Sequences. `onChange` gets the folder chosen
         (none for the standard one). */
-    class FolderSetting final : public juce::Component
+    class FolderSetting final : public torq::Component
     {
     public:
-        explicit FolderSetting (std::function<void (const juce::File&)> onChange);
+        explicit FolderSetting (std::function<void (const torq::File&)> onChange);
         void resized() override;
 
     private:
         void show();
 
-        std::function<void (const juce::File&)> changed;
-        juce::Label where;
-        juce::TextButton choose { "Choose..." }, standard { "Standard" };
-        std::unique_ptr<juce::FileChooser> chooser;
+        std::function<void (const torq::File&)> changed;
+        torq::Label where;
+        torq::TextButton choose { "Choose..." }, standard { "Standard" };
+        std::unique_ptr<torq::FileChooser> chooser;
     };
 
     /** Asks for a name, then saves these sequences as a kit in Kits and selects it. */
-    void askToMakeKit (const juce::Array<juce::File>& sequences, const juce::String& suggestedName);
+    void askToMakeKit (const torq::Array<torq::File>& sequences, const torq::String& suggestedName);
 
     /** Asks where, then writes the sequence (or each part of a kit) as a Standard MIDI File. */
-    void askToExportMidi (const juce::File&);
+    void askToExportMidi (const torq::File&);
 
     /** Asks for MIDI files, then for the folder and the instrument, and imports them (`folder`:
         the one offered first). */
-    void askToImportMidi (const juce::String& folder);
+    void askToImportMidi (const torq::String& folder);
 
     /** Asks where, then zips the folder at path into a pack. */
-    void askToSavePack (const juce::StringArray& path);
+    void askToSavePack (const torq::StringArray& path);
 
     /** Copies factory presets into the user's library, each in the folder of its role and
         sub-role, then shows the first. Errors are shown. */
-    void copyToLibrary (const juce::Array<juce::File>&);
+    void copyToLibrary (const torq::Array<torq::File>&);
 
     /** Asks for a pack, or opens this one, into the library. */
     void askToOpenPack();
-    void openPack (const juce::File&);
+    void openPack (const torq::File&);
 
 private:
     class FolderItem;
@@ -180,39 +180,39 @@ private:
 
     void rebuild();
     void showImportMenu();
-    void clicked (const juce::File&);
-    void selected (const juce::File&);
+    void clicked (const torq::File&);
+    void selected (const torq::File&);
     void previewChanged();
-    bool isPlaying (const juce::File&) const;
+    bool isPlaying (const torq::File&) const;
     void timerCallback() override;
     void visibilityChanged() override;
-    juce::int64 folderStamp() const;
+    torq::int64 folderStamp() const;
 
     /** Whether a path in the tree is under Presets, and the user's folder it matches (its role and sub-role). */
-    static bool isFactoryPath (const juce::StringArray&);
-    static juce::StringArray ownPathFor (const juce::StringArray&);
+    static bool isFactoryPath (const torq::StringArray&);
+    static torq::StringArray ownPathFor (const torq::StringArray&);
 
     SequenceLibrary library;
     std::vector<SequenceLibrary::Entry> entries;
-    std::vector<juce::StringArray> folderPaths;
-    juce::int64 stamp = 0;
-    juce::TextEditor search;
-    juce::TextButton newButton { "New..." }, folderButton { "Folder" }, stopButton { "Stop" }, playOnButton;
-    juce::ComboBox sortBox, groupBox;
-    juce::TextButton favouritesButton { "Favourites" }, fitsButton { "Fits the Session" }, importButton { "Import..." }, filtersButton { "Filters" };
+    std::vector<torq::StringArray> folderPaths;
+    torq::int64 stamp = 0;
+    torq::TextEditor search;
+    torq::TextButton newButton { "New..." }, folderButton { "Folder" }, stopButton { "Stop" }, playOnButton;
+    torq::ComboBox sortBox, groupBox;
+    torq::TextButton favouritesButton { "Favourites" }, fitsButton { "Fits the Session" }, importButton { "Import..." }, filtersButton { "Filters" };
     SequenceLibrary::Sort sortBy = SequenceLibrary::Sort::name;
     SequenceLibrary::Group groupBy = SequenceLibrary::Group::role;
     SequenceLibrary::Filters picked;          // the Filters menu's part: style, key, role, energy, bars, character, source, nearest energy
-    juce::String shownKey;                    // the session's key the list was filtered by
-    std::unique_ptr<juce::FileChooser> chooser;
+    torq::String shownKey;                    // the session's key the list was filtered by
+    std::unique_ptr<torq::FileChooser> chooser;
     SequencePreview* preview = nullptr;
-    juce::String countText;
-    juce::File startedBySelecting;   // a click's selection started it, so the click doesn't stop it
-    juce::TreeView tree;
+    torq::String countText;
+    torq::File startedBySelecting;   // a click's selection started it, so the click doesn't stop it
+    torq::TreeView tree;
     std::unique_ptr<FolderItem> root;
-    std::unique_ptr<juce::XmlElement> openness;   // the folders opened by hand
+    std::unique_ptr<torq::XmlElement> openness;   // the folders opened by hand
     bool shownNarrowed = false;               // a search or filter chose what the tree shows
-    juce::Label summary;
+    torq::Label summary;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequenceLibraryView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequenceLibraryView)
 };

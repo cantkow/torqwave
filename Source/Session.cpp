@@ -19,17 +19,17 @@
 #include "WaveSynth.h"
 
 //==============================================================================
-juce::int64 SessionState::getLength() const
+torq::int64 SessionState::getLength() const
 {
-    juce::int64 length = 0;
+    torq::int64 length = 0;
 
     for (auto& t : tracks)
     {
         for (auto& c : t.clips)
-            length = juce::jmax (length, c.getEnd());
+            length = torq::jmax (length, c.getEnd());
 
         for (auto& c : t.noteClips)
-            length = juce::jmax (length, c.getEnd());
+            length = torq::jmax (length, c.getEnd());
     }
 
     return length;
@@ -108,7 +108,7 @@ int DrumSound::toGeneralMidi (const std::vector<DrumSound>& map, int kitPitch)
     return kitPitch;
 }
 
-void DrumSound::write (const std::vector<DrumSound>& map, juce::XmlElement& into)
+void DrumSound::write (const std::vector<DrumSound>& map, torq::XmlElement& into)
 {
     for (auto& d : map)
     {
@@ -121,32 +121,32 @@ void DrumSound::write (const std::vector<DrumSound>& map, juce::XmlElement& into
     }
 }
 
-std::vector<DrumSound> DrumSound::read (const juce::XmlElement& drumMap)
+std::vector<DrumSound> DrumSound::read (const torq::XmlElement& drumMap)
 {
     std::vector<DrumSound> map;
 
     for (auto* sound : drumMap.getChildWithTagNameIterator ("SOUND"))
-        if (const auto pitch = sound->getIntAttribute ("pitch", -1); juce::isPositiveAndBelow (pitch, 128))
+        if (const auto pitch = sound->getIntAttribute ("pitch", -1); torq::isPositiveAndBelow (pitch, 128))
         {
             const auto gm = sound->getIntAttribute ("gm", -1);
-            map.push_back ({ pitch, sound->getStringAttribute ("name"), juce::isPositiveAndBelow (gm, 128) ? gm : -1 });
+            map.push_back ({ pitch, sound->getStringAttribute ("name"), torq::isPositiveAndBelow (gm, 128) ? gm : -1 });
         }
 
     return map;
 }
 
-juce::String DrumSound::nameIn (const std::vector<DrumSound>& map, int pitch)
+torq::String DrumSound::nameIn (const std::vector<DrumSound>& map, int pitch)
 {
     for (auto& d : map)
         if (d.pitch == pitch)
             return d.name;
 
     static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    const auto p = juce::jlimit (0, 127, pitch);
-    return juce::String (names[p % 12]) + juce::String (p / 12 - 1);
+    const auto p = torq::jlimit (0, 127, pitch);
+    return torq::String (names[p % 12]) + torq::String (p / 12 - 1);
 }
 
-juce::String MidiBinding::kindName (Kind k)
+torq::String MidiBinding::kindName (Kind k)
 {
     switch (k)
     {
@@ -162,7 +162,7 @@ juce::String MidiBinding::kindName (Kind k)
     return "volume";
 }
 
-std::optional<MidiBinding::Kind> MidiBinding::kindNamed (const juce::String& name)
+std::optional<MidiBinding::Kind> MidiBinding::kindNamed (const torq::String& name)
 {
     for (auto k : { Kind::volume, Kind::pan, Kind::mute, Kind::solo, Kind::play, Kind::stop, Kind::record })
         if (kindName (k) == name)
@@ -171,7 +171,7 @@ std::optional<MidiBinding::Kind> MidiBinding::kindNamed (const juce::String& nam
     return std::nullopt;
 }
 
-juce::String automationModeName (AutomationMode m)
+torq::String automationModeName (AutomationMode m)
 {
     switch (m)
     {
@@ -185,7 +185,7 @@ juce::String automationModeName (AutomationMode m)
     return "Read";
 }
 
-std::optional<AutomationMode> automationModeNamed (const juce::String& name)
+std::optional<AutomationMode> automationModeNamed (const torq::String& name)
 {
     for (auto m : { AutomationMode::off, AutomationMode::read, AutomationMode::touch, AutomationMode::latch, AutomationMode::write })
         if (automationModeName (m).equalsIgnoreCase (name.trim()))
@@ -203,7 +203,7 @@ bool SessionState::isSoloSafe (const SessionTrack& t) const
 float SessionState::folderGain (const SessionTrack& t) const
 {
     const auto* folder = t.folderId != 0 ? findTrack (t.folderId) : nullptr;
-    return folder != nullptr && ! juce::exactlyEqual (folder->gainDb, 0.0f) ? juce::Decibels::decibelsToGain (folder->gainDb, -150.0f) : 1.0f;
+    return folder != nullptr && ! torq::exactlyEqual (folder->gainDb, 0.0f) ? torq::Decibels::decibelsToGain (folder->gainDb, -150.0f) : 1.0f;
 }
 
 const SessionTrack* SessionState::outputBusOf (const SessionTrack& t) const
@@ -212,7 +212,7 @@ const SessionTrack* SessionState::outputBusOf (const SessionTrack& t) const
     return bus != nullptr && bus->takesBusInput() ? bus : nullptr;
 }
 
-juce::uint32 SessionTrack::sidechainKey (juce::uint32 slotId) const
+torq::uint32 SessionTrack::sidechainKey (torq::uint32 slotId) const
 {
     for (auto& s : sidechains)
         if (s.slotId == slotId)
@@ -221,7 +221,7 @@ juce::uint32 SessionTrack::sidechainKey (juce::uint32 slotId) const
     return 0;
 }
 
-bool SessionState::listensTo (const SessionTrack& track, juce::uint32 otherId) const
+bool SessionState::listensTo (const SessionTrack& track, torq::uint32 otherId) const
 {
     // Depth first through the keys; no longer than the session, so a loop can't hang it.
     std::vector<std::pair<const SessionTrack*, size_t>> stack { { &track, 0 } };
@@ -230,7 +230,7 @@ bool SessionState::listensTo (const SessionTrack& track, juce::uint32 otherId) c
     {
         auto [t, depth] = stack.back();
         stack.pop_back();
-        std::vector<juce::uint32> keys;
+        std::vector<torq::uint32> keys;
 
         if (t->ducking.isOn())
             keys.push_back (t->ducking.keyTrackId);
@@ -251,7 +251,7 @@ bool SessionState::listensTo (const SessionTrack& track, juce::uint32 otherId) c
     return false;
 }
 
-bool SessionState::feeds (const SessionTrack& from, juce::uint32 busId) const
+bool SessionState::feeds (const SessionTrack& from, torq::uint32 busId) const
 {
     // Down a chain of outputs from a bus: no longer than the session, so a loop can't hang it.
     const auto reaches = [this, busId] (const SessionTrack* bus)
@@ -285,17 +285,17 @@ bool SessionState::isShown (const SessionTrack& t) const
 namespace
 {
     /** prefix + n, counting up from n past names already in use. */
-    juce::String freeName (const SessionState& s, const juce::String& prefix, int n)
+    torq::String freeName (const SessionState& s, const torq::String& prefix, int n)
     {
-        const auto taken = [&] (const juce::String& name)
+        const auto taken = [&] (const torq::String& name)
         {
             return std::any_of (s.tracks.begin(), s.tracks.end(), [&] (auto& t) { return t.name == name; });
         };
 
-        while (taken (prefix + juce::String (n)))
+        while (taken (prefix + torq::String (n)))
             ++n;
 
-        return prefix + juce::String (n);
+        return prefix + torq::String (n);
     }
 }
 
@@ -404,13 +404,13 @@ void SessionState::tidyMaster()
     }
 }
 
-const ArrangerSection* SessionState::findSection (juce::uint32 id) const
+const ArrangerSection* SessionState::findSection (torq::uint32 id) const
 {
     const auto found = std::find_if (sections.begin(), sections.end(), [id] (auto& sec) { return sec.id == id; });
     return found != sections.end() ? &*found : nullptr;
 }
 
-const SessionTrack* SessionState::findTrack (juce::uint32 trackId) const
+const SessionTrack* SessionState::findTrack (torq::uint32 trackId) const
 {
     for (auto& t : tracks)
         if (t.id == trackId)
@@ -419,7 +419,7 @@ const SessionTrack* SessionState::findTrack (juce::uint32 trackId) const
     return nullptr;
 }
 
-const SessionSend* SessionTrack::findSend (juce::uint32 busId) const
+const SessionSend* SessionTrack::findSend (torq::uint32 busId) const
 {
     for (auto& send : sends)
         if (send.busId == busId)
@@ -428,7 +428,7 @@ const SessionSend* SessionTrack::findSend (juce::uint32 busId) const
     return nullptr;
 }
 
-std::optional<std::pair<int, int>> SessionState::findClip (juce::uint32 clipId) const
+std::optional<std::pair<int, int>> SessionState::findClip (torq::uint32 clipId) const
 {
     for (size_t t = 0; t < tracks.size(); ++t)
         for (size_t c = 0; c < tracks[t].clips.size(); ++c)
@@ -438,20 +438,20 @@ std::optional<std::pair<int, int>> SessionState::findClip (juce::uint32 clipId) 
     return std::nullopt;
 }
 
-juce::int64 SessionTrack::clipsEnd() const noexcept
+torq::int64 SessionTrack::clipsEnd() const noexcept
 {
-    juce::int64 end = 0;
+    torq::int64 end = 0;
 
     for (auto& c : clips)
-        end = juce::jmax (end, c.getEnd());
+        end = torq::jmax (end, c.getEnd());
 
     for (auto& c : noteClips)
-        end = juce::jmax (end, c.getEnd());
+        end = torq::jmax (end, c.getEnd());
 
     return end;
 }
 
-std::optional<std::pair<int, int>> SessionState::findNoteClip (juce::uint32 clipId) const
+std::optional<std::pair<int, int>> SessionState::findNoteClip (torq::uint32 clipId) const
 {
     for (size_t t = 0; t < tracks.size(); ++t)
         for (size_t c = 0; c < tracks[t].noteClips.size(); ++c)
@@ -462,7 +462,7 @@ std::optional<std::pair<int, int>> SessionState::findNoteClip (juce::uint32 clip
 }
 
 //==============================================================================
-juce::String ControllerLane::nameOf (int controller)
+torq::String ControllerLane::nameOf (int controller)
 {
     switch (controller)
     {
@@ -475,13 +475,13 @@ juce::String ControllerLane::nameOf (int controller)
         case 64: return "Sustain (CC 64)";
         case 71: return "Resonance (CC 71)";
         case 74: return "Cutoff (CC 74)";
-        default: return "CC " + juce::String (controller);
+        default: return "CC " + torq::String (controller);
     }
 }
 
 int NoteClip::mergeDuplicateNotes()
 {
-    std::map<std::pair<int, juce::int64>, size_t> first;
+    std::map<std::pair<int, torq::int64>, size_t> first;
     std::vector<ClipNote> kept;
     kept.reserve (notes.size());
 
@@ -496,9 +496,9 @@ int NoteClip::mergeDuplicateNotes()
         }
 
         auto& k = kept[it->second];
-        k.length = juce::jmax (k.length, n.length);
-        k.velocity = juce::jmax (k.velocity, n.velocity);
-        k.probability = juce::jmax (k.probability, n.probability);
+        k.length = torq::jmax (k.length, n.length);
+        k.velocity = torq::jmax (k.velocity, n.velocity);
+        k.probability = torq::jmax (k.probability, n.probability);
     }
 
     const auto removed = (int) (notes.size() - kept.size());
@@ -515,35 +515,35 @@ const ControllerLane* NoteClip::findLane (int controller) const noexcept
     return nullptr;
 }
 
-std::optional<float> NoteClip::laneValueAt (const ControllerLane& lane, juce::int64 frame) const noexcept
+std::optional<float> NoteClip::laneValueAt (const ControllerLane& lane, torq::int64 frame) const noexcept
 {
     if (lane.envelope.isEmpty() || frame < position || frame >= getEnd())
         return std::nullopt;
 
-    const auto period = juce::jmax ((juce::int64) 1, getPeriod());
-    return juce::jlimit (0.0f, 1.0f, lane.envelope.valueAt ((frame - getOrigin()) % period));
+    const auto period = torq::jmax ((torq::int64) 1, getPeriod());
+    return torq::jlimit (0.0f, 1.0f, lane.envelope.valueAt ((frame - getOrigin()) % period));
 }
 
-double NoteQuantize::lineBeat (juce::int64 k) const noexcept
+double NoteQuantize::lineBeat (torq::int64 k) const noexcept
 {
-    const auto d = (double) juce::jmax (1, division);
+    const auto d = (double) torq::jmax (1, division);
 
     if (! swings() || k % 2 == 0)
         return (double) k / d;
 
     const auto pair = (k >= 0 ? k / 2 : (k - 1) / 2);
-    return ((double) pair * 2.0 + juce::jlimit (0.5, maxSwing, swing) * 2.0) / d;
+    return ((double) pair * 2.0 + torq::jlimit (0.5, maxSwing, swing) * 2.0) / d;
 }
 
 double NoteQuantize::nearestLine (double beat) const noexcept
 {
-    const auto d = (double) juce::jmax (1, division);
+    const auto d = (double) torq::jmax (1, division);
 
     if (! swings())
         return std::round (beat * d) / d;
 
     // The pair the beat is in: its first line, its swung second, and the next pair's first.
-    const auto pair = (juce::int64) std::floor (beat * d / 2.0);
+    const auto pair = (torq::int64) std::floor (beat * d / 2.0);
     auto best = lineBeat (2 * pair);
 
     for (auto k : { 2 * pair + 1, 2 * pair + 2 })
@@ -553,18 +553,18 @@ double NoteQuantize::nearestLine (double beat) const noexcept
     return best;
 }
 
-juce::MidiMessage NoteClip::laneMessage (int controller, float value, int channel)
+torq::MidiMessage NoteClip::laneMessage (int controller, float value, int channel)
 {
-    const auto v = juce::jlimit (0.0f, 1.0f, value);
-    channel = juce::jlimit (1, 16, channel);
+    const auto v = torq::jlimit (0.0f, 1.0f, value);
+    channel = torq::jlimit (1, 16, channel);
 
     if (controller == ControllerLane::pitchBend)
-        return juce::MidiMessage::pitchWheel (channel, juce::jlimit (0, 16383, (int) std::lround (v * 16383.0f)));
+        return torq::MidiMessage::pitchWheel (channel, torq::jlimit (0, 16383, (int) std::lround (v * 16383.0f)));
 
-    return juce::MidiMessage::controllerEvent (channel, juce::jlimit (0, 127, controller), juce::jlimit (0, 127, (int) std::lround (v * 127.0f)));
+    return torq::MidiMessage::controllerEvent (channel, torq::jlimit (0, 127, controller), torq::jlimit (0, 127, (int) std::lround (v * 127.0f)));
 }
 
-void NoteClip::addMidi (juce::int64 from, int count, juce::MidiBuffer& midi) const
+void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) const
 {
     const auto to = from + count, end = getEnd(), origin = getOrigin();
 
@@ -575,8 +575,8 @@ void NoteClip::addMidi (juce::int64 from, int count, juce::MidiBuffer& midi) con
     // Each pass of the notes (one, or every loopLength frames from the origin): its note-offs
     // first, then its note-ons, so at one frame a note taking over from another is turned off
     // before it is on. A note starting before the clip isn't played.
-    const auto period = juce::jmax ((juce::int64) 1, getPeriod());
-    const auto firstPass = juce::jmax ((juce::int64) 0, (from - origin) / period - 1);
+    const auto period = torq::jmax ((torq::int64) 1, getPeriod());
+    const auto firstPass = torq::jmax ((torq::int64) 0, (from - origin) / period - 1);
 
     // The lanes first, so a note starting at a frame hears the controller's value there: at the
     // clip's start, at each pass's start, and at each step where the rounded value changed.
@@ -585,55 +585,55 @@ void NoteClip::addMidi (juce::int64 from, int count, juce::MidiBuffer& midi) con
         if (lane.envelope.isEmpty())
             continue;
 
-        const auto steps = (juce::int64) automationStepFrames;
-        const auto rounded = [&] (juce::int64 frame) -> int
+        const auto steps = (torq::int64) automationStepFrames;
+        const auto rounded = [&] (torq::int64 frame) -> int
         {
             const auto v = laneValueAt (lane, frame);
             return v.has_value() ? (int) std::lround (*v * (lane.controller == ControllerLane::pitchBend ? 16383.0f : 127.0f)) : -1;
         };
 
         // The latest of the clip's start and the pass starts at or before a frame.
-        const auto anchorBefore = [&] (juce::int64 frame) { return juce::jmax (position, origin + ((frame - origin) / period) * period); };
-        const auto send = [&] (juce::int64 frame) { midi.addEvent (laneMessage (lane.controller, *laneValueAt (lane, frame), channel), (int) (frame - from)); };
+        const auto anchorBefore = [&] (torq::int64 frame) { return torq::jmax (position, origin + ((frame - origin) / period) * period); };
+        const auto send = [&] (torq::int64 frame) { midi.addEvent (laneMessage (lane.controller, *laneValueAt (lane, frame), channel), (int) (frame - from)); };
 
         if (position >= from && position < to)
             send (position);
 
-        for (auto pass = origin + (firstPass + 1) * period; pass < juce::jmin (to, end); pass += period)
+        for (auto pass = origin + (firstPass + 1) * period; pass < torq::jmin (to, end); pass += period)
             if (pass > position && pass >= from)
                 send (pass);
 
-        for (auto f = ((juce::jmax (from, position + 1) + steps - 1) / steps) * steps; f < juce::jmin (to, end); f += steps)
+        for (auto f = ((torq::jmax (from, position + 1) + steps - 1) / steps) * steps; f < torq::jmin (to, end); f += steps)
         {
             const auto anchor = anchorBefore (f);
 
             if (f == anchor)
                 continue;   // sent above
 
-            if (rounded (f) != rounded (juce::jmax (f - steps, anchor)))
+            if (rounded (f) != rounded (torq::jmax (f - steps, anchor)))
                 send (f);
         }
     }
 
-    for (auto pass = firstPass; origin + pass * period < juce::jmin (to, end); ++pass)
+    for (auto pass = firstPass; origin + pass * period < torq::jmin (to, end); ++pass)
     {
         const auto passStart = origin + pass * period;
 
         for (auto& n : notes)
         {
-            const auto rawOn = passStart + n.start + (juce::int64) n.microTiming;
-            const auto on = juce::jmax (position, rawOn);
-            const auto off = juce::jmin (on + juce::jmax ((juce::int64) 1, n.length), end);
+            const auto rawOn = passStart + n.start + (torq::int64) n.microTiming;
+            const auto on = torq::jmax (position, rawOn);
+            const auto off = torq::jmin (on + torq::jmax ((torq::int64) 1, n.length), end);
 
-            if (n.start >= period || rawOn < position - std::abs ((juce::int64) n.microTiming) || on >= end || off <= on
+            if (n.start >= period || rawOn < position - std::abs ((torq::int64) n.microTiming) || on >= end || off <= on
                 || ! plays ((size_t) (&n - notes.data()), pass))
                 continue;
 
-            const auto reps = juce::jlimit (1, 8, n.ratchets);
+            const auto reps = torq::jlimit (1, 8, n.ratchets);
             if (reps == 1)
             {
                 if (off >= from && off < to)
-                    midi.addEvent (juce::MidiMessage::noteOff (juce::jlimit (1, 16, channel), juce::jlimit (0, 127, n.pitch)), (int) (off - from));
+                    midi.addEvent (torq::MidiMessage::noteOff (torq::jlimit (1, 16, channel), torq::jlimit (0, 127, n.pitch)), (int) (off - from));
             }
             else
             {
@@ -641,28 +641,28 @@ void NoteClip::addMidi (juce::int64 from, int count, juce::MidiBuffer& midi) con
                 for (int r = 0; r < reps; ++r)
                 {
                     const auto subOn = on + (total * r) / reps;
-                    const auto subOff = juce::jmax (subOn + 1, on + (total * (r + 1)) / reps - (r + 1 < reps ? 1 : 0));
+                    const auto subOff = torq::jmax (subOn + 1, on + (total * (r + 1)) / reps - (r + 1 < reps ? 1 : 0));
                     if (subOff >= from && subOff < to)
-                        midi.addEvent (juce::MidiMessage::noteOff (juce::jlimit (1, 16, channel), juce::jlimit (0, 127, n.pitch)), (int) (subOff - from));
+                        midi.addEvent (torq::MidiMessage::noteOff (torq::jlimit (1, 16, channel), torq::jlimit (0, 127, n.pitch)), (int) (subOff - from));
                 }
             }
         }
 
         for (auto& n : notes)
         {
-            const auto rawOn = passStart + n.start + (juce::int64) n.microTiming;
-            const auto on = juce::jmax (position, rawOn);
-            const auto off = juce::jmin (on + juce::jmax ((juce::int64) 1, n.length), end);
+            const auto rawOn = passStart + n.start + (torq::int64) n.microTiming;
+            const auto on = torq::jmax (position, rawOn);
+            const auto off = torq::jmin (on + torq::jmax ((torq::int64) 1, n.length), end);
 
-            if (n.start >= period || rawOn < position - std::abs ((juce::int64) n.microTiming) || on >= end || off <= on
+            if (n.start >= period || rawOn < position - std::abs ((torq::int64) n.microTiming) || on >= end || off <= on
                 || ! plays ((size_t) (&n - notes.data()), pass))
                 continue;
 
-            const auto reps = juce::jlimit (1, 8, n.ratchets);
+            const auto reps = torq::jlimit (1, 8, n.ratchets);
             if (reps == 1)
             {
                 if (on >= from && on < to)
-                    midi.addEvent (juce::MidiMessage::noteOn (juce::jlimit (1, 16, channel), juce::jlimit (0, 127, n.pitch), juce::jlimit (0.0f, 1.0f, n.velocity)), (int) (on - from));
+                    midi.addEvent (torq::MidiMessage::noteOn (torq::jlimit (1, 16, channel), torq::jlimit (0, 127, n.pitch), torq::jlimit (0.0f, 1.0f, n.velocity)), (int) (on - from));
             }
             else
             {
@@ -671,14 +671,14 @@ void NoteClip::addMidi (juce::int64 from, int count, juce::MidiBuffer& midi) con
                 {
                     const auto subOn = on + (total * r) / reps;
                     if (subOn >= from && subOn < to)
-                        midi.addEvent (juce::MidiMessage::noteOn (juce::jlimit (1, 16, channel), juce::jlimit (0, 127, n.pitch), juce::jlimit (0.0f, 1.0f, n.velocity)), (int) (subOn - from));
+                        midi.addEvent (torq::MidiMessage::noteOn (torq::jlimit (1, 16, channel), torq::jlimit (0, 127, n.pitch), torq::jlimit (0.0f, 1.0f, n.velocity)), (int) (subOn - from));
                 }
             }
         }
     }
 }
 
-bool NoteClip::plays (size_t index, juce::int64 pass) const noexcept
+bool NoteClip::plays (size_t index, torq::int64 pass) const noexcept
 {
     const auto& n = notes[index];
 
@@ -689,7 +689,7 @@ bool NoteClip::plays (size_t index, juce::int64 pass) const noexcept
         return false;
 
     // A hash of the id, pass and place (MurmurHash3's finalizer), its top 24 bits as the draw.
-    auto h = (juce::uint64) id * 0x9E3779B97F4A7C15ull ^ (juce::uint64) pass * 0xC2B2AE3D27D4EB4Full ^ (juce::uint64) index * 0x165667B19E3779F9ull;
+    auto h = (torq::uint64) id * 0x9E3779B97F4A7C15ull ^ (torq::uint64) pass * 0xC2B2AE3D27D4EB4Full ^ (torq::uint64) index * 0x165667B19E3779F9ull;
     h ^= h >> 33;
     h *= 0xFF51AFD7ED558CCDull;
     h ^= h >> 33;
@@ -698,15 +698,15 @@ bool NoteClip::plays (size_t index, juce::int64 pass) const noexcept
     return (float) (h >> 40) / (float) (1 << 24) < n.probability;
 }
 
-juce::Range<juce::int64> NoteClip::notesRange() const noexcept
+torq::Range<torq::int64> NoteClip::notesRange() const noexcept
 {
-    juce::Range<juce::int64> r;
+    torq::Range<torq::int64> r;
     auto first = true;
 
     for (auto& n : notes)
     {
         const auto whole = offset + length;
-        const juce::Range<juce::int64> span (juce::jlimit ((juce::int64) 0, whole, n.start), juce::jlimit ((juce::int64) 0, whole, n.start + n.length));
+        const torq::Range<torq::int64> span (torq::jlimit ((torq::int64) 0, whole, n.start), torq::jlimit ((torq::int64) 0, whole, n.start + n.length));
         r = first ? span : r.getUnionWith (span);
         first = false;
     }
@@ -718,13 +718,13 @@ juce::Range<juce::int64> NoteClip::notesRange() const noexcept
 namespace
 {
     /** The value on the line from a to b at frame (a.frame <= frame < b.frame). */
-    float between (const AutomationPoint& a, const AutomationPoint& b, juce::int64 frame)
+    float between (const AutomationPoint& a, const AutomationPoint& b, torq::int64 frame)
     {
         return a.value + (b.value - a.value) * (float) ((double) (frame - a.frame) / (double) (b.frame - a.frame));
     }
 
     /** The value at frame, given the index of the first point after it. */
-    float valueWith (const std::vector<AutomationPoint>& points, size_t next, juce::int64 frame)
+    float valueWith (const std::vector<AutomationPoint>& points, size_t next, torq::int64 frame)
     {
         if (next == 0)
             return points.front().value;
@@ -735,17 +735,17 @@ namespace
         return between (points[next - 1], points[next], frame);
     }
 
-    size_t firstAfter (const std::vector<AutomationPoint>& points, juce::int64 frame)
+    size_t firstAfter (const std::vector<AutomationPoint>& points, torq::int64 frame)
     {
         return (size_t) (std::upper_bound (points.begin(), points.end(), frame,
-                                           [] (juce::int64 f, const AutomationPoint& p) { return f < p.frame; })
+                                           [] (torq::int64 f, const AutomationPoint& p) { return f < p.frame; })
                          - points.begin());
     }
 }
 
 namespace FadeShapes
 {
-float level (FadeShape shape, juce::int64 frame, juce::int64 length)
+float level (FadeShape shape, torq::int64 frame, torq::int64 length)
 {
     if (frame >= length)
         return 1.0f;
@@ -755,20 +755,20 @@ float level (FadeShape shape, juce::int64 frame, juce::int64 length)
     switch (shape)
     {
         case FadeShape::linear:     return t;
-        case FadeShape::equalPower: return std::sin (juce::MathConstants<float>::halfPi * t);
+        case FadeShape::equalPower: return std::sin (torq::MathConstants<float>::halfPi * t);
         case FadeShape::slow:       return t * t;
         case FadeShape::fast:       return 1.0f - (1.0f - t) * (1.0f - t);
         case FadeShape::sCurve:
-        default:                    return 0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * (float) frame / (float) length);
+        default:                    return 0.5f - 0.5f * std::cos (torq::MathConstants<float>::pi * (float) frame / (float) length);
     }
 }
 
-float clipLevel (FadeShape inShape, juce::int64 fadeIn, FadeShape outShape, juce::int64 fadeOut, juce::int64 frame, juce::int64 length)
+float clipLevel (FadeShape inShape, torq::int64 fadeIn, FadeShape outShape, torq::int64 fadeOut, torq::int64 frame, torq::int64 length)
 {
     return level (inShape, frame + 1, fadeIn) * level (outShape, length - 1 - frame, fadeOut);
 }
 
-juce::String displayName (FadeShape shape)
+torq::String displayName (FadeShape shape)
 {
     switch (shape)
     {
@@ -781,7 +781,7 @@ juce::String displayName (FadeShape shape)
     }
 }
 
-juce::String id (FadeShape shape)
+torq::String id (FadeShape shape)
 {
     switch (shape)
     {
@@ -794,7 +794,7 @@ juce::String id (FadeShape shape)
     }
 }
 
-FadeShape fromId (const juce::String& name)
+FadeShape fromId (const torq::String& name)
 {
     for (auto shape : all)
         if (id (shape) == name)
@@ -804,12 +804,12 @@ FadeShape fromId (const juce::String& name)
 }
 }
 
-float Envelope::valueAt (juce::int64 frame) const
+float Envelope::valueAt (torq::int64 frame) const
 {
     return points.empty() ? 0.0f : valueWith (points, firstAfter (points, frame), frame);
 }
 
-void Envelope::fill (juce::int64 start, float* out, int n) const
+void Envelope::fill (torq::int64 start, float* out, int n) const
 {
     if (points.empty())
     {
@@ -830,33 +830,33 @@ void Envelope::fill (juce::int64 start, float* out, int n) const
     }
 }
 
-int Envelope::add (juce::int64 frame, float value)
+int Envelope::add (torq::int64 frame, float value)
 {
-    frame = juce::jmax ((juce::int64) 0, frame);
+    frame = torq::jmax ((torq::int64) 0, frame);
     const auto at = firstAfter (points, frame);
     points.insert (points.begin() + (std::ptrdiff_t) at, { frame, value });
     return (int) at;
 }
 
-int Envelope::move (int index, juce::int64 frame, float value)
+int Envelope::move (int index, torq::int64 frame, float value)
 {
-    if (! juce::isPositiveAndBelow (index, (int) points.size()))
+    if (! torq::isPositiveAndBelow (index, (int) points.size()))
         return index;
 
     const auto i = (size_t) index;
-    const auto lowest = i > 0 ? points[i - 1].frame : (juce::int64) 0;
-    const auto highest = i + 1 < points.size() ? points[i + 1].frame : std::numeric_limits<juce::int64>::max();
-    points[i] = { juce::jlimit (lowest, highest, frame), value };
+    const auto lowest = i > 0 ? points[i - 1].frame : (torq::int64) 0;
+    const auto highest = i + 1 < points.size() ? points[i + 1].frame : std::numeric_limits<torq::int64>::max();
+    points[i] = { torq::jlimit (lowest, highest, frame), value };
     return index;
 }
 
 void Envelope::remove (int index)
 {
-    if (juce::isPositiveAndBelow (index, (int) points.size()))
+    if (torq::isPositiveAndBelow (index, (int) points.size()))
         points.erase (points.begin() + index);
 }
 
-juce::Range<float> automationRange (AutomationParameter p)
+torq::Range<float> automationRange (AutomationParameter p)
 {
     switch (p)
     {
@@ -896,7 +896,7 @@ const Envelope& SessionTrack::envelope (const AutomationTarget& t) const
     return none;
 }
 
-SurroundPan SessionTrack::surroundPanAt (juce::int64 frame) const
+SurroundPan SessionTrack::surroundPanAt (torq::int64 frame) const
 {
     auto p = surroundPan;
 
@@ -917,7 +917,7 @@ SurroundPan SessionTrack::surroundPanAt (juce::int64 frame) const
     return p;
 }
 
-float SessionTrack::valueAt (const AutomationTarget& t, juce::int64 frame) const
+float SessionTrack::valueAt (const AutomationTarget& t, torq::int64 frame) const
 {
     if (follows (t))
         return envelope (t).valueAt (frame);
@@ -929,7 +929,7 @@ float SessionTrack::valueAt (const AutomationTarget& t, juce::int64 frame) const
         case AutomationParameter::surroundX:     return surroundPan.x;
         case AutomationParameter::surroundY:     return surroundPan.y;
         case AutomationParameter::surroundWidth: return surroundPan.width;
-        case AutomationParameter::lfe:           return juce::jmax (-60.0f, surroundPan.lfeDb);
+        case AutomationParameter::lfe:           return torq::jmax (-60.0f, surroundPan.lfeDb);
         case AutomationParameter::effect:        break;
     }
 
@@ -939,14 +939,14 @@ float SessionTrack::valueAt (const AutomationTarget& t, juce::int64 frame) const
 //==============================================================================
 namespace Comp
 {
-void read (const SessionClip& c, juce::int64 takeZero, int count, juce::AudioBuffer<float>& dest, juce::AudioBuffer<float>& other)
+void read (const SessionClip& c, torq::int64 takeZero, int count, torq::AudioBuffer<float>& dest, torq::AudioBuffer<float>& other)
 {
     const auto end = takeZero + count;
-    constexpr auto lowest = std::numeric_limits<juce::int64>::min(), highest = std::numeric_limits<juce::int64>::max();
+    constexpr auto lowest = std::numeric_limits<torq::int64>::min(), highest = std::numeric_limits<torq::int64>::max();
 
-    auto readTake = [&c] (int take, juce::AudioBuffer<float>& into, int at, juce::int64 from, int frames)
+    auto readTake = [&c] (int take, torq::AudioBuffer<float>& into, int at, torq::int64 from, int frames)
     {
-        const auto* t = juce::isPositiveAndBelow (take, (int) c.takes.size()) ? &c.takes[(size_t) take] : nullptr;
+        const auto* t = torq::isPositiveAndBelow (take, (int) c.takes.size()) ? &c.takes[(size_t) take] : nullptr;
 
         if (t == nullptr || t->audio == nullptr)
             into.clear (at, frames);
@@ -960,7 +960,7 @@ void read (const SessionClip& c, juce::int64 takeZero, int count, juce::AudioBuf
     // Each segment's take, where it plays.
     for (size_t i = 0; i < c.comp.size(); ++i)
     {
-        const auto from = juce::jmax (takeZero, segmentStart (i)), to = juce::jmin (end, segmentEnd (i));
+        const auto from = torq::jmax (takeZero, segmentStart (i)), to = torq::jmin (end, segmentEnd (i));
 
         if (from < to)
             readTake (c.comp[i].take, dest, (int) (from - takeZero), from, (int) (to - from));
@@ -977,15 +977,15 @@ void read (const SessionClip& c, juce::int64 takeZero, int count, juce::AudioBuf
         auto limit = highest;
 
         if (i > 1)
-            limit = juce::jmin (limit, (join - c.comp[i - 1].from) / 2);
+            limit = torq::jmin (limit, (join - c.comp[i - 1].from) / 2);
 
         if (i + 1 < c.comp.size())
-            limit = juce::jmin (limit, (c.comp[i + 1].from - join) / 2);
+            limit = torq::jmin (limit, (c.comp[i + 1].from - join) / 2);
 
-        const auto before = juce::jmin (c.compFade / 2, limit), after = juce::jmin (c.compFade - c.compFade / 2, limit);
+        const auto before = torq::jmin (c.compFade / 2, limit), after = torq::jmin (c.compFade - c.compFade / 2, limit);
 
         const auto width = before + after;
-        const auto from = juce::jmax (takeZero, join - before), to = juce::jmin (end, join + after);
+        const auto from = torq::jmax (takeZero, join - before), to = torq::jmin (end, join + after);
 
         if (width <= 0 || from >= to)
             continue;
@@ -996,11 +996,11 @@ void read (const SessionClip& c, juce::int64 takeZero, int count, juce::AudioBuf
         // dest holds the outgoing take before the join and the incoming after it; other gets
         // the side that is missing.
         if (from < join)
-            readTake (incoming, other, at, from, (int) (juce::jmin (to, join) - from));
+            readTake (incoming, other, at, from, (int) (torq::jmin (to, join) - from));
 
         if (to > join)
         {
-            const auto start = juce::jmax (from, join);
+            const auto start = torq::jmax (from, join);
             readTake (outgoing, other, (int) (start - takeZero), start, (int) (to - start));
         }
 
@@ -1013,8 +1013,8 @@ void read (const SessionClip& c, juce::int64 takeZero, int count, juce::AudioBuf
             {
                 const auto frame = from + k;
                 const auto x = ((double) (frame - (join - before)) + 0.5) / (double) width;
-                const auto gainOut = (float) std::cos (x * juce::MathConstants<double>::halfPi);
-                const auto gainIn = (float) std::sin (x * juce::MathConstants<double>::halfPi);
+                const auto gainOut = (float) std::cos (x * torq::MathConstants<double>::halfPi);
+                const auto gainIn = (float) std::sin (x * torq::MathConstants<double>::halfPi);
                 d[k] = frame < join ? d[k] * gainOut + o[k] * gainIn : o[k] * gainOut + d[k] * gainIn;
             }
         }
@@ -1026,14 +1026,14 @@ namespace SessionEdits
 {
 namespace
 {
-    SessionClip* find (SessionState& s, juce::uint32 clipId)
+    SessionClip* find (SessionState& s, torq::uint32 clipId)
     {
         const auto where = s.findClip (clipId);
         return where.has_value() ? &s.tracks[(size_t) where->first].clips[(size_t) where->second] : nullptr;
     }
 
     // A clip the edits may change: there, not locked, and not on a frozen track.
-    SessionClip* findUnlocked (SessionState& s, juce::uint32 clipId)
+    SessionClip* findUnlocked (SessionState& s, torq::uint32 clipId)
     {
         const auto where = s.findClip (clipId);
 
@@ -1046,12 +1046,12 @@ namespace
 
     void limitFades (SessionClip& c)
     {
-        c.fadeIn = juce::jlimit ((juce::int64) 0, c.length, c.fadeIn);
-        c.fadeOut = juce::jlimit ((juce::int64) 0, c.length - c.fadeIn, c.fadeOut);
+        c.fadeIn = torq::jlimit ((torq::int64) 0, c.length, c.fadeIn);
+        c.fadeOut = torq::jlimit ((torq::int64) 0, c.length - c.fadeIn, c.fadeOut);
     }
 }
 
-juce::uint32 addClip (SessionState& s, int track, const juce::File& source, AudioDocument::Snapshot audio, juce::int64 position)
+torq::uint32 addClip (SessionState& s, int track, const torq::File& source, AudioDocument::Snapshot audio, torq::int64 position)
 {
     if (track < 0 || track >= (int) s.tracks.size() || ! s.tracks[(size_t) track].takesAudioClips())
     {
@@ -1068,12 +1068,12 @@ juce::uint32 addClip (SessionState& s, int track, const juce::File& source, Audi
     c.source = source;
     c.length = audio != nullptr ? audio->getNumFrames() : 0;
     c.audio = std::move (audio);
-    c.position = juce::jmax ((juce::int64) 0, position);
+    c.position = torq::jmax ((torq::int64) 0, position);
     s.tracks[(size_t) track].clips.push_back (std::move (c));
     return s.tracks[(size_t) track].clips.back().id;
 }
 
-bool setTrackKind (SessionState& s, juce::uint32 trackId, bool instrument)
+bool setTrackKind (SessionState& s, torq::uint32 trackId, bool instrument)
 {
     const auto t = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& x) { return x.id == trackId; });
 
@@ -1089,7 +1089,7 @@ bool setTrackKind (SessionState& s, juce::uint32 trackId, bool instrument)
     return true;
 }
 
-bool setTrackMusical (SessionState& s, juce::uint32 trackId, bool musical)
+bool setTrackMusical (SessionState& s, torq::uint32 trackId, bool musical)
 {
     const auto t = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& x) { return x.id == trackId; });
 
@@ -1134,7 +1134,7 @@ int separateClipKinds (SessionState& s)
     return added;
 }
 
-bool moveClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int64 position)
+bool moveClip (SessionState& s, torq::uint32 clipId, int toTrack, torq::int64 position)
 {
     const auto where = s.findClip (clipId);
 
@@ -1147,7 +1147,7 @@ bool moveClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int64 po
     // A clip that follows the tempo plays the same part of its original from its new beat, at
     // the tempo there (stretched anew).
     const auto span = clip.tempoFollow.follows() ? std::optional<TempoFollow::Span> (TempoFollow::spanOf (s, clip)) : std::nullopt;
-    clip.position = juce::jmax ((juce::int64) 0, position);
+    clip.position = torq::jmax ((torq::int64) 0, position);
 
     if (span.has_value())
         TempoFollow::place (s, clip, *span, s.tempoMap().beatPosition (clip.position));
@@ -1173,7 +1173,7 @@ bool moveClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int64 po
     return true;
 }
 
-bool trimClip (SessionState& s, juce::uint32 clipId, juce::int64 start, juce::int64 end)
+bool trimClip (SessionState& s, torq::uint32 clipId, torq::int64 start, torq::int64 end)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1182,8 +1182,8 @@ bool trimClip (SessionState& s, juce::uint32 clipId, juce::int64 start, juce::in
 
     // Session frame of audio frame 0; the clip can show any part of the audio from there on.
     const auto audioStart = c->position - c->offset;
-    start = juce::jlimit (juce::jmax ((juce::int64) 0, audioStart), audioStart + c->audio->getNumFrames() - 1, start);
-    end = juce::jlimit (start + 1, audioStart + c->audio->getNumFrames(), end);
+    start = torq::jlimit (torq::jmax ((torq::int64) 0, audioStart), audioStart + c->audio->getNumFrames() - 1, start);
+    end = torq::jlimit (start + 1, audioStart + c->audio->getNumFrames(), end);
 
     c->offset = start - audioStart;
     c->position = start;
@@ -1192,7 +1192,7 @@ bool trimClip (SessionState& s, juce::uint32 clipId, juce::int64 start, juce::in
     return true;
 }
 
-bool splitClip (SessionState& s, juce::uint32 clipId, juce::int64 frame)
+bool splitClip (SessionState& s, torq::uint32 clipId, torq::int64 frame)
 {
     const auto where = s.findClip (clipId);
 
@@ -1221,13 +1221,13 @@ bool splitClip (SessionState& s, juce::uint32 clipId, juce::int64 frame)
     return true;
 }
 
-bool setClipTempo (SessionState& s, juce::uint32 clipId, double bpm)
+bool setClipTempo (SessionState& s, torq::uint32 clipId, double bpm)
 {
     const auto where = s.findClip (clipId);
     auto* c = findUnlocked (s, clipId);
 
     if (c == nullptr || ! where.has_value() || ! c->takes.empty() || c->audio == nullptr || bpm < 0.0 || (bpm > 0.0 && (bpm < 20.0 || bpm > 400.0))
-        || (bpm > 0.0 && c->tempoFollow.follows() && juce::exactlyEqual (bpm, c->tempoFollow.bpm)) || (bpm <= 0.0 && ! c->tempoFollow.follows()))
+        || (bpm > 0.0 && c->tempoFollow.follows() && torq::exactlyEqual (bpm, c->tempoFollow.bpm)) || (bpm <= 0.0 && ! c->tempoFollow.follows()))
         return false;
 
     const auto span = TempoFollow::spanOf (s, *c);
@@ -1236,11 +1236,11 @@ bool setClipTempo (SessionState& s, juce::uint32 clipId, double bpm)
     {
         // At its own speed again: its original, the same part of it, from where it starts.
         c->audio = c->tempoFollow.original;
-        c->offset = juce::jmax ((juce::int64) 0, (juce::int64) std::llround (span.start));
-        c->length = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (span.end) - c->offset);
+        c->offset = torq::jmax ((torq::int64) 0, (torq::int64) std::llround (span.start));
+        c->length = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (span.end) - c->offset);
 
         for (size_t i = 0; i < c->gainEnvelope.points.size() && i < span.gainFrames.size(); ++i)
-            c->gainEnvelope.points[i].frame = (juce::int64) std::llround (span.gainFrames[i]);
+            c->gainEnvelope.points[i].frame = (torq::int64) std::llround (span.gainFrames[i]);
 
         c->tempoFollow = {};
         limitFades (*c);
@@ -1257,7 +1257,7 @@ bool setClipTempo (SessionState& s, juce::uint32 clipId, double bpm)
     return true;
 }
 
-bool setWarpMarkers (SessionState& s, juce::uint32 clipId, std::vector<SessionClip::WarpMarker> warps)
+bool setWarpMarkers (SessionState& s, torq::uint32 clipId, std::vector<SessionClip::WarpMarker> warps)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1279,7 +1279,7 @@ bool setWarpMarkers (SessionState& s, juce::uint32 clipId, std::vector<SessionCl
     return true;
 }
 
-int sliceClip (SessionState& s, juce::uint32 clipId, std::vector<juce::int64> frames)
+int sliceClip (SessionState& s, torq::uint32 clipId, std::vector<torq::int64> frames)
 {
     // From the last cut back, so the clip keeps its id and the part before each cut.
     std::sort (frames.begin(), frames.end(), std::greater<>());
@@ -1292,11 +1292,11 @@ int sliceClip (SessionState& s, juce::uint32 clipId, std::vector<juce::int64> fr
     return made;
 }
 
-bool chooseTake (SessionState& s, juce::uint32 clipId, int index)
+bool chooseTake (SessionState& s, torq::uint32 clipId, int index)
 {
     auto* c = findUnlocked (s, clipId);
 
-    if (c == nullptr || ! juce::isPositiveAndBelow (index, (int) c->takes.size()) || index == c->activeTake)
+    if (c == nullptr || ! torq::isPositiveAndBelow (index, (int) c->takes.size()) || index == c->activeTake)
         return false;
 
     const auto& from = c->takes[(size_t) c->activeTake];
@@ -1305,8 +1305,8 @@ bool chooseTake (SessionState& s, juce::uint32 clipId, int index)
     const auto available = to.audio != nullptr ? to.audio->getNumFrames() : 0;
 
     // Keep the clip inside the take's audio.
-    const auto start = c->position + juce::jmax ((juce::int64) 0, -offset);
-    const auto end = juce::jmin (c->getEnd(), c->position - offset + available);
+    const auto start = c->position + torq::jmax ((torq::int64) 0, -offset);
+    const auto end = torq::jmin (c->getEnd(), c->position - offset + available);
 
     if (end <= start)
         return false;
@@ -1326,19 +1326,19 @@ bool chooseTake (SessionState& s, juce::uint32 clipId, int index)
     return true;
 }
 
-bool compTake (SessionState& s, juce::uint32 clipId, int index, juce::int64 start, juce::int64 end)
+bool compTake (SessionState& s, torq::uint32 clipId, int index, torq::int64 start, torq::int64 end)
 {
     auto* c = findUnlocked (s, clipId);
-    start = juce::jmax (start, c != nullptr ? c->position : 0);
-    end = juce::jmin (end, c != nullptr ? c->getEnd() : 0);
+    start = torq::jmax (start, c != nullptr ? c->position : 0);
+    end = torq::jmin (end, c != nullptr ? c->getEnd() : 0);
 
-    if (c == nullptr || ! juce::isPositiveAndBelow (index, (int) c->takes.size()) || end <= start)
+    if (c == nullptr || ! torq::isPositiveAndBelow (index, (int) c->takes.size()) || end <= start)
         return false;
 
     const auto from = c->takeZeroFrame (start), to = c->takeZeroFrame (end);
     const auto clipStart = c->takeZeroFrame (c->position);
     auto old = c->comp.empty() ? std::vector<SessionClip::CompSegment> { { 0, c->activeTake } } : c->comp;
-    old.front().from = std::numeric_limits<juce::int64>::min();   // the first plays from the start, whatever its from
+    old.front().from = std::numeric_limits<torq::int64>::min();   // the first plays from the start, whatever its from
     const auto after = c->takeAt (to);
 
     std::vector<SessionClip::CompSegment> comp;
@@ -1388,16 +1388,16 @@ bool compTake (SessionState& s, juce::uint32 clipId, int index, juce::int64 star
     c->comp = std::move (tidy);
 
     if (c->compFade < 0)
-        c->compFade = (juce::int64) std::llround (s.sampleRate * 0.01);
+        c->compFade = (torq::int64) std::llround (s.sampleRate * 0.01);
 
     return true;
 }
 
-bool playTakeThroughout (SessionState& s, juce::uint32 clipId, int index)
+bool playTakeThroughout (SessionState& s, torq::uint32 clipId, int index)
 {
     auto* c = findUnlocked (s, clipId);
 
-    if (c == nullptr || ! juce::isPositiveAndBelow (index, (int) c->takes.size()))
+    if (c == nullptr || ! torq::isPositiveAndBelow (index, (int) c->takes.size()))
         return false;
 
     if (index == c->activeTake)
@@ -1419,10 +1419,10 @@ bool playTakeThroughout (SessionState& s, juce::uint32 clipId, int index)
     return false;
 }
 
-bool setCompFade (SessionState& s, juce::uint32 clipId, juce::int64 frames)
+bool setCompFade (SessionState& s, torq::uint32 clipId, torq::int64 frames)
 {
     auto* c = findUnlocked (s, clipId);
-    frames = juce::jlimit ((juce::int64) 0, (juce::int64) std::llround (s.sampleRate), frames);
+    frames = torq::jlimit ((torq::int64) 0, (torq::int64) std::llround (s.sampleRate), frames);
 
     if (c == nullptr || c->compFade == frames)
         return false;
@@ -1440,17 +1440,17 @@ AudioDocument::Snapshot compAudio (const SessionClip& c)
 
     for (auto& t : c.takes)
         if (t.audio != nullptr)
-            channels = juce::jmax (channels, t.audio->getNumChannels());
+            channels = torq::jmax (channels, t.audio->getNumChannels());
 
     if (channels == 0)
         return nullptr;
 
-    juce::AudioBuffer<float> out (channels, (int) c.length), other (channels, (int) c.length);
+    torq::AudioBuffer<float> out (channels, (int) c.length), other (channels, (int) c.length);
     Comp::read (c, c.takeZeroFrame (c.position), (int) c.length, out, other);
     return AudioEdits::fromBuffer (std::move (out));
 }
 
-bool flattenComp (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot audio)
+bool flattenComp (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot audio)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1473,7 +1473,7 @@ bool flattenComp (SessionState& s, juce::uint32 clipId, const juce::File& file, 
     return true;
 }
 
-bool removeClip (SessionState& s, juce::uint32 clipId)
+bool removeClip (SessionState& s, torq::uint32 clipId)
 {
     const auto where = s.findClip (clipId);
 
@@ -1485,11 +1485,11 @@ bool removeClip (SessionState& s, juce::uint32 clipId)
     return true;
 }
 
-bool setClipColour (SessionState& s, juce::uint32 clipId, int colour)
+bool setClipColour (SessionState& s, torq::uint32 clipId, int colour)
 {
     auto* c = find (s, clipId);
 
-    if (! juce::isPositiveAndBelow (colour, (int) TrackColours::palette.size()))
+    if (! torq::isPositiveAndBelow (colour, (int) TrackColours::palette.size()))
         colour = -1;
 
     if (c == nullptr || c->colour == colour)
@@ -1499,7 +1499,7 @@ bool setClipColour (SessionState& s, juce::uint32 clipId, int colour)
     return true;
 }
 
-bool setClipGainEnvelope (SessionState& s, juce::uint32 clipId, Envelope envelope)
+bool setClipGainEnvelope (SessionState& s, torq::uint32 clipId, Envelope envelope)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1507,13 +1507,13 @@ bool setClipGainEnvelope (SessionState& s, juce::uint32 clipId, Envelope envelop
         return false;
 
     for (auto& p : envelope.points)
-        p.value = juce::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, p.value);
+        p.value = torq::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, p.value);
 
     c->gainEnvelope = std::move (envelope);
     return true;
 }
 
-juce::uint32 groupClips (SessionState& s, const std::vector<juce::uint32>& clipIds)
+torq::uint32 groupClips (SessionState& s, const std::vector<torq::uint32>& clipIds)
 {
     std::vector<SessionClip*> clips;
 
@@ -1532,9 +1532,9 @@ juce::uint32 groupClips (SessionState& s, const std::vector<juce::uint32>& clipI
     return groupId;
 }
 
-bool ungroupClips (SessionState& s, const std::vector<juce::uint32>& clipIds)
+bool ungroupClips (SessionState& s, const std::vector<torq::uint32>& clipIds)
 {
-    std::set<juce::uint32> groups;
+    std::set<torq::uint32> groups;
 
     for (auto id : clipIds)
         if (const auto* c = find (s, id); c != nullptr && c->groupId != 0)
@@ -1548,7 +1548,7 @@ bool ungroupClips (SessionState& s, const std::vector<juce::uint32>& clipIds)
     return ! groups.empty();
 }
 
-std::vector<juce::uint32> clipGroup (const SessionState& s, juce::uint32 clipId)
+std::vector<torq::uint32> clipGroup (const SessionState& s, torq::uint32 clipId)
 {
     const auto where = s.findClip (clipId);
 
@@ -1560,7 +1560,7 @@ std::vector<juce::uint32> clipGroup (const SessionState& s, juce::uint32 clipId)
     if (groupId == 0)
         return { clipId };
 
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& t : s.tracks)
         for (auto& c : t.clips)
@@ -1570,7 +1570,7 @@ std::vector<juce::uint32> clipGroup (const SessionState& s, juce::uint32 clipId)
     return ids;
 }
 
-bool setClipMuted (SessionState& s, juce::uint32 clipId, bool muted)
+bool setClipMuted (SessionState& s, torq::uint32 clipId, bool muted)
 {
     auto* c = find (s, clipId);
     const auto where = s.findClip (clipId);
@@ -1583,7 +1583,7 @@ bool setClipMuted (SessionState& s, juce::uint32 clipId, bool muted)
     return true;
 }
 
-juce::int64 zeroCrossingNear (const SessionClip& c, juce::int64 frame, juce::int64 within)
+torq::int64 zeroCrossingNear (const SessionClip& c, torq::int64 frame, torq::int64 within)
 {
     if (c.audio == nullptr || within <= 0)
         return frame;
@@ -1602,14 +1602,14 @@ juce::int64 zeroCrossingNear (const SessionClip& c, juce::int64 frame, juce::int
 
     // Session frames [first, last] whose audio frame and the one before it exist.
     const auto audioStart = c.position - c.offset;
-    const auto first = juce::jmax (frame - within, audioStart + 1);
-    const auto last = juce::jmin (frame + within, audioStart + c.audio->getNumFrames() - 1);
+    const auto first = torq::jmax (frame - within, audioStart + 1);
+    const auto last = torq::jmin (frame + within, audioStart + c.audio->getNumFrames() - 1);
 
     if (last < first)
         return frame;
 
     const auto count = (int) (last - first + 2);
-    juce::AudioBuffer<float> b (c.audio->getNumChannels(), count);
+    torq::AudioBuffer<float> b (c.audio->getNumChannels(), count);
     c.audio->read (b, 0, first - 1 - audioStart, count);
     std::vector<float> sum ((size_t) count, 0.0f);
 
@@ -1617,13 +1617,13 @@ juce::int64 zeroCrossingNear (const SessionClip& c, juce::int64 frame, juce::int
         for (int i = 0; i < count; ++i)
             sum[(size_t) i] += b.getSample (ch, i);
 
-    std::optional<juce::int64> best;
+    std::optional<torq::int64> best;
 
     for (int i = 1; i < count; ++i)
     {
         const auto before = sum[(size_t) i - 1], at = sum[(size_t) i];
 
-        if (juce::exactlyEqual (at, 0.0f) || (before < 0.0f) != (at < 0.0f))
+        if (torq::exactlyEqual (at, 0.0f) || (before < 0.0f) != (at < 0.0f))
         {
             const auto candidate = first + i - 1;
 
@@ -1635,7 +1635,7 @@ juce::int64 zeroCrossingNear (const SessionClip& c, juce::int64 frame, juce::int
     return best.value_or (frame);
 }
 
-bool setClipLocked (SessionState& s, juce::uint32 clipId, bool locked)
+bool setClipLocked (SessionState& s, torq::uint32 clipId, bool locked)
 {
     auto* c = find (s, clipId);
 
@@ -1646,7 +1646,7 @@ bool setClipLocked (SessionState& s, juce::uint32 clipId, bool locked)
     return true;
 }
 
-bool crossfade (SessionState& s, juce::uint32 clipId)
+bool crossfade (SessionState& s, torq::uint32 clipId)
 {
     const auto where = s.findClip (clipId);
 
@@ -1680,18 +1680,18 @@ bool crossfade (SessionState& s, juce::uint32 clipId)
     return changed;
 }
 
-bool setClipGain (SessionState& s, juce::uint32 clipId, float gainDb)
+bool setClipGain (SessionState& s, torq::uint32 clipId, float gainDb)
 {
     auto* c = findUnlocked (s, clipId);
 
     if (c == nullptr)
         return false;
 
-    c->gainDb = juce::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, gainDb);
+    c->gainDb = torq::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, gainDb);
     return true;
 }
 
-bool normalizeClip (SessionState& s, juce::uint32 clipId, float peakDb)
+bool normalizeClip (SessionState& s, torq::uint32 clipId, float peakDb)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1707,16 +1707,16 @@ bool normalizeClip (SessionState& s, juce::uint32 clipId, float peakDb)
     for (int ch = 0; ch < audio.getNumChannels(); ++ch)
     {
         const auto range = audio.getPeak (ch, from, from + c->length);
-        peak = juce::jmax (peak, std::abs (range.getStart()), std::abs (range.getEnd()));
+        peak = torq::jmax (peak, std::abs (range.getStart()), std::abs (range.getEnd()));
     }
 
     if (peak <= 0.0f)
         return false;
 
-    return setClipGain (s, clipId, peakDb - juce::Decibels::gainToDecibels (peak, -1000.0f));
+    return setClipGain (s, clipId, peakDb - torq::Decibels::gainToDecibels (peak, -1000.0f));
 }
 
-bool setClipFades (SessionState& s, juce::uint32 clipId, juce::int64 fadeIn, juce::int64 fadeOut)
+bool setClipFades (SessionState& s, torq::uint32 clipId, torq::int64 fadeIn, torq::int64 fadeOut)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -1729,7 +1729,7 @@ bool setClipFades (SessionState& s, juce::uint32 clipId, juce::int64 fadeIn, juc
     return true;
 }
 
-juce::uint32 placeClip (SessionState& s, int track, const SessionClip& clip, juce::int64 position)
+torq::uint32 placeClip (SessionState& s, int track, const SessionClip& clip, torq::int64 position)
 {
     if (track < 0 || track >= (int) s.tracks.size() || ! s.tracks[(size_t) track].takesAudioClips())
     {
@@ -1741,13 +1741,13 @@ juce::uint32 placeClip (SessionState& s, int track, const SessionClip& clip, juc
     copy.id = s.nextId++;
     copy.locked = false;
     copy.groupId = 0;
-    copy.position = juce::jmax ((juce::int64) 0, position);
+    copy.position = torq::jmax ((torq::int64) 0, position);
     clearRange (s, track, copy.position, copy.getEnd());
     s.tracks[(size_t) track].clips.push_back (std::move (copy));
     return s.tracks[(size_t) track].clips.back().id;
 }
 
-int repeatClip (SessionState& s, juce::uint32 clipId, juce::int64 until)
+int repeatClip (SessionState& s, torq::uint32 clipId, torq::int64 until)
 {
     const auto where = s.findClip (clipId);
 
@@ -1785,7 +1785,7 @@ namespace
 {
     /** An envelope's line across [start, end), from 0: its value at start, its points inside,
         and its value at the last frame. Empty for an empty envelope. */
-    Envelope lineAcross (const Envelope& e, juce::int64 start, juce::int64 end)
+    Envelope lineAcross (const Envelope& e, torq::int64 start, torq::int64 end)
     {
         if (e.isEmpty())
             return {};
@@ -1810,7 +1810,7 @@ namespace
 {
     /** Whether processed takes fit a clip: none (its takes go), or one for each, every other
         take as long as the processed audio. */
-    bool takesMatch (const SessionClip& c, const std::vector<SessionClip::Take>& takes, juce::int64 frames)
+    bool takesMatch (const SessionClip& c, const std::vector<SessionClip::Take>& takes, torq::int64 frames)
     {
         if (takes.empty())
             return true;
@@ -1827,7 +1827,7 @@ namespace
 
     /** After the clip's audio is replaced by processed audio (saved as file): its takes, each
         processed alike from the part the clip played so all start at 0; or none. */
-    void keepTakes (SessionClip& c, const juce::File& file, std::vector<SessionClip::Take> takes)
+    void keepTakes (SessionClip& c, const torq::File& file, std::vector<SessionClip::Take> takes)
     {
         if (takes.empty())
         {
@@ -1848,7 +1848,7 @@ namespace
     /** After the part a clip played (from take-0 frame base, length frames) is replaced by
         processed takes that start at 0 and are scale times as long (back to front when
         reversed): its comp, moved to match. */
-    void remapComp (SessionClip& c, juce::int64 base, juce::int64 length, double scale, bool reversed)
+    void remapComp (SessionClip& c, torq::int64 base, torq::int64 length, double scale, bool reversed)
     {
         if (c.comp.size() < 2)
         {
@@ -1858,8 +1858,8 @@ namespace
             return;
         }
 
-        const auto newLength = (juce::int64) std::llround ((double) length * scale);
-        auto moved = [&] (juce::int64 from) { return (juce::int64) std::llround ((double) (from - base) * scale); };
+        const auto newLength = (torq::int64) std::llround ((double) length * scale);
+        auto moved = [&] (torq::int64 from) { return (torq::int64) std::llround ((double) (from - base) * scale); };
         std::vector<SessionClip::CompSegment> comp;
 
         if (! reversed)
@@ -1881,7 +1881,7 @@ namespace
     }
 }
 
-bool reverseClip (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot reversed,
+bool reverseClip (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot reversed,
                   std::vector<SessionClip::Take> takes)
 {
     auto* c = findUnlocked (s, clipId);
@@ -1917,7 +1917,7 @@ AudioDocument::Snapshot stretchedAudio (const SessionClip& c, double ratio, doub
     if (c.audio == nullptr || c.length <= 0)
         return nullptr;
 
-    juce::AudioBuffer<float> part (c.audio->getNumChannels(), (int) c.length);
+    torq::AudioBuffer<float> part (c.audio->getNumChannels(), (int) c.length);
     c.audio->read (part, 0, c.offset, (int) c.length);
     auto stretched = TimeStretch::stretch (part, ratio, sampleRate, progress);
     return stretched.getNumSamples() > 0 ? AudioEdits::fromBuffer (std::move (stretched)) : nullptr;
@@ -1928,15 +1928,15 @@ AudioDocument::Snapshot pitchedAudio (const SessionClip& c, double semitones, do
     if (c.audio == nullptr || c.length <= 0)
         return nullptr;
 
-    juce::AudioBuffer<float> part (c.audio->getNumChannels(), (int) c.length);
+    torq::AudioBuffer<float> part (c.audio->getNumChannels(), (int) c.length);
     c.audio->read (part, 0, c.offset, (int) c.length);
     auto shifted = TimeStretch::shiftPitch (part, semitones, sampleRate, progress);
     return shifted.getNumSamples() > 0 ? AudioEdits::fromBuffer (std::move (shifted)) : nullptr;
 }
 
-juce::Range<juce::int64> pitchRange (const SessionClip& c, juce::Range<juce::int64> timeSelection)
+torq::Range<torq::int64> pitchRange (const SessionClip& c, torq::Range<torq::int64> timeSelection)
 {
-    const juce::Range<juce::int64> played (c.position, c.getEnd());
+    const torq::Range<torq::int64> played (c.position, c.getEnd());
     const auto under = played.getIntersectionWith (timeSelection);
     const auto in = under.isEmpty() ? played : under;
     return in - c.position + c.offset;
@@ -1947,7 +1947,7 @@ AudioDocument::Snapshot playedPart (const SessionClip& c, const AudioDocument::S
     if (audio == nullptr || c.length <= 0 || c.offset + c.length > audio->getNumFrames())
         return nullptr;
 
-    juce::AudioBuffer<float> part (audio->getNumChannels(), (int) c.length);
+    torq::AudioBuffer<float> part (audio->getNumChannels(), (int) c.length);
     audio->read (part, 0, c.offset, (int) c.length);
     return AudioEdits::fromBuffer (std::move (part));
 }
@@ -1958,12 +1958,12 @@ SessionClip takeAsPlayed (const SessionClip& c, int take)
     copy.takes.clear();
     copy.activeTake = 0;
 
-    if (! juce::isPositiveAndBelow (take, (int) c.takes.size()) || take == c.activeTake || c.takes[(size_t) take].audio == nullptr || c.length <= 0)
+    if (! torq::isPositiveAndBelow (take, (int) c.takes.size()) || take == c.activeTake || c.takes[(size_t) take].audio == nullptr || c.length <= 0)
         return copy;
 
     const auto& from = c.takes[(size_t) c.activeTake];
     const auto& to = c.takes[(size_t) take];
-    juce::AudioBuffer<float> part (to.audio->getNumChannels(), (int) c.length);
+    torq::AudioBuffer<float> part (to.audio->getNumChannels(), (int) c.length);
     to.audio->read (part, 0, c.offset + to.shift - from.shift, (int) c.length);
     copy.source = to.source;
     copy.audio = AudioEdits::fromBuffer (std::move (part));
@@ -1971,7 +1971,7 @@ SessionClip takeAsPlayed (const SessionClip& c, int take)
     return copy;
 }
 
-bool replaceActiveTake (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot audio)
+bool replaceActiveTake (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot audio)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -2004,7 +2004,7 @@ bool replaceActiveTake (SessionState& s, juce::uint32 clipId, const juce::File& 
     return true;
 }
 
-bool addEditedTake (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot audio)
+bool addEditedTake (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot audio)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -2033,7 +2033,7 @@ bool addEditedTake (SessionState& s, juce::uint32 clipId, const juce::File& file
     return true;
 }
 
-bool replaceOriginal (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot original)
+bool replaceOriginal (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot original)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -2047,7 +2047,7 @@ bool replaceOriginal (SessionState& s, juce::uint32 clipId, const juce::File& fi
     return true;
 }
 
-bool setClipEffects (SessionState& s, juce::uint32 clipId, double semitones, const juce::String& chain)
+bool setClipEffects (SessionState& s, torq::uint32 clipId, double semitones, const torq::String& chain)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -2055,20 +2055,20 @@ bool setClipEffects (SessionState& s, juce::uint32 clipId, double semitones, con
         return false;
 
     // The chain kept as one line of its XML, so the same chain is always the same text.
-    juce::String tidy;
+    torq::String tidy;
 
     if (chain.isNotEmpty())
     {
-        const auto xml = juce::parseXML (chain);
+        const auto xml = torq::parseXML (chain);
 
         if (xml == nullptr || ! xml->hasTagName ("TORQWAVE_RACK"))
             return false;
 
         if (xml->getNumChildElements() > 0)
-            tidy = xml->toString (juce::XmlElement::TextFormat().singleLine().withoutHeader());
+            tidy = xml->toString (torq::XmlElement::TextFormat().singleLine().withoutHeader());
     }
 
-    if (juce::exactlyEqual (semitones, c->effects.semitones) && tidy == c->effects.chain)
+    if (torq::exactlyEqual (semitones, c->effects.semitones) && tidy == c->effects.chain)
         return false;
 
     c->effects.semitones = semitones;
@@ -2078,7 +2078,7 @@ bool setClipEffects (SessionState& s, juce::uint32 clipId, double semitones, con
     return true;
 }
 
-bool stretchClip (SessionState& s, juce::uint32 clipId, const juce::File& file, AudioDocument::Snapshot stretched, bool keepEnd,
+bool stretchClip (SessionState& s, torq::uint32 clipId, const torq::File& file, AudioDocument::Snapshot stretched, bool keepEnd,
                   std::vector<SessionClip::Take> takes)
 {
     auto* c = findUnlocked (s, clipId);
@@ -2101,15 +2101,15 @@ bool stretchClip (SessionState& s, juce::uint32 clipId, const juce::File& file, 
     auto line = lineAcross (c->gainEnvelope, c->offset, c->offset + c->length);
 
     for (auto& p : line.points)
-        p.frame = (juce::int64) std::llround ((double) p.frame * scale);
+        p.frame = (torq::int64) std::llround ((double) p.frame * scale);
 
     c->gainEnvelope = std::move (line);
     c->source = file;
     c->length = stretched->getNumFrames();
     c->audio = std::move (stretched);
     c->offset = 0;
-    c->fadeIn = (juce::int64) std::llround ((double) c->fadeIn * scale);
-    c->fadeOut = (juce::int64) std::llround ((double) c->fadeOut * scale);
+    c->fadeIn = (torq::int64) std::llround ((double) c->fadeIn * scale);
+    c->fadeOut = (torq::int64) std::llround ((double) c->fadeOut * scale);
 
     keepTakes (*c, file, std::move (takes));
     limitFades (*c);
@@ -2125,8 +2125,8 @@ int fitRegionsToClips (SessionState& s)
         if (! m.isRegion())
             continue;
 
-        const juce::Range<juce::int64> region (m.start, m.getEnd());
-        juce::Range<juce::int64> span;
+        const torq::Range<torq::int64> region (m.start, m.getEnd());
+        torq::Range<torq::int64> span;
         auto any = false;
 
         for (auto& t : s.tracks)
@@ -2151,7 +2151,7 @@ int fitRegionsToClips (SessionState& s)
 
 int regionsOverClips (SessionState& s)
 {
-    std::vector<juce::Range<juce::int64>> spans;
+    std::vector<torq::Range<torq::int64>> spans;
 
     for (auto& t : s.tracks)
         for (auto& c : t.clips)
@@ -2159,7 +2159,7 @@ int regionsOverClips (SessionState& s)
                 spans.emplace_back (c.position, c.getEnd());
 
     std::sort (spans.begin(), spans.end(), [] (auto a, auto b) { return a.getStart() < b.getStart(); });
-    std::vector<juce::Range<juce::int64>> groups;
+    std::vector<torq::Range<torq::int64>> groups;
 
     for (auto span : spans)
     {
@@ -2185,7 +2185,7 @@ int regionsOverClips (SessionState& s)
     return added;
 }
 
-bool setClipFadeShape (SessionState& s, juce::uint32 clipId, bool fadeOut, FadeShape shape)
+bool setClipFadeShape (SessionState& s, torq::uint32 clipId, bool fadeOut, FadeShape shape)
 {
     auto* c = findUnlocked (s, clipId);
 
@@ -2199,10 +2199,10 @@ bool setClipFadeShape (SessionState& s, juce::uint32 clipId, bool fadeOut, FadeS
 namespace
 {
     // The session frames a clip's audio reaches, from where its first frame plays (not before 0).
-    std::pair<juce::int64, juce::int64> audioReach (const SessionClip& c)
+    std::pair<torq::int64, torq::int64> audioReach (const SessionClip& c)
     {
         const auto first = c.position - c.offset;
-        return { juce::jmax ((juce::int64) 0, first), first + c.audio->getNumFrames() };
+        return { torq::jmax ((torq::int64) 0, first), first + c.audio->getNumFrames() };
     }
 
     bool makesCrossfade (const SessionClip& out, const SessionClip& in)
@@ -2215,15 +2215,15 @@ namespace
     // How far a crossfade between these clips may reach: from the in clip's first audio, after the
     // out clip's fade in and first frame, to the out clip's last audio, before the in clip's fade
     // out and last frame.
-    std::pair<juce::int64, juce::int64> crossfadeLimits (const SessionClip& out, const SessionClip& in)
+    std::pair<torq::int64, torq::int64> crossfadeLimits (const SessionClip& out, const SessionClip& in)
     {
-        return { juce::jmax (audioReach (in).first, out.position + juce::jmax ((juce::int64) 1, out.fadeIn)),
-                 juce::jmin (audioReach (out).second, in.getEnd() - juce::jmax ((juce::int64) 1, in.fadeOut)) };
+        return { torq::jmax (audioReach (in).first, out.position + torq::jmax ((torq::int64) 1, out.fadeIn)),
+                 torq::jmin (audioReach (out).second, in.getEnd() - torq::jmax ((torq::int64) 1, in.fadeOut)) };
     }
 
     // The out clip ends at `end` and the in clip starts at `start`, its audio staying where it is in
     // time, and both fade over [start, end).
-    void overlapAt (SessionClip& out, SessionClip& in, juce::int64 start, juce::int64 end)
+    void overlapAt (SessionClip& out, SessionClip& in, torq::int64 start, torq::int64 end)
     {
         out.length = end - out.position;
         in.offset += start - in.position;
@@ -2235,7 +2235,7 @@ namespace
     }
 
     // Both clips of a crossfade, when neither is locked or on a frozen track.
-    std::pair<SessionClip*, SessionClip*> unlockedPair (SessionState& s, juce::uint32 outId, juce::uint32 inId)
+    std::pair<SessionClip*, SessionClip*> unlockedPair (SessionState& s, torq::uint32 outId, torq::uint32 inId)
     {
         auto* out = findUnlocked (s, outId);
         auto* in = findUnlocked (s, inId);
@@ -2247,7 +2247,7 @@ std::vector<Crossfade> crossfadesOn (const SessionState& s, int track)
 {
     std::vector<Crossfade> found;
 
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()))
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()))
         return found;
 
     const auto& clips = s.tracks[(size_t) track].clips;
@@ -2261,7 +2261,7 @@ std::vector<Crossfade> crossfadesOn (const SessionState& s, int track)
     return found;
 }
 
-std::optional<Crossfade> crossfadeAt (const SessionState& s, int track, juce::int64 frame)
+std::optional<Crossfade> crossfadeAt (const SessionState& s, int track, torq::int64 frame)
 {
     for (const auto& x : crossfadesOn (s, track))
         if (frame >= x.start && frame < x.end)
@@ -2270,7 +2270,7 @@ std::optional<Crossfade> crossfadeAt (const SessionState& s, int track, juce::in
     return std::nullopt;
 }
 
-std::vector<Crossfade> crossfadesIn (const SessionState& s, juce::int64 start, juce::int64 end)
+std::vector<Crossfade> crossfadesIn (const SessionState& s, torq::int64 start, torq::int64 end)
 {
     std::vector<Crossfade> found;
 
@@ -2282,7 +2282,7 @@ std::vector<Crossfade> crossfadesIn (const SessionState& s, juce::int64 start, j
     return found;
 }
 
-std::optional<Crossfade> crossfadeBetween (const SessionState& s, juce::uint32 outId, juce::uint32 inId)
+std::optional<Crossfade> crossfadeBetween (const SessionState& s, torq::uint32 outId, torq::uint32 inId)
 {
     const auto o = s.findClip (outId), i = s.findClip (inId);
 
@@ -2299,7 +2299,7 @@ std::optional<Crossfade> crossfadeBetween (const SessionState& s, juce::uint32 o
     return Crossfade { outId, inId, o->first, in.position, out.getEnd() };
 }
 
-bool setCrossfadeLength (SessionState& s, juce::uint32 outId, juce::uint32 inId, juce::int64 length)
+bool setCrossfadeLength (SessionState& s, torq::uint32 outId, torq::uint32 inId, torq::int64 length)
 {
     const auto x = crossfadeBetween (s, outId, inId);
     const auto [out, in] = unlockedPair (s, outId, inId);
@@ -2310,8 +2310,8 @@ bool setCrossfadeLength (SessionState& s, juce::uint32 outId, juce::uint32 inId,
     // Half before the join and half after it, both shortened alike to what the shorter side allows.
     const auto join = x->join();
     const auto [from, to] = crossfadeLimits (*out, *in);
-    const auto room = juce::jmin (join - from, to - join);
-    const auto before = juce::jmin (length / 2, room), after = juce::jmin (length - length / 2, room);
+    const auto room = torq::jmin (join - from, to - join);
+    const auto before = torq::jmin (length / 2, room), after = torq::jmin (length - length / 2, room);
 
     if (before < 1 || after < 1 || (join - before == x->start && join + after == x->end))
         return false;
@@ -2320,7 +2320,7 @@ bool setCrossfadeLength (SessionState& s, juce::uint32 outId, juce::uint32 inId,
     return true;
 }
 
-bool moveCrossfade (SessionState& s, juce::uint32 outId, juce::uint32 inId, juce::int64 join)
+bool moveCrossfade (SessionState& s, torq::uint32 outId, torq::uint32 inId, torq::int64 join)
 {
     const auto x = crossfadeBetween (s, outId, inId);
     const auto [out, in] = unlockedPair (s, outId, inId);
@@ -2334,7 +2334,7 @@ bool moveCrossfade (SessionState& s, juce::uint32 outId, juce::uint32 inId, juce
     if (to - length < from)
         return false;
 
-    const auto start = juce::jlimit (from, to - length, join - length / 2);
+    const auto start = torq::jlimit (from, to - length, join - length / 2);
 
     if (start == x->start)
         return false;
@@ -2343,7 +2343,7 @@ bool moveCrossfade (SessionState& s, juce::uint32 outId, juce::uint32 inId, juce
     return true;
 }
 
-bool setCrossfadeShapes (SessionState& s, juce::uint32 outId, juce::uint32 inId, FadeShape outShape, FadeShape inShape)
+bool setCrossfadeShapes (SessionState& s, torq::uint32 outId, torq::uint32 inId, FadeShape outShape, FadeShape inShape)
 {
     const auto [out, in] = unlockedPair (s, outId, inId);
 
@@ -2355,7 +2355,7 @@ bool setCrossfadeShapes (SessionState& s, juce::uint32 outId, juce::uint32 inId,
     return true;
 }
 
-bool removeCrossfade (SessionState& s, juce::uint32 outId, juce::uint32 inId)
+bool removeCrossfade (SessionState& s, torq::uint32 outId, torq::uint32 inId)
 {
     const auto x = crossfadeBetween (s, outId, inId);
     const auto [out, in] = unlockedPair (s, outId, inId);
@@ -2367,7 +2367,7 @@ bool removeCrossfade (SessionState& s, juce::uint32 outId, juce::uint32 inId)
     return true;
 }
 
-juce::String crossfadeClips (SessionState& s, juce::uint32 a, juce::uint32 b, juce::int64 length, FadeShape outShape, FadeShape inShape)
+torq::String crossfadeClips (SessionState& s, torq::uint32 a, torq::uint32 b, torq::int64 length, FadeShape outShape, FadeShape inShape)
 {
     const auto wa = s.findClip (a), wb = s.findClip (b);
 
@@ -2404,21 +2404,21 @@ juce::String crossfadeClips (SessionState& s, juce::uint32 a, juce::uint32 b, ju
     // Where they meet: where they touch, or the middle of their overlap.
     const auto join = in.position + (out.getEnd() - in.position) / 2;
     const auto [from, to] = crossfadeLimits (out, in);
-    const auto room = juce::jmin (join - from, to - join);
+    const auto room = torq::jmin (join - from, to - join);
 
     if (room < 1)
         return "There is no audio beyond where the clips meet to crossfade with. Trim them shorter to make some.";
 
-    const auto before = juce::jmin (length / 2, room), after = juce::jmin (length - length / 2, room);
+    const auto before = torq::jmin (length / 2, room), after = torq::jmin (length - length / 2, room);
     overlapAt (out, in, join - before, join + after);
     out.fadeOutShape = outShape;
     in.fadeInShape = inShape;
     return {};
 }
 
-bool clearRange (SessionState& s, int track, juce::int64 start, juce::int64 end)
+bool clearRange (SessionState& s, int track, torq::int64 start, torq::int64 end)
 {
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()) || end <= start || s.tracks[(size_t) track].isFrozen())
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()) || end <= start || s.tracks[(size_t) track].isFrozen())
         return false;
 
     auto& clips = s.tracks[(size_t) track].clips;
@@ -2461,21 +2461,21 @@ bool clearRange (SessionState& s, int track, juce::int64 start, juce::int64 end)
     return changed;
 }
 
-juce::uint32 recordClip (SessionState& s, int track, const juce::File& source, AudioDocument::Snapshot audio, juce::int64 position)
+torq::uint32 recordClip (SessionState& s, int track, const torq::File& source, AudioDocument::Snapshot audio, torq::int64 position)
 {
-    if (audio != nullptr && juce::isPositiveAndBelow (track, (int) s.tracks.size()) && s.tracks[(size_t) track].takesAudioClips())
+    if (audio != nullptr && torq::isPositiveAndBelow (track, (int) s.tracks.size()) && s.tracks[(size_t) track].takesAudioClips())
         clearRange (s, track, position, position + audio->getNumFrames());
 
     return addClip (s, track, source, std::move (audio), position);
 }
 
-juce::uint32 recordTakes (SessionState& s, int track, const juce::File& source, AudioDocument::Snapshot audio,
-                          juce::int64 position, juce::int64 length, const std::vector<juce::int64>& offsets)
+torq::uint32 recordTakes (SessionState& s, int track, const torq::File& source, AudioDocument::Snapshot audio,
+                          torq::int64 position, torq::int64 length, const std::vector<torq::int64>& offsets)
 {
     if (audio == nullptr || offsets.empty() || length <= 0)
         return 0;
 
-    if (juce::isPositiveAndBelow (track, (int) s.tracks.size()) && s.tracks[(size_t) track].takesAudioClips())
+    if (torq::isPositiveAndBelow (track, (int) s.tracks.size()) && s.tracks[(size_t) track].takesAudioClips())
         clearRange (s, track, position, position + length);
 
     const auto id = addClip (s, track, source, audio, position);
@@ -2486,7 +2486,7 @@ juce::uint32 recordTakes (SessionState& s, int track, const juce::File& source, 
 
     c->activeTake = (int) offsets.size() - 1;
     c->offset = offsets.back();
-    c->length = juce::jlimit ((juce::int64) 0, audio->getNumFrames() - c->offset, length);
+    c->length = torq::jlimit ((torq::int64) 0, audio->getNumFrames() - c->offset, length);
     return id;
 }
 
@@ -2507,8 +2507,8 @@ void followGroup (SessionState& s, const SessionTrack& before)
         if (t.id == before.id || t.group != group)
             continue;
 
-        if (! juce::exactlyEqual (delta, 0.0f) && t.volumeEnvelope.isEmpty())
-            t.gainDb = juce::jlimit (-60.0f, 12.0f, t.gainDb + delta);
+        if (! torq::exactlyEqual (delta, 0.0f) && t.volumeEnvelope.isEmpty())
+            t.gainDb = torq::jlimit (-60.0f, 12.0f, t.gainDb + delta);
 
         if (muteChanged)
             t.mute = mute;
@@ -2522,7 +2522,7 @@ bool moveTrack (SessionState& s, int from, int to)
 {
     const auto count = (int) s.tracks.size();
 
-    if (! juce::isPositiveAndBelow (from, count) || ! juce::isPositiveAndBelow (to, count) || from == to
+    if (! torq::isPositiveAndBelow (from, count) || ! torq::isPositiveAndBelow (to, count) || from == to
         || s.tracks[(size_t) from].isMaster)
         return false;
 
@@ -2538,7 +2538,7 @@ bool moveTrack (SessionState& s, int from, int to)
 
 int closeGaps (SessionState& s, int track)
 {
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()) || s.tracks[(size_t) track].isFrozen())
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()) || s.tracks[(size_t) track].isFrozen())
         return 0;
 
     auto& clips = s.tracks[(size_t) track].clips;
@@ -2549,8 +2549,8 @@ int closeGaps (SessionState& s, int track)
     // A clip that overlapped the ones before it moves with them, by the same amount, keeping the
     // overlap; one after a gap starts where they now end.
     auto moved = 0;
-    juce::int64 shift = 0;
-    std::optional<juce::int64> oldEnd, newEnd;
+    torq::int64 shift = 0;
+    std::optional<torq::int64> oldEnd, newEnd;
 
     for (auto i : order)
     {
@@ -2560,7 +2560,7 @@ int closeGaps (SessionState& s, int track)
         if (c.locked)
             shift = 0;
         else if (oldEnd.has_value() && from < *oldEnd)
-            c.position = juce::jmax ((juce::int64) 0, from + shift);
+            c.position = torq::jmax ((torq::int64) 0, from + shift);
         else if (newEnd.has_value() && from > *newEnd)
             c.position = *newEnd;
 
@@ -2568,14 +2568,14 @@ int closeGaps (SessionState& s, int track)
             shift = c.position - from;
 
         moved += c.position != from ? 1 : 0;
-        oldEnd = juce::jmax (oldEnd.value_or (0), from + c.length);
-        newEnd = juce::jmax (newEnd.value_or (0), c.getEnd());
+        oldEnd = torq::jmax (oldEnd.value_or (0), from + c.length);
+        newEnd = torq::jmax (newEnd.value_or (0), c.getEnd());
     }
 
     return moved;
 }
 
-int quantizeClips (SessionState& s, const std::vector<juce::uint32>& clipIds, const std::function<juce::int64 (juce::int64)>& nearestLine)
+int quantizeClips (SessionState& s, const std::vector<torq::uint32>& clipIds, const std::function<torq::int64 (torq::int64)>& nearestLine)
 {
     auto moved = 0;
 
@@ -2587,7 +2587,7 @@ int quantizeClips (SessionState& s, const std::vector<juce::uint32>& clipIds, co
             continue;
 
         const auto from = s.tracks[(size_t) where->first].clips[(size_t) where->second].position;
-        const auto to = juce::jmax ((juce::int64) 0, nearestLine (from));
+        const auto to = torq::jmax ((torq::int64) 0, nearestLine (from));
 
         if (to != from && moveClip (s, id, where->first, to))
             ++moved;
@@ -2596,7 +2596,7 @@ int quantizeClips (SessionState& s, const std::vector<juce::uint32>& clipIds, co
     return moved;
 }
 
-int quantizeNoteClips (SessionState& s, const std::vector<juce::uint32>& clipIds, const std::function<juce::int64 (juce::int64)>& nearestLine)
+int quantizeNoteClips (SessionState& s, const std::vector<torq::uint32>& clipIds, const std::function<torq::int64 (torq::int64)>& nearestLine)
 {
     auto moved = 0;
 
@@ -2608,7 +2608,7 @@ int quantizeNoteClips (SessionState& s, const std::vector<juce::uint32>& clipIds
             continue;
 
         const auto from = s.tracks[(size_t) where->first].noteClips[(size_t) where->second].position;
-        const auto to = juce::jmax ((juce::int64) 0, nearestLine (from));
+        const auto to = torq::jmax ((torq::int64) 0, nearestLine (from));
 
         if (to != from && moveNoteClip (s, id, where->first, to))
             ++moved;
@@ -2617,7 +2617,7 @@ int quantizeNoteClips (SessionState& s, const std::vector<juce::uint32>& clipIds
     return moved;
 }
 
-bool clearTime (SessionState& s, juce::int64 start, juce::int64 end)
+bool clearTime (SessionState& s, torq::int64 start, torq::int64 end)
 {
     auto changed = false;
 
@@ -2634,7 +2634,7 @@ namespace
 {
     /** The envelope with [start, end) taken out: the line up to start and the line from end on
         are kept as they were, end now falling at start. */
-    Envelope withoutTime (const Envelope& e, juce::int64 start, juce::int64 end)
+    Envelope withoutTime (const Envelope& e, torq::int64 start, torq::int64 end)
     {
         if (e.points.empty() || e.points.back().frame < start)
             return e;
@@ -2658,7 +2658,7 @@ namespace
     }
 
     /** The envelope with `length` frames put in at `at`, holding its value there across them. */
-    Envelope withTime (const Envelope& e, juce::int64 at, juce::int64 length)
+    Envelope withTime (const Envelope& e, torq::int64 at, torq::int64 length)
     {
         if (e.points.empty() || e.points.back().frame < at)
             return e;
@@ -2723,7 +2723,7 @@ namespace
 
     /** The sections once [start, end) is replaced by `length` frames: those after it move, those
         across it are cut or stretched, those inside a removed span go. */
-    bool changeSections (SessionState& s, juce::int64 start, juce::int64 end, juce::int64 length)
+    bool changeSections (SessionState& s, torq::int64 start, torq::int64 end, torq::int64 length)
     {
         const auto removed = end - start;
         auto changed = false;
@@ -2754,15 +2754,15 @@ namespace
     }
 
     /** The bar starting at frame, if one does. */
-    std::optional<juce::int64> barStarting (const SessionState& s, juce::int64 frame)
+    std::optional<torq::int64> barStarting (const SessionState& s, torq::int64 frame)
     {
         const auto map = s.tempoMap();
         const auto bar = map.barAt (frame);
-        return map.barFrame (bar) == frame ? std::optional<juce::int64> (bar) : std::nullopt;
+        return map.barFrame (bar) == frame ? std::optional<torq::int64> (bar) : std::nullopt;
     }
 
     /** The tempo and time signature a bar plays at, as a change at that bar. */
-    Metronome::TempoChange tempoInEffect (const SessionState& s, juce::int64 bar)
+    Metronome::TempoChange tempoInEffect (const SessionState& s, torq::int64 bar)
     {
         Metronome::TempoChange now { bar, s.tempo, s.beatsPerBar };
 
@@ -2802,7 +2802,7 @@ namespace
 
         for (auto& c : tidy)
         {
-            if (juce::exactlyEqual (c.tempo, tempo) && c.beatsPerBar == beats)
+            if (torq::exactlyEqual (c.tempo, tempo) && c.beatsPerBar == beats)
                 continue;
 
             changes.push_back (c);
@@ -2813,7 +2813,7 @@ namespace
 
     /** Time put in at a bar's start, whole bars at the tempo there: the tempo changes from that
         bar on move later by as many bars, the new bars playing at that tempo. */
-    bool tempoAfterInsert (SessionState& s, juce::int64 at, juce::int64 length)
+    bool tempoAfterInsert (SessionState& s, torq::int64 at, torq::int64 length)
     {
         const auto bar = barStarting (s, at);
 
@@ -2822,7 +2822,7 @@ namespace
 
         const auto now = tempoInEffect (s, *bar);
         const auto barLength = (double) now.beatsPerBar * 60.0 / now.tempo * s.sampleRate;
-        const auto bars = (juce::int64) std::llround ((double) length / barLength);
+        const auto bars = (torq::int64) std::llround ((double) length / barLength);
 
         if (bars < 1 || std::abs ((double) bars * barLength - (double) length) > (double) (bars * now.beatsPerBar))
             return false;
@@ -2840,7 +2840,7 @@ namespace
 
     /** Time from a bar's start to a later bar's start taken out: the changes in it go, those
         after it move back by as many bars, and the bar at its start plays as the one at its end did. */
-    bool tempoAfterDelete (SessionState& s, juce::int64 start, juce::int64 end)
+    bool tempoAfterDelete (SessionState& s, torq::int64 start, torq::int64 end)
     {
         const auto first = barStarting (s, start), last = barStarting (s, end);
 
@@ -2870,11 +2870,11 @@ namespace
         // Kept in order, so a change moved onto that bar (from the deleted span's end) wins.
         std::stable_sort (s.tempoChanges.begin(), s.tempoChanges.end(), [] (auto& a, auto& b) { return a.bar < b.bar; });
         tidyTempo (s);
-        return s.tempoChanges != before || ! juce::exactlyEqual (s.tempo, tempo) || s.beatsPerBar != beats;
+        return s.tempoChanges != before || ! torq::exactlyEqual (s.tempo, tempo) || s.beatsPerBar != beats;
     }
 }
 
-bool deleteTime (SessionState& s, juce::int64 start, juce::int64 end)
+bool deleteTime (SessionState& s, torq::int64 start, torq::int64 end)
 {
     if (start < 0 || end <= start)
         return false;
@@ -2907,10 +2907,10 @@ bool deleteTime (SessionState& s, juce::int64 start, juce::int64 end)
 namespace
 {
     /** The spans merged, less every part a clip or note clip on one of the tracks plays over. */
-    std::vector<juce::Range<juce::int64>> emptyParts (std::vector<juce::Range<juce::int64>> spans, const SessionState& s, const std::vector<int>& tracks)
+    std::vector<torq::Range<torq::int64>> emptyParts (std::vector<torq::Range<torq::int64>> spans, const SessionState& s, const std::vector<int>& tracks)
     {
         std::sort (spans.begin(), spans.end(), [] (auto a, auto b) { return a.getStart() < b.getStart(); });
-        std::vector<juce::Range<juce::int64>> merged;
+        std::vector<torq::Range<torq::int64>> merged;
 
         for (auto r : spans)
         {
@@ -2923,9 +2923,9 @@ namespace
                 merged.push_back (r);
         }
 
-        const auto subtract = [&merged] (juce::Range<juce::int64> taken)
+        const auto subtract = [&merged] (torq::Range<torq::int64> taken)
         {
-            std::vector<juce::Range<juce::int64>> out;
+            std::vector<torq::Range<torq::int64>> out;
 
             for (auto r : merged)
             {
@@ -2967,7 +2967,7 @@ bool rippleRemoved (SessionState& s, const std::vector<RemovedSpan>& removed, Ri
 
     if (mode == Ripple::allTracks)
     {
-        std::vector<juce::Range<juce::int64>> spans;
+        std::vector<torq::Range<torq::int64>> spans;
         std::vector<int> every;
 
         for (const auto& r : removed)
@@ -2985,7 +2985,7 @@ bool rippleRemoved (SessionState& s, const std::vector<RemovedSpan>& removed, Ri
         return changed;
     }
 
-    std::map<int, std::vector<juce::Range<juce::int64>>> byTrack;
+    std::map<int, std::vector<torq::Range<torq::int64>>> byTrack;
 
     for (const auto& r : removed)
         if (r.track >= 0 && r.track < (int) s.tracks.size())
@@ -3041,14 +3041,14 @@ bool rippleRemoved (SessionState& s, const std::vector<RemovedSpan>& removed, Ri
 
 namespace
 {
-    bool restack (SessionState& s, const std::vector<juce::uint32>& ids, bool toFront)
+    bool restack (SessionState& s, const std::vector<torq::uint32>& ids, bool toFront)
     {
-        const std::set<juce::uint32> wanted (ids.begin(), ids.end());
+        const std::set<torq::uint32> wanted (ids.begin(), ids.end());
         auto changed = false;
 
         for (auto& track : s.tracks)
         {
-            std::vector<juce::uint32> before;
+            std::vector<torq::uint32> before;
 
             for (const auto& c : track.clips)
                 before.push_back (c.id);
@@ -3066,15 +3066,15 @@ namespace
     }
 }
 
-bool bringClipsToFront (SessionState& s, const std::vector<juce::uint32>& ids)   { return restack (s, ids, true); }
-bool sendClipsToBack (SessionState& s, const std::vector<juce::uint32>& ids)     { return restack (s, ids, false); }
+bool bringClipsToFront (SessionState& s, const std::vector<torq::uint32>& ids)   { return restack (s, ids, true); }
+bool sendClipsToBack (SessionState& s, const std::vector<torq::uint32>& ids)     { return restack (s, ids, false); }
 
 namespace
 {
-    bool insertTimeKeepingTempo (SessionState& s, juce::int64 at, juce::int64 length);
+    bool insertTimeKeepingTempo (SessionState& s, torq::int64 at, torq::int64 length);
 }
 
-bool insertTime (SessionState& s, juce::int64 at, juce::int64 length)
+bool insertTime (SessionState& s, torq::int64 at, torq::int64 length)
 {
     if (at < 0 || length <= 0)
         return false;
@@ -3086,13 +3086,13 @@ bool insertTime (SessionState& s, juce::int64 at, juce::int64 length)
 
 namespace
 {
-bool insertTimeKeepingTempo (SessionState& s, juce::int64 at, juce::int64 length)
+bool insertTimeKeepingTempo (SessionState& s, torq::int64 at, torq::int64 length)
 {
     if (at < 0 || length <= 0)
         return false;
 
     auto changed = false;
-    std::vector<juce::uint32> across;
+    std::vector<torq::uint32> across;
 
     for (auto& track : s.tracks)
         for (auto& c : track.clips)
@@ -3111,7 +3111,7 @@ bool insertTimeKeepingTempo (SessionState& s, juce::int64 at, juce::int64 length
             }
 
     // Note clips across `at` are split there; from `at` on they move later.
-    std::vector<juce::uint32> notesAcross;
+    std::vector<torq::uint32> notesAcross;
 
     for (auto& track : s.tracks)
         for (auto& c : track.noteClips)
@@ -3140,7 +3140,7 @@ namespace
     /** `before` (an envelope as it was, or with no points, the constant `setting`) with `length`
         frames put in at `at` holding `line` (from lineAcross). The line before `at` and after
         the new time keep their shape. */
-    Envelope withLine (const Envelope& before, const Envelope& line, juce::int64 at, juce::int64 length, float setting)
+    Envelope withLine (const Envelope& before, const Envelope& line, torq::int64 at, torq::int64 length, float setting)
     {
         const auto base = before.isEmpty() ? Envelope { { { 0, setting } } } : before;
         Envelope out;
@@ -3165,7 +3165,7 @@ namespace
     }
 }
 
-SessionTime copyTime (const SessionState& s, juce::int64 start, juce::int64 end)
+SessionTime copyTime (const SessionState& s, torq::int64 start, torq::int64 end)
 {
     SessionTime t;
 
@@ -3178,7 +3178,7 @@ SessionTime copyTime (const SessionState& s, juce::int64 start, juce::int64 end)
 
     for (auto sec : s.sections)
     {
-        const auto from = juce::jmax (sec.start, start), to = juce::jmin (sec.getEnd(), end);
+        const auto from = torq::jmax (sec.start, start), to = torq::jmin (sec.getEnd(), end);
 
         if (from < to)
         {
@@ -3212,7 +3212,7 @@ SessionTime copyTime (const SessionState& s, juce::int64 start, juce::int64 end)
                 continue;
 
             auto cut = c;
-            const auto from = juce::jmax (c.position, start), to = juce::jmin (c.getEnd(), end);
+            const auto from = torq::jmax (c.position, start), to = torq::jmin (c.getEnd(), end);
             cut.offset += from - c.position;
             cut.position = from - start;
             cut.length = to - from;
@@ -3229,7 +3229,7 @@ SessionTime copyTime (const SessionState& s, juce::int64 start, juce::int64 end)
                 continue;
 
             auto cut = c;
-            const auto from = juce::jmax (c.position, start), to = juce::jmin (c.getEnd(), end);
+            const auto from = torq::jmax (c.position, start), to = torq::jmin (c.getEnd(), end);
             cut.offset += from - c.position;
             cut.position = from - start;
             cut.length = to - from;
@@ -3249,9 +3249,9 @@ SessionTime copyTime (const SessionState& s, juce::int64 start, juce::int64 end)
     return t;
 }
 
-bool pasteTime (SessionState& s, const SessionTime& t, juce::int64 at)
+bool pasteTime (SessionState& s, const SessionTime& t, torq::int64 at)
 {
-    if (t.length <= 0 || at < 0 || ! juce::exactlyEqual (t.sampleRate, s.sampleRate))
+    if (t.length <= 0 || at < 0 || ! torq::exactlyEqual (t.sampleRate, s.sampleRate))
         return false;
 
     const auto before = s.tracks;
@@ -3311,7 +3311,7 @@ bool pasteTime (SessionState& s, const SessionTime& t, juce::int64 at)
         s.sections = std::move (sections);
     }
 
-    for (size_t i = 0; i < juce::jmin (s.tracks.size(), t.tracks.size()); ++i)
+    for (size_t i = 0; i < torq::jmin (s.tracks.size(), t.tracks.size()); ++i)
     {
         auto& track = s.tracks[i];
         const auto& copied = t.tracks[i];
@@ -3365,13 +3365,13 @@ bool pasteTime (SessionState& s, const SessionTime& t, juce::int64 at)
 
 namespace
 {
-    ArrangerSection* findSection (SessionState& s, juce::uint32 id)
+    ArrangerSection* findSection (SessionState& s, torq::uint32 id)
     {
         const auto found = std::find_if (s.sections.begin(), s.sections.end(), [id] (auto& sec) { return sec.id == id; });
         return found != s.sections.end() ? &*found : nullptr;
     }
 
-    bool overlapsOther (const SessionState& s, juce::uint32 id, juce::int64 start, juce::int64 end)
+    bool overlapsOther (const SessionState& s, torq::uint32 id, torq::int64 start, torq::int64 end)
     {
         return std::any_of (s.sections.begin(), s.sections.end(), [=] (auto& sec) { return sec.id != id && sec.start < end && start < sec.getEnd(); });
     }
@@ -3382,14 +3382,14 @@ namespace
     }
 }
 
-juce::uint32 addSection (SessionState& s, juce::int64 start, juce::int64 end, const juce::String& name)
+torq::uint32 addSection (SessionState& s, torq::int64 start, torq::int64 end, const torq::String& name)
 {
     if (start < 0 || end <= start || overlapsOther (s, 0, start, end))
         return 0;
 
     ArrangerSection sec;
     sec.id = s.nextId++;
-    sec.name = name.trim().isNotEmpty() ? name.trim() : "Section " + juce::String ((int) s.sections.size() + 1);
+    sec.name = name.trim().isNotEmpty() ? name.trim() : "Section " + torq::String ((int) s.sections.size() + 1);
     sec.start = start;
     sec.length = end - start;
     s.sections.push_back (sec);
@@ -3397,7 +3397,7 @@ juce::uint32 addSection (SessionState& s, juce::int64 start, juce::int64 end, co
     return sec.id;
 }
 
-bool renameSection (SessionState& s, juce::uint32 id, const juce::String& name)
+bool renameSection (SessionState& s, torq::uint32 id, const torq::String& name)
 {
     auto* sec = findSection (s, id);
 
@@ -3408,10 +3408,10 @@ bool renameSection (SessionState& s, juce::uint32 id, const juce::String& name)
     return true;
 }
 
-bool setSectionColour (SessionState& s, juce::uint32 id, int colour)
+bool setSectionColour (SessionState& s, torq::uint32 id, int colour)
 {
     auto* sec = findSection (s, id);
-    colour = juce::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1;
+    colour = torq::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1;
 
     if (sec == nullptr || sec->colour == colour)
         return false;
@@ -3420,7 +3420,7 @@ bool setSectionColour (SessionState& s, juce::uint32 id, int colour)
     return true;
 }
 
-bool resizeSection (SessionState& s, juce::uint32 id, juce::int64 start, juce::int64 end)
+bool resizeSection (SessionState& s, torq::uint32 id, torq::int64 start, torq::int64 end)
 {
     auto* sec = findSection (s, id);
 
@@ -3433,7 +3433,7 @@ bool resizeSection (SessionState& s, juce::uint32 id, juce::int64 start, juce::i
     return true;
 }
 
-bool removeSection (SessionState& s, juce::uint32 id)
+bool removeSection (SessionState& s, torq::uint32 id)
 {
     if (findSection (s, id) == nullptr)
         return false;
@@ -3443,7 +3443,7 @@ bool removeSection (SessionState& s, juce::uint32 id)
     return true;
 }
 
-bool moveSection (SessionState& s, juce::uint32 id, juce::int64 to, bool copy)
+bool moveSection (SessionState& s, torq::uint32 id, torq::int64 to, bool copy)
 {
     const auto* found = findSection (s, id);
 
@@ -3481,7 +3481,7 @@ bool moveSection (SessionState& s, juce::uint32 id, juce::int64 to, bool copy)
 
     // Moved clips keep their ids where they moved whole (the part of a clip across the
     // section's edge is a new clip): each pasted clip is found by its place.
-    for (size_t i = 0; i < juce::jmin (s.tracks.size(), time.tracks.size()); ++i)
+    for (size_t i = 0; i < torq::jmin (s.tracks.size(), time.tracks.size()); ++i)
     {
         auto& track = s.tracks[i];
 
@@ -3519,29 +3519,29 @@ bool moveSection (SessionState& s, juce::uint32 id, juce::int64 to, bool copy)
     return true;
 }
 
-bool deleteSection (SessionState& s, juce::uint32 id)
+bool deleteSection (SessionState& s, torq::uint32 id)
 {
     const auto* sec = findSection (s, id);
     return sec != nullptr && deleteTime (s, sec->start, sec->getEnd());
 }
 
-juce::int64 insertBars (SessionState& s, juce::int64 at, int bars)
+torq::int64 insertBars (SessionState& s, torq::int64 at, int bars)
 {
     if (at < 0 || bars < 1)
         return 0;
 
     const auto now = tempoInEffect (s, s.tempoMap().barAt (at));
-    const auto length = (juce::int64) std::llround ((double) bars * (double) now.beatsPerBar * 60.0 / now.tempo * s.sampleRate);
+    const auto length = (torq::int64) std::llround ((double) bars * (double) now.beatsPerBar * 60.0 / now.tempo * s.sampleRate);
     return insertTime (s, at, length) ? length : 0;
 }
 
-bool insertBarsBefore (SessionState& s, juce::uint32 id, int bars)
+bool insertBarsBefore (SessionState& s, torq::uint32 id, int bars)
 {
     const auto* sec = findSection (s, id);
     return sec != nullptr && insertBars (s, sec->start, bars) > 0;
 }
 
-bool setArrangement (SessionState& s, std::vector<juce::uint32> chain)
+bool setArrangement (SessionState& s, std::vector<torq::uint32> chain)
 {
     chain.erase (std::remove_if (chain.begin(), chain.end(), [&s] (auto id) { return s.findSection (id) == nullptr; }), chain.end());
 
@@ -3574,7 +3574,7 @@ bool flattenArrangement (SessionState& s)
 
     const auto from = s.sections.front().start, to = s.sections.back().getEnd();
     deleteTime (s, from, to);
-    std::vector<juce::uint32> chain;
+    std::vector<torq::uint32> chain;
     auto at = from;
 
     for (auto& part : parts)
@@ -3599,7 +3599,7 @@ namespace
     /** Where a musical track's clip is in beats, to put it back there once the tempo has changed. */
     struct MusicalPlace
     {
-        juce::uint32 id = 0;
+        torq::uint32 id = 0;
         bool notes = false;
         double start = 0.0, end = 0.0;     // beats
         std::optional<TempoFollow::Span> span;   // an audio clip following the tempo: the part of its original it plays
@@ -3656,7 +3656,7 @@ namespace
             if (! where.has_value())
                 continue;
 
-            const auto length = juce::jmax ((juce::int64) 1, map.frameAtBeatPosition (p.end) - start);
+            const auto length = torq::jmax ((torq::int64) 1, map.frameAtBeatPosition (p.end) - start);
             const auto was = s.tracks[(size_t) where->first].noteClips[(size_t) where->second].length;
 
             if (length != was)
@@ -3667,9 +3667,9 @@ namespace
     }
 }
 
-bool setKey (SessionState& s, const juce::String& key)
+bool setKey (SessionState& s, const torq::String& key)
 {
-    juce::String name;
+    torq::String name;
 
     if (key.trim().isNotEmpty())
     {
@@ -3690,7 +3690,7 @@ bool setKey (SessionState& s, const juce::String& key)
 
 bool setTempo (SessionState& s, double tempo, int beatsPerBar)
 {
-    if (tempo < 20.0 || tempo > 400.0 || beatsPerBar < 1 || beatsPerBar > 16 || (juce::exactlyEqual (tempo, s.tempo) && beatsPerBar == s.beatsPerBar))
+    if (tempo < 20.0 || tempo > 400.0 || beatsPerBar < 1 || beatsPerBar > 16 || (torq::exactlyEqual (tempo, s.tempo) && beatsPerBar == s.beatsPerBar))
         return false;
 
     const auto places = musicalPlaces (s);
@@ -3711,7 +3711,7 @@ bool setTempoMap (SessionState& s, double tempo, int beatsPerBar, std::vector<Me
         if (! inRange (changes[i].tempo, changes[i].beatsPerBar) || changes[i].bar < 1 || (i > 0 && changes[i].bar <= changes[i - 1].bar))
             return false;
 
-    if (juce::exactlyEqual (tempo, s.tempo) && beatsPerBar == s.beatsPerBar && changes == s.tempoChanges)
+    if (torq::exactlyEqual (tempo, s.tempo) && beatsPerBar == s.beatsPerBar && changes == s.tempoChanges)
         return false;
 
     const auto places = musicalPlaces (s);
@@ -3728,7 +3728,7 @@ bool setTempoChange (SessionState& s, Metronome::TempoChange change)
         return false;
 
     auto& changes = s.tempoChanges;
-    const auto at = std::lower_bound (changes.begin(), changes.end(), change.bar, [] (auto& c, juce::int64 bar) { return c.bar < bar; });
+    const auto at = std::lower_bound (changes.begin(), changes.end(), change.bar, [] (auto& c, torq::int64 bar) { return c.bar < bar; });
     const auto replacing = at != changes.end() && at->bar == change.bar;
 
     if (replacing && *at == change)
@@ -3745,7 +3745,7 @@ bool setTempoChange (SessionState& s, Metronome::TempoChange change)
     return true;
 }
 
-bool removeTempoChange (SessionState& s, juce::int64 bar)
+bool removeTempoChange (SessionState& s, torq::int64 bar)
 {
     auto& changes = s.tempoChanges;
     const auto before = changes.size();
@@ -3759,7 +3759,7 @@ bool removeTempoChange (SessionState& s, juce::int64 bar)
     return true;
 }
 
-bool freezeTrack (SessionState& s, juce::uint32 trackId, const juce::File& file, AudioDocument::Snapshot audio)
+bool freezeTrack (SessionState& s, torq::uint32 trackId, const torq::File& file, AudioDocument::Snapshot audio)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -3771,7 +3771,7 @@ bool freezeTrack (SessionState& s, juce::uint32 trackId, const juce::File& file,
     return true;
 }
 
-bool unfreezeTrack (SessionState& s, juce::uint32 trackId)
+bool unfreezeTrack (SessionState& s, torq::uint32 trackId)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -3779,7 +3779,7 @@ bool unfreezeTrack (SessionState& s, juce::uint32 trackId)
         return false;
 
     track->frozenAudio = nullptr;
-    track->frozenFile = juce::File();
+    track->frozenFile = torq::File();
     return true;
 }
 
@@ -3787,7 +3787,7 @@ void addKeys (const SessionState& from, SessionState& alone)
 {
     for (size_t i = 0; i < alone.tracks.size(); ++i)   // grows as keys come in, whose keys come in too
     {
-        std::vector<juce::uint32> keys;
+        std::vector<torq::uint32> keys;
 
         if (alone.tracks[i].ducking.isOn())
             keys.push_back (alone.tracks[i].ducking.keyTrackId);
@@ -3828,7 +3828,7 @@ void addKeys (const SessionState& from, SessionState& alone)
     }
 }
 
-SessionState frozenSource (const SessionState& s, juce::uint32 trackId)
+SessionState frozenSource (const SessionState& s, torq::uint32 trackId)
 {
     auto alone = s;
     alone.tracks.clear();
@@ -3850,7 +3850,7 @@ SessionState frozenSource (const SessionState& s, juce::uint32 trackId)
         t.gainDb = 0.0f;
         t.volumeEnvelope = {};
         t.frozenAudio = nullptr;
-        t.frozenFile = juce::File();
+        t.frozenFile = torq::File();
         alone.tracks.push_back (std::move (t));
     }
 
@@ -3858,9 +3858,9 @@ SessionState frozenSource (const SessionState& s, juce::uint32 trackId)
     return alone;
 }
 
-juce::uint32 duplicateTrack (SessionState& s, int track)
+torq::uint32 duplicateTrack (SessionState& s, int track)
 {
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()))
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()))
         return 0;
 
     auto copy = s.tracks[(size_t) track];
@@ -3883,7 +3883,7 @@ juce::uint32 duplicateTrack (SessionState& s, int track)
 
 bool removeTrack (SessionState& s, int track)
 {
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()) || s.tracks[(size_t) track].isMaster)
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()) || s.tracks[(size_t) track].isMaster)
         return false;
 
     const auto removed = s.tracks[(size_t) track].id;
@@ -3918,7 +3918,7 @@ bool removeTrack (SessionState& s, int track)
     return true;
 }
 
-bool setTrackFolder (SessionState& s, juce::uint32 trackId, juce::uint32 folderId)
+bool setTrackFolder (SessionState& s, torq::uint32 trackId, torq::uint32 folderId)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     const auto* folder = folderId != 0 ? s.findTrack (folderId) : nullptr;
@@ -3945,7 +3945,7 @@ bool bindMidi (SessionState& s, const MidiBinding& binding)
     return b != before;
 }
 
-int unbindMidi (SessionState& s, juce::uint32 trackId)
+int unbindMidi (SessionState& s, torq::uint32 trackId)
 {
     const auto before = s.midiBindings.size();
     s.midiBindings.erase (std::remove_if (s.midiBindings.begin(), s.midiBindings.end(), [trackId] (auto& b)
@@ -3955,7 +3955,7 @@ int unbindMidi (SessionState& s, juce::uint32 trackId)
     return (int) (before - s.midiBindings.size());
 }
 
-bool setMidiFrom (SessionState& s, juce::uint32 trackId, juce::uint32 fromId)
+bool setMidiFrom (SessionState& s, torq::uint32 trackId, torq::uint32 fromId)
 {
     const auto found = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     auto* track = found != s.tracks.end() ? &*found : nullptr;
@@ -3969,7 +3969,7 @@ bool setMidiFrom (SessionState& s, juce::uint32 trackId, juce::uint32 fromId)
     return true;
 }
 
-bool setMidiOut (SessionState& s, juce::uint32 trackId, const juce::String& port, const juce::String& name, int channel, double offsetMs)
+bool setMidiOut (SessionState& s, torq::uint32 trackId, const torq::String& port, const torq::String& name, int channel, double offsetMs)
 {
     const auto found = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     auto* track = found != s.tracks.end() ? &*found : nullptr;
@@ -3979,9 +3979,9 @@ bool setMidiOut (SessionState& s, juce::uint32 trackId, const juce::String& port
 
     const auto before = std::make_tuple (track->midiOutPort, track->midiOutName, track->midiOutChannel, track->midiOutOffsetMs);
     track->midiOutPort = port;
-    track->midiOutName = port.isEmpty() ? juce::String() : name;
-    track->midiOutChannel = juce::jlimit (0, 16, channel);
-    track->midiOutOffsetMs = juce::jlimit (-SessionTrack::maxMidiOutOffsetMs, SessionTrack::maxMidiOutOffsetMs, offsetMs);
+    track->midiOutName = port.isEmpty() ? torq::String() : name;
+    track->midiOutChannel = torq::jlimit (0, 16, channel);
+    track->midiOutOffsetMs = torq::jlimit (-SessionTrack::maxMidiOutOffsetMs, SessionTrack::maxMidiOutOffsetMs, offsetMs);
 
     if (port.isNotEmpty())
         track->isInstrument = true;
@@ -3989,7 +3989,7 @@ bool setMidiOut (SessionState& s, juce::uint32 trackId, const juce::String& port
     return before != std::make_tuple (track->midiOutPort, track->midiOutName, track->midiOutChannel, track->midiOutOffsetMs);
 }
 
-bool setTrackVca (SessionState& s, juce::uint32 trackId, juce::uint32 vcaId)
+bool setTrackVca (SessionState& s, torq::uint32 trackId, torq::uint32 vcaId)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     const auto* vca = vcaId != 0 ? s.findTrack (vcaId) : nullptr;
@@ -4001,7 +4001,7 @@ bool setTrackVca (SessionState& s, juce::uint32 trackId, juce::uint32 vcaId)
     return true;
 }
 
-bool setAutomationMode (SessionState& s, juce::uint32 trackId, AutomationMode mode)
+bool setAutomationMode (SessionState& s, torq::uint32 trackId, AutomationMode mode)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -4012,7 +4012,7 @@ bool setAutomationMode (SessionState& s, juce::uint32 trackId, AutomationMode mo
     return true;
 }
 
-bool setTrackOutput (SessionState& s, juce::uint32 trackId, juce::uint32 busId)
+bool setTrackOutput (SessionState& s, torq::uint32 trackId, torq::uint32 busId)
 {
     const auto* bus = busId != 0 ? s.findTrack (busId) : nullptr;
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
@@ -4030,7 +4030,7 @@ bool setTrackOutput (SessionState& s, juce::uint32 trackId, juce::uint32 busId)
     return true;
 }
 
-bool setTrackDeviceOutput (SessionState& s, juce::uint32 trackId, int firstChannel)
+bool setTrackDeviceOutput (SessionState& s, torq::uint32 trackId, int firstChannel)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -4043,17 +4043,17 @@ bool setTrackDeviceOutput (SessionState& s, juce::uint32 trackId, int firstChann
     return true;
 }
 
-bool setTrackFiveOne (SessionState& s, juce::uint32 trackId, bool fiveOne)
+bool setTrackFiveOne (SessionState& s, torq::uint32 trackId, bool fiveOne)
 {
     return setTrackChannels (s, trackId, fiveOne ? 6 : 2);
 }
 
-bool setTrackChannels (SessionState& s, juce::uint32 trackId, int channels)
+bool setTrackChannels (SessionState& s, torq::uint32 trackId, int channels)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
     if ((channels != 2 && channels != 6 && channels != 8) || track == s.tracks.end() || track->isBus || track->isControl()
-        || track->isFrozen() || juce::jmax (2, track->wideChannels()) == channels)
+        || track->isFrozen() || torq::jmax (2, track->wideChannels()) == channels)
         return false;
 
     track->fiveOne = channels == 6;
@@ -4076,17 +4076,17 @@ bool setMasterChannels (SessionState& s, int channels)
     return true;
 }
 
-bool setSurroundPan (SessionState& s, juce::uint32 trackId, SurroundPan pan)
+bool setSurroundPan (SessionState& s, torq::uint32 trackId, SurroundPan pan)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
     if (track == s.tracks.end() || track->isControl())
         return false;
 
-    pan.x = juce::jlimit (-1.0f, 1.0f, std::isfinite (pan.x) ? pan.x : 0.0f);
-    pan.y = juce::jlimit (-1.0f, 1.0f, std::isfinite (pan.y) ? pan.y : 1.0f);
-    pan.width = juce::jlimit (0.0f, 1.0f, std::isfinite (pan.width) ? pan.width : 1.0f);
-    pan.lfeDb = ! std::isfinite (pan.lfeDb) || pan.lfeDb < -60.0f ? SurroundPan::lfeOff : juce::jmin (pan.lfeDb, SurroundPan::maxLfeDb);
+    pan.x = torq::jlimit (-1.0f, 1.0f, std::isfinite (pan.x) ? pan.x : 0.0f);
+    pan.y = torq::jlimit (-1.0f, 1.0f, std::isfinite (pan.y) ? pan.y : 1.0f);
+    pan.width = torq::jlimit (0.0f, 1.0f, std::isfinite (pan.width) ? pan.width : 1.0f);
+    pan.lfeDb = ! std::isfinite (pan.lfeDb) || pan.lfeDb < -60.0f ? SurroundPan::lfeOff : torq::jmin (pan.lfeDb, SurroundPan::maxLfeDb);
 
     if (track->surroundPan == pan)
         return false;
@@ -4095,7 +4095,7 @@ bool setSurroundPan (SessionState& s, juce::uint32 trackId, SurroundPan pan)
     return true;
 }
 
-bool setDucking (SessionState& s, juce::uint32 trackId, const Ducking& ducking)
+bool setDucking (SessionState& s, torq::uint32 trackId, const Ducking& ducking)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -4116,15 +4116,15 @@ bool setDucking (SessionState& s, juce::uint32 trackId, const Ducking& ducking)
 
     const auto& d = track->ducking;
 
-    if (d.keyTrackId == ducking.keyTrackId && juce::exactlyEqual (d.amountDb, ducking.amountDb) && juce::exactlyEqual (d.thresholdDb, ducking.thresholdDb)
-        && juce::exactlyEqual (d.attackMs, ducking.attackMs) && juce::exactlyEqual (d.releaseMs, ducking.releaseMs))
+    if (d.keyTrackId == ducking.keyTrackId && torq::exactlyEqual (d.amountDb, ducking.amountDb) && torq::exactlyEqual (d.thresholdDb, ducking.thresholdDb)
+        && torq::exactlyEqual (d.attackMs, ducking.attackMs) && torq::exactlyEqual (d.releaseMs, ducking.releaseMs))
         return false;
 
     track->ducking = ducking;
     return true;
 }
 
-bool setSidechain (SessionState& s, juce::uint32 trackId, juce::uint32 slotId, juce::uint32 keyTrackId)
+bool setSidechain (SessionState& s, torq::uint32 trackId, torq::uint32 slotId, torq::uint32 keyTrackId)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -4148,7 +4148,7 @@ bool setSidechain (SessionState& s, juce::uint32 trackId, juce::uint32 slotId, j
     return true;
 }
 
-bool setSend (SessionState& s, juce::uint32 trackId, const SessionSend& send)
+bool setSend (SessionState& s, torq::uint32 trackId, const SessionSend& send)
 {
     const auto* bus = s.findTrack (send.busId);
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
@@ -4169,7 +4169,7 @@ bool setSend (SessionState& s, juce::uint32 trackId, const SessionSend& send)
     return true;
 }
 
-bool removeSend (SessionState& s, juce::uint32 trackId, juce::uint32 busId)
+bool removeSend (SessionState& s, torq::uint32 trackId, torq::uint32 busId)
 {
     for (auto& t : s.tracks)
     {
@@ -4185,13 +4185,13 @@ bool removeSend (SessionState& s, juce::uint32 trackId, juce::uint32 busId)
     return false;
 }
 
-bool setEnvelope (SessionState& s, juce::uint32 trackId, const AutomationTarget& target, Envelope e)
+bool setEnvelope (SessionState& s, torq::uint32 trackId, const AutomationTarget& target, Envelope e)
 {
     const auto range = automationRange (target.parameter);
 
     for (auto& point : e.points)
     {
-        point.frame = juce::jmax ((juce::int64) 0, point.frame);
+        point.frame = torq::jmax ((torq::int64) 0, point.frame);
         point.value = range.clipValue (point.value);
     }
 
@@ -4237,8 +4237,8 @@ bool setEnvelope (SessionState& s, juce::uint32 trackId, const AutomationTarget&
     return false;
 }
 
-bool writeAutomation (SessionState& s, juce::uint32 trackId, const AutomationTarget& p,
-                      const std::vector<AutomationPoint>& pass, juce::int64 returnFrames)
+bool writeAutomation (SessionState& s, torq::uint32 trackId, const AutomationTarget& p,
+                      const std::vector<AutomationPoint>& pass, torq::int64 returnFrames)
 {
     const auto* found = s.findTrack (trackId);
 
@@ -4246,10 +4246,10 @@ bool writeAutomation (SessionState& s, juce::uint32 trackId, const AutomationTar
         return false;
 
     const auto old = *found;
-    const auto start = pass.front().frame, back = pass.back().frame + juce::jmax ((juce::int64) 0, returnFrames);
+    const auto start = pass.front().frame, back = pass.back().frame + torq::jmax ((torq::int64) 0, returnFrames);
 
     // An effect parameter with no envelope holds the value the pass started from.
-    const auto oldValue = [&] (juce::int64 frame)
+    const auto oldValue = [&] (torq::int64 frame)
     {
         return p.parameter == AutomationParameter::effect && old.envelope (p).isEmpty() ? pass.front().value : old.valueAt (p, frame);
     };
@@ -4273,34 +4273,34 @@ bool writeAutomation (SessionState& s, juce::uint32 trackId, const AutomationTar
 
 NoteClip tidiedNoteClip (NoteClip c)
 {
-    c.name = c.name.trim().isEmpty() ? juce::String ("Notes") : c.name.trim();
-    c.position = juce::jmax ((juce::int64) 0, c.position);
-    c.offset = juce::jmax ((juce::int64) 0, c.offset);
-    c.length = juce::jmax ((juce::int64) 1, c.length);
-    c.loopLength = juce::jlimit ((juce::int64) 0, c.offset + c.length, c.loopLength);
-    c.colour = juce::jlimit (-1, (int) TrackColours::palette.size() - 1, c.colour);
+    c.name = c.name.trim().isEmpty() ? torq::String ("Notes") : c.name.trim();
+    c.position = torq::jmax ((torq::int64) 0, c.position);
+    c.offset = torq::jmax ((torq::int64) 0, c.offset);
+    c.length = torq::jmax ((torq::int64) 1, c.length);
+    c.loopLength = torq::jlimit ((torq::int64) 0, c.offset + c.length, c.loopLength);
+    c.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, c.colour);
 
     for (auto& n : c.notes)
     {
-        n.pitch = juce::jlimit (0, 127, n.pitch);
-        n.start = juce::jmax ((juce::int64) 0, n.start);
-        n.length = juce::jmax ((juce::int64) 1, n.length);
-        n.velocity = n.velocity > 0.0f ? juce::jmin (1.0f, n.velocity) : 1.0f / 127.0f;
+        n.pitch = torq::jlimit (0, 127, n.pitch);
+        n.start = torq::jmax ((torq::int64) 0, n.start);
+        n.length = torq::jmax ((torq::int64) 1, n.length);
+        n.velocity = n.velocity > 0.0f ? torq::jmin (1.0f, n.velocity) : 1.0f / 127.0f;
     }
 
     std::vector<ControllerLane> lanes;
 
     for (auto lane : c.lanes)
     {
-        lane.controller = juce::jlimit (0, ControllerLane::pitchBend, lane.controller);
+        lane.controller = torq::jlimit (0, ControllerLane::pitchBend, lane.controller);
 
         if (lane.envelope.isEmpty() || std::any_of (lanes.begin(), lanes.end(), [&lane] (auto& l) { return l.controller == lane.controller; }))
             continue;
 
         for (auto& p : lane.envelope.points)
         {
-            p.frame = juce::jmax ((juce::int64) 0, p.frame);
-            p.value = juce::jlimit (0.0f, 1.0f, p.value);
+            p.frame = torq::jmax ((torq::int64) 0, p.frame);
+            p.value = torq::jlimit (0.0f, 1.0f, p.value);
         }
 
         std::stable_sort (lane.envelope.points.begin(), lane.envelope.points.end(), [] (auto& a, auto& b) { return a.frame < b.frame; });
@@ -4311,7 +4311,7 @@ NoteClip tidiedNoteClip (NoteClip c)
     return c;
 }
 
-juce::uint32 addNoteClip (SessionState& s, juce::uint32 trackId, NoteClip clip)
+torq::uint32 addNoteClip (SessionState& s, torq::uint32 trackId, NoteClip clip)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -4324,7 +4324,7 @@ juce::uint32 addNoteClip (SessionState& s, juce::uint32 trackId, NoteClip clip)
     return clip.id;
 }
 
-bool replaceNoteClip (SessionState& s, juce::uint32 clipId, const NoteClip& values)
+bool replaceNoteClip (SessionState& s, torq::uint32 clipId, const NoteClip& values)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4347,7 +4347,7 @@ bool replaceNoteClip (SessionState& s, juce::uint32 clipId, const NoteClip& valu
 namespace
 {
     /** e with [at, at + length) holding `line` (from lineAcross, frames from 0) and the rest as it was. */
-    Envelope withLineOver (const Envelope& e, const Envelope& line, juce::int64 at, juce::int64 length)
+    Envelope withLineOver (const Envelope& e, const Envelope& line, torq::int64 at, torq::int64 length)
     {
         Envelope out;
 
@@ -4376,7 +4376,7 @@ namespace
 
     /** e without its points in [start, end): a straight line joins the two sides there, each side
         kept as it was (held by a point at start - 1 and one at end). */
-    Envelope withoutPoints (const Envelope& e, juce::int64 start, juce::int64 end)
+    Envelope withoutPoints (const Envelope& e, torq::int64 start, torq::int64 end)
     {
         Envelope out;
 
@@ -4397,31 +4397,31 @@ namespace
         return out;
     }
 
-    bool hasPointIn (const Envelope& e, juce::int64 start, juce::int64 end)
+    bool hasPointIn (const Envelope& e, torq::int64 start, torq::int64 end)
     {
         return std::any_of (e.points.begin(), e.points.end(), [=] (auto& p) { return p.frame >= start && p.frame < end; });
     }
 }
 
-bool carryAutomation (SessionState& s, const SessionState& before, const std::vector<juce::uint32>& clipIds)
+bool carryAutomation (SessionState& s, const SessionState& before, const std::vector<torq::uint32>& clipIds)
 {
-    struct Move { juce::int64 from, to, length; };
-    std::map<juce::uint32, std::vector<Move>> moves;   // by track id
+    struct Move { torq::int64 from, to, length; };
+    std::map<torq::uint32, std::vector<Move>> moves;   // by track id
 
-    const auto spanOf = [] (const SessionState& state, juce::uint32 id) -> std::optional<std::pair<juce::uint32, juce::Range<juce::int64>>>
+    const auto spanOf = [] (const SessionState& state, torq::uint32 id) -> std::optional<std::pair<torq::uint32, torq::Range<torq::int64>>>
     {
         if (const auto w = state.findClip (id))
         {
             auto& t = state.tracks[(size_t) w->first];
             auto& c = t.clips[(size_t) w->second];
-            return std::make_pair (t.id, juce::Range<juce::int64> (c.position, c.getEnd()));
+            return std::make_pair (t.id, torq::Range<torq::int64> (c.position, c.getEnd()));
         }
 
         if (const auto w = state.findNoteClip (id))
         {
             auto& t = state.tracks[(size_t) w->first];
             auto& c = t.noteClips[(size_t) w->second];
-            return std::make_pair (t.id, juce::Range<juce::int64> (c.position, c.getEnd()));
+            return std::make_pair (t.id, torq::Range<torq::int64> (c.position, c.getEnd()));
         }
 
         return std::nullopt;
@@ -4487,7 +4487,7 @@ bool carryAutomation (SessionState& s, const SessionState& before, const std::ve
     return changed;
 }
 
-bool moveNoteClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int64 position)
+bool moveNoteClip (SessionState& s, torq::uint32 clipId, int toTrack, torq::int64 position)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4496,7 +4496,7 @@ bool moveNoteClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int6
 
     auto& from = s.tracks[(size_t) where->first].noteClips;
     auto clip = from[(size_t) where->second];
-    clip.position = juce::jmax ((juce::int64) 0, position);
+    clip.position = torq::jmax ((torq::int64) 0, position);
 
     if (toTrack < (int) s.tracks.size() && ! s.tracks[(size_t) toTrack].takesNoteClips())
         toTrack = where->first;
@@ -4519,7 +4519,7 @@ bool moveNoteClip (SessionState& s, juce::uint32 clipId, int toTrack, juce::int6
     return true;
 }
 
-bool trimNoteClip (SessionState& s, juce::uint32 clipId, juce::int64 start, juce::int64 end)
+bool trimNoteClip (SessionState& s, torq::uint32 clipId, torq::int64 start, torq::int64 end)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4527,16 +4527,16 @@ bool trimNoteClip (SessionState& s, juce::uint32 clipId, juce::int64 start, juce
         return false;
 
     auto& c = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
-    start = juce::jmax (c.getOrigin(), juce::jmax ((juce::int64) 0, start));
-    end = juce::jmax (start + 1, end);
+    start = torq::jmax (c.getOrigin(), torq::jmax ((torq::int64) 0, start));
+    end = torq::jmax (start + 1, end);
     c.offset += start - c.position;
     c.position = start;
     c.length = end - start;
-    c.loopLength = juce::jlimit ((juce::int64) 0, c.offset + c.length, c.loopLength);
+    c.loopLength = torq::jlimit ((torq::int64) 0, c.offset + c.length, c.loopLength);
     return true;
 }
 
-bool splitNoteClip (SessionState& s, juce::uint32 clipId, juce::int64 frame)
+bool splitNoteClip (SessionState& s, torq::uint32 clipId, torq::int64 frame)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4559,7 +4559,7 @@ bool splitNoteClip (SessionState& s, juce::uint32 clipId, juce::int64 frame)
     return true;
 }
 
-juce::uint32 placeNoteClip (SessionState& s, int track, const NoteClip& clip, juce::int64 position)
+torq::uint32 placeNoteClip (SessionState& s, int track, const NoteClip& clip, torq::int64 position)
 {
     if (track < 0 || track >= (int) s.tracks.size() || ! s.tracks[(size_t) track].takesNoteClips())
     {
@@ -4569,30 +4569,30 @@ juce::uint32 placeNoteClip (SessionState& s, int track, const NoteClip& clip, ju
 
     auto copy = tidiedNoteClip (clip);
     copy.id = s.nextId++;
-    copy.position = juce::jmax ((juce::int64) 0, position);
+    copy.position = torq::jmax ((torq::int64) 0, position);
     s.tracks[(size_t) track].noteClips.push_back (copy);
     return copy.id;
 }
 
-bool stretchNoteClip (SessionState& s, juce::uint32 clipId, double ratio, bool keepEnd)
+bool stretchNoteClip (SessionState& s, torq::uint32 clipId, double ratio, bool keepEnd)
 {
     const auto where = s.findNoteClip (clipId);
 
     if (! where.has_value() || ! std::isfinite (ratio) || ! (ratio > 0.0))
         return false;
 
-    ratio = juce::jlimit (1.0 / 16.0, 16.0, ratio);
-    const auto scale = [ratio] (juce::int64 frames) { return (juce::int64) std::llround ((double) frames * ratio); };
+    ratio = torq::jlimit (1.0 / 16.0, 16.0, ratio);
+    const auto scale = [ratio] (torq::int64 frames) { return (torq::int64) std::llround ((double) frames * ratio); };
     auto& c = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
     const auto end = c.getEnd();
     c.offset = scale (c.offset);
-    c.length = juce::jmax ((juce::int64) 1, scale (c.length));
+    c.length = torq::jmax ((torq::int64) 1, scale (c.length));
     c.loopLength = scale (c.loopLength);
 
     for (auto& n : c.notes)
     {
         n.start = scale (n.start);
-        n.length = juce::jmax ((juce::int64) 1, scale (n.length));
+        n.length = torq::jmax ((torq::int64) 1, scale (n.length));
     }
 
     for (auto& lane : c.lanes)
@@ -4600,13 +4600,13 @@ bool stretchNoteClip (SessionState& s, juce::uint32 clipId, double ratio, bool k
             p.frame = scale (p.frame);
 
     if (keepEnd)
-        c.position = juce::jmax ((juce::int64) 0, end - c.length);
+        c.position = torq::jmax ((torq::int64) 0, end - c.length);
 
     c = tidiedNoteClip (std::move (c));
     return true;
 }
 
-int transposeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, int semitones)
+int transposeNotes (SessionState& s, const std::vector<torq::uint32>& clipIds, int semitones)
 {
     auto changed = 0;
 
@@ -4621,7 +4621,7 @@ int transposeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, i
 
         for (auto& n : s.tracks[(size_t) where->first].noteClips[(size_t) where->second].notes)
         {
-            const auto pitch = juce::jlimit (0, 127, n.pitch + semitones);
+            const auto pitch = torq::jlimit (0, 127, n.pitch + semitones);
             moved = moved || pitch != n.pitch;
             n.pitch = pitch;
         }
@@ -4632,13 +4632,13 @@ int transposeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, i
     return changed;
 }
 
-int setNotesVelocity (SessionState& s, const std::vector<juce::uint32>& clipIds, int to, double scale)
+int setNotesVelocity (SessionState& s, const std::vector<torq::uint32>& clipIds, int to, double scale)
 {
     auto changed = 0;
     const auto velocityOf = [to, scale] (float v)
     {
         const auto steps = to > 0 ? (double) to : std::round ((double) v * 127.0 * scale);
-        return (float) (juce::jlimit (1.0, 127.0, steps) / 127.0);
+        return (float) (torq::jlimit (1.0, 127.0, steps) / 127.0);
     };
 
     for (auto id : clipIds)
@@ -4653,7 +4653,7 @@ int setNotesVelocity (SessionState& s, const std::vector<juce::uint32>& clipIds,
         for (auto& n : s.tracks[(size_t) where->first].noteClips[(size_t) where->second].notes)
         {
             const auto velocity = velocityOf (n.velocity);
-            moved = moved || ! juce::exactlyEqual (velocity, n.velocity);
+            moved = moved || ! torq::exactlyEqual (velocity, n.velocity);
             n.velocity = velocity;
         }
 
@@ -4663,7 +4663,7 @@ int setNotesVelocity (SessionState& s, const std::vector<juce::uint32>& clipIds,
     return changed;
 }
 
-int quantizeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, const std::function<juce::int64 (juce::int64)>& nearestLine)
+int quantizeNotes (SessionState& s, const std::vector<torq::uint32>& clipIds, const std::function<torq::int64 (torq::int64)>& nearestLine)
 {
     auto changed = 0;
 
@@ -4680,7 +4680,7 @@ int quantizeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, co
 
         for (auto& n : c.notes)
         {
-            const auto start = juce::jmax ((juce::int64) 0, nearestLine (origin + n.start) - origin);
+            const auto start = torq::jmax ((torq::int64) 0, nearestLine (origin + n.start) - origin);
             moved = moved || start != n.start;
             n.start = start;
         }
@@ -4691,12 +4691,12 @@ int quantizeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, co
     return changed;
 }
 
-int quantizeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, const NoteQuantize& q)
+int quantizeNotes (SessionState& s, const std::vector<torq::uint32>& clipIds, const NoteQuantize& q)
 {
     const auto map = s.tempoMap();
-    const auto strength = juce::jlimit (0.0, 1.0, q.strength);
-    const auto toward = [strength] (juce::int64 from, juce::int64 to) { return from + (juce::int64) std::llround (strength * (double) (to - from)); };
-    const auto lineFrame = [&] (juce::int64 frame) { return map.frameAtBeatPosition (q.nearestLine (map.beatPosition (frame))); };
+    const auto strength = torq::jlimit (0.0, 1.0, q.strength);
+    const auto toward = [strength] (torq::int64 from, torq::int64 to) { return from + (torq::int64) std::llround (strength * (double) (to - from)); };
+    const auto lineFrame = [&] (torq::int64 frame) { return map.frameAtBeatPosition (q.nearestLine (map.beatPosition (frame))); };
     auto changed = 0;
 
     for (auto id : clipIds)
@@ -4713,14 +4713,14 @@ int quantizeNotes (SessionState& s, const std::vector<juce::uint32>& clipIds, co
         for (auto& n : c.notes)
         {
             const auto onFrame = origin + n.start, offFrame = onFrame + n.length;
-            const auto start = juce::jmax (origin, toward (onFrame, lineFrame (onFrame)));
+            const auto start = torq::jmax (origin, toward (onFrame, lineFrame (onFrame)));
 
             if (q.lengths)
             {
                 // At least one step: the line after the start's.
                 const auto beat = map.beatPosition (start);
-                const auto step = map.frameAtBeatPosition (beat + 1.0 / (double) juce::jmax (1, q.division)) - start;
-                n.length = juce::jmax (juce::jmax ((juce::int64) 1, step), toward (offFrame, lineFrame (offFrame)) - start);
+                const auto step = map.frameAtBeatPosition (beat + 1.0 / (double) torq::jmax (1, q.division)) - start;
+                n.length = torq::jmax (torq::jmax ((torq::int64) 1, step), toward (offFrame, lineFrame (offFrame)) - start);
             }
 
             n.start = start - origin;
@@ -4751,7 +4751,7 @@ NoteClip flattenedNoteClip (const NoteClip& c)
     };
 
     const auto end = c.getEnd();
-    const auto period = juce::jmax ((juce::int64) 1, c.getPeriod());
+    const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
 
     for (auto pass = c.getOrigin(); pass < end; pass += period)
     {
@@ -4763,7 +4763,7 @@ NoteClip flattenedNoteClip (const NoteClip& c)
                 continue;
 
             n.start = at - c.position;
-            n.length = juce::jmin (n.length, end - at);
+            n.length = torq::jmin (n.length, end - at);
             flat.notes.push_back (n);
         }
 
@@ -4790,7 +4790,7 @@ NoteClip flattenedNoteClip (const NoteClip& c)
     return flat;
 }
 
-bool mergeNoteClips (SessionState& s, juce::uint32 clipId, juce::uint32 otherId)
+bool mergeNoteClips (SessionState& s, torq::uint32 clipId, torq::uint32 otherId)
 {
     const auto a = s.findNoteClip (clipId), b = s.findNoteClip (otherId);
 
@@ -4803,8 +4803,8 @@ bool mergeNoteClips (SessionState& s, juce::uint32 clipId, juce::uint32 otherId)
     auto merged = earlier;
     merged.id = clipId;
     merged.muted = clips[(size_t) a->second].muted;
-    merged.position = juce::jmin (first.position, second.position);
-    merged.length = juce::jmax (first.getEnd(), second.getEnd()) - merged.position;
+    merged.position = torq::jmin (first.position, second.position);
+    merged.length = torq::jmax (first.getEnd(), second.getEnd()) - merged.position;
     merged.notes.clear();
     merged.lanes.clear();
 
@@ -4837,9 +4837,9 @@ bool mergeNoteClips (SessionState& s, juce::uint32 clipId, juce::uint32 otherId)
     return true;
 }
 
-bool clearNoteRange (SessionState& s, int track, juce::int64 start, juce::int64 end)
+bool clearNoteRange (SessionState& s, int track, torq::int64 start, torq::int64 end)
 {
-    if (! juce::isPositiveAndBelow (track, (int) s.tracks.size()) || end <= start || s.tracks[(size_t) track].isFrozen())
+    if (! torq::isPositiveAndBelow (track, (int) s.tracks.size()) || end <= start || s.tracks[(size_t) track].isFrozen())
         return false;
 
     auto& clips = s.tracks[(size_t) track].noteClips;
@@ -4878,7 +4878,7 @@ bool clearNoteRange (SessionState& s, int track, juce::int64 start, juce::int64 
     return changed;
 }
 
-bool removeNoteClip (SessionState& s, juce::uint32 clipId)
+bool removeNoteClip (SessionState& s, torq::uint32 clipId)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4890,7 +4890,7 @@ bool removeNoteClip (SessionState& s, juce::uint32 clipId)
     return true;
 }
 
-bool setNoteClipMuted (SessionState& s, juce::uint32 clipId, bool muted)
+bool setNoteClipMuted (SessionState& s, torq::uint32 clipId, bool muted)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -4912,12 +4912,12 @@ namespace SessionSnap
 {
 namespace
 {
-    std::optional<juce::int64> nearest (const SessionState& s, juce::int64 frame, juce::int64 tolerance, const Targets& targets)
+    std::optional<torq::int64> nearest (const SessionState& s, torq::int64 frame, torq::int64 tolerance, const Targets& targets)
     {
-        std::optional<juce::int64> best;
+        std::optional<torq::int64> best;
         auto bestDistance = tolerance;
 
-        const auto consider = [&] (juce::int64 target)
+        const auto consider = [&] (torq::int64 target)
         {
             const auto distance = std::abs (target - frame);
 
@@ -4955,7 +4955,7 @@ namespace
             }
         }
 
-        std::optional<juce::int64> gridLine;
+        std::optional<torq::int64> gridLine;
 
         if (targets.beatGrid.has_value())
         {
@@ -4973,7 +4973,7 @@ namespace
         }
         else if (targets.gridStep > 0)
         {
-            gridLine = juce::jmax ((juce::int64) 0, (juce::int64) std::llround ((double) frame / (double) targets.gridStep) * targets.gridStep);
+            gridLine = torq::jmax ((torq::int64) 0, (torq::int64) std::llround ((double) frame / (double) targets.gridStep) * targets.gridStep);
             consider (*gridLine);
         }
 
@@ -4984,12 +4984,12 @@ namespace
     }
 }
 
-juce::int64 snap (const SessionState& s, juce::int64 frame, juce::int64 tolerance, const Targets& targets)
+torq::int64 snap (const SessionState& s, torq::int64 frame, torq::int64 tolerance, const Targets& targets)
 {
     return nearest (s, frame, tolerance, targets).value_or (frame);
 }
 
-juce::int64 snapSpan (const SessionState& s, juce::Range<juce::int64> span, juce::int64 tolerance, const Targets& targets)
+torq::int64 snapSpan (const SessionState& s, torq::Range<torq::int64> span, torq::int64 tolerance, const Targets& targets)
 {
     const auto start = nearest (s, span.getStart(), tolerance, targets);
     const auto end = nearest (s, span.getEnd(), tolerance, targets);
@@ -5009,7 +5009,7 @@ Session::Session()
 
 Session::State Session::getState() const
 {
-    const juce::SpinLock::ScopedLockType sl (lock);
+    const torq::SpinLock::ScopedLockType sl (lock);
     return current;
 }
 
@@ -5020,7 +5020,7 @@ void Session::setCurrent (const State& state)
     State previous;
 
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         previous = std::exchange (current, state);
     }
 
@@ -5034,7 +5034,7 @@ void Session::setCurrent (const State& state)
     sendChangeMessage();
 }
 
-void Session::reset (SessionState initial, const juce::File& f)
+void Session::reset (SessionState initial, const torq::File& f)
 {
     for (auto& e : history)
         if (std::find (pendingRelease.begin(), pendingRelease.end(), e.state) == pendingRelease.end())
@@ -5050,7 +5050,7 @@ void Session::reset (SessionState initial, const juce::File& f)
     setCurrent (history.back().state);
 }
 
-void Session::apply (SessionState next, const juce::String& description, bool merge)
+void Session::apply (SessionState next, const torq::String& description, bool merge)
 {
     // Automation modes are set apart from the steps (setAutomationMode): each track keeps its own.
     if (const auto now = getState())
@@ -5081,14 +5081,14 @@ void Session::apply (SessionState next, const juce::String& description, bool me
     setCurrent (state);
 }
 
-juce::String Session::getUndoDescription() const
+torq::String Session::getUndoDescription() const
 {
-    return canUndo() ? history[(size_t) position].description : juce::String();
+    return canUndo() ? history[(size_t) position].description : torq::String();
 }
 
-juce::String Session::getRedoDescription() const
+torq::String Session::getRedoDescription() const
 {
-    return canRedo() ? history[(size_t) position + 1].description : juce::String();
+    return canRedo() ? history[(size_t) position + 1].description : torq::String();
 }
 
 Session::State Session::withViewOf (State s, const SessionState& now) const
@@ -5113,7 +5113,7 @@ Session::State Session::withViewOf (State s, const SessionState& now) const
     return std::make_shared<const SessionState> (std::move (copy));
 }
 
-void Session::setAutomationMode (juce::uint32 trackId, AutomationMode mode)
+void Session::setAutomationMode (torq::uint32 trackId, AutomationMode mode)
 {
     auto next = *getState();
     auto changed = false;
@@ -5134,16 +5134,16 @@ void Session::refresh (SessionState next)
     setCurrent (state);
 }
 
-juce::uint32 Session::ensureMaster()
+torq::uint32 Session::ensureMaster()
 {
     if (const auto* master = getState()->findMaster())
         return master->id;
 
     // The same master in every step, so undo and redo keep it: an id no step has used.
-    juce::uint32 id = 0;
+    torq::uint32 id = 0;
 
     for (auto& e : history)
-        id = juce::jmax (id, e.state->nextId);
+        id = torq::jmax (id, e.state->nextId);
 
     for (auto& e : history)
     {
@@ -5171,10 +5171,10 @@ void Session::replaceCurrent (SessionState next)
     setCurrent (state);
 }
 
-void Session::setLoop (juce::Range<juce::int64> loop)
+void Session::setLoop (torq::Range<torq::int64> loop)
 {
     const auto now = getState();
-    loop = loop.getStart() < 0 || loop.isEmpty() ? juce::Range<juce::int64>() : loop;
+    loop = loop.getStart() < 0 || loop.isEmpty() ? torq::Range<torq::int64>() : loop;
 
     if (now->loop != loop)
     {
@@ -5218,9 +5218,9 @@ void Session::redo()
     }
 }
 
-juce::StringArray Session::getHistory() const
+torq::StringArray Session::getHistory() const
 {
-    juce::StringArray steps;
+    torq::StringArray steps;
 
     for (auto& entry : history)
         steps.add (entry.description);
@@ -5230,7 +5230,7 @@ juce::StringArray Session::getHistory() const
 
 void Session::goTo (int step)
 {
-    if (juce::isPositiveAndBelow (step, (int) history.size()) && step != position)
+    if (torq::isPositiveAndBelow (step, (int) history.size()) && step != position)
     {
         const auto now = getState();
         position = step;
@@ -5255,7 +5255,7 @@ void Session::markEffectsEdited()
         sendChangeMessage();
 }
 
-void Session::markSaved (const juce::File& savedAs)
+void Session::markSaved (const torq::File& savedAs)
 {
     savedPosition = position;
     effectsChanged = viewChanged = false;
@@ -5279,9 +5279,9 @@ void Session::releaseUnusedStates()
 //==============================================================================
 namespace SessionFile
 {
-void writeEnvelopes (const SessionTrack& t, juce::XmlElement& into)
+void writeEnvelopes (const SessionTrack& t, torq::XmlElement& into)
 {
-    const auto writeEnvelope = [&into] (const Envelope& envelope) -> juce::XmlElement*
+    const auto writeEnvelope = [&into] (const Envelope& envelope) -> torq::XmlElement*
     {
         if (envelope.isEmpty())
             return nullptr;
@@ -5291,7 +5291,7 @@ void writeEnvelopes (const SessionTrack& t, juce::XmlElement& into)
         for (auto& point : envelope.points)
         {
             auto* pointXml = envelopeXml->createNewChildElement ("POINT");
-            pointXml->setAttribute ("frame", juce::String (point.frame));
+            pointXml->setAttribute ("frame", torq::String (point.frame));
             pointXml->setAttribute ("value", point.value);
         }
 
@@ -5306,7 +5306,7 @@ void writeEnvelopes (const SessionTrack& t, juce::XmlElement& into)
 
     for (size_t e = 0; e < t.surroundEnvelopes.size(); ++e)
         if (auto* xml = writeEnvelope (t.surroundEnvelopes[e]))
-            xml->setAttribute ("parameter", juce::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }[(int) e]);
+            xml->setAttribute ("parameter", torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }[(int) e]);
 
     for (auto& e : t.effectEnvelopes)
     {
@@ -5319,18 +5319,18 @@ void writeEnvelopes (const SessionTrack& t, juce::XmlElement& into)
     }
 }
 
-void readEnvelopes (SessionState& state, juce::uint32 trackId, const juce::XmlElement& from, double frameScale)
+void readEnvelopes (SessionState& state, torq::uint32 trackId, const torq::XmlElement& from, double frameScale)
 {
     // Torqwave Synth's slots saved before its menus grew (nine oscillators, then LFOs 3 and 4): a lane on a
     // modulation slot's Source or Destination there holds values over the menu as it was, put back on the same
     // choices in the longer one.
-    std::map<juce::uint32, int> synthMenus;
+    std::map<torq::uint32, int> synthMenus;
 
     if (auto* effects = from.getChildByName ("EFFECTS"))
         for (auto* slot : effects->getChildWithTagNameIterator ("SLOT"))
             if (auto* stateXml = slot->getChildByName ("STATE"))
                 if (const auto destinations = WaveSynth::destinationsWhenSaved (stateXml->getAllSubText()); destinations > 0 && destinations < WaveSynth::numDestinations)
-                    synthMenus[(juce::uint32) slot->getIntAttribute ("id")] = destinations;
+                    synthMenus[(torq::uint32) slot->getIntAttribute ("id")] = destinations;
 
     for (auto* envelopeXml : from.getChildWithTagNameIterator ("ENVELOPE"))
     {
@@ -5341,10 +5341,10 @@ void readEnvelopes (SessionState& state, juce::uint32 trackId, const juce::XmlEl
             target = AutomationParameter::volume;
         else if (name == "pan")
             target = AutomationParameter::pan;
-        else if (const auto e = juce::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }.indexOf (name); e >= 0)
+        else if (const auto e = torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }.indexOf (name); e >= 0)
             target = surroundParameters[(size_t) e];
         else if (name == "effect")
-            target = AutomationTarget::effect ((juce::uint32) envelopeXml->getIntAttribute ("slot"), envelopeXml->getStringAttribute ("id"));
+            target = AutomationTarget::effect ((torq::uint32) envelopeXml->getIntAttribute ("slot"), envelopeXml->getStringAttribute ("id"));
         else
             continue;
 
@@ -5354,8 +5354,8 @@ void readEnvelopes (SessionState& state, juce::uint32 trackId, const juce::XmlEl
         {
             auto frame = pointXml->getStringAttribute ("frame").getLargeIntValue();
 
-            if (! juce::exactlyEqual (frameScale, 1.0))
-                frame = (juce::int64) std::llround ((double) frame * frameScale);
+            if (! torq::exactlyEqual (frameScale, 1.0))
+                frame = (torq::int64) std::llround ((double) frame * frameScale);
 
             envelope.points.push_back ({ frame, (float) pointXml->getDoubleAttribute ("value") });
         }
@@ -5368,13 +5368,13 @@ void readEnvelopes (SessionState& state, juce::uint32 trackId, const juce::XmlEl
     }
 }
 
-juce::String save (const SessionState& state, const juce::File& target,
-                   const std::function<std::unique_ptr<juce::XmlElement> (juce::uint32 trackId)>& trackEffects)
+torq::String save (const SessionState& state, const torq::File& target,
+                   const std::function<std::unique_ptr<torq::XmlElement> (torq::uint32 trackId)>& trackEffects)
 {
     // A sampler among the tracks' instruments names its samples relative to the session's folder too.
     const Sampler::SavingInto saving (target.getParentDirectory());
 
-    juce::XmlElement root ("TORQWAVE_SESSION");
+    torq::XmlElement root ("TORQWAVE_SESSION");
     root.setAttribute ("version", 1);
     root.setAttribute ("sampleRate", state.sampleRate);
     root.setAttribute ("tempo", state.tempo);
@@ -5391,8 +5391,8 @@ juce::String save (const SessionState& state, const juce::File& target,
 
     if (! state.loop.isEmpty())
     {
-        root.setAttribute ("loopStart", juce::String (state.loop.getStart()));
-        root.setAttribute ("loopEnd", juce::String (state.loop.getEnd()));
+        root.setAttribute ("loopStart", torq::String (state.loop.getStart()));
+        root.setAttribute ("loopEnd", torq::String (state.loop.getEnd()));
     }
 
     if (state.barsAndBeats)
@@ -5402,7 +5402,7 @@ juce::String save (const SessionState& state, const juce::File& target,
         root.setAttribute ("key", state.musicalKey);
 
     // Sends name their bus by its place in the file, since ids are given out afresh on loading.
-    std::map<juce::uint32, int> indexOf;
+    std::map<torq::uint32, int> indexOf;
 
     for (size_t i = 0; i < state.tracks.size(); ++i)
         indexOf[state.tracks[i].id] = (int) i;
@@ -5453,7 +5453,7 @@ juce::String save (const SessionState& state, const juce::File& target,
             if (t.midiOutChannel > 0)
                 track->setAttribute ("midiOutChannel", t.midiOutChannel);
 
-            if (! juce::exactlyEqual (t.midiOutOffsetMs, 0.0))
+            if (! torq::exactlyEqual (t.midiOutOffsetMs, 0.0))
                 track->setAttribute ("midiOutOffset", t.midiOutOffsetMs);
         }
 
@@ -5564,12 +5564,12 @@ juce::String save (const SessionState& state, const juce::File& target,
             clip->setAttribute ("name", c.name);
             clip->setAttribute ("file", c.source.getRelativePathFrom (target.getParentDirectory()));
             clip->setAttribute ("absolute", c.source.getFullPathName());
-            clip->setAttribute ("position", juce::String (c.position));
-            clip->setAttribute ("offset", juce::String (c.offset));
-            clip->setAttribute ("length", juce::String (c.length));
+            clip->setAttribute ("position", torq::String (c.position));
+            clip->setAttribute ("offset", torq::String (c.offset));
+            clip->setAttribute ("length", torq::String (c.length));
             clip->setAttribute ("gainDb", c.gainDb);
-            clip->setAttribute ("fadeIn", juce::String (c.fadeIn));
-            clip->setAttribute ("fadeOut", juce::String (c.fadeOut));
+            clip->setAttribute ("fadeIn", torq::String (c.fadeIn));
+            clip->setAttribute ("fadeOut", torq::String (c.fadeOut));
 
             if (c.fadeInShape != FadeShape::sCurve)
                 clip->setAttribute ("fadeInShape", FadeShapes::id (c.fadeInShape));
@@ -5596,13 +5596,13 @@ juce::String save (const SessionState& state, const juce::File& target,
             // offset and length are of it stretched, which is done again on opening).
             if (c.tempoFollow.follows())
             {
-                clip->setAttribute ("tempo", juce::String (c.tempoFollow.bpm, 6));
+                clip->setAttribute ("tempo", torq::String (c.tempoFollow.bpm, 6));
 
                 for (auto& w : c.tempoFollow.warps)
                 {
                     auto* warpXml = clip->createNewChildElement ("WARP");
-                    warpXml->setAttribute ("frame", juce::String (w.frame));
-                    warpXml->setAttribute ("beat", juce::String (w.beat, 9));
+                    warpXml->setAttribute ("frame", torq::String (w.frame));
+                    warpXml->setAttribute ("beat", torq::String (w.beat, 9));
                 }
             }
 
@@ -5613,7 +5613,7 @@ juce::String save (const SessionState& state, const juce::File& target,
                 for (auto& point : c.gainEnvelope.points)
                 {
                     auto* pointXml = gainXml->createNewChildElement ("POINT");
-                    pointXml->setAttribute ("frame", juce::String (point.frame));
+                    pointXml->setAttribute ("frame", torq::String (point.frame));
                     pointXml->setAttribute ("value", point.value);
                 }
             }
@@ -5623,10 +5623,10 @@ juce::String save (const SessionState& state, const juce::File& target,
             {
                 auto* effectsXml = clip->createNewChildElement ("CLIPEFFECTS");
 
-                if (! juce::exactlyEqual (c.effects.semitones, 0.0))
-                    effectsXml->setAttribute ("semitones", juce::String (c.effects.semitones, 6));
+                if (! torq::exactlyEqual (c.effects.semitones, 0.0))
+                    effectsXml->setAttribute ("semitones", torq::String (c.effects.semitones, 6));
 
-                if (auto rack = juce::parseXML (c.effects.chain))
+                if (auto rack = torq::parseXML (c.effects.chain))
                     effectsXml->addChildElement (rack.release());
             }
 
@@ -5639,16 +5639,16 @@ juce::String save (const SessionState& state, const juce::File& target,
                     auto* takeXml = clip->createNewChildElement ("TAKE");
                     takeXml->setAttribute ("file", take.source.getRelativePathFrom (target.getParentDirectory()));
                     takeXml->setAttribute ("absolute", take.source.getFullPathName());
-                    takeXml->setAttribute ("shift", juce::String (take.shift));
+                    takeXml->setAttribute ("shift", torq::String (take.shift));
                 }
 
                 if (c.compFade >= 0)
-                    clip->setAttribute ("compFade", juce::String (c.compFade));
+                    clip->setAttribute ("compFade", torq::String (c.compFade));
 
                 for (auto& seg : c.comp)
                 {
                     auto* segXml = clip->createNewChildElement ("COMP");
-                    segXml->setAttribute ("from", juce::String (seg.from));
+                    segXml->setAttribute ("from", torq::String (seg.from));
                     segXml->setAttribute ("take", seg.take);
                 }
             }
@@ -5658,15 +5658,15 @@ juce::String save (const SessionState& state, const juce::File& target,
         {
             auto* clip = track->createNewChildElement ("NOTECLIP");
             clip->setAttribute ("name", c.name);
-            clip->setAttribute ("position", juce::String (c.position));
+            clip->setAttribute ("position", torq::String (c.position));
 
             if (c.offset > 0)
-                clip->setAttribute ("offset", juce::String (c.offset));
+                clip->setAttribute ("offset", torq::String (c.offset));
 
-            clip->setAttribute ("length", juce::String (c.length));
+            clip->setAttribute ("length", torq::String (c.length));
 
             if (c.loopLength > 0)
-                clip->setAttribute ("loop", juce::String (c.loopLength));
+                clip->setAttribute ("loop", torq::String (c.loopLength));
 
             if (c.muted)
                 clip->setAttribute ("muted", true);
@@ -5681,8 +5681,8 @@ juce::String save (const SessionState& state, const juce::File& target,
             {
                 auto* note = clip->createNewChildElement ("NOTE");
                 note->setAttribute ("pitch", n.pitch);
-                note->setAttribute ("start", juce::String (n.start));
-                note->setAttribute ("length", juce::String (n.length));
+                note->setAttribute ("start", torq::String (n.start));
+                note->setAttribute ("length", torq::String (n.length));
                 note->setAttribute ("velocity", n.velocity);
 
                 if (n.probability < 1.0f)
@@ -5703,7 +5703,7 @@ juce::String save (const SessionState& state, const juce::File& target,
                 for (auto& point : lane.envelope.points)
                 {
                     auto* pointXml = laneXml->createNewChildElement ("POINT");
-                    pointXml->setAttribute ("frame", juce::String (point.frame));
+                    pointXml->setAttribute ("frame", torq::String (point.frame));
                     pointXml->setAttribute ("value", point.value);
                 }
             }
@@ -5713,7 +5713,7 @@ juce::String save (const SessionState& state, const juce::File& target,
     for (auto& c : state.tempoChanges)
     {
         auto* change = root.createNewChildElement ("TEMPO");
-        change->setAttribute ("bar", juce::String (c.bar));
+        change->setAttribute ("bar", torq::String (c.bar));
         change->setAttribute ("tempo", c.tempo);
         change->setAttribute ("beatsPerBar", c.beatsPerBar);
     }
@@ -5721,7 +5721,7 @@ juce::String save (const SessionState& state, const juce::File& target,
     if (state.notes.isNotEmpty())
         root.createNewChildElement ("NOTES")->addTextElement (state.notes);
 
-    if (state.video != juce::File())
+    if (state.video != torq::File())
     {
         auto* video = root.createNewChildElement ("VIDEO");
         video->setAttribute ("file", state.video.getRelativePathFrom (target.getParentDirectory()));
@@ -5740,10 +5740,10 @@ juce::String save (const SessionState& state, const juce::File& target,
     {
         auto* marker = root.createNewChildElement ("MARKER");
         marker->setAttribute ("name", m.name);
-        marker->setAttribute ("start", juce::String (m.start));
+        marker->setAttribute ("start", torq::String (m.start));
 
         if (m.isRegion())
-            marker->setAttribute ("length", juce::String (m.length));
+            marker->setAttribute ("length", torq::String (m.length));
 
         if (m.colour >= 0)
             marker->setAttribute ("colour", m.colour);
@@ -5754,19 +5754,19 @@ juce::String save (const SessionState& state, const juce::File& target,
     {
         auto* section = root.createNewChildElement ("SECTION");
         section->setAttribute ("name", sec.name);
-        section->setAttribute ("start", juce::String (sec.start));
-        section->setAttribute ("length", juce::String (sec.length));
+        section->setAttribute ("start", torq::String (sec.start));
+        section->setAttribute ("length", torq::String (sec.length));
 
         if (sec.colour >= 0)
             section->setAttribute ("colour", sec.colour);
     }
 
-    juce::StringArray chain;
+    torq::StringArray chain;
 
     for (auto id : state.arrangement)
         for (size_t i = 0; i < state.sections.size(); ++i)
             if (state.sections[i].id == id)
-                chain.add (juce::String ((int) i));
+                chain.add (torq::String ((int) i));
 
     for (auto& b : state.midiBindings)
     {
@@ -5837,7 +5837,7 @@ juce::String save (const SessionState& state, const juce::File& target,
             arrangement->setAttribute ("play", true);
     }
 
-    juce::TemporaryFile temp (target);
+    torq::TemporaryFile temp (target);
 
     if (! root.writeTo (temp.getFile()))
         return "Could not write " + temp.getFile().getFullPathName();
@@ -5848,10 +5848,10 @@ juce::String save (const SessionState& state, const juce::File& target,
     return {};
 }
 
-Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
+Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
 {
     Loaded result;
-    const auto root = juce::XmlDocument::parse (file);
+    const auto root = torq::XmlDocument::parse (file);
 
     if (root == nullptr || ! PreviousName::hasTag (*root, "TORQWAVE_SESSION"))
     {
@@ -5864,8 +5864,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
 
     auto& state = result.state;
     state.sampleRate = root->getDoubleAttribute ("sampleRate", 48000.0);
-    state.tempo = juce::jlimit (20.0, 400.0, root->getDoubleAttribute ("tempo", 120.0));
-    state.beatsPerBar = juce::jlimit (1, 16, root->getIntAttribute ("beatsPerBar", 4));
+    state.tempo = torq::jlimit (20.0, 400.0, root->getDoubleAttribute ("tempo", 120.0));
+    state.beatsPerBar = torq::jlimit (1, 16, root->getIntAttribute ("beatsPerBar", 4));
     state.surround = root->getBoolAttribute ("surround");
     state.sevenOne = state.surround && root->getBoolAttribute ("sevenOne");
     state.layerClips = root->getBoolAttribute ("layerClips");
@@ -5877,12 +5877,12 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     if (const auto loopStart = root->getStringAttribute ("loopStart").getLargeIntValue(), loopEnd = root->getStringAttribute ("loopEnd").getLargeIntValue();
         loopStart >= 0 && loopEnd > loopStart)
         state.loop = { loopStart, loopEnd };
-    std::map<juce::String, AudioDocument::Snapshot> audio;   // by full path: each file read once
-    std::map<int, juce::uint32> groups;                      // a clip group's saved id, and its id now
+    std::map<torq::String, AudioDocument::Snapshot> audio;   // by full path: each file read once
+    std::map<int, torq::uint32> groups;                      // a clip group's saved id, and its id now
     std::vector<std::pair<size_t, bool>> undecided;          // tracks saved before tracks had kinds: index, and whether an instrument heads the chain
 
     // Before kinds, an instrument sat first in any track's chain: that marks an instrument track.
-    const auto hasInstrumentPlugin = [] (const juce::XmlElement& trackXml)
+    const auto hasInstrumentPlugin = [] (const torq::XmlElement& trackXml)
     {
         if (auto* effects = trackXml.getChildByName ("EFFECTS"))
             for (auto* slot : effects->getChildWithTagNameIterator ("SLOT"))
@@ -5893,12 +5893,12 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     };
 
     // The relative path first, so a session moved with its audio still finds it.
-    const auto locate = [&] (const juce::XmlElement& xml)
+    const auto locate = [&] (const torq::XmlElement& xml)
     {
         auto source = file.getParentDirectory().getChildFile (xml.getStringAttribute ("file"));
 
         if (! source.existsAsFile())
-            source = juce::File (xml.getStringAttribute ("absolute"));
+            source = torq::File (xml.getStringAttribute ("absolute"));
 
         const auto key = source.getFullPathName();
 
@@ -5906,7 +5906,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         {
             auto loaded = AudioFileIO::load (source, formats);
 
-            if (loaded.snapshot != nullptr && loaded.error.isEmpty() && ! juce::exactlyEqual (loaded.sampleRate, state.sampleRate))
+            if (loaded.snapshot != nullptr && loaded.error.isEmpty() && ! torq::exactlyEqual (loaded.sampleRate, state.sampleRate))
                 loaded.snapshot = SampleRateConverter::convert (*loaded.snapshot, loaded.sampleRate, state.sampleRate);
 
             audio[key] = loaded.error.isEmpty() ? loaded.snapshot : nullptr;
@@ -5923,8 +5923,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         auto& track = trackXml->getBoolAttribute ("master") ? state.addMaster() : trackXml->getBoolAttribute ("bus") ? state.addBus() : trackXml->getBoolAttribute ("folder") ? state.addFolder()
                     : trackXml->getBoolAttribute ("vca") ? state.addVca() : state.addTrack();
         track.collapsed = track.isFolder && trackXml->getBoolAttribute ("collapsed");
-        track.folderId = (juce::uint32) trackXml->getIntAttribute ("inFolder", -1);   // an index until every track is read
-        track.vcaId = (juce::uint32) trackXml->getIntAttribute ("inVca", -1);         // likewise
+        track.folderId = (torq::uint32) trackXml->getIntAttribute ("inFolder", -1);   // an index until every track is read
+        track.vcaId = (torq::uint32) trackXml->getIntAttribute ("inVca", -1);         // likewise
 
         if (const auto mode = automationModeNamed (trackXml->getStringAttribute ("automation", "Read")); mode && ! track.isFolder)
             track.automationMode = *mode;
@@ -5934,15 +5934,15 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
             track.drumGrid = trackXml->getBoolAttribute ("drumGrid");
             track.midiOutPort = trackXml->getStringAttribute ("midiOut");
             track.midiOutName = trackXml->getStringAttribute ("midiOutName");
-            track.midiOutChannel = juce::jlimit (0, 16, trackXml->getIntAttribute ("midiOutChannel"));
-            track.midiOutOffsetMs = juce::jlimit (-SessionTrack::maxMidiOutOffsetMs, SessionTrack::maxMidiOutOffsetMs, trackXml->getDoubleAttribute ("midiOutOffset"));
-            track.midiFromTrackId = (juce::uint32) trackXml->getIntAttribute ("midiFrom", -1);   // an index until every track is read
+            track.midiOutChannel = torq::jlimit (0, 16, trackXml->getIntAttribute ("midiOutChannel"));
+            track.midiOutOffsetMs = torq::jlimit (-SessionTrack::maxMidiOutOffsetMs, SessionTrack::maxMidiOutOffsetMs, trackXml->getDoubleAttribute ("midiOutOffset"));
+            track.midiFromTrackId = (torq::uint32) trackXml->getIntAttribute ("midiFrom", -1);   // an index until every track is read
 
             if (auto* map = trackXml->getChildByName ("DRUMMAP"))
                 track.drumMap = DrumSound::read (*map);
         }
 
-        track.outputBusId = (juce::uint32) trackXml->getIntAttribute ("output", -1);   // likewise
+        track.outputBusId = (torq::uint32) trackXml->getIntAttribute ("output", -1);   // likewise
 
         if (const auto pair = trackXml->getIntAttribute ("deviceOutput", -1); ! track.isControl() && pair >= 0 && pair < SessionTrack::maxDeviceOutputs - 1)
             track.deviceOutput = pair;
@@ -5963,7 +5963,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
 
         if (const auto* duck = trackXml->getChildByName ("DUCKING"))
         {
-            track.ducking.keyTrackId = (juce::uint32) duck->getIntAttribute ("key", -1);   // likewise
+            track.ducking.keyTrackId = (torq::uint32) duck->getIntAttribute ("key", -1);   // likewise
             track.ducking.amountDb = (float) duck->getDoubleAttribute ("amountDb", -12.0);
             track.ducking.thresholdDb = (float) duck->getDoubleAttribute ("thresholdDb", -40.0);
             track.ducking.attackMs = (float) duck->getDoubleAttribute ("attackMs", 10.0);
@@ -5971,11 +5971,11 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         }
         else
         {
-            track.ducking.keyTrackId = (juce::uint32) -1;
+            track.ducking.keyTrackId = (torq::uint32) -1;
         }
 
         for (auto* side : trackXml->getChildWithTagNameIterator ("SIDECHAIN"))   // keys as indices, likewise
-            track.sidechains.push_back ({ (juce::uint32) side->getIntAttribute ("slot"), (juce::uint32) side->getIntAttribute ("key", -1) });
+            track.sidechains.push_back ({ (torq::uint32) side->getIntAttribute ("slot"), (torq::uint32) side->getIntAttribute ("key", -1) });
 
         for (auto* modXml : trackXml->getChildWithTagNameIterator ("MODULATOR"))
             if (auto m = TrackModulator::fromXml (*modXml))
@@ -5985,7 +5985,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         for (auto* sendXml : trackXml->getChildWithTagNameIterator ("SEND"))
         {
             SessionSend send;
-            send.busId = (juce::uint32) sendXml->getIntAttribute ("bus", -1);   // an index until every track is read
+            send.busId = (torq::uint32) sendXml->getIntAttribute ("bus", -1);   // an index until every track is read
             send.gainDb = (float) sendXml->getDoubleAttribute ("gainDb");
             send.preFader = sendXml->getBoolAttribute ("preFader");
             track.sends.push_back (send);
@@ -5996,18 +5996,18 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         track.solo = trackXml->getBoolAttribute ("solo");
         track.soloSafe = trackXml->getBoolAttribute ("soloSafe");
         track.invertPolarity = trackXml->getBoolAttribute ("invert");
-        track.group = juce::jlimit (0, SessionTrack::maxGroups, trackXml->getIntAttribute ("group"));
-        track.colour = juce::jlimit (-1, 7, trackXml->getIntAttribute ("colour", -1));
+        track.group = torq::jlimit (0, SessionTrack::maxGroups, trackXml->getIntAttribute ("group"));
+        track.colour = torq::jlimit (-1, 7, trackXml->getIntAttribute ("colour", -1));
         track.hidden = trackXml->getBoolAttribute ("hidden");
         track.note = trackXml->getStringAttribute ("note");
 
         if (const auto channels = trackXml->getIntAttribute ("inputChannels"); ! track.isBus && (channels == 1 || channels == 2))
-            track.input = { juce::jmax (0, trackXml->getIntAttribute ("inputFirst")), channels };
+            track.input = { torq::jmax (0, trackXml->getIntAttribute ("inputFirst")), channels };
 
         SessionFile::readEnvelopes (state, track.id, *trackXml);
 
         if (auto* effects = trackXml->getChildByName ("EFFECTS"))
-            result.effects[track.id] = std::make_shared<juce::XmlElement> (*effects);
+            result.effects[track.id] = std::make_shared<torq::XmlElement> (*effects);
 
         // Frozen audio that cannot be found leaves the track unfrozen, playing its clips live again.
         if (auto* frozenXml = trackXml->getChildByName ("FROZEN"); frozenXml != nullptr && ! track.isBus)
@@ -6029,7 +6029,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
             clip.name = clipXml->getStringAttribute ("name", source.getFileNameWithoutExtension());
             clip.source = source;
             clip.audio = clipAudio;
-            clip.position = juce::jmax ((juce::int64) 0, clipXml->getStringAttribute ("position").getLargeIntValue());
+            clip.position = torq::jmax ((torq::int64) 0, clipXml->getStringAttribute ("position").getLargeIntValue());
 
             // A clip following the tempo: its offset and length are of its audio stretched, to be
             // stretched again (TempoFollow::Renderer); its markers kept only when in order.
@@ -6048,23 +6048,23 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
                 if (! ordered)
                     clip.tempoFollow.warps.clear();
 
-                clip.offset = juce::jmax ((juce::int64) 0, clipXml->getStringAttribute ("offset").getLargeIntValue());
-                clip.length = juce::jmax ((juce::int64) 0, clipXml->getStringAttribute ("length").getLargeIntValue());
+                clip.offset = torq::jmax ((torq::int64) 0, clipXml->getStringAttribute ("offset").getLargeIntValue());
+                clip.length = torq::jmax ((torq::int64) 0, clipXml->getStringAttribute ("length").getLargeIntValue());
             }
             else
             {
-                clip.offset = juce::jlimit ((juce::int64) 0, clip.audio->getNumFrames(), clipXml->getStringAttribute ("offset").getLargeIntValue());
-                clip.length = juce::jlimit ((juce::int64) 0, clip.audio->getNumFrames() - clip.offset,
+                clip.offset = torq::jlimit ((torq::int64) 0, clip.audio->getNumFrames(), clipXml->getStringAttribute ("offset").getLargeIntValue());
+                clip.length = torq::jlimit ((torq::int64) 0, clip.audio->getNumFrames() - clip.offset,
                                             clipXml->getStringAttribute ("length").getLargeIntValue());
             }
             clip.gainDb = (float) clipXml->getDoubleAttribute ("gainDb");
-            clip.fadeIn = juce::jlimit ((juce::int64) 0, clip.length, clipXml->getStringAttribute ("fadeIn").getLargeIntValue());
-            clip.fadeOut = juce::jlimit ((juce::int64) 0, clip.length, clipXml->getStringAttribute ("fadeOut").getLargeIntValue());
+            clip.fadeIn = torq::jlimit ((torq::int64) 0, clip.length, clipXml->getStringAttribute ("fadeIn").getLargeIntValue());
+            clip.fadeOut = torq::jlimit ((torq::int64) 0, clip.length, clipXml->getStringAttribute ("fadeOut").getLargeIntValue());
             clip.fadeInShape = FadeShapes::fromId (clipXml->getStringAttribute ("fadeInShape"));
             clip.fadeOutShape = FadeShapes::fromId (clipXml->getStringAttribute ("fadeOutShape"));
             clip.locked = clipXml->getBoolAttribute ("locked");
             clip.muted = clipXml->getBoolAttribute ("muted");
-            clip.colour = juce::jlimit (-1, (int) TrackColours::palette.size() - 1, clipXml->getIntAttribute ("colour", -1));
+            clip.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, clipXml->getIntAttribute ("colour", -1));
             clip.note = clipXml->getStringAttribute ("note");
 
             // Groups take fresh ids, as clips do, the same for every clip saved in one group.
@@ -6081,7 +6081,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
             if (auto* gainXml = clipXml->getChildByName ("GAIN"))
                 for (auto* pointXml : gainXml->getChildWithTagNameIterator ("POINT"))
                     clip.gainEnvelope.points.push_back ({ pointXml->getStringAttribute ("frame").getLargeIntValue(),
-                                                         juce::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb,
+                                                         torq::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb,
                                                                        (float) pointXml->getDoubleAttribute ("value")) });
 
             if (auto* effectsXml = clipXml->getChildByName ("CLIPEFFECTS"))
@@ -6089,10 +6089,10 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
                 const auto semitones = effectsXml->getDoubleAttribute ("semitones");
 
                 if (std::isfinite (semitones))
-                    clip.effects.semitones = juce::jlimit (-SessionClip::Effects::maxSemitones, SessionClip::Effects::maxSemitones, semitones);
+                    clip.effects.semitones = torq::jlimit (-SessionClip::Effects::maxSemitones, SessionClip::Effects::maxSemitones, semitones);
 
                 if (auto* rack = effectsXml->getChildByName ("TORQWAVE_RACK"); rack != nullptr && rack->getNumChildElements() > 0)
-                    clip.effects.chain = rack->toString (juce::XmlElement::TextFormat().singleLine().withoutHeader());
+                    clip.effects.chain = rack->toString (torq::XmlElement::TextFormat().singleLine().withoutHeader());
             }
 
             // Takes, kept only when every one's audio is there; otherwise the clip plays the one it had.
@@ -6106,13 +6106,13 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
 
             const auto active = clipXml->getIntAttribute ("activeTake");
 
-            if (juce::isPositiveAndBelow (active, (int) takes.size())
+            if (torq::isPositiveAndBelow (active, (int) takes.size())
                 && std::all_of (takes.begin(), takes.end(), [] (auto& t) { return t.audio != nullptr; })
                 && takes[(size_t) active].audio == clip.audio)
             {
                 clip.takes = std::move (takes);
                 clip.activeTake = active;
-                clip.compFade = juce::jmax ((juce::int64) -1, clipXml->getStringAttribute ("compFade", "-1").getLargeIntValue());
+                clip.compFade = torq::jmax ((torq::int64) -1, clipXml->getStringAttribute ("compFade", "-1").getLargeIntValue());
 
                 // A comp, kept only when it is sorted and names takes there are.
                 std::vector<SessionClip::CompSegment> comp;
@@ -6120,7 +6120,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
                 for (auto* segXml : clipXml->getChildWithTagNameIterator ("COMP"))
                     comp.push_back ({ segXml->getStringAttribute ("from").getLargeIntValue(), segXml->getIntAttribute ("take", -1) });
 
-                const auto valid = std::all_of (comp.begin(), comp.end(), [&] (auto& seg) { return juce::isPositiveAndBelow (seg.take, (int) clip.takes.size()); })
+                const auto valid = std::all_of (comp.begin(), comp.end(), [&] (auto& seg) { return torq::isPositiveAndBelow (seg.take, (int) clip.takes.size()); })
                                    && std::adjacent_find (comp.begin(), comp.end(), [] (auto& a, auto& b) { return b.from <= a.from || b.take == a.take; }) == comp.end();
 
                 if (valid)
@@ -6140,13 +6140,13 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
             clip.loopLength = clipXml->getStringAttribute ("loop").getLargeIntValue();
             clip.muted = clipXml->getBoolAttribute ("muted");
             clip.colour = clipXml->getIntAttribute ("colour", -1);
-            clip.channel = juce::jlimit (1, 16, clipXml->getIntAttribute ("channel", 1));
+            clip.channel = torq::jlimit (1, 16, clipXml->getIntAttribute ("channel", 1));
 
             for (auto* noteXml : clipXml->getChildWithTagNameIterator ("NOTE"))
                 clip.notes.push_back ({ noteXml->getIntAttribute ("pitch"), noteXml->getStringAttribute ("start").getLargeIntValue(),
                                         noteXml->getStringAttribute ("length").getLargeIntValue(), (float) noteXml->getDoubleAttribute ("velocity"),
-                                        juce::jlimit (0.0f, 1.0f, (float) noteXml->getDoubleAttribute ("probability", 1.0)),
-                                        juce::jlimit (1, 8, noteXml->getIntAttribute ("ratchets", 1)),
+                                        torq::jlimit (0.0f, 1.0f, (float) noteXml->getDoubleAttribute ("probability", 1.0)),
+                                        torq::jlimit (1, 8, noteXml->getIntAttribute ("ratchets", 1)),
                                         noteXml->getIntAttribute ("microTiming", 0) });
 
             for (auto* laneXml : clipXml->getChildWithTagNameIterator ("LANE"))
@@ -6178,9 +6178,9 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         state.video = file.getParentDirectory().getChildFile (videoXml->getStringAttribute ("file"));
 
         if (! state.video.existsAsFile() && videoXml->getStringAttribute ("absolute").isNotEmpty())
-            state.video = juce::File (videoXml->getStringAttribute ("absolute"));
+            state.video = torq::File (videoXml->getStringAttribute ("absolute"));
 
-        state.videoStart = juce::jmax (0.0, videoXml->getDoubleAttribute ("start"));
+        state.videoStart = torq::jmax (0.0, videoXml->getDoubleAttribute ("start"));
     }
 
     // A rate not known, or a start that doesn't read at it, leaves the session without a timecode.
@@ -6196,9 +6196,9 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     {
         Marker m;
         m.name = markerXml->getStringAttribute ("name");
-        m.start = juce::jmax ((juce::int64) 0, markerXml->getStringAttribute ("start").getLargeIntValue());
-        m.length = juce::jmax ((juce::int64) 0, markerXml->getStringAttribute ("length").getLargeIntValue());
-        m.colour = juce::jlimit (-1, (int) TrackColours::palette.size() - 1, markerXml->getIntAttribute ("colour", -1));
+        m.start = torq::jmax ((torq::int64) 0, markerXml->getStringAttribute ("start").getLargeIntValue());
+        m.length = torq::jmax ((torq::int64) 0, markerXml->getStringAttribute ("length").getLargeIntValue());
+        m.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, markerXml->getIntAttribute ("colour", -1));
         state.markers.push_back (m);
     }
 
@@ -6217,13 +6217,13 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
         }
 
         state.sections.push_back ({ state.nextId++, sectionXml->getStringAttribute ("name"), start, length,
-                                    juce::jlimit (-1, (int) TrackColours::palette.size() - 1, sectionXml->getIntAttribute ("colour", -1)) });
+                                    torq::jlimit (-1, (int) TrackColours::palette.size() - 1, sectionXml->getIntAttribute ("colour", -1)) });
     }
 
     if (const auto* arrangementXml = root->getChildByName ("ARRANGEMENT"))
     {
-        for (auto& place : juce::StringArray::fromTokens (arrangementXml->getStringAttribute ("sections"), ",", {}))
-            if (const auto i = place.getIntValue(); juce::isPositiveAndBelow (i, (int) state.sections.size()) && state.sections[(size_t) i].id != 0)
+        for (auto& place : torq::StringArray::fromTokens (arrangementXml->getStringAttribute ("sections"), ",", {}))
+            if (const auto i = place.getIntValue(); torq::isPositiveAndBelow (i, (int) state.sections.size()) && state.sections[(size_t) i].id != 0)
                 state.arrangement.push_back (state.sections[(size_t) i].id);
 
         state.playArrangement = arrangementXml->getBoolAttribute ("play") && ! state.arrangement.empty();
@@ -6234,8 +6234,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     for (auto* learned : root->getChildWithTagNameIterator ("MIDILEARN"))
     {
         MidiBinding b;
-        b.channel = juce::jlimit (1, 16, learned->getIntAttribute ("channel", 1));
-        b.controller = juce::jlimit (0, 127, learned->getIntAttribute ("controller"));
+        b.channel = torq::jlimit (1, 16, learned->getIntAttribute ("channel", 1));
+        b.controller = torq::jlimit (0, 127, learned->getIntAttribute ("controller"));
         const auto kind = MidiBinding::kindNamed (learned->getStringAttribute ("target"));
         const auto track = learned->getIntAttribute ("track", -1);
 
@@ -6246,7 +6246,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
 
         if (b.target.isTrack())
         {
-            if (! juce::isPositiveAndBelow (track, (int) state.tracks.size()))
+            if (! torq::isPositiveAndBelow (track, (int) state.tracks.size()))
                 continue;
 
             b.target.trackId = state.tracks[(size_t) track].id;
@@ -6260,8 +6260,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
     {
         MixScene scene;
         scene.id = state.nextId++;
-        scene.name = sceneXml->getStringAttribute ("name", "Scene " + juce::String ((int) state.scenes.size() + 1));
-        const auto trackAt = [&state] (int place) { return juce::isPositiveAndBelow (place, (int) state.tracks.size()) ? &state.tracks[(size_t) place] : nullptr; };
+        scene.name = sceneXml->getStringAttribute ("name", "Scene " + torq::String ((int) state.scenes.size() + 1));
+        const auto trackAt = [&state] (int place) { return torq::isPositiveAndBelow (place, (int) state.tracks.size()) ? &state.tracks[(size_t) place] : nullptr; };
 
         for (auto* stripXml : sceneXml->getChildWithTagNameIterator ("STRIP"))
         {
@@ -6273,7 +6273,7 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
             MixScene::Strip strip;
             strip.trackId = track->id;
             strip.gainDb = (float) stripXml->getDoubleAttribute ("gainDb");
-            strip.pan = juce::jlimit (-1.0f, 1.0f, (float) stripXml->getDoubleAttribute ("pan"));
+            strip.pan = torq::jlimit (-1.0f, 1.0f, (float) stripXml->getDoubleAttribute ("pan"));
             strip.mute = stripXml->getBoolAttribute ("mute");
             strip.solo = stripXml->getBoolAttribute ("solo");
             strip.invertPolarity = stripXml->getBoolAttribute ("invert");
@@ -6292,8 +6292,8 @@ Loaded load (const juce::File& file, juce::AudioFormatManager& formats)
 
     for (auto* changeXml : root->getChildWithTagNameIterator ("TEMPO"))
         SessionEdits::setTempoChange (state, { changeXml->getStringAttribute ("bar").getLargeIntValue(),
-                                               juce::jlimit (20.0, 400.0, changeXml->getDoubleAttribute ("tempo", 120.0)),
-                                               juce::jlimit (1, 16, changeXml->getIntAttribute ("beatsPerBar", 4)) });
+                                               torq::jlimit (20.0, 400.0, changeXml->getDoubleAttribute ("tempo", 120.0)),
+                                               torq::jlimit (1, 16, changeXml->getIntAttribute ("beatsPerBar", 4)) });
 
     // A track saved before tracks had kinds is an instrument track when an instrument heads its
     // chain, or it has note clips and no audio clips; clips on the wrong kind of track go onto a

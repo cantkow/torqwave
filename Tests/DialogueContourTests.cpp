@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/DialogueContour.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -11,9 +11,9 @@ namespace
     constexpr double rate = 48000.0;
 
     /** A phrase: a voice-like buzz at 200 Hz (eight harmonics) for 1.2 s, silence to 1.5 s. */
-    juce::AudioBuffer<float> phrase()
+    torq::AudioBuffer<float> phrase()
     {
-        juce::AudioBuffer<float> b (1, (int) (1.5 * 48000));
+        torq::AudioBuffer<float> b (1, (int) (1.5 * 48000));
         b.clear();
 
         for (int i = 0; i < (int) (1.2 * 48000); ++i)
@@ -22,9 +22,9 @@ namespace
             auto v = 0.0;
 
             for (int h = 1; h <= 8; ++h)
-                v += 0.15 / h * std::sin (juce::MathConstants<double>::twoPi * 200.0 * h * t);
+                v += 0.15 / h * std::sin (torq::MathConstants<double>::twoPi * 200.0 * h * t);
 
-            b.setSample (0, i, (float) (v * juce::jmin (1.0, i / 480.0) * juce::jmin (1.0, ((int) (1.2 * 48000) - i) / 480.0)));
+            b.setSample (0, i, (float) (v * torq::jmin (1.0, i / 480.0) * torq::jmin (1.0, ((int) (1.2 * 48000) - i) / 480.0)));
         }
 
         return b;
@@ -34,7 +34,7 @@ namespace
     double centsAt (const AudioSnapshot& s, double seconds)
     {
         const auto track = PitchCorrection::detect (s, 0, s.getNumFrames(), rate);
-        const auto f = juce::jlimit (0, (int) track.hz.size() - 1, (int) ((seconds * rate - (double) track.first) / track.hop));
+        const auto f = torq::jlimit (0, (int) track.hz.size() - 1, (int) ((seconds * rate - (double) track.first) / track.hop));
         return track.hz[(size_t) f] > 0.0f ? 1200.0 * std::log2 (track.hz[(size_t) f] / 200.0) : -10000.0;
     }
 }
@@ -48,7 +48,7 @@ void runDialogueContourTests()
     // are 0 before the ending; refused settings; cancelling.
     {
         const auto in = phrase();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         DialogueContour::Settings fall;
         fall.semitones = -4.0f;
         fall.endingSeconds = 0.4f;
@@ -63,8 +63,8 @@ void runDialogueContourTests()
         auto zeroBefore = true;
 
         for (size_t f = 0; f < shifts.size(); ++f)
-            if ((double) (track.first + (juce::int64) f * track.hop) / rate < 0.75)
-                zeroBefore = zeroBefore && juce::exactlyEqual (shifts[f], 0.0);
+            if ((double) (track.first + (torq::int64) f * track.hop) / rate < 0.75)
+                zeroBefore = zeroBefore && torq::exactlyEqual (shifts[f], 0.0);
 
         DialogueContour::Settings bad;
         bad.semitones = 20.0f;

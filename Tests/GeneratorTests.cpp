@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <tq/Fft.h>
 #include "../Source/Generator.h"
 #include "TestUtils.h"
@@ -10,13 +10,13 @@ namespace
     constexpr double rate = 48000.0;
 
     /** A sine's amplitude in [from, from + n) of a channel. */
-    double amplitude (const juce::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
+    double amplitude (const torq::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + n; ++i)
         {
-            const auto w = juce::MathConstants<double>::twoPi * frequency * i / rate;
+            const auto w = torq::MathConstants<double>::twoPi * frequency * i / rate;
             re += b.getSample (channel, i) * std::cos (w);
             im += b.getSample (channel, i) * std::sin (w);
         }
@@ -25,7 +25,7 @@ namespace
     }
 
     /** A channel's power from lo to hi Hz, averaged over Hann-windowed 4096-sample frames. */
-    double bandPower (const juce::AudioBuffer<float>& b, int channel, double lo, double hi)
+    double bandPower (const torq::AudioBuffer<float>& b, int channel, double lo, double hi)
     {
         constexpr int order = 12, size = 1 << order;
         tq::Fft fft (order);
@@ -41,39 +41,39 @@ namespace
             fft.performFrequencyOnlyForwardTransform (data.data());
 
             for (int k = (int) std::ceil (lo * size / rate); k < (int) (hi * size / rate); ++k)
-                sum += juce::square ((double) data[(size_t) k]);
+                sum += torq::square ((double) data[(size_t) k]);
         }
 
         return sum;
     }
 
-    double db (double ratio)   { return 20.0 * std::log10 (juce::jmax (ratio, 1.0e-12)); }
+    double db (double ratio)   { return 20.0 * std::log10 (torq::jmax (ratio, 1.0e-12)); }
 
-    juce::String r (double v, int places = 1)   { return juce::String (v, places); }
+    torq::String r (double v, int places = 1)   { return torq::String (v, places); }
 
     void testTones()
     {
         Generator::Tone sine;
         const auto b = Generator::tone (sine, 2, (int) rate, rate);
-        const auto gain = juce::Decibels::decibelsToGain (-12.0);
+        const auto gain = torq::Decibels::decibelsToGain (-12.0);
         const auto peak = b.getMagnitude (0, 0, b.getNumSamples());
         const auto fiveMs = (int) (0.005 * rate);
         bool same = true;
 
         for (int i = 0; i < b.getNumSamples(); ++i)
-            same = same && juce::exactlyEqual (b.getSample (0, i), b.getSample (1, i));
+            same = same && torq::exactlyEqual (b.getSample (0, i), b.getSample (1, i));
 
         check (std::abs (peak / gain - 1.0) < 1.0e-3 && std::abs (amplitude (b, 0, 1000.0, 4800, 4800) / gain - 1.0) < 1.0e-3 && same
-                   && juce::exactlyEqual (b.getSample (0, 0), 0.0f) && b.getMagnitude (0, 0, fiveMs / 2) < 0.5f * (float) gain
+                   && torq::exactlyEqual (b.getSample (0, 0), 0.0f) && b.getMagnitude (0, 0, fiveMs / 2) < 0.5f * (float) gain
                    && std::abs (b.getSample (0, b.getNumSamples() - 1)) < 1.0e-3f,
                "tones: a 1 kHz sine at -12 dBFS peaks at " + r (db (peak), 3) + " dBFS, the same on both channels, faded in and out over 5 ms");
 
         // Each wave's fundamental against its ideal: 4/pi for a square, 2/pi a sawtooth, 8/pi^2 a triangle.
         struct Expect { Generator::Wave wave; double fundamental; const char* name; };
-        const Expect waves[] { { Generator::Wave::square, 4.0 / juce::MathConstants<double>::pi, "square" },
-                               { Generator::Wave::sawtooth, 2.0 / juce::MathConstants<double>::pi, "sawtooth" },
-                               { Generator::Wave::triangle, 8.0 / juce::square (juce::MathConstants<double>::pi), "triangle" } };
-        juce::String report;
+        const Expect waves[] { { Generator::Wave::square, 4.0 / torq::MathConstants<double>::pi, "square" },
+                               { Generator::Wave::sawtooth, 2.0 / torq::MathConstants<double>::pi, "sawtooth" },
+                               { Generator::Wave::triangle, 8.0 / torq::square (torq::MathConstants<double>::pi), "triangle" } };
+        torq::String report;
         bool right = true;
 
         for (auto& e : waves)
@@ -134,7 +134,7 @@ namespace
         struct Expect { Generator::Colour colour; double slope; const char* name; };
         const Expect colours[] { { Generator::Colour::white, 10.0, "white" }, { Generator::Colour::pink, 0.0, "pink" },
                                  { Generator::Colour::brown, -10.0, "brown" } };
-        juce::String report;
+        torq::String report;
         bool right = true;
 
         for (auto& e : colours)
@@ -145,14 +145,14 @@ namespace
             n.fadeMs = 0.0;
             const auto b = Generator::noise (n, 2, (int) (10 * rate), rate);
             const auto level = db (b.getRMSLevel (0, 0, b.getNumSamples()));
-            const auto peak = db (juce::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples())));
+            const auto peak = db (torq::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples())));
             const auto tilt = 10.0 * std::log10 (bandPower (b, 0, 2000.0, 4000.0) / bandPower (b, 0, 200.0, 400.0));
             double cross = 0.0;
 
             for (int i = 0; i < b.getNumSamples(); ++i)
                 cross += (double) b.getSample (0, i) * b.getSample (1, i);
 
-            const auto correlation = cross / (b.getNumSamples() * juce::square ((double) b.getRMSLevel (0, 0, b.getNumSamples())));
+            const auto correlation = cross / (b.getNumSamples() * torq::square ((double) b.getRMSLevel (0, 0, b.getNumSamples())));
             right = right && std::abs (level - n.levelDb) < 0.01 && peak < -1.0 && std::abs (tilt - e.slope) < 1.0 && std::abs (correlation) < 0.1;
             report << e.name << " at " << r (n.levelDb, 0) << " dBFS: " << r (tilt) << " dB, peak " << r (peak) << " dBFS, correlation " << r (correlation, 3) << "; ";
         }
@@ -168,8 +168,8 @@ namespace
 
         for (int i = 0; i < 4800; ++i)
         {
-            same = same && juce::exactlyEqual (a.getSample (0, i), again.getSample (0, i));
-            differs = differs || ! juce::exactlyEqual (a.getSample (0, i), other.getSample (0, i));
+            same = same && torq::exactlyEqual (a.getSample (0, i), again.getSample (0, i));
+            differs = differs || ! torq::exactlyEqual (a.getSample (0, i), other.getSample (0, i));
         }
 
         Generator::Noise loud;
@@ -183,18 +183,18 @@ namespace
 
     void testInsert()
     {
-        juce::AudioBuffer<float> original (2, 1000);
+        torq::AudioBuffer<float> original (2, 1000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 1000; ++i)
                 original.setSample (ch, i, (float) (ch + 1) * 0.001f * (float) i);
 
-        const auto file = AudioEdits::fromBuffer (juce::AudioBuffer<float> (original));
+        const auto file = AudioEdits::fromBuffer (torq::AudioBuffer<float> (original));
         Generator::Tone t;
         t.fadeMs = 0.0;
         const auto tone = Generator::tone (t, 2, 300, rate);
         const auto out = Generator::insert (*file, 400, tone);
-        juce::AudioBuffer<float> got (2, (int) out->getNumFrames());
+        torq::AudioBuffer<float> got (2, (int) out->getNumFrames());
         out->read (got, 0, 0, got.getNumSamples());
         bool right = out->getNumFrames() == 1300;
 
@@ -202,7 +202,7 @@ namespace
             for (int i = 0; i < 1300; ++i)
             {
                 const auto want = i < 400 ? original.getSample (ch, i) : i < 700 ? tone.getSample (ch, i - 400) : original.getSample (ch, i - 300);
-                right = right && juce::exactlyEqual (got.getSample (ch, i), want);
+                right = right && torq::exactlyEqual (got.getSample (ch, i), want);
             }
 
         check (right && Generator::insert (*file, 0, Generator::tone (t, 1, 300, rate)) == nullptr,
@@ -212,14 +212,14 @@ namespace
 
     /** A sine's amplitude in [from, from + n) of a channel, through a Hann window (so tones 70 Hz
         apart don't leak into each other's reading). */
-    double windowedAmplitude (const juce::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
+    double windowedAmplitude (const torq::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
     {
         double re = 0.0, im = 0.0, weights = 0.0;
 
         for (int i = 0; i < n; ++i)
         {
-            const auto w = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (i + 0.5) / n);
-            const auto phase = juce::MathConstants<double>::twoPi * frequency * (from + i) / rate;
+            const auto w = 0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * (i + 0.5) / n);
+            const auto phase = torq::MathConstants<double>::twoPi * frequency * (from + i) / rate;
             re += w * b.getSample (channel, from + i) * std::cos (phase);
             im += w * b.getSample (channel, from + i) * std::sin (phase);
             weights += w;
@@ -230,14 +230,14 @@ namespace
 
     /** Reads the characters back from a tone sequence: in each tone's middle (past its ramps), the
         two loudest of the kind's frequencies, matched to a character. */
-    juce::String decode (const juce::AudioBuffer<float>& b, Generator::Signalling kind, int tone, int gap, double& weakestPair, double& loudestOther)
+    torq::String decode (const torq::AudioBuffer<float>& b, Generator::Signalling kind, int tone, int gap, double& weakestPair, double& loudestOther)
     {
         const std::vector<double> dtmf { 697.0, 770.0, 852.0, 941.0, 1209.0, 1336.0, 1477.0, 1633.0 },
                                   mf { 700.0, 900.0, 1100.0, 1300.0, 1500.0, 1700.0 };
         const auto& all = kind == Generator::Signalling::dtmf ? dtmf : mf;
-        const juce::String keys = kind == Generator::Signalling::dtmf ? "0123456789*#ABCD" : "1234567890KS";
+        const torq::String keys = kind == Generator::Signalling::dtmf ? "0123456789*#ABCD" : "1234567890KS";
         const auto ramp = (int) std::round (Generator::ToneSequence::rampMs * 0.001 * rate);
-        juce::String out;
+        torq::String out;
 
         for (int at = 0; at + tone <= b.getNumSamples(); at += tone + gap)
         {
@@ -254,13 +254,13 @@ namespace
                 continue;
             }
 
-            weakestPair = juce::jmin (weakestPair, heard[1].first);
-            loudestOther = juce::jmax (loudestOther, heard[2].first);
-            const auto lo = juce::jmin (heard[0].second, heard[1].second), hi = juce::jmax (heard[0].second, heard[1].second);
+            weakestPair = torq::jmin (weakestPair, heard[1].first);
+            loudestOther = torq::jmax (loudestOther, heard[2].first);
+            const auto lo = torq::jmin (heard[0].second, heard[1].second), hi = torq::jmax (heard[0].second, heard[1].second);
 
             for (auto c : keys)
-                if (const auto f = Generator::frequenciesOf (kind, c); f.has_value() && juce::exactlyEqual (f->first, lo) && juce::exactlyEqual (f->second, hi))
-                    out << juce::String::charToString (c);
+                if (const auto f = Generator::frequenciesOf (kind, c); f.has_value() && torq::exactlyEqual (f->first, lo) && torq::exactlyEqual (f->second, hi))
+                    out << torq::String::charToString (c);
         }
 
         return out;
@@ -286,16 +286,16 @@ namespace
         {
             const auto inGap = i % (tone + gap) >= tone || (i >= 16 * (tone + gap) && i < 16 * (tone + gap) + tone);
             silentGaps = silentGaps && (! inGap || b.getSample (0, i) == 0.0f);
-            same = same && juce::exactlyEqual (b.getSample (0, i), b.getSample (1, i));
-            peak = juce::jmax (peak, std::abs (b.getSample (0, i)));
+            same = same && torq::exactlyEqual (b.getSample (0, i), b.getSample (1, i));
+            peak = torq::jmax (peak, std::abs (b.getSample (0, i)));
         }
 
-        const auto each = 0.5 * juce::Decibels::decibelsToGain (-6.0);
+        const auto each = 0.5 * torq::Decibels::decibelsToGain (-6.0);
         check (heard == "123A456B789C*0#D,5" && b.getNumSamples() == 18 * tone + 17 * gap && silentGaps && same
                    && std::abs (db (weakest / each)) < 0.05 && db (other / each) < -40.0 && db (peak) <= -6.0 && db (peak) > -6.5,
                "generate DTMF: all 16 keys and a pause read back from the tones (" + heard + "), each tone of a pair at half the level (within "
-                   + juce::String (std::abs (db (weakest / each)), 3) + " dB), the other six frequencies " + juce::String (-db (other / each), 1)
-                   + " dB down or more, silent between, the length exact, the peak " + juce::String (db (peak), 2) + " dBFS for -6");
+                   + torq::String (std::abs (db (weakest / each)), 3) + " dB), the other six frequencies " + torq::String (-db (other / each), 1)
+                   + " dB down or more, silent between, the length exact, the peak " + torq::String (db (peak), 2) + " dBFS for -6");
 
         Generator::ToneSequence mf;
         mf.kind = Generator::Signalling::mf;
@@ -307,7 +307,7 @@ namespace
         const auto mfHeard = decode (Generator::toneSequence (mf, 1, rate), Generator::Signalling::mf, mfTone, mfTone, mfWeakest, mfOther);
         check (mfHeard == "K1234567890S" && db (mfOther / mfWeakest) < -40.0,
                "generate MF (R1): KP, the ten digits and ST read back from the tones (" + mfHeard + "), the other four frequencies "
-                   + juce::String (-db (mfOther / mfWeakest), 1) + " dB down or more");
+                   + torq::String (-db (mfOther / mfWeakest), 1) + " dB down or more");
 
         // Lower case is the same; characters the kind lacks, only pauses, timings or a level out of
         // range, and a rate too low for the highest tone are refused.
@@ -315,7 +315,7 @@ namespace
         lower.characters = "abcd";
         Generator::ToneSequence upper = dtmf;
         upper.characters = "ABCD";
-        const auto refused = [] (juce::String chars, Generator::Signalling kind, double toneMs, double gapMs, double level, double r)
+        const auto refused = [] (torq::String chars, Generator::Signalling kind, double toneMs, double gapMs, double level, double r)
         {
             Generator::ToneSequence t;
             t.characters = chars;
@@ -329,7 +329,7 @@ namespace
         auto alike = a.getNumSamples() == c.getNumSamples() && a.getNumSamples() > 0;
 
         for (int i = 0; alike && i < a.getNumSamples(); ++i)
-            alike = juce::exactlyEqual (a.getSample (0, i), c.getSample (0, i));
+            alike = torq::exactlyEqual (a.getSample (0, i), c.getSample (0, i));
 
         check (alike && refused ("12x", Generator::Signalling::dtmf, 100.0, 100.0, -6.0, rate) && refused ("*", Generator::Signalling::mf, 100.0, 100.0, -6.0, rate)
                    && refused (",,", Generator::Signalling::dtmf, 100.0, 100.0, -6.0, rate) && refused ("", Generator::Signalling::dtmf, 100.0, 100.0, -6.0, rate)

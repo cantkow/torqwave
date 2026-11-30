@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SequencePreview.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
@@ -10,7 +10,7 @@ namespace
     using TestUtils::check;
     using PlayOn = SequencePreview::PlayOn;
 
-    juce::PluginDescription builtIn (const juce::String& id)
+    torq::PluginDescription builtIn (const torq::String& id)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == id)
@@ -19,7 +19,7 @@ namespace
         return {};
     }
 
-    SequenceFile::Sequence bassLine (const juce::PluginDescription& voice)
+    SequenceFile::Sequence bassLine (const torq::PluginDescription& voice)
     {
         SequenceFile::Sequence q;
         q.name = "Low";
@@ -27,11 +27,11 @@ namespace
         q.key = "A minor";
         q.length = 4 * 960;
         q.notes = { { 36, 0, 480, 0.9f }, { 38, 960, 480, 0.9f }, { 42, 1920, 480, 0.9f }, { 36, 2880, 480, 0.9f } };
-        q.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (voice));
+        q.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (voice));
         return q;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples() || a.getNumSamples() == 0)
             return false;
@@ -58,7 +58,7 @@ void runPreviewOnTests (AudioEngine& engine)
         PlayOn on;
         on.kind = PlayOn::Kind::perRole;
         on.forRole["Bass"] = drums;
-        juce::String playsOn, padPlaysOn, ownPlaysOn;
+        torq::String playsOn, padPlaysOn, ownPlaysOn;
         const auto voiced = SequencePreview::voiced ({ q }, false, on, nullptr, playsOn);
         const auto padVoiced = SequencePreview::voiced ({ pad }, false, on, nullptr, padPlaysOn);
         auto off = on;
@@ -66,8 +66,8 @@ void runPreviewOnTests (AudioEngine& engine)
         const auto own = SequencePreview::voiced ({ q }, false, off, nullptr, ownPlaysOn);
 
         auto onDrums = q;
-        onDrums.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (drums));
-        juce::AudioBuffer<float> through, expected, ownAudio;
+        onDrums.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (drums));
+        torq::AudioBuffer<float> through, expected, ownAudio;
         const auto e1 = SequencePreview::render (voiced.front(), 120.0, 4, rate, engine.pluginFormatManager, through);
         const auto e2 = SequencePreview::render (onDrums, 120.0, 4, rate, engine.pluginFormatManager, expected);
         const auto e3 = SequencePreview::render (q, 120.0, 4, rate, engine.pluginFormatManager, ownAudio);
@@ -81,8 +81,8 @@ void runPreviewOnTests (AudioEngine& engine)
 
     // The player: says what it plays on, and plays again on a new choice.
     {
-        const auto folder = juce::File::createTempFile ("previewon");
-        const auto file = folder.getChildFile (juce::String ("Low") + SequenceFile::extension);
+        const auto folder = torq::File::createTempFile ("previewon");
+        const auto file = folder.getChildFile (torq::String ("Low") + SequenceFile::extension);
         SequenceFile::save (q, file);
 
         SequencePreview preview (engine);
@@ -109,11 +109,11 @@ void runPreviewOnTests (AudioEngine& engine)
     {
         PlayOn on;
         on.kind = PlayOn::Kind::selectedTrack;
-        juce::String first, second, none, kitSays;
+        torq::String first, second, none, kitSays;
         const auto onFirst = SequencePreview::voiced ({ pad }, false, on, SequenceFile::voiceFor (drums), first);
         const auto onSecond = SequencePreview::voiced ({ pad }, false, on, SequenceFile::voiceFor (synth), second);
         auto drumPad = pad;
-        drumPad.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (drums));
+        drumPad.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (drums));
         const auto onNone = SequencePreview::voiced ({ drumPad }, false, on, nullptr, none);
         const auto kit = SequencePreview::voiced ({ q, drumPad }, true, on, SequenceFile::voiceFor (synth), kitSays);
 
@@ -129,7 +129,7 @@ void runPreviewOnTests (AudioEngine& engine)
         on.kind = PlayOn::Kind::perRole;
         on.forRole["Drums"] = drums;
         on.forRole["Bass"] = synth;
-        juce::PropertySet settings;
+        torq::PropertySet settings;
         const auto empty = PlayOn::load (settings);
         on.save (settings);
         const auto back = PlayOn::load (settings);

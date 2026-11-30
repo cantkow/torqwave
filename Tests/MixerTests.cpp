@@ -1,7 +1,7 @@
 // Levels are checked against what the mixer itself computes.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/Bounce.h"
 #include "../Source/ClipList.h"
@@ -37,10 +37,10 @@ namespace
 
     AudioDocument::Snapshot constant (int channels, int frames, float value)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
-            juce::FloatVectorOperations::fill (b.getWritePointer (ch), value * (float) (ch + 1), frames);
+            torq::FloatVectorOperations::fill (b.getWritePointer (ch), value * (float) (ch + 1), frames);
 
         std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, frames } };
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
@@ -62,9 +62,9 @@ namespace
         const auto busId = bus.id;
         s.addTrack().mute = true;
         SessionEdits::setSend (s, s.tracks[1].id, { busId, -10.0f, false });
-        SessionEdits::addClip (s, 0, juce::File ("/takes/mono.wav"), constant (1, 9000, 0.5f), 0);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/stereo.wav"), constant (2, 9000, 0.2f), 0);
-        SessionEdits::addClip (s, 3, juce::File ("/takes/muted.wav"), constant (1, 9000, 0.9f), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/mono.wav"), constant (1, 9000, 0.5f), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/stereo.wav"), constant (2, 9000, 0.2f), 0);
+        SessionEdits::addClip (s, 3, torq::File ("/takes/muted.wav"), constant (1, 9000, 0.9f), 0);
         return s;
     }
 
@@ -74,21 +74,21 @@ namespace
         SessionMixer::Levels levels;
         SessionMixer::Buffers buffers;
         buffers.levels = &levels;
-        juce::AudioBuffer<float> out (2, 4096);
+        torq::AudioBuffer<float> out (2, 4096);
         SessionMixer::render (s, 100, out, 0, 4096, buffers);
 
         // What the mixer does, step by step: pan into the track, then its volume.
         const auto [monoLeft, monoRight] = SessionMixer::panGains (-0.3f, 1);
-        const auto monoVolume = juce::Decibels::decibelsToGain (-6.0f, -150.0f);
+        const auto monoVolume = torq::Decibels::decibelsToGain (-6.0f, -150.0f);
         const auto [stereoLeft, stereoRight] = SessionMixer::panGains (0.5f, 2);
-        const auto sendGain = juce::Decibels::decibelsToGain (-10.0f, -150.0f);
+        const auto sendGain = torq::Decibels::decibelsToGain (-10.0f, -150.0f);
         const auto [busLeft, busRight] = SessionMixer::panGains (0.0f, 2);
-        const auto busVolume = juce::Decibels::decibelsToGain (-3.0f, -150.0f);
+        const auto busVolume = torq::Decibels::decibelsToGain (-3.0f, -150.0f);
 
         const auto mono = levels.take (0), stereo = levels.take (1), bus = levels.take (2), muted = levels.take (3);
         check (mono.first == (0.5f * monoLeft) * monoVolume && mono.second == (0.5f * monoRight) * monoVolume,
-               "meters: a mono track's peaks are its level after its pan and volume (" + juce::String (mono.first, 4) + ", "
-                   + juce::String (mono.second, 4) + ")");
+               "meters: a mono track's peaks are its level after its pan and volume (" + torq::String (mono.first, 4) + ", "
+                   + torq::String (mono.second, 4) + ")");
         check (stereo.first == 0.2f * stereoLeft && stereo.second == 0.4f * stereoRight,
                "meters: a stereo track's peaks follow its balance, per side");
         check (bus.first == ((0.2f * stereoLeft) * sendGain) * (busVolume * busLeft) && bus.second == ((0.4f * stereoRight) * sendGain) * (busVolume * busRight),
@@ -105,7 +105,7 @@ namespace
         SessionMixer::render (automated, 100, out, 0, 4096, rampBuffers);
         const auto peak = ramped.take (0).first;
         check (peak > (0.5f * monoLeft) * 0.95f && peak <= 0.5f * monoLeft,
-               "meters: under a volume envelope, the peak follows the envelope (" + juce::String (peak, 4) + ")");
+               "meters: under a volume envelope, the peak follows the envelope (" + torq::String (peak, 4) + ")");
 
         SessionMixer::Levels outside;
         outside.raise (SessionMixer::Levels::maxTracks, 1.0f, 1.0f);
@@ -122,17 +122,17 @@ namespace
         const auto mono = state->tracks[0].id, stereo = state->tracks[1].id, bus = state->tracks[2].id;
 
         check (mixer.getNumStrips() == 4 && mixer.findFader (mono) != nullptr && mixer.findFader (bus) != nullptr
-                   && mixer.findFader (12345) == nullptr && juce::exactlyEqual ((float) mixer.findFader (mono)->getValue(), -6.0f)
-                   && juce::exactlyEqual (mixer.findPan (mono)->getValue(), -30.0) && mixer.findMute (state->tracks[3].id)->getToggleState(),
+                   && mixer.findFader (12345) == nullptr && torq::exactlyEqual ((float) mixer.findFader (mono)->getValue(), -6.0f)
+                   && torq::exactlyEqual (mixer.findPan (mono)->getValue(), -30.0) && mixer.findMute (state->tracks[3].id)->getToggleState(),
                "mixer: a strip for each track and bus, showing its volume, pan and mute");
 
-        mixer.findFader (stereo)->setValue (-4.5, juce::sendNotificationSync);
-        check (juce::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -4.5f) && engine.session.getUndoDescription() == "Track Volume",
+        mixer.findFader (stereo)->setValue (-4.5, torq::sendNotificationSync);
+        check (torq::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -4.5f) && engine.session.getUndoDescription() == "Track Volume",
                "mixer: moving a fader sets the track's volume, as an undo step");
 
         {
             const auto p = [] (const char* text) { return MixerView::parseVolume (text); };
-            const auto is = [] (std::optional<float> v, float x) { return v.has_value() && juce::exactlyEqual (*v, x); };
+            const auto is = [] (std::optional<float> v, float x) { return v.has_value() && torq::exactlyEqual (*v, x); };
             check (is (p ("-6"), -6.0f) && is (p ("-6 dB"), -6.0f) && is (p ("+3.5dB"), 3.5f) && is (p (" 12 "), 12.0f) && is (p ("-60"), -60.0f)
                        && is (p ("-4.56"), -4.6f) && is (p (".5"), 0.5f) && is (p ("0"), 0.0f)
                        && ! p ("").has_value() && ! p ("loud").has_value() && ! p ("12.1").has_value() && ! p ("-61").has_value()
@@ -145,30 +145,30 @@ namespace
                    "mixer: the readout opens for typing with the volume in it");
             readout->getCurrentTextEditor()->setText ("-9.25 dB");
             readout->hideEditor (false);
-            check (juce::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -9.3f) && std::abs (mixer.findFader (stereo)->getValue() + 9.3) < 1.0e-9
+            check (torq::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -9.3f) && std::abs (mixer.findFader (stereo)->getValue() + 9.3) < 1.0e-9
                        && readout->getText() == "-9.3 dB" && engine.session.getUndoDescription() == "Track Volume",
                    "mixer: typing a volume into the readout sets the track and its fader, as an undo step");
 
             readout->showEditor();
             readout->getCurrentTextEditor()->setText ("99");
             readout->hideEditor (false);
-            check (juce::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -9.3f) && readout->getText() == "-9.3 dB",
+            check (torq::exactlyEqual (engine.session.getState()->tracks[1].gainDb, -9.3f) && readout->getText() == "-9.3 dB",
                    "mixer: a volume out of range is refused and the readout shows the volume again");
             check (mixer.findReadout (0) == nullptr, "mixer: the master strip's readout is not typed into");
             engine.session.undo();
         }
 
-        mixer.findPan (bus)->setValue (40.0, juce::sendNotificationSync);
+        mixer.findPan (bus)->setValue (40.0, torq::sendNotificationSync);
         mixer.findSolo (stereo)->triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         const auto after = engine.session.getState();
-        check (juce::exactlyEqual (after->tracks[2].pan, 0.4f) && after->tracks[1].solo && engine.session.getUndoDescription() == "Solo",
+        check (torq::exactlyEqual (after->tracks[2].pan, 0.4f) && after->tracks[1].solo && engine.session.getUndoDescription() == "Solo",
                "mixer: pan and solo work on buses and tracks alike");
 
         engine.session.undo();
         engine.session.undo();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
-        check (! mixer.findSolo (stereo)->getToggleState() && juce::exactlyEqual (mixer.findPan (bus)->getValue(), 0.0),
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        check (! mixer.findSolo (stereo)->getToggleState() && torq::exactlyEqual (mixer.findPan (bus)->getValue(), 0.0),
                "mixer: undo shows on the strips");
 
         // Meters: the player's levels, falling back once the sound stops.
@@ -183,19 +183,19 @@ namespace
         mixer.updateMeters();
         const auto fallen = mixer.getShownLevel (stereo, 0);
         check (shown == 0.5f && shownRight == 0.25f && fallen < shown && fallen > 0.25f && mixer.getShownLevel (mono, 0) == 0.0f,
-               "mixer: a strip's meter shows its track's peak, then falls back (" + juce::String (fallen, 3) + ")");
+               "mixer: a strip's meter shows its track's peak, then falls back (" + torq::String (fallen, 3) + ")");
 
         // An automated volume can't be moved here; a new track gets a strip.
         auto next = *engine.session.getState();
         next.tracks[0].volumeEnvelope.points = { { 0, -12.0f } };
         next.addTrack();
         engine.session.apply (std::move (next), "Test");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         check (! mixer.findFader (mono)->isEnabled() && mixer.findFader (stereo)->isEnabled() && mixer.getNumStrips() == 5,
                "mixer: an automated volume follows its envelope; a new track gets a strip");
 
         engine.session.reset ({}, {});
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         check (mixer.getNumStrips() == 0, "mixer: an empty session has no strips");
     }
 }
@@ -227,8 +227,8 @@ namespace
         before = withEnvelope.tracks[0];
         withEnvelope.tracks[0].gainDb = -3.0f;
         SessionEdits::followGroup (withEnvelope, before);
-        check (juce::exactlyEqual (edited.tracks[1].gainDb, -9.0f) && juce::exactlyEqual (edited.tracks[3].gainDb, -60.0f)
-                   && juce::exactlyEqual (edited.tracks[2].gainDb, -2.0f) && juce::exactlyEqual (withEnvelope.tracks[1].gainDb, -6.0f),
+        check (torq::exactlyEqual (edited.tracks[1].gainDb, -9.0f) && torq::exactlyEqual (edited.tracks[3].gainDb, -60.0f)
+                   && torq::exactlyEqual (edited.tracks[2].gainDb, -2.0f) && torq::exactlyEqual (withEnvelope.tracks[1].gainDb, -6.0f),
                "groups: a volume change moves the group's other volumes by as many dB, within limits, not ones on envelopes");
 
         before = edited.tracks[1];
@@ -243,15 +243,15 @@ namespace
         MixerView mixer (engine);
         mixer.setSize (MixerView::stripWidth * 6, 400);
         const auto ids = [&] (int i) { return engine.session.getState()->tracks[(size_t) i].id; };
-        mixer.findFader (ids (1))->setValue (-4.0, juce::sendNotificationSync);
+        mixer.findFader (ids (1))->setValue (-4.0, torq::sendNotificationSync);
         mixer.findMute (ids (0))->triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         auto st = engine.session.getState();
         check (std::abs (st->tracks[0].gainDb - 2.0f) < 1.0e-4f && std::abs (st->tracks[3].gainDb + 56.0f) < 1.0e-4f
                    && st->tracks[1].mute && st->tracks[3].mute && ! st->tracks[2].mute
-                   && juce::exactlyEqual ((float) mixer.findFader (ids (0))->getValue(), st->tracks[0].gainDb),
+                   && torq::exactlyEqual ((float) mixer.findFader (ids (0))->getValue(), st->tracks[0].gainDb),
                "groups: a mixer fader and mute button move the whole group, and its strips show it ("
-                   + juce::String (st->tracks[0].gainDb, 3) + " dB)");
+                   + torq::String (st->tracks[0].gainDb, 3) + " dB)");
 
         MultitrackView view (engine);
         view.setTrackGroup (ids (2), 1);
@@ -262,7 +262,7 @@ namespace
 
         auto saved = s;
         saved.tracks[2].group = SessionTrack::maxGroups;
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (saved, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
@@ -270,7 +270,7 @@ namespace
                "groups: session files keep each track's group");
 
         engine.session.reset ({}, {});
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
     }
 }
 
@@ -285,11 +285,11 @@ namespace
             s.addTrack();
 
         s.tracks[7].isBus = true;
-        const auto automatic = TrackColours::of (s.tracks[0], 0) == juce::Colour (TrackColours::palette[0].argb)
+        const auto automatic = TrackColours::of (s.tracks[0], 0) == torq::Colour (TrackColours::palette[0].argb)
                                 && TrackColours::of (s.tracks[6], 6) == TrackColours::of (s.tracks[0], 0)
-                                && TrackColours::of (s.tracks[7], 7) == juce::Colour (0xff9aa3ad);
+                                && TrackColours::of (s.tracks[7], 7) == torq::Colour (0xff9aa3ad);
         s.tracks[7].colour = 7;
-        check (automatic && TrackColours::of (s.tracks[7], 7) == juce::Colour (TrackColours::palette[7].argb),
+        check (automatic && TrackColours::of (s.tracks[7], 7) == torq::Colour (TrackColours::palette[7].argb),
                "colours: tracks take the palette by their place and buses are grey, until one is chosen");
 
         engine.session.reset (s, {});
@@ -301,7 +301,7 @@ namespace
         check (chosen && engine.session.getState()->tracks[1].colour == -1,
                "colours: choosing a track's colour is an undo step; one outside the palette means automatic");
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
@@ -309,7 +309,7 @@ namespace
                "colours: session files keep a chosen colour and leave the rest automatic");
 
         engine.session.reset ({}, {});
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
     }
 }
 
@@ -320,19 +320,19 @@ namespace
         SessionState s;
         s.sampleRate = rate;
         s.addTrack().name = "Vox";
-        const auto id = SessionEdits::addClip (s, 0, juce::File ("/takes/vox.wav"), constant (1, 48000, 0.5f), 0);
+        const auto id = SessionEdits::addClip (s, 0, torq::File ("/takes/vox.wav"), constant (1, 48000, 0.5f), 0);
         engine.session.reset (s, {});
         ClipProperties properties (engine, [id] { return id; });
         properties.setSize (340, 280);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
-        const auto type = [&] (ClipProperties::Field f, const juce::String& value)
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto type = [&] (ClipProperties::Field f, const torq::String& value)
         {
             properties.getEditor (f).setText (value, false);
             properties.apply (f);
             settle();
         };
         const auto clip = [&] { return engine.session.getState()->tracks[0].clips[0]; };
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
 
         type (ClipProperties::Field::note, "  breath at 0:01 ");
         const auto noted = clip().note == "breath at 0:01" && engine.session.getUndoDescription() == "Clip Note";
@@ -349,12 +349,12 @@ namespace
         const auto trackId = engine.session.getState()->tracks[0].id;
         view.setTrackNote (trackId, " double the chorus ");
         settle();
-        auto tooltip = juce::String();
+        auto tooltip = torq::String();
 
         for (auto* area : view.getChildren())
             for (auto* header : area->getChildren())
                 for (auto* control : header->getChildren())
-                    if (auto* label = dynamic_cast<juce::Label*> (control); label != nullptr && label->getText() == "Vox")
+                    if (auto* label = dynamic_cast<torq::Label*> (control); label != nullptr && label->getText() == "Vox")
                         tooltip = label->getTooltip();
 
         const auto steps = engine.session.getUndoDescription();
@@ -368,7 +368,7 @@ namespace
         check (trimmed && steps == "Track Note" && tooltip == "double the chorus" && undone,
                "notes: a track's note as an undo step, shown as its name's tooltip; the same note again changes nothing");
 
-        const auto folder = juce::File::createTempFile ("notes");
+        const auto folder = torq::File::createTempFile ("notes");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("vox.wav");
         auto onDisk = *engine.session.getState();
@@ -398,15 +398,15 @@ namespace
         engine.session.markSaved ({});
         UndoHistory history (engine.session);
         history.setSize (280, 400);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
 
         for (auto stepName : { "Add Track", "Rename Track", "Add Bus" })
         {
             auto next = *engine.session.getState();
 
-            if (juce::String (stepName) == "Rename Track")
+            if (torq::String (stepName) == "Rename Track")
                 next.tracks[0].name = "Drums";
-            else if (juce::String (stepName) == "Add Track")
+            else if (torq::String (stepName) == "Add Track")
                 next.addTrack();
             else
                 next.addBus();
@@ -447,7 +447,7 @@ namespace
 {
     void testCollect (AudioEngine& engine)
     {
-        const auto root = juce::File::createTempFile ("collect");
+        const auto root = torq::File::createTempFile ("collect");
         root.createDirectory();
         const auto a = root.getChildFile ("one/take.wav"), b = root.getChildFile ("two/Take.wav"), c = root.getChildFile ("two/pass.wav");
         auto wrote = true;
@@ -471,14 +471,14 @@ namespace
 
         const auto copyFile = root.getChildFile ("Copy/Copy.tqsession");
         copyFile.getParentDirectory().createDirectory();
-        juce::StringArray missing;
+        torq::StringArray missing;
         const auto error = SessionCollect::save (s, copyFile, {}, missing);
         const auto audio = copyFile.getParentDirectory().getChildFile ("Audio");
         const auto names = [&]
         {
-            juce::StringArray found;
+            torq::StringArray found;
 
-            for (auto& f : audio.findChildFiles (juce::File::findFiles, false))
+            for (auto& f : audio.findChildFiles (torq::File::findFiles, false))
                 found.add (f.getFileName());
 
             found.sort (true);
@@ -491,7 +491,7 @@ namespace
         const auto loaded = SessionFile::load (moved.getChildFile ("Copy.tqsession"), engine.formatManager);
         const auto& lt = loaded.state.tracks;
         const auto sameBytes = moved.getChildFile ("Audio/Take 2.wav").hasIdenticalContentTo (b) && moved.getChildFile ("Audio/take.wav").hasIdenticalContentTo (a);
-        check (wrote && error.isEmpty() && names == juce::StringArray { "pass.wav", "Take 2.wav", "take.wav" } && missing == juce::StringArray { root.getChildFile ("gone.wav").getFullPathName() }
+        check (wrote && error.isEmpty() && names == torq::StringArray { "pass.wav", "Take 2.wav", "take.wav" } && missing == torq::StringArray { root.getChildFile ("gone.wav").getFullPathName() }
                    && sameBytes && lt.size() == 2 && lt[0].clips.size() == 2 && lt[0].clips[0].source == moved.getChildFile ("Audio/take.wav")
                    && lt[1].clips.size() >= 1 && lt[1].clips[0].takes.size() == 2 && lt[1].clips[0].takes[1].source == moved.getChildFile ("Audio/pass.wav")
                    && a.existsAsFile() && b.existsAsFile(),
@@ -509,21 +509,21 @@ namespace
         s.sampleRate = rate;
         s.addTrack().name = "Drums";
         s.addTrack().name = "Bass";
-        const auto late = SessionEdits::addClip (s, 1, juce::File ("/takes/bass.wav"), constant (1, 48000, 0.5f), 96000);
-        const auto first = SessionEdits::addClip (s, 0, juce::File ("/takes/kick.wav"), constant (1, 24000, 0.5f), 48000);
-        const auto beside = SessionEdits::addClip (s, 1, juce::File ("/takes/riff.wav"), constant (1, 12000, 0.5f), 48000);
+        const auto late = SessionEdits::addClip (s, 1, torq::File ("/takes/bass.wav"), constant (1, 48000, 0.5f), 96000);
+        const auto first = SessionEdits::addClip (s, 0, torq::File ("/takes/kick.wav"), constant (1, 24000, 0.5f), 48000);
+        const auto beside = SessionEdits::addClip (s, 1, torq::File ("/takes/riff.wav"), constant (1, 12000, 0.5f), 48000);
         SessionEdits::setClipLocked (s, beside, true);
         SessionEdits::setClipMuted (s, beside, true);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/far.wav"), constant (1, 4800, 0.5f), 48000 * 600);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/far.wav"), constant (1, 4800, 0.5f), 48000 * 600);
         engine.session.reset (s, {});
 
         MultitrackView view (engine);
         view.setSize (MultitrackView::headerWidth + 800, MultitrackView::rulerHeight + 3 * MultitrackView::trackHeight);
         view.zoomToRange ({ 0, 48000 * 10 });
-        juce::uint32 chosen = 0;
-        ClipList list (engine, [&view] { return view.getSelectedClip(); }, [&] (juce::uint32 id) { chosen = id; view.showClip (id); });
+        torq::uint32 chosen = 0;
+        ClipList list (engine, [&view] { return view.getSelectedClip(); }, [&] (torq::uint32 id) { chosen = id; view.showClip (id); });
         list.setSize (700, 300);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
 
         using C = ClipList::Column;
         check (list.getNumRows() == 4 && list.getClip (0) == first && list.getClip (1) == beside && list.getClip (2) == late
@@ -550,7 +550,7 @@ namespace
         auto gone = *engine.session.getState();
         SessionEdits::removeClip (gone, late);
         engine.session.apply (std::move (gone), "Delete Clip");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         check (followed && list.getNumRows() == 3 && list.getText (0, C::name) == "kick" && list.getHighlightedRow() == 2,
                "clip list: follows edits and undo, and a deleted clip's row goes, the highlight staying on the selected clip");
 
@@ -567,7 +567,7 @@ namespace
         const auto kickBefore = list.getNumRows() == 1;
         auto boom = *engine.session.getState();
         boom.tracks[0].clips[0].name = "boom";
-        boom.tracks[0].clips[0].source = juce::File ("/takes/boom.wav");
+        boom.tracks[0].clips[0].source = torq::File ("/takes/boom.wav");
         engine.session.apply (std::move (boom), "Rename Clip");
         settle();
         const auto refiltered = list.getNumRows() == 0;
@@ -579,7 +579,7 @@ namespace
         // backwards on request, and back to time order.
         const auto column = [&list] (int which)
         {
-            juce::StringArray values;
+            torq::StringArray values;
 
             for (int row = 0; row < list.getNumRows(); ++row)
                 values.add (list.getText (row, which));
@@ -587,7 +587,7 @@ namespace
             return values;
         };
 
-        const auto ordered = [] (const juce::StringArray& values, bool numeric, bool forwards)
+        const auto ordered = [] (const torq::StringArray& values, bool numeric, bool forwards)
         {
             for (int i = 1; i < values.size(); ++i)
             {
@@ -643,12 +643,12 @@ namespace
         s.tracks[0].sends.push_back ({ reverbId, -10.0f, false });
         engine.session.reset (s, {});
 
-        juce::uint32 selected = 0;
+        torq::uint32 selected = 0;
         TrackInspector inspector (engine, [&selected] { return selected; });
-        juce::Array<juce::String> opened;
-        inspector.showEditor = [&opened] (juce::AudioProcessor& p) { opened.add (p.getName()); };
+        torq::Array<torq::String> opened;
+        inspector.showEditor = [&opened] (torq::AudioProcessor& p) { opened.add (p.getName()); };
         inspector.setSize (260, 500);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (250); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (250); };
         const auto track = [&engine] { return engine.session.getState()->tracks[0]; };
 
         const auto none = inspector.getShownTrack() == 0 && ! inspector.getVolume().isVisible();
@@ -659,17 +659,17 @@ namespace
                            && inspector.getNumSends() == 1 && std::abs (inspector.getSendLevel (0).getValue() + 10.0) < 1.0e-6
                            && inspector.getOutput().getText() == "Master" && inspector.getOutput().getNumItems() == 2 && ! inspector.getInstrumentButton().isVisible();
 
-        inspector.getVolume().setValue (-6.0, juce::sendNotificationSync);
-        inspector.getPan().setValue (-50.0, juce::sendNotificationSync);
-        inspector.getMute().setToggleState (true, juce::sendNotificationSync);
-        inspector.getOutput().setSelectedItemIndex (1, juce::sendNotificationSync);
-        inspector.getSendLevel (0).setValue (-3.0, juce::sendNotificationSync);
-        inspector.getSendPre (0).setToggleState (true, juce::sendNotificationSync);
+        inspector.getVolume().setValue (-6.0, torq::sendNotificationSync);
+        inspector.getPan().setValue (-50.0, torq::sendNotificationSync);
+        inspector.getMute().setToggleState (true, torq::sendNotificationSync);
+        inspector.getOutput().setSelectedItemIndex (1, torq::sendNotificationSync);
+        inspector.getSendLevel (0).setValue (-3.0, torq::sendNotificationSync);
+        inspector.getSendPre (0).setToggleState (true, torq::sendNotificationSync);
         inspector.getNameEditor().setText ("Lead", false);
         inspector.getNameEditor().onReturnKey();
         settle();
         const auto t = track();
-        const auto edited = juce::exactlyEqual (t.gainDb, -6.0f) && juce::exactlyEqual (t.pan, -0.5f) && t.mute && t.outputBusId == reverbId
+        const auto edited = torq::exactlyEqual (t.gainDb, -6.0f) && torq::exactlyEqual (t.pan, -0.5f) && t.mute && t.outputBusId == reverbId
                             && t.sends.size() == 1 && std::abs (t.sends[0].gainDb + 3.0f) < 1.0e-4f && t.sends[0].preFader && t.name == "Lead"
                             && opened.isEmpty() && engine.session.getUndoDescription() == "Rename Track";
 
@@ -691,15 +691,15 @@ namespace
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        const auto id = SessionEdits::addClip (s, 0, juce::File ("/takes/vocal.wav"), constant (1, 96000, 0.5f), 48000);
+        const auto id = SessionEdits::addClip (s, 0, torq::File ("/takes/vocal.wav"), constant (1, 96000, 0.5f), 48000);
         engine.session.reset (s, {});
-        juce::uint32 selected = 0;
+        torq::uint32 selected = 0;
         ClipProperties properties (engine, [&selected] { return selected; });
         properties.setSize (340, 250);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
         using Field = ClipProperties::Field;
         const auto text = [&] (Field f) { return properties.getEditor (f).getText(); };
-        const auto type = [&] (Field f, const juce::String& value)
+        const auto type = [&] (Field f, const torq::String& value)
         {
             properties.getEditor (f).setText (value, false);
             properties.apply (f);
@@ -709,7 +709,7 @@ namespace
 
         const auto empty = properties.getShownClip() == 0 && text (Field::name).isEmpty() && ! properties.getEditor (Field::start).isEnabled();
         selected = id;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);   // its timer notices the selection
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);   // its timer notices the selection
         check (empty && properties.getShownClip() == id && text (Field::name) == "vocal" && text (Field::start) == "1.000"
                    && text (Field::length) == "2.000" && text (Field::gain) == "0.0" && text (Field::fadeIn) == "0.000",
                "clip properties: nothing without a selected clip, then the selected clip's settings in seconds and dB");
@@ -723,7 +723,7 @@ namespace
         type (Field::fadeOut, "0.2");
         type (Field::name, "Lead vocal");
         const auto c = clip();
-        check (moved && trimmed && juce::exactlyEqual (c.gainDb, -4.5f) && c.fadeIn == 4800 && c.fadeOut == 9600 && c.name == "Lead vocal"
+        check (moved && trimmed && torq::exactlyEqual (c.gainDb, -4.5f) && c.fadeIn == 4800 && c.fadeOut == 9600 && c.name == "Lead vocal"
                    && engine.session.getUndoDescription() == "Rename Clip",
                "clip properties: typing a start, length, gain, fades and name edits the clip, each as an undo step");
 
@@ -740,17 +740,17 @@ namespace
         ClipProperties line (engine, [&selected] { return selected; });
         line.setSize (1200, ClipProperties::lineHeight);
         line.setLine (true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         const auto& name = line.getEditor (Field::name);
         const auto& note = line.getEditor (Field::note);
         const auto inRow = line.isLine() && name.getY() == line.getEditor (Field::fadeOut).getY() && name.getRight() < line.getEditor (Field::start).getX()
                            && line.getEditor (Field::fadeOut).getRight() < note.getX() && note.getRight() <= 1200 && name.getHeight() <= ClipProperties::lineHeight
                            && line.getEditor (Field::start).getText() == "2.500";
         selected = 0;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         const auto emptyLine = line.getEditor (Field::name).getWidth() == 0 && line.getEditor (Field::note).getWidth() == 0;
         selected = id;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         check (inRow && emptyLine, "clip properties: as an info line the fields run in one row, and with nothing selected none show");
 
         // Counting bars (120 a minute, 4/4: a beat is 0.5 s), the start is a place in bars and the
@@ -781,16 +781,16 @@ namespace
         pattern.notes = { { 60, 0, 24000, 0.8f }, { 64, 24000, 24000, 0.8f } };
         const auto noteId = SessionEdits::placeNoteClip (withNotes, 1, pattern, 48000);
         engine.session.reset (withNotes, {});
-        juce::uint32 selectedNotes = 0;
+        torq::uint32 selectedNotes = 0;
         ClipProperties both (engine, [&selected] { return selected; }, [&selectedNotes] { return selectedNotes; });
         both.setSize (340, 250);
         selectedNotes = noteId;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (200);
         const auto notesText = [&] (Field f) { return both.getEditor (f).getText(); };
         const auto shownNotes = both.getShownNoteClip() == noteId && both.getShownClip() == 0 && notesText (Field::name) == "Riff" && notesText (Field::start) == "1.000"
                                 && notesText (Field::length) == "2.000" && notesText (Field::loop) == "0.000" && ! both.getEditor (Field::fadeIn).isVisible()
                                 && both.getEditor (Field::loop).isVisible();
-        const auto typeNotes = [&] (Field f, const juce::String& value)
+        const auto typeNotes = [&] (Field f, const torq::String& value)
         {
             both.getEditor (f).setText (value, false);
             both.apply (f);
@@ -837,14 +837,14 @@ namespace
         std::vector<int> chosen;
         MarkerTable table (engine.session, { [&] (int i) { chosen.push_back (i); view.showMarker (i); }, {}, {} });
         table.setSize (470, 320);
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
         settle();
 
         const auto texts = table.getNumRows() == 3 && table.getText (0, MarkerTable::name) == "Say \"hi\"" && table.getText (1, MarkerTable::start) == "0:01.000"
                            && table.getText (1, MarkerTable::end).isEmpty() && table.getText (2, MarkerTable::end) == "0:03.500"
                            && table.getText (2, MarkerTable::length) == "0:01.500" && table.getText (5, MarkerTable::name).isEmpty();
         table.chooseRow (2);
-        const auto region = view.getTimeSelection() == juce::Range<juce::int64> (96000, 168000) && view.getCursor() == 96000
+        const auto region = view.getTimeSelection() == torq::Range<torq::int64> (96000, 168000) && view.getCursor() == 96000
                             && view.getVisibleFrames().contains (96.0e3);
         table.chooseRow (1);
         table.chooseRow (7);
@@ -863,7 +863,7 @@ namespace
         const auto found = table.getNumRows() == 1 && table.getText (0, MarkerTable::name) == "Verse, 1" && table.getMarkerIndex (0) == 1
                            && table.getMarkerIndex (1) == -1;
         table.chooseRow (0);
-        const auto mapped = chosen == std::vector<int> { 1 } && view.getTimeSelection() == juce::Range<juce::int64> (96000, 168000);
+        const auto mapped = chosen == std::vector<int> { 1 } && view.getTimeSelection() == torq::Range<torq::int64> (96000, 168000);
         auto more = *engine.session.getState();
         more.markers[0].name = "Pre-verse";
         engine.session.apply (std::move (more), "Rename Say \"hi\"");
@@ -882,7 +882,7 @@ namespace
         settle();
         const auto names = [&table]
         {
-            juce::StringArray shown;
+            torq::StringArray shown;
 
             for (int row = 0; row < table.getNumRows(); ++row)
                 shown.add (table.getText (row, MarkerTable::name));
@@ -926,7 +926,7 @@ namespace
 {
     void testRecovery (AudioEngine& engine)
     {
-        const auto folder = juce::File::createTempFile ("recovery");   // not made yet: write makes it
+        const auto folder = torq::File::createTempFile ("recovery");   // not made yet: write makes it
         const auto none = ! SessionRecovery::find (folder).has_value();
 
         SessionState s;
@@ -934,17 +934,17 @@ namespace
         s.addTrack().name = "Vocal";
         s.markers = { { 4800, 0, "Here" } };
         const auto original = folder.getSiblingFile ("Song.tqsession");
-        const auto before = juce::Time::getCurrentTime().toMilliseconds();
-        const auto error = SessionRecovery::write (s, original, [] (juce::uint32) { return std::unique_ptr<juce::XmlElement>(); }, folder);
+        const auto before = torq::Time::getCurrentTime().toMilliseconds();
+        const auto error = SessionRecovery::write (s, original, [] (torq::uint32) { return std::unique_ptr<torq::XmlElement>(); }, folder);
         const auto found = SessionRecovery::find (folder);
         const auto loaded = found.has_value() ? SessionFile::load (found->session, engine.formatManager) : SessionFile::Loaded {};
         check (none && error.isEmpty() && found.has_value() && found->original == original && found->written.toMilliseconds() >= before
-                   && found->written.toMilliseconds() <= juce::Time::getCurrentTime().toMilliseconds()
+                   && found->written.toMilliseconds() <= torq::Time::getCurrentTime().toMilliseconds()
                    && loaded.error.isEmpty() && loaded.state.tracks.size() == 1 && loaded.state.tracks[0].name == "Vocal" && loaded.state.markers == s.markers,
                "recovery: a copy is written to its folder with the session's own file and the time, and opens as the session");
 
         const auto untitled = SessionRecovery::write (s, {}, {}, folder).isEmpty() && SessionRecovery::find (folder).has_value()
-                              && SessionRecovery::find (folder)->original == juce::File();
+                              && SessionRecovery::find (folder)->original == torq::File();
         SessionRecovery::clear (folder);
         const auto cleared = ! SessionRecovery::find (folder).has_value();
         folder.deleteRecursively();
@@ -962,9 +962,9 @@ namespace
 {
     void testFadeShapeFile (AudioEngine& engine)
     {
-        const auto folder = juce::File::createTempFile ("shapes");
+        const auto folder = torq::File::createTempFile ("shapes");
         folder.createDirectory();
-        juce::AudioBuffer<float> b (1, 4800);
+        torq::AudioBuffer<float> b (1, 4800);
         b.clear();
         const auto audioFile = folder.getChildFile ("tone.wav");
         const auto written = AudioFileIO::save (*AudioEdits::fromBuffer (std::move (b)), rate, audioFile, 24, engine.formatManager).isEmpty();
@@ -983,7 +983,7 @@ namespace
         const auto text = sessionFile.loadFileAsString();
         const auto loaded = SessionFile::load (sessionFile, engine.formatManager);
         folder.deleteRecursively();
-        const auto clipOf = [&loaded] (juce::uint32 index) -> const SessionClip& { return loaded.state.tracks[0].clips[index]; };
+        const auto clipOf = [&loaded] (torq::uint32 index) -> const SessionClip& { return loaded.state.tracks[0].clips[index]; };
 
         check (written && error.isEmpty() && loaded.error.isEmpty() && loaded.state.tracks.size() == 1 && loaded.state.tracks[0].clips.size() == 2
                    && clipOf (0).fadeInShape == FadeShape::equalPower && clipOf (0).fadeOutShape == FadeShape::fast
@@ -998,7 +998,7 @@ namespace
 {
     void testFrozenFile (AudioEngine& engine)
     {
-        const auto folder = juce::File::createTempFile ("frozen");
+        const auto folder = torq::File::createTempFile ("frozen");
         folder.createDirectory();
         const auto take = folder.getChildFile ("take.wav"), frozenFile = folder.getChildFile ("Elsewhere/Guitar Frozen.wav");
         frozenFile.getParentDirectory().createDirectory();
@@ -1028,7 +1028,7 @@ namespace
 
         check (written && error.isEmpty() && loaded.error.isEmpty() && loaded.missing.isEmpty() && roundTrip && collected
                    && withoutIt.state.tracks.size() == 2 && ! withoutIt.state.tracks[0].isFrozen() && withoutIt.state.tracks[0].clips.size() == 1
-                   && withoutIt.missing == juce::StringArray { frozenFile.getFullPathName() },
+                   && withoutIt.missing == torq::StringArray { frozenFile.getFullPathName() },
                "freeze: a frozen track's audio kept in a session file and collected with it; missing, the track opens unfrozen and the file is named");
     }
 
@@ -1038,15 +1038,15 @@ namespace
         s.sampleRate = rate;
         s.addTrack();
         s.addTrack();
-        const auto a = SessionEdits::addClip (s, 0, juce::File ("/takes/a.wav"), constant (1, 4800, 0.1f), 0);
-        const auto b = SessionEdits::addClip (s, 0, juce::File ("/takes/b.wav"), constant (1, 4800, 0.1f), 9600);
-        const auto c = SessionEdits::addClip (s, 1, juce::File ("/takes/c.wav"), constant (1, 4800, 0.1f), 0);
-        const auto d = SessionEdits::addClip (s, 1, juce::File ("/takes/d.wav"), constant (1, 4800, 0.1f), 9600);
+        const auto a = SessionEdits::addClip (s, 0, torq::File ("/takes/a.wav"), constant (1, 4800, 0.1f), 0);
+        const auto b = SessionEdits::addClip (s, 0, torq::File ("/takes/b.wav"), constant (1, 4800, 0.1f), 9600);
+        const auto c = SessionEdits::addClip (s, 1, torq::File ("/takes/c.wav"), constant (1, 4800, 0.1f), 0);
+        const auto d = SessionEdits::addClip (s, 1, torq::File ("/takes/d.wav"), constant (1, 4800, 0.1f), 9600);
         SessionEdits::setClipLocked (s, d, true);
         const auto tooFew = SessionEdits::groupClips (s, { a, 999 }) == 0;
         const auto first = SessionEdits::groupClips (s, { a, c });
         const auto second = SessionEdits::groupClips (s, { b, d });
-        const auto sorted = [] (std::vector<juce::uint32> v) { std::sort (v.begin(), v.end()); return v; };
+        const auto sorted = [] (std::vector<torq::uint32> v) { std::sort (v.begin(), v.end()); return v; };
         const auto groups = first != 0 && second != 0 && first != second && sorted (SessionEdits::clipGroup (s, c)) == sorted ({ a, c })
                             && SessionEdits::clipGroup (s, d).size() == 2 && SessionEdits::clipGroup (s, 999).empty();
 
@@ -1054,18 +1054,18 @@ namespace
         auto copies = s;
         const auto pasted = SessionEdits::placeClip (copies, 0, copies.tracks[0].clips[0], 30000);
         SessionEdits::splitClip (copies, a, 2400);
-        const auto copiesLeave = SessionEdits::clipGroup (copies, pasted) == std::vector<juce::uint32> { pasted }
+        const auto copiesLeave = SessionEdits::clipGroup (copies, pasted) == std::vector<torq::uint32> { pasted }
                                  && SessionEdits::clipGroup (copies, a).size() == 3;
 
         // Regrouping a clip takes it from its old group; ungrouping breaks up the whole group.
         const auto third = SessionEdits::groupClips (s, { a, b });
-        const auto regrouped = SessionEdits::clipGroup (s, c) == std::vector<juce::uint32> { c } && SessionEdits::clipGroup (s, d) == std::vector<juce::uint32> { d }
+        const auto regrouped = SessionEdits::clipGroup (s, c) == std::vector<torq::uint32> { c } && SessionEdits::clipGroup (s, d) == std::vector<torq::uint32> { d }
                                && sorted (SessionEdits::clipGroup (s, a)) == sorted ({ a, b }) && third != 0;
         auto ungrouped = s;
-        const auto broke = SessionEdits::ungroupClips (ungrouped, { a }) && SessionEdits::clipGroup (ungrouped, b) == std::vector<juce::uint32> { b }
+        const auto broke = SessionEdits::ungroupClips (ungrouped, { a }) && SessionEdits::clipGroup (ungrouped, b) == std::vector<torq::uint32> { b }
                            && ! SessionEdits::ungroupClips (ungrouped, { a, b });
 
-        const auto folder = juce::File::createTempFile ("groups");
+        const auto folder = torq::File::createTempFile ("groups");
         folder.createDirectory();
         const auto take = folder.getChildFile ("take.wav");
         const auto written = AudioFileIO::save (*constant (1, 4800, 0.1f), rate, take, 24, engine.formatManager).isEmpty();
@@ -1094,7 +1094,7 @@ namespace
 
     void testClipGainFile (AudioEngine& engine)
     {
-        const auto folder = juce::File::createTempFile ("clipgain");
+        const auto folder = torq::File::createTempFile ("clipgain");
         folder.createDirectory();
         const auto take = folder.getChildFile ("take.wav");
         const auto written = AudioFileIO::save (*constant (1, 4800, 0.1f), rate, take, 24, engine.formatManager).isEmpty();
@@ -1129,18 +1129,18 @@ namespace
 
         // Typing is one undo step, however much is typed; undo shows the notes as they were.
         editor.setText ("Verse 1: take 3\nChorus", true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         editor.setText ("Verse 1: take 3\nChorus: double it", true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         const auto typed = engine.session.getState()->notes == "Verse 1: take 3\nChorus: double it" && engine.session.getUndoDescription() == "Session Notes";
         engine.session.undo();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         const auto undone = editor.getText() == "Verse 1: take 3" && engine.session.getState()->notes == "Verse 1: take 3" && ! engine.session.canUndo();
 
         // Kept in a session file as written, lines and characters XML treats specially too.
         SessionState withNotes;
-        withNotes.notes = juce::String::fromUTF8 ("Bridge <slow> & quiet\n\n\"Caf\xc3\xa9\" take\t2  ");
-        const auto file = juce::File::createTempFile (".tqsession");
+        withNotes.notes = torq::String::fromUTF8 ("Bridge <slow> & quiet\n\n\"Caf\xc3\xa9\" take\t2  ");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (withNotes, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         SessionFile::save (SessionState(), file);
@@ -1175,15 +1175,15 @@ namespace
 
         const auto& t = engine.session.getState()->tracks;
         const auto order = t.size() == 3 && t[1].id == folderId && t[2].id == bId;
-        const auto shows = mixer.getNumStrips() == 3 && juce::exactlyEqual ((float) mixer.findFader (folderId)->getValue(), -6.0f)
-                           && juce::exactlyEqual ((float) mixer.findFader (bId)->getValue(), -3.0f) && juce::exactlyEqual (mixer.findPan (bId)->getValue(), 50.0)
+        const auto shows = mixer.getNumStrips() == 3 && torq::exactlyEqual ((float) mixer.findFader (folderId)->getValue(), -6.0f)
+                           && torq::exactlyEqual ((float) mixer.findFader (bId)->getValue(), -3.0f) && torq::exactlyEqual (mixer.findPan (bId)->getValue(), 50.0)
                            && ! mixer.findPan (folderId)->isVisible() && mixer.findPan (bId)->isVisible();
 
-        mixer.findFader (folderId)->setValue (-2.0, juce::sendNotificationSync);
+        mixer.findFader (folderId)->setValue (-2.0, torq::sendNotificationSync);
         mixer.findMute (folderId)->triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         const auto& after = engine.session.getState()->tracks;
-        const auto edits = juce::exactlyEqual (after[1].gainDb, -2.0f) && after[1].mute && juce::exactlyEqual (after[2].gainDb, -3.0f) && ! after[2].mute
+        const auto edits = torq::exactlyEqual (after[1].gainDb, -2.0f) && after[1].mute && torq::exactlyEqual (after[2].gainDb, -3.0f) && ! after[2].mute
                            && engine.session.getState()->isMuted (after[2]);
 
         check (order && shows && edits,
@@ -1201,8 +1201,8 @@ namespace
         const auto busId = s.addBus().id;
         const auto folderId = s.addFolder().id;
         const auto a = s.tracks[0].id, b = s.tracks[1].id;
-        SessionEdits::addClip (s, 0, juce::File ("/takes/a.wav"), constant (1, 4800, 0.25f), 0);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/b.wav"), constant (1, 4800, 0.5f), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/a.wav"), constant (1, 4800, 0.25f), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/b.wav"), constant (1, 4800, 0.5f), 0);
         SessionEdits::setSend (s, a, { busId, -6.0f, false });
         const auto inFolder = SessionEdits::setTrackFolder (s, a, folderId) && SessionEdits::setTrackFolder (s, busId, folderId);
         const auto refused = ! SessionEdits::setTrackFolder (s, folderId, folderId) && ! SessionEdits::setTrackFolder (s, a, folderId)
@@ -1210,12 +1210,12 @@ namespace
                              && ! SessionEdits::setSend (s, folderId, { busId, 0.0f, false });
         const auto render = [] (const SessionState& state)
         {
-            juce::AudioBuffer<float> out (2, 2048);
+            torq::AudioBuffer<float> out (2, 2048);
             SessionMixer::Buffers buffers;
             SessionMixer::render (state, 0, out, 0, 2048, buffers);
             return out;
         };
-        const auto only = [&] (std::initializer_list<juce::uint32> playing)
+        const auto only = [&] (std::initializer_list<torq::uint32> playing)
         {
             auto copy = s;
 
@@ -1224,7 +1224,7 @@ namespace
 
             return render (copy);
         };
-        const auto same = [] (const juce::AudioBuffer<float>& x, const juce::AudioBuffer<float>& y)
+        const auto same = [] (const torq::AudioBuffer<float>& x, const torq::AudioBuffer<float>& y)
         {
             for (int ch = 0; ch < 2; ++ch)
                 if (std::memcmp (x.getReadPointer (ch), y.getReadPointer (ch), sizeof (float) * 2048) != 0)
@@ -1256,28 +1256,28 @@ namespace
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 2048; ++i)
-                volumeWorst = juce::jmax (volumeWorst, std::abs (withFolderVolume.getSample (ch, i) - withOwnVolumes.getSample (ch, i)));
+                volumeWorst = torq::jmax (volumeWorst, std::abs (withFolderVolume.getSample (ch, i) - withOwnVolumes.getSample (ch, i)));
 
         // Bounced, a track in a folder lands in it too, so the mix stays the same.
         auto bounced = louder;
-        const auto bounceId = Bounce::land (bounced, a, juce::File ("/takes/A Bounce.wav"), AudioEdits::fromBuffer (render (Bounce::isolate (louder, a))), 0);
+        const auto bounceId = Bounce::land (bounced, a, torq::File ("/takes/A Bounce.wav"), AudioEdits::fromBuffer (render (Bounce::isolate (louder, a))), 0);
         const auto afterBounce = render (bounced);
         auto bounceWorst = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 2048; ++i)
-                bounceWorst = juce::jmax (bounceWorst, std::abs (afterBounce.getSample (ch, i) - withFolderVolume.getSample (ch, i)));
+                bounceWorst = torq::jmax (bounceWorst, std::abs (afterBounce.getSample (ch, i) - withFolderVolume.getSample (ch, i)));
 
         const auto bounceStays = bounced.findTrack (bounceId) != nullptr && bounced.findTrack (bounceId)->folderId == folderId && bounceWorst < 1.0e-6f;
 
         auto noFolder = s;
         SessionEdits::removeTrack (noFolder, 3);
         const auto volumes = volumeWorst < 1.0e-6f && withFolderVolume.getMagnitude (0, 2048) > 0.1f && same (render (s), render (noFolder))
-                             && juce::exactlyEqual (s.folderGain (s.tracks[0]), 1.0f) && std::abs (louder.folderGain (louder.tracks[2]) - 0.501187f) < 1.0e-5f;
+                             && torq::exactlyEqual (s.folderGain (s.tracks[0]), 1.0f) && std::abs (louder.folderGain (louder.tracks[2]) - 0.501187f) < 1.0e-5f;
 
         // No clips on a folder, and removing it leaves its members out of any.
         auto edits = s;
-        const auto clipOnFolder = SessionEdits::addClip (edits, 3, juce::File ("/takes/c.wav"), constant (1, 100, 0.1f), 0);
+        const auto clipOnFolder = SessionEdits::addClip (edits, 3, torq::File ("/takes/c.wav"), constant (1, 100, 0.1f), 0);
         const auto newTrack = edits.tracks.size() == 5 && edits.tracks[4].clips.size() == 1 && edits.tracks[4].clips[0].id == clipOnFolder
                               && edits.tracks[3].clips.empty() && edits.tracks[4].name == "Track 3";
         SessionEdits::removeTrack (edits, 3);
@@ -1286,59 +1286,59 @@ namespace
         // Saved and loaded: the folder, collapsed, and who is in it.
         collapsedState.addFolder();
         collapsedState.tracks[3].gainDb = -4.5f;
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (collapsedState, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
         const auto& lt = loaded.state.tracks;
         const auto kept = lt.size() == 5 && lt[3].isFolder && lt[3].collapsed && lt[3].name == "Folder 1" && lt[0].folderId == lt[3].id
                           && lt[2].folderId == lt[3].id && lt[1].folderId == 0 && lt[4].isFolder && ! lt[4].collapsed && lt[4].name == "Folder 2"
-                          && lt[0].sends.size() == 1 && juce::exactlyEqual (lt[3].gainDb, -4.5f);
+                          && lt[0].sends.size() == 1 && torq::exactlyEqual (lt[3].gainDb, -4.5f);
 
         check (inFolder && refused, "folders: tracks and buses go in a folder; not a folder, nor into a track, a missing folder or where it is");
         check (mutes && solos && collapsedPlays,
                "folders: a folder's mute and solo act on its tracks and buses, bit for bit as their own would, and collapsed they still play");
         check (volumes, "folders: a folder's volume acts as if added to each track's and bus's own, sends after the volume too (within "
-                            + juce::String (volumeWorst, 9) + "), and at 0 dB the mix is bit for bit as with no folder");
+                            + torq::String (volumeWorst, 9) + "), and at 0 dB the mix is bit for bit as with no folder");
         check (bounceStays, "folders: a bounce of a track in a folder lands in the folder, the mix staying within float rounding ("
-                                + juce::String (bounceWorst, 9) + ")");
+                                + torq::String (bounceWorst, 9) + ")");
         check (newTrack && released, "folders: a clip for a folder goes on a new track, and removing a folder frees its tracks");
         check (error.isEmpty() && loaded.error.isEmpty() && kept, "folders: kept in a session file, collapsed or not, with their tracks");
     }
 
     /** Two commands with default keys, as the main window has many. */
-    struct TwoCommands final : public juce::ApplicationCommandTarget
+    struct TwoCommands final : public torq::ApplicationCommandTarget
     {
-        juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
-        void getAllCommands (juce::Array<juce::CommandID>& ids) override   { ids.addArray ({ 1, 2 }); }
+        torq::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
+        void getAllCommands (torq::Array<torq::CommandID>& ids) override   { ids.addArray ({ 1, 2 }); }
         bool perform (const InvocationInfo&) override                       { return true; }
 
-        void getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info) override
+        void getCommandInfo (torq::CommandID id, torq::ApplicationCommandInfo& info) override
         {
             info.setInfo (id == 1 ? "Play" : "Loop", {}, "Transport", 0);
-            info.addDefaultKeypress (id == 1 ? juce::KeyPress::spaceKey : 'l', id == 1 ? 0 : juce::ModifierKeys::commandModifier);
+            info.addDefaultKeypress (id == 1 ? torq::KeyPress::spaceKey : 'l', id == 1 ? 0 : torq::ModifierKeys::commandModifier);
         }
     };
 
     void testKeyShortcuts()
     {
-        const auto file = juce::File::createTempFile (".settings");
-        juce::PropertiesFile::Options options;
-        juce::PropertiesFile settings (file, options);
+        const auto file = torq::File::createTempFile (".settings");
+        torq::PropertiesFile::Options options;
+        torq::PropertiesFile settings (file, options);
         TwoCommands target;
 
-        juce::ApplicationCommandManager first;
+        torq::ApplicationCommandManager first;
         first.registerAllCommandsForTarget (&target);
         KeyShortcuts::store (*first.getKeyMappings(), settings);
         const auto nothingStored = ! settings.containsKey (KeyShortcuts::settingsKey);
-        const juce::KeyPress newLoop ('k', juce::ModifierKeys::commandModifier, 0);
+        const torq::KeyPress newLoop ('k', torq::ModifierKeys::commandModifier, 0);
         first.getKeyMappings()->removeKeyPress (2, 0);
         first.getKeyMappings()->addKeyPress (2, newLoop);
         KeyShortcuts::store (*first.getKeyMappings(), settings);
 
         // Read back from the file by a fresh set, as the next launch does.
-        juce::PropertiesFile reread (file, options);
-        juce::ApplicationCommandManager second;
+        torq::PropertiesFile reread (file, options);
+        torq::ApplicationCommandManager second;
         second.registerAllCommandsForTarget (&target);
         const auto restored = KeyShortcuts::restore (*second.getKeyMappings(), reread);
         const auto loopKeys = second.getKeyMappings()->getKeyPressesAssignedToCommand (2);
@@ -1350,27 +1350,27 @@ namespace
         file.deleteFile();
 
         check (nothingStored && restored && loopKeys.size() == 1 && loopKeys[0] == newLoop && playKeys.size() == 1
-                   && playKeys[0] == juce::KeyPress (juce::KeyPress::spaceKey) && backToNone,
+                   && playKeys[0] == torq::KeyPress (torq::KeyPress::spaceKey) && backToNone,
                "keyboard shortcuts: only changes are stored, they come back over the defaults in a fresh start, and resetting stores nothing");
     }
 
     /** Three commands in two menus, one hidden from key editors. */
-    struct ThreeCommands final : public juce::ApplicationCommandTarget
+    struct ThreeCommands final : public torq::ApplicationCommandTarget
     {
-        juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
-        void getAllCommands (juce::Array<juce::CommandID>& ids) override   { ids.addArray ({ 1, 2, 3, 4 }); }
+        torq::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
+        void getAllCommands (torq::Array<torq::CommandID>& ids) override   { ids.addArray ({ 1, 2, 3, 4 }); }
         bool perform (const InvocationInfo&) override                       { return true; }
 
-        void getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info) override
+        void getCommandInfo (torq::CommandID id, torq::ApplicationCommandInfo& info) override
         {
-            const auto cmd = juce::ModifierKeys::commandModifier;
+            const auto cmd = torq::ModifierKeys::commandModifier;
 
             switch (id)
             {
                 case 1: info.setInfo ("Save", "Save the file", "File", 0); info.addDefaultKeypress ('s', cmd); break;
-                case 2: info.setInfo ("Play", "Start playing", "Transport", 0); info.addDefaultKeypress (juce::KeyPress::spaceKey, 0); break;
+                case 2: info.setInfo ("Play", "Start playing", "Transport", 0); info.addDefaultKeypress (torq::KeyPress::spaceKey, 0); break;
                 case 3: info.setInfo ("Loop Playback", "Play over and over", "Transport", 0); info.addDefaultKeypress ('l', cmd); break;
-                default: info.setInfo ("Secret", {}, "Transport", juce::ApplicationCommandInfo::hiddenFromKeyEditor); break;
+                default: info.setInfo ("Secret", {}, "Transport", torq::ApplicationCommandInfo::hiddenFromKeyEditor); break;
             }
         }
     };
@@ -1378,10 +1378,10 @@ namespace
     void testTransportBar()
     {
         ThreeCommands target;
-        juce::ApplicationCommandManager commands;
+        torq::ApplicationCommandManager commands;
         commands.registerAllCommandsForTarget (&target);
         const auto before = TransportBar::tooltipFor (commands, 3);
-        KeyShortcuts::assign (*commands.getKeyMappings(), 3, juce::KeyPress ('k', juce::ModifierKeys::commandModifier, 0), 0);
+        KeyShortcuts::assign (*commands.getKeyMappings(), 3, torq::KeyPress ('k', torq::ModifierKeys::commandModifier, 0), 0);
         const auto after = TransportBar::tooltipFor (commands, 3);
         commands.getKeyMappings()->clearAllKeyPresses (3);
         const auto none = TransportBar::tooltipFor (commands, 3);
@@ -1404,24 +1404,24 @@ namespace
     {
         AudioEngine engine;
         WaveformView view (engine);
-        const juce::TemporaryFile a ("first.wav"), b ("second.wav");
+        const torq::TemporaryFile a ("first.wav"), b ("second.wav");
         a.getFile().replaceWithText ("x");
         b.getFile().replaceWithText ("x");
-        const auto missing = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("no-such-recent-file.wav");
+        const auto missing = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("no-such-recent-file.wav");
         // As the app gives them: only the files its checks, off the message thread, have found.
         FileChecks checks;
         bool checked = false;
         checks.onChange = [&] { checked = checks.getNumRunning() == 0; };
         view.getRecentFiles = [&]
         {
-            juce::Array<juce::File> found;
+            torq::Array<torq::File> found;
             for (auto& f : { a.getFile(), missing, b.getFile() })
                 if (checks.check (f) == FileChecks::Known::exists)
                     found.add (f);
             return found;
         };
-        juce::File clicked;
-        view.onRecentFileClicked = [&] (const juce::File& f) { clicked = f; };
+        torq::File clicked;
+        view.onRecentFileClicked = [&] (const torq::File& f) { clicked = f; };
         view.setBounds (0, 0, 900, 500);
         view.createComponentSnapshot (view.getLocalBounds());   // paints, which lays out the list
         const auto noneYet = view.getRecentLinks().empty();
@@ -1434,8 +1434,8 @@ namespace
         if (listed)
         {
             const auto centre = links[1].first.getCentre().toFloat();
-            view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), centre, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
-                                              juce::Time::getCurrentTime(), centre, juce::Time::getCurrentTime(), 1, false));
+            view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), centre, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
+                                              torq::Time::getCurrentTime(), centre, torq::Time::getCurrentTime(), 1, false));
         }
 
         check (listed && clicked == b.getFile(),
@@ -1445,21 +1445,21 @@ namespace
     void testDoubleClickSelectsAll()
     {
         AudioEngine engine;
-        juce::AudioBuffer<float> b (2, 48000);
+        torq::AudioBuffer<float> b (2, 48000);
         b.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (b)), 48000.0, {}, 24);
         WaveformView view (engine);
         view.setBounds (0, 0, 900, 600);
         view.setDisplay (WaveformView::Display::both);
 
-        const auto click = [&view] (juce::Point<float> at, int clicks)
+        const auto click = [&view] (torq::Point<float> at, int clicks)
         {
-            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
-                                     juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+            return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
+                                     torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
         };
 
         // As the mouse sends it: a click, then the second click as a double-click.
-        const auto doubleClick = [&] (juce::Point<float> at)
+        const auto doubleClick = [&] (torq::Point<float> at)
         {
             view.mouseDown (click (at, 1));
             view.mouseUp (click (at, 1));
@@ -1471,11 +1471,11 @@ namespace
         const auto area = view.getWaveArea();
         const auto laneHeight = area.getHeight() / 2;
         doubleClick ({ 300.0f, (float) area.getY() + 10.0f });
-        const auto inWaveform = view.getSelection() == juce::Range<juce::int64> (0, 48000);
+        const auto inWaveform = view.getSelection() == torq::Range<torq::int64> (0, 48000);
 
         view.setSelection ({});
         doubleClick ({ 600.0f, (float) (area.getY() + laneHeight) + (float) laneHeight * 0.8f });
-        const auto inSpectrogram = view.getSelection() == juce::Range<juce::int64> (0, 48000);
+        const auto inSpectrogram = view.getSelection() == torq::Range<torq::int64> (0, 48000);
 
         view.setSelection ({});
         doubleClick ({ 300.0f, 4.0f });
@@ -1489,7 +1489,7 @@ namespace
     void testWaveformDivider()
     {
         AudioEngine engine;
-        juce::AudioBuffer<float> b (2, 48000);
+        torq::AudioBuffer<float> b (2, 48000);
         b.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (b)), 48000.0, {}, 24);
         WaveformView view (engine);
@@ -1499,18 +1499,18 @@ namespace
         double remembered = -1.0;
         view.onWaveformShareChanged = [&] (double s) { remembered = s; };
 
-        const auto mouse = [&view] (juce::Point<float> at, juce::Point<float> down)
+        const auto mouse = [&view] (torq::Point<float> at, torq::Point<float> down)
         {
-            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
-                                     juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, false);
+            return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view,
+                                     torq::Time::getCurrentTime(), down, torq::Time::getCurrentTime(), 1, false);
         };
 
         // The second channel's line, found from the lane layout the view draws with.
         const auto area = view.getWaveArea();
         const auto laneHeight = area.getHeight() / 2;
         const auto secondTop = (float) (area.getY() + laneHeight);
-        const juce::Point<float> line (400.0f, secondTop + (float) juce::roundToInt (laneHeight * 0.35));
-        const juce::Point<float> to (400.0f, secondTop + (float) laneHeight * 0.6f);
+        const torq::Point<float> line (400.0f, secondTop + (float) torq::roundToInt (laneHeight * 0.35));
+        const torq::Point<float> to (400.0f, secondTop + (float) laneHeight * 0.6f);
         const auto startCursor = view.getCursor();
 
         view.mouseDown (mouse (line, line));
@@ -1526,35 +1526,35 @@ namespace
         view.setWaveformShare (2.0);
         const auto high = view.getWaveformShare();
         view.setWaveformShare (0.5);
-        const juce::Point<float> inside (300.0f, secondTop + (float) laneHeight * 0.8f), further (500.0f, secondTop + (float) laneHeight * 0.8f);
+        const torq::Point<float> inside (300.0f, secondTop + (float) laneHeight * 0.8f), further (500.0f, secondTop + (float) laneHeight * 0.8f);
         view.mouseDown (mouse (inside, inside));
         view.mouseDrag (mouse (further, inside));
         view.mouseUp (mouse (further, inside));
         const auto selects = ! view.getSelection().isEmpty() && std::abs (view.getWaveformShare() - 0.5) < 1.0e-12;
 
-        check (moved && juce::exactlyEqual (low, 0.1) && juce::exactlyEqual (high, 0.9) && selects,
+        check (moved && torq::exactlyEqual (low, 0.1) && torq::exactlyEqual (high, 0.9) && selects,
                "waveform and spectrogram: dragging the line between them sets the waveform's share of each channel (to "
-                   + juce::String (during, 3) + "), remembered when the drag ends and kept within 0.1 to 0.9; a drag elsewhere still selects");
+                   + torq::String (during, 3) + "), remembered when the drag ends and kept within 0.1 to 0.9; a drag elsewhere still selects");
     }
 
     void testWindowPlaces()
     {
-        const juce::TemporaryFile file ("places.settings");
-        juce::PropertiesFile::Options options;
+        const torq::TemporaryFile file ("places.settings");
+        torq::PropertiesFile::Options options;
         options.millisecondsBeforeSaving = -1;
-        juce::PropertiesFile settings (file.getFile(), options);
+        torq::PropertiesFile settings (file.getFile(), options);
 
         const auto makeWindow = [] (int w, int h)
         {
             // On the desktop but never shown, so nothing appears on screen.
-            auto window = std::make_unique<juce::DocumentWindow> ("Test", juce::Colours::black, 0);
+            auto window = std::make_unique<torq::DocumentWindow> ("Test", torq::Colours::black, 0);
             window->setBounds (100, 100, w, h);
             return window;
         };
 
         // A window's place is saved as it moves and comes back the next time.
         bool firstUsed = true, secondUsed = false;
-        juce::Rectangle<int> placed, back;
+        torq::Rectangle<int> placed, back;
         {
             WindowPlaces places (settings);
             auto window = makeWindow (400, 300);
@@ -1570,7 +1570,7 @@ namespace
         }
 
         // Keeping the window's own size brings back only the position.
-        juce::Rectangle<int> sizeKept;
+        torq::Rectangle<int> sizeKept;
         {
             WindowPlaces places (settings);
             auto window = makeWindow (500, 200);
@@ -1578,24 +1578,24 @@ namespace
             sizeKept = window->getBounds();
         }
 
-        check (! firstUsed && secondUsed && back == placed && sizeKept == juce::Rectangle<int> (240, 180, 500, 200),
+        check (! firstUsed && secondUsed && back == placed && sizeKept == torq::Rectangle<int> (240, 180, 500, 200),
                "window places: a window's place is saved as it moves and restored next time ("
                    + back.toString() + "); a plug-in's window gets back only its position");
 
         // A place on a screen that has gone comes back onto the main screen.
-        const juce::Array<juce::Rectangle<int>> screens { juce::Rectangle<int> (0, 25, 1440, 875), juce::Rectangle<int> (1440, 0, 1920, 1080) };
+        const torq::Array<torq::Rectangle<int>> screens { torq::Rectangle<int> (0, 25, 1440, 875), torq::Rectangle<int> (1440, 0, 1920, 1080) };
         const auto onSecond = WindowPlaces::reachable ({ 2000, 300, 800, 600 }, screens);
         const auto offAll = WindowPlaces::reachable ({ 5000, 300, 800, 600 }, screens);
         const auto aboveTop = WindowPlaces::reachable ({ 200, -400, 800, 600 }, screens);
         const auto tooBig = WindowPlaces::reachable ({ -3000, 0, 2000, 1400 }, screens);
         const auto barelyShown = WindowPlaces::reachable ({ 1380, 300, 800, 600 }, screens);
-        check (onSecond == juce::Rectangle<int> (2000, 300, 800, 600) && offAll == juce::Rectangle<int> (320, 162, 800, 600)
-                   && aboveTop == offAll && tooBig == juce::Rectangle<int> (0, 25, 1440, 875) && barelyShown == juce::Rectangle<int> (1380, 300, 800, 600),
+        check (onSecond == torq::Rectangle<int> (2000, 300, 800, 600) && offAll == torq::Rectangle<int> (320, 162, 800, 600)
+                   && aboveTop == offAll && tooBig == torq::Rectangle<int> (0, 25, 1440, 875) && barelyShown == torq::Rectangle<int> (1380, 300, 800, 600),
                "window places: a window off every screen, or with its top above them, is centred on the main screen (shrunk to fit), "
                "and one whose top can be reached stays put");
 
         // The bar between two panes reports where it is dragged to, in its parent.
-        juce::Component parent;
+        torq::Component parent;
         parent.setSize (1000, 400);
         DividerBar bar;
         parent.addAndMakeVisible (bar);
@@ -1604,26 +1604,26 @@ namespace
         bool ended = false;
         bar.onDrag = [&] (int x) { draggedTo = x; };
         bar.onDragEnd = [&] { ended = true; };
-        const juce::Point<float> down (4.0f, 100.0f), to (-96.0f, 120.0f);
-        const auto event = [&bar] (juce::Point<float> at, juce::Point<float> from)
+        const torq::Point<float> down (4.0f, 100.0f), to (-96.0f, 120.0f);
+        const auto event = [&bar] (torq::Point<float> at, torq::Point<float> from)
         {
-            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar, &bar,
-                                     juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, false);
+            return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar, &bar,
+                                     torq::Time::getCurrentTime(), from, torq::Time::getCurrentTime(), 1, false);
         };
         bar.mouseDrag (event (to, down));
         bar.mouseUp (event (to, down));
-        check (draggedTo == 504 && ended && bar.getMouseCursor() == juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor),
+        check (draggedTo == 504 && ended && bar.getMouseCursor() == torq::MouseCursor (torq::MouseCursor::LeftRightResizeCursor),
                "rack bar: dragging it reports the place in its parent (504), and letting go is reported");
     }
 
     void testShortcutEditing()
     {
         ThreeCommands target;
-        juce::ApplicationCommandManager commands;
+        torq::ApplicationCommandManager commands;
         commands.registerAllCommandsForTarget (&target);
         auto& keys = *commands.getKeyMappings();
-        const auto cmd = juce::ModifierKeys::commandModifier;
-        const juce::KeyPress cmdS ('s', cmd, 0), cmdL ('l', cmd, 0), cmdK ('k', cmd, 0), space (juce::KeyPress::spaceKey);
+        const auto cmd = torq::ModifierKeys::commandModifier;
+        const torq::KeyPress cmdS ('s', cmd, 0), cmdL ('l', cmd, 0), cmdK ('k', cmd, 0), space (torq::KeyPress::spaceKey);
 
         // Listing and searching.
         const auto all = KeyShortcuts::rows (commands, {}, false);
@@ -1639,35 +1639,35 @@ namespace
 
         // Taking a key from another command, replacing in place, and the changed-only list.
         const auto takenFrom = KeyShortcuts::assign (keys, 3, cmdS, 0);
-        const auto took = takenFrom == 1 && keys.getKeyPressesAssignedToCommand (3) == juce::Array<juce::KeyPress> { cmdS }
+        const auto took = takenFrom == 1 && keys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { cmdS }
                           && keys.getKeyPressesAssignedToCommand (1).isEmpty();
         const auto changed = KeyShortcuts::rows (commands, {}, true);
         const auto changedListed = changed.size() == 2 && changed[0].id == 1 && changed[1].id == 3;
-        const auto added = KeyShortcuts::assign (keys, 2, cmdK) == 0 && keys.getKeyPressesAssignedToCommand (2) == juce::Array<juce::KeyPress> { space, cmdK };
-        const auto own = KeyShortcuts::assign (keys, 2, space, 1) == 0 && keys.getKeyPressesAssignedToCommand (2) == juce::Array<juce::KeyPress> { space };
+        const auto added = KeyShortcuts::assign (keys, 2, cmdK) == 0 && keys.getKeyPressesAssignedToCommand (2) == torq::Array<torq::KeyPress> { space, cmdK };
+        const auto own = KeyShortcuts::assign (keys, 2, space, 1) == 0 && keys.getKeyPressesAssignedToCommand (2) == torq::Array<torq::KeyPress> { space };
 
         // Resetting Save while Loop Playback holds its key: the key stays with Loop Playback.
         const auto kept = KeyShortcuts::resetCommand (commands, 1);
-        const auto resetKept = kept == juce::Array<juce::KeyPress> { cmdS } && keys.getKeyPressesAssignedToCommand (1).isEmpty();
+        const auto resetKept = kept == torq::Array<torq::KeyPress> { cmdS } && keys.getKeyPressesAssignedToCommand (1).isEmpty();
         KeyShortcuts::resetCommand (commands, 3);
-        const auto resetBoth = KeyShortcuts::resetCommand (commands, 1).isEmpty() && keys.getKeyPressesAssignedToCommand (1) == juce::Array<juce::KeyPress> { cmdS }
-                               && keys.getKeyPressesAssignedToCommand (3) == juce::Array<juce::KeyPress> { cmdL };
+        const auto resetBoth = KeyShortcuts::resetCommand (commands, 1).isEmpty() && keys.getKeyPressesAssignedToCommand (1) == torq::Array<torq::KeyPress> { cmdS }
+                               && keys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { cmdL };
 
         // A set exported and imported into a fresh start; a file that isn't one refused.
         KeyShortcuts::assign (keys, 3, cmdK);
         keys.removeKeyPress (2, 0);
-        const auto file = juce::File::createTempFile (KeyShortcuts::fileSuffix), junk = juce::File::createTempFile (".txt");
+        const auto file = torq::File::createTempFile (KeyShortcuts::fileSuffix), junk = torq::File::createTempFile (".txt");
         const auto exported = KeyShortcuts::exportTo (keys, file).wasOk();
         junk.replaceWithText ("<NOT_KEYS/>");
 
-        juce::ApplicationCommandManager fresh;
+        torq::ApplicationCommandManager fresh;
         fresh.registerAllCommandsForTarget (&target);
         auto& freshKeys = *fresh.getKeyMappings();
         KeyShortcuts::assign (freshKeys, 1, cmdK);   // changed before the import, which starts from the defaults
         const auto imported = KeyShortcuts::importFrom (freshKeys, file).wasOk();
-        const auto same = freshKeys.getKeyPressesAssignedToCommand (1) == juce::Array<juce::KeyPress> { cmdS }
+        const auto same = freshKeys.getKeyPressesAssignedToCommand (1) == torq::Array<torq::KeyPress> { cmdS }
                           && freshKeys.getKeyPressesAssignedToCommand (2).isEmpty()
-                          && freshKeys.getKeyPressesAssignedToCommand (3) == juce::Array<juce::KeyPress> { cmdL, cmdK };
+                          && freshKeys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { cmdL, cmdK };
         const auto refused = KeyShortcuts::importFrom (freshKeys, junk).failed() && freshKeys.getKeyPressesAssignedToCommand (3).size() == 2;
         file.deleteFile();
         junk.deleteFile();
@@ -1676,10 +1676,10 @@ namespace
         // reported, the command's own keys kept, an unknown command passed over.
         KeyShortcuts::KeySet set { "Test Keys", "For the test.", { { 3, space }, { 1, cmdK }, { 99, cmdS } } };
         const auto takenBySet = KeyShortcuts::applySet (fresh, set);
-        const auto setApplied = takenBySet == juce::StringArray { KeyShortcuts::describe (space) + " (from Play)" }
-                                && freshKeys.getKeyPressesAssignedToCommand (1) == juce::Array<juce::KeyPress> { cmdS, cmdK }
+        const auto setApplied = takenBySet == torq::StringArray { KeyShortcuts::describe (space) + " (from Play)" }
+                                && freshKeys.getKeyPressesAssignedToCommand (1) == torq::Array<torq::KeyPress> { cmdS, cmdK }
                                 && freshKeys.getKeyPressesAssignedToCommand (2).isEmpty()
-                                && freshKeys.getKeyPressesAssignedToCommand (3) == juce::Array<juce::KeyPress> { cmdL, space };
+                                && freshKeys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { cmdL, space };
 
         // The window: searching narrows its list; choosing a command shows its keys.
         KeyShortcuts::Editor editor (fresh, { set });
@@ -1724,7 +1724,7 @@ namespace
         after = engine.session.getState().get();
         const auto viaFolder = after->isSoloSafe (after->tracks[0]) && ! after->tracks[0].soloSafe;
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (*engine.session.getState(), file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
@@ -1740,9 +1740,9 @@ namespace
     }
 
     /** The item with this text in a menu or its submenus, or null. */
-    const juce::PopupMenu::Item* findItem (const juce::PopupMenu& menu, const juce::String& text)
+    const torq::PopupMenu::Item* findItem (const torq::PopupMenu& menu, const torq::String& text)
     {
-        for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (menu, true); it.next();)
             if (it.getItem().text == text)
                 return &it.getItem();
 
@@ -1758,7 +1758,7 @@ namespace
         engine.session.reset (s, {});
         MixerView mixer (engine);
         const auto busId = engine.session.getState()->tracks[1].id;
-        const auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); };
+        const auto settle = [] { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); };
 
         auto menu = mixer.getStripMenu (busId);
         const auto* safe = findItem (menu, "Solo Safe");
@@ -1803,7 +1803,7 @@ namespace
         settle();
         const auto both = engine.session.getState()->tracks[0].invertPolarity && mixer.findPolarity (trackId)->getToggleState();
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (*engine.session.getState(), file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         auto text = file.loadFileAsString();
@@ -1819,16 +1819,16 @@ namespace
 
     void testRecentFiles()
     {
-        const auto folder = juce::File::createTempFile ("recent");
+        const auto folder = torq::File::createTempFile ("recent");
         folder.createDirectory();
-        juce::PropertiesFile settings (folder.getChildFile ("settings.xml"), {});
-        juce::RecentlyOpenedFilesList list;
+        torq::PropertiesFile settings (folder.getChildFile ("settings.xml"), {});
+        torq::RecentlyOpenedFilesList list;
         RecentFiles::restore (list, settings);
-        std::vector<juce::File> files;
+        std::vector<torq::File> files;
 
         for (int i = 0; i < 12; ++i)
         {
-            files.push_back (folder.getChildFile ("take " + juce::String (i) + (i == 3 ? ".tqsession" : ".wav")));
+            files.push_back (folder.getChildFile ("take " + torq::String (i) + (i == 3 ? ".tqsession" : ".wav")));
             files.back().replaceWithText ("x");
             RecentFiles::note (list, files.back(), settings);
         }
@@ -1839,7 +1839,7 @@ namespace
         const auto moved = list.getNumFiles() == 10 && list.getFile (0) == files[5] && list.getFile (1) == files[11];
 
         // Kept in the settings: a fresh list reads the same back.
-        juce::RecentlyOpenedFilesList again;
+        torq::RecentlyOpenedFilesList again;
         RecentFiles::restore (again, settings);
         auto same = again.getNumFiles() == list.getNumFiles();
 
@@ -1848,30 +1848,30 @@ namespace
 
         // The menu leaves out files that have gone, keeping each item's id at its place in the list.
         files[11].deleteFile();
-        const auto menu = RecentFiles::createMenu (list, 100, [] (const juce::File& f) { return f.existsAsFile(); });
-        std::vector<std::pair<int, juce::String>> items;
+        const auto menu = RecentFiles::createMenu (list, 100, [] (const torq::File& f) { return f.existsAsFile(); });
+        std::vector<std::pair<int, torq::String>> items;
 
-        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (menu); it.next();)
             if (! it.getItem().isSeparator)
                 items.emplace_back (it.getItem().itemID, it.getItem().text);
 
-        const auto listed = items.size() == 10 && items[0] == std::pair<int, juce::String> (100, "take 5.wav")
-                            && items[1].first == 102 && items.back() == std::pair<int, juce::String> (110, "Clear Menu");
+        const auto listed = items.size() == 10 && items[0] == std::pair<int, torq::String> (100, "take 5.wav")
+                            && items[1].first == 102 && items.back() == std::pair<int, torq::String> (110, "Clear Menu");
         const auto kinds = RecentFiles::isSession (files[3]) && ! RecentFiles::isSession (files[4]);
 
         // File > Open takes sessions and projects as well as audio, new names and old.
         {
-            const juce::WildcardFileFilter filter (RecentFiles::openPatterns ("*.wav;*.flac", "tqproject"), {}, "open");
-            const auto takes = [&filter] (const char* name) { return filter.isFileSuitable (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name)); };
+            const torq::WildcardFileFilter filter (RecentFiles::openPatterns ("*.wav;*.flac", "tqproject"), {}, "open");
+            const auto takes = [&filter] (const char* name) { return filter.isFileSuitable (torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile (name)); };
             check (takes ("a.wav") && takes ("b.tqsession") && takes ("c.tqproject") && takes ("d.sbsession") && takes ("e.sbproject")
                        && ! takes ("f.txt") && RecentFiles::openPatterns ({}, "tqproject") == "*.tqsession;*.sbsession;*.tqproject;*.sbproject",
                    "File > Open shows audio files, sessions and projects as openable, and nothing else");
         }
 
         RecentFiles::clear (list, settings);
-        juce::RecentlyOpenedFilesList cleared;
+        torq::RecentlyOpenedFilesList cleared;
         RecentFiles::restore (cleared, settings);
-        const auto emptied = list.getNumFiles() == 0 && cleared.getNumFiles() == 0 && RecentFiles::createMenu (list, 100, [] (const juce::File&) { return true; }).getNumItems() == 0;
+        const auto emptied = list.getNumFiles() == 0 && cleared.getNumFiles() == 0 && RecentFiles::createMenu (list, 100, [] (const torq::File&) { return true; }).getNumItems() == 0;
         folder.deleteRecursively();
         check (capped && moved && same && listed && kinds && emptied,
                "open recent: newest first, ten kept, reopening moves to the top, kept in the settings, gone files left off the menu, and cleared");
@@ -1880,29 +1880,29 @@ namespace
     void testSlowVolumes()
     {
         using Known = FileChecks::Known;
-        const juce::File here ("/Volumes/Share/here.wav"), gone ("/Volumes/Share/gone.wav");
+        const torq::File here ("/Volumes/Share/here.wav"), gone ("/Volumes/Share/gone.wav");
 
         // A volume that doesn't answer: each check waits until let go.
-        juce::WaitableEvent letGo (true);
+        torq::WaitableEvent letGo (true);
         std::atomic<int> calls { 0 };
         int changes = 0;
         bool first = false, again = false, fast = false, oneAtATime = false, found = false, stale = false;
 
         {
-            FileChecks checks ([&] (const juce::File& f) { ++calls; letGo.wait (5000); return f == here; }, 200);
+            FileChecks checks ([&] (const torq::File& f) { ++calls; letGo.wait (5000); return f == here; }, 200);
             checks.onChange = [&] { ++changes; };
-            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto t0 = torq::Time::getMillisecondCounterHiRes();
             first = checks.check (here) == Known::unknown;
             again = checks.check (here) == Known::unknown && checks.check (gone) == Known::unknown;
-            fast = juce::Time::getMillisecondCounterHiRes() - t0 < 50.0;
-            juce::Thread::sleep (50);
+            fast = torq::Time::getMillisecondCounterHiRes() - t0 < 50.0;
+            torq::Thread::sleep (50);
             oneAtATime = calls == 2 && checks.getNumRunning() == 2;
             letGo.signal();
             found = TestUtils::runUntil ([&] { return changes >= 2; }, 3000)
                     && checks.check (here) == Known::exists && checks.check (gone) == Known::missing;
 
             // A result goes stale: asked for again, the old answer comes back and a new check starts.
-            juce::Thread::sleep (250);
+            torq::Thread::sleep (250);
             stale = checks.check (here) == Known::exists && TestUtils::runUntil ([&] { return calls == 3 && checks.getNumRunning() == 0; }, 3000);
         }
 
@@ -1911,11 +1911,11 @@ namespace
                "reports when it ends, and is made again once the answer is old");
 
         // Gone before its check ends: the late answer is dropped.
-        juce::WaitableEvent hold (true);
+        torq::WaitableEvent hold (true);
         std::atomic<bool> ended { false };
         bool lateChange = false;
         {
-            FileChecks checks ([&] (const juce::File&) { hold.wait (5000); ended = true; return true; });
+            FileChecks checks ([&] (const torq::File&) { hold.wait (5000); ended = true; return true; });
             checks.onChange = [&] { lateChange = true; };
             checks.check (here);
         }
@@ -1925,37 +1925,37 @@ namespace
         check (ended && ! lateChange, "slow volumes: checks still running when their owner goes end quietly");
 
         // Reading a file on its own thread: start returns at once; the result comes on the message thread.
-        juce::WaitableEvent loadGo (true);
+        torq::WaitableEvent loadGo (true);
         bool arrived = false, onMessageThread = false, loadFast = false;
         int frames = 0;
-        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto t0 = torq::Time::getMillisecondCounterHiRes();
         BackgroundLoad::start (here, [&] (AudioFileIO::Loaded l)
         {
             arrived = true;
-            onMessageThread = juce::MessageManager::getInstance()->isThisTheMessageThread();
+            onMessageThread = torq::MessageManager::getInstance()->isThisTheMessageThread();
             frames = l.snapshot != nullptr ? (int) l.snapshot->getNumFrames() : -1;
         },
-        [&] (const juce::File&)
+        [&] (const torq::File&)
         {
             loadGo.wait (5000);
-            juce::AudioBuffer<float> b (1, 300);
+            torq::AudioBuffer<float> b (1, 300);
             b.clear();
             return AudioFileIO::Loaded { AudioEdits::fromBuffer (std::move (b)), 48000.0, 24, {}, {}, {} };
         });
-        loadFast = juce::Time::getMillisecondCounterHiRes() - t0 < 50.0;
+        loadFast = torq::Time::getMillisecondCounterHiRes() - t0 < 50.0;
         const auto notYet = ! arrived;
         loadGo.signal();
         TestUtils::runUntil ([&] { return arrived; }, 3000);
 
         // The real reader: a file that isn't there gives nothing and no error; one that is, its audio.
         const auto missing = BackgroundLoad::readIfThere (gone);
-        const juce::TemporaryFile wav (".wav");
+        const torq::TemporaryFile wav (".wav");
         {
-            juce::AudioBuffer<float> b (2, 1234);
+            torq::AudioBuffer<float> b (2, 1234);
             for (int i = 0; i < 1234; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     b.setSample (ch, i, (float) (i % 100) / 200.0f);
-            juce::AudioFormatManager formats;
+            torq::AudioFormatManager formats;
             AudioFileIO::registerFormats (formats);
             AudioFileIO::save (*AudioEdits::fromBuffer (std::move (b)), 44100.0, wav.getFile(), 32, formats);
         }
@@ -2027,22 +2027,22 @@ namespace
         s.sampleRate = 48000.0;
         s.addTrack().name = "Drums, room";
         s.addTrack().name = "Bass";
-        SessionEdits::addClip (s, 0, juce::File ("/takes/kick.wav"), constant (1, 24000, 0.5f), 96000);
-        const auto quoted = SessionEdits::addClip (s, 1, juce::File ("/takes/riff \"A\".wav"), constant (1, 12000, 0.5f), 48000);
-        SessionEdits::addClip (s, 0, juce::File ("/takes/snare.wav"), constant (1, 6000, 0.5f), 48000);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/kick.wav"), constant (1, 24000, 0.5f), 96000);
+        const auto quoted = SessionEdits::addClip (s, 1, torq::File ("/takes/riff \"A\".wav"), constant (1, 12000, 0.5f), 48000);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/snare.wav"), constant (1, 6000, 0.5f), 48000);
         SessionEdits::setClipLocked (s, quoted, true);
         SessionEdits::setClipMuted (s, quoted, true);
 
         const auto csv = ClipList::toCsv (s);
         // The paths as this system writes them (on Windows, "/takes" is on the current drive).
-        const auto takes = juce::File ("/takes/kick.wav").getParentDirectory().getFullPathName() + juce::File::getSeparatorString();
-        const auto expected = juce::String ("Track,Name,Start (s),End (s),Length (s),File,Locked,Muted,Start (frames),Length (frames)\r\n"
+        const auto takes = torq::File ("/takes/kick.wav").getParentDirectory().getFullPathName() + torq::File::getSeparatorString();
+        const auto expected = torq::String ("Track,Name,Start (s),End (s),Length (s),File,Locked,Muted,Start (frames),Length (frames)\r\n"
                                      "\"Drums, room\",snare,1.000000,1.125000,0.125000,/takes/snare.wav,,,48000,6000\r\n"
                                      "Bass,\"riff \"\"A\"\"\",1.000000,1.250000,0.250000,\"/takes/riff \"\"A\"\".wav\",yes,yes,48000,12000\r\n"
                                      "\"Drums, room\",kick,2.000000,2.500000,0.500000,/takes/kick.wav,,,96000,24000\r\n").replace ("/takes/", takes);
         check (csv == expected && ClipList::toCsv ({}).upToFirstOccurrenceOf ("\r\n", false, false).startsWith ("Track,Name"),
                "clip list as CSV: a header, clips in the list's order with seconds and frames, locked and muted, and fields quoted where needed"
-                   + juce::String (csv == expected ? "" : "\n" + csv));
+                   + torq::String (csv == expected ? "" : "\n" + csv));
     }
 
     void testLoadReadout (AudioEngine& engine)
@@ -2094,8 +2094,8 @@ namespace
         s.sampleRate = rate;
         s.addTrack().pan = -1.0f;
         s.addTrack().pan = -1.0f;
-        SessionEdits::addClip (s, 0, juce::File ("/takes/mono.wav"), constant (1, 4096, 0.5f), 0);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/stereo.wav"), constant (2, 4096, 0.2f), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/mono.wav"), constant (1, 4096, 0.5f), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/stereo.wav"), constant (2, 4096, 0.2f), 0);
         TrackEffects effects;
         effects.prepare (rate);
         effects.add (s.tracks[0].id, std::make_unique<TestPlugins::SwapPlugin>());
@@ -2111,7 +2111,7 @@ namespace
             if (inserts != nullptr)
                 SessionMixer::prime (s, 0, buffers, *inserts);
 
-            juce::AudioBuffer<float> out (2, 4096);
+            torq::AudioBuffer<float> out (2, 4096);
             SessionMixer::render (s, 0, out, 0, 4096, buffers, inserts);
             return std::pair { levels.take (0), levels.take (1) };
         };
@@ -2120,8 +2120,8 @@ namespace
         const auto [mono, stereo] = render (nullptr);
         check (monoSwapped.first == 0.5f && monoSwapped.second == 0.0f && stereoSwapped.first == 0.4f && stereoSwapped.second == 0.0f,
                "pan after effects: hard left, a mono clip and a stereo clip through a channel-swapping effect play on the left alone, "
-               "the stereo clip's right channel now on the left (" + juce::String (monoSwapped.first, 3) + " " + juce::String (monoSwapped.second, 3)
-                   + ", " + juce::String (stereoSwapped.first, 3) + " " + juce::String (stereoSwapped.second, 3) + ")");
+               "the stereo clip's right channel now on the left (" + torq::String (monoSwapped.first, 3) + " " + torq::String (monoSwapped.second, 3)
+                   + ", " + torq::String (stereoSwapped.first, 3) + " " + torq::String (stereoSwapped.second, 3) + ")");
         check (mono.first == 0.5f && mono.second == 0.0f && stereo.first == 0.2f && stereo.second == 0.0f,
                "pan after effects: without effects the laws are as before, a mono clip at full level on the left, a stereo clip's left as it is");
 
@@ -2130,12 +2130,12 @@ namespace
         SessionState mixed;
         mixed.sampleRate = rate;
         mixed.addTrack();
-        SessionEdits::addClip (mixed, 0, juce::File ("/takes/mono.wav"), constant (1, 4096, 0.5f), 0);
-        SessionEdits::addClip (mixed, 0, juce::File ("/takes/stereo.wav"), constant (2, 4096, 0.2f), 0);
+        SessionEdits::addClip (mixed, 0, torq::File ("/takes/mono.wav"), constant (1, 4096, 0.5f), 0);
+        SessionEdits::addClip (mixed, 0, torq::File ("/takes/stereo.wav"), constant (2, 4096, 0.2f), 0);
         SessionMixer::Levels levels;
         SessionMixer::Buffers buffers;
         buffers.levels = &levels;
-        juce::AudioBuffer<float> out (2, 4096);
+        torq::AudioBuffer<float> out (2, 4096);
         SessionMixer::render (mixed, 0, out, 0, 4096, buffers);
         const auto centre = levels.take (0);
         const auto placed = 0.5f * SessionMixer::panGains (0.0f, 1).first;

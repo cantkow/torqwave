@@ -46,9 +46,24 @@ namespace torq
         {
             return std::hypot (static_cast<float> (x - o.x), static_cast<float> (y - o.y));
         }
+        [[nodiscard]] float getDistanceFromOrigin() const noexcept
+        {
+            return std::hypot (static_cast<float> (x), static_cast<float> (y));
+        }
+        [[nodiscard]] Point<float> getPointOnCircumference (float radius, float angle) const noexcept
+        {
+            return { static_cast<float> (x) + radius * std::sin (angle),
+                     static_cast<float> (y) - radius * std::cos (angle) };
+        }
+        [[nodiscard]] Point<float> getPointOnCircumference (float rx, float ry, float angle) const noexcept
+        {
+            return { static_cast<float> (x) + rx * std::sin (angle),
+                     static_cast<float> (y) - ry * std::cos (angle) };
+        }
         [[nodiscard]] Point operator+ (Point o) const noexcept { return { x + o.x, y + o.y }; }
         [[nodiscard]] Point operator- (Point o) const noexcept { return { x - o.x, y - o.y }; }
         [[nodiscard]] Point operator* (T s) const noexcept { return { x * s, y * s }; }
+        [[nodiscard]] Point operator/ (T s) const noexcept { return { x / s, y / s }; }
         bool operator== (const Point& o) const noexcept { return x == o.x && y == o.y; }
         bool operator!= (const Point& o) const noexcept { return ! (*this == o); }
     };
@@ -86,6 +101,10 @@ namespace torq
 
         void setX (T v) noexcept { rx = v; }
         void setY (T v) noexcept { ry = v; }
+        void setLeft (T newLeft) noexcept { rw = jmax<T> (0, (rx + rw) - newLeft); rx = newLeft; }
+        void setTop (T newTop) noexcept   { rh = jmax<T> (0, (ry + rh) - newTop); ry = newTop; }
+        void setRight (T newRight) noexcept   { rw = jmax<T> (0, newRight - rx); }
+        void setBottom (T newBottom) noexcept { rh = jmax<T> (0, newBottom - ry); }
         void setWidth (T v) noexcept { rw = v; }
         void setHeight (T v) noexcept { rh = v; }
         void setPosition (T x_, T y_) noexcept { rx = x_; ry = y_; }
@@ -158,6 +177,10 @@ namespace torq
             return px >= rx && py >= ry && px < rx + rw && py < ry + rh;
         }
         [[nodiscard]] constexpr bool contains (Point<T> p) const noexcept { return contains (p.x, p.y); }
+        [[nodiscard]] constexpr bool contains (const Rectangle& o) const noexcept
+        {
+            return o.rx >= rx && o.ry >= ry && o.getRight() <= getRight() && o.getBottom() <= getBottom();
+        }
         [[nodiscard]] constexpr bool intersects (const Rectangle& o) const noexcept
         {
             return rx < o.rx + o.rw && rx + rw > o.rx && ry < o.ry + o.rh && ry + rh > o.ry;
@@ -177,6 +200,18 @@ namespace torq
             return { l, t, r - l, b - t };
         }
 
+        [[nodiscard]] Rectangle<float> transformedBy (const AffineTransform& t) const noexcept
+        {
+            const auto p0 = t.transformPoint ({ static_cast<float> (rx), static_cast<float> (ry) });
+            const auto p1 = t.transformPoint ({ static_cast<float> (rx + rw), static_cast<float> (ry) });
+            const auto p2 = t.transformPoint ({ static_cast<float> (rx), static_cast<float> (ry + rh) });
+            const auto p3 = t.transformPoint ({ static_cast<float> (rx + rw), static_cast<float> (ry + rh) });
+            const float minX = jmin (p0.x, p1.x, p2.x, p3.x);
+            const float maxX = jmax (p0.x, p1.x, p2.x, p3.x);
+            const float minY = jmin (p0.y, p1.y, p2.y, p3.y);
+            const float maxY = jmax (p0.y, p1.y, p2.y, p3.y);
+            return { minX, minY, maxX - minX, maxY - minY };
+        }
         [[nodiscard]] constexpr Rectangle<float> toFloat() const noexcept
         {
             return { static_cast<float> (rx), static_cast<float> (ry), static_cast<float> (rw), static_cast<float> (rh) };
@@ -214,6 +249,17 @@ namespace torq
 
         bool operator== (const Rectangle& o) const noexcept { return rx == o.rx && ry == o.ry && rw == o.rw && rh == o.rh; }
         bool operator!= (const Rectangle& o) const noexcept { return ! (*this == o); }
+        [[nodiscard]] constexpr Rectangle operator+ (Point<T> d) const noexcept { return { rx + d.x, ry + d.y, rw, rh }; }
+        [[nodiscard]] constexpr Rectangle operator- (Point<T> d) const noexcept { return { rx - d.x, ry - d.y, rw, rh }; }
+        [[nodiscard]] constexpr Rectangle constrainedWithin (Rectangle area) const noexcept
+        {
+            T nx = rx, ny = ry;
+            if (nx + rw > area.getRight()) nx = area.getRight() - rw;
+            if (ny + rh > area.getBottom()) ny = area.getBottom() - rh;
+            if (nx < area.getX()) nx = area.getX();
+            if (ny < area.getY()) ny = area.getY();
+            return { nx, ny, rw, rh };
+        }
 
     private:
         T rx {}, ry {}, rw {}, rh {};
@@ -244,6 +290,7 @@ namespace torq
         inline constexpr Colour red              { 0xffff0000u };
         inline constexpr Colour green            { 0xff00ff00u };
         inline constexpr Colour blue             { 0xff0000ffu };
+        inline constexpr Colour darkblue         { 0xff00008bu };
         inline constexpr Colour yellow           { 0xffffff00u };
         inline constexpr Colour cyan             { 0xff00ffffu };
         inline constexpr Colour magenta          { 0xffff00ffu };
@@ -253,17 +300,7 @@ namespace torq
         inline constexpr Colour lightgrey        { 0xffc0c0c0u };
     }
 
-    struct PixelARGB
-    {
-        uint8 a = 0, r = 0, g = 0, b = 0;
-        constexpr PixelARGB() noexcept = default;
-        constexpr PixelARGB (uint8 a_, uint8 r_, uint8 g_, uint8 b_) noexcept : a (a_), r (r_), g (g_), b (b_) {}
-        [[nodiscard]] constexpr uint8 getAlpha() const noexcept { return a; }
-        [[nodiscard]] constexpr uint8 getRed() const noexcept   { return r; }
-        [[nodiscard]] constexpr uint8 getGreen() const noexcept { return g; }
-        [[nodiscard]] constexpr uint8 getBlue() const noexcept  { return b; }
-        void setARGB (uint8 a_, uint8 r_, uint8 g_, uint8 b_) noexcept { a = a_; r = r_; g = g_; b = b_; }
-    };
+    using tq::PixelARGB;
 
     struct Justification
     {
@@ -317,6 +354,16 @@ namespace torq
             else if ((flags & yBottom) != 0) y = dst.getBottom() - h;
             return { x, y, w, h };
         }
+        [[nodiscard]] AffineTransform getTransformToFit (Rectangle<float> src, Rectangle<float> dst) const noexcept
+        {
+            const auto fitted = appliedTo (src, dst);
+            if (src.isEmpty()) return {};
+            const float sx = fitted.getWidth() / src.getWidth();
+            const float sy = fitted.getHeight() / src.getHeight();
+            return AffineTransform::translation (-src.getX(), -src.getY())
+                .followedBy (AffineTransform::scale (sx, sy))
+                .followedBy (AffineTransform::translation (fitted.getX(), fitted.getY()));
+        }
     };
 
     struct PathStrokeType
@@ -328,7 +375,114 @@ namespace torq
         EndCapStyle cap = butt;
         constexpr PathStrokeType (float t = 1.0f, JointStyle j = mitered, EndCapStyle c = butt) noexcept
             : thickness (t), joint (j), cap (c) {}
-        void createDashedStroke (Path& dest, const Path& src, const float*, int, const AffineTransform& = {}) const { dest = src; }
+        void createDashedStroke (Path& dest, const Path& src, const float* dashLengths, int numDashLengths,
+                                 const AffineTransform& transform = {}) const
+        {
+            dest.clear();
+            const float half = jmax (1.0e-4f, thickness * 0.5f);
+            auto emitQuad = [&] (Point<float> a, Point<float> b, float ux, float uy)
+            {
+                const float nx = -uy * half, ny = ux * half;
+                Point<float> p0 = transform.transformPoint ({ a.x + nx, a.y + ny });
+                Point<float> p1 = transform.transformPoint ({ b.x + nx, b.y + ny });
+                Point<float> p2 = transform.transformPoint ({ b.x - nx, b.y - ny });
+                Point<float> p3 = transform.transformPoint ({ a.x - nx, a.y - ny });
+                dest.startNewSubPath (p0.x, p0.y);
+                dest.lineTo (p1.x, p1.y);
+                dest.lineTo (p2.x, p2.y);
+                dest.lineTo (p3.x, p3.y);
+                dest.closeSubPath();
+            };
+
+            const bool dashed = (dashLengths != nullptr && numDashLengths >= 2);
+            auto emitPolyline = [&] (const std::vector<Point<float>>& pts)
+            {
+                if (pts.size() < 2) return;
+                int dashIdx = 0;
+                bool drawing = true;
+                float rem = dashed ? jmax (0.1f, dashLengths[0]) : 1.0e9f;
+                for (size_t i = 1; i < pts.size(); ++i)
+                {
+                    Point<float> a = pts[i - 1];
+                    const Point<float> b = pts[i];
+                    const float dx = b.x - a.x, dy = b.y - a.y;
+                    float segLen = std::hypot (dx, dy);
+                    if (segLen <= 1.0e-5f) continue;
+                    const float ux = dx / segLen, uy = dy / segLen;
+                    if (! dashed)
+                    {
+                        emitQuad (a, b, ux, uy);
+                        continue;
+                    }
+                    while (segLen > 1.0e-5f)
+                    {
+                        const float step = jmin (segLen, rem);
+                        const Point<float> next { a.x + ux * step, a.y + uy * step };
+                        if (drawing)
+                            emitQuad (a, next, ux, uy);
+                        a = next;
+                        segLen -= step;
+                        rem -= step;
+                        if (rem <= 1.0e-5f)
+                        {
+                            dashIdx = (dashIdx + 1) % numDashLengths;
+                            drawing = (dashIdx % 2) == 0;
+                            rem = jmax (0.1f, dashLengths[dashIdx]);
+                        }
+                    }
+                }
+            };
+
+            std::vector<Point<float>> poly;
+            Point<float> subStart {}, cur {};
+            bool hasSub = false;
+            for (const auto& s : src.segments())
+            {
+                switch (s.cmd)
+                {
+                    case tq::Path::Cmd::moveTo:
+                        emitPolyline (poly);
+                        poly.clear();
+                        subStart = cur = s.p1;
+                        hasSub = true;
+                        poly.push_back (cur);
+                        break;
+                    case tq::Path::Cmd::lineTo:
+                        if (! hasSub) { subStart = cur = s.p1; hasSub = true; poly.push_back (cur); }
+                        else { cur = s.p1; poly.push_back (cur); }
+                        break;
+                    case tq::Path::Cmd::quadTo:
+                        for (int k = 1; k <= 8; ++k)
+                        {
+                            const float t = static_cast<float> (k) / 8.0f, it = 1.0f - t;
+                            poly.push_back ({ it * it * cur.x + 2.0f * it * t * s.p1.x + t * t * s.p2.x,
+                                              it * it * cur.y + 2.0f * it * t * s.p1.y + t * t * s.p2.y });
+                        }
+                        cur = s.p2;
+                        break;
+                    case tq::Path::Cmd::cubicTo:
+                        for (int k = 1; k <= 12; ++k)
+                        {
+                            const float t = static_cast<float> (k) / 12.0f, it = 1.0f - t;
+                            poly.push_back ({ it * it * it * cur.x + 3.0f * it * it * t * s.p1.x + 3.0f * it * t * t * s.p2.x + t * t * t * s.p3.x,
+                                              it * it * it * cur.y + 3.0f * it * it * t * s.p1.y + 3.0f * it * t * t * s.p2.y + t * t * t * s.p3.y });
+                        }
+                        cur = s.p3;
+                        break;
+                    case tq::Path::Cmd::close:
+                        if (hasSub) poly.push_back (subStart);
+                        emitPolyline (poly);
+                        poly.clear();
+                        hasSub = false;
+                        break;
+                }
+            }
+            emitPolyline (poly);
+        }
+        void createStrokedPath (Path& dest, const Path& src, const AffineTransform& transform = {}, float = 1.0f) const
+        {
+            createDashedStroke (dest, src, nullptr, 0, transform);
+        }
     };
 
     //==========================================================================
@@ -343,6 +497,7 @@ namespace torq
 
         FontOptions() = default;
         explicit FontOptions (float h) noexcept : height (h) {}
+        FontOptions (float h, int styleFlags) noexcept : height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0) {}
         FontOptions (const String& n, float h, int styleFlags = 0)
             : name (n), height (h), bold ((styleFlags & 1) != 0), italic ((styleFlags & 2) != 0) {}
 
@@ -384,6 +539,8 @@ namespace torq
         }
         [[nodiscard]] Font boldened() const            { auto o = opts; o.bold = true; return Font (o); }
         [[nodiscard]] Font italicised() const          { auto o = opts; o.italic = true; return Font (o); }
+        [[nodiscard]] Font withExtraKerningFactor (float k) const { auto o = opts; o.kerning = k; return Font (o); }
+        void setUnderline (bool) noexcept {}
         [[nodiscard]] float getStringWidthFloat (const String& s) const noexcept { return static_cast<float> (s.length()) * opts.height * 0.56f; }
         [[nodiscard]] int getStringWidth (const String& s) const noexcept { return roundToInt (getStringWidthFloat (s)); }
 
@@ -441,6 +598,7 @@ namespace torq
         }
         [[nodiscard]] Rectangle<float> getBoundingBox (int, int, bool) const noexcept { return bounds; }
         [[nodiscard]] static float getStringWidth (const Font& f, const String& text) noexcept { return f.getStringWidthFloat (text); }
+        [[nodiscard]] static int getStringWidthInt (const Font& f, const String& text) noexcept { return roundToInt (f.getStringWidthFloat (text)); }
         void draw (const Graphics&) const {}
     private:
         Rectangle<float> bounds;
@@ -449,27 +607,109 @@ namespace torq
     class TextLayout
     {
     public:
+        struct Glyph
+        {
+            int glyphCode = 0;
+            Point<float> anchor;
+            float width = 0.0f;
+        };
+        struct Run
+        {
+            Range<int> stringRange;
+            Font font;
+            Colour colour = Colours::white;
+            Array<Glyph> glyphs;
+        };
+        struct Line
+        {
+            Point<float> lineOrigin;
+            float ascent = 0.0f;
+            float descent = 0.0f;
+            float leading = 0.0f;
+            Range<int> stringRange;
+            OwnedArray<Run> runs;
+
+            Line() = default;
+            Line (const Line& o)
+                : lineOrigin (o.lineOrigin), ascent (o.ascent), descent (o.descent), leading (o.leading), stringRange (o.stringRange)
+            {
+                for (auto* r : o.runs) runs.add (new Run (*r));
+            }
+            Line& operator= (const Line& o)
+            {
+                if (this != &o)
+                {
+                    lineOrigin = o.lineOrigin; ascent = o.ascent; descent = o.descent; leading = o.leading; stringRange = o.stringRange;
+                    runs.clear();
+                    for (auto* r : o.runs) runs.add (new Run (*r));
+                }
+                return *this;
+            }
+            Line (Line&&) noexcept = default;
+            Line& operator= (Line&&) noexcept = default;
+
+            [[nodiscard]] Range<float> getLineBoundsX() const noexcept
+            {
+                float maxX = lineOrigin.x;
+                for (auto* r : runs)
+                    for (const auto& g : r->glyphs)
+                        maxX = jmax (maxX, lineOrigin.x + g.anchor.x + g.width);
+                return { lineOrigin.x, maxX };
+            }
+        };
+
         void createLayout (const AttributedString& s, float maxWidth)
         {
             text = s;
+            lines.clear();
             width = jmax (1.0f, maxWidth);
-            const float charW = jmax (1.0f, s.getFont().getHeight() * 0.56f);
+            const float fontH = jmax (8.0f, s.getFont().getHeight());
+            const float charW = jmax (1.0f, fontH * 0.56f);
+            const float asc = fontH * 0.8f;
+            const float desc = fontH * 0.2f;
+            const float lineStep = fontH * jmax (1.0f, s.getLineSpacing() + 0.25f);
             const int charsPerLine = jmax (1, static_cast<int> (width / charW));
-            int lines = 1;
-            int col = 0;
-            for (int i = 0; i < s.getText().length(); ++i)
+            const auto& full = s.getText();
+            const int len = full.length();
+
+            int start = 0;
+            int lineIdx = 0;
+            while (start <= len)
             {
-                if (s.getText()[i] == '\n') { ++lines; col = 0; }
-                else if (++col >= charsPerLine) { ++lines; col = 0; }
+                int end = start;
+                while (end < len && full[end] != '\n' && (end - start) < charsPerLine) ++end;
+                Line line;
+                line.lineOrigin = { 0.0f, static_cast<float> (lineIdx) * lineStep + asc };
+                line.ascent = asc;
+                line.descent = desc;
+                line.stringRange = { start, end };
+                auto* run = new Run();
+                run->stringRange = { start, end };
+                run->font = s.getFont();
+                run->colour = s.getColour();
+                for (int i = start; i < end; ++i)
+                    run->glyphs.add ({ static_cast<int> (full[i]), { static_cast<float> (i - start) * charW, 0.0f }, charW });
+                line.runs.add (run);
+                lines.push_back (std::move (line));
+                ++lineIdx;
+                if (end >= len) break;
+                start = (full[end] == '\n') ? (end + 1) : end;
             }
-            height = static_cast<float> (lines) * s.getFont().getHeight() * jmax (1.0f, s.getLineSpacing() + 0.25f);
+            height = static_cast<float> (jmax (1, static_cast<int> (lines.size()))) * lineStep;
         }
         void createLayoutWithBalancedLineLengths (const AttributedString& s, float maxWidth) { createLayout (s, maxWidth); }
         [[nodiscard]] float getWidth() const noexcept { return width; }
         [[nodiscard]] float getHeight() const noexcept { return height; }
+        [[nodiscard]] int getNumLines() const noexcept { return static_cast<int> (lines.size()); }
+        [[nodiscard]] const Line& getLine (int idx) const noexcept { return lines[static_cast<size_t> (idx)]; }
+        auto begin() noexcept       { return lines.begin(); }
+        auto end() noexcept         { return lines.end(); }
+        auto begin() const noexcept { return lines.begin(); }
+        auto end() const noexcept   { return lines.end(); }
         void draw (Graphics& g, Rectangle<float> area) const;
     private:
         AttributedString text;
+        std::vector<Line> lines;
         float width = 0.0f, height = 0.0f;
     };
 
@@ -492,6 +732,12 @@ namespace torq
             }
             [[nodiscard]] uint8* getLinePointer (int y) const noexcept { return data ? data + static_cast<size_t> (y) * static_cast<size_t> (lineStride) : nullptr; }
             [[nodiscard]] uint8* getPixelPointer (int x, int y) const noexcept { return data ? getLinePointer (y) + static_cast<size_t> (x) * static_cast<size_t> (pixelStride) : nullptr; }
+            void setPixelColour (int x, int y, Colour c) const noexcept
+            {
+                if (! data || x < 0 || y < 0 || x >= width || y >= height) return;
+                uint8* p = getPixelPointer (x, y);
+                p[0] = c.getRed(); p[1] = c.getGreen(); p[2] = c.getBlue(); p[3] = c.getAlpha();
+            }
             uint8* data = nullptr;
             int width = 0, height = 0, lineStride = 0, pixelStride = 4;
         };
@@ -514,6 +760,14 @@ namespace torq
 
         [[nodiscard]] bool isValid() const noexcept { return buffer != nullptr && buffer->isValid(); }
         [[nodiscard]] bool isNull() const noexcept  { return ! isValid(); }
+        [[nodiscard]] bool hasAlphaChannel() const noexcept { return isValid(); }
+        void multiplyAllAlphas (float amount) noexcept
+        {
+            if (! isValid()) return;
+            const float f = jlimit (0.0f, 1.0f, amount);
+            for (size_t i = 3; i < buffer->rgba.size(); i += 4)
+                buffer->rgba[i] = static_cast<uint8> (roundToInt (buffer->rgba[i] * f));
+        }
         [[nodiscard]] int getWidth() const noexcept  { return buffer ? buffer->width : 0; }
         [[nodiscard]] int getHeight() const noexcept { return buffer ? buffer->height : 0; }
         [[nodiscard]] Rectangle<int> getBounds() const noexcept { return { 0, 0, getWidth(), getHeight() }; }
@@ -627,7 +881,7 @@ namespace torq
     class JPEGImageFormat final : public ImageFileFormat
     {
     public:
-        void setQuality (float) {}
+        void setQuality (float q) { quality = jlimit (0.0f, 1.0f, q); }
         Image decodeImage (InputStream& in) override
         {
             MemoryBlock mb; in.readIntoMemoryBlock (mb);
@@ -636,10 +890,19 @@ namespace torq
         }
         bool writeImageToStream (const Image& img, OutputStream& out) override
         {
-            // Clean-room fallback: write PNG if requested
+            if (! img.isValid()) return false;
+           #if TORQ_MAC
+            if (encodeJpegMac (img, quality, out))
+                return true;
+           #endif
             PNGImageFormat png;
             return png.writeImageToStream (img, out);
         }
+       #if TORQ_MAC
+        static bool encodeJpegMac (const Image& img, float quality, OutputStream& out);
+       #endif
+    private:
+        float quality = 0.85f;
     };
 
     namespace ImageCache
@@ -664,6 +927,9 @@ namespace torq
         explicit Graphics (Image& img)
             : ownedCanvas (img.rawBuffer() ? std::make_unique<tq::Canvas> (*img.rawBuffer()) : nullptr) {}
         explicit Graphics (tq::Canvas& existing) : externalCanvas (&existing) {}
+
+        enum ResamplingQuality { lowResamplingQuality = 0, mediumResamplingQuality, highResamplingQuality };
+        void setImageResamplingQuality (ResamplingQuality) noexcept {}
 
         void setColour (Colour c) { currentColour = c; if (auto* g = active()) g->setColour (c); }
         void setOpacity (float a) { if (auto* g = active()) g->setOpacity (a); }
@@ -693,9 +959,16 @@ namespace torq
         void drawEllipse (float x, float y, float w, float h, float t) { drawEllipse ({ x, y, w, h }, t); }
         void drawLine (float x1, float y1, float x2, float y2, float t = 1.0f) { if (auto* g = active()) g->drawLine (x1, y1, x2, y2, t); }
         void drawLine (const Line<float>& l, float t = 1.0f) { drawLine (l.start.x, l.start.y, l.end.x, l.end.y, t); }
-        void drawHorizontalLine (int y, float left, float right) { drawLine (left, static_cast<float> (y) + 0.5f, right, static_cast<float> (y) + 0.5f, 1.0f); }
-        void drawVerticalLine (int x, float top, float bottom) { drawLine (static_cast<float> (x) + 0.5f, top, static_cast<float> (x) + 0.5f, bottom, 1.0f); }
-        void drawDashedLine (const Line<float>& l, const float*, int, float t = 1.0f, int = 0) { drawLine (l, t); }
+        void drawHorizontalLine (int y, float left, float right) { if (auto* g = active()) g->drawHorizontalLine (y, left, right); }
+        void drawVerticalLine (int x, float top, float bottom) { if (auto* g = active()) g->drawVerticalLine (x, top, bottom); }
+        void drawDashedLine (const Line<float>& l, const float* dashLengths, int numDashLengths, float t = 1.0f, int = 0)
+        {
+            Path src, dashed;
+            src.startNewSubPath (l.start.x, l.start.y);
+            src.lineTo (l.end.x, l.end.y);
+            PathStrokeType (t).createDashedStroke (dashed, src, dashLengths, numDashLengths);
+            fillPath (dashed);
+        }
         void fillPath (const Path& p, const AffineTransform& = {}) { if (auto* g = active()) g->fillPath (p); }
         void strokePath (const Path& p, const PathStrokeType& s, const AffineTransform& = {}) { if (auto* g = active()) g->strokePath (p, s.thickness); }
 
@@ -706,10 +979,27 @@ namespace torq
         void drawText (const String& text, Rectangle<float> area, Justification j = Justification::centredLeft, bool = true)
         {
             if (text.isEmpty() || ! active()) return;
+            const float px = jmax (8.0f, currentFont.getHeight());
+           #if TORQ_MAC
+            {
+                bool hasEmoji = false;
+                for (unsigned char c : text.toStdString())
+                    if (c >= 0xf0u) { hasEmoji = true; break; }
+                if (hasEmoji)
+                {
+                    Image rendered = renderEmojiTextMac (text, roundToInt (jmax (1.0f, area.getWidth())),
+                                                         roundToInt (jmax (1.0f, area.getHeight())), px, currentColour, j);
+                    if (rendered.isValid())
+                    {
+                        drawImageAt (rendered, roundToInt (area.getX()), roundToInt (area.getY()));
+                        return;
+                    }
+                }
+            }
+           #endif
             // Design G1 text rendering via cached system TrueType font if available
             const auto* face = defaultFontFace();
             if (! face) return;
-            const float px = jmax (8.0f, currentFont.getHeight());
             const float tw = face->measureTextWidth (text.toStdString(), px);
             float x = area.getX();
             if (j.testFlags (Justification::horizontallyCentred)) x = area.getX() + (area.getWidth() - tw) * 0.5f;
@@ -757,34 +1047,44 @@ namespace torq
         void drawImage (const Image& img, int dx, int dy, int dw, int dh, int sx, int sy, int sw, int sh, bool = false)
         {
             if (! img.isValid() || ! active() || dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0) return;
-            auto* dst = &active()->target();
-            for (int y = 0; y < dh; ++y)
+            if (sx == 0 && sy == 0 && sw == img.getWidth() && sh == img.getHeight() && img.rawBuffer() != nullptr)
             {
-                const int py = dy + y;
-                if (py < 0 || py >= dst->height) continue;
-                const int srcY = jlimit (0, img.getHeight() - 1, sy + (y * sh) / dh);
-                for (int x = 0; x < dw; ++x)
-                {
-                    const int px = dx + x;
-                    if (px < 0 || px >= dst->width) continue;
-                    const int srcX = jlimit (0, img.getWidth() - 1, sx + (x * sw) / dw);
-                    const Colour c = img.getPixelAt (srcX, srcY);
-                    if (c.getAlpha() == 0) continue;
-                    const size_t off = static_cast<size_t> (py * dst->width + px) * 4u;
-                    const float a = static_cast<float> (c.getAlpha()) / 255.0f;
-                    const float inv = 1.0f - a;
-                    dst->rgba[off + 0] = static_cast<uint8> (c.getRed() * a + dst->rgba[off + 0] * inv);
-                    dst->rgba[off + 1] = static_cast<uint8> (c.getGreen() * a + dst->rgba[off + 1] * inv);
-                    dst->rgba[off + 2] = static_cast<uint8> (c.getBlue() * a + dst->rgba[off + 2] * inv);
-                    dst->rgba[off + 3] = static_cast<uint8> (jmin (255, static_cast<int> (c.getAlpha()) + static_cast<int> (dst->rgba[off + 3] * inv)));
-                }
+                active()->drawImage (*img.rawBuffer(), { static_cast<float> (dx), static_cast<float> (dy),
+                                                         static_cast<float> (dw), static_cast<float> (dh) });
+                return;
             }
+            tq::ImageBuffer sub (sw, sh);
+            for (int y = 0; y < sh; ++y)
+                for (int x = 0; x < sw; ++x)
+                {
+                    const Colour c = img.getPixelAt (jlimit (0, img.getWidth() - 1, sx + x),
+                                                     jlimit (0, img.getHeight() - 1, sy + y));
+                    const size_t off = static_cast<size_t> (y * sw + x) * 4u;
+                    sub.rgba[off + 0] = c.getRed();
+                    sub.rgba[off + 1] = c.getGreen();
+                    sub.rgba[off + 2] = c.getBlue();
+                    sub.rgba[off + 3] = c.getAlpha();
+                }
+            active()->drawImage (sub, { static_cast<float> (dx), static_cast<float> (dy),
+                                        static_cast<float> (dw), static_cast<float> (dh) });
         }
 
         void saveState() { if (auto* g = active()) g->saveState(); }
         void restoreState() { if (auto* g = active()) g->restoreState(); }
+        void beginTransparencyLayer (float layerOpacity) { saveState(); setOpacity (layerOpacity); }
+        void endTransparencyLayer() { restoreState(); }
+        struct InternalContext
+        {
+            [[nodiscard]] float getPhysicalPixelScaleFactor() const noexcept { return 1.0f; }
+        };
+        [[nodiscard]] InternalContext getInternalContext() const noexcept { return {}; }
         void reduceClipRegion (Rectangle<int> r) { if (auto* g = active()) g->reduceClipRegion (r); }
         void reduceClipRegion (int x, int y, int w, int h) { reduceClipRegion ({ x, y, w, h }); }
+        void reduceClipRegion (const Path& p, const AffineTransform& = {})
+        {
+            const auto b = p.getBounds();
+            if (! b.isEmpty()) reduceClipRegion (b.toNearestInt());
+        }
         void addTransform (const AffineTransform& t) { if (auto* g = active()) g->addTransform (t); }
         void setOrigin (int x, int y) { addTransform (AffineTransform::translation (static_cast<float> (x), static_cast<float> (y))); }
         void setOrigin (Point<int> p) { setOrigin (p.x, p.y); }
@@ -796,6 +1096,9 @@ namespace torq
         }
 
         static const tq::FontFace* defaultFontFace();
+       #if TORQ_MAC
+        static Image renderEmojiTextMac (const String& text, int w, int h, float px, Colour colour, Justification j);
+       #endif
 
     private:
         tq::Canvas* active() noexcept { return externalCanvas ? externalCanvas : ownedCanvas.get(); }

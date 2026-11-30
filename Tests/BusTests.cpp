@@ -1,7 +1,7 @@
 // Delay compensation through buses must be exact, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/SessionMixer.h"
 #include "../Source/TrackEffects.h"
@@ -22,8 +22,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -33,7 +33,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    void addNoiseClip (SessionState& s, SessionTrack& t, int channels, juce::int64 position, int seed)
+    void addNoiseClip (SessionState& s, SessionTrack& t, int channels, torq::int64 position, int seed)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -69,9 +69,9 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
@@ -79,13 +79,13 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
     /** Track index alone, at gainDb, with no sends. */
-    juce::AudioBuffer<float> alone (const SessionState& s, int index, float gainDb)
+    torq::AudioBuffer<float> alone (const SessionState& s, int index, float gainDb)
     {
         SessionState one;
         one.sampleRate = s.sampleRate;
@@ -95,35 +95,35 @@ namespace
         return play (one, 0, length, length, nullptr);
     }
 
-    float gain (float db)                        { return juce::Decibels::decibelsToGain (db); }
+    float gain (float db)                        { return torq::Decibels::decibelsToGain (db); }
 
     /** out += src * left/right. */
-    void add (juce::AudioBuffer<float>& out, const juce::AudioBuffer<float>& src, float left, float right)
+    void add (torq::AudioBuffer<float>& out, const torq::AudioBuffer<float>& src, float left, float right)
     {
         out.addFrom (0, 0, src, 0, 0, out.getNumSamples(), left);
         out.addFrom (1, 0, src, 1, 0, out.getNumSamples(), right);
     }
 
-    float worst (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float worst (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         float w = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                w = juce::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                w = torq::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
 
         return w;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         return worst (a, b) == 0.0f;
     }
 
     /** Plays into the player's channels: the mix, then one for each interface output. */
-    juce::AudioBuffer<float> playWide (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> playWide (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (DocumentPlayerProcessor::clickChannel, frames);
+        torq::AudioBuffer<float> out (DocumentPlayerProcessor::clickChannel, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
@@ -131,22 +131,22 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
     /** Channels first and first + 1 of b, as a stereo buffer. */
-    juce::AudioBuffer<float> pairOf (const juce::AudioBuffer<float>& b, int first)
+    torq::AudioBuffer<float> pairOf (const torq::AudioBuffer<float>& b, int first)
     {
-        juce::AudioBuffer<float> out (2, b.getNumSamples());
+        torq::AudioBuffer<float> out (2, b.getNumSamples());
         out.copyFrom (0, 0, b, first, 0, b.getNumSamples());
         out.copyFrom (1, 0, b, first + 1, 0, b.getNumSamples());
         return out;
     }
 
     /** True when every channel of b but those listed is silent. */
-    bool silentBut (const juce::AudioBuffer<float>& b, std::initializer_list<int> channels)
+    bool silentBut (const torq::AudioBuffer<float>& b, std::initializer_list<int> channels)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             if (std::find (channels.begin(), channels.end(), ch) == channels.end() && b.getMagnitude (ch, 0, b.getNumSamples()) != 0.0f)
@@ -155,9 +155,9 @@ namespace
         return true;
     }
 
-    juce::AudioBuffer<float> slice (const juce::AudioBuffer<float>& b, int start, int frames)
+    torq::AudioBuffer<float> slice (const torq::AudioBuffer<float>& b, int start, int frames)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         for (int ch = 0; ch < 2; ++ch)
             out.copyFrom (ch, 0, b, ch, start, frames);
         return out;
@@ -173,7 +173,7 @@ void runBusTests()
 
     // The routing, against the same sums made by hand.
     {
-        juce::AudioBuffer<float> expected (2, length);
+        torq::AudioBuffer<float> expected (2, length);
         expected.clear();
         add (expected, aPost, 1.0f, 1.0f);
         add (expected, bPost, 1.0f, 1.0f);
@@ -182,24 +182,24 @@ void runBusTests()
         add (expected, bPost, gain (-10.0f) * y, gain (-10.0f) * y);                  // B after its volume, to Y
 
         const auto w = worst (play (s, 0, length, 512, nullptr), expected);
-        check (w < 1.0e-6f, "buses: pre- and post-fader sends, bus volume and pan add up (worst " + juce::String (w, 9) + ")");
+        check (w < 1.0e-6f, "buses: pre- and post-fader sends, bus volume and pan add up (worst " + torq::String (w, 9) + ")");
 
         auto mutedX = s;
         mutedX.tracks[2].mute = true;
-        juce::AudioBuffer<float> noX (2, length);
+        torq::AudioBuffer<float> noX (2, length);
         noX.clear();
         add (noX, aPost, 1.0f, 1.0f);
         add (noX, bPost, 1.0f, 1.0f);
         add (noX, bPost, gain (-10.0f) * y, gain (-10.0f) * y);
         const auto wm = worst (play (mutedX, 0, length, 512, nullptr), noX);
-        check (wm < 1.0e-6f, "buses: a muted bus plays nothing (worst " + juce::String (wm, 9) + ")");
+        check (wm < 1.0e-6f, "buses: a muted bus plays nothing (worst " + torq::String (wm, 9) + ")");
     }
 
     // Solo: a soloed bus brings its tracks; a soloed track brings its buses.
     {
         auto soloX = s;
         soloX.tracks[2].solo = true;
-        juce::AudioBuffer<float> expected (2, length);
+        torq::AudioBuffer<float> expected (2, length);
         expected.clear();
         add (expected, aPost, 1.0f, 1.0f);
         add (expected, bPost, 1.0f, 1.0f);
@@ -238,19 +238,19 @@ void runBusTests()
         mutedSafe.tracks[1].mute = true;
         auto unsoloed = s;
         unsoloed.tracks[1].soloSafe = true;
-        check (w3 < 1.0e-6f && w4 < 1.0e-6f && juce::exactlyEqual (w5, 0.0f)
+        check (w3 < 1.0e-6f && w4 < 1.0e-6f && torq::exactlyEqual (w5, 0.0f)
                    && same (play (mutedSafe, 0, length, 512, nullptr), play (soloA, 0, length, 512, nullptr))
                    && same (play (unsoloed, 0, length, 512, nullptr), play (s, 0, length, 512, nullptr)),
                "buses: solo safe tracks and buses play beside a solo (a bus only what plays into it); muted still mutes; no effect without a solo (worst "
-                   + juce::String (juce::jmax (w3, w4), 9) + " against sums made by hand)");
+                   + torq::String (torq::jmax (w3, w4), 9) + " against sums made by hand)");
     }
 
     // Polarity: a track's output (with what it sends) turned upside down, bit for bit; a bus's too.
     {
-        const auto negated = [] (juce::AudioBuffer<float> b)
+        const auto negated = [] (torq::AudioBuffer<float> b)
         {
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
-                juce::FloatVectorOperations::negate (b.getWritePointer (ch), b.getReadPointer (ch), b.getNumSamples());
+                torq::FloatVectorOperations::negate (b.getWritePointer (ch), b.getReadPointer (ch), b.getNumSamples());
 
             return b;
         };
@@ -269,7 +269,7 @@ void runBusTests()
         // A inverted and X inverted: A's direct sound upside down, its send through X the right way up.
         auto twice = invertedA;
         twice.tracks[2].invertPolarity = true;
-        juce::AudioBuffer<float> expected (2, length);
+        torq::AudioBuffer<float> expected (2, length);
         expected.clear();
         add (expected, aPost, -1.0f, -1.0f);
         add (expected, aPost, x * xl, x * xr);
@@ -280,7 +280,7 @@ void runBusTests()
         const auto source = SessionEdits::frozenSource (frozenFrom, frozenFrom.tracks[0].id);
         check (trackFlipped && w < 1.0e-6f && source.tracks.size() == 1 && ! source.tracks[0].invertPolarity,
                "polarity: an inverted track sounds (and sends, before and after its volume) exactly upside down; an inverted bus flips what reaches it; "
-               "freezing renders without it (worst " + juce::String (w, 9) + " against sums made by hand)");
+               "freezing renders without it (worst " + torq::String (w, 9) + " against sums made by hand)");
     }
 
     // Delay compensation through buses: effects on A (300), X (500) and Y (64), none on B.
@@ -301,9 +301,9 @@ void runBusTests()
         // A bus effect that does something: X at half level.
         dynamic_cast<DelayPlugin*> (effects.getPlugin (s.tracks[2].id, 0))->gain = 0.5f;
         auto halfX = s;
-        halfX.tracks[2].gainDb += juce::Decibels::gainToDecibels (0.5f);
+        halfX.tracks[2].gainDb += torq::Decibels::gainToDecibels (0.5f);
         const auto w = worst (play (s, 0, length, 512, &effects), play (halfX, 0, length, length, nullptr));
-        check (w < 1.0e-6f, "buses: a bus plays through its effects (worst " + juce::String (w, 9) + ")");
+        check (w < 1.0e-6f, "buses: a bus plays through its effects (worst " + torq::String (w, 9) + ")");
     }
 
     // Edits.
@@ -336,7 +336,7 @@ void runBusTests()
     {
         auto out = s;
         const auto changed = SessionEdits::setTrackOutput (out, out.tracks[0].id, out.tracks[3].id);
-        juce::AudioBuffer<float> expected (2, length);
+        torq::AudioBuffer<float> expected (2, length);
         expected.clear();
         add (expected, bPost, 1.0f, 1.0f);
         add (expected, aPost, y, y);                                                  // A through Y, not the mix
@@ -345,11 +345,11 @@ void runBusTests()
         add (expected, bPost, gain (-10.0f) * y, gain (-10.0f) * y);
         const auto w = worst (play (out, 0, length, 512, nullptr), expected);
         check (changed && w < 1.0e-6f,
-               "outputs: a track played into a bus is heard through it and not in the mix, its sends as they were (worst " + juce::String (w, 9) + ")");
+               "outputs: a track played into a bus is heard through it and not in the mix, its sends as they were (worst " + torq::String (w, 9) + ")");
 
         auto mutedY = out;
         mutedY.tracks[3].mute = true;
-        juce::AudioBuffer<float> noY (2, length);
+        torq::AudioBuffer<float> noY (2, length);
         noY.clear();
         add (noY, bPost, 1.0f, 1.0f);
         add (noY, aPost, x * xl, x * xr);
@@ -358,7 +358,7 @@ void runBusTests()
 
         auto soloY = out;
         soloY.tracks[3].solo = true;
-        juce::AudioBuffer<float> fromY (2, length);
+        torq::AudioBuffer<float> fromY (2, length);
         fromY.clear();
         add (fromY, aPost, y, y);
         add (fromY, bPost, 1.0f, 1.0f);
@@ -367,14 +367,14 @@ void runBusTests()
 
         auto soloA = out;
         soloA.tracks[0].solo = true;
-        juce::AudioBuffer<float> fromA (2, length);
+        torq::AudioBuffer<float> fromA (2, length);
         fromA.clear();
         add (fromA, aPost, y, y);
         add (fromA, aPost, x * xl, x * xr);
         const auto wa = worst (play (soloA, 0, length, 512, nullptr), fromA);
         check (wm < 1.0e-6f && ws < 1.0e-6f && wa < 1.0e-6f,
                "outputs: muting the bus silences the track played into it (but not its sends); soloing the bus brings that track; "
-               "soloing the track brings its bus (worst " + juce::String (juce::jmax (wm, ws, wa), 9) + ")");
+               "soloing the track brings its bus (worst " + torq::String (torq::jmax (wm, ws, wa), 9) + ")");
 
         const auto dry = play (out, 0, length, length, nullptr);
         TrackEffects effects;
@@ -397,9 +397,9 @@ void runBusTests()
         check (refused && toMix && e.tracks[0].outputBusId == 0 && frozen.tracks.size() == 1 && frozen.tracks[0].outputBusId == 0,
                "outputs: only into a bus, not itself; back to the mix with 0; deleting the bus sends it to the mix; freezing renders without it");
 
-        auto dir = juce::File::createTempFile ("output");
+        auto dir = torq::File::createTempFile ("output");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         auto noClips = out;
 
@@ -434,12 +434,12 @@ void runBusTests()
         const auto routedOk = SessionEdits::setTrackOutput (chain, chain.tracks[2].id, chain.tracks[3].id);
 
         // X's input (A after its volume, B before its) through X's volume and pan, then Y's volume.
-        juce::AudioBuffer<float> fromX (2, length);
+        torq::AudioBuffer<float> fromX (2, length);
         fromX.clear();
         add (fromX, aPost, x * xl * y, x * xr * y);
         add (fromX, bPre, gain (-6.0f) * x * xl * y, gain (-6.0f) * x * xr * y);
 
-        juce::AudioBuffer<float> expected (2, length);
+        torq::AudioBuffer<float> expected (2, length);
         expected.clear();
         add (expected, aPost, 1.0f, 1.0f);
         add (expected, bPost, 1.0f, 1.0f);
@@ -455,11 +455,11 @@ void runBusTests()
         const auto wSwapped = worst (play (swapped, 0, length, 333, nullptr), withC);
         check (routedOk && w < 1.0e-6f && wSwapped < 1.0e-6f,
                "bus into bus: a bus played into another is heard through both, in either order in the list (worst "
-               + juce::String (juce::jmax (w, wSwapped), 9) + ")");
+               + torq::String (torq::jmax (w, wSwapped), 9) + ")");
 
         auto mutedY = chain;
         mutedY.tracks[3].mute = true;
-        juce::AudioBuffer<float> noY (2, length);
+        torq::AudioBuffer<float> noY (2, length);
         noY.clear();
         add (noY, aPost, 1.0f, 1.0f);
         add (noY, bPost, 1.0f, 1.0f);
@@ -475,7 +475,7 @@ void runBusTests()
         const auto wy = worst (play (soloY, 0, length, 512, nullptr), expected);
         check (wm < 1.0e-6f && wx < 1.0e-6f && wy < 1.0e-6f,
                "bus into bus: muting the second bus silences the first; soloing either brings the other and the tracks feeding them (worst "
-               + juce::String (juce::jmax (wm, wx, wy), 9) + ")");
+               + torq::String (torq::jmax (wm, wx, wy), 9) + ")");
 
         const auto dry = play (chain, 0, length, length, nullptr);
         TrackEffects effects;
@@ -502,9 +502,9 @@ void runBusTests()
                    && removed.findTrack (xId)->outputBusId == 0,
                "bus into bus: loops of two and three buses refused, a chain of three allowed; deleting the bus played into sends the first to the mix");
 
-        auto dir = juce::File::createTempFile ("buschain");
+        auto dir = torq::File::createTempFile ("buschain");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         auto noClips = chain;
 
@@ -527,9 +527,9 @@ void runBusTests()
 
     // Session files keep buses and sends, pointing at the right bus.
     {
-        auto dir = juce::File::createTempFile ("bus");
+        auto dir = torq::File::createTempFile ("bus");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
 
         auto noClips = s;
@@ -563,7 +563,7 @@ void runBusTests()
         const auto stereo = play (out, 0, length, 512, nullptr);
         check (routedOk && same (pairOf (wide, 4), bAlone) && wMix < 1.0e-6f && silentBut (wide, { 0, 1, 4, 5 }) && same (stereo, pairOf (wide, 0)),
                "interface outputs: a track set to outputs 3/4 plays there bit for bit as it would into the mix, and leaves the mix (worst "
-               + juce::String (wMix, 9) + "), its sends as they were; a mixdown (two channels) is the mix alone");
+               + torq::String (wMix, 9) + "), its sends as they were; a mixdown (two channels) is the mix alone");
 
         // Y plays out of 29/30 in place of the mix: there is what Y would add to the mix.
         auto both = out;
@@ -577,7 +577,7 @@ void runBusTests()
         const auto wNoY = worst (pairOf (wideBoth, 0), play (noY, 0, length, 512, nullptr));
         check (yPart.getMagnitude (0, length) > 0.01f && wY < 1.0e-6f && wNoY < 1.0e-6f && silentBut (wideBoth, { 0, 1, 4, 5, 30, 31 }),
                "interface outputs: a bus set to outputs 29/30 plays what it would add to the mix there, and the mix goes on without it (worst "
-               + juce::String (juce::jmax (wY, wNoY), 9) + ")");
+               + torq::String (torq::jmax (wY, wNoY), 9) + ")");
 
         // With plug-in latency on A (300), X (500) and Y (64), every output still lines up bit for bit.
         TrackEffects effects;
@@ -611,9 +611,9 @@ void runBusTests()
                "a frozen track's source plays into the mix; the session names the outputs its tracks and buses use");
 
         // Session files and track templates keep it.
-        auto dir = juce::File::createTempFile ("pairs");
+        auto dir = torq::File::createTempFile ("pairs");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         auto noClips = both;
 
@@ -635,10 +635,10 @@ void runBusTests()
         // Bounce and stems: the track's own sound; the bounced track plays where its source did.
         const auto isolated = play (Bounce::isolate (out, bId), 0, length, 512, nullptr);
         auto landed = out;
-        const auto newId = Bounce::land (landed, bId, juce::File(), noise (2, 100, 9), 0);
+        const auto newId = Bounce::land (landed, bId, torq::File(), noise (2, 100, 9), 0);
         auto toBusFirst = out;
         SessionEdits::setTrackOutput (toBusFirst, bId, yId);
-        const auto newOnBus = Bounce::land (toBusFirst, bId, juce::File(), noise (2, 100, 9), 0);
+        const auto newOnBus = Bounce::land (toBusFirst, bId, torq::File(), noise (2, 100, 9), 0);
         auto inFolder = both;
         auto& f = inFolder.addFolder();
         const auto fId = f.id;
@@ -702,7 +702,7 @@ void runBusTests()
         wrong.tracks[1].outputBusId = masterId;
         session.apply (std::move (wrong), "Wrong");
         const auto& tidied = *session.getState();
-        check (tidied.tracks.back().isMaster && ! tidied.tracks.back().solo && juce::exactlyEqual (tidied.tracks.back().pan, 0.0f)
+        check (tidied.tracks.back().isMaster && ! tidied.tracks.back().solo && torq::exactlyEqual (tidied.tracks.back().pan, 0.0f)
                    && tidied.tracks[0].outputBusId == 0,
                "master track: a step that puts it elsewhere, solos or pans it, or plays into it is tidied: last, unsoloed, centred, nothing into it");
 
@@ -711,22 +711,22 @@ void runBusTests()
         set.tracks.back().gainDb = -4.5f;
         SessionEdits::setEnvelope (set, masterId, AutomationParameter::volume, { { { 100, 0.0f }, { 900, -12.0f } } });
         session.apply (std::move (set), "Master Volume");
-        auto dir = juce::File::createTempFile ("master");
+        auto dir = torq::File::createTempFile ("master");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         const auto target = dir.getChildFile ("master.tqsession");
         const auto saved = SessionFile::save (*session.getState(), target).isEmpty();
         const auto loaded = SessionFile::load (target, formats);
         const auto* back = loaded.state.findMaster();
         dir.deleteRecursively();
-        check (saved && back != nullptr && &loaded.state.tracks.back() == back && juce::exactlyEqual (back->gainDb, -4.5f)
+        check (saved && back != nullptr && &loaded.state.tracks.back() == back && torq::exactlyEqual (back->gainDb, -4.5f)
                    && back->volumeEnvelope == session.getState()->findMaster()->volumeEnvelope
                    && std::count_if (loaded.state.tracks.begin(), loaded.state.tracks.end(), [] (auto& t) { return t.isMaster; }) == 1,
                "master track: its volume and envelope are kept in the session file, and it is read back as the one master, last");
 
         session.undo();
-        check (session.getState()->findMaster() != nullptr && juce::exactlyEqual (session.getState()->findMaster()->gainDb, 0.0f),
+        check (session.getState()->findMaster() != nullptr && torq::exactlyEqual (session.getState()->findMaster()->gainDb, 0.0f),
                "master track: undo takes back its volume and keeps it");
     }
 }

@@ -14,7 +14,7 @@ namespace
 
     Coefficients coefficients (const Band& band, double rate)
     {
-        const auto w = juce::MathConstants<double>::twoPi * band.frequency / rate;
+        const auto w = torq::MathConstants<double>::twoPi * band.frequency / rate;
         const auto cosW = std::cos (w);
         const auto alpha = std::sin (w) / (2.0 * band.q);
         const auto a = std::pow (10.0, band.gainDb / 40.0);
@@ -62,22 +62,22 @@ namespace
 
 }
 
-const juce::StringArray& channelNames()
+const torq::StringArray& channelNames()
 {
-    static const juce::StringArray names { "Stereo", "Mid", "Side", "Left", "Right" };
+    static const torq::StringArray names { "Stereo", "Mid", "Side", "Left", "Right" };
     return names;
 }
 
 bool operator== (const Band& a, const Band& b)
 {
-    return a.type == b.type && juce::exactlyEqual (a.frequency, b.frequency) && juce::exactlyEqual (a.gainDb, b.gainDb)
-        && juce::exactlyEqual (a.q, b.q) && a.channel == b.channel;
+    return a.type == b.type && torq::exactlyEqual (a.frequency, b.frequency) && torq::exactlyEqual (a.gainDb, b.gainDb)
+        && torq::exactlyEqual (a.q, b.q) && a.channel == b.channel;
 }
 
 bool isFlat (const Band& band)
 {
     const auto isPass = band.type == BandType::highPass || band.type == BandType::lowPass;
-    return ! isPass && juce::exactlyEqual (band.gainDb, 0.0);
+    return ! isPass && torq::exactlyEqual (band.gainDb, 0.0);
 }
 
 void Filter::setBand (const Band& band, double sampleRate)
@@ -112,7 +112,7 @@ void Stage::set (const Band& b, double sampleRate, int numChannels)
 {
     if (b.channel != band.channel || numChannels != channelsSet)
     {
-        filters.assign ((size_t) juce::jmax (1, numChannels), {});
+        filters.assign ((size_t) torq::jmax (1, numChannels), {});
         channelsSet = numChannels;
     }
 
@@ -130,7 +130,7 @@ void Stage::reset() noexcept
 
 void Stage::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, (int) filters.size());
+    const auto n = torq::jmin (numChannels, (int) filters.size());
 
     if (n <= 0)
         return;
@@ -185,7 +185,7 @@ double responseDb (const Band& band, double sampleRate, double frequency)
         return 0.0;
 
     const auto c = coefficients (band, sampleRate);
-    const auto z = std::polar (1.0, -juce::MathConstants<double>::twoPi * frequency / sampleRate);  // z^-1
+    const auto z = std::polar (1.0, -torq::MathConstants<double>::twoPi * frequency / sampleRate);  // z^-1
     const auto h = (c.b0 + c.b1 * z + c.b2 * z * z) / (1.0 + c.a1 * z + c.a2 * z * z);
     return 20.0 * std::log10 (std::abs (h));
 }
@@ -198,7 +198,7 @@ namespace
 
     double magnitudeAt (const Coefficients& c, int bin)
     {
-        const auto z = std::polar (1.0, -juce::MathConstants<double>::twoPi * bin / grid);
+        const auto z = std::polar (1.0, -torq::MathConstants<double>::twoPi * bin / grid);
         return std::abs ((c.b0 + c.b1 * z + c.b2 * z * z) / (1.0 + c.a1 * z + c.a2 * z * z));
     }
 
@@ -217,7 +217,7 @@ namespace
 
         for (int n = -half; n <= half; ++n)
         {
-            const auto window = 0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * n / (half + 1));
+            const auto window = 0.5 + 0.5 * std::cos (torq::MathConstants<double>::pi * n / (half + 1));
             h[(size_t) (n + half)] = (float) (window * work[(size_t) ((n + grid) % grid)]);
         }
 
@@ -227,7 +227,7 @@ namespace
 
 void LinearPhase::prepare (const std::vector<Band>& bands, double sampleRate, int numChannels)
 {
-    channelsPrepared = juce::jmax (1, numChannels);
+    channelsPrepared = torq::jmax (1, numChannels);
     const auto stereo = channelsPrepared >= 2;
     const auto bins = (size_t) (grid / 2 + 1);
 
@@ -282,7 +282,7 @@ void LinearPhase::prepare (const std::vector<Band>& bands, double sampleRate, in
 
 void LinearPhase::prepare (const std::function<double (double)>& gainDbAt, double sampleRate, int numChannels)
 {
-    channelsPrepared = juce::jmax (1, numChannels);
+    channelsPrepared = torq::jmax (1, numChannels);
     const auto bins = (size_t) (grid / 2 + 1);
     std::vector<double> curve (bins, 1.0), none (bins, 0.0);
 
@@ -330,7 +330,7 @@ void LinearPhase::build (const std::vector<double>& ll, const std::vector<double
 
     // The convolvers: each channel from itself (a unit impulse at the centre where no band touches
     // it, so the convolver is still in step), and the two from each other.
-    juce::AudioBuffer<float> self (channelsPrepared, taps);
+    torq::AudioBuffer<float> self (channelsPrepared, taps);
     self.clear();
 
     for (int ch = 0; ch < channelsPrepared; ++ch)
@@ -350,7 +350,7 @@ void LinearPhase::build (const std::vector<double>& ll, const std::vector<double
 
     if (crossed)
     {
-        juce::AudioBuffer<float> cross (2, taps);
+        torq::AudioBuffer<float> cross (2, taps);
         cross.copyFrom (0, 0, impulses[2].data(), taps);   // left from right
         cross.copyFrom (1, 0, impulses[3].data(), taps);   // right from left
         across = std::make_unique<Convolver::Core>();
@@ -379,7 +379,7 @@ void LinearPhase::reset()
 
 void LinearPhase::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, channelsPrepared);
+    const auto n = torq::jmin (numChannels, channelsPrepared);
 
     if (n <= 0 || straight == nullptr)
         return;
@@ -427,14 +427,14 @@ void LinearPhase::process (float* const* channels, int numChannels, int numFrame
         across->process (swapped.getArrayOfWritePointers(), 2, numFrames);
 
         for (int ch = 0; ch < 2; ++ch)
-            juce::FloatVectorOperations::add (channels[ch], swapped.getReadPointer (ch), numFrames);
+            torq::FloatVectorOperations::add (channels[ch], swapped.getReadPointer (ch), numFrames);
     }
 }
 
-AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<Band>& bands)
+AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<Band>& bands)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (bands.empty() || start == end || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
@@ -443,9 +443,9 @@ AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot& s, juce::int64 start
         if (! isValid (band, sampleRate))
             return nullptr;
 
-    const auto prime = (int) juce::jmin (start, (juce::int64) LinearPhase::taps);
+    const auto prime = (int) torq::jmin (start, (torq::int64) LinearPhase::taps);
 
-    return AudioEdits::processRange (s, start - prime, end, [&bands, sampleRate, prime] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&bands, sampleRate, prime] (torq::AudioBuffer<float>& b)
     {
         const auto channels = b.getNumChannels(), frames = b.getNumSamples();
         LinearPhase engine;
@@ -453,7 +453,7 @@ AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot& s, juce::int64 start
 
         // The audio plus the engine's delay of silence after it, through the engine; what comes out
         // from the delay on is the range, in place.
-        juce::AudioBuffer<float> work (channels, frames + LinearPhase::latency);
+        torq::AudioBuffer<float> work (channels, frames + LinearPhase::latency);
         work.clear();
 
         for (int ch = 0; ch < channels; ++ch)
@@ -466,10 +466,10 @@ AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot& s, juce::int64 start
     });
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<Band>& bands)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<Band>& bands)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (bands.empty() || start == end || end - start > std::numeric_limits<int>::max() / 2)
         return nullptr;
@@ -478,11 +478,11 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
         if (! isValid (band, sampleRate))
             return nullptr;
 
-    const auto prime = (int) juce::jmin (start, (juce::int64) std::ceil (sampleRate));
+    const auto prime = (int) torq::jmin (start, (torq::int64) std::ceil (sampleRate));
 
-    return AudioEdits::processRange (s, start - prime, end, [&bands, sampleRate, prime] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&bands, sampleRate, prime] (torq::AudioBuffer<float>& b)
     {
-        juce::AudioBuffer<float> before (b.getNumChannels(), prime);
+        torq::AudioBuffer<float> before (b.getNumChannels(), prime);
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             before.copyFrom (ch, 0, b, ch, 0, prime);

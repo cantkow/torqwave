@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/FileFades.h"
@@ -13,17 +13,17 @@ namespace
 
     std::shared_ptr<const AudioSnapshot> ones (int channels, int frames)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
-            juce::FloatVectorOperations::fill (b.getWritePointer (ch), 1.0f, frames);
+            torq::FloatVectorOperations::fill (b.getWritePointer (ch), 1.0f, frames);
 
         return AudioEdits::fromBuffer (std::move (b));
     }
 
-    float sampleAt (const AudioSnapshot& s, int channel, juce::int64 frame)
+    float sampleAt (const AudioSnapshot& s, int channel, torq::int64 frame)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), 1);
+        torq::AudioBuffer<float> b (s.getNumChannels(), 1);
         s.read (b, 0, frame, 1);
         return b.getSample (channel, 0);
     }
@@ -32,8 +32,8 @@ namespace
     {
         using FileFades::level;
         const auto straight = std::abs (level (0.25, 0.0f) - 0.25f) < 1.0e-6f && std::abs (level (0.5, 0.0f) - 0.5f) < 1.0e-6f;
-        const auto ends = juce::exactlyEqual (level (0.0, 1.0f), 0.0f) && juce::exactlyEqual (level (1.0, -1.0f), 1.0f)
-                          && juce::exactlyEqual (level (-0.5, 0.3f), 0.0f) && juce::exactlyEqual (level (2.0, 0.3f), 1.0f);
+        const auto ends = torq::exactlyEqual (level (0.0, 1.0f), 0.0f) && torq::exactlyEqual (level (1.0, -1.0f), 1.0f)
+                          && torq::exactlyEqual (level (-0.5, 0.3f), 0.0f) && torq::exactlyEqual (level (2.0, 0.3f), 1.0f);
         const auto fast = std::abs (level (0.5, 1.0f) - (float) std::pow (0.5, 0.25)) < 1.0e-6f;
         const auto slow = std::abs (level (0.5, -1.0f) - 0.0625f) < 1.0e-6f;
         auto rising = true;
@@ -51,8 +51,8 @@ namespace
         const auto source = ones (2, 1000);
         const auto faded = FileFades::render (*source, { 100, 0.0f }, { 200, 0.5f });
         const auto in = std::abs (sampleAt (*faded, 0, 0) - 0.01f) < 1.0e-6f && std::abs (sampleAt (*faded, 1, 49) - 0.5f) < 1.0e-6f
-                        && juce::exactlyEqual (sampleAt (*faded, 0, 99), 1.0f);
-        const auto middle = juce::exactlyEqual (sampleAt (*faded, 0, 100), 1.0f) && juce::exactlyEqual (sampleAt (*faded, 1, 799), 1.0f);
+                        && torq::exactlyEqual (sampleAt (*faded, 0, 99), 1.0f);
+        const auto middle = torq::exactlyEqual (sampleAt (*faded, 0, 100), 1.0f) && torq::exactlyEqual (sampleAt (*faded, 1, 799), 1.0f);
         const auto out = std::abs (sampleAt (*faded, 0, 800) - 1.0f) < 1.0e-6f
                          && std::abs (sampleAt (*faded, 1, 899) - FileFades::level (101.0 / 200.0, 0.5f)) < 1.0e-6f
                          && std::abs (sampleAt (*faded, 0, 999) - FileFades::level (1.0 / 200.0, 0.5f)) < 1.0e-6f;
@@ -78,17 +78,17 @@ namespace
         draft.set (doc, true, { 200, -0.5f });
         const auto oneStep = doc.getPosition() == 1 && doc.getUndoDescription() == "Fade In and Out" && doc.getHistory().size() == 2;
         const auto reworked = std::abs (sampleAt (*doc.getSnapshot(), 0, 149) - FileFades::level (0.5, 0.5f)) < 1.0e-6f
-                              && juce::exactlyEqual (sampleAt (*doc.getSnapshot(), 0, 300), 1.0f)
+                              && torq::exactlyEqual (sampleAt (*doc.getSnapshot(), 0, 300), 1.0f)
                               && std::abs (sampleAt (*doc.getSnapshot(), 0, 899) - FileFades::level (101.0 / 200.0, -0.5f)) < 1.0e-6f;
         check (first && oneStep && reworked,
                "fade handles: dragging again redoes the fades from the audio before them, both in one undo step");
 
         const auto limited = draft.set (doc, true, { 5000, 2.0f });
-        check (limited.frames == 700 && juce::exactlyEqual (limited.curve, 1.0f) && draft.maxFrames (doc, false) == 300,
+        check (limited.frames == 700 && torq::exactlyEqual (limited.curve, 1.0f) && draft.maxFrames (doc, false) == 300,
                "fade handles: a fade is kept within what the other leaves, and its curve within -1 to +1");
 
         doc.undo();
-        const auto undone = ! draft.isLive (doc) && juce::exactlyEqual (sampleAt (*doc.getSnapshot(), 0, 0), 1.0f) && draft.get (doc, false).frames == 0;
+        const auto undone = ! draft.isLive (doc) && torq::exactlyEqual (sampleAt (*doc.getSnapshot(), 0, 0), 1.0f) && draft.get (doc, false).frames == 0;
         doc.redo();
         const auto redone = ! draft.isLive (doc);
         check (undone && redone,
@@ -97,9 +97,9 @@ namespace
         doc.apply (AudioEdits::gain (*doc.getSnapshot(), 0, 1000, -6.0f), "Gain");
         draft.set (doc, false, { 50, 0.0f });
         const auto stacked = doc.getPosition() == 3 && doc.getUndoDescription() == "Fade In"
-                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 49) - juce::Decibels::decibelsToGain (-6.0f) * FileFades::level (50.0 / 300.0, 0.5f)) < 1.0e-5f
-                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 24) - juce::Decibels::decibelsToGain (-6.0f) * FileFades::level (25.0 / 300.0, 0.5f) * FileFades::level (25.0 / 50.0, 0.0f)) < 1.0e-5f
-                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 999) - juce::Decibels::decibelsToGain (-6.0f) * FileFades::level (1.0 / 700.0, 1.0f)) < 1.0e-5f;
+                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 49) - torq::Decibels::decibelsToGain (-6.0f) * FileFades::level (50.0 / 300.0, 0.5f)) < 1.0e-5f
+                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 24) - torq::Decibels::decibelsToGain (-6.0f) * FileFades::level (25.0 / 300.0, 0.5f) * FileFades::level (25.0 / 50.0, 0.0f)) < 1.0e-5f
+                             && std::abs (sampleAt (*doc.getSnapshot(), 0, 999) - torq::Decibels::decibelsToGain (-6.0f) * FileFades::level (1.0 / 700.0, 1.0f)) < 1.0e-5f;
         check (stacked, "fade handles: after another edit a new fade starts on the audio as it is, as a step of its own");
 
         draft.set (doc, false, {});
@@ -107,10 +107,10 @@ namespace
                "fade handles: setting the only fade to nothing takes its step away");
     }
 
-    juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::Point<float> down, int clicks = 1)
+    torq::MouseEvent mouse (torq::Component& c, torq::Point<float> at, torq::Point<float> down, int clicks = 1)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
                                  now, down, now, clicks, at != down);
     }
 
@@ -130,7 +130,7 @@ namespace
 
         // Drag the fade in's handle a quarter of the way across and 60 pixels up.
         const auto down = inHandle.getCentre();
-        const auto target = juce::Point<float> (area.getX() + area.getWidth() * 0.25f, down.y - 60.0f);
+        const auto target = torq::Point<float> (area.getX() + area.getWidth() * 0.25f, down.y - 60.0f);
         view.mouseDown (mouse (view, down, down));
         view.mouseDrag (mouse (view, target, down));
         view.mouseUp (mouse (view, target, down));
@@ -142,7 +142,7 @@ namespace
 
         // The fade out's handle, dragged left and down; then the fade in again: still one step.
         const auto outDown = view.getFadeHandle (true).getCentre();
-        const auto outTarget = juce::Point<float> (area.getRight() - area.getWidth() * 0.1f, outDown.y + 30.0f);
+        const auto outTarget = torq::Point<float> (area.getRight() - area.getWidth() * 0.1f, outDown.y + 30.0f);
         view.mouseDown (mouse (view, outDown, outDown));
         view.mouseDrag (mouse (view, outTarget, outDown));
         view.mouseUp (mouse (view, outTarget, outDown));

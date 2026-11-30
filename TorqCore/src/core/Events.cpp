@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <thread>
 
+#if defined(__APPLE__)
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+
 namespace tq
 {
 MessageLoop& MessageLoop::instance()
@@ -44,6 +48,9 @@ void MessageLoop::unregisterTimer (Timer* t)
 
 void MessageLoop::dispatchPending()
 {
+   #if defined(__APPLE__)
+    CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.0, true);
+   #endif
     // Drain async queue
     std::vector<std::function<void()>> batch;
     {
@@ -92,7 +99,11 @@ void MessageLoop::runUntil (int milliseconds)
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline)
             break;
+       #if defined(__APPLE__)
+        CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.001, true);
+       #else
         std::this_thread::sleep_for (std::chrono::milliseconds (1));
+       #endif
     }
     while (true);
 }

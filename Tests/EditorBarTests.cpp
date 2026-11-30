@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/EditorBar.h"
 #include "../Source/CopyLine.h"
 #include "../Source/AudioEdits.h"
@@ -13,7 +13,7 @@ namespace
     /** A mono file holding a sine at a level, 0.1 s at 48 kHz. */
     void loadSine (AudioEngine& engine, float level)
     {
-        juce::AudioBuffer<float> b (1, 4800);
+        torq::AudioBuffer<float> b (1, 4800);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, level * std::sin ((float) i * 0.05f));
@@ -34,7 +34,7 @@ namespace
             for (int y = area.getY(); y < mid; ++y)
                 if (image.getPixelAt (column, y) == Theme::waveform)
                 {
-                    most = juce::jmax (most, mid - y);
+                    most = torq::jmax (most, mid - y);
                     break;
                 }
 
@@ -66,30 +66,30 @@ namespace
         const auto at16 = reach (view, x);
 
         check (at1 > 10 && std::abs (at2 - 2 * at1) <= 2 && std::abs (at4 - 4 * at1) <= 4 && at8 == at16 && at8 >= at4,
-               "vertical zoom: a -12 dB sine reaches 2 and 4 times as far from the middle at 2x and 4x (" + juce::String (at1) + ", "
-                   + juce::String (at2) + ", " + juce::String (at4) + " pixels), where it fills the lane, and beyond that stops at the lane's edge ("
-                   + juce::String (at8) + " at 8x and 16x)");
+               "vertical zoom: a -12 dB sine reaches 2 and 4 times as far from the middle at 2x and 4x (" + torq::String (at1) + ", "
+                   + torq::String (at2) + ", " + torq::String (at4) + " pixels), where it fills the lane, and beyond that stops at the lane's edge ("
+                   + torq::String (at8) + " at 8x and 16x)");
 
         view.setVerticalZoom (500.0);
         const auto high = view.getVerticalZoom();
         view.setVerticalZoom (0.1);
-        check (juce::exactlyEqual (high, WaveformView::maxVerticalZoom) && juce::exactlyEqual (view.getVerticalZoom(), 1.0),
+        check (torq::exactlyEqual (high, WaveformView::maxVerticalZoom) && torq::exactlyEqual (view.getVerticalZoom(), 1.0),
                "vertical zoom: kept from 1x to 64x");
 
-        const auto now = juce::Time::getCurrentTime();
+        const auto now = torq::Time::getCurrentTime();
         const auto at = view.getWaveArea().getCentre().toFloat();
-        const juce::MouseEvent plain (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        const torq::MouseEvent plain (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                       &view, &view, now, at, now, 1, false);
-        juce::MouseWheelDetails up {};
+        torq::MouseWheelDetails up {};
         up.deltaY = 0.5f;
         const auto framesBefore = view.getVisibleFrames().getLength();
         view.mouseWheelMove (plain, up);
         const auto plainZoom = view.getVerticalZoom();
         const auto framesAfter = view.getVisibleFrames().getLength();
-        const juce::MouseEvent withOption (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::altModifier, 1.0f, 0.0f, 0.0f,
+        const torq::MouseEvent withOption (torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::altModifier, 1.0f, 0.0f, 0.0f,
                                      0.0f, 0.0f, &view, &view, now, at, now, 1, false);
         view.mouseWheelMove (withOption, up);
-        check (juce::exactlyEqual (plainZoom, 1.0) && framesAfter < framesBefore && std::abs (view.getVerticalZoom() - 2.0) < 1.0e-9,
+        check (torq::exactlyEqual (plainZoom, 1.0) && framesAfter < framesBefore && std::abs (view.getVerticalZoom() - 2.0) < 1.0e-9,
                "vertical zoom: Option-scrolling zooms vertically (here to 2x), plain scrolling zooms in time only");
     }
 
@@ -99,34 +99,34 @@ namespace
         loadSine (engine, 0.5f);
         WaveformView view (engine);
         view.setBounds (0, 0, 800, 300);
-        juce::ApplicationCommandManager commands;
+        torq::ApplicationCommandManager commands;
         EditorBar bar (commands, view, engine.document, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 });
-        juce::Array<int> ran;
+        torq::Array<int> ran;
         bar.run = [&] (int id) { ran.add (id); };
         bar.setBounds (0, 0, 800, EditorBar::height);
         view.setVerticalZoom (2.0);   // so that every button is on
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
 
         for (int id = 1; id <= 6; ++id)
             bar.getButton (id).triggerClick();
 
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         bool leftToRight = true;
 
         for (int id = 1; id < 6; ++id)
             leftToRight = leftToRight && bar.getButton (id).getRight() <= bar.getButton (id + 1).getX();
 
-        check (ran == juce::Array<int> { 1, 2, 3, 4, 5, 6 } && leftToRight && bar.getButton (6).getRight() <= bar.getWidth(),
+        check (ran == torq::Array<int> { 1, 2, 3, 4, 5, 6 } && leftToRight && bar.getButton (6).getRight() <= bar.getWidth(),
                "editor bar: zoom out, in and fit, then vertical out, in and full scale, left to right, each running its command");
 
         view.setVerticalZoom (1.0);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         const auto atOne = bar.getShownVertical() == "1x" && ! bar.getButton (4).isEnabled() && ! bar.getButton (6).isEnabled() && bar.getButton (5).isEnabled();
         view.setVerticalZoom (8.0);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         const auto atEight = bar.getShownVertical() == "8x" && bar.getButton (4).isEnabled() && bar.getButton (6).isEnabled();
         view.setVerticalZoom (64.0);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         check (atOne && atEight && bar.getShownVertical() == "64x" && ! bar.getButton (5).isEnabled(),
                "editor bar: shows the vertical zoom as it changes (1x, 8x, 64x), with out and full scale off at 1x and in off at 64x");
 
@@ -134,33 +134,33 @@ namespace
         // until there is a drawing or a box of frequencies.
         using Tool = EditorBar::Tool;
         ran.clear();
-        const auto lit = [&] { juce::String s; for (auto t : { Tool::time, Tool::box, Tool::lasso, Tool::brush, Tool::heal }) s << (bar.getToolButton (t).getToggleState() ? "1" : "0"); return s; };
+        const auto lit = [&] { torq::String s; for (auto t : { Tool::time, Tool::box, Tool::lasso, Tool::brush, Tool::heal }) s << (bar.getToolButton (t).getToggleState() ? "1" : "0"); return s; };
         const auto timeLit = lit();
         view.setSpectralTool (WaveformView::SpectralTool::lasso);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         const auto lassoLit = lit();
         const auto healOff = ! bar.getToolButton (Tool::heal).isEnabled();
 
         for (auto t : { Tool::time, Tool::box, Tool::lasso, Tool::brush, Tool::heal })
             bar.getToolButton (t).triggerClick();   // Heal is off, so it does nothing
 
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         auto place = view.getPlace();
         SpectralEdit::Stroke stroke;
         stroke.lasso = { { 1000.0, 9.0 }, { 5000.0, 9.0 }, { 5000.0, 11.0 }, { 1000.0, 11.0 } };
         place.shape.strokes.push_back (stroke);
         place.selection = { 1000, 5000 };
         view.setPlace (place);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         bar.getToolButton (Tool::heal).triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         const auto fields = bar.getFields();
         const auto toolsFirst = bar.getToolButton (Tool::heal).getRight() < (fields.empty() || fields[0].bounds.isEmpty() ? bar.getWidth() : fields[0].bounds.getX())
                                 && bar.getToolButton (Tool::time).getX() < bar.getToolButton (Tool::box).getX()
                                 && bar.getToolButton (Tool::box).getX() < bar.getToolButton (Tool::lasso).getX()
                                 && bar.getToolButton (Tool::lasso).getX() < bar.getToolButton (Tool::brush).getX()
                                 && bar.getToolButton (Tool::brush).getRight() < bar.getToolButton (Tool::heal).getX();
-        check (timeLit == "10000" && lassoLit == "00100" && healOff && ran == juce::Array<int> { 9, 10, 11, 12, 13 } && toolsFirst
+        check (timeLit == "10000" && lassoLit == "00100" && healOff && ran == torq::Array<int> { 9, 10, 11, 12, 13 } && toolsFirst
                    && bar.getToolButton (Tool::heal).isEnabled() && ! bar.getToolButton (Tool::heal).getToggleState(),
                "editor bar: the tool buttons sit left of the times in order (Time, Box, Lasso, Brush, then Heal), the tool in hand is lit (" + timeLit + " then "
                    + lassoLit + "), each runs its command, and Heal does nothing until there is a drawing");
@@ -168,10 +168,10 @@ namespace
         {
             ran.clear();
             bar.getToolButton (Tool::hand).triggerClick();
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
-            const auto runs = ran == juce::Array<int> { 14 } && bar.getToolButton (Tool::heal).getRight() < bar.getToolButton (Tool::hand).getX();
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
+            const auto runs = ran == torq::Array<int> { 14 } && bar.getToolButton (Tool::heal).getRight() < bar.getToolButton (Tool::hand).getX();
             view.setSpectralTool (WaveformView::SpectralTool::hand);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
             const auto handLit = bar.getToolButton (Tool::hand).getToggleState() && lit() == "00000";
             auto zoomed = view.getPlace();
             zoomed.selection = {};
@@ -182,8 +182,8 @@ namespace
             view.zoomIn();
             const auto mouse = [&view] (float x, float downX)
             {
-                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { x, 150.0f }, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                         &view, &view, juce::Time::getCurrentTime(), { downX, 150.0f }, juce::Time::getCurrentTime(), 1, std::abs (x - downX) > 0.5f);
+                return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), { x, 150.0f }, torq::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                         &view, &view, torq::Time::getCurrentTime(), { downX, 150.0f }, torq::Time::getCurrentTime(), 1, std::abs (x - downX) > 0.5f);
             };
             const auto before = view.getVisibleFrames();
             view.mouseDown (mouse (400.0f, 400.0f));
@@ -210,9 +210,9 @@ namespace
         WaveformView view (engine);
         view.setBounds (0, 0, 800, 300);
         view.zoomToFit();
-        juce::ApplicationCommandManager commands;
+        torq::ApplicationCommandManager commands;
         EditorBar bar (commands, view, engine.document, { 1, 2, 3, 4, 5, 6, 7, 8 });
-        juce::Array<int> ran;
+        torq::Array<int> ran;
         bar.run = [&] (int id) { ran.add (id); };
         bar.setBounds (0, 0, 1100, EditorBar::height);   // room for all three: Windows' monospaced font (Courier New) is wider than the Mac's
 
@@ -220,13 +220,13 @@ namespace
         const auto settle = [] (std::function<bool()> done)
         {
             for (int i = 0; i < 50 && ! done(); ++i)
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         };
 
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);   // the file's arrival, which puts the cursor at the start
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (100);   // the file's arrival, which puts the cursor at the start
         view.setCursor (1200);
         settle ([&] { return f[0].text == "0:00.025"; });
-        const auto dash = juce::String::fromUTF8 ("\xe2\x80\x93");
+        const auto dash = torq::String::fromUTF8 ("\xe2\x80\x93");
         const auto before = f[0].text + " | " + f[1].text + " | " + f[2].text;
 
         view.setSelection ({ 960, 2400 });
@@ -242,24 +242,24 @@ namespace
             ordered = ordered && ! f[i].bounds.isEmpty() && (i == 0 || f[i - 1].bounds.getRight() < f[i].bounds.getX())
                       && f[i].bounds.getRight() < bar.getButton (1).getX();
 
-        const auto now = juce::Time::getCurrentTime();
-        const auto clickAt = [&] (juce::Point<int> p)
+        const auto now = torq::Time::getCurrentTime();
+        const auto clickAt = [&] (torq::Point<int> p)
         {
-            bar.mouseUp (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p.toFloat(), {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+            bar.mouseUp (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), p.toFloat(), {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                            &bar, &bar, now, p.toFloat(), now, 1, false));
         };
 
         clickAt (f[0].bounds.getCentre());
         clickAt (f[1].bounds.getCentre());
         clickAt (f[2].bounds.getCentre());
-        juce::String placed;
+        torq::String placed;
 
         for (const auto& field : f)
             placed << field.bounds.getX() << "+" << field.bounds.getWidth() << " ";
 
-        check (ordered && ran == juce::Array<int> { 7, 8 },
+        check (ordered && ran == torq::Array<int> { 7, 8 },
                "editor bar: the fields sit left to right before the zoom controls; a click on the cursor runs Go to Time, on the selection Set Selection, and on the view nothing"
-               " (fields at " + placed + "before " + juce::String (bar.getButton (1).getX()) + ")");
+               " (fields at " + placed + "before " + torq::String (bar.getButton (1).getX()) + ")");
 
         // Narrowing it a pixel at a time: the fields go from the right, and those left stay clear of the zoom controls.
         int viewGone = 0, selectionGone = 0, cursorGone = 0;
@@ -278,8 +278,8 @@ namespace
         }
 
         check (clear && viewGone > selectionGone && selectionGone > cursorGone && cursorGone > 0,
-               "editor bar: narrowed, the view's field goes first (at " + juce::String (viewGone) + " pixels), then the selection's ("
-                   + juce::String (selectionGone) + "), then the cursor's (" + juce::String (cursorGone) + "), and none overlaps the zoom controls");
+               "editor bar: narrowed, the view's field goes first (at " + torq::String (viewGone) + " pixels), then the selection's ("
+                   + torq::String (selectionGone) + "), then the cursor's (" + torq::String (cursorGone) + "), and none overlaps the zoom controls");
 
         view.setVerticalZoom (1.0);
     }
@@ -295,31 +295,31 @@ namespace
         const auto wasShown = line.getShownText();
         const auto tall = line.getHeight() > 40 && line.getValueArea().getY() > 30 && line.getValueArea().getHeight() > 10;
         const auto on = line.getValueArea().getCentre().toFloat();
-        juce::SystemClipboard::copyTextToClipboard ("before");
-        const auto event = [&line] (juce::Point<float> at, juce::Point<float> down, juce::ModifierKeys mods, bool dragged)
+        torq::SystemClipboard::copyTextToClipboard ("before");
+        const auto event = [&line] (torq::Point<float> at, torq::Point<float> down, torq::ModifierKeys mods, bool dragged)
         {
-            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                     &line, &line, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, dragged);
+            return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     &line, &line, torq::Time::getCurrentTime(), down, torq::Time::getCurrentTime(), 1, dragged);
         };
-        line.mouseUp (event ({ 10.0f, 10.0f }, { 10.0f, 10.0f }, juce::ModifierKeys::leftButtonModifier, false));
-        const auto aboveNothing = juce::SystemClipboard::getTextFromClipboard() == "before" && ! line.isShowingCopied();
-        line.mouseUp (event (on, on, juce::ModifierKeys::leftButtonModifier, false));
-        const auto copiedLeft = juce::SystemClipboard::getTextFromClipboard() == "value-1" && line.isShowingCopied() && line.getShownText() == "Copied";
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (1700);
+        line.mouseUp (event ({ 10.0f, 10.0f }, { 10.0f, 10.0f }, torq::ModifierKeys::leftButtonModifier, false));
+        const auto aboveNothing = torq::SystemClipboard::getTextFromClipboard() == "before" && ! line.isShowingCopied();
+        line.mouseUp (event (on, on, torq::ModifierKeys::leftButtonModifier, false));
+        const auto copiedLeft = torq::SystemClipboard::getTextFromClipboard() == "value-1" && line.isShowingCopied() && line.getShownText() == "Copied";
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (1700);
         const auto back = ! line.isShowingCopied() && line.getShownText() == wasShown;
-        juce::SystemClipboard::copyTextToClipboard ("before");
-        line.mouseUp (event (on, on, juce::ModifierKeys::rightButtonModifier, false));
-        const auto copiedRight = juce::SystemClipboard::getTextFromClipboard() == "value-1";
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (1700);
-        juce::SystemClipboard::copyTextToClipboard ("before");
-        line.mouseUp (event (on + juce::Point<float> (30.0f, 0.0f), on, juce::ModifierKeys::leftButtonModifier, true));
-        const auto dragNothing = juce::SystemClipboard::getTextFromClipboard() == "before" && ! line.isShowingCopied();
+        torq::SystemClipboard::copyTextToClipboard ("before");
+        line.mouseUp (event (on, on, torq::ModifierKeys::rightButtonModifier, false));
+        const auto copiedRight = torq::SystemClipboard::getTextFromClipboard() == "value-1";
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (1700);
+        torq::SystemClipboard::copyTextToClipboard ("before");
+        line.mouseUp (event (on + torq::Point<float> (30.0f, 0.0f), on, torq::ModifierKeys::leftButtonModifier, true));
+        const auto dragNothing = torq::SystemClipboard::getTextFromClipboard() == "before" && ! line.isShowingCopied();
         const auto all = wasShown == "value-1" && tall && aboveNothing && copiedLeft && back && copiedRight && dragNothing;
         check (all, "copy line: the text laid out above the value (wrapped at the width), a click on the value with either button copies it and reads Copied for a moment, "
                     "then the value again; a drag, or a click on the text above, copies nothing"
-               + juce::String (all ? "" : " (failed:") + juce::String (wasShown == "value-1" ? "" : " shown") + juce::String (tall ? "" : " layout")
-               + juce::String (aboveNothing ? "" : " above") + juce::String (copiedLeft ? "" : " left") + juce::String (back ? "" : " back")
-               + juce::String (copiedRight ? "" : " right") + juce::String (dragNothing ? "" : " drag") + juce::String (all ? "" : ")"));
+               + torq::String (all ? "" : " (failed:") + torq::String (wasShown == "value-1" ? "" : " shown") + torq::String (tall ? "" : " layout")
+               + torq::String (aboveNothing ? "" : " above") + torq::String (copiedLeft ? "" : " left") + torq::String (back ? "" : " back")
+               + torq::String (copiedRight ? "" : " right") + torq::String (dragNothing ? "" : " drag") + torq::String (all ? "" : ")"));
     }
 }
 

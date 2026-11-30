@@ -14,9 +14,9 @@ namespace FileFades
 
     struct Fade
     {
-        juce::int64 frames = 0;
+        torq::int64 frames = 0;
         float curve = 0.0f;
-        bool operator== (const Fade& o) const    { return frames == o.frames && juce::exactlyEqual (curve, o.curve); }
+        bool operator== (const Fade& o) const    { return frames == o.frames && torq::exactlyEqual (curve, o.curve); }
         bool operator!= (const Fade& o) const    { return ! (*this == o); }
     };
 
@@ -40,12 +40,12 @@ namespace FileFades
         Fade set (AudioDocument&, bool out, Fade);
 
         /** The longest a fade can be, given the other one. */
-        juce::int64 maxFrames (const AudioDocument&, bool out) const;
+        torq::int64 maxFrames (const AudioDocument&, bool out) const;
 
     private:
         std::shared_ptr<const AudioSnapshot> base;   // the audio before the fades
         Fade in, out;
         int stepPosition = -1;
-        juce::uint32 stepVersion = 0;
+        torq::uint32 stepVersion = 0;
     };
 }

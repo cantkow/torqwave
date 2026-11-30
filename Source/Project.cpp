@@ -10,9 +10,9 @@ namespace
     constexpr int formatVersion = 1;
 
     /** A path as written: relative to the project's folder when inside it. */
-    void writePath (juce::XmlElement& e, const juce::String& name, const juce::File& file, const juce::File& project)
+    void writePath (torq::XmlElement& e, const torq::String& name, const torq::File& file, const torq::File& project)
     {
-        if (file == juce::File())
+        if (file == torq::File())
             return;
 
         const auto folder = project.getParentDirectory();
@@ -23,30 +23,30 @@ namespace
     }
 
     /** A path as read: the relative one when it is there (the folder moved), otherwise the full one. */
-    juce::File readPath (const juce::XmlElement& e, const juce::String& name, const juce::File& project)
+    torq::File readPath (const torq::XmlElement& e, const torq::String& name, const torq::File& project)
     {
         if (const auto relative = e.getStringAttribute (name + "Relative"); relative.isNotEmpty())
             if (const auto f = project.getParentDirectory().getChildFile (relative); f.exists())
                 return f;
 
         const auto full = e.getStringAttribute (name);
-        return full.isNotEmpty() && juce::File::isAbsolutePath (full) ? juce::File (full) : juce::File();
+        return full.isNotEmpty() && torq::File::isAbsolutePath (full) ? torq::File (full) : torq::File();
     }
 
-    juce::String int64Text (juce::int64 v)   { return juce::String (v); }
-    juce::int64 int64Of (const juce::XmlElement& e, const char* name)   { return e.getStringAttribute (name).getLargeIntValue(); }
+    torq::String int64Text (torq::int64 v)   { return torq::String (v); }
+    torq::int64 int64Of (const torq::XmlElement& e, const char* name)   { return e.getStringAttribute (name).getLargeIntValue(); }
 
-    const juce::StringArray infoFields { "title", "artist", "album", "genre", "year", "track", "comment",
+    const torq::StringArray infoFields { "title", "artist", "album", "genre", "year", "track", "comment",
                                          "description", "originator", "originatorReference", "originationDate", "originationTime" };
 
-    juce::String* infoField (FileInfo& i, int index)
+    torq::String* infoField (FileInfo& i, int index)
     {
-        juce::String* fields[] = { &i.title, &i.artist, &i.album, &i.genre, &i.year, &i.track, &i.comment,
+        torq::String* fields[] = { &i.title, &i.artist, &i.album, &i.genre, &i.year, &i.track, &i.comment,
                                    &i.description, &i.originator, &i.originatorReference, &i.originationDate, &i.originationTime };
         return fields[index];
     }
 
-    void writeStep (juce::XmlElement& e, const History::Step& s)
+    void writeStep (torq::XmlElement& e, const History::Step& s)
     {
         e.setAttribute ("channels", s.channels);
         e.setAttribute ("rate", s.sampleRate);
@@ -81,10 +81,10 @@ namespace
         info->setAttribute ("timeReference", int64Text (s.info.timeReference));
 
         if (s.rackApplied != nullptr)
-            e.createNewChildElement ("RACKAPPLIED")->addChildElement (new juce::XmlElement (*s.rackApplied));
+            e.createNewChildElement ("RACKAPPLIED")->addChildElement (new torq::XmlElement (*s.rackApplied));
     }
 
-    History::Step readStep (const juce::XmlElement& e)
+    History::Step readStep (const torq::XmlElement& e)
     {
         History::Step s;
         s.channels = e.getIntAttribute ("channels");
@@ -109,18 +109,18 @@ namespace
 
         if (auto* applied = e.getChildByName ("RACKAPPLIED"))
             if (auto* rack = applied->getFirstChildElement())
-                s.rackApplied = std::make_shared<const juce::XmlElement> (*rack);
+                s.rackApplied = std::make_shared<const torq::XmlElement> (*rack);
 
         return s;
     }
 }
 
-juce::File filesFolder (const juce::File& project)
+torq::File filesFolder (const torq::File& project)
 {
     return project.getSiblingFile (project.getFileNameWithoutExtension() + " Files");
 }
 
-juce::File historyFolder (const juce::File& project)
+torq::File historyFolder (const torq::File& project)
 {
     return filesFolder (project).getChildFile ("History");
 }
@@ -137,7 +137,7 @@ std::shared_ptr<History> historyOf (const AudioDocument& doc)
     h->saved = doc.getSavedPosition();
     h->bitDepth = doc.getSourceBitDepth();
     std::map<const AudioBlock*, int> blockIndex;
-    std::map<const juce::MemoryBlock*, int> coverIndex;
+    std::map<const torq::MemoryBlock*, int> coverIndex;
 
     for (auto& s : steps)
     {
@@ -177,7 +177,7 @@ std::shared_ptr<History> historyOf (const AudioDocument& doc)
     return h;
 }
 
-juce::String writeHistory (History& h, const juce::File& folder, juce::AudioFormatManager& formats, const std::function<bool()>& keepGoing)
+torq::String writeHistory (History& h, const torq::File& folder, torq::AudioFormatManager& formats, const std::function<bool()>& keepGoing)
 {
     if (! folder.createDirectory())
         return "Could not make the folder " + folder.getFullPathName();
@@ -191,7 +191,7 @@ juce::String writeHistory (History& h, const juce::File& folder, juce::AudioForm
             return "Stopped.";
 
         const auto& block = h.blocks[k];
-        const auto target = folder.getChildFile ("Block " + juce::String ((int) k + 1) + ".wav");
+        const auto target = folder.getChildFile ("Block " + torq::String ((int) k + 1) + ".wav");
         const AudioSnapshot whole (block->getNumChannels(), { { block, 0, block->getNumFrames() } });
 
         // The rate in the WAV doesn't matter: the steps say theirs.
@@ -203,7 +203,7 @@ juce::String writeHistory (History& h, const juce::File& folder, juce::AudioForm
 
     for (size_t k = 0; k < h.covers.size(); ++k)
     {
-        const auto target = folder.getChildFile ("Cover " + juce::String ((int) k + 1) + ".bin");
+        const auto target = folder.getChildFile ("Cover " + torq::String ((int) k + 1) + ".bin");
 
         if (! target.replaceWithData (h.covers[k]->getData(), h.covers[k]->getSize()))
             return "Could not write " + target.getFullPathName();
@@ -214,7 +214,7 @@ juce::String writeHistory (History& h, const juce::File& folder, juce::AudioForm
     return {};
 }
 
-std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioFormatManager& formats)
+std::vector<AudioDocument::Step> readHistory (const History& h, torq::AudioFormatManager& formats)
 {
     std::vector<AudioDocument::Snapshot> blocks;
 
@@ -228,11 +228,11 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
         blocks.push_back (loaded.snapshot);
     }
 
-    std::vector<std::shared_ptr<const juce::MemoryBlock>> covers;
+    std::vector<std::shared_ptr<const torq::MemoryBlock>> covers;
 
     for (auto& f : h.coverFiles)
     {
-        auto m = std::make_shared<juce::MemoryBlock>();
+        auto m = std::make_shared<torq::MemoryBlock>();
         f.loadFileAsData (*m);
         covers.push_back (std::move (m));
     }
@@ -245,7 +245,7 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
 
         for (auto& p : s.pieces)
         {
-            if (! juce::isPositiveAndBelow (p.block, (int) blocks.size()) || p.offset < 0 || p.offset + p.length > blocks[(size_t) p.block]->getNumFrames()
+            if (! torq::isPositiveAndBelow (p.block, (int) blocks.size()) || p.offset < 0 || p.offset + p.length > blocks[(size_t) p.block]->getNumFrames()
                 || blocks[(size_t) p.block]->getNumChannels() != s.channels)
                 return {};
 
@@ -255,7 +255,7 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
 
         auto info = s.info;
 
-        if (juce::isPositiveAndBelow (s.cover, (int) covers.size()))
+        if (torq::isPositiveAndBelow (s.cover, (int) covers.size()))
             info.cover = covers[(size_t) s.cover];
 
         out.push_back ({ std::make_shared<const AudioSnapshot> (s.channels, std::move (segments)), s.markers, s.sampleRate, s.description,
@@ -265,9 +265,9 @@ std::vector<AudioDocument::Step> readHistory (const History& h, juce::AudioForma
     return out;
 }
 
-std::unique_ptr<juce::XmlElement> toXml (const State& state, const juce::File& project)
+std::unique_ptr<torq::XmlElement> toXml (const State& state, const torq::File& project)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_PROJECT");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_PROJECT");
     xml->setAttribute ("version", formatVersion);
     xml->setAttribute ("active", state.active);
     xml->setAttribute ("multitrack", state.multitrack);
@@ -305,18 +305,18 @@ std::unique_ptr<juce::XmlElement> toXml (const State& state, const juce::File& p
         }
     }
 
-    if (state.session != juce::File())
+    if (state.session != torq::File())
         writePath (*xml->createNewChildElement ("SESSION"), "path", state.session, project);
 
     auto* rack = xml->createNewChildElement ("RACK");
 
     if (state.rack != nullptr)
-        rack->addChildElement (new juce::XmlElement (*state.rack));
+        rack->addChildElement (new torq::XmlElement (*state.rack));
 
     return xml;
 }
 
-Loaded fromXml (const juce::XmlElement& xml, const juce::File& project)
+Loaded fromXml (const torq::XmlElement& xml, const torq::File& project)
 {
     Loaded out;
 
@@ -346,17 +346,17 @@ Loaded fromXml (const juce::XmlElement& xml, const juce::File& project)
             OpenFile f;
             f.file = file;
             f.video = readPath (*e, "video", project);
-            f.place.selection = { int64Of (*e, "selectionStart"), juce::jmax (int64Of (*e, "selectionStart"), int64Of (*e, "selectionEnd")) };
+            f.place.selection = { int64Of (*e, "selectionStart"), torq::jmax (int64Of (*e, "selectionStart"), int64Of (*e, "selectionEnd")) };
             f.place.cursor = int64Of (*e, "cursor");
             f.place.viewStart = e->getDoubleAttribute ("viewStart");
-            f.place.framesPerPixel = juce::jmax (0.0, e->getDoubleAttribute ("framesPerPixel"));
-            f.place.band = { e->getDoubleAttribute ("bandLow"), juce::jmax (e->getDoubleAttribute ("bandLow"), e->getDoubleAttribute ("bandHigh")) };
+            f.place.framesPerPixel = torq::jmax (0.0, e->getDoubleAttribute ("framesPerPixel"));
+            f.place.band = { e->getDoubleAttribute ("bandLow"), torq::jmax (e->getDoubleAttribute ("bandLow"), e->getDoubleAttribute ("bandHigh")) };
 
             if (! file.existsAsFile())
             {
-                out.missing.add (file != juce::File() ? file.getFullPathName() : e->getStringAttribute ("path"));
+                out.missing.add (file != torq::File() ? file.getFullPathName() : e->getStringAttribute ("path"));
 
-                if (file != juce::File())
+                if (file != torq::File())
                     out.missingFiles.push_back (f);
 
                 ++index;
@@ -404,22 +404,22 @@ Loaded fromXml (const juce::XmlElement& xml, const juce::File& project)
 
         if (! s.session.existsAsFile())
         {
-            out.missing.add (s.session != juce::File() ? s.session.getFullPathName() : session->getStringAttribute ("path"));
+            out.missing.add (s.session != torq::File() ? s.session.getFullPathName() : session->getStringAttribute ("path"));
             out.missingSession = s.session;
-            s.session = juce::File();
+            s.session = torq::File();
         }
     }
 
     if (auto* rack = xml.getChildByName ("RACK"); rack != nullptr && rack->getFirstChildElement() != nullptr)
-        s.rack = std::make_shared<const juce::XmlElement> (*rack->getFirstChildElement());
+        s.rack = std::make_shared<const torq::XmlElement> (*rack->getFirstChildElement());
 
     return out;
 }
 
-juce::String save (const State& state, const juce::File& project)
+torq::String save (const State& state, const torq::File& project)
 {
     const auto xml = toXml (state, project);
-    juce::TemporaryFile temp (project);
+    torq::TemporaryFile temp (project);
 
     if (! xml->writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
         return "Could not write " + project.getFullPathName();
@@ -427,9 +427,9 @@ juce::String save (const State& state, const juce::File& project)
     return {};
 }
 
-Loaded load (const juce::File& project)
+Loaded load (const torq::File& project)
 {
-    const auto xml = juce::parseXML (project);
+    const auto xml = torq::parseXML (project);
 
     if (xml == nullptr)
     {
@@ -442,11 +442,11 @@ Loaded load (const juce::File& project)
 }
 
 //==============================================================================
-std::vector<Copy> copiesNeeded (const OpenFiles& files, const juce::File& project)
+std::vector<Copy> copiesNeeded (const OpenFiles& files, const torq::File& project)
 {
     std::vector<Copy> out;
     const auto folder = filesFolder (project);
-    juce::StringArray taken;
+    torq::StringArray taken;
 
     for (int i = 0; i < files.size(); ++i)
     {
@@ -455,12 +455,12 @@ std::vector<Copy> copiesNeeded (const OpenFiles& files, const juce::File& projec
         if (! doc.hasAudio() || (! doc.isDirty() && doc.getFile().existsAsFile()))
             continue;
 
-        const auto stem = doc.getFile() != juce::File() ? doc.getFile().getFileNameWithoutExtension() : juce::String ("Untitled");
+        const auto stem = doc.getFile() != torq::File() ? doc.getFile().getFileNameWithoutExtension() : torq::String ("Untitled");
         auto target = folder.getChildFile (stem + ".wav");
 
         // Not over a file of another open document or one already there, unless it is this one's own.
         for (int n = 2; taken.contains (target.getFullPathName()) || (target.exists() && target != doc.getFile()); ++n)
-            target = folder.getChildFile (stem + " " + juce::String (n) + ".wav");
+            target = folder.getChildFile (stem + " " + torq::String (n) + ".wav");
 
         taken.add (target.getFullPathName());
         out.push_back ({ i, doc.getSnapshot(), doc.getSampleRate(), doc.getMarkers(), doc.getInfo(), target });
@@ -469,7 +469,7 @@ std::vector<Copy> copiesNeeded (const OpenFiles& files, const juce::File& projec
     return out;
 }
 
-juce::String writeCopies (const std::vector<Copy>& copies, juce::AudioFormatManager& formats, const std::function<bool (float)>& progress)
+torq::String writeCopies (const std::vector<Copy>& copies, torq::AudioFormatManager& formats, const std::function<bool (float)>& progress)
 {
     for (size_t i = 0; i < copies.size(); ++i)
     {
@@ -491,24 +491,24 @@ juce::String writeCopies (const std::vector<Copy>& copies, juce::AudioFormatMana
 void adoptCopies (OpenFiles& files, const std::vector<Copy>& copies)
 {
     for (auto& c : copies)
-        if (juce::isPositiveAndBelow (c.index, files.size()))
+        if (torq::isPositiveAndBelow (c.index, files.size()))
             if (auto& doc = files.documentAt (c.index); doc.getSnapshot() == c.snapshot)
                 doc.markSaved (c.target, 32);
 }
 
-std::pair<juce::File, juce::String> saveSession (AudioEngine& engine, const juce::File& project)
+std::pair<torq::File, torq::String> saveSession (AudioEngine& engine, const torq::File& project)
 {
     auto& session = engine.session;
     const auto state = session.getState();
     auto file = session.getFile();
 
-    if (file == juce::File() && state->tracks.empty())
+    if (file == torq::File() && state->tracks.empty())
         return {};   // no session to keep
 
-    if (file != juce::File() && ! session.isDirty() && file.existsAsFile())
+    if (file != torq::File() && ! session.isDirty() && file.existsAsFile())
         return { file, {} };
 
-    if (file == juce::File())
+    if (file == torq::File())
     {
         const auto folder = filesFolder (project);
 
@@ -520,11 +520,11 @@ std::pair<juce::File, juce::String> saveSession (AudioEngine& engine, const juce
 
     // A session kept in the project's folder takes its samplers' samples with it, into Samples there.
     const auto inProject = file.isAChildOf (filesFolder (project));
-    juce::String sampleError;
-    std::vector<std::pair<juce::File, juce::File>> samples;
-    juce::StringArray missingSamples;
+    torq::String sampleError;
+    std::vector<std::pair<torq::File, torq::File>> samples;
+    torq::StringArray missingSamples;
 
-    const auto effects = [&] (juce::uint32 id)
+    const auto effects = [&] (torq::uint32 id)
     {
         auto xml = engine.getTrackEffects().createXml (id);
 
@@ -544,7 +544,7 @@ std::pair<juce::File, juce::String> saveSession (AudioEngine& engine, const juce
     return { file, {} };
 }
 
-State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioEngine& engine, bool multitrack, const juce::File& session)
+State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioEngine& engine, bool multitrack, const torq::File& session)
 {
     State s;
     s.multitrack = multitrack;
@@ -555,7 +555,7 @@ State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioE
     {
         const auto& doc = files.documentAt (i);
 
-        if (doc.getFile() == juce::File())
+        if (doc.getFile() == torq::File())
             continue;
 
         if (i == files.getActiveIndex())
@@ -564,7 +564,7 @@ State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioE
         s.files.push_back ({ doc.getFile(), doc.getVideo(), i == files.getActiveIndex() ? activePlace : files.placeAt (i), nullptr });
     }
 
-    s.active = juce::jlimit (0, juce::jmax (0, (int) s.files.size() - 1), s.active);
+    s.active = torq::jlimit (0, torq::jmax (0, (int) s.files.size() - 1), s.active);
     return s;
 }
 
@@ -577,10 +577,10 @@ void attachHistories (State& state, const OpenFiles& files, const std::vector<st
     {
         const auto& doc = files.documentAt (i);
 
-        if (doc.getFile() == juce::File())
+        if (doc.getFile() == torq::File())
             continue;
 
-        if (auto h = juce::isPositiveAndBelow (i, (int) histories.size()) ? histories[(size_t) i] : nullptr)
+        if (auto h = torq::isPositiveAndBelow (i, (int) histories.size()) ? histories[(size_t) i] : nullptr)
         {
             const auto steps = doc.getSteps();
 
@@ -635,7 +635,7 @@ Restored restoreFiles (const State& state, OpenFiles& files, AudioEngine& engine
             engine.adoptFile (f.file, std::move (loaded));
         }
 
-        if (f.video != juce::File())
+        if (f.video != torq::File())
             engine.document.setVideo (f.video);
 
         openedAt[i] = files.getActiveIndex();
@@ -643,7 +643,7 @@ Restored restoreFiles (const State& state, OpenFiles& files, AudioEngine& engine
     }
 
     // Each is aside with its place; the one to show is brought in (or stays, as the last opened).
-    const auto wanted = juce::isPositiveAndBelow (state.active, (int) openedAt.size()) ? openedAt[(size_t) state.active] : -1;
+    const auto wanted = torq::isPositiveAndBelow (state.active, (int) openedAt.size()) ? openedAt[(size_t) state.active] : -1;
 
     if (wanted >= 0 && wanted != files.getActiveIndex())
         out.place = files.activate (wanted, previous).value_or (FilePlace {});

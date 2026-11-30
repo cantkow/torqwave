@@ -14,7 +14,7 @@
     for each band, which can be dragged (the wheel sets a bell's width, a double click puts a band
     back to 0 dB); the compressor's curve, and how far it turned the pad's last hit down. Every
     curve is a path sampled once for each pixel of the display, stroked with round joints. */
-class DrumPadEffectsView final : public juce::Component
+class DrumPadEffectsView final : public torq::Component
 {
 public:
     enum Page { filterPage, envPage, transPage, satPage, eqPage, compPage, numPages };
@@ -22,7 +22,7 @@ public:
     explicit DrumPadEffectsView (BuiltInEffects::BasicDrumsProcessor&);
 
     /** The pad whose effects are shown, and its colour. */
-    void show (int pad, juce::Colour);
+    void show (int pad, torq::Colour);
 
     /** The window's timer: takes in changes made elsewhere (a preset, a kit), the compressor's
         meter, and the transient page's picture when the sound has changed. */
@@ -36,61 +36,61 @@ public:
     std::function<void()> onPageChanged;
 
     /** Where a page's controls go, in this component; and whether the FILTER tab's dot is lit. */
-    juce::Rectangle<int> getPageBounds() const;
+    torq::Rectangle<int> getPageBounds() const;
     void setFilterLit (bool);
 
-    static juce::StringArray pageNames();
+    static torq::StringArray pageNames();
 
     /** For the tests: whether a tab's dot is lit; the switch of the page shown; a knob of it by its
         label, as it reads and turned to a value; its selector; a drag of an EQ point; the meter's words. */
     bool isLit (int page) const;
     bool isOn() const                                { return onSwitch.isOn(); }
     void clickSwitch();
-    juce::StringArray getKnobLabels() const;
-    juce::String getKnobText (const juce::String& label) const;
-    bool turnKnob (const juce::String& label, float value);
-    juce::String getSelectorText() const             { return selector.isVisible() ? selector.getText() : juce::String(); }
+    torq::StringArray getKnobLabels() const;
+    torq::String getKnobText (const torq::String& label) const;
+    bool turnKnob (const torq::String& label, float value);
+    torq::String getSelectorText() const             { return selector.isVisible() ? selector.getText() : torq::String(); }
     void stepSelector (int by)                       { selector.step (by); }
     void dragPoint (int band, double hz, float db);
-    juce::String getMeterText() const;
+    torq::String getMeterText() const;
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
 private:
     struct KnobSpec
     {
         DrumMachine::Fx fx;
-        juce::String label, tip;
+        torq::String label, tip;
         bool bipolar;
     };
 
     std::vector<KnobSpec> specs() const;
     void load();
     void layoutPage();
-    juce::Rectangle<int> tabBounds (int page) const;
-    juce::Rectangle<float> pictureBounds() const;
-    juce::Rectangle<float> plotBounds() const;
+    torq::Rectangle<int> tabBounds (int page) const;
+    torq::Rectangle<float> pictureBounds() const;
+    torq::Rectangle<float> plotBounds() const;
     void renderTransient();
-    void paintEnvelope (juce::Graphics&, juce::Rectangle<float>, float scale) const;
-    void paintTransient (juce::Graphics&, juce::Rectangle<float>, float scale) const;
-    void paintSaturation (juce::Graphics&, juce::Rectangle<float>, float scale) const;
-    void paintEq (juce::Graphics&, juce::Rectangle<float>, float scale) const;
-    void paintCompressor (juce::Graphics&, juce::Rectangle<float>, float scale) const;
-    juce::Point<float> pointOf (int band, juce::Rectangle<float> plot) const;
+    void paintEnvelope (torq::Graphics&, torq::Rectangle<float>, float scale) const;
+    void paintTransient (torq::Graphics&, torq::Rectangle<float>, float scale) const;
+    void paintSaturation (torq::Graphics&, torq::Rectangle<float>, float scale) const;
+    void paintEq (torq::Graphics&, torq::Rectangle<float>, float scale) const;
+    void paintCompressor (torq::Graphics&, torq::Rectangle<float>, float scale) const;
+    torq::Point<float> pointOf (int band, torq::Rectangle<float> plot) const;
     void setBand (int band, double hz, float db);
 
     BuiltInEffects::BasicDrumsProcessor& drums;
     int pad = 0, page = filterPage, band = 1, dragging = -1;
-    juce::Colour colour;
+    torq::Colour colour;
     bool filterLit = false;
     DrumMachine::PadEffects fx;
-    juce::uint32 seen = 0;
+    torq::uint32 seen = 0;
 
     SoundControls::LedToggle onSwitch { "On" };
     SoundControls::StepSelector selector;
@@ -106,5 +106,5 @@ private:
     bool transientStale = true;
     float meterDb = 0.0f;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DrumPadEffectsView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DrumPadEffectsView)
 };

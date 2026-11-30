@@ -36,22 +36,22 @@ namespace tq
         return value < low ? low : (high < value ? high : value);
     }
 
-    template <typename T>
-    [[nodiscard]] constexpr bool isPositiveAndBelow (T value, T upperBound) noexcept
+    template <typename T, typename U = T>
+    [[nodiscard]] constexpr bool isPositiveAndBelow (T value, U upperBound) noexcept
     {
         if constexpr (std::is_signed_v<T>)
-            return value >= T (0) && value < upperBound;
+            return value >= T (0) && static_cast<std::common_type_t<T, U>> (value) < static_cast<std::common_type_t<T, U>> (upperBound);
         else
-            return value < upperBound;
+            return static_cast<std::common_type_t<T, U>> (value) < static_cast<std::common_type_t<T, U>> (upperBound);
     }
 
-    template <typename T>
-    [[nodiscard]] constexpr bool isPositiveAndNotGreaterThan (T value, T upperBound) noexcept
+    template <typename T, typename U = T>
+    [[nodiscard]] constexpr bool isPositiveAndNotGreaterThan (T value, U upperBound) noexcept
     {
         if constexpr (std::is_signed_v<T>)
-            return value >= T (0) && value <= upperBound;
+            return value >= T (0) && static_cast<std::common_type_t<T, U>> (value) <= static_cast<std::common_type_t<T, U>> (upperBound);
         else
-            return value <= upperBound;
+            return static_cast<std::common_type_t<T, U>> (value) <= static_cast<std::common_type_t<T, U>> (upperBound);
     }
 
     template <typename T>
@@ -116,6 +116,14 @@ namespace tq
             return { startPos, startPos + max (T (0), length) };
         }
 
+        [[nodiscard]] static constexpr Range between (T a, T b) noexcept
+        {
+            return a <= b ? Range (a, b) : Range (b, a);
+        }
+
+        void setStart (T newStart) noexcept { start = newStart; if (end < start) end = start; }
+        void setEnd (T newEnd) noexcept     { end = newEnd; if (start > end) start = end; }
+
         [[nodiscard]] constexpr T getStart() const noexcept   { return start; }
         [[nodiscard]] constexpr T getEnd() const noexcept     { return end; }
         [[nodiscard]] constexpr T getLength() const noexcept  { return end - start; }
@@ -140,6 +148,24 @@ namespace tq
             return other.start < end && start < other.end;
         }
 
+        [[nodiscard]] constexpr Range withLength (T newLength) const noexcept
+        {
+            return { start, start + max (T (0), newLength) };
+        }
+        [[nodiscard]] constexpr Range withStart (T newStart) const noexcept { return { newStart, max (newStart, end) }; }
+        [[nodiscard]] constexpr Range withEnd (T newEnd) const noexcept     { return { min (start, newEnd), newEnd }; }
+        [[nodiscard]] constexpr Range movedToStartAt (T newStart) const noexcept
+        {
+            return { newStart, newStart + getLength() };
+        }
+        [[nodiscard]] constexpr Range movedToEndAt (T newEnd) const noexcept
+        {
+            return { newEnd - getLength(), newEnd };
+        }
+        [[nodiscard]] constexpr Range operator+ (T shift) const noexcept { return { start + shift, end + shift }; }
+        [[nodiscard]] constexpr Range operator- (T shift) const noexcept { return { start - shift, end - shift }; }
+        [[nodiscard]] constexpr bool contains (Range other) const noexcept { return other.start >= start && other.end <= end; }
+
         constexpr bool operator== (const Range&) const noexcept = default;
 
     private:
@@ -159,12 +185,23 @@ namespace tq
         T skew { static_cast<T> (1) };
         bool symmetricSkew = false;
 
-        constexpr NormalisableRange() noexcept = default;
-        constexpr NormalisableRange (T rangeStart, T rangeEnd, T intervalValue = T (0), T skewFactor = T (1), bool symmetric = false) noexcept
+        using ValueRemappingFunction = std::function<T (T rangeStart, T rangeEnd, T valueToRemap)>;
+
+        NormalisableRange() noexcept = default;
+        NormalisableRange (T rangeStart, T rangeEnd, T intervalValue = T (0), T skewFactor = T (1), bool symmetric = false) noexcept
             : start (rangeStart), end (rangeEnd), interval (intervalValue), skew (skewFactor), symmetricSkew (symmetric) {}
+        NormalisableRange (T rangeStart, T rangeEnd,
+                           ValueRemappingFunction convertFrom0To1Func,
+                           ValueRemappingFunction convertTo0To1Func,
+                           ValueRemappingFunction snapToLegalValueFunc = {})
+            : start (rangeStart), end (rangeEnd),
+              from01Fn (std::move (convertFrom0To1Func)),
+              to01Fn (std::move (convertTo0To1Func)),
+              snapFn (std::move (snapToLegalValueFunc)) {}
 
         [[nodiscard]] T convertTo0to1 (T v) const noexcept
         {
+            if (to01Fn) return clamp (T (0), T (1), to01Fn (start, end, v));
             const T span = end - start;
             if (span <= T (0)) return T (0);
             const T proportion = clamp (T (0), T (1), (v - start) / span);
@@ -177,17 +214,22 @@ namespace tq
         [[nodiscard]] T convertFrom0to1 (T proportion) const noexcept
         {
             const T p = clamp (T (0), T (1), proportion);
+            if (from01Fn) return snapToLegalValue (from01Fn (start, end, p));
+            if (p <= T (0)) return start;
+            if (p >= T (1)) return end;
             T warped = p;
             if (skew != T (1))
             {
                 if (! symmetricSkew)
                 {
-                    warped = std::pow (p, T (1) / skew);
+                    warped = std::exp (std::log (p) / skew);
                 }
                 else
                 {
                     const T dist = static_cast<T> (2) * p - T (1);
-                    warped = (dist < T (0) ? -std::pow (-dist, T (1) / skew) : std::pow (dist, T (1) / skew)) * static_cast<T> (0.5) + static_cast<T> (0.5);
+                    warped = (dist < T (0) ? -std::exp (std::log (-dist) / skew)
+                                           : (dist > T (0) ? std::exp (std::log (dist) / skew) : T (0)))
+                             * static_cast<T> (0.5) + static_cast<T> (0.5);
                 }
             }
             return snapToLegalValue (start + (end - start) * warped);
@@ -195,6 +237,7 @@ namespace tq
 
         [[nodiscard]] T snapToLegalValue (T v) const noexcept
         {
+            if (snapFn) return snapFn (start, end, v);
             if (interval > T (0))
                 v = start + interval * std::floor ((v - start) / interval + static_cast<T> (0.5));
             return clamp (start, end, v);
@@ -207,6 +250,13 @@ namespace tq
                 skew = std::log (static_cast<T> (0.5)) / std::log ((centrePointValue - start) / span);
             symmetricSkew = false;
         }
+
+        [[nodiscard]] constexpr Range<T> getRange() const noexcept { return { start, end }; }
+
+    private:
+        ValueRemappingFunction from01Fn;
+        ValueRemappingFunction to01Fn;
+        ValueRemappingFunction snapFn;
     };
 
     //==========================================================================
@@ -405,6 +455,16 @@ namespace tq
         {
             return upperExclusive > 0 ? static_cast<int> (nextUint64() % static_cast<uint64_t> (upperExclusive)) : 0;
         }
+        [[nodiscard]] int nextInt (Range<int> range) noexcept
+        {
+            const int span = range.getLength();
+            return span <= 0 ? range.getStart() : (range.getStart() + nextInt (span));
+        }
+
+        [[nodiscard]] int nextInt() noexcept { return static_cast<int> (nextUint64()); }
+        [[nodiscard]] int64_t nextInt64() noexcept { return static_cast<int64_t> (nextUint64()); }
+        [[nodiscard]] bool nextBool() noexcept { return (nextUint64() & 1ull) != 0; }
+        [[nodiscard]] static Random& getSystemRandom() noexcept { static Random sys (0x123456789abcdef0ull); return sys; }
 
     private:
         uint64_t s[4] {};

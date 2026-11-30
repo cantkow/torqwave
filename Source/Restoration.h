@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "AudioEdits.h"
 
 /** Restoration: taking mains hum out, and rebuilding clipped peaks. */
@@ -25,7 +25,7 @@ namespace Restoration
         comes before start, and where there isn't a second of it, the audio turned about its first
         frame, so the hum goes from the first frame. Null for a range that is empty or settings
         that aren't valid. */
-    AudioEdits::Snapshot removeHum (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Hum&);
+    AudioEdits::Snapshot removeHum (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Hum&);
 
     /** Clipped peaks: runs of two or more samples in a row, of one sign, at or above a share of
         the channel's own peak in the range (so audio clipped at any level is found), and level
@@ -58,5 +58,5 @@ namespace Restoration
         whose rebuilt samples come out over four times the clipped level, keeps its cubics. Runs too near
         the range's edges to have them are left. With keepPeak, the range is then scaled so its
         peak is the level the clipped runs had. */
-    DeclipResult declip (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Declip&);
+    DeclipResult declip (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Declip&);
 }

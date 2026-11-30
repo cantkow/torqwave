@@ -38,9 +38,9 @@ const std::array<double, Oversampler4::taps>& Oversampler4::kernelTaps()
         {
             const auto n = k - centre;
             const auto x = 2.0 * cutoff * n;
-            const auto sinc = n == 0 ? 1.0 : std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x);
+            const auto sinc = n == 0 ? 1.0 : std::sin (torq::MathConstants<double>::pi * x) / (torq::MathConstants<double>::pi * x);
             const auto r = (double) n / centre;
-            h[(size_t) k] = sinc * besselI0 (beta * std::sqrt (juce::jmax (0.0, 1.0 - r * r))) / norm;
+            h[(size_t) k] = sinc * besselI0 (beta * std::sqrt (torq::jmax (0.0, 1.0 - r * r))) / norm;
             sum += h[(size_t) k];
         }
 
@@ -80,7 +80,7 @@ double Oversampler4::peakTick (double in) noexcept
                 index = 0;
         }
 
-        peak = juce::jmax (peak, std::abs (y * factor));
+        peak = torq::jmax (peak, std::abs (y * factor));
     }
 
     return peak;
@@ -92,7 +92,7 @@ double Oversampler4::responseDb (double f)
     std::complex<double> sum;
 
     for (int k = 0; k < taps; ++k)
-        sum += h[(size_t) k] * std::polar (1.0, -juce::MathConstants<double>::twoPi * f * k);
+        sum += h[(size_t) k] * std::polar (1.0, -torq::MathConstants<double>::twoPi * f * k);
 
     return 20.0 * std::log10 (std::max (1.0e-12, std::abs (sum)));
 }

@@ -3,16 +3,16 @@
 
 namespace
 {
-    juce::Range<float> scan (const float* samples, juce::int64 count)
+    torq::Range<float> scan (const float* samples, torq::int64 count)
     {
         if (count <= 0)
             return {};
 
-        auto r = juce::FloatVectorOperations::findMinAndMax (samples, (int) count);
+        auto r = torq::FloatVectorOperations::findMinAndMax (samples, (int) count);
         return r;
     }
 
-    juce::Range<float> merge (juce::Range<float> a, juce::Range<float> b, bool& haveA)
+    torq::Range<float> merge (torq::Range<float> a, torq::Range<float> b, bool& haveA)
     {
         if (! haveA)
         {
@@ -20,12 +20,12 @@ namespace
             return b;
         }
 
-        return { juce::jmin (a.getStart(), b.getStart()), juce::jmax (a.getEnd(), b.getEnd()) };
+        return { torq::jmin (a.getStart(), b.getStart()), torq::jmax (a.getEnd(), b.getEnd()) };
     }
 }
 
 //==============================================================================
-AudioBlock::AudioBlock (juce::AudioBuffer<float>&& samples)
+AudioBlock::AudioBlock (torq::AudioBuffer<float>&& samples)
     : data (std::move (samples))
 {
     const auto numChunks = (data.getNumSamples() + framesPerPeak - 1) / framesPerPeak;
@@ -39,20 +39,20 @@ AudioBlock::AudioBlock (juce::AudioBuffer<float>&& samples)
         for (int i = 0; i < numChunks; ++i)
         {
             const auto start = i * framesPerPeak;
-            chunkPeaks.push_back (scan (data.getReadPointer (ch, start), juce::jmin (framesPerPeak, data.getNumSamples() - start)));
+            chunkPeaks.push_back (scan (data.getReadPointer (ch, start), torq::jmin (framesPerPeak, data.getNumSamples() - start)));
         }
     }
 }
 
-juce::Range<float> AudioBlock::getPeak (int channel, juce::int64 start, juce::int64 end) const
+torq::Range<float> AudioBlock::getPeak (int channel, torq::int64 start, torq::int64 end) const
 {
-    start = juce::jlimit ((juce::int64) 0, getNumFrames(), start);
-    end   = juce::jlimit (start, getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, getNumFrames(), start);
+    end   = torq::jlimit (start, getNumFrames(), end);
 
     const auto* samples = data.getReadPointer (channel);
     const auto& chunkPeaks = peaks[(size_t) channel];
     bool have = false;
-    juce::Range<float> result;
+    torq::Range<float> result;
 
     // Raw samples up to the first chunk boundary, whole chunks from the table, raw samples after.
     const auto firstWhole = (start + framesPerPeak - 1) / framesPerPeak;
@@ -88,15 +88,15 @@ AudioSnapshot::AudioSnapshot (int channels, std::vector<Segment> segs)
     }
 }
 
-int AudioSnapshot::findSegment (juce::int64 frame) const
+int AudioSnapshot::findSegment (torq::int64 frame) const
 {
     const auto it = std::upper_bound (starts.begin(), starts.end(), frame);
     return (int) std::distance (starts.begin(), it) - 1;
 }
 
-void AudioSnapshot::read (juce::AudioBuffer<float>& dest, int destStart, juce::int64 start, int numFrames) const
+void AudioSnapshot::read (torq::AudioBuffer<float>& dest, int destStart, torq::int64 start, int numFrames) const
 {
-    const auto channelsToCopy = juce::jmin (numChannels, dest.getNumChannels());
+    const auto channelsToCopy = torq::jmin (numChannels, dest.getNumChannels());
 
     for (int ch = channelsToCopy; ch < dest.getNumChannels(); ++ch)
         dest.clear (ch, destStart, numFrames);
@@ -107,7 +107,7 @@ void AudioSnapshot::read (juce::AudioBuffer<float>& dest, int destStart, juce::i
 
     if (frame < 0)
     {
-        const auto silent = (int) juce::jmin ((juce::int64) remaining, -frame);
+        const auto silent = (int) torq::jmin ((torq::int64) remaining, -frame);
         for (int ch = 0; ch < channelsToCopy; ++ch)
             dest.clear (ch, out, silent);
 
@@ -122,7 +122,7 @@ void AudioSnapshot::read (juce::AudioBuffer<float>& dest, int destStart, juce::i
     {
         const auto& seg = segments[(size_t) index];
         const auto within = frame - starts[(size_t) index];
-        const auto count = (int) juce::jmin ((juce::int64) remaining, seg.length - within);
+        const auto count = (int) torq::jmin ((torq::int64) remaining, seg.length - within);
         jassert (count > 0);
 
         for (int ch = 0; ch < channelsToCopy; ++ch)
@@ -138,18 +138,18 @@ void AudioSnapshot::read (juce::AudioBuffer<float>& dest, int destStart, juce::i
             dest.clear (ch, out, remaining);
 }
 
-juce::Range<float> AudioSnapshot::getPeak (int channel, juce::int64 start, juce::int64 end) const
+torq::Range<float> AudioSnapshot::getPeak (int channel, torq::int64 start, torq::int64 end) const
 {
-    start = juce::jmax ((juce::int64) 0, start);
-    end = juce::jmin (end, totalFrames);
+    start = torq::jmax ((torq::int64) 0, start);
+    end = torq::jmin (end, totalFrames);
     bool have = false;
-    juce::Range<float> result;
+    torq::Range<float> result;
 
     for (auto index = findSegment (start); index >= 0 && index < (int) segments.size() && start < end; ++index)
     {
         const auto& seg = segments[(size_t) index];
         const auto within = start - starts[(size_t) index];
-        const auto count = juce::jmin (end - start, seg.length - within);
+        const auto count = torq::jmin (end - start, seg.length - within);
 
         result = merge (result, seg.block->getPeak (channel, seg.offset + within, seg.offset + within + count), have);
         start += count;
@@ -158,17 +158,17 @@ juce::Range<float> AudioSnapshot::getPeak (int channel, juce::int64 start, juce:
     return result;
 }
 
-std::vector<AudioSnapshot::Segment> AudioSnapshot::slice (juce::int64 start, juce::int64 end) const
+std::vector<AudioSnapshot::Segment> AudioSnapshot::slice (torq::int64 start, torq::int64 end) const
 {
-    start = juce::jlimit ((juce::int64) 0, totalFrames, start);
-    end   = juce::jlimit (start, totalFrames, end);
+    start = torq::jlimit ((torq::int64) 0, totalFrames, start);
+    end   = torq::jlimit (start, totalFrames, end);
     std::vector<Segment> result;
 
     for (auto index = findSegment (start); index >= 0 && index < (int) segments.size() && start < end; ++index)
     {
         const auto& seg = segments[(size_t) index];
         const auto within = start - starts[(size_t) index];
-        const auto count = juce::jmin (end - start, seg.length - within);
+        const auto count = torq::jmin (end - start, seg.length - within);
 
         result.push_back ({ seg.block, seg.offset + within, count });
         start += count;
@@ -186,7 +186,7 @@ AudioDocument::AudioDocument()
 
 AudioDocument::Snapshot AudioDocument::getSnapshot() const
 {
-    const juce::SpinLock::ScopedLockType sl (lock);
+    const torq::SpinLock::ScopedLockType sl (lock);
     return current;
 }
 
@@ -205,7 +205,7 @@ void AudioDocument::setCurrent (const Entry& entry)
     Snapshot previous;
 
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         previous = std::exchange (current, entry.snapshot);
     }
 
@@ -223,7 +223,7 @@ void AudioDocument::retire (Snapshot s)
         pendingRelease.push_back (std::move (s));
 }
 
-void AudioDocument::reset (Snapshot initial, double rate, const juce::File& f, int bitDepth, Markers markers, FileInfo info)
+void AudioDocument::reset (Snapshot initial, double rate, const torq::File& f, int bitDepth, Markers markers, FileInfo info)
 {
     for (auto& e : history)
         retire (std::move (e.snapshot));
@@ -233,33 +233,33 @@ void AudioDocument::reset (Snapshot initial, double rate, const juce::File& f, i
     history.push_back ({ std::move (initial), std::move (markers), rate, {}, std::move (info) });
     position = savedPosition = 0;
     file = f;
-    video = Video::isVideoFile (f) ? f : juce::File();
+    video = Video::isVideoFile (f) ? f : torq::File();
     sourceBitDepth = bitDepth;
     ++resetCount;
     setCurrent (history.back());
 }
 
-void AudioDocument::apply (Snapshot next, const juce::String& description)
+void AudioDocument::apply (Snapshot next, const torq::String& description)
 {
     push ({ std::move (next), getMarkers(), sampleRate.load(), description });
 }
 
-void AudioDocument::apply (Snapshot next, const juce::String& description, Markers markers)
+void AudioDocument::apply (Snapshot next, const torq::String& description, Markers markers)
 {
     push ({ std::move (next), std::move (markers), sampleRate.load(), description });
 }
 
-void AudioDocument::applyNewRate (Snapshot next, double newSampleRate, Markers markers, const juce::String& description)
+void AudioDocument::applyNewRate (Snapshot next, double newSampleRate, Markers markers, const torq::String& description)
 {
     push ({ std::move (next), std::move (markers), newSampleRate, description }, true, true);   // the same time, in other frames
 }
 
-void AudioDocument::setMarkers (Markers markers, const juce::String& description)
+void AudioDocument::setMarkers (Markers markers, const torq::String& description)
 {
     push ({ getSnapshot(), std::move (markers), sampleRate.load(), description });
 }
 
-void AudioDocument::setInfo (FileInfo info, const juce::String& description)
+void AudioDocument::setInfo (FileInfo info, const torq::String& description)
 {
     push ({ getSnapshot(), getMarkers(), sampleRate.load(), description, std::move (info) }, false);
 }
@@ -291,14 +291,14 @@ void AudioDocument::push (Entry entry, bool keepInfo, bool sameTime)
     setCurrent (history.back());
 }
 
-juce::String AudioDocument::getUndoDescription() const
+torq::String AudioDocument::getUndoDescription() const
 {
-    return canUndo() ? history[(size_t) position].description : juce::String();
+    return canUndo() ? history[(size_t) position].description : torq::String();
 }
 
-juce::String AudioDocument::getRedoDescription() const
+torq::String AudioDocument::getRedoDescription() const
 {
-    return canRedo() ? history[(size_t) position + 1].description : juce::String();
+    return canRedo() ? history[(size_t) position + 1].description : torq::String();
 }
 
 void AudioDocument::undo()
@@ -313,19 +313,19 @@ void AudioDocument::redo()
         setCurrent (history[(size_t) ++position]);
 }
 
-std::shared_ptr<const juce::XmlElement> AudioDocument::getRackAppliedAt (int step) const
+std::shared_ptr<const torq::XmlElement> AudioDocument::getRackAppliedAt (int step) const
 {
-    return juce::isPositiveAndBelow (step, (int) history.size()) ? history[(size_t) step].rackApplied : nullptr;
+    return torq::isPositiveAndBelow (step, (int) history.size()) ? history[(size_t) step].rackApplied : nullptr;
 }
 
-void AudioDocument::setRackApplied (std::shared_ptr<const juce::XmlElement> rack)
+void AudioDocument::setRackApplied (std::shared_ptr<const torq::XmlElement> rack)
 {
     history[(size_t) position].rackApplied = std::move (rack);
 }
 
-juce::StringArray AudioDocument::getHistory() const
+torq::StringArray AudioDocument::getHistory() const
 {
-    juce::StringArray steps;
+    torq::StringArray steps;
 
     for (auto& entry : history)
         steps.add (entry.description);
@@ -335,14 +335,14 @@ juce::StringArray AudioDocument::getHistory() const
 
 void AudioDocument::goTo (int step)
 {
-    if (juce::isPositiveAndBelow (step, (int) history.size()) && step != position)
+    if (torq::isPositiveAndBelow (step, (int) history.size()) && step != position)
     {
         position = step;
         setCurrent (history[(size_t) position]);
     }
 }
 
-void AudioDocument::markSaved (const juce::File& savedAs, int bitDepth)
+void AudioDocument::markSaved (const torq::File& savedAs, int bitDepth)
 {
     savedPosition = position;
     file = savedAs;
@@ -360,7 +360,7 @@ std::vector<AudioDocument::Step> AudioDocument::getSteps() const
     return out;
 }
 
-void AudioDocument::restoreHistory (std::vector<Step> steps, int at, int saved, const juce::File& f, int bitDepth)
+void AudioDocument::restoreHistory (std::vector<Step> steps, int at, int saved, const torq::File& f, int bitDepth)
 {
     if (steps.empty())
         return;
@@ -376,16 +376,16 @@ void AudioDocument::restoreHistory (std::vector<Step> steps, int at, int saved, 
         history.push_back ({ std::move (s.snapshot), std::move (s.markers), s.sampleRate, std::move (s.description), std::move (s.info), std::move (s.picture), std::move (s.rackApplied) });
     }
 
-    position = juce::jlimit (0, (int) history.size() - 1, at);
-    savedPosition = juce::isPositiveAndBelow (saved, (int) history.size()) ? saved : -1;
+    position = torq::jlimit (0, (int) history.size() - 1, at);
+    savedPosition = torq::isPositiveAndBelow (saved, (int) history.size()) ? saved : -1;
     file = f;
-    video = Video::isVideoFile (f) ? f : juce::File();
+    video = Video::isVideoFile (f) ? f : torq::File();
     sourceBitDepth = bitDepth;
     ++resetCount;
     setCurrent (history[(size_t) position]);
 }
 
-void AudioDocument::setVideo (const juce::File& f)
+void AudioDocument::setVideo (const torq::File& f)
 {
     if (f == video)
         return;
@@ -417,12 +417,12 @@ void AudioDocument::swapWith (AudioDocument& other)
     }
 
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         current = std::move (arriving);
     }
 
     {
-        const juce::SpinLock::ScopedLockType sl (other.lock);
+        const torq::SpinLock::ScopedLockType sl (other.lock);
         other.current = leaving;
     }
 

@@ -9,12 +9,12 @@ bool FileInfo::hasText() const
     return false;
 }
 
-juce::String FileInfo::coverMime() const
+torq::String FileInfo::coverMime() const
 {
     if (! hasCover())
         return {};
 
-    const auto* p = (const juce::uint8*) cover->getData();
+    const auto* p = (const torq::uint8*) cover->getData();
     return cover->getSize() >= 4 && p[0] == 0x89 && p[1] == 'P' ? "image/png" : "image/jpeg";
 }
 
@@ -36,7 +36,7 @@ namespace FileInfoIO
 {
 bool isCoverImage (const void* data, size_t size)
 {
-    const auto* p = (const juce::uint8*) data;
+    const auto* p = (const torq::uint8*) data;
     const auto jpeg = size >= 3 && p[0] == 0xff && p[1] == 0xd8 && p[2] == 0xff;
     const auto png = size >= 8 && std::memcmp (p, "\x89PNG\r\n\x1a\n", 8) == 0;
     return (jpeg || png) && size <= FileInfo::maxCoverBytes;
@@ -44,62 +44,62 @@ bool isCoverImage (const void* data, size_t size)
 
 namespace
 {
-    using Bytes = std::vector<juce::uint8>;
+    using Bytes = std::vector<torq::uint8>;
 
     /** A cover from bytes, when they are an image. */
-    std::shared_ptr<const juce::MemoryBlock> coverFrom (const juce::uint8* data, size_t size)
+    std::shared_ptr<const torq::MemoryBlock> coverFrom (const torq::uint8* data, size_t size)
     {
-        return isCoverImage (data, size) ? std::make_shared<const juce::MemoryBlock> (data, size) : nullptr;
+        return isCoverImage (data, size) ? std::make_shared<const torq::MemoryBlock> (data, size) : nullptr;
     }
 
-    void parseId3v2 (const juce::uint8* head, Bytes body, FileInfo& info);
-    void parseVorbisComment (const juce::uint8* data, size_t size, FileInfo& info);
+    void parseId3v2 (const torq::uint8* head, Bytes body, FileInfo& info);
+    void parseVorbisComment (const torq::uint8* data, size_t size, FileInfo& info);
     Bytes pictureBlock (const FileInfo& info);
 
-    juce::String textFrom (const juce::uint8* data, size_t size)
+    torq::String textFrom (const torq::uint8* data, size_t size)
     {
         while (size > 0 && data[size - 1] == 0)
             --size;
 
         const auto* chars = reinterpret_cast<const char*> (data);
 
-        if (juce::CharPointer_UTF8::isValidString (chars, (int) size))
-            return juce::String::fromUTF8 (chars, (int) size).trim();
+        if (torq::CharPointer_UTF8::isValidString (chars, (int) size))
+            return torq::String::fromUTF8 (chars, (int) size).trim();
 
-        juce::String latin;
+        torq::String latin;
 
         for (size_t i = 0; i < size; ++i)
-            latin += (juce::juce_wchar) data[i];
+            latin += (torq::torq_wchar) data[i];
 
         return latin.trim();
     }
 
-    void put32le (Bytes& b, juce::uint32 v)   { for (int i = 0; i < 4; ++i) b.push_back ((juce::uint8) (v >> (8 * i))); }
-    void put32be (Bytes& b, juce::uint32 v)   { for (int i = 3; i >= 0; --i) b.push_back ((juce::uint8) (v >> (8 * i))); }
-    void put4cc (Bytes& b, const char* id)    { for (int i = 0; i < 4; ++i) b.push_back ((juce::uint8) id[i]); }
+    void put32le (Bytes& b, torq::uint32 v)   { for (int i = 0; i < 4; ++i) b.push_back ((torq::uint8) (v >> (8 * i))); }
+    void put32be (Bytes& b, torq::uint32 v)   { for (int i = 3; i >= 0; --i) b.push_back ((torq::uint8) (v >> (8 * i))); }
+    void put4cc (Bytes& b, const char* id)    { for (int i = 0; i < 4; ++i) b.push_back ((torq::uint8) id[i]); }
     void putBytes (Bytes& b, const Bytes& more) { b.insert (b.end(), more.begin(), more.end()); }
 
-    juce::uint32 get32be (const juce::uint8* p) { return ((juce::uint32) p[0] << 24) | ((juce::uint32) p[1] << 16) | ((juce::uint32) p[2] << 8) | p[3]; }
-    juce::uint32 get32le (const juce::uint8* p) { return ((juce::uint32) p[3] << 24) | ((juce::uint32) p[2] << 16) | ((juce::uint32) p[1] << 8) | p[0]; }
-    void set32be (juce::uint8* p, juce::uint32 v) { for (int i = 0; i < 4; ++i) p[i] = (juce::uint8) (v >> (8 * (3 - i))); }
+    torq::uint32 get32be (const torq::uint8* p) { return ((torq::uint32) p[0] << 24) | ((torq::uint32) p[1] << 16) | ((torq::uint32) p[2] << 8) | p[3]; }
+    torq::uint32 get32le (const torq::uint8* p) { return ((torq::uint32) p[3] << 24) | ((torq::uint32) p[2] << 16) | ((torq::uint32) p[1] << 8) | p[0]; }
+    void set32be (torq::uint8* p, torq::uint32 v) { for (int i = 0; i < 4; ++i) p[i] = (torq::uint8) (v >> (8 * (3 - i))); }
 
-    Bytes utf8 (const juce::String& s)
+    Bytes utf8 (const torq::String& s)
     {
         const auto* c = s.toRawUTF8();
         return Bytes (c, c + s.getNumBytesAsUTF8());
     }
 
     //==============================================================================
-    struct RiffKey { const char* id; juce::String FileInfo::* field; };
+    struct RiffKey { const char* id; torq::String FileInfo::* field; };
     const RiffKey riffKeys[] { { "INAM", &FileInfo::title }, { "IART", &FileInfo::artist }, { "IPRD", &FileInfo::album },
                                { "IGNR", &FileInfo::genre }, { "ICRD", &FileInfo::year }, { "ITRK", &FileInfo::track },
                                { "ICMT", &FileInfo::comment } };
 
     //==============================================================================
     // ID3v2
-    juce::uint32 syncsafe (const juce::uint8* p) { return ((juce::uint32) (p[0] & 0x7f) << 21) | ((juce::uint32) (p[1] & 0x7f) << 14) | ((juce::uint32) (p[2] & 0x7f) << 7) | (p[3] & 0x7f); }
+    torq::uint32 syncsafe (const torq::uint8* p) { return ((torq::uint32) (p[0] & 0x7f) << 21) | ((torq::uint32) (p[1] & 0x7f) << 14) | ((torq::uint32) (p[2] & 0x7f) << 7) | (p[3] & 0x7f); }
 
-    bool isLatin1 (const juce::String& s)
+    bool isLatin1 (const torq::String& s)
     {
         for (auto p = s.getCharPointer(); ! p.isEmpty();)
             if (p.getAndAdvance() > 0xff)
@@ -109,14 +109,14 @@ namespace
     }
 
     /** The text in ID3's encoding 0 (Latin-1) or 1 (UTF-16 with a byte-order mark), with no terminator. */
-    Bytes id3Text (const juce::String& s, bool wide, bool terminate)
+    Bytes id3Text (const torq::String& s, bool wide, bool terminate)
     {
         Bytes b;
 
         if (! wide)
         {
             for (auto p = s.getCharPointer(); ! p.isEmpty();)
-                b.push_back ((juce::uint8) p.getAndAdvance());
+                b.push_back ((torq::uint8) p.getAndAdvance());
 
             if (terminate)
                 b.push_back (0);
@@ -124,13 +124,13 @@ namespace
             return b;
         }
 
-        const auto unit = [&b] (juce::uint32 u) { b.push_back ((juce::uint8) (u & 0xff)); b.push_back ((juce::uint8) (u >> 8)); };
+        const auto unit = [&b] (torq::uint32 u) { b.push_back ((torq::uint8) (u & 0xff)); b.push_back ((torq::uint8) (u >> 8)); };
         b.push_back (0xff);
         b.push_back (0xfe);
 
         for (auto p = s.getCharPointer(); ! p.isEmpty();)
         {
-            const auto c = (juce::uint32) p.getAndAdvance();
+            const auto c = (torq::uint32) p.getAndAdvance();
 
             if (c >= 0x10000)
             {
@@ -151,7 +151,7 @@ namespace
 
     /** Decodes ID3 text in an encoding (0 Latin-1, 1 UTF-16 with BOM, 2 UTF-16BE, 3 UTF-8) up to its
         first terminator; returns the bytes used, terminator included. */
-    size_t id3Decode (int encoding, const juce::uint8* p, size_t size, juce::String& out)
+    size_t id3Decode (int encoding, const torq::uint8* p, size_t size, torq::String& out)
     {
         out.clear();
 
@@ -163,12 +163,12 @@ namespace
                 ++n;
 
             if (encoding == 3)
-                out = juce::String::fromUTF8 ((const char*) p, (int) n);
+                out = torq::String::fromUTF8 ((const char*) p, (int) n);
             else
                 for (size_t i = 0; i < n; ++i)
-                    out += (juce::juce_wchar) p[i];
+                    out += (torq::torq_wchar) p[i];
 
-            return juce::jmin (size, n + 1);
+            return torq::jmin (size, n + 1);
         }
 
         auto bigEndian = encoding == 2;
@@ -182,19 +182,19 @@ namespace
 
         for (; i + 1 < size; i += 2)
         {
-            auto u = bigEndian ? (juce::uint32) ((p[i] << 8) | p[i + 1]) : (juce::uint32) ((p[i + 1] << 8) | p[i]);
+            auto u = bigEndian ? (torq::uint32) ((p[i] << 8) | p[i + 1]) : (torq::uint32) ((p[i + 1] << 8) | p[i]);
 
             if (u == 0)
                 return i + 2;
 
             if (u >= 0xd800 && u < 0xdc00 && i + 3 < size)
             {
-                const auto low = bigEndian ? (juce::uint32) ((p[i + 2] << 8) | p[i + 3]) : (juce::uint32) ((p[i + 3] << 8) | p[i + 2]);
+                const auto low = bigEndian ? (torq::uint32) ((p[i + 2] << 8) | p[i + 3]) : (torq::uint32) ((p[i + 3] << 8) | p[i + 2]);
                 u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00);
                 i += 2;
             }
 
-            out += (juce::juce_wchar) u;
+            out += (torq::torq_wchar) u;
         }
 
         return size;
@@ -202,14 +202,14 @@ namespace
 
     //==============================================================================
     // MPEG-4 boxes
-    struct Mp4Key { const char* id; juce::String FileInfo::* field; };
+    struct Mp4Key { const char* id; torq::String FileInfo::* field; };
     const Mp4Key mp4Keys[] { { "\xa9nam", &FileInfo::title }, { "\xa9" "ART", &FileInfo::artist }, { "\xa9" "alb", &FileInfo::album },
                              { "\xa9gen", &FileInfo::genre }, { "\xa9" "day", &FileInfo::year }, { "\xa9" "cmt", &FileInfo::comment } };
 
     Bytes box (const char* type, const Bytes& content)
     {
         Bytes b;
-        put32be (b, (juce::uint32) (content.size() + 8));
+        put32be (b, (torq::uint32) (content.size() + 8));
         put4cc (b, type);
         putBytes (b, content);
         return b;
@@ -241,29 +241,29 @@ namespace
     }
 
     /** The top-level boxes of a file, as {type, offset, size}. */
-    struct TopBox { juce::String type; juce::int64 offset, size; };
+    struct TopBox { torq::String type; torq::int64 offset, size; };
 
-    std::vector<TopBox> topBoxes (juce::FileInputStream& in)
+    std::vector<TopBox> topBoxes (torq::FileInputStream& in)
     {
         std::vector<TopBox> boxes;
         const auto total = in.getTotalLength();
 
-        for (juce::int64 at = 0; at + 8 <= total;)
+        for (torq::int64 at = 0; at + 8 <= total;)
         {
-            juce::uint8 head[16];
+            torq::uint8 head[16];
             in.setPosition (at);
 
             if (in.read (head, 8) != 8)
                 break;
 
-            juce::int64 size = get32be (head);
+            torq::int64 size = get32be (head);
 
             if (size == 1)
             {
                 if (in.read (head + 8, 8) != 8)
                     break;
 
-                size = ((juce::int64) get32be (head + 8) << 32) | get32be (head + 12);
+                size = ((torq::int64) get32be (head + 8) << 32) | get32be (head + 12);
             }
             else if (size == 0)
             {
@@ -274,10 +274,10 @@ namespace
                 break;
 
             // The type's four bytes as characters, whatever they are (the tag boxes start with 0xA9).
-            juce::String type;
+            torq::String type;
 
             for (int i = 4; i < 8; ++i)
-                type += juce::String::charToString ((juce::juce_wchar) head[i]);
+                type += torq::String::charToString ((torq::torq_wchar) head[i]);
 
             boxes.push_back ({ type, at, size });
             at += size;
@@ -288,37 +288,37 @@ namespace
 }
 
 //==============================================================================
-void readBroadcast (const juce::StringPairArray& m, FileInfo& info)
+void readBroadcast (const torq::StringPairArray& m, FileInfo& info)
 {
-    info.description = m[juce::WavAudioFormat::bwavDescription];
-    info.originator = m[juce::WavAudioFormat::bwavOriginator];
-    info.originatorReference = m[juce::WavAudioFormat::bwavOriginatorRef];
-    info.originationDate = m[juce::WavAudioFormat::bwavOriginationDate];
-    info.originationTime = m[juce::WavAudioFormat::bwavOriginationTime];
-    info.timeReference = m[juce::WavAudioFormat::bwavTimeReference].getLargeIntValue();
+    info.description = m[torq::WavAudioFormat::bwavDescription];
+    info.originator = m[torq::WavAudioFormat::bwavOriginator];
+    info.originatorReference = m[torq::WavAudioFormat::bwavOriginatorRef];
+    info.originationDate = m[torq::WavAudioFormat::bwavOriginationDate];
+    info.originationTime = m[torq::WavAudioFormat::bwavOriginationTime];
+    info.timeReference = m[torq::WavAudioFormat::bwavTimeReference].getLargeIntValue();
 }
 
-juce::StringPairArray broadcastMetadata (const FileInfo& info)
+torq::StringPairArray broadcastMetadata (const FileInfo& info)
 {
-    juce::StringPairArray m;
+    torq::StringPairArray m;
 
     if (info.hasBroadcast())
     {
-        m.set (juce::WavAudioFormat::bwavDescription, info.description);
-        m.set (juce::WavAudioFormat::bwavOriginator, info.originator);
-        m.set (juce::WavAudioFormat::bwavOriginatorRef, info.originatorReference);
-        m.set (juce::WavAudioFormat::bwavOriginationDate, info.originationDate);
-        m.set (juce::WavAudioFormat::bwavOriginationTime, info.originationTime);
-        m.set (juce::WavAudioFormat::bwavTimeReference, juce::String (info.timeReference));
+        m.set (torq::WavAudioFormat::bwavDescription, info.description);
+        m.set (torq::WavAudioFormat::bwavOriginator, info.originator);
+        m.set (torq::WavAudioFormat::bwavOriginatorRef, info.originatorReference);
+        m.set (torq::WavAudioFormat::bwavOriginationDate, info.originationDate);
+        m.set (torq::WavAudioFormat::bwavOriginationTime, info.originationTime);
+        m.set (torq::WavAudioFormat::bwavTimeReference, torq::String (info.timeReference));
     }
 
     return m;
 }
 
-void readRiffInfo (const juce::File& file, FileInfo& info)
+void readRiffInfo (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
-    juce::uint8 head[12];
+    torq::FileInputStream in (file);
+    torq::uint8 head[12];
 
     if (! in.openedOk() || in.read (head, 12) != 12 || std::memcmp (head, "RIFF", 4) != 0 || std::memcmp (head + 8, "WAVE", 4) != 0)
         return;
@@ -327,19 +327,19 @@ void readRiffInfo (const juce::File& file, FileInfo& info)
 
     while (in.getPosition() + 8 <= in.getTotalLength())
     {
-        juce::uint8 chunk[8];
+        torq::uint8 chunk[8];
 
         if (in.read (chunk, 8) != 8)
             return;
 
-        const auto size = (juce::int64) get32le (chunk + 4);
+        const auto size = (torq::int64) get32le (chunk + 4);
         const auto start = in.getPosition();
 
         if (std::memcmp (chunk, "LIST", 4) == 0 && size >= 4 && size < (1 << 20))
         {
-            juce::MemoryBlock list;
+            torq::MemoryBlock list;
             in.readIntoMemoryBlock (list, (ssize_t) size);
-            const auto* p = (const juce::uint8*) list.getData();
+            const auto* p = (const torq::uint8*) list.getData();
 
             if (list.getSize() >= 4 && std::memcmp (p, "INFO", 4) == 0)
             {
@@ -364,9 +364,9 @@ void readRiffInfo (const juce::File& file, FileInfo& info)
         }
         else if ((std::memcmp (chunk, "id3 ", 4) == 0 || std::memcmp (chunk, "ID3 ", 4) == 0) && size >= 10 && size < (32 << 20))
         {
-            juce::MemoryBlock tag;
+            torq::MemoryBlock tag;
             in.readIntoMemoryBlock (tag, (ssize_t) size);
-            const auto* p = (const juce::uint8*) tag.getData();
+            const auto* p = (const torq::uint8*) tag.getData();
             parseId3v2 (p, Bytes (p + 10, p + tag.getSize()), fromId3);
         }
 
@@ -382,7 +382,7 @@ void readRiffInfo (const juce::File& file, FileInfo& info)
             info.*field = fromId3.*field;
 }
 
-juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
+torq::String appendRiffInfo (const torq::File& file, const FileInfo& info)
 {
     if (! info.hasTags())
         return {};
@@ -400,7 +400,7 @@ juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
         auto text = utf8 (value);
         text.push_back (0);
         put4cc (list, key.id);
-        put32le (list, (juce::uint32) text.size());
+        put32le (list, (torq::uint32) text.size());
         putBytes (list, text);
 
         if (text.size() & 1)
@@ -412,7 +412,7 @@ juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
     if (info.hasText())
     {
         put4cc (chunk, "LIST");
-        put32le (chunk, (juce::uint32) list.size());
+        put32le (chunk, (torq::uint32) list.size());
         putBytes (chunk, list);
     }
 
@@ -421,16 +421,16 @@ juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
     {
         const auto tag = id3v2 (info);
         put4cc (chunk, "id3 ");
-        put32le (chunk, (juce::uint32) tag.getSize());
-        chunk.insert (chunk.end(), (const juce::uint8*) tag.getData(), (const juce::uint8*) tag.getData() + tag.getSize());
+        put32le (chunk, (torq::uint32) tag.getSize());
+        chunk.insert (chunk.end(), (const torq::uint8*) tag.getData(), (const torq::uint8*) tag.getData() + tag.getSize());
 
         if ((tag.getSize() & 1) != 0)
             chunk.push_back (0);
     }
 
     {
-        juce::FileInputStream in (file);
-        juce::uint8 head[4];
+        torq::FileInputStream in (file);
+        torq::uint8 head[4];
 
         if (! in.openedOk() || in.read (head, 4) != 4)
             return "Couldn't read " + file.getFileName() + ".";
@@ -442,10 +442,10 @@ juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
     const auto length = file.getSize();
     const auto pad = (length & 1) != 0;
 
-    if (length + (pad ? 1 : 0) + (juce::int64) chunk.size() > (juce::int64) 0xffffffff)
+    if (length + (pad ? 1 : 0) + (torq::int64) chunk.size() > (torq::int64) 0xffffffff)
         return "The tags can't be added to a WAV file over 4 GB.";
 
-    juce::FileOutputStream out (file);
+    torq::FileOutputStream out (file);
 
     if (out.failedToOpen())
         return "Couldn't add the tags to " + file.getFileName() + ".";
@@ -454,15 +454,15 @@ juce::String appendRiffInfo (const juce::File& file, const FileInfo& info)
         out.writeByte (0);
 
     out.write (chunk.data(), chunk.size());
-    const auto riffSize = (juce::uint32) (out.getPosition() - 8);
+    const auto riffSize = (torq::uint32) (out.getPosition() - 8);
     out.setPosition (4);
     out.writeInt ((int) riffSize);   // little-endian, as RIFF wants
     out.flush();
-    return out.getStatus().wasOk() ? juce::String() : "Couldn't add the tags to " + file.getFileName() + ".";
+    return out.getStatus().wasOk() ? torq::String() : "Couldn't add the tags to " + file.getFileName() + ".";
 }
 
 //==============================================================================
-juce::MemoryBlock id3v2 (const FileInfo& info)
+torq::MemoryBlock id3v2 (const FileInfo& info)
 {
     if (! info.hasTags())
         return {};
@@ -472,19 +472,19 @@ juce::MemoryBlock id3v2 (const FileInfo& info)
     const auto frame = [&frames] (const char* id, const Bytes& content)
     {
         put4cc (frames, id);
-        put32be (frames, (juce::uint32) content.size());
+        put32be (frames, (torq::uint32) content.size());
         frames.push_back (0);
         frames.push_back (0);
         putBytes (frames, content);
     };
 
-    const auto text = [&frame] (const char* id, const juce::String& value)
+    const auto text = [&frame] (const char* id, const torq::String& value)
     {
         if (value.isEmpty())
             return;
 
         const auto wide = ! isLatin1 (value);
-        Bytes content { (juce::uint8) (wide ? 1 : 0) };
+        Bytes content { (torq::uint8) (wide ? 1 : 0) };
         putBytes (content, id3Text (value, wide, false));
         frame (id, content);
     };
@@ -499,7 +499,7 @@ juce::MemoryBlock id3v2 (const FileInfo& info)
     if (info.comment.isNotEmpty())
     {
         const auto wide = ! isLatin1 (info.comment);
-        Bytes content { (juce::uint8) (wide ? 1 : 0), 'e', 'n', 'g' };
+        Bytes content { (torq::uint8) (wide ? 1 : 0), 'e', 'n', 'g' };
         putBytes (content, id3Text ({}, wide, true));
         putBytes (content, id3Text (info.comment, wide, false));
         frame ("COMM", content);
@@ -513,15 +513,15 @@ juce::MemoryBlock id3v2 (const FileInfo& info)
         content.push_back (0);
         content.push_back (3);
         content.push_back (0);
-        content.insert (content.end(), (const juce::uint8*) info.cover->getData(), (const juce::uint8*) info.cover->getData() + info.cover->getSize());
+        content.insert (content.end(), (const torq::uint8*) info.cover->getData(), (const torq::uint8*) info.cover->getData() + info.cover->getSize());
         frame ("APIC", content);
     }
 
     Bytes tag { 'I', 'D', '3', 3, 0, 0 };
-    const auto size = (juce::uint32) frames.size();
+    const auto size = (torq::uint32) frames.size();
 
     for (int shift : { 21, 14, 7, 0 })
-        tag.push_back ((juce::uint8) ((size >> shift) & 0x7f));
+        tag.push_back ((torq::uint8) ((size >> shift) & 0x7f));
 
     putBytes (tag, frames);
     return { tag.data(), tag.size() };
@@ -529,7 +529,7 @@ juce::MemoryBlock id3v2 (const FileInfo& info)
 
 size_t id3v2Size (const void* data, size_t size)
 {
-    const auto* p = (const juce::uint8*) data;
+    const auto* p = (const torq::uint8*) data;
 
     if (size < 10 || std::memcmp (p, "ID3", 3) != 0)
         return 0;
@@ -540,7 +540,7 @@ size_t id3v2Size (const void* data, size_t size)
 namespace
 {
     /** The tags in an ID3v2.3 or 2.4 tag: its 10-byte header, then body (as much of it as was read). */
-    void parseId3v2 (const juce::uint8* head, Bytes body, FileInfo& info)
+    void parseId3v2 (const torq::uint8* head, Bytes body, FileInfo& info)
     {
         if (std::memcmp (head, "ID3", 3) != 0)
             return;
@@ -577,25 +577,25 @@ namespace
         {
             const auto* f = body.data() + at;
             const auto size = (size_t) (version == 4 ? syncsafe (f + 4) : get32be (f + 4));
-            const juce::String id ((const char*) f, 4);
+            const torq::String id ((const char*) f, 4);
 
             if (at + 10 + size > body.size() || size < 1)
                 break;
 
             const auto* data = f + 10;
             const int encoding = data[0];
-            juce::String value;
+            torq::String value;
 
             if (id == "APIC" && size > 4 && ! info.hasCover())
             {
                 // Encoding, MIME type (Latin-1, ended by 0), picture type, description (ended by 0 or 00 00), image.
                 const auto* end = data + size;
-                const auto* p = std::find (data + 1, end, (juce::uint8) 0);
+                const auto* p = std::find (data + 1, end, (torq::uint8) 0);
 
                 if (p + 2 < end)
                 {
                     p += 2;   // the 0, then the picture type
-                    juce::String description;
+                    torq::String description;
                     p += id3Decode (encoding, p, (size_t) (end - p), description);
 
                     if (p < end)
@@ -604,7 +604,7 @@ namespace
             }
             else if (id == "COMM" && ! commentFound && size > 4)
             {
-                juce::String description;
+                torq::String description;
                 const auto used = id3Decode (encoding, data + 4, size - 4, description);
                 id3Decode (encoding, data + 4 + used, size - 4 - used, value);
                 info.comment = value.trim();
@@ -630,29 +630,29 @@ namespace
     }
 }
 
-void readId3v2 (const juce::File& file, FileInfo& info)
+void readId3v2 (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
-    juce::uint8 head[10];
+    torq::FileInputStream in (file);
+    torq::uint8 head[10];
 
     if (! in.openedOk() || in.read (head, 10) != 10 || std::memcmp (head, "ID3", 3) != 0)
         return;
 
-    juce::MemoryBlock block;
+    torq::MemoryBlock block;
     in.readIntoMemoryBlock (block, (ssize_t) syncsafe (head + 6));
-    parseId3v2 (head, Bytes ((const juce::uint8*) block.getData(), (const juce::uint8*) block.getData() + block.getSize()), info);
+    parseId3v2 (head, Bytes ((const torq::uint8*) block.getData(), (const torq::uint8*) block.getData() + block.getSize()), info);
 }
 
 //==============================================================================
 namespace
 {
     /** An AIFF or AIFF-C file's chunks after its FORM header: id and the offset and size of its data. */
-    struct IffChunk { juce::String id; juce::int64 offset = 0; juce::uint32 size = 0; };
+    struct IffChunk { torq::String id; torq::int64 offset = 0; torq::uint32 size = 0; };
 
-    std::vector<IffChunk> aiffChunks (juce::FileInputStream& in)
+    std::vector<IffChunk> aiffChunks (torq::FileInputStream& in)
     {
         std::vector<IffChunk> chunks;
-        juce::uint8 head[12];
+        torq::uint8 head[12];
 
         if (! in.openedOk() || ! in.setPosition (0) || in.read (head, 12) != 12 || std::memcmp (head, "FORM", 4) != 0
             || (std::memcmp (head + 8, "AIFF", 4) != 0 && std::memcmp (head + 8, "AIFC", 4) != 0))
@@ -660,12 +660,12 @@ namespace
 
         while (in.getPosition() + 8 <= in.getTotalLength())
         {
-            juce::uint8 h[8];
+            torq::uint8 h[8];
 
             if (in.read (h, 8) != 8)
                 break;
 
-            const IffChunk chunk { juce::String ((const char*) h, 4), in.getPosition(), get32be (h + 4) };
+            const IffChunk chunk { torq::String ((const char*) h, 4), in.getPosition(), get32be (h + 4) };
             chunks.push_back (chunk);
 
             if (! in.setPosition (chunk.offset + chunk.size + (chunk.size & 1)))
@@ -676,15 +676,15 @@ namespace
     }
 }
 
-void readAiff (const juce::File& file, FileInfo& info)
+void readAiff (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
     const auto read = [&in] (const IffChunk& chunk)
     {
-        juce::MemoryBlock block;
+        torq::MemoryBlock block;
         in.setPosition (chunk.offset);
-        in.readIntoMemoryBlock (block, (ssize_t) juce::jmin (chunk.size, (juce::uint32) (16 << 20)));
-        return Bytes ((const juce::uint8*) block.getData(), (const juce::uint8*) block.getData() + block.getSize());
+        in.readIntoMemoryBlock (block, (ssize_t) torq::jmin (chunk.size, (torq::uint32) (16 << 20)));
+        return Bytes ((const torq::uint8*) block.getData(), (const torq::uint8*) block.getData() + block.getSize());
     };
 
     const auto chunks = aiffChunks (in);
@@ -709,13 +709,13 @@ void readAiff (const juce::File& file, FileInfo& info)
         parseId3v2 (id3.data(), Bytes (id3.begin() + 10, id3.end()), info);
 }
 
-juce::String appendAiffTags (const juce::File& file, const FileInfo& info)
+torq::String appendAiffTags (const torq::File& file, const FileInfo& info)
 {
     if (! info.hasTags())
         return {};
 
     {
-        juce::FileInputStream in (file);
+        torq::FileInputStream in (file);
 
         if (aiffChunks (in).empty())
             return file.getFileName() + " is not an AIFF file.";
@@ -726,16 +726,16 @@ juce::String appendAiffTags (const juce::File& file, const FileInfo& info)
     const auto pad = (length & 1) != 0;
     Bytes chunk;
     put4cc (chunk, "ID3 ");
-    put32be (chunk, (juce::uint32) tag.getSize());
-    chunk.insert (chunk.end(), (const juce::uint8*) tag.getData(), (const juce::uint8*) tag.getData() + tag.getSize());
+    put32be (chunk, (torq::uint32) tag.getSize());
+    chunk.insert (chunk.end(), (const torq::uint8*) tag.getData(), (const torq::uint8*) tag.getData() + tag.getSize());
 
     if ((chunk.size() & 1) != 0)
         chunk.push_back (0);
 
-    if (length + (pad ? 1 : 0) + (juce::int64) chunk.size() > (juce::int64) 0xffffffff)
+    if (length + (pad ? 1 : 0) + (torq::int64) chunk.size() > (torq::int64) 0xffffffff)
         return "The tags would take " + file.getFileName() + " past 4 GB.";
 
-    juce::FileOutputStream out (file);
+    torq::FileOutputStream out (file);
 
     if (out.failedToOpen())
         return "Couldn't add the tags to " + file.getFileName() + ".";
@@ -746,23 +746,23 @@ juce::String appendAiffTags (const juce::File& file, const FileInfo& info)
     out.write (chunk.data(), chunk.size());
     const auto total = out.getPosition();
     Bytes size;
-    put32be (size, (juce::uint32) (total - 8));
+    put32be (size, (torq::uint32) (total - 8));
 
     if (! out.setPosition (4) || ! out.write (size.data(), 4))
         return "Couldn't add the tags to " + file.getFileName() + ".";
 
     out.flush();
-    return out.getStatus().wasOk() ? juce::String() : "Couldn't add the tags to " + file.getFileName() + ".";
+    return out.getStatus().wasOk() ? torq::String() : "Couldn't add the tags to " + file.getFileName() + ".";
 }
 
 //==============================================================================
-juce::String addFlacComments (const juce::File& file, const FileInfo& info)
+torq::String addFlacComments (const torq::File& file, const FileInfo& info)
 {
     if (! info.hasTags())
         return {};
 
     const auto failed = "Couldn't add the tags to " + file.getFileName() + ".";
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
     char magic[4];
 
     if (! in.openedOk() || in.read (magic, 4) != 4 || std::memcmp (magic, "fLaC", 4) != 0)
@@ -775,7 +775,7 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
 
     for (bool last = false; ! last;)
     {
-        juce::uint8 h[4];
+        torq::uint8 h[4];
 
         if (in.read (h, 4) != 4)
             return failed;
@@ -805,13 +805,13 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
     // The Vorbis comment: vendor, then FIELD=value entries in UTF-8.
     Bytes comment;
     const auto vendor = utf8 ("Torqwave");
-    put32le (comment, (juce::uint32) vendor.size());
+    put32le (comment, (torq::uint32) vendor.size());
     putBytes (comment, vendor);
     std::vector<Bytes> entries;
-    const auto entry = [&entries] (const char* key, const juce::String& value)
+    const auto entry = [&entries] (const char* key, const torq::String& value)
     {
         if (value.isNotEmpty())
-            entries.push_back (utf8 (juce::String (key) + "=" + value));
+            entries.push_back (utf8 (torq::String (key) + "=" + value));
     };
 
     entry ("TITLE", info.title);
@@ -820,13 +820,13 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
     entry ("GENRE", info.genre);
     entry ("DATE", info.year);
     entry ("TRACKNUMBER", info.track.upToFirstOccurrenceOf ("/", false, false).trim());
-    entry ("TRACKTOTAL", info.track.containsChar ('/') ? info.track.fromFirstOccurrenceOf ("/", false, false).trim() : juce::String());
+    entry ("TRACKTOTAL", info.track.containsChar ('/') ? info.track.fromFirstOccurrenceOf ("/", false, false).trim() : torq::String());
     entry ("COMMENT", info.comment);
-    put32le (comment, (juce::uint32) entries.size());
+    put32le (comment, (torq::uint32) entries.size());
 
     for (const auto& e : entries)
     {
-        put32le (comment, (juce::uint32) e.size());
+        put32le (comment, (torq::uint32) e.size());
         putBytes (comment, e);
     }
 
@@ -848,10 +848,10 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
     if (hasPadding)
         blocks.emplace_back (1, std::move (padding));
 
-    juce::TemporaryFile temp (file);
+    torq::TemporaryFile temp (file);
 
     {
-        juce::FileOutputStream out (temp.getFile());
+        torq::FileOutputStream out (temp.getFile());
 
         if (out.failedToOpen())
             return failed;
@@ -861,8 +861,8 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
         for (size_t i = 0; i < blocks.size(); ++i)
         {
             const auto& [type, data] = blocks[i];
-            const juce::uint8 h[4] { (juce::uint8) (type | (i + 1 == blocks.size() ? 0x80 : 0)), (juce::uint8) (data.size() >> 16),
-                                     (juce::uint8) (data.size() >> 8), (juce::uint8) data.size() };
+            const torq::uint8 h[4] { (torq::uint8) (type | (i + 1 == blocks.size() ? 0x80 : 0)), (torq::uint8) (data.size() >> 16),
+                                     (torq::uint8) (data.size() >> 8), (torq::uint8) data.size() };
             out.write (h, 4);
             out.write (data.data(), data.size());
         }
@@ -879,13 +879,13 @@ juce::String addFlacComments (const juce::File& file, const FileInfo& info)
             return failed;
     }
 
-    return temp.overwriteTargetFileWithTemporary() ? juce::String() : failed;
+    return temp.overwriteTargetFileWithTemporary() ? torq::String() : failed;
 }
 
 //==============================================================================
-void readMp4 (const juce::File& file, FileInfo& info)
+void readMp4 (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
 
     if (! in.openedOk())
         return;
@@ -895,10 +895,10 @@ void readMp4 (const juce::File& file, FileInfo& info)
         if (top.type != "moov" || top.size > (64 << 20))
             continue;
 
-        juce::MemoryBlock block;
+        torq::MemoryBlock block;
         in.setPosition (top.offset);
         in.readIntoMemoryBlock (block, (ssize_t) top.size);
-        const Bytes moov ((const juce::uint8*) block.getData(), (const juce::uint8*) block.getData() + block.getSize());
+        const Bytes moov ((const torq::uint8*) block.getData(), (const torq::uint8*) block.getData() + block.getSize());
 
         const auto udta = findBox (moov, 8, moov.size(), "udta");
         const auto meta = udta.second > 0 ? findBox (moov, udta.first + 8, udta.first + udta.second, "meta") : std::pair<size_t, size_t> {};
@@ -924,7 +924,7 @@ void readMp4 (const juce::File& file, FileInfo& info)
 
                 for (const auto& key : mp4Keys)
                     if (std::memcmp (moov.data() + at + 4, key.id, 4) == 0)
-                        info.*key.field = juce::String::fromUTF8 ((const char*) payload, (int) length).trim();
+                        info.*key.field = torq::String::fromUTF8 ((const char*) payload, (int) length).trim();
 
                 if (std::memcmp (moov.data() + at + 4, "covr", 4) == 0 && ! info.hasCover())
                     info.cover = coverFrom (payload, length);
@@ -932,7 +932,7 @@ void readMp4 (const juce::File& file, FileInfo& info)
                 if (std::memcmp (moov.data() + at + 4, "trkn", 4) == 0 && length >= 6)
                 {
                     const auto number = (payload[2] << 8) | payload[3], total = (payload[4] << 8) | payload[5];
-                    info.track = number == 0 ? juce::String() : juce::String (number) + (total > 0 ? "/" + juce::String (total) : juce::String());
+                    info.track = number == 0 ? torq::String() : torq::String (number) + (total > 0 ? "/" + torq::String (total) : torq::String());
                 }
             }
 
@@ -943,7 +943,7 @@ void readMp4 (const juce::File& file, FileInfo& info)
     }
 }
 
-juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
+torq::String addMp4Tags (const torq::File& file, const FileInfo& info)
 {
     if (! info.hasTags())
         return {};
@@ -971,7 +971,7 @@ juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
         Bytes data;
         put32be (data, 0);   // implicit type
         put32be (data, 0);
-        Bytes value { 0, 0, (juce::uint8) (number >> 8), (juce::uint8) number, (juce::uint8) (total >> 8), (juce::uint8) total, 0, 0 };
+        Bytes value { 0, 0, (torq::uint8) (number >> 8), (torq::uint8) number, (torq::uint8) (total >> 8), (torq::uint8) total, 0, 0 };
         putBytes (data, value);
         putBytes (items, box ("trkn", box ("data", data)));
     }
@@ -981,15 +981,15 @@ juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
         Bytes data;
         put32be (data, info.coverMime() == "image/png" ? 14u : 13u);   // PNG or JPEG
         put32be (data, 0);
-        data.insert (data.end(), (const juce::uint8*) info.cover->getData(), (const juce::uint8*) info.cover->getData() + info.cover->getSize());
+        data.insert (data.end(), (const torq::uint8*) info.cover->getData(), (const torq::uint8*) info.cover->getData() + info.cover->getSize());
         putBytes (items, box ("covr", box ("data", data)));
     }
 
     // The moov box and the free box after it.
-    juce::int64 moovOffset = -1, moovSize = 0, freeSize = 0;
+    torq::int64 moovOffset = -1, moovSize = 0, freeSize = 0;
 
     {
-        juce::FileInputStream in (file);
+        torq::FileInputStream in (file);
 
         if (! in.openedOk())
             return "Couldn't read " + file.getFileName() + ".";
@@ -1007,7 +1007,7 @@ juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
     Bytes region ((size_t) (moovSize + freeSize));
 
     {
-        juce::FileInputStream in (file);
+        torq::FileInputStream in (file);
         in.setPosition (moovOffset);
 
         if (in.read (region.data(), (int) region.size()) != (int) region.size())
@@ -1073,14 +1073,14 @@ juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
         }
     }
 
-    const auto delta = (juce::int64) inserted.size();
+    const auto delta = (torq::int64) inserted.size();
     const auto freeLeft = freeSize - delta;
 
     if (freeLeft != 0 && freeLeft < 8)
         return "There is no room for the tags in " + file.getFileName() + ".";
 
     for (auto at : growing)
-        set32be (region.data() + at, get32be (region.data() + at) + (juce::uint32) delta);
+        set32be (region.data() + at, get32be (region.data() + at) + (torq::uint32) delta);
 
     // The free box shrinks by as much as moov grows, so the audio stays where it is.
     Bytes rebuilt (region.begin(), region.begin() + (std::ptrdiff_t) insertAt);
@@ -1089,26 +1089,26 @@ juce::String addMp4Tags (const juce::File& file, const FileInfo& info)
 
     if (freeLeft > 0)
     {
-        put32be (rebuilt, (juce::uint32) freeLeft);
+        put32be (rebuilt, (torq::uint32) freeLeft);
         put4cc (rebuilt, "free");
         rebuilt.resize (region.size(), 0);
     }
 
     jassert (rebuilt.size() == region.size());
-    juce::FileOutputStream out (file);
+    torq::FileOutputStream out (file);
 
     if (out.failedToOpen() || ! out.setPosition (moovOffset) || ! out.write (rebuilt.data(), rebuilt.size()))
         return "Couldn't add the tags to " + file.getFileName() + ".";
 
     out.flush();
-    return out.getStatus().wasOk() ? juce::String() : "Couldn't add the tags to " + file.getFileName() + ".";
+    return out.getStatus().wasOk() ? torq::String() : "Couldn't add the tags to " + file.getFileName() + ".";
 }
 
 //==============================================================================
 namespace
 {
     /** The tags in a Vorbis comment: vendor, then FIELD=value entries. */
-    void parseVorbisComment (const juce::uint8* data, size_t end, FileInfo& info)
+    void parseVorbisComment (const torq::uint8* data, size_t end, FileInfo& info)
     {
         size_t at = 0;
 
@@ -1123,9 +1123,9 @@ namespace
 
         const auto count = get32le (data + at);
         at += 4;
-        juce::String trackNumber, trackTotal;
+        torq::String trackNumber, trackTotal;
 
-        for (juce::uint32 i = 0; i < count && at + 4 <= end; ++i)
+        for (torq::uint32 i = 0; i < count && at + 4 <= end; ++i)
         {
             const auto length = (size_t) get32le (data + at);
             at += 4;
@@ -1133,7 +1133,7 @@ namespace
             if (at + length > end)
                 break;
 
-            const auto entry = juce::String::fromUTF8 ((const char*) data + at, (int) length);
+            const auto entry = torq::String::fromUTF8 ((const char*) data + at, (int) length);
             at += length;
             const auto key = entry.upToFirstOccurrenceOf ("=", false, false).toUpperCase();
             const auto value = entry.fromFirstOccurrenceOf ("=", false, false).trim();
@@ -1153,7 +1153,7 @@ namespace
     }
 
     /** The image in a FLAC PICTURE block: picture type, MIME type, description, size and colours, data. */
-    std::shared_ptr<const juce::MemoryBlock> parsePicture (const juce::uint8* data, size_t size)
+    std::shared_ptr<const torq::MemoryBlock> parsePicture (const torq::uint8* data, size_t size)
     {
         size_t at = 4;
 
@@ -1178,26 +1178,26 @@ namespace
     /** A FLAC PICTURE block's contents for the cover, as the front cover (type 3). */
     Bytes pictureBlock (const FileInfo& info)
     {
-        const auto image = juce::ImageFileFormat::loadFrom (info.cover->getData(), info.cover->getSize());
+        const auto image = torq::ImageFileFormat::loadFrom (info.cover->getData(), info.cover->getSize());
         Bytes block;
         put32be (block, 3);
         const auto mime = utf8 (info.coverMime());
-        put32be (block, (juce::uint32) mime.size());
+        put32be (block, (torq::uint32) mime.size());
         putBytes (block, mime);
         put32be (block, 0);   // no description
-        put32be (block, (juce::uint32) image.getWidth());
-        put32be (block, (juce::uint32) image.getHeight());
+        put32be (block, (torq::uint32) image.getWidth());
+        put32be (block, (torq::uint32) image.getHeight());
         put32be (block, image.hasAlphaChannel() ? 32u : 24u);
         put32be (block, 0);   // not an indexed image
-        put32be (block, (juce::uint32) info.cover->getSize());
-        block.insert (block.end(), (const juce::uint8*) info.cover->getData(), (const juce::uint8*) info.cover->getData() + info.cover->getSize());
+        put32be (block, (torq::uint32) info.cover->getSize());
+        block.insert (block.end(), (const torq::uint8*) info.cover->getData(), (const torq::uint8*) info.cover->getData() + info.cover->getSize());
         return block;
     }
 }
 
-void readFlac (const juce::File& file, FileInfo& info)
+void readFlac (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
     char magic[4];
 
     if (! in.openedOk() || in.read (magic, 4) != 4 || std::memcmp (magic, "fLaC", 4) != 0)
@@ -1207,24 +1207,24 @@ void readFlac (const juce::File& file, FileInfo& info)
 
     for (bool last = false; ! last;)
     {
-        juce::uint8 h[4];
+        torq::uint8 h[4];
 
         if (in.read (h, 4) != 4)
             return;
 
         last = (h[0] & 0x80) != 0;
         const auto type = h[0] & 0x7f;
-        const auto length = (juce::int64) ((h[1] << 16) | (h[2] << 8) | h[3]);
+        const auto length = (torq::int64) ((h[1] << 16) | (h[2] << 8) | h[3]);
         const auto next = in.getPosition() + length;
 
         if (type == 4 || (type == 6 && ! frontCover))
         {
-            juce::MemoryBlock block;
+            torq::MemoryBlock block;
 
             if (in.readIntoMemoryBlock (block, (ssize_t) length) != (size_t) length)
                 return;
 
-            const auto* p = (const juce::uint8*) block.getData();
+            const auto* p = (const torq::uint8*) block.getData();
 
             if (type == 4)
             {
@@ -1247,16 +1247,16 @@ void readFlac (const juce::File& file, FileInfo& info)
     }
 }
 
-void readVorbisComments (const juce::File& file, FileInfo& info)
+void readVorbisComments (const torq::File& file, FileInfo& info)
 {
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
 
     if (! in.openedOk())
         return;
 
-    juce::MemoryBlock head;
+    torq::MemoryBlock head;
     in.readIntoMemoryBlock (head, 1 << 20);
-    const Bytes data ((const juce::uint8*) head.getData(), (const juce::uint8*) head.getData() + head.getSize());
+    const Bytes data ((const torq::uint8*) head.getData(), (const torq::uint8*) head.getData() + head.getSize());
 
     if (data.size() < 4 || std::memcmp (data.data(), "OggS", 4) != 0)
         return;
@@ -1279,21 +1279,21 @@ void readVorbisComments (const juce::File& file, FileInfo& info)
 }
 
 //==============================================================================
-juce::StringArray ffmpegArguments (const FileInfo& info)
+torq::StringArray ffmpegArguments (const FileInfo& info)
 {
-    juce::StringArray args;
-    const std::pair<const char*, const juce::String*> keys[] { { "title", &info.title }, { "artist", &info.artist }, { "album", &info.album },
+    torq::StringArray args;
+    const std::pair<const char*, const torq::String*> keys[] { { "title", &info.title }, { "artist", &info.artist }, { "album", &info.album },
                                                                { "genre", &info.genre }, { "date", &info.year }, { "track", &info.track },
                                                                { "comment", &info.comment } };
 
     for (const auto& [key, value] : keys)
         if (value->isNotEmpty())
-            args.addArray ({ "-metadata", juce::String (key) + "=" + *value });
+            args.addArray ({ "-metadata", torq::String (key) + "=" + *value });
 
     return args;
 }
 
-FileInfo read (const juce::File& file, const juce::StringPairArray& metadata)
+FileInfo read (const torq::File& file, const torq::StringPairArray& metadata)
 {
     FileInfo info;
 

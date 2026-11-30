@@ -3,7 +3,7 @@
 
 namespace
 {
-    const SessionTrack* findTrack (const SessionState& s, juce::uint32 id)
+    const SessionTrack* findTrack (const SessionState& s, torq::uint32 id)
     {
         for (auto& t : s.tracks)
             if (t.id == id)
@@ -12,20 +12,20 @@ namespace
         return nullptr;
     }
 
-    juce::String kindOf (const SessionTrack& t)
+    torq::String kindOf (const SessionTrack& t)
     {
         return t.isFolder ? "Folder" : t.isVca ? "VCA fader" : t.isMaster ? "Master" : t.isBus ? "Bus" : t.isInstrument ? "Instrument track" : "Audio track";
     }
 }
 
-TrackInspector::TrackInspector (AudioEngine& e, std::function<juce::uint32()> toShow)
+TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> toShow)
     : engine (e), trackToShow (std::move (toShow))
 {
-    empty.setJustificationType (juce::Justification::centred);
-    Theme::follow (empty, juce::Label::textColourId, Theme::dimText);
-    Theme::follow (kind, juce::Label::textColourId, Theme::dimText);
-    Theme::follow (noInserts, juce::Label::textColourId, Theme::dimText);
-    Theme::follow (noSends, juce::Label::textColourId, Theme::dimText);
+    empty.setJustificationType (torq::Justification::centred);
+    Theme::follow (empty, torq::Label::textColourId, Theme::dimText);
+    Theme::follow (kind, torq::Label::textColourId, Theme::dimText);
+    Theme::follow (noInserts, torq::Label::textColourId, Theme::dimText);
+    Theme::follow (noSends, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (empty);
 
     name.setTooltip ("The track's name; type a new one and press Return");
@@ -39,20 +39,20 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<juce::uint32()> to
     name.onEscapeKey = [this] { name.giveAwayKeyboardFocus(); refresh(); };
     name.onFocusLost = [this] { name.onReturnKey(); };
 
-    volume.setSliderStyle (juce::Slider::LinearBar);
+    volume.setSliderStyle (torq::Slider::LinearBar);
     volume.setRange (-60.0, 12.0, 0.1);
     volume.setSkewFactorFromMidPoint (-12.0);
     volume.setDoubleClickReturnValue (true, 0.0);
     volume.setTextValueSuffix (" dB");
     volume.onValueChange = [this] { edit ("Track Volume", true, [db = (float) volume.getValue()] (SessionTrack& t) { t.gainDb = db; }); };
 
-    pan.setSliderStyle (juce::Slider::LinearBar);
+    pan.setSliderStyle (torq::Slider::LinearBar);
     pan.setRange (-100.0, 100.0, 1.0);
     pan.setDoubleClickReturnValue (true, 0.0);
     pan.onValueChange = [this] { edit ("Track Pan", true, [p = (float) pan.getValue() / 100.0f] (SessionTrack& t) { t.pan = p; }); };
 
     for (auto* s : { &volume, &pan })
-        Theme::follow (*s, juce::Slider::trackColourId, Theme::lineStrong);
+        Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
 
     mute.onClick = [this] { edit ("Mute Track", false, [on = mute.getToggleState()] (SessionTrack& t) { t.mute = on; }); };
     solo.onClick = [this] { edit ("Solo Track", false, [on = solo.getToggleState()] (SessionTrack& t) { t.solo = on; }); };
@@ -62,7 +62,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<juce::uint32()> to
     {
         const auto index = output.getSelectedItemIndex();
 
-        if (! juce::isPositiveAndBelow (index, (int) outputIds.size()))
+        if (! torq::isPositiveAndBelow (index, (int) outputIds.size()))
             return;
 
         auto next = *engine.session.getState();
@@ -74,8 +74,8 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<juce::uint32()> to
     };
 
     instrument.setTooltip ("Click to open the instrument window (or choose one if empty)");
-    instrument.setConnectedEdges (juce::Button::ConnectedOnRight);
-    Theme::follow (instrument, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+    instrument.setConnectedEdges (torq::Button::ConnectedOnRight);
+    Theme::follow (instrument, torq::TextButton::buttonOnColourId, Theme::accentDeep);
     instrument.onClick = [this]
     {
         if (auto* plugin = engine.getTrackEffects().getInstrument (shownTrack); plugin != nullptr && showEditor)
@@ -85,15 +85,15 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<juce::uint32()> to
     };
 
     instrumentMenu.setTooltip ("Choose, swap, or remove this track's instrument");
-    instrumentMenu.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    Theme::follow (instrumentMenu, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+    instrumentMenu.setConnectedEdges (torq::Button::ConnectedOnLeft);
+    Theme::follow (instrumentMenu, torq::TextButton::buttonOnColourId, Theme::accentDeep);
     instrumentMenu.onClick = [this]
     {
         if (showInstrumentMenu != nullptr && shownTrack != 0)
             showInstrumentMenu (shownTrack, instrumentMenu);
     };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
+    for (auto* c : std::initializer_list<torq::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
                                                              &instrumentLabel, &instrument, &instrumentMenu, &insertsLabel, &noInserts, &sendsLabel, &noSends })
         addChildComponent (c);
 
@@ -107,7 +107,7 @@ TrackInspector::~TrackInspector()
     engine.session.removeChangeListener (this);
 }
 
-void TrackInspector::edit (const juce::String& description, bool merge, const std::function<void (SessionTrack&)>& change)
+void TrackInspector::edit (const torq::String& description, bool merge, const std::function<void (SessionTrack&)>& change)
 {
     auto next = *engine.session.getState();
 
@@ -119,7 +119,7 @@ void TrackInspector::edit (const juce::String& description, bool merge, const st
             change (t);
 
             // Only a real change: a control set to what the session holds makes no step.
-            if (t.name == before.name && juce::exactlyEqual (t.gainDb, before.gainDb) && juce::exactlyEqual (t.pan, before.pan)
+            if (t.name == before.name && torq::exactlyEqual (t.gainDb, before.gainDb) && torq::exactlyEqual (t.pan, before.pan)
                 && t.mute == before.mute && t.solo == before.solo)
                 return;
 
@@ -130,9 +130,9 @@ void TrackInspector::edit (const juce::String& description, bool merge, const st
     }
 }
 
-juce::String TrackInspector::layoutKey (const SessionState& s) const
+torq::String TrackInspector::layoutKey (const SessionState& s) const
 {
-    juce::String key;
+    torq::String key;
     auto& effects = engine.getTrackEffects();
 
     for (int i = 0; i < effects.getNumSlots (shownTrack); ++i)
@@ -159,7 +159,7 @@ void TrackInspector::refresh()
     const auto* track = findTrack (*state, wanted);
     shownTrack = track != nullptr ? track->id : 0;
 
-    for (auto* c : std::initializer_list<juce::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
+    for (auto* c : std::initializer_list<torq::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
                                                              &insertsLabel, &sendsLabel })
         c->setVisible (track != nullptr);
 
@@ -178,25 +178,25 @@ void TrackInspector::refresh()
         return;
     }
 
-    kind.setText (kindOf (*track), juce::dontSendNotification);
+    kind.setText (kindOf (*track), torq::dontSendNotification);
 
     if (! name.hasKeyboardFocus (true) && name.getText() != track->name)
         name.setText (track->name, false);
 
     if (! volume.isMouseButtonDown())
-        volume.setValue (track->gainDb, juce::dontSendNotification);
+        volume.setValue (track->gainDb, torq::dontSendNotification);
 
     if (! pan.isMouseButtonDown())
-        pan.setValue (std::round (track->pan * 100.0f), juce::dontSendNotification);
+        pan.setValue (std::round (track->pan * 100.0f), torq::dontSendNotification);
 
-    mute.setToggleState (track->mute, juce::dontSendNotification);
-    solo.setToggleState (track->solo, juce::dontSendNotification);
+    mute.setToggleState (track->mute, torq::dontSendNotification);
+    solo.setToggleState (track->solo, torq::dontSendNotification);
 
     // A folder has no mix of its own to show; a VCA fader only its volume.
-    for (auto* c : std::initializer_list<juce::Component*> { &volumeLabel, &volume })
+    for (auto* c : std::initializer_list<torq::Component*> { &volumeLabel, &volume })
         c->setVisible (! track->isFolder);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &sendsLabel })
+    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &sendsLabel })
         c->setVisible (! track->isControl());
 
     auto& effects = engine.getTrackEffects();
@@ -206,16 +206,16 @@ void TrackInspector::refresh()
     instrument.setVisible (showInstrument);
     instrumentMenu.setVisible (showInstrument && showInstrumentMenu != nullptr);
     instrument.setEnabled (plays != nullptr || showInstrumentMenu != nullptr);
-    instrument.setToggleState (plays != nullptr, juce::dontSendNotification);
-    instrumentMenu.setToggleState (plays != nullptr, juce::dontSendNotification);
-    instrument.setButtonText (plays != nullptr ? plays->getName() : juce::String ("+ Choose Instrument..."));
+    instrument.setToggleState (plays != nullptr, torq::dontSendNotification);
+    instrumentMenu.setToggleState (plays != nullptr, torq::dontSendNotification);
+    instrument.setButtonText (plays != nullptr ? plays->getName() : torq::String ("+ Choose Instrument..."));
 
     if (const auto key = layoutKey (*state); key != shownLayout)
     {
         shownLayout = key;
 
         // The output's choices: the master, then each bus but this one.
-        output.clear (juce::dontSendNotification);
+        output.clear (torq::dontSendNotification);
         outputIds.clear();
         output.addItem ("Master", 1);
         outputIds.push_back (0);
@@ -239,7 +239,7 @@ void TrackInspector::refresh()
             if (plugin == nullptr || plugin == plays)
                 continue;
 
-            auto* b = inserts.add (new juce::TextButton (plugin->getName() + (effects.isBypassed (track->id, i) ? "  (bypassed)" : "")));
+            auto* b = inserts.add (new torq::TextButton (plugin->getName() + (effects.isBypassed (track->id, i) ? "  (bypassed)" : "")));
             b->setTooltip ("Open " + plugin->getName() + "'s window");
             b->onClick = [this, slot = effects.getSlotId (track->id, i)]
             {
@@ -257,13 +257,13 @@ void TrackInspector::refresh()
             auto row = std::make_unique<Send>();
             row->busId = send.busId;
             const auto* bus = findTrack (*state, send.busId);
-            row->name.setText (bus != nullptr ? bus->name : juce::String ("Bus"), juce::dontSendNotification);
-            row->level.setSliderStyle (juce::Slider::LinearBar);
+            row->name.setText (bus != nullptr ? bus->name : torq::String ("Bus"), torq::dontSendNotification);
+            row->level.setSliderStyle (torq::Slider::LinearBar);
             row->level.setRange (-60.0, 12.0, 0.1);
             row->level.setSkewFactorFromMidPoint (-12.0);
             row->level.setDoubleClickReturnValue (true, 0.0);
             row->level.setTextValueSuffix (" dB");
-            Theme::follow (row->level, juce::Slider::trackColourId, Theme::lineStrong);
+            Theme::follow (row->level, torq::Slider::trackColourId, Theme::lineStrong);
             row->pre.setTooltip ("Take the send before the track's volume (pre-fader)");
             auto* r = row.get();
             const auto change = [this, r] (bool merge)
@@ -275,7 +275,7 @@ void TrackInspector::refresh()
 
                 // Only a real change: a control set to what the session holds makes no step.
                 if (from == nullptr || std::none_of (from->sends.begin(), from->sends.end(), [&] (const SessionSend& s)
-                                                     { return s.busId == r->busId && (! juce::exactlyEqual (s.gainDb, level) || s.preFader != pre); }))
+                                                     { return s.busId == r->busId && (! torq::exactlyEqual (s.gainDb, level) || s.preFader != pre); }))
                     return;
 
                 if (SessionEdits::setSend (next, shownTrack, { r->busId, level, pre }))
@@ -284,7 +284,7 @@ void TrackInspector::refresh()
             row->level.onValueChange = [change] { change (true); };
             row->pre.onClick = [change] { change (false); };
 
-            for (auto* c : std::initializer_list<juce::Component*> { &row->name, &row->level, &row->pre })
+            for (auto* c : std::initializer_list<torq::Component*> { &row->name, &row->level, &row->pre })
                 addAndMakeVisible (c);
 
             sends.push_back (std::move (row));
@@ -293,7 +293,7 @@ void TrackInspector::refresh()
 
     for (size_t i = 0; i < outputIds.size(); ++i)
         if (outputIds[i] == track->outputBusId)
-            output.setSelectedItemIndex ((int) i, juce::dontSendNotification);
+            output.setSelectedItemIndex ((int) i, torq::dontSendNotification);
 
     for (auto& row : sends)
     {
@@ -302,9 +302,9 @@ void TrackInspector::refresh()
             if (send.busId == row->busId)
             {
                 if (! row->level.isMouseButtonDown())
-                    row->level.setValue (send.gainDb, juce::dontSendNotification);
+                    row->level.setValue (send.gainDb, torq::dontSendNotification);
 
-                row->pre.setToggleState (send.preFader, juce::dontSendNotification);
+                row->pre.setToggleState (send.preFader, torq::dontSendNotification);
             }
         }
     }
@@ -314,7 +314,7 @@ void TrackInspector::refresh()
     resized();
 }
 
-void TrackInspector::paint (juce::Graphics& g)
+void TrackInspector::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
 }
@@ -329,7 +329,7 @@ void TrackInspector::resized()
 
     constexpr int row = 24, gap = 4, labelWidth = 62;
     const auto take = [&r] (int height) { auto line = r.removeFromTop (height); r.removeFromTop (gap); return line; };
-    const auto labelled = [&] (juce::Label& label, juce::Component& control)
+    const auto labelled = [&] (torq::Label& label, torq::Component& control)
     {
         if (! control.isVisible())
             return;
@@ -338,7 +338,7 @@ void TrackInspector::resized()
         label.setBounds (line.removeFromLeft (labelWidth));
         control.setBounds (line);
     };
-    const auto heading = [&] (juce::Label& label)
+    const auto heading = [&] (torq::Label& label)
     {
         if (! label.isVisible())
             return;

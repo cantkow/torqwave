@@ -10,14 +10,14 @@ namespace SpectralEdit
     /** Changes the level of frequencies in band (Hz) over frames [start, end) of every channel
         by gainDb (-inf removes them). Edges are tapered over a few bins and about one frame
         of time so the edit does not click or ring. */
-    AudioDocument::Snapshot changeBand (const AudioSnapshot&, juce::int64 start, juce::int64 end,
-                                        juce::Range<double> band, double sampleRate, float gainDb);
+    AudioDocument::Snapshot changeBand (const AudioSnapshot&, torq::int64 start, torq::int64 end,
+                                        torq::Range<double> band, double sampleRate, float gainDb);
 
     /** Changes the level of everything outside band (Hz) over frames [start, end) of every channel
         by gainDb (-inf removes it, leaving the band alone), with the same tapered edges as
         changeBand: what plays when a box is selected in the spectrogram. */
-    AudioDocument::Snapshot changeOutsideBand (const AudioSnapshot&, juce::int64 start, juce::int64 end,
-                                               juce::Range<double> band, double sampleRate, float gainDb);
+    AudioDocument::Snapshot changeOutsideBand (const AudioSnapshot&, torq::int64 start, torq::int64 end,
+                                               torq::Range<double> band, double sampleRate, float gainDb);
 
     /** A drawn selection of time and frequency: strokes of the lasso (closed outlines) and the
         brush (dabs), in the order they were drawn. Points are (document frame, octave), the octave
@@ -36,14 +36,14 @@ namespace SpectralEdit
 
         bool operator== (const Dab& o) const noexcept
         {
-            return juce::exactlyEqual (frame, o.frame) && juce::exactlyEqual (octave, o.octave)
-                && juce::exactlyEqual (frameRadius, o.frameRadius) && juce::exactlyEqual (octaveRadius, o.octaveRadius);
+            return torq::exactlyEqual (frame, o.frame) && torq::exactlyEqual (octave, o.octave)
+                && torq::exactlyEqual (frameRadius, o.frameRadius) && torq::exactlyEqual (octaveRadius, o.octaveRadius);
         }
     };
 
     struct Stroke
     {
-        std::vector<juce::Point<double>> lasso;   // a closed outline (three points or more), or empty for a brush stroke
+        std::vector<torq::Point<double>> lasso;   // a closed outline (three points or more), or empty for a brush stroke
         std::vector<Dab> dabs;                    // the brush's dabs
         float strength = 1.0f;                    // how much a brush stroke selects; a lasso's is 1
         bool subtract = false;                    // takes from what was drawn before it
@@ -53,11 +53,11 @@ namespace SpectralEdit
         /** The same stroke, point for point. */
         bool operator== (const Stroke& o) const noexcept
         {
-            return lasso == o.lasso && dabs == o.dabs && juce::exactlyEqual (strength, o.strength) && subtract == o.subtract;
+            return lasso == o.lasso && dabs == o.dabs && torq::exactlyEqual (strength, o.strength) && subtract == o.subtract;
         }
 
         /** The octave ranges this stroke alone covers at a frame, merged and in order. */
-        std::vector<juce::Range<double>> octavesAt (double frame) const;
+        std::vector<torq::Range<double>> octavesAt (double frame) const;
     };
 
     struct Shape
@@ -73,16 +73,16 @@ namespace SpectralEdit
 
         /** The weight at a frame over the octaves: ranges in order, each with the weight there
             (above 0); between them there is nothing. */
-        std::vector<std::pair<juce::Range<double>, float>> weightsAt (double frame) const;
+        std::vector<std::pair<torq::Range<double>, float>> weightsAt (double frame) const;
 
         /** The octave ranges with any weight at a frame, merged and in order. */
-        std::vector<juce::Range<double>> octavesAt (double frame) const;
+        std::vector<torq::Range<double>> octavesAt (double frame) const;
         float weightAt (double frame, double frequency) const;
         bool contains (double frame, double frequency) const      { return weightAt (frame, frequency) > 0.0f; }
 
         /** The frames the adding strokes span, and their frequency range in Hz. */
-        juce::Range<double> frames() const;
-        juce::Range<double> frequencies() const;
+        torq::Range<double> frames() const;
+        torq::Range<double> frequencies() const;
     };
 
     /** The transform drawn shapes are edited with: 2048 points (43 ms at 48 kHz), 75% overlap,
@@ -96,11 +96,11 @@ namespace SpectralEdit
         shapeSize / 2 + 1 bins. */
     struct Mask
     {
-        juce::int64 firstFrame = 0;
+        torq::int64 firstFrame = 0;
         std::vector<std::vector<float>> rows;
     };
 
-    Mask maskFor (const Shape&, double sampleRate, juce::int64 numFrames);
+    Mask maskFor (const Shape&, double sampleRate, torq::int64 numFrames);
 
     /** Changes the level inside the shape, on every channel, by gainDb (-inf removes it). */
     AudioDocument::Snapshot changeShape (const AudioSnapshot&, const Shape&, double sampleRate, float gainDb);

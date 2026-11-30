@@ -1,7 +1,7 @@
 // Samples outside an edit are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/PitchCorrection.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/PitchEditor.h"
@@ -21,7 +21,7 @@ namespace
         the pitch hz (i) gives for each frame, at about -12 dBFS peak; both channels alike. */
     AudioDocument::Snapshot buzz (int frames, const std::function<double (int)>& hz)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
         double phase = 0.0;
 
         for (int i = 0; i < frames; ++i)
@@ -37,7 +37,7 @@ namespace
 
             b.setSample (0, i, (float) (0.12 * v));
             b.setSample (1, i, (float) (0.12 * v));
-            phase += juce::MathConstants<double>::twoPi * f0 / rate;
+            phase += torq::MathConstants<double>::twoPi * f0 / rate;
         }
 
         return AudioEdits::fromBuffer (std::move (b));
@@ -46,7 +46,7 @@ namespace
     double cents (double hz, double reference) { return 1200.0 * std::log2 (hz / reference); }
 
     /** The median pitch over [from, to) frames, from the detector; 0 if mostly without one. */
-    double medianPitch (const AudioSnapshot& s, juce::int64 from, juce::int64 to)
+    double medianPitch (const AudioSnapshot& s, torq::int64 from, torq::int64 to)
     {
         const auto track = PitchCorrection::detect (s, from, to, rate);
         std::vector<float> voiced;
@@ -62,29 +62,29 @@ namespace
         return voiced[voiced.size() / 2];
     }
 
-    double rms (const AudioSnapshot& s, juce::int64 from, juce::int64 to)
+    double rms (const AudioSnapshot& s, torq::int64 from, torq::int64 to)
     {
-        juce::AudioBuffer<float> b (1, (int) (to - from));
+        torq::AudioBuffer<float> b (1, (int) (to - from));
         s.read (b, 0, from, b.getNumSamples());
         return b.getRMSLevel (0, 0, b.getNumSamples());
     }
 
     void testDetect()
     {
-        juce::StringArray seen;
+        torq::StringArray seen;
         auto worst = 0.0;
 
         for (auto hz : { 98.0, 220.0, 440.5, 830.0 })
         {
             const auto s = buzz (second, [hz] (int) { return hz; });
             const auto found = medianPitch (*s, 0, second);
-            worst = juce::jmax (worst, found > 0.0 ? std::abs (cents (found, hz)) : 1200.0);
-            seen.add (juce::String (hz, 1) + " as " + juce::String (found, 2));
+            worst = torq::jmax (worst, found > 0.0 ? std::abs (cents (found, hz)) : 1200.0);
+            seen.add (torq::String (hz, 1) + " as " + torq::String (found, 2));
         }
 
         // Noise and silence: no pitch.
-        juce::AudioBuffer<float> noise (1, second);
-        juce::Random random (4);
+        torq::AudioBuffer<float> noise (1, second);
+        torq::Random random (4);
 
         for (int i = 0; i < second; ++i)
             noise.setSample (0, i, 0.2f * (2.0f * random.nextFloat() - 1.0f));
@@ -92,15 +92,15 @@ namespace
         const auto noisy = AudioEdits::fromBuffer (std::move (noise));
         const auto noiseTrack = PitchCorrection::detect (*noisy, 0, second, rate);
         const auto voicedInNoise = std::count_if (noiseTrack.hz.begin(), noiseTrack.hz.end(), [] (float h) { return h > 0.0f; });
-        juce::AudioBuffer<float> quiet (1, second);
+        torq::AudioBuffer<float> quiet (1, second);
         quiet.clear();
         const auto silent = PitchCorrection::detect (*AudioEdits::fromBuffer (std::move (quiet)), 0, second, rate);
         const auto voicedInSilence = std::count_if (silent.hz.begin(), silent.hz.end(), [] (float h) { return h > 0.0f; });
 
         check (worst < 1.0 && voicedInNoise * 20 < (long) noiseTrack.hz.size() && voicedInSilence == 0 && noiseTrack.hz.size() == 200,
                "pitch correction: the pitch of a buzz is found within 1 cent (" + seen.joinIntoString (", ") + " Hz; worst "
-                   + juce::String (worst, 2) + " cents); white noise has a pitch in " + juce::String ((int) voicedInNoise) + " of "
-                   + juce::String ((int) noiseTrack.hz.size()) + " frames, silence in none");
+                   + torq::String (worst, 2) + " cents); white noise has a pitch in " + torq::String ((int) voicedInNoise) + " of "
+                   + torq::String ((int) noiseTrack.hz.size()) + " frames, silence in none");
     }
 
     void testScales()
@@ -123,12 +123,12 @@ namespace
         const auto toChromatic = cents (run (chromatic), aSharp), toMajor = cents (run (major), 220.0);
         const auto halfWay = cents (run (half), 228.0), wanted = 0.5 * cents (aSharp, 228.0);
         const auto out = PitchCorrection::correct (*in, 0, 2 * second, rate, chromatic);
-        const auto levelChange = out != nullptr ? juce::Decibels::gainToDecibels (rms (*out, second / 2, 3 * second / 2) / rms (*in, second / 2, 3 * second / 2)) : 99.0f;
+        const auto levelChange = out != nullptr ? torq::Decibels::gainToDecibels (rms (*out, second / 2, 3 * second / 2) / rms (*in, second / 2, 3 * second / 2)) : 99.0f;
 
         check (std::abs (toChromatic) < 3.0 && std::abs (toMajor) < 3.0 && std::abs (halfWay - wanted) < 3.0 && std::abs (levelChange) < 0.5,
-               "pitch correction: a voice at 228 Hz goes to A#3 in the chromatic scale (" + juce::String (toChromatic, 2) + " cents off), to A3 in "
-               "C major (" + juce::String (toMajor, 2) + " cents off), half way at half strength (" + juce::String (halfWay, 1) + " cents for "
-                   + juce::String (wanted, 1) + "), its level kept (" + juce::String (levelChange, 2) + " dB)");
+               "pitch correction: a voice at 228 Hz goes to A#3 in the chromatic scale (" + torq::String (toChromatic, 2) + " cents off), to A3 in "
+               "C major (" + torq::String (toMajor, 2) + " cents off), half way at half strength (" + torq::String (halfWay, 1) + " cents for "
+                   + torq::String (wanted, 1) + "), its level kept (" + torq::String (levelChange, 2) + " dB)");
     }
 
     void testGlideAndSpeed()
@@ -160,9 +160,9 @@ namespace
         const auto late = out != nullptr ? cents (medianPitch (*out, (int) (1.4 * rate), (int) (1.6 * rate)), aSharp) : 99.0;
 
         check (voiced > 400 && onNote * 100 >= voiced * 95 && std::abs (early) < 10.0 && std::abs (late) < 3.0,
-               "pitch correction: a glide from 200 to 260 Hz corrected at once is within 5 cents of a note in " + juce::String (onNote) + " of "
-                   + juce::String (voiced) + " frames; corrected over 200 ms, a note 38 cents flat is " + juce::String (early, 1)
-                   + " cents from where it was 30 ms in and " + juce::String (late, 2) + " cents from A# by 1.5 s");
+               "pitch correction: a glide from 200 to 260 Hz corrected at once is within 5 cents of a note in " + torq::String (onNote) + " of "
+                   + torq::String (voiced) + " frames; corrected over 200 ms, a note 38 cents flat is " + torq::String (early, 1)
+                   + " cents from where it was 30 ms in and " + torq::String (late, 2) + " cents from A# by 1.5 s");
     }
 
     void testKeptAndRange()
@@ -172,36 +172,36 @@ namespace
         const auto tunedOut = PitchCorrection::correct (*tuned, 0, 2 * second, rate, {});
         const auto stays = tunedOut != nullptr ? cents (medianPitch (*tunedOut, second / 2, 3 * second / 2), 220.0) : 99.0;
 
-        juce::AudioBuffer<float> noise (2, second);
-        juce::Random random (9);
+        torq::AudioBuffer<float> noise (2, second);
+        torq::Random random (9);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < second; ++i)
                 noise.setSample (ch, i, 0.2f * (2.0f * random.nextFloat() - 1.0f));
 
-        const auto noisy = AudioEdits::fromBuffer (juce::AudioBuffer<float> (noise));
+        const auto noisy = AudioEdits::fromBuffer (torq::AudioBuffer<float> (noise));
         const auto noiseOut = PitchCorrection::correct (*noisy, 0, second, rate, {});
         auto largest = noiseOut != nullptr ? 0.0f : 1.0f;
 
         if (noiseOut != nullptr)
         {
-            juce::AudioBuffer<float> b (2, second);
+            torq::AudioBuffer<float> b (2, second);
             noiseOut->read (b, 0, 0, second);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < second; ++i)
-                    largest = juce::jmax (largest, std::abs (b.getSample (ch, i) - noise.getSample (ch, i)));
+                    largest = torq::jmax (largest, std::abs (b.getSample (ch, i) - noise.getSample (ch, i)));
         }
 
         // A range: the audio outside it bit for bit, and the pitch in it moved.
         const auto in = buzz (3 * second, [] (int) { return 228.0; });
-        const juce::int64 start = second, end = 2 * second;
+        const torq::int64 start = second, end = 2 * second;
         const auto out = PitchCorrection::correct (*in, start, end, rate, {});
         auto outsideSame = out != nullptr;
 
         if (out != nullptr)
         {
-            juce::AudioBuffer<float> a (2, 3 * second), b (2, 3 * second);
+            torq::AudioBuffer<float> a (2, 3 * second), b (2, 3 * second);
             in->read (a, 0, 0, a.getNumSamples());
             out->read (b, 0, 0, b.getNumSamples());
 
@@ -223,8 +223,8 @@ namespace
         check (std::abs (stays) < 1.0 && largest < 1.0e-6f && outsideSame && std::abs (inside) < 3.0 && stopped == nullptr && calls == 2
                    && PitchCorrection::correct (*in, 10, 10, rate, {}) == nullptr && ! PitchCorrection::isValid (badKey)
                    && ! PitchCorrection::isValid (badSpeed) && ! PitchCorrection::isValid (badStrength),
-               "pitch correction: a voice in tune stays in tune (" + juce::String (stays, 2) + " cents), noise passes as it was (within "
-                   + juce::String (largest, 8) + "), a range moves the pitch in it (" + juce::String (inside, 2) + " cents from A#) and leaves "
+               "pitch correction: a voice in tune stays in tune (" + torq::String (stays, 2) + " cents), noise passes as it was (within "
+                   + torq::String (largest, 8) + "), a range moves the pitch in it (" + torq::String (inside, 2) + " cents from A#) and leaves "
                    "the audio outside it bit for bit; an empty range and settings out of range are refused, and it can be stopped");
     }
 }
@@ -238,7 +238,7 @@ namespace
         const auto t = i / rate;
 
         if (t < 0.5)  return 220.0;
-        if (t < 1.0)  return 246.94 * std::pow (2.0, 0.3 / 12.0 * std::sin (juce::MathConstants<double>::twoPi * 5.0 * t));
+        if (t < 1.0)  return 246.94 * std::pow (2.0, 0.3 / 12.0 * std::sin (torq::MathConstants<double>::twoPi * 5.0 * t));
         if (t < 1.5)  return 261.63;
         if (t < 1.7)  return 0.0;
         return 228.0;
@@ -247,7 +247,7 @@ namespace
     AudioDocument::Snapshot melodySnapshot()
     {
         const auto all = buzz ((int) (2.2 * rate), [] (int i) { const auto hz = melody (i); return hz > 0.0 ? hz : 100.0; });
-        juce::AudioBuffer<float> b (2, (int) all->getNumFrames());
+        torq::AudioBuffer<float> b (2, (int) all->getNumFrames());
         all->read (b, 0, 0, b.getNumSamples());
         b.clear ((int) (1.5 * rate), (int) (0.2 * rate));
         return AudioEdits::fromBuffer (std::move (b));
@@ -259,13 +259,13 @@ namespace
         const auto length = in->getNumFrames();
         const auto track = PitchCorrection::analyse (*in, 0, length, rate);
         const auto notes = PitchCorrection::findNotes (track);
-        juce::StringArray seen;
+        torq::StringArray seen;
         const double wanted[] { 57.0, 59.0, 60.0, 69.0 + 12.0 * std::log2 (228.0 / 440.0) };
         auto right = notes.size() == 4;
 
         for (size_t k = 0; k < notes.size(); ++k)
         {
-            seen.add (juce::String (notes[k].pitch, 2) + " from " + juce::String ((double) (track.first + (juce::int64) notes[k].first * track.hop) / rate, 2) + " s");
+            seen.add (torq::String (notes[k].pitch, 2) + " from " + torq::String ((double) (track.first + (torq::int64) notes[k].first * track.hop) / rate, 2) + " s");
             right = right && k < 4 && std::abs (notes[k].pitch - wanted[k]) < (k == 1 ? 0.15 : 0.05);
         }
 
@@ -281,7 +281,7 @@ namespace
         moved[0].shiftCents = moved[2].shiftCents = 0.0;
         moved[1].shiftCents = 100.0;
         const auto out = PitchCorrection::moveNotes (*in, 0, length, rate, track, moved);
-        const auto pitchOf = [&] (const AudioSnapshot& s, double from, double to) { return medianPitch (s, (juce::int64) (from * rate), (juce::int64) (to * rate)); };
+        const auto pitchOf = [&] (const AudioSnapshot& s, double from, double to) { return medianPitch (s, (torq::int64) (from * rate), (torq::int64) (to * rate)); };
         const auto aSharp = 440.0 * std::pow (2.0, 1.0 / 12.0) / 2.0;
 
         if (out == nullptr)
@@ -295,9 +295,9 @@ namespace
         const auto snapCents = moved[3].shiftCents, snapWanted = cents (aSharp, 228.0);
 
         check (std::abs (first) < 1.0 && std::abs (raised) < 1.0 && std::abs (third) < 1.0 && std::abs (last) < 1.0 && std::abs (snapCents - snapWanted) < 1.0,
-               "pitch correction by hand: B3 (with vibrato) moved up a semitone sounds a semitone higher (" + juce::String (raised, 2) + " cents off), the "
-               "note at 228 Hz snapped to the nearest semitone moves " + juce::String (snapCents, 1) + " cents to A#3 (" + juce::String (last, 2)
-                   + " cents off), and the notes left alone stay (" + juce::String (first, 2) + " and " + juce::String (third, 2) + " cents)");
+               "pitch correction by hand: B3 (with vibrato) moved up a semitone sounds a semitone higher (" + torq::String (raised, 2) + " cents off), the "
+               "note at 228 Hz snapped to the nearest semitone moves " + torq::String (snapCents, 1) + " cents to A#3 (" + torq::String (last, 2)
+                   + " cents off), and the notes left alone stay (" + torq::String (first, 2) + " and " + torq::String (third, 2) + " cents)");
 
         // Shifts ease from note to note; a track that doesn't reach the range is refused; nothing
         // moved, a note sounds as it was.
@@ -315,34 +315,34 @@ namespace
         check (eased && std::abs (stillPitch) < 1.0 && PitchCorrection::moveNotes (*in, 0, length, rate, shortTrack, moved) == nullptr
                    && PitchCorrection::moveNotes (*in, 10, 10, rate, track, moved) == nullptr,
                "pitch correction by hand: from one note to the next the shift changes by at most a fifth of the step a frame (over 25 ms); "
-               "with nothing moved a note stays (" + juce::String (stillPitch, 2) + " cents); a pitch track that doesn't reach the range, "
+               "with nothing moved a note stays (" + torq::String (stillPitch, 2) + " cents); a pitch track that doesn't reach the range, "
                "and an empty range, are refused");
 
         // 30 s of audio is analysed quickly enough to wait for in the panel.
         const auto longOne = buzz (30 * second, [] (int) { return 196.0; });
-        const auto began = juce::Time::getMillisecondCounterHiRes();
+        const auto began = torq::Time::getMillisecondCounterHiRes();
         const auto longTrack = PitchCorrection::analyse (*longOne, 0, 30 * second, rate);
         const auto longNotes = PitchCorrection::findNotes (longTrack);
-        const auto took = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
+        const auto took = (torq::Time::getMillisecondCounterHiRes() - began) / 1000.0;
         check (took < 3.0 && longNotes.size() == 1,
-               "pitch correction by hand: 30 s of a held note is analysed and found as one note in " + juce::String (took, 2) + " s");
+               "pitch correction by hand: 30 s of a held note is analysed and found as one note in " + torq::String (took, 2) + " s");
     }
 }
 
 namespace
 {
-    juce::MouseEvent mouseAt (juce::Component& c, juce::Point<float> at, juce::Point<float> down, juce::ModifierKeys mods = {}, int clicks = 1)
+    torq::MouseEvent mouseAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, torq::ModifierKeys mods = {}, int clicks = 1)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure,
-                 juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
-                 juce::MouseInputSource::defaultTiltY, &c, &c, now, down, now, clicks, at != down };
+        const auto now = torq::Time::getCurrentTime();
+        return { torq::Desktop::getInstance().getMainMouseSource(), at, mods, torq::MouseInputSource::defaultPressure,
+                 torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                 torq::MouseInputSource::defaultTiltY, &c, &c, now, down, now, clicks, at != down };
     }
 
     void testPitchEditor()
     {
         const auto audio = melodySnapshot();
-        juce::uint32 version = 7;
+        torq::uint32 version = 7;
         std::vector<PitchCorrection::Note> handed;
         PitchEditor editor;
         editor.setSize (900, 320);
@@ -352,7 +352,7 @@ namespace
         editor.analyse();
         const auto found = editor.getNotes().size();
 
-        const auto drag = [&] (int note, float dy, juce::ModifierKeys mods)
+        const auto drag = [&] (int note, float dy, torq::ModifierKeys mods)
         {
             const auto from = editor.centreOf (note);
             editor.mouseDown (mouseAt (editor, from, from, mods));
@@ -365,7 +365,7 @@ namespace
         const auto rowHeight = found == 4 ? (editor.centreOf (0).y - editor.centreOf (2).y) / (float) (editor.getNotes()[2].pitch - editor.getNotes()[0].pitch) : 1.0f;
         const auto whole = found == 4 ? drag (1, -1.4f * rowHeight, {}) : PitchCorrection::Note {};
         const auto landed = whole.pitch + whole.shiftCents / 100.0;
-        const auto free = found == 4 ? drag (0, -0.37f * rowHeight, juce::ModifierKeys::altModifier) : PitchCorrection::Note {};
+        const auto free = found == 4 ? drag (0, -0.37f * rowHeight, torq::ModifierKeys::altModifier) : PitchCorrection::Note {};
 
         // Double-clicking the last note snaps it to the nearest semitone.
         if (found == 4)
@@ -375,15 +375,15 @@ namespace
 
         // Apply hands the notes over; once the audio has changed, it asks for a new analysis instead.
         for (auto* child : editor.getChildren())
-            if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->getButtonText() == "Apply")
+            if (auto* b = dynamic_cast<torq::TextButton*> (child); b != nullptr && b->getButtonText() == "Apply")
                 b->onClick();
 
-        const auto handedOver = handed.size() == found && found == 4 && juce::exactlyEqual (handed[1].shiftCents, whole.shiftCents);
+        const auto handedOver = handed.size() == found && found == 4 && torq::exactlyEqual (handed[1].shiftCents, whole.shiftCents);
         handed.clear();
         version = 8;
 
         for (auto* child : editor.getChildren())
-            if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->getButtonText() == "Apply")
+            if (auto* b = dynamic_cast<torq::TextButton*> (child); b != nullptr && b->getButtonText() == "Apply")
                 b->onClick();
 
         const auto refusedStale = handed.empty() && editor.getNotes().empty() && editor.getStatus().contains ("Analyse again");
@@ -392,8 +392,8 @@ namespace
                    && std::abs (free.shiftCents - 37.0) < 3.0 && std::abs (snappedLast - cents (440.0 * std::pow (2.0, 1.0 / 12.0) / 2.0, 228.0)) < 1.0
                    && handedOver && refusedStale,
                "pitch editor: analysed, a melody shows its four notes; dragging a note lands it on a whole semitone ("
-                   + juce::String (whole.shiftCents, 1) + " cents), with Option it moves by cents (" + juce::String (free.shiftCents, 1)
-                   + " for 0.37 of a semitone's height), double-clicking snaps one (" + juce::String (snappedLast, 1) + " cents); Apply hands "
+                   + torq::String (whole.shiftCents, 1) + " cents), with Option it moves by cents (" + torq::String (free.shiftCents, 1)
+                   + " for 0.37 of a semitone's height), double-clicking snaps one (" + torq::String (snappedLast, 1) + " cents); Apply hands "
                    "the notes over, and once the audio has changed asks for a new analysis instead");
     }
 }
@@ -420,8 +420,8 @@ namespace
         const auto middle = (b3.first + b3.end) / 2;
         const auto split = PitchCorrection::splitNote (track, shifted, 1, middle);
         const auto halvesRight = split.size() == 5 && split[1].first == b3.first && split[1].end == middle && split[2].first == middle
-                                 && split[2].end == b3.end && juce::exactlyEqual (split[1].shiftCents, 30.0) && juce::exactlyEqual (split[2].shiftCents, 30.0)
-                                 && juce::exactlyEqual (split[1].pitch, PitchCorrection::pitchOf (track, b3.first, middle))
+                                 && split[2].end == b3.end && torq::exactlyEqual (split[1].shiftCents, 30.0) && torq::exactlyEqual (split[2].shiftCents, 30.0)
+                                 && torq::exactlyEqual (split[1].pitch, PitchCorrection::pitchOf (track, b3.first, middle))
                                  && std::abs (split[1].pitch - 59.0) < 0.3 && std::abs (split[2].pitch - 59.0) < 0.3;
         const auto nearEnd = PitchCorrection::splitNote (track, shifted, 1, b3.first + 1).size() == 4
                              && PitchCorrection::splitNote (track, shifted, 1, b3.end - 1).size() == 4
@@ -433,7 +433,7 @@ namespace
         const auto rejoined = PitchCorrection::joinNotes (track, split, 1);
         const auto longerWins = PitchCorrection::joinNotes (track, unequal, 1)[1].shiftCents;
         const auto backAsFound = rejoined.size() == 4 && rejoined[1].first == b3.first && rejoined[1].end == b3.end
-                                 && juce::exactlyEqual (rejoined[1].pitch, notes[1].pitch) && juce::exactlyEqual (rejoined[1].shiftCents, 30.0);
+                                 && torq::exactlyEqual (rejoined[1].pitch, notes[1].pitch) && torq::exactlyEqual (rejoined[1].shiftCents, 30.0);
         const auto halfLength = [&] (const PitchCorrection::Note& n) { return n.end - n.first; };
         const auto wantShift = halfLength (unequal[2]) > halfLength (unequal[1]) ? 80.0 : 30.0;
 
@@ -447,9 +447,9 @@ namespace
         const auto refused = apart >= 0 && ! PitchCorrection::canJoin (notes, apart) && PitchCorrection::joinNotes (track, notes, apart).size() == 4
                              && ! PitchCorrection::canJoin (notes, 3) && ! PitchCorrection::canJoin (notes, -1);
 
-        check (halvesRight && nearEnd && backAsFound && juce::exactlyEqual (longerWins, wantShift) && refused,
+        check (halvesRight && nearEnd && backAsFound && torq::exactlyEqual (longerWins, wantShift) && refused,
                "pitch editing, splitting and joining: B3 (with vibrato) split in the middle is two notes, each with its own frames' pitch ("
-                   + juce::String (split.size() == 5 ? split[1].pitch : 0.0, 2) + " and " + juce::String (split.size() == 5 ? split[2].pitch : 0.0, 2)
+                   + torq::String (split.size() == 5 ? split[1].pitch : 0.0, 2) + " and " + torq::String (split.size() == 5 ? split[2].pitch : 0.0, 2)
                    + ") and the note's shift; not within 10 ms of an end; joined again it is the note as found, with the longer half's shift; "
                    "notes with a pause between them don't join");
 
@@ -464,8 +464,8 @@ namespace
 
         moved[2].shiftCents = 100.0;
         const auto out = PitchCorrection::moveNotes (*in, 0, length, rate, track, moved);
-        const auto secondsOf = [&] (int frame) { return (double) (track.first + (juce::int64) frame * track.hop) / rate; };
-        const auto pitchOver = [&] (const AudioSnapshot& a, double from, double to) { return medianPitch (a, (juce::int64) (from * rate), (juce::int64) (to * rate)); };
+        const auto secondsOf = [&] (int frame) { return (double) (track.first + (torq::int64) frame * track.hop) / rate; };
+        const auto pitchOver = [&] (const AudioSnapshot& a, double from, double to) { return medianPitch (a, (torq::int64) (from * rate), (torq::int64) (to * rate)); };
 
         // Each half away from the 25 ms where the shift eases between them.
         const auto firstFrom = secondsOf (b3.first) + 0.03, firstTo = secondsOf (middle) - 0.03;
@@ -475,7 +475,7 @@ namespace
 
         check (std::abs (kept) < 1.0 && std::abs (raised) < 1.0,
                "pitch editing, splitting and joining: with B3's second half moved up a semitone and its first left, the first half "
-               "sounds as it was (" + juce::String (kept, 2) + " cents) and the second a semitone higher (" + juce::String (raised, 2) + " cents off)");
+               "sounds as it was (" + torq::String (kept, 2) + " cents) and the second a semitone higher (" + torq::String (raised, 2) + " cents off)");
     }
 
     void testEditorSplitAndJoin()
@@ -495,8 +495,8 @@ namespace
         // Cmd-click in the middle of B3 splits it there.
         const auto b3 = editor.getNotes()[1];
         const auto at = editor.centreOf (1);
-        editor.mouseDown (mouseAt (editor, at, at, juce::ModifierKeys::commandModifier));
-        editor.mouseUp (mouseAt (editor, at, at, juce::ModifierKeys::commandModifier));
+        editor.mouseDown (mouseAt (editor, at, at, torq::ModifierKeys::commandModifier));
+        editor.mouseUp (mouseAt (editor, at, at, torq::ModifierKeys::commandModifier));
         const auto afterSplit = editor.getNotes().size();
         const auto halves = afterSplit == 5 ? editor.getNotes()[2].first - editor.getNotes()[1].first : 0;
 
@@ -504,9 +504,9 @@ namespace
         // touches it); Join with Next only if the next note touches it. Its Join with Previous
         // puts B3 back.
         const auto menu = editor.menuAt (editor.centreOf (2));
-        std::map<juce::String, std::pair<bool, std::function<void()>>> items;
+        std::map<torq::String, std::pair<bool, std::function<void()>>> items;
 
-        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (menu); it.next();)
             items[it.getItem().text] = { it.getItem().isEnabled, it.getItem().action };
 
         const auto offered = items.size() == 3 && items["Split Here"].first && items["Join with Previous Note"].first;
@@ -515,7 +515,7 @@ namespace
             items["Join with Previous Note"].second();
 
         const auto joined = editor.getNotes().size() == 4 && editor.getNotes()[1].first == b3.first && editor.getNotes()[1].end == b3.end
-                            && juce::exactlyEqual (editor.getNotes()[1].pitch, b3.pitch);
+                            && torq::exactlyEqual (editor.getNotes()[1].pitch, b3.pitch);
         const auto offNotes = editor.menuAt ({ 5.0f, 5.0f }).getNumItems() == 0;
 
         check (afterSplit == 5 && halves > 0 && offered && joined && offNotes && editor.getStatus().contains (Platform::keys ("Cmd-click to split")),
@@ -552,8 +552,8 @@ namespace
             return;
         }
 
-        const auto pitchOver = [&] (const AudioSnapshot& a, double from, double to) { return medianPitch (a, (juce::int64) (from * rate), (juce::int64) (to * rate)); };
-        const auto levelOver = [&] (const AudioSnapshot& a, double from, double to) { return rms (a, (juce::int64) (from * rate), (juce::int64) (to * rate)); };
+        const auto pitchOver = [&] (const AudioSnapshot& a, double from, double to) { return medianPitch (a, (torq::int64) (from * rate), (torq::int64) (to * rate)); };
+        const auto levelOver = [&] (const AudioSnapshot& a, double from, double to) { return rms (a, (torq::int64) (from * rate), (torq::int64) (to * rate)); };
         const auto c4 = cents (pitchOver (*out, 1.2, 1.5), 261.63);
         const auto b3Late = cents (pitchOver (*out, 1.0, 1.08), 246.94);
         const auto last = cents (pitchOver (*out, 1.8, 2.1), 228.0);
@@ -562,14 +562,14 @@ namespace
         const auto lastLevel = levelOver (*out, 1.75, 2.1) / levelOver (*in, 1.75, 2.1);
         const auto c4Frame = (double) notes[2].first;
         const auto roundTrip = std::abs (map->toInput (map->toOutput (c4Frame + 3.5)) - (c4Frame + 3.5)) < 1.0e-9
-                               && juce::exactlyEqual (map->toOutput (c4Frame), c4Frame + frames100ms);
+                               && torq::exactlyEqual (map->toOutput (c4Frame), c4Frame + frames100ms);
 
         check (out->getNumFrames() == length && std::abs (c4) < 1.0 && std::abs (b3Late) < 50.0 && std::abs (last) < 1.0
                    && stillSounding > 0.5 && pause < 0.01 && std::abs (lastLevel - 1.0) < 0.05 && roundTrip,
-               "pitch editing, moving in time: C4 moved 100 ms later keeps its pitch (" + juce::String (c4, 2) + " cents), B3 stretched to meet "
-               "it is still B3 where C4 used to start (" + juce::String (b3Late, 1) + " cents, with its vibrato), C4 sounds on to 1.6 s ("
-                   + juce::String (stillSounding, 2) + " of its level) and the pause after it is squeezed to 100 ms (" + juce::String (pause, 4)
-                   + " of the level), the last note stays (" + juce::String (last, 2) + " cents, " + juce::String (lastLevel, 3) + " of its level), "
+               "pitch editing, moving in time: C4 moved 100 ms later keeps its pitch (" + torq::String (c4, 2) + " cents), B3 stretched to meet "
+               "it is still B3 where C4 used to start (" + torq::String (b3Late, 1) + " cents, with its vibrato), C4 sounds on to 1.6 s ("
+                   + torq::String (stillSounding, 2) + " of its level) and the pause after it is squeezed to 100 ms (" + torq::String (pause, 4)
+                   + " of the level), the last note stays (" + torq::String (last, 2) + " cents, " + torq::String (lastLevel, 3) + " of its level), "
                "and the length doesn't change");
 
         // Moves that would squeeze something to nothing, or stretch it more than four times, are refused.
@@ -605,7 +605,7 @@ namespace
             return;
         }
 
-        const auto drag = [&] (int note, juce::Point<float> by)
+        const auto drag = [&] (int note, torq::Point<float> by)
         {
             const auto from = editor.centreOf (note);
             editor.mouseDown (mouseAt (editor, from, from));
@@ -631,34 +631,34 @@ namespace
         const auto reset = [&]
         {
             for (auto* child : editor.getChildren())
-                if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->getButtonText() == "Reset")
+                if (auto* b = dynamic_cast<torq::TextButton*> (child); b != nullptr && b->getButtonText() == "Reset")
                     b->onClick();
 
-            return std::all_of (editor.getNotes().begin(), editor.getNotes().end(), [] (auto& n) { return n.moveFrames == 0 && juce::exactlyEqual (n.shiftCents, 0.0); });
+            return std::all_of (editor.getNotes().begin(), editor.getNotes().end(), [] (auto& n) { return n.moveFrames == 0 && torq::exactlyEqual (n.shiftCents, 0.0); });
         }();
 
-        check (std::abs (later.moveFrames - 20) <= 1 && juce::exactlyEqual (later.shiftCents, 0.0) && std::abs (movedX - (float) later.moveFrames * perFrame) < 2.0f
+        check (std::abs (later.moveFrames - 20) <= 1 && torq::exactlyEqual (later.shiftCents, 0.0) && std::abs (movedX - (float) later.moveFrames * perFrame) < 2.0f
                    && stopped.moveFrames == pause - (pause + 3) / 4 && up.moveFrames == 0 && up.shiftCents > 50.0 && reset,
-               "pitch editor, moving in time: dragging C4 sideways moves it in time (" + juce::String (later.moveFrames) + " frames, 100 ms, "
-               "drawn " + juce::String (movedX, 1) + " points later) and not in pitch; dragged on into the pause it stops where the pause "
-               "is a quarter of its length (moved " + juce::String (stopped.moveFrames) + " frames); a drag mostly up moves only the pitch; "
+               "pitch editor, moving in time: dragging C4 sideways moves it in time (" + torq::String (later.moveFrames) + " frames, 100 ms, "
+               "drawn " + torq::String (movedX, 1) + " points later) and not in pitch; dragged on into the pause it stops where the pause "
+               "is a quarter of its length (moved " + torq::String (stopped.moveFrames) + " frames); a drag mostly up moves only the pitch; "
                "Reset puts every note back in pitch and time");
     }
 }
 
 namespace
 {
-    double goertzel (const AudioSnapshot& a, juce::int64 from, int n, double hz)
+    double goertzel (const AudioSnapshot& a, torq::int64 from, int n, double hz)
     {
-        juce::AudioBuffer<float> b (1, n);
+        torq::AudioBuffer<float> b (1, n);
         a.read (b, 0, from, n);
         double re = 0.0, im = 0.0;
 
         for (int i = 0; i < n; ++i)
         {
-            const auto w = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / (n - 1));
-            re += w * b.getSample (0, i) * std::cos (juce::MathConstants<double>::twoPi * hz * i / rate);
-            im -= w * b.getSample (0, i) * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+            const auto w = 0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / (n - 1));
+            re += w * b.getSample (0, i) * std::cos (torq::MathConstants<double>::twoPi * hz * i / rate);
+            im -= w * b.getSample (0, i) * std::sin (torq::MathConstants<double>::twoPi * hz * i / rate);
         }
 
         return std::sqrt (re * re + im * im);
@@ -674,7 +674,7 @@ namespace
         auto notes = PitchCorrection::findNotes (track);
         const auto formant = [] (double f) { return 1.0 / std::sqrt (1.0 + std::pow ((f - 800.0) / 300.0, 2.0)); };
         auto allKept = notes.size() == 1;
-        juce::StringArray seen;
+        torq::StringArray seen;
 
         for (auto semitones : { -12.0, -7.0, 7.0, 12.0 })
         {
@@ -716,8 +716,8 @@ namespace
             const auto pitch = cents (medianPitch (*out, second / 4, 3 * second / 4), f0);
             const auto keptOff = misfit (kept), movedOff = misfit (moved);
             allKept = allKept && std::abs (pitch) < 1.0 && keptOff < 2.5 && keptOff < 0.7 * movedOff;
-            seen.add (juce::String (semitones, 0) + ": " + juce::String (pitch, 2) + " cents, " + juce::String (keptOff, 2) + " dB from the kept envelope, "
-                      + juce::String (movedOff, 2) + " from a moved one");
+            seen.add (torq::String (semitones, 0) + ": " + torq::String (pitch, 2) + " cents, " + torq::String (keptOff, 2) + " dB from the kept envelope, "
+                      + torq::String (movedOff, 2) + " from a moved one");
         }
 
         check (allKept,
@@ -733,9 +733,9 @@ namespace
         // A clip playing the melody from 0.3 s into its audio, placed at 1 s in the session.
         const auto melody = melodySnapshot();
         const auto pad = (int) (0.3 * rate), length = (int) melody->getNumFrames();
-        juce::AudioBuffer<float> padded (2, pad + length + pad);
+        torq::AudioBuffer<float> padded (2, pad + length + pad);
         padded.clear();
-        juce::AudioBuffer<float> m (2, length);
+        torq::AudioBuffer<float> m (2, length);
         melody->read (m, 0, 0, length);
 
         for (int ch = 0; ch < 2; ++ch)
@@ -757,8 +757,8 @@ namespace
         const auto under = SessionEdits::pitchRange (c, { second + second / 2, 2 * second });
         const auto missed = SessionEdits::pitchRange (c, { 0, second / 2 });
         const auto across = SessionEdits::pitchRange (c, { 0, 2 * second });
-        check (all == juce::Range<juce::int64> (pad, pad + length) && under == juce::Range<juce::int64> (pad + second / 2, pad + second)
-                   && missed == all && across == juce::Range<juce::int64> (pad, pad + second),
+        check (all == torq::Range<torq::int64> (pad, pad + length) && under == torq::Range<torq::int64> (pad + second / 2, pad + second)
+                   && missed == all && across == torq::Range<torq::int64> (pad, pad + second),
                "pitch editor on a clip: it works on the part of the clip's audio that plays (after its offset), or on the part under "
                "the time selection; a selection that misses the clip gives all it plays");
 
@@ -768,17 +768,17 @@ namespace
 
         if (notes.size() != 4)
         {
-            check (false, "pitch editor on a clip: the melody in the clip is found as four notes (found " + juce::String ((int) notes.size()) + ")");
+            check (false, "pitch editor on a clip: the melody in the clip is found as four notes (found " + torq::String ((int) notes.size()) + ")");
             return;
         }
 
         notes[1].shiftCents = 100.0;
         const auto moved = PitchCorrection::moveNotes (*c.audio, all.getStart(), all.getEnd(), rate, track, notes);
         const auto part = SessionEdits::playedPart (c, moved);
-        const auto b3 = juce::Range<juce::int64> (track.first + (juce::int64) notes[1].first * track.hop, track.first + (juce::int64) notes[1].end * track.hop) - pad;
-        const auto a3 = juce::Range<juce::int64> (track.first + (juce::int64) notes[0].first * track.hop, track.first + (juce::int64) notes[0].end * track.hop) - pad;
+        const auto b3 = torq::Range<torq::int64> (track.first + (torq::int64) notes[1].first * track.hop, track.first + (torq::int64) notes[1].end * track.hop) - pad;
+        const auto a3 = torq::Range<torq::int64> (track.first + (torq::int64) notes[0].first * track.hop, track.first + (torq::int64) notes[0].end * track.hop) - pad;
         const auto clipId = c.id;
-        const auto applied = part != nullptr && SessionEdits::replaceActiveTake (s, clipId, juce::File(), part);
+        const auto applied = part != nullptr && SessionEdits::replaceActiveTake (s, clipId, torq::File(), part);
         const auto& now = s.tracks[0].clips[0];
         const auto inset = (b3.getLength()) / 4;
         const auto raised = cents (medianPitch (*now.audio, b3.getStart() + inset, b3.getEnd() - inset), medianPitch (*melody, b3.getStart() + inset, b3.getEnd() - inset));
@@ -787,8 +787,8 @@ namespace
         check (applied && now.position == second && now.length == length && now.offset == 0 && now.audio->getNumFrames() == length
                    && now.fadeIn == 480 && std::abs (raised - 100.0) < 10.0 && std::abs (kept) < 5.0
                    && SessionEdits::playedPart (c, nullptr) == nullptr,
-               "pitch editor on a clip: B3 moved up a semitone plays " + juce::String (raised, 1) + " cents higher from the clip's own "
-               "copy of what it plays, A3 beside it " + juce::String (kept, 1) + " cents from where it was; the clip keeps its place, "
+               "pitch editor on a clip: B3 moved up a semitone plays " + torq::String (raised, 1) + " cents higher from the clip's own "
+               "copy of what it plays, A3 beside it " + torq::String (kept, 1) + " cents from where it was; the clip keeps its place, "
                "length and fades");
     }
 }

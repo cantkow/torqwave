@@ -29,18 +29,18 @@ namespace Resume
     struct Waiting
     {
         std::vector<Project::OpenFile> files;
-        juce::File session;
+        torq::File session;
         SessionPlace sessionPlace;
-        juce::File project;
+        torq::File project;
 
-        bool isEmpty() const            { return files.empty() && session == juce::File() && project == juce::File(); }
+        bool isEmpty() const            { return files.empty() && session == torq::File() && project == torq::File(); }
     };
 
     struct State
     {
         Project::State open;            // no histories
         SessionPlace sessionPlace;
-        juce::File project;             // the project they were opened from or saved as, or none
+        torq::File project;             // the project they were opened from or saved as, or none
         Waiting waiting;
 
         /** The session has changes not saved, so it is kept as a copy (sessionCopy()): open.session
@@ -48,14 +48,14 @@ namespace Resume
         bool sessionCopy = false;
 
         /** Nothing to come back to: no file and no session, open or waiting. */
-        bool isEmpty() const            { return open.files.empty() && open.session == juce::File() && ! sessionCopy && waiting.isEmpty(); }
+        bool isEmpty() const            { return open.files.empty() && open.session == torq::File() && ! sessionCopy && waiting.isEmpty(); }
     };
 
     /** Where the copy of a session with unsaved changes is kept in folder. */
-    juce::File sessionCopy (const juce::File& folder);
+    torq::File sessionCopy (const torq::File& folder);
 
     /** Writes the session to the file given, as SessionFile::save does. Returns an error, or empty. */
-    using SessionWriter = std::function<juce::String (const juce::File& target)>;
+    using SessionWriter = std::function<torq::String (const torq::File& target)>;
 
     /** What is open now, and of `waiting` what still is: a waiting file that has been opened since
         is no longer waiting, and a waiting session or project gives way to one that is open (a
@@ -63,25 +63,25 @@ namespace Resume
         and so is one opened from a session clip (it belongs to the clip).
         activePlace: where the editor is in the file shown. */
     State gather (const OpenFiles&, const FilePlace& activePlace, const AudioEngine&, bool multitrack,
-                  const SessionPlace&, const juce::File& project, const Waiting& waiting = {});
+                  const SessionPlace&, const torq::File& project, const Waiting& waiting = {});
 
-    std::unique_ptr<juce::XmlElement> toXml (const State&);
+    std::unique_ptr<torq::XmlElement> toXml (const State&);
 
     /** The note in folder, when there is one that can be read. Looks at no file but the note. */
-    bool isKept (const juce::File& folder);
+    bool isKept (const torq::File& folder);
 
     /** Writes the note into folder (made if need be), replacing the last. Returns an error, or
         empty. The session's copy is not written here (Keeper does that). */
-    juce::String write (const State&, const juce::File& folder);
+    torq::String write (const State&, const torq::File& folder);
 
     /** Removes the note and the session's copy. */
-    void clear (const juce::File& folder);
+    void clear (const torq::File& folder);
 
     struct Loaded
     {
         bool found = false;                        // there was a note
         State state;                               // open: what can be opened; waiting: what can't, to keep
-        juce::StringArray missing;                 // what can't be opened, to say
+        torq::StringArray missing;                 // what can't be opened, to say
         std::vector<AudioFileIO::Loaded> audio;    // each of state.open.files, read
     };
 
@@ -93,7 +93,7 @@ namespace Resume
         read by whoever opens it); when it is gone that is said, and the session's own file is
         opened if it has one. keepGoing (if given) is asked before each file; false stops, and
         what is left is not read. */
-    Loaded load (const juce::File& folder, const BackgroundLoad::Loader& = BackgroundLoad::readIfThere,
+    Loaded load (const torq::File& folder, const BackgroundLoad::Loader& = BackgroundLoad::readIfThere,
                  const std::function<bool()>& keepGoing = {});
 
     /** Opens what was loaded in place of every open file (ask about changes first), each with its
@@ -108,7 +108,7 @@ namespace Resume
     class Keeper final
     {
     public:
-        explicit Keeper (juce::File folder);
+        explicit Keeper (torq::File folder);
 
         /** What was kept has been brought back: from now on nothing open means nothing to keep. */
         void restored()                             { mayClear = true; }
@@ -124,18 +124,18 @@ namespace Resume
             written in this run. It is written under another name and then moved into place, so a
             copy is never half written. A state without it removes the copy once the note no
             longer speaks of it. */
-        juce::String note (const State&, const SessionWriter& writeSession = {}, bool sessionChanged = true);
+        torq::String note (const State&, const SessionWriter& writeSession = {}, bool sessionChanged = true);
 
     private:
-        juce::File folder;
-        juce::String last;
+        torq::File folder;
+        torq::String last;
         bool mayClear = false;
         bool copyWritten = false;
     };
 
     /** A mark that a restore is under way, so that a start can tell the last one didn't finish
         (the app closed while reopening) and not try the same again by itself. */
-    void markStarted (const juce::File& folder);
-    void markFinished (const juce::File& folder);
-    bool wasInterrupted (const juce::File& folder);
+    void markStarted (const torq::File& folder);
+    void markFinished (const torq::File& folder);
+    bool wasInterrupted (const torq::File& folder);
 }

@@ -78,6 +78,6 @@ namespace Modulation
     /** The effects over [start, end) of every channel, starting from silence in the delay line and
         filters (as the live effect starts); nothing rings past the end. Nullptr for settings that
         aren't valid or an empty range. */
-    AudioEdits::Snapshot sweptDelay (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Delay&);
-    AudioEdits::Snapshot phaser (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Phaser&);
+    AudioEdits::Snapshot sweptDelay (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Delay&);
+    AudioEdits::Snapshot phaser (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Phaser&);
 }

@@ -17,27 +17,27 @@
 namespace
 {
     // The theme's colours, read as they are when painting.
-    const juce::Colour& background = Theme::canvas;
-    const juce::Colour& laneColour = Theme::lane;
-    const juce::Colour& laneAlternate = Theme::laneAlternate;
-    const juce::Colour frozenColour (0xff9fd8ff);
-    const juce::Colour& laneLine = Theme::line;
-    const juce::Colour& cursorColour = Theme::cursor;
-    const juce::Colour& playColour = Theme::textStrong;
+    const torq::Colour& background = Theme::canvas;
+    const torq::Colour& laneColour = Theme::lane;
+    const torq::Colour& laneAlternate = Theme::laneAlternate;
+    const torq::Colour frozenColour (0xff9fd8ff);
+    const torq::Colour& laneLine = Theme::line;
+    const torq::Colour& cursorColour = Theme::cursor;
+    const torq::Colour& playColour = Theme::textStrong;
 
     constexpr int edgeGrab = 6;   // pixels from a clip's edge that trim instead of move
 
     /** A raised-cosine fade's curve, from silence at silentX (on the bottom) to full level at
         fullX (on the top). */
-    juce::Path fadeCurve (FadeShape shape, float silentX, float fullX, float top, float bottom)
+    torq::Path fadeCurve (FadeShape shape, float silentX, float fullX, float top, float bottom)
     {
-        juce::Path curve;
+        torq::Path curve;
 
         for (int i = 0; i <= 32; ++i)
         {
             const auto t = (float) i / 32.0f;
             const auto level = FadeShapes::level (shape, i, 32);
-            const auto point = juce::Point<float> (silentX + (fullX - silentX) * t, bottom - level * (bottom - top));
+            const auto point = torq::Point<float> (silentX + (fullX - silentX) * t, bottom - level * (bottom - top));
 
             if (i == 0)
                 curve.startNewSubPath (point);
@@ -51,13 +51,13 @@ namespace
 }
 
 //==============================================================================
-class MultitrackView::TrackHeader final : public juce::Component
+class MultitrackView::TrackHeader final : public torq::Component
 {
 public:
-    TrackHeader (MultitrackView& v, juce::uint32 id) : trackId (id), view (v)
+    TrackHeader (MultitrackView& v, torq::uint32 id) : trackId (id), view (v)
     {
         name.setEditable (false, true);
-        name.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        name.setFont (torq::FontOptions (14.0f, torq::Font::bold));
         name.onTextChange = [this]
         {
             const auto text = name.getText().trim();
@@ -65,7 +65,7 @@ public:
         };
 
         arm.setClickingTogglesState (true);
-        Theme::follow (arm, juce::TextButton::buttonOnColourId, Theme::danger);
+        Theme::follow (arm, torq::TextButton::buttonOnColourId, Theme::danger);
         arm.setTooltip ("Arm for recording: Record puts a take on each armed track, from its input");
         arm.onClick = [this] { view.setArmed (trackId, arm.getToggleState()); };
 
@@ -75,19 +75,19 @@ public:
         for (auto* b : { &mute, &solo })
         {
             b->setClickingTogglesState (true);
-            Theme::follow (*b, juce::TextButton::buttonOnColourId, b == &mute ? Theme::danger : Theme::warn);
+            Theme::follow (*b, torq::TextButton::buttonOnColourId, b == &mute ? Theme::danger : Theme::warn);
         }
 
-        Theme::follow (sendsButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+        Theme::follow (sendsButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
         sendsButton.onClick = [this] { view.showSends (trackId, sendsButton); };
 
         effectsButton.setTooltip ("This track's effects");
-        Theme::follow (effectsButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+        Theme::follow (effectsButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
         effectsButton.onClick = [this] { view.showEffectsMenu (trackId, effectsButton); };
 
         instrumentButton.setTooltip ("Click to open this track's instrument window (or choose one if empty); right-click or use the arrow to swap instruments");
-        Theme::follow (instrumentButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
-        instrumentButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+        Theme::follow (instrumentButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
+        instrumentButton.setConnectedEdges (torq::Button::ConnectedOnRight);
         instrumentButton.onClick = [this]
         {
             view.selectTrack (index());
@@ -99,8 +99,8 @@ public:
         instrumentButton.addMouseListener (this, false);
 
         instrumentMenuButton.setTooltip ("Choose, swap, or remove this track's instrument (or route external MIDI Out)");
-        Theme::follow (instrumentMenuButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
-        instrumentMenuButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+        Theme::follow (instrumentMenuButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
+        instrumentMenuButton.setConnectedEdges (torq::Button::ConnectedOnLeft);
         instrumentMenuButton.onClick = [this]
         {
             view.selectTrack (index());
@@ -108,7 +108,7 @@ public:
         };
 
         automationButton.setTooltip ("Automation Envelopes");
-        Theme::follow (automationButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+        Theme::follow (automationButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
         automationButton.onClick = [this] { view.showAutomationMenu (trackId, automationButton); };
 
         mute.setTooltip ("Mute");
@@ -134,7 +134,7 @@ public:
         pan.setTooltip ("Pan");
         pan.textFromValueFunction = [] (double value)
         {
-            return value == 0.0 ? juce::String ("C") : juce::String (std::abs ((int) value)) + (value < 0.0 ? " L" : " R");
+            return value == 0.0 ? torq::String ("C") : torq::String (std::abs ((int) value)) + (value < 0.0 ? " L" : " R");
         };
         pan.updateText();
         pan.onValueChange = [this]
@@ -147,8 +147,8 @@ public:
 
         for (auto* s : { &gain, &pan })
         {
-            s->setSliderStyle (juce::Slider::LinearBar);
-            Theme::follow (*s, juce::Slider::trackColourId, Theme::lineStrong);
+            s->setSliderStyle (torq::Slider::LinearBar);
+            Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
             s->onDragEnd = [this, p = s == &gain ? AutomationParameter::volume : AutomationParameter::pan]
             {
                 view.releaseAutomationPass (trackId, p);
@@ -156,7 +156,7 @@ public:
             };
         }
 
-        for (auto* c : std::initializer_list<juce::Component*> { &name, &effectsButton, &instrumentButton, &instrumentMenuButton, &arm, &mute, &solo, &gain, &pan, &sendsButton, &inputButton, &automationButton })
+        for (auto* c : std::initializer_list<torq::Component*> { &name, &effectsButton, &instrumentButton, &instrumentMenuButton, &arm, &mute, &solo, &gain, &pan, &sendsButton, &inputButton, &automationButton })
             addAndMakeVisible (c);
 
         // A right-click on the name opens the header's menu (a double-click still renames).
@@ -214,15 +214,15 @@ public:
         // An instrument track plays its instrument, so it has no input to record or monitor; an
         // audio track has no instrument.
         arm.setVisible (! isBus && ! t.isControl() && ! isInstrument);
-        arm.setToggleState (view.isArmed (trackId), juce::dontSendNotification);
+        arm.setToggleState (view.isArmed (trackId), torq::dontSendNotification);
         inputButton.setVisible (! isBus && ! t.isControl() && ! isInstrument);
         instrumentButton.setVisible (isInstrument);
         instrumentMenuButton.setVisible (isInstrument);
-        inputButton.setButtonText (t.input.isDefault() ? juce::String ("In")
-                                   : t.input.channels == 2 ? juce::String (t.input.first + 1) + "/" + juce::String (t.input.first + 2)
-                                                           : juce::String (t.input.first + 1));
-        sendsButton.setButtonText (isBus ? juce::String ("Output") : t.sends.empty() ? juce::String ("Sends") : "Sends " + juce::String ((int) t.sends.size()));
-        sendsButton.setToggleState (! t.sends.empty() || t.outputBusId != 0 || t.deviceOutput >= 0 || t.ducking.isOn(), juce::dontSendNotification);
+        inputButton.setButtonText (t.input.isDefault() ? torq::String ("In")
+                                   : t.input.channels == 2 ? torq::String (t.input.first + 1) + "/" + torq::String (t.input.first + 2)
+                                                           : torq::String (t.input.first + 1));
+        sendsButton.setButtonText (isBus ? torq::String ("Output") : t.sends.empty() ? torq::String ("Sends") : "Sends " + torq::String ((int) t.sends.size()));
+        sendsButton.setToggleState (! t.sends.empty() || t.outputBusId != 0 || t.deviceOutput >= 0 || t.ducking.isOn(), torq::dontSendNotification);
         sendsButton.setTooltip (isBus ? "Play this bus into the mix, into another bus, or out of a pair of the interface's outputs"
                                       : "Send this track to buses, play it into one or out of a pair of the interface's outputs in place of the mix, "
                                         "or duck it under another track");
@@ -231,10 +231,10 @@ public:
         resized();
 
         if (! name.isBeingEdited())
-            name.setText (t.name, juce::dontSendNotification);
+            name.setText (t.name, torq::dontSendNotification);
 
-        mute.setToggleState (t.mute, juce::dontSendNotification);
-        solo.setToggleState (t.solo, juce::dontSendNotification);
+        mute.setToggleState (t.mute, torq::dontSendNotification);
+        solo.setToggleState (t.solo, torq::dontSendNotification);
         solo.setTooltip (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks");
 
         if (std::exchange (soloSafe, t.soloSafe) != t.soloSafe)
@@ -242,7 +242,7 @@ public:
 
         if (std::exchange (inverted, t.invertPolarity) != t.invertPolarity)
         {
-            name.setTooltip (inverted ? "Polarity inverted" : juce::String());
+            name.setTooltip (inverted ? "Polarity inverted" : torq::String());
             resized();
             repaint();
         }
@@ -250,14 +250,14 @@ public:
         const auto& effects = view.engine.getTrackEffects();
         const auto* instrument = effects.getInstrument (trackId);
         const auto slots = effects.getNumSlots (trackId) - (instrument != nullptr ? 1 : 0);   // the effects, the instrument apart
-        effectsButton.setButtonText (slots > 0 ? "FX " + juce::String (slots) : juce::String ("FX"));
+        effectsButton.setButtonText (slots > 0 ? "FX " + torq::String (slots) : torq::String ("FX"));
         const auto* outTrack = view.engine.session.getState()->findTrack (trackId);
         const auto external = outTrack != nullptr && outTrack->playsMidiOut();
         instrumentButton.setButtonText (instrument != nullptr ? instrument->getName()
-                                        : external ? juce::String (outTrack->midiOutName.isNotEmpty() ? outTrack->midiOutName : "MIDI Out")
-                                        : juce::String ("+ Instrument"));
-        instrumentButton.setToggleState (instrument != nullptr || external, juce::dontSendNotification);
-        instrumentMenuButton.setToggleState (instrument != nullptr || external, juce::dontSendNotification);
+                                        : external ? torq::String (outTrack->midiOutName.isNotEmpty() ? outTrack->midiOutName : "MIDI Out")
+                                        : torq::String ("+ Instrument"));
+        instrumentButton.setToggleState (instrument != nullptr || external, torq::dontSendNotification);
+        instrumentMenuButton.setToggleState (instrument != nullptr || external, torq::dontSendNotification);
         instrumentButton.setTooltip (instrument != nullptr
                                          ? "Open " + instrument->getName() + " window (Option-I) — right-click or use the arrow to swap"
                                          : "Choose an instrument for this track");
@@ -266,24 +266,24 @@ public:
         for (int i = 0; i < slots; ++i)
             anyOn = anyOn || ! effects.isBypassed (trackId, i);
 
-        effectsButton.setToggleState (anyOn, juce::dontSendNotification);
+        effectsButton.setToggleState (anyOn, torq::dontSendNotification);
 
         // An automated volume or pan follows its envelope; the control shows its value at the cursor.
         // The A button shows the automation mode: A in Read, else its first letter (Off in Off).
         const auto volumeAutomated = t.follows (AutomationParameter::volume), panAutomated = t.follows (AutomationParameter::pan);
-        automationButton.setToggleState (view.hasLiveAutomation (t) || t.writesAutomation(), juce::dontSendNotification);
-        automationButton.setButtonText (t.automationMode == AutomationMode::read ? juce::String ("A")
-                                        : t.automationMode == AutomationMode::off ? juce::String ("Off")
+        automationButton.setToggleState (view.hasLiveAutomation (t) || t.writesAutomation(), torq::dontSendNotification);
+        automationButton.setButtonText (t.automationMode == AutomationMode::read ? torq::String ("A")
+                                        : t.automationMode == AutomationMode::off ? torq::String ("Off")
                                                                                   : automationModeName (t.automationMode).substring (0, 1));
         automationButton.setTooltip ("Automation: " + automationModeName (t.automationMode) + " (envelopes and mode)");
         const auto writing = t.writesAutomation();
         gain.setEnabled (! volumeAutomated || writing);
         pan.setEnabled ((! panAutomated || writing) && ! t.isWide());
-        const juce::String automatedTip = writing ? " follows its envelope; drag while playing to write it" : " follows its envelope (A to edit it)";
+        const torq::String automatedTip = writing ? " follows its envelope; drag while playing to write it" : " follows its envelope (A to edit it)";
         gain.setTooltip (isFolder ? "Folder volume: added to the volume of each track and bus in it"
                          : t.isVca ? (volumeAutomated ? "VCA volume" + automatedTip : "VCA volume: added to the volume of each track and bus that has joined it")
                          : volumeAutomated ? "Volume" + automatedTip : writing ? "Track volume; drag while playing to write automation" : "Track volume");
-        pan.setTooltip (t.isWide() ? juce::String (t.sevenOne ? "A 7.1" : "A 5.1") + " track plays its channels to their own speakers: it has no pan"
+        pan.setTooltip (t.isWide() ? torq::String (t.sevenOne ? "A 7.1" : "A 5.1") + " track plays its channels to their own speakers: it has no pan"
                         : panAutomated ? "Pan" + automatedTip : writing ? "Pan; drag while playing to write automation" : "Pan");
 
         if (t.fiveOne)
@@ -294,10 +294,10 @@ public:
         const auto frame = view.controlFrame();
 
         if (! gain.isMouseButtonDown())
-            gain.setValue (t.valueAt (AutomationParameter::volume, frame), juce::dontSendNotification);
+            gain.setValue (t.valueAt (AutomationParameter::volume, frame), torq::dontSendNotification);
 
         if (! pan.isMouseButtonDown())
-            pan.setValue (std::round (t.valueAt (AutomationParameter::pan, frame) * 100.0f), juce::dontSendNotification);
+            pan.setValue (std::round (t.valueAt (AutomationParameter::pan, frame) * 100.0f), torq::dontSendNotification);
 
         repaint();
     }
@@ -319,7 +319,7 @@ public:
 
         for (int ch = 0; ch < 2; ++ch)
         {
-            levels[ch] = juce::jmax (peaks[ch], levels[ch] * fall);
+            levels[ch] = torq::jmax (peaks[ch], levels[ch] * fall);
 
             if (peaks[ch] >= holds[ch])
             {
@@ -332,7 +332,7 @@ public:
             }
             else
             {
-                holds[ch] = juce::jmax (levels[ch], holds[ch] * fall);
+                holds[ch] = torq::jmax (levels[ch], holds[ch] * fall);
             }
 
             clipped = clipped || peaks[ch] >= 1.0f;
@@ -352,8 +352,8 @@ public:
         }
     }
 
-    float getLevel (int channel) const noexcept     { return levels[juce::jlimit (0, 1, channel)]; }
-    float getHold (int channel) const noexcept      { return holds[juce::jlimit (0, 1, channel)]; }
+    float getLevel (int channel) const noexcept     { return levels[torq::jlimit (0, 1, channel)]; }
+    float getHold (int channel) const noexcept      { return holds[torq::jlimit (0, 1, channel)]; }
     bool isShowingInput() const noexcept            { return showingInput; }
     bool hasClipped() const noexcept                { return clipped; }
 
@@ -363,9 +363,9 @@ public:
             repaint (meterArea());
     }
 
-    juce::Rectangle<int> meterArea() const          { return { getWidth() - 9, 6, 6, getHeight() - 13 }; }
+    torq::Rectangle<int> meterArea() const          { return { getWidth() - 9, 6, 6, getHeight() - 13 }; }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         g.fillAll (isSelected ? Theme::hover : (isBus ? Theme::base : isFolder || isVca ? Theme::raised : Theme::surface));
 
@@ -383,22 +383,22 @@ public:
 
             const auto heightOf = [&area] (float level)
             {
-                return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 66.0f) * area.getHeight();
+                return torq::jlimit (0.0f, 1.0f, (torq::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 66.0f) * area.getHeight();
             };
 
-            const auto barColour = showingInput ? juce::Colour (0xffe0705a) : Theme::waveform;
+            const auto barColour = showingInput ? torq::Colour (0xffe0705a) : Theme::waveform;
 
             for (int ch = 0; ch < 2; ++ch)
             {
                 const auto x = area.getX() + (float) ch * 3.0f;
                 const auto height = heightOf (levels[ch]);
                 g.setColour (barColour);
-                g.fillRect (juce::Rectangle<float> (x, area.getBottom() - height, 2.0f, height));
+                g.fillRect (torq::Rectangle<float> (x, area.getBottom() - height, 2.0f, height));
 
                 if (holds[ch] > 0.0f)
                 {
                     g.setColour (holds[ch] >= 1.0f ? Theme::danger : barColour.brighter (0.5f));
-                    g.fillRect (juce::Rectangle<float> (x, area.getBottom() - juce::jmax (1.0f, heightOf (holds[ch])), 2.0f, 1.0f));
+                    g.fillRect (torq::Rectangle<float> (x, area.getBottom() - torq::jmax (1.0f, heightOf (holds[ch])), 2.0f, 1.0f));
                 }
             }
         }
@@ -415,7 +415,7 @@ public:
         if (isFolder)
         {
             const auto box = triangleArea().toFloat().withSizeKeepingCentre (10.0f, 10.0f);
-            juce::Path triangle;
+            torq::Path triangle;
 
             if (collapsed)
                 triangle.addTriangle (box.getTopLeft(), box.getBottomLeft(), { box.getRight(), box.getCentreY() });
@@ -426,22 +426,22 @@ public:
             g.fillPath (triangle);
             g.setFont (12.0f);
             g.setColour (Theme::dimText);
-            g.drawText (juce::String (members) + (members == 1 ? " track" : " tracks") + (collapsed ? ", collapsed" : ""),
-                        getLocalBounds().withTrimmedLeft (32).withTrimmedTop (32).withHeight (20), juce::Justification::centredLeft);
+            g.drawText (torq::String (members) + (members == 1 ? " track" : " tracks") + (collapsed ? ", collapsed" : ""),
+                        getLocalBounds().withTrimmedLeft (32).withTrimmedTop (32).withHeight (20), torq::Justification::centredLeft);
         }
 
         if (group != 0)
         {
             g.setColour (Theme::text);
             g.setFont (11.0f);
-            g.drawText ("G" + juce::String (group), juce::Rectangle<int> (getWidth() - 30, getHeight() - 15, 26, 12), juce::Justification::centredRight);
+            g.drawText ("G" + torq::String (group), torq::Rectangle<int> (getWidth() - 30, getHeight() - 15, 26, 12), torq::Justification::centredRight);
         }
 
         if (inverted && ! isFolder)
         {
             g.setColour (Theme::warn);
-            g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc3\x98")), name.getX() - 14, name.getY(), 14, name.getHeight(), juce::Justification::centred);
+            g.setFont (torq::FontOptions (14.0f, torq::Font::bold));
+            g.drawText (torq::String (torq::CharPointer_UTF8 ("\xc3\x98")), name.getX() - 14, name.getY(), 14, name.getHeight(), torq::Justification::centred);
         }
 
         // Solo safe: a bar under the solo button.
@@ -500,13 +500,13 @@ public:
             mixRow.removeFromRight (3);
             sendsButton.setBounds (mixRow.removeFromRight (50));
             mixRow.removeFromRight (3);
-            const auto panW = juce::jlimit (36, 48, mixRow.getWidth() / 3);
+            const auto panW = torq::jlimit (36, 48, mixRow.getWidth() / 3);
             pan.setBounds (mixRow.removeFromRight (panW));
             mixRow.removeFromRight (3);
             gain.setBounds (mixRow);
 
             // In a short lane, drop the mix row first so the one-click Instrument + FX row stays accessible.
-            for (auto* c : std::initializer_list<juce::Component*> { &instrumentButton, &instrumentMenuButton, &effectsButton, &gain, &pan, &automationButton, &sendsButton })
+            for (auto* c : std::initializer_list<torq::Component*> { &instrumentButton, &instrumentMenuButton, &effectsButton, &gain, &pan, &automationButton, &sendsButton })
                 if (c->getHeight() < 18 || c->getBottom() > getHeight() - 2)
                     c->setBounds ({});
 
@@ -545,12 +545,12 @@ public:
         pan.setBounds (bottom);
 
         // In a short lane, the rows that don't fit (or get squeezed) are left out.
-        for (auto* c : std::initializer_list<juce::Component*> { &gain, &pan, &automationButton, &sendsButton, &inputButton })
+        for (auto* c : std::initializer_list<torq::Component*> { &gain, &pan, &automationButton, &sendsButton, &inputButton })
             if (c->getHeight() < 20 || c->getBottom() > getHeight() - 2)
                 c->setBounds ({});
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const torq::MouseEvent& e) override
     {
         if (e.eventComponent != this)
         {
@@ -577,7 +577,7 @@ public:
     }
 
     /** Where a folder's collapse triangle is. */
-    juce::Rectangle<int> triangleArea() const    { return { 8, 6, 20, 24 }; }
+    torq::Rectangle<int> triangleArea() const    { return { 8, 6, 20, 24 }; }
 
     void showGroupMenu()
     {
@@ -587,25 +587,25 @@ public:
             return;
 
         // Groups link tracks' volume, mute and solo.
-        juce::PopupMenu groups;
+        torq::PopupMenu groups;
         groups.addItem ("None", true, t->group == 0, [this] { view.setTrackGroup (trackId, 0); });
 
         for (int g = 1; g <= SessionTrack::maxGroups; ++g)
-            groups.addItem ("Group " + juce::String (g), true, t->group == g, [this, g] { view.setTrackGroup (trackId, g); });
+            groups.addItem ("Group " + torq::String (g), true, t->group == g, [this, g] { view.setTrackGroup (trackId, g); });
 
-        juce::PopupMenu colours;
+        torq::PopupMenu colours;
         colours.addItem ("Automatic", true, t->colour < 0, [this] { view.setTrackColour (trackId, -1); });
 
         for (int c = 0; c < (int) TrackColours::palette.size(); ++c)
         {
-            juce::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
+            torq::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
             item.setTicked (t->colour == c);
-            item.setColour (juce::Colour (TrackColours::palette[(size_t) c].argb));
+            item.setColour (torq::Colour (TrackColours::palette[(size_t) c].argb));
             item.setAction ([this, c] { view.setTrackColour (trackId, c); });
             colours.addItem (std::move (item));
         }
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
 
         // The master: no folder, VCA, group, solo, hiding or deleting; it is always there, last.
         if (t->isMaster)
@@ -619,14 +619,14 @@ public:
             menu.addItem ("Note...", [this] { view.askForTrackNote (trackId); });
             menu.addSeparator();
             view.addTrackItems (menu, trackId);
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
             return;
         }
 
         // Folders hold tracks and buses, not other folders.
         if (! t->isFolder)
         {
-            juce::PopupMenu folders;
+            torq::PopupMenu folders;
             folders.addItem ("None", true, t->folderId == 0, [this] { view.setTrackFolder (trackId, 0); });
 
             for (auto& f : view.engine.session.getState()->tracks)
@@ -644,7 +644,7 @@ public:
         // VCA faders take tracks and buses, not folders or other VCAs.
         if (! t->isControl())
         {
-            juce::PopupMenu vcas;
+            torq::PopupMenu vcas;
             vcas.addItem ("None", true, t->vcaId == 0, [this] { view.setTrackVca (trackId, 0); });
 
             for (auto& v : view.engine.session.getState()->tracks)
@@ -707,21 +707,21 @@ public:
 
         menu.addSeparator();
         view.addTrackItems (menu, trackId);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     // Dragged by its background, the header moves its track: the view shows where it would go.
-    void mouseDrag (const juce::MouseEvent& e) override
+    void mouseDrag (const torq::MouseEvent& e) override
     {
         if (e.eventComponent != this || (e.getDistanceFromDragStartY() == 0 && view.trackDropIndex < 0))
             return;
 
         const auto y = e.getEventRelativeTo (&view).position.y;
-        view.trackDropIndex = juce::jlimit (0, juce::jmax (0, (int) view.shown().tracks.size() - 1), view.trackAt ((int) y));
+        view.trackDropIndex = torq::jlimit (0, torq::jmax (0, (int) view.shown().tracks.size() - 1), view.trackAt ((int) y));
         view.repaint();
     }
 
-    void mouseUp (const juce::MouseEvent& e) override
+    void mouseUp (const torq::MouseEvent& e) override
     {
         if (e.eventComponent != this)
             return;
@@ -733,7 +733,7 @@ public:
             view.dropTrack (index(), to);
     }
 
-    const juce::uint32 trackId;
+    const torq::uint32 trackId;
 
 private:
     int index() const
@@ -749,11 +749,11 @@ private:
 
     MultitrackView& view;
     int group = 0;
-    juce::Label name;
-    juce::TextButton effectsButton { "FX" }, instrumentButton { "+ Instrument" }, instrumentMenuButton { juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xbe")) },
+    torq::Label name;
+    torq::TextButton effectsButton { "FX" }, instrumentButton { "+ Instrument" }, instrumentMenuButton { torq::String (torq::CharPointer_UTF8 ("\xe2\x96\xbe")) },
                      arm { "R" }, mute { "M" }, solo { "S" }, sendsButton { "Sends" }, inputButton { "In" }, automationButton { "A" };
-    juce::Slider gain, pan;
-    juce::Colour colour;
+    torq::Slider gain, pan;
+    torq::Colour colour;
     bool isSelected = false, isBus = false, isFolder = false, isVca = false, isInstrument = false, collapsed = false, inFolder = false, soloSafe = false, inverted = false;
     int members = 0;
     float levels[2] {}, holds[2] {};
@@ -767,11 +767,11 @@ private:
     bus for its sends (on/off, level, before or after the track's volume), and a button that
     makes a new bus with a send to it. A bus's has only its output: the mix, or another bus that
     doesn't play into it. Follows the session, so undo shows here too. */
-class MultitrackView::SendsPanel final : public juce::Component,
-                                         private juce::ChangeListener
+class MultitrackView::SendsPanel final : public torq::Component,
+                                         private torq::ChangeListener
 {
 public:
-    SendsPanel (AudioEngine& e, juce::uint32 id) : engine (e), trackId (id)
+    SendsPanel (AudioEngine& e, torq::uint32 id) : engine (e), trackId (id)
     {
         newBus.onClick = [this]
         {
@@ -785,7 +785,7 @@ public:
         {
             const auto index = output.getSelectedId() - 1;
 
-            if (! juce::isPositiveAndBelow (index, (int) outputChoices.size()))
+            if (! torq::isPositiveAndBelow (index, (int) outputChoices.size()))
                 return;
 
             const auto [busId, pair] = outputChoices[(size_t) index];
@@ -797,22 +797,22 @@ public:
         output.setTooltip ("Where it plays: the mix, a bus in its place, or a pair of the audio interface's outputs (past the rack, and left out of mixdowns)");
         addAndMakeVisible (outputLabel);
         addAndMakeVisible (output);
-        outputLabel.setText ("Output", juce::dontSendNotification);
+        outputLabel.setText ("Output", torq::dontSendNotification);
 
         duckKey.setTooltip ("Bring this track down while another track is heard (music under a voice, say)");
         duckKey.onChange = [this] { applyDucking ("Duck Under", false); };
-        duckLabel.setText ("Duck under", juce::dontSendNotification);
+        duckLabel.setText ("Duck under", torq::dontSendNotification);
         addAndMakeVisible (duckLabel);
         addAndMakeVisible (duckKey);
 
-        const auto setUp = [this] (juce::Slider& s, double lo, double hi, double step, double mid, const juce::String& suffix, const juce::String& tip)
+        const auto setUp = [this] (torq::Slider& s, double lo, double hi, double step, double mid, const torq::String& suffix, const torq::String& tip)
         {
-            s.setSliderStyle (juce::Slider::LinearBar);
+            s.setSliderStyle (torq::Slider::LinearBar);
             s.setRange (lo, hi, step);
             s.setSkewFactorFromMidPoint (mid);
             s.setTextValueSuffix (suffix);
             s.setTooltip (tip);
-            Theme::follow (s, juce::Slider::trackColourId, Theme::lineStrong);
+            Theme::follow (s, torq::Slider::trackColourId, Theme::lineStrong);
             s.onValueChange = [this] { applyDucking ("Ducking", true); };
             addAndMakeVisible (s);
         };
@@ -823,8 +823,8 @@ public:
         setUp (duckRelease, 10.0, 5000.0, 10.0, 400.0, " ms release", "How slowly it goes back up");
         addAndMakeVisible (newBus);
         addChildComponent (empty);
-        empty.setText ("No buses yet.", juce::dontSendNotification);
-        Theme::follow (empty, juce::Label::textColourId, Theme::dimText);
+        empty.setText ("No buses yet.", torq::dontSendNotification);
+        Theme::follow (empty, torq::Label::textColourId, Theme::dimText);
         engine.session.addChangeListener (this);
         refresh();
     }
@@ -873,20 +873,20 @@ public:
 private:
     struct Row
     {
-        juce::uint32 busId = 0;
-        juce::ToggleButton on;
-        juce::Slider level;
-        juce::TextButton pre { "Pre" };
+        torq::uint32 busId = 0;
+        torq::ToggleButton on;
+        torq::Slider level;
+        torq::TextButton pre { "Pre" };
     };
 
     static constexpr int rowHeight = 28;
-    juce::Label outputLabel, duckLabel;
-    juce::ComboBox output, duckKey;
-    juce::Slider duckAmount, duckThreshold, duckAttack, duckRelease;
-    std::vector<std::pair<juce::uint32, int>> outputChoices;   // the output list's items: a bus (0 for the mix) or an interface pair
-    std::vector<juce::uint32> keyChoices;      // the tracks in the duck-under list, after None
+    torq::Label outputLabel, duckLabel;
+    torq::ComboBox output, duckKey;
+    torq::Slider duckAmount, duckThreshold, duckAttack, duckRelease;
+    std::vector<std::pair<torq::uint32, int>> outputChoices;   // the output list's items: a bus (0 for the mix) or an interface pair
+    std::vector<torq::uint32> keyChoices;      // the tracks in the duck-under list, after None
 
-    void applyDucking (const juce::String& description, bool merge)
+    void applyDucking (const torq::String& description, bool merge)
     {
         const auto index = duckKey.getSelectedItemIndex();
         const Ducking d { index <= 0 ? 0u : keyChoices[(size_t) index - 1], (float) duckAmount.getValue(), (float) duckThreshold.getValue(),
@@ -899,7 +899,7 @@ private:
             refresh();   // refused (a loop): show what it is
     }
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override  { refresh(); }
+    void changeListenerCallback (torq::ChangeBroadcaster*) override  { refresh(); }
 
     /** The send as the row shows it now. */
     SessionSend sendFrom (const Row& row) const
@@ -907,7 +907,7 @@ private:
         return { row.busId, (float) row.level.getValue(), row.pre.getToggleState() };
     }
 
-    void apply (const Row& row, const juce::String& description, bool merge)
+    void apply (const Row& row, const torq::String& description, bool merge)
     {
         auto next = *engine.session.getState();
 
@@ -929,7 +929,7 @@ private:
             if (t.takesBusInput())
                 buses.push_back (&t);
 
-        output.clear (juce::dontSendNotification);
+        output.clear (torq::dontSendNotification);
         outputChoices.assign (1, { 0u, -1 });
         output.addItem (current->findMaster() != nullptr ? "Master" : "Mix", 1);
 
@@ -946,7 +946,7 @@ private:
         // The interface's output pairs, past the rack; one the session names that this interface
         // doesn't have is listed too, so it shows.
         const auto names = engine.getDeviceOutputChannelNames();
-        const auto pairs = juce::jmin (names.size() / 2, SessionTrack::maxDeviceOutputs / 2);
+        const auto pairs = torq::jmin (names.size() / 2, SessionTrack::maxDeviceOutputs / 2);
         const auto chosen = track != nullptr && track->outputBusId == 0 ? track->deviceOutput : -1;
         output.addSectionHeading ("Interface outputs");
 
@@ -959,16 +959,16 @@ private:
         if (chosen >= 2 * pairs)
         {
             outputChoices.push_back ({ 0u, chosen });
-            output.addItem ("Out " + juce::String (chosen + 1) + "/" + juce::String (chosen + 2) + " (not on this interface)", (int) outputChoices.size());
+            output.addItem ("Out " + torq::String (chosen + 1) + "/" + torq::String (chosen + 2) + " (not on this interface)", (int) outputChoices.size());
         }
 
-        const auto now = std::pair<juce::uint32, int> { track != nullptr ? track->outputBusId : 0u, track != nullptr && track->outputBusId == 0 ? track->deviceOutput : -1 };
+        const auto now = std::pair<torq::uint32, int> { track != nullptr ? track->outputBusId : 0u, track != nullptr && track->outputBusId == 0 ? track->deviceOutput : -1 };
         const auto out = std::find (outputChoices.begin(), outputChoices.end(), now);
-        output.setSelectedId (out == outputChoices.end() ? 1 : (int) (out - outputChoices.begin()) + 1, juce::dontSendNotification);
+        output.setSelectedId (out == outputChoices.end() ? 1 : (int) (out - outputChoices.begin()) + 1, torq::dontSendNotification);
 
         if (track != nullptr && track->isBus)
         {
-            for (auto* c : std::initializer_list<juce::Component*> { &duckLabel, &duckKey, &duckAmount, &duckThreshold, &duckAttack, &duckRelease, &newBus, &empty })
+            for (auto* c : std::initializer_list<torq::Component*> { &duckLabel, &duckKey, &duckAmount, &duckThreshold, &duckAttack, &duckRelease, &newBus, &empty })
                 c->setVisible (false);
 
             rows.clear();
@@ -976,7 +976,7 @@ private:
             return;
         }
 
-        duckKey.clear (juce::dontSendNotification);
+        duckKey.clear (torq::dontSendNotification);
         duckKey.addItem ("None", 1);
         keyChoices.clear();
 
@@ -991,11 +991,11 @@ private:
 
         const auto ducking = track != nullptr ? track->ducking : Ducking();
         const auto key = std::find (keyChoices.begin(), keyChoices.end(), ducking.keyTrackId);
-        duckKey.setSelectedItemIndex (key == keyChoices.end() ? 0 : (int) (key - keyChoices.begin()) + 1, juce::dontSendNotification);
-        duckAmount.setValue (ducking.amountDb, juce::dontSendNotification);
-        duckThreshold.setValue (ducking.thresholdDb, juce::dontSendNotification);
-        duckAttack.setValue (ducking.attackMs, juce::dontSendNotification);
-        duckRelease.setValue (ducking.releaseMs, juce::dontSendNotification);
+        duckKey.setSelectedItemIndex (key == keyChoices.end() ? 0 : (int) (key - keyChoices.begin()) + 1, torq::dontSendNotification);
+        duckAmount.setValue (ducking.amountDb, torq::dontSendNotification);
+        duckThreshold.setValue (ducking.thresholdDb, torq::dontSendNotification);
+        duckAttack.setValue (ducking.attackMs, torq::dontSendNotification);
+        duckRelease.setValue (ducking.releaseMs, torq::dontSendNotification);
 
         for (auto* s : { &duckAmount, &duckThreshold, &duckAttack, &duckRelease })
             s->setEnabled (ducking.isOn());
@@ -1013,27 +1013,27 @@ private:
             {
                 auto* row = rows.add (new Row());
                 row->busId = bus->id;
-                row->level.setSliderStyle (juce::Slider::LinearBar);
+                row->level.setSliderStyle (torq::Slider::LinearBar);
                 row->level.setRange (-60.0, 12.0, 0.1);
                 row->level.setSkewFactorFromMidPoint (-12.0);
                 row->level.setDoubleClickReturnValue (true, 0.0);
                 row->level.setTextValueSuffix (" dB");
-                Theme::follow (row->level, juce::Slider::trackColourId, Theme::lineStrong);
+                Theme::follow (row->level, torq::Slider::trackColourId, Theme::lineStrong);
                 row->pre.setClickingTogglesState (true);
                 row->pre.setTooltip ("Send before the track's volume");
-                Theme::follow (row->pre, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+                Theme::follow (row->pre, torq::TextButton::buttonOnColourId, Theme::accentDeep);
 
                 // Turning a level or Pre on a send that is off turns it on.
                 row->on.onClick = [this, row] { apply (*row, row->on.getToggleState() ? "Add Send" : "Remove Send", false); };
-                row->level.onValueChange = [this, row] { row->on.setToggleState (true, juce::dontSendNotification); apply (*row, "Send Level", true); };
-                row->pre.onClick = [this, row] { row->on.setToggleState (true, juce::dontSendNotification); apply (*row, "Send Before or After Volume", false); };
+                row->level.onValueChange = [this, row] { row->on.setToggleState (true, torq::dontSendNotification); apply (*row, "Send Level", true); };
+                row->pre.onClick = [this, row] { row->on.setToggleState (true, torq::dontSendNotification); apply (*row, "Send Before or After Volume", false); };
 
-                for (auto* c : std::initializer_list<juce::Component*> { &row->on, &row->level, &row->pre })
+                for (auto* c : std::initializer_list<torq::Component*> { &row->on, &row->level, &row->pre })
                     addAndMakeVisible (c);
             }
 
             empty.setVisible (rows.isEmpty());
-            setSize (360, 16 + 4 * rowHeight + 6 + juce::jmax (1, rows.size()) * rowHeight + 30);
+            setSize (360, 16 + 4 * rowHeight + 6 + torq::jmax (1, rows.size()) * rowHeight + 30);
             resized();
         }
 
@@ -1041,22 +1041,22 @@ private:
         {
             const auto* bus = current->findTrack (row->busId);
             const auto* send = track != nullptr ? track->findSend (row->busId) : nullptr;
-            row->on.setButtonText (bus != nullptr ? bus->name : juce::String());
-            row->on.setToggleState (send != nullptr, juce::dontSendNotification);
-            row->pre.setToggleState (send != nullptr && send->preFader, juce::dontSendNotification);
+            row->on.setButtonText (bus != nullptr ? bus->name : torq::String());
+            row->on.setToggleState (send != nullptr, torq::dontSendNotification);
+            row->pre.setToggleState (send != nullptr && send->preFader, torq::dontSendNotification);
 
             if (! row->level.isMouseButtonDown())
-                row->level.setValue (send != nullptr ? send->gainDb : 0.0, juce::dontSendNotification);
+                row->level.setValue (send != nullptr ? send->gainDb : 0.0, torq::dontSendNotification);
 
             row->level.setAlpha (send != nullptr ? 1.0f : 0.5f);
         }
     }
 
     AudioEngine& engine;
-    const juce::uint32 trackId;
-    juce::OwnedArray<Row> rows;
-    juce::Label empty;
-    juce::TextButton newBus { "New Bus" };
+    const torq::uint32 trackId;
+    torq::OwnedArray<Row> rows;
+    torq::Label empty;
+    torq::TextButton newBus { "New Bus" };
 };
 
 //==============================================================================
@@ -1067,7 +1067,7 @@ MultitrackView::MultitrackView (AudioEngine& e) : engine (e)
     {
         auto& player = engine.getPlayer();
         const auto playing = player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::session;
-        effectParameterTouched (touch, playing ? std::optional<juce::int64> (player.getHeardFrame()) : std::nullopt);
+        effectParameterTouched (touch, playing ? std::optional<torq::int64> (player.getHeardFrame()) : std::nullopt);
     });
     addAndMakeVisible (headerArea);
     headerArea.setInterceptsMouseClicks (false, true);   // its empty space is the view's: a right-click there opens the lane menu
@@ -1089,9 +1089,9 @@ MultitrackView::~MultitrackView()
 }
 
 //==============================================================================
-void MultitrackView::showSends (juce::uint32 trackId, juce::Component& target)
+void MultitrackView::showSends (torq::uint32 trackId, torq::Component& target)
 {
-    juce::CallOutBox::launchAsynchronously (std::make_unique<SendsPanel> (engine, trackId), target.getScreenBounds(), nullptr);
+    torq::CallOutBox::launchAsynchronously (std::make_unique<SendsPanel> (engine, trackId), target.getScreenBounds(), nullptr);
 }
 
 namespace
@@ -1102,7 +1102,7 @@ namespace
     }
 
     /** A surround envelope's name in the menu and on its lane, saying which way is up. */
-    juce::String surroundEnvelopeName (AutomationParameter p)
+    torq::String surroundEnvelopeName (AutomationParameter p)
     {
         return p == AutomationParameter::surroundX ? "Left-Right (left at the top)"
              : p == AutomationParameter::surroundY ? "Front-Back (front at the top)"
@@ -1110,22 +1110,22 @@ namespace
     }
 }
 
-juce::PopupMenu MultitrackView::parameterMenu (juce::AudioPluginInstance& plugin, juce::uint32 slotId, const SessionTrack& track,
+torq::PopupMenu MultitrackView::parameterMenu (torq::AudioPluginInstance& plugin, torq::uint32 slotId, const SessionTrack& track,
                                               const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets)
 {
-    std::vector<std::pair<int, juce::String>> byIndex;
+    std::vector<std::pair<int, torq::String>> byIndex;
 
     for (auto& [id, parameter] : TrackEffects::parametersById (plugin))
         byIndex.emplace_back (parameter->getParameterIndex(), id);
 
     std::sort (byIndex.begin(), byIndex.end());
-    juce::PopupMenu parameters;
+    torq::PopupMenu parameters;
 
     // An instrument with many parameters (Torqwave Synth's) names its groups: a sub-menu each, in its order,
     // marked when anything in it is automated.
     const auto* builtIn = dynamic_cast<const BuiltInEffects::BuiltInEffect*> (&plugin);
-    const auto groups = builtIn != nullptr ? builtIn->parameterGroups() : juce::StringArray();
-    std::vector<juce::PopupMenu> grouped ((size_t) groups.size());
+    const auto groups = builtIn != nullptr ? builtIn->parameterGroups() : torq::StringArray();
+    std::vector<torq::PopupMenu> grouped ((size_t) groups.size());
     std::vector<bool> groupAutomated ((size_t) groups.size(), false);
 
     for (auto& [index, id] : byIndex)
@@ -1133,7 +1133,7 @@ juce::PopupMenu MultitrackView::parameterMenu (juce::AudioPluginInstance& plugin
         const auto target = AutomationTarget::effect (slotId, id);
         const auto* parameter = plugin.getParameters()[index];
         const auto automated = ! track.envelope (target).isEmpty();
-        const auto group = groups.indexOf (builtIn != nullptr ? builtIn->parameterGroupOf (id) : juce::String());
+        const auto group = groups.indexOf (builtIn != nullptr ? builtIn->parameterGroupOf (id) : torq::String());
         auto& into = group >= 0 ? grouped[(size_t) group] : parameters;
         into.addItem (firstId + (int) targets.size(), parameter->getName (60) + (automated ? " (automated)" : ""), true, showing == target);
         targets.push_back (target);
@@ -1154,7 +1154,7 @@ juce::PopupMenu MultitrackView::parameterMenu (juce::AudioPluginInstance& plugin
     return parameters;
 }
 
-void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& target)
+void MultitrackView::showAutomationMenu (torq::uint32 trackId, torq::Component& target)
 {
     const auto* track = shown().findTrack (trackId);
 
@@ -1165,7 +1165,7 @@ void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& 
     const auto showing = getShownEnvelope (trackId);
     const auto showingEffect = showing.has_value() && showing->parameter == AutomationParameter::effect;
     const auto showingSurround = showing.has_value() && isSurroundParameter (showing->parameter);
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addSectionHeader ("Mode");
 
     for (auto m : { AutomationMode::off, AutomationMode::read, AutomationMode::touch, AutomationMode::latch, AutomationMode::write })
@@ -1180,7 +1180,7 @@ void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& 
     // Where it plays in a surround master (or kept from one): a 5.1 or 7.1 track has no surround pan.
     if ((shown().surround || track->hasSurroundAutomation()) && ! track->isControl() && ! track->isWide())
     {
-        juce::PopupMenu surround;
+        torq::PopupMenu surround;
 
         for (size_t i = 0; i < surroundParameters.size(); ++i)
             surround.addItem (firstSurround + (int) i,
@@ -1200,7 +1200,7 @@ void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& 
     {
         auto* plugin = effects.getPlugin (trackId, slot);
         const auto parameters = parameterMenu (*plugin, effects.getSlotId (trackId, slot), *track, showing, firstEffect, effectTargets);
-        const auto name = slot < firstEffectSlot ? plugin->getName() : juce::String (slot - firstEffectSlot + 1) + ". " + plugin->getName();
+        const auto name = slot < firstEffectSlot ? plugin->getName() : torq::String (slot - firstEffectSlot + 1) + ". " + plugin->getName();
         menu.addSubMenu ("Show " + name + " Envelope", parameters, parameters.getNumItems() > 0);
     }
 
@@ -1213,8 +1213,8 @@ void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& 
     if (track->hasSurroundAutomation() || showingSurround)
         menu.addItem (clearSurround, "Clear Shown Surround Envelope", showingSurround && ! track->envelope (*showing).isEmpty());
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
-        [this, trackId, showing, effectTargets, safe = juce::Component::SafePointer<MultitrackView> (this)] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target),
+        [this, trackId, showing, effectTargets, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
         {
             if (safe == nullptr)
                 return;
@@ -1276,7 +1276,7 @@ void MultitrackView::showAutomationMenu (juce::uint32 trackId, juce::Component& 
         });
 }
 
-void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
+void MultitrackView::showClipMenu (torq::uint32 clipId, torq::PopupMenu first)
 {
     const auto where = shown().findClip (clipId);
 
@@ -1284,8 +1284,8 @@ void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
         return;
 
     const auto& clip = shown().tracks[(size_t) where->first].clips[(size_t) where->second];
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    juce::PopupMenu menu (std::move (first));
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    torq::PopupMenu menu (std::move (first));
 
     if (menu.getNumItems() > 0)
         menu.addSeparator();
@@ -1304,7 +1304,7 @@ void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
     if (clip.takes.size() > 1)
     {
         for (int i = 0; i < (int) clip.takes.size(); ++i)
-            menu.addItem ("Take " + juce::String (i + 1), ! clip.locked, clip.comp.empty() && i == clip.activeTake,
+            menu.addItem ("Take " + torq::String (i + 1), ! clip.locked, clip.comp.empty() && i == clip.activeTake,
                           [safe, clipId, i] { if (safe != nullptr) safe->playTakeThroughout (clipId, i); });
 
         const auto trackId = shown().tracks[(size_t) where->first].id;
@@ -1321,14 +1321,14 @@ void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
         menu.addSeparator();
     }
 
-    juce::PopupMenu colours;
+    torq::PopupMenu colours;
     colours.addItem ("Track's", true, clip.colour < 0, [safe] { if (safe != nullptr) safe->setSelectedClipsColour (-1); });
 
     for (int c = 0; c < (int) TrackColours::palette.size(); ++c)
     {
-        juce::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
+        torq::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
         item.setTicked (clip.colour == c);
-        item.setColour (juce::Colour (TrackColours::palette[(size_t) c].argb));
+        item.setColour (torq::Colour (TrackColours::palette[(size_t) c].argb));
         item.setAction ([safe, c] { if (safe != nullptr) safe->setSelectedClipsColour (c); });
         colours.addItem (std::move (item));
     }
@@ -1337,7 +1337,7 @@ void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
 
     for (auto fadeOut : { false, true })
     {
-        juce::PopupMenu shapes;
+        torq::PopupMenu shapes;
         const auto current = fadeOut ? clip.fadeOutShape : clip.fadeInShape;
 
         for (auto shape : FadeShapes::all)
@@ -1355,21 +1355,21 @@ void MultitrackView::showClipMenu (juce::uint32 clipId, juce::PopupMenu first)
     menu.addSeparator();
     menu.addItem ("Group", canGroupSelectedClips(), false, [safe] { if (safe != nullptr) safe->groupSelectedClips(); });
     menu.addItem ("Ungroup", areSelectedClipsGrouped(), false, [safe] { if (safe != nullptr) safe->ungroupSelectedClips(); });
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition());
 }
 
-juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
+torq::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
 {
-    const juce::Component::SafePointer<MultitrackView> safe (this);
+    const torq::Component::SafePointer<MultitrackView> safe (this);
     const auto id = clip.id;
     const auto editable = ! clip.locked && clip.audio != nullptr;
     const auto& tf = clip.tempoFollow;
     const auto rate = shown().sampleRate;
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
 
     if (tf.follows())
     {
-        menu.addItem ("Follows the Tempo at " + juce::String (tf.bpm, 1) + " BPM", false, true, nullptr);
+        menu.addItem ("Follows the Tempo at " + torq::String (tf.bpm, 1) + " BPM", false, true, nullptr);
         menu.addItem ("Set Clip Tempo...", editable, false, [safe, id] { if (safe != nullptr) safe->askClipTempo (id); });
         menu.addItem ("Play at Its Own Speed", editable, false, [safe, id]
         {
@@ -1394,9 +1394,9 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
                 const auto& c = n.tracks[(size_t) where->first].clips[(size_t) where->second];
                 const auto span = TempoFollow::spanOf (n, c);
                 auto warps = c.tempoFollow.warps;
-                const auto apart = (juce::int64) (0.01 * rate);
+                const auto apart = (torq::int64) (0.01 * rate);
 
-                for (const auto f : TempoFollow::transients (*c.tempoFollow.original, (juce::int64) span.start, (juce::int64) span.end, rate))
+                for (const auto f : TempoFollow::transients (*c.tempoFollow.original, (torq::int64) span.start, (torq::int64) span.end, rate))
                     if (f > apart && std::none_of (warps.begin(), warps.end(), [&] (auto& w) { return std::abs (w.frame - f) < apart; }))
                         warps.push_back ({ f, TempoFollow::beatOf (c.tempoFollow, (double) f, rate) });
 
@@ -1452,7 +1452,7 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
 
                 const auto& c = n.tracks[(size_t) where->first].clips[(size_t) where->second];
                 const auto beat = n.tempoMap().beatPosition (at) - TempoFollow::anchorBeat (n, c);
-                const auto frame = (juce::int64) std::llround (TempoFollow::frameOf (c.tempoFollow, beat, rate));
+                const auto frame = (torq::int64) std::llround (TempoFollow::frameOf (c.tempoFollow, beat, rate));
                 auto warps = c.tempoFollow.warps;
                 warps.push_back ({ frame, beat });
                 std::sort (warps.begin(), warps.end(), [] (auto& x, auto& y) { return x.frame < y.frame; });
@@ -1469,7 +1469,7 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
     else
     {
         if (const auto named = TempoFollow::tempoFromName (clip.source.getFileNameWithoutExtension()))
-            menu.addItem ("Follow Tempo at " + juce::String (*named, 1) + " BPM (from its name)", editable, false, [safe, id, bpm = *named]
+            menu.addItem ("Follow Tempo at " + torq::String (*named, 1) + " BPM (from its name)", editable, false, [safe, id, bpm = *named]
             {
                 if (safe != nullptr)
                     safe->editSession ("Follow Tempo", [id, bpm] (SessionState& n) { return SessionEdits::setClipTempo (n, id, bpm); });
@@ -1496,9 +1496,9 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
             const auto& audio = c.tempoFollow.follows() ? *c.tempoFollow.original : *c.audio;
             const auto anchor = TempoFollow::anchorBeat (n, c);
             const auto map = n.tempoMap();
-            std::vector<juce::int64> cuts;
+            std::vector<torq::int64> cuts;
 
-            for (const auto f : TempoFollow::transients (audio, (juce::int64) span.start, (juce::int64) span.end, rate))
+            for (const auto f : TempoFollow::transients (audio, (torq::int64) span.start, (torq::int64) span.end, rate))
                 cuts.push_back (c.tempoFollow.follows() ? map.frameAtBeatPosition (anchor + TempoFollow::beatOf (c.tempoFollow, (double) f, rate))
                                                         : c.position + (f - c.offset));
 
@@ -1507,12 +1507,12 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
     });
 
     // The clip as an instrument: Torqwave Sampler playing its file.
-    menu.addItem ("New Sampler Track from Clip", clip.source != juce::File() && onSamplerFromClip != nullptr, false, [safe, id]
+    menu.addItem ("New Sampler Track from Clip", clip.source != torq::File() && onSamplerFromClip != nullptr, false, [safe, id]
     {
         if (safe != nullptr && safe->onSamplerFromClip != nullptr)
             safe->onSamplerFromClip (id, false);
     });
-    menu.addItem ("Slice to Sampler Track", editable && clip.source != juce::File() && onSamplerFromClip != nullptr, false, [safe, id]
+    menu.addItem ("Slice to Sampler Track", editable && clip.source != torq::File() && onSamplerFromClip != nullptr, false, [safe, id]
     {
         if (safe != nullptr && safe->onSamplerFromClip != nullptr)
             safe->onSamplerFromClip (id, true);
@@ -1521,7 +1521,7 @@ juce::PopupMenu MultitrackView::tempoMenu (const SessionClip& clip)
     return menu;
 }
 
-void MultitrackView::askClipTempo (juce::uint32 clipId)
+void MultitrackView::askClipTempo (torq::uint32 clipId)
 {
     const auto where = shown().findClip (clipId);
 
@@ -1539,22 +1539,22 @@ void MultitrackView::askClipTempo (juce::uint32 clipId)
     const auto rate = shown().sampleRate;
     const auto span = TempoFollow::spanOf (shown(), c);
     const auto named = TempoFollow::tempoFromName (c.source.getFileNameWithoutExtension());
-    const auto detected = TempoFollow::detectTempo (*audio, (juce::int64) span.start, juce::jmin ((juce::int64) span.end, (juce::int64) span.start + (juce::int64) (60.0 * rate)), rate);
+    const auto detected = TempoFollow::detectTempo (*audio, (torq::int64) span.start, torq::jmin ((torq::int64) span.end, (torq::int64) span.start + (torq::int64) (60.0 * rate)), rate);
     const auto guess = c.tempoFollow.follows() ? c.tempoFollow.bpm : named.has_value() ? *named : detected.has_value() ? *detected : shown().tempo;
 
-    juce::String message ("The clip's own tempo, in beats a minute (20 to 400). It is then stretched to the session's tempo, and follows it.");
+    torq::String message ("The clip's own tempo, in beats a minute (20 to 400). It is then stretched to the session's tempo, and follows it.");
 
     if (named.has_value())
-        message << "\nFrom its name: " << juce::String (*named, 1) << ".";
+        message << "\nFrom its name: " << torq::String (*named, 1) << ".";
 
-    message << (detected.has_value() ? "\nDetected in the audio: " + juce::String (*detected, 1) + "." : juce::String ("\nNo steady beat was detected in the audio."));
+    message << (detected.has_value() ? "\nDetected in the audio: " + torq::String (*detected, 1) + "." : torq::String ("\nNo steady beat was detected in the audio."));
 
-    auto* window = new juce::AlertWindow ("Clip Tempo", message, juce::MessageBoxIconType::NoIcon);
-    window->addTextEditor ("bpm", juce::String (guess, 1), "Tempo (BPM)");
-    window->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, clipId] (int result)
+    auto* window = new torq::AlertWindow ("Clip Tempo", message, torq::MessageBoxIconType::NoIcon);
+    window->addTextEditor ("bpm", torq::String (guess, 1), "Tempo (BPM)");
+    window->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    window->enterModalState (true, torq::ModalCallbackFunction::create ([safe, window, clipId] (int result)
     {
         if (result != 1 || safe == nullptr)
             return;
@@ -1563,7 +1563,7 @@ void MultitrackView::askClipTempo (juce::uint32 clipId)
 
         if (bpm < 20.0 || bpm > 400.0)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Clip Tempo", "A clip's tempo is from 20 to 400 BPM.");
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Clip Tempo", "A clip's tempo is from 20 to 400 BPM.");
             return;
         }
 
@@ -1571,12 +1571,12 @@ void MultitrackView::askClipTempo (juce::uint32 clipId)
     }), true);
 }
 
-juce::int64 MultitrackView::warpMarkerFrame (const SessionClip& c, const SessionClip::WarpMarker& w) const
+torq::int64 MultitrackView::warpMarkerFrame (const SessionClip& c, const SessionClip::WarpMarker& w) const
 {
     return shown().tempoMap().frameAtBeatPosition (TempoFollow::anchorBeat (shown(), c) + w.beat);
 }
 
-std::optional<std::pair<juce::uint32, int>> MultitrackView::warpMarkerAt (juce::Point<int> p) const
+std::optional<std::pair<torq::uint32, int>> MultitrackView::warpMarkerAt (torq::Point<int> p) const
 {
     for (size_t t = 0; t < shown().tracks.size(); ++t)
         for (auto& c : shown().tracks[t].clips)
@@ -1591,13 +1591,13 @@ std::optional<std::pair<juce::uint32, int>> MultitrackView::warpMarkerAt (juce::
 
             for (size_t i = 0; i < c.tempoFollow.warps.size(); ++i)
                 if (std::abs ((float) p.x - xForFrame (warpMarkerFrame (c, c.tempoFollow.warps[i]))) <= 5.0f)
-                    return std::pair<juce::uint32, int> { c.id, (int) i };
+                    return std::pair<torq::uint32, int> { c.id, (int) i };
         }
 
     return std::nullopt;
 }
 
-void MultitrackView::setTakeLanesShown (juce::uint32 trackId, bool show)
+void MultitrackView::setTakeLanesShown (torq::uint32 trackId, bool show)
 {
     if (show)
         takeLanesShown.insert (trackId);
@@ -1608,31 +1608,31 @@ void MultitrackView::setTakeLanesShown (juce::uint32 trackId, bool show)
     repaint();
 }
 
-void MultitrackView::compTake (juce::uint32 clipId, int index, juce::int64 start, juce::int64 end)
+void MultitrackView::compTake (torq::uint32 clipId, int index, torq::int64 start, torq::int64 end)
 {
     auto next = *engine.session.getState();
 
     if (SessionEdits::compTake (next, clipId, index, start, end))
-        engine.session.apply (std::move (next), "Comp Take " + juce::String (index + 1));
+        engine.session.apply (std::move (next), "Comp Take " + torq::String (index + 1));
 }
 
-void MultitrackView::playTakeThroughout (juce::uint32 clipId, int index)
+void MultitrackView::playTakeThroughout (torq::uint32 clipId, int index)
 {
     auto next = *engine.session.getState();
 
     if (SessionEdits::playTakeThroughout (next, clipId, index))
-        engine.session.apply (std::move (next), "Choose Take " + juce::String (index + 1));
+        engine.session.apply (std::move (next), "Choose Take " + torq::String (index + 1));
 }
 
-void MultitrackView::chooseTake (juce::uint32 clipId, int index)
+void MultitrackView::chooseTake (torq::uint32 clipId, int index)
 {
     auto next = *engine.session.getState();
 
     if (SessionEdits::chooseTake (next, clipId, index))
-        engine.session.apply (std::move (next), "Choose Take " + juce::String (index + 1));
+        engine.session.apply (std::move (next), "Choose Take " + torq::String (index + 1));
 }
 
-std::optional<AutomationTarget> MultitrackView::getShownEnvelope (juce::uint32 trackId) const
+std::optional<AutomationTarget> MultitrackView::getShownEnvelope (torq::uint32 trackId) const
 {
     if (const auto found = shownEnvelopes.find (trackId); found != shownEnvelopes.end())
         return found->second;
@@ -1676,7 +1676,7 @@ bool MultitrackView::hasLiveAutomation (const SessionTrack& track) const
                         [&] (const EffectEnvelope& e) { return effects.findSlot (track.id, e.slotId) != nullptr; });
 }
 
-void MultitrackView::showEnvelope (juce::uint32 trackId, std::optional<AutomationTarget> parameter)
+void MultitrackView::showEnvelope (torq::uint32 trackId, std::optional<AutomationTarget> parameter)
 {
     // Hiding is remembered, so a track's automation doesn't show itself again.
     if (parameter.has_value())
@@ -1693,13 +1693,13 @@ void MultitrackView::showEnvelope (juce::uint32 trackId, std::optional<Automatio
     repaint();
 }
 
-void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& target)
+void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& target)
 {
     auto& effects = engine.getTrackEffects();
     const auto slots = effects.getNumSlots (trackId);
 
     // Effects only: the instrument has its own button and menu (showInstrumentMenu).
-    juce::Array<juce::PluginDescription> types;
+    torq::Array<torq::PluginDescription> types;
     const auto* track = state->findTrack (trackId);
 
     for (auto& type : engine.knownPlugins.getTypes())
@@ -1710,7 +1710,7 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
     // Sidechain choices: sidechainBase + slot * keyChoices + 0 for none, or 1 + the key track's place.
     enum { slotBase = 1000000, editSlot = 0, bypassSlot, moveSlotUp, moveSlotDown, removeSlot, actions };
     enum { sidechainBase = 2000000, keyChoices = 10000 };
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto first = effects.getInstrument (trackId) != nullptr ? 1 : 0;   // the instrument's slot is not an effect
 
     for (int i = first; i < slots; ++i)
@@ -1720,7 +1720,7 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
         const auto id = slotBase + i * actions;
         const auto keyId = track != nullptr ? track->sidechainKey (effects.getSlotId (trackId, i)) : 0u;
         const auto* key = state->findTrack (keyId);
-        juce::PopupMenu slot;
+        torq::PopupMenu slot;
         slot.addItem (id + editSlot, "Edit...");
         slot.addItem (id + bypassSlot, "Bypass", true, bypassed);
         slot.addItem (id + moveSlotUp, "Move Up", i > first);
@@ -1730,7 +1730,7 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
         // that listens to it.
         if (track != nullptr && effects.hasSidechain (trackId, i) && (int) state->tracks.size() < keyChoices)
         {
-            juce::PopupMenu keys;
+            torq::PopupMenu keys;
             keys.addItem (sidechainBase + i * keyChoices, "None", true, key == nullptr);
 
             for (size_t k = 0; k < state->tracks.size(); ++k)
@@ -1746,13 +1746,13 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
 
         slot.addSeparator();
         slot.addItem (id + removeSlot, "Remove");
-        menu.addSubMenu (juce::String (i - first + 1) + ". " + plugin->getName() + (bypassed ? " (bypassed)" : "")
-                             + (key != nullptr ? ", sidechain from " + key->name : juce::String()),
+        menu.addSubMenu (torq::String (i - first + 1) + ". " + plugin->getName() + (bypassed ? " (bypassed)" : "")
+                             + (key != nullptr ? ", sidechain from " + key->name : torq::String()),
                          slot);
     }
 
     if (const auto latency = effects.getChainLatency (trackId); latency > 0)
-        menu.addItem (-1, "Latency " + juce::String (latency) + " frames, compensated", false);
+        menu.addItem (-1, "Latency " + torq::String (latency) + " frames, compensated", false);
 
     if (slots > first)
         menu.addSeparator();
@@ -1763,13 +1763,13 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
     }
     else
     {
-        juce::PopupMenu add;
+        torq::PopupMenu add;
         PluginMenu::add (add, types);
         menu.addSubMenu ("Add Effect", add);
     }
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
-        [this, trackId, types, safe = juce::Component::SafePointer<MultitrackView> (this)] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target),
+        [this, trackId, types, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
         {
             if (safe == nullptr || result == 0)
                 return;
@@ -1779,7 +1779,7 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
                 const auto slot = (result - sidechainBase) / keyChoices, choice = (result - sidechainBase) % keyChoices;
                 const auto slotId = engine.getTrackEffects().getSlotId (trackId, slot);
                 auto next = *engine.session.getState();
-                const auto keyId = juce::isPositiveAndNotGreaterThan (choice, (int) next.tracks.size()) && choice > 0
+                const auto keyId = torq::isPositiveAndNotGreaterThan (choice, (int) next.tracks.size()) && choice > 0
                                        ? next.tracks[(size_t) choice - 1].id : 0u;
 
                 if (SessionEdits::setSidechain (next, trackId, slotId, keyId))
@@ -1811,16 +1811,16 @@ void MultitrackView::showEffectsMenu (juce::uint32 trackId, juce::Component& tar
 
             const auto chosen = PluginMenu::chosen (types, result);
 
-            if (juce::isPositiveAndBelow (chosen, types.size()))
+            if (torq::isPositiveAndBelow (chosen, types.size()))
                 addTrackEffect (trackId, types[chosen]);
         });
 }
 
-juce::PopupMenu MultitrackView::instrumentMenuFor (juce::uint32 trackId)
+torq::PopupMenu MultitrackView::instrumentMenuFor (torq::uint32 trackId)
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto* current = engine.getTrackEffects().getInstrument (trackId);
-    const juce::Component::SafePointer<MultitrackView> safe (this);
+    const torq::Component::SafePointer<MultitrackView> safe (this);
 
     if (current != nullptr)
     {
@@ -1834,8 +1834,8 @@ juce::PopupMenu MultitrackView::instrumentMenuFor (juce::uint32 trackId)
     if (instruments.isEmpty())
         menu.addItem ("No instruments: scan with Plug-ins... first", false, false, nullptr);
 
-    const auto ticked = current != nullptr ? current->getPluginDescription() : juce::PluginDescription();
-    Instrument::addMenu (menu, instruments, [safe, trackId] (const juce::PluginDescription& d) { if (safe != nullptr) safe->setTrackInstrument (trackId, d); },
+    const auto ticked = current != nullptr ? current->getPluginDescription() : torq::PluginDescription();
+    Instrument::addMenu (menu, instruments, [safe, trackId] (const torq::PluginDescription& d) { if (safe != nullptr) safe->setTrackInstrument (trackId, d); },
                          current != nullptr ? &ticked : nullptr);
 
     // An external instrument: the notes go out of a MIDI port, to a hardware synth.
@@ -1844,11 +1844,11 @@ juce::PopupMenu MultitrackView::instrumentMenuFor (juce::uint32 trackId)
     if (const auto* t = now->findTrack (trackId); t != nullptr && ! t->isBus && ! t->isControl())
     {
         menu.addSeparator();
-        juce::PopupMenu out;
+        torq::PopupMenu out;
         out.addItem ("None", true, ! t->playsMidiOut(), [safe, trackId] { if (safe != nullptr) safe->setTrackMidiOut (trackId, {}, {}); });
         auto listed = false;
 
-        for (auto& d : juce::MidiOutput::getAvailableDevices())
+        for (auto& d : torq::MidiOutput::getAvailableDevices())
         {
             out.addItem (d.name, true, t->midiOutPort == d.identifier, [safe, trackId, d] { if (safe != nullptr) safe->setTrackMidiOut (trackId, d.identifier, d.name); });
             listed = listed || t->midiOutPort == d.identifier;
@@ -1860,20 +1860,20 @@ juce::PopupMenu MultitrackView::instrumentMenuFor (juce::uint32 trackId)
         if (t->playsMidiOut())
         {
             out.addSeparator();
-            juce::PopupMenu channel;
+            torq::PopupMenu channel;
             channel.addItem ("Each Clip's Own", true, t->midiOutChannel == 0, [safe, trackId] { if (safe != nullptr) safe->setTrackMidiOutChannel (trackId, 0); });
 
             for (int c = 1; c <= 16; ++c)
-                channel.addItem ("Channel " + juce::String (c), true, t->midiOutChannel == c, [safe, trackId, c] { if (safe != nullptr) safe->setTrackMidiOutChannel (trackId, c); });
+                channel.addItem ("Channel " + torq::String (c), true, t->midiOutChannel == c, [safe, trackId, c] { if (safe != nullptr) safe->setTrackMidiOutChannel (trackId, c); });
 
             out.addSubMenu ("Channel", channel);
-            out.addItem ("Offset (" + juce::String (t->midiOutOffsetMs, 1) + " ms)...", [safe, trackId] { if (safe != nullptr) safe->askMidiOutOffset (trackId); });
+            out.addItem ("Offset (" + torq::String (t->midiOutOffsetMs, 1) + " ms)...", [safe, trackId] { if (safe != nullptr) safe->askMidiOutOffset (trackId); });
         }
 
         menu.addSubMenu ("MIDI Out", out);
 
         // MIDI from another track's plug-ins (an arpeggiator or chord plug-in there).
-        juce::PopupMenu from;
+        torq::PopupMenu from;
         from.addItem ("None", true, t->midiFromTrackId == 0, [safe, trackId] { if (safe != nullptr) safe->setTrackMidiFrom (trackId, 0); });
 
         for (auto& other : now->tracks)
@@ -1886,7 +1886,7 @@ juce::PopupMenu MultitrackView::instrumentMenuFor (juce::uint32 trackId)
     return menu;
 }
 
-void MultitrackView::setTrackMidiOut (juce::uint32 trackId, const juce::String& port, const juce::String& name)
+void MultitrackView::setTrackMidiOut (torq::uint32 trackId, const torq::String& port, const torq::String& name)
 {
     auto next = *engine.session.getState();
     const auto* t = next.findTrack (trackId);
@@ -1895,7 +1895,7 @@ void MultitrackView::setTrackMidiOut (juce::uint32 trackId, const juce::String& 
         engine.session.apply (std::move (next), port.isNotEmpty() ? "MIDI Out" : "No MIDI Out");
 }
 
-void MultitrackView::setTrackMidiOutChannel (juce::uint32 trackId, int channel)
+void MultitrackView::setTrackMidiOutChannel (torq::uint32 trackId, int channel)
 {
     auto next = *engine.session.getState();
     const auto* t = next.findTrack (trackId);
@@ -1904,7 +1904,7 @@ void MultitrackView::setTrackMidiOutChannel (juce::uint32 trackId, int channel)
         engine.session.apply (std::move (next), "MIDI Out Channel");
 }
 
-void MultitrackView::setTrackMidiOutOffset (juce::uint32 trackId, double offsetMs)
+void MultitrackView::setTrackMidiOutOffset (torq::uint32 trackId, double offsetMs)
 {
     auto next = *engine.session.getState();
     const auto* t = next.findTrack (trackId);
@@ -1913,29 +1913,29 @@ void MultitrackView::setTrackMidiOutOffset (juce::uint32 trackId, double offsetM
         engine.session.apply (std::move (next), "MIDI Out Offset");
 }
 
-void MultitrackView::askMidiOutOffset (juce::uint32 trackId)
+void MultitrackView::askMidiOutOffset (torq::uint32 trackId)
 {
     const auto* t = engine.session.getState()->findTrack (trackId);
 
     if (t == nullptr)
         return;
 
-    auto* window = new juce::AlertWindow ("MIDI Out Offset",
+    auto* window = new torq::AlertWindow ("MIDI Out Offset",
                                           "Milliseconds to send the notes earlier (negative) or later than the audio, so the synth lines up "
-                                          "with the session. From -" + juce::String (SessionTrack::maxMidiOutOffsetMs, 0) + " to "
-                                          + juce::String (SessionTrack::maxMidiOutOffsetMs, 0) + ".", juce::MessageBoxIconType::NoIcon);
-    window->addTextEditor ("ms", juce::String (t->midiOutOffsetMs, 1), "Offset (ms)");
-    window->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, trackId] (int result)
+                                          "with the session. From -" + torq::String (SessionTrack::maxMidiOutOffsetMs, 0) + " to "
+                                          + torq::String (SessionTrack::maxMidiOutOffsetMs, 0) + ".", torq::MessageBoxIconType::NoIcon);
+    window->addTextEditor ("ms", torq::String (t->midiOutOffsetMs, 1), "Offset (ms)");
+    window->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    window->enterModalState (true, torq::ModalCallbackFunction::create ([safe, window, trackId] (int result)
     {
         if (result == 1 && safe != nullptr)
             safe->setTrackMidiOutOffset (trackId, window->getTextEditorContents ("ms").trim().getDoubleValue());
     }), true);
 }
 
-void MultitrackView::setTrackMidiFrom (juce::uint32 trackId, juce::uint32 fromId)
+void MultitrackView::setTrackMidiFrom (torq::uint32 trackId, torq::uint32 fromId)
 {
     auto next = *engine.session.getState();
 
@@ -1943,12 +1943,12 @@ void MultitrackView::setTrackMidiFrom (juce::uint32 trackId, juce::uint32 fromId
         engine.session.apply (std::move (next), fromId != 0 ? "MIDI From Track" : "No MIDI From Track");
 }
 
-void MultitrackView::showInstrumentMenu (juce::uint32 trackId, juce::Component& target)
+void MultitrackView::showInstrumentMenu (torq::uint32 trackId, torq::Component& target)
 {
-    instrumentMenuFor (trackId).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
+    instrumentMenuFor (trackId).showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target));
 }
 
-void MultitrackView::setTrackInstrument (juce::uint32 trackId, const juce::PluginDescription& description)
+void MultitrackView::setTrackInstrument (torq::uint32 trackId, const torq::PluginDescription& description)
 {
     if (engine.getTrackEffects().getInstrument (trackId) != nullptr)
         engine.removeTrackPlugin (trackId, 0);
@@ -1956,13 +1956,13 @@ void MultitrackView::setTrackInstrument (juce::uint32 trackId, const juce::Plugi
     addTrackEffect (trackId, description);
 }
 
-void MultitrackView::removeTrackInstrument (juce::uint32 trackId)
+void MultitrackView::removeTrackInstrument (torq::uint32 trackId)
 {
     if (engine.getTrackEffects().getInstrument (trackId) != nullptr)
         engine.removeTrackPlugin (trackId, 0);
 }
 
-void MultitrackView::setTrackKind (juce::uint32 trackId, bool instrument)
+void MultitrackView::setTrackKind (torq::uint32 trackId, bool instrument)
 {
     auto next = *engine.session.getState();
 
@@ -1975,7 +1975,7 @@ void MultitrackView::setTrackKind (juce::uint32 trackId, bool instrument)
     engine.session.apply (std::move (next), instrument ? "Instrument Track" : "Audio Track");
 }
 
-void MultitrackView::setTrackMusical (juce::uint32 trackId, bool musical)
+void MultitrackView::setTrackMusical (torq::uint32 trackId, bool musical)
 {
     auto next = *engine.session.getState();
 
@@ -1983,15 +1983,15 @@ void MultitrackView::setTrackMusical (juce::uint32 trackId, bool musical)
         engine.session.apply (std::move (next), musical ? "Musical Timebase" : "Linear Timebase");
 }
 
-void MultitrackView::showInstrumentWindow (juce::uint32 trackId)
+void MultitrackView::showInstrumentWindow (torq::uint32 trackId)
 {
     if (auto* instrument = engine.getTrackEffects().getInstrument (trackId); instrument != nullptr && onEditPlugin != nullptr)
         onEditPlugin (*instrument);
 }
 
-void MultitrackView::addTrackItems (juce::PopupMenu& menu, juce::uint32 trackId)
+void MultitrackView::addTrackItems (torq::PopupMenu& menu, torq::uint32 trackId)
 {
-    const juce::Component::SafePointer<MultitrackView> safe (this);
+    const torq::Component::SafePointer<MultitrackView> safe (this);
     menu.addItem ("Add Track", [safe]
     {
         if (safe == nullptr)
@@ -2002,13 +2002,13 @@ void MultitrackView::addTrackItems (juce::PopupMenu& menu, juce::uint32 trackId)
         safe->engine.session.apply (std::move (next), "Add Track");
     });
 
-    juce::PopupMenu instruments;
+    torq::PopupMenu instruments;
     const auto known = Instrument::known (engine.knownPlugins);
 
     if (known.isEmpty())
         instruments.addItem ("No instruments: scan with Plug-ins... first", false, false, nullptr);
 
-    Instrument::addMenu (instruments, known, [safe] (const juce::PluginDescription& d) { if (safe != nullptr) safe->addInstrumentTrack (d); });
+    Instrument::addMenu (instruments, known, [safe] (const torq::PluginDescription& d) { if (safe != nullptr) safe->addInstrumentTrack (d); });
     menu.addSubMenu ("Add Instrument Track", instruments);
     menu.addItem ("Add Bus", [safe]
     {
@@ -2023,18 +2023,18 @@ void MultitrackView::addTrackItems (juce::PopupMenu& menu, juce::uint32 trackId)
     // Around the track the menu was opened on, as Multitrack > Add Folder does the selected one.
     const auto* track = engine.session.getState()->findTrack (trackId);
     const auto around = track != nullptr && ! track->isFolder ? trackId : 0u;
-    menu.addItem (around != 0 ? "Add Folder Around " + track->name : juce::String ("Add Folder"),
+    menu.addItem (around != 0 ? "Add Folder Around " + track->name : torq::String ("Add Folder"),
                   [safe, around] { if (safe != nullptr) safe->addFolderAround (around); });
     menu.addItem ("Add VCA Fader", [safe, joining = track != nullptr && ! track->isControl() ? trackId : 0u]
                   { if (safe != nullptr) safe->addVca (joining); });
 }
 
-juce::PopupMenu MultitrackView::laneMenuAt (juce::Point<int> p)
+torq::PopupMenu MultitrackView::laneMenuAt (torq::Point<int> p)
 {
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    const auto frame = juce::jmax ((juce::int64) 0, snapped (frameForX ((float) p.x), 0, false));
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    const auto frame = torq::jmax ((torq::int64) 0, snapped (frameForX ((float) p.x), 0, false));
     const auto t = trackAt (p.y);
-    const auto* track = juce::isPositiveAndBelow (t, (int) shown().tracks.size()) ? &shown().tracks[(size_t) t] : nullptr;
+    const auto* track = torq::isPositiveAndBelow (t, (int) shown().tracks.size()) ? &shown().tracks[(size_t) t] : nullptr;
     const auto trackId = track != nullptr ? track->id : 0u;
 
     // Moves the cursor to where the menu was opened, the track there selected, before an item that works there.
@@ -2050,7 +2050,7 @@ juce::PopupMenu MultitrackView::laneMenuAt (juce::Point<int> p)
         return true;
     };
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     addTrackItems (menu, trackId);
 
     if (track != nullptr && track->takesNoteClips())
@@ -2067,7 +2067,7 @@ juce::PopupMenu MultitrackView::laneMenuAt (juce::Point<int> p)
     return menu;
 }
 
-void MultitrackView::addInstrumentTrack (const juce::PluginDescription& description)
+void MultitrackView::addInstrumentTrack (const torq::PluginDescription& description)
 {
     auto next = *engine.session.getState();
     auto& track = next.addInstrumentTrack();
@@ -2078,7 +2078,7 @@ void MultitrackView::addInstrumentTrack (const juce::PluginDescription& descript
     setTrackInstrument (id, description);
 }
 
-void MultitrackView::chooseTrack (juce::uint32 trackId)
+void MultitrackView::chooseTrack (torq::uint32 trackId)
 {
     selectedTrackId = trackId;
     rebuildHeaders();
@@ -2088,16 +2088,16 @@ void MultitrackView::chooseTrack (juce::uint32 trackId)
         onSelectionChanged();
 }
 
-void MultitrackView::addTrackEffect (juce::uint32 trackId, const juce::PluginDescription& description)
+void MultitrackView::addTrackEffect (torq::uint32 trackId, const torq::PluginDescription& description)
 {
     const auto name = description.name;
     const auto instrument = description.isInstrument;
 
-    engine.addTrackPlugin (trackId, description, [this, trackId, name, instrument, safe = juce::Component::SafePointer<MultitrackView> (this)] (const juce::String& error)
+    engine.addTrackPlugin (trackId, description, [this, trackId, name, instrument, safe = torq::Component::SafePointer<MultitrackView> (this)] (const torq::String& error)
     {
         if (error.isNotEmpty())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
             return;
         }
 
@@ -2112,7 +2112,7 @@ void MultitrackView::addTrackEffect (juce::uint32 trackId, const juce::PluginDes
     });
 }
 
-void MultitrackView::changeListenerCallback (juce::ChangeBroadcaster*)
+void MultitrackView::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     state = engine.session.getState();
 
@@ -2168,7 +2168,7 @@ void MultitrackView::timerCallback()
 
         // Passes hold their controls' values on as the play position moves, and Write starts.
         followPlay (engine.getPlayer().getPositionFrames(),
-                    std::exchange (wasPlaying, true) ? std::nullopt : std::optional<juce::int64> (engine.getPlayer().getStartFrame()));
+                    std::exchange (wasPlaying, true) ? std::nullopt : std::optional<torq::int64> (engine.getPlayer().getStartFrame()));
 
         // Automated controls show their envelope's value as it plays.
         controlsFollowPlay = std::any_of (shown().tracks.begin(), shown().tracks.end(),
@@ -2189,7 +2189,7 @@ void MultitrackView::timerCallback()
     }
 }
 
-juce::int64 MultitrackView::controlFrame() const
+torq::int64 MultitrackView::controlFrame() const
 {
     auto& player = engine.getPlayer();
     return player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::session ? player.getHeardFrame() : cursor;
@@ -2201,7 +2201,7 @@ bool MultitrackView::isWritingAutomation() const
     return std::any_of (now->tracks.begin(), now->tracks.end(), [] (auto& t) { return t.writesAutomation(); });
 }
 
-bool MultitrackView::isWritingAutomation (juce::uint32 trackId) const
+bool MultitrackView::isWritingAutomation (torq::uint32 trackId) const
 {
     const auto now = engine.session.getState();
     const auto* t = now->findTrack (trackId);
@@ -2217,7 +2217,7 @@ void MultitrackView::setWritingAutomation (bool on)
             setAutomationMode (t.id, on ? AutomationMode::touch : AutomationMode::read);
 }
 
-void MultitrackView::setAutomationMode (juce::uint32 trackId, AutomationMode mode)
+void MultitrackView::setAutomationMode (torq::uint32 trackId, AutomationMode mode)
 {
     // A pass on a track that stops writing ends.
     for (size_t i = passes.size(); i-- > 0;)
@@ -2228,7 +2228,7 @@ void MultitrackView::setAutomationMode (juce::uint32 trackId, AutomationMode mod
     rebuildHeaders();
 }
 
-const MultitrackView::AutomationPass* MultitrackView::findPass (juce::uint32 trackId, const AutomationTarget& p) const noexcept
+const MultitrackView::AutomationPass* MultitrackView::findPass (torq::uint32 trackId, const AutomationTarget& p) const noexcept
 {
     for (auto& pass : passes)
         if (pass.trackId == trackId && std::find (pass.parameters.begin(), pass.parameters.end(), p) != pass.parameters.end())
@@ -2237,12 +2237,12 @@ const MultitrackView::AutomationPass* MultitrackView::findPass (juce::uint32 tra
     return nullptr;
 }
 
-void MultitrackView::startAutomationPass (juce::uint32 trackId, const AutomationTarget& p, juce::int64 frame, float value)
+void MultitrackView::startAutomationPass (torq::uint32 trackId, const AutomationTarget& p, torq::int64 frame, float value)
 {
     startAutomationPass (trackId, std::vector<AutomationTarget> { p }, frame, { value });
 }
 
-void MultitrackView::startAutomationPass (juce::uint32 trackId, const std::vector<AutomationTarget>& parameters, juce::int64 frame,
+void MultitrackView::startAutomationPass (torq::uint32 trackId, const std::vector<AutomationTarget>& parameters, torq::int64 frame,
                                           const std::vector<float>& values)
 {
     const auto current = engine.session.getState();
@@ -2263,7 +2263,7 @@ void MultitrackView::startAutomationPass (juce::uint32 trackId, const std::vecto
     for (size_t i = 0; i < parameters.size(); ++i)
     {
         pass.before.push_back (track->envelope (parameters[i]));
-        pass.points.push_back ({ { juce::jmax ((juce::int64) 0, frame), values[i] } });
+        pass.points.push_back ({ { torq::jmax ((torq::int64) 0, frame), values[i] } });
     }
 
     const auto& p = parameters.front();
@@ -2281,7 +2281,7 @@ void MultitrackView::startAutomationPass (juce::uint32 trackId, const std::vecto
                            : p.parameter == AutomationParameter::effect ? "Write Effect Automation" : "Write Surround Automation");
 }
 
-void MultitrackView::effectParameterTouched (const TrackEffects::ParameterTouch& touch, std::optional<juce::int64> playFrame)
+void MultitrackView::effectParameterTouched (const TrackEffects::ParameterTouch& touch, std::optional<torq::int64> playFrame)
 {
     using Kind = TrackEffects::ParameterTouch::Kind;
     const auto target = AutomationTarget::effect (touch.slotId, touch.parameterId);
@@ -2295,12 +2295,12 @@ void MultitrackView::effectParameterTouched (const TrackEffects::ParameterTouch&
         releaseAutomationPass (touch.trackId, target);
 }
 
-void MultitrackView::continueAutomationPass (juce::uint32 trackId, const AutomationTarget& p, juce::int64 frame, float value)
+void MultitrackView::continueAutomationPass (torq::uint32 trackId, const AutomationTarget& p, torq::int64 frame, float value)
 {
     continueAutomationPass (trackId, std::vector<AutomationTarget> { p }, frame, { value });
 }
 
-void MultitrackView::continueAutomationPass (juce::uint32 trackId, const std::vector<AutomationTarget>& parameters, juce::int64 frame,
+void MultitrackView::continueAutomationPass (torq::uint32 trackId, const std::vector<AutomationTarget>& parameters, torq::int64 frame,
                                              const std::vector<float>& values)
 {
     if (parameters.size() != values.size())
@@ -2330,21 +2330,21 @@ void MultitrackView::continueAutomationPass (juce::uint32 trackId, const std::ve
         auto& points = pass.points[i];
         const auto moved = std::find (parameters.begin(), parameters.end(), pass.parameters[i]);
         const auto value = moved != parameters.end() ? values[(size_t) (moved - parameters.begin())] : points.back().value;
-        const auto held = points.size() >= 2 && juce::exactlyEqual (points[points.size() - 2].value, points.back().value)
-                          && juce::exactlyEqual (points.back().value, value);
+        const auto held = points.size() >= 2 && torq::exactlyEqual (points[points.size() - 2].value, points.back().value)
+                          && torq::exactlyEqual (points.back().value, value);
 
         // A new value where a held one ends steps there, keeping the hold.
         const auto endsHold = points.size() >= 2 && points[points.size() - 2].frame < points.back().frame
-                              && juce::exactlyEqual (points[points.size() - 2].value, points.back().value);
+                              && torq::exactlyEqual (points[points.size() - 2].value, points.back().value);
 
-        if (frame == points.back().frame && endsHold && ! juce::exactlyEqual (points.back().value, value))
+        if (frame == points.back().frame && endsHold && ! torq::exactlyEqual (points.back().value, value))
         {
             points.push_back ({ frame, value });
         }
         else if (frame == points.back().frame || held)
         {
             // The same frame, or a value held still: the last point moves rather than adding one.
-            if (frame == points.back().frame && juce::exactlyEqual (points.back().value, value))
+            if (frame == points.back().frame && torq::exactlyEqual (points.back().value, value))
                 continue;
 
             points.back() = { frame, value };
@@ -2361,7 +2361,7 @@ void MultitrackView::continueAutomationPass (juce::uint32 trackId, const std::ve
         applyAutomationPasses ({});
 }
 
-void MultitrackView::releaseAutomationPass (juce::uint32 trackId, const AutomationTarget& p)
+void MultitrackView::releaseAutomationPass (torq::uint32 trackId, const AutomationTarget& p)
 {
     for (size_t i = 0; i < passes.size(); ++i)
     {
@@ -2398,7 +2398,7 @@ void MultitrackView::endPass (size_t index)
     passes.erase (passes.begin() + (std::ptrdiff_t) index);
 }
 
-void MultitrackView::holdPasses (juce::int64 frame)
+void MultitrackView::holdPasses (torq::int64 frame)
 {
     // A control held still keeps writing its value as the play position moves on.
     for (size_t i = passes.size(); i-- > 0;)
@@ -2415,7 +2415,7 @@ void MultitrackView::holdPasses (juce::int64 frame)
     }
 }
 
-void MultitrackView::followPlay (juce::int64 frame, std::optional<juce::int64> startedAt)
+void MultitrackView::followPlay (torq::int64 frame, std::optional<torq::int64> startedAt)
 {
     holdPasses (frame);
 
@@ -2444,10 +2444,10 @@ void MultitrackView::followPlay (juce::int64 frame, std::optional<juce::int64> s
     }
 }
 
-void MultitrackView::applyAutomationPasses (const juce::String& newStep)
+void MultitrackView::applyAutomationPasses (const torq::String& newStep)
 {
     auto next = *engine.session.getState();
-    const auto returnFrames = (juce::int64) std::llround (returnSeconds * next.sampleRate);
+    const auto returnFrames = (torq::int64) std::llround (returnSeconds * next.sampleRate);
 
     // Each pass writes over its envelopes as they were when it began.
     for (auto& pass : passes)
@@ -2509,7 +2509,7 @@ void MultitrackView::resized()
 }
 
 //==============================================================================
-juce::Rectangle<int> MultitrackView::timelineArea() const
+torq::Rectangle<int> MultitrackView::timelineArea() const
 {
     return getLocalBounds().withTrimmedLeft (listWidth).withTrimmedRight (12).withTrimmedBottom (12).withTrimmedTop (rulerHeight);
 }
@@ -2520,10 +2520,10 @@ int MultitrackView::rowOf (int track) const
     const auto& tracks = shown().tracks;
     auto row = 0;
 
-    for (int t = 0; t < juce::jmin (track, (int) tracks.size()); ++t)
+    for (int t = 0; t < torq::jmin (track, (int) tracks.size()); ++t)
         row += shown().isShown (tracks[(size_t) t]) ? 1 : 0;
 
-    return row + juce::jmax (0, track - (int) tracks.size());
+    return row + torq::jmax (0, track - (int) tracks.size());
 }
 
 int MultitrackView::trackY (int track) const
@@ -2532,43 +2532,43 @@ int MultitrackView::trackY (int track) const
     const auto& tracks = shown().tracks;
     auto y = 0;
 
-    for (int t = 0; t < juce::jmin (track, (int) tracks.size()); ++t)
+    for (int t = 0; t < torq::jmin (track, (int) tracks.size()); ++t)
         if (shown().isShown (tracks[(size_t) t]))
             y += laneHeight + takeLaneCount (t) * takeLaneHeight();
 
-    return y + juce::jmax (0, track - (int) tracks.size()) * laneHeight;
+    return y + torq::jmax (0, track - (int) tracks.size()) * laneHeight;
 }
 
 int MultitrackView::takeLaneCount (int track) const
 {
     const auto& tracks = shown().tracks;
 
-    if (! juce::isPositiveAndBelow (track, (int) tracks.size()) || takeLanesShown.count (tracks[(size_t) track].id) == 0)
+    if (! torq::isPositiveAndBelow (track, (int) tracks.size()) || takeLanesShown.count (tracks[(size_t) track].id) == 0)
         return 0;
 
     size_t most = 0;
 
     for (auto& c : tracks[(size_t) track].clips)
-        most = juce::jmax (most, c.takes.size());
+        most = torq::jmax (most, c.takes.size());
 
     return most > 1 ? (int) most : 0;
 }
 
-juce::Rectangle<int> MultitrackView::takeLaneBounds (int track, int take, const SessionClip& c) const
+torq::Rectangle<int> MultitrackView::takeLaneBounds (int track, int take, const SessionClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
     const auto top = laneTop (track) + laneHeight + take * takeLaneHeight();
-    return juce::Rectangle<float> (x0, (float) top + 2.0f, juce::jmax (2.0f, x1 - x0), (float) takeLaneHeight() - 4.0f).toNearestInt();
+    return torq::Rectangle<float> (x0, (float) top + 2.0f, torq::jmax (2.0f, x1 - x0), (float) takeLaneHeight() - 4.0f).toNearestInt();
 }
 
-juce::Rectangle<int> MultitrackView::takeNameBounds (int track, int take, const SessionClip& c) const
+torq::Rectangle<int> MultitrackView::takeNameBounds (int track, int take, const SessionClip& c) const
 {
     const auto lane = takeLaneBounds (track, take, c);
-    const auto left = juce::jmax (lane.getX(), listWidth);
-    return juce::Rectangle<int> (left + 2, lane.getY() + 2, juce::jmin (56, juce::jmax (0, lane.getRight() - left - 4)), 15);
+    const auto left = torq::jmax (lane.getX(), listWidth);
+    return torq::Rectangle<int> (left + 2, lane.getY() + 2, torq::jmin (56, torq::jmax (0, lane.getRight() - left - 4)), 15);
 }
 
-std::optional<std::pair<std::pair<int, int>, int>> MultitrackView::takeLaneAt (juce::Point<int> p) const
+std::optional<std::pair<std::pair<int, int>, int>> MultitrackView::takeLaneAt (torq::Point<int> p) const
 {
     const auto t = trackAt (p.y);
     const auto lanes = takeLaneCount (t);
@@ -2618,28 +2618,28 @@ int MultitrackView::trackAt (int y) const
     return (int) tracks.size() + below / laneHeight;
 }
 
-float MultitrackView::xForFrame (juce::int64 frame) const
+float MultitrackView::xForFrame (torq::int64 frame) const
 {
     return (float) listWidth + (float) (((double) frame - viewStart) / framesPerPixel);
 }
 
-juce::int64 MultitrackView::frameForX (float x) const
+torq::int64 MultitrackView::frameForX (float x) const
 {
-    return juce::jmax ((juce::int64) 0, (juce::int64) std::llround (viewStart + (double) (x - (float) listWidth) * framesPerPixel));
+    return torq::jmax ((torq::int64) 0, (torq::int64) std::llround (viewStart + (double) (x - (float) listWidth) * framesPerPixel));
 }
 
-juce::Rectangle<int> MultitrackView::clipBounds (int track, const SessionClip& c) const
+torq::Rectangle<int> MultitrackView::clipBounds (int track, const SessionClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
-    return juce::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, juce::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
+    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
 }
 
-std::optional<std::pair<int, int>> MultitrackView::clipAt (juce::Point<int> p) const
+std::optional<std::pair<int, int>> MultitrackView::clipAt (torq::Point<int> p) const
 {
     const auto& tracks = shown().tracks;
     const auto t = trackAt (p.y);
 
-    if (! juce::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
+    if (! torq::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
         return std::nullopt;
 
     // The topmost (last drawn) clip wins.
@@ -2650,18 +2650,18 @@ std::optional<std::pair<int, int>> MultitrackView::clipAt (juce::Point<int> p) c
     return std::nullopt;
 }
 
-juce::Rectangle<int> MultitrackView::noteClipBounds (int track, const NoteClip& c) const
+torq::Rectangle<int> MultitrackView::noteClipBounds (int track, const NoteClip& c) const
 {
     const auto x0 = xForFrame (c.position), x1 = xForFrame (c.getEnd());
-    return juce::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, juce::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
+    return torq::Rectangle<float> (x0, (float) laneTop (track) + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f).toNearestInt();
 }
 
-std::optional<std::pair<int, int>> MultitrackView::noteClipAt (juce::Point<int> p) const
+std::optional<std::pair<int, int>> MultitrackView::noteClipAt (torq::Point<int> p) const
 {
     const auto& tracks = shown().tracks;
     const auto t = trackAt (p.y);
 
-    if (! juce::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
+    if (! torq::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
         return std::nullopt;
 
     for (auto c = (int) tracks[(size_t) t].noteClips.size() - 1; c >= 0; --c)
@@ -2671,11 +2671,11 @@ std::optional<std::pair<int, int>> MultitrackView::noteClipAt (juce::Point<int> 
     return std::nullopt;
 }
 
-void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip& c) const
+void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip& c) const
 {
     const auto r = noteClipBounds (track, c);
     const auto& t = shown().tracks[(size_t) track];
-    const auto own = juce::isPositiveAndBelow (c.colour, (int) TrackColours::palette.size()) ? juce::Colour (TrackColours::palette[(size_t) c.colour].argb)
+    const auto own = torq::isPositiveAndBelow (c.colour, (int) TrackColours::palette.size()) ? torq::Colour (TrackColours::palette[(size_t) c.colour].argb)
                                                                                               : TrackColours::of (t, track);
     const auto colour = c.muted ? Theme::faintText : own;
     const auto selected = isNoteClipSelected (c.id);
@@ -2689,7 +2689,7 @@ void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip&
     g.setColour (colour.withAlpha (0.45f));
     g.fillRect (title);
 
-    g.setColour (juce::Colours::white);
+    g.setColour (torq::Colours::white);
     g.setFont (12.0f);
     auto name = c.name;
 
@@ -2701,11 +2701,11 @@ void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip&
     else if (! playable)
         name << "  (no instrument)";
 
-    g.drawText (name, title.withTrimmedLeft (6).withTrimmedRight (6), juce::Justification::centredLeft, true);
+    g.drawText (name, title.withTrimmedLeft (6).withTrimmedRight (6), torq::Justification::centredLeft, true);
 
     // The notes as bars, the pitch up the body over the notes' own range (a lone pitch in the
     // middle), each pass of a repeating clip drawn where it plays, with a line at each repeat.
-    const auto left = juce::jmax (body.getX(), listWidth), right = juce::jmin (body.getRight(), timelineArea().getRight());
+    const auto left = torq::jmax (body.getX(), listWidth), right = torq::jmin (body.getRight(), timelineArea().getRight());
 
     if (body.getHeight() < 6 || right <= left || c.notes.empty())
         return;
@@ -2714,14 +2714,14 @@ void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip&
 
     for (auto& n : c.notes)
     {
-        low = juce::jmin (low, n.pitch);
-        high = juce::jmax (high, n.pitch);
+        low = torq::jmin (low, n.pitch);
+        high = torq::jmax (high, n.pitch);
     }
 
-    const auto rows = juce::jmax (1, high - low + 1);
-    const auto rowHeight = juce::jmin (6.0f, (float) (body.getHeight() - 2) / (float) rows);
+    const auto rows = torq::jmax (1, high - low + 1);
+    const auto rowHeight = torq::jmin (6.0f, (float) (body.getHeight() - 2) / (float) rows);
     const auto top = (float) body.getCentreY() - rowHeight * (float) rows * 0.5f;
-    const auto period = juce::jmax ((juce::int64) 1, c.getPeriod());
+    const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
     const auto clip = g.getClipBounds();
 
     for (auto passStart = c.getOrigin(); passStart < c.getEnd(); passStart += period)
@@ -2741,22 +2741,22 @@ void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip&
 
         for (auto& n : c.notes)
         {
-            const auto start = passStart + n.start, end = juce::jmin (c.getEnd(), start + n.length);
+            const auto start = passStart + n.start, end = torq::jmin (c.getEnd(), start + n.length);
 
             if (n.start >= period || start < c.position || start >= c.getEnd())
                 continue;
 
-            const auto x0 = juce::jmax ((float) left, xForFrame (start)), x1 = juce::jmin ((float) right, xForFrame (end));
+            const auto x0 = torq::jmax ((float) left, xForFrame (start)), x1 = torq::jmin ((float) right, xForFrame (end));
             const auto y = top + rowHeight * (float) (high - n.pitch);
 
             if (x1 > x0 && (int) y <= clip.getBottom())
-                g.fillRect (juce::Rectangle<float> (x0, y + 0.5f, juce::jmax (1.0f, x1 - x0), juce::jmax (1.0f, rowHeight - 1.0f)));
+                g.fillRect (torq::Rectangle<float> (x0, y + 0.5f, torq::jmax (1.0f, x1 - x0), torq::jmax (1.0f, rowHeight - 1.0f)));
         }
     }
 
     if (selected)
     {
-        g.setColour (juce::Colours::white);
+        g.setColour (torq::Colours::white);
         g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
     }
 }
@@ -2764,12 +2764,12 @@ void MultitrackView::drawNoteClip (juce::Graphics& g, int track, const NoteClip&
 //==============================================================================
 void MultitrackView::setView (double start, double fpp)
 {
-    const auto width = (double) juce::jmax (1, timelineArea().getWidth());
-    framesPerPixel = juce::jlimit (0.05, 1.0e6, fpp);
+    const auto width = (double) torq::jmax (1, timelineArea().getWidth());
+    framesPerPixel = torq::jlimit (0.05, 1.0e6, fpp);
     // As far as the session, a minute, or a screen past the cursor, whichever is furthest.
-    const auto length = juce::jmax ((double) juce::jmax (shown().getLength(), (juce::int64) (shown().sampleRate * 60.0)),
+    const auto length = torq::jmax ((double) torq::jmax (shown().getLength(), (torq::int64) (shown().sampleRate * 60.0)),
                                     (double) cursor + width * framesPerPixel);
-    viewStart = juce::jlimit (0.0, juce::jmax (0.0, length - width * framesPerPixel * 0.5), start);
+    viewStart = torq::jlimit (0.0, torq::jmax (0.0, length - width * framesPerPixel * 0.5), start);
     updateScrollBars();
     repaint();
 }
@@ -2789,12 +2789,12 @@ void MultitrackView::setPlace (const SessionPlace& place)
     setCursor (place.cursor);
     setTimeSelection (place.selection);
 
-    if (juce::isPositiveAndBelow (place.selectedTrack, (int) shown().tracks.size()))
+    if (torq::isPositiveAndBelow (place.selectedTrack, (int) shown().tracks.size()))
         selectTrack (place.selectedTrack);
 
     if (place.framesPerPixel > 0.0)
     {
-        scrollY = juce::jmax (0, place.scrollY);
+        scrollY = torq::jmax (0, place.scrollY);
         setView (place.viewStart, place.framesPerPixel);   // limits the scroll to the lanes there are
     }
 }
@@ -2811,13 +2811,13 @@ void MultitrackView::zoomOut()    { zoomAround ((float) xForFrame (cursor), 2.0)
 
 void MultitrackView::zoomToFit()
 {
-    const auto length = (double) juce::jmax (shown().getLength(), (juce::int64) (shown().sampleRate * 10.0));
-    setView (0.0, length * 1.05 / juce::jmax (1, timelineArea().getWidth()));
+    const auto length = (double) torq::jmax (shown().getLength(), (torq::int64) (shown().sampleRate * 10.0));
+    setView (0.0, length * 1.05 / torq::jmax (1, timelineArea().getWidth()));
 }
 
 void MultitrackView::setListWidth (int width)
 {
-    const auto limited = juce::jlimit (headerWidth, maxListWidth, width);
+    const auto limited = torq::jlimit (headerWidth, maxListWidth, width);
 
     if (limited == listWidth)
         return;
@@ -2829,7 +2829,7 @@ void MultitrackView::setListWidth (int width)
 
 void MultitrackView::setLaneHeight (int height)
 {
-    const auto limited = juce::jlimit (minLaneHeight, maxLaneHeight, height);
+    const auto limited = torq::jlimit (minLaneHeight, maxLaneHeight, height);
 
     if (limited == laneHeight)
         return;
@@ -2840,42 +2840,42 @@ void MultitrackView::setLaneHeight (int height)
     repaint();
 }
 
-void MultitrackView::zoomToRange (juce::Range<juce::int64> range)
+void MultitrackView::zoomToRange (torq::Range<torq::int64> range)
 {
     if (range.isEmpty())
         return;
 
     const auto margin = (double) range.getLength() * 0.025;
-    setView ((double) range.getStart() - margin, ((double) range.getLength() + 2.0 * margin) / juce::jmax (1, timelineArea().getWidth()));
+    setView ((double) range.getStart() - margin, ((double) range.getLength() + 2.0 * margin) / torq::jmax (1, timelineArea().getWidth()));
 }
 
-void MultitrackView::showFrames (juce::Range<double> frames)
+void MultitrackView::showFrames (torq::Range<double> frames)
 {
     if (frames.getLength() > 0.0)
-        setView (frames.getStart(), frames.getLength() / juce::jmax (1, timelineArea().getWidth()));
+        setView (frames.getStart(), frames.getLength() / torq::jmax (1, timelineArea().getWidth()));
 }
 
-juce::Range<double> MultitrackView::getVisibleFrames() const
+torq::Range<double> MultitrackView::getVisibleFrames() const
 {
     return { viewStart, viewStart + framesPerPixel * timelineArea().getWidth() };
 }
 
 void MultitrackView::updateScrollBars()
 {
-    const auto width = (double) juce::jmax (1, timelineArea().getWidth());
-    const auto length = (double) juce::jmax (shown().getLength(), (juce::int64) (shown().sampleRate * 60.0));
-    hScroll.setRangeLimits (0.0, juce::jmax (length, viewStart + width * framesPerPixel), juce::dontSendNotification);
-    hScroll.setCurrentRange (viewStart, width * framesPerPixel, juce::dontSendNotification);
+    const auto width = (double) torq::jmax (1, timelineArea().getWidth());
+    const auto length = (double) torq::jmax (shown().getLength(), (torq::int64) (shown().sampleRate * 60.0));
+    hScroll.setRangeLimits (0.0, torq::jmax (length, viewStart + width * framesPerPixel), torq::dontSendNotification);
+    hScroll.setCurrentRange (viewStart, width * framesPerPixel, torq::dontSendNotification);
 
-    const auto visible = juce::jmax (1, timelineArea().getHeight());
+    const auto visible = torq::jmax (1, timelineArea().getHeight());
     const auto total = trackY ((int) shown().tracks.size()) + laneHeight;
-    scrollY = juce::jlimit (0, juce::jmax (0, total - visible), scrollY);
-    vScroll.setRangeLimits (0.0, (double) juce::jmax (total, visible), juce::dontSendNotification);
-    vScroll.setCurrentRange ((double) scrollY, (double) visible, juce::dontSendNotification);
+    scrollY = torq::jlimit (0, torq::jmax (0, total - visible), scrollY);
+    vScroll.setRangeLimits (0.0, (double) torq::jmax (total, visible), torq::dontSendNotification);
+    vScroll.setCurrentRange ((double) scrollY, (double) visible, torq::dontSendNotification);
     layoutHeaders();
 }
 
-void MultitrackView::scrollBarMoved (juce::ScrollBar* bar, double newRangeStart)
+void MultitrackView::scrollBarMoved (torq::ScrollBar* bar, double newRangeStart)
 {
     if (bar == &hScroll)
     {
@@ -2890,14 +2890,14 @@ void MultitrackView::scrollBarMoved (juce::ScrollBar* bar, double newRangeStart)
 }
 
 //==============================================================================
-juce::Rectangle<float> MultitrackView::fadeHandle (int track, const SessionClip& c, bool fadeOut) const
+torq::Rectangle<float> MultitrackView::fadeHandle (int track, const SessionClip& c, bool fadeOut) const
 {
     const auto r = clipBounds (track, c).toFloat();
     const auto x = fadeOut ? xForFrame (c.getEnd() - c.fadeOut) : xForFrame (c.position + c.fadeIn);
-    return juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ juce::jlimit (r.getX() + 4.0f, r.getRight() - 4.0f, x), r.getY() + 8.0f });
+    return torq::Rectangle<float> (8.0f, 8.0f).withCentre ({ torq::jlimit (r.getX() + 4.0f, r.getRight() - 4.0f, x), r.getY() + 8.0f });
 }
 
-MultitrackView::Drag MultitrackView::fadeHandleAt (juce::Point<int> p, int track, const SessionClip& c) const
+MultitrackView::Drag MultitrackView::fadeHandleAt (torq::Point<int> p, int track, const SessionClip& c) const
 {
     if (clipBounds (track, c).getWidth() <= 3 * edgeGrab)
         return Drag::none;
@@ -2916,10 +2916,10 @@ MultitrackView::Drag MultitrackView::fadeHandleAt (juce::Point<int> p, int track
 namespace
 {
     /** Volume is laid out like the track's fader, with -12 dB half way up. */
-    juce::NormalisableRange<float> envelopeScale (AutomationParameter p)
+    torq::NormalisableRange<float> envelopeScale (AutomationParameter p)
     {
         const auto range = automationRange (p);
-        juce::NormalisableRange<float> scale (range.getStart(), range.getEnd());
+        torq::NormalisableRange<float> scale (range.getStart(), range.getEnd());
 
         if (p == AutomationParameter::volume)
             scale.setSkewForCentre (-12.0f);
@@ -2946,7 +2946,7 @@ float MultitrackView::yForValue (int track, const AutomationTarget& p, float val
 float MultitrackView::valueForY (int track, const AutomationTarget& p, float y) const
 {
     const auto top = (float) laneTop (track) + envelopeMargin, bottom = (float) (laneTop (track) + laneHeight) - envelopeMargin;
-    auto proportion = juce::jlimit (0.0f, 1.0f, (bottom - y) / (bottom - top));
+    auto proportion = torq::jlimit (0.0f, 1.0f, (bottom - y) / (bottom - top));
 
     if (p.parameter == AutomationParameter::pan || p.parameter == AutomationParameter::surroundX)
         proportion = 1.0f - proportion;
@@ -2954,12 +2954,12 @@ float MultitrackView::valueForY (int track, const AutomationTarget& p, float y) 
     return envelopeScale (p.parameter).convertFrom0to1 (proportion);
 }
 
-std::optional<MultitrackView::EnvelopeHit> MultitrackView::envelopeAt (juce::Point<int> p) const
+std::optional<MultitrackView::EnvelopeHit> MultitrackView::envelopeAt (torq::Point<int> p) const
 {
     const auto& tracks = shown().tracks;
     const auto t = trackAt (p.y);
 
-    if (! juce::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
+    if (! torq::isPositiveAndBelow (t, (int) tracks.size()) || p.x < listWidth)
         return std::nullopt;
 
     const auto& track = tracks[(size_t) t];
@@ -2993,37 +2993,37 @@ std::optional<MultitrackView::EnvelopeHit> MultitrackView::envelopeAt (juce::Poi
 namespace
 {
     // A clip's gain line: its whole range, 0 dB half way up.
-    juce::NormalisableRange<float> clipGainScale()
+    torq::NormalisableRange<float> clipGainScale()
     {
-        juce::NormalisableRange<float> scale (SessionClip::minGainDb, SessionClip::maxGainDb);
+        torq::NormalisableRange<float> scale (SessionClip::minGainDb, SessionClip::maxGainDb);
         scale.setSkewForCentre (0.0f);
         return scale;
     }
 
-    float yForClipGain (juce::Rectangle<float> area, float db)
+    float yForClipGain (torq::Rectangle<float> area, float db)
     {
-        return area.getBottom() - clipGainScale().convertTo0to1 (juce::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, db)) * area.getHeight();
+        return area.getBottom() - clipGainScale().convertTo0to1 (torq::jlimit (SessionClip::minGainDb, SessionClip::maxGainDb, db)) * area.getHeight();
     }
 
-    float clipGainForY (juce::Rectangle<float> area, float y)
+    float clipGainForY (torq::Rectangle<float> area, float y)
     {
-        return clipGainScale().convertFrom0to1 (juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / area.getHeight()));
+        return clipGainScale().convertFrom0to1 (torq::jlimit (0.0f, 1.0f, (area.getBottom() - y) / area.getHeight()));
     }
 }
 
-juce::Rectangle<float> MultitrackView::clipGainArea (int track, const SessionClip& c) const
+torq::Rectangle<float> MultitrackView::clipGainArea (int track, const SessionClip& c) const
 {
     // The body below the title bar, a little in from its top and bottom.
     return clipBounds (track, c).toFloat().withTrimmedTop (17.0f).reduced (0.0f, 4.0f);
 }
 
-juce::int64 MultitrackView::clipAudioFrameForX (const SessionClip& c, float x) const
+torq::int64 MultitrackView::clipAudioFrameForX (const SessionClip& c, float x) const
 {
-    const auto frame = juce::jlimit (c.position, juce::jmax (c.position, c.getEnd() - 1), frameForX (x));
+    const auto frame = torq::jlimit (c.position, torq::jmax (c.position, c.getEnd() - 1), frameForX (x));
     return c.offset + (frame - c.position);
 }
 
-std::optional<MultitrackView::ClipGainHit> MultitrackView::clipGainAt (juce::Point<int> p) const
+std::optional<MultitrackView::ClipGainHit> MultitrackView::clipGainAt (torq::Point<int> p) const
 {
     if (! showClipGain)
         return std::nullopt;
@@ -3063,21 +3063,21 @@ std::optional<MultitrackView::ClipGainHit> MultitrackView::clipGainAt (juce::Poi
     return std::abs ((float) p.y - lineY) <= 5.0f ? std::optional<ClipGainHit> (found) : std::nullopt;
 }
 
-void MultitrackView::drawClipGain (juce::Graphics& g, int track, const SessionClip& c) const
+void MultitrackView::drawClipGain (torq::Graphics& g, int track, const SessionClip& c) const
 {
     if (! showClipGain && c.gainEnvelope.isEmpty())
         return;
 
     const auto area = clipGainArea (track, c);
-    const auto left = juce::jmax (area.getX(), (float) listWidth), right = juce::jmin (area.getRight(), (float) timelineArea().getRight());
+    const auto left = torq::jmax (area.getX(), (float) listWidth), right = torq::jmin (area.getRight(), (float) timelineArea().getRight());
 
     if (area.getHeight() < 8.0f || right <= left)
         return;
 
     // Sampled every other pixel: the line is straight in dB, and dB aren't spaced evenly here.
-    juce::Path line;
+    torq::Path line;
 
-    for (auto x = left; ; x = juce::jmin (right, x + 2.0f))
+    for (auto x = left; ; x = torq::jmin (right, x + 2.0f))
     {
         const auto y = yForClipGain (area, c.gainEnvelope.valueAt (clipAudioFrameForX (c, x)));
 
@@ -3090,9 +3090,9 @@ void MultitrackView::drawClipGain (juce::Graphics& g, int track, const SessionCl
             break;
     }
 
-    const auto colour = juce::Colour (0xffffb35c).withAlpha (showClipGain ? 1.0f : 0.5f);
+    const auto colour = torq::Colour (0xffffb35c).withAlpha (showClipGain ? 1.0f : 0.5f);
     g.setColour (colour);
-    g.strokePath (line, juce::PathStrokeType (1.5f));
+    g.strokePath (line, torq::PathStrokeType (1.5f));
 
     if (! showClipGain)
         return;
@@ -3106,8 +3106,8 @@ void MultitrackView::drawClipGain (juce::Graphics& g, int track, const SessionCl
 
         // A selected point is larger, white with the line's colour round it.
         const auto selected = isPointSelected (shown().tracks[(size_t) track].id, {}, c.id, p);
-        const auto dot = juce::Rectangle<float> (selected ? 9.0f : 7.0f, selected ? 9.0f : 7.0f).withCentre ({ x, yForClipGain (area, p.value) });
-        g.setColour (selected ? juce::Colours::white : colour);
+        const auto dot = torq::Rectangle<float> (selected ? 9.0f : 7.0f, selected ? 9.0f : 7.0f).withCentre ({ x, yForClipGain (area, p.value) });
+        g.setColour (selected ? torq::Colours::white : colour);
         g.fillEllipse (dot);
 
         if (selected)
@@ -3118,7 +3118,7 @@ void MultitrackView::drawClipGain (juce::Graphics& g, int track, const SessionCl
     }
 }
 
-juce::AudioProcessorParameter* MultitrackView::findEffectParameter (juce::uint32 trackId, const AutomationTarget& target) const
+torq::AudioProcessorParameter* MultitrackView::findEffectParameter (torq::uint32 trackId, const AutomationTarget& target) const
 {
     if (target.parameter != AutomationParameter::effect)
         return nullptr;
@@ -3133,7 +3133,7 @@ juce::AudioProcessorParameter* MultitrackView::findEffectParameter (juce::uint32
     return found != parameters.end() ? found->second : nullptr;
 }
 
-float MultitrackView::lineValueAt (const SessionTrack& track, const AutomationTarget& target, juce::int64 frame) const
+float MultitrackView::lineValueAt (const SessionTrack& track, const AutomationTarget& target, torq::int64 frame) const
 {
     if (target.parameter == AutomationParameter::effect && track.envelope (target).isEmpty())
     {
@@ -3144,23 +3144,23 @@ float MultitrackView::lineValueAt (const SessionTrack& track, const AutomationTa
     return track.valueAt (target, frame);
 }
 
-void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const AutomationTarget& p) const
+void MultitrackView::drawEnvelope (torq::Graphics& g, int track, const AutomationTarget& p) const
 {
     const auto& t = shown().tracks[(size_t) track];
     const auto& points = t.envelope (p).points;
     const auto area = timelineArea();
-    const auto colour = p.parameter == AutomationParameter::volume ? juce::Colour (0xff7ee0ff)
-                      : p.parameter == AutomationParameter::pan ? juce::Colour (0xffff9de0)
-                      : isSurroundParameter (p.parameter) ? juce::Colour (0xffffc46b) : juce::Colour (0xffb8f07a);
+    const auto colour = p.parameter == AutomationParameter::volume ? torq::Colour (0xff7ee0ff)
+                      : p.parameter == AutomationParameter::pan ? torq::Colour (0xffff9de0)
+                      : isSurroundParameter (p.parameter) ? torq::Colour (0xffffc46b) : torq::Colour (0xffb8f07a);
     const auto left = (float) area.getX(), right = (float) area.getRight();
-    juce::String label = p.parameter == AutomationParameter::volume ? "Volume" : "Pan (left at the top)";
+    torq::String label = p.parameter == AutomationParameter::volume ? "Volume" : "Pan (left at the top)";
 
     if (isSurroundParameter (p.parameter))
     {
         const auto value = lineValueAt (t, p, controlFrame());
-        const auto text = p.parameter == AutomationParameter::surroundWidth ? juce::String (juce::roundToInt (value * 100.0f)) + "%"
-                        : p.parameter == AutomationParameter::lfe ? (value <= -60.0f ? juce::String ("off") : juce::String (value, 1) + " dB")
-                        : juce::String (value, 2);
+        const auto text = p.parameter == AutomationParameter::surroundWidth ? torq::String (torq::roundToInt (value * 100.0f)) + "%"
+                        : p.parameter == AutomationParameter::lfe ? (value <= -60.0f ? torq::String ("off") : torq::String (value, 1) + " dB")
+                        : torq::String (value, 2);
         label = "Surround " + surroundEnvelopeName (p.parameter) + " " + text + (shown().surround ? "" : " (in a 5.1 or 7.1 master)");
     }
 
@@ -3168,7 +3168,7 @@ void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const Automatio
     {
         const auto* plugin = engine.getTrackEffects().findSlot (t.id, p.slotId);
         const auto* parameter = findEffectParameter (t.id, p);
-        label = plugin == nullptr || parameter == nullptr ? juce::String ("An effect no longer on this track")
+        label = plugin == nullptr || parameter == nullptr ? torq::String ("An effect no longer on this track")
               : plugin->getName() + ": " + parameter->getName (40) + " "
                     + parameter->getText (lineValueAt (t, p, controlFrame()), 40) + parameter->getLabel();
     }
@@ -3176,8 +3176,8 @@ void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const Automatio
     g.setColour (colour.withAlpha (0.8f));
     g.setFont (11.0f);
     g.drawText (label + (points.empty() ? ": click the line to add a point" : ""),
-                juce::Rectangle<float> (left + 6.0f, (float) laneTop (track) + (float) laneHeight - 20.0f, 400.0f, 16.0f),
-                juce::Justification::centredLeft, false);
+                torq::Rectangle<float> (left + 6.0f, (float) laneTop (track) + (float) laneHeight - 20.0f, 400.0f, 16.0f),
+                torq::Justification::centredLeft, false);
 
     if (points.empty())
     {
@@ -3187,7 +3187,7 @@ void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const Automatio
         return;
     }
 
-    juce::Path line;
+    torq::Path line;
     line.startNewSubPath (left, yForValue (track, p, points.front().value));
 
     for (auto& point : points)
@@ -3195,7 +3195,7 @@ void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const Automatio
 
     line.lineTo (right, yForValue (track, p, points.back().value));
     g.setColour (colour);
-    g.strokePath (line, juce::PathStrokeType (1.5f));
+    g.strokePath (line, torq::PathStrokeType (1.5f));
 
     for (auto& point : points)
     {
@@ -3205,10 +3205,10 @@ void MultitrackView::drawEnvelope (juce::Graphics& g, int track, const Automatio
             continue;
 
         const auto selected = isPointSelected (t.id, p, 0, point);
-        const auto dot = juce::Rectangle<float> (selected ? 9.0f : 7.0f, selected ? 9.0f : 7.0f).withCentre ({ x, yForValue (track, p, point.value) });
-        g.setColour (selected ? juce::Colours::white : colour);
+        const auto dot = torq::Rectangle<float> (selected ? 9.0f : 7.0f, selected ? 9.0f : 7.0f).withCentre ({ x, yForValue (track, p, point.value) });
+        g.setColour (selected ? torq::Colours::white : colour);
         g.fillEllipse (dot);
-        g.setColour (selected ? colour : juce::Colours::black);
+        g.setColour (selected ? colour : torq::Colours::black);
         g.drawEllipse (dot, selected ? 2.0f : 1.0f);
         g.setColour (colour);
     }
@@ -3222,7 +3222,7 @@ double MultitrackView::rulerTick() const
     return TimeFormat::rulerTick (framesPerPixel / rate, rate, shown().timecode);
 }
 
-SessionSnap::Targets MultitrackView::snapTargets (juce::uint32 ignoreClip, bool toCursorAndRange) const
+SessionSnap::Targets MultitrackView::snapTargets (torq::uint32 ignoreClip, bool toCursorAndRange) const
 {
     SessionSnap::Targets targets;
     targets.ignoreClip = ignoreClip;
@@ -3230,7 +3230,7 @@ SessionSnap::Targets MultitrackView::snapTargets (juce::uint32 ignoreClip, bool 
     if (isShowingBars())
         targets.beatGrid = snapGrid();
     else
-        targets.gridStep = (juce::int64) std::llround (rulerTick() * shown().sampleRate);
+        targets.gridStep = (torq::int64) std::llround (rulerTick() * shown().sampleRate);
 
     if (toCursorAndRange)
     {
@@ -3246,7 +3246,7 @@ SessionSnap::Targets MultitrackView::snapTargets (juce::uint32 ignoreClip, bool 
     return targets;
 }
 
-juce::int64 MultitrackView::snappedToGrid (juce::int64 frame) const
+torq::int64 MultitrackView::snappedToGrid (torq::int64 frame) const
 {
     if (! snapping || ! isShowingBars())
         return snapped (frame, 0, false);
@@ -3256,12 +3256,12 @@ juce::int64 MultitrackView::snappedToGrid (juce::int64 frame) const
     return SessionSnap::snap (*state, frame, snapTolerance(), targets);
 }
 
-juce::int64 MultitrackView::snapTolerance() const
+torq::int64 MultitrackView::snapTolerance() const
 {
-    return (juce::int64) std::llround (8.0 * framesPerPixel);
+    return (torq::int64) std::llround (8.0 * framesPerPixel);
 }
 
-juce::int64 MultitrackView::snapped (juce::int64 frame, juce::uint32 ignoreClip, bool toCursorAndRange) const
+torq::int64 MultitrackView::snapped (torq::int64 frame, torq::uint32 ignoreClip, bool toCursorAndRange) const
 {
     if (! snapping)
         return frame;
@@ -3270,7 +3270,7 @@ juce::int64 MultitrackView::snapped (juce::int64 frame, juce::uint32 ignoreClip,
     return SessionSnap::snap (*state, frame, snapTolerance(), snapTargets (ignoreClip, toCursorAndRange));
 }
 
-juce::StringArray MultitrackView::gridSizeNames()
+torq::StringArray MultitrackView::gridSizeNames()
 {
     return { "Auto", "Bar", "1/4", "1/8", "1/16", "1/32", "1/8 Triplet", "1/16 Triplet" };
 }
@@ -3303,7 +3303,7 @@ std::vector<std::pair<float, MultitrackView::GridLine>> MultitrackView::laneGrid
     std::vector<std::pair<float, GridLine>> lines;
     const auto& s = shown();
     const auto area = timelineArea();
-    const auto first = juce::jmax ((juce::int64) 0, frameForX ((float) area.getX())), last = frameForX ((float) area.getRight());
+    const auto first = torq::jmax ((torq::int64) 0, frameForX ((float) area.getX())), last = frameForX ((float) area.getRight());
 
     if (isShowingBars())
     {
@@ -3311,10 +3311,10 @@ std::vector<std::pair<float, MultitrackView::GridLine>> MultitrackView::laneGrid
         const auto map = s.tempoMap();
         auto grid = snapGrid();
 
-        if ((grid.bars > 0 ? map.shortestBar() * grid.bars : map.shortestBeat() / juce::jmax (1, grid.division)) / framesPerPixel < 6.0)
+        if ((grid.bars > 0 ? map.shortestBar() * grid.bars : map.shortestBeat() / torq::jmax (1, grid.division)) / framesPerPixel < 6.0)
             grid = rulerBeats().second;
 
-        map.forEachLine (first, last, grid, [&] (juce::int64 frame, juce::int64 beat)
+        map.forEachLine (first, last, grid, [&] (torq::int64 frame, torq::int64 beat)
         {
             const auto onBeat = frame == map.beatFrame (beat);
             lines.emplace_back (xForFrame (frame), onBeat && map.barAndBeat (beat).second == 0 ? GridLine::bar : onBeat ? GridLine::beat : GridLine::division);
@@ -3326,8 +3326,8 @@ std::vector<std::pair<float, MultitrackView::GridLine>> MultitrackView::laneGrid
     // In time, the ruler's ticks, so the lanes are never bare.
     const auto rate = s.sampleRate, tick = rulerTick();
 
-    for (auto i = (juce::int64) std::floor ((double) first / rate / tick); (double) i * tick * rate <= (double) last; ++i)
-        lines.emplace_back (xForFrame ((juce::int64) std::llround ((double) i * tick * rate)), GridLine::time);
+    for (auto i = (torq::int64) std::floor ((double) first / rate / tick); (double) i * tick * rate <= (double) last; ++i)
+        lines.emplace_back (xForFrame ((torq::int64) std::llround ((double) i * tick * rate)), GridLine::time);
 
     return lines;
 }
@@ -3363,26 +3363,26 @@ std::pair<Metronome::Grid, Metronome::Grid> MultitrackView::rulerBeats() const
     return { label, beatPixels >= 8.0 ? Metronome::Grid {} : label };
 }
 
-void MultitrackView::drawBarsRuler (juce::Graphics& g, juce::Rectangle<int> area) const
+void MultitrackView::drawBarsRuler (torq::Graphics& g, torq::Rectangle<int> area) const
 {
     const auto& s = shown();
     const auto map = s.tempoMap();
     const auto [label, mark] = rulerBeats();
-    const auto first = juce::jmax ((juce::int64) 0, frameForX ((float) area.getX())), last = frameForX ((float) area.getRight());
-    const auto changeAt = [&s] (juce::int64 bar)
+    const auto first = torq::jmax ((torq::int64) 0, frameForX ((float) area.getX())), last = frameForX ((float) area.getRight());
+    const auto changeAt = [&s] (torq::int64 bar)
     {
         return std::find_if (s.tempoChanges.begin(), s.tempoChanges.end(), [bar] (auto& c) { return c.bar == bar; });
     };
     const auto full = area.getHeight() >= 20;   // the ruler to itself, or the row above the time
     g.setFont (full ? 11.0f : 9.5f);
 
-    map.forEachLine (first, last, mark, [&] (juce::int64 frame, juce::int64 beat)
+    map.forEachLine (first, last, mark, [&] (torq::int64 frame, torq::int64 beat)
     {
         const auto x = xForFrame (frame);
         const auto [bar, inBar] = map.barAndBeat (beat);
         const auto labelled = label.bars == 0 || (inBar == 0 && bar % label.bars == 0);
         const auto change = inBar == 0 ? changeAt (bar) : s.tempoChanges.end();
-        g.setColour (change != s.tempoChanges.end() ? juce::Colour (0xfff2cc60) : Theme::dimText);
+        g.setColour (change != s.tempoChanges.end() ? torq::Colour (0xfff2cc60) : Theme::dimText);
         g.drawVerticalLine ((int) x, change != s.tempoChanges.end() ? (float) area.getY() : (float) area.getBottom() - (labelled ? (full ? 8.0f : 5.0f) : (full ? 4.0f : 3.0f)),
                             (float) area.getBottom());
 
@@ -3391,17 +3391,17 @@ void MultitrackView::drawBarsRuler (juce::Graphics& g, juce::Rectangle<int> area
 
         // Bars count from 1, and a beat within a bar from 1: "5" is bar 5, "5.3" its third beat.
         // A bar where the tempo changes shows the new tempo and time signature after its number.
-        const auto text = inBar == 0 ? juce::String (bar + 1) : juce::String (bar + 1) + "." + juce::String (inBar + 1);
-        const auto box = juce::Rectangle<float> (x + 3.0f, (float) area.getY(), 120.0f, (float) area.getHeight() - (full ? 4.0f : 1.0f));
+        const auto text = inBar == 0 ? torq::String (bar + 1) : torq::String (bar + 1) + "." + torq::String (inBar + 1);
+        const auto box = torq::Rectangle<float> (x + 3.0f, (float) area.getY(), 120.0f, (float) area.getHeight() - (full ? 4.0f : 1.0f));
         g.setColour (Theme::text);
-        g.drawText (text, box, juce::Justification::centredLeft, false);
+        g.drawText (text, box, torq::Justification::centredLeft, false);
 
         if (change != s.tempoChanges.end())
         {
-            g.setColour (juce::Colour (0xfff2cc60));
-            g.drawText (juce::String (change->tempo, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, " + juce::String (change->beatsPerBar) + " beats",
-                        box.withTrimmedLeft (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 5.0f),
-                        juce::Justification::centredLeft, false);
+            g.setColour (torq::Colour (0xfff2cc60));
+            g.drawText (torq::String (change->tempo, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, " + torq::String (change->beatsPerBar) + " beats",
+                        box.withTrimmedLeft (torq::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 5.0f),
+                        torq::Justification::centredLeft, false);
         }
     });
 
@@ -3409,12 +3409,12 @@ void MultitrackView::drawBarsRuler (juce::Graphics& g, juce::Rectangle<int> area
     for (auto& c : s.tempoChanges)
         if (const auto frame = map.barFrame (c.bar); frame >= first && frame <= last && label.bars > 1 && c.bar % label.bars != 0)
         {
-            g.setColour (juce::Colour (0xfff2cc60));
+            g.setColour (torq::Colour (0xfff2cc60));
             g.drawVerticalLine ((int) xForFrame (frame), (float) area.getY(), (float) area.getBottom());
         }
 }
 
-void MultitrackView::drawRuler (juce::Graphics& g, juce::Rectangle<int> area) const
+void MultitrackView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area) const
 {
     g.setColour (Theme::surface);
     g.fillRect (area);
@@ -3423,12 +3423,12 @@ void MultitrackView::drawRuler (juce::Graphics& g, juce::Rectangle<int> area) co
     if (const auto loop = getLoop(); ! loop.isEmpty())
     {
         const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
-        const auto x0 = juce::jmax ((float) area.getX(), xForFrame (loop.getStart()));
-        const auto x1 = juce::jmin ((float) area.getRight(), xForFrame (loop.getEnd()));
+        const auto x0 = torq::jmax ((float) area.getX(), xForFrame (loop.getStart()));
+        const auto x1 = torq::jmin ((float) area.getRight(), xForFrame (loop.getEnd()));
 
         if (x1 > x0)
         {
-            const auto band = juce::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) loopStripHeight);
+            const auto band = torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) loopStripHeight);
             g.setColour (Theme::accent.withAlpha (on ? 0.6f : 0.3f));
             g.fillRect (band);
             g.setColour (Theme::accent.withAlpha (on ? 0.18f : 0.08f));
@@ -3453,7 +3453,7 @@ void MultitrackView::drawRuler (juce::Graphics& g, juce::Rectangle<int> area) co
     drawTimeRuler (g, area);
 }
 
-void MultitrackView::drawTimeRuler (juce::Graphics& g, juce::Rectangle<int> area) const
+void MultitrackView::drawTimeRuler (torq::Graphics& g, torq::Rectangle<int> area) const
 {
     const auto rate = shown().sampleRate;
     const auto secondsPerPixel = framesPerPixel / rate;
@@ -3466,16 +3466,16 @@ void MultitrackView::drawTimeRuler (juce::Graphics& g, juce::Rectangle<int> area
 
     for (auto t = std::floor (startSeconds / tick) * tick; t <= endSeconds; t += tick)
     {
-        const auto x = xForFrame ((juce::int64) std::llround (t * rate));
+        const auto x = xForFrame ((torq::int64) std::llround (t * rate));
         g.setColour (Theme::dimText);
         g.drawVerticalLine ((int) x, (float) area.getBottom() - (full ? 6.0f : 3.0f), (float) area.getBottom());
         g.setColour (Theme::text);
-        g.drawText (TimeFormat::rulerLabel (t, tick, rate, shown().timecode), juce::Rectangle<float> (x + 3.0f, (float) area.getY(), 96.0f, (float) area.getHeight() - (full ? 4.0f : 1.0f)),
-                    juce::Justification::centredLeft, false);
+        g.drawText (TimeFormat::rulerLabel (t, tick, rate, shown().timecode), torq::Rectangle<float> (x + 3.0f, (float) area.getY(), 96.0f, (float) area.getHeight() - (full ? 4.0f : 1.0f)),
+                    torq::Justification::centredLeft, false);
     }
 }
 
-void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& c) const
+void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& c) const
 {
     const auto r = clipBounds (track, c);
     const auto colour = c.muted ? Theme::faintText : TrackColours::of (c, shown().tracks[(size_t) track], track);
@@ -3488,36 +3488,36 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
     auto title = body.removeFromTop (16);
     g.setColour (colour.withAlpha (0.45f));
     g.fillRect (title);
-    g.setColour (juce::Colours::white);
+    g.setColour (torq::Colours::white);
     g.setFont (12.0f);
-    auto name = c.takes.size() > 1 && ! c.comp.empty() ? c.name + "  (comp of " + juce::String ((int) c.takes.size()) + " takes)"
-              : c.takes.size() > 1 ? c.name + "  (take " + juce::String (c.activeTake + 1) + " of " + juce::String ((int) c.takes.size()) + ")"
+    auto name = c.takes.size() > 1 && ! c.comp.empty() ? c.name + "  (comp of " + torq::String ((int) c.takes.size()) + " takes)"
+              : c.takes.size() > 1 ? c.name + "  (take " + torq::String (c.activeTake + 1) + " of " + torq::String ((int) c.takes.size()) + ")"
                                    : c.name;
 
-    if (! juce::exactlyEqual (c.gainDb, 0.0f))
-        name << "  " << (c.gainDb > 0.0f ? "+" : "") << juce::String (c.gainDb, 1) << " dB";
+    if (! torq::exactlyEqual (c.gainDb, 0.0f))
+        name << "  " << (c.gainDb > 0.0f ? "+" : "") << torq::String (c.gainDb, 1) << " dB";
 
     if (c.muted)
         name << "  (muted)";
 
     if (c.tempoFollow.follows())
-        name << "  " << juce::String (c.tempoFollow.bpm, 1) << " BPM" << (TempoFollow::isStale (shown(), c) ? " (stretching...)" : "");
+        name << "  " << torq::String (c.tempoFollow.bpm, 1) << " BPM" << (TempoFollow::isStale (shown(), c) ? " (stretching...)" : "");
 
     if (c.effects.isOn())
         name << "  FX: " << ClipEffects::describe (c.effects) << (ClipEffects::isStale (shown(), c) ? " (rendering...)" : "");
 
     const auto badges = (c.locked ? 20 : 0) + (c.groupId != 0 ? 20 : 0);
-    g.drawText (name, title.withTrimmedLeft (12).withTrimmedRight (badges > 0 ? badges + 4 : 10), juce::Justification::centredLeft, true);   // clear of the fade handles
+    g.drawText (name, title.withTrimmedLeft (12).withTrimmedRight (badges > 0 ? badges + 4 : 10), torq::Justification::centredLeft, true);   // clear of the fade handles
 
     if (c.locked && title.getWidth() > 40)
     {
         // A padlock at the right of the title bar.
         const auto box = title.removeFromRight (20).withSizeKeepingCentre (8, 10).toFloat();
         const auto lockBody = box.withTrimmedTop (4.0f);
-        juce::Path shackle;
-        shackle.addCentredArc (box.getCentreX(), lockBody.getY(), 2.6f, 3.2f, 0.0f, -juce::MathConstants<float>::halfPi,
-                               juce::MathConstants<float>::halfPi, true);
-        g.strokePath (shackle, juce::PathStrokeType (1.3f));
+        torq::Path shackle;
+        shackle.addCentredArc (box.getCentreX(), lockBody.getY(), 2.6f, 3.2f, 0.0f, -torq::MathConstants<float>::halfPi,
+                               torq::MathConstants<float>::halfPi, true);
+        g.strokePath (shackle, torq::PathStrokeType (1.3f));
         g.fillRect (lockBody);
     }
 
@@ -3544,8 +3544,8 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
             const auto x = xForFrame (at);
             const auto active = drag == Drag::warpMarker && dragWarpClip == c.id && dragWarp == (int) i;
             g.setColour (Theme::accent.withAlpha (active ? 0.9f : 0.45f));
-            g.drawVerticalLine (juce::roundToInt (x), (float) body.getY(), (float) body.getBottom());
-            juce::Path handle;
+            g.drawVerticalLine (torq::roundToInt (x), (float) body.getY(), (float) body.getBottom());
+            torq::Path handle;
             handle.addTriangle (x - 5.0f, (float) body.getY(), x + 5.0f, (float) body.getY(), x, (float) body.getY() + 9.0f);
             g.setColour (Theme::accent.withAlpha (active ? 1.0f : 0.85f));
             g.fillPath (handle);
@@ -3555,12 +3555,12 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
     // A comp's joins: a tick down from the title bar at each one.
     if (c.comp.size() > 1)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.7f));
+        g.setColour (torq::Colours::white.withAlpha (0.7f));
         const auto base = c.takeZeroFrame (c.position);
 
         for (size_t i = 1; i < c.comp.size(); ++i)
             if (const auto at = c.position + (c.comp[i].from - base); at > c.position && at < c.getEnd())
-                g.drawVerticalLine (juce::roundToInt (xForFrame (at)), (float) body.getY(), (float) body.getBottom());
+                g.drawVerticalLine (torq::roundToInt (xForFrame (at)), (float) body.getY(), (float) body.getBottom());
     }
 
     // Fades as the curves they play, from silence up to full level.
@@ -3571,17 +3571,17 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
         auto shade = curve;
         shade.lineTo (silentX, top);
         shade.closeSubPath();
-        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.setColour (torq::Colours::black.withAlpha (0.25f));
         g.fillPath (shade);
-        g.setColour (juce::Colours::white.withAlpha (0.6f));
-        g.strokePath (curve, juce::PathStrokeType (1.0f));
+        g.setColour (torq::Colours::white.withAlpha (0.6f));
+        g.strokePath (curve, torq::PathStrokeType (1.0f));
     };
 
     if (c.note.isNotEmpty() && body.getHeight() > 40)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.75f));
+        g.setColour (torq::Colours::white.withAlpha (0.75f));
         g.setFont (11.0f);
-        g.drawText (c.note, body.removeFromBottom (14).withTrimmedLeft (6).withTrimmedRight (6), juce::Justification::centredLeft, true);
+        g.drawText (c.note, body.removeFromBottom (14).withTrimmedLeft (6).withTrimmedRight (6), torq::Justification::centredLeft, true);
     }
 
     if (c.fadeIn > 0)
@@ -3592,7 +3592,7 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
 
     if (r.getWidth() > 3 * edgeGrab && ! c.locked)
     {
-        g.setColour (juce::Colours::white.withAlpha (selected ? 0.95f : 0.6f));
+        g.setColour (torq::Colours::white.withAlpha (selected ? 0.95f : 0.6f));
 
         for (auto fadeOut : { false, true })
             g.fillRect (fadeHandle (track, c, fadeOut));
@@ -3602,7 +3602,7 @@ void MultitrackView::drawClip (juce::Graphics& g, int track, const SessionClip& 
     g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, selected ? 2.0f : 1.0f);
 }
 
-void MultitrackView::drawWaveform (juce::Graphics& g, juce::Rectangle<int> body, int track, const SessionClip& c, int take, juce::Colour colour) const
+void MultitrackView::drawWaveform (torq::Graphics& g, torq::Rectangle<int> body, int track, const SessionClip& c, int take, torq::Colour colour) const
 {
     // One peak per pixel column, each channel in its own band; the channels that play (the
     // first two, or up to six or eight on a 5.1 or 7.1 track, a 5.1 or 7.1 clip's named down the
@@ -3611,15 +3611,15 @@ void MultitrackView::drawWaveform (juce::Graphics& g, juce::Rectangle<int> body,
         return;
 
     const auto wideChannels = shown().tracks[(size_t) track].wideChannels();
-    const auto channels = juce::jmin (wideChannels > 0 ? wideChannels : 2, c.audio->getNumChannels());
-    const auto clipGain = juce::Decibels::decibelsToGain (c.gainDb);
-    const auto left = juce::jmax (body.getX(), listWidth);
-    const auto right = juce::jmin (body.getRight(), timelineArea().getRight());
+    const auto channels = torq::jmin (wideChannels > 0 ? wideChannels : 2, c.audio->getNumChannels());
+    const auto clipGain = torq::Decibels::decibelsToGain (c.gainDb);
+    const auto left = torq::jmax (body.getX(), listWidth);
+    const auto right = torq::jmin (body.getRight(), timelineArea().getRight());
     const auto bandHeight = (float) body.getHeight() / (float) channels;
     g.setColour (colour.withAlpha (0.9f));
 
     // Where session frame f is in the audio drawn there: (audio, its frame).
-    const auto source = [&c, take] (juce::int64 f) -> std::pair<const AudioSnapshot*, juce::int64>
+    const auto source = [&c, take] (torq::int64 f) -> std::pair<const AudioSnapshot*, torq::int64>
     {
         if (c.takes.empty() || (take < 0 && c.comp.empty()))
             return { c.audio.get(), c.offset + (f - c.position) };
@@ -3631,44 +3631,44 @@ void MultitrackView::drawWaveform (juce::Graphics& g, juce::Rectangle<int> body,
 
     for (int x = left; x < right; ++x)
     {
-        const auto f0 = juce::jlimit (c.position, c.getEnd(), frameForX ((float) x));
-        const auto f1 = juce::jlimit (c.position, c.getEnd(), frameForX ((float) x + 1.0f));
+        const auto f0 = torq::jlimit (c.position, c.getEnd(), frameForX ((float) x));
+        const auto f1 = torq::jlimit (c.position, c.getEnd(), frameForX ((float) x + 1.0f));
         const auto [audio, a0] = source (f0);
 
         if (audio == nullptr)
             continue;
 
-        const auto start = juce::jmax ((juce::int64) 0, a0);
-        const auto end = juce::jmin (juce::jmax (a0 + 1, a0 + (f1 - f0)), audio->getNumFrames());
+        const auto start = torq::jmax ((torq::int64) 0, a0);
+        const auto end = torq::jmin (torq::jmax (a0 + 1, a0 + (f1 - f0)), audio->getNumFrames());
 
         if (end <= start)
             continue;
 
-        for (int ch = 0; ch < juce::jmin (channels, audio->getNumChannels()); ++ch)
+        for (int ch = 0; ch < torq::jmin (channels, audio->getNumChannels()); ++ch)
         {
             const auto mid = (float) body.getY() + bandHeight * ((float) ch + 0.5f);
             const auto peak = audio->getPeak (ch, start, end);
-            const auto top = mid - juce::jlimit (0.0f, 1.0f, peak.getEnd() * clipGain) * bandHeight * 0.5f;
-            const auto bottom = mid - juce::jlimit (-1.0f, 0.0f, peak.getStart() * clipGain) * bandHeight * 0.5f;
-            g.drawVerticalLine (x, top, juce::jmax (top + 1.0f, bottom));
+            const auto top = mid - torq::jlimit (0.0f, 1.0f, peak.getEnd() * clipGain) * bandHeight * 0.5f;
+            const auto bottom = mid - torq::jlimit (-1.0f, 0.0f, peak.getStart() * clipGain) * bandHeight * 0.5f;
+            g.drawVerticalLine (x, top, torq::jmax (top + 1.0f, bottom));
         }
     }
 
     if (Surround::isSurround (channels) && bandHeight >= 10.0f)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.6f));
+        g.setColour (torq::Colours::white.withAlpha (0.6f));
         g.setFont (9.0f);
 
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto mid = (float) body.getY() + bandHeight * ((float) ch + 0.5f);
             g.drawText (Surround::channelName (channels, ch),
-                        juce::Rectangle<float> ((float) left + 3.0f, mid - bandHeight * 0.5f, 24.0f, bandHeight), juce::Justification::centredLeft, false);
+                        torq::Rectangle<float> ((float) left + 3.0f, mid - bandHeight * 0.5f, 24.0f, bandHeight), torq::Justification::centredLeft, false);
         }
     }
 }
 
-void MultitrackView::drawTakeLanes (juce::Graphics& g, int track) const
+void MultitrackView::drawTakeLanes (torq::Graphics& g, int track) const
 {
     const auto lanes = takeLaneCount (track);
 
@@ -3699,14 +3699,14 @@ void MultitrackView::drawTakeLanes (juce::Graphics& g, int track) const
             g.fillRoundedRectangle (r.toFloat(), 3.0f);
 
             // The parts the clip plays of this take, lit.
-            const auto playing = [&] (juce::int64 from, juce::int64 to)
+            const auto playing = [&] (torq::int64 from, torq::int64 to)
             {
-                const auto x0 = juce::jmax ((float) r.getX(), xForFrame (from)), x1 = juce::jmin ((float) r.getRight(), xForFrame (to));
+                const auto x0 = torq::jmax ((float) r.getX(), xForFrame (from)), x1 = torq::jmin ((float) r.getRight(), xForFrame (to));
 
                 if (x1 > x0)
                 {
                     g.setColour (colour.withAlpha (0.3f));
-                    g.fillRect (juce::Rectangle<float> (x0, (float) r.getY(), x1 - x0, (float) r.getHeight()));
+                    g.fillRect (torq::Rectangle<float> (x0, (float) r.getY(), x1 - x0, (float) r.getHeight()));
                 }
             };
 
@@ -3728,23 +3728,23 @@ void MultitrackView::drawTakeLanes (juce::Graphics& g, int track) const
             const auto name = takeNameBounds (track, k, c);
             g.setColour (colour.withAlpha (0.6f));
             g.fillRoundedRectangle (name.toFloat(), 3.0f);
-            g.setColour (juce::Colours::white);
+            g.setColour (torq::Colours::white);
             g.setFont (11.0f);
-            g.drawText ("Take " + juce::String (k + 1), name, juce::Justification::centred, true);
+            g.drawText ("Take " + torq::String (k + 1), name, torq::Justification::centred, true);
             g.setColour (colour.withAlpha (0.5f));
             g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 1.0f);
         }
     }
 }
 
-void MultitrackView::paint (juce::Graphics& g)
+void MultitrackView::paint (torq::Graphics& g)
 {
     g.fillAll (background);
     const auto area = timelineArea();
     const auto& s = shown();
 
     {
-        juce::Graphics::ScopedSaveState save (g);
+        torq::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (area);
 
         const auto grid = laneGrid();
@@ -3754,7 +3754,7 @@ void MultitrackView::paint (juce::Graphics& g)
             if (! s.isShown (s.tracks[(size_t) t]))
                 continue;
 
-            const auto lane = juce::Rectangle<int> (area.getX(), laneTop (t), area.getWidth(), laneHeight);
+            const auto lane = torq::Rectangle<int> (area.getX(), laneTop (t), area.getWidth(), laneHeight);
             g.setColour (s.tracks[(size_t) t].id == selectedTrackId ? Theme::hover : (rowOf (t) % 2 == 0 ? laneColour : laneAlternate));
             g.fillRect (lane);
 
@@ -3772,7 +3772,7 @@ void MultitrackView::paint (juce::Graphics& g)
 
             if (track.isBus)
             {
-                juce::StringArray feeders;
+                torq::StringArray feeders;
 
                 for (auto& other : s.tracks)
                     if (other.findSend (track.id) != nullptr)
@@ -3786,13 +3786,13 @@ void MultitrackView::paint (juce::Graphics& g)
                 g.setFont (13.0f);
                 const auto* into = s.outputBusOf (track);
 
-                const auto text = track.isMaster ? juce::String ("Master: the whole mix plays through its effects, then its volume.")
-                                : (feeders.isEmpty() ? juce::String ("Bus: nothing plays here yet. Use a track's Sends button.")
+                const auto text = track.isMaster ? torq::String ("Master: the whole mix plays through its effects, then its volume.")
+                                : (feeders.isEmpty() ? torq::String ("Bus: nothing plays here yet. Use a track's Sends button.")
                                                      : "Bus: from " + feeders.joinIntoString (", "))
                                       + (into != nullptr ? "; plays into " + into->name
-                                         : track.deviceOutput >= 0 ? "; plays out of interface outputs " + juce::String (track.deviceOutput + 1) + "/" + juce::String (track.deviceOutput + 2)
-                                                                   : juce::String());
-                g.drawText (text, lane.reduced (12, 0), juce::Justification::centredLeft);
+                                         : track.deviceOutput >= 0 ? "; plays out of interface outputs " + torq::String (track.deviceOutput + 1) + "/" + torq::String (track.deviceOutput + 2)
+                                                                   : torq::String());
+                g.drawText (text, lane.reduced (12, 0), torq::Justification::centredLeft);
             }
 
             // A folder's lane: where its members have clips, one thin bar per member.
@@ -3805,7 +3805,7 @@ void MultitrackView::paint (juce::Graphics& g)
                         members.push_back (m);
 
                 const auto band = lane.reduced (0, 6).toFloat();
-                const auto barHeight = members.empty() ? 0.0f : juce::jmin (8.0f, band.getHeight() / (float) members.size());
+                const auto barHeight = members.empty() ? 0.0f : torq::jmin (8.0f, band.getHeight() / (float) members.size());
 
                 for (size_t i = 0; i < members.size(); ++i)
                 {
@@ -3814,12 +3814,12 @@ void MultitrackView::paint (juce::Graphics& g)
 
                     for (auto& c : member.clips)
                     {
-                        const auto x0 = juce::jmax ((float) lane.getX(), xForFrame (c.position)), x1 = juce::jmin ((float) lane.getRight(), xForFrame (c.getEnd()));
+                        const auto x0 = torq::jmax ((float) lane.getX(), xForFrame (c.position)), x1 = torq::jmin ((float) lane.getRight(), xForFrame (c.getEnd()));
 
                         if (x1 > x0)
                         {
                             g.setColour (TrackColours::of (c, member, members[i]).withAlpha (c.muted ? 0.25f : 0.6f));
-                            g.fillRect (juce::Rectangle<float> (x0, y + 1.0f, x1 - x0, juce::jmax (1.0f, barHeight - 2.0f)));
+                            g.fillRect (torq::Rectangle<float> (x0, y + 1.0f, x1 - x0, torq::jmax (1.0f, barHeight - 2.0f)));
                         }
                     }
                 }
@@ -3828,7 +3828,7 @@ void MultitrackView::paint (juce::Graphics& g)
                 {
                     g.setColour (Theme::dimText);
                     g.setFont (13.0f);
-                    g.drawText ("Folder: empty. Right-click a track's header to put it in.", lane.reduced (12, 0), juce::Justification::centredLeft);
+                    g.drawText ("Folder: empty. Right-click a track's header to put it in.", lane.reduced (12, 0), torq::Justification::centredLeft);
                 }
             }
 
@@ -3848,9 +3848,9 @@ void MultitrackView::paint (juce::Graphics& g)
                     continue;
 
                 const auto r = clipBounds (t, c);
-                g.setColour (juce::Colours::white.withAlpha (0.6f));
+                g.setColour (torq::Colours::white.withAlpha (0.6f));
                 g.strokePath (fadeCurve (c.fadeOutShape, (float) r.getRight(), xForFrame (c.getEnd() - c.fadeOut), (float) r.getY() + 16.0f, (float) r.getBottom()),
-                              juce::PathStrokeType (1.0f));
+                              torq::PathStrokeType (1.0f));
             }
 
             // Crossfades: their area across the overlap, and while one is dragged, its length.
@@ -3870,9 +3870,9 @@ void MultitrackView::paint (juce::Graphics& g)
                 if (dragged && b.getWidth() >= 44.0f)
                 {
                     const auto ms = (double) x.length() * 1000.0 / shown().sampleRate;
-                    g.setColour (juce::Colours::white);
+                    g.setColour (torq::Colours::white);
                     g.setFont (11.0f);
-                    g.drawText (juce::String (ms, ms < 10.0 ? 1 : 0) + " ms", b.removeFromBottom (14.0f), juce::Justification::centred, false);
+                    g.drawText (torq::String (ms, ms < 10.0 ? 1 : 0) + " ms", b.removeFromBottom (14.0f), torq::Justification::centred, false);
                 }
             }
 
@@ -3880,19 +3880,19 @@ void MultitrackView::paint (juce::Graphics& g)
             // it is clear its clips can't be changed until it is unfrozen.
             if (track.isFrozen())
             {
-                const auto x0 = juce::jmax ((float) lane.getX(), xForFrame (0));
-                const auto x1 = juce::jmin ((float) lane.getRight(), xForFrame (track.frozenAudio->getNumFrames()));
+                const auto x0 = torq::jmax ((float) lane.getX(), xForFrame (0));
+                const auto x1 = torq::jmin ((float) lane.getRight(), xForFrame (track.frozenAudio->getNumFrames()));
 
                 if (x1 > x0)
                 {
                     g.setColour (frozenColour.withAlpha (0.18f));
-                    g.fillRect (juce::Rectangle<float> (x0, (float) lane.getY(), x1 - x0, (float) lane.getHeight() - 1.0f));
+                    g.fillRect (torq::Rectangle<float> (x0, (float) lane.getY(), x1 - x0, (float) lane.getHeight() - 1.0f));
                 }
 
                 g.setColour (frozenColour);
                 g.setFont (12.0f);
                 g.drawText ("Frozen", lane.withTrimmedLeft (6).withTrimmedBottom (3).withHeight (lane.getHeight() - 3),
-                            juce::Justification::bottomLeft);
+                            torq::Justification::bottomLeft);
             }
 
             for (auto& c : track.clips)
@@ -3906,7 +3906,7 @@ void MultitrackView::paint (juce::Graphics& g)
         {
             g.setColour (Theme::dimText);
             g.setFont (15.0f);
-            g.drawText ("Drop audio files here, or choose Multitrack > Import Audio", area, juce::Justification::centred);
+            g.drawText ("Drop audio files here, or choose Multitrack > Import Audio", area, torq::Justification::centred);
         }
 
         // The loop, lit down the lanes as in the ruler (brighter while Loop Playback is on), so what
@@ -3914,12 +3914,12 @@ void MultitrackView::paint (juce::Graphics& g)
         if (const auto loop = getLoop(); ! loop.isEmpty())
         {
             const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
-            const auto x0 = juce::jmax ((float) area.getX(), xForFrame (loop.getStart())), x1 = juce::jmin ((float) area.getRight(), xForFrame (loop.getEnd()));
+            const auto x0 = torq::jmax ((float) area.getX(), xForFrame (loop.getStart())), x1 = torq::jmin ((float) area.getRight(), xForFrame (loop.getEnd()));
 
             if (x1 > x0)
             {
                 g.setColour (Theme::accent.withAlpha (on ? 0.10f : 0.05f));
-                g.fillRect (juce::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
+                g.fillRect (torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
                 g.setColour (Theme::accent.withAlpha (on ? 0.5f : 0.25f));
                 g.drawVerticalLine ((int) x0, (float) area.getY(), (float) area.getBottom());
                 g.drawVerticalLine ((int) x1, (float) area.getY(), (float) area.getBottom());
@@ -3930,7 +3930,7 @@ void MultitrackView::paint (juce::Graphics& g)
         {
             const auto x0 = xForFrame (timeSelection.getStart()), x1 = xForFrame (timeSelection.getEnd());
             g.setColour (Theme::overlay.withAlpha (0.08f));
-            g.fillRect (juce::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
+            g.fillRect (torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
         }
 
         if (! recording.isEmpty())
@@ -3948,7 +3948,7 @@ void MultitrackView::paint (juce::Graphics& g)
 
             for (auto lane : lanes)
             {
-                const auto r = juce::Rectangle<float> (x0, (float) laneTop (lane) + 2.0f, juce::jmax (1.0f, x1 - x0), (float) laneHeight - 4.0f);
+                const auto r = torq::Rectangle<float> (x0, (float) laneTop (lane) + 2.0f, torq::jmax (1.0f, x1 - x0), (float) laneHeight - 4.0f);
                 g.setColour (Theme::danger.withAlpha (0.3f));
                 g.fillRoundedRectangle (r, 3.0f);
                 g.setColour (Theme::danger);
@@ -3965,7 +3965,7 @@ void MultitrackView::paint (juce::Graphics& g)
 
             if (dropsIntoFolder (from, trackDropIndex))
             {
-                g.drawRect (juce::Rectangle<int> (0, laneTop (trackDropIndex), getWidth(), laneHeight), 3);
+                g.drawRect (torq::Rectangle<int> (0, laneTop (trackDropIndex), getWidth(), laneHeight), 3);
             }
             else
             {
@@ -3992,12 +3992,12 @@ void MultitrackView::paint (juce::Graphics& g)
 
     if (! timeSelection.isEmpty())
     {
-        const auto x0 = juce::jmax ((float) area.getX(), xForFrame (timeSelection.getStart()));
-        const auto x1 = juce::jmin ((float) area.getRight(), xForFrame (timeSelection.getEnd()));
+        const auto x0 = torq::jmax ((float) area.getX(), xForFrame (timeSelection.getStart()));
+        const auto x1 = torq::jmin ((float) area.getRight(), xForFrame (timeSelection.getEnd()));
         g.setColour (cursorColour.withAlpha (0.35f));
 
         if (x1 > x0)
-            g.fillRect (juce::Rectangle<float> (x0, (float) timeRulerHeight - 5.0f, x1 - x0, 5.0f));
+            g.fillRect (torq::Rectangle<float> (x0, (float) timeRulerHeight - 5.0f, x1 - x0, 5.0f));
     }
     // A rubber band, over what it has crossed.
     if (drag == Drag::rubberBand && ! rubberBand.isEmpty())
@@ -4011,10 +4011,10 @@ void MultitrackView::paint (juce::Graphics& g)
     // A note clip being drawn: where it would go, outlined.
     if (drag == Drag::drawNotes && drawEnd != drawStart && drawTrack >= 0 && ! s.tracks.empty())
     {
-        const auto last = juce::jmin (drawTrack, (int) s.tracks.size() - 1);
+        const auto last = torq::jmin (drawTrack, (int) s.tracks.size() - 1);
         const auto top = laneTop (last) + (drawTrack - last) * laneHeight;
-        const auto x0 = xForFrame (juce::jmin (drawStart, drawEnd)), x1 = xForFrame (juce::jmax (drawStart, drawEnd));
-        const auto r = juce::Rectangle<float> (x0, (float) top + 3.0f, juce::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f);
+        const auto x0 = xForFrame (torq::jmin (drawStart, drawEnd)), x1 = xForFrame (torq::jmax (drawStart, drawEnd));
+        const auto r = torq::Rectangle<float> (x0, (float) top + 3.0f, torq::jmax (2.0f, x1 - x0), (float) laneHeight - 6.0f);
         g.setColour (Theme::accent.withAlpha (0.25f));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (Theme::accent);
@@ -4030,9 +4030,9 @@ void MultitrackView::paint (juce::Graphics& g)
         const auto r = noteClipBounds (dragTrack, stretched).toFloat();
         g.setColour (Theme::accent);
         g.drawRoundedRectangle (r, 3.0f, 1.5f);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText (juce::String (100.0 * (double) stretchTo.getLength() / (double) juce::jmax ((juce::int64) 1, dragNoteClip.length), 1) + "%",
-                    r.reduced (4.0f, 2.0f).toNearestInt(), juce::Justification::topLeft, false);
+        g.setFont (torq::FontOptions (11.0f));
+        g.drawText (torq::String (100.0 * (double) stretchTo.getLength() / (double) torq::jmax ((torq::int64) 1, dragNoteClip.length), 1) + "%",
+                    r.reduced (4.0f, 2.0f).toNearestInt(), torq::Justification::topLeft, false);
     }
 
     // A clip being stretched: where it would play, outlined, with the ratio.
@@ -4045,19 +4045,19 @@ void MultitrackView::paint (juce::Graphics& g)
         g.setColour (cursorColour);
         g.drawRect (r, 2.0f);
         g.setFont (11.0f);
-        g.drawText (juce::String (100.0 * (double) stretchTo.getLength() / (double) juce::jmax ((juce::int64) 1, dragClip.length), 1) + "%",
-                    r.reduced (6.0f, 2.0f), juce::Justification::topRight, false);
+        g.drawText (torq::String (100.0 * (double) stretchTo.getLength() / (double) torq::jmax ((torq::int64) 1, dragClip.length), 1) + "%",
+                    r.reduced (6.0f, 2.0f), torq::Justification::topRight, false);
     }
 
     g.setColour (Theme::surface);
     g.fillRect (0, 0, listWidth, rulerHeight);
     g.setColour (Theme::text);
     g.setFont (12.0f);
-    g.drawText (juce::String (s.sampleRate / 1000.0, 1) + " kHz session", juce::Rectangle<int> (8, 0, listWidth - 8, timeRulerHeight),
-                juce::Justification::centredLeft);
+    g.drawText (torq::String (s.sampleRate / 1000.0, 1) + " kHz session", torq::Rectangle<int> (8, 0, listWidth - 8, timeRulerHeight),
+                torq::Justification::centredLeft);
 
     // The Arranger strip's label: its chain, when there is one.
-    juce::StringArray chain;
+    torq::StringArray chain;
 
     for (auto id : s.arrangement)
         if (const auto* sec = s.findSection (id))
@@ -4065,12 +4065,12 @@ void MultitrackView::paint (juce::Graphics& g)
 
     g.setColour (s.playArrangement ? Theme::accentLight : Theme::dimText);
     g.setFont (11.0f);
-    g.drawText (chain.isEmpty() ? juce::String ("Arranger") : (s.playArrangement ? "Playing: " : "Chain: ") + chain.joinIntoString (", "),
-                juce::Rectangle<int> (8, arrangerTop, listWidth - 12, arrangerHeight), juce::Justification::centredLeft, true);
+    g.drawText (chain.isEmpty() ? torq::String ("Arranger") : (s.playArrangement ? "Playing: " : "Chain: ") + chain.joinIntoString (", "),
+                torq::Rectangle<int> (8, arrangerTop, listWidth - 12, arrangerHeight), torq::Justification::centredLeft, true);
 }
 
 //==============================================================================
-juce::uint32 MultitrackView::sectionAt (juce::Point<int> p) const
+torq::uint32 MultitrackView::sectionAt (torq::Point<int> p) const
 {
     if (p.x < listWidth || p.y < arrangerTop || p.y >= rulerHeight)
         return 0;
@@ -4082,54 +4082,54 @@ juce::uint32 MultitrackView::sectionAt (juce::Point<int> p) const
     return 0;
 }
 
-void MultitrackView::drawArranger (juce::Graphics& g, juce::Rectangle<int> area) const
+void MultitrackView::drawArranger (torq::Graphics& g, torq::Rectangle<int> area) const
 {
-    const auto strip = juce::Rectangle<int> (area.getX(), arrangerTop, area.getWidth(), arrangerHeight);
+    const auto strip = torq::Rectangle<int> (area.getX(), arrangerTop, area.getWidth(), arrangerHeight);
     g.setColour (Theme::surface);
     g.fillRect (strip);
 
-    juce::Graphics::ScopedSaveState save (g);
+    torq::Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (strip);
     g.setFont (11.0f);
 
     for (auto& sec : shown().sections)
     {
-        const auto r = juce::Rectangle<float> (xForFrame (sec.start), (float) strip.getY() + 1.0f,
-                                               juce::jmax (2.0f, xForFrame (sec.getEnd()) - xForFrame (sec.start)), (float) strip.getHeight() - 2.0f);
-        const auto colour = sec.colour >= 0 ? juce::Colour (TrackColours::palette[(size_t) sec.colour].argb) : Theme::accent;
+        const auto r = torq::Rectangle<float> (xForFrame (sec.start), (float) strip.getY() + 1.0f,
+                                               torq::jmax (2.0f, xForFrame (sec.getEnd()) - xForFrame (sec.start)), (float) strip.getHeight() - 2.0f);
+        const auto colour = sec.colour >= 0 ? torq::Colour (TrackColours::palette[(size_t) sec.colour].argb) : Theme::accent;
         const auto moving = drag == Drag::sectionMove && dragSection == sec.id;
         g.setColour (colour.withAlpha (moving ? 0.25f : 0.55f));
         g.fillRoundedRectangle (r.reduced (0.5f, 0.0f), 3.0f);
         g.setColour (colour);
         g.drawRoundedRectangle (r.reduced (0.5f, 0.0f), 3.0f, 1.0f);
-        g.setColour (juce::Colours::white);
-        g.drawText (sec.name, r.reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
+        g.setColour (torq::Colours::white);
+        g.drawText (sec.name, r.reduced (5.0f, 0.0f), torq::Justification::centredLeft, true);
     }
 
     // A section being drawn, sized, or moved (where it would land).
     if (sectionPreview.has_value() && ! sectionPreview->isEmpty())
     {
-        const auto r = juce::Rectangle<float> (xForFrame (sectionPreview->getStart()), (float) strip.getY() + 1.0f,
-                                               juce::jmax (2.0f, xForFrame (sectionPreview->getEnd()) - xForFrame (sectionPreview->getStart())),
+        const auto r = torq::Rectangle<float> (xForFrame (sectionPreview->getStart()), (float) strip.getY() + 1.0f,
+                                               torq::jmax (2.0f, xForFrame (sectionPreview->getEnd()) - xForFrame (sectionPreview->getStart())),
                                                (float) strip.getHeight() - 2.0f);
         g.setColour (cursorColour);
         g.drawRoundedRectangle (r, 3.0f, 2.0f);
     }
 }
 
-void MultitrackView::renameSection (juce::uint32 id)
+void MultitrackView::renameSection (torq::uint32 id)
 {
     const auto* sec = engine.session.getState()->findSection (id);
 
     if (sec == nullptr)
         return;
 
-    auto* box = new juce::AlertWindow ("Rename Section", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Rename Section", {}, torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", sec->name);
-    box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, id] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, id] (int result)
     {
         const auto name = box->getTextEditorContents ("name");
 
@@ -4138,15 +4138,15 @@ void MultitrackView::renameSection (juce::uint32 id)
     }), true);
 }
 
-void MultitrackView::askToInsertBars (juce::uint32 id)
+void MultitrackView::askToInsertBars (torq::uint32 id)
 {
-    auto* box = new juce::AlertWindow ("Insert Bars", "Empty bars to put in before the section, at the tempo there.", juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Insert Bars", "Empty bars to put in before the section, at the tempo there.", torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("bars", "4", "Bars");
     box->getTextEditor ("bars")->setInputRestrictions (3, "0123456789");
-    box->addButton ("Insert", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Insert", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, id] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, id] (int result)
     {
         const auto bars = box->getTextEditorContents ("bars").getIntValue();
 
@@ -4155,7 +4155,7 @@ void MultitrackView::askToInsertBars (juce::uint32 id)
     }), true);
 }
 
-bool MultitrackView::editSession (const juce::String& description, const std::function<bool (SessionState&)>& edit)
+bool MultitrackView::editSession (const torq::String& description, const std::function<bool (SessionState&)>& edit)
 {
     auto next = *engine.session.getState();
 
@@ -4184,7 +4184,7 @@ bool MultitrackView::flattenArrangement()
     return editSession ("Flatten Arrangement", [] (SessionState& next) { return SessionEdits::flattenArrangement (next); });
 }
 
-void MultitrackView::showSectionMenu (juce::uint32 id)
+void MultitrackView::showSectionMenu (torq::uint32 id)
 {
     const auto* found = shown().findSection (id);
 
@@ -4192,19 +4192,19 @@ void MultitrackView::showSectionMenu (juce::uint32 id)
         return;
 
     const auto sec = *found;
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    juce::PopupMenu menu;
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    torq::PopupMenu menu;
     menu.addItem ("Rename...", [safe, id] { if (safe != nullptr) safe->renameSection (id); });
 
-    juce::PopupMenu colours;
+    torq::PopupMenu colours;
     colours.addItem ("Default", true, sec.colour < 0, [safe, id]
                      { if (safe != nullptr) safe->editSession ("Colour Section", [id] (SessionState& n) { return SessionEdits::setSectionColour (n, id, -1); }); });
 
     for (int c = 0; c < (int) TrackColours::palette.size(); ++c)
     {
-        juce::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
+        torq::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
         item.setTicked (sec.colour == c);
-        item.setColour (juce::Colour (TrackColours::palette[(size_t) c].argb));
+        item.setColour (torq::Colour (TrackColours::palette[(size_t) c].argb));
         item.setAction ([safe, id, c]
                         { if (safe != nullptr) safe->editSession ("Colour Section", [id, c] (SessionState& n) { return SessionEdits::setSectionColour (n, id, c); }); });
         colours.addItem (std::move (item));
@@ -4231,25 +4231,25 @@ void MultitrackView::showSectionMenu (juce::uint32 id)
                           });
                   });
     menu.addSubMenu ("Arrangement", arrangerMenu());
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
-juce::PopupMenu MultitrackView::arrangerMenu()
+torq::PopupMenu MultitrackView::arrangerMenu()
 {
     const auto& s = shown();
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    juce::PopupMenu menu;
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    torq::PopupMenu menu;
     menu.addItem ("Add Section from Range", ! timeSelection.isEmpty(), false, [safe] { if (safe != nullptr) safe->addSectionFromRange(); });
     menu.addSeparator();
     menu.addItem ("Play Arrangement", ! s.arrangement.empty(), s.playArrangement,
                   [safe, on = ! s.playArrangement] { if (safe != nullptr) safe->setPlayArrangement (on); });
 
     // The chain, each entry with a click to take it out.
-    juce::PopupMenu chain;
+    torq::PopupMenu chain;
 
     for (size_t i = 0; i < s.arrangement.size(); ++i)
         if (const auto* sec = s.findSection (s.arrangement[i]))
-            chain.addItem (juce::String ((int) i + 1) + ". " + sec->name + ": Remove", [safe, i]
+            chain.addItem (torq::String ((int) i + 1) + ". " + sec->name + ": Remove", [safe, i]
             {
                 if (safe != nullptr)
                     safe->editSession ("Remove from Chain", [i] (SessionState& n)
@@ -4273,7 +4273,7 @@ juce::PopupMenu MultitrackView::arrangerMenu()
 }
 
 //==============================================================================
-int MultitrackView::markerAt (juce::Point<int> p) const
+int MultitrackView::markerAt (torq::Point<int> p) const
 {
     if (p.x < listWidth || p.y < timeRulerHeight || p.y >= arrangerTop)
         return -1;
@@ -4308,9 +4308,9 @@ int MultitrackView::markerAt (juce::Point<int> p) const
     return best;
 }
 
-void MultitrackView::drawMarkers (juce::Graphics& g, juce::Rectangle<int> area) const
+void MultitrackView::drawMarkers (torq::Graphics& g, torq::Rectangle<int> area) const
 {
-    const auto lane = juce::Rectangle<int> (area.getX(), timeRulerHeight, area.getWidth(), markerLaneHeight).toFloat();
+    const auto lane = torq::Rectangle<int> (area.getX(), timeRulerHeight, area.getWidth(), markerLaneHeight).toFloat();
     g.setColour (Theme::raised);
     g.fillRect (lane);
 
@@ -4334,28 +4334,28 @@ void MultitrackView::drawMarkers (juce::Graphics& g, juce::Rectangle<int> area) 
             if (x2 < (float) area.getX() || x1 > (float) area.getRight())
                 continue;
 
-            const auto bar = juce::Rectangle<float> (x1, lane.getY() + 2.0f, juce::jmax (2.0f, x2 - x1), lane.getHeight() - 4.0f);
+            const auto bar = torq::Rectangle<float> (x1, lane.getY() + 2.0f, torq::jmax (2.0f, x2 - x1), lane.getHeight() - 4.0f);
             g.setColour (colour.withAlpha (active ? 0.75f : 0.45f));
             g.fillRoundedRectangle (bar, 2.0f);
             g.setColour (colour.withAlpha (0.45f));
             g.drawVerticalLine ((int) x1, top, bottom);
             g.drawVerticalLine ((int) x2, top, bottom);
             g.setColour (Theme::textStrong);
-            g.drawText (m.name, bar.reduced (4.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.drawText (m.name, bar.reduced (4.0f, 0.0f), torq::Justification::centredLeft, true);
         }
         else
         {
             if (x1 < (float) area.getX() - 100.0f || x1 > (float) area.getRight())
                 continue;
 
-            juce::Path flag;
+            torq::Path flag;
             flag.addTriangle (x1, lane.getY() + 2.0f, x1 + 7.0f, lane.getCentreY(), x1, lane.getBottom() - 2.0f);
             g.setColour (active ? colour.brighter (0.4f) : colour);
             g.fillPath (flag);
             g.setColour (colour.withAlpha (0.55f));
             g.drawVerticalLine ((int) x1, top, bottom);
             g.setColour (Theme::textStrong);
-            g.drawText (m.name, juce::Rectangle<float> (x1 + 9.0f, lane.getY(), 120.0f, lane.getHeight()), juce::Justification::centredLeft, true);
+            g.drawText (m.name, torq::Rectangle<float> (x1 + 9.0f, lane.getY(), 120.0f, lane.getHeight()), torq::Justification::centredLeft, true);
         }
     }
 
@@ -4370,7 +4370,7 @@ void MultitrackView::addMarker()
 
     // While the session plays (or records), what is playing; otherwise the time range or the cursor.
     if (player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::session)
-        m.start = juce::jmax ((juce::int64) 0, player.getHeardFrame());
+        m.start = torq::jmax ((torq::int64) 0, player.getHeardFrame());
     else if (! timeSelection.isEmpty())
         m = { timeSelection.getStart(), timeSelection.getLength(), {} };
     else
@@ -4390,16 +4390,16 @@ bool MultitrackView::addRegionFromSelectedClips()
     if (ids.empty())
         return false;
 
-    auto start = std::numeric_limits<juce::int64>::max();
-    juce::int64 end = 0;
-    juce::String name;
+    auto start = std::numeric_limits<torq::int64>::max();
+    torq::int64 end = 0;
+    torq::String name;
 
     for (auto id : ids)
     {
         const auto where = next.findClip (id);
         const auto& c = next.tracks[(size_t) where->first].clips[(size_t) where->second];
-        start = juce::jmin (start, c.position);
-        end = juce::jmax (end, c.getEnd());
+        start = torq::jmin (start, c.position);
+        end = torq::jmax (end, c.getEnd());
         name = c.name;
     }
 
@@ -4410,11 +4410,11 @@ bool MultitrackView::addRegionFromSelectedClips()
     return true;
 }
 
-void MultitrackView::addMarkerAt (juce::int64 frame)
+void MultitrackView::addMarkerAt (torq::int64 frame)
 {
     auto next = *engine.session.getState();
     Marker m;
-    m.start = juce::jmax ((juce::int64) 0, frame);
+    m.start = torq::jmax ((torq::int64) 0, frame);
     m.name = MarkerEdits::nextName (next.markers, false);
     next.markers.push_back (m);
     MarkerEdits::sort (next.markers);
@@ -4442,19 +4442,19 @@ bool MultitrackView::selectBetweenMarkers()
     return span.has_value();
 }
 
-int MultitrackView::addMarkersAtIntervals (juce::int64 step)
+int MultitrackView::addMarkersAtIntervals (torq::int64 step)
 {
     auto next = *engine.session.getState();
-    const auto range = timeSelection.isEmpty() ? juce::Range<juce::int64> (0, next.getLength()) : timeSelection;
+    const auto range = timeSelection.isEmpty() ? torq::Range<torq::int64> (0, next.getLength()) : timeSelection;
     const auto added = MarkerEdits::addAtIntervals (next.markers, range, step);
 
     if (added > 0)
-        engine.session.apply (std::move (next), "Add " + juce::String (added) + (added == 1 ? " Marker" : " Markers"));
+        engine.session.apply (std::move (next), "Add " + torq::String (added) + (added == 1 ? " Marker" : " Markers"));
 
     return added;
 }
 
-bool MultitrackView::renameMarkersInSequence (const juce::String& base)
+bool MultitrackView::renameMarkersInSequence (const torq::String& base)
 {
     auto next = *engine.session.getState();
 
@@ -4503,16 +4503,16 @@ void MultitrackView::renameMarker (int index)
 {
     const auto& markers = engine.session.getState()->markers;
 
-    if (! juce::isPositiveAndBelow (index, (int) markers.size()))
+    if (! torq::isPositiveAndBelow (index, (int) markers.size()))
         return;
 
     const auto old = markers[(size_t) index];
-    auto* box = new juce::AlertWindow ("Rename", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Rename", {}, torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", old.name);
-    box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, old] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, old] (int result)
     {
         const auto name = box->getTextEditorContents ("name").trim();
 
@@ -4535,7 +4535,7 @@ bool MultitrackView::setMarkerColour (const Marker& marker, int colour)
     // Found again by value: the markers may have changed while the menu was open.
     auto next = *engine.session.getState();
     const auto it = std::find (next.markers.begin(), next.markers.end(), marker);
-    colour = juce::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1;
+    colour = torq::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1;
 
     if (it == next.markers.end() || it->colour == colour)
         return false;
@@ -4545,26 +4545,26 @@ bool MultitrackView::setMarkerColour (const Marker& marker, int colour)
     return true;
 }
 
-void MultitrackView::askForTrackNote (juce::uint32 trackId)
+void MultitrackView::askForTrackNote (torq::uint32 trackId)
 {
     const auto* track = shown().findTrack (trackId);
 
     if (track == nullptr)
         return;
 
-    auto* box = new juce::AlertWindow ("Note for " + track->name, {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Note for " + track->name, {}, torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("note", track->note);
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, trackId] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, trackId] (int result)
     {
         if (result == 1)
             setTrackNote (trackId, box->getTextEditorContents ("note"));
     }), true);
 }
 
-void MultitrackView::setTrackNote (juce::uint32 trackId, const juce::String& note)
+void MultitrackView::setTrackNote (torq::uint32 trackId, const torq::String& note)
 {
     const auto* track = engine.session.getState()->findTrack (trackId);
 
@@ -4575,17 +4575,17 @@ void MultitrackView::setTrackNote (juce::uint32 trackId, const juce::String& not
 void MultitrackView::showMarkerMenu (int index)
 {
     const auto old = engine.session.getState()->markers[(size_t) index];
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem ("Rename...", [this, index] { renameMarker (index); });
 
-    juce::PopupMenu colours;
+    torq::PopupMenu colours;
     colours.addItem ("Default", true, old.colour < 0, [this, old] { setMarkerColour (old, -1); });
 
     for (int c = 0; c < (int) TrackColours::palette.size(); ++c)
     {
-        juce::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
+        torq::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
         item.setTicked (old.colour == c);
-        item.setColour (juce::Colour (TrackColours::palette[(size_t) c].argb));
+        item.setColour (torq::Colour (TrackColours::palette[(size_t) c].argb));
         item.setAction ([this, old, c] { setMarkerColour (old, c); });
         colours.addItem (std::move (item));
     }
@@ -4599,13 +4599,13 @@ void MultitrackView::showMarkerMenu (int index)
         if (auto it = std::find (markers.begin(), markers.end(), old); it != markers.end())
             deleteMarker ((int) std::distance (markers.begin(), it));
     });
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
 //==============================================================================
-void MultitrackView::setCursor (juce::int64 frame)
+void MultitrackView::setCursor (torq::int64 frame)
 {
-    cursor = juce::jmax ((juce::int64) 0, frame);
+    cursor = torq::jmax ((torq::int64) 0, frame);
 
     // Automated controls show their envelope's value at the cursor.
     if (std::any_of (headers.begin(), headers.end(), [this] (auto& h)
@@ -4618,7 +4618,7 @@ void MultitrackView::setCursor (juce::int64 frame)
     repaint();
 }
 
-void MultitrackView::setTimeSelection (juce::Range<juce::int64> range)
+void MultitrackView::setTimeSelection (torq::Range<torq::int64> range)
 {
     timeSelection = range.getStart() < 0 ? range.movedToStartAt (0) : range;
     repaint();
@@ -4627,9 +4627,9 @@ void MultitrackView::setTimeSelection (juce::Range<juce::int64> range)
         onSelectionChanged();
 }
 
-std::vector<juce::uint32> MultitrackView::getArmedTracks() const
+std::vector<torq::uint32> MultitrackView::getArmedTracks() const
 {
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& t : shown().tracks)
         if (armed.count (t.id) > 0)
@@ -4638,12 +4638,12 @@ std::vector<juce::uint32> MultitrackView::getArmedTracks() const
     return ids;
 }
 
-bool MultitrackView::isArmed (juce::uint32 trackId) const
+bool MultitrackView::isArmed (torq::uint32 trackId) const
 {
     return armed.count (trackId) > 0;
 }
 
-void MultitrackView::setArmed (juce::uint32 trackId, bool on)
+void MultitrackView::setArmed (torq::uint32 trackId, bool on)
 {
     const auto* t = shown().findTrack (trackId);
 
@@ -4656,12 +4656,12 @@ void MultitrackView::setArmed (juce::uint32 trackId, bool on)
     repaint();
 }
 
-void MultitrackView::setTrackInput (juce::uint32 trackId, TrackInput input)
+void MultitrackView::setTrackInput (torq::uint32 trackId, TrackInput input)
 {
     editTrack (trackId, "Track Input", false, [input] (SessionTrack& t) { t.input = input.isDefault() ? TrackInput() : input; });
 }
 
-void MultitrackView::showInputMenu (juce::uint32 trackId, juce::Component& target)
+void MultitrackView::showInputMenu (torq::uint32 trackId, torq::Component& target)
 {
     const auto* t = shown().findTrack (trackId);
 
@@ -4671,7 +4671,7 @@ void MultitrackView::showInputMenu (juce::uint32 trackId, juce::Component& targe
     constexpr int stereoBase = 1000, monoBase = 2000;
     const auto names = engine.getDeviceInputChannelNames();
     const auto current = t->input;
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem (1, "Recording Input (chosen at the bottom of the window)", true, current.isDefault());
     menu.addSeparator();
 
@@ -4686,8 +4686,8 @@ void MultitrackView::showInputMenu (juce::uint32 trackId, juce::Component& targe
     if (names.isEmpty())
         menu.addItem (-1, "No inputs on this device", false, false);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
-        [this, trackId, safe = juce::Component::SafePointer<MultitrackView> (this)] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target),
+        [this, trackId, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
         {
             if (safe == nullptr || result <= 0)
                 return;
@@ -4697,7 +4697,7 @@ void MultitrackView::showInputMenu (juce::uint32 trackId, juce::Component& targe
         });
 }
 
-void MultitrackView::showRecording (juce::Range<juce::int64> range)
+void MultitrackView::showRecording (torq::Range<torq::int64> range)
 {
     if (range != recording)
     {
@@ -4720,7 +4720,7 @@ int MultitrackView::getSelectedTrack() const
 void MultitrackView::selectTrack (int track)
 {
     const auto& tracks = shown().tracks;
-    selectedTrackId = juce::isPositiveAndBelow (track, (int) tracks.size()) ? tracks[(size_t) track].id : 0;
+    selectedTrackId = torq::isPositiveAndBelow (track, (int) tracks.size()) ? tracks[(size_t) track].id : 0;
     rebuildHeaders();
     repaint();
 
@@ -4728,7 +4728,7 @@ void MultitrackView::selectTrack (int track)
         onSelectionChanged();
 }
 
-void MultitrackView::selectTrackWithId (juce::uint32 trackId)
+void MultitrackView::selectTrackWithId (torq::uint32 trackId)
 {
     const auto& tracks = shown().tracks;
 
@@ -4737,7 +4737,7 @@ void MultitrackView::selectTrackWithId (juce::uint32 trackId)
             selectTrack ((int) i);
 }
 
-void MultitrackView::editTrack (juce::uint32 trackId, const juce::String& description, bool merge,
+void MultitrackView::editTrack (torq::uint32 trackId, const torq::String& description, bool merge,
                                 const std::function<void (SessionTrack&)>& change)
 {
     auto next = *engine.session.getState();
@@ -4756,9 +4756,9 @@ void MultitrackView::editTrack (juce::uint32 trackId, const juce::String& descri
     engine.session.apply (std::move (next), description, merge);
 }
 
-std::vector<juce::uint32> MultitrackView::getSelectedClips() const
+std::vector<torq::uint32> MultitrackView::getSelectedClips() const
 {
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& t : shown().tracks)
         for (auto& c : t.clips)
@@ -4768,9 +4768,9 @@ std::vector<juce::uint32> MultitrackView::getSelectedClips() const
     return ids;
 }
 
-std::vector<juce::uint32> MultitrackView::getSelectedNoteClips() const
+std::vector<torq::uint32> MultitrackView::getSelectedNoteClips() const
 {
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& t : shown().tracks)
         for (auto& c : t.noteClips)
@@ -4780,7 +4780,7 @@ std::vector<juce::uint32> MultitrackView::getSelectedNoteClips() const
     return ids;
 }
 
-void MultitrackView::selectNoteClip (juce::uint32 clipId, bool adding)
+void MultitrackView::selectNoteClip (torq::uint32 clipId, bool adding)
 {
     selectedPoints.reset();   // clips and points aren't selected together, so Delete has one meaning
 
@@ -4820,13 +4820,13 @@ void MultitrackView::selectNoteClip (juce::uint32 clipId, bool adding)
     repaint();
 }
 
-void MultitrackView::addTrigger (juce::uint32 trackId)
+void MultitrackView::addTrigger (torq::uint32 trackId)
 {
     auto next = *engine.session.getState();
     NoteClip hit;
     hit.name = "Hit";
     hit.position = cursor;
-    hit.length = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (0.1 * next.sampleRate));
+    hit.length = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (0.1 * next.sampleRate));
     hit.notes = { { 60, 0, hit.length, 1.0f } };
 
     if (const auto id = SessionEdits::addNoteClip (next, trackId, std::move (hit)); id != 0)
@@ -4836,7 +4836,7 @@ void MultitrackView::addTrigger (juce::uint32 trackId)
     }
 }
 
-void MultitrackView::showNoteClipMenu (juce::uint32 clipId)
+void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
 {
     const auto where = shown().findNoteClip (clipId);
 
@@ -4845,8 +4845,8 @@ void MultitrackView::showNoteClipMenu (juce::uint32 clipId)
 
     const auto& clip = shown().tracks[(size_t) where->first].noteClips[(size_t) where->second];
     const auto trackId = shown().tracks[(size_t) where->first].id;
-    const juce::Component::SafePointer<MultitrackView> safe (this);
-    juce::PopupMenu menu;
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    torq::PopupMenu menu;
     menu.addItem ("Piano Roll", onOpenNotes != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenNotes != nullptr) safe->onOpenNotes (clipId); });
     menu.addItem ("Score / Notation", onOpenScore != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenScore != nullptr) safe->onOpenScore (clipId); });
     menu.addItem ("Edit Notes...", onEditNotes != nullptr, false, [safe, trackId, clipId] { if (safe != nullptr && safe->onEditNotes != nullptr) safe->onEditNotes (trackId, clipId); });
@@ -4877,10 +4877,10 @@ void MultitrackView::showNoteClipMenu (juce::uint32 clipId)
             safe->engine.session.apply (std::move (next), "Remove Notes");
         }
     });
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition());
 }
 
-void MultitrackView::gatherDragGroups (juce::uint32 exceptClip, juce::uint32 exceptNoteClip)
+void MultitrackView::gatherDragGroups (torq::uint32 exceptClip, torq::uint32 exceptNoteClip)
 {
     dragGroup.clear();
     dragNoteGroup.clear();
@@ -4894,7 +4894,7 @@ void MultitrackView::gatherDragGroups (juce::uint32 exceptClip, juce::uint32 exc
             dragNoteGroup.push_back (shown().tracks[(size_t) where->first].noteClips[(size_t) where->second]);
 }
 
-void MultitrackView::selectClip (juce::uint32 clipId, bool adding)
+void MultitrackView::selectClip (torq::uint32 clipId, bool adding)
 {
     selectedPoints.reset();
 
@@ -4950,7 +4950,7 @@ bool MultitrackView::canGroupSelectedClips() const
         return false;
 
     const auto group = SessionEdits::clipGroup (shown(), ids.front());
-    return std::set<juce::uint32> (group.begin(), group.end()) != std::set<juce::uint32> (ids.begin(), ids.end())
+    return std::set<torq::uint32> (group.begin(), group.end()) != std::set<torq::uint32> (ids.begin(), ids.end())
         || ! areSelectedClipsGrouped();
 }
 
@@ -5081,8 +5081,8 @@ void MultitrackView::deleteSelectedClip()
     SessionEdits::rippleRemoved (next, spans, ripple);
     selectClip (0, false);
     selectNoteClip (0);
-    engine.session.apply (std::move (next), removed + notesRemoved > 1 ? "Delete " + juce::String (removed + notesRemoved) + " Clips"
-                                            : removed == 1 ? juce::String ("Delete Clip") : juce::String ("Remove Notes"));
+    engine.session.apply (std::move (next), removed + notesRemoved > 1 ? "Delete " + torq::String (removed + notesRemoved) + " Clips"
+                                            : removed == 1 ? torq::String ("Delete Clip") : torq::String ("Remove Notes"));
 }
 
 void MultitrackView::selectPoint (PointSelection line, const AutomationPoint& point, bool adding)
@@ -5107,7 +5107,7 @@ void MultitrackView::selectPoint (PointSelection line, const AutomationPoint& po
     repaint();
 }
 
-bool MultitrackView::isPointSelected (juce::uint32 trackId, const AutomationTarget& parameter, juce::uint32 clipId,
+bool MultitrackView::isPointSelected (torq::uint32 trackId, const AutomationTarget& parameter, torq::uint32 clipId,
                                       const AutomationPoint& point) const
 {
     return ! hasSelectedClip() && selectedPoints.has_value() && selectedPoints->isOn (trackId, parameter, clipId)
@@ -5158,8 +5158,8 @@ bool MultitrackView::deleteSelectedPoints()
     if (removed == 0)
         return false;
 
-    const auto what = juce::String (selection.clipId != 0 ? "Clip Gain Point" : "Envelope Point");
-    const auto description = removed == 1 ? "Delete " + what : "Delete " + juce::String (removed) + " " + what + "s";
+    const auto what = torq::String (selection.clipId != 0 ? "Clip Gain Point" : "Envelope Point");
+    const auto description = removed == 1 ? "Delete " + what : "Delete " + torq::String (removed) + " " + what + "s";
 
     if (selection.clipId != 0)
         SessionEdits::setClipGainEnvelope (next, selection.clipId, std::move (envelope));
@@ -5170,7 +5170,7 @@ bool MultitrackView::deleteSelectedPoints()
     return true;
 }
 
-bool MultitrackView::removeClipKeepingSpan (SessionState& s, juce::uint32 id, std::vector<SessionEdits::RemovedSpan>& spans)
+bool MultitrackView::removeClipKeepingSpan (SessionState& s, torq::uint32 id, std::vector<SessionEdits::RemovedSpan>& spans)
 {
     const auto where = s.findClip (id);
 
@@ -5187,7 +5187,7 @@ bool MultitrackView::removeClipKeepingSpan (SessionState& s, juce::uint32 id, st
     return true;
 }
 
-bool MultitrackView::removeNoteClipKeepingSpan (SessionState& s, juce::uint32 id, std::vector<SessionEdits::RemovedSpan>& spans)
+bool MultitrackView::removeNoteClipKeepingSpan (SessionState& s, torq::uint32 id, std::vector<SessionEdits::RemovedSpan>& spans)
 {
     const auto where = s.findNoteClip (id);
 
@@ -5216,14 +5216,14 @@ bool MultitrackView::copySelectedClip()
     {
         const auto where = current->findClip (id);
         copied.emplace_back (where->first, current->tracks[(size_t) where->first].clips[(size_t) where->second]);
-        topmost = juce::jmin (topmost, where->first);
+        topmost = torq::jmin (topmost, where->first);
     }
 
     for (auto id : getSelectedNoteClips())
     {
         const auto where = current->findNoteClip (id);
         copiedNotes.emplace_back (where->first, current->tracks[(size_t) where->first].noteClips[(size_t) where->second]);
-        topmost = juce::jmin (topmost, where->first);
+        topmost = torq::jmin (topmost, where->first);
     }
 
     if (copied.empty() && copiedNotes.empty())
@@ -5262,8 +5262,8 @@ bool MultitrackView::cutSelectedClip()
         SessionEdits::rippleRemoved (next, spans, ripple);
         selectClip (0, false);
         selectNoteClip (0);
-        engine.session.apply (std::move (next), removed + notesRemoved > 1 ? "Cut " + juce::String (removed + notesRemoved) + " Clips"
-                                                : removed == 1 ? juce::String ("Cut Clip") : juce::String ("Cut Notes"));
+        engine.session.apply (std::move (next), removed + notesRemoved > 1 ? "Cut " + torq::String (removed + notesRemoved) + " Clips"
+                                                : removed == 1 ? torq::String ("Cut Clip") : torq::String ("Cut Notes"));
     }
 
     return true;
@@ -5271,7 +5271,7 @@ bool MultitrackView::cutSelectedClip()
 
 bool MultitrackView::canPaste() const
 {
-    return (! copiedClips.empty() || ! copiedNoteClips.empty()) && juce::exactlyEqual (copiedRate, engine.session.getState()->sampleRate);
+    return (! copiedClips.empty() || ! copiedNoteClips.empty()) && torq::exactlyEqual (copiedRate, engine.session.getState()->sampleRate);
 }
 
 namespace
@@ -5279,10 +5279,10 @@ namespace
     /** Places clips, keeping their places relative to each other: each moves by shift in time,
         onto the track firstTrack plus its own offset, or onto new tracks past the last (clips in
         the order of their offsets). Returns the new ids. */
-    std::vector<juce::uint32> placeClips (SessionState& s, const std::vector<std::pair<int, SessionClip>>& clips,
-                                          int firstTrack, juce::int64 shift)
+    std::vector<torq::uint32> placeClips (SessionState& s, const std::vector<std::pair<int, SessionClip>>& clips,
+                                          int firstTrack, torq::int64 shift)
     {
-        std::vector<juce::uint32> ids;
+        std::vector<torq::uint32> ids;
 
         for (auto& [offset, clip] : clips)
         {
@@ -5302,18 +5302,18 @@ void MultitrackView::pasteClip()
     // Everything copied goes from the cursor, the earliest clip of either kind at it, each on the
     // selected track plus its own offset; note clips whose track takes no notes go on a new
     // instrument track (one for each offset), as a note clip alone does without a selected track.
-    auto earliest = std::numeric_limits<juce::int64>::max();
+    auto earliest = std::numeric_limits<torq::int64>::max();
 
     for (auto& c : copiedClips)
-        earliest = juce::jmin (earliest, c.second.position);
+        earliest = torq::jmin (earliest, c.second.position);
 
     for (auto& c : copiedNoteClips)
-        earliest = juce::jmin (earliest, c.second.position);
+        earliest = torq::jmin (earliest, c.second.position);
 
     auto next = *engine.session.getState();
     auto firstTrack = getSelectedTrack();
 
-    if (juce::isPositiveAndBelow (firstTrack, (int) next.tracks.size()) && next.tracks[(size_t) firstTrack].isBus)
+    if (torq::isPositiveAndBelow (firstTrack, (int) next.tracks.size()) && next.tracks[(size_t) firstTrack].isBus)
         firstTrack = -1;
 
     // Without a selected track all of them go below the last, still a track apart.
@@ -5322,7 +5322,7 @@ void MultitrackView::pasteClip()
 
     const auto shift = cursor - earliest;
     const auto ids = placeClips (next, copiedClips, firstTrack, shift);
-    std::vector<juce::uint32> noteIds;
+    std::vector<torq::uint32> noteIds;
     std::map<int, int> noteTracks;   // by offset: the track its note clips went on
 
     for (auto& [offset, clip] : copiedNoteClips)
@@ -5348,13 +5348,13 @@ void MultitrackView::pasteClip()
     for (auto id : ids)
     {
         const auto where = next.findClip (id);
-        end = juce::jmax (end, next.tracks[(size_t) where->first].clips[(size_t) where->second].getEnd());
+        end = torq::jmax (end, next.tracks[(size_t) where->first].clips[(size_t) where->second].getEnd());
     }
 
     for (auto id : noteIds)
     {
         const auto where = next.findNoteClip (id);
-        end = juce::jmax (end, next.tracks[(size_t) where->first].noteClips[(size_t) where->second].getEnd());
+        end = torq::jmax (end, next.tracks[(size_t) where->first].noteClips[(size_t) where->second].getEnd());
     }
 
     selectedClips = { ids.begin(), ids.end() };
@@ -5364,8 +5364,8 @@ void MultitrackView::pasteClip()
     const auto first = ! ids.empty() ? next.findClip (ids.front())->first : next.findNoteClip (noteIds.front())->first;
     selectedTrackId = next.tracks[(size_t) first].id;
     const auto count = (int) (ids.size() + noteIds.size());
-    engine.session.apply (std::move (next), count > 1 ? "Paste " + juce::String (count) + " Clips"
-                                            : ids.size() == 1 ? juce::String ("Paste Clip") : juce::String ("Paste Notes"));
+    engine.session.apply (std::move (next), count > 1 ? "Paste " + torq::String (count) + " Clips"
+                                            : ids.size() == 1 ? torq::String ("Paste Clip") : torq::String ("Paste Notes"));
     setCursor (end);
 }
 
@@ -5377,7 +5377,7 @@ bool MultitrackView::repeatSelectedClip()
     if (copies == 0)
         return false;
 
-    engine.session.apply (std::move (next), "Repeat Clip (" + juce::String (copies) + (copies == 1 ? " copy)" : " copies)"));
+    engine.session.apply (std::move (next), "Repeat Clip (" + torq::String (copies) + (copies == 1 ? " copy)" : " copies)"));
     return true;
 }
 
@@ -5387,15 +5387,15 @@ void MultitrackView::duplicateSelectedClip()
     auto next = *engine.session.getState();
     std::vector<std::pair<int, SessionClip>> clips;
     std::vector<std::pair<int, NoteClip>> noteClips;
-    juce::int64 start = std::numeric_limits<juce::int64>::max(), end = 0;
+    torq::int64 start = std::numeric_limits<torq::int64>::max(), end = 0;
 
     for (auto id : getSelectedClips())
     {
         const auto where = next.findClip (id);
         const auto& c = next.tracks[(size_t) where->first].clips[(size_t) where->second];
         clips.emplace_back (where->first, c);
-        start = juce::jmin (start, c.position);
-        end = juce::jmax (end, c.getEnd());
+        start = torq::jmin (start, c.position);
+        end = torq::jmax (end, c.getEnd());
     }
 
     for (auto id : getSelectedNoteClips())
@@ -5403,15 +5403,15 @@ void MultitrackView::duplicateSelectedClip()
         const auto where = next.findNoteClip (id);
         const auto& c = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
         noteClips.emplace_back (where->first, c);
-        start = juce::jmin (start, c.position);
-        end = juce::jmax (end, c.getEnd());
+        start = torq::jmin (start, c.position);
+        end = torq::jmax (end, c.getEnd());
     }
 
     if (clips.empty() && noteClips.empty())
         return;
 
     const auto ids = placeClips (next, clips, 0, end - start);
-    std::vector<juce::uint32> noteIds;
+    std::vector<torq::uint32> noteIds;
 
     for (auto& [track, clip] : noteClips)
         noteIds.push_back (SessionEdits::placeNoteClip (next, track, clip, clip.position + end - start));
@@ -5421,8 +5421,8 @@ void MultitrackView::duplicateSelectedClip()
     selectedNoteClips = { noteIds.begin(), noteIds.end() };
     selectedNoteClip = noteIds.empty() ? 0 : noteIds.front();
     const auto count = (int) (ids.size() + noteIds.size());
-    engine.session.apply (std::move (next), count > 1 ? "Duplicate " + juce::String (count) + " Clips"
-                                            : ids.size() == 1 ? juce::String ("Duplicate Clip") : juce::String ("Duplicate Notes"));
+    engine.session.apply (std::move (next), count > 1 ? "Duplicate " + torq::String (count) + " Clips"
+                                            : ids.size() == 1 ? torq::String ("Duplicate Clip") : torq::String ("Duplicate Notes"));
 }
 
 void MultitrackView::splitSelectedClip()
@@ -5452,10 +5452,10 @@ void MultitrackView::splitSelectedClip()
         engine.session.apply (std::move (next), count > 1 ? "Split Clips" : ! notes.empty() && audio.empty() ? "Split Notes" : "Split Clip");
 }
 
-bool MultitrackView::splitAllTracksAt (juce::int64 frame)
+bool MultitrackView::splitAllTracksAt (torq::int64 frame)
 {
     auto next = *engine.session.getState();
-    std::vector<juce::uint32> audio, notes;
+    std::vector<torq::uint32> audio, notes;
 
     for (const auto& t : next.tracks)
     {
@@ -5486,17 +5486,17 @@ bool MultitrackView::splitAllTracksAt (juce::int64 frame)
     return true;
 }
 
-juce::int64 MultitrackView::toZeroCrossing (const SessionClip& c, juce::int64 frame) const
+torq::int64 MultitrackView::toZeroCrossing (const SessionClip& c, torq::int64 frame) const
 {
     if (! zeroCrossings)
         return frame;
 
-    return SessionEdits::zeroCrossingNear (c, frame, (juce::int64) std::llround (zeroCrossingReach * shown().sampleRate));
+    return SessionEdits::zeroCrossingNear (c, frame, (torq::int64) std::llround (zeroCrossingReach * shown().sampleRate));
 }
 
 namespace
 {
-    bool allSelected (const SessionState& s, const std::vector<juce::uint32>& ids, bool SessionClip::* flag)
+    bool allSelected (const SessionState& s, const std::vector<torq::uint32>& ids, bool SessionClip::* flag)
     {
         return ! ids.empty() && std::all_of (ids.begin(), ids.end(), [&s, flag] (auto id)
         {
@@ -5559,28 +5559,28 @@ void MultitrackView::setSelectedClipsMuted (bool muted)
         changed += SessionEdits::setNoteClipMuted (next, id, muted) ? 1 : 0;
 
     if (changed > 0)
-        engine.session.apply (std::move (next), juce::String (muted ? "Mute " : "Unmute ") + (changed > 1 ? juce::String (changed) + " Clips" : juce::String ("Clip")));
+        engine.session.apply (std::move (next), torq::String (muted ? "Mute " : "Unmute ") + (changed > 1 ? torq::String (changed) + " Clips" : torq::String ("Clip")));
 }
 
 bool MultitrackView::showMarker (int index)
 {
     const auto& markers = shown().markers;
 
-    if (! juce::isPositiveAndBelow (index, (int) markers.size()))
+    if (! torq::isPositiveAndBelow (index, (int) markers.size()))
         return false;
 
     const auto m = markers[(size_t) index];
-    setTimeSelection (m.isRegion() ? juce::Range<juce::int64> (m.start, m.getEnd()) : juce::Range<juce::int64>());
+    setTimeSelection (m.isRegion() ? torq::Range<torq::int64> (m.start, m.getEnd()) : torq::Range<torq::int64>());
     showFrame (m.start);
     return true;
 }
 
-void MultitrackView::showFrame (juce::int64 frame)
+void MultitrackView::showFrame (torq::int64 frame)
 {
     setCursor (frame);
 
     // A tenth of the way in unless it is in view already.
-    const auto width = (double) juce::jmax (1, timelineArea().getWidth()) * framesPerPixel;
+    const auto width = (double) torq::jmax (1, timelineArea().getWidth()) * framesPerPixel;
 
     if ((double) frame < viewStart || (double) frame >= viewStart + width)
         setView ((double) frame - width * 0.1, framesPerPixel);
@@ -5590,7 +5590,7 @@ bool MultitrackView::deleteMarker (int index)
 {
     auto next = *engine.session.getState();
 
-    if (! juce::isPositiveAndBelow (index, (int) next.markers.size()))
+    if (! torq::isPositiveAndBelow (index, (int) next.markers.size()))
         return false;
 
     const auto name = next.markers[(size_t) index].name;
@@ -5605,7 +5605,7 @@ bool MultitrackView::selectAdjacentClip (bool forwards)
     const auto selected = s.findClip (selectedClip);
     const auto trackIndex = selected.has_value() ? selected->first : getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (trackIndex, (int) s.tracks.size()))
+    if (! torq::isPositiveAndBelow (trackIndex, (int) s.tracks.size()))
         return false;
 
     // The track's clips in time order (by id where two start together).
@@ -5622,7 +5622,7 @@ bool MultitrackView::selectAdjacentClip (bool forwards)
         const auto at = std::find_if (clips.begin(), clips.end(), [this] (auto* c) { return c->id == selectedClip; });
         const auto index = (int) std::distance (clips.begin(), at) + (forwards ? 1 : -1);
 
-        if (juce::isPositiveAndBelow (index, (int) clips.size()))
+        if (torq::isPositiveAndBelow (index, (int) clips.size()))
             target = clips[(size_t) index];
     }
     else if (forwards)
@@ -5639,7 +5639,7 @@ bool MultitrackView::selectAdjacentClip (bool forwards)
     return target != nullptr && showClip (target->id);
 }
 
-bool MultitrackView::showClip (juce::uint32 clipId)
+bool MultitrackView::showClip (torq::uint32 clipId)
 {
     const auto where = shown().findClip (clipId);
 
@@ -5653,7 +5653,7 @@ bool MultitrackView::showClip (juce::uint32 clipId)
 
     // Horizontally, a tenth of the way in unless it starts in view already; vertically, its lane
     // in view.
-    const auto width = (double) juce::jmax (1, timelineArea().getWidth()) * framesPerPixel;
+    const auto width = (double) torq::jmax (1, timelineArea().getWidth()) * framesPerPixel;
 
     if ((double) clip.position < viewStart || (double) clip.position >= viewStart + width)
         setView ((double) clip.position - width * 0.1, framesPerPixel);
@@ -5678,7 +5678,7 @@ bool MultitrackView::showClip (juce::uint32 clipId)
 
 void MultitrackView::scrollToTrack (int track)
 {
-    const auto visible = juce::jmax (1, timelineArea().getHeight());
+    const auto visible = torq::jmax (1, timelineArea().getHeight());
     const auto top = trackY (track);
 
     if (top < scrollY || top + laneHeight > scrollY + visible)
@@ -5739,12 +5739,12 @@ void MultitrackView::setSelectedClipsFadeShape (bool fadeOut, FadeShape shape)
         engine.session.apply (std::move (next), fadeOut ? "Fade Out Shape" : "Fade In Shape");
 }
 
-juce::String MultitrackView::crossfadeSelectedClips (double seconds)
+torq::String MultitrackView::crossfadeSelectedClips (double seconds)
 {
     auto next = *engine.session.getState();
     const auto selected = getSelectedClips();
-    const auto length = (juce::int64) std::llround (seconds * next.sampleRate);
-    juce::String reason = selected.size() < 2 ? "Select two clips that touch or overlap on one track." : "";
+    const auto length = (torq::int64) std::llround (seconds * next.sampleRate);
+    torq::String reason = selected.size() < 2 ? "Select two clips that touch or overlap on one track." : "";
     auto made = 0;
 
     for (int t = 0; t < (int) next.tracks.size(); ++t)
@@ -5758,7 +5758,7 @@ juce::String MultitrackView::crossfadeSelectedClips (double seconds)
         std::sort (clips.begin(), clips.end(), [] (auto* a, auto* b) { return a->position < b->position; });
         // Clips that already overlap keep the whole overlap as their crossfade; clips that only
         // touch get the length asked for.
-        std::vector<std::tuple<juce::uint32, juce::uint32, juce::int64>> pairs;
+        std::vector<std::tuple<torq::uint32, torq::uint32, torq::int64>> pairs;
 
         for (size_t i = 1; i < clips.size(); ++i)
         {
@@ -5779,11 +5779,11 @@ juce::String MultitrackView::crossfadeSelectedClips (double seconds)
     if (made == 0)
         return reason.isNotEmpty() ? reason : "Select two clips that touch or overlap on one track.";
 
-    engine.session.apply (std::move (next), made > 1 ? "Crossfade " + juce::String (made) + " Joins" : juce::String ("Crossfade Clips"));
+    engine.session.apply (std::move (next), made > 1 ? "Crossfade " + torq::String (made) + " Joins" : torq::String ("Crossfade Clips"));
     return {};
 }
 
-juce::Rectangle<int> MultitrackView::crossfadeBounds (const SessionEdits::Crossfade& x) const
+torq::Rectangle<int> MultitrackView::crossfadeBounds (const SessionEdits::Crossfade& x) const
 {
     const auto where = shown().findClip (x.in);
 
@@ -5791,15 +5791,15 @@ juce::Rectangle<int> MultitrackView::crossfadeBounds (const SessionEdits::Crossf
         return {};
 
     const auto r = clipBounds (where->first, shown().tracks[(size_t) where->first].clips[(size_t) where->second]);
-    return juce::Rectangle<int>::leftTopRightBottom (juce::roundToInt (xForFrame (x.start)), r.getY() + 16,
-                                                     juce::roundToInt (xForFrame (x.end)), r.getBottom());
+    return torq::Rectangle<int>::leftTopRightBottom (torq::roundToInt (xForFrame (x.start)), r.getY() + 16,
+                                                     torq::roundToInt (xForFrame (x.end)), r.getBottom());
 }
 
-std::optional<std::pair<SessionEdits::Crossfade, MultitrackView::Drag>> MultitrackView::crossfadeDragAt (juce::Point<int> p) const
+std::optional<std::pair<SessionEdits::Crossfade, MultitrackView::Drag>> MultitrackView::crossfadeDragAt (torq::Point<int> p) const
 {
     const auto t = trackAt (p.y);
 
-    if (tool != Tool::select || p.x < listWidth || ! juce::isPositiveAndBelow (t, (int) shown().tracks.size()))
+    if (tool != Tool::select || p.x < listWidth || ! torq::isPositiveAndBelow (t, (int) shown().tracks.size()))
         return std::nullopt;
 
     for (const auto& x : SessionEdits::crossfadesOn (shown(), t))
@@ -5809,12 +5809,12 @@ std::optional<std::pair<SessionEdits::Crossfade, MultitrackView::Drag>> Multitra
         if (b.getHeight() <= 0 || p.y < b.getY() || p.y >= b.getBottom() || p.x < b.getX() - 3 || p.x > b.getRight() + 3)
             continue;
 
-        const auto locked = [this] (juce::uint32 id) { const auto w = shown().findClip (id); return shown().tracks[(size_t) w->first].clips[(size_t) w->second].locked; };
+        const auto locked = [this] (torq::uint32 id) { const auto w = shown().findClip (id); return shown().tracks[(size_t) w->first].clips[(size_t) w->second].locked; };
 
         if (locked (x.out) || locked (x.in))
             return std::nullopt;
 
-        const auto grab = juce::jmax (1, juce::jmin (4, b.getWidth() / 3));
+        const auto grab = torq::jmax (1, torq::jmin (4, b.getWidth() / 3));
         const auto onEdge = std::abs (p.x - b.getX()) <= grab || std::abs (p.x - b.getRight()) <= grab;
         return std::pair (x, onEdge ? Drag::crossfadeLength : Drag::crossfadeMove);
     }
@@ -5822,15 +5822,15 @@ std::optional<std::pair<SessionEdits::Crossfade, MultitrackView::Drag>> Multitra
     return std::nullopt;
 }
 
-std::optional<std::pair<juce::uint32, juce::uint32>> MultitrackView::overlapAt (juce::Point<int> p) const
+std::optional<std::pair<torq::uint32, torq::uint32>> MultitrackView::overlapAt (torq::Point<int> p) const
 {
     const auto t = trackAt (p.y);
 
-    if (tool != Tool::select || p.x < listWidth || ! juce::isPositiveAndBelow (t, (int) shown().tracks.size())
+    if (tool != Tool::select || p.x < listWidth || ! torq::isPositiveAndBelow (t, (int) shown().tracks.size())
         || shown().tracks[(size_t) t].hidden)
         return std::nullopt;
 
-    const auto frame = (juce::int64) frameForX ((float) p.x);
+    const auto frame = (torq::int64) frameForX ((float) p.x);
     std::vector<const SessionClip*> clips;
 
     for (const auto& c : shown().tracks[(size_t) t].clips)
@@ -5860,7 +5860,7 @@ std::optional<std::pair<juce::uint32, juce::uint32>> MultitrackView::overlapAt (
     return std::nullopt;
 }
 
-juce::String MultitrackView::crossfadeOverlap (juce::uint32 out, juce::uint32 in, bool thenEdit)
+torq::String MultitrackView::crossfadeOverlap (torq::uint32 out, torq::uint32 in, bool thenEdit)
 {
     auto next = *engine.session.getState();
     const auto o = next.findClip (out), i = next.findClip (in);
@@ -5871,7 +5871,7 @@ juce::String MultitrackView::crossfadeOverlap (juce::uint32 out, juce::uint32 in
     const auto overlap = next.tracks[(size_t) o->first].clips[(size_t) o->second].getEnd()
                        - next.tracks[(size_t) i->first].clips[(size_t) i->second].position;
 
-    if (const auto why = SessionEdits::crossfadeClips (next, out, in, juce::jmax ((juce::int64) 2, overlap)); why.isNotEmpty())
+    if (const auto why = SessionEdits::crossfadeClips (next, out, in, torq::jmax ((torq::int64) 2, overlap)); why.isNotEmpty())
         return why;
 
     const auto made = SessionEdits::crossfadeBetween (next, out, in);
@@ -5900,9 +5900,9 @@ std::vector<SessionEdits::Crossfade> MultitrackView::selectedCrossfades() const
     return chosen;
 }
 
-juce::PopupMenu MultitrackView::crossfadeMenu (const SessionEdits::Crossfade& x)
+torq::PopupMenu MultitrackView::crossfadeMenu (const SessionEdits::Crossfade& x)
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto o = shown().findClip (x.out), i = shown().findClip (x.in);
 
     if (! o.has_value() || ! i.has_value())
@@ -5910,7 +5910,7 @@ juce::PopupMenu MultitrackView::crossfadeMenu (const SessionEdits::Crossfade& x)
 
     const auto outShape = shown().tracks[(size_t) o->first].clips[(size_t) o->second].fadeOutShape;
     const auto inShape = shown().tracks[(size_t) i->first].clips[(size_t) i->second].fadeInShape;
-    const juce::Component::SafePointer<MultitrackView> safe (this);
+    const torq::Component::SafePointer<MultitrackView> safe (this);
     const auto shapes = [safe, x] (FadeShape out, FadeShape in)
     {
         return [safe, x, out, in]
@@ -5937,7 +5937,7 @@ juce::PopupMenu MultitrackView::crossfadeMenu (const SessionEdits::Crossfade& x)
     using SessionEdits::equalGainShape, SessionEdits::equalPowerShape;
     menu.addItem ("Equal Gain (S-Curve)", true, outShape == equalGainShape && inShape == equalGainShape, shapes (equalGainShape, equalGainShape));
     menu.addItem ("Equal Power", true, outShape == equalPowerShape && inShape == equalPowerShape, shapes (equalPowerShape, equalPowerShape));
-    juce::PopupMenu outSide, inSide;
+    torq::PopupMenu outSide, inSide;
 
     for (auto shape : FadeShapes::all)
     {
@@ -5956,7 +5956,7 @@ juce::PopupMenu MultitrackView::crossfadeMenu (const SessionEdits::Crossfade& x)
     return menu;
 }
 
-void MultitrackView::setSelectedClipsFlag (bool (*set) (SessionState&, juce::uint32, bool), bool on, const juce::String& verb)
+void MultitrackView::setSelectedClipsFlag (bool (*set) (SessionState&, torq::uint32, bool), bool on, const torq::String& verb)
 {
     auto next = *engine.session.getState();
     auto changed = 0;
@@ -5965,20 +5965,20 @@ void MultitrackView::setSelectedClipsFlag (bool (*set) (SessionState&, juce::uin
         changed += set (next, id, on) ? 1 : 0;
 
     if (changed > 0)
-        engine.session.apply (std::move (next), verb + (changed > 1 ? juce::String (changed) + " Clips" : juce::String ("Clip")));
+        engine.session.apply (std::move (next), verb + (changed > 1 ? torq::String (changed) + " Clips" : torq::String ("Clip")));
 }
 
-void MultitrackView::setTrackHidden (juce::uint32 trackId, bool hidden)
+void MultitrackView::setTrackHidden (torq::uint32 trackId, bool hidden)
 {
     editTrack (trackId, hidden ? "Hide Track" : "Show Track", false, [hidden] (SessionTrack& t) { t.hidden = hidden; });
 }
 
-juce::uint32 MultitrackView::addFolder()
+torq::uint32 MultitrackView::addFolder()
 {
     return addFolderAround (selectedTrackId);
 }
 
-juce::uint32 MultitrackView::addFolderAround (juce::uint32 trackId)
+torq::uint32 MultitrackView::addFolderAround (torq::uint32 trackId)
 {
     auto next = *engine.session.getState();
     const auto folderId = next.addFolder().id;
@@ -5996,7 +5996,7 @@ juce::uint32 MultitrackView::addFolderAround (juce::uint32 trackId)
     return folderId;
 }
 
-void MultitrackView::setFolderCollapsed (juce::uint32 folderId, bool collapsed)
+void MultitrackView::setFolderCollapsed (torq::uint32 folderId, bool collapsed)
 {
     const auto* folder = engine.session.getState()->findTrack (folderId);
 
@@ -6004,7 +6004,7 @@ void MultitrackView::setFolderCollapsed (juce::uint32 folderId, bool collapsed)
         editTrack (folderId, collapsed ? "Collapse Folder" : "Expand Folder", false, [collapsed] (SessionTrack& t) { t.collapsed = collapsed; });
 }
 
-juce::uint32 MultitrackView::addVca (juce::uint32 joining)
+torq::uint32 MultitrackView::addVca (torq::uint32 joining)
 {
     auto next = *engine.session.getState();
     const auto vcaId = next.addVca().id;
@@ -6013,7 +6013,7 @@ juce::uint32 MultitrackView::addVca (juce::uint32 joining)
     return vcaId;
 }
 
-void MultitrackView::setTrackVca (juce::uint32 trackId, juce::uint32 vcaId)
+void MultitrackView::setTrackVca (torq::uint32 trackId, torq::uint32 vcaId)
 {
     auto next = *engine.session.getState();
 
@@ -6021,7 +6021,7 @@ void MultitrackView::setTrackVca (juce::uint32 trackId, juce::uint32 vcaId)
         engine.session.apply (std::move (next), vcaId != 0 ? "Join VCA Fader" : "Leave VCA Fader");
 }
 
-void MultitrackView::setTrackFolder (juce::uint32 trackId, juce::uint32 folderId)
+void MultitrackView::setTrackFolder (torq::uint32 trackId, torq::uint32 folderId)
 {
     auto next = *engine.session.getState();
 
@@ -6060,7 +6060,7 @@ int MultitrackView::quantizeSelectedClips()
     const auto targets = snapTargets (0, false);
     const auto map = next.tempoMap();
 
-    const auto nearest = [&] (juce::int64 frame)
+    const auto nearest = [&] (torq::int64 frame)
     {
         if (targets.beatGrid.has_value())
         {
@@ -6068,14 +6068,14 @@ int MultitrackView::quantizeSelectedClips()
             return frame - below <= above - frame ? below : above;
         }
 
-        const auto step = juce::jmax ((juce::int64) 1, targets.gridStep);
-        return (juce::int64) std::llround ((double) frame / (double) step) * step;
+        const auto step = torq::jmax ((torq::int64) 1, targets.gridStep);
+        return (torq::int64) std::llround ((double) frame / (double) step) * step;
     };
     const auto moved = SessionEdits::quantizeClips (next, getSelectedClips(), nearest)
                      + SessionEdits::quantizeNoteClips (next, getSelectedNoteClips(), nearest);
 
     if (moved > 0)
-        engine.session.apply (std::move (next), moved > 1 ? "Quantize " + juce::String (moved) + " Clips" : juce::String ("Quantize Clip"));
+        engine.session.apply (std::move (next), moved > 1 ? "Quantize " + torq::String (moved) + " Clips" : torq::String ("Quantize Clip"));
 
     return moved;
 }
@@ -6205,7 +6205,7 @@ bool MultitrackView::copyRange()
             copiedNotes.emplace_back (t, c);
 
         if (! time.tracks[(size_t) t].clips.empty() || ! time.tracks[(size_t) t].noteClips.empty())
-            topmost = juce::jmin (topmost, t);
+            topmost = torq::jmin (topmost, t);
     }
 
     if (copied.empty() && copiedNotes.empty())
@@ -6264,7 +6264,7 @@ bool MultitrackView::deleteRange (bool cutting)
 
 bool MultitrackView::canPasteTime() const
 {
-    return copiedTime.length > 0 && juce::exactlyEqual (copiedTime.sampleRate, engine.session.getState()->sampleRate);
+    return copiedTime.length > 0 && torq::exactlyEqual (copiedTime.sampleRate, engine.session.getState()->sampleRate);
 }
 
 bool MultitrackView::pasteTime()
@@ -6295,7 +6295,7 @@ bool MultitrackView::duplicateTimeSelection()
     return true;
 }
 
-juce::uint32 MultitrackView::duplicateSelectedTrack()
+torq::uint32 MultitrackView::duplicateSelectedTrack()
 {
     auto next = *engine.session.getState();
     const auto id = SessionEdits::duplicateTrack (next, getSelectedTrack());
@@ -6314,7 +6314,7 @@ void MultitrackView::deleteSelectedTrack()
     deleteTrack (selectedTrackId);
 }
 
-void MultitrackView::deleteTrack (juce::uint32 trackId, bool withItsTracks)
+void MultitrackView::deleteTrack (torq::uint32 trackId, bool withItsTracks)
 {
     auto next = *engine.session.getState();
     const auto* track = next.findTrack (trackId);
@@ -6322,9 +6322,9 @@ void MultitrackView::deleteTrack (juce::uint32 trackId, bool withItsTracks)
     if (track == nullptr || track->isMaster)
         return;
 
-    const auto description = track->isFolder ? juce::String (withItsTracks ? "Delete Folder and Its Tracks" : "Delete Folder")
-                           : track->isBus ? juce::String ("Delete Bus") : juce::String ("Delete Track");
-    std::vector<juce::uint32> gone { trackId };
+    const auto description = track->isFolder ? torq::String (withItsTracks ? "Delete Folder and Its Tracks" : "Delete Folder")
+                           : track->isBus ? torq::String ("Delete Bus") : torq::String ("Delete Track");
+    std::vector<torq::uint32> gone { trackId };
 
     if (track->isFolder && withItsTracks)
         for (auto& t : next.tracks)
@@ -6342,7 +6342,7 @@ void MultitrackView::deleteTrack (juce::uint32 trackId, bool withItsTracks)
     engine.session.apply (std::move (next), description);
 }
 
-juce::int64 MultitrackView::gridStepFrom (juce::int64 frame, bool later) const
+torq::int64 MultitrackView::gridStepFrom (torq::int64 frame, bool later) const
 {
     const auto& s = shown();
 
@@ -6352,16 +6352,16 @@ juce::int64 MultitrackView::gridStepFrom (juce::int64 frame, bool later) const
         const auto map = s.tempoMap();
         const auto grid = snapGrid();
         const auto [below, above] = map.linesAround (frame, grid);
-        return juce::jmax ((juce::int64) 0, later ? above : below < frame ? below : map.linesAround (below - 1, grid).first);
+        return torq::jmax ((torq::int64) 0, later ? above : below < frame ? below : map.linesAround (below - 1, grid).first);
     }
 
-    const auto step = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (rulerTick() * s.sampleRate));
+    const auto step = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (rulerTick() * s.sampleRate));
     const auto below = frame >= 0 ? frame / step * step : -((-frame + step - 1) / step) * step;
 
     if (later)
         return below + step;
 
-    return juce::jmax ((juce::int64) 0, below < frame ? below : below - step);
+    return torq::jmax ((torq::int64) 0, below < frame ? below : below - step);
 }
 
 void MultitrackView::nudge (bool later)
@@ -6378,7 +6378,7 @@ void MultitrackView::nudge (bool later)
     // By the step from the clip clicked last (audio or notes); the rest keep their distance from it.
     const auto current = engine.session.getState();
     const auto& s = *current;
-    juce::int64 start = 0;
+    torq::int64 start = 0;
 
     if (const auto primary = s.findClip (isClipSelected (selectedClip) ? selectedClip : ids.empty() ? 0 : ids.front()))
         start = s.tracks[(size_t) primary->first].clips[(size_t) primary->second].position;
@@ -6394,18 +6394,18 @@ bool MultitrackView::moveSelectedClipsToCursor()
     const auto noteIds = getSelectedNoteClips();
     const auto current = engine.session.getState();
     const auto& s = *current;
-    auto earliest = std::numeric_limits<juce::int64>::max();
+    auto earliest = std::numeric_limits<torq::int64>::max();
 
     for (auto id : ids)
     {
         const auto where = s.findClip (id);
-        earliest = juce::jmin (earliest, s.tracks[(size_t) where->first].clips[(size_t) where->second].position);
+        earliest = torq::jmin (earliest, s.tracks[(size_t) where->first].clips[(size_t) where->second].position);
     }
 
     for (auto id : noteIds)
     {
         const auto where = s.findNoteClip (id);
-        earliest = juce::jmin (earliest, s.tracks[(size_t) where->first].noteClips[(size_t) where->second].position);
+        earliest = torq::jmin (earliest, s.tracks[(size_t) where->first].noteClips[(size_t) where->second].position);
     }
 
     return (! ids.empty() || ! noteIds.empty())
@@ -6428,17 +6428,17 @@ int MultitrackView::trimSelectedClipsToCursor (bool start)
     }
 
     if (trimmed > 0)
-        engine.session.apply (std::move (next), juce::String (start ? "Trim Start" : "Trim End") + (trimmed > 1 ? " of Clips" : "") + " to Cursor");
+        engine.session.apply (std::move (next), torq::String (start ? "Trim Start" : "Trim End") + (trimmed > 1 ? " of Clips" : "") + " to Cursor");
 
     return trimmed;
 }
 
-bool MultitrackView::moveSelectedClips (juce::int64 delta, const juce::String& description, bool merge)
+bool MultitrackView::moveSelectedClips (torq::int64 delta, const torq::String& description, bool merge)
 {
     const auto ids = getSelectedClips();
     const auto noteIds = getSelectedNoteClips();
     auto next = *engine.session.getState();
-    auto earliest = std::numeric_limits<juce::int64>::max();
+    auto earliest = std::numeric_limits<torq::int64>::max();
 
     // The clips, audio and notes, move together or not at all, and none before the session's start.
     for (auto id : ids)
@@ -6449,16 +6449,16 @@ bool MultitrackView::moveSelectedClips (juce::int64 delta, const juce::String& d
         if (c.locked)
             return false;
 
-        earliest = juce::jmin (earliest, c.position);
+        earliest = torq::jmin (earliest, c.position);
     }
 
     for (auto id : noteIds)
     {
         const auto where = next.findNoteClip (id);
-        earliest = juce::jmin (earliest, next.tracks[(size_t) where->first].noteClips[(size_t) where->second].position);
+        earliest = torq::jmin (earliest, next.tracks[(size_t) where->first].noteClips[(size_t) where->second].position);
     }
 
-    delta = juce::jmax (delta, -earliest);
+    delta = torq::jmax (delta, -earliest);
 
     if ((ids.empty() && noteIds.empty()) || delta == 0)
         return false;
@@ -6483,18 +6483,18 @@ bool MultitrackView::moveSelectedClips (juce::int64 delta, const juce::String& d
     return true;
 }
 
-void MultitrackView::setTrackColour (juce::uint32 trackId, int colour)
+void MultitrackView::setTrackColour (torq::uint32 trackId, int colour)
 {
     editTrack (trackId, "Track Colour", false,
-               [colour] (SessionTrack& t) { t.colour = juce::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1; });
+               [colour] (SessionTrack& t) { t.colour = torq::isPositiveAndBelow (colour, (int) TrackColours::palette.size()) ? colour : -1; });
 }
 
-void MultitrackView::setTrackFiveOne (juce::uint32 trackId, bool fiveOne)
+void MultitrackView::setTrackFiveOne (torq::uint32 trackId, bool fiveOne)
 {
     setTrackChannels (trackId, fiveOne ? 6 : 2);
 }
 
-void MultitrackView::setTrackChannels (juce::uint32 trackId, int channels)
+void MultitrackView::setTrackChannels (torq::uint32 trackId, int channels)
 {
     auto next = *engine.session.getState();
 
@@ -6502,7 +6502,7 @@ void MultitrackView::setTrackChannels (juce::uint32 trackId, int channels)
         engine.session.apply (std::move (next), channels == 8 ? "7.1 Track" : channels == 6 ? "5.1 Track" : "Stereo Track");
 }
 
-void MultitrackView::setTrackPolarityInverted (juce::uint32 trackId, bool inverted)
+void MultitrackView::setTrackPolarityInverted (torq::uint32 trackId, bool inverted)
 {
     editTrack (trackId, inverted ? "Invert Polarity" : "Restore Polarity", false, [inverted] (SessionTrack& t) { t.invertPolarity = inverted; });
 }
@@ -6535,15 +6535,15 @@ bool MultitrackView::clearAllMutes()
     return changed;
 }
 
-void MultitrackView::setTrackSoloSafe (juce::uint32 trackId, bool safe)
+void MultitrackView::setTrackSoloSafe (torq::uint32 trackId, bool safe)
 {
     editTrack (trackId, safe ? "Solo Safe" : "Not Solo Safe", false, [safe] (SessionTrack& t) { t.soloSafe = safe; });
 }
 
-void MultitrackView::setTrackGroup (juce::uint32 trackId, int group)
+void MultitrackView::setTrackGroup (torq::uint32 trackId, int group)
 {
-    editTrack (trackId, group == 0 ? juce::String ("Ungroup Track") : "Group " + juce::String (group), false,
-               [group] (SessionTrack& t) { t.group = juce::jlimit (0, SessionTrack::maxGroups, group); });
+    editTrack (trackId, group == 0 ? torq::String ("Ungroup Track") : "Group " + torq::String (group), false,
+               [group] (SessionTrack& t) { t.group = torq::jlimit (0, SessionTrack::maxGroups, group); });
 }
 
 void MultitrackView::updateHeaderMeters()
@@ -6578,7 +6578,7 @@ void MultitrackView::updateHeaderMeters()
     }
 }
 
-float MultitrackView::getHeaderLevel (juce::uint32 trackId, int channel) const
+float MultitrackView::getHeaderLevel (torq::uint32 trackId, int channel) const
 {
     for (auto& h : headers)
         if (h->trackId == trackId)
@@ -6587,7 +6587,7 @@ float MultitrackView::getHeaderLevel (juce::uint32 trackId, int channel) const
     return 0.0f;
 }
 
-float MultitrackView::getHeaderHold (juce::uint32 trackId, int channel) const
+float MultitrackView::getHeaderHold (torq::uint32 trackId, int channel) const
 {
     for (auto& h : headers)
         if (h->trackId == trackId)
@@ -6596,7 +6596,7 @@ float MultitrackView::getHeaderHold (juce::uint32 trackId, int channel) const
     return 0.0f;
 }
 
-bool MultitrackView::hasHeaderClipped (juce::uint32 trackId) const
+bool MultitrackView::hasHeaderClipped (torq::uint32 trackId) const
 {
     for (auto& h : headers)
         if (h->trackId == trackId)
@@ -6605,7 +6605,7 @@ bool MultitrackView::hasHeaderClipped (juce::uint32 trackId) const
     return false;
 }
 
-bool MultitrackView::isHeaderShowingInput (juce::uint32 trackId) const
+bool MultitrackView::isHeaderShowingInput (torq::uint32 trackId) const
 {
     for (auto& h : headers)
         if (h->trackId == trackId)
@@ -6617,7 +6617,7 @@ bool MultitrackView::isHeaderShowingInput (juce::uint32 trackId) const
 bool MultitrackView::dropsIntoFolder (int from, int to) const
 {
     const auto& tracks = shown().tracks;
-    return juce::isPositiveAndBelow (from, (int) tracks.size()) && juce::isPositiveAndBelow (to, (int) tracks.size())
+    return torq::isPositiveAndBelow (from, (int) tracks.size()) && torq::isPositiveAndBelow (to, (int) tracks.size())
         && tracks[(size_t) to].isFolder && ! tracks[(size_t) from].isFolder && tracks[(size_t) from].folderId != tracks[(size_t) to].id;
 }
 
@@ -6626,7 +6626,7 @@ void MultitrackView::dropTrack (int from, int to)
     auto next = *engine.session.getState();
     const auto count = (int) next.tracks.size();
 
-    if (! juce::isPositiveAndBelow (from, count) || ! juce::isPositiveAndBelow (to, count) || next.tracks[(size_t) from].isFolder)
+    if (! torq::isPositiveAndBelow (from, count) || ! torq::isPositiveAndBelow (to, count) || next.tracks[(size_t) from].isFolder)
     {
         moveTrack (from, to);
         return;
@@ -6634,7 +6634,7 @@ void MultitrackView::dropTrack (int from, int to)
 
     const auto trackId = next.tracks[(size_t) from].id;
     const auto& target = next.tracks[(size_t) to];
-    juce::uint32 folderId = target.folderId;
+    torq::uint32 folderId = target.folderId;
     auto at = to;
 
     if (target.isFolder && next.tracks[(size_t) from].folderId != target.id)
@@ -6691,14 +6691,14 @@ bool MultitrackView::setLoopFromSelection()
             if (const auto at = s.findClip (id))
             {
                 const auto& c = s.tracks[(size_t) at->first].clips[(size_t) at->second];
-                range = range.isEmpty() ? juce::Range<juce::int64> (c.position, c.getEnd()) : range.getUnionWith ({ c.position, c.getEnd() });
+                range = range.isEmpty() ? torq::Range<torq::int64> (c.position, c.getEnd()) : range.getUnionWith ({ c.position, c.getEnd() });
             }
 
         for (auto id : getSelectedNoteClips())
             if (const auto at = s.findNoteClip (id))
             {
                 const auto& c = s.tracks[(size_t) at->first].noteClips[(size_t) at->second];
-                range = range.isEmpty() ? juce::Range<juce::int64> (c.position, c.getEnd()) : range.getUnionWith ({ c.position, c.getEnd() });
+                range = range.isEmpty() ? torq::Range<torq::int64> (c.position, c.getEnd()) : range.getUnionWith ({ c.position, c.getEnd() });
             }
     }
 
@@ -6718,7 +6718,7 @@ void MultitrackView::clearLoop()
     repaint();
 }
 
-MultitrackView::Drag MultitrackView::loopDragAt (juce::Point<int> p) const
+MultitrackView::Drag MultitrackView::loopDragAt (torq::Point<int> p) const
 {
     const auto loop = getLoop();
 
@@ -6726,7 +6726,7 @@ MultitrackView::Drag MultitrackView::loopDragAt (juce::Point<int> p) const
         return Drag::loopNew;
 
     const auto x0 = xForFrame (loop.getStart()), x1 = xForFrame (loop.getEnd());
-    const auto reach = juce::jmin (5.0f, (x1 - x0) / 3.0f);   // a short loop keeps a middle to grab
+    const auto reach = torq::jmin (5.0f, (x1 - x0) / 3.0f);   // a short loop keeps a middle to grab
 
     if (std::abs ((float) p.x - x0) <= reach)   return Drag::loopStart;
     if (std::abs ((float) p.x - x1) <= reach)   return Drag::loopEnd;
@@ -6734,7 +6734,7 @@ MultitrackView::Drag MultitrackView::loopDragAt (juce::Point<int> p) const
     return Drag::loopNew;
 }
 
-void MultitrackView::mouseDown (const juce::MouseEvent& e)
+void MultitrackView::mouseDown (const torq::MouseEvent& e)
 {
     const auto p = e.getPosition();
     drag = Drag::none;
@@ -6756,7 +6756,7 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
     if (p.x < listWidth)
     {
         if (e.mods.isPopupMenu() && p.y >= rulerHeight)
-            laneMenuAt (p).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            laneMenuAt (p).showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 
         return;
     }
@@ -6771,12 +6771,12 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
             if (id != 0)
                 showSectionMenu (id);
             else
-                arrangerMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+                arrangerMenu().showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 
             return;
         }
 
-        const auto frame = juce::jmax ((juce::int64) 0, frameForX ((float) p.x));
+        const auto frame = torq::jmax ((torq::int64) 0, frameForX ((float) p.x));
 
         if (const auto* sec = shown().findSection (id))
         {
@@ -6828,20 +6828,20 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
     {
         if (e.mods.isPopupMenu())
         {
-            juce::PopupMenu menu;
+            torq::PopupMenu menu;
             menu.addItem ("Loop to Selection", ! timeSelection.isEmpty() || ! getSelectedClips().empty() || ! getSelectedNoteClips().empty(),
-                          false, [safe = juce::Component::SafePointer<MultitrackView> (this)] { if (safe != nullptr) safe->setLoopFromSelection(); });
+                          false, [safe = torq::Component::SafePointer<MultitrackView> (this)] { if (safe != nullptr) safe->setLoopFromSelection(); });
             menu.addItem ("Clear Loop", ! getLoop().isEmpty(), false,
-                          [safe = juce::Component::SafePointer<MultitrackView> (this)] { if (safe != nullptr) safe->clearLoop(); });
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+                          [safe = torq::Component::SafePointer<MultitrackView> (this)] { if (safe != nullptr) safe->clearLoop(); });
+            menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
             return;
         }
 
-        const auto frame = juce::jmax ((juce::int64) 0, snappedToGrid (frameForX ((float) p.x)));
+        const auto frame = torq::jmax ((torq::int64) 0, snappedToGrid (frameForX ((float) p.x)));
         drag = loopDragAt (p);
         dragFrame = frame;
         loopGrab = frameForX ((float) p.x) - getLoop().getStart();
-        loopPreview = drag == Drag::loopNew ? std::optional<juce::Range<juce::int64>> {} : std::optional<juce::Range<juce::int64>> (getLoop());
+        loopPreview = drag == Drag::loopNew ? std::optional<torq::Range<torq::int64>> {} : std::optional<torq::Range<torq::int64>> (getLoop());
         return;
     }
 
@@ -6849,7 +6849,7 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
     if (p.y < timeRulerHeight && ! e.mods.isPopupMenu() && ! engine.getPlayer().isPlaying()
         && engine.getPlayer().getMode() == DocumentPlayerProcessor::Mode::session)
     {
-        const auto frame = juce::jlimit ((juce::int64) 0, shown().getLength(), frameForX ((float) p.x));
+        const auto frame = torq::jlimit ((torq::int64) 0, shown().getLength(), frameForX ((float) p.x));
         drag = Drag::scrub;
         engine.getPlayer().getScrubber().start (frame);
         setCursor (frame);
@@ -7020,7 +7020,7 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
         if (const auto xf = crossfadeDragAt (p))
         {
             selectTrack (xf->first.track);
-            crossfadeMenu (xf->first).showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+            crossfadeMenu (xf->first).showMenuAsync (torq::PopupMenu::Options().withMousePosition());
             return;
         }
 
@@ -7037,18 +7037,18 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
         selectTrack (hit->first);
 
         // Over two clips that overlap without a crossfade: making one comes first.
-        juce::PopupMenu first;
+        torq::PopupMenu first;
 
         if (const auto pair = overlapAt (p))
         {
-            const juce::Component::SafePointer<MultitrackView> safe (this);
+            const torq::Component::SafePointer<MultitrackView> safe (this);
             const auto make = [safe, pair] (bool edit)
             {
                 return [safe, pair, edit]
                 {
                     if (safe != nullptr)
                         if (const auto why = safe->crossfadeOverlap (pair->first, pair->second, edit); why.isNotEmpty())
-                            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Crossfade Clips", why);
+                            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Crossfade Clips", why);
                 };
             };
 
@@ -7063,7 +7063,7 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
     // A right-click anywhere else on the lanes: what can be added or done there.
     if (e.mods.isPopupMenu())
     {
-        laneMenuAt (p).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        laneMenuAt (p).showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         return;
     }
 
@@ -7193,9 +7193,9 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
             dragClip = clip;
             dragTrack = track;
             dragTake = lane->second;
-            dragFrame = juce::jlimit (clip.position, clip.getEnd(), snapped (frameForX ((float) p.x), 0, false));
+            dragFrame = torq::jlimit (clip.position, clip.getEnd(), snapped (frameForX ((float) p.x), 0, false));
             drag = Drag::compTake;
-            dragDescription = "Comp Take " + juce::String (dragTake + 1);
+            dragDescription = "Comp Take " + torq::String (dragTake + 1);
         }
 
         return;
@@ -7269,8 +7269,8 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
 
     // A band replaces the selection, note clips included (Shift adds to it); a click alone
     // leaves the note clips as they were.
-    rubberClips = e.mods.isShiftDown() ? selectedClips : std::set<juce::uint32>();
-    rubberNoteClips = e.mods.isShiftDown() ? selectedNoteClips : std::set<juce::uint32>();
+    rubberClips = e.mods.isShiftDown() ? selectedClips : std::set<torq::uint32>();
+    rubberNoteClips = e.mods.isShiftDown() ? selectedNoteClips : std::set<torq::uint32>();
     rubberStart = p;
     rubberBand = {};
     drag = Drag::rubberBand;
@@ -7280,28 +7280,28 @@ void MultitrackView::mouseDown (const juce::MouseEvent& e)
     selectTrack (trackAt (p.y));
 }
 
-void MultitrackView::mouseDrag (const juce::MouseEvent& e)
+void MultitrackView::mouseDrag (const torq::MouseEvent& e)
 {
     const auto p = e.getPosition();
 
     if (drag == Drag::sectionNew || drag == Drag::sectionMove || drag == Drag::sectionStart || drag == Drag::sectionEnd)
     {
-        const auto frame = juce::jmax ((juce::int64) 0, frameForX ((float) juce::jmax (listWidth, p.x)));
+        const auto frame = torq::jmax ((torq::int64) 0, frameForX ((float) torq::jmax (listWidth, p.x)));
         const auto* sec = shown().findSection (dragSection);
 
         if (drag == Drag::sectionNew)
-            sectionPreview = juce::Range<juce::int64>::between (dragFrame, juce::jmax ((juce::int64) 0, snappedToGrid (frame)));
+            sectionPreview = torq::Range<torq::int64>::between (dragFrame, torq::jmax ((torq::int64) 0, snappedToGrid (frame)));
         else if (sec == nullptr)
             sectionPreview.reset();
         else if (drag == Drag::sectionMove)
-            sectionPreview = juce::Range<juce::int64> (0, sec->length) + juce::jmax ((juce::int64) 0, snappedToGrid (frame - dragFrame));
+            sectionPreview = torq::Range<torq::int64> (0, sec->length) + torq::jmax ((torq::int64) 0, snappedToGrid (frame - dragFrame));
         else if (drag == Drag::sectionStart)
-            sectionPreview = juce::Range<juce::int64> (juce::jmin (sec->getEnd() - 1, juce::jmax ((juce::int64) 0, snappedToGrid (frame))), sec->getEnd());
+            sectionPreview = torq::Range<torq::int64> (torq::jmin (sec->getEnd() - 1, torq::jmax ((torq::int64) 0, snappedToGrid (frame))), sec->getEnd());
         else
-            sectionPreview = juce::Range<juce::int64> (sec->start, juce::jmax (sec->start + 1, snappedToGrid (frame)));
+            sectionPreview = torq::Range<torq::int64> (sec->start, torq::jmax (sec->start + 1, snappedToGrid (frame)));
 
         sectionCopy = e.mods.isAltDown();
-        setMouseCursor (drag == Drag::sectionMove && sectionCopy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (drag == Drag::sectionMove && sectionCopy ? torq::MouseCursor::CopyingCursor : torq::MouseCursor::NormalCursor);
         repaint();
         return;
     }
@@ -7323,15 +7323,15 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
 
         const auto& c = now->tracks[(size_t) where->first].clips[(size_t) where->second];
 
-        if (! juce::isPositiveAndBelow (dragWarp, (int) c.tempoFollow.warps.size()))
+        if (! torq::isPositiveAndBelow (dragWarp, (int) c.tempoFollow.warps.size()))
             return;
 
         auto warps = c.tempoFollow.warps;
-        const auto frame = juce::jmax ((juce::int64) 0, snapping ? snappedToGrid (frameForX ((float) juce::jmax (listWidth, p.x))) : frameForX ((float) p.x));
+        const auto frame = torq::jmax ((torq::int64) 0, snapping ? snappedToGrid (frameForX ((float) torq::jmax (listWidth, p.x))) : frameForX ((float) p.x));
         const auto low = dragWarp > 0 ? warps[(size_t) dragWarp - 1].beat : 0.0;
         const auto high = dragWarp + 1 < (int) warps.size() ? warps[(size_t) dragWarp + 1].beat : std::numeric_limits<double>::max();
         const auto room = 1.0e-3;
-        warps[(size_t) dragWarp].beat = juce::jlimit (low + room, high - room, now->tempoMap().beatPosition (frame) - dragWarpAnchor);
+        warps[(size_t) dragWarp].beat = torq::jlimit (low + room, high - room, now->tempoMap().beatPosition (frame) - dragWarpAnchor);
 
         if (warps != c.tempoFollow.warps)
         {
@@ -7347,19 +7347,19 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
 
     if (drag == Drag::loopNew || drag == Drag::loopMove || drag == Drag::loopStart || drag == Drag::loopEnd)
     {
-        const auto frame = juce::jmax ((juce::int64) 0, snappedToGrid (frameForX ((float) juce::jmax (listWidth, p.x))));
+        const auto frame = torq::jmax ((torq::int64) 0, snappedToGrid (frameForX ((float) torq::jmax (listWidth, p.x))));
         const auto loop = shown().loop;
 
         if (drag == Drag::loopNew)
-            loopPreview = juce::Range<juce::int64>::between (dragFrame, frame);
+            loopPreview = torq::Range<torq::int64>::between (dragFrame, frame);
         else if (drag == Drag::loopStart)
-            loopPreview = juce::Range<juce::int64>::between (frame, loop.getEnd());
+            loopPreview = torq::Range<torq::int64>::between (frame, loop.getEnd());
         else if (drag == Drag::loopEnd)
-            loopPreview = juce::Range<juce::int64>::between (loop.getStart(), frame);
+            loopPreview = torq::Range<torq::int64>::between (loop.getStart(), frame);
         else
         {
             // Moved whole, its start snapping as the mouse goes.
-            const auto start = juce::jmax ((juce::int64) 0, snappedToGrid (frameForX ((float) juce::jmax (listWidth, p.x)) - loopGrab));
+            const auto start = torq::jmax ((torq::int64) 0, snappedToGrid (frameForX ((float) torq::jmax (listWidth, p.x)) - loopGrab));
             loopPreview = loop.movedToStartAt (start);
         }
 
@@ -7369,7 +7369,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
 
     if (drag == Drag::scrub)
     {
-        const auto frame = juce::jlimit ((juce::int64) 0, shown().getLength(), frameForX ((float) juce::jmax (listWidth, p.x)));
+        const auto frame = torq::jlimit ((torq::int64) 0, shown().getLength(), frameForX ((float) torq::jmax (listWidth, p.x)));
         engine.getPlayer().getScrubber().moveTo (frame);
         setCursor (frame);
         return;
@@ -7379,9 +7379,9 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
     {
         // The band from where the mouse went down to here: the clips it crosses (a grouped clip
         // with its group) join the selection it began with.
-        const auto lanes = juce::Rectangle<int> (listWidth, rulerHeight, juce::jmax (0, getWidth() - listWidth), juce::jmax (0, getHeight() - rulerHeight));
-        rubberBand = juce::Rectangle<int>::leftTopRightBottom (juce::jmin (rubberStart.x, p.x), juce::jmin (rubberStart.y, p.y),
-                                                               juce::jmax (rubberStart.x, p.x), juce::jmax (rubberStart.y, p.y))
+        const auto lanes = torq::Rectangle<int> (listWidth, rulerHeight, torq::jmax (0, getWidth() - listWidth), torq::jmax (0, getHeight() - rulerHeight));
+        rubberBand = torq::Rectangle<int>::leftTopRightBottom (torq::jmin (rubberStart.x, p.x), torq::jmin (rubberStart.y, p.y),
+                                                               torq::jmax (rubberStart.x, p.x), torq::jmax (rubberStart.y, p.y))
                          .getIntersection (lanes);
         selectedClips = rubberClips;
         selectedNoteClips = rubberNoteClips;
@@ -7419,8 +7419,8 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
     {
         // Dragging selects the range between where the mouse went down and where it is now; the
         // cursor follows the range's start.
-        const auto frame = snappedToGrid (frameForX ((float) juce::jmax (listWidth, p.x)));
-        const auto range = juce::Range<juce::int64>::between (dragFrame, frame);
+        const auto frame = snappedToGrid (frameForX ((float) torq::jmax (listWidth, p.x)));
+        const auto range = torq::Range<torq::int64>::between (dragFrame, frame);
         setCursor (range.getStart());
         setTimeSelection (range);
 
@@ -7438,7 +7438,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
 
     if (drag == Drag::drawNotes)
     {
-        drawEnd = snapped (frameForX ((float) juce::jmax (listWidth, p.x)), 0, false);
+        drawEnd = snapped (frameForX ((float) torq::jmax (listWidth, p.x)), 0, false);
         repaint();
         return;
     }
@@ -7452,13 +7452,13 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
     if (drag == Drag::stretchNotesStart || drag == Drag::stretchNotesEnd)
     {
         const auto end = dragNoteClip.getEnd(), start = dragNoteClip.position;
-        const auto shortest = juce::jmax ((juce::int64) 1, (juce::int64) std::ceil ((double) dragNoteClip.length / 16.0));
+        const auto shortest = torq::jmax ((torq::int64) 1, (torq::int64) std::ceil ((double) dragNoteClip.length / 16.0));
         const auto longest = dragNoteClip.length * 16;
 
         if (drag == Drag::stretchNotesEnd)
-            stretchTo = { start, start + juce::jlimit (shortest, longest, snapped (end + delta) - start) };
+            stretchTo = { start, start + torq::jlimit (shortest, longest, snapped (end + delta) - start) };
         else
-            stretchTo = { end - juce::jlimit (juce::jmin (shortest, end), juce::jmin (longest, end), end - snapped (start + delta)), end };
+            stretchTo = { end - torq::jlimit (torq::jmin (shortest, end), torq::jmin (longest, end), end - snapped (start + delta)), end };
 
         repaint();
         return;
@@ -7468,13 +7468,13 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
     if (drag == Drag::stretchStart || drag == Drag::stretchEnd)
     {
         const auto end = dragClip.getEnd(), start = dragClip.position;
-        const auto shortest = (juce::int64) std::ceil ((double) dragClip.length * TimeStretch::shortest);
-        const auto longest = (juce::int64) std::floor ((double) dragClip.length * TimeStretch::longest);
+        const auto shortest = (torq::int64) std::ceil ((double) dragClip.length * TimeStretch::shortest);
+        const auto longest = (torq::int64) std::floor ((double) dragClip.length * TimeStretch::longest);
 
         if (drag == Drag::stretchEnd)
-            stretchTo = { start, start + juce::jlimit (shortest, longest, snapped (end + delta, dragClip.id) - start) };
+            stretchTo = { start, start + torq::jlimit (shortest, longest, snapped (end + delta, dragClip.id) - start) };
         else
-            stretchTo = { end - juce::jlimit (juce::jmin (shortest, end), juce::jmin (longest, end), end - snapped (start + delta, dragClip.id)), end };
+            stretchTo = { end - torq::jlimit (torq::jmin (shortest, end), torq::jmin (longest, end), end - snapped (start + delta, dragClip.id)), end };
 
         repaint();
         return;
@@ -7490,14 +7490,14 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
             auto earliest = dragClip.position;
 
             for (auto& c : dragGroup)
-                earliest = juce::jmin (earliest, c.position);
+                earliest = torq::jmin (earliest, c.position);
 
             for (auto& c : dragNoteGroup)
-                earliest = juce::jmin (earliest, c.position);
+                earliest = torq::jmin (earliest, c.position);
 
-            const auto target = dragGroup.empty() && dragNoteGroup.empty() ? juce::jlimit (0, (int) next.tracks.size(), trackAt (juce::jmax (rulerHeight, p.y)))
+            const auto target = dragGroup.empty() && dragNoteGroup.empty() ? torq::jlimit (0, (int) next.tracks.size(), trackAt (torq::jmax (rulerHeight, p.y)))
                                                                            : dragTrack;
-            auto position = dragClip.position + juce::jmax (delta, -earliest);
+            auto position = dragClip.position + torq::jmax (delta, -earliest);
 
             if (snapping)
             {
@@ -7507,7 +7507,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
                     targets.ignoreClips.push_back (c.id);
 
                 position += SessionSnap::snapSpan (*state, { position, position + dragClip.length }, snapTolerance(), targets);
-                position = juce::jmax (position, dragClip.position - earliest);
+                position = torq::jmax (position, dragClip.position - earliest);
             }
 
             SessionEdits::moveClip (next, dragClip.id, target, position);
@@ -7528,17 +7528,17 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
             auto earliest = dragNoteClip.position;
 
             for (auto& c : dragNoteGroup)
-                earliest = juce::jmin (earliest, c.position);
+                earliest = torq::jmin (earliest, c.position);
 
             for (auto& c : dragGroup)
-                earliest = juce::jmin (earliest, c.position);
+                earliest = torq::jmin (earliest, c.position);
 
             const auto alone = dragNoteGroup.empty() && dragGroup.empty();
-            const auto target = alone ? juce::jlimit (0, (int) next.tracks.size(), trackAt (juce::jmax (rulerHeight, p.y))) : dragTrack;
-            auto position = dragNoteClip.position + juce::jmax (delta, -earliest);
+            const auto target = alone ? torq::jlimit (0, (int) next.tracks.size(), trackAt (torq::jmax (rulerHeight, p.y))) : dragTrack;
+            auto position = dragNoteClip.position + torq::jmax (delta, -earliest);
 
             if (snapping)
-                position = juce::jmax (dragNoteClip.position - earliest,
+                position = torq::jmax (dragNoteClip.position - earliest,
                                        position + SessionSnap::snapSpan (*state, { position, position + dragNoteClip.length }, snapTolerance(), snapTargets (0, true)));
 
             SessionEdits::moveNoteClip (next, dragNoteClip.id, target, position);
@@ -7570,7 +7570,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
             // The edge follows the mouse and the other mirrors it about the join.
             const auto at = snapped (frameForX ((float) p.x), dragCrossfade.in);
             // Twice as far from the join as the mouse is, and never shorter than a crossfade can be.
-            SessionEdits::setCrossfadeLength (next, dragCrossfade.out, dragCrossfade.in, juce::jmax ((juce::int64) 2, 2 * std::abs (at - dragCrossfade.join())));
+            SessionEdits::setCrossfadeLength (next, dragCrossfade.out, dragCrossfade.in, torq::jmax ((torq::int64) 2, 2 * std::abs (at - dragCrossfade.join())));
             break;
         }
         case Drag::crossfadeMove:
@@ -7609,8 +7609,8 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
         }
         case Drag::compTake:
         {
-            const auto frame = juce::jlimit (dragClip.position, dragClip.getEnd(), snapped (frameForX ((float) p.x), 0, false));
-            SessionEdits::compTake (next, dragClip.id, dragTake, juce::jmin (dragFrame, frame), juce::jmax (dragFrame, frame));
+            const auto frame = torq::jlimit (dragClip.position, dragClip.getEnd(), snapped (frameForX ((float) p.x), 0, false));
+            SessionEdits::compTake (next, dragClip.id, dragTake, torq::jmin (dragFrame, frame), torq::jmax (dragFrame, frame));
             break;
         }
         case Drag::clipGain:
@@ -7622,23 +7622,23 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
         }
         case Drag::marker:
         {
-            if (! juce::isPositiveAndBelow (dragMarker, (int) next.markers.size()))
+            if (! torq::isPositiveAndBelow (dragMarker, (int) next.markers.size()))
                 break;
 
             auto& m = next.markers[(size_t) dragMarker];
-            auto start = juce::jmax ((juce::int64) 0, frameForX ((float) p.x) - dragMarkerGrab);
+            auto start = torq::jmax ((torq::int64) 0, frameForX ((float) p.x) - dragMarkerGrab);
 
             if (snapping)
             {
                 // Either edge of a region may snap; against the session as it was, without this marker.
                 auto targets = snapTargets (0, false);
                 targets.ignoreMarker = dragMarker;
-                start = juce::jmax ((juce::int64) 0, start + SessionSnap::snapSpan (*state, { start, start + m.length }, snapTolerance(), targets));
+                start = torq::jmax ((torq::int64) 0, start + SessionSnap::snapSpan (*state, { start, start + m.length }, snapTolerance(), targets));
             }
 
             m.start = start;
             setCursor (start);
-            setTimeSelection (m.isRegion() ? juce::Range<juce::int64> (start, m.getEnd()) : juce::Range<juce::int64>());
+            setTimeSelection (m.isRegion() ? torq::Range<torq::int64> (start, m.getEnd()) : torq::Range<torq::int64>());
             break;
         }
         case Drag::none:
@@ -7679,7 +7679,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
     // The automation under the moved clips goes with them (a copy leaves it where it was).
     if (drag == Drag::move || drag == Drag::moveNotes)
     {
-        std::vector<juce::uint32> moved { drag == Drag::move ? dragClip.id : dragNoteClip.id };
+        std::vector<torq::uint32> moved { drag == Drag::move ? dragClip.id : dragNoteClip.id };
 
         for (auto& c : dragGroup)
             moved.push_back (c.id);
@@ -7700,7 +7700,7 @@ void MultitrackView::mouseDrag (const juce::MouseEvent& e)
         if (e.mods.isAltDown())
             next = withDragCopies (next);
 
-        setMouseCursor (e.mods.isAltDown() ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor);
+        setMouseCursor (e.mods.isAltDown() ? torq::MouseCursor::CopyingCursor : torq::MouseCursor::DraggingHandCursor);
     }
 
     preview = std::move (next);
@@ -7712,7 +7712,7 @@ SessionState MultitrackView::withDragCopies (const SessionState& moved)
 {
     // The session as it was, with a copy of each dragged clip placed where the move put it.
     auto next = *engine.session.getState();
-    std::vector<juce::uint32> audio, notes;
+    std::vector<torq::uint32> audio, notes;
 
     if (drag == Drag::move)
         audio.push_back (dragClip.id);
@@ -7746,7 +7746,7 @@ SessionState MultitrackView::withDragCopies (const SessionState& moved)
     return next;
 }
 
-void MultitrackView::mouseUp (const juce::MouseEvent&)
+void MultitrackView::mouseUp (const torq::MouseEvent&)
 {
     if (drag == Drag::warpMarker)
     {
@@ -7762,7 +7762,7 @@ void MultitrackView::mouseUp (const juce::MouseEvent&)
         const auto to = std::exchange (sectionPreview, std::nullopt);
         const auto kind = std::exchange (drag, Drag::none);
         const auto id = dragSection;
-        setMouseCursor (juce::MouseCursor::NormalCursor);
+        setMouseCursor (torq::MouseCursor::NormalCursor);
 
         if (to.has_value() && ! to->isEmpty())
         {
@@ -7833,7 +7833,7 @@ void MultitrackView::mouseUp (const juce::MouseEvent&)
     // A drawn note clip: from where the drag began to where it ended, on the track it was drawn on.
     if (drag == Drag::drawNotes)
     {
-        const auto span = juce::Range<juce::int64>::between (drawStart, drawEnd);
+        const auto span = torq::Range<torq::int64>::between (drawStart, drawEnd);
 
         if (! span.isEmpty())
         {
@@ -7864,8 +7864,8 @@ void MultitrackView::mouseUp (const juce::MouseEvent&)
             selectedClip = copiedByDrag.empty() ? 0 : copiedByDrag.front();
             selectedNoteClips = { copiedNotesByDrag.begin(), copiedNotesByDrag.end() };
             selectedNoteClip = copiedNotesByDrag.empty() ? 0 : copiedNotesByDrag.front();
-            description = copies > 1 ? "Copy " + juce::String ((int) copies) + " Clips"
-                        : copiedByDrag.size() == 1 ? juce::String ("Copy Clip") : juce::String ("Copy Notes");
+            description = copies > 1 ? "Copy " + torq::String ((int) copies) + " Clips"
+                        : copiedByDrag.size() == 1 ? torq::String ("Copy Clip") : torq::String ("Copy Notes");
         }
 
         copiedByDrag.clear();
@@ -7889,74 +7889,74 @@ namespace
 {
     /** The pointer over an envelope or clip gain point while Option is held: the point with a
         red minus beside it, so it is plain that a click deletes it. Its hot spot is the point. */
-    const juce::MouseCursor& deletePointCursor()
+    const torq::MouseCursor& deletePointCursor()
     {
-        static const juce::MouseCursor cursor = []
+        static const torq::MouseCursor cursor = []
         {
             constexpr float scale = 2.0f, size = 24.0f;
-            juce::Image image (juce::Image::ARGB, (int) (size * scale), (int) (size * scale), true);
-            juce::Graphics g (image);
-            g.addTransform (juce::AffineTransform::scale (scale));
+            torq::Image image (torq::Image::ARGB, (int) (size * scale), (int) (size * scale), true);
+            torq::Graphics g (image);
+            g.addTransform (torq::AffineTransform::scale (scale));
 
-            const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ 8.0f, 8.0f });
-            g.setColour (juce::Colours::black);
+            const auto dot = torq::Rectangle<float> (9.0f, 9.0f).withCentre ({ 8.0f, 8.0f });
+            g.setColour (torq::Colours::black);
             g.fillEllipse (dot.expanded (1.5f));
-            g.setColour (juce::Colours::white);
+            g.setColour (torq::Colours::white);
             g.fillEllipse (dot);
 
-            const auto badge = juce::Rectangle<float> (11.0f, 11.0f).withCentre ({ 17.0f, 17.0f });
-            g.setColour (juce::Colours::black);
+            const auto badge = torq::Rectangle<float> (11.0f, 11.0f).withCentre ({ 17.0f, 17.0f });
+            g.setColour (torq::Colours::black);
             g.fillEllipse (badge.expanded (1.5f));
-            g.setColour (juce::Colour (0xffe5484d));
+            g.setColour (torq::Colour (0xffe5484d));
             g.fillEllipse (badge);
-            g.setColour (juce::Colours::white);
-            g.fillRoundedRectangle (juce::Rectangle<float> (6.5f, 2.0f).withCentre (badge.getCentre()), 1.0f);
+            g.setColour (torq::Colours::white);
+            g.fillRoundedRectangle (torq::Rectangle<float> (6.5f, 2.0f).withCentre (badge.getCentre()), 1.0f);
 
-            return juce::MouseCursor (juce::ScaledImage (image, scale), { 8, 8 });
+            return torq::MouseCursor (torq::ScaledImage (image, scale), { 8, 8 });
         }();
 
         return cursor;
     }
 }
 
-const juce::MouseCursor& MultitrackView::getDeletePointCursor()
+const torq::MouseCursor& MultitrackView::getDeletePointCursor()
 {
     return deletePointCursor();
 }
 
-void MultitrackView::modifierKeysChanged (const juce::ModifierKeys& mods)
+void MultitrackView::modifierKeysChanged (const torq::ModifierKeys& mods)
 {
     // Holding or letting go of Option changes what a click on a point does, so the pointer
     // follows it without the mouse having to move.
     if (isMouseOver() && drag == Drag::none)
     {
         const auto at = getMouseXYRelative().toFloat();
-        const auto now = juce::Time::getCurrentTime();
-        mouseMove ({ juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure,
-                     juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                     juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
+        const auto now = torq::Time::getCurrentTime();
+        mouseMove ({ torq::Desktop::getInstance().getMainMouseSource(), at, mods, torq::MouseInputSource::defaultPressure,
+                     torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                     torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY,
                      this, this, now, at, now, 0, false });
     }
 }
 
-void MultitrackView::mouseMove (const juce::MouseEvent& e)
+void MultitrackView::mouseMove (const torq::MouseEvent& e)
 {
-    auto cursorShape = juce::MouseCursor::NormalCursor;
+    auto cursorShape = torq::MouseCursor::NormalCursor;
     const auto p = e.getPosition();
     // Option deletes points with the tools that reach them (the others take the click first), and copies clips it drags.
     const auto optionHeld = e.mods.isAltDown() && (tool == Tool::select || tool == Tool::stretch);
 
     if (overListEdge (p))
     {
-        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        setMouseCursor (torq::MouseCursor::LeftRightResizeCursor);
         return;
     }
 
     if (p.x >= listWidth && p.y < loopStripHeight)
     {
         const auto at = loopDragAt (p);
-        setMouseCursor (at == Drag::loopStart || at == Drag::loopEnd ? juce::MouseCursor::LeftRightResizeCursor
-                        : at == Drag::loopMove ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (at == Drag::loopStart || at == Drag::loopEnd ? torq::MouseCursor::LeftRightResizeCursor
+                        : at == Drag::loopMove ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
         return;
     }
 
@@ -7966,66 +7966,66 @@ void MultitrackView::mouseMove (const juce::MouseEvent& e)
 
     if (markerAt (p) >= 0)
     {
-        cursorShape = juce::MouseCursor::DraggingHandCursor;
+        cursorShape = torq::MouseCursor::DraggingHandCursor;
     }
     else if (const auto envelope = envelopeAt (p))
     {
         // With Option held a click deletes the point, or does nothing on the line.
         if (optionHeld)
         {
-            setMouseCursor (envelope->point >= 0 ? deletePointCursor() : juce::MouseCursor (juce::MouseCursor::NormalCursor));
+            setMouseCursor (envelope->point >= 0 ? deletePointCursor() : torq::MouseCursor (torq::MouseCursor::NormalCursor));
             return;
         }
 
-        cursorShape = envelope->point >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::CrosshairCursor;
+        cursorShape = envelope->point >= 0 ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::CrosshairCursor;
     }
     else if (const auto gain = clipGainAt (p))
     {
         if (optionHeld)
         {
-            setMouseCursor (gain->point >= 0 ? deletePointCursor() : juce::MouseCursor (juce::MouseCursor::NormalCursor));
+            setMouseCursor (gain->point >= 0 ? deletePointCursor() : torq::MouseCursor (torq::MouseCursor::NormalCursor));
             return;
         }
 
-        cursorShape = gain->point >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::CrosshairCursor;
+        cursorShape = gain->point >= 0 ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::CrosshairCursor;
     }
     else if (const auto notes = noteClipAt (p); notes.has_value() && ! clipAt (p).has_value())
     {
         const auto r = noteClipBounds (notes->first, shown().tracks[(size_t) notes->first].noteClips[(size_t) notes->second]);
         cursorShape = r.getWidth() > 3 * edgeGrab && (p.x <= r.getX() + edgeGrab || p.x >= r.getRight() - edgeGrab)
-                          ? juce::MouseCursor::LeftRightResizeCursor
-                      : optionHeld ? juce::MouseCursor::CopyingCursor   // Option-drag copies
-                                 : juce::MouseCursor::DraggingHandCursor;
+                          ? torq::MouseCursor::LeftRightResizeCursor
+                      : optionHeld ? torq::MouseCursor::CopyingCursor   // Option-drag copies
+                                 : torq::MouseCursor::DraggingHandCursor;
     }
     else if (const auto xf = crossfadeDragAt (p))
     {
-        cursorShape = xf->second == Drag::crossfadeLength ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor;
+        cursorShape = xf->second == Drag::crossfadeLength ? torq::MouseCursor::LeftRightResizeCursor : torq::MouseCursor::DraggingHandCursor;
     }
     else if (const auto hit = clipAt (p))
     {
         const auto& clip = shown().tracks[(size_t) hit->first].clips[(size_t) hit->second];
         const auto r = clipBounds (hit->first, clip);
-        cursorShape = clip.locked ? juce::MouseCursor::NormalCursor
-                    : e.mods.isCommandDown() ? juce::MouseCursor::UpDownResizeCursor
+        cursorShape = clip.locked ? torq::MouseCursor::NormalCursor
+                    : e.mods.isCommandDown() ? torq::MouseCursor::UpDownResizeCursor
                     : fadeHandleAt (p, hit->first, clip) != Drag::none
                           || (r.getWidth() > 3 * edgeGrab && (p.x <= r.getX() + edgeGrab || p.x >= r.getRight() - edgeGrab))
-                          ? juce::MouseCursor::LeftRightResizeCursor
-                    : optionHeld ? juce::MouseCursor::CopyingCursor   // Option-drag copies
-                               : juce::MouseCursor::DraggingHandCursor;
+                          ? torq::MouseCursor::LeftRightResizeCursor
+                    : optionHeld ? torq::MouseCursor::CopyingCursor   // Option-drag copies
+                               : torq::MouseCursor::DraggingHandCursor;
     }
 
     // The tools say what a click would do: Split and Draw a crosshair where they act, Glue a hand
     // over a note clip, Range a text cursor over the lanes.
     if (tool == Tool::range && p.x >= listWidth && p.y >= rulerHeight)
-        cursorShape = juce::MouseCursor::IBeamCursor;
+        cursorShape = torq::MouseCursor::IBeamCursor;
     else if (tool == Tool::mute && (overNotes || clipAt (p).has_value()))
-        cursorShape = juce::MouseCursor::PointingHandCursor;
+        cursorShape = torq::MouseCursor::PointingHandCursor;
     else if (tool == Tool::split && (overNotes || clipAt (p).has_value() || (overLane && e.mods.isShiftDown())))
-        cursorShape = juce::MouseCursor::CrosshairCursor;
+        cursorShape = torq::MouseCursor::CrosshairCursor;
     else if (tool == Tool::glue && overNotes)
-        cursorShape = juce::MouseCursor::PointingHandCursor;
+        cursorShape = torq::MouseCursor::PointingHandCursor;
     else if (tool == Tool::draw && overLane && ! overNotes && ! clipAt (p).has_value())
-        cursorShape = juce::MouseCursor::CrosshairCursor;
+        cursorShape = torq::MouseCursor::CrosshairCursor;
 
     setMouseCursor (cursorShape);
 }
@@ -8042,7 +8042,7 @@ void MultitrackView::setTool (Tool t)
     repaint();
 }
 
-void MultitrackView::splitAt (juce::Point<int> p, bool everyTrack)
+void MultitrackView::splitAt (torq::Point<int> p, bool everyTrack)
 {
     auto next = *engine.session.getState();
     const auto frame = snapped (frameForX ((float) p.x), 0, false);
@@ -8079,7 +8079,7 @@ void MultitrackView::splitAt (juce::Point<int> p, bool everyTrack)
     }
 }
 
-juce::uint32 MultitrackView::nextNoteClip (juce::uint32 clipId) const
+torq::uint32 MultitrackView::nextNoteClip (torq::uint32 clipId) const
 {
     const auto where = shown().findNoteClip (clipId);
 
@@ -8098,7 +8098,7 @@ juce::uint32 MultitrackView::nextNoteClip (juce::uint32 clipId) const
     return next != nullptr ? next->id : 0;
 }
 
-void MultitrackView::mergeWithNext (juce::uint32 clipId)
+void MultitrackView::mergeWithNext (torq::uint32 clipId)
 {
     const auto other = nextNoteClip (clipId);
 
@@ -8114,7 +8114,7 @@ void MultitrackView::mergeWithNext (juce::uint32 clipId)
     }
 }
 
-void MultitrackView::mouseDoubleClick (const juce::MouseEvent& e)
+void MultitrackView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     const auto p = e.getPosition();
 
@@ -8158,7 +8158,7 @@ void MultitrackView::mouseDoubleClick (const juce::MouseEvent& e)
     if (const auto pair = overlapAt (p); pair.has_value() && onEditCrossfades != nullptr)
     {
         if (const auto why = crossfadeOverlap (pair->first, pair->second, true); why.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Crossfade Clips", why);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Crossfade Clips", why);
 
         return;
     }
@@ -8172,7 +8172,7 @@ void MultitrackView::mouseDoubleClick (const juce::MouseEvent& e)
     }
 }
 
-void MultitrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void MultitrackView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     if (e.mods.isCommandDown())
         zoomAround (e.position.x, std::pow (2.0, (double) -wheel.deltaY * 2.0));
@@ -8182,26 +8182,26 @@ void MultitrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::Mous
         vScroll.setCurrentRangeStart ((double) scrollY - (double) wheel.deltaY * 200.0);   // calls scrollBarMoved
 }
 
-void MultitrackView::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
+void MultitrackView::mouseMagnify (const torq::MouseEvent& e, float scaleFactor)
 {
     if (scaleFactor > 0.0f)
         zoomAround (e.position.x, 1.0 / (double) scaleFactor);
 }
 
 //==============================================================================
-bool MultitrackView::isInterestedInFileDrag (const juce::StringArray& files)
+bool MultitrackView::isInterestedInFileDrag (const torq::StringArray& files)
 {
     for (auto& path : files)
-        if (engine.formatManager.findFormatForFileExtension (juce::File (path).getFileExtension()) != nullptr
-            || SequenceFile::isSequenceOrKit (juce::File (path)))
+        if (engine.formatManager.findFormatForFileExtension (torq::File (path).getFileExtension()) != nullptr
+            || SequenceFile::isSequenceOrKit (torq::File (path)))
             return true;
 
     return false;
 }
 
-std::optional<juce::int64> MultitrackView::pointMarkerNear (float x) const
+std::optional<torq::int64> MultitrackView::pointMarkerNear (float x) const
 {
-    std::optional<juce::int64> nearest;
+    std::optional<torq::int64> nearest;
     auto best = markerReach;
 
     for (auto& m : shown().markers)
@@ -8214,17 +8214,17 @@ std::optional<juce::int64> MultitrackView::pointMarkerNear (float x) const
     return nearest;
 }
 
-void MultitrackView::filesDropped (const juce::StringArray& files, int x, int y)
+void MultitrackView::filesDropped (const torq::StringArray& files, int x, int y)
 {
     // Sequences go in as note clips with their voices; the rest as before.
-    juce::StringArray rest;
+    torq::StringArray rest;
 
     for (auto& path : files)
     {
-        if (SequenceFile::isSequenceOrKit (juce::File (path)))
+        if (SequenceFile::isSequenceOrKit (torq::File (path)))
         {
             if (onSequenceDropped != nullptr)
-                onSequenceDropped (juce::File (path), trackAt (y), x < listWidth ? 0 : snapped (frameForX ((float) x)), ! juce::ModifierKeys::currentModifiers.isAltDown());
+                onSequenceDropped (torq::File (path), trackAt (y), x < listWidth ? 0 : snapped (frameForX ((float) x)), ! torq::ModifierKeys::currentModifiers.isAltDown());
         }
         else
             rest.add (path);
@@ -8241,7 +8241,7 @@ void MultitrackView::filesDropped (const juce::StringArray& files, int x, int y)
 
 bool MultitrackView::isInterestedInDragSource (const SourceDetails& details)
 {
-    return FilesPanel::rowOfDrag (details.description) >= 0 || SequenceLibraryView::fileOfDrag (details.description) != juce::File();
+    return FilesPanel::rowOfDrag (details.description) >= 0 || SequenceLibraryView::fileOfDrag (details.description) != torq::File();
 }
 
 void MultitrackView::itemDropped (const SourceDetails& details)
@@ -8252,7 +8252,7 @@ void MultitrackView::itemDropped (const SourceDetails& details)
     if (row >= 0 && onOpenFileDropped != nullptr)
         onOpenFileDropped (row, trackAt (details.localPosition.y), x < listWidth ? 0 : snapped (frameForX ((float) x)));
 
-    if (const auto sequence = SequenceLibraryView::fileOfDrag (details.description); sequence != juce::File() && onSequenceDropped != nullptr)
+    if (const auto sequence = SequenceLibraryView::fileOfDrag (details.description); sequence != torq::File() && onSequenceDropped != nullptr)
         onSequenceDropped (sequence, trackAt (details.localPosition.y), x < listWidth ? 0 : snapped (frameForX ((float) x)),
-                           ! juce::ModifierKeys::currentModifiers.isAltDown());
+                           ! torq::ModifierKeys::currentModifiers.isAltDown());
 }

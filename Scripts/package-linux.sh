@@ -4,7 +4,7 @@
 #   dist/Torqwave-<version>-linux-<arch>.tar.gz (the program, an installer, the desktop entry,
 #   the icon and the licences) and its .sha256
 #
-# Usage: Scripts/package-linux.sh [--juce <JUCE checkout>] [--jobs <n>] [--skip-tests]
+# Usage: Scripts/package-linux.sh [--jobs <n>] [--skip-tests]
 #
 # The tests need an audio device and a desktop session (X11, or Wayland with XWayland).
 set -euo pipefail
@@ -12,13 +12,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build-release-linux"
 dist="$root/dist"
-juce=""
 jobs="$(nproc)"
 tests=1
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --juce) juce="$2"; shift 2 ;;
         --jobs) jobs="$2"; shift 2 ;;
         --skip-tests) tests=0; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -33,7 +31,7 @@ generator="Unix Makefiles"
 command -v ninja > /dev/null && generator="Ninja"
 
 echo "== Building Torqwave $version ($arch)"
-cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release ${juce:+-DTORQWAVE_JUCE_DIR="$juce"}
+cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave"

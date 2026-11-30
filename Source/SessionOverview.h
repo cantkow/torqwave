@@ -8,7 +8,7 @@
     dragging in it scrolls the lanes to centre there, keeping the zoom; dragging an edge of the
     frame zooms (TimeViewStrip). */
 class SessionOverview final : public TimeViewStrip,
-                              private juce::ChangeListener
+                              private torq::ChangeListener
 {
 public:
     SessionOverview (AudioEngine&, MultitrackView&);
@@ -19,16 +19,16 @@ public:
     double getTotalFrames() const override;
 
 private:
-    juce::Range<double> getShownFrames() const override    { return view.getVisibleFrames(); }
-    void showFrames (juce::Range<double> r) override        { view.showFrames (r); }
+    torq::Range<double> getShownFrames() const override    { return view.getVisibleFrames(); }
+    void showFrames (torq::Range<double> r) override        { view.showFrames (r); }
     void showAll() override                                 { view.zoomToFit(); }
     double getCursorFrame() const override                  { return (double) view.getCursor(); }
     bool isMoving() const override                          { return engine.getPlayer().isPlaying(); }
-    void paintContent (juce::Graphics&) override;
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void paintContent (torq::Graphics&) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
 
     AudioEngine& engine;
     MultitrackView& view;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SessionOverview)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SessionOverview)
 };

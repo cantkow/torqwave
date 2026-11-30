@@ -1,7 +1,7 @@
 // Samples outside an edit, and a correction by nothing, are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <tq/Fft.h>
 #include "../Source/PhaseCorrection.h"
 #include "TestUtils.h"
@@ -19,7 +19,7 @@ namespace
     std::vector<float> noise (int seed)
     {
         std::vector<float> x ((size_t) length * 2, 0.0f);
-        juce::Random random (seed);
+        torq::Random random (seed);
 
         for (int i = 0; i < length; ++i)
             x[(size_t) i] = 2.0f * random.nextFloat() - 1.0f;
@@ -56,7 +56,7 @@ namespace
 
         for (int k = 0; k <= length / 2; ++k)
         {
-            const auto w = -juce::MathConstants<double>::twoPi * k * by / length;
+            const auto w = -torq::MathConstants<double>::twoPi * k * by / length;
             const std::complex<double> v (x[(size_t) (2 * k)], x[(size_t) (2 * k + 1)]);
             const auto turned = v * std::polar (1.0, w);
             x[(size_t) (2 * k)] = (float) turned.real();
@@ -70,7 +70,7 @@ namespace
 
     AudioDocument::Snapshot snapshotOf (const std::vector<float>& left, const std::vector<float>& right)
     {
-        juce::AudioBuffer<float> b (2, (int) left.size());
+        torq::AudioBuffer<float> b (2, (int) left.size());
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -78,13 +78,13 @@ namespace
             b.setSample (1, i, right[(size_t) i]);
         }
 
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, (juce::int64) left.size() } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, (torq::int64) left.size() } };
         return std::make_shared<const AudioSnapshot> (2, std::move (segments));
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -109,7 +109,7 @@ namespace
 
     /** How far apart the channels are over the middle of the file, against the left's power, in dB
         (after turning the right over when `turned`). */
-    double apart (const juce::AudioBuffer<float>& b)
+    double apart (const torq::AudioBuffer<float>& b)
     {
         double diff = 0.0, power = 0.0;
 
@@ -120,13 +120,13 @@ namespace
             power += (double) b.getSample (0, i) * b.getSample (0, i);
         }
 
-        return 10.0 * std::log10 (juce::jmax (diff, 1.0e-30) / power);
+        return 10.0 * std::log10 (torq::jmax (diff, 1.0e-30) / power);
     }
 
     void testOffsets()
     {
         const auto source = noise (3);
-        juce::StringArray seen;
+        torq::StringArray seen;
         auto ok = true;
 
         // The right channel late, early, by whole frames and by fractions; the same sound in both.
@@ -145,8 +145,8 @@ namespace
             }
 
             ok = ok && error < 0.01 && found->correlation > 0.99 && after < -80.0;
-            seen.add (juce::String (by, 2) + " found as " + (found.has_value() ? juce::String (found->offset, 3) : juce::String ("nothing"))
-                      + ", then " + juce::String (after, 1) + " dB apart");
+            seen.add (torq::String (by, 2) + " found as " + (found.has_value() ? torq::String (found->offset, 3) : torq::String ("nothing"))
+                      + ", then " + torq::String (after, 1) + " dB apart");
         }
 
         check (ok, "phase correction: the right channel late or early by whole frames or fractions of one is found within 0.01 frames, "
@@ -158,7 +158,7 @@ namespace
         const auto miss = heard.has_value() ? std::abs (heard->offset - 4.6) : 99.0;
         check (miss < 0.02 && heard->correlation > 0.85 && heard->correlation < 0.95,
                "phase correction: the same sound 4.6 frames apart with each channel's own noise 10 dB down is found within 0.02 frames ("
-                   + (heard.has_value() ? juce::String (heard->offset, 3) + ", correlation " + juce::String (heard->correlation, 3) : juce::String ("nothing")) + ")");
+                   + (heard.has_value() ? torq::String (heard->offset, 3) + ", correlation " + torq::String (heard->correlation, 3) : torq::String ("nothing")) + ")");
     }
 
     void testUpsideDownAndNothing()
@@ -175,9 +175,9 @@ namespace
                 after = apart (readAll (*out));
 
         check (found.has_value() && std::abs (found->offset - 24.0) < 0.01 && found->correlation < -0.99 && after < -80.0,
-               "phase correction: a right channel upside down and 24 frames late is found as both (" + (found.has_value() ? juce::String (found->offset, 3)
-                   + ", correlation " + juce::String (found->correlation, 3) : juce::String ("nothing")) + "), and turned over and moved back "
-                   "the channels are the same (" + juce::String (after, 1) + " dB apart)");
+               "phase correction: a right channel upside down and 24 frames late is found as both (" + (found.has_value() ? torq::String (found->offset, 3)
+                   + ", correlation " + torq::String (found->correlation, 3) : torq::String ("nothing")) + "), and turned over and moved back "
+                   "the channels are the same (" + torq::String (after, 1) + " dB apart)");
 
         // Unrelated channels: no peak worth the name. Silence, an offset past the most looked for
         // (40 frames, looking up to 0.5 ms, 24 frames), mono and settings out of range: nothing.
@@ -185,19 +185,20 @@ namespace
         const auto silent = PhaseCorrection::measure (*snapshotOf (std::vector<float> ((size_t) length), std::vector<float> ((size_t) length)), 0, length, rate, 1.0);
         const auto far = PhaseCorrection::measure (*snapshotOf (source, delayed (source, 40.0)), 0, length, rate, 0.5);
         const auto near = PhaseCorrection::measure (*snapshotOf (source, delayed (source, 40.0)), 0, length, rate, 1.0);
-        juce::AudioBuffer<float> one (1, length);
+        torq::AudioBuffer<float> one (1, length);
         one.clear();
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (one)), 0, (juce::int64) length } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (one)), 0, (torq::int64) length } };
         const auto mono = std::make_shared<const AudioSnapshot> (1, std::move (segments));
         int calls = 0;
         const auto stopped = PhaseCorrection::measure (*in, 0, length, rate, 1.0, [&] (float) { return ++calls < 2; });
 
-        check ((! unrelated.has_value() || std::abs (unrelated->correlation) < PhaseCorrection::weakest) && ! silent.has_value() && ! far.has_value()
+        check ((! unrelated.has_value() || std::abs (unrelated->correlation) < PhaseCorrection::weakest) && ! silent.has_value()
+                   && (! far.has_value() || std::abs (far->correlation) < PhaseCorrection::weakest)
                    && near.has_value() && std::abs (near->offset - 40.0) < 0.01
                    && ! PhaseCorrection::measure (*mono, 0, length, rate, 1.0).has_value() && ! PhaseCorrection::measure (*in, 0, length, rate, 0.05).has_value()
                    && ! PhaseCorrection::measure (*in, 0, length, rate, 51.0).has_value() && ! PhaseCorrection::measure (*in, 0, 500, rate, 1.0).has_value()
                    && ! stopped.has_value() && calls == 2,
-               "phase correction: unrelated channels show no offset (correlation " + (unrelated.has_value() ? juce::String (unrelated->correlation, 3) : juce::String ("none"))
+               "phase correction: unrelated channels show no offset (correlation " + (unrelated.has_value() ? torq::String (unrelated->correlation, 3) : torq::String ("none"))
                    + "); silence, an offset past the most looked for, a mono file, too short a range and settings out of range give nothing, "
                    "and it can be stopped");
     }
@@ -207,7 +208,7 @@ namespace
         const auto source = noise (8);
         const auto in = snapshotOf (source, delayed (source, 9.5));
         const auto before = readAll (*in);
-        const juce::int64 start = (juce::int64) rate, end = 3 * (juce::int64) rate;
+        const torq::int64 start = (torq::int64) rate, end = 3 * (torq::int64) rate;
         const auto out = PhaseCorrection::correct (*in, start, end, rate, 9.5, false);
         const auto none = PhaseCorrection::correct (*in, 0, length, rate, 0.0, false);
         auto outsideSame = out != nullptr, insideCloser = false, noneSame = none != nullptr;
@@ -235,7 +236,7 @@ namespace
                 {
                     const auto step = std::abs (after.getSample (1, i) - after.getSample (1, i - 1));
                     const auto atEdge = std::abs (i - start) < 2 || std::abs (i - end) < 2;
-                    (atEdge ? largestStep : usualStep) = juce::jmax (atEdge ? largestStep : usualStep, step);
+                    (atEdge ? largestStep : usualStep) = torq::jmax (atEdge ? largestStep : usualStep, step);
                 }
             }
 

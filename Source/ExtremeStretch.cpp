@@ -12,19 +12,19 @@ namespace ExtremeStretch
 
     int windowSize (double windowSeconds, double sampleRate)
     {
-        const auto wanted = juce::jlimit (shortestWindow, longestWindow, windowSeconds) * juce::jmax (1.0, sampleRate);
-        const auto order = juce::jlimit (6, 20, juce::roundToInt (std::log2 (wanted)));
+        const auto wanted = torq::jlimit (shortestWindow, longestWindow, windowSeconds) * torq::jmax (1.0, sampleRate);
+        const auto order = torq::jlimit (6, 20, torq::roundToInt (std::log2 (wanted)));
         return 1 << order;
     }
 
-    juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, const Settings& settings, double sampleRate,
+    torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, const Settings& settings, double sampleRate,
                                       const std::function<bool (float)>& progress)
     {
         const auto channels = input.getNumChannels();
         const auto inLength = input.getNumSamples();
-        const auto factor = juce::jlimit (shortestFactor, longestFactor, settings.factor);
-        const auto outLength = (int) juce::jmin ((double) std::numeric_limits<int>::max() / 2.0, std::round ((double) inLength * factor));
-        juce::AudioBuffer<float> output (channels, outLength);
+        const auto factor = torq::jlimit (shortestFactor, longestFactor, settings.factor);
+        const auto outLength = (int) torq::jmin ((double) std::numeric_limits<int>::max() / 2.0, std::round ((double) inLength * factor));
+        torq::AudioBuffer<float> output (channels, outLength);
         output.clear();
 
         if (channels == 0 || inLength == 0 || outLength == 0)
@@ -44,7 +44,7 @@ namespace ExtremeStretch
 
         for (int i = 0; i < n; ++i)
         {
-            const auto hann = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (i + 0.5) / n);
+            const auto hann = 0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * (i + 0.5) / n);
             analysis[(size_t) i] = (float) hann;
             synthesis[(size_t) i] = (float) std::sqrt (hann);
             windowPower += hann * hann;
@@ -53,7 +53,7 @@ namespace ExtremeStretch
         const auto gain = (float) (1.0 / std::sqrt (windowPower / n));
         const auto hops = (outLength + hop - 1) / hop + 1;
         std::vector<float> frame ((size_t) n * 2), phases ((size_t) n / 2 + 1);
-        juce::Random random (0x5eed5);   // the same phases every time, so a stretch repeats bit for bit
+        torq::Random random (0x5eed5);   // the same phases every time, so a stretch repeats bit for bit
 
         // From one window before the start, so the first output has two windows over it as the
         // rest does.
@@ -66,7 +66,7 @@ namespace ExtremeStretch
             const auto inAt = (int) std::llround ((double) outAt / factor) - hop;   // the window centred where this output lands
 
             for (auto& p : phases)
-                p = random.nextFloat() * juce::MathConstants<float>::twoPi;
+                p = random.nextFloat() * torq::MathConstants<float>::twoPi;
 
             for (int ch = 0; ch < channels; ++ch)
             {
@@ -103,7 +103,7 @@ namespace ExtremeStretch
                 fft.performRealOnlyInverseTransform (frame.data());
 
                 auto* out = output.getWritePointer (ch);
-                const auto first = juce::jmax (0, -outAt), count = juce::jmin (n, outLength - outAt);
+                const auto first = torq::jmax (0, -outAt), count = torq::jmin (n, outLength - outAt);
 
                 for (int i = first; i < count; ++i)
                     out[outAt + i] += frame[(size_t) i] * synthesis[(size_t) i] * gain;
@@ -116,13 +116,13 @@ namespace ExtremeStretch
         return output;
     }
 
-    AudioDocument::Snapshot stretchRange (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, const Settings& settings, double rate,
+    AudioDocument::Snapshot stretchRange (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, const Settings& settings, double rate,
                                           const std::function<bool (float)>& progress)
     {
         if (! isValid (settings))
             return nullptr;
 
         return TimeStretch::processRange (audio, start, end, settings.factor, rate,
-                                          [&] (const juce::AudioBuffer<float>& in) { return stretch (in, settings, rate, progress); });
+                                          [&] (const torq::AudioBuffer<float>& in) { return stretch (in, settings, rate, progress); });
     }
 }

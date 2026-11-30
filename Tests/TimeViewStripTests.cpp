@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/FileOverview.h"
@@ -9,15 +9,15 @@ namespace
 {
     using TestUtils::check;
 
-    juce::MouseEvent mouse (juce::Component& c, float x, float downX, int clicks = 1)
+    torq::MouseEvent mouse (torq::Component& c, float x, float downX, int clicks = 1)
     {
-        const auto now = juce::Time::getCurrentTime();
-        const juce::Point<float> at { x, 10.0f }, down { downX, 10.0f };
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f,
+        const auto now = torq::Time::getCurrentTime();
+        const torq::Point<float> at { x, 10.0f }, down { downX, 10.0f };
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::leftButtonModifier, 1.0f,
                                  0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, clicks, at != down);
     }
 
-    void drag (juce::Component& c, float from, float to)
+    void drag (torq::Component& c, float from, float to)
     {
         c.mouseDown (mouse (c, from, from));
         c.mouseDrag (mouse (c, to, from));
@@ -32,7 +32,7 @@ void runTimeViewStripTests()
     // Five minutes of stereo at 8 kHz: a ramp up the left, silence on the right but for a burst.
     constexpr double rate = 8000.0;
     constexpr int frames = (int) (rate * 300.0);
-    juce::AudioBuffer<float> b (2, frames);
+    torq::AudioBuffer<float> b (2, frames);
     b.clear();
 
     for (int i = 0; i < frames; ++i)
@@ -47,7 +47,7 @@ void runTimeViewStripTests()
     const auto pxFrames = (double) frames / 500.0;   // file frames per strip pixel
 
     view.zoomToFit();
-    check (juce::exactlyEqual (strip.getTotalFrames(), (double) frames) && near (strip.getViewFrame().getX(), 0.0, 0.01)
+    check (torq::exactlyEqual (strip.getTotalFrames(), (double) frames) && near (strip.getViewFrame().getX(), 0.0, 0.01)
                && near (strip.getViewFrame().getRight(), 500.0, 0.5),
            "time-view strip: spans the file, and a fitted editor's frame covers the whole strip");
 
@@ -106,9 +106,9 @@ void runTimeViewStripTests()
            "time-view strip: double-click fits the file in the editor");
 
     // The peaks: drawn over the loud first half, not over the silent second.
-    juce::Image image (juce::Image::ARGB, 500, FileOverview::height, true, juce::SoftwareImageType());
+    torq::Image image (torq::Image::ARGB, 500, FileOverview::height, true, torq::SoftwareImageType());
     {
-        juce::Graphics g (image);
+        torq::Graphics g (image);
         strip.paint (g);
     }
     const auto loud = image.getPixelAt (100, 12), quiet = image.getPixelAt (400, 12);

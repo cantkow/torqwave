@@ -87,7 +87,7 @@ namespace
         if (FAILED (MFCreateMediaType (&t)))
             return {};
 
-        const auto r = (UINT32) juce::roundToInt (rate);
+        const auto r = (UINT32) torq::roundToInt (rate);
         t->SetGUID (MF_MT_MAJOR_TYPE, MFMediaType_Audio);
         t->SetGUID (MF_MT_SUBTYPE, subtype);
         t->SetUINT32 (MF_MT_AUDIO_SAMPLES_PER_SECOND, r);
@@ -125,7 +125,7 @@ public:
             && SUCCEEDED (mft->ProcessMessage (MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));
     }
 
-    using Out = std::function<bool (const juce::uint8*, size_t)>;
+    using Out = std::function<bool (const torq::uint8*, size_t)>;
 
     bool push (const void* data, size_t bytes, LONGLONG time, LONGLONG duration, const Out& out)
     {
@@ -177,7 +177,7 @@ public:
             {
                 ComPtr<IMFMediaBuffer> buffer;
 
-                if (FAILED (MFCreateMemoryBuffer (juce::jmax ((DWORD) (1 << 16), info.cbSize), &buffer))
+                if (FAILED (MFCreateMemoryBuffer (torq::jmax ((DWORD) (1 << 16), info.cbSize), &buffer))
                     || FAILED (MFCreateSample (&ours)) || FAILED (ours->AddBuffer (buffer.Get())))
                     return false;
 
@@ -245,7 +245,7 @@ public:
 AacEncoder::AacEncoder() = default;
 AacEncoder::~AacEncoder() = default;
 
-std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels, int kbps, juce::String& error)
+std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels, int kbps, torq::String& error)
 {
     startComHere();
 
@@ -269,8 +269,8 @@ std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels,
 
     if (FAILED (t.SetInputType (0, audioType (MFAudioFormat_PCM, sampleRate, channels, 16).Get(), 0)))
     {
-        error = "Windows' AAC encoder doesn't take " + juce::String (sampleRate / 1000.0, 1) + " kHz audio in "
-                + juce::String (channels) + (channels == 1 ? " channel." : " channels.");
+        error = "Windows' AAC encoder doesn't take " + torq::String (sampleRate / 1000.0, 1) + " kHz audio in "
+                + torq::String (channels) + (channels == 1 ? " channel." : " channels.");
         return {};
     }
 
@@ -293,7 +293,7 @@ std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels,
         offered->GetUINT32 (MF_MT_AUDIO_AVG_BYTES_PER_SECOND, &bytesPerSecond);
         const auto payload = MFGetAttributeUINT32 (offered.Get(), MF_MT_AAC_PAYLOAD_TYPE, 0);
 
-        if (subtype == MFAudioFormat_AAC && rate == (UINT32) juce::roundToInt (sampleRate) && chans == (UINT32) channels && payload == 0
+        if (subtype == MFAudioFormat_AAC && rate == (UINT32) torq::roundToInt (sampleRate) && chans == (UINT32) channels && payload == 0
             && bytesPerSecond * 8 <= (UINT32) kbps * 1000 && bytesPerSecond > bestRate)
         {
             best = offered;
@@ -303,7 +303,7 @@ std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels,
 
     if (best == nullptr || FAILED (t.SetOutputType (0, best.Get(), 0)))
     {
-        error = "Windows' AAC encoder offers no bit rate up to " + juce::String (kbps) + " kbps for this audio.";
+        error = "Windows' AAC encoder offers no bit rate up to " + torq::String (kbps) + " kbps for this audio.";
         return {};
     }
 
@@ -317,7 +317,7 @@ std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels,
         return {};
     }
 
-    e->audioSpecificConfig = juce::MemoryBlock (blob + 12, blobSize - 12);
+    e->audioSpecificConfig = torq::MemoryBlock (blob + 12, blobSize - 12);
     e->bitRate = (int) (bestRate * 8 / 1000);
     e->channels = channels;
     e->sampleRate = sampleRate;
@@ -331,27 +331,27 @@ std::unique_ptr<AacEncoder> AacEncoder::create (double sampleRate, int channels,
     return e;
 }
 
-bool AacEncoder::encode (const juce::int16* interleaved, int frames, const PacketOut& out)
+bool AacEncoder::encode (const torq::int16* interleaved, int frames, const PacketOut& out)
 {
     startComHere();
     const auto time = (LONGLONG) ((double) framesIn * unitsPerSecond / sampleRate);
     const auto duration = (LONGLONG) ((double) frames * unitsPerSecond / sampleRate);
     framesIn += frames;
-    return transform->push (interleaved, (size_t) frames * (size_t) channels * sizeof (juce::int16), time, duration,
-                            [&out] (const juce::uint8* d, size_t n) { return out (d, n); });
+    return transform->push (interleaved, (size_t) frames * (size_t) channels * sizeof (torq::int16), time, duration,
+                            [&out] (const torq::uint8* d, size_t n) { return out (d, n); });
 }
 
 bool AacEncoder::finish (const PacketOut& out)
 {
     startComHere();
-    return transform->drain ([&out] (const juce::uint8* d, size_t n) { return out (d, n); });
+    return transform->drain ([&out] (const torq::uint8* d, size_t n) { return out (d, n); });
 }
 
 //==============================================================================
 Resampler::Resampler() = default;
 Resampler::~Resampler() = default;
 
-std::unique_ptr<Resampler> Resampler::create (double inRate, double outRate, int channels, juce::String& error)
+std::unique_ptr<Resampler> Resampler::create (double inRate, double outRate, int channels, torq::String& error)
 {
     startComHere();
 
@@ -382,7 +382,7 @@ std::unique_ptr<Resampler> Resampler::create (double inRate, double outRate, int
         || FAILED (t.SetOutputType (0, audioType (MFAudioFormat_Float, outRate, channels, 32).Get(), 0))
         || ! r->transform->start())
     {
-        error = "Windows' resampler can't convert " + juce::String (inRate) + " Hz to " + juce::String (outRate) + " Hz.";
+        error = "Windows' resampler can't convert " + torq::String (inRate) + " Hz to " + torq::String (outRate) + " Hz.";
         return {};
     }
 
@@ -396,7 +396,7 @@ bool Resampler::process (const float* interleaved, int frames, std::vector<float
     startComHere();
     const auto time = (LONGLONG) ((double) framesIn * unitsPerSecond / inRate);
     framesIn += frames;
-    const auto append = [&out] (const juce::uint8* d, size_t n)
+    const auto append = [&out] (const torq::uint8* d, size_t n)
     {
         out.insert (out.end(), (const float*) d, (const float*) d + n / sizeof (float));
         return true;
@@ -408,7 +408,7 @@ bool Resampler::process (const float* interleaved, int frames, std::vector<float
 bool Resampler::finish (std::vector<float>& out)
 {
     startComHere();
-    return transform->drain ([&out] (const juce::uint8* d, size_t n)
+    return transform->drain ([&out] (const torq::uint8* d, size_t n)
     {
         out.insert (out.end(), (const float*) d, (const float*) d + n / sizeof (float));
         return true;
@@ -419,8 +419,8 @@ bool Resampler::finish (std::vector<float>& out)
 Decoder::Decoder() = default;
 Decoder::~Decoder() = default;
 
-std::unique_ptr<Decoder> Decoder::create (const juce::String& codec, const juce::MemoryBlock& config, double sampleRate,
-                                          int channels, int bitsPerSample, juce::String& error)
+std::unique_ptr<Decoder> Decoder::create (const torq::String& codec, const torq::MemoryBlock& config, double sampleRate,
+                                          int channels, int bitsPerSample, torq::String& error)
 {
     startComHere();
 
@@ -432,7 +432,7 @@ std::unique_ptr<Decoder> Decoder::create (const juce::String& codec, const juce:
 
     const auto aac = codec == "aac", mp3 = codec == "mp3";
     const auto subtype = aac ? MFAudioFormat_AAC : mp3 ? MFAudioFormat_MP3 : MFAudioFormat_ALAC;
-    const juce::String name (aac ? "AAC" : mp3 ? "MP3" : "Apple Lossless");
+    const torq::String name (aac ? "AAC" : mp3 ? "MP3" : "Apple Lossless");
     auto mft = findTransform (MFT_CATEGORY_AUDIO_DECODER, subtype, GUID_NULL);
 
     if (mft == nullptr)
@@ -448,11 +448,11 @@ std::unique_ptr<Decoder> Decoder::create (const juce::String& codec, const juce:
     // The ways each decoder is told its stream: AAC's HEAACWAVEINFO tail and AudioSpecificConfig; MP3's
     // MPEGLAYER3WAVEFORMAT tail, or nothing; ALAC's configuration, bare or in its box, as different
     // writers give it.
-    std::vector<juce::MemoryBlock> userData;
+    std::vector<torq::MemoryBlock> userData;
 
     if (aac)
     {
-        juce::MemoryBlock b (12, true);
+        torq::MemoryBlock b (12, true);
         b.append (config.getData(), config.getSize());
         userData.push_back (b);
     }
@@ -464,8 +464,8 @@ std::unique_ptr<Decoder> Decoder::create (const juce::String& codec, const juce:
     else
     {
         userData.push_back (config);
-        juce::MemoryBlock boxed;
-        const juce::uint8 header[] { 0, 0, 0, (juce::uint8) (config.getSize() + 12), 'a', 'l', 'a', 'c', 0, 0, 0, 0 };
+        torq::MemoryBlock boxed;
+        const torq::uint8 header[] { 0, 0, 0, (torq::uint8) (config.getSize() + 12), 'a', 'l', 'a', 'c', 0, 0, 0, 0 };
         boxed.append (header, sizeof (header));
         boxed.append (config.getData(), config.getSize());
         userData.push_back (boxed);
@@ -548,7 +548,7 @@ std::unique_ptr<Decoder> Decoder::create (const juce::String& codec, const juce:
     return d;
 }
 
-bool Decoder::convert (const juce::uint8* data, size_t size, std::vector<float>& out) const
+bool Decoder::convert (const torq::uint8* data, size_t size, std::vector<float>& out) const
 {
     if (outputFloat)
     {
@@ -565,11 +565,11 @@ bool Decoder::convert (const juce::uint8* data, size_t size, std::vector<float>&
         const auto* s = data + i * bytes;
 
         if (outputBits == 16)
-            out.push_back ((float) (juce::int16) juce::ByteOrder::littleEndianShort (s) / 32768.0f);
+            out.push_back ((float) (torq::int16) torq::ByteOrder::littleEndianShort (s) / 32768.0f);
         else if (outputBits == 24)
-            out.push_back ((float) juce::ByteOrder::littleEndian24Bit (s) / 8388608.0f);
+            out.push_back ((float) torq::ByteOrder::littleEndian24Bit (s) / 8388608.0f);
         else
-            out.push_back ((float) ((double) (juce::int32) juce::ByteOrder::littleEndianInt (s) / 2147483648.0));
+            out.push_back ((float) ((double) (torq::int32) torq::ByteOrder::littleEndianInt (s) / 2147483648.0));
     }
 
     return true;
@@ -579,7 +579,7 @@ bool Decoder::decode (const void* data, size_t size, std::vector<float>& out)
 {
     startComHere();
     const auto stamp = time++;
-    return transform->push (data, size, stamp, 0, [this, &out] (const juce::uint8* d, size_t n) { return convert (d, n, out); });
+    return transform->push (data, size, stamp, 0, [this, &out] (const torq::uint8* d, size_t n) { return convert (d, n, out); });
 }
 
 void Decoder::reset()

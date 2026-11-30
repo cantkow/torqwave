@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/EffectPresets.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -8,7 +8,7 @@ using TestUtils::check;
 
 void runEffectPresetsTests()
 {
-    const auto folder = juce::File::createTempFile ("presets");
+    const auto folder = torq::File::createTempFile ("presets");
     folder.deleteRecursively();
 
     // The store: values back exactly, names sorted, replaced by name, removed; kept on disk.
@@ -28,20 +28,20 @@ void runEffectPresetsTests()
         auto exact = back.has_value() && back->size() == tricky.size();
 
         for (auto& [id, v] : tricky)
-            exact = exact && back->count (id) == 1 && juce::exactlyEqual (back->at (id), v);
+            exact = exact && back->count (id) == 1 && torq::exactlyEqual (back->at (id), v);
 
         const auto bus = again.load ("torqwave:compressor", "Bus");
         const auto odd = again.load ("torqwave:compressor", "a/b: <drums> & \"bass\"");
         const auto removed = again.remove ("torqwave:compressor", "Bus") && ! again.remove ("torqwave:compressor", "Bus")
                           && ! again.getNames ("torqwave:compressor").contains ("Bus");
-        const auto separate = again.getNames ("torqwave:limiter") == juce::StringArray { "Vocal" }
-                           && juce::exactlyEqual (again.load ("torqwave:limiter", "Vocal")->at ("gain"), 6.0);
+        const auto separate = again.getNames ("torqwave:limiter") == torq::StringArray { "Vocal" }
+                           && torq::exactlyEqual (again.load ("torqwave:limiter", "Vocal")->at ("gain"), 6.0);
 
         // A damaged file reads as no presets.
         folder.getChildFile ("phaser.xml").replaceWithText ("<not xml");
         const auto damaged = again.getNames ("torqwave:phaser").isEmpty() && ! again.load ("torqwave:phaser", "x").has_value();
 
-        check (saved && names == juce::StringArray { "a/b: <drums> & \"bass\"", "Bus", "Vocal" } && exact && bus.has_value() && juce::exactlyEqual (bus->at ("a"), 4.0)
+        check (saved && names == torq::StringArray { "a/b: <drums> & \"bass\"", "Bus", "Vocal" } && exact && bus.has_value() && torq::exactlyEqual (bus->at ("a"), 4.0)
                    && odd.has_value() && removed && separate && damaged && folder.getChildFile ("compressor.xml").existsAsFile(),
                "effect presets: values (0.1, 1e-7, a float's double, 1/3) come back exactly from the files; names sorted, any characters, replaced by name, "
                "removed; each effect its own file; a blank name refused; a damaged file reads as none");
@@ -50,18 +50,18 @@ void runEffectPresetsTests()
     // Presets saved by SpectraBlade (the app's name up to 0.15.10) load, and saving one writes
     // the file as Torqwave's, keeping the others.
     {
-        const auto oldFolder = juce::File::createTempFile ("oldpresets");
+        const auto oldFolder = torq::File::createTempFile ("oldpresets");
         oldFolder.getChildFile ("limiter.xml").create();
         oldFolder.getChildFile ("limiter.xml").replaceWithText (
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SPECTRABLADE_PRESETS effect=\"spectrablade:limiter\">"
             "<PRESET name=\"Loud\"><VALUE id=\"gain\" value=\"6.0\"/></PRESET></SPECTRABLADE_PRESETS>");
         EffectPresets::Store store (oldFolder);
         const auto loud = store.load ("torqwave:limiter", "Loud");
-        const auto read = store.getNames ("torqwave:limiter") == juce::StringArray { "Loud" } && loud.has_value() && loud->count ("gain") == 1 && juce::exactlyEqual (loud->at ("gain"), 6.0);
+        const auto read = store.getNames ("torqwave:limiter") == torq::StringArray { "Loud" } && loud.has_value() && loud->count ("gain") == 1 && torq::exactlyEqual (loud->at ("gain"), 6.0);
         const auto saved = store.save ("torqwave:limiter", "Quiet", { { "gain", -6.0 } });
-        const auto file = juce::XmlDocument::parse (oldFolder.getChildFile ("limiter.xml"));
+        const auto file = torq::XmlDocument::parse (oldFolder.getChildFile ("limiter.xml"));
         const auto rewritten = file != nullptr && file->hasTagName ("TORQWAVE_PRESETS") && file->getStringAttribute ("effect") == "torqwave:limiter"
-                            && EffectPresets::Store (oldFolder).getNames ("torqwave:limiter") == juce::StringArray { "Loud", "Quiet" };
+                            && EffectPresets::Store (oldFolder).getNames ("torqwave:limiter") == torq::StringArray { "Loud", "Quiet" };
         check (read && saved && rewritten,
                "effect presets: a SpectraBlade preset file (SPECTRABLADE_PRESETS, spectrablade:limiter) loads, and saving rewrites it as Torqwave's "
                "with its presets kept");
@@ -75,13 +75,13 @@ void runEffectPresetsTests()
         a.setSettings ({ -33.5, 7.0, 4.0, 2.5, 250.0, 6.0 });
         b.setPresetValues (a.getPresetValues());
         const auto sa = a.getSettings(), sb = b.getSettings();
-        const auto same = juce::exactlyEqual (sa.thresholdDb, sb.thresholdDb) && juce::exactlyEqual (sa.ratio, sb.ratio) && juce::exactlyEqual (sa.kneeDb, sb.kneeDb)
-                       && juce::exactlyEqual (sa.attackMs, sb.attackMs) && juce::exactlyEqual (sa.releaseMs, sb.releaseMs) && juce::exactlyEqual (sa.makeupDb, sb.makeupDb);
+        const auto same = torq::exactlyEqual (sa.thresholdDb, sb.thresholdDb) && torq::exactlyEqual (sa.ratio, sb.ratio) && torq::exactlyEqual (sa.kneeDb, sb.kneeDb)
+                       && torq::exactlyEqual (sa.attackMs, sb.attackMs) && torq::exactlyEqual (sa.releaseMs, sb.releaseMs) && torq::exactlyEqual (sa.makeupDb, sb.makeupDb);
 
         BuiltInEffects::CompressorProcessor c, untouched;
         c.setPresetValues ({ { "threshold", -12.0 }, { "lookahead", 20.0 }, { "nonsense", 1.0 } });
-        const auto partial = std::abs (c.getSettings().thresholdDb + 12.0) < 1.0e-5 && juce::exactlyEqual (c.getSettings().ratio, untouched.getSettings().ratio)
-                          && juce::exactlyEqual (c.getSettings().releaseMs, untouched.getSettings().releaseMs);
+        const auto partial = std::abs (c.getSettings().thresholdDb + 12.0) < 1.0e-5 && torq::exactlyEqual (c.getSettings().ratio, untouched.getSettings().ratio)
+                          && torq::exactlyEqual (c.getSettings().releaseMs, untouched.getSettings().releaseMs);
 
         // A dialog's values (its fields named as the parameters) set the live phaser, stages by index.
         BuiltInEffects::PhaserProcessor phaser;
@@ -105,8 +105,8 @@ void runEffectPresetsTests()
         auto same = true;
 
         for (size_t i = 0; i < 5; ++i)
-            same = same && back[i].on == s[i].on && back[i].band.type == s[i].band.type && juce::exactlyEqual (back[i].band.frequency, s[i].band.frequency)
-                && juce::exactlyEqual (back[i].band.gainDb, s[i].band.gainDb) && juce::exactlyEqual (back[i].band.q, s[i].band.q);
+            same = same && back[i].on == s[i].on && back[i].band.type == s[i].band.type && torq::exactlyEqual (back[i].band.frequency, s[i].band.frequency)
+                && torq::exactlyEqual (back[i].band.gainDb, s[i].band.gainDb) && torq::exactlyEqual (back[i].band.q, s[i].band.q);
 
         BuiltInEffects::ParametricEqProcessor eq;
         eq.setPresetValues (values);
@@ -119,7 +119,7 @@ void runEffectPresetsTests()
 
         const auto partial = BuiltInEffects::eqSettingsFrom ({ { "band2Gain", 9.0 } }, s);
 
-        check (same && live && juce::exactlyEqual (partial[1].band.gainDb, 9.0) && juce::exactlyEqual (partial[0].band.frequency, s[0].band.frequency),
+        check (same && live && torq::exactlyEqual (partial[1].band.gainDb, 9.0) && torq::exactlyEqual (partial[0].band.frequency, s[0].band.frequency),
                "effect presets: the EQ window's bands go to values and back exactly, set the live EQ (to its parameters' precision), and a preset "
                "naming one value changes only that");
     }

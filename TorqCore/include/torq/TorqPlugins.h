@@ -16,6 +16,7 @@
 namespace torq
 {
     class Component;
+    class AudioProcessor;
 
     //==========================================================================
     // ParameterID & AudioProcessorParameter hierarchy
@@ -55,27 +56,27 @@ namespace torq
         [[nodiscard]] virtual String getText (float normalizedValue, int) const { return String (normalizedValue, 3); }
         [[nodiscard]] virtual float getValueForText (const String& text) const { return text.getFloatValue(); }
         [[nodiscard]] virtual String getCurrentValueAsText() const { return getText (getValue(), 64); }
+        [[nodiscard]] virtual StringArray getAllValueStrings() const { return {}; }
 
         void setValueNotifyingHost (float newValue)
         {
             setValue (newValue);
             sendValueChangedMessageToListeners (newValue);
         }
-        void beginChangeGesture() { for (auto* l : listeners) l->parameterGestureChanged (paramIndex, true); }
-        void endChangeGesture()   { for (auto* l : listeners) l->parameterGestureChanged (paramIndex, false); }
+        void beginChangeGesture();
+        void endChangeGesture();
         void addListener (Listener* l) { if (l && std::find (listeners.begin(), listeners.end(), l) == listeners.end()) listeners.push_back (l); }
         void removeListener (Listener* l) { listeners.erase (std::remove (listeners.begin(), listeners.end(), l), listeners.end()); }
         [[nodiscard]] int getParameterIndex() const noexcept { return paramIndex; }
         void setParameterIndex (int idx) noexcept { paramIndex = idx; }
+        void setOwnerProcessor (AudioProcessor* proc) noexcept { ownerProcessor = proc; }
 
     protected:
-        void sendValueChangedMessageToListeners (float newVal)
-        {
-            for (auto* l : listeners) l->parameterValueChanged (paramIndex, newVal);
-        }
+        void sendValueChangedMessageToListeners (float newVal);
 
     private:
         int paramIndex = -1;
+        AudioProcessor* ownerProcessor = nullptr;
         std::vector<Listener*> listeners;
     };
 
@@ -214,6 +215,8 @@ namespace torq
         [[nodiscard]] float getDefaultValue() const override { return defaultVal ? 1.0f : 0.0f; }
         [[nodiscard]] bool isBoolean() const override { return true; }
         [[nodiscard]] bool isDiscrete() const override { return true; }
+        [[nodiscard]] int getNumSteps() const override { return 2; }
+        [[nodiscard]] StringArray getAllValueStrings() const override { return { "Off", "On" }; }
         [[nodiscard]] String getText (float norm, int) const override { return norm >= 0.5f ? "On" : "Off"; }
 
     private:
@@ -249,6 +252,7 @@ namespace torq
         {
             return choices[jlimit (0, jmax (0, choices.size() - 1), roundToInt (convertFrom0to1 (norm)))];
         }
+        [[nodiscard]] StringArray getAllValueStrings() const override { return choices; }
         const StringArray choices;
 
     private:
@@ -320,6 +324,8 @@ namespace torq
         };
         virtual ~AudioProcessorListener() = default;
         virtual void audioProcessorParameterChanged (AudioProcessor*, int, float) {}
+        virtual void audioProcessorParameterChangeGestureBegin (AudioProcessor*, int) {}
+        virtual void audioProcessorParameterChangeGestureEnd (AudioProcessor*, int) {}
         virtual void audioProcessorChanged (AudioProcessor*, const ChangeDetails&) {}
     };
 
@@ -450,7 +456,8 @@ namespace torq
             [[nodiscard]] int getNumberOfChannels() const noexcept { return currentLayout.size(); }
             [[nodiscard]] AudioChannelSet getCurrentLayout() const { return currentLayout; }
             [[nodiscard]] AudioChannelSet getDefaultLayout() const { return defaultLayout; }
-            bool setCurrentLayout (const AudioChannelSet& cs) { currentLayout = cs; return true; }
+            bool setCurrentLayout (const AudioChannelSet& cs) { return owner.setChannelLayoutOfBus (isIn, index, cs); }
+            void setLayoutUnchecked (const AudioChannelSet& cs) { currentLayout = cs; }
             bool enable (bool shouldEnable = true) { currentLayout = shouldEnable ? defaultLayout : AudioChannelSet::disabled(); return true; }
 
         private:
@@ -517,8 +524,8 @@ namespace torq
         bool setBusesLayout (const BusesLayout& l)
         {
             if (! isBusesLayoutSupported (l)) return false;
-            for (int i = 0; i < jmin (inBuses.size(), l.inputBuses.size()); ++i) inBuses[i]->setCurrentLayout (l.inputBuses[i]);
-            for (int i = 0; i < jmin (outBuses.size(), l.outputBuses.size()); ++i) outBuses[i]->setCurrentLayout (l.outputBuses[i]);
+            for (int i = 0; i < jmin (inBuses.size(), l.inputBuses.size()); ++i) inBuses[i]->setLayoutUnchecked (l.inputBuses[i]);
+            for (int i = 0; i < jmin (outBuses.size(), l.outputBuses.size()); ++i) outBuses[i]->setLayoutUnchecked (l.outputBuses[i]);
             return true;
         }
         bool setBusesLayoutWithoutEnabling (const BusesLayout& l) { return setBusesLayout (l); }
@@ -530,8 +537,8 @@ namespace torq
         }
         bool setPlayConfigDetails (int numIns, int numOuts, double sr, int blk)
         {
-            if (! inBuses.isEmpty()) inBuses[0]->setCurrentLayout (AudioChannelSet::canonicalChannelSet (numIns));
-            if (! outBuses.isEmpty()) outBuses[0]->setCurrentLayout (AudioChannelSet::canonicalChannelSet (numOuts));
+            if (! inBuses.isEmpty()) inBuses[0]->setLayoutUnchecked (AudioChannelSet::canonicalChannelSet (numIns));
+            if (! outBuses.isEmpty()) outBuses[0]->setLayoutUnchecked (AudioChannelSet::canonicalChannelSet (numOuts));
             setRateAndBufferSizeDetails (sr, blk);
             return true;
         }
@@ -552,6 +559,45 @@ namespace torq
         {
             if (auto* b = getBus (isInput, idx)) return b->getCurrentLayout();
             return AudioChannelSet::disabled();
+        }
+        bool setChannelLayoutOfBus (bool isInput, int busIdx, const AudioChannelSet& layout)
+        {
+            auto* b = getBus (isInput, busIdx);
+            if (! b) return false;
+            auto proposed = getBusesLayout();
+            if (isInput)
+            {
+                if (! isPositiveAndBelow (busIdx, proposed.inputBuses.size())) return false;
+                proposed.inputBuses.set (busIdx, layout);
+            }
+            else
+            {
+                if (! isPositiveAndBelow (busIdx, proposed.outputBuses.size())) return false;
+                proposed.outputBuses.set (busIdx, layout);
+            }
+            if (isBusesLayoutSupported (proposed))
+            {
+                b->setLayoutUnchecked (layout);
+                return true;
+            }
+            // Many processors require symmetric main input/output layout when widening a bus.
+            if (busIdx == 0 && ! proposed.inputBuses.isEmpty() && ! proposed.outputBuses.isEmpty())
+            {
+                if (isInput) proposed.outputBuses.set (0, layout);
+                else         proposed.inputBuses.set (0, layout);
+                if (isBusesLayoutSupported (proposed))
+                {
+                    inBuses[0]->setLayoutUnchecked (layout);
+                    outBuses[0]->setLayoutUnchecked (layout);
+                    return true;
+                }
+            }
+            return false;
+        }
+        [[nodiscard]] int getChannelCountOfBus (bool isInput, int idx) const noexcept
+        {
+            if (auto* b = getBus (isInput, idx)) return b->getNumberOfChannels();
+            return 0;
         }
         [[nodiscard]] int getChannelIndexInProcessBlockBuffer (bool isInput, int busIdx, int chInBus) const noexcept
         {
@@ -583,8 +629,13 @@ namespace torq
         {
             if (! p) return;
             p->setParameterIndex (ownedParams.size());
+            p->setOwnerProcessor (this);
             ownedParams.add (p);
             paramPtrs.add (p);
+        }
+        void addHostedParameter (std::unique_ptr<HostedAudioProcessorParameter> p)
+        {
+            if (p) addParameter (p.release());
         }
         [[nodiscard]] const Array<AudioProcessorParameter*>& getParameters() const noexcept { return paramPtrs; }
         [[nodiscard]] virtual AudioProcessorParameter* getBypassParameter() const { return nullptr; }
@@ -595,9 +646,59 @@ namespace torq
         {
             for (auto* l : listeners) l->audioProcessorChanged (this, d);
         }
+        void notifyParameterChanged (int idx, float newVal)
+        {
+            for (auto* l : listeners) l->audioProcessorParameterChanged (this, idx, newVal);
+        }
+        void notifyParameterGesture (int idx, bool starting)
+        {
+            for (auto* l : listeners)
+            {
+                if (starting) l->audioProcessorParameterChangeGestureBegin (this, idx);
+                else          l->audioProcessorParameterChangeGestureEnd (this, idx);
+            }
+        }
         [[nodiscard]] CriticalSection& getCallbackLock() noexcept { return callbackLock; }
 
-        [[nodiscard]] AudioProcessorEditor* createEditorIfNeeded() { return createEditor(); }
+        [[nodiscard]] AudioProcessorEditor* createEditorIfNeeded() { return createEditorAndMakeActive(); }
+        [[nodiscard]] AudioProcessorEditor* createEditorAndMakeActive()
+        {
+            if (activeEditor != nullptr) return activeEditor;
+            activeEditor = createEditor();
+            return activeEditor;
+        }
+        [[nodiscard]] AudioProcessorEditor* getActiveEditor() const noexcept { return activeEditor; }
+        void editorBeingDeleted (AudioProcessorEditor* ed) noexcept
+        {
+            if (activeEditor == ed) activeEditor = nullptr;
+        }
+
+        using ChangeDetails = AudioProcessorListener::ChangeDetails;
+
+        static void copyXmlToBinary (const XmlElement& xml, MemoryBlock& destData)
+        {
+            const String text = xml.toString (XmlElement::TextFormat().singleLine());
+            const uint32 magic = 0x21324356u;
+            const uint32 len = static_cast<uint32> (text.getNumBytesAsUTF8());
+            destData.setSize (8u + len + 1u);
+            auto* b = static_cast<uint8*> (destData.getData());
+            ByteOrder::writeLittleEndianInt (b, magic);
+            ByteOrder::writeLittleEndianInt (b + 4, len);
+            std::memcpy (b + 8, text.toRawUTF8(), len);
+            b[8 + len] = 0;
+        }
+        [[nodiscard]] static std::unique_ptr<XmlElement> getXmlFromBinary (const void* data, int sizeInBytes)
+        {
+            if (! data || sizeInBytes <= 8) return nullptr;
+            const auto* b = static_cast<const uint8*> (data);
+            if (ByteOrder::littleEndianInt (b) == 0x21324356u)
+            {
+                const uint32 len = ByteOrder::littleEndianInt (b + 4);
+                if (static_cast<int> (len) <= sizeInBytes - 8)
+                    return parseXML (String::fromUTF8 (reinterpret_cast<const char*> (b + 8), static_cast<int> (len)));
+            }
+            return parseXML (String::fromUTF8 (reinterpret_cast<const char*> (data), sizeInBytes));
+        }
 
     private:
         OwnedArray<Bus> inBuses;
@@ -611,8 +712,25 @@ namespace torq
         int latencySamples = 0;
         bool nonRealtime = false;
         bool suspended = false;
+        AudioProcessorEditor* activeEditor = nullptr;
         CriticalSection callbackLock;
     };
+
+    inline void AudioProcessorParameter::beginChangeGesture()
+    {
+        for (auto* l : listeners) l->parameterGestureChanged (paramIndex, true);
+        if (ownerProcessor) ownerProcessor->notifyParameterGesture (paramIndex, true);
+    }
+    inline void AudioProcessorParameter::endChangeGesture()
+    {
+        for (auto* l : listeners) l->parameterGestureChanged (paramIndex, false);
+        if (ownerProcessor) ownerProcessor->notifyParameterGesture (paramIndex, false);
+    }
+    inline void AudioProcessorParameter::sendValueChangedMessageToListeners (float newVal)
+    {
+        for (auto* l : listeners) l->parameterValueChanged (paramIndex, newVal);
+        if (ownerProcessor) ownerProcessor->notifyParameterChanged (paramIndex, newVal);
+    }
 
     //==========================================================================
     // AudioPluginInstance & AudioPluginFormat & AudioPluginFormatManager
@@ -656,6 +774,10 @@ namespace torq
         }
         using PluginCreationCallback = std::function<void (std::unique_ptr<AudioPluginInstance>, const String&)>;
         virtual void createPluginInstance (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb) = 0;
+        void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb)
+        {
+            createPluginInstance (desc, sr, blk, std::move (cb));
+        }
         virtual bool requiresUnblockedMessageThreadDuringCreation (const PluginDescription&) const { return false; }
     };
 
@@ -679,6 +801,15 @@ namespace torq
                     return f->createInstanceFromDescription (desc, sr, blk, errorOut);
             errorOut = "Unknown plugin format: " + desc.pluginFormatName;
             return nullptr;
+        }
+        void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, AudioPluginFormat::PluginCreationCallback cb) const
+        {
+            String err;
+            auto inst = createPluginInstance (desc, sr, blk, err);
+            auto holder = std::make_shared<std::unique_ptr<AudioPluginInstance>> (std::move (inst));
+            MessageManager::callAsync ([holder = std::move (holder), err = std::move (err), cb = std::move (cb)]() mutable {
+                if (cb) cb (std::move (*holder), err);
+            });
         }
         bool doesPluginStillExist (const PluginDescription& desc) const
         {
@@ -978,6 +1109,15 @@ namespace torq
             return true;
         }
         [[nodiscard]] std::vector<Connection> getConnections() const { return connections; }
+        [[nodiscard]] bool isConnected (const Connection& c) const noexcept
+        {
+            return std::find (connections.begin(), connections.end(), c) != connections.end();
+        }
+        [[nodiscard]] bool isConnected (NodeID src, NodeID dst) const noexcept
+        {
+            for (const auto& c : connections) if (c.source.nodeID == src && c.destination.nodeID == dst) return true;
+            return false;
+        }
         void clear (UpdateKind update = UpdateKind::sync) { connections.clear(); nodes.clear(); if (update != UpdateKind::none) rebuild(); }
 
         void rebuild()

@@ -1,6 +1,6 @@
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/Session.h"
@@ -16,8 +16,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int frames, int seed)
     {
-        juce::AudioBuffer<float> b (channels, frames);
-        juce::Random random (seed);
+        torq::AudioBuffer<float> b (channels, frames);
+        torq::Random random (seed);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -28,17 +28,17 @@ namespace
 
     AudioDocument::Snapshot level (int channels, int frames, float value)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
-            juce::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
+            torq::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
 
         return AudioEdits::fromBuffer (std::move (b));
     }
 
     /** A track with one clip of three takes of noise, each its own length and shift: the clip
         starts at session frame 1000, plays 30000 frames from frame 2000 of take 0. */
-    SessionState threeTakes (juce::uint32& id)
+    SessionState threeTakes (torq::uint32& id)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -54,21 +54,21 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize = 256)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize = 256)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         out.clear();
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, nullptr);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, nullptr);
 
         return out;
     }
 
     /** Whether a and b agree exactly over [from, to). */
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int from, int to)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b, int from, int to)
     {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = from; i < to; ++i)
@@ -78,7 +78,7 @@ namespace
         return true;
     }
 
-    const SessionClip& clipOf (const SessionState& s, juce::uint32 id)
+    const SessionClip& clipOf (const SessionState& s, torq::uint32 id)
     {
         const auto w = s.findClip (id);
         return s.tracks[(size_t) w->first].clips[(size_t) w->second];
@@ -86,7 +86,7 @@ namespace
 
     void testPlayback()
     {
-        juce::uint32 id = 0;
+        torq::uint32 id = 0;
         const auto plain = threeTakes (id);
 
         // Take 1 over session frames 8000 to 15000, take 2 from 20000 on, cut hard.
@@ -129,14 +129,14 @@ namespace
         for (int i = 8000 - 240; i < 8000 + 240; ++i)
         {
             const auto x = ((double) (i - (8000 - 240)) + 0.5) / 480.0;
-            const auto out = (float) std::cos (x * juce::MathConstants<double>::halfPi), in = (float) std::sin (x * juce::MathConstants<double>::halfPi);
+            const auto out = (float) std::cos (x * torq::MathConstants<double>::halfPi), in = (float) std::sin (x * torq::MathConstants<double>::halfPi);
 
             for (int ch = 0; ch < 2; ++ch)
-                worst = juce::jmax (worst, std::abs (faded.getSample (ch, i) - (take0.getSample (ch, i) * out + take1.getSample (ch, i) * in)));
+                worst = torq::jmax (worst, std::abs (faded.getSample (ch, i) - (take0.getSample (ch, i) * out + take1.getSample (ch, i) * in)));
         }
 
         check (worst < 1.0e-6f, "comping: across a join the outgoing take fades out and the incoming in, with equal power ("
-                                    + juce::String (worst) + ")");
+                                    + torq::String (worst) + ")");
     }
 
     void testJoinLevels()
@@ -148,11 +148,11 @@ namespace
         c.length = 4000;
         c.comp = { { 0, 0 }, { 2000, 1 } };
         c.compFade = 100;
-        juce::AudioBuffer<float> out (1, 4000), other (1, 4000);
+        torq::AudioBuffer<float> out (1, 4000), other (1, 4000);
         Comp::read (c, 0, 4000, out, other);
 
         const auto first = out.getSample (0, 1950), last = out.getSample (0, 2049);
-        const auto g0 = std::cos (0.5 / 100.0 * juce::MathConstants<double>::halfPi), g1 = std::sin (0.5 / 100.0 * juce::MathConstants<double>::halfPi);
+        const auto g0 = std::cos (0.5 / 100.0 * torq::MathConstants<double>::halfPi), g1 = std::sin (0.5 / 100.0 * torq::MathConstants<double>::halfPi);
         check (out.getSample (0, 1949) == 0.5f && out.getSample (0, 2050) == -0.25f
                    && std::abs (first - (float) (0.5 * g0 - 0.25 * g1)) < 1.0e-6f && std::abs (last - (float) (0.5 * g1 - 0.25 * g0)) < 1.0e-6f,
                "comping: a 100-frame join runs from 50 frames before it to 50 after");
@@ -167,7 +167,7 @@ namespace
 
     void testEdits()
     {
-        juce::uint32 id = 0;
+        torq::uint32 id = 0;
         auto s = threeTakes (id);
         const auto clip = [&] () -> const SessionClip& { return clipOf (s, id); };
 
@@ -219,12 +219,12 @@ namespace
         SessionEdits::setCompFade (s, c.id, 0);   // crossfaded, like levels would sum to more than either
         SessionEdits::normalizeClip (s, c.id, 0.0f);
         check (std::abs (clipOf (s, c.id).gainDb - 6.0206f) < 0.001f, "comping: Normalize goes by the loudest part the comp plays ("
-                                                                         + juce::String (clipOf (s, c.id).gainDb, 3) + " dB)");
+                                                                         + torq::String (clipOf (s, c.id).gainDb, 3) + " dB)");
     }
 
     void testKeptThroughEdits()
     {
-        juce::uint32 id = 0;
+        torq::uint32 id = 0;
         auto s = threeTakes (id);
         SessionEdits::compTake (s, id, 1, 8000, 15000);
         SessionEdits::compTake (s, id, 2, 20000, 99999);
@@ -261,7 +261,7 @@ namespace
         {
             const auto played = SessionEdits::takeAsPlayed (c, k);
             const auto audio = k == c.activeTake ? SessionEdits::playedPart (c, c.audio) : played.audio;
-            juce::AudioBuffer<float> b (2, (int) c.length);
+            torq::AudioBuffer<float> b (2, (int) c.length);
             audio->read (b, 0, 0, (int) c.length);
             b.reverse (0, (int) c.length);
             takes.push_back ({ {}, AudioEdits::fromBuffer (std::move (b)), 0 });
@@ -289,7 +289,7 @@ namespace
 
     void testFlatten()
     {
-        juce::uint32 id = 0;
+        torq::uint32 id = 0;
         auto s = threeTakes (id);
         SessionEdits::compTake (s, id, 1, 8000, 15000);
         SessionEdits::compTake (s, id, 2, 20000, 99999);
@@ -308,7 +308,7 @@ namespace
         check (! SessionEdits::flattenComp (s, id, {}, audio), "comping: with no comp there is nothing to flatten");
 
         // The other takes still line up: take 1 throughout plays as it did.
-        juce::uint32 id2 = 0;
+        torq::uint32 id2 = 0;
         auto fresh = threeTakes (id2);
         SessionEdits::setClipFades (fresh, id2, 300, 700);
         SessionEdits::playTakeThroughout (fresh, id2, 1);
@@ -319,9 +319,9 @@ namespace
                "comping: after a flatten, the other takes play as they did");
     }
 
-    void testFileAndUndo (juce::AudioFormatManager& formats)
+    void testFileAndUndo (torq::AudioFormatManager& formats)
     {
-        const auto folder = juce::File::createTempFile ("comp");
+        const auto folder = torq::File::createTempFile ("comp");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("Track 1.wav");
         const auto audio = noise (2, 14000, 7);
@@ -360,7 +360,7 @@ namespace
     }
 }
 
-void runCompTests (juce::AudioFormatManager& formats)
+void runCompTests (torq::AudioFormatManager& formats)
 {
     testPlayback();
     testJoinLevels();

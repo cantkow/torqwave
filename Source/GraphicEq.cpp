@@ -52,7 +52,7 @@ std::vector<Equalizer::Band> bandsFor (const std::vector<double>& gains, double 
     return bands;
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<double>& gains)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<double>& gains)
 {
     const auto bands = bandsFor (gains, sampleRate);
     return bands.empty() ? nullptr : Equalizer::apply (s, start, end, sampleRate, bands);
@@ -62,15 +62,15 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
 namespace
 {
     // Each band's colour: warm at the bottom of the range to cool at the top.
-    juce::Colour colourFor (int band, int numBands)
+    torq::Colour colourFor (int band, int numBands)
     {
         const auto t = numBands > 1 ? (float) band / (float) (numBands - 1) : 0.0f;
-        return juce::Colour::fromHSV (0.02f + 0.68f * t, 0.62f, 0.98f, 1.0f);
+        return torq::Colour::fromHSV (0.02f + 0.68f * t, 0.62f, 0.98f, 1.0f);
     }
 
-    juce::String frequencyLabel (double hz)
+    torq::String frequencyLabel (double hz)
     {
-        return hz >= 1000.0 ? juce::String (hz / 1000.0) + "k" : juce::String (hz);   // 31.5, 63, 1k, 12.5k
+        return hz >= 1000.0 ? torq::String (hz / 1000.0) + "k" : torq::String (hz);   // 31.5, 63, 1k, 12.5k
     }
 }
 
@@ -94,7 +94,7 @@ std::vector<double> Panel::getGains() const
 void Panel::setGains (const std::vector<double>& g)
 {
     for (size_t i = 0; i < gains.size() && i < g.size(); ++i)
-        gains[i] = juce::jlimit (-maxGainDb, maxGainDb, g[i]);
+        gains[i] = torq::jlimit (-maxGainDb, maxGainDb, g[i]);
 
     repaint();
 }
@@ -109,11 +109,11 @@ void Panel::changed()
 
 void Panel::setBand (int band, double db)
 {
-    if (juce::isPositiveAndBelow (band, (int) gains.size()))
-        gains[(size_t) band] = juce::jlimit (-maxGainDb, maxGainDb, std::round (db * 10.0) / 10.0);
+    if (torq::isPositiveAndBelow (band, (int) gains.size()))
+        gains[(size_t) band] = torq::jlimit (-maxGainDb, maxGainDb, std::round (db * 10.0) / 10.0);
 }
 
-juce::Rectangle<float> Panel::getBarArea() const
+torq::Rectangle<float> Panel::getBarArea() const
 {
     return getLocalBounds().toFloat().reduced (6.0f).withTrimmedLeft (34.0f).withTrimmedBottom (48.0f).withTrimmedTop (6.0f);
 }
@@ -121,28 +121,28 @@ juce::Rectangle<float> Panel::getBarArea() const
 float Panel::xForBand (int band) const
 {
     const auto area = getBarArea();
-    const auto width = area.getWidth() / (float) juce::jmax ((size_t) 1, gains.size());
+    const auto width = area.getWidth() / (float) torq::jmax ((size_t) 1, gains.size());
     return area.getX() + width * ((float) band + 0.5f);
 }
 
 int Panel::bandAtX (float x) const
 {
     const auto area = getBarArea();
-    const auto width = area.getWidth() / (float) juce::jmax ((size_t) 1, gains.size());
-    return juce::jlimit (0, (int) gains.size() - 1, (int) std::floor ((x - area.getX()) / width));
+    const auto width = area.getWidth() / (float) torq::jmax ((size_t) 1, gains.size());
+    return torq::jlimit (0, (int) gains.size() - 1, (int) std::floor ((x - area.getX()) / width));
 }
 
 float Panel::yForGain (double db) const
 {
     const auto area = getBarArea();
-    return area.getCentreY() - (float) (juce::jlimit (-maxGainDb, maxGainDb, db) / maxGainDb) * area.getHeight() / 2.0f;
+    return area.getCentreY() - (float) (torq::jlimit (-maxGainDb, maxGainDb, db) / maxGainDb) * area.getHeight() / 2.0f;
 }
 
 double Panel::gainForY (float y) const
 {
     const auto area = getBarArea();
     const auto db = (double) ((area.getCentreY() - y) / (area.getHeight() / 2.0f)) * maxGainDb;
-    return juce::jlimit (-maxGainDb, maxGainDb, std::round (db * 10.0) / 10.0);
+    return torq::jlimit (-maxGainDb, maxGainDb, std::round (db * 10.0) / 10.0);
 }
 
 float Panel::xForFrequency (double hz) const
@@ -160,7 +160,7 @@ float Panel::xForFrequency (double hz) const
     return xForBand (n - 1) + (float) (std::log (hz / f.back()) / std::log (f[(size_t) n - 1] / f[(size_t) n - 2])) * (xForBand (n - 1) - xForBand (n - 2));
 }
 
-void Panel::mouseMove (const juce::MouseEvent& e)
+void Panel::mouseMove (const torq::MouseEvent& e)
 {
     const auto now = getBarArea().expanded (0.0f, 4.0f).contains (e.position) ? bandAtX (e.position.x) : -1;
 
@@ -171,13 +171,13 @@ void Panel::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void Panel::mouseExit (const juce::MouseEvent&)
+void Panel::mouseExit (const torq::MouseEvent&)
 {
     hovered = -1;
     repaint();
 }
 
-void Panel::mouseDown (const juce::MouseEvent& e)
+void Panel::mouseDown (const torq::MouseEvent& e)
 {
     if (! getBarArea().expanded (0.0f, 6.0f).contains (e.position))
         return;
@@ -188,7 +188,7 @@ void Panel::mouseDown (const juce::MouseEvent& e)
     changed();
 }
 
-void Panel::mouseDrag (const juce::MouseEvent& e)
+void Panel::mouseDrag (const torq::MouseEvent& e)
 {
     if (! getBarArea().expanded (0.0f, 6.0f).contains (e.mouseDownPosition))
         return;
@@ -202,7 +202,7 @@ void Panel::mouseDrag (const juce::MouseEvent& e)
     {
         const auto x = xForBand (band);
         const auto span = e.position.x - last.x;
-        const auto t = std::abs (span) < 1.0e-3f ? 1.0f : juce::jlimit (0.0f, 1.0f, (x - last.x) / span);
+        const auto t = std::abs (span) < 1.0e-3f ? 1.0f : torq::jlimit (0.0f, 1.0f, (x - last.x) / span);
         setBand (band, gainForY (from == to ? e.position.y : last.y + t * (e.position.y - last.y)));
 
         if (band == to)
@@ -214,7 +214,7 @@ void Panel::mouseDrag (const juce::MouseEvent& e)
     changed();
 }
 
-void Panel::mouseDoubleClick (const juce::MouseEvent& e)
+void Panel::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (! getBarArea().expanded (0.0f, 6.0f).contains (e.position))
         return;
@@ -223,9 +223,9 @@ void Panel::mouseDoubleClick (const juce::MouseEvent& e)
     changed();
 }
 
-void Panel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void Panel::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
-    if (! getBarArea().contains (e.position) || juce::exactlyEqual (wheel.deltaY, 0.0f))
+    if (! getBarArea().contains (e.position) || torq::exactlyEqual (wheel.deltaY, 0.0f))
     {
         Component::mouseWheelMove (e, wheel);
         return;
@@ -237,29 +237,29 @@ void Panel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDet
     changed();
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paint (torq::Graphics& g)
 {
     const auto area = getBarArea();
     const auto n = (int) gains.size();
     const auto& f = centres (n);
     const auto zero = yForGain (0.0);
-    const auto column = area.getWidth() / (float) juce::jmax (1, n);
+    const auto column = area.getWidth() / (float) torq::jmax (1, n);
 
     g.fillAll (Theme::base);
-    g.setGradientFill (juce::ColourGradient (Theme::canvas.brighter (0.06f), area.getX(), area.getY(),
+    g.setGradientFill (torq::ColourGradient (Theme::canvas.brighter (0.06f), area.getX(), area.getY(),
                                              Theme::canvas.darker (0.25f), area.getX(), area.getBottom(), false));
     g.fillRoundedRectangle (area.expanded (2.0f), 6.0f);
 
-    g.setFont (juce::FontOptions (10.5f));
+    g.setFont (torq::FontOptions (10.5f));
 
     for (auto db : { -12.0, -6.0, 0.0, 6.0, 12.0 })
     {
         const auto y = yForGain (db);
-        g.setColour (Theme::overlay.withAlpha (juce::exactlyEqual (db, 0.0) ? 0.22f : 0.07f));
+        g.setColour (Theme::overlay.withAlpha (torq::exactlyEqual (db, 0.0) ? 0.22f : 0.07f));
         g.drawHorizontalLine ((int) y, area.getX(), area.getRight());
         g.setColour (Theme::dimText);
-        g.drawText ((db > 0.0 ? "+" : "") + juce::String ((int) db), juce::Rectangle<float> (area.getX() - 34.0f, y - 7.0f, 28.0f, 14.0f),
-                    juce::Justification::right);
+        g.drawText ((db > 0.0 ? "+" : "") + torq::String ((int) db), torq::Rectangle<float> (area.getX() - 34.0f, y - 7.0f, 28.0f, 14.0f),
+                    torq::Justification::right);
     }
 
     // The bars, from the 0 dB line to each gain, brighter toward their end, with a cap at the gain.
@@ -268,36 +268,36 @@ void Panel::paint (juce::Graphics& g)
         const auto colour = colourFor (i, n);
         const auto x = xForBand (i);
         const auto y = yForGain (gains[(size_t) i]);
-        const auto bar = juce::Rectangle<float> (x - column * 0.32f, juce::jmin (y, zero), column * 0.64f, std::abs (y - zero));
+        const auto bar = torq::Rectangle<float> (x - column * 0.32f, torq::jmin (y, zero), column * 0.64f, std::abs (y - zero));
         const auto strong = i == hovered;
 
         if (strong)
         {
             g.setColour (Theme::overlay.withAlpha (0.06f));
-            g.fillRect (juce::Rectangle<float> (x - column / 2.0f, area.getY(), column, area.getHeight()));
+            g.fillRect (torq::Rectangle<float> (x - column / 2.0f, area.getY(), column, area.getHeight()));
         }
 
         if (bar.getHeight() > 0.5f)
         {
-            g.setGradientFill (juce::ColourGradient (colour.withAlpha (strong ? 0.85f : 0.65f), x, y, colour.withAlpha (0.12f), x, zero, false));
-            g.fillRoundedRectangle (bar, juce::jmin (3.0f, bar.getWidth() / 3.0f));
+            g.setGradientFill (torq::ColourGradient (colour.withAlpha (strong ? 0.85f : 0.65f), x, y, colour.withAlpha (0.12f), x, zero, false));
+            g.fillRoundedRectangle (bar, torq::jmin (3.0f, bar.getWidth() / 3.0f));
         }
 
         g.setColour (colour.withAlpha (strong ? 0.35f : 0.18f));
-        g.fillRoundedRectangle (juce::Rectangle<float> (column * 0.72f + 6.0f, 9.0f).withCentre ({ x, y }), 4.5f);
+        g.fillRoundedRectangle (torq::Rectangle<float> (column * 0.72f + 6.0f, 9.0f).withCentre ({ x, y }), 4.5f);
         g.setColour (colour);
-        g.fillRoundedRectangle (juce::Rectangle<float> (column * 0.72f, 5.0f).withCentre ({ x, y }), 2.5f);
+        g.fillRoundedRectangle (torq::Rectangle<float> (column * 0.72f, 5.0f).withCentre ({ x, y }), 2.5f);
 
         // Every frequency when there is room, every other one when there isn't.
         if (column >= 26.0f || i % 2 == 0)
         {
             g.setColour (strong ? Theme::textStrong : Theme::dimText);
-            g.drawText (frequencyLabel (f[(size_t) i]), juce::Rectangle<float> (x - 22.0f, area.getBottom() + 6.0f, 44.0f, 14.0f), juce::Justification::centred);
+            g.drawText (frequencyLabel (f[(size_t) i]), torq::Rectangle<float> (x - 22.0f, area.getBottom() + 6.0f, 44.0f, 14.0f), torq::Justification::centred);
         }
     }
 
     // The response the bands make together (drawn at 48 kHz), glowing over the bars.
-    juce::Path curve;
+    torq::Path curve;
     const auto bands = bandsFor (gains, 48000.0);
     auto started = false;
 
@@ -325,25 +325,25 @@ void Panel::paint (juce::Graphics& g)
 
     const auto glow = Theme::accentLight;
     g.setColour (glow.withAlpha (0.12f));
-    g.strokePath (curve, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (glow.interpolatedWith (juce::Colours::white, 0.5f).withAlpha (0.9f));
-    g.strokePath (curve, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (curve, torq::PathStrokeType (7.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+    g.setColour (glow.interpolatedWith (torq::Colours::white, 0.5f).withAlpha (0.9f));
+    g.strokePath (curve, torq::PathStrokeType (1.6f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 
     if (hovered >= 0)
     {
         const auto db = gains[(size_t) hovered];
-        const auto text = frequencyLabel (f[(size_t) hovered]) + " Hz  " + (db > 0.0 ? "+" : "") + juce::String (db, 1) + " dB";
-        const juce::Font font (juce::FontOptions (12.0f));
-        const auto width = juce::GlyphArrangement::getStringWidth (font, text) + 16.0f;
-        const auto x = juce::jlimit (area.getX() + 2.0f, area.getRight() - width - 2.0f, xForBand (hovered) - width / 2.0f);
-        const auto box = juce::Rectangle<float> (x, area.getY() + 4.0f, width, 22.0f);
+        const auto text = frequencyLabel (f[(size_t) hovered]) + " Hz  " + (db > 0.0 ? "+" : "") + torq::String (db, 1) + " dB";
+        const torq::Font font (torq::FontOptions (12.0f));
+        const auto width = torq::GlyphArrangement::getStringWidth (font, text) + 16.0f;
+        const auto x = torq::jlimit (area.getX() + 2.0f, area.getRight() - width - 2.0f, xForBand (hovered) - width / 2.0f);
+        const auto box = torq::Rectangle<float> (x, area.getY() + 4.0f, width, 22.0f);
         g.setColour (Theme::inset.withAlpha (0.92f));
         g.fillRoundedRectangle (box, 5.0f);
         g.setColour (colourFor (hovered, n).withAlpha (0.8f));
         g.drawRoundedRectangle (box, 5.0f, 1.0f);
         g.setColour (Theme::textStrong);
         g.setFont (font);
-        g.drawText (text, box, juce::Justification::centred);
+        g.drawText (text, box, torq::Justification::centred);
     }
 }
 

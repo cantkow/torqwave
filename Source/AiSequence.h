@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "SequenceFile.h"
 
 class SequencerView;
@@ -26,13 +26,13 @@ namespace Ai
         struct Context
         {
             SequenceFile::Sequence sequence;          // with the voice as it is loaded now
-            juce::String instrument;                  // the voice's instrument, or empty with none
-            juce::String instrumentAbout;             // what the plug-in catalogue says it is, or empty
-            juce::StringArray instrumentParameters;   // its parameters' names, when it is loaded
-            juce::StringArray effects;                // the voice's effects, in order
+            torq::String instrument;                  // the voice's instrument, or empty with none
+            torq::String instrumentAbout;             // what the plug-in catalogue says it is, or empty
+            torq::StringArray instrumentParameters;   // its parameters' names, when it is loaded
+            torq::StringArray effects;                // the voice's effects, in order
             double tempo = 120.0;                     // the Sequencer's tempo
             double sessionTempo = 0.0;                // the open session's, or 0 with none
-            juce::String sessionKey;                  // the open session's key, when it has one
+            torq::String sessionKey;                  // the open session's key, when it has one
         };
 
         /** A suggestion from a review: one kind of change, with its title and reason. */
@@ -41,7 +41,7 @@ namespace Ai
             enum class Kind { notes, lanes, effect, automation };
 
             Kind kind = Kind::notes;
-            juce::String title, why;
+            torq::String title, why;
 
             // notes: the notes to take out and to change (each found by its pitch and start), and to add.
             std::vector<SequenceFile::Note> remove, add;
@@ -51,33 +51,33 @@ namespace Ai
             std::vector<SequenceFile::Lane> lanes;
 
             // effect: added at the end of the voice's chain, with its default settings.
-            juce::PluginDescription effect;
+            torq::PluginDescription effect;
 
             // automation: an instrument parameter's values (0 to 1) at ticks. Advice only.
-            juce::String parameter;
+            torq::String parameter;
             std::vector<SequenceFile::LanePoint> points;
 
             bool canApply() const noexcept    { return kind != Kind::automation; }
 
             /** One line for the list: its title, and what it changes. */
-            juce::String describe (int beatsPerBar) const;
+            torq::String describe (int beatsPerBar) const;
         };
 
         /** An effect plug-in by its id or name, or nothing with the reason in error. */
-        using FindEffect = std::function<std::optional<juce::PluginDescription> (const juce::String&, juce::String& error)>;
+        using FindEffect = std::function<std::optional<torq::PluginDescription> (const torq::String&, torq::String& error)>;
 
         /** steps: the plan, which write_sequence adds its line to. */
-        SequenceTools (Context, juce::StringArray& steps, FindEffect findEffect = nullptr);
+        SequenceTools (Context, torq::StringArray& steps, FindEffect findEffect = nullptr);
 
         /** The tools, as entries for the Chat Completions "tools" array. */
-        static juce::Array<juce::var> toolDefinitions();
+        static torq::Array<torq::var> toolDefinitions();
 
         /** What the model is told about sequences (the system message's own part). */
-        static juce::String instructions();
+        static torq::String instructions();
 
         /** Runs the tool when it is one of these and returns its result; nothing when it isn't.
             A bad call comes back as {"ok": false, "error": ...} for the model to correct. */
-        std::optional<juce::var> run (const juce::String& tool, const juce::var& args);
+        std::optional<torq::var> run (const torq::String& tool, const torq::var& args);
 
         const Context& getContext() const noexcept                      { return context; }
 
@@ -86,42 +86,42 @@ namespace Ai
         bool written() const noexcept                                   { return wrote; }
 
         /** The latest review, its suggestions, and the notes outside the key it names. */
-        const juce::String& getReview() const noexcept                  { return review; }
+        const torq::String& getReview() const noexcept                  { return review; }
         const std::vector<Suggestion>& getSuggestions() const noexcept  { return suggestions; }
-        juce::StringArray getOutsideKey() const                         { return notesOutsideKey (sequence); }
+        torq::StringArray getOutsideKey() const                         { return notesOutsideKey (sequence); }
 
         //==============================================================================
         /** The sequence with these suggestions applied in order (automation ones are skipped), or
             nothing with the reason: a note to change that is no longer there, an effect with no voice. */
-        static std::optional<SequenceFile::Sequence> apply (const SequenceFile::Sequence&, const std::vector<Suggestion>&, juce::String& error);
+        static std::optional<SequenceFile::Sequence> apply (const SequenceFile::Sequence&, const std::vector<Suggestion>&, torq::String& error);
 
         /** Each note outside the sequence's key, named with where it is: "F#4 at bar 1, beat 2.5".
             Empty when it has no key, or a key that can't be read. */
-        static juce::StringArray notesOutsideKey (const SequenceFile::Sequence&);
+        static torq::StringArray notesOutsideKey (const SequenceFile::Sequence&);
 
         /** A tick as a place in the bar: "bar 2, beat 1.5". */
-        static juce::String placeOf (juce::int64 tick, int beatsPerBar);
+        static torq::String placeOf (torq::int64 tick, int beatsPerBar);
 
         /** A pitch's name, middle C (60) being C4. */
-        static juce::String noteName (int pitch);
+        static torq::String noteName (int pitch);
 
         /** The sequence as get_sequence gives it, with the context. Public for the tests. */
-        static juce::var describe (const Context&, const SequenceFile::Sequence&);
+        static torq::var describe (const Context&, const SequenceFile::Sequence&);
 
     private:
-        juce::var getSequenceTool();
-        juce::var writeSequence (const juce::var&);
-        juce::var suggest (const juce::var&);
+        torq::var getSequenceTool();
+        torq::var writeSequence (const torq::var&);
+        torq::var suggest (const torq::var&);
 
-        std::optional<SequenceFile::Note> readNote (const juce::var&, juce::int64 length, const juce::String& which, juce::String& error) const;
-        std::optional<SequenceFile::Lane> readLane (const juce::var&, juce::int64 length, const juce::String& which, juce::String& error) const;
+        std::optional<SequenceFile::Note> readNote (const torq::var&, torq::int64 length, const torq::String& which, torq::String& error) const;
+        std::optional<SequenceFile::Lane> readLane (const torq::var&, torq::int64 length, const torq::String& which, torq::String& error) const;
 
         Context context;
         SequenceFile::Sequence sequence;
-        juce::StringArray& steps;
+        torq::StringArray& steps;
         FindEffect findEffect;
         bool wrote = false;
-        juce::String review;
+        torq::String review;
         std::vector<Suggestion> suggestions;
     };
 
@@ -132,13 +132,13 @@ namespace Ai
     {
         /** What Ask Torq is told: the Sequencer's sequence, its voice, and the session's tempo
             (0 with no session open). */
-        SequenceTools::Context contextFor (SequencerView&, const PluginCatalogue*, double sessionTempo, const juce::String& sessionKey);
+        SequenceTools::Context contextFor (SequencerView&, const PluginCatalogue*, double sessionTempo, const torq::String& sessionKey);
 
         /** The written sequence into the Sequencer as one undo step. An error when the sequence
             there changed since the request was made, or it is another one now. */
-        juce::String applyPlan (SequencerView&, const Workspace&, const juce::String& request);
+        torq::String applyPlan (SequencerView&, const Workspace&, const torq::String& request);
 
         /** Suggestions (by their index in the review) into the Sequencer as one undo step. */
-        juce::String applySuggestions (SequencerView&, const Workspace&, const std::vector<int>& which);
+        torq::String applySuggestions (SequencerView&, const Workspace&, const std::vector<int>& which);
     }
 }

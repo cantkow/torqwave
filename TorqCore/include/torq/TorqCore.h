@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
@@ -21,16 +22,20 @@
 #include <cstring>
 #include <functional>
 #include <iomanip>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -89,7 +94,17 @@
         mutable ::torq::WeakMaster<ClassName> masterReference { this }; \
     private:
 
-#define TORQ_ASSERT_MESSAGE_THREAD ((void) 0)
+#define TORQ_ASSERT_MESSAGE_THREAD ((void) 0);
+
+#define DBG(textToWrite) ((void) 0)
+
+#if TORQ_DEBUG
+ #define jassert(expr) assert (expr)
+ #define jassertfalse  assert (false)
+#else
+ #define jassert(expr) ((void) 0)
+ #define jassertfalse  ((void) 0)
+#endif
 
 namespace torq
 {
@@ -102,7 +117,7 @@ namespace torq
     using int64  = int64_t;
     using uint64 = uint64_t;
     using pointer_sized_int = intptr_t;
-    using torq_wchar = uint32_t;
+    using torq_wchar = char32_t;
 
     using tq::Range;
     using tq::Random;
@@ -254,7 +269,41 @@ namespace torq
     };
 
     template <typename T>
-    using Optional = std::optional<T>;
+    class Optional
+    {
+    public:
+        constexpr Optional() noexcept = default;
+        constexpr Optional (std::nullopt_t) noexcept {}
+        constexpr Optional (const T& v) : inner (v) {}
+        constexpr Optional (T&& v) noexcept (std::is_nothrow_move_constructible_v<T>) : inner (std::move (v)) {}
+        Optional (const std::optional<T>& o) : inner (o) {}
+        Optional (std::optional<T>&& o) noexcept : inner (std::move (o)) {}
+
+        Optional& operator= (std::nullopt_t) noexcept { inner.reset(); return *this; }
+        Optional& operator= (const T& v) { inner = v; return *this; }
+        Optional& operator= (T&& v) { inner = std::move (v); return *this; }
+
+        [[nodiscard]] constexpr bool hasValue() const noexcept { return inner.has_value(); }
+        [[nodiscard]] constexpr bool has_value() const noexcept { return inner.has_value(); }
+        [[nodiscard]] constexpr explicit operator bool() const noexcept { return inner.has_value(); }
+        [[nodiscard]] constexpr T& operator*() & noexcept { return *inner; }
+        [[nodiscard]] constexpr const T& operator*() const & noexcept { return *inner; }
+        [[nodiscard]] constexpr T* operator->() noexcept { return inner.operator->(); }
+        [[nodiscard]] constexpr const T* operator->() const noexcept { return inner.operator->(); }
+        [[nodiscard]] constexpr T& value() & { return inner.value(); }
+        [[nodiscard]] constexpr const T& value() const & { return inner.value(); }
+        template <typename U>
+        [[nodiscard]] constexpr T value_or (U&& def) const { return inner.value_or (std::forward<U> (def)); }
+        template <typename U>
+        [[nodiscard]] constexpr T orFallback (U&& def) const { return inner.value_or (std::forward<U> (def)); }
+        void reset() noexcept { inner.reset(); }
+        template <typename... Args> T& emplace (Args&&... args) { return inner.emplace (std::forward<Args> (args)...); }
+        bool operator== (const Optional& o) const { return inner == o.inner; }
+        bool operator!= (const Optional& o) const { return inner != o.inner; }
+
+    private:
+        std::optional<T> inner;
+    };
 
     template <typename T>
     class ScopedValueSetter
@@ -289,17 +338,17 @@ namespace torq
     ScopeGuard (Fn) -> ScopeGuard<Fn>;
 
     //==========================================================================
-    // WeakReference / WeakMaster
+    // WeakReference / WeakMaster (type-erased so SafePointer<Derived> works with Component's WeakMaster)
     template <typename T>
     class WeakMaster
     {
     public:
-        explicit WeakMaster (T* owner) : ptr (std::make_shared<std::atomic<T*>> (owner)) {}
+        explicit WeakMaster (T* owner) : ptr (std::make_shared<std::atomic<void*>> (static_cast<void*> (owner))) {}
         ~WeakMaster() { clear(); }
         void clear() noexcept { if (ptr) ptr->store (nullptr, std::memory_order_release); }
-        [[nodiscard]] std::shared_ptr<std::atomic<T*>> token() const { return ptr; }
+        [[nodiscard]] std::shared_ptr<std::atomic<void*>> token() const { return ptr; }
     private:
-        std::shared_ptr<std::atomic<T*>> ptr;
+        std::shared_ptr<std::atomic<void*>> ptr;
     };
 
     template <typename T>
@@ -317,7 +366,7 @@ namespace torq
         }
         WeakReference& operator= (std::nullptr_t) noexcept { tok.reset(); return *this; }
 
-        [[nodiscard]] T* get() const noexcept { return tok ? tok->load (std::memory_order_acquire) : nullptr; }
+        [[nodiscard]] T* get() const noexcept { return tok ? static_cast<T*> (tok->load (std::memory_order_acquire)) : nullptr; }
         [[nodiscard]] operator T*() const noexcept { return get(); }
         [[nodiscard]] T* operator->() const noexcept { return get(); }
         [[nodiscard]] T& operator*() const noexcept  { return *get(); }
@@ -331,7 +380,7 @@ namespace torq
         bool operator!= (std::nullptr_t) const noexcept { return get() != nullptr; }
 
     private:
-        std::shared_ptr<std::atomic<T*>> tok;
+        std::shared_ptr<std::atomic<void*>> tok;
     };
 
     //==========================================================================
@@ -343,6 +392,8 @@ namespace torq
         [[nodiscard]] inline bool isDigit (torq_wchar c) noexcept         { return c < 128 && std::isdigit (static_cast<unsigned char> (c)) != 0; }
         [[nodiscard]] inline bool isWhitespace (torq_wchar c) noexcept    { return c < 128 && std::isspace (static_cast<unsigned char> (c)) != 0; }
         [[nodiscard]] inline bool isPrintable (torq_wchar c) noexcept     { return c >= 32 && c != 127; }
+        [[nodiscard]] inline bool isUpperCase (torq_wchar c) noexcept     { return c < 128 && std::isupper (static_cast<unsigned char> (c)) != 0; }
+        [[nodiscard]] inline bool isLowerCase (torq_wchar c) noexcept     { return c < 128 && std::islower (static_cast<unsigned char> (c)) != 0; }
         [[nodiscard]] inline torq_wchar toLowerCase (torq_wchar c) noexcept
         {
             return c < 128 ? static_cast<torq_wchar> (std::tolower (static_cast<unsigned char> (c))) : c;
@@ -362,9 +413,13 @@ namespace torq
 
     struct CharPointer_UTF8
     {
+        using value_type = torq_wchar;
+        using difference_type = ptrdiff_t;
+        using iterator_category = std::forward_iterator_tag;
         const char* data = "";
         explicit CharPointer_UTF8 (const char* p = "") noexcept : data (p ? p : "") {}
         [[nodiscard]] const char* getAddress() const noexcept { return data; }
+        [[nodiscard]] operator const char*() const noexcept   { return data; }
         [[nodiscard]] bool isEmpty() const noexcept { return data[0] == '\0'; }
         [[nodiscard]] torq_wchar operator*() const noexcept
         {
@@ -395,6 +450,15 @@ namespace torq
             return *this;
         }
         [[nodiscard]] torq_wchar getAndAdvance() noexcept { const auto c = **this; ++(*this); return c; }
+        [[nodiscard]] CharPointer_UTF8 operator+ (int delta) const noexcept
+        {
+            CharPointer_UTF8 p (*this);
+            for (int i = 0; i < delta && ! p.isEmpty(); ++i) ++p;
+            return p;
+        }
+        [[nodiscard]] ptrdiff_t operator- (const CharPointer_UTF8& o) const noexcept { return data - o.data; }
+        bool operator== (const CharPointer_UTF8& o) const noexcept { return data == o.data; }
+        bool operator!= (const CharPointer_UTF8& o) const noexcept { return data != o.data; }
         static bool isValidString (const char* s, int maxBytes) noexcept
         {
             if (! s) return false;
@@ -417,9 +481,55 @@ namespace torq
         }
     };
 
-    struct CharPointer_UTF16 { const char16_t* data = nullptr; explicit CharPointer_UTF16 (const char16_t* p = nullptr) noexcept : data (p) {} };
-    struct CharPointer_UTF32 { const char32_t* data = nullptr; explicit CharPointer_UTF32 (const char32_t* p = nullptr) noexcept : data (p) {} };
-    struct CharPointer_ASCII { const char* data = ""; explicit CharPointer_ASCII (const char* p = "") noexcept : data (p ? p : "") {} };
+    struct CharPointer_UTF16
+    {
+        const char16_t* data = nullptr;
+        explicit CharPointer_UTF16 (const char16_t* p = nullptr) noexcept : data (p) {}
+        [[nodiscard]] const char16_t* getAddress() const noexcept { return data; }
+        [[nodiscard]] operator const char16_t*() const noexcept   { return data; }
+        [[nodiscard]] static size_t getBytesRequiredFor (CharPointer_UTF8 src) noexcept
+        {
+            size_t units = 0;
+            while (! src.isEmpty())
+            {
+                const auto cp = src.getAndAdvance();
+                units += (cp >= 0x10000u) ? 2u : 1u;
+            }
+            return units * 2u;
+        }
+    };
+    struct CharPointer_UTF32
+    {
+        const torq_wchar* data = nullptr;
+        explicit CharPointer_UTF32 (const torq_wchar* p = nullptr) noexcept : data (p) {}
+        [[nodiscard]] const torq_wchar* getAddress() const noexcept { return data; }
+        [[nodiscard]] operator const torq_wchar*() const noexcept   { return data; }
+    };
+    struct CharPointer_ASCII
+    {
+        const char* data = "";
+        explicit CharPointer_ASCII (const char* p = "") noexcept : data (p ? p : "") {}
+        [[nodiscard]] const char* getAddress() const noexcept { return data; }
+        [[nodiscard]] operator const char*() const noexcept   { return data; }
+    };
+
+    struct Utf16Buffer
+    {
+        std::vector<char16_t> buf;
+        [[nodiscard]] const char16_t* getAddress() const noexcept { return buf.data(); }
+        [[nodiscard]] operator const char16_t*() const noexcept   { return buf.data(); }
+        [[nodiscard]] char16_t operator[] (size_t i) const noexcept { return buf[i]; }
+        [[nodiscard]] size_t sizeInBytes() const noexcept { return buf.empty() ? 0 : (buf.size() - 1) * 2; }
+    };
+
+    struct Utf32Buffer
+    {
+        std::vector<torq_wchar> buf;
+        [[nodiscard]] const torq_wchar* getAddress() const noexcept { return buf.data(); }
+        [[nodiscard]] operator const torq_wchar*() const noexcept   { return buf.data(); }
+        [[nodiscard]] torq_wchar operator[] (int i) const noexcept  { return buf[static_cast<size_t> (i)]; }
+        [[nodiscard]] torq_wchar operator[] (size_t i) const noexcept { return buf[i]; }
+    };
 
     //==========================================================================
     // Clean-room UTF-8 String
@@ -434,6 +544,7 @@ namespace torq
         String (std::string_view sv) : data (sv) {}
         String (CharPointer_UTF8 p) : data (p.data ? p.data : "") {}
         String (CharPointer_ASCII p) : data (p.data ? p.data : "") {}
+        String (CharPointer_ASCII p, size_t maxChars) : data (p.data ? std::string (p.data, strnlen (p.data, maxChars)) : std::string()) {}
         String (CharPointer_UTF16 p, size_t maxChars = 1048576)
         {
             if (! p.data) return;
@@ -453,8 +564,8 @@ namespace torq
         explicit String (unsigned long v) : data (std::to_string (v)) {}
         explicit String (long long v) : data (std::to_string (v)) {}
         explicit String (unsigned long long v) : data (std::to_string (v)) {}
-        explicit String (float v) { formatFloat (static_cast<double> (v)); }
-        explicit String (double v) { formatFloat (v); }
+        explicit String (float v) { formatFloat (static_cast<double> (v), 9); }
+        explicit String (double v) { formatFloat (v, 15); }
         String (double v, int decimalPlaces, bool useScientific = false)
         {
             std::ostringstream os;
@@ -531,10 +642,13 @@ namespace torq
             return String (std::move (out));
         }
 
-        [[nodiscard]] static String toHexString (int v)    { std::ostringstream os; os << std::hex << static_cast<uint32_t> (v); return String (os.str()); }
-        [[nodiscard]] static String toHexString (int64 v)  { std::ostringstream os; os << std::hex << static_cast<uint64_t> (v); return String (os.str()); }
-        [[nodiscard]] static String toHexString (uint32 v) { std::ostringstream os; os << std::hex << v; return String (os.str()); }
-        [[nodiscard]] static String toHexString (uint64 v) { std::ostringstream os; os << std::hex << v; return String (os.str()); }
+        template <typename Int, std::enable_if_t<std::is_integral_v<Int>, int> = 0>
+        [[nodiscard]] static String toHexString (Int v)
+        {
+            std::ostringstream os;
+            os << std::hex << static_cast<std::make_unsigned_t<Int>> (v);
+            return String (os.str());
+        }
         [[nodiscard]] static String toHexString (const void* ptr, int numBytes, int groupSize = 1)
         {
             static constexpr char kHex[] = "0123456789abcdef";
@@ -554,10 +668,44 @@ namespace torq
         [[nodiscard]] int length() const noexcept              { return static_cast<int> (utf8CodePointCount()); }
         [[nodiscard]] size_t getNumBytesAsUTF8() const noexcept { return data.size(); }
         [[nodiscard]] const char* toRawUTF8() const noexcept   { return data.c_str(); }
+        [[nodiscard]] CharPointer_UTF8 toUTF8() const noexcept { return CharPointer_UTF8 (data.c_str()); }
+        [[nodiscard]] Utf16Buffer toUTF16() const
+        {
+            Utf16Buffer out;
+            CharPointer_UTF8 p (data.c_str());
+            while (! p.isEmpty())
+            {
+                const auto cp = p.getAndAdvance();
+                if (cp < 0x10000u)
+                {
+                    out.buf.push_back (static_cast<char16_t> (cp));
+                }
+                else
+                {
+                    const uint32_t u = cp - 0x10000u;
+                    out.buf.push_back (static_cast<char16_t> (0xd800u + (u >> 10)));
+                    out.buf.push_back (static_cast<char16_t> (0xdc00u + (u & 0x3ffu)));
+                }
+            }
+            out.buf.push_back (0);
+            return out;
+        }
+        [[nodiscard]] Utf32Buffer toUTF32() const
+        {
+            Utf32Buffer out;
+            CharPointer_UTF8 p (data.c_str());
+            while (! p.isEmpty())
+                out.buf.push_back (p.getAndAdvance());
+            out.buf.push_back (0);
+            return out;
+        }
+        void preallocateBytes (size_t numBytes) { data.reserve (numBytes); }
         [[nodiscard]] CharPointer_UTF8 getCharPointer() const noexcept { return CharPointer_UTF8 (data.c_str()); }
         [[nodiscard]] const std::string& toStdString() const noexcept  { return data; }
         [[nodiscard]] std::string_view view() const noexcept   { return data; }
         void clear() { data.clear(); }
+        [[nodiscard]] CharPointer_UTF8 begin() const noexcept { return CharPointer_UTF8 (data.c_str()); }
+        [[nodiscard]] CharPointer_UTF8 end() const noexcept   { return CharPointer_UTF8 (data.c_str() + data.size()); }
 
         [[nodiscard]] torq_wchar operator[] (int idx) const noexcept
         {
@@ -739,6 +887,13 @@ namespace torq
             }
             return String (std::move (out));
         }
+        [[nodiscard]] String replaceFirstOccurrenceOf (const String& from, const String& to, bool ignoreCase = false) const
+        {
+            if (from.isEmpty()) return *this;
+            const int idx = ignoreCase ? indexOfIgnoreCase (from) : indexOf (from);
+            if (idx < 0) return *this;
+            return substring (0, idx) + to + substring (idx + from.length());
+        }
         [[nodiscard]] String replaceCharacter (torq_wchar from, torq_wchar to) const { return replace (charToString (from), charToString (to)); }
         [[nodiscard]] String replaceCharacters (const String& charsToReplace, const String& replacementChars) const
         {
@@ -863,6 +1018,7 @@ namespace torq
         String& operator<< (const String& o) { data += o.data; return *this; }
         String& operator<< (const char* s)   { if (s) data += s; return *this; }
         String& operator<< (char c)          { data.push_back (c); return *this; }
+        String& operator<< (torq_wchar c)    { *this += charToString (c); return *this; }
         String& operator<< (int v)           { data += std::to_string (v); return *this; }
         String& operator<< (int64 v)         { data += std::to_string (v); return *this; }
         String& operator<< (uint32 v)        { data += std::to_string (v); return *this; }
@@ -889,12 +1045,12 @@ namespace torq
     private:
         std::string data;
 
-        void formatFloat (double v)
+        void formatFloat (double v, int precision = 15)
         {
             if (std::isnan (v)) { data = "nan"; return; }
             if (std::isinf (v)) { data = v < 0 ? "-inf" : "inf"; return; }
             std::ostringstream os;
-            os << std::setprecision (9) << v;
+            os << std::setprecision (precision) << v;
             data = os.str();
         }
 
@@ -929,6 +1085,19 @@ namespace torq
             return cp;
         }
     };
+}
+
+namespace std
+{
+    template <>
+    struct hash<torq::String>
+    {
+        size_t operator() (const torq::String& s) const noexcept { return s.hashCode(); }
+    };
+}
+
+namespace torq
+{
 
     //==========================================================================
     // Containers: Array, OwnedArray, StringArray, StringPairArray, MemoryBlock, BigInteger, SparseSet, HeapBlock
@@ -1082,6 +1251,7 @@ namespace torq
         StringArray (std::initializer_list<String> init) : items (init) {}
         StringArray (const String& single) { items.push_back (single); }
         StringArray (const char* const* ptr, int count) { for (int i = 0; i < count; ++i) items.emplace_back (ptr[i]); }
+        StringArray (const String* ptr, int count) { for (int i = 0; i < count; ++i) items.push_back (ptr[i]); }
 
         static StringArray fromTokens (const String& text, bool preserveQuotedStrings)
         {
@@ -1120,6 +1290,13 @@ namespace torq
         }
         void clear() { items.clear(); }
         void remove (int idx) { if (isPositiveAndBelow (idx, size())) items.erase (items.begin() + idx); }
+        void removeRange (int startIdx, int numberToRemove)
+        {
+            if (numberToRemove <= 0) return;
+            const int s = jlimit (0, size(), startIdx);
+            const int e = jlimit (s, size(), s + numberToRemove);
+            items.erase (items.begin() + s, items.begin() + e);
+        }
         void removeString (const String& s, bool ignoreCase = false)
         {
             items.erase (std::remove_if (items.begin(), items.end(), [&] (const String& it) {
@@ -1262,7 +1439,20 @@ namespace torq
     class StringPairArray
     {
     public:
-        explicit StringPairArray (bool ignoreCaseKeys = true) noexcept : ignoreCase (ignoreCaseKeys) {}
+        StringPairArray() noexcept : ignoreCase (true) {}
+        explicit StringPairArray (bool ignoreCaseKeys) noexcept : ignoreCase (ignoreCaseKeys) {}
+        StringPairArray (std::initializer_list<std::pair<String, String>> init) : ignoreCase (true)
+        {
+            for (const auto& [k, v] : init) set (k, v);
+        }
+        StringPairArray (const std::unordered_map<String, String>& m) : ignoreCase (true)
+        {
+            for (const auto& [k, v] : m) set (k, v);
+        }
+        StringPairArray (const std::map<String, String>& m) : ignoreCase (true)
+        {
+            for (const auto& [k, v] : m) set (k, v);
+        }
 
         void set (const String& key, const String& val)
         {
@@ -1324,6 +1514,10 @@ namespace torq
         [[nodiscard]] bool isEmpty() const noexcept        { return buf.empty(); }
         [[nodiscard]] char& operator[] (size_t i) noexcept { return reinterpret_cast<char&> (buf[i]); }
         [[nodiscard]] char operator[] (size_t i) const noexcept { return static_cast<char> (buf[i]); }
+        [[nodiscard]] char* begin() noexcept { return reinterpret_cast<char*> (buf.data()); }
+        [[nodiscard]] char* end() noexcept   { return reinterpret_cast<char*> (buf.data() + buf.size()); }
+        [[nodiscard]] const char* begin() const noexcept { return reinterpret_cast<const char*> (buf.data()); }
+        [[nodiscard]] const char* end() const noexcept   { return reinterpret_cast<const char*> (buf.data() + buf.size()); }
         void setSize (size_t newSize, bool zeroNew = false) { buf.resize (newSize, zeroNew ? 0 : 0); }
         void ensureSize (size_t minSize, bool zeroNew = false) { if (buf.size() < minSize) setSize (minSize, zeroNew); }
         void reset() { buf.clear(); }
@@ -1345,7 +1539,14 @@ namespace torq
             if (! dst || srcOff < 0 || static_cast<size_t> (srcOff) + n > buf.size()) return;
             std::memcpy (dst, buf.data() + srcOff, n);
         }
-        [[nodiscard]] String toString() const { return String (reinterpret_cast<const char*> (buf.data()), buf.size()); }
+        [[nodiscard]] String toString() const
+        {
+            if (buf.empty()) return {};
+            const char* p = reinterpret_cast<const char*> (buf.data());
+            size_t len = 0;
+            while (len < buf.size() && p[len] != '\0') ++len;
+            return String (p, len);
+        }
         [[nodiscard]] String toBase64Encoding() const { return String (tq::WireFormat::encodeLegacyBase64 (buf)); }
         bool fromBase64Encoding (const String& s)
         {
@@ -1484,6 +1685,21 @@ namespace torq
             return true;
         }
         bool operator!= (const BigInteger& o) const noexcept { return ! (*this == o); }
+        BigInteger& operator|= (const BigInteger& o)
+        {
+            if (o.words.size() > words.size()) words.resize (o.words.size(), 0);
+            for (size_t i = 0; i < o.words.size(); ++i) words[i] |= o.words[i];
+            return *this;
+        }
+        BigInteger& operator&= (const BigInteger& o)
+        {
+            const size_t n = jmin (words.size(), o.words.size());
+            words.resize (n);
+            for (size_t i = 0; i < n; ++i) words[i] &= o.words[i];
+            return *this;
+        }
+        [[nodiscard]] BigInteger operator| (const BigInteger& o) const { BigInteger r (*this); r |= o; return r; }
+        [[nodiscard]] BigInteger operator& (const BigInteger& o) const { BigInteger r (*this); r &= o; return r; }
 
     private:
         std::vector<uint32> words;
@@ -1614,53 +1830,7 @@ namespace torq
     };
 
     class DynamicObject;
-    class var;
-
-    class NamedValueSet
-    {
-    public:
-        struct NamedValue
-        {
-            Identifier name;
-            std::shared_ptr<var> value;
-        };
-
-        void set (const Identifier& name, const var& val);
-        [[nodiscard]] bool contains (const Identifier& name) const noexcept;
-        [[nodiscard]] const var& operator[] (const Identifier& name) const noexcept;
-        [[nodiscard]] int size() const noexcept { return static_cast<int> (entries.size()); }
-        [[nodiscard]] bool isEmpty() const noexcept { return entries.empty(); }
-        [[nodiscard]] Identifier getName (int index) const noexcept { return entries[static_cast<size_t> (index)].name; }
-        [[nodiscard]] const var& getValueAt (int index) const noexcept;
-        void clear() { entries.clear(); }
-
-        struct IterItem { Identifier name; const var& value; };
-        [[nodiscard]] std::vector<NamedValue>& raw() noexcept { return entries; }
-        [[nodiscard]] const std::vector<NamedValue>& raw() const noexcept { return entries; }
-
-    private:
-        std::vector<NamedValue> entries;
-    };
-
-    class DynamicObject
-    {
-    public:
-        using Ptr = std::shared_ptr<DynamicObject>;
-
-        DynamicObject() = default;
-        virtual ~DynamicObject() = default;
-
-        void setProperty (const Identifier& name, const var& value);
-        [[nodiscard]] bool hasProperty (const Identifier& name) const noexcept;
-        [[nodiscard]] const var& getProperty (const Identifier& name) const noexcept;
-        [[nodiscard]] NamedValueSet& getProperties() noexcept { return props; }
-        [[nodiscard]] const NamedValueSet& getProperties() const noexcept { return props; }
-        void removeProperty (const Identifier& name);
-        void clear() { props.clear(); }
-
-    private:
-        NamedValueSet props;
-    };
+    class NamedValueSet;
 
     class var
     {
@@ -1677,6 +1847,12 @@ namespace torq
         var (const char* s) : val (String (s)) {}
         var (const String& s) : val (s) {}
         var (String&& s) : val (std::move (s)) {}
+        var (const StringArray& sa)
+        {
+            Array<var> arr;
+            for (const auto& s : sa) arr.add (var (s));
+            val = std::move (arr);
+        }
         var (const Array<var>& arr) : val (arr) {}
         var (Array<var>&& arr) : val (std::move (arr)) {}
         var (DynamicObject* obj) : val (std::shared_ptr<DynamicObject> (obj)) {}
@@ -1770,30 +1946,12 @@ namespace torq
                     return a->getReference (index);
             return empty;
         }
-        [[nodiscard]] const var& operator[] (const Identifier& prop) const noexcept
-        {
-            return getProperty (prop, emptyVar());
-        }
-        [[nodiscard]] const var& operator[] (const char* prop) const noexcept
-        {
-            return getProperty (Identifier (prop), emptyVar());
-        }
-        [[nodiscard]] const var& operator[] (const String& prop) const noexcept
-        {
-            return getProperty (Identifier (prop), emptyVar());
-        }
+        [[nodiscard]] const var& operator[] (const Identifier& prop) const noexcept;
+        [[nodiscard]] const var& operator[] (const char* prop) const noexcept;
+        [[nodiscard]] const var& operator[] (const String& prop) const noexcept;
 
-        [[nodiscard]] bool hasProperty (const Identifier& prop) const noexcept
-        {
-            if (auto* o = getDynamicObject()) return o->hasProperty (prop);
-            return false;
-        }
-        [[nodiscard]] const var& getProperty (const Identifier& prop, const var& def) const noexcept
-        {
-            if (auto* o = getDynamicObject())
-                if (o->hasProperty (prop)) return o->getProperty (prop);
-            return def;
-        }
+        [[nodiscard]] bool hasProperty (const Identifier& prop) const noexcept;
+        [[nodiscard]] const var& getProperty (const Identifier& prop, const var& def) const noexcept;
 
         bool equals (const var& o) const
         {
@@ -1813,33 +1971,92 @@ namespace torq
         Storage val { VoidTag {} };
     };
 
-    inline void NamedValueSet::set (const Identifier& name, const var& val)
+    class NamedValueSet
     {
-        for (auto& e : entries)
-            if (e.name == name) { *e.value = val; return; }
-        entries.push_back ({ name, std::make_shared<var> (val) });
-    }
-    inline bool NamedValueSet::contains (const Identifier& name) const noexcept
+    public:
+        struct NamedValue
+        {
+            Identifier name;
+            var value;
+        };
+
+        void set (const Identifier& name, const var& val)
+        {
+            for (auto& e : entries)
+                if (e.name == name) { e.value = val; return; }
+            entries.push_back ({ name, val });
+        }
+        [[nodiscard]] bool contains (const Identifier& name) const noexcept
+        {
+            for (const auto& e : entries) if (e.name == name) return true;
+            return false;
+        }
+        [[nodiscard]] const var& operator[] (const Identifier& name) const noexcept
+        {
+            for (const auto& e : entries) if (e.name == name) return e.value;
+            return var::emptyVar();
+        }
+        [[nodiscard]] int size() const noexcept { return static_cast<int> (entries.size()); }
+        [[nodiscard]] bool isEmpty() const noexcept { return entries.empty(); }
+        [[nodiscard]] Identifier getName (int index) const noexcept { return entries[static_cast<size_t> (index)].name; }
+        [[nodiscard]] const var& getValueAt (int index) const noexcept { return entries[static_cast<size_t> (index)].value; }
+        void clear() { entries.clear(); }
+
+        [[nodiscard]] auto begin() noexcept       { return entries.begin(); }
+        [[nodiscard]] auto end() noexcept         { return entries.end(); }
+        [[nodiscard]] auto begin() const noexcept { return entries.begin(); }
+        [[nodiscard]] auto end() const noexcept   { return entries.end(); }
+        [[nodiscard]] std::vector<NamedValue>& raw() noexcept { return entries; }
+        [[nodiscard]] const std::vector<NamedValue>& raw() const noexcept { return entries; }
+
+    private:
+        std::vector<NamedValue> entries;
+    };
+
+    class DynamicObject
     {
-        for (const auto& e : entries) if (e.name == name) return true;
+    public:
+        struct Ptr : public std::shared_ptr<DynamicObject>
+        {
+            using std::shared_ptr<DynamicObject>::shared_ptr;
+            Ptr() noexcept = default;
+            Ptr (std::nullptr_t) noexcept : std::shared_ptr<DynamicObject> (nullptr) {}
+            Ptr (DynamicObject* raw) : std::shared_ptr<DynamicObject> (raw) {}
+            Ptr (std::shared_ptr<DynamicObject> sp) noexcept : std::shared_ptr<DynamicObject> (std::move (sp)) {}
+        };
+
+        DynamicObject() = default;
+        virtual ~DynamicObject() = default;
+
+        void setProperty (const Identifier& name, const var& value) { props.set (name, value); }
+        [[nodiscard]] bool hasProperty (const Identifier& name) const noexcept { return props.contains (name); }
+        [[nodiscard]] const var& getProperty (const Identifier& name) const noexcept { return props[name]; }
+        [[nodiscard]] NamedValueSet& getProperties() noexcept { return props; }
+        [[nodiscard]] const NamedValueSet& getProperties() const noexcept { return props; }
+        void removeProperty (const Identifier& name)
+        {
+            auto& raw = props.raw();
+            raw.erase (std::remove_if (raw.begin(), raw.end(), [&] (const auto& e) { return e.name == name; }), raw.end());
+        }
+        void clear() { props.clear(); }
+
+    private:
+        NamedValueSet props;
+    };
+
+    inline const var& var::operator[] (const Identifier& prop) const noexcept { return getProperty (prop, emptyVar()); }
+    inline const var& var::operator[] (const char* prop) const noexcept       { return getProperty (Identifier (prop), emptyVar()); }
+    inline const var& var::operator[] (const String& prop) const noexcept     { return getProperty (Identifier (prop), emptyVar()); }
+    inline bool var::hasProperty (const Identifier& prop) const noexcept
+    {
+        if (auto* o = getDynamicObject()) return o->hasProperty (prop);
         return false;
     }
-    inline const var& NamedValueSet::operator[] (const Identifier& name) const noexcept
+    inline const var& var::getProperty (const Identifier& prop, const var& def) const noexcept
     {
-        for (const auto& e : entries) if (e.name == name) return *e.value;
-        return var::emptyVar();
-    }
-    inline const var& NamedValueSet::getValueAt (int index) const noexcept
-    {
-        return *entries[static_cast<size_t> (index)].value;
-    }
-    inline void DynamicObject::setProperty (const Identifier& name, const var& value) { props.set (name, value); }
-    inline bool DynamicObject::hasProperty (const Identifier& name) const noexcept    { return props.contains (name); }
-    inline const var& DynamicObject::getProperty (const Identifier& name) const noexcept { return props[name]; }
-    inline void DynamicObject::removeProperty (const Identifier& name)
-    {
-        auto& raw = props.raw();
-        raw.erase (std::remove_if (raw.begin(), raw.end(), [&] (const auto& e) { return e.name == name; }), raw.end());
+        if (auto* o = getDynamicObject())
+            if (o->hasProperty (prop)) return o->getProperty (prop);
+        return def;
     }
 
     namespace JSON
@@ -1889,7 +2106,7 @@ namespace torq
             {
                 tq::JsonValue::Object o;
                 for (const auto& e : obj->getProperties().raw())
-                    o.emplace_back (e.name.toString().toStdString(), toJsonValue (*e.value));
+                    o.emplace_back (e.name.toString().toStdString(), toJsonValue (e.value));
                 return tq::JsonValue (std::move (o));
             }
             return tq::JsonValue (nullptr);
@@ -1900,7 +2117,7 @@ namespace torq
             auto parsed = tq::JsonValue::parse (text.toStdString());
             return parsed ? fromJsonValue (*parsed) : var();
         }
-        [[nodiscard]] inline Result parse (const String& text, var& resultOut)
+        inline Result parse (const String& text, var& resultOut)
         {
             std::string err;
             auto parsed = tq::JsonValue::parse (text.toStdString(), &err);

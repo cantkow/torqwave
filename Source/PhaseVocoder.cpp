@@ -21,7 +21,7 @@ namespace
 
     double principal (double phase)
     {
-        return phase - juce::MathConstants<double>::twoPi * std::floor ((phase + juce::MathConstants<double>::pi) / juce::MathConstants<double>::twoPi);
+        return phase - torq::MathConstants<double>::twoPi * std::floor ((phase + torq::MathConstants<double>::pi) / torq::MathConstants<double>::twoPi);
     }
 
     std::vector<float> hann (int n)
@@ -29,7 +29,7 @@ namespace
         std::vector<float> w ((size_t) n);
 
         for (int i = 0; i < n; ++i)
-            w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n);
+            w[(size_t) i] = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) n);
 
         return w;
     }
@@ -58,10 +58,10 @@ namespace
 
     /** The input with `pad` samples either side carried on through each end sample (2 x[0] - x[i]
         before it, likewise after), as TimeStretch pads for Signalsmith Stretch. */
-    juce::AudioBuffer<float> reflected (const juce::AudioBuffer<float>& input, int pad)
+    torq::AudioBuffer<float> reflected (const torq::AudioBuffer<float>& input, int pad)
     {
         const auto length = input.getNumSamples();
-        juce::AudioBuffer<float> padded (input.getNumChannels(), length + 2 * pad);
+        torq::AudioBuffer<float> padded (input.getNumChannels(), length + 2 * pad);
 
         for (int ch = 0; ch < input.getNumChannels(); ++ch)
         {
@@ -71,8 +71,8 @@ namespace
 
             for (int i = 1; i <= pad; ++i)
             {
-                out[pad - i] = 2.0f * in[0] - in[juce::jmin (i, length - 1)];
-                out[pad + length - 1 + i] = 2.0f * in[length - 1] - in[juce::jmax (length - 1 - i, 0)];
+                out[pad - i] = 2.0f * in[0] - in[torq::jmin (i, length - 1)];
+                out[pad + length - 1 + i] = 2.0f * in[length - 1] - in[torq::jmax (length - 1 - i, 0)];
             }
         }
 
@@ -109,11 +109,11 @@ namespace
         1 ms in the referenceSeconds before the frame, and anything earlier in it), the steepest,
         walked back to the first sample a tenth of the way up from the lowest in the 2 ms before it
         to the loudest in the 2 ms after; -1 when nothing in the frame rises to a new high. */
-    int riseStart (const juce::AudioBuffer<float>& input, int from, int to, int centre, int n, double sampleRate, bool highs)
+    int riseStart (const torq::AudioBuffer<float>& input, int from, int to, int centre, int n, double sampleRate, bool highs)
     {
-        const auto lo = juce::jmax (from, centre - n / 2), hi = juce::jmin (to - 1, centre + n / 2);
-        const auto smooth = juce::jmax (1, (int) std::lround (0.001 * sampleRate));
-        const auto first = juce::jmax (from, lo - (int) std::lround (referenceSeconds * sampleRate));
+        const auto lo = torq::jmax (from, centre - n / 2), hi = torq::jmin (to - 1, centre + n / 2);
+        const auto smooth = torq::jmax (1, (int) std::lround (0.001 * sampleRate));
+        const auto first = torq::jmax (from, lo - (int) std::lround (referenceSeconds * sampleRate));
 
         if (hi < lo)
             return -1;
@@ -145,7 +145,7 @@ namespace
         auto high = 0.0, steepest = 0.0;
         auto steep = -1;
 
-        for (int i = juce::jmin (smooth - 1, start); i < size; ++i)
+        for (int i = torq::jmin (smooth - 1, start); i < size; ++i)
         {
             if (i >= start + smooth && i >= smooth && smoothed[(size_t) i] > high)
             {
@@ -158,7 +158,7 @@ namespace
                 }
             }
 
-            high = juce::jmax (high, smoothed[(size_t) i]);
+            high = torq::jmax (high, smoothed[(size_t) i]);
         }
 
         if (steep < 0)
@@ -166,15 +166,15 @@ namespace
 
         auto lowest = std::numeric_limits<double>::max(), loudest = 0.0;
 
-        for (int i = juce::jmax (0, steep - 2 * smooth); i <= steep; ++i)
-            lowest = juce::jmin (lowest, smoothed[(size_t) i]);
+        for (int i = torq::jmax (0, steep - 2 * smooth); i <= steep; ++i)
+            lowest = torq::jmin (lowest, smoothed[(size_t) i]);
 
-        for (int i = steep; i <= juce::jmin (size - 1, steep + 2 * smooth); ++i)
-            loudest = juce::jmax (loudest, envelope[(size_t) i]);
+        for (int i = steep; i <= torq::jmin (size - 1, steep + 2 * smooth); ++i)
+            loudest = torq::jmax (loudest, envelope[(size_t) i]);
 
         const auto threshold = lowest + 0.1 * (loudest - lowest);
 
-        for (int i = juce::jmax (0, steep - 2 * smooth); i <= juce::jmin (size - 1, steep + 2 * smooth); ++i)
+        for (int i = torq::jmax (0, steep - 2 * smooth); i <= torq::jmin (size - 1, steep + 2 * smooth); ++i)
             if (envelope[(size_t) i] > threshold)
                 return first + i;
 
@@ -182,7 +182,7 @@ namespace
     }
 }
 
-std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to, double sampleRate)
+std::vector<int> onsets (const torq::AudioBuffer<float>& input, int from, int to, double sampleRate)
 {
     constexpr int order = 10, n = 1 << order, hop = n / 4;
     tq::Fft fft (order);
@@ -192,8 +192,8 @@ std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to
     std::vector<double> previous ((size_t) (n / 2 + 1), 0.0), flux;
     std::vector<int> centres;
     const auto length = input.getNumSamples();
-    from = juce::jlimit (0, length, from);
-    to = juce::jlimit (from, length, to);
+    from = torq::jlimit (0, length, from);
+    to = torq::jlimit (from, length, to);
 
     // The spectral flux: how far each bin's level rose since the frame before, in dB (from no
     // lower than fluxFloorDb under the loudest, so quiet bins between notes, swinging as the notes
@@ -213,15 +213,15 @@ std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to
         auto loudest = 1.0e-9;
 
         for (size_t b = 1; b < level.size(); ++b)
-            loudest = juce::jmax (loudest, level[b], previous[b]);
+            loudest = torq::jmax (loudest, level[b], previous[b]);
 
-        const auto floor = juce::jmax (loudest * juce::Decibels::decibelsToGain (fluxFloorDb), 1.0e-6);
+        const auto floor = torq::jmax (loudest * torq::Decibels::decibelsToGain (fluxFloorDb), 1.0e-6);
         auto rise = 0.0;
 
         for (size_t b = 1; b < level.size(); ++b)
         {
-            const auto change = 20.0 * std::log10 (juce::jmax (level[b], floor) / juce::jmax (previous[b], floor));
-            rise += juce::jlimit (0.0, 30.0, change);
+            const auto change = 20.0 * std::log10 (torq::jmax (level[b], floor) / torq::jmax (previous[b], floor));
+            rise += torq::jlimit (0.0, 30.0, change);
         }
 
         flux.push_back (rise / (double) (n / 2));
@@ -242,13 +242,13 @@ std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to
     {
         auto isPeak = true;
 
-        for (int q = juce::jmax (0, j - 3); q <= juce::jmin (count - 1, j + 3) && isPeak; ++q)
+        for (int q = torq::jmax (0, j - 3); q <= torq::jmin (count - 1, j + 3) && isPeak; ++q)
             isPeak = flux[(size_t) q] <= flux[(size_t) j];
 
         if (! isPeak || flux[(size_t) j] < minFlux)
             continue;
 
-        local.assign (flux.begin() + juce::jmax (0, j - around), flux.begin() + juce::jmin (count - 1, j + around) + 1);
+        local.assign (flux.begin() + torq::jmax (0, j - around), flux.begin() + torq::jmin (count - 1, j + around) + 1);
         const auto middle = local.begin() + (std::ptrdiff_t) (local.size() / 2);
         std::nth_element (local.begin(), middle, local.end());
 
@@ -276,20 +276,20 @@ std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to
     return found;
 }
 
-juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double ratio, double sampleRate,
+torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, double ratio, double sampleRate,
                                   const std::function<bool (float)>& progress)
 {
-    ratio = juce::jlimit (0.25, 4.0, ratio);
+    ratio = torq::jlimit (0.25, 4.0, ratio);
     const auto channels = input.getNumChannels();
     const auto length = input.getNumSamples();
     const auto outLength = (int) std::llround ((double) length * ratio);
-    juce::AudioBuffer<float> result (channels, outLength);
+    torq::AudioBuffer<float> result (channels, outLength);
     result.clear();
 
     if (length == 0 || outLength == 0 || channels == 0)
         return result;
 
-    const auto order = juce::jlimit (8, 15, (int) std::lround (std::log2 (sampleRate * frameSeconds)));
+    const auto order = torq::jlimit (8, 15, (int) std::lround (std::log2 (sampleRate * frameSeconds)));
     const auto n = 1 << order;
     const auto hop = n / overlap;
     const auto pad = n;
@@ -312,17 +312,17 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
         const auto inB = i == count ? (double) (pad + length) : (double) attacks[i];
         const auto gapIn = inB - inA, gapOut = place (inB) - place (inA);
         // The most of the gap that can play 1:1: L with (gapOut - L) within (gapIn - L) / 4 .. 4 (gapIn - L).
-        auto most = juce::jmin (gapIn, gapOut);
-        most = ratio < 1.0 ? juce::jmin (most, (gapOut - 0.25 * gapIn) / 0.75) : juce::jmin (most, (4.0 * gapIn - gapOut) / 3.0);
-        most = juce::jmax (0.0, most);
+        auto most = torq::jmin (gapIn, gapOut);
+        most = ratio < 1.0 ? torq::jmin (most, (gapOut - 0.25 * gapIn) / 0.75) : torq::jmin (most, (4.0 * gapIn - gapOut) / 3.0);
+        most = torq::jmax (0.0, most);
         const auto want = (i == 0 ? 0.0 : reach) + (i == count ? 0.0 : reach);
         const auto share = want > most ? most / want : 1.0;
 
         if (i < count)
-            lead[i] = want > most && i > 0 ? juce::jmin (reach, 0.5 * most) : reach * share;
+            lead[i] = want > most && i > 0 ? torq::jmin (reach, 0.5 * most) : reach * share;
 
         if (i > 0)
-            trail[i - 1] = juce::jmin (reach, want > most && i < count ? juce::jmax (0.0, most - lead[i]) : reach * share);
+            trail[i - 1] = torq::jmin (reach, want > most && i < count ? torq::jmax (0.0, most - lead[i]) : reach * share);
     }
 
     std::vector<Span> spans;
@@ -359,7 +359,7 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
     std::vector<std::vector<Complex>> now ((size_t) channels, std::vector<Complex> ((size_t) bins)), before = now;
     std::vector<double> turn ((size_t) bins, 0.0), next ((size_t) bins), level ((size_t) bins), speed ((size_t) bins);
     std::vector<int> peaks, owner ((size_t) bins);
-    juce::AudioBuffer<float> y (channels, outTotal);
+    torq::AudioBuffer<float> y (channels, outTotal);
     y.clear();
     std::vector<double> weight ((size_t) outTotal, 0.0);
     auto lastSpan = -1, previousStart = 0;
@@ -395,12 +395,12 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
 
                 if (s.at >= inStart + n / 2.0)
                 {
-                    for (auto i = juce::jmax (0, (int) std::floor (s.at - cutBefore * sampleRate) - inStart); i < n; ++i)
+                    for (auto i = torq::jmax (0, (int) std::floor (s.at - cutBefore * sampleRate) - inStart); i < n; ++i)
                         cut[(size_t) i] = 0.0f;
                 }
                 else
                 {
-                    for (auto i = 0; i < juce::jmin (n, (int) std::ceil (s.at + cutAfter * sampleRate) - inStart); ++i)
+                    for (auto i = 0; i < torq::jmin (n, (int) std::ceil (s.at + cutAfter * sampleRate) - inStart); ++i)
                         cut[(size_t) i] = 0.0f;
                 }
             }
@@ -426,7 +426,7 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
             }
 
             level[(size_t) b] = sum;
-            const auto nominal = juce::MathConstants<double>::twoPi * b / n;
+            const auto nominal = torq::MathConstants<double>::twoPi * b / n;
             speed[(size_t) b] = nominal + principal (std::arg (across) - nominal * hop) / hop;
         }
 
@@ -531,13 +531,13 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
 
     // Each span (and at least cutBefore before its attack to cutAfter after) copied from the input
     // where its attack goes, crossfaded over fadeSeconds at its edges.
-    const auto fade = juce::jmax (1, (int) std::lround (fadeSeconds * sampleRate));
+    const auto fade = torq::jmax (1, (int) std::lround (fadeSeconds * sampleRate));
 
     for (const auto& s : spans)
     {
         const auto shift = place (s.at) - s.at;
-        const auto outFrom = (int) std::floor (juce::jmin (s.from, s.at - cutBefore * sampleRate) + shift) - fade;
-        const auto outTo = (int) std::ceil (juce::jmax (s.to, s.at + cutAfter * sampleRate) + shift) + fade;
+        const auto outFrom = (int) std::floor (torq::jmin (s.from, s.at - cutBefore * sampleRate) + shift) - fade;
+        const auto outTo = (int) std::ceil (torq::jmax (s.to, s.at + cutAfter * sampleRate) + shift) + fade;
 
         for (auto t = outFrom; t < outTo; ++t)
         {
@@ -550,9 +550,9 @@ juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double 
             auto g = 1.0;
 
             if (t < outFrom + fade)
-                g = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (t - outFrom + 0.5) / fade);
+                g = 0.5 - 0.5 * std::cos (torq::MathConstants<double>::pi * (t - outFrom + 0.5) / fade);
             else if (t >= outTo - fade)
-                g = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (outTo - t - 0.5) / fade);
+                g = 0.5 - 0.5 * std::cos (torq::MathConstants<double>::pi * (outTo - t - 0.5) / fade);
 
             for (int ch = 0; ch < channels; ++ch)
                 result.setSample (ch, i, (float) (result.getSample (ch, i) * (1.0 - g) + x.getSample (ch, j) * g));

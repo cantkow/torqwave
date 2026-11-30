@@ -5,19 +5,19 @@
 /** The console's drawing, shared by its views (Trace's scope and Decrypt's). */
 namespace SignalConsoleDrawing
 {
-    constexpr float tau = juce::MathConstants<float>::twoPi;
+    constexpr float tau = torq::MathConstants<float>::twoPi;
 
-    juce::Font mono (float size, bool bold = false);
+    torq::Font mono (float size, bool bold = false);
 
     /** Text in the monospaced face, placed by `where` round (x, y). */
-    void text (juce::Graphics&, const juce::String&, float x, float y, float size, juce::Colour,
-               juce::Justification where = juce::Justification::centredLeft, bool bold = false);
+    void text (torq::Graphics&, const torq::String&, float x, float y, float size, torq::Colour,
+               torq::Justification where = torq::Justification::centredLeft, bool bold = false);
 
     /** A sound's signature: a spoke for each band of its spectrum round a ring, longer where it is stronger. */
-    void drawSignature (juce::Graphics&, juce::Point<float> centre, float radius, const SignalConsole::Signature&, juce::Colour, float alpha, bool glow);
+    void drawSignature (torq::Graphics&, torq::Point<float> centre, float radius, const SignalConsole::Signature&, torq::Colour, float alpha, bool glow);
 
     /** A chip: a label in a rounded box, tinted when it is on. */
-    void drawChip (juce::Graphics&, juce::Rectangle<float>, const juce::String& label, juce::Colour, bool filled, juce::Colour labelColour);
+    void drawChip (torq::Graphics&, torq::Rectangle<float>, const torq::String& label, torq::Colour, bool filled, torq::Colour labelColour);
 
     /** The angle of a part's sector's middle: oscillators at twelve o'clock, then clockwise. */
     float sectorMiddle (int part);
@@ -34,60 +34,60 @@ namespace SignalConsoleDrawing
     Click a node to hear it, double-click it to jump to it. The panel at the right shows the node
     under the pointer: its signature, address, the part that changed, the settings that moved most,
     Hear and Jump, and the route. Under the scope: a firewall for each part, Reach, and Rescan. */
-class SignalConsoleView final : public juce::Component,
-                                public juce::SettableTooltipClient,
-                                private juce::Timer
+class SignalConsoleView final : public torq::Component,
+                                public torq::SettableTooltipClient,
+                                private torq::Timer
 {
 public:
     explicit SignalConsoleView (SignalConsole::Synth&);
     ~SignalConsoleView() override;
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
     void visibilityChanged() override;
-    juce::String getTooltip() override;
+    torq::String getTooltip() override;
 
     /** For tests: whether anything moves (off under Reduce Motion, or when told), where a node is
         drawn (0 to 11, -1 the node held), and the node the panel shows (-1 the node held). */
     void setMotion (bool allowed)                                 { motion = allowed; }
     bool isMoving() const noexcept                                { return motion && moving; }
-    juce::Point<float> nodeCentre (int node) const;
+    torq::Point<float> nodeCentre (int node) const;
     int shownNode() const noexcept                                { return hovered >= 0 ? hovered : selected; }
     /** The firewall chip's, Reach's, Rescan's, Hear's and Jump's places, and a route entry's. */
-    juce::Rectangle<float> firewallBounds (int part) const        { return firewallChips[(size_t) part]; }
-    juce::Rectangle<float> reachBounds() const                    { return reachArea; }
-    juce::Rectangle<float> rescanBounds() const                   { return rescanChip; }
-    juce::Rectangle<float> hearBounds() const                     { return hearChip; }
-    juce::Rectangle<float> jumpBounds() const                     { return jumpChip; }
-    juce::Rectangle<float> routeBounds (int entry) const;
+    torq::Rectangle<float> firewallBounds (int part) const        { return firewallChips[(size_t) part]; }
+    torq::Rectangle<float> reachBounds() const                    { return reachArea; }
+    torq::Rectangle<float> rescanBounds() const                   { return rescanChip; }
+    torq::Rectangle<float> hearBounds() const                     { return hearChip; }
+    torq::Rectangle<float> jumpBounds() const                     { return jumpChip; }
+    torq::Rectangle<float> routeBounds (int entry) const;
 
 private:
     void timerCallback() override;
     void layoutNodes();
-    int nodeAt (juce::Point<float>) const;
-    void drawScope (juce::Graphics&);
-    void drawPanel (juce::Graphics&);
-    void drawControls (juce::Graphics&);
+    int nodeAt (torq::Point<float>) const;
+    void drawScope (torq::Graphics&);
+    void drawPanel (torq::Graphics&);
+    void drawControls (torq::Graphics&);
 
     SignalConsole::Console& console;
-    juce::Point<float> centre;
+    torq::Point<float> centre;
     float radius = 100.0f;
-    juce::Rectangle<float> panel, reachArea, rescanChip, hearChip, jumpChip;
-    std::array<juce::Rectangle<float>, SignalConsole::numParts> firewallChips;
-    std::vector<juce::Point<float>> places;                        // the twelve, where they are drawn
-    std::vector<juce::Rectangle<float>> routeRows;
+    torq::Rectangle<float> panel, reachArea, rescanChip, hearChip, jumpChip;
+    std::array<torq::Rectangle<float>, SignalConsole::numParts> firewallChips;
+    std::vector<torq::Point<float>> places;                        // the twelve, where they are drawn
+    std::vector<torq::Rectangle<float>> routeRows;
     std::vector<int> routeEntries;                                 // the route entry each row shows
     int hovered = -2, selected = -1;                               // -2 nothing under the pointer, -1 the node held
     float sweep = 0.0f, reachAtDragStart = 0.0f;
     bool draggingReach = false, motion = true, moving = false;
-    juce::uint32 heardAt = 0, jumpedAt = 0, lastSync = 0;
+    torq::uint32 heardAt = 0, jumpedAt = 0, lastSync = 0;
     int heard = -2;
-    juce::Point<float> jumpedFrom;
+    torq::Point<float> jumpedFrom;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SignalConsoleView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SignalConsoleView)
 };

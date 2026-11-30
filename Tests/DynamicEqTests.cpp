@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/DynamicEq.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -10,24 +10,24 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Sines at these frequencies and amplitudes added, on two channels, for a second. */
-    juce::AudioBuffer<float> sines (std::initializer_list<std::pair<double, double>> parts, int frames = 48000)
+    torq::AudioBuffer<float> sines (std::initializer_list<std::pair<double, double>> parts, int frames = 48000)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int i = 0; i < frames; ++i)
         {
             double v = 0.0;
 
             for (auto [hz, amp] : parts)
-                v += amp * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+                v += amp * std::sin (torq::MathConstants<double>::twoPi * hz * i / rate);
 
             b.setSample (0, i, (float) v);
             b.setSample (1, i, (float) v);
@@ -37,13 +37,13 @@ namespace
     }
 
     /** A frequency's amplitude in channel 0 over [from, from + length): a single-bin DFT. */
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -66,17 +66,17 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> applied (const juce::AudioBuffer<float>& in, const DynamicEq::Settings& s)
+    torq::AudioBuffer<float> applied (const torq::AudioBuffer<float>& in, const DynamicEq::Settings& s)
     {
-        return readAll (*DynamicEq::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
+        return readAll (*DynamicEq::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
     }
 
-    juce::MouseEvent eventAt (juce::Component& c, juce::Point<float> at, juce::Point<float> down, bool dragged = false)
+    torq::MouseEvent eventAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, bool dragged = false)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier,
-                                 juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                                 juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::leftButtonModifier,
+                                 torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                                 torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
     }
 }
 
@@ -98,7 +98,7 @@ void runDynamicEqTests()
 
         for (int ch = 0; ch < 2 && same; ++ch)
             for (int i = 0; i < in.getNumSamples() && same; ++i)
-                same = juce::exactlyEqual (flat.getSample (ch, i), in.getSample (ch, i)) && juce::exactlyEqual (under.getSample (ch, i), in.getSample (ch, i));
+                same = torq::exactlyEqual (flat.getSample (ch, i), in.getSample (ch, i)) && torq::exactlyEqual (under.getSample (ch, i), in.getSample (ch, i));
 
         check (same, "dynamic eq: every band at 0 dB passes the sound bit for bit, and so does a band whose part stays under its threshold");
     }
@@ -106,7 +106,7 @@ void runDynamicEqTests()
     // A bell cutting 1 kHz over -20 dB: a loud 1 kHz is taken down toward the cut, the 100 Hz and
     // 8 kHz beside it kept, and once it falls quiet the band lets go.
     {
-        juce::AudioBuffer<float> in (2, 96000);
+        torq::AudioBuffer<float> in (2, 96000);
         const auto loud = sines ({ { 100.0, 0.2 }, { 1000.0, 0.5 }, { 8000.0, 0.2 } });
         const auto soft = sines ({ { 100.0, 0.2 }, { 1000.0, 0.02 }, { 8000.0, 0.2 } });
 
@@ -172,7 +172,7 @@ void runDynamicEqTests()
         const auto low = DynamicEq::responseDb (shelf, rate, 20.0, 6.0);
         const auto high = DynamicEq::responseDb (shelf, rate, 5000.0, 6.0);
         std::cout << "      bell at its centre " << centre << " dB, a decade off " << far << "; low shelf +6 dB: at 20 Hz " << low << ", at 5 kHz " << high << std::endl;
-        check (std::abs (centre + 12.0) < 1.0e-6 && std::abs (far) < 0.3 && juce::exactlyEqual (none, 0.0) && std::abs (low - 6.0) < 0.1 && std::abs (high) < 0.1,
+        check (std::abs (centre + 12.0) < 1.0e-6 && std::abs (far) < 0.3 && torq::exactlyEqual (none, 0.0) && std::abs (low - 6.0) < 0.1 && std::abs (high) < 0.1,
                "dynamic eq: a bell's response at its centre is its gain exactly and a decade off within 0.3 dB, a band moving 0 dB is flat, "
                "a low shelf's +6 dB reaches 20 Hz within 0.1 dB and 5 kHz is left within 0.1 dB");
     }
@@ -182,28 +182,28 @@ void runDynamicEqTests()
     // leaves the mid; one on the left leaves the right bit for bit; on a mono sound, a side band
     // changes nothing and a mid band is the band.
     {
-        juce::AudioBuffer<float> in (2, 48000);
+        torq::AudioBuffer<float> in (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
-            const auto a = 0.4 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate);
-            const auto b = 0.4 * std::sin (juce::MathConstants<double>::twoPi * 3000.0 * i / rate);
+            const auto a = 0.4 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate);
+            const auto b = 0.4 * std::sin (torq::MathConstants<double>::twoPi * 3000.0 * i / rate);
             in.setSample (0, i, (float) (a + b));
             in.setSample (1, i, (float) (a - b));
         }
 
-        const auto midOf = [] (const juce::AudioBuffer<float>& x, double hz)
+        const auto midOf = [] (const torq::AudioBuffer<float>& x, double hz)
         {
-            juce::AudioBuffer<float> m (1, x.getNumSamples());
+            torq::AudioBuffer<float> m (1, x.getNumSamples());
 
             for (int i = 0; i < x.getNumSamples(); ++i)
                 m.setSample (0, i, 0.5f * (x.getSample (0, i) + x.getSample (1, i)));
 
             return amplitude (m, hz, 24000, 24000);
         };
-        const auto sideOf = [] (const juce::AudioBuffer<float>& x, double hz)
+        const auto sideOf = [] (const torq::AudioBuffer<float>& x, double hz)
         {
-            juce::AudioBuffer<float> sd (1, x.getNumSamples());
+            torq::AudioBuffer<float> sd (1, x.getNumSamples());
 
             for (int i = 0; i < x.getNumSamples(); ++i)
                 sd.setSample (0, i, 0.5f * (x.getSample (0, i) - x.getSample (1, i)));
@@ -230,11 +230,11 @@ void runDynamicEqTests()
         auto rightSame = true;
 
         for (int i = 0; i < 48000; ++i)
-            rightSame = rightSame && juce::exactlyEqual (onLeft.getSample (1, i), in.getSample (1, i));
+            rightSame = rightSame && torq::exactlyEqual (onLeft.getSample (1, i), in.getSample (1, i));
 
         const auto leftCut = db (amplitude (onLeft, 1000.0, 24000, 24000) / amplitude (in, 1000.0, 24000, 24000));
 
-        juce::AudioBuffer<float> mono (1, 48000);
+        torq::AudioBuffer<float> mono (1, 48000);
         mono.copyFrom (0, 0, in, 0, 0, 48000);
         band.channel = Equalizer::Channel::side;
         const auto monoSide = applied (mono, only (band));
@@ -245,8 +245,8 @@ void runDynamicEqTests()
         auto monoRight = true;
 
         for (int i = 0; i < 48000; ++i)
-            monoRight = monoRight && juce::exactlyEqual (monoSide.getSample (0, i), mono.getSample (0, i))
-                        && juce::exactlyEqual (monoMid.getSample (0, i), monoAll.getSample (0, i));
+            monoRight = monoRight && torq::exactlyEqual (monoSide.getSample (0, i), mono.getSample (0, i))
+                        && torq::exactlyEqual (monoMid.getSample (0, i), monoAll.getSample (0, i));
 
         std::cout << "      on the mid: 1 kHz " << midCut << " dB, the side's 3 kHz " << sideKept << "; on the side: 3 kHz " << sideCut << ", the mid's 1 kHz "
                   << midKept << "; on the left: " << leftCut << " dB" << std::endl;
@@ -273,15 +273,15 @@ void runDynamicEqTests()
                    && DynamicEq::apply (*snap, 0, 4800, rate, ratio) == nullptr && DynamicEq::apply (*snap, 0, 4800, rate, out) == nullptr
                    && DynamicEq::apply (*snap, 0, 4800, 22050.0, atRate) == nullptr && DynamicEq::apply (*snap, 0, 4800, rate, atRate) != nullptr
                    && DynamicEq::apply (*snap, 100, 100, rate, DynamicEq::defaultSettings()) == nullptr
-                   && juce::exactlyEqual (DynamicEq::withinRate (atRate, 22050.0).bands[4].frequency, 0.45 * 22050.0),
+                   && torq::exactlyEqual (DynamicEq::withinRate (atRate, 22050.0).bands[4].frequency, 0.45 * 22050.0),
                "dynamic eq: a frequency past 20 kHz or 0.45 of the rate, a Q past 20, a ratio under 1, an output past 24 dB and an empty range "
                "are refused; withinRate brings a frequency under the rate");
     }
 
     // Live, bit for bit with offline in uneven blocks; state, presets, readings and the window.
     {
-        juce::Random r (71);
-        juce::AudioBuffer<float> in (2, 96000);
+        torq::Random r (71);
+        torq::AudioBuffer<float> in (2, 96000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < in.getNumSamples(); ++i)
@@ -304,14 +304,14 @@ void runDynamicEqTests()
         live.setSettings (s);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (in);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> played (in);
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -321,19 +321,19 @@ void runDynamicEqTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 96000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
 
         // The readings are what a core ended the same audio at.
         DynamicEq::Core core;
         core.prepare (2, rate);
         core.set (live.getSettings());
-        juce::AudioBuffer<float> again (in);
+        torq::AudioBuffer<float> again (in);
         core.process (again.getArrayOfWritePointers(), 2, 96000);
         const auto readings = live.getReadings();
         const auto readingsRight = readings.gainDb == core.getGainDb() && readings.levelDb == core.getLevelDb()
-                                   && readings.gainDb[0] < 0.0 && juce::exactlyEqual (readings.gainDb[3], 0.0) && readings.gainDb[4] > 0.0;
+                                   && readings.gainDb[0] < 0.0 && torq::exactlyEqual (readings.gainDb[3], 0.0) && readings.gainDb[4] > 0.0;
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         live.getStateInformation (state);
         BuiltInEffects::DynamicEqProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -355,7 +355,7 @@ void runDynamicEqTests()
             auto close = x.size() == y.size();
 
             for (size_t i = 0; i < x.size() && close; ++i)
-                close = std::abs (x[i] - y[i]) < 1.0e-3 * juce::jmax (1.0, std::abs (y[i]));
+                close = std::abs (x[i] - y[i]) < 1.0e-3 * torq::jmax (1.0, std::abs (y[i]));
 
             return close;
         };
@@ -365,14 +365,14 @@ void runDynamicEqTests()
         auto windowWorks = false;
 
         {
-            std::unique_ptr<juce::AudioProcessorEditor> made (live.createEditor());
+            std::unique_ptr<torq::AudioProcessorEditor> made (live.createEditor());
 
             if (auto* editor = dynamic_cast<BuiltInEffects::DynamicEqEditor*> (made.get()))
             {
                 auto& panel = editor->getPanel();
                 const auto showsEffect = values (panel.getSettings()) == values (live.getParameterSettings());
                 panel.selectBand (2);
-                panel.getControls().gain.setValue (-10.0, juce::sendNotificationSync);
+                panel.getControls().gain.setValue (-10.0, torq::sendNotificationSync);
                 const auto reachedEffect = std::abs (live.getParameterSettings().bands[2].gainDb + 10.0) < 0.01;
                 auto moved = s;
                 moved.bands[1].frequency = 640.0;
@@ -403,36 +403,36 @@ void runDynamicEqTests()
 
         const auto from = panel.pointFor (2);
         panel.mouseDown (eventAt (panel, from, from));
-        const juce::Point<float> to (panel.xForFrequency (2000.0), panel.yForDb (-8.0));
+        const torq::Point<float> to (panel.xForFrequency (2000.0), panel.yForDb (-8.0));
         panel.mouseDrag (eventAt (panel, to, from, true));
         panel.mouseUp (eventAt (panel, to, from));
         const auto dragged = panel.getSelectedBand() == 2 && std::abs (s.bands[2].frequency - 2000.0) < 1.0 && std::abs (s.bands[2].gainDb + 8.0) < 0.11
                              && panel.getControls().gain.getValue() < -7.8;
 
-        juce::MouseWheelDetails up {};
+        torq::MouseWheelDetails up {};
         up.deltaY = 0.3f;
         panel.mouseWheelMove (eventAt (panel, panel.pointFor (2), panel.pointFor (2)), up);
         const auto narrowed = std::abs (s.bands[2].q - 1.1) < 1.0e-9;
 
         panel.mouseDoubleClick (eventAt (panel, panel.pointFor (1), panel.pointFor (1)));
-        const auto ring = juce::Point<float> (panel.xForFrequency (s.bands[1].frequency), panel.yForDb (0.0));
+        const auto ring = torq::Point<float> (panel.xForFrequency (s.bands[1].frequency), panel.yForDb (0.0));
         const auto off = ! s.bands[1].on && panel.offBandAt (ring) == 1 && panel.bandAt (ring) == -1;
         panel.mouseDoubleClick (eventAt (panel, ring, ring));
         const auto on = s.bands[1].on && panel.getSelectedBand() == 1;
 
         panel.selectBand (4);
         const auto meter = panel.getMeterArea();
-        const juce::Point<float> line (meter.getCentreX(), panel.yForLevel (-42.0));
+        const torq::Point<float> line (meter.getCentreX(), panel.yForLevel (-42.0));
         panel.mouseDown (eventAt (panel, line, line));
         panel.mouseUp (eventAt (panel, line, line));
         const auto threshold = std::abs (s.bands[4].thresholdDb + 42.0) < 0.11 && std::abs (panel.getControls().threshold.getValue() + 42.0) < 0.11;
 
-        panel.getControls().channel.setSelectedItemIndex (2, juce::sendNotificationSync);
+        panel.getControls().channel.setSelectedItemIndex (2, torq::sendNotificationSync);
         const auto sided = s.bands[4].channel == Equalizer::Channel::side;
 
         const auto before = changes;
         panel.setSettings (DynamicEq::defaultSettings());
-        const auto quiet = changes == before && juce::exactlyEqual (s.bands[2].gainDb, 0.0) && panel.getControls().channel.getSelectedItemIndex() == 0;
+        const auto quiet = changes == before && torq::exactlyEqual (s.bands[2].gainDb, 0.0) && panel.getControls().channel.getSelectedItemIndex() == 0;
 
         check (dragged && narrowed && off && on && threshold && sided && quiet,
                "dynamic eq panel: dragging a handle sets its band's frequency (2 kHz) and gain (-8 dB) and shows them in the controls; the wheel narrows "

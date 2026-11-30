@@ -7,30 +7,30 @@ namespace Ai
 {
 namespace
 {
-    juce::var message (const juce::String& role, const juce::String& content)
+    torq::var message (const torq::String& role, const torq::String& content)
     {
-        auto m = std::make_unique<juce::DynamicObject>();
+        auto m = std::make_unique<torq::DynamicObject>();
         m->setProperty ("role", role);
         m->setProperty ("content", content);
-        return juce::var (m.release());
+        return torq::var (m.release());
     }
 
-    juce::String keyFor (const Settings& s)
+    torq::String keyFor (const Settings& s)
     {
         const auto key = AiKeychain::load (s.keyAccount().toStdString());
-        return key ? juce::String::fromUTF8 (key->c_str(), (int) key->size()) : juce::String();
+        return key ? torq::String::fromUTF8 (key->c_str(), (int) key->size()) : torq::String();
     }
 
     /** One entry for each plug-in, whatever its format, as the understanding is kept. */
-    juce::String sameKey (const juce::PluginDescription& d)    { return (d.manufacturerName.trim() + "|" + d.name.trim()).toLowerCase(); }
+    torq::String sameKey (const torq::PluginDescription& d)    { return (d.manufacturerName.trim() + "|" + d.name.trim()).toLowerCase(); }
 
     constexpr int promptParameters = 150;   // the most parameters shown to the model
 }
 
 //==============================================================================
-CatalogueLearner::CatalogueLearner (PluginCatalogue& c, juce::AudioPluginFormatManager& f, std::function<juce::Array<juce::PluginDescription>()> plugins,
-                                    std::function<Settings()> s, juce::File w)
-    : juce::Thread ("Plug-in catalogue"), catalogue (c), formats (f), getPlugins (std::move (plugins)), getSettings (std::move (s)), worker (std::move (w))
+CatalogueLearner::CatalogueLearner (PluginCatalogue& c, torq::AudioPluginFormatManager& f, std::function<torq::Array<torq::PluginDescription>()> plugins,
+                                    std::function<Settings()> s, torq::File w)
+    : torq::Thread ("Plug-in catalogue"), catalogue (c), formats (f), getPlugins (std::move (plugins)), getSettings (std::move (s)), worker (std::move (w))
 {
 }
 
@@ -51,17 +51,17 @@ void CatalogueLearner::start()
             queue.add (d);
 
     // Built-in effects first (quick, and in every list), then by name, so formats of one plug-in sit together.
-    std::stable_sort (queue.begin(), queue.end(), [] (const juce::PluginDescription& a, const juce::PluginDescription& b)
+    std::stable_sort (queue.begin(), queue.end(), [] (const torq::PluginDescription& a, const torq::PluginDescription& b)
     {
         const auto builtInA = a.pluginFormatName == "Torqwave", builtInB = b.pluginFormatName == "Torqwave";
         return builtInA != builtInB ? builtInA : a.name.compareIgnoreCase (b.name) < 0;
     });
 
     settings = getSettings();
-    key = settings.isOn() && settings.model.isNotEmpty() ? keyFor (settings) : juce::String();
+    key = settings.isOn() && settings.model.isNotEmpty() ? keyFor (settings) : torq::String();
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         progress = {};
         progress.total = queue.size();
     }
@@ -74,7 +74,7 @@ void CatalogueLearner::stop()
     signalThreadShouldExit();
 
     {
-        const juce::ScopedLock sl (clientLock);
+        const torq::ScopedLock sl (clientLock);
 
         if (client != nullptr)
             client->cancel();
@@ -85,23 +85,23 @@ void CatalogueLearner::stop()
 
 CatalogueLearner::Progress CatalogueLearner::getProgress() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     return progress;
 }
 
 void CatalogueLearner::report (const std::function<void (Progress&)>& change)
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     change (progress);
 }
 
-juce::var CatalogueLearner::readFacts (const juce::PluginDescription& d, juce::String& reason)
+torq::var CatalogueLearner::readFacts (const torq::PluginDescription& d, torq::String& reason)
 {
     // Torqwave's own effects are its own code, opened here; the rest in the worker.
     if (d.pluginFormatName == "Torqwave")
     {
         auto plugin = formats.createPluginInstance (d, 48000.0, 512, reason);
-        return plugin != nullptr ? PluginCatalogue::factsOf (*plugin) : juce::var();
+        return plugin != nullptr ? PluginCatalogue::factsOf (*plugin) : torq::var();
     }
 
     if (describer == nullptr)
@@ -110,19 +110,19 @@ juce::var CatalogueLearner::readFacts (const juce::PluginDescription& d, juce::S
     return describer->describe (d, reason, [this] { return threadShouldExit(); });
 }
 
-juce::Array<juce::var> CatalogueLearner::requestFor (const juce::PluginDescription& d, const juce::var& facts)
+torq::Array<torq::var> CatalogueLearner::requestFor (const torq::PluginDescription& d, const torq::var& facts)
 {
-    juce::Array<juce::var> parameters;
+    torq::Array<torq::var> parameters;
 
     if (auto* list = facts["parameters"].getArray())
         for (auto& p : *list)
             if (parameters.size() < promptParameters)
                 parameters.add (p);
 
-    auto shown = std::make_unique<juce::DynamicObject>();
+    auto shown = std::make_unique<torq::DynamicObject>();
     shown->setProperty ("name", d.name);
     shown->setProperty ("maker", d.manufacturerName);
-    shown->setProperty ("format", d.pluginFormatName == "Torqwave" ? juce::String ("Torqwave's built-in effect") : d.pluginFormatName);
+    shown->setProperty ("format", d.pluginFormatName == "Torqwave" ? torq::String ("Torqwave's built-in effect") : d.pluginFormatName);
     shown->setProperty ("category", d.category);
     shown->setProperty ("inputs", facts["inputs"]);
     shown->setProperty ("outputs", facts["outputs"]);
@@ -141,25 +141,25 @@ juce::Array<juce::var> CatalogueLearner::requestFor (const juce::PluginDescripti
                       "of this plug-in. Plain text, no headings or markdown, at most 150 words: first one sentence on what it is and "
                       "what it does to the sound; then what it is good for; then the parameters that matter most for common jobs, by "
                       "their names here, with useful settings, and any presets that suit common jobs. If neither the facts nor what "
-                      "you know make clear what the plug-in does to the sound, write only \"" + juce::String (PluginCatalogue::notKnown)
+                      "you know make clear what the plug-in does to the sound, write only \"" + torq::String (PluginCatalogue::notKnown)
                       + "\" and one sentence on what can be told from the facts, with no settings: a guess would mislead."),
-             message ("user", juce::JSON::toString (juce::var (shown.release()), true)) };
+             message ("user", torq::JSON::toString (torq::var (shown.release()), true)) };
 }
 
 void CatalogueLearner::run()
 {
     const auto useModel = settings.isOn() && settings.model.isNotEmpty();
-    std::set<juce::String> writtenThisRun;
-    juce::String ended;
+    std::set<torq::String> writtenThisRun;
+    torq::String ended;
 
     for (int i = 0; i < queue.size() && ! threadShouldExit(); ++i)
     {
         const auto& d = queue.getReference (i);
-        report ([&] (Progress& p) { p.current = d.name + " (" + (d.pluginFormatName == "Torqwave" ? juce::String ("built-in") : d.pluginFormatName) + ")"; });
+        report ([&] (Progress& p) { p.current = d.name + " (" + (d.pluginFormatName == "Torqwave" ? torq::String ("built-in") : d.pluginFormatName) + ")"; });
 
         if (! catalogue.hasCurrentFacts (d))
         {
-            juce::String reason;
+            torq::String reason;
             const auto facts = readFacts (d, reason);
 
             if (threadShouldExit())
@@ -185,14 +185,14 @@ void CatalogueLearner::run()
             Client c (settings, key);
 
             {
-                const juce::ScopedLock sl (clientLock);
+                const torq::ScopedLock sl (clientLock);
                 client = &c;
             }
 
-            const auto reply = threadShouldExit() ? Reply {} : c.chat (juce::var (requestFor (d, facts)), juce::var (juce::Array<juce::var>()));
+            const auto reply = threadShouldExit() ? Reply {} : c.chat (torq::var (requestFor (d, facts)), torq::var (torq::Array<torq::var>()));
 
             {
-                const juce::ScopedLock sl (clientLock);
+                const torq::ScopedLock sl (clientLock);
                 client = nullptr;
             }
 
@@ -212,7 +212,7 @@ void CatalogueLearner::run()
             }
             else if (const auto text = reply.content.trim(); text.isNotEmpty())
             {
-                catalogue.setUnderstanding (d, { text, settings.model, d.version, juce::Time::getCurrentTime() });
+                catalogue.setUnderstanding (d, { text, settings.model, d.version, torq::Time::getCurrentTime() });
                 writtenThisRun.insert (sameKey (d));
                 report ([] (Progress& p) { ++p.written; });
             }
@@ -231,14 +231,14 @@ void CatalogueLearner::run()
     {
         p.current = {};
         p.message = ended.isNotEmpty() ? ended
-                  : threadShouldExit() ? juce::String ("Stopped; Learn All goes on from here.")
-                  : "Done: " + juce::String (p.read) + " read, " + juce::String (p.written) + " described, " + juce::String (p.failed) + " couldn't be opened."
-                        + (useModel ? juce::String() : juce::String (" Set up a model above to have them described."));
+                  : threadShouldExit() ? torq::String ("Stopped; Learn All goes on from here.")
+                  : "Done: " + torq::String (p.read) + " read, " + torq::String (p.written) + " described, " + torq::String (p.failed) + " couldn't be opened."
+                        + (useModel ? torq::String() : torq::String (" Set up a model above to have them described."));
     });
 }
 
 //==============================================================================
-CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::function<juce::Array<juce::PluginDescription>()> plugins,
+CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::function<torq::Array<torq::PluginDescription>()> plugins,
                               std::function<Settings()> s)
     : catalogue (c), learner (l), getPlugins (std::move (plugins)), getSettings (std::move (s))
 {
@@ -248,11 +248,11 @@ CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::func
     for (auto* label : { &status, &about, &written })
     {
         addAndMakeVisible (label);
-        label->setColour (juce::Label::textColourId, label == &about ? Theme::textStrong : Theme::dimText);
+        label->setColour (torq::Label::textColourId, label == &about ? Theme::textStrong : Theme::dimText);
     }
 
-    about.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    status.setJustificationType (juce::Justification::centredLeft);
+    about.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    status.setJustificationType (torq::Justification::centredLeft);
 
     addAndMakeVisible (search);
     search.setTextToShowWhenEmpty ("Search plug-ins", Theme::faintText);
@@ -260,7 +260,7 @@ CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::func
 
     addAndMakeVisible (list);
     list.setRowHeight (24);
-    list.setColour (juce::ListBox::backgroundColourId, Theme::surface);
+    list.setColour (torq::ListBox::backgroundColourId, Theme::surface);
 
     addAndMakeVisible (entry);
     entry.setMultiLine (true, true);
@@ -277,10 +277,10 @@ CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::func
 
     saveButton.onClick = [this]
     {
-        if (const auto row = list.getSelectedRow(); juce::isPositiveAndBelow (row, (int) shown.size()))
+        if (const auto row = list.getSelectedRow(); torq::isPositiveAndBelow (row, (int) shown.size()))
         {
             catalogue.setUnderstanding (shown[(size_t) row].description, { entry.getText().trim(), "you", shown[(size_t) row].description.version,
-                                                                         juce::Time::getCurrentTime() });
+                                                                         torq::Time::getCurrentTime() });
             catalogue.saveIfNeeded();
             showEntry();
             list.repaint();
@@ -289,7 +289,7 @@ CatalogueView::CatalogueView (PluginCatalogue& c, CatalogueLearner& l, std::func
 
     forgetButton.onClick = [this]
     {
-        if (const auto row = list.getSelectedRow(); juce::isPositiveAndBelow (row, (int) shown.size()))
+        if (const auto row = list.getSelectedRow(); torq::isPositiveAndBelow (row, (int) shown.size()))
         {
             catalogue.forget (shown[(size_t) row].description);
             catalogue.saveIfNeeded();
@@ -311,7 +311,7 @@ CatalogueView::~CatalogueView()
 void CatalogueView::rebuild()
 {
     rows.clear();
-    std::map<juce::String, size_t> index;
+    std::map<torq::String, size_t> index;
 
     for (auto& d : getPlugins())
     {
@@ -346,7 +346,7 @@ void CatalogueView::rebuild()
     showEntry();
 }
 
-juce::String CatalogueView::stateOf (const Row& r) const
+torq::String CatalogueView::stateOf (const Row& r) const
 {
     if (const auto u = catalogue.getUnderstanding (r.description))
         return u->text.startsWith (PluginCatalogue::notKnown) ? "not known" : u->shipped ? "from Torqwave" : "described";
@@ -359,9 +359,9 @@ juce::String CatalogueView::stateOf (const Row& r) const
     return facts.isObject() ? "parameters read" : "not learnt yet";
 }
 
-void CatalogueView::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+void CatalogueView::paintListBoxItem (int row, torq::Graphics& g, int width, int height, bool selected)
 {
-    if (! juce::isPositiveAndBelow (row, (int) shown.size()))
+    if (! torq::isPositiveAndBelow (row, (int) shown.size()))
         return;
 
     const auto& r = shown[(size_t) row];
@@ -370,16 +370,16 @@ void CatalogueView::paintListBoxItem (int row, juce::Graphics& g, int width, int
         g.fillAll (Theme::selection);
 
     const auto state = stateOf (r);
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (torq::FontOptions (13.0f));
     g.setColour (state == "described" || state == "from Torqwave" ? Theme::good : state == "couldn't be opened" ? Theme::danger
                : state == "not known" ? Theme::warn : Theme::dimText);
-    g.drawText (state, width - 130, 0, 122, height, juce::Justification::centredRight, true);
+    g.drawText (state, width - 130, 0, 122, height, torq::Justification::centredRight, true);
 
     g.setColour (Theme::textStrong);
-    g.drawText (r.description.name, 8, 0, width / 2, height, juce::Justification::centredLeft, true);
+    g.drawText (r.description.name, 8, 0, width / 2, height, torq::Justification::centredLeft, true);
     g.setColour (Theme::dimText);
     g.drawText (r.description.manufacturerName + "  " + r.formats.joinIntoString (", ").replace ("Torqwave", "built-in"),
-                width / 2 + 8, 0, width / 2 - 146, height, juce::Justification::centredLeft, true);
+                width / 2 + 8, 0, width / 2 - 146, height, torq::Justification::centredLeft, true);
 }
 
 void CatalogueView::selectedRowsChanged (int)
@@ -396,31 +396,31 @@ void CatalogueView::select (int row)
 void CatalogueView::showEntry()
 {
     const auto row = list.getSelectedRow();
-    const auto valid = juce::isPositiveAndBelow (row, (int) shown.size());
+    const auto valid = torq::isPositiveAndBelow (row, (int) shown.size());
     saveButton.setEnabled (valid);
     forgetButton.setEnabled (valid);
     entry.setEnabled (valid);
 
     if (! valid)
     {
-        about.setText ({}, juce::dontSendNotification);
-        written.setText ("Choose a plug-in to read or edit its entry.", juce::dontSendNotification);
+        about.setText ({}, torq::dontSendNotification);
+        written.setText ("Choose a plug-in to read or edit its entry.", torq::dontSendNotification);
         entry.setText ({}, false);
         return;
     }
 
     const auto& r = shown[(size_t) row];
-    about.setText (r.description.name + " (" + r.description.manufacturerName + ")", juce::dontSendNotification);
+    about.setText (r.description.name + " (" + r.description.manufacturerName + ")", torq::dontSendNotification);
     const auto u = catalogue.getUnderstanding (r.description);
-    entry.setText (u ? u->text : juce::String(), false);
+    entry.setText (u ? u->text : torq::String(), false);
 
     const auto facts = catalogue.getFacts (r.description);
-    juce::String line;
+    torq::String line;
 
     if (u && u->shipped)
         line << "From Torqwave's catalogue: written by " << u->model << ", reviewed " << u->when.toString (true, false) << "; Save keeps your own. ";
     else if (u)
-        line << (u->model == "you" ? juce::String ("Written by you") : "Written by " + u->model) << ", " << u->when.toString (true, false) << ". ";
+        line << (u->model == "you" ? torq::String ("Written by you") : "Written by " + u->model) << ", " << u->when.toString (true, false) << ". ";
 
     if (facts.hasProperty ("error"))
         line << "Its parameters couldn't be read: " << facts["error"].toString();
@@ -429,7 +429,7 @@ void CatalogueView::showEntry()
     else
         line << "Its parameters haven't been read.";
 
-    written.setText (line, juce::dontSendNotification);
+    written.setText (line, torq::dontSendNotification);
 }
 
 void CatalogueView::timerCallback()
@@ -444,19 +444,19 @@ void CatalogueView::timerCallback()
     for (auto& r : rows)
         described += catalogue.getUnderstanding (r.description) ? 1 : 0;
 
-    const auto counts = juce::String (catalogue.getNumFacts()) + " plug-ins read, " + juce::String (described) + " of " + juce::String ((int) rows.size())
+    const auto counts = torq::String (catalogue.getNumFacts()) + " plug-ins read, " + torq::String (described) + " of " + torq::String ((int) rows.size())
                         + " described.";
     const auto s = getSettings();
-    juce::String text;
+    torq::String text;
 
     if (running)
         text << "Learning " << (p.done + 1) << " of " << p.total << ": " << p.current << "    " << counts;
     else
         text << counts << "  " << (p.message.isNotEmpty() ? p.message
                                    : s.isOn() && s.model.isNotEmpty() ? "Learn All reads and describes what isn't known yet with " + s.model + "."
-                                   : juce::String ("Ask Torq isn't set up, so Learn All only reads parameters."));
+                                   : torq::String ("Ask Torq isn't set up, so Learn All only reads parameters."));
 
-    status.setText (text, juce::dontSendNotification);
+    status.setText (text, torq::dontSendNotification);
 
     // Rows change state as learning goes; the open entry too, unless it is being edited.
     if (p.done != lastDone || running != lastRunning)
@@ -470,7 +470,7 @@ void CatalogueView::timerCallback()
     }
 }
 
-void CatalogueView::paint (juce::Graphics& g)
+void CatalogueView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 }
@@ -489,7 +489,7 @@ void CatalogueView::resized()
     status.setBounds (r.removeFromTop (36));
     r.removeFromTop (4);
 
-    auto bottom = r.removeFromBottom (juce::jmax (170, r.getHeight() * 2 / 5));
+    auto bottom = r.removeFromBottom (torq::jmax (170, r.getHeight() * 2 / 5));
     list.setBounds (r);
 
     bottom.removeFromTop (8);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 namespace EffectPresets { class Bar; }
 
@@ -16,34 +16,34 @@ namespace InstrumentKeys
 
     Layout getLayout();
     void setLayout (Layout);
-    juce::String keyOf (Layout);              // "q" or "a", for the settings
-    Layout layoutOf (const juce::String&);
+    torq::String keyOf (Layout);              // "q" or "a", for the settings
+    Layout layoutOf (const torq::String&);
 
     /** Called when the layout is changed from a strip, for the choice to be kept. */
     extern std::function<void()> layoutChanged;
 
     /** The keys that play in the layout chosen, in order from C. */
-    juce::String playingKeys();
+    torq::String playingKeys();
 
     /** The note a typed key plays at an octave (octave 3: the first key is C3, 48; middle C is C4,
         60), or -1 for a key that plays nothing or a note out of range. Upper and lower case are
         the same key. */
-    int noteFor (juce::juce_wchar key, int octave);
+    int noteFor (torq::torq_wchar key, int octave);
 
     /** The next (by 1) or previous (by -1) sound of an instrument, loaded: Torqwave Synth's factory
         patch after the one it is on (round the ends of the list; through its favourites alone
         while its browser is on them, as its own arrows go), any other instrument's preset
         through the presets row in its window (`editor`). The name of what was loaded; empty if
         the instrument has nothing to step through. */
-    juce::String stepSound (juce::AudioProcessor&, juce::Component* editor, int by);
+    torq::String stepSound (torq::AudioProcessor&, torq::Component* editor, int by);
 
     /** Marks the sound an instrument is on as a favourite, or unmarks it: Torqwave Synth's factory
         patch. True if it is a favourite now; nothing happens (false) for an instrument without
         favourites or a sound that is no factory patch. `handled` says whether there was one to mark. */
-    bool toggleFavourite (juce::AudioProcessor&, bool* handled = nullptr);
+    bool toggleFavourite (torq::AudioProcessor&, bool* handled = nullptr);
 
     /** The presets row in an instrument's window, if it has one. */
-    EffectPresets::Bar* presetsRow (juce::Component& editor);
+    EffectPresets::Bar* presetsRow (torq::Component& editor);
 
     /** Audition: with it on, a sound chosen in an instrument's window (the arrows, the list, the
         arrow keys) is played at once, by a short phrase that suits it. One switch for every
@@ -64,7 +64,7 @@ namespace InstrumentKeys
     /** The velocity the keys play at in the window a component is in: that of the strip under its
         instrument's editor (Strip::getVelocity, set with C and V), or the usual 100 where there is
         no strip (the editor on its own). For what is played by a click in the window. */
-    int velocityFor (const juce::Component& inWindow);
+    int velocityFor (const torq::Component& inWindow);
 
     /** The session's tempo where it stands, for auditions to play at (they are written at 125 BPM
         and stretched to it); unset or 0, 125. Message thread. */
@@ -87,13 +87,13 @@ namespace InstrumentKeys
         held sounds (sequences, arps, drones, risers: they need time to move) and hits (perc, drum,
         impact, FX, glitch, game). Basic Drums is a kit, StringSwarm strings; any other instrument other. */
     enum class Kind { bass, chord, stab, lead, held, hit, strings, kit, other };
-    Kind kindFor (juce::AudioProcessor&);
+    Kind kindFor (torq::AudioProcessor&);
 
     /** An audition pattern: its name in the menu, its notes, and how long a round is when it loops
         (0: the phrase and a breath, to the next whole beat). */
     struct Pattern
     {
-        juce::String name;
+        torq::String name;
         std::vector<PhraseNote> notes;
         double lengthMs = 0.0;
     };
@@ -108,14 +108,14 @@ namespace InstrumentKeys
         kind for every window, kept in the settings as `getPatternChoices`' text. */
     int getPattern (Kind);
     void setPattern (Kind, int index);
-    juce::String getPatternChoices();
-    void setPatternChoices (const juce::String&);
+    torq::String getPatternChoices();
+    void setPatternChoices (const torq::String&);
 
     /** The pattern a sound is auditioned by now: its kind's chosen one. */
-    const Pattern& patternFor (juce::AudioProcessor&);
+    const Pattern& patternFor (torq::AudioProcessor&);
 
     /** Its notes. */
-    std::vector<PhraseNote> phraseFor (juce::AudioProcessor&);
+    std::vector<PhraseNote> phraseFor (torq::AudioProcessor&);
 
     /** Plays a phrase over time: `advance` moves it on by so many milliseconds, sending each note's
         start and end to `on` and `off` as they come due. Starting a phrase ends the one playing. */
@@ -152,12 +152,12 @@ namespace InstrumentKeys
         Z and X move the octave down and up, C and V the velocity. Notes go to `send`; `aboutToPlay`
         is called before a note is sent (so the window's track can be made the one that sounds).
         A button on it changes which keys play (Q row or A row), for every strip. */
-    class Strip final : public juce::Component,
-                        private juce::MidiKeyboardState::Listener,
-                        private juce::Timer
+    class Strip final : public torq::Component,
+                        private torq::MidiKeyboardState::Listener,
+                        private torq::Timer
     {
     public:
-        explicit Strip (std::function<void (const juce::MidiMessage&)> send);
+        explicit Strip (std::function<void (const torq::MidiMessage&)> send);
         ~Strip() override;
 
         static constexpr int height = 64, lowestOctave = 0, highestOctave = 7, maxKeys = 18;
@@ -166,8 +166,8 @@ namespace InstrumentKeys
 
         /** A key going down or coming up, as the window hears it. True if it is one of the strip's
             (a playing key, or Z, X, C or V going down). */
-        bool keyDown (juce::juce_wchar key);
-        bool keyUp (juce::juce_wchar key);
+        bool keyDown (torq::torq_wchar key);
+        bool keyUp (torq::torq_wchar key);
 
         /** Reads which playing keys are held from the keyboard itself: for a window's
             keyStateChanged. With `enabled` false (the window in the background, a number being
@@ -186,7 +186,7 @@ namespace InstrumentKeys
         bool isAuditioning() const noexcept     { return auditioner.isPlaying(); }
 
         /** The keys' state: what is played into it (noteOn, noteOff) is sent on like a key's note. */
-        juce::MidiKeyboardState& getState() noexcept   { return state; }
+        torq::MidiKeyboardState& getState() noexcept   { return state; }
 
         int getOctave() const noexcept          { return octave; }
         int getVelocity() const noexcept        { return velocity; }
@@ -194,19 +194,19 @@ namespace InstrumentKeys
         void setVelocity (int);
 
         void resized() override;
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
 
     private:
-        void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
-        void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+        void handleNoteOn (torq::MidiKeyboardState*, int channel, int note, float velocity) override;
+        void handleNoteOff (torq::MidiKeyboardState*, int channel, int note, float velocity) override;
         void showSettings();
         void timerCallback() override;
 
-        std::function<void (const juce::MidiMessage&)> sendMessage;
-        juce::MidiKeyboardState state;
-        juce::MidiKeyboardComponent keyboard { state, juce::MidiKeyboardComponent::horizontalKeyboard };
-        juce::Label settings, hint;
-        juce::TextButton layoutButton;
+        std::function<void (const torq::MidiMessage&)> sendMessage;
+        torq::MidiKeyboardState state;
+        torq::MidiKeyboardComponent keyboard { state, torq::MidiKeyboardComponent::horizontalKeyboard };
+        torq::Label settings, hint;
+        torq::TextButton layoutButton;
         Auditioner auditioner;
         std::vector<PhraseNote> phrase;         // the last phrase as written, before the octave moves it
         bool phraseFollows = true;
@@ -215,6 +215,6 @@ namespace InstrumentKeys
         std::array<int, maxKeys> sounding;      // the note each playing key sounds, or -1
         int octave = 3, velocity = 100;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Strip)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Strip)
     };
 }

@@ -11,12 +11,12 @@ namespace
 
     float headingSize (int level)   { return level == 1 ? 28.0f : level == 2 ? 21.0f : 17.0f; }
 
-    juce::Font fontFor (const Span& span, float size)
+    torq::Font fontFor (const Span& span, float size)
     {
         if (span.code)
-            return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size - 1.0f, juce::Font::plain));
+            return torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), size - 1.0f, torq::Font::plain));
 
-        juce::Font f { juce::FontOptions (size) };
+        torq::Font f { torq::FontOptions (size) };
 
         if (span.bold)
             f = f.boldened();
@@ -33,13 +33,13 @@ namespace
     /** Text laid out once, where it sits on the page, and the links in it by their character ranges. */
     struct TextPiece
     {
-        juce::TextLayout layout;
-        juce::Point<float> at;
-        std::vector<std::pair<juce::Range<int>, juce::String>> links;
+        torq::TextLayout layout;
+        torq::Point<float> at;
+        std::vector<std::pair<torq::Range<int>, torq::String>> links;
 
         /** The link under a point of the page, if any. A link's text is a run of its own (its
             colour differs from the text around it), so a run's start tells which span it is. */
-        juce::String linkAt (juce::Point<float> p) const
+        torq::String linkAt (torq::Point<float> p) const
         {
             if (links.empty())
                 return {};
@@ -74,13 +74,13 @@ namespace
         }
     };
 
-    TextPiece layOut (const Text& text, float size, juce::Colour colour, float width, juce::Justification justification = juce::Justification::left)
+    TextPiece layOut (const Text& text, float size, torq::Colour colour, float width, torq::Justification justification = torq::Justification::left)
     {
         TextPiece piece;
-        juce::AttributedString s;
+        torq::AttributedString s;
         s.setJustification (justification);
         s.setLineSpacing (lineSpacing);
-        s.setWordWrap (juce::AttributedString::byWord);
+        s.setWordWrap (torq::AttributedString::byWord);
 
         for (const auto& span : text)
         {
@@ -92,7 +92,7 @@ namespace
                 piece.links.push_back ({ { start, s.getText().length() }, span.link });
         }
 
-        piece.layout.createLayout (s, juce::jmax (40.0f, width));
+        piece.layout.createLayout (s, torq::jmax (40.0f, width));
         return piece;
     }
 
@@ -103,7 +103,7 @@ namespace
         float w = 0.0f;
 
         for (const auto& line : piece.layout)
-            w = juce::jmax (w, line.getLineBoundsX().getEnd());
+            w = torq::jmax (w, line.getLineBoundsX().getEnd());
 
         return w;
     }
@@ -111,12 +111,12 @@ namespace
 
 //==============================================================================
 /** One page, laid out for the width it is given. */
-class Browser::PageView final : public juce::Component
+class Browser::PageView final : public torq::Component
 {
 public:
-    std::function<void (const juce::String&)> onLink;
+    std::function<void (const torq::String&)> onLink;
 
-    void setPage (const juce::String& newPage)
+    void setPage (const torq::String& newPage)
     {
         page = newPage;
         blocks = parse (pageText (page), page);
@@ -131,13 +131,13 @@ public:
         build();
     }
 
-    int anchorY (const juce::String& anchor) const
+    int anchorY (const torq::String& anchor) const
     {
         const auto found = anchors.find (anchor);
         return found != anchors.end() ? (int) found->second : 0;
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         if (builtFor != Theme::text || builtAccent != Theme::accentLight)
             build();   // the theme changed: the text's colours with it
@@ -158,13 +158,13 @@ public:
         for (const auto& l : rules)
             g.drawLine (l, 1.0f);
 
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setImageResamplingQuality (torq::Graphics::highResamplingQuality);
 
         for (const auto& [image, r, alt] : images)
         {
             if (image.isValid())
             {
-                g.drawImage (image, r, juce::RectanglePlacement::stretchToFit);
+                g.drawImage (image, r, torq::RectanglePlacement::stretchToFit);
                 g.setColour (Theme::line);
                 g.drawRect (r, 1.0f);
             }
@@ -172,27 +172,27 @@ public:
             {
                 g.setColour (Theme::dimText);
                 g.drawRect (r, 1.0f);
-                g.drawFittedText (alt, r.reduced (8.0f).toNearestInt(), juce::Justification::centred, 4);
+                g.drawFittedText (alt, r.reduced (8.0f).toNearestInt(), torq::Justification::centred, 4);
             }
         }
 
         for (const auto& [text, where, colour] : markers)
         {
             g.setColour (colour);
-            g.setFont (juce::FontOptions (bodySize));
-            g.drawText (text, juce::Rectangle<float> (where.x, where.y, listStep + 6.0f, bodySize * 1.4f), juce::Justification::topLeft, false);
+            g.setFont (torq::FontOptions (bodySize));
+            g.drawText (text, torq::Rectangle<float> (where.x, where.y, listStep + 6.0f, bodySize * 1.4f), torq::Justification::topLeft, false);
         }
 
         for (const auto& t : texts)
             t.layout.draw (g, { t.at.x, t.at.y, t.layout.getWidth(), t.layout.getHeight() });
     }
 
-    void mouseMove (const juce::MouseEvent& e) override
+    void mouseMove (const torq::MouseEvent& e) override
     {
-        setMouseCursor (linkAt (e.position).isNotEmpty() ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (linkAt (e.position).isNotEmpty() ? torq::MouseCursor::PointingHandCursor : torq::MouseCursor::NormalCursor);
     }
 
-    void mouseUp (const juce::MouseEvent& e) override
+    void mouseUp (const torq::MouseEvent& e) override
     {
         if (e.mouseWasDraggedSinceMouseDown())
             return;
@@ -202,22 +202,22 @@ public:
     }
 
 private:
-    juce::String page;
+    torq::String page;
     std::vector<Block> blocks;
     std::vector<TextPiece> texts;
-    std::vector<std::pair<juce::Rectangle<float>, juce::Colour>> boxes;
-    std::vector<juce::Rectangle<float>> outlines;
-    std::vector<juce::Line<float>> rules;
-    std::vector<std::tuple<juce::Image, juce::Rectangle<float>, juce::String>> images;
-    std::vector<std::tuple<juce::String, juce::Point<float>, juce::Colour>> markers;
-    std::map<juce::String, float> anchors;
-    juce::Colour builtFor, builtAccent;
+    std::vector<std::pair<torq::Rectangle<float>, torq::Colour>> boxes;
+    std::vector<torq::Rectangle<float>> outlines;
+    std::vector<torq::Line<float>> rules;
+    std::vector<std::tuple<torq::Image, torq::Rectangle<float>, torq::String>> images;
+    std::vector<std::tuple<torq::String, torq::Point<float>, torq::Colour>> markers;
+    std::map<torq::String, float> anchors;
+    torq::Colour builtFor, builtAccent;
     int shortest = 0;
 
-    juce::String linkAt (juce::Point<float> p) const
+    torq::String linkAt (torq::Point<float> p) const
     {
         for (const auto& t : texts)
-            if (juce::Rectangle<float> (t.at.x, t.at.y, t.layout.getWidth(), t.layout.getHeight()).contains (p))
+            if (torq::Rectangle<float> (t.at.x, t.at.y, t.layout.getWidth(), t.layout.getHeight()).contains (p))
                 if (auto link = t.linkAt (p); link.isNotEmpty())
                     return link;
 
@@ -244,7 +244,7 @@ private:
         builtFor = Theme::text;
         builtAccent = Theme::accentLight;
 
-        const auto width = juce::jmin (maxWidth, (float) getWidth() - 2.0f * margin);
+        const auto width = torq::jmin (maxWidth, (float) getWidth() - 2.0f * margin);
         const auto x0 = margin;
         auto y = margin;
         auto previous = Block::Kind::heading;
@@ -306,7 +306,7 @@ private:
                 case Block::Kind::bullet:
                 case Block::Kind::numbered:
                 {
-                    const auto marker = b.kind == Block::Kind::bullet ? juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2")) : b.number + ".";
+                    const auto marker = b.kind == Block::Kind::bullet ? torq::String (torq::CharPointer_UTF8 ("\xe2\x80\xa2")) : b.number + ".";
                     markers.push_back ({ marker, { x0 + indent + 4.0f, y }, Theme::dimText });
                     y += place (layOut (b.text, bodySize, Theme::text, width - indent - listStep - 6.0f), x0 + indent + listStep + 6.0f, y);
                     break;
@@ -316,7 +316,7 @@ private:
                 {
                     const auto img = image (b.image);
                     auto w = b.width > 0 ? (float) b.width : img.isValid() ? (float) img.getWidth() / 2.0f : width;
-                    w = juce::jmin (w, width);
+                    w = torq::jmin (w, width);
                     const auto h = img.isValid() ? w * (float) img.getHeight() / (float) img.getWidth() : 120.0f;
                     images.push_back ({ img, { x0, y + 4.0f, w, h }, b.alt });
                     y += h + 8.0f;
@@ -331,7 +331,7 @@ private:
             previous = b.kind;
         }
 
-        setSize (getWidth(), juce::jmax (shortest, (int) std::ceil (y + margin)));
+        setSize (getWidth(), torq::jmax (shortest, (int) std::ceil (y + margin)));
     }
 
     float table (const Block& b, float x0, float y, float width)
@@ -342,7 +342,7 @@ private:
         size_t columns = 0;
 
         for (const auto& row : b.rows)
-            columns = juce::jmax (columns, row.size());
+            columns = torq::jmax (columns, row.size());
 
         std::vector<float> widths (columns, 0.0f);
 
@@ -355,7 +355,7 @@ private:
                     for (auto& span : text)
                         span.bold = true;
 
-                widths[c] = juce::jmax (widths[c], naturalWidth (text, tableSize) + 2.0f * cellPadX + 2.0f);
+                widths[c] = torq::jmax (widths[c], naturalWidth (text, tableSize) + 2.0f * cellPadX + 2.0f);
             }
 
         // Too wide: the columns wider than an even share give up the excess, in proportion.
@@ -367,7 +367,7 @@ private:
             for (auto w : widths)
                 (w <= share ? narrow : wide) += w;
 
-            const auto scale = (width - narrow) / juce::jmax (1.0f, wide);
+            const auto scale = (width - narrow) / torq::jmax (1.0f, wide);
 
             for (auto& w : widths)
                 if (w > share)
@@ -391,7 +391,7 @@ private:
                         span.bold = true;
 
                 cells.push_back (layOut (text, tableSize, r == 0 ? Theme::textStrong : Theme::text, widths[c] - 2.0f * cellPadX));
-                rowHeight = juce::jmax (rowHeight, cells.back().layout.getHeight());
+                rowHeight = torq::jmax (rowHeight, cells.back().layout.getHeight());
             }
 
             rowHeight += 2.0f * cellPadY;
@@ -419,10 +419,10 @@ private:
 
 //==============================================================================
 /** The list of pages down the left. */
-class Browser::Contents final : public juce::ListBoxModel
+class Browser::Contents final : public torq::ListBoxModel
 {
 public:
-    Contents (const juce::StringArray& pagesToList, std::function<void (int)> chosen)
+    Contents (const torq::StringArray& pagesToList, std::function<void (int)> chosen)
         : pages (pagesToList), onChosen (std::move (chosen))
     {
         for (const auto& p : pages)
@@ -431,24 +431,24 @@ public:
 
     int getNumRows() override   { return pages.size(); }
 
-    void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
+    void paintListBoxItem (int row, torq::Graphics& g, int width, int height, bool selected) override
     {
         if (selected)
         {
             g.setColour (Theme::accentDeep);
-            g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, 1.0f, (float) width - 8.0f, (float) height - 2.0f), Theme::radius);
+            g.fillRoundedRectangle (torq::Rectangle<float> (4.0f, 1.0f, (float) width - 8.0f, (float) height - 2.0f), Theme::radius);
         }
 
         g.setColour (selected ? Theme::textStrong : Theme::text);
-        g.setFont (juce::FontOptions (Theme::labelText));
-        g.drawText (titles[row], 14, 0, width - 20, height, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (Theme::labelText));
+        g.drawText (titles[row], 14, 0, width - 20, height, torq::Justification::centredLeft, true);
     }
 
     // A click, or the arrow keys moving the selection, opens the page.
     void selectedRowsChanged (int row) override   { if (row >= 0) onChosen (row); }
 
 private:
-    juce::StringArray pages, titles;
+    torq::StringArray pages, titles;
     std::function<void (int)> onChosen;
 };
 
@@ -458,7 +458,7 @@ Browser::Browser() : pageList (pages())
     contents = std::make_unique<Contents> (pageList, [this] (int row) { open (pageList[row], {}, true); });
     contentsList.setModel (contents.get());
     contentsList.setRowHeight (30);
-    Theme::follow (contentsList, juce::ListBox::backgroundColourId, Theme::base);
+    Theme::follow (contentsList, torq::ListBox::backgroundColourId, Theme::base);
     addAndMakeVisible (contentsList);
 
     back.onClick = [this] { step (-1); };
@@ -466,12 +466,12 @@ Browser::Browser() : pageList (pages())
     addAndMakeVisible (back);
     addAndMakeVisible (forward);
 
-    pageTitle.setFont (juce::FontOptions (Theme::headingText).withStyle ("Bold"));
-    Theme::follow (pageTitle, juce::Label::textColourId, Theme::textStrong);
+    pageTitle.setFont (torq::FontOptions (Theme::headingText).withStyle ("Bold"));
+    Theme::follow (pageTitle, torq::Label::textColourId, Theme::textStrong);
     addAndMakeVisible (pageTitle);
 
     pageView = std::make_unique<PageView>();
-    pageView->onLink = [this] (const juce::String& link) { follow (link); };
+    pageView->onLink = [this] (const torq::String& link) { follow (link); };
     viewport.setViewedComponent (pageView.get(), false);
     viewport.setScrollBarsShown (true, false);
     viewport.setSingleStepSizes (0, 40);
@@ -485,12 +485,12 @@ Browser::~Browser()
     contentsList.setModel (nullptr);
 }
 
-void Browser::show (const juce::String& page, const juce::String& anchor)
+void Browser::show (const torq::String& page, const torq::String& anchor)
 {
     open (page, anchor, true);
 }
 
-void Browser::open (const juce::String& page, const juce::String& anchor, bool record)
+void Browser::open (const torq::String& page, const torq::String& anchor, bool record)
 {
     if (pageText (page).isEmpty())
         return;
@@ -513,28 +513,28 @@ void Browser::open (const juce::String& page, const juce::String& anchor, bool r
 
     pageView->setPage (page);
     pageView->setWidthAndBuild (viewport.getMaximumVisibleWidth(), viewport.getMaximumVisibleHeight());
-    pageTitle.setText (titleOf (page), juce::dontSendNotification);
+    pageTitle.setText (titleOf (page), torq::dontSendNotification);
     contentsList.selectRow (pageList.indexOf (page), true, true);   // reenters open, which returns early
 
-    const auto y = anchor.isNotEmpty() ? juce::jmax (0, pageView->anchorY (anchor) - 12) : record ? 0 : history[at].scroll;
+    const auto y = anchor.isNotEmpty() ? torq::jmax (0, pageView->anchorY (anchor) - 12) : record ? 0 : history[at].scroll;
     viewport.setViewPosition (0, y);
     refreshButtons();
 }
 
-void Browser::follow (const juce::String& link)
+void Browser::follow (const torq::String& link)
 {
-    const auto target = resolve (history.empty() ? juce::String() : history[at].page, link);
+    const auto target = resolve (history.empty() ? torq::String() : history[at].page, link);
 
     if (target.page.isNotEmpty())
     {
         if (! history.empty() && target.page == history[at].page && target.anchor.isNotEmpty())
-            viewport.setViewPosition (0, juce::jmax (0, pageView->anchorY (target.anchor) - 12));
+            viewport.setViewPosition (0, torq::jmax (0, pageView->anchorY (target.anchor) - 12));
         else
             open (target.page, target.anchor, true);
     }
     else if (target.url.isNotEmpty())
     {
-        juce::URL (target.url).launchInDefaultBrowser();
+        torq::URL (target.url).launchInDefaultBrowser();
     }
 }
 
@@ -556,7 +556,7 @@ void Browser::refreshButtons()
     forward.setEnabled (at + 1 < history.size());
 }
 
-void Browser::paint (juce::Graphics& g)
+void Browser::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 }

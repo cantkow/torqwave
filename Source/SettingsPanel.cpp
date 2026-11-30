@@ -3,7 +3,7 @@
 
 namespace Settings
 {
-    Item Item::toggle (juce::String label, juce::String help, std::function<bool()> get, std::function<void (bool)> set)
+    Item Item::toggle (torq::String label, torq::String help, std::function<bool()> get, std::function<void (bool)> set)
     {
         Item i;
         i.kind = Kind::toggle;
@@ -14,7 +14,7 @@ namespace Settings
         return i;
     }
 
-    Item Item::choice (juce::String label, juce::String help, juce::StringArray choices, std::function<int()> get, std::function<void (int)> set)
+    Item Item::choice (torq::String label, torq::String help, torq::StringArray choices, std::function<int()> get, std::function<void (int)> set)
     {
         Item i;
         i.kind = Kind::choice;
@@ -26,7 +26,7 @@ namespace Settings
         return i;
     }
 
-    Item Item::number (juce::String label, juce::String help, double lowest, double highest, double step, int decimals, juce::String unit,
+    Item Item::number (torq::String label, torq::String help, double lowest, double highest, double step, int decimals, torq::String unit,
                        std::function<double()> get, std::function<void (double)> set)
     {
         Item i;
@@ -43,7 +43,7 @@ namespace Settings
         return i;
     }
 
-    Item Item::button (juce::String label, juce::String help, std::function<void()> onClick)
+    Item Item::button (torq::String label, torq::String help, std::function<void()> onClick)
     {
         Item i;
         i.kind = Kind::button;
@@ -53,7 +53,7 @@ namespace Settings
         return i;
     }
 
-    Item Item::component (juce::String label, int height, std::function<std::unique_ptr<juce::Component>()> make)
+    Item Item::component (torq::String label, int height, std::function<std::unique_ptr<torq::Component>()> make)
     {
         Item i;
         i.kind = Kind::component;
@@ -65,7 +65,7 @@ namespace Settings
 
     //==============================================================================
     /** One row of a page: the label and the control for one item. */
-    class Panel::Row final : public juce::Component
+    class Panel::Row final : public torq::Component
     {
     public:
         explicit Row (const Item& i) : item (i)
@@ -73,7 +73,7 @@ namespace Settings
             switch (item.kind)
             {
                 case Item::Kind::toggle:
-                    toggle = std::make_unique<juce::ToggleButton> (item.label);
+                    toggle = std::make_unique<torq::ToggleButton> (item.label);
                     toggle->setTooltip (item.help);
                     toggle->onClick = [this] { if (item.setBool != nullptr) item.setBool (toggle->getToggleState()); };
                     addAndMakeVisible (*toggle);
@@ -81,7 +81,7 @@ namespace Settings
 
                 case Item::Kind::choice:
                     makeLabel();
-                    combo = std::make_unique<juce::ComboBox>();
+                    combo = std::make_unique<torq::ComboBox>();
                     combo->addItemList (item.choices, 1);
                     combo->setTooltip (item.help);
                     combo->onChange = [this] { if (item.setChoice != nullptr && combo->getSelectedItemIndex() >= 0) item.setChoice (combo->getSelectedItemIndex()); };
@@ -90,18 +90,18 @@ namespace Settings
 
                 case Item::Kind::number:
                     makeLabel();
-                    slider = std::make_unique<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+                    slider = std::make_unique<torq::Slider> (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
                     slider->setRange (item.lowest, item.highest, item.step);
                     slider->setNumDecimalPlacesToDisplay (item.decimals);
-                    slider->setTextValueSuffix (item.unit.isEmpty() ? juce::String() : " " + item.unit);
-                    slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 22);
+                    slider->setTextValueSuffix (item.unit.isEmpty() ? torq::String() : " " + item.unit);
+                    slider->setTextBoxStyle (torq::Slider::TextBoxRight, false, 80, 22);
                     slider->setTooltip (item.help);
                     slider->onValueChange = [this] { if (item.setNumber != nullptr) item.setNumber (slider->getValue()); };
                     addAndMakeVisible (*slider);
                     break;
 
                 case Item::Kind::button:
-                    button = std::make_unique<juce::TextButton> (item.label);
+                    button = std::make_unique<torq::TextButton> (item.label);
                     button->setTooltip (item.help);
                     button->onClick = [this] { if (item.onClick != nullptr) item.onClick(); };
                     addAndMakeVisible (*button);
@@ -140,21 +140,21 @@ namespace Settings
             if (toggle != nullptr && item.getBool != nullptr)
             {
                 if (const auto on = item.getBool(); on != toggle->getToggleState())
-                    toggle->setToggleState (on, juce::dontSendNotification);
+                    toggle->setToggleState (on, torq::dontSendNotification);
             }
             else if (combo != nullptr && item.getChoice != nullptr)
             {
-                if (const auto index = juce::jlimit (0, item.choices.size() - 1, item.getChoice()); index != combo->getSelectedItemIndex())
-                    combo->setSelectedItemIndex (index, juce::dontSendNotification);
+                if (const auto index = torq::jlimit (0, item.choices.size() - 1, item.getChoice()); index != combo->getSelectedItemIndex())
+                    combo->setSelectedItemIndex (index, torq::dontSendNotification);
             }
             else if (slider != nullptr && item.getNumber != nullptr)
             {
-                if (const auto value = item.getNumber(); ! juce::exactlyEqual (value, slider->getValue()))
-                    slider->setValue (value, juce::dontSendNotification);
+                if (const auto value = item.getNumber(); ! torq::exactlyEqual (value, slider->getValue()))
+                    slider->setValue (value, torq::dontSendNotification);
             }
         }
 
-        juce::Component* getControl() const
+        torq::Component* getControl() const
         {
             if (toggle != nullptr) return toggle.get();
             if (combo != nullptr)  return combo.get();
@@ -163,16 +163,16 @@ namespace Settings
             return made.get();
         }
 
-        const juce::String& getLabel() const noexcept   { return item.label; }
+        const torq::String& getLabel() const noexcept   { return item.label; }
 
-        void paint (juce::Graphics& g) override
+        void paint (torq::Graphics& g) override
         {
             if (helpBelow())
             {
                 g.setColour (Theme::dimText);
-                g.setFont (juce::FontOptions (12.0f));
+                g.setFont (torq::FontOptions (12.0f));
                 g.drawText (item.help, getLocalBounds().removeFromBottom (18).withTrimmedLeft (item.kind == Item::Kind::toggle ? 26 : 0),
-                            juce::Justification::centredLeft, true);
+                            torq::Justification::centredLeft, true);
             }
         }
 
@@ -186,14 +186,14 @@ namespace Settings
             switch (item.kind)
             {
                 case Item::Kind::toggle:    toggle->setBounds (r); break;
-                case Item::Kind::button:    button->setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 240)).reduced (0, 3)); break;
+                case Item::Kind::button:    button->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 240)).reduced (0, 3)); break;
                 case Item::Kind::choice:
                     label->setBounds (r.removeFromLeft (labelWidth));
-                    combo->setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 260)).reduced (0, 3));
+                    combo->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 260)).reduced (0, 3));
                     break;
                 case Item::Kind::number:
                     label->setBounds (r.removeFromLeft (labelWidth));
-                    slider->setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 320)));
+                    slider->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 320)));
                     break;
                 case Item::Kind::component:
                     if (label != nullptr)
@@ -210,7 +210,7 @@ namespace Settings
 
         void makeLabel()
         {
-            label = std::make_unique<juce::Label> (juce::String(), item.label);
+            label = std::make_unique<torq::Label> (torq::String(), item.label);
             label->setTooltip (item.help);
             addAndMakeVisible (*label);
         }
@@ -220,12 +220,12 @@ namespace Settings
         bool helpBelow() const                      { return item.help.isNotEmpty() && item.kind != Item::Kind::button && item.kind != Item::Kind::component; }
 
         Item item;
-        std::unique_ptr<juce::Label> label;
-        std::unique_ptr<juce::ToggleButton> toggle;
-        std::unique_ptr<juce::ComboBox> combo;
-        std::unique_ptr<juce::Slider> slider;
-        std::unique_ptr<juce::TextButton> button;
-        std::unique_ptr<juce::Component> made;
+        std::unique_ptr<torq::Label> label;
+        std::unique_ptr<torq::ToggleButton> toggle;
+        std::unique_ptr<torq::ComboBox> combo;
+        std::unique_ptr<torq::Slider> slider;
+        std::unique_ptr<torq::TextButton> button;
+        std::unique_ptr<torq::Component> made;
     };
 
     //==============================================================================
@@ -233,13 +233,13 @@ namespace Settings
     {
         sections.setModel (this);
         sections.setRowHeight (28);
-        sections.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+        sections.setColour (torq::ListBox::backgroundColourId, torq::Colours::transparentBlack);
         addAndMakeVisible (sections);
 
-        intro.setFont (juce::FontOptions (13.0f));
+        intro.setFont (torq::FontOptions (13.0f));
         intro.setMinimumHorizontalScale (1.0f);
-        intro.setJustificationType (juce::Justification::topLeft);
-        Theme::follow (intro, juce::Label::textColourId, Theme::dimText);
+        intro.setJustificationType (torq::Justification::topLeft);
+        Theme::follow (intro, torq::Label::textColourId, Theme::dimText);
         addAndMakeVisible (intro);
 
         viewport.setViewedComponent (&page, false);
@@ -255,7 +255,7 @@ namespace Settings
         sections.setModel (nullptr);
     }
 
-    void Panel::showSection (const juce::String& name)
+    void Panel::showSection (const torq::String& name)
     {
         for (size_t i = 0; i < model.size(); ++i)
         {
@@ -270,9 +270,9 @@ namespace Settings
             sections.selectRow (0);
     }
 
-    juce::String Panel::getShownSectionName() const
+    torq::String Panel::getShownSectionName() const
     {
-        return juce::isPositiveAndBelow (shown, (int) model.size()) ? model[(size_t) shown].name : juce::String();
+        return torq::isPositiveAndBelow (shown, (int) model.size()) ? model[(size_t) shown].name : torq::String();
     }
 
     void Panel::refresh()
@@ -281,7 +281,7 @@ namespace Settings
             row->refresh();
     }
 
-    juce::Component* Panel::getControl (const juce::String& label) const
+    torq::Component* Panel::getControl (const torq::String& label) const
     {
         for (auto* row : rows)
             if (row->getLabel() == label)
@@ -290,7 +290,7 @@ namespace Settings
         return nullptr;
     }
 
-    void Panel::paint (juce::Graphics& g)
+    void Panel::paint (torq::Graphics& g)
     {
         g.fillAll (Theme::base);
         g.setColour (Theme::surface);
@@ -305,7 +305,7 @@ namespace Settings
         sections.setBounds (r.removeFromLeft (sidebarWidth).reduced (0, 8));
         r.reduce (pageMargin, pageMargin);
 
-        const auto introHeight = juce::isPositiveAndBelow (shown, (int) model.size()) && model[(size_t) shown].intro.isNotEmpty() ? 40 : 0;
+        const auto introHeight = torq::isPositiveAndBelow (shown, (int) model.size()) && model[(size_t) shown].intro.isNotEmpty() ? 40 : 0;
         intro.setBounds (r.removeFromTop (introHeight));
 
         if (introHeight > 0)
@@ -319,33 +319,33 @@ namespace Settings
         {
             // A row that fills the page takes what the rows before it leave, so a list such as the
             // keys scrolls inside itself rather than with the page.
-            const auto height = row->fillsPage() ? juce::jmax (row->getWantedHeight(), r.getHeight() - y) : row->getWantedHeight();
+            const auto height = row->fillsPage() ? torq::jmax (row->getWantedHeight(), r.getHeight() - y) : row->getWantedHeight();
             row->setBounds (0, y, width, height);
             y += height + 4;
         }
 
-        page.setSize (width, juce::jmax (0, y - 4));   // no gap after the last row, so a page that fits doesn't scroll
+        page.setSize (width, torq::jmax (0, y - 4));   // no gap after the last row, so a page that fits doesn't scroll
     }
 
-    void Panel::paintListBoxItem (int rowNumber, juce::Graphics& g, int width, int height, bool selected)
+    void Panel::paintListBoxItem (int rowNumber, torq::Graphics& g, int width, int height, bool selected)
     {
-        if (! juce::isPositiveAndBelow (rowNumber, (int) model.size()))
+        if (! torq::isPositiveAndBelow (rowNumber, (int) model.size()))
             return;
 
         if (selected)
         {
             g.setColour (Theme::accentDeep);
-            g.fillRoundedRectangle (juce::Rectangle<int> (6, 2, width - 12, height - 4).toFloat(), 5.0f);
+            g.fillRoundedRectangle (torq::Rectangle<int> (6, 2, width - 12, height - 4).toFloat(), 5.0f);
         }
 
         g.setColour (selected ? Theme::textStrong : Theme::text);
-        g.setFont (juce::FontOptions (14.0f));
-        g.drawText (model[(size_t) rowNumber].name, 16, 0, width - 20, height, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (14.0f));
+        g.drawText (model[(size_t) rowNumber].name, 16, 0, width - 20, height, torq::Justification::centredLeft, true);
     }
 
     void Panel::selectedRowsChanged (int lastRowSelected)
     {
-        if (lastRowSelected == shown || ! juce::isPositiveAndBelow (lastRowSelected, (int) model.size()))
+        if (lastRowSelected == shown || ! torq::isPositiveAndBelow (lastRowSelected, (int) model.size()))
             return;
 
         shown = lastRowSelected;
@@ -357,11 +357,11 @@ namespace Settings
         rows.clear();
         page.removeAllChildren();
 
-        if (! juce::isPositiveAndBelow (shown, (int) model.size()))
+        if (! torq::isPositiveAndBelow (shown, (int) model.size()))
             return;
 
         const auto& section = model[(size_t) shown];
-        intro.setText (section.intro, juce::dontSendNotification);
+        intro.setText (section.intro, torq::dontSendNotification);
 
         for (const auto& item : section.items)
             page.addAndMakeVisible (rows.add (new Row (item)));

@@ -24,7 +24,7 @@ namespace Project
     inline constexpr const char* extension = "tqproject";
 
     /** A project file: Torqwave's, or SpectraBlade's (.sbproject). */
-    inline bool isProject (const juce::File& file)  { return file.hasFileExtension (extension) || file.hasFileExtension (PreviousName::projectExtension); }
+    inline bool isProject (const torq::File& file)  { return file.hasFileExtension (extension) || file.hasFileExtension (PreviousName::projectExtension); }
 
     /** One file's undo history: its steps, each as pieces of audio blocks that the steps share. */
     struct History
@@ -32,7 +32,7 @@ namespace Project
         struct Piece
         {
             int block = 0;
-            juce::int64 offset = 0, length = 0;
+            torq::int64 offset = 0, length = 0;
         };
 
         struct Step
@@ -41,23 +41,23 @@ namespace Project
             std::vector<Piece> pieces;
             Markers markers;
             double sampleRate = 44100.0;
-            juce::String description;
+            torq::String description;
             FileInfo info;   // its cover by `cover`
             int cover = -1;
             PictureMap picture;
-            std::shared_ptr<const juce::XmlElement> rackApplied;   // the rack the step wrote in and emptied, or null
+            std::shared_ptr<const torq::XmlElement> rackApplied;   // the rack the step wrote in and emptied, or null
         };
 
         int position = 0, saved = -1, bitDepth = 24;
         std::vector<Step> steps;
         std::vector<std::shared_ptr<const AudioBlock>> blocks;              // gathered, to be written
-        std::vector<std::shared_ptr<const juce::MemoryBlock>> covers;
-        std::vector<juce::File> blockFiles, coverFiles;                     // written or read
+        std::vector<std::shared_ptr<const torq::MemoryBlock>> covers;
+        std::vector<torq::File> blockFiles, coverFiles;                     // written or read
     };
 
     struct OpenFile
     {
-        juce::File file, video;
+        torq::File file, video;
         FilePlace place;
         std::shared_ptr<History> history;   // none: opened as the file is
     };
@@ -67,28 +67,28 @@ namespace Project
         std::vector<OpenFile> files;
         int active = 0;                                    // in files
         bool multitrack = false;                           // the session in front, not the editor
-        juce::File session;                                // none: no session
-        std::shared_ptr<const juce::XmlElement> rack;      // the effects rack, as AudioEngine::createRackXml writes it
+        torq::File session;                                // none: no session
+        std::shared_ptr<const torq::XmlElement> rack;      // the effects rack, as AudioEngine::createRackXml writes it
     };
 
     /** The folder beside a project that unsaved audio and an untitled session are written into. */
-    juce::File filesFolder (const juce::File& project);
+    torq::File filesFolder (const torq::File& project);
 
-    std::unique_ptr<juce::XmlElement> toXml (const State&, const juce::File& project);
+    std::unique_ptr<torq::XmlElement> toXml (const State&, const torq::File& project);
 
     struct Loaded
     {
         State state;
-        juce::StringArray missing;   // files and a session no longer there (left out of state)
+        torq::StringArray missing;   // files and a session no longer there (left out of state)
         std::vector<OpenFile> missingFiles;   // those files, each with its place (no history)
-        juce::File missingSession;
-        juce::String error;
+        torq::File missingSession;
+        torq::String error;
     };
 
-    Loaded fromXml (const juce::XmlElement&, const juce::File& project);
+    Loaded fromXml (const torq::XmlElement&, const torq::File& project);
 
-    juce::String save (const State&, const juce::File& project);
-    Loaded load (const juce::File& project);
+    torq::String save (const State&, const torq::File& project);
+    Loaded load (const torq::File& project);
 
     //==============================================================================
     /** An open file to be written into the project's folder: changed since it was saved, or never saved. */
@@ -99,15 +99,15 @@ namespace Project
         double sampleRate = 0.0;
         Markers markers;
         FileInfo info;
-        juce::File target;
+        torq::File target;
     };
 
     /** The open files that need writing for a project, with the names they get in its folder (their
         own name as .wav, numbered when taken; "Untitled" for one never saved). Message thread. */
-    std::vector<Copy> copiesNeeded (const OpenFiles&, const juce::File& project);
+    std::vector<Copy> copiesNeeded (const OpenFiles&, const torq::File& project);
 
     /** Writes them (any thread). progress (if given) is told how far it has got and may say stop. */
-    juce::String writeCopies (const std::vector<Copy>&, juce::AudioFormatManager&, const std::function<bool (float)>& progress = {});
+    torq::String writeCopies (const std::vector<Copy>&, torq::AudioFormatManager&, const std::function<bool (float)>& progress = {});
 
     /** Each open file written is now its copy, saved (unless it was edited meanwhile). Message thread. */
     void adoptCopies (OpenFiles&, const std::vector<Copy>&);
@@ -115,26 +115,26 @@ namespace Project
     /** Saves the session for a project if it needs it: one with changes into its own file, an untitled
         one with tracks into the project's folder. Gives the session file the project points to (none
         when there is no session), or an error. */
-    std::pair<juce::File, juce::String> saveSession (AudioEngine&, const juce::File& project);
+    std::pair<torq::File, torq::String> saveSession (AudioEngine&, const torq::File& project);
 
     /** A document's undo history, to keep in a project (nothing when it has no steps but its start). */
     std::shared_ptr<History> historyOf (const AudioDocument&);
 
     /** The folder histories are written into, and each file's within it. */
-    juce::File historyFolder (const juce::File& project);
+    torq::File historyFolder (const torq::File& project);
 
     /** Writes a history's blocks and covers into a folder (any thread). */
-    juce::String writeHistory (History&, const juce::File& folder, juce::AudioFormatManager&, const std::function<bool()>& keepGoing = {});
+    torq::String writeHistory (History&, const torq::File& folder, torq::AudioFormatManager&, const std::function<bool()>& keepGoing = {});
 
     /** A history's steps, their audio read back from its block files (empty when one can't be read). */
-    std::vector<AudioDocument::Step> readHistory (const History&, juce::AudioFormatManager&);
+    std::vector<AudioDocument::Step> readHistory (const History&, torq::AudioFormatManager&);
 
     /** Gives the gathered files their histories (taken by historyOf before saving, by open file), with
         where each file now is in it and the step it is saved at; a file edited meanwhile goes without. */
     void attachHistories (State&, const OpenFiles&, const std::vector<std::shared_ptr<History>>&);
 
     /** What is open now, as a project. activePlace: where the editor is in the file shown. */
-    State gather (const OpenFiles&, const FilePlace& activePlace, const AudioEngine&, bool multitrack, const juce::File& session);
+    State gather (const OpenFiles&, const FilePlace& activePlace, const AudioEngine&, bool multitrack, const torq::File& session);
 
     /** Closes every open file (ask about changes first) and opens the project's, each with its video
         and place, the active one shown. Gives the active file's place and the files that couldn't be
@@ -142,7 +142,7 @@ namespace Project
     struct Restored
     {
         FilePlace place;
-        juce::StringArray missing;
+        torq::StringArray missing;
     };
 
     /** preloaded (if given): each of the state's files already read, in order, used in place of

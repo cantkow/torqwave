@@ -19,6 +19,11 @@
 #include <string>
 #include <vector>
 
+#if ! TORQ_WINDOWS
+ #include <fcntl.h>
+ #include <sys/stat.h>
+#endif
+
 namespace torq
 {
     //==========================================================================
@@ -26,19 +31,20 @@ namespace torq
     class RelativeTime
     {
     public:
-        explicit constexpr RelativeTime (double secs = 0.0) noexcept : seconds (secs) {}
+        explicit constexpr RelativeTime (double secs = 0.0) noexcept : secVal (secs) {}
         static constexpr RelativeTime milliseconds (int64 ms) noexcept { return RelativeTime (static_cast<double> (ms) * 0.001); }
+        static constexpr RelativeTime seconds (double s) noexcept      { return RelativeTime (s); }
         static constexpr RelativeTime secondsValue (double s) noexcept { return RelativeTime (s); }
         static constexpr RelativeTime minutes (double m) noexcept { return RelativeTime (m * 60.0); }
         static constexpr RelativeTime hours (double h) noexcept   { return RelativeTime (h * 3600.0); }
         static constexpr RelativeTime days (double d) noexcept    { return RelativeTime (d * 86400.0); }
-        [[nodiscard]] constexpr double inSeconds() const noexcept      { return seconds; }
-        [[nodiscard]] constexpr double inMilliseconds() const noexcept { return seconds * 1000.0; }
-        [[nodiscard]] constexpr double inMinutes() const noexcept      { return seconds / 60.0; }
-        [[nodiscard]] constexpr double inHours() const noexcept        { return seconds / 3600.0; }
-        [[nodiscard]] constexpr double inDays() const noexcept         { return seconds / 86400.0; }
+        [[nodiscard]] constexpr double inSeconds() const noexcept      { return secVal; }
+        [[nodiscard]] constexpr double inMilliseconds() const noexcept { return secVal * 1000.0; }
+        [[nodiscard]] constexpr double inMinutes() const noexcept      { return secVal / 60.0; }
+        [[nodiscard]] constexpr double inHours() const noexcept        { return secVal / 3600.0; }
+        [[nodiscard]] constexpr double inDays() const noexcept         { return secVal / 86400.0; }
     private:
-        double seconds = 0.0;
+        double secVal = 0.0;
     };
 
     class Time
@@ -47,6 +53,24 @@ namespace torq
         Time() noexcept = default;
         explicit Time (int64 epochMs) noexcept : inner (epochMs) {}
         Time (const tq::Time& t) noexcept : inner (t) {}
+        Time (int year, int month, int day, int hours, int minutes, int secs = 0, int ms = 0, bool useLocalTime = true) noexcept
+        {
+            std::tm tm {};
+            tm.tm_year = year - 1900;
+            tm.tm_mon  = month;
+            tm.tm_mday = day;
+            tm.tm_hour = hours;
+            tm.tm_min  = minutes;
+            tm.tm_sec  = secs;
+            tm.tm_isdst = -1;
+            const std::time_t tt = useLocalTime ? std::mktime (&tm)
+                                               #if TORQ_WINDOWS
+                                                : _mkgmtime (&tm);
+                                               #else
+                                                : timegm (&tm);
+                                               #endif
+            inner = tq::Time (static_cast<int64> (tt) * 1000 + ms);
+        }
 
         [[nodiscard]] static Time getCurrentTime() noexcept             { return Time (tq::Time::getCurrentTime()); }
         [[nodiscard]] static int64 currentTimeMillis() noexcept         { return tq::Time::currentTimeMillis(); }
@@ -55,6 +79,29 @@ namespace torq
 
         [[nodiscard]] int64 toMilliseconds() const noexcept { return inner.toMilliseconds(); }
         [[nodiscard]] String toISO8601 (bool includeDividerChars = true) const { return String (inner.toISO8601 (includeDividerChars)); }
+        [[nodiscard]] static Time fromISO8601 (const String& iso) noexcept
+        {
+            const auto& s = iso.toStdString();
+            if (s.size() < 8) return Time (0);
+            int y = 0, mo = 1, d = 1, h = 0, mi = 0, sec = 0;
+            if (std::sscanf (s.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &sec) < 3)
+                if (std::sscanf (s.c_str(), "%d-%d-%d", &y, &mo, &d) < 3)
+                    if (std::sscanf (s.c_str(), "%4d%2d%2dT%2d%2d%2d", &y, &mo, &d, &h, &mi, &sec) < 3)
+                        return Time (0);
+            std::tm tm {};
+            tm.tm_year = y - 1900;
+            tm.tm_mon  = mo - 1;
+            tm.tm_mday = d;
+            tm.tm_hour = h;
+            tm.tm_min  = mi;
+            tm.tm_sec  = sec;
+           #if TORQ_WINDOWS
+            const std::time_t tt = _mkgmtime (&tm);
+           #else
+            const std::time_t tt = timegm (&tm);
+           #endif
+            return Time (static_cast<int64> (tt) * 1000);
+        }
         [[nodiscard]] String formatted (const String& format) const
         {
             const std::time_t tt = static_cast<std::time_t> (toMilliseconds() / 1000);
@@ -149,6 +196,13 @@ namespace torq
             }
             return String (std::move (line));
         }
+        [[nodiscard]] String readString()
+        {
+            std::string s;
+            char c = 0;
+            while (read (&c, 1) == 1 && c != '\0') s.push_back (c);
+            return String (std::move (s));
+        }
     };
 
     class OutputStream
@@ -176,6 +230,16 @@ namespace torq
         bool writeString (const String& s)
         {
             return write (s.toRawUTF8(), s.getNumBytesAsUTF8() + 1);
+        }
+        OutputStream& operator<< (const MemoryBlock& mb)
+        {
+            if (! mb.isEmpty()) write (mb.getData(), mb.getSize());
+            return *this;
+        }
+        OutputStream& operator<< (const String& s)
+        {
+            write (s.toRawUTF8(), s.getNumBytesAsUTF8());
+            return *this;
         }
         int64 writeFromInputStream (InputStream& src, int64 maxBytes)
         {
@@ -369,12 +433,15 @@ namespace torq
             ignoreHiddenFiles = 4
         };
 
+        enum class FollowSymlinks { no = 0, yes, noCycles };
+
         enum SpecialLocationType
         {
             userHomeDirectory = 0,
             userDocumentsDirectory,
             userDesktopDirectory,
             userMusicDirectory,
+            userMoviesDirectory,
             userApplicationDataDirectory,
             commonApplicationDataDirectory,
             commonDocumentsDirectory,
@@ -404,6 +471,13 @@ namespace torq
         {
             return name.removeCharacters ("\"#@,;:<>*^|?\\/");
         }
+        [[nodiscard]] static String descriptionOfSizeInBytes (int64 bytes)
+        {
+            if (bytes < 1024) return String (bytes) + " bytes";
+            if (bytes < 1024 * 1024) return String (static_cast<double> (bytes) / 1024.0, 1) + " KB";
+            if (bytes < 1024ll * 1024ll * 1024ll) return String (static_cast<double> (bytes) / (1024.0 * 1024.0), 1) + " MB";
+            return String (static_cast<double> (bytes) / (1024.0 * 1024.0 * 1024.0), 2) + " GB";
+        }
         [[nodiscard]] static String addTrailingSeparator (const String& path)
         {
             if (path.isEmpty()) return path;
@@ -424,6 +498,15 @@ namespace torq
             std::error_code ec;
             return File (std::filesystem::current_path (ec));
         }
+        [[nodiscard]] static File createTempFile (const String& fileNameEnding)
+        {
+            static std::atomic<uint64_t> counter { 0 };
+            const uint64_t id = ++counter;
+            const auto base = getSpecialLocation (tempDirectory);
+            const String suffix = fileNameEnding.isEmpty() ? String (".tmp")
+                                                           : (fileNameEnding.startsWithChar ('.') ? fileNameEnding : ("." + fileNameEnding));
+            return base.getChildFile ("tq_tmp_" + String (static_cast<int64> (Time::currentTimeMillis())) + "_" + String (static_cast<uint64> (id)) + suffix);
+        }
         [[nodiscard]] static File getSpecialLocation (SpecialLocationType loc)
         {
             switch (loc)
@@ -432,6 +515,7 @@ namespace torq
                 case userDocumentsDirectory:   return File (tq::File::getUserHomeDirectory().getChildFile ("Documents"));
                 case userDesktopDirectory:     return File (tq::File::getUserHomeDirectory().getChildFile ("Desktop"));
                 case userMusicDirectory:       return File (tq::File::getUserHomeDirectory().getChildFile ("Music"));
+                case userMoviesDirectory:      return File (tq::File::getUserHomeDirectory().getChildFile ("Movies"));
                 case userApplicationDataDirectory: return File (tq::File::getUserApplicationDataDirectory());
                 case commonApplicationDataDirectory:
                    #if TORQ_MAC
@@ -489,6 +573,7 @@ namespace torq
         }
         [[nodiscard]] int64 getSize() const noexcept             { return inner.getSize(); }
         [[nodiscard]] Time getLastModificationTime() const noexcept { return Time (inner.getLastModificationTime()); }
+        [[nodiscard]] Time getCreationTime() const noexcept         { return getLastModificationTime(); }
         [[nodiscard]] File getParentDirectory() const            { return File (inner.getParentDirectory()); }
         [[nodiscard]] File getChildFile (const String& rel) const { return File (inner.getChildFile (rel.toStdString())); }
         [[nodiscard]] File getSiblingFile (const String& rel) const { return getParentDirectory().getChildFile (rel); }
@@ -502,8 +587,10 @@ namespace torq
         [[nodiscard]] bool isAChildOf (const File& potentialParent) const
         {
             const String me = getFullPathName();
-            const String par = addTrailingSeparator (potentialParent.getFullPathName());
-            return me.startsWith (par) && me != potentialParent.getFullPathName();
+            const String parRaw = potentialParent.getFullPathName();
+            if (me.isEmpty() || parRaw.isEmpty()) return false;
+            const String par = addTrailingSeparator (parRaw);
+            return me.startsWith (par) && me != parRaw;
         }
         [[nodiscard]] File getNonexistentChildFile (const String& prefix, const String& suffix, bool putNumbersInBrackets = true) const
         {
@@ -529,8 +616,16 @@ namespace torq
         }
         bool deleteFile() const noexcept          { return inner.deleteFile(); }
         bool deleteRecursively() const noexcept   { return inner.deleteRecursively(); }
+        bool moveToTrash() const noexcept         { return inner.deleteRecursively(); }
         bool moveFileTo (const File& dst) const noexcept { return inner.moveFileTo (dst.inner); }
         bool copyFileTo (const File& dst) const noexcept { return inner.copyFileTo (dst.inner); }
+        bool copyDirectoryTo (const File& dst) const noexcept
+        {
+            std::error_code ec;
+            std::filesystem::copy (inner.nativePath(), dst.inner.nativePath(),
+                                   std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, ec);
+            return ! ec;
+        }
         bool setReadOnly (bool readOnly, bool = false) const noexcept
         {
             std::error_code ec;
@@ -545,8 +640,30 @@ namespace torq
         }
         bool setLastModificationTime (Time t) const noexcept
         {
-            (void) t;
-            return true;
+           #if ! TORQ_WINDOWS
+            const int64 ms = t.toMilliseconds();
+            const int64 sec = ms >= 0 ? (ms / 1000) : ((ms - 999) / 1000);
+            const int64 remMs = ms - sec * 1000;
+            struct timespec ts[2];
+            ts[0].tv_sec = static_cast<time_t> (sec);
+            ts[0].tv_nsec = static_cast<long> (remMs * 1000000);
+            ts[1] = ts[0];
+            return ::utimensat (AT_FDCWD, inner.nativePath().c_str(), ts, 0) == 0;
+           #else
+            std::error_code ec;
+            const auto nowSys = std::chrono::system_clock::now();
+            const auto nowFile = std::filesystem::file_time_type::clock::now();
+            const auto targetSys = std::chrono::system_clock::time_point (std::chrono::milliseconds (t.toMilliseconds()));
+            const auto targetFile = nowFile + std::chrono::duration_cast<std::filesystem::file_time_type::duration> (targetSys - nowSys);
+            std::filesystem::last_write_time (inner.nativePath(), targetFile, ec);
+            return ! ec;
+           #endif
+        }
+        [[nodiscard]] bool hasIdenticalContentTo (const File& other) const
+        {
+            if (! existsAsFile() || ! other.existsAsFile()) return false;
+            if (getSize() != other.getSize()) return false;
+            return inner.loadFileAsBytes() == other.inner.loadFileAsBytes();
         }
         void revealToUser() const;
         bool startAsProcess (const String& params = {}) const;
@@ -574,22 +691,42 @@ namespace torq
         [[nodiscard]] std::unique_ptr<FileInputStream> createInputStream() const;
         [[nodiscard]] std::unique_ptr<FileOutputStream> createOutputStream (size_t = 0) const;
 
-        [[nodiscard]] Array<File> findChildFiles (int whatToLookFor, bool searchRecursively, const String& wildCardPattern = "*") const
+        [[nodiscard]] Array<File> findChildFiles (int whatToLookFor, bool searchRecursively, const String& wildCardPattern = "*",
+                                                  FollowSymlinks = FollowSymlinks::yes) const
         {
             Array<File> out;
             const bool wantFiles = (whatToLookFor & findFiles) != 0;
             const bool wantDirs  = (whatToLookFor & findDirectories) != 0;
             const bool skipHidden = (whatToLookFor & ignoreHiddenFiles) != 0;
+            StringArray patterns;
+            if (wildCardPattern.isNotEmpty() && wildCardPattern != "*")
+            {
+                for (const auto& tok : StringArray::fromTokens (wildCardPattern, ";,", "\""))
+                    if (tok.trim().isNotEmpty())
+                        patterns.add (tok.trim());
+            }
             for (const auto& f : inner.findChildFiles (wantFiles, wantDirs, searchRecursively))
             {
                 File wrapped (f);
                 if (skipHidden && wrapped.isHidden()) continue;
-                if (wildCardPattern.isNotEmpty() && wildCardPattern != "*"
-                    && ! wrapped.getFileName().matchesWildcard (wildCardPattern, true))
-                    continue;
+                if (! patterns.isEmpty())
+                {
+                    bool matched = false;
+                    const String fname = wrapped.getFileName();
+                    for (const auto& pat : patterns)
+                        if (fname.matchesWildcard (pat, true)) { matched = true; break; }
+                    if (! matched) continue;
+                }
                 out.add (std::move (wrapped));
             }
             return out;
+        }
+        int findChildFiles (Array<File>& results, int whatToLookFor, bool searchRecursively, const String& wildCardPattern = "*",
+                            FollowSymlinks follow = FollowSymlinks::yes) const
+        {
+            const auto found = findChildFiles (whatToLookFor, searchRecursively, wildCardPattern, follow);
+            results.addArray (found);
+            return found.size();
         }
         [[nodiscard]] int getNumberOfChildFiles (int whatToLookFor, const String& wildCardPattern = "*") const
         {
@@ -659,6 +796,7 @@ namespace torq
         }
         [[nodiscard]] bool openedOk() const noexcept { return stream.is_open(); }
         [[nodiscard]] bool failedToOpen() const noexcept { return ! stream.is_open(); }
+        [[nodiscard]] Result getStatus() const { return stream.is_open() ? Result::ok() : Result::fail ("Could not open file for writing"); }
         [[nodiscard]] const File& getFile() const noexcept { return file; }
         int64 getTotalLength() override { return totalLen; }
         bool isExhausted() override     { return ! stream.is_open() || curPos >= totalLen; }
@@ -692,18 +830,29 @@ namespace torq
         explicit FileOutputStream (const File& f, size_t = 0) : file (f)
         {
             f.getParentDirectory().createDirectory();
-            stream.open (f.nativePath(), std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
-            if (! stream.is_open())
-                stream.open (f.nativePath(), std::ios::binary | std::ios::out | std::ios::trunc);
+            if (f.existsAsFile())
+            {
+                stream.open (f.nativePath(), std::ios::binary | std::ios::in | std::ios::out);
+                if (stream.is_open())
+                    stream.seekp (0, std::ios::end);
+            }
+            else
+            {
+                stream.open (f.nativePath(), std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+                if (! stream.is_open())
+                    stream.open (f.nativePath(), std::ios::binary | std::ios::out | std::ios::trunc);
+            }
         }
         [[nodiscard]] bool openedOk() const noexcept { return stream.is_open(); }
         [[nodiscard]] bool failedToOpen() const noexcept { return ! stream.is_open(); }
+        [[nodiscard]] Result getStatus() const { return stream.is_open() ? Result::ok() : Result::fail ("Could not open file for writing"); }
         [[nodiscard]] const File& getFile() const noexcept { return file; }
         void flush() override { if (stream.is_open()) stream.flush(); }
         int64 getPosition() override { return stream.is_open() ? static_cast<int64> (stream.tellp()) : 0; }
         bool setPosition (int64 newPos) override
         {
             if (! stream.is_open()) return false;
+            stream.clear();
             stream.seekp (static_cast<std::streamoff> (jmax<int64> (0, newPos)), std::ios::beg);
             return static_cast<bool> (stream);
         }
@@ -744,7 +893,9 @@ namespace torq
     class TemporaryFile
     {
     public:
-        explicit TemporaryFile (const String& suffix = ".tmp") : inner (suffix.toStdString()) {}
+        TemporaryFile() : inner (".tmp") {}
+        explicit TemporaryFile (const String& suffix) : inner (suffix.toStdString()) {}
+        explicit TemporaryFile (const char* suffix) : inner (suffix ? suffix : ".tmp") {}
         explicit TemporaryFile (const File& target, const String& suffix = ".tmp") : inner (target.rawFile(), suffix.toStdString()) {}
         [[nodiscard]] File getFile() const { return File (inner.getFile()); }
         [[nodiscard]] File getTargetFile() const { return File (inner.getTargetFile()); }
@@ -850,6 +1001,24 @@ namespace torq
     {
     public:
         struct ZipEntry { String filename; int64 uncompressedSize = 0; };
+        class Builder
+        {
+        public:
+            void addFile (const File& fileToAdd, int compressionLevel, const String& storedPathName = {})
+            {
+                const auto bytes = fileToAdd.rawFile().loadFileAsBytes();
+                const String name = storedPathName.isNotEmpty() ? storedPathName : fileToAdd.getFileName();
+                inner.addEntry (name.toStdString(), bytes, compressionLevel > 0);
+            }
+            bool writeToStream (OutputStream& stream, double* progress = nullptr) const
+            {
+                const auto zipBytes = inner.build();
+                if (progress) *progress = 1.0;
+                return ! zipBytes.empty() && stream.write (zipBytes.data(), zipBytes.size());
+            }
+        private:
+            tq::ZipArchive::Builder inner;
+        };
         explicit ZipFile (const File& f) { const auto b = f.rawFile().loadFileAsBytes(); archive = tq::ZipArchive::open (b); loadEntries(); }
         explicit ZipFile (InputStream& in) { MemoryBlock mb; in.readIntoMemoryBlock (mb); archive = tq::ZipArchive::open (std::span<const uint8_t> (static_cast<const uint8_t*> (mb.getData()), mb.getSize())); loadEntries(); }
         ZipFile (InputStream* in, bool deleteStream)
@@ -903,8 +1072,8 @@ namespace torq
             String dtd;
             int maximumLineLength = 60;
             bool addDefaultHeader = true;
-            bool singleLine = false;
-            [[nodiscard]] TextFormat singleLineFormat() const { auto f = *this; f.singleLine = true; return f; }
+            bool isSingleLine = false;
+            [[nodiscard]] TextFormat singleLine() const { auto f = *this; f.isSingleLine = true; return f; }
             [[nodiscard]] TextFormat withoutHeader() const { auto f = *this; f.addDefaultHeader = false; return f; }
         };
 
@@ -917,6 +1086,7 @@ namespace torq
         }
 
         [[nodiscard]] const String& getTagName() const noexcept { return tag; }
+        void setTagName (const String& newTagName) { tag = newTagName; }
         [[nodiscard]] bool hasTagName (const String& name) const noexcept { return tag == name; }
 
         void setAttribute (const String& name, const String& value)
@@ -924,9 +1094,17 @@ namespace torq
             for (auto& [k, v] : attrs) if (k == name) { v = value; return; }
             attrs.emplace_back (name, value);
         }
+        void setAttribute (const String& name, const char* value) { setAttribute (name, String (value ? value : "")); }
         void setAttribute (const String& name, int v)    { setAttribute (name, String (v)); }
         void setAttribute (const String& name, int64 v)  { setAttribute (name, String (v)); }
-        void setAttribute (const String& name, double v) { setAttribute (name, String (v)); }
+        void setAttribute (const String& name, double v)
+        {
+            if (std::isnan (v)) { setAttribute (name, String ("nan")); return; }
+            if (std::isinf (v)) { setAttribute (name, String (v < 0 ? "-inf" : "inf")); return; }
+            std::ostringstream os;
+            os << std::setprecision (17) << v;
+            setAttribute (name, String (os.str()));
+        }
         void setAttribute (const String& name, bool v)   { setAttribute (name, String (v ? "1" : "0")); }
         void removeAttribute (const String& name)
         {
@@ -995,6 +1173,28 @@ namespace torq
             return raw;
         }
         void deleteAllChildElements() { children.clear(); }
+        void deleteAllTextElements()
+        {
+            children.erase (std::remove_if (children.begin(), children.end(), [] (const auto& c) { return c->isTextElement(); }), children.end());
+        }
+        [[nodiscard]] bool isEquivalentTo (const XmlElement* other, bool ignoreOrderOfAttributes) const noexcept
+        {
+            if (other == nullptr) return false;
+            if (tag != other->tag || textNode != other->textNode || textContent != other->textContent) return false;
+            if (attrs.size() != other->attrs.size() || children.size() != other->children.size()) return false;
+            if (ignoreOrderOfAttributes)
+            {
+                for (const auto& [k, v] : attrs)
+                    if (! other->hasAttribute (k) || other->getStringAttribute (k) != v) return false;
+            }
+            else
+            {
+                if (attrs != other->attrs) return false;
+            }
+            for (size_t i = 0; i < children.size(); ++i)
+                if (! children[i]->isEquivalentTo (other->children[i].get(), ignoreOrderOfAttributes)) return false;
+            return true;
+        }
         void deleteAllChildElementsWithTagName (const String& tagName)
         {
             children.erase (std::remove_if (children.begin(), children.end(), [&] (const auto& c) { return c->hasTagName (tagName); }), children.end());
@@ -1008,6 +1208,25 @@ namespace torq
         {
             for (const auto& c : children) if (! c->isTextElement() && c->hasTagName (name)) return c.get();
             return nullptr;
+        }
+        [[nodiscard]] XmlElement* getChildByAttribute (const String& attrName, const String& attrVal) const noexcept
+        {
+            for (const auto& c : children)
+                if (! c->isTextElement() && c->hasAttribute (attrName) && c->getStringAttribute (attrName) == attrVal)
+                    return c.get();
+            return nullptr;
+        }
+        void removeChildElement (XmlElement* childToRemove, bool shouldDelete)
+        {
+            for (auto it = children.begin(); it != children.end(); ++it)
+            {
+                if (it->get() == childToRemove)
+                {
+                    if (! shouldDelete) it->release();
+                    children.erase (it);
+                    return;
+                }
+            }
         }
         [[nodiscard]] XmlElement* getFirstChildElement() const noexcept
         {
@@ -1037,7 +1256,7 @@ namespace torq
         [[nodiscard]] String toString() const { return toString (TextFormat {}); }
         [[nodiscard]] String toString (const TextFormat& fmt) const
         {
-            return String (toTqXml()->toString (fmt.addDefaultHeader, fmt.singleLine ? 0 : 2));
+            return String (toTqXml()->toString (fmt.addDefaultHeader, fmt.isSingleLine ? 0 : 2));
         }
         bool writeTo (const File& file) const { return writeTo (file, TextFormat {}); }
         bool writeTo (const File& file, const TextFormat& fmt) const
@@ -1099,6 +1318,7 @@ namespace torq
     };
 
     [[nodiscard]] inline std::unique_ptr<XmlElement> parseXML (const String& text) { return XmlDocument::parse (text); }
+    [[nodiscard]] inline std::unique_ptr<XmlElement> parseXML (const char* text)   { return XmlDocument::parse (String (text)); }
     [[nodiscard]] inline std::unique_ptr<XmlElement> parseXML (const File& f)      { return XmlDocument::parse (f); }
 
     //==========================================================================
@@ -1109,6 +1329,7 @@ namespace torq
         virtual ~PropertySet() = default;
         void setValue (const String& k, const var& v) { props.set (k, v.toString()); }
         void setValue (const String& k, const String& v) { props.set (k, v); }
+        void setValue (const String& k, const char* v) { props.set (k, String (v ? v : "")); }
         void setValue (const String& k, int v) { props.set (k, String (v)); }
         void setValue (const String& k, double v) { props.set (k, String (v)); }
         void setValue (const String& k, bool v) { props.set (k, v ? "1" : "0"); }
@@ -1284,7 +1505,38 @@ namespace torq
         File localFile;
     };
 
-    using StreamingSocket = tq::StreamingSocket;
+    class StreamingSocket
+    {
+    public:
+        StreamingSocket() : inner (std::make_unique<tq::StreamingSocket>()) {}
+        explicit StreamingSocket (std::unique_ptr<tq::StreamingSocket> s) : inner (std::move (s)) {}
+        ~StreamingSocket() = default;
+        StreamingSocket (const StreamingSocket&) = delete;
+        StreamingSocket& operator= (const StreamingSocket&) = delete;
+
+        bool createListener (int portNumber, const String& localHostName = "127.0.0.1")
+        {
+            return inner && inner->createListener (portNumber, localHostName.toStdString());
+        }
+        [[nodiscard]] StreamingSocket* waitForNextConnection() const
+        {
+            if (! inner) return nullptr;
+            auto next = inner->waitForNextConnection();
+            return next ? new StreamingSocket (std::move (next)) : nullptr;
+        }
+        bool connect (const String& remoteHostname, int remotePortNumber, int timeoutMs = 3000)
+        {
+            return inner && inner->connect (remoteHostname.toStdString(), remotePortNumber, timeoutMs);
+        }
+        void close() { if (inner) inner->close(); }
+        int read (void* dest, int maxBytes, bool blockUntilAll) { return inner ? inner->read (dest, maxBytes, blockUntilAll) : -1; }
+        int write (const void* src, int numBytes) { return inner ? inner->write (src, numBytes) : -1; }
+        int waitUntilReady (bool readyForReading, int timeoutMs) const { return inner ? inner->waitUntilReady (readyForReading, timeoutMs) : -1; }
+        [[nodiscard]] bool isConnected() const noexcept { return inner && inner->isConnected(); }
+        [[nodiscard]] int getBoundPort() const noexcept { return inner ? inner->getBoundPort() : 0; }
+    private:
+        std::unique_ptr<tq::StreamingSocket> inner;
+    };
 
     class DynamicLibrary
     {
@@ -1315,5 +1567,11 @@ namespace torq
         void setDockIconVisible (bool visible);
         bool openDocument (const String& docUrl, const String& params = {});
         [[nodiscard]] bool isRunningUnderDebugger() noexcept;
+    }
+
+    namespace JSON
+    {
+        [[nodiscard]] inline var parse (const char* text) { return parse (String (text)); }
+        [[nodiscard]] inline var parse (const File& file) { return parse (file.loadFileAsString()); }
     }
 }

@@ -11,7 +11,7 @@ namespace Spectrogram
     constexpr float floorDb = -130.0f;
 
     /** Columns cover document frames viewStart + x * framesPerPixel. */
-    juce::Image render (const AudioSnapshot&, int channel, double sampleRate,
+    torq::Image render (const AudioSnapshot&, int channel, double sampleRate,
                         double viewStart, double framesPerPixel, int width, int height);
 
     /** Vertical position (0 = top) of a frequency, and back. */
@@ -20,5 +20,5 @@ namespace Spectrogram
 
     /** Level in dBFS of a sine of the given frequency and amplitude, as the analysis sees it
         (for tests: the scale is calibrated so a full-scale sine reads 0 dB). */
-    float measurePeakDb (const juce::AudioBuffer<float>&, int channel, int centreFrame, double sampleRate, double frequency);
+    float measurePeakDb (const torq::AudioBuffer<float>&, int channel, int centreFrame, double sampleRate, double frequency);
 }

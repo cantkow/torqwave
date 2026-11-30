@@ -22,7 +22,7 @@ namespace
 
     bool inRange (double v, double low, double high)    { return std::isfinite (v) && v >= low && v <= high; }
 
-    int frames (double ms, double rate)                  { return juce::jmax (1, (int) std::lround (ms / 1000.0 * rate)); }
+    int frames (double ms, double rate)                  { return torq::jmax (1, (int) std::lround (ms / 1000.0 * rate)); }
 }
 
 bool isValid (const Settings& s)
@@ -72,14 +72,14 @@ void Core::reset()
 void Core::set (const Settings& s)
 {
     settings = s;
-    preFrames = juce::jlimit (0, (int) preDelay.size() - 1, (int) std::lround (s.preDelayMs / 1000.0 * rate));
+    preFrames = torq::jlimit (0, (int) preDelay.size() - 1, (int) std::lround (s.preDelayMs / 1000.0 * rate));
     damping = s.dampingPercent / 100.0 * 0.9;
 
     for (size_t i = 0; i < lines.size(); ++i)
     {
-        lengths[i] = juce::jlimit (1, juce::jmax (1, (int) lines[i].size()), frames (lineMs[i] * s.sizePercent / 100.0, rate));
+        lengths[i] = torq::jlimit (1, torq::jmax (1, (int) lines[i].size()), frames (lineMs[i] * s.sizePercent / 100.0, rate));
         gains[i] = std::pow (10.0, -3.0 * lengths[i] / (s.decaySeconds * rate));   // -60 dB over the decay time
-        writes[i] %= juce::jmax (1, lengths[i]);
+        writes[i] %= torq::jmax (1, lengths[i]);
     }
 }
 
@@ -153,22 +153,22 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (! isValid (settings) || sampleRate <= 0.0 || start == end)
         return nullptr;
 
-    const auto tailEnd = juce::jmin (s.getNumFrames(), end + (juce::int64) std::ceil (tailSeconds (settings) * sampleRate));
+    const auto tailEnd = torq::jmin (s.getNumFrames(), end + (torq::int64) std::ceil (tailSeconds (settings) * sampleRate));
 
     if (tailEnd - start > std::numeric_limits<int>::max())
         return nullptr;
 
     const auto inside = (int) (end - start);
 
-    return AudioEdits::processRange (s, start, tailEnd, [&settings, sampleRate, inside] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, tailEnd, [&settings, sampleRate, inside] (torq::AudioBuffer<float>& b)
     {
         Core core;
         core.prepare (sampleRate);
@@ -181,7 +181,7 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
         if (rest <= 0)
             return;
 
-        juce::AudioBuffer<float> tail (b.getNumChannels(), rest);
+        torq::AudioBuffer<float> tail (b.getNumChannels(), rest);
         tail.clear();
         auto settingsOut = settings;
         settingsOut.mixPercent = 100.0;

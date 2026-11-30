@@ -6,11 +6,11 @@ namespace Guide
 {
 namespace
 {
-    const juce::String guideFolder ("docs/guide/"), shortcutsPage ("docs/SHORTCUTS.md"), imageFolder ("docs/screenshots/");
+    const torq::String guideFolder ("docs/guide/"), shortcutsPage ("docs/SHORTCUTS.md"), imageFolder ("docs/screenshots/");
 
     /** Where a built-in file is in the repository: the guide's pages in docs/guide, the shortcut
         list in docs, the screenshots in docs/screenshots. */
-    juce::String repositoryPath (const juce::String& filename)
+    torq::String repositoryPath (const torq::String& filename)
     {
         if (filename == "SHORTCUTS.md")
             return shortcutsPage;
@@ -19,7 +19,7 @@ namespace
     }
 
     /** A built-in file's bytes, found by its path in the repository. */
-    const char* resource (const juce::String& path, int& size)
+    const char* resource (const torq::String& path, int& size)
     {
         size = 0;
 
@@ -35,11 +35,11 @@ namespace
     }
 
     /** a/b/../c as a/c; nothing for a path that climbs out of the repository. */
-    juce::String normalise (const juce::String& path)
+    torq::String normalise (const torq::String& path)
     {
-        juce::StringArray parts;
+        torq::StringArray parts;
 
-        for (const auto& part : juce::StringArray::fromTokens (path, "/", {}))
+        for (const auto& part : torq::StringArray::fromTokens (path, "/", {}))
         {
             if (part.isEmpty() || part == ".")
                 continue;
@@ -59,12 +59,12 @@ namespace
         return parts.joinIntoString ("/");
     }
 
-    juce::String folderOf (const juce::String& page)
+    torq::String folderOf (const torq::String& page)
     {
         return page.upToLastOccurrenceOf ("/", true, false);
     }
 
-    void add (Text& out, const juce::String& text, const Span& style)
+    void add (Text& out, const torq::String& text, const Span& style)
     {
         if (text.isEmpty())
             return;
@@ -86,7 +86,7 @@ namespace
     }
 
     /** The closing single * of an italic run that opens at from (not part of a **). */
-    int closingStar (const juce::String& s, int from)
+    int closingStar (const torq::String& s, int from)
     {
         for (int j = from + 1; j < s.length(); ++j)
             if (s[j] == '*' && s[j - 1] != '*' && (j + 1 >= s.length() || s[j + 1] != '*'))
@@ -95,9 +95,9 @@ namespace
         return -1;
     }
 
-    void parseInto (const juce::String& s, const Span& style, Text& out)
+    void parseInto (const torq::String& s, const Span& style, Text& out)
     {
-        juce::String plain;
+        torq::String plain;
         const auto flush = [&] { add (out, plain, style); plain.clear(); };
 
         for (int i = 0; i < s.length();)
@@ -161,7 +161,7 @@ namespace
         flush();
     }
 
-    juce::String attribute (const juce::String& tag, const juce::String& name)
+    torq::String attribute (const torq::String& tag, const torq::String& name)
     {
         const auto start = tag.indexOf (name + "=\"");
 
@@ -170,12 +170,12 @@ namespace
 
         const auto from = start + name.length() + 2;
         const auto end = tag.indexOfChar (from, '"');
-        return end > from ? tag.substring (from, end) : juce::String();
+        return end > from ? tag.substring (from, end) : torq::String();
     }
 
-    juce::String plainText (const Text& text)
+    torq::String plainText (const Text& text)
     {
-        juce::String s;
+        torq::String s;
 
         for (const auto& span : text)
             s += span.text;
@@ -184,7 +184,7 @@ namespace
     }
 
     /** A list item's marker: "- " or "* " (number empty), or "12. "; the text after it in rest. */
-    bool listItem (const juce::String& trimmed, juce::String& number, juce::String& rest)
+    bool listItem (const torq::String& trimmed, torq::String& number, torq::String& rest)
     {
         if (trimmed.startsWith ("- ") || (trimmed.startsWith ("* ") && ! trimmed.startsWith ("**")))
         {
@@ -205,7 +205,7 @@ namespace
         return false;
     }
 
-    int indentOf (const juce::String& line)
+    int indentOf (const torq::String& line)
     {
         int n = 0;
 
@@ -215,7 +215,7 @@ namespace
         return n;
     }
 
-    std::vector<Text> cells (const juce::String& line)
+    std::vector<Text> cells (const torq::String& line)
     {
         auto inner = line.trim();
 
@@ -227,33 +227,33 @@ namespace
 
         std::vector<Text> result;
 
-        for (const auto& cell : juce::StringArray::fromTokens (inner, "|", "`"))
+        for (const auto& cell : torq::StringArray::fromTokens (inner, "|", "`"))
             result.push_back (parseInline (cell.trim()));
 
         return result;
     }
 
-    bool isSeparatorRow (const juce::String& line)
+    bool isSeparatorRow (const torq::String& line)
     {
         return line.trim().removeCharacters ("|:- ").isEmpty();
     }
 }
 
-Text parseInline (const juce::String& s)
+Text parseInline (const torq::String& s)
 {
     Text out;
     parseInto (s, {}, out);
     return out;
 }
 
-juce::String anchorFor (const juce::String& headingText)
+torq::String anchorFor (const torq::String& headingText)
 {
-    juce::String anchor;
+    torq::String anchor;
 
     for (const auto c : headingText.toLowerCase())
     {
-        if (juce::CharacterFunctions::isLetterOrDigit (c) || c == '-' || c == '_')
-            anchor += juce::String::charToString (c);
+        if (torq::CharacterFunctions::isLetterOrDigit (c) || c == '-' || c == '_')
+            anchor += torq::String::charToString (c);
         else if (c == ' ')
             anchor += "-";
     }
@@ -261,10 +261,10 @@ juce::String anchorFor (const juce::String& headingText)
     return anchor;
 }
 
-std::vector<Block> parse (const juce::String& markdown, const juce::String& page)
+std::vector<Block> parse (const torq::String& markdown, const torq::String& page)
 {
     std::vector<Block> blocks;
-    const auto lines = juce::StringArray::fromLines (markdown);
+    const auto lines = torq::StringArray::fromLines (markdown);
     std::vector<int> listIndents;   // the indents of the lists open around the line, outermost first
 
     const auto depthFor = [&listIndents] (int indent)
@@ -287,7 +287,7 @@ std::vector<Block> parse (const juce::String& markdown, const juce::String& page
             continue;
 
         const auto indent = indentOf (line);
-        juce::String number, rest;
+        torq::String number, rest;
         const auto isItem = listItem (trimmed, number, rest);
 
         if (indent == 0 && ! isItem)
@@ -299,7 +299,7 @@ std::vector<Block> parse (const juce::String& markdown, const juce::String& page
         {
             const auto level = trimmed.length() - trimmed.trimCharactersAtStart ("#").length();
             b.kind = Block::Kind::heading;
-            b.level = juce::jlimit (1, 3, level);
+            b.level = torq::jlimit (1, 3, level);
             b.text = parseInline (trimmed.substring (level).trim());
             b.anchor = anchorFor (plainText (b.text));
         }
@@ -349,13 +349,13 @@ std::vector<Block> parse (const juce::String& markdown, const juce::String& page
     return blocks;
 }
 
-juce::StringArray pages()
+torq::StringArray pages()
 {
-    juce::StringArray guide;
+    torq::StringArray guide;
 
     for (int i = 0; i < GuideData::namedResourceListSize; ++i)
     {
-        const juce::String filename (GuideData::getNamedResourceOriginalFilename (GuideData::namedResourceList[i]));
+        const torq::String filename (GuideData::getNamedResourceOriginalFilename (GuideData::namedResourceList[i]));
 
         if (filename.endsWithIgnoreCase (".md") && filename != "README.md" && filename != "SHORTCUTS.md")
             guide.add (guideFolder + filename);
@@ -367,7 +367,7 @@ juce::StringArray pages()
     return guide;
 }
 
-juce::String titleOf (const juce::String& page)
+torq::String titleOf (const torq::String& page)
 {
     for (const auto& b : parse (pageText (page), page))
         if (b.kind == Block::Kind::heading)
@@ -376,21 +376,21 @@ juce::String titleOf (const juce::String& page)
     return page.fromLastOccurrenceOf ("/", false, false);
 }
 
-juce::String pageText (const juce::String& page)
+torq::String pageText (const torq::String& page)
 {
     int size = 0;
     const auto* data = resource (page, size);
-    return data != nullptr ? juce::String::fromUTF8 (data, size) : juce::String();
+    return data != nullptr ? torq::String::fromUTF8 (data, size) : torq::String();
 }
 
-juce::Image image (const juce::String& path)
+torq::Image image (const torq::String& path)
 {
     int size = 0;
     const auto* data = resource (path, size);
-    return data != nullptr ? juce::ImageCache::getFromMemory (data, size) : juce::Image();
+    return data != nullptr ? torq::ImageCache::getFromMemory (data, size) : torq::Image();
 }
 
-Target resolve (const juce::String& fromPage, const juce::String& link)
+Target resolve (const torq::String& fromPage, const torq::String& link)
 {
     if (link.startsWithIgnoreCase ("http://") || link.startsWithIgnoreCase ("https://") || link.startsWithIgnoreCase ("mailto:"))
         return { {}, {}, link };
@@ -405,14 +405,14 @@ Target resolve (const juce::String& fromPage, const juce::String& link)
     if (pageText (page).isNotEmpty())
         return { page, anchor, {} };
 
-    return { {}, {}, onGitHub (page).toString (false) + (anchor.isNotEmpty() ? "#" + anchor : juce::String()) };
+    return { {}, {}, onGitHub (page).toString (false) + (anchor.isNotEmpty() ? "#" + anchor : torq::String()) };
 }
 
-juce::URL onGitHub (const juce::String& path)
+torq::URL onGitHub (const torq::String& path)
 {
-    auto* app = juce::JUCEApplication::getInstance();
-    const auto version = app != nullptr ? app->getApplicationVersion() : juce::String();
-    const auto ref = TORQWAVE_BUILD_RELEASE != 0 && version.isNotEmpty() ? "v" + version : juce::String ("main");
-    return juce::URL ("https://github.com/BobClawblaw/torqwave/blob/" + ref + "/" + path);
+    auto* app = torq::TorqApplication::getInstance();
+    const auto version = app != nullptr ? app->getApplicationVersion() : torq::String();
+    const auto ref = TORQWAVE_BUILD_RELEASE != 0 && version.isNotEmpty() ? "v" + version : torq::String ("main");
+    return torq::URL ("https://github.com/BobClawblaw/torqwave/blob/" + ref + "/" + path);
 }
 }

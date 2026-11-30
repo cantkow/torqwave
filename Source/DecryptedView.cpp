@@ -8,15 +8,15 @@ namespace
 {
     constexpr float rowHeight = 28.0f;
 
-    juce::Colour signal()       { return Theme::warn; }
+    torq::Colour signal()       { return Theme::warn; }
 
     /** Where the columns start, as parts of the list's width: name, category, lock, recording, date. */
     constexpr std::array<float, 6> columnAt { 0.0f, 0.34f, 0.52f, 0.62f, 0.84f, 1.0f };
     const char* const columnNames[] = { "NAME", "CATEGORY", "LOCK", "FROM", "TAKEN" };
 
-    juce::String dateOf (juce::Time t)
+    torq::String dateOf (torq::Time t)
     {
-        return t.toMilliseconds() <= 0 ? juce::String() : t.formatted ("%Y-%m-%d %H:%M");
+        return t.toMilliseconds() <= 0 ? torq::String() : t.formatted ("%Y-%m-%d %H:%M");
     }
 }
 
@@ -38,7 +38,7 @@ void DecryptedView::visibilityChanged()
         refresh();
 }
 
-void DecryptedView::setFilter (const juce::String& words)
+void DecryptedView::setFilter (const torq::String& words)
 {
     filter.setText (words, false);
     refresh();
@@ -49,7 +49,7 @@ void DecryptedView::refresh()
     rows = DecryptedPatches::Store::shared().entries();
 
     // Filtered: every word typed is in the name, the category or the recording.
-    const auto words = juce::StringArray::fromTokens (filter.getText().trim(), " ", {});
+    const auto words = torq::StringArray::fromTokens (filter.getText().trim(), " ", {});
 
     rows.erase (std::remove_if (rows.begin(), rows.end(), [&words] (const DecryptedPatches::Entry& e)
     {
@@ -100,7 +100,7 @@ void DecryptedView::sortBy (Column c)
 void DecryptedView::resized()
 {
     const auto b = getLocalBounds().toFloat();
-    filter.setBounds (juce::Rectangle<float> (b.getRight() - 24.0f - 300.0f, 10.0f, 300.0f, 24.0f).toNearestInt());
+    filter.setBounds (torq::Rectangle<float> (b.getRight() - 24.0f - 300.0f, 10.0f, 300.0f, 24.0f).toNearestInt());
     headings = { b.getX() + 24.0f, 50.0f, b.getWidth() - 48.0f, 24.0f };
     list = { headings.getX(), headings.getBottom() + 4.0f, headings.getWidth(), b.getBottom() - 56.0f - headings.getBottom() - 4.0f };
     const auto y = b.getBottom() - 42.0f;
@@ -112,25 +112,25 @@ void DecryptedView::resized()
 
 void DecryptedView::layoutRows()
 {
-    scroll = juce::jlimit (0.0f, juce::jmax (0.0f, (float) rows.size() * rowHeight - list.getHeight()), scroll);
+    scroll = torq::jlimit (0.0f, torq::jmax (0.0f, (float) rows.size() * rowHeight - list.getHeight()), scroll);
 }
 
-juce::Rectangle<float> DecryptedView::rowBounds (int index) const
+torq::Rectangle<float> DecryptedView::rowBounds (int index) const
 {
-    if (! juce::isPositiveAndBelow (index, (int) rows.size()))
+    if (! torq::isPositiveAndBelow (index, (int) rows.size()))
         return {};
 
-    const juce::Rectangle<float> r (list.getX(), list.getY() + (float) index * rowHeight - scroll, list.getWidth(), rowHeight);
-    return r.getY() >= list.getY() - 0.5f && r.getBottom() <= list.getBottom() + 0.5f ? r : juce::Rectangle<float>();
+    const torq::Rectangle<float> r (list.getX(), list.getY() + (float) index * rowHeight - scroll, list.getWidth(), rowHeight);
+    return r.getY() >= list.getY() - 0.5f && r.getBottom() <= list.getBottom() + 0.5f ? r : torq::Rectangle<float>();
 }
 
-juce::Rectangle<float> DecryptedView::headingBounds (Column c) const
+torq::Rectangle<float> DecryptedView::headingBounds (Column c) const
 {
     const auto i = (size_t) c;
     return { headings.getX() + headings.getWidth() * columnAt[i], headings.getY(), headings.getWidth() * (columnAt[i + 1] - columnAt[i]), headings.getHeight() };
 }
 
-int DecryptedView::rowAt (juce::Point<float> p) const
+int DecryptedView::rowAt (torq::Point<float> p) const
 {
     for (int i = 0; i < (int) rows.size(); ++i)
         if (rowBounds (i).contains (p))
@@ -142,14 +142,14 @@ int DecryptedView::rowAt (juce::Point<float> p) const
 void DecryptedView::keepInView (int index)
 {
     const auto top = (float) index * rowHeight;
-    scroll = juce::jlimit (juce::jmax (0.0f, top + rowHeight - list.getHeight()), top, scroll);
+    scroll = torq::jlimit (torq::jmax (0.0f, top + rowHeight - list.getHeight()), top, scroll);
     layoutRows();
 }
 
 //==============================================================================
 void DecryptedView::select (int index, bool toggle, bool range)
 {
-    if (! juce::isPositiveAndBelow (index, (int) rows.size()))
+    if (! torq::isPositiveAndBelow (index, (int) rows.size()))
         return;
 
     const auto& name = rows[(size_t) index].name;
@@ -164,7 +164,7 @@ void DecryptedView::select (int index, bool toggle, bool range)
 
         selection.clear();
 
-        for (int i = juce::jmin (from, index); i <= juce::jmax (from, index); ++i)
+        for (int i = torq::jmin (from, index); i <= torq::jmax (from, index); ++i)
             selection.add (rows[(size_t) i].name);
     }
     else if (toggle)
@@ -178,7 +178,7 @@ void DecryptedView::select (int index, bool toggle, bool range)
     }
     else
     {
-        selection = juce::StringArray { name };
+        selection = torq::StringArray { name };
         anchor = name;
     }
 
@@ -188,7 +188,7 @@ void DecryptedView::select (int index, bool toggle, bool range)
 
 bool DecryptedView::hear (int index)
 {
-    if (! juce::isPositiveAndBelow (index, (int) rows.size()) || ! DecryptedPatches::Store::shared().load (synth, rows[(size_t) index].name))
+    if (! torq::isPositiveAndBelow (index, (int) rows.size()) || ! DecryptedPatches::Store::shared().load (synth, rows[(size_t) index].name))
         return false;
 
     // The arrows at the top then go through the Decrypted patches too.
@@ -223,12 +223,12 @@ void DecryptedView::step (int by)
         if (selection.contains (rows[(size_t) i].name))
             at = by > 0 ? i : (at < 0 ? i : at);
 
-    const auto next = at < 0 ? (by > 0 ? 0 : (int) rows.size() - 1) : juce::jlimit (0, (int) rows.size() - 1, at + by);
+    const auto next = at < 0 ? (by > 0 ? 0 : (int) rows.size() - 1) : torq::jlimit (0, (int) rows.size() - 1, at + by);
     select (next);
     hear (next);
 }
 
-int DecryptedView::categoriseSelected (const juce::String& category)
+int DecryptedView::categoriseSelected (const torq::String& category)
 {
     const auto changed = DecryptedPatches::Store::shared().setCategory (selection, category);
 
@@ -241,7 +241,7 @@ int DecryptedView::categoriseSelected (const juce::String& category)
     return changed;
 }
 
-bool DecryptedView::renameSelected (const juce::String& to)
+bool DecryptedView::renameSelected (const torq::String& to)
 {
     if (selection.size() != 1)
         return false;
@@ -255,7 +255,7 @@ bool DecryptedView::renameSelected (const juce::String& to)
     if (onIt)
         synth.setPatchName (to.trim());
 
-    selection = juce::StringArray { to.trim() };
+    selection = torq::StringArray { to.trim() };
     anchor = to.trim();
     refresh();
     if (onChanged != nullptr) onChanged();
@@ -285,11 +285,11 @@ void DecryptedView::askRename()
         return;
 
     const auto from = selection[0];
-    auto* box = new juce::AlertWindow ("Rename Patch", "A new name for " + from.quoted() + ".", juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Rename Patch", "A new name for " + from.quoted() + ".", torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", from, "Name");
-    box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<DecryptedView> (this), box, from] (int result)
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<DecryptedView> (this), box, from] (int result)
     {
         if (safe == nullptr || result != 1)
             return;
@@ -297,7 +297,7 @@ void DecryptedView::askRename()
         const auto to = box->getTextEditorContents ("name").trim();
 
         if (const auto why = DecryptedPatches::Store::shared().whyNot (to, from); why.isNotEmpty() || ! safe->renameSelected (to))
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Rename Patch",
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Rename Patch",
                                                     why.isNotEmpty() ? why + " " + from.quoted() + " keeps its name." : from.quoted() + " couldn't be renamed.");
     }), true);
 }
@@ -307,23 +307,23 @@ void DecryptedView::askDelete()
     if (selection.isEmpty())
         return;
 
-    const auto what = selection.size() == 1 ? selection[0].quoted() : juce::String (selection.size()) + " patches";
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Delete", "Delete " + what + " from your Decrypted patches? The synth keeps the sound it is on.",
+    const auto what = selection.size() == 1 ? selection[0].quoted() : torq::String (selection.size()) + " patches";
+    torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Delete", "Delete " + what + " from your Decrypted patches? The synth keeps the sound it is on.",
                                         "Delete", "Cancel", this,
-                                        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<DecryptedView> (this)] (int result)
+                                        torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<DecryptedView> (this)] (int result)
                                         {
                                             if (safe != nullptr && result == 1)
                                                 safe->deleteSelected();
                                         }));
 }
 
-void DecryptedView::showCategoryMenu (juce::Rectangle<int> at)
+void DecryptedView::showCategoryMenu (torq::Rectangle<int> at)
 {
     if (selection.isEmpty())
         return;
 
     // Ticked: the category every row selected has.
-    juce::String shared;
+    torq::String shared;
     auto mixed = false;
 
     for (int i = 0; i < selection.size(); ++i)
@@ -333,7 +333,7 @@ void DecryptedView::showCategoryMenu (juce::Rectangle<int> at)
             shared = e->category;
         }
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem (1, "No category", true, ! mixed && shared.isEmpty());
     menu.addSeparator();
     const auto& all = WaveSynth::patchCategories();
@@ -341,16 +341,16 @@ void DecryptedView::showCategoryMenu (juce::Rectangle<int> at)
     for (int i = 0; i < all.size(); ++i)
         menu.addItem (2 + i, all[i], true, ! mixed && all[i] == shared);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (at)),
-                        [safe = juce::Component::SafePointer<DecryptedView> (this)] (int chosen)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (at)),
+                        [safe = torq::Component::SafePointer<DecryptedView> (this)] (int chosen)
                         {
                             if (safe != nullptr && chosen > 0)
-                                safe->categoriseSelected (chosen == 1 ? juce::String() : WaveSynth::patchCategories()[chosen - 2]);
+                                safe->categoriseSelected (chosen == 1 ? torq::String() : WaveSynth::patchCategories()[chosen - 2]);
                         });
 }
 
 //==============================================================================
-void DecryptedView::mouseDown (const juce::MouseEvent& e)
+void DecryptedView::mouseDown (const torq::MouseEvent& e)
 {
     grabKeyboardFocus();
     const auto p = e.position;
@@ -377,13 +377,13 @@ void DecryptedView::mouseDown (const juce::MouseEvent& e)
         if (! selection.contains (rows[(size_t) at].name))
             select (at);
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem (1, "Category...");
         menu.addItem (2, "Rename...", selection.size() == 1);
-        menu.addItem (3, selection.size() == 1 ? "Delete..." : "Delete " + juce::String (selection.size()) + " Patches...");
-        const auto where = juce::Rectangle<int> (juce::roundToInt (p.x), juce::roundToInt (p.y), 1, 1);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (where)),
-                            [safe = juce::Component::SafePointer<DecryptedView> (this), where] (int chosen)
+        menu.addItem (3, selection.size() == 1 ? "Delete..." : "Delete " + torq::String (selection.size()) + " Patches...");
+        const auto where = torq::Rectangle<int> (torq::roundToInt (p.x), torq::roundToInt (p.y), 1, 1);
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (where)),
+                            [safe = torq::Component::SafePointer<DecryptedView> (this), where] (int chosen)
                             {
                                 if (safe == nullptr)    return;
                                 if (chosen == 1)        safe->showCategoryMenu (where);
@@ -401,25 +401,25 @@ void DecryptedView::mouseDown (const juce::MouseEvent& e)
         hear (at);
 }
 
-void DecryptedView::mouseDoubleClick (const juce::MouseEvent& e)
+void DecryptedView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (const auto at = rowAt (e.position); at >= 0)
         open (at);
 }
 
-void DecryptedView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void DecryptedView::mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails& wheel)
 {
     scroll -= wheel.deltaY * 240.0f;
     layoutRows();
     repaint();
 }
 
-bool DecryptedView::keyPressed (const juce::KeyPress& key)
+bool DecryptedView::keyPressed (const torq::KeyPress& key)
 {
-    if (key == juce::KeyPress::downKey)     { step (1); return true; }
-    if (key == juce::KeyPress::upKey)       { step (-1); return true; }
+    if (key == torq::KeyPress::downKey)     { step (1); return true; }
+    if (key == torq::KeyPress::upKey)       { step (-1); return true; }
 
-    if (key == juce::KeyPress::returnKey && selection.size() == 1)
+    if (key == torq::KeyPress::returnKey && selection.size() == 1)
     {
         for (int i = 0; i < (int) rows.size(); ++i)
             if (rows[(size_t) i].name == selection[0])
@@ -428,7 +428,7 @@ bool DecryptedView::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && ! selection.isEmpty())
+    if ((key == torq::KeyPress::deleteKey || key == torq::KeyPress::backspaceKey) && ! selection.isEmpty())
     {
         askDelete();
         return true;
@@ -437,7 +437,7 @@ bool DecryptedView::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-juce::String DecryptedView::getTooltip()
+torq::String DecryptedView::getTooltip()
 {
     const auto p = getMouseXYRelative().toFloat();
 
@@ -450,7 +450,7 @@ juce::String DecryptedView::getTooltip()
 }
 
 //==============================================================================
-void DecryptedView::paint (juce::Graphics& g)
+void DecryptedView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base.darker (0.25f));
     g.setColour (Theme::overlay.withAlpha (0.06f));
@@ -459,10 +459,10 @@ void DecryptedView::paint (juce::Graphics& g)
         for (float y = 14.0f; y < (float) getHeight(); y += 28.0f)
             g.fillRect (x, y, 1.5f, 1.5f);
 
-    text (g, "DECRYPTED", 24.0f, 22.0f, 12.0f, signal(), juce::Justification::centredLeft, true);
+    text (g, "DECRYPTED", 24.0f, 22.0f, 12.0f, signal(), torq::Justification::centredLeft, true);
     const auto all = (int) DecryptedPatches::Store::shared().entries().size();
-    text (g, all == 0 ? juce::String ("the patches you take from Decrypt and name are kept here")
-                      : juce::String (all) + (all == 1 ? " patch" : " patches") + " taken from Decrypt" + ((int) rows.size() != all ? ", " + juce::String ((int) rows.size()) + " shown" : juce::String()),
+    text (g, all == 0 ? torq::String ("the patches you take from Decrypt and name are kept here")
+                      : torq::String (all) + (all == 1 ? " patch" : " patches") + " taken from Decrypt" + ((int) rows.size() != all ? ", " + torq::String ((int) rows.size()) + " shown" : torq::String()),
           112.0f, 22.0f, 12.0f, Theme::dimText);
 
     // The headings: the one sorted by lit, with the way it runs.
@@ -475,15 +475,15 @@ void DecryptedView::paint (juce::Graphics& g)
     for (auto c : { Column::name, Column::category, Column::lock, Column::source, Column::date })
     {
         const auto at = headingBounds (c);
-        text (g, juce::String (columnNames[(size_t) c]) + (c == sorted ? (ascending ? "  ^" : "  v") : ""), at.getX() + 12.0f, at.getCentreY(), 10.0f,
-              c == sorted ? signal() : Theme::dimText, juce::Justification::centredLeft, true);
+        text (g, torq::String (columnNames[(size_t) c]) + (c == sorted ? (ascending ? "  ^" : "  v") : ""), at.getX() + 12.0f, at.getCentreY(), 10.0f,
+              c == sorted ? signal() : Theme::dimText, torq::Justification::centredLeft, true);
     }
 
     if (rows.empty())
     {
-        text (g, all == 0 ? "NOTHING TAKEN YET" : "NOTHING MATCHES", list.getCentreX(), list.getCentreY() - 12.0f, 12.0f, Theme::dimText, juce::Justification::centred, true);
+        text (g, all == 0 ? "NOTHING TAKEN YET" : "NOTHING MATCHES", list.getCentreX(), list.getCentreY() - 12.0f, 12.0f, Theme::dimText, torq::Justification::centred, true);
         text (g, all == 0 ? "in Decrypt, press Take when a patch sounds right, and give it a name" : "clear the filter to see them all",
-              list.getCentreX(), list.getCentreY() + 10.0f, 11.0f, Theme::faintText, juce::Justification::centred);
+              list.getCentreX(), list.getCentreY() + 10.0f, 11.0f, Theme::faintText, torq::Justification::centred);
     }
 
     g.saveState();
@@ -491,7 +491,7 @@ void DecryptedView::paint (juce::Graphics& g)
 
     for (int i = 0; i < (int) rows.size(); ++i)
     {
-        const juce::Rectangle<float> r (list.getX(), list.getY() + (float) i * rowHeight - scroll, list.getWidth(), rowHeight);
+        const torq::Rectangle<float> r (list.getX(), list.getY() + (float) i * rowHeight - scroll, list.getWidth(), rowHeight);
 
         if (r.getBottom() < list.getY() || r.getY() > list.getBottom())
             continue;
@@ -513,17 +513,17 @@ void DecryptedView::paint (juce::Graphics& g)
         }
 
         const auto x = [&r] (int column) { return r.getX() + r.getWidth() * columnAt[(size_t) column] + 12.0f; };
-        const auto room = [&r] (int column) { return juce::jmax (4, (int) ((r.getWidth() * (columnAt[(size_t) column + 1] - columnAt[(size_t) column]) - 20.0f) / 7.3f)); };
+        const auto room = [&r] (int column) { return torq::jmax (4, (int) ((r.getWidth() * (columnAt[(size_t) column + 1] - columnAt[(size_t) column]) - 20.0f) / 7.3f)); };
         const auto y = r.getCentreY();
-        text (g, e.name.substring (0, room (0)), x (0), y, 12.0f, chosen || onKeys ? Theme::textStrong : Theme::text, juce::Justification::centredLeft, onKeys);
-        text (g, e.category.isEmpty() ? juce::String ("-") : e.category.substring (0, room (1)), x (1), y, 11.5f, e.category.isEmpty() ? Theme::faintText : Theme::accentLight);
+        text (g, e.name.substring (0, room (0)), x (0), y, 12.0f, chosen || onKeys ? Theme::textStrong : Theme::text, torq::Justification::centredLeft, onKeys);
+        text (g, e.category.isEmpty() ? torq::String ("-") : e.category.substring (0, room (1)), x (1), y, 11.5f, e.category.isEmpty() ? Theme::faintText : Theme::accentLight);
 
         // The lock: its figure, and a bar as long.
-        text (g, juce::String (juce::roundToInt (e.lock)) + "%", x (2), y - 3.0f, 11.0f, Theme::text);
+        text (g, torq::String (torq::roundToInt (e.lock)) + "%", x (2), y - 3.0f, 11.0f, Theme::text);
         g.setColour (Theme::line);
         g.fillRect (x (2), r.getBottom() - 7.0f, 44.0f, 2.0f);
         g.setColour (signal().withAlpha (0.85f));
-        g.fillRect (x (2), r.getBottom() - 7.0f, 44.0f * juce::jlimit (0.0f, 1.0f, e.lock / 100.0f), 2.0f);
+        g.fillRect (x (2), r.getBottom() - 7.0f, 44.0f * torq::jlimit (0.0f, 1.0f, e.lock / 100.0f), 2.0f);
 
         text (g, e.source.substring (0, room (3)), x (3), y, 11.0f, Theme::dimText);
         text (g, dateOf (e.taken), x (4), y, 11.0f, Theme::dimText);
@@ -539,10 +539,10 @@ void DecryptedView::paint (juce::Graphics& g)
     drawChip (g, renameChip, "Rename...", Theme::lineStrong, false, one ? Theme::text : Theme::faintText);
     drawChip (g, deleteChip, "Delete...", Theme::lineStrong, false, some ? Theme::text : Theme::faintText);
     // The hint has the rest of the row: the shared text helper's box is 400 wide, which cut it off.
-    const auto hint = juce::Rectangle<float> (deleteChip.getRight() + 16.0f, deleteChip.getY(),
-                                               juce::jmax (0.0f, list.getRight() - deleteChip.getRight() - 16.0f), deleteChip.getHeight());
+    const auto hint = torq::Rectangle<float> (deleteChip.getRight() + 16.0f, deleteChip.getY(),
+                                               torq::jmax (0.0f, list.getRight() - deleteChip.getRight() - 16.0f), deleteChip.getHeight());
     g.setColour (Theme::faintText);
     g.setFont (mono (10.5f));
-    g.drawText (some ? juce::String (selection.size()) + " selected" : juce::String ("click a row to hear it on the keys; double-click to load it and go to the knobs"),
-                hint, juce::Justification::centredLeft, true);
+    g.drawText (some ? torq::String (selection.size()) + " selected" : torq::String ("click a row to hear it on the keys; double-click to load it and go to the knobs"),
+                hint, torq::Justification::centredLeft, true);
 }

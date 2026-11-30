@@ -16,25 +16,25 @@ namespace TrackTemplate
 
     /** The template of the track with this id (null when there is none), with its effects as
         TrackEffects::createXml gives them (or none). */
-    std::unique_ptr<juce::XmlElement> create (const SessionState&, juce::uint32 trackId, std::unique_ptr<juce::XmlElement> effects);
+    std::unique_ptr<torq::XmlElement> create (const SessionState&, torq::uint32 trackId, std::unique_ptr<torq::XmlElement> effects);
 
     struct Added
     {
-        juce::uint32 trackId = 0;                     // 0 when the XML is not a template
-        std::shared_ptr<juce::XmlElement> effects;    // to load onto it, or null
-        juce::StringArray missingBuses;               // sends and the output left out: no bus of that name here
+        torq::uint32 trackId = 0;                     // 0 when the XML is not a template
+        std::shared_ptr<torq::XmlElement> effects;    // to load onto it, or null
+        torq::StringArray missingBuses;               // sends and the output left out: no bus of that name here
     };
 
     /** Adds a track or bus made from a template at the end of the session. Sends go to the
         session's first bus of the same name, and so does the output. */
-    Added add (SessionState&, const juce::XmlElement&);
+    Added add (SessionState&, const torq::XmlElement&);
 
     struct Applied
     {
         bool applied = false;                         // false when the XML is not a template, or the track can't take it
-        std::shared_ptr<juce::XmlElement> effects;    // the chain to put in place of the track's (its slots without ids), or null to keep it
+        std::shared_ptr<torq::XmlElement> effects;    // the chain to put in place of the track's (its slots without ids), or null to keep it
         bool keepInstrument = false;                  // the track's own instrument stays first, the effects after it
-        juce::StringArray missingBuses;               // sends and the output left out: no bus of that name here
+        torq::StringArray missingBuses;               // sends and the output left out: no bus of that name here
     };
 
     /** A channel-strip preset: gives a track (or bus, or a VCA fader its volume alone) a
@@ -44,7 +44,7 @@ namespace TrackTemplate
         they are. Effects come back to be put in place of its chain: on an instrument track a
         template's instrument replaces the track's, and with none the track keeps its own; on
         an audio track or a bus a template's instrument is left out. */
-    Applied apply (SessionState&, juce::uint32 trackId, const juce::XmlElement&);
+    Applied apply (SessionState&, torq::uint32 trackId, const torq::XmlElement&);
 }
 
 /** Channel-strip presets saved by name: track templates in a folder of their own. */
@@ -53,21 +53,21 @@ namespace ChannelStrips
     class Store
     {
     public:
-        explicit Store (juce::File folder);
+        explicit Store (torq::File folder);
 
         /** The saved presets' names, sorted. */
-        juce::StringArray getNames() const;
-        juce::File fileFor (const juce::String& name) const;
+        torq::StringArray getNames() const;
+        torq::File fileFor (const torq::String& name) const;
 
         /** Writes a preset under a name (replacing one of that name); false when it can't. */
-        bool save (const juce::String& name, const juce::XmlElement& strip) const;
-        std::unique_ptr<juce::XmlElement> load (const juce::String& name) const;
-        bool remove (const juce::String& name) const;
+        bool save (const torq::String& name, const torq::XmlElement& strip) const;
+        std::unique_ptr<torq::XmlElement> load (const torq::String& name) const;
+        bool remove (const torq::String& name) const;
 
-        juce::File getFolder() const    { return folder; }
+        torq::File getFolder() const    { return folder; }
 
     private:
-        juce::File folder;
+        torq::File folder;
     };
 
     /** The user's presets, in the app's data folder. */

@@ -73,6 +73,53 @@ namespace tq
             return inUsed;
         }
 
+        int process (double speedRatio, const float* inSamples, float* outSamples,
+                     int numOutputSamples, int available, int wrap) noexcept
+        {
+            if (numOutputSamples <= 0 || available <= 0 || inSamples == nullptr || outSamples == nullptr)
+                return 0;
+
+            double pos = subSamplePos;
+            auto getS = [&] (int idx) noexcept -> float
+            {
+                if (wrap > 0)
+                {
+                    int w = idx % wrap;
+                    if (w < 0) w += wrap;
+                    return (w < available) ? inSamples[w] : 0.0f;
+                }
+                if (idx >= 0 && idx < available) return inSamples[idx];
+                if (idx < 0)
+                {
+                    const int h = 4 + idx;
+                    return (h >= 0 && h < 4) ? history[static_cast<size_t> (h)] : 0.0f;
+                }
+                return 0.0f;
+            };
+
+            for (int i = 0; i < numOutputSamples; ++i)
+            {
+                const int idx = static_cast<int> (std::floor (pos));
+                const float alpha = static_cast<float> (pos - static_cast<double> (idx));
+                const float ym1 = getS (idx - 1);
+                const float y0  = getS (idx);
+                const float y1  = getS (idx + 1);
+                const float y2  = getS (idx + 2);
+                const float c0 = y0;
+                const float c1 = y1 - (1.0f / 3.0f) * ym1 - 0.5f * y0 - (1.0f / 6.0f) * y2;
+                const float c2 = 0.5f * (ym1 + y1) - y0;
+                const float c3 = (1.0f / 6.0f) * (y2 - ym1) + 0.5f * (y0 - y1);
+                outSamples[i] = ((c3 * alpha + c2) * alpha + c1) * alpha + c0;
+                pos += speedRatio;
+            }
+
+            const int inUsed = static_cast<int> (pos);
+            subSamplePos = pos - static_cast<double> (inUsed);
+            for (int k = 0; k < 4; ++k)
+                history[static_cast<size_t> (k)] = getS (inUsed - 4 + k);
+            return inUsed;
+        }
+
     private:
         std::array<float, 4> history {};
         double subSamplePos = 0.0;
@@ -170,9 +217,9 @@ namespace tq
             {
                 const int spread = c * 23;
                 for (int i = 0; i < 8; ++i)
-                    combs[c][i].resize (max (16, roundToInt (static_cast<float> ((kCombs[i] + spread) * scale))));
+                    combs[c][i].resize (max (16, static_cast<int> ((kCombs[i] + spread) * scale)));
                 for (int i = 0; i < 4; ++i)
-                    allpasses[c][i].resize (max (8, roundToInt (static_cast<float> ((kAps[i] + spread) * scale))));
+                    allpasses[c][i].resize (max (8, static_cast<int> ((kAps[i] + spread) * scale)));
             }
             reset();
             setParameters (params);

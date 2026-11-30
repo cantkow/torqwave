@@ -4,9 +4,9 @@ namespace BuiltInEffects
 {
 namespace
 {
-    juce::PluginDescription describeMidiFx (const char* name, const char* id, int uid)
+    torq::PluginDescription describeMidiFx (const char* name, const char* id, int uid)
     {
-        juce::PluginDescription d;
+        torq::PluginDescription d;
         d.name = d.descriptiveName = name;
         d.pluginFormatName = formatName;
         d.category = "MIDI FX";
@@ -19,25 +19,25 @@ namespace
         return d;
     }
 
-    const juce::StringArray& midiDivisions()
+    const torq::StringArray& midiDivisions()
     {
-        static const juce::StringArray n { "1/2", "1/4 D", "1/4", "1/4 T", "1/8 D", "1/8", "1/8 T", "1/16 D", "1/16", "1/16 T", "1/32" };
+        static const torq::StringArray n { "1/2", "1/4 D", "1/4", "1/4 T", "1/8 D", "1/8", "1/8 T", "1/16 D", "1/16", "1/16 T", "1/32" };
         return n;
     }
 
     double midiDivisionBeats (int idx) noexcept
     {
         static constexpr double b[] = { 2.0, 1.5, 1.0, 2.0 / 3.0, 0.75, 0.5, 1.0 / 3.0, 0.375, 0.25, 1.0 / 6.0, 0.125 };
-        return b[juce::jlimit (0, (int) std::size (b) - 1, idx)];
+        return b[torq::jlimit (0, (int) std::size (b) - 1, idx)];
     }
 
-    const juce::StringArray& rootNames()
+    const torq::StringArray& rootNames()
     {
-        static const juce::StringArray n { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        static const torq::StringArray n { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
         return n;
     }
 
-    double readBpm (juce::AudioPlayHead* head) noexcept
+    double readBpm (torq::AudioPlayHead* head) noexcept
     {
         if (head != nullptr)
             if (const auto pos = head->getPosition())
@@ -47,10 +47,10 @@ namespace
     }
 }
 
-juce::PluginDescription midiArpDescription()   { return describeMidiFx ("MIDI Arpeggiator", midiArpId, 0x54514d41); }
-juce::PluginDescription midiChordDescription() { return describeMidiFx ("Chord Trigger", midiChordId, 0x54514d43); }
-juce::PluginDescription midiScaleDescription() { return describeMidiFx ("Scale Lock", midiScaleId, 0x54514d53); }
-juce::PluginDescription midiEchoDescription()  { return describeMidiFx ("Note Echo", midiEchoId, 0x54514d45); }
+torq::PluginDescription midiArpDescription()   { return describeMidiFx ("MIDI Arpeggiator", midiArpId, 0x54514d41); }
+torq::PluginDescription midiChordDescription() { return describeMidiFx ("Chord Trigger", midiChordId, 0x54514d43); }
+torq::PluginDescription midiScaleDescription() { return describeMidiFx ("Scale Lock", midiScaleId, 0x54514d53); }
+torq::PluginDescription midiEchoDescription()  { return describeMidiFx ("Note Echo", midiEchoId, 0x54514d45); }
 
 //==============================================================================
 // MidiArpProcessor
@@ -69,7 +69,7 @@ MidiArpProcessor::MidiArpProcessor()
 
 void MidiArpProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -97,7 +97,7 @@ void MidiArpProcessor::buildOrder()
     if (m != 4) // anything except "As Played" sorts by pitch first
         std::sort (base.begin(), base.end(), [] (const HeldNote& a, const HeldNote& b) { return a.pitch < b.pitch; });
 
-    const auto numOct = juce::jlimit (1, 4, juce::roundToInt (octaves->get()));
+    const auto numOct = torq::jlimit (1, 4, torq::roundToInt (octaves->get()));
     for (int o = 0; o < numOct; ++o)
         for (const auto& n : base)
             if (n.pitch + 12 * o <= 127)
@@ -114,21 +114,21 @@ void MidiArpProcessor::buildOrder()
     }
 }
 
-void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void MidiArpProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
     const auto numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
 
     const auto bpm = readBpm (getPlayHead());
-    const auto baseStepSamples = juce::jmax (64.0, midiDivisionBeats (division->getIndex()) * (60.0 / bpm) * rate);
-    const auto sw = juce::jlimit (0.5, 0.75, (double) swing->get() * 0.01);
-    const auto gateFrac = juce::jlimit (0.05, 0.99, (double) gate->get() * 0.01);
+    const auto baseStepSamples = torq::jmax (64.0, midiDivisionBeats (division->getIndex()) * (60.0 / bpm) * rate);
+    const auto sw = torq::jlimit (0.5, 0.75, (double) swing->get() * 0.01);
+    const auto gateFrac = torq::jlimit (0.05, 0.99, (double) gate->get() * 0.01);
     const auto m = mode->getIndex();
     const auto vMode = velocityMode->getIndex();
     const auto isLatch = latch->get();
 
-    juce::MidiBuffer out;
+    torq::MidiBuffer out;
 
     auto it = midi.cbegin();
     const auto end = midi.cend();
@@ -177,7 +177,7 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 sequence.clear();
                 if (activePitch >= 0)
                 {
-                    out.addEvent (juce::MidiMessage::noteOff (activeChannel, activePitch), i);
+                    out.addEvent (torq::MidiMessage::noteOff (activeChannel, activePitch), i);
                     activePitch = -1;
                 }
                 out.addEvent (msg, i);
@@ -193,7 +193,7 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             buildOrder();
             if (sequence.empty() && activePitch >= 0)
             {
-                out.addEvent (juce::MidiMessage::noteOff (activeChannel, activePitch), i);
+                out.addEvent (torq::MidiMessage::noteOff (activeChannel, activePitch), i);
                 activePitch = -1;
                 samplesUntilOff = 0;
             }
@@ -203,7 +203,7 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             if (--samplesUntilOff == 0)
             {
-                out.addEvent (juce::MidiMessage::noteOff (activeChannel, activePitch), i);
+                out.addEvent (torq::MidiMessage::noteOff (activeChannel, activePitch), i);
                 activePitch = -1;
             }
         }
@@ -214,7 +214,7 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             {
                 if (activePitch >= 0)
                 {
-                    out.addEvent (juce::MidiMessage::noteOff (activeChannel, activePitch), i);
+                    out.addEvent (torq::MidiMessage::noteOff (activeChannel, activePitch), i);
                     activePitch = -1;
                 }
 
@@ -222,7 +222,7 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 if (m == 5) // Random
                 {
                     rng = rng * 1664525u + 1013904223u;
-                    pick = (int) ((rng >> 8) % (juce::uint32) sequence.size());
+                    pick = (int) ((rng >> 8) % (torq::uint32) sequence.size());
                 }
                 else
                 {
@@ -232,17 +232,17 @@ void MidiArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 const auto& n = sequence[(size_t) pick];
                 float vel = n.velocity;
                 if (vMode == 1)
-                    vel = (stepIndex % 4 == 0) ? 1.0f : juce::jmax (0.35f, n.velocity * 0.72f);
+                    vel = (stepIndex % 4 == 0) ? 1.0f : torq::jmax (0.35f, n.velocity * 0.72f);
                 else if (vMode == 2)
                     vel = 100.0f / 127.0f;
 
-                out.addEvent (juce::MidiMessage::noteOn (n.channel, n.pitch, juce::jlimit (0.01f, 1.0f, vel)), i);
+                out.addEvent (torq::MidiMessage::noteOn (n.channel, n.pitch, torq::jlimit (0.01f, 1.0f, vel)), i);
                 activePitch = n.pitch;
                 activeChannel = n.channel;
 
                 const double stepLen = (stepIndex % 2 == 0) ? (baseStepSamples * 2.0 * sw) : (baseStepSamples * 2.0 * (1.0 - sw));
-                samplesUntilStep += juce::jmax (32.0, stepLen);
-                samplesUntilOff = juce::jmax (16, (int) std::lround (stepLen * gateFrac));
+                samplesUntilStep += torq::jmax (32.0, stepLen);
+                samplesUntilOff = torq::jmax (16, (int) std::lround (stepLen * gateFrac));
                 ++stepIndex;
             }
             samplesUntilStep -= 1.0;
@@ -273,7 +273,7 @@ MidiChordProcessor::MidiChordProcessor()
 
 void MidiChordProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -300,7 +300,7 @@ std::vector<int> MidiChordProcessor::chordPitchesFor (int rootPitch) const
     }
     else if (type == 13) // Custom
     {
-        pitches = { rootPitch, rootPitch + juce::roundToInt (custom1->get()), rootPitch + juce::roundToInt (custom2->get()), rootPitch + juce::roundToInt (custom3->get()) };
+        pitches = { rootPitch, rootPitch + torq::roundToInt (custom1->get()), rootPitch + torq::roundToInt (custom2->get()), rootPitch + torq::roundToInt (custom3->get()) };
     }
     else
     {
@@ -317,11 +317,11 @@ std::vector<int> MidiChordProcessor::chordPitchesFor (int rootPitch) const
             { 0, 7 },             // Power 5th
             { 0, 12 },            // Octave
         };
-        for (int iv : intervals[(size_t) juce::jlimit (0, (int) intervals.size() - 1, type)])
+        for (int iv : intervals[(size_t) torq::jlimit (0, (int) intervals.size() - 1, type)])
             pitches.push_back (rootPitch + iv);
     }
 
-    const auto inv = juce::jlimit (0, 3, juce::roundToInt (inversion->get()));
+    const auto inv = torq::jlimit (0, 3, torq::roundToInt (inversion->get()));
     for (int k = 0; k < inv && ! pitches.empty(); ++k)
     {
         const auto lowest = pitches.front();
@@ -336,21 +336,21 @@ std::vector<int> MidiChordProcessor::chordPitchesFor (int rootPitch) const
     return valid;
 }
 
-void MidiChordProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void MidiChordProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
     const auto numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
 
     const auto strumSamp = (int) std::lround (strumMs->get() * 0.001 * rate);
-    juce::MidiBuffer out;
+    torq::MidiBuffer out;
 
     // Emit any pending strummed notes falling in this block
     auto keep = pending.begin();
     for (auto& pn : pending)
     {
         if (pn.delaySamples < numSamples)
-            out.addEvent (pn.message, juce::jmax (0, pn.delaySamples));
+            out.addEvent (pn.message, torq::jmax (0, pn.delaySamples));
         else
         {
             pn.delaySamples -= numSamples;
@@ -362,14 +362,14 @@ void MidiChordProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     for (const auto meta : midi)
     {
         const auto msg = meta.getMessage();
-        const auto pos = juce::jlimit (0, numSamples - 1, meta.samplePosition);
+        const auto pos = torq::jlimit (0, numSamples - 1, meta.samplePosition);
 
         if (msg.isNoteOn())
         {
-            const auto key = juce::jlimit (0, 127, msg.getNoteNumber());
+            const auto key = torq::jlimit (0, 127, msg.getNoteNumber());
             // Release any previously held chord for this key
             for (int oldP : soundingForKey[(size_t) key])
-                out.addEvent (juce::MidiMessage::noteOff (msg.getChannel(), oldP), pos);
+                out.addEvent (torq::MidiMessage::noteOff (msg.getChannel(), oldP), pos);
 
             const auto chord = chordPitchesFor (key);
             soundingForKey[(size_t) key] = chord;
@@ -377,7 +377,7 @@ void MidiChordProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             for (size_t idx = 0; idx < chord.size(); ++idx)
             {
                 const auto delay = pos + (int) idx * strumSamp;
-                const auto noteMsg = juce::MidiMessage::noteOn (msg.getChannel(), chord[idx], msg.getFloatVelocity());
+                const auto noteMsg = torq::MidiMessage::noteOn (msg.getChannel(), chord[idx], msg.getFloatVelocity());
                 if (delay < numSamples)
                     out.addEvent (noteMsg, delay);
                 else
@@ -386,9 +386,9 @@ void MidiChordProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
         else if (msg.isNoteOff())
         {
-            const auto key = juce::jlimit (0, 127, msg.getNoteNumber());
+            const auto key = torq::jlimit (0, 127, msg.getNoteNumber());
             for (int p : soundingForKey[(size_t) key])
-                out.addEvent (juce::MidiMessage::noteOff (msg.getChannel(), p), pos);
+                out.addEvent (torq::MidiMessage::noteOff (msg.getChannel(), p), pos);
             soundingForKey[(size_t) key].clear();
         }
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
@@ -424,7 +424,7 @@ void MidiScaleProcessor::reset() { activeMapping.fill (-1); }
 int MidiScaleProcessor::mapPitch (int pitch) const noexcept
 {
     const auto sc = NoteTools::parseKey (rootNames()[root->getIndex()] + " " + NoteTools::modes()[mode->getIndex()]).value_or (NoteTools::Scale {});
-    const auto shifted = juce::jlimit (0, 127, pitch + juce::roundToInt (transpose->get()));
+    const auto shifted = torq::jlimit (0, 127, pitch + torq::roundToInt (transpose->get()));
     if (sc.contains (shifted))
         return shifted;
 
@@ -446,9 +446,9 @@ int MidiScaleProcessor::mapPitch (int pitch) const noexcept
     return sc.snap (shifted);
 }
 
-void MidiScaleProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer& midi)
+void MidiScaleProcessor::processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer& midi)
 {
-    juce::MidiBuffer out;
+    torq::MidiBuffer out;
 
     for (const auto meta : midi)
     {
@@ -457,22 +457,22 @@ void MidiScaleProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuff
 
         if (msg.isNoteOn())
         {
-            const auto key = juce::jlimit (0, 127, msg.getNoteNumber());
+            const auto key = torq::jlimit (0, 127, msg.getNoteNumber());
             if (activeMapping[(size_t) key] >= 0)
-                out.addEvent (juce::MidiMessage::noteOff (msg.getChannel(), activeMapping[(size_t) key]), pos);
+                out.addEvent (torq::MidiMessage::noteOff (msg.getChannel(), activeMapping[(size_t) key]), pos);
 
             const auto mapped = mapPitch (key);
             activeMapping[(size_t) key] = mapped;
             if (mapped >= 0)
-                out.addEvent (juce::MidiMessage::noteOn (msg.getChannel(), mapped, msg.getFloatVelocity()), pos);
+                out.addEvent (torq::MidiMessage::noteOn (msg.getChannel(), mapped, msg.getFloatVelocity()), pos);
         }
         else if (msg.isNoteOff())
         {
-            const auto key = juce::jlimit (0, 127, msg.getNoteNumber());
+            const auto key = torq::jlimit (0, 127, msg.getNoteNumber());
             const auto mapped = activeMapping[(size_t) key];
             activeMapping[(size_t) key] = -1;
             if (mapped >= 0)
-                out.addEvent (juce::MidiMessage::noteOff (msg.getChannel(), mapped), pos);
+                out.addEvent (torq::MidiMessage::noteOff (msg.getChannel(), mapped), pos);
         }
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
         {
@@ -505,7 +505,7 @@ MidiEchoProcessor::MidiEchoProcessor()
 
 void MidiEchoProcessor::prepareToPlay (double sampleRate, int)
 {
-    rate = juce::jmax (8000.0, sampleRate);
+    rate = torq::jmax (8000.0, sampleRate);
     reset();
 }
 
@@ -515,26 +515,26 @@ void MidiEchoProcessor::reset()
     queue.clear();
 }
 
-void MidiEchoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void MidiEchoProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
     const auto numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
 
     const auto bpm = readBpm (getPlayHead());
-    const auto stepSamples = (juce::int64) std::llround (juce::jmax (0.02,
+    const auto stepSamples = (torq::int64) std::llround (torq::jmax (0.02,
         sync->get() ? (midiDivisionBeats (division->getIndex()) * (60.0 / bpm)) : ((double) timeMs->get() * 0.001)) * rate);
-    const auto numRep = juce::jlimit (1, 8, juce::roundToInt (repeats->get()));
+    const auto numRep = torq::jlimit (1, 8, torq::roundToInt (repeats->get()));
     const auto velDecay = decay->get() * 0.01f;
-    const auto shift = juce::roundToInt (pitchShift->get());
-    const auto noteLen = juce::jmax ((juce::int64) 64, (juce::int64) std::llround ((double) stepSamples * (double) gate->get() * 0.01));
+    const auto shift = torq::roundToInt (pitchShift->get());
+    const auto noteLen = torq::jmax ((torq::int64) 64, (torq::int64) std::llround ((double) stepSamples * (double) gate->get() * 0.01));
 
-    juce::MidiBuffer out;
+    torq::MidiBuffer out;
 
     for (const auto meta : midi)
     {
         const auto msg = meta.getMessage();
-        const auto pos = juce::jlimit (0, numSamples - 1, meta.samplePosition);
+        const auto pos = torq::jlimit (0, numSamples - 1, meta.samplePosition);
         out.addEvent (msg, pos);
 
         if (msg.isNoteOn())
@@ -547,9 +547,9 @@ void MidiEchoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
                 pitch += shift;
                 if (vel < 0.02f || pitch < 0 || pitch > 127)
                     break;
-                const auto onTime = sampleClock + pos + (juce::int64) r * stepSamples;
-                queue.push_back ({ onTime, juce::MidiMessage::noteOn (msg.getChannel(), pitch, vel) });
-                queue.push_back ({ onTime + noteLen, juce::MidiMessage::noteOff (msg.getChannel(), pitch) });
+                const auto onTime = sampleClock + pos + (torq::int64) r * stepSamples;
+                queue.push_back ({ onTime, torq::MidiMessage::noteOn (msg.getChannel(), pitch, vel) });
+                queue.push_back ({ onTime + noteLen, torq::MidiMessage::noteOff (msg.getChannel(), pitch) });
             }
         }
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
@@ -563,7 +563,7 @@ void MidiEchoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (auto& ev : queue)
     {
         if (ev.sampleTime < blockEnd)
-            out.addEvent (ev.message, (int) juce::jlimit ((juce::int64) 0, (juce::int64) (numSamples - 1), ev.sampleTime - sampleClock));
+            out.addEvent (ev.message, (int) torq::jlimit ((torq::int64) 0, (torq::int64) (numSamples - 1), ev.sampleTime - sampleClock));
         else
             *keep++ = ev;
     }

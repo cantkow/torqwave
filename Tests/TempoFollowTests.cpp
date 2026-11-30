@@ -1,7 +1,7 @@
 // Exact values are what the session holds.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/Session.h"
 #include "../Source/SessionMixer.h"
@@ -17,10 +17,10 @@ namespace
 
     /** A click (a 1 ms burst at 2 kHz, then silence) on each of `beats` beats at `bpm`, the beats'
         frames moved by `late` where given; stereo. */
-    juce::AudioBuffer<float> clicks (double bpm, int beats, std::map<int, int> late = {})
+    torq::AudioBuffer<float> clicks (double bpm, int beats, std::map<int, int> late = {})
     {
         const auto beat = 60.0 * rate / bpm;
-        juce::AudioBuffer<float> b (2, (int) std::ceil (beat * beats));
+        torq::AudioBuffer<float> b (2, (int) std::ceil (beat * beats));
         b.clear();
 
         for (int k = 0; k < beats; ++k)
@@ -29,7 +29,7 @@ namespace
 
             for (int i = 0; i < 48 && at + i < b.getNumSamples(); ++i)
                 for (int ch = 0; ch < 2; ++ch)
-                    b.setSample (ch, at + i, 0.9f * (float) std::sin (juce::MathConstants<double>::twoPi * 2000.0 * i / rate));
+                    b.setSample (ch, at + i, 0.9f * (float) std::sin (torq::MathConstants<double>::twoPi * 2000.0 * i / rate));
         }
 
         return b;
@@ -37,10 +37,10 @@ namespace
 
     /** Where each click starts in the audio: the first frame over half the loudest, then nothing
         for 200 ms (a stretched click's tail rings on below it). */
-    std::vector<juce::int64> clicksIn (const juce::AudioBuffer<float>& b, juce::int64 startFrame = 0)
+    std::vector<torq::int64> clicksIn (const torq::AudioBuffer<float>& b, torq::int64 startFrame = 0)
     {
         const auto peak = b.getMagnitude (0, 0, b.getNumSamples());
-        std::vector<juce::int64> found;
+        std::vector<torq::int64> found;
         int next = 0;
 
         for (int i = 0; i < b.getNumSamples(); ++i)
@@ -54,21 +54,21 @@ namespace
     }
 
     /** The clips' audio played from frame 0 to `frames`, through the mixer, in blocks of `block`. */
-    juce::AudioBuffer<float> play (const SessionState& s, int frames, int block = 512)
+    torq::AudioBuffer<float> play (const SessionState& s, int frames, int block = 512)
     {
         SessionMixer::Buffers buffers;
         buffers.reserve (block);
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
 
         for (int at = 0; at < frames; at += block)
-            SessionMixer::render (s, at, out, at, juce::jmin (block, frames - at), buffers);
+            SessionMixer::render (s, at, out, at, torq::jmin (block, frames - at), buffers);
 
         return out;
     }
 
     /** The worst distance (ms) of the clicks from the frames given, or a large number when they
         don't pair up. */
-    double worst (const std::vector<juce::int64>& got, const std::vector<juce::int64>& want)
+    double worst (const std::vector<torq::int64>& got, const std::vector<torq::int64>& want)
     {
         if (got.size() != want.size())
             return 1.0e9;
@@ -76,12 +76,12 @@ namespace
         double w = 0.0;
 
         for (size_t i = 0; i < got.size(); ++i)
-            w = juce::jmax (w, std::abs ((double) (got[i] - want[i])) * 1000.0 / rate);
+            w = torq::jmax (w, std::abs ((double) (got[i] - want[i])) * 1000.0 / rate);
 
         return w;
     }
 
-    SessionState session (double tempo, juce::AudioBuffer<float> audio, const juce::File& file = juce::File ("/takes/clicks.wav"))
+    SessionState session (double tempo, torq::AudioBuffer<float> audio, const torq::File& file = torq::File ("/takes/clicks.wav"))
     {
         SessionState s;
         s.sampleRate = rate;
@@ -96,9 +96,9 @@ namespace
         return s.tracks[0].clips[0];
     }
 
-    std::vector<juce::int64> beatsFrom (const SessionState& s, juce::int64 first, int count)
+    std::vector<torq::int64> beatsFrom (const SessionState& s, torq::int64 first, int count)
     {
-        std::vector<juce::int64> v;
+        std::vector<torq::int64> v;
         const auto map = s.tempoMap();
 
         for (int k = 0; k < count; ++k)
@@ -123,7 +123,7 @@ namespace
         check (set && stale && rendered && ! TempoFollow::isStale (s, c) && s.tracks[0].musical && c.length == std::llround ((double) before * 100.0 / 120.0)
                    && c.audio->getNumFrames() == c.length && miss < 1.0,
                "tempo follow: a 100 BPM click track in a 120 BPM session lands on the session's beats, each within "
-                   + juce::String (miss, 3) + " ms (under 1), and is as many beats long");
+                   + torq::String (miss, 3) + " ms (under 1), and is as many beats long");
 
         // Played in blocks of any size, the same samples: playback and mixdowns read the stretched audio alike.
         const auto a = play (s, (int) c.length, 512), b = play (s, (int) c.length, 333);
@@ -140,7 +140,7 @@ namespace
         TempoFollow::renderAll (s);
         const auto slower = worst (clicksIn (play (s, (int) only (s).length + 4800)), beatsFrom (s, 0, 8));
         check (staleAgain && slower < 1.0 && std::abs ((double) only (s).length - 8.0 * 60.0 * rate / 90.0) < 2.0,
-               "tempo follow: the session at 90 BPM, it is stretched again, eight beats long, its clicks within " + juce::String (slower, 3) + " ms");
+               "tempo follow: the session at 90 BPM, it is stretched again, eight beats long, its clicks within " + torq::String (slower, 3) + " ms");
 
         // Back at its own speed: the original, the same part of it.
         const auto original = only (s).tempoFollow.original;
@@ -158,7 +158,7 @@ namespace
         TempoFollow::renderAll (s);
         const auto miss = worst (clicksIn (play (s, (int) only (s).length + 4800)), beatsFrom (s, 0, 12));
         check (miss < 1.0, "tempo follow: through a tempo change inside the clip (120, then 90 from bar 2), every click within "
-                               + juce::String (miss, 3) + " ms of its beat");
+                               + torq::String (miss, 3) + " ms of its beat");
 
         // Moved by a bar it plays the same part, from its new beat (bar 2's tempo throughout, so stretched anew).
         const auto bar = s.tempoMap().barFrame (1);
@@ -166,7 +166,7 @@ namespace
         SessionEdits::moveClip (moved, only (moved).id, 0, bar);
         TempoFollow::renderAll (moved);
         const auto later = worst (clicksIn (play (moved, (int) (bar + only (moved).length + 4800))), beatsFrom (moved, 4, 12));
-        check (later < 1.0, "tempo follow: moved to bar 2, it is stretched for the tempo there, every click within " + juce::String (later, 3) + " ms");
+        check (later < 1.0, "tempo follow: moved to bar 2, it is stretched for the tempo there, every click within " + torq::String (later, 3) + " ms");
     }
 
     void testWarps()
@@ -177,7 +177,7 @@ namespace
         auto s = session (120.0, clicks (120.0, 8, { { 3, 1440 } }));
         const auto id = only (s).id;
         SessionEdits::setClipTempo (s, id, 120.0);
-        const auto lateFrame = (juce::int64) std::llround (3 * 24000.0) + 1440;
+        const auto lateFrame = (torq::int64) std::llround (3 * 24000.0) + 1440;
         const auto bad = SessionEdits::setWarpMarkers (s, id, { { 0, 1.0 } }) || SessionEdits::setWarpMarkers (s, id, { { 1000, 2.0 }, { 900, 3.0 } });
         const auto set = SessionEdits::setWarpMarkers (s, id, { { 2 * 24000, 2.0 }, { lateFrame, 3.0 }, { 4 * 24000, 4.0 } });
         TempoFollow::renderAll (s);
@@ -185,7 +185,7 @@ namespace
         const auto miss = worst (heard, beatsFrom (s, 0, 8));
         check (! bad && set && miss < 1.0 && heard.size() == 8 && std::abs ((double) (heard[3] - 3 * 24000)) * 1000.0 / rate < 1.0,
                "tempo follow: a warp marker pins a late click to its beat, and the clicks either side stay on theirs, each within "
-                   + juce::String (miss, 3) + " ms; markers out of order are refused");
+                   + torq::String (miss, 3) + " ms; markers out of order are refused");
 
         // Markers in the stretched clip's span change its length, and keep the part it plays.
         const auto span = TempoFollow::spanOf (s, only (s));
@@ -195,28 +195,28 @@ namespace
 
     void testFile()
     {
-        const auto dir = juce::File::createTempFile ("tqtempo");
+        const auto dir = torq::File::createTempFile ("tqtempo");
         dir.createDirectory();
         const auto wav = dir.getChildFile ("loop 100bpm.wav");
         const auto audio = clicks (100.0, 8, { { 5, 960 } });
 
         {
-            juce::WavAudioFormat format;
-            std::unique_ptr<juce::OutputStream> out (wav.createOutputStream());
-            auto writer = format.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
-                                                           .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+            torq::WavAudioFormat format;
+            std::unique_ptr<torq::OutputStream> out (wav.createOutputStream());
+            auto writer = format.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
+                                                           .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint));
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
         }
 
         auto s = session (120.0, audio, wav);
         const auto id = only (s).id;
         SessionEdits::setClipTempo (s, id, 100.0);
-        SessionEdits::setWarpMarkers (s, id, { { (juce::int64) std::llround (5 * 28800.0) + 960, 5.0 } });
+        SessionEdits::setWarpMarkers (s, id, { { (torq::int64) std::llround (5 * 28800.0) + 960, 5.0 } });
         SessionEdits::moveClip (s, id, 0, 24000);
         TempoFollow::renderAll (s);
 
         const auto file = dir.getChildFile ("session.tqs");
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         formats.registerBasicFormats();
         const auto error = SessionFile::save (s, file);
         auto loaded = SessionFile::load (file, formats);
@@ -226,7 +226,7 @@ namespace
         TempoFollow::renderAll (loaded.state);
         const auto& again = loaded.state.tracks[0].clips[0];
         auto same = again.audio->getNumFrames() == only (s).audio->getNumFrames();
-        juce::AudioBuffer<float> x (2, (int) again.audio->getNumFrames()), y (2, (int) again.audio->getNumFrames());
+        torq::AudioBuffer<float> x (2, (int) again.audio->getNumFrames()), y (2, (int) again.audio->getNumFrames());
         again.audio->read (x, 0, 0, x.getNumSamples());
         only (s).audio->read (y, 0, 0, y.getNumSamples());
 
@@ -247,25 +247,25 @@ namespace
 
         const auto a = AudioEdits::fromBuffer (clicks (100.0, 16));
         const auto b = AudioEdits::fromBuffer (clicks (132.0, 16));
-        juce::AudioBuffer<float> tone (2, 96000);
+        torq::AudioBuffer<float> tone (2, 96000);
 
         for (int i = 0; i < tone.getNumSamples(); ++i)
             for (int ch = 0; ch < 2; ++ch)
-                tone.setSample (ch, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+                tone.setSample (ch, i, 0.5f * (float) std::sin (torq::MathConstants<double>::twoPi * 440.0 * i / rate));
 
         const auto steady = AudioEdits::fromBuffer (std::move (tone));
         const auto ta = TempoFollow::detectTempo (*a, 0, a->getNumFrames(), rate);
         const auto tb = TempoFollow::detectTempo (*b, 0, b->getNumFrames(), rate);
         check (ta.has_value() && std::abs (*ta - 100.0) <= 0.5 && tb.has_value() && std::abs (*tb - 132.0) <= 0.5
                    && ! TempoFollow::detectTempo (*steady, 0, steady->getNumFrames(), rate).has_value(),
-               "tempo follow: a click track's tempo is detected (" + juce::String (ta.value_or (0.0), 1) + " for 100, "
-                   + juce::String (tb.value_or (0.0), 1) + " for 132); a steady tone has none");
+               "tempo follow: a click track's tempo is detected (" + torq::String (ta.value_or (0.0), 1) + " for 100, "
+                   + torq::String (tb.value_or (0.0), 1) + " for 132); a steady tone has none");
 
         // Slicing at the attacks: a clip for each click.
         auto s = session (120.0, clicks (120.0, 8));
         const auto attacks = TempoFollow::transients (*only (s).audio, 0, only (s).audio->getNumFrames(), rate);
         const auto made = SessionEdits::sliceClip (s, only (s).id, attacks);
-        std::vector<juce::int64> starts;
+        std::vector<torq::int64> starts;
 
         for (auto& c : s.tracks[0].clips)
             starts.push_back (c.position);
@@ -274,7 +274,7 @@ namespace
         auto near = starts.size() == 8;
 
         for (size_t k = 0; near && k < starts.size(); ++k)
-            near = std::abs ((double) (starts[k] - (juce::int64) (k * 24000))) < 0.005 * rate;
+            near = std::abs ((double) (starts[k] - (torq::int64) (k * 24000))) < 0.005 * rate;
 
         check (made == 7 && near, "tempo follow: Slice at Transients makes a clip for each click, each starting within 5 ms of it");
     }
@@ -310,9 +310,9 @@ namespace
         // An audio edit on a following clip: the new audio plays at its own speed.
         auto edited = *live.getState();
         const auto& c = only (edited);
-        juce::AudioBuffer<float> reversed (2, (int) c.length);
+        torq::AudioBuffer<float> reversed (2, (int) c.length);
         reversed.clear();
-        const auto reversedOk = SessionEdits::reverseClip (edited, c.id, juce::File ("/takes/rev.wav"), AudioEdits::fromBuffer (std::move (reversed)), {});
+        const auto reversedOk = SessionEdits::reverseClip (edited, c.id, torq::File ("/takes/rev.wav"), AudioEdits::fromBuffer (std::move (reversed)), {});
         check (reversedOk && ! only (edited).tempoFollow.follows(), "tempo follow: reversing a following clip keeps what was heard, at its own speed");
     }
 }

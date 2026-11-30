@@ -6,10 +6,10 @@ namespace
 {
     constexpr int barHeight = 32, labelWidth = 40;
 
-    juce::String noteName (int note)
+    torq::String noteName (int note)
     {
         static const char* names[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-        return juce::String (names[((note % 12) + 12) % 12]) + juce::String (note / 12 - 1);
+        return torq::String (names[((note % 12) + 12) % 12]) + torq::String (note / 12 - 1);
     }
 
     bool isBlackKey (int note)
@@ -25,8 +25,8 @@ PitchEditor::PitchEditor()
         addAndMakeVisible (b);
 
     addAndMakeVisible (status);
-    status.setColour (juce::Label::textColourId, Theme::dimText);
-    status.setText ("Select up to 30 s of one voice or instrument, then Analyse.", juce::dontSendNotification);
+    status.setColour (torq::Label::textColourId, Theme::dimText);
+    status.setText ("Select up to 30 s of one voice or instrument, then Analyse.", torq::dontSendNotification);
 
     analyseButton.onClick = [this] { analyse(); };
     snapButton.onClick = [this]
@@ -68,14 +68,14 @@ void PitchEditor::refreshTimes()
     times = map.value_or (PitchCorrection::TimeMap {});
 }
 
-void PitchEditor::clear (const juce::String& message)
+void PitchEditor::clear (const torq::String& message)
 {
     source.reset();
     track = {};
     notes.clear();
     times = {};
     dragging = -1;
-    status.setText (message, juce::dontSendNotification);
+    status.setText (message, torq::dontSendNotification);
     refreshButtons();
     repaint();
 }
@@ -112,15 +112,15 @@ void PitchEditor::analyse()
 
     for (auto& n : notes)
     {
-        lowest = juce::jmin (lowest, n.pitch);
-        highest = juce::jmax (highest, n.pitch);
+        lowest = torq::jmin (lowest, n.pitch);
+        highest = torq::jmax (highest, n.pitch);
     }
 
     lowNote = std::floor (lowest) - 4.0;
     highNote = std::ceil (highest) + 4.0;
-    status.setText (juce::String ((int) notes.size()) + (notes.size() == 1 ? " note" : " notes")
+    status.setText (torq::String ((int) notes.size()) + (notes.size() == 1 ? " note" : " notes")
                         + Platform::keys (". Drag a note up or down (Option: in cents) or sideways in time; double-click to snap it, Cmd-click to split it, right-click to join."),
-                    juce::dontSendNotification);
+                    torq::dontSendNotification);
     refreshButtons();
     repaint();
 }
@@ -146,7 +146,7 @@ void PitchEditor::resized()
     status.setBounds (bar);
 }
 
-juce::Rectangle<int> PitchEditor::rollArea() const
+torq::Rectangle<int> PitchEditor::rollArea() const
 {
     return getLocalBounds().withTrimmedTop (barHeight).withTrimmedLeft (labelWidth).reduced (0, 2);
 }
@@ -154,7 +154,7 @@ juce::Rectangle<int> PitchEditor::rollArea() const
 float PitchEditor::xOf (double frame) const
 {
     const auto area = rollArea();
-    const auto frames = juce::jmax (1.0, (double) track.hz.size());
+    const auto frames = torq::jmax (1.0, (double) track.hz.size());
     return (float) area.getX() + (float) (frame / frames) * (float) area.getWidth();
 }
 
@@ -170,7 +170,7 @@ double PitchEditor::pitchAt (float y) const
     return lowNote + (double) ((float) area.getBottom() - y) / (double) area.getHeight() * (highNote - lowNote);
 }
 
-juce::Point<float> PitchEditor::centreOf (int note) const
+torq::Point<float> PitchEditor::centreOf (int note) const
 {
     if (note < 0 || note >= (int) notes.size())
         return {};
@@ -179,7 +179,7 @@ juce::Point<float> PitchEditor::centreOf (int note) const
     return { 0.5f * (xOf (times.toOutput (n.first)) + xOf (times.toOutput (n.end))), yOf (n.pitch + n.shiftCents / 100.0) };
 }
 
-int PitchEditor::noteAt (juce::Point<float> p) const
+int PitchEditor::noteAt (torq::Point<float> p) const
 {
     const auto half = 0.5f * (yOf (0.0) - yOf (1.0));
 
@@ -188,14 +188,14 @@ int PitchEditor::noteAt (juce::Point<float> p) const
         const auto& n = notes[(size_t) k];
         const auto y = yOf (n.pitch + n.shiftCents / 100.0);
 
-        if (p.x >= xOf (times.toOutput (n.first)) && p.x < xOf (times.toOutput (n.end)) && std::abs (p.y - y) <= juce::jmax (4.0f, half))
+        if (p.x >= xOf (times.toOutput (n.first)) && p.x < xOf (times.toOutput (n.end)) && std::abs (p.y - y) <= torq::jmax (4.0f, half))
             return k;
     }
 
     return -1;
 }
 
-void PitchEditor::paint (juce::Graphics& g)
+void PitchEditor::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
     const auto area = rollArea();
@@ -215,7 +215,7 @@ void PitchEditor::paint (juce::Graphics& g)
         if (isBlackKey (note))
         {
             g.setColour (Theme::laneAlternate);
-            g.fillRect (juce::Rectangle<float> ((float) area.getX(), top, (float) area.getWidth(), bottom - top).getIntersection (area.toFloat()));
+            g.fillRect (torq::Rectangle<float> ((float) area.getX(), top, (float) area.getWidth(), bottom - top).getIntersection (area.toFloat()));
         }
 
         if (note % 12 == 0)
@@ -227,8 +227,8 @@ void PitchEditor::paint (juce::Graphics& g)
         if (note % 12 == 0 || rowHeight >= 13.0f)
         {
             g.setColour (note % 12 == 0 ? Theme::text : Theme::dimText);
-            g.setFont (juce::jmin (11.0f, rowHeight - 1.0f));
-            g.drawText (noteName (note), 2, (int) top, labelWidth - 6, (int) (bottom - top), juce::Justification::centredRight);
+            g.setFont (torq::jmin (11.0f, rowHeight - 1.0f));
+            g.drawText (noteName (note), 2, (int) top, labelWidth - 6, (int) (bottom - top), torq::Justification::centredRight);
         }
     }
 
@@ -245,7 +245,7 @@ void PitchEditor::paint (juce::Graphics& g)
 
     for (auto moved : { false, true })
     {
-        juce::Path path;
+        torq::Path path;
         auto drawing = false;
 
         for (int f = 0; f < (int) track.hz.size(); ++f)
@@ -259,7 +259,7 @@ void PitchEditor::paint (juce::Graphics& g)
             }
 
             const auto note = 69.0 + 12.0 * std::log2 (hz / 440.0) + (moved ? shifts[(size_t) f] / 100.0 : 0.0);
-            const juce::Point<float> p (xOf (moved ? times.toOutput (f + 0.5) : f + 0.5), yOf (note));
+            const torq::Point<float> p (xOf (moved ? times.toOutput (f + 0.5) : f + 0.5), yOf (note));
 
             if (drawing)
                 path.lineTo (p);
@@ -270,7 +270,7 @@ void PitchEditor::paint (juce::Graphics& g)
         }
 
         g.setColour (moved ? Theme::accentLight : Theme::faintText);
-        g.strokePath (path, juce::PathStrokeType (moved ? 1.6f : 1.0f));
+        g.strokePath (path, torq::PathStrokeType (moved ? 1.6f : 1.0f));
     }
 
     // The notes, where they will be.
@@ -278,9 +278,9 @@ void PitchEditor::paint (juce::Graphics& g)
     {
         const auto& n = notes[(size_t) k];
         const auto y = yOf (n.pitch + n.shiftCents / 100.0);
-        const auto h = juce::jmax (6.0f, 0.7f * (yOf (0.0) - yOf (1.0)));
+        const auto h = torq::jmax (6.0f, 0.7f * (yOf (0.0) - yOf (1.0)));
         const auto left = xOf (times.toOutput (n.first)), right = xOf (times.toOutput (n.end));
-        const juce::Rectangle<float> box (left, y - 0.5f * h, juce::jmax (2.0f, right - left), h);
+        const torq::Rectangle<float> box (left, y - 0.5f * h, torq::jmax (2.0f, right - left), h);
         g.setColour ((k == dragging ? Theme::accent : Theme::accentDeep).withAlpha (0.55f));
         g.fillRoundedRectangle (box, 3.0f);
         g.setColour (Theme::accent);
@@ -290,7 +290,7 @@ void PitchEditor::paint (juce::Graphics& g)
         {
             g.setColour (Theme::textStrong);
             g.setFont (10.0f);
-            g.drawText ((n.shiftCents > 0.0 ? "+" : "") + juce::String (juce::roundToInt (n.shiftCents)), box.toNearestInt(), juce::Justification::centred);
+            g.drawText ((n.shiftCents > 0.0 ? "+" : "") + torq::String (torq::roundToInt (n.shiftCents)), box.toNearestInt(), torq::Justification::centred);
         }
     }
 
@@ -300,11 +300,11 @@ void PitchEditor::paint (juce::Graphics& g)
 int PitchEditor::frameAt (float x) const
 {
     const auto area = rollArea();
-    const auto frames = juce::jmax (1.0, (double) track.hz.size());
-    return (int) std::lround ((double) (x - (float) area.getX()) / (double) juce::jmax (1, area.getWidth()) * frames);
+    const auto frames = torq::jmax (1.0, (double) track.hz.size());
+    return (int) std::lround ((double) (x - (float) area.getX()) / (double) torq::jmax (1, area.getWidth()) * frames);
 }
 
-bool PitchEditor::splitAt (juce::Point<float> p)
+bool PitchEditor::splitAt (torq::Point<float> p)
 {
     const auto k = noteAt (p);
 
@@ -345,9 +345,9 @@ bool PitchEditor::joinWithNext (int index)
     return true;
 }
 
-juce::PopupMenu PitchEditor::menuAt (juce::Point<float> p)
+torq::PopupMenu PitchEditor::menuAt (torq::Point<float> p)
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto k = noteAt (p);
 
     if (k < 0)
@@ -362,7 +362,7 @@ juce::PopupMenu PitchEditor::menuAt (juce::Point<float> p)
     return menu;
 }
 
-void PitchEditor::mouseDown (const juce::MouseEvent& e)
+void PitchEditor::mouseDown (const torq::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
     {
@@ -370,7 +370,7 @@ void PitchEditor::mouseDown (const juce::MouseEvent& e)
         auto menu = menuAt (e.position);
 
         if (menu.getNumItems() > 0)
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 
         return;
     }
@@ -394,7 +394,7 @@ void PitchEditor::mouseDown (const juce::MouseEvent& e)
     repaint();
 }
 
-void PitchEditor::mouseDrag (const juce::MouseEvent& e)
+void PitchEditor::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragging < 0)
         return;
@@ -437,17 +437,17 @@ void PitchEditor::mouseDrag (const juce::MouseEvent& e)
     if (! e.mods.isAltDown())
         shift = (std::round (n.pitch + shift / 100.0) - n.pitch) * 100.0;
 
-    n.shiftCents = juce::jlimit (-1200.0, 1200.0, shift);
+    n.shiftCents = torq::jlimit (-1200.0, 1200.0, shift);
     repaint();
 }
 
-void PitchEditor::mouseUp (const juce::MouseEvent&)
+void PitchEditor::mouseUp (const torq::MouseEvent&)
 {
     dragging = -1;
     repaint();
 }
 
-void PitchEditor::mouseDoubleClick (const juce::MouseEvent& e)
+void PitchEditor::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (const auto k = noteAt (e.position); k >= 0)
     {

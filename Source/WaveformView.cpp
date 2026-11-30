@@ -11,37 +11,37 @@ namespace
     constexpr double minFramesPerPixel = 1.0 / 64.0;
 
     // The theme's colours, read as they are when painting.
-    const juce::Colour& background = Theme::canvas;
-    const juce::Colour& laneLine = Theme::line;
-    const juce::Colour& waveColour = Theme::waveform;
-    const juce::Colour& cursorColour = Theme::cursor;
-    const juce::Colour markerColour (0xffff8a3d);
-    const juce::Colour regionColour (0xff58a6ff);
+    const torq::Colour& background = Theme::canvas;
+    const torq::Colour& laneLine = Theme::line;
+    const torq::Colour& waveColour = Theme::waveform;
+    const torq::Colour& cursorColour = Theme::cursor;
+    const torq::Colour markerColour (0xffff8a3d);
+    const torq::Colour regionColour (0xff58a6ff);
 
     /** The lasso tool's pointer: a loop of rope trailing down to the point that draws, marked
         with a dot. Drawn at twice the size for Retina screens. */
-    juce::MouseCursor makeLassoCursor()
+    torq::MouseCursor makeLassoCursor()
     {
         constexpr int size = 24, scale = 2;
-        juce::Image image (juce::Image::ARGB, size * scale, size * scale, true);
-        juce::Graphics g (image);
-        g.addTransform (juce::AffineTransform::scale ((float) scale));
+        torq::Image image (torq::Image::ARGB, size * scale, size * scale, true);
+        torq::Graphics g (image);
+        g.addTransform (torq::AffineTransform::scale ((float) scale));
 
-        juce::Path rope;
+        torq::Path rope;
         rope.addEllipse (9.0f, 3.0f, 12.0f, 8.0f);
         rope.startNewSubPath (10.5f, 9.5f);
         rope.quadraticTo (6.0f, 12.0f, 3.5f, 19.5f);
 
-        g.setColour (juce::Colours::black);
-        g.strokePath (rope, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (juce::Colours::white);
-        g.strokePath (rope, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (juce::Colours::black);
+        g.setColour (torq::Colours::black);
+        g.strokePath (rope, torq::PathStrokeType (3.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+        g.setColour (torq::Colours::white);
+        g.strokePath (rope, torq::PathStrokeType (1.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+        g.setColour (torq::Colours::black);
         g.fillEllipse (1.5f, 17.5f, 4.0f, 4.0f);
-        g.setColour (juce::Colours::white);
+        g.setColour (torq::Colours::white);
         g.fillEllipse (2.25f, 18.25f, 2.5f, 2.5f);
 
-        return juce::MouseCursor (image, 3, 19, (float) scale);
+        return torq::MouseCursor (image, 3, 19, (float) scale);
     }
 }
 
@@ -61,12 +61,12 @@ WaveformView::~WaveformView()
 }
 
 //==============================================================================
-juce::Rectangle<int> WaveformView::getWaveArea() const
+torq::Rectangle<int> WaveformView::getWaveArea() const
 {
     return getLocalBounds().withTrimmedTop (rulerHeight + markerLaneHeight).withTrimmedBottom (scrollBarHeight);
 }
 
-juce::Rectangle<int> WaveformView::getMarkerLane() const
+torq::Rectangle<int> WaveformView::getMarkerLane() const
 {
     return getLocalBounds().withTrimmedTop (rulerHeight).withHeight (markerLaneHeight);
 }
@@ -76,7 +76,7 @@ const Markers& WaveformView::shownMarkers() const
     return draggedMarker >= 0 ? dragMarkers : engine.document.getMarkers();
 }
 
-int WaveformView::markerAt (juce::Point<float> p) const
+int WaveformView::markerAt (torq::Point<float> p) const
 {
     if (! getMarkerLane().toFloat().contains (p))
         return -1;
@@ -117,7 +117,7 @@ int WaveformView::markerAt (juce::Point<float> p) const
     return best;
 }
 
-void WaveformView::drawMarkers (juce::Graphics& g)
+void WaveformView::drawMarkers (torq::Graphics& g)
 {
     const auto lane = getMarkerLane().toFloat();
     const auto wave = getWaveArea().toFloat();
@@ -144,59 +144,59 @@ void WaveformView::drawMarkers (juce::Graphics& g)
             if (x2 < 0.0f || x1 > (float) getWidth())
                 continue;
 
-            const auto bar = juce::Rectangle<float> (x1, lane.getY() + 2.0f, juce::jmax (2.0f, x2 - x1), lane.getHeight() - 4.0f);
+            const auto bar = torq::Rectangle<float> (x1, lane.getY() + 2.0f, torq::jmax (2.0f, x2 - x1), lane.getHeight() - 4.0f);
             g.setColour (regionColour.withAlpha (active ? 0.75f : 0.45f));
             g.fillRoundedRectangle (bar, 2.0f);
             g.setColour (regionColour.withAlpha (0.08f));
-            g.fillRect (juce::Rectangle<float> (x1, wave.getY(), x2 - x1, wave.getHeight()));
+            g.fillRect (torq::Rectangle<float> (x1, wave.getY(), x2 - x1, wave.getHeight()));
             g.setColour (regionColour.withAlpha (0.6f));
             g.drawVerticalLine ((int) x1, wave.getY(), wave.getBottom());
             g.drawVerticalLine ((int) x2, wave.getY(), wave.getBottom());
             g.setColour (Theme::textStrong);
-            g.drawText (m.name, bar.reduced (4.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.drawText (m.name, bar.reduced (4.0f, 0.0f), torq::Justification::centredLeft, true);
         }
         else
         {
             if (x1 < -100.0f || x1 > (float) getWidth())
                 continue;
 
-            juce::Path flag;
+            torq::Path flag;
             flag.addTriangle (x1 - 5.0f, lane.getY() + 2.0f, x1 + 5.0f, lane.getY() + 2.0f, x1, lane.getBottom() - 2.0f);
             g.setColour (active ? Theme::textStrong : markerColour);
             g.fillPath (flag);
 
             const float dashes[] = { 4.0f, 3.0f };
             g.setColour (markerColour.withAlpha (0.7f));
-            g.drawDashedLine (juce::Line<float> (x1, wave.getY(), x1, wave.getBottom()), dashes, 2);
+            g.drawDashedLine (torq::Line<float> (x1, wave.getY(), x1, wave.getBottom()), dashes, 2);
             g.setColour (Theme::text);
-            g.drawText (m.name, juce::Rectangle<float> (x1 + 7.0f, lane.getY(), 120.0f, lane.getHeight()),
-                        juce::Justification::centredLeft, true);
+            g.drawText (m.name, torq::Rectangle<float> (x1 + 7.0f, lane.getY(), 120.0f, lane.getHeight()),
+                        torq::Justification::centredLeft, true);
         }
     }
 }
 
-double WaveformView::frameToX (juce::int64 frame) const
+double WaveformView::frameToX (torq::int64 frame) const
 {
     return ((double) frame - viewStart) / framesPerPixel;
 }
 
-juce::int64 WaveformView::xToFrame (float x) const
+torq::int64 WaveformView::xToFrame (float x) const
 {
-    const auto frame = (juce::int64) std::llround (viewStart + (double) x * framesPerPixel);
-    return juce::jlimit ((juce::int64) 0, engine.document.getNumFrames(), frame);
+    const auto frame = (torq::int64) std::llround (viewStart + (double) x * framesPerPixel);
+    return torq::jlimit ((torq::int64) 0, engine.document.getNumFrames(), frame);
 }
 
 void WaveformView::setView (double startFrame, double fpp)
 {
     const auto length = (double) engine.document.getNumFrames();
-    const auto width = juce::jmax (1, getWidth());
-    const auto maxFpp = juce::jmax (minFramesPerPixel, length / width);
+    const auto width = torq::jmax (1, getWidth());
+    const auto maxFpp = torq::jmax (minFramesPerPixel, length / width);
 
-    framesPerPixel = juce::jlimit (minFramesPerPixel, maxFpp, fpp);
-    viewStart = juce::jlimit (0.0, juce::jmax (0.0, length - framesPerPixel * width), startFrame);
+    framesPerPixel = torq::jlimit (minFramesPerPixel, maxFpp, fpp);
+    viewStart = torq::jlimit (0.0, torq::jmax (0.0, length - framesPerPixel * width), startFrame);
 
-    scrollBar.setRangeLimits (0.0, juce::jmax (1.0, length), juce::dontSendNotification);
-    scrollBar.setCurrentRange (viewStart, framesPerPixel * width, juce::dontSendNotification);
+    scrollBar.setRangeLimits (0.0, torq::jmax (1.0, length), torq::dontSendNotification);
+    scrollBar.setCurrentRange (viewStart, framesPerPixel * width, torq::dontSendNotification);
     invalidateWaveform();
 }
 
@@ -207,10 +207,10 @@ void WaveformView::zoomAround (float x, double factor)
     setView (anchor - (double) x * fpp, fpp);
 }
 
-void WaveformView::showFrames (juce::Range<double> frames)
+void WaveformView::showFrames (torq::Range<double> frames)
 {
     if (frames.getLength() > 0.0)
-        setView (frames.getStart(), frames.getLength() / juce::jmax (1, getWidth()));
+        setView (frames.getStart(), frames.getLength() / torq::jmax (1, getWidth()));
 }
 
 void WaveformView::zoomIn()        { zoomAround ((float) getWidth() * 0.5f, 0.5); }
@@ -220,14 +220,14 @@ void WaveformView::zoomToFit()     { setView (0.0, 1.0e18); }
 void WaveformView::zoomToSelection()
 {
     if (! selection.isEmpty())
-        setView ((double) selection.getStart(), (double) selection.getLength() / juce::jmax (1, getWidth()));
+        setView ((double) selection.getStart(), (double) selection.getLength() / torq::jmax (1, getWidth()));
 }
 
 //==============================================================================
-void WaveformView::setSelection (juce::Range<juce::int64> r)
+void WaveformView::setSelection (torq::Range<torq::int64> r)
 {
     const auto length = engine.document.getNumFrames();
-    r = { juce::jlimit ((juce::int64) 0, length, r.getStart()), juce::jlimit ((juce::int64) 0, length, r.getEnd()) };
+    r = { torq::jlimit ((torq::int64) 0, length, r.getStart()), torq::jlimit ((torq::int64) 0, length, r.getEnd()) };
     selection = r;
     cursor = r.getStart();
 
@@ -244,15 +244,15 @@ void WaveformView::setSelection (juce::Range<juce::int64> r)
         onSelectionChanged();
 }
 
-void WaveformView::setCursor (juce::int64 frame)
+void WaveformView::setCursor (torq::int64 frame)
 {
     setSelection ({ frame, frame });
 }
 
-void WaveformView::showFrame (juce::int64 frame)
+void WaveformView::showFrame (torq::int64 frame)
 {
     setCursor (frame);
-    const auto width = framesPerPixel * juce::jmax (1, getWidth());
+    const auto width = framesPerPixel * torq::jmax (1, getWidth());
 
     if ((double) frame < viewStart || (double) frame >= viewStart + width)
         setView ((double) frame - width * 0.1, framesPerPixel);
@@ -278,9 +278,9 @@ void WaveformView::setPlace (const FilePlace& place)
 
     setView (place.viewStart, place.framesPerPixel);
     setSelection (place.selection);
-    band = place.selection.isEmpty() ? juce::Range<double>() : place.band;
+    band = place.selection.isEmpty() ? torq::Range<double>() : place.band;
     shape = place.selection.isEmpty() ? SpectralEdit::Shape() : place.shape;
-    cursor = juce::jlimit ((juce::int64) 0, engine.document.getNumFrames(), place.cursor);
+    cursor = torq::jlimit ((torq::int64) 0, engine.document.getNumFrames(), place.cursor);
     repaint();
 }
 
@@ -301,8 +301,8 @@ void WaveformView::invalidateWaveform()
 WaveformView::Lane WaveformView::getLane (int channel, int numChannels) const
 {
     const auto area = getWaveArea();
-    const auto laneHeight = area.getHeight() / juce::jmax (1, numChannels);
-    auto lane = juce::Rectangle<int> (0, laneHeight * channel, area.getWidth(), laneHeight);
+    const auto laneHeight = area.getHeight() / torq::jmax (1, numChannels);
+    auto lane = torq::Rectangle<int> (0, laneHeight * channel, area.getWidth(), laneHeight);
 
     switch (display)
     {
@@ -311,11 +311,11 @@ WaveformView::Lane WaveformView::getLane (int channel, int numChannels) const
         case Display::both:        break;
     }
 
-    const auto wave = lane.removeFromTop (juce::roundToInt (lane.getHeight() * waveShare));
+    const auto wave = lane.removeFromTop (torq::roundToInt (lane.getHeight() * waveShare));
     return { wave, lane.withTrimmedTop (1) };
 }
 
-int WaveformView::dividerAt (juce::Point<float> p) const
+int WaveformView::dividerAt (torq::Point<float> p) const
 {
     if (display != Display::both || ! engine.document.hasAudio())
         return -1;
@@ -336,9 +336,9 @@ int WaveformView::dividerAt (juce::Point<float> p) const
 
 void WaveformView::setWaveformShare (double share)
 {
-    const auto s = juce::jlimit (0.1, 0.9, share);
+    const auto s = torq::jlimit (0.1, 0.9, share);
 
-    if (juce::exactlyEqual (s, waveShare))
+    if (torq::exactlyEqual (s, waveShare))
         return;
 
     waveShare = s;
@@ -353,7 +353,7 @@ void WaveformView::setDisplay (Display d)
     invalidateWaveform();
 }
 
-void WaveformView::drawFrequencyScale (juce::Graphics& g, juce::Rectangle<int> spectrum, double sampleRate)
+void WaveformView::drawFrequencyScale (torq::Graphics& g, torq::Rectangle<int> spectrum, double sampleRate)
 {
     g.setFont (10.0f);
     auto lastLabel = -100.0f;   // where the last label was drawn: a label too near it is left out (its tick stays)
@@ -368,25 +368,25 @@ void WaveformView::drawFrequencyScale (juce::Graphics& g, juce::Rectangle<int> s
         if (y < (float) spectrum.getY() + 6.0f || y > (float) spectrum.getBottom() - 4.0f)
             continue;
 
-        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.setColour (torq::Colours::white.withAlpha (0.25f));
         g.drawHorizontalLine ((int) y, (float) spectrum.getX(), (float) spectrum.getX() + 6.0f);
 
         if (std::abs (y - lastLabel) < 12.0f)
             continue;
 
         lastLabel = y;
-        g.setColour (juce::Colours::white.withAlpha (0.7f));
-        g.drawText (f >= 1000.0 ? juce::String (f / 1000.0, 0) + "k" : juce::String ((int) f),
-                    juce::Rectangle<float> ((float) spectrum.getX() + 8.0f, y - 6.0f, 40.0f, 12.0f),
-                    juce::Justification::centredLeft, false);
+        g.setColour (torq::Colours::white.withAlpha (0.7f));
+        g.drawText (f >= 1000.0 ? torq::String (f / 1000.0, 0) + "k" : torq::String ((int) f),
+                    torq::Rectangle<float> ((float) spectrum.getX() + 8.0f, y - 6.0f, 40.0f, 12.0f),
+                    torq::Justification::centredLeft, false);
     }
 }
 
 void WaveformView::renderWaveform()
 {
     const auto area = getWaveArea();
-    waveformImage = juce::Image (juce::Image::ARGB, juce::jmax (1, area.getWidth()), juce::jmax (1, area.getHeight()), true);
-    juce::Graphics g (waveformImage);
+    waveformImage = torq::Image (torq::Image::ARGB, torq::jmax (1, area.getWidth()), torq::jmax (1, area.getHeight()), true);
+    torq::Graphics g (waveformImage);
     g.fillAll (background);
     waveformValid = true;
 
@@ -406,7 +406,7 @@ void WaveformView::renderWaveform()
         if (ch > 0)
         {
             g.setColour (laneLine);
-            g.drawHorizontalLine (juce::jmin (lane.wave.isEmpty() ? lane.spectrum.getY() : lane.wave.getY(), area.getHeight()) - 1,
+            g.drawHorizontalLine (torq::jmin (lane.wave.isEmpty() ? lane.spectrum.getY() : lane.wave.getY(), area.getHeight()) - 1,
                                   0.0f, (float) width);
         }
 
@@ -434,35 +434,35 @@ void WaveformView::renderWaveform()
             // One min/max bar per pixel column, from the blocks' peak tables.
             for (int x = 0; x < width; ++x)
             {
-                const auto a = (juce::int64) (viewStart + x * framesPerPixel);
-                const auto b = juce::jmax (a + 1, (juce::int64) (viewStart + (x + 1) * framesPerPixel));
+                const auto a = (torq::int64) (viewStart + x * framesPerPixel);
+                const auto b = torq::jmax (a + 1, (torq::int64) (viewStart + (x + 1) * framesPerPixel));
 
                 if (a >= snapshot->getNumFrames())
                     break;
 
                 const auto peak = snapshot->getPeak (ch, a, b);
-                const auto y1 = mid - juce::jlimit (-1.0f, 1.0f, peak.getEnd() * zoom) * half;
-                const auto y2 = mid - juce::jlimit (-1.0f, 1.0f, peak.getStart() * zoom) * half;
-                g.drawVerticalLine (x, y1, juce::jmax (y1 + 1.0f, y2));
+                const auto y1 = mid - torq::jlimit (-1.0f, 1.0f, peak.getEnd() * zoom) * half;
+                const auto y2 = mid - torq::jlimit (-1.0f, 1.0f, peak.getStart() * zoom) * half;
+                g.drawVerticalLine (x, y1, torq::jmax (y1 + 1.0f, y2));
             }
         }
         else
         {
             // Zoomed in past one frame per pixel: draw the samples themselves.
-            const auto first = (juce::int64) viewStart;
-            const auto count = (int) juce::jmin ((juce::int64) (width * framesPerPixel) + 3, snapshot->getNumFrames() - first);
+            const auto first = (torq::int64) viewStart;
+            const auto count = (int) torq::jmin ((torq::int64) (width * framesPerPixel) + 3, snapshot->getNumFrames() - first);
 
             if (count <= 0)
                 continue;
 
-            juce::AudioBuffer<float> samples (channels, count);
+            torq::AudioBuffer<float> samples (channels, count);
             snapshot->read (samples, 0, first, count);
-            juce::Path path;
+            torq::Path path;
 
             for (int i = 0; i < count; ++i)
             {
                 const auto x = (float) frameToX (first + i);
-                const auto y = mid - juce::jlimit (-1.0f, 1.0f, samples.getSample (ch, i) * zoom) * half;
+                const auto y = mid - torq::jlimit (-1.0f, 1.0f, samples.getSample (ch, i) * zoom) * half;
 
                 if (i == 0)
                     path.startNewSubPath (x, y);
@@ -473,32 +473,32 @@ void WaveformView::renderWaveform()
                     g.fillEllipse (x - 2.0f, y - 2.0f, 4.0f, 4.0f);
             }
 
-            g.strokePath (path, juce::PathStrokeType (1.2f));
+            g.strokePath (path, torq::PathStrokeType (1.2f));
         }
 
         // Zoomed in vertically: the level the lane's edges stand for, at its top left.
         if (verticalZoom > 1.0 && lane.wave.getHeight() >= 40)
         {
             g.setColour (Theme::dimText);
-            g.setFont (juce::FontOptions (Theme::smallText));
-            g.drawText ("edge " + juce::String (edgeLevelDb (verticalZoom), 1) + " dB",
-                        lane.wave.withTrimmedLeft (24).withHeight (16).withWidth (90), juce::Justification::centredLeft, false);
+            g.setFont (torq::FontOptions (Theme::smallText));
+            g.drawText ("edge " + torq::String (edgeLevelDb (verticalZoom), 1) + " dB",
+                        lane.wave.withTrimmedLeft (24).withHeight (16).withWidth (90), torq::Justification::centredLeft, false);
         }
     }
 }
 
 void WaveformView::setVerticalZoom (double zoom)
 {
-    zoom = juce::jlimit (1.0, maxVerticalZoom, zoom);
+    zoom = torq::jlimit (1.0, maxVerticalZoom, zoom);
 
-    if (juce::exactlyEqual (zoom, verticalZoom))
+    if (torq::exactlyEqual (zoom, verticalZoom))
         return;
 
     verticalZoom = zoom;
     invalidateWaveform();
 }
 
-void WaveformView::drawRuler (juce::Graphics& g, juce::Rectangle<int> area)
+void WaveformView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area)
 {
     g.setColour (Theme::surface);
     g.fillRect (area);
@@ -522,12 +522,12 @@ void WaveformView::drawRuler (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (Theme::dimText);
         g.drawVerticalLine ((int) x, (float) area.getBottom() - 6.0f, (float) area.getBottom());
         g.setColour (Theme::text);
-        g.drawText (TimeFormat::rulerLabel (t, tick, rate), juce::Rectangle<float> (x + 3.0f, (float) area.getY(), 96.0f, (float) area.getHeight() - 4.0f),
-                    juce::Justification::centredLeft, false);
+        g.drawText (TimeFormat::rulerLabel (t, tick, rate), torq::Rectangle<float> (x + 3.0f, (float) area.getY(), 96.0f, (float) area.getHeight() - 4.0f),
+                    torq::Justification::centredLeft, false);
     }
 }
 
-void WaveformView::paint (juce::Graphics& g)
+void WaveformView::paint (torq::Graphics& g)
 {
     const auto area = getWaveArea();
     drawRuler (g, getLocalBounds().removeFromTop (rulerHeight));
@@ -551,7 +551,7 @@ void WaveformView::paint (juce::Graphics& g)
     // clear of the fade handles in the top corners.
     if (const auto channels = engine.document.getNumChannels(); channels > 1)
     {
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.setFont (torq::FontOptions (11.0f, torq::Font::bold));
 
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -562,24 +562,24 @@ void WaveformView::paint (juce::Graphics& g)
             if (box.getHeight() < 18 || text.isEmpty())
                 continue;
 
-            const auto label = juce::Rectangle<int> (box.getX() + 4, box.getBottom() - 17, 10 + 7 * text.length(), 14);
+            const auto label = torq::Rectangle<int> (box.getX() + 4, box.getBottom() - 17, 10 + 7 * text.length(), 14);
             g.setColour (Theme::base.withAlpha (0.7f));
             g.fillRoundedRectangle (label.toFloat(), 3.0f);
             g.setColour (Theme::text);
-            g.drawText (text, label, juce::Justification::centred, false);
+            g.drawText (text, label, torq::Justification::centred, false);
         }
     }
 
     if (! selection.isEmpty())
     {
-        const auto x1 = (float) juce::jmax (0.0, frameToX (selection.getStart()));
-        const auto x2 = (float) juce::jmin ((double) getWidth(), frameToX (selection.getEnd()));
-        const auto w = juce::jmax (1.0f, x2 - x1);
+        const auto x1 = (float) torq::jmax (0.0, frameToX (selection.getStart()));
+        const auto x2 = (float) torq::jmin ((double) getWidth(), frameToX (selection.getEnd()));
+        const auto w = torq::jmax (1.0f, x2 - x1);
 
         if (band.isEmpty() && shape.isEmpty())
         {
             g.setColour (Theme::accent.withAlpha (0.2f));
-            g.fillRect (juce::Rectangle<float> (x1, (float) area.getY(), w, (float) area.getHeight()));
+            g.fillRect (torq::Rectangle<float> (x1, (float) area.getY(), w, (float) area.getHeight()));
         }
         else if (! band.isEmpty())
         {
@@ -596,15 +596,15 @@ void WaveformView::paint (juce::Graphics& g)
 
                 const auto y1 = (float) spectrum.getY() + Spectrogram::frequencyToY (band.getEnd(), rate, spectrum.getHeight());
                 const auto y2 = (float) spectrum.getY() + Spectrogram::frequencyToY (band.getStart(), rate, spectrum.getHeight());
-                const juce::Rectangle<float> box (x1, y1, w, juce::jmax (1.0f, y2 - y1));
-                g.setColour (juce::Colours::white.withAlpha (0.12f));
+                const torq::Rectangle<float> box (x1, y1, w, torq::jmax (1.0f, y2 - y1));
+                g.setColour (torq::Colours::white.withAlpha (0.12f));
                 g.fillRect (box);
-                g.setColour (juce::Colours::white.withAlpha (0.9f));
+                g.setColour (torq::Colours::white.withAlpha (0.9f));
                 g.drawRect (box, 1.0f);
 
                 // Its corners, which drag to resize it (so do its edges).
                 for (auto corner : { box.getTopLeft(), box.getTopRight(), box.getBottomLeft(), box.getBottomRight() })
-                    g.fillRect (juce::Rectangle<float> (5.0f, 5.0f).withCentre (corner));
+                    g.fillRect (torq::Rectangle<float> (5.0f, 5.0f).withCentre (corner));
             }
         }
     }
@@ -623,18 +623,18 @@ void WaveformView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-juce::Rectangle<float> WaveformView::getFadeHandle (bool out) const
+torq::Rectangle<float> WaveformView::getFadeHandle (bool out) const
 {
     const auto area = getWaveArea().toFloat();
     const auto length = engine.document.getNumFrames();
     const auto frames = shownFade (out).frames;
     constexpr auto size = 14.0f;
     const auto x = (float) frameToX (out ? length - frames : frames);
-    const auto centre = juce::jlimit (area.getX() + size * 0.5f + 1.0f, area.getRight() - size * 0.5f - 1.0f, x);
+    const auto centre = torq::jlimit (area.getX() + size * 0.5f + 1.0f, area.getRight() - size * 0.5f - 1.0f, x);
     return { centre - size * 0.5f, area.getY() + 3.0f, size, size };
 }
 
-int WaveformView::fadeHandleAt (juce::Point<float> p) const
+int WaveformView::fadeHandleAt (torq::Point<float> p) const
 {
     if (! engine.document.hasAudio())
         return -1;
@@ -647,19 +647,19 @@ int WaveformView::fadeHandleAt (juce::Point<float> p) const
     return -1;
 }
 
-void WaveformView::dragFade (const juce::MouseEvent& e)
+void WaveformView::dragFade (const torq::MouseEvent& e)
 {
     const auto out = fadeDragged == 1;
     const auto length = engine.document.getNumFrames();
-    const auto frame = juce::jlimit ((juce::int64) 0, length, xToFrame (e.position.x));
+    const auto frame = torq::jlimit ((torq::int64) 0, length, xToFrame (e.position.x));
 
     // Sideways sets the length; up bends the curve to rise sooner (120 pixels from straight to the end).
-    pendingFade.frames = juce::jmin (out ? length - frame : frame, fades.maxFrames (engine.document, out));
-    pendingFade.curve = juce::jlimit (-1.0f, 1.0f, fadeAtDragStart.curve - (e.position.y - e.mouseDownPosition.y) / 120.0f);
+    pendingFade.frames = torq::jmin (out ? length - frame : frame, fades.maxFrames (engine.document, out));
+    pendingFade.curve = torq::jlimit (-1.0f, 1.0f, fadeAtDragStart.curve - (e.position.y - e.mouseDownPosition.y) / 120.0f);
     fadePending = true;
 
     // Put in at most 30 times a second; the timer puts in the last one.
-    if (juce::Time::getMillisecondCounterHiRes() - lastFadeApplied >= 33.0)
+    if (torq::Time::getMillisecondCounterHiRes() - lastFadeApplied >= 33.0)
         applyPendingFade();
 }
 
@@ -669,7 +669,7 @@ void WaveformView::applyPendingFade()
         return;
 
     fadePending = false;
-    lastFadeApplied = juce::Time::getMillisecondCounterHiRes();
+    lastFadeApplied = torq::Time::getMillisecondCounterHiRes();
 
     if (pendingFade != getFade (fadeDragged == 1))
         fades.set (engine.document, fadeDragged == 1, pendingFade);
@@ -677,7 +677,7 @@ void WaveformView::applyPendingFade()
     repaint();
 }
 
-void WaveformView::drawFades (juce::Graphics& g, juce::Rectangle<int> area)
+void WaveformView::drawFades (torq::Graphics& g, torq::Rectangle<int> area)
 {
     const auto channels = engine.document.getNumChannels();
     const auto length = engine.document.getNumFrames();
@@ -698,19 +698,19 @@ void WaveformView::drawFades (juce::Graphics& g, juce::Rectangle<int> area)
             for (int ch = 0; ch < channels; ++ch)
             {
                 const auto lane = getLane (ch, channels).wave.translated (area.getX(), area.getY()).toFloat();
-                const auto from = juce::jmax (startX, lane.getX()), to = juce::jmin (endX, lane.getRight());
+                const auto from = torq::jmax (startX, lane.getX()), to = torq::jmin (endX, lane.getRight());
 
                 if (lane.isEmpty() || to <= from)
                     continue;
 
-                juce::Path curve;
+                torq::Path curve;
 
                 for (auto x = from; ; x += 2.0f)
                 {
-                    const auto at = juce::jmin (x, to);
-                    const auto t = (double) (at - startX) / (double) juce::jmax (1.0f, endX - startX);
+                    const auto at = torq::jmin (x, to);
+                    const auto t = (double) (at - startX) / (double) torq::jmax (1.0f, endX - startX);
                     const auto level = FileFades::level (out ? 1.0 - t : t, fade.curve);
-                    const juce::Point<float> p (at, lane.getBottom() - level * lane.getHeight());
+                    const torq::Point<float> p (at, lane.getBottom() - level * lane.getHeight());
 
                     if (at <= from)
                         curve.startNewSubPath (p);
@@ -728,11 +728,11 @@ void WaveformView::drawFades (juce::Graphics& g, juce::Rectangle<int> area)
                 g.setColour (Theme::base.withAlpha (0.45f));
                 g.fillPath (shade);
                 g.setColour (Theme::accent);
-                g.strokePath (curve, juce::PathStrokeType (1.5f));
+                g.strokePath (curve, torq::PathStrokeType (1.5f));
             }
 
             g.setColour (Theme::accent.withAlpha (0.5f));
-            g.drawVerticalLine (juce::roundToInt (out ? startX : endX), (float) area.getY(), (float) area.getBottom());
+            g.drawVerticalLine (torq::roundToInt (out ? startX : endX), (float) area.getY(), (float) area.getBottom());
         }
 
         // The handle: an accent square holding a ramp, rising for the fade in and falling for the
@@ -741,25 +741,25 @@ void WaveformView::drawFades (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (Theme::accent);
         g.fillRoundedRectangle (handle, 3.0f);
         const auto inner = handle.reduced (3.0f);
-        juce::Path ramp;
+        torq::Path ramp;
         ramp.addTriangle (out ? inner.getTopLeft() : inner.getTopRight(), inner.getBottomLeft(), inner.getBottomRight());
-        g.setColour (juce::Colours::white.withAlpha (active ? 1.0f : 0.85f));   // on the accent in every theme
+        g.setColour (torq::Colours::white.withAlpha (active ? 1.0f : 0.85f));   // on the accent in every theme
         g.fillPath (ramp);
         g.setColour (active ? Theme::textStrong : Theme::accent.brighter (0.4f));
         g.drawRoundedRectangle (handle.reduced (0.5f), 3.0f, 1.0f);
 
         if (dragging && rate > 0.0)
         {
-            const auto text = juce::String (out ? "Fade out " : "Fade in ") + juce::String ((double) fade.frames / rate, 3) + " s, curve "
-                              + (fade.curve > 0.005f ? "+" : "") + juce::String (juce::roundToInt (fade.curve * 100.0f)) + "%";
-            g.setFont (juce::FontOptions (Theme::bodyText));
-            const auto w = (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), text) + 16.0f;
-            const auto box = juce::Rectangle<float> (out ? handle.getX() - w - 6.0f : handle.getRight() + 6.0f, handle.getY() - 2.0f, w, 18.0f)
+            const auto text = torq::String (out ? "Fade out " : "Fade in ") + torq::String ((double) fade.frames / rate, 3) + " s, curve "
+                              + (fade.curve > 0.005f ? "+" : "") + torq::String (torq::roundToInt (fade.curve * 100.0f)) + "%";
+            g.setFont (torq::FontOptions (Theme::bodyText));
+            const auto w = (float) torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), text) + 16.0f;
+            const auto box = torq::Rectangle<float> (out ? handle.getX() - w - 6.0f : handle.getRight() + 6.0f, handle.getY() - 2.0f, w, 18.0f)
                                  .constrainedWithin (area.toFloat());
             g.setColour (Theme::raised.withAlpha (0.92f));
             g.fillRoundedRectangle (box, Theme::radius);
             g.setColour (Theme::text);
-            g.drawText (text, box, juce::Justification::centred);
+            g.drawText (text, box, torq::Justification::centred);
         }
     }
 }
@@ -770,13 +770,13 @@ void WaveformView::resized()
     setView (viewStart, framesPerPixel);
 }
 
-void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
+void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
 {
     // The home screen: a welcome with buttons to start, then the recent files, sessions and
     // projects as cards with a picture of each, then where to drop a file.
-    std::vector<std::pair<juce::Rectangle<int>, juce::File>> links;
-    std::vector<std::pair<juce::Rectangle<int>, HomeAction>> buttons;
-    juce::Array<juce::File> recent;
+    std::vector<std::pair<torq::Rectangle<int>, torq::File>> links;
+    std::vector<std::pair<torq::Rectangle<int>, HomeAction>> buttons;
+    torq::Array<torq::File> recent;
 
     if (getRecentFiles != nullptr)
         for (auto& f : getRecentFiles())
@@ -785,18 +785,18 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
 
     constexpr int cardWidth = 210, cardHeight = 172, cardGap = 16, pictureHeight = 104;
     auto page = area.reduced (32, 24);
-    const auto across = juce::jlimit (1, 5, (page.getWidth() + cardGap) / (cardWidth + cardGap));
-    const auto width = juce::jmin (page.getWidth(), across * (cardWidth + cardGap) - cardGap);
+    const auto across = torq::jlimit (1, 5, (page.getWidth() + cardGap) / (cardWidth + cardGap));
+    const auto width = torq::jmin (page.getWidth(), across * (cardWidth + cardGap) - cardGap);
     const auto rows = recent.isEmpty() ? 0 : (recent.size() + across - 1) / across;
     const auto height = 44 + 26 + 54 + (rows > 0 ? 34 + rows * (cardHeight + cardGap) : 0) + 30;
-    page = page.withSizeKeepingCentre (width, juce::jmin (page.getHeight(), height)).withY (juce::jmax (page.getY(), area.getCentreY() - height / 2));
+    page = page.withSizeKeepingCentre (width, torq::jmin (page.getHeight(), height)).withY (torq::jmax (page.getY(), area.getCentreY() - height / 2));
 
     g.setColour (Theme::textStrong);
-    g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-    g.drawText ("Torqwave", page.removeFromTop (44), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (30.0f, torq::Font::bold));
+    g.drawText ("Torqwave", page.removeFromTop (44), torq::Justification::centredLeft);
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (15.0f));
-    g.drawText ("Open something you were working on, or start something new.", page.removeFromTop (26), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (15.0f));
+    g.drawText ("Open something you were working on, or start something new.", page.removeFromTop (26), torq::Justification::centredLeft);
     page.removeFromTop (14);
 
     // The buttons, each as wide as its words.
@@ -808,11 +808,11 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
     if (canContinueLeftOff != nullptr && canContinueLeftOff())
         actions.insert (actions.begin(), { HomeAction::continueLeftOff, "Continue Where You Left Off" });
 
-    g.setFont (juce::FontOptions (14.0f));
+    g.setFont (torq::FontOptions (14.0f));
 
     for (const auto& [action, label] : actions)
     {
-        const auto w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 32;
+        const auto w = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 32;
 
         if (w > row.getWidth())
             break;
@@ -826,7 +826,7 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (first ? Theme::accent : Theme::lineStrong);
         g.drawRoundedRectangle (button.toFloat().reduced (0.5f), Theme::radius, 1.0f);
         g.setColour (hovered || first ? Theme::textStrong : Theme::text);
-        g.drawText (label, button, juce::Justification::centred);
+        g.drawText (label, button, torq::Justification::centred);
         buttons.emplace_back (button, action);
     }
 
@@ -834,18 +834,18 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
 
     if (! recent.isEmpty())
     {
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
         g.setColour (Theme::dimText);
-        g.drawText ("RECENT", page.removeFromTop (20), juce::Justification::centredLeft);
+        g.drawText ("RECENT", page.removeFromTop (20), torq::Justification::centredLeft);
         page.removeFromTop (14);
 
-        const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName();
-        const auto today = juce::Time::getCurrentTime().formatted ("%Y-%m-%d");
+        const auto home = torq::File::getSpecialLocation (torq::File::userHomeDirectory).getFullPathName();
+        const auto today = torq::Time::getCurrentTime().formatted ("%Y-%m-%d");
 
         for (int i = 0; i < recent.size(); ++i)
         {
             const auto& f = recent[i];
-            const auto card = juce::Rectangle<int> (page.getX() + (i % across) * (cardWidth + cardGap), page.getY() + (i / across) * (cardHeight + cardGap),
+            const auto card = torq::Rectangle<int> (page.getX() + (i % across) * (cardWidth + cardGap), page.getY() + (i / across) * (cardHeight + cardGap),
                                                     cardWidth, cardHeight);
 
             if (card.getBottom() > area.getBottom())
@@ -872,19 +872,19 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
 
             inside.removeFromTop (6);
             g.setColour (hovered ? Theme::accentLight : Theme::textStrong);
-            g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (f.getFileNameWithoutExtension(), inside.removeFromTop (20), juce::Justification::centredLeft, true);
+            g.setFont (torq::FontOptions (14.0f, torq::Font::bold));
+            g.drawText (f.getFileNameWithoutExtension(), inside.removeFromTop (20), torq::Justification::centredLeft, true);
 
             const auto kind = Home::kindOf (f);
             const auto when = f.getLastModificationTime();
             const auto whenText = when.formatted ("%Y-%m-%d") == today ? "Today " + when.formatted ("%H:%M") : when.formatted ("%e %b %Y").trim();
-            g.setFont (juce::FontOptions (12.0f));
+            g.setFont (torq::FontOptions (12.0f));
             g.setColour (Theme::dimText);
-            g.drawText ((kind == Home::Kind::audio ? f.getFileExtension().substring (1).toUpperCase() : kind == Home::Kind::session ? juce::String ("Session") : juce::String ("Project"))
-                            + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + whenText,
-                        inside.removeFromTop (17), juce::Justification::centredLeft, true);
+            g.drawText ((kind == Home::Kind::audio ? f.getFileExtension().substring (1).toUpperCase() : kind == Home::Kind::session ? torq::String ("Session") : torq::String ("Project"))
+                            + "  " + torq::String (torq::CharPointer_UTF8 ("\xc2\xb7")) + "  " + whenText,
+                        inside.removeFromTop (17), torq::Justification::centredLeft, true);
             g.setColour (Theme::faintText);
-            g.drawText (f.getParentDirectory().getFullPathName().replace (home, "~"), inside.removeFromTop (16), juce::Justification::centredLeft, true);
+            g.drawText (f.getParentDirectory().getFullPathName().replace (home, "~"), inside.removeFromTop (16), torq::Justification::centredLeft, true);
             links.emplace_back (card, f);
         }
 
@@ -892,15 +892,15 @@ void WaveformView::drawEmpty (juce::Graphics& g, juce::Rectangle<int> area)
     }
 
     g.setColour (Theme::faintText);
-    g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("Or drop an audio file here to open it.", page.removeFromTop (24), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (13.0f));
+    g.drawText ("Or drop an audio file here to open it.", page.removeFromTop (24), torq::Justification::centredLeft);
 
     recentLinks = std::move (links);
     homeButtons = std::move (buttons);
 }
 
 //==============================================================================
-void WaveformView::mouseDown (const juce::MouseEvent& e)
+void WaveformView::mouseDown (const torq::MouseEvent& e)
 {
     if (! engine.document.hasAudio())
     {
@@ -940,7 +940,7 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
     if (e.position.y < (float) rulerHeight && ! e.mods.isPopupMenu() && ! engine.getPlayer().isPlaying()
         && engine.getPlayer().getMode() == DocumentPlayerProcessor::Mode::document)
     {
-        const auto frame = juce::jlimit ((juce::int64) 0, engine.document.getNumFrames(), xToFrame (e.position.x));
+        const auto frame = torq::jlimit ((torq::int64) 0, engine.document.getNumFrames(), xToFrame (e.position.x));
         scrubbing = true;
         engine.getPlayer().getScrubber().start (frame);
         setCursor (frame);
@@ -986,7 +986,7 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
         panning = true;
         panFromX = e.position.x;
         panFromView = viewStart;
-        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        setMouseCursor (torq::MouseCursor::DraggingHandCursor);
         return;
     }
 
@@ -1067,7 +1067,7 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
         // Extend from whichever edge is farther away.
         const auto anchorAtStart = std::abs (frame - selection.getStart()) > std::abs (frame - selection.getEnd());
         dragAnchor = anchorAtStart ? selection.getStart() : selection.getEnd();
-        setSelection (juce::Range<juce::int64>::between (dragAnchor, frame));
+        setSelection (torq::Range<torq::int64>::between (dragAnchor, frame));
     }
     else
     {
@@ -1076,7 +1076,7 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void WaveformView::mouseDrag (const juce::MouseEvent& e)
+void WaveformView::mouseDrag (const torq::MouseEvent& e)
 {
     if (! engine.document.hasAudio())
         return;
@@ -1096,15 +1096,15 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
     if (dividerChannel >= 0)
     {
         const auto area = getWaveArea();
-        const auto laneHeight = area.getHeight() / juce::jmax (1, engine.document.getNumChannels());
+        const auto laneHeight = area.getHeight() / torq::jmax (1, engine.document.getNumChannels());
         const auto top = area.getY() + laneHeight * dividerChannel;
-        setWaveformShare ((e.position.y - (float) top) / (float) juce::jmax (1, laneHeight));
+        setWaveformShare ((e.position.y - (float) top) / (float) torq::jmax (1, laneHeight));
         return;
     }
 
     if (scrubbing)
     {
-        const auto frame = juce::jlimit ((juce::int64) 0, engine.document.getNumFrames(), xToFrame (e.position.x));
+        const auto frame = torq::jlimit ((torq::int64) 0, engine.document.getNumFrames(), xToFrame (e.position.x));
         engine.getPlayer().getScrubber().moveTo (frame);
         setCursor (frame);
         return;
@@ -1117,7 +1117,7 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
 
         auto& m = dragMarkers[(size_t) draggedMarker];
         const auto length = engine.document.getNumFrames();
-        m.start = juce::jlimit ((juce::int64) 0, length - m.length, xToFrame (e.position.x) - dragGrabOffset);
+        m.start = torq::jlimit ((torq::int64) 0, length - m.length, xToFrame (e.position.x) - dragGrabOffset);
         markerWasMoved = true;
 
         if (m.isRegion())
@@ -1151,15 +1151,15 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
     {
         const auto area = getWaveArea();
         const auto spectrum = getLane (grabLane, engine.document.getNumChannels()).spectrum.translated (area.getX(), area.getY());
-        const auto y = juce::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), e.position.y);
+        const auto y = torq::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), e.position.y);
         const auto frequency = Spectrogram::yToFrequency (y - (float) spectrum.getY(), engine.document.getSampleRate(), spectrum.getHeight());
         auto time = boxTimeAtGrab;
         auto hz = boxBandAtGrab;
 
-        if ((boxGrabbed & boxLeft) != 0)    time = juce::Range<juce::int64>::between (frame, time.getEnd());
-        if ((boxGrabbed & boxRight) != 0)   time = juce::Range<juce::int64>::between (time.getStart(), frame);
-        if ((boxGrabbed & boxTop) != 0)     hz = juce::Range<double>::between (hz.getStart(), frequency);
-        if ((boxGrabbed & boxBottom) != 0)  hz = juce::Range<double>::between (frequency, hz.getEnd());
+        if ((boxGrabbed & boxLeft) != 0)    time = torq::Range<torq::int64>::between (frame, time.getEnd());
+        if ((boxGrabbed & boxRight) != 0)   time = torq::Range<torq::int64>::between (time.getStart(), frame);
+        if ((boxGrabbed & boxTop) != 0)     hz = torq::Range<double>::between (hz.getStart(), frequency);
+        if ((boxGrabbed & boxBottom) != 0)  hz = torq::Range<double>::between (frequency, hz.getEnd());
 
         band = hz;
         setSelection (time);
@@ -1170,20 +1170,20 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
     {
         const auto area = getWaveArea();
         const auto spectrum = getLane (bandLane, engine.document.getNumChannels()).spectrum.translated (area.getX(), area.getY());
-        const auto y = juce::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), e.position.y);
+        const auto y = torq::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), e.position.y);
         const auto frequency = Spectrogram::yToFrequency (y - (float) spectrum.getY(), engine.document.getSampleRate(), spectrum.getHeight());
-        band = juce::Range<double>::between (bandAnchor, frequency);
+        band = torq::Range<double>::between (bandAnchor, frequency);
     }
 
-    setSelection (juce::Range<juce::int64>::between (dragAnchor, frame));
+    setSelection (torq::Range<torq::int64>::between (dragAnchor, frame));
 }
 
-void WaveformView::mouseUp (const juce::MouseEvent&)
+void WaveformView::mouseUp (const torq::MouseEvent&)
 {
     if (panning)
     {
         panning = false;
-        setMouseCursor (tool == SpectralTool::hand ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (tool == SpectralTool::hand ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
         return;
     }
 
@@ -1247,7 +1247,7 @@ void WaveformView::mouseUp (const juce::MouseEvent&)
     repaint();
 }
 
-void WaveformView::mouseMove (const juce::MouseEvent& e)
+void WaveformView::mouseMove (const torq::MouseEvent& e)
 {
     if (! engine.document.hasAudio())
     {
@@ -1268,13 +1268,13 @@ void WaveformView::mouseMove (const juce::MouseEvent& e)
             repaint();
         }
 
-        setMouseCursor (over >= 0 || overButton >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (over >= 0 || overButton >= 0 ? torq::MouseCursor::PointingHandCursor : torq::MouseCursor::NormalCursor);
         return;
     }
 
     int channel = -1;
     const auto overSpectrum = ! spectrumAt (e.position, channel).isEmpty();
-    const auto hover = tool == SpectralTool::brush && overSpectrum && ! e.mods.isAltDown() ? e.position : juce::Point<float> (-1.0f, -1.0f);
+    const auto hover = tool == SpectralTool::brush && overSpectrum && ! e.mods.isAltDown() ? e.position : torq::Point<float> (-1.0f, -1.0f);
 
     if (hover != brushHover)
     {
@@ -1286,25 +1286,25 @@ void WaveformView::mouseMove (const juce::MouseEvent& e)
     const auto edges = (tool == SpectralTool::time || tool == SpectralTool::box) && fadeHandleAt (e.position) < 0 ? boxEdgeAt (e.position, grabLaneHere) : 0;
 
     if (edges != 0)
-        setMouseCursor (edges == (boxLeft | boxTop) ? juce::MouseCursor::TopLeftCornerResizeCursor
-                        : edges == (boxRight | boxTop) ? juce::MouseCursor::TopRightCornerResizeCursor
-                        : edges == (boxLeft | boxBottom) ? juce::MouseCursor::BottomLeftCornerResizeCursor
-                        : edges == (boxRight | boxBottom) ? juce::MouseCursor::BottomRightCornerResizeCursor
-                        : (edges & (boxLeft | boxRight)) != 0 ? juce::MouseCursor::LeftRightResizeCursor
-                                                              : juce::MouseCursor::UpDownResizeCursor);
+        setMouseCursor (edges == (boxLeft | boxTop) ? torq::MouseCursor::TopLeftCornerResizeCursor
+                        : edges == (boxRight | boxTop) ? torq::MouseCursor::TopRightCornerResizeCursor
+                        : edges == (boxLeft | boxBottom) ? torq::MouseCursor::BottomLeftCornerResizeCursor
+                        : edges == (boxRight | boxBottom) ? torq::MouseCursor::BottomRightCornerResizeCursor
+                        : (edges & (boxLeft | boxRight)) != 0 ? torq::MouseCursor::LeftRightResizeCursor
+                                                              : torq::MouseCursor::UpDownResizeCursor);
     else if (tool == SpectralTool::hand)
-        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        setMouseCursor (torq::MouseCursor::DraggingHandCursor);
     else if (tool == SpectralTool::lasso && overSpectrum && fadeHandleAt (e.position) < 0)
         setMouseCursor (lassoPointer);
     else
-        setMouseCursor (fadeHandleAt (e.position) >= 0 ? juce::MouseCursor::UpDownLeftRightResizeCursor
-                        : tool != SpectralTool::time && overSpectrum ? juce::MouseCursor::CrosshairCursor
-                        : dividerAt (e.position) >= 0 ? juce::MouseCursor::UpDownResizeCursor
-                        : markerAt (e.position) >= 0 ? juce::MouseCursor::DraggingHandCursor
-                                                     : juce::MouseCursor::NormalCursor);
+        setMouseCursor (fadeHandleAt (e.position) >= 0 ? torq::MouseCursor::UpDownLeftRightResizeCursor
+                        : tool != SpectralTool::time && overSpectrum ? torq::MouseCursor::CrosshairCursor
+                        : dividerAt (e.position) >= 0 ? torq::MouseCursor::UpDownResizeCursor
+                        : markerAt (e.position) >= 0 ? torq::MouseCursor::DraggingHandCursor
+                                                     : torq::MouseCursor::NormalCursor);
 }
 
-void WaveformView::mouseDoubleClick (const juce::MouseEvent& e)
+void WaveformView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (const auto handle = fadeHandleAt (e.position); handle >= 0)
     {
@@ -1321,16 +1321,16 @@ void WaveformView::renameMarker (int index)
 {
     const auto& markers = engine.document.getMarkers();
 
-    if (! juce::isPositiveAndBelow (index, (int) markers.size()))
+    if (! torq::isPositiveAndBelow (index, (int) markers.size()))
         return;
 
     const auto old = markers[(size_t) index];
-    auto* box = new juce::AlertWindow ("Rename", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Rename", {}, torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", old.name);
-    box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, old] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, old] (int result)
     {
         const auto name = box->getTextEditorContents ("name").trim();
 
@@ -1351,7 +1351,7 @@ void WaveformView::renameMarker (int index)
 void WaveformView::showMarkerMenu (int index)
 {
     const auto old = engine.document.getMarkers()[(size_t) index];
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem ("Rename...", [this, index] { renameMarker (index); });
     menu.addItem ("Delete " + old.name, [this, old]
     {
@@ -1363,10 +1363,10 @@ void WaveformView::showMarkerMenu (int index)
             engine.document.setMarkers (std::move (markers), "Delete " + old.name);
         }
     });
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
-void WaveformView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void WaveformView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     if (e.mods.isAltDown() && wheel.deltaY != 0.0f)
         setVerticalZoom (verticalZoom * std::pow (2.0, (double) wheel.deltaY * 2.0));
@@ -1378,13 +1378,13 @@ void WaveformView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
         zoomAround (e.position.x, std::pow (2.0, (double) -wheel.deltaY * 2.0));
 }
 
-void WaveformView::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
+void WaveformView::mouseMagnify (const torq::MouseEvent& e, float scaleFactor)
 {
     if (scaleFactor > 0.0f)
         zoomAround (e.position.x, 1.0 / (double) scaleFactor);
 }
 
-void WaveformView::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
+void WaveformView::scrollBarMoved (torq::ScrollBar*, double newRangeStart)
 {
     setView (newRangeStart, framesPerPixel);
 }
@@ -1393,34 +1393,34 @@ void WaveformView::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
 namespace
 {
     /** Audio, or a session or project (which take the place of what is open). */
-    bool opensOnDrop (const juce::File& f, juce::AudioFormatManager& formats)
+    bool opensOnDrop (const torq::File& f, torq::AudioFormatManager& formats)
     {
         return formats.findFormatForFileExtension (f.getFileExtension()) != nullptr || f.hasFileExtension ("tqsession;tqproject;sbsession;sbproject");
     }
 }
 
-bool WaveformView::isInterestedInFileDrag (const juce::StringArray& files)
+bool WaveformView::isInterestedInFileDrag (const torq::StringArray& files)
 {
     for (auto& path : files)
-        if (opensOnDrop (juce::File (path), engine.formatManager))
+        if (opensOnDrop (torq::File (path), engine.formatManager))
             return true;
 
     return false;
 }
 
-void WaveformView::filesDropped (const juce::StringArray& files, int, int)
+void WaveformView::filesDropped (const torq::StringArray& files, int, int)
 {
-    juce::Array<juce::File> audio;
+    torq::Array<torq::File> audio;
 
     for (auto& path : files)
-        if (opensOnDrop (juce::File (path), engine.formatManager))
-            audio.add (juce::File (path));
+        if (opensOnDrop (torq::File (path), engine.formatManager))
+            audio.add (torq::File (path));
 
     if (onFilesDropped != nullptr && ! audio.isEmpty())
         onFilesDropped (audio);
 }
 
-void WaveformView::changeListenerCallback (juce::ChangeBroadcaster*)
+void WaveformView::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     if (engine.document.getResetCount() != lastResetCount)
     {
@@ -1438,7 +1438,7 @@ void WaveformView::changeListenerCallback (juce::ChangeBroadcaster*)
         lastVersion = engine.document.getVersion();
         const auto length = engine.document.getNumFrames();
         setView (viewStart, framesPerPixel);
-        setSelection ({ juce::jmin (selection.getStart(), length), juce::jmin (selection.getEnd(), length) });
+        setSelection ({ torq::jmin (selection.getStart(), length), torq::jmin (selection.getEnd(), length) });
         invalidateWaveform();
     }
 
@@ -1490,17 +1490,17 @@ void WaveformView::setSpectralTool (SpectralTool t)
 
 void WaveformView::setBrushRadius (float r)
 {
-    brushRadius = juce::jlimit (minBrushRadius, maxBrushRadius, r);
+    brushRadius = torq::jlimit (minBrushRadius, maxBrushRadius, r);
     repaint();
 }
 
 void WaveformView::setBrushStrength (float s)
 {
-    brushStrength = juce::jlimit (minBrushStrength, 1.0f, std::round (s / brushStrengthStep) * brushStrengthStep);
+    brushStrength = torq::jlimit (minBrushStrength, 1.0f, std::round (s / brushStrengthStep) * brushStrengthStep);
     repaint();
 }
 
-int WaveformView::boxEdgeAt (juce::Point<float> p, int& lane) const
+int WaveformView::boxEdgeAt (torq::Point<float> p, int& lane) const
 {
     lane = -1;
 
@@ -1542,7 +1542,7 @@ int WaveformView::boxEdgeAt (juce::Point<float> p, int& lane) const
     return 0;
 }
 
-juce::Rectangle<int> WaveformView::spectrumAt (juce::Point<float> p, int& channel) const
+torq::Rectangle<int> WaveformView::spectrumAt (torq::Point<float> p, int& channel) const
 {
     const auto channels = engine.document.getNumChannels();
     const auto area = getWaveArea();
@@ -1562,19 +1562,19 @@ juce::Rectangle<int> WaveformView::spectrumAt (juce::Point<float> p, int& channe
     return {};
 }
 
-double WaveformView::octavesPerPixel (juce::Rectangle<int> spectrum) const
+double WaveformView::octavesPerPixel (torq::Rectangle<int> spectrum) const
 {
-    return std::log2 (0.5 * engine.document.getSampleRate() / Spectrogram::minFrequency) / juce::jmax (1, spectrum.getHeight());
+    return std::log2 (0.5 * engine.document.getSampleRate() / Spectrogram::minFrequency) / torq::jmax (1, spectrum.getHeight());
 }
 
-juce::Point<double> WaveformView::toShapePoint (juce::Point<float> p, juce::Rectangle<int> spectrum) const
+torq::Point<double> WaveformView::toShapePoint (torq::Point<float> p, torq::Rectangle<int> spectrum) const
 {
-    const auto y = juce::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), p.y) - (float) spectrum.getY();
+    const auto y = torq::jlimit ((float) spectrum.getY(), (float) spectrum.getBottom(), p.y) - (float) spectrum.getY();
     const auto frequency = Spectrogram::yToFrequency (y, engine.document.getSampleRate(), spectrum.getHeight());
     return { viewStart + (double) p.x * framesPerPixel, std::log2 (frequency) };
 }
 
-void WaveformView::drawAt (juce::Point<float> p, juce::Rectangle<int> spectrum)
+void WaveformView::drawAt (torq::Point<float> p, torq::Rectangle<int> spectrum)
 {
     if (shape.strokes.empty())
         shape.strokes.push_back ({});
@@ -1591,14 +1591,14 @@ void WaveformView::drawAt (juce::Point<float> p, juce::Rectangle<int> spectrum)
     }
     else if (tool == SpectralTool::brush)
     {
-        const auto dab = [this, spectrum, &stroke] (juce::Point<float> at)
+        const auto dab = [this, spectrum, &stroke] (torq::Point<float> at)
         {
             const auto c = toShapePoint (at, spectrum);
             stroke.dabs.push_back ({ c.x, c.y, (double) brushRadius * framesPerPixel, (double) brushRadius * octavesPerPixel (spectrum) });
         };
 
         // Dabs a third of the radius apart along the stroke, so it paints a smooth band.
-        const auto step = juce::jmax (1.0f, brushRadius / 3.0f);
+        const auto step = torq::jmax (1.0f, brushRadius / 3.0f);
 
         if (lastDrawn.x < 0.0f)
         {
@@ -1652,18 +1652,18 @@ bool WaveformView::undoStroke()
     return true;
 }
 
-juce::Range<juce::int64> WaveformView::shapeSpan() const
+torq::Range<torq::int64> WaveformView::shapeSpan() const
 {
     if (shape.isEmpty())
         return {};
 
     const auto span = shape.frames();
     const auto length = engine.document.getNumFrames();
-    return { juce::jlimit ((juce::int64) 0, length, (juce::int64) std::floor (span.getStart())),
-             juce::jlimit ((juce::int64) 0, length, (juce::int64) std::ceil (span.getEnd())) };
+    return { torq::jlimit ((torq::int64) 0, length, (torq::int64) std::floor (span.getStart())),
+             torq::jlimit ((torq::int64) 0, length, (torq::int64) std::ceil (span.getEnd())) };
 }
 
-void WaveformView::drawShape (juce::Graphics& g)
+void WaveformView::drawShape (torq::Graphics& g)
 {
     const auto channels = engine.document.getNumChannels();
     const auto rate = engine.document.getSampleRate();
@@ -1677,11 +1677,11 @@ void WaveformView::drawShape (juce::Graphics& g)
         if (spectrum.isEmpty())
             continue;
 
-        juce::Graphics::ScopedSaveState state (g);
+        torq::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (spectrum);
-        const auto toScreen = [&] (juce::Point<double> p)
+        const auto toScreen = [&] (torq::Point<double> p)
         {
-            return juce::Point<float> ((float) ((p.x - viewStart) / framesPerPixel),
+            return torq::Point<float> ((float) ((p.x - viewStart) / framesPerPixel),
                                        (float) spectrum.getY() + Spectrogram::frequencyToY (std::exp2 (p.y), rate, spectrum.getHeight()));
         };
 
@@ -1693,24 +1693,24 @@ void WaveformView::drawShape (juce::Graphics& g)
             // with the edge that will close it when the mouse goes up dotted faintly.
             const auto pixelsPerOctave = 1.0 / octavesPerPixel (spectrum);
 
-            const auto dashedEdge = [&g] (const juce::Path& edge)
+            const auto dashedEdge = [&g] (const torq::Path& edge)
             {
-                g.setColour (juce::Colours::black.withAlpha (0.85f));
-                g.strokePath (edge, juce::PathStrokeType (1.0f));
+                g.setColour (torq::Colours::black.withAlpha (0.85f));
+                g.strokePath (edge, torq::PathStrokeType (1.0f));
                 const float dashes[] { 4.0f, 4.0f };
-                juce::Path dashed;
-                juce::PathStrokeType (1.0f).createDashedStroke (dashed, edge, dashes, 2);
-                g.setColour (juce::Colours::white);
+                torq::Path dashed;
+                torq::PathStrokeType (1.0f).createDashedStroke (dashed, edge, dashes, 2);
+                g.setColour (torq::Colours::white);
                 g.fillPath (dashed);
             };
 
             for (auto& stroke : shape.strokes)
             {
-                juce::Path fill, outline;
+                torq::Path fill, outline;
 
                 if (stroke.lasso.size() >= 2)
                 {
-                    juce::Path p;
+                    torq::Path p;
                     p.startNewSubPath (toScreen (stroke.lasso.front()));
 
                     for (size_t i = 1; i < stroke.lasso.size(); ++i)
@@ -1719,13 +1719,13 @@ void WaveformView::drawShape (juce::Graphics& g)
                     if (shapeLane >= 0 && &stroke == &shape.strokes.back() && stroke.dabs.empty())
                     {
                         dashedEdge (p);
-                        juce::Path closing;
+                        torq::Path closing;
                         closing.startNewSubPath (toScreen (stroke.lasso.back()));
                         closing.lineTo (toScreen (stroke.lasso.front()));
                         const float dots[] { 1.5f, 3.5f };
-                        juce::Path dotted;
-                        juce::PathStrokeType (1.0f).createDashedStroke (dotted, closing, dots, 2);
-                        g.setColour (juce::Colours::white.withAlpha (0.6f));
+                        torq::Path dotted;
+                        torq::PathStrokeType (1.0f).createDashedStroke (dotted, closing, dots, 2);
+                        g.setColour (torq::Colours::white.withAlpha (0.6f));
                         g.fillPath (dotted);
                         continue;
                     }
@@ -1743,7 +1743,7 @@ void WaveformView::drawShape (juce::Graphics& g)
                 }
 
                 fill.setUsingNonZeroWinding (true);
-                g.setColour (stroke.subtract ? juce::Colours::black.withAlpha (0.45f) : juce::Colours::white.withAlpha (0.22f * stroke.strength));
+                g.setColour (stroke.subtract ? torq::Colours::black.withAlpha (0.45f) : torq::Colours::white.withAlpha (0.22f * stroke.strength));
                 g.fillPath (fill);
                 dashedEdge (outline);
             }
@@ -1752,10 +1752,10 @@ void WaveformView::drawShape (juce::Graphics& g)
         if (tool == SpectralTool::brush && brushHover.x >= 0.0f && spectrum.toFloat().contains (brushHover))
         {
             // The brush: its size, filled as strongly as it selects.
-            const auto circle = juce::Rectangle<float> (2.0f * brushRadius, 2.0f * brushRadius).withCentre (brushHover);
-            g.setColour (juce::Colours::white.withAlpha (0.3f * brushStrength));
+            const auto circle = torq::Rectangle<float> (2.0f * brushRadius, 2.0f * brushRadius).withCentre (brushHover);
+            g.setColour (torq::Colours::white.withAlpha (0.3f * brushStrength));
             g.fillEllipse (circle);
-            g.setColour (juce::Colours::white.withAlpha (0.8f));
+            g.setColour (torq::Colours::white.withAlpha (0.8f));
             g.drawEllipse (circle, 1.0f);
         }
     }

@@ -1,7 +1,7 @@
 // Samples outside an edit are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/CentreChannel.h"
 #include "TestUtils.h"
 #include "CentreChannelTests.h"
@@ -15,7 +15,7 @@ namespace
 
     AudioDocument::Snapshot snapshotOf (const std::vector<float>& left, const std::vector<float>& right)
     {
-        juce::AudioBuffer<float> b (2, (int) left.size());
+        torq::AudioBuffer<float> b (2, (int) left.size());
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -23,27 +23,27 @@ namespace
             b.setSample (1, i, right[(size_t) i]);
         }
 
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, (juce::int64) left.size() } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, (torq::int64) left.size() } };
         return std::make_shared<const AudioSnapshot> (2, std::move (segments));
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    double db (double x) { return 20.0 * std::log10 (juce::jmax (x, 1.0e-15)); }
+    double db (double x) { return 20.0 * std::log10 (torq::jmax (x, 1.0e-15)); }
 
     /** The amplitude of a tone of hz in one channel over [from, from + one second). */
-    double amplitudeAt (const juce::AudioBuffer<float>& b, int ch, double hz, int from)
+    double amplitudeAt (const torq::AudioBuffer<float>& b, int ch, double hz, int from)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + second; ++i)
         {
-            const auto w = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto w = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (ch, i) * std::cos (w);
             im += b.getSample (ch, i) * std::sin (w);
         }
@@ -51,7 +51,7 @@ namespace
         return 2.0 * std::sqrt (re * re + im * im) / second;
     }
 
-    float sine (double hz, int i) { return (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate); }
+    float sine (double hz, int i) { return (float) std::sin (torq::MathConstants<double>::twoPi * hz * i / rate); }
 
     /** Tones apart: 440 Hz in the middle (both channels), 1 kHz on the left only, 1.5 kHz on the
         right only, and 50 Hz in the middle, below the band. */
@@ -83,28 +83,28 @@ namespace
         }
 
         const auto r = readAll (*removed), k = readAll (*kept);
-        const auto change = [&] (const juce::AudioBuffer<float>& after, int ch, double hz)
+        const auto change = [&] (const torq::AudioBuffer<float>& after, int ch, double hz)
         {
             return db (amplitudeAt (after, ch, hz, 2 * second)) - db (amplitudeAt (before, ch, hz, 2 * second));
         };
 
         // Removed: the middle tone down by the reduction in both channels, the sides kept.
-        const auto middleDown = juce::jmax (change (r, 0, 440.0), change (r, 1, 440.0));
-        const auto sidesKept = juce::jmax (std::abs (change (r, 0, 1000.0)), std::abs (change (r, 1, 1500.0)));
-        const auto lowKept = juce::jmax (std::abs (change (r, 0, 50.0)), std::abs (change (r, 1, 50.0)));
+        const auto middleDown = torq::jmax (change (r, 0, 440.0), change (r, 1, 440.0));
+        const auto sidesKept = torq::jmax (std::abs (change (r, 0, 1000.0)), std::abs (change (r, 1, 1500.0)));
+        const auto lowKept = torq::jmax (std::abs (change (r, 0, 50.0)), std::abs (change (r, 1, 50.0)));
         check (middleDown < -19.5 && middleDown > -20.5 && sidesKept < 0.1 && lowKept < 0.1,
-               "centre channel: removed by 20 dB, a tone in the middle goes down " + juce::String (-middleDown, 2) + " dB in both channels, "
-               "tones on one side only keep their level (within " + juce::String (sidesKept, 3) + " dB), and one in the middle below the "
-               "band is left (within " + juce::String (lowKept, 3) + " dB)");
+               "centre channel: removed by 20 dB, a tone in the middle goes down " + torq::String (-middleDown, 2) + " dB in both channels, "
+               "tones on one side only keep their level (within " + torq::String (sidesKept, 3) + " dB), and one in the middle below the "
+               "band is left (within " + torq::String (lowKept, 3) + " dB)");
 
         // Kept alone: the sides down by the reduction, the middle kept.
-        const auto sidesDown = juce::jmax (change (k, 0, 1000.0), change (k, 1, 1500.0));
-        const auto middleKept = juce::jmax (std::abs (change (k, 0, 440.0)), std::abs (change (k, 1, 440.0)));
-        const auto lowLeft = juce::jmax (std::abs (change (k, 0, 50.0)), std::abs (change (k, 1, 50.0)));
+        const auto sidesDown = torq::jmax (change (k, 0, 1000.0), change (k, 1, 1500.0));
+        const auto middleKept = torq::jmax (std::abs (change (k, 0, 440.0)), std::abs (change (k, 1, 440.0)));
+        const auto lowLeft = torq::jmax (std::abs (change (k, 0, 50.0)), std::abs (change (k, 1, 50.0)));
         check (sidesDown < -19.5 && sidesDown > -20.5 && middleKept < 0.1 && lowLeft < 0.1,
-               "centre channel: extracted by 20 dB, tones on one side go down " + juce::String (-sidesDown, 2) + " dB, the one in the middle "
-               "keeps its level (within " + juce::String (middleKept, 3) + " dB), and below the band the mix is left (within "
-                   + juce::String (lowLeft, 3) + " dB)");
+               "centre channel: extracted by 20 dB, tones on one side go down " + torq::String (-sidesDown, 2) + " dB, the one in the middle "
+               "keeps its level (within " + torq::String (middleKept, 3) + " dB), and below the band the mix is left (within "
+                   + torq::String (lowLeft, 3) + " dB)");
     }
 
     void testMix()
@@ -113,19 +113,19 @@ namespace
         // noise on each side, as loud as each other and unrelated, in the voice's bands too.
         const auto length = 6 * second;
         std::vector<float> voice ((size_t) length), left ((size_t) length), right ((size_t) length);
-        juce::Random random (5);
+        torq::Random random (5);
         double phase = 0.0;
 
         for (int i = 0; i < length; ++i)
         {
             const auto t = i / rate;
-            phase += juce::MathConstants<double>::twoPi * 180.0 * (1.0 + 0.03 * std::sin (juce::MathConstants<double>::twoPi * 5.0 * t)) / rate;
+            phase += torq::MathConstants<double>::twoPi * 180.0 * (1.0 + 0.03 * std::sin (torq::MathConstants<double>::twoPi * 5.0 * t)) / rate;
             double buzz = 0.0;
 
             for (int h = 1; h <= 24; ++h)
                 buzz += std::sin (h * phase) / h;
 
-            const auto syllable = std::sin (juce::MathConstants<double>::twoPi * 3.0 * t) > 0.0 ? 1.0 : 0.0;
+            const auto syllable = std::sin (torq::MathConstants<double>::twoPi * 3.0 * t) > 0.0 ? 1.0 : 0.0;
             voice[(size_t) i] = (float) (0.2 * buzz * syllable);
             left[(size_t) i] = 0.1f * (2.0f * random.nextFloat() - 1.0f);
             right[(size_t) i] = 0.1f * (2.0f * random.nextFloat() - 1.0f);
@@ -151,7 +151,7 @@ namespace
 
         // How far each comes from what it should be (the sides alone; the voice alone), against
         // the power of what was to go, over the middle 4 s.
-        const auto missBy = [&] (const juce::AudioBuffer<float>& out, const std::vector<float>& wantL, const std::vector<float>& wantR,
+        const auto missBy = [&] (const torq::AudioBuffer<float>& out, const std::vector<float>& wantL, const std::vector<float>& wantR,
                                  const std::vector<float>& goneL, const std::vector<float>& goneR)
         {
             double miss = 0.0, gone = 0.0;
@@ -180,16 +180,16 @@ namespace
         const auto voiceOverNoise = 10.0 * std::log10 (power (voice) / power (left));
 
         check (voiceLeft < -15.0 && sidesLeft < -8.0,
-               "centre channel: a voice in the middle (" + juce::String (voiceOverNoise, 1) + " dB over the noise in each channel) with "
-               "unrelated noise on each side: removed, it is the noise alone but for an error " + juce::String (-voiceLeft, 1)
-                   + " dB below the voice; extracted, the voice alone but for an error " + juce::String (-sidesLeft, 1) + " dB below the noise");
+               "centre channel: a voice in the middle (" + torq::String (voiceOverNoise, 1) + " dB over the noise in each channel) with "
+               "unrelated noise on each side: removed, it is the noise alone but for an error " + torq::String (-voiceLeft, 1)
+                   + " dB below the voice; extracted, the voice alone but for an error " + torq::String (-sidesLeft, 1) + " dB below the noise");
     }
 
     void testRangeAndRefusals()
     {
         const auto in = tones();
         const auto frame = CentreChannel::frameSize (rate);
-        const juce::int64 start = second, end = 3 * second;
+        const torq::int64 start = second, end = 3 * second;
         const auto r = CentreChannel::process (*in, start, end, rate, {});
         auto outsideSame = r != nullptr, insideChanged = false;
 
@@ -217,17 +217,17 @@ namespace
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < a.getNumSamples(); ++i)
-                    largest = juce::jmax (largest, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                    largest = torq::jmax (largest, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
         }
 
         check (outsideSame && insideChanged && largest < 1.0e-5f,
                "centre channel: a range changes the audio in it and leaves the audio more than a frame outside it bit for bit; at no "
-               "reduction the mix comes back as it was (within " + juce::String (largest, 8) + ")");
+               "reduction the mix comes back as it was (within " + torq::String (largest, 8) + ")");
 
         // Mono, an empty range, settings out of range, and stopping: nothing.
-        juce::AudioBuffer<float> one (1, second);
+        torq::AudioBuffer<float> one (1, second);
         one.clear();
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (one)), 0, (juce::int64) second } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (one)), 0, (torq::int64) second } };
         const auto mono = std::make_shared<const AudioSnapshot> (1, std::move (segments));
         int calls = 0;
         const auto stopped = CentreChannel::process (*in, 0, in->getNumFrames(), rate, {}, [&] (float) { return ++calls < 2; });

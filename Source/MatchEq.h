@@ -25,7 +25,7 @@ namespace MatchEq
     };
 
     /** The profile of [start, end): nothing for less than a window (8,192 frames) or silence. */
-    std::optional<Profile> measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate);
+    std::optional<Profile> measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate);
 
     struct Settings
     {
@@ -47,5 +47,5 @@ namespace MatchEq
     /** Applies the match over [start, end): the sound's profile is measured over the range, the
         correction made against the reference and applied in linear phase. Nullptr for settings
         that aren't valid, a range too short to measure, or a reference at another rate. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Profile& reference, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Profile& reference, const Settings&);
 }

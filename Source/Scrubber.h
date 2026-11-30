@@ -22,10 +22,10 @@ public:
     void prepare (int blockSize);
 
     /** Starts scrubbing at this frame: the head is put there, silent until the target moves. */
-    void start (juce::int64 frame);
+    void start (torq::int64 frame);
 
     /** Where the head is to follow: the frame dragged over. */
-    void moveTo (juce::int64 frame);
+    void moveTo (torq::int64 frame);
 
     /** Stops: the sound fades out in a straight line over the smoothing time (10 ms). */
     void stop();
@@ -41,23 +41,23 @@ public:
         virtual ~Source() = default;
 
         /** Its length in frames (the head stays within it). */
-        virtual juce::int64 getNumFrames() const = 0;
+        virtual torq::int64 getNumFrames() const = 0;
 
         /** 1 (played on both sides) or 2. */
         virtual int getNumChannels() const = 0;
 
         /** Frames [first, first + count) into the first channels of `into` from frame 0, silence
             outside it. Audio thread. */
-        virtual void read (juce::AudioBuffer<float>& into, juce::int64 first, int count) = 0;
+        virtual void read (torq::AudioBuffer<float>& into, torq::int64 first, int count) = 0;
     };
 
     /** Adds the scrubbed sound of the audio to the first two channels of [start, start + n) of the
         buffer (a mono file on both, a file past stereo its first two channels), the device running
         at deviceRate and the audio at its own rate. Audio thread. */
-    void render (const AudioSnapshot&, double audioRate, double deviceRate, juce::AudioBuffer<float>&, int start, int n);
+    void render (const AudioSnapshot&, double audioRate, double deviceRate, torq::AudioBuffer<float>&, int start, int n);
 
     /** As render, from any source. */
-    void render (Source&, double audioRate, double deviceRate, juce::AudioBuffer<float>&, int start, int n);
+    void render (Source&, double audioRate, double deviceRate, torq::AudioBuffer<float>&, int start, int n);
 
     /** Where the head is now, in frames of the audio (for tests). */
     double getHead() const noexcept               { return head; }
@@ -68,5 +68,5 @@ private:
 
     // The audio thread's own.
     double head = 0.0, speed = 0.0, level = 0.0;
-    juce::AudioBuffer<float> window { 2, 0 };   // the first two channels' frames around the head
+    torq::AudioBuffer<float> window { 2, 0 };   // the first two channels' frames around the head
 };

@@ -4,17 +4,17 @@ namespace MaschineKit
 {
 namespace
 {
-    using juce::uint8;
-    using juce::uint16;
-    using juce::uint32;
-    using juce::uint64;
+    using torq::uint8;
+    using torq::uint16;
+    using torq::uint32;
+    using torq::uint64;
 
     constexpr char itemTag[] = "hsin", dataDomain[] = "DSIN";
     constexpr uint32 endFrame = 1, metaFrame = 108, archiveFrame = 109;
     constexpr int itemHeaderBytes = 40, frameHeaderBytes = 20, mostDepth = 16;
 
-    const juce::String notAMaschineFile = "This is not a Maschine 2/3 kit (.mxgrp) or sound (.mxsnd) file.";
-    const juce::String damagedFile = "The Maschine kit file is damaged or cut short.";
+    const torq::String notAMaschineFile = "This is not a Maschine 2/3 kit (.mxgrp) or sound (.mxsnd) file.";
+    const torq::String damagedFile = "The Maschine kit file is damaged or cut short.";
 
     //==============================================================================
     struct In
@@ -218,14 +218,14 @@ namespace
         return true;
     }
 
-    bool readPString (const uint8* d, size_t len, size_t& pos, juce::String& out, size_t maxChars = (size_t) mostNameLength)
+    bool readPString (const uint8* d, size_t len, size_t& pos, torq::String& out, size_t maxChars = (size_t) mostNameLength)
     {
         int64_t slen = 0;
 
         if (! readPint (d, len, pos, slen) || slen < 0 || (size_t) slen > maxChars || pos + (size_t) slen > len)
             return false;
 
-        out = juce::String::fromUTF8 ((const char*) (d + pos), (int) slen);
+        out = torq::String::fromUTF8 ((const char*) (d + pos), (int) slen);
         pos += (size_t) slen;
         return true;
     }
@@ -256,7 +256,7 @@ namespace
     }
 
     //==============================================================================
-    ModuleKind kindFromClassName (const juce::String& cls)
+    ModuleKind kindFromClassName (const torq::String& cls)
     {
         if (cls == "Sampler")                return ModuleKind::sampler;
         if (cls == "AudioModule" || cls == "Audio") return ModuleKind::audioModule;
@@ -296,7 +296,7 @@ namespace
         return ModuleKind::unknown;
     }
 
-    bool isEventClass (const juce::String& cls)
+    bool isEventClass (const torq::String& cls)
     {
         return cls == "NoteEvent" || cls == "FloatModulationEvent" || cls == "MidiEvent" || cls == "AudioEvent";
     }
@@ -370,7 +370,7 @@ namespace
                             const float f2 = readF32 (d, vo + 8);
                             const float f3 = readF32 (d, vo + 12);
 
-                            if (juce::exactlyEqual (f0, f1) && std::abs (f0) < 1.0e6f && std::abs (f2) < 1.0e6f && std::abs (f3) < 1.0e6f)
+                            if (torq::exactlyEqual (f0, f1) && std::abs (f0) < 1.0e6f && std::abs (f2) < 1.0e6f && std::abs (f3) < 1.0e6f)
                             {
                                 const size_t np = vo + 17;
 
@@ -411,7 +411,7 @@ namespace
                             std::memcpy (&d0, d + vo, sizeof (d0));
                             std::memcpy (&d1, d + vo + 8, sizeof (d1));
 
-                            if (std::isfinite (d0) && juce::exactlyEqual (d0, d1))
+                            if (std::isfinite (d0) && torq::exactlyEqual (d0, d1))
                             {
                                 const size_t np = vo + 33;
 
@@ -465,7 +465,7 @@ namespace
 
                             if (! gotFirst)
                             {
-                                firstInt = (int) juce::jlimit<int64_t> (INT_MIN, INT_MAX, iv);
+                                firstInt = (int) torq::jlimit<int64_t> (INT_MIN, INT_MAX, iv);
                                 gotFirst = true;
                             }
                         }
@@ -486,7 +486,7 @@ namespace
 
     //==============================================================================
     /** Checks if a string looks like an audio sample relative path. */
-    bool looksLikeAudioPath (const juce::String& s)
+    bool looksLikeAudioPath (const torq::String& s)
     {
         if (s.length() < 5 || s.length() > 512)
             return false;
@@ -512,7 +512,7 @@ namespace
             if ((sz == 1 || sz == 2) && p + 1 + (size_t) sz < modEnd)
             {
                 size_t q = p;
-                juce::String rel;
+                torq::String rel;
 
                 if (readPString (d, modEnd, q, rel, 512) && looksLikeAudioPath (rel) && isPrintableString (d + p + 1 + (size_t) sz, (size_t) rel.getNumBytesAsUTF8()))
                 {
@@ -525,7 +525,7 @@ namespace
                     if (metaPos + 2 < modEnd && d[metaPos] == 0 && d[metaPos + 1] == 0)
                         metaPos += 2;
 
-                    juce::String base, bank;
+                    torq::String base, bank;
 
                     if (readPString (d, modEnd, metaPos, base, 512) && base.isNotEmpty())
                     {
@@ -545,8 +545,8 @@ namespace
 
                     if (zp.size() >= 16)
                     {
-                        if (! zp[0].isFloat)  z.startFrame = juce::jmax (0, zp[0].i);
-                        if (! zp[1].isFloat)  z.endFrame = juce::jmax (0, zp[1].i);
+                        if (! zp[0].isFloat)  z.startFrame = torq::jmax (0, zp[0].i);
+                        if (! zp[1].isFloat)  z.endFrame = torq::jmax (0, zp[1].i);
                         if (! zp[8].isFloat && zp[8].i >= 0 && zp[8].i <= 127)   z.rootKey = zp[8].i;
                         if (! zp[9].isFloat && zp[9].i >= 0 && zp[9].i <= 127)   z.lowKey = zp[9].i;
                         if (! zp[10].isFloat && zp[10].i >= 0 && zp[10].i <= 127) z.highKey = zp[10].i;
@@ -573,7 +573,7 @@ namespace
     }
 
     /** Extracts a UTF-16LE string prefixed by a u32 character count. */
-    bool readUtf16 (const uint8* d, size_t len, size_t pos, juce::String& out, size_t maxChars = 64)
+    bool readUtf16 (const uint8* d, size_t len, size_t pos, torq::String& out, size_t maxChars = 64)
     {
         if (pos + 4 > len)
             return false;
@@ -584,12 +584,12 @@ namespace
         if (chars == 0 || chars > maxChars || pos + 4 + (size_t) chars * 2 > len)
             return false;
 
-        std::vector<juce::juce_wchar> w;
+        std::vector<torq::torq_wchar> w;
         w.reserve ((size_t) chars + 1);
 
         for (uint32 i = 0; i < chars; ++i)
         {
-            const auto c = (juce::juce_wchar) (d[pos + 4 + i * 2] | (d[pos + 4 + i * 2 + 1] << 8));
+            const auto c = (torq::torq_wchar) (d[pos + 4 + i * 2] | (d[pos + 4 + i * 2 + 1] << 8));
 
             if (c < 0x20 || c >= 0xd800)
                 return false;
@@ -598,21 +598,21 @@ namespace
         }
 
         w.push_back (0);
-        out = juce::String (juce::CharPointer_UTF32 (w.data()));
+        out = torq::String (torq::CharPointer_UTF32 (w.data()));
         return true;
     }
 
     //==============================================================================
     /** Parses every module inside a Sound or Group slice [sliceStart, sliceEnd). */
     void parseModulesInSlice (const uint8* d, size_t sliceStart, size_t sliceEnd,
-                              const std::map<int, juce::String>& classMap,
+                              const std::map<int, torq::String>& classMap,
                               std::vector<Module>& modules)
     {
         struct FoundMod
         {
             size_t bodyStart = 0;
             size_t metaPos = 0;
-            juce::String typeName;
+            torq::String typeName;
             ModuleKind kind = ModuleKind::unknown;
         };
 
@@ -630,7 +630,7 @@ namespace
         struct SlotTag
         {
             size_t pos = 0;
-            juce::String tag;
+            torq::String tag;
         };
 
         std::vector<SlotTag> tags;
@@ -639,7 +639,7 @@ namespace
         {
             if (d[p] == 'M' && d[p + 1] == 0 && std::memcmp (d + p, libTag, libTagLen) == 0)
             {
-                juce::String tag;
+                torq::String tag;
 
                 if (readUtf16 (d, sliceEnd, p + libTagLen, tag, 48))
                 {
@@ -653,7 +653,7 @@ namespace
         struct ClassHit
         {
             size_t pos = 0;
-            juce::String cls;
+            torq::String cls;
         };
 
         std::vector<ClassHit> hits;
@@ -669,7 +669,7 @@ namespace
                 while (q < sliceEnd && ((d[q] >= 'A' && d[q] <= 'Z') || (d[q] >= 'a' && d[q] <= 'z') || (d[q] >= '0' && d[q] <= '9') || d[q] == '_'))
                     ++q;
 
-                const juce::String cls ((const char*) (d + p + prefixLen), q - (p + prefixLen));
+                const torq::String cls ((const char*) (d + p + prefixLen), q - (p + prefixLen));
 
                 if (cls.isNotEmpty() && ! isEventClass (cls))
                     hits.push_back ({ q, cls });
@@ -738,7 +738,7 @@ namespace
             for (size_t i = 0; i < tags.size() && (int) found.size() < mostModules; ++i)
             {
                 const size_t tagPos = tags[i].pos;
-                juce::String typeName = tags[i].tag;
+                torq::String typeName = tags[i].tag;
                 size_t bodyStart = prevEnd;
 
                 // Look for a matching ClassHit in [prevEnd, tagPos)
@@ -819,7 +819,7 @@ namespace
                     const auto eng = scanParams (d, afterZones, fm.metaPos, 64);
 
                     if (eng.size() > 24 && eng[24].isFloat)
-                        m.samplerPitch = juce::jlimit (0.0f, 1.0f, eng[24].f);
+                        m.samplerPitch = torq::jlimit (0.0f, 1.0f, eng[24].f);
 
                     if (eng.size() > 36)
                     {
@@ -827,10 +827,10 @@ namespace
                             m.samplerFilterMode = eng[34].i;
 
                         if (eng[35].isFloat)
-                            m.samplerCutoff = juce::jlimit (0.0f, 1.0f, eng[35].f);
+                            m.samplerCutoff = torq::jlimit (0.0f, 1.0f, eng[35].f);
 
                         if (eng[36].isFloat)
-                            m.samplerResonance = juce::jlimit (0.0f, 1.0f, eng[36].f);
+                            m.samplerResonance = torq::jlimit (0.0f, 1.0f, eng[36].f);
                     }
                 }
             }
@@ -875,7 +875,7 @@ namespace
                 const float f0 = readF32 (d, p + 1);
                 const float f1 = readF32 (d, p + 5);
 
-                if (juce::exactlyEqual (f0, f1) && std::abs (f0) <= 2.0f)
+                if (torq::exactlyEqual (f0, f1) && std::abs (f0) <= 2.0f)
                 {
                     // Verify preceded by at least 2 incrementing object_id bytes
                     if (p >= searchStart + 6)
@@ -908,7 +908,7 @@ namespace
     }
 
     /** Infers DrumSynth sub-type from a pad's name when the slot only had a generic "Drumsynth" tag. */
-    ModuleKind inferDrumSynthFromName (const juce::String& padName)
+    ModuleKind inferDrumSynthFromName (const torq::String& padName)
     {
         const auto lower = padName.toLowerCase();
         if (lower.contains ("kick") || lower.contains ("bd") || lower.contains ("bassdrum")) return ModuleKind::kick;
@@ -922,32 +922,32 @@ namespace
     //==============================================================================
     // Writer helpers (for synthetic unit / round-trip / fuzz tests)
 
-    void appendU16 (juce::MemoryBlock& b, uint16 v)
+    void appendU16 (torq::MemoryBlock& b, uint16 v)
     {
         const uint8 bytes[2] { (uint8) (v & 0xff), (uint8) (v >> 8) };
         b.append (bytes, 2);
     }
 
-    void appendU32 (juce::MemoryBlock& b, uint32 v)
+    void appendU32 (torq::MemoryBlock& b, uint32 v)
     {
         const uint8 bytes[4] { (uint8) (v & 0xff), (uint8) ((v >> 8) & 0xff), (uint8) ((v >> 16) & 0xff), (uint8) (v >> 24) };
         b.append (bytes, 4);
     }
 
-    void appendU64 (juce::MemoryBlock& b, uint64 v)
+    void appendU64 (torq::MemoryBlock& b, uint64 v)
     {
         appendU32 (b, (uint32) (v & 0xffffffffu));
         appendU32 (b, (uint32) (v >> 32));
     }
 
-    void appendF32 (juce::MemoryBlock& b, float v)
+    void appendF32 (torq::MemoryBlock& b, float v)
     {
         uint32 bits = 0;
         std::memcpy (&bits, &v, sizeof (bits));
         appendU32 (b, bits);
     }
 
-    void appendPint (juce::MemoryBlock& b, int64_t v)
+    void appendPint (torq::MemoryBlock& b, int64_t v)
     {
         if (v == 0)
         {
@@ -972,7 +972,7 @@ namespace
         b.append (bytes, (size_t) n);
     }
 
-    void appendPString (juce::MemoryBlock& b, const juce::String& s)
+    void appendPString (torq::MemoryBlock& b, const torq::String& s)
     {
         const auto utf8 = s.toRawUTF8();
         const auto n = (int64_t) std::strlen (utf8);
@@ -982,13 +982,13 @@ namespace
             b.append (utf8, (size_t) n);
     }
 
-    void appendOids (juce::MemoryBlock& b, int& oid, int count)
+    void appendOids (torq::MemoryBlock& b, int& oid, int count)
     {
         for (int i = 0; i < count; ++i)
             appendPint (b, oid++);
     }
 
-    void appendFloatParam (juce::MemoryBlock& b, int& oid, float v, int oidCount = 4)
+    void appendFloatParam (torq::MemoryBlock& b, int& oid, float v, int oidCount = 4)
     {
         appendOids (b, oid, oidCount);
         const uint8 z = 0;
@@ -1000,7 +1000,7 @@ namespace
         b.append (&z, 1);
     }
 
-    void appendIntParam (juce::MemoryBlock& b, int& oid, int v, int oidCount = 4)
+    void appendIntParam (torq::MemoryBlock& b, int& oid, int v, int oidCount = 4)
     {
         appendOids (b, oid, oidCount);
         const uint8 z = 0;
@@ -1012,9 +1012,9 @@ namespace
         b.append (&z, 1);
     }
 
-    juce::MemoryBlock makeFrame (const char* domain, uint32 id, const juce::MemoryBlock& inner, const juce::MemoryBlock& payload)
+    torq::MemoryBlock makeFrame (const char* domain, uint32 id, const torq::MemoryBlock& inner, const torq::MemoryBlock& payload)
     {
-        juce::MemoryBlock out;
+        torq::MemoryBlock out;
         const uint64 total = (uint64) frameHeaderBytes + inner.getSize() + payload.getSize();
         appendU64 (out, total);
         out.append (domain, 4);
@@ -1030,9 +1030,9 @@ namespace
         return out;
     }
 
-    juce::MemoryBlock makeEndFrame()
+    torq::MemoryBlock makeEndFrame()
     {
-        juce::MemoryBlock out;
+        torq::MemoryBlock out;
         appendU64 (out, 24);
         out.append (dataDomain, 4);
         appendU32 (out, endFrame);
@@ -1041,9 +1041,9 @@ namespace
         return out;
     }
 
-    juce::MemoryBlock makeItem (const juce::MemoryBlock& frame, const std::vector<juce::MemoryBlock>& children = {})
+    torq::MemoryBlock makeItem (const torq::MemoryBlock& frame, const std::vector<torq::MemoryBlock>& children = {})
     {
-        juce::MemoryBlock tail;
+        torq::MemoryBlock tail;
         appendU32 (tail, 1);
         appendU32 (tail, (uint32) children.size());
 
@@ -1055,7 +1055,7 @@ namespace
             tail.append (c.getData(), c.getSize());
         }
 
-        juce::MemoryBlock out;
+        torq::MemoryBlock out;
         const uint64 total = (uint64) itemHeaderBytes + frame.getSize() + tail.getSize();
         appendU64 (out, total);
         appendU32 (out, 1);
@@ -1067,7 +1067,7 @@ namespace
         return out;
     }
 
-    juce::String classNameForKind (ModuleKind k, const juce::String& fallback)
+    torq::String classNameForKind (ModuleKind k, const torq::String& fallback)
     {
         switch (k)
         {
@@ -1114,7 +1114,7 @@ namespace
 }
 
 //==============================================================================
-juce::String kindName (ModuleKind k)
+torq::String kindName (ModuleKind k)
 {
     switch (k)
     {
@@ -1159,7 +1159,7 @@ juce::String kindName (ModuleKind k)
     return "Module";
 }
 
-bool isSafeRelativePath (const juce::String& relativePath)
+bool isSafeRelativePath (const torq::String& relativePath)
 {
     if (relativePath.isEmpty() || relativePath.length() > 512)
         return false;
@@ -1169,7 +1169,7 @@ bool isSafeRelativePath (const juce::String& relativePath)
     if (norm.startsWithChar ('/') || (norm.length() >= 2 && norm[1] == ':'))
         return false;
 
-    const auto parts = juce::StringArray::fromTokens (norm, "/", "");
+    const auto parts = torq::StringArray::fromTokens (norm, "/", "");
 
     if (parts.isEmpty())
         return false;
@@ -1187,17 +1187,17 @@ bool isSafeRelativePath (const juce::String& relativePath)
     return true;
 }
 
-juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::File& library)
+torq::File resolve (const Zone& zone, const torq::File& kitFile, const torq::File& library)
 {
     if (! isSafeRelativePath (zone.relativePath))
         return {};
 
     const auto norm = zone.relativePath.replaceCharacter ('\\', '/');
-    const auto parts = juce::StringArray::fromTokens (norm, "/", "");
+    const auto parts = torq::StringArray::fromTokens (norm, "/", "");
 
-    auto walkFrom = [&] (const juce::File& root) -> juce::File
+    auto walkFrom = [&] (const torq::File& root) -> torq::File
     {
-        if (root == juce::File())
+        if (root == torq::File())
             return {};
 
         auto cur = root;
@@ -1211,7 +1211,7 @@ juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::Fil
     // 1. Walk up from the kit file's directory (standard NI layout: <Library>/Groups/Kits/Foo.mxgrp -> <Library>/Samples/...)
     auto dir = kitFile.isDirectory() ? kitFile : kitFile.getParentDirectory();
 
-    for (int up = 0; up < 5 && dir != juce::File(); ++up)
+    for (int up = 0; up < 5 && dir != torq::File(); ++up)
     {
         const auto candidate = walkFrom (dir);
 
@@ -1229,7 +1229,7 @@ juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::Fil
     // 2. Check the kit's stored basePath directly (if it happens to exist on this machine)
     if (zone.basePath.isNotEmpty())
     {
-        const juce::File base (zone.basePath.replaceCharacter ('\\', '/'));
+        const torq::File base (zone.basePath.replaceCharacter ('\\', '/'));
 
         if (base.isDirectory())
         {
@@ -1241,7 +1241,7 @@ juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::Fil
     }
 
     // 3. Look under a user-supplied library folder (full relative path, then longest trailing suffix)
-    if (library != juce::File() && library.isDirectory())
+    if (library != torq::File() && library.isDirectory())
     {
         for (int skip = 0; skip < parts.size(); ++skip)
         {
@@ -1266,7 +1266,7 @@ juce::File resolve (const Zone& zone, const juce::File& kitFile, const juce::Fil
 }
 
 //==============================================================================
-juce::String read (const void* data, size_t size, Kit& kit)
+torq::String read (const void* data, size_t size, Kit& kit)
 {
     kit = {};
 
@@ -1274,7 +1274,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
         return notAMaschineFile;
 
     if (size > mostFileBytes)
-        return "This Maschine file is larger than the " + juce::File::descriptionOfSizeInBytes ((juce::int64) mostFileBytes) + " limit.";
+        return "This Maschine file is larger than the " + torq::File::descriptionOfSizeInBytes ((torq::int64) mostFileBytes) + " limit.";
 
     In whole { static_cast<const uint8*> (data), size, 0, true };
 
@@ -1317,7 +1317,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
             // First UTF-16LE string after the 16-byte header inside frame 108
             for (size_t p = 8; p + 8 < std::min<size_t> (meta.size, 64); p += 4)
             {
-                juce::String nm;
+                torq::String nm;
 
                 if (readUtf16 (meta.data, meta.size, p, nm, 80) && nm.length() >= 2)
                 {
@@ -1355,7 +1355,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
     const size_t n = archive.size - archOff;
 
     // 1. Build class_id -> NI::MASCHINE::DATA::<ClassName> map
-    std::map<int, juce::String> classMap;
+    std::map<int, torq::String> classMap;
     const char nsPrefix[] = "NI::MASCHINE::DATA::";
     constexpr size_t nsLen = sizeof (nsPrefix) - 1;
 
@@ -1369,7 +1369,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
                 ++q;
 
             const size_t fullLen = q - p;
-            const juce::String shortName ((const char*) (d + p + nsLen), q - (p + nsLen));
+            const torq::String shortName ((const char*) (d + p + nsLen), q - (p + nsLen));
 
             if (p >= 4 && d[p - 2] == 1 && (size_t) d[p - 1] == fullLen)
             {
@@ -1390,7 +1390,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
     {
         size_t namePos = 0;
         size_t afterName = 0;
-        juce::String name;
+        torq::String name;
     };
 
     std::vector<Entry> entries;
@@ -1420,7 +1420,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
                         size_t checkNext = curA + 1 + 17;
                         if (readPint (d, n, checkNext, v4) && v4 == v0 + 4)
                         {
-                            entries.push_back ({ p + 2, curA, juce::String::fromUTF8 ((const char*) (d + p + 2), (int) slen) });
+                            entries.push_back ({ p + 2, curA, torq::String::fromUTF8 ((const char*) (d + p + 2), (int) slen) });
                             p = checkNext;
                             continue;
                         }
@@ -1434,7 +1434,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
                         if (readPint (d, n, checkNext, n3) && n3 == v0 + 3
                             && readPint (d, n, checkNext, n4) && n4 == v0 + 4)
                         {
-                            entries.push_back ({ p + 2, cur, juce::String::fromUTF8 ((const char*) (d + p + 2), (int) slen) });
+                            entries.push_back ({ p + 2, cur, torq::String::fromUTF8 ((const char*) (d + p + 2), (int) slen) });
                             p = checkNext;
                             continue;
                         }
@@ -1480,7 +1480,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
     if (kit.isGroup && noteEventClassId >= 0)
     {
         // Pattern header hint (name, length, BPM) from entries after Group entry (#16)
-        juce::String patName = kit.name.isNotEmpty() ? (kit.name + " Pattern") : "Pattern 1";
+        torq::String patName = kit.name.isNotEmpty() ? (kit.name + " Pattern") : "Pattern 1";
         double patBpm = 0.0;
         double patLenBeats = 16.0;
 
@@ -1583,7 +1583,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
                         PatternNote pn;
                         pn.soundIndex = (int) i;
                         pn.startBeat = (double) curTick / 960.0;
-                        pn.durationBeats = juce::jmax (0.0625, (double) dur / 960.0);
+                        pn.durationBeats = torq::jmax (0.0625, (double) dur / 960.0);
                         pn.pitch = (int) pitch;
                         pn.velocity = (int) vel;
                         maxEndBeat = std::max (maxEndBeat, pn.startBeat + pn.durationBeats);
@@ -1623,7 +1623,7 @@ juce::String read (const void* data, size_t size, Kit& kit)
     return {};
 }
 
-juce::String read (const juce::File& file, Kit& kit)
+torq::String read (const torq::File& file, Kit& kit)
 {
     kit = {};
 
@@ -1636,9 +1636,9 @@ juce::String read (const juce::File& file, Kit& kit)
         return notAMaschineFile;
 
     if ((size_t) length > mostFileBytes)
-        return "This Maschine file is larger than the " + juce::File::descriptionOfSizeInBytes ((juce::int64) mostFileBytes) + " limit.";
+        return "This Maschine file is larger than the " + torq::File::descriptionOfSizeInBytes ((torq::int64) mostFileBytes) + " limit.";
 
-    juce::MemoryBlock bytes;
+    torq::MemoryBlock bytes;
 
     if (! file.loadFileAsData (bytes))
         return "Could not read " + file.getFileName() + ".";
@@ -1652,9 +1652,9 @@ juce::String read (const juce::File& file, Kit& kit)
 }
 
 //==============================================================================
-juce::MemoryBlock write (const Kit& kit)
+torq::MemoryBlock write (const Kit& kit)
 {
-    juce::MemoryBlock arch;
+    torq::MemoryBlock arch;
     // Standard 24-byte prefix before portable_binary_iarchive signature
     appendU32 (arch, 1);
     appendU32 (arch, 1);
@@ -1669,7 +1669,7 @@ juce::MemoryBlock write (const Kit& kit)
     appendPint (arch, 1);
 
     int oid = 200;
-    std::map<juce::String, int> registeredClassId;
+    std::map<torq::String, int> registeredClassId;
     int nextClassId = 40;
 
     auto writeModule = [&] (const Module& m)
@@ -1763,7 +1763,7 @@ juce::MemoryBlock write (const Kit& kit)
         }
 
         // Trailing UTF-16 "Maschine 2.0 Library" + module tag
-        const juce::String libStr ("Maschine 2.0 Library");
+        const torq::String libStr ("Maschine 2.0 Library");
 
         for (int i = 0; i < libStr.length(); ++i)
             appendU16 (arch, (uint16) libStr[i]);
@@ -1795,7 +1795,7 @@ juce::MemoryBlock write (const Kit& kit)
 
         // Sound name header: 0x00 + PString + 4 sequential oids + 0x00 + 17 bytes + oid+4
         arch.append (&zero, 1);
-        appendPString (arch, s.name.isNotEmpty() ? s.name : ("Pad " + juce::String (s.index + 1)));
+        appendPString (arch, s.name.isNotEmpty() ? s.name : ("Pad " + torq::String (s.index + 1)));
         appendFloatParam (arch, oid, 0.0f, 4);
         appendIntParam (arch, oid, 0, 5);
         appendIntParam (arch, oid, 0, 4);
@@ -1812,7 +1812,7 @@ juce::MemoryBlock write (const Kit& kit)
     if (kit.isGroup && ! kit.groupFx.empty())
     {
         for (int i = (int) kit.sounds.size(); i < 16; ++i)
-            writeSound ({ i, "Empty " + juce::String (i + 1), 0.75f, 0.0f, {} });
+            writeSound ({ i, "Empty " + torq::String (i + 1), 0.75f, 0.0f, {} });
 
         Sound grp;
         grp.index = 16;
@@ -1825,7 +1825,7 @@ juce::MemoryBlock write (const Kit& kit)
     const auto payloadItem = makeItem (makeFrame (dataDomain, archiveFrame, makeEndFrame(), arch));
     const auto innerItem = makeItem (makeFrame (dataDomain, 101, makeEndFrame(), {}), { payloadItem });
 
-    juce::MemoryBlock rootTail;
+    torq::MemoryBlock rootTail;
     appendU32 (rootTail, 1);
     appendU32 (rootTail, 1);
     appendU32 (rootTail, 0);
@@ -1833,7 +1833,7 @@ juce::MemoryBlock write (const Kit& kit)
     rootTail.append (innerItem.getData(), innerItem.getSize());
 
     const auto rootFrame = makeFrame (dataDomain, 118, makeEndFrame(), {});
-    juce::MemoryBlock out;
+    torq::MemoryBlock out;
     const uint64 total = (uint64) itemHeaderBytes + rootFrame.getSize() + rootTail.getSize();
     appendU64 (out, total);
     appendU32 (out, 1);
@@ -1845,29 +1845,29 @@ juce::MemoryBlock write (const Kit& kit)
     return out;
 }
 
-juce::MidiFile buildMidiFile (const Pattern& pat, const std::map<int, int>& soundToNote, double fallbackBpm)
+torq::MidiFile buildMidiFile (const Pattern& pat, const std::map<int, int>& soundToNote, double fallbackBpm)
 {
     constexpr int tpq = 960;
-    juce::MidiFile mf;
+    torq::MidiFile mf;
     mf.setTicksPerQuarterNote (tpq);
 
-    juce::MidiMessageSequence seq;
-    const double bpm = pat.bpm > 0.0 ? pat.bpm : juce::jlimit (40.0, 240.0, fallbackBpm);
-    seq.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::llround (60000000.0 / bpm)), 0.0);
+    torq::MidiMessageSequence seq;
+    const double bpm = pat.bpm > 0.0 ? pat.bpm : torq::jlimit (40.0, 240.0, fallbackBpm);
+    seq.addEvent (torq::MidiMessage::tempoMetaEvent ((int) std::llround (60000000.0 / bpm)), 0.0);
 
     if (pat.name.isNotEmpty())
-        seq.addEvent (juce::MidiMessage::textMetaEvent (3, pat.name), 0.0);
+        seq.addEvent (torq::MidiMessage::textMetaEvent (3, pat.name), 0.0);
 
     for (auto& n : pat.notes)
     {
         const auto it = soundToNote.find (n.soundIndex);
-        const int midiNote = juce::jlimit (0, 127, it != soundToNote.end() ? it->second : (36 + n.soundIndex));
-        const double onTick = juce::jmax (0.0, n.startBeat * (double) tpq);
-        const double offTick = onTick + juce::jmax (30.0, n.durationBeats * (double) tpq);
-        const auto vel = (juce::uint8) juce::jlimit (1, 127, n.velocity);
+        const int midiNote = torq::jlimit (0, 127, it != soundToNote.end() ? it->second : (36 + n.soundIndex));
+        const double onTick = torq::jmax (0.0, n.startBeat * (double) tpq);
+        const double offTick = onTick + torq::jmax (30.0, n.durationBeats * (double) tpq);
+        const auto vel = (torq::uint8) torq::jlimit (1, 127, n.velocity);
 
-        seq.addEvent (juce::MidiMessage::noteOn (10, midiNote, vel), onTick);
-        seq.addEvent (juce::MidiMessage::noteOff (10, midiNote), offTick);
+        seq.addEvent (torq::MidiMessage::noteOn (10, midiNote, vel), onTick);
+        seq.addEvent (torq::MidiMessage::noteOff (10, midiNote), offTick);
     }
 
     seq.sort();
@@ -1876,13 +1876,13 @@ juce::MidiFile buildMidiFile (const Pattern& pat, const std::map<int, int>& soun
     return mf;
 }
 
-juce::String exportPatternToMidi (const Pattern& pat, const std::map<int, int>& soundToNote, const juce::File& outFile, double fallbackBpm)
+torq::String exportPatternToMidi (const Pattern& pat, const std::map<int, int>& soundToNote, const torq::File& outFile, double fallbackBpm)
 {
     if (pat.notes.empty())
         return "This Maschine pattern has no notes to export.";
 
     const auto mf = buildMidiFile (pat, soundToNote, fallbackBpm);
-    juce::FileOutputStream out (outFile);
+    torq::FileOutputStream out (outFile);
 
     if (! out.openedOk())
         return "Could not create " + outFile.getFileName() + ".";

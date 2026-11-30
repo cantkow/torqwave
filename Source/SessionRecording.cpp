@@ -2,13 +2,13 @@
 
 namespace SessionRecording
 {
-Result land (SessionState& state, const std::vector<std::pair<juce::uint32, Recorder*>>& tracks,
-             const std::map<Recorder*, Recorder::Take>& takes, juce::int64 punchIn, juce::int64 punchOut,
+Result land (SessionState& state, const std::vector<std::pair<torq::uint32, Recorder*>>& tracks,
+             const std::map<Recorder*, Recorder::Take>& takes, torq::int64 punchIn, torq::int64 punchOut,
              int roundTripLatency, bool looped, const Save& save)
 {
     struct Saved
     {
-        juce::File file;
+        torq::File file;
         AudioDocument::Snapshot audio;
         std::vector<Recorder::Placement> passes;
     };
@@ -44,7 +44,7 @@ Result land (SessionState& state, const std::vector<std::pair<juce::uint32, Reco
             const AudioSnapshot takeAudio (take.clip.numChannels, take.clip.segments);
             const auto clip = AudioEdits::copy (takeAudio, entry.passes.front().takeStart, entry.passes.back().takeEnd, take.clip.sampleRate);
             entry.audio = std::make_shared<const AudioSnapshot> (clip.numChannels, clip.segments);
-            entry.file = save (entry.audio, track >= 0 ? next.tracks[(size_t) track].name : juce::String ("Take"), result.error);
+            entry.file = save (entry.audio, track >= 0 ? next.tracks[(size_t) track].name : torq::String ("Take"), result.error);
 
             if (result.error.isNotEmpty())
                 return { 0, 0, result.error };
@@ -59,7 +59,7 @@ Result land (SessionState& state, const std::vector<std::pair<juce::uint32, Reco
 
         if (looped && entry.passes.size() > 1)
         {
-            std::vector<juce::int64> offsets;
+            std::vector<torq::int64> offsets;
 
             for (auto& pass : entry.passes)
                 offsets.push_back (pass.takeStart - first.takeStart);
@@ -72,30 +72,30 @@ Result land (SessionState& state, const std::vector<std::pair<juce::uint32, Reco
         }
 
         ++result.landed;
-        result.mostPasses = juce::jmax (result.mostPasses, (int) entry.passes.size());
+        result.mostPasses = torq::jmax (result.mostPasses, (int) entry.passes.size());
     }
 
     state = std::move (next);
     return result;
 }
 
-juce::int64 Rolls::startFrame (juce::int64 punchIn, double rate) const
+torq::int64 Rolls::startFrame (torq::int64 punchIn, double rate) const
 {
-    return juce::jmax ((juce::int64) 0, punchIn - (juce::int64) std::llround (juce::jlimit (0.0, longest, preroll) * rate));
+    return torq::jmax ((torq::int64) 0, punchIn - (torq::int64) std::llround (torq::jlimit (0.0, longest, preroll) * rate));
 }
 
-bool Rolls::isDone (juce::int64 frameBack, juce::int64 punchOut, double rate) const
+bool Rolls::isDone (torq::int64 frameBack, torq::int64 punchOut, double rate) const
 {
-    return punchOut >= 0 && frameBack >= punchOut + (juce::int64) std::llround (juce::jlimit (0.0, longest, postroll) * rate);
+    return punchOut >= 0 && frameBack >= punchOut + (torq::int64) std::llround (torq::jlimit (0.0, longest, postroll) * rate);
 }
 
-juce::String describe (const Result& result, bool looped)
+torq::String describe (const Result& result, bool looped)
 {
     const auto asTakes = looped && result.mostPasses > 1;
 
     if (result.landed > 1)
-        return juce::String (asTakes ? "Loop Record " : "Record ") + juce::String (result.landed) + " Tracks";
+        return torq::String (asTakes ? "Loop Record " : "Record ") + torq::String (result.landed) + " Tracks";
 
-    return asTakes ? "Loop Record (" + juce::String (result.mostPasses) + " takes)" : juce::String ("Record");
+    return asTakes ? "Loop Record (" + torq::String (result.mostPasses) + " takes)" : torq::String ("Record");
 }
 }

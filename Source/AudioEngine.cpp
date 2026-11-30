@@ -24,25 +24,25 @@
 #include "SessionMixer.h"
 
 //==============================================================================
-juce::int64 DocumentSource::getTotalLength() const
+torq::int64 DocumentSource::getTotalLength() const
 {
     const auto frames = document.getSnapshot()->getNumFrames();
-    const juce::SpinLock::ScopedLockType lock (standInLock);
-    return (standIn != nullptr ? juce::jmax (frames, standIn->getNumFrames()) : frames) + tail.load();
+    const torq::SpinLock::ScopedLockType lock (standInLock);
+    return (standIn != nullptr ? torq::jmax (frames, standIn->getNumFrames()) : frames) + tail.load();
 }
 
 void DocumentSource::setStandIn (AudioDocument::Snapshot s)
 {
     AudioDocument::Snapshot old;   // let go of after the lock, not under it
     {
-        const juce::SpinLock::ScopedLockType lock (standInLock);
+        const torq::SpinLock::ScopedLockType lock (standInLock);
         old = std::exchange (standIn, std::move (s));
         standInSet = standIn != nullptr;
         ++standInVersion;
     }
 }
 
-void DocumentSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+void DocumentSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     // Edits swap the snapshot; take a reference to the new one only when the version changes.
     if (const auto v = document.getVersion(); snapshot == nullptr || v != snapshotVersion)
@@ -55,7 +55,7 @@ void DocumentSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
     // else on a later block).
     if (const auto sv = standInVersion.load(); sv != takenStandIn)
     {
-        const juce::SpinLock::ScopedTryLockType lock (standInLock);
+        const torq::SpinLock::ScopedTryLockType lock (standInLock);
 
         if (lock.isLocked())
         {
@@ -75,7 +75,7 @@ void DocumentSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
     {
         for (int done = 0; done < info.numSamples;)
         {
-            const auto n = (int) juce::jmin ((juce::int64) (info.numSamples - done), to - start);
+            const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), to - start);
             readRun (buffer, info.startSample + done, start, n);
             done += n;
             start += n;
@@ -98,13 +98,13 @@ void DocumentSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info
             buffer.copyFrom (ch, info.startSample, buffer, 0, info.startSample, info.numSamples);
 }
 
-void DocumentSource::readRun (juce::AudioBuffer<float>& buffer, int destStart, juce::int64 start, int numFrames)
+void DocumentSource::readRun (torq::AudioBuffer<float>& buffer, int destStart, torq::int64 start, int numFrames)
 {
     const auto stop = stopFrame.load();
     auto count = numFrames;
 
     if (stop >= 0)
-        count = (int) juce::jlimit ((juce::int64) 0, (juce::int64) numFrames, stop - start);
+        count = (int) torq::jlimit ((torq::int64) 0, (torq::int64) numFrames, stop - start);
 
     if (played->getNumChannels() > 2)
         readWide (buffer, destStart, start, count);
@@ -117,18 +117,18 @@ void DocumentSource::readRun (juce::AudioBuffer<float>& buffer, int destStart, j
 
 void DocumentSource::prepareToPlay (int blockSize, double)
 {
-    wide.setSize (Surround::maxPlayedChannels, juce::jmax (16384, 4 * blockSize));
+    wide.setSize (Surround::maxPlayedChannels, torq::jmax (16384, 4 * blockSize));
 }
 
-void DocumentSource::readWide (juce::AudioBuffer<float>& buffer, int destStart, juce::int64 start, int numFrames)
+void DocumentSource::readWide (torq::AudioBuffer<float>& buffer, int destStart, torq::int64 start, int numFrames)
 {
     const auto first = separateFirst.load();
-    const auto channels = juce::jmin (played->getNumChannels(), Surround::maxPlayedChannels);
+    const auto channels = torq::jmin (played->getNumChannels(), Surround::maxPlayedChannels);
 
     for (int done = 0; done < numFrames;)
     {
         const auto at = destStart + done;
-        const auto n = juce::jmin (numFrames - done, wide.getNumSamples());
+        const auto n = torq::jmin (numFrames - done, wide.getNumSamples());
 
         if (n <= 0)   // not prepared: silence
         {
@@ -146,7 +146,7 @@ void DocumentSource::readWide (juce::AudioBuffer<float>& buffer, int destStart, 
         }
         else
         {
-            for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
+            for (int ch = 0; ch < torq::jmin (2, buffer.getNumChannels()); ++ch)
                 buffer.copyFrom (ch, at, wide, ch, 0, n);
 
             if (first >= 0)
@@ -163,17 +163,17 @@ void SessionSource::prepareToPlay (int blockSize, double)
 {
     // Room for the largest block the transport's resampler is likely to ask for, so the mixer
     // does not allocate on the audio thread.
-    const auto frames = juce::jmax (8192, 4 * blockSize);
+    const auto frames = torq::jmax (8192, 4 * blockSize);
     buffers.reserve (frames);
     scrubBuffers.reserve (scrubChunk);
     // Room for the scrubber's widest window (four times normal speed, the audio at up to four
     // times the device's rate) twice over, so what is kept never has to be dropped mid-window.
-    scrubMix.setSize (2, juce::jmax (scrubChunk, 4 * (int) (Scrubber::fastest * 4.0 * blockSize + 8.0)));
+    scrubMix.setSize (2, torq::jmax (scrubChunk, 4 * (int) (Scrubber::fastest * 4.0 * blockSize + 8.0)));
     scrubTo = -1;
     scrubBuffers.surroundChannel = -1;   // folded down
     scrubBuffers.interfaceChannel = -1;  // the mix alone
     liveBlock.setSize (2 * SessionMixer::Live::maxTracks, frames);
-    liveRing.setSize (2 * SessionMixer::Live::maxTracks, juce::nextPowerOfTwo (2 * frames));
+    liveRing.setSize (2 * SessionMixer::Live::maxTracks, torq::nextPowerOfTwo (2 * frames));
     liveRead = liveCount = 0;
     nextFrame = -1;
 }
@@ -189,7 +189,7 @@ void SessionSource::refreshState()
     }
 }
 
-void SessionSource::feedLive (const SessionMixer::Live& layout, const juce::AudioBuffer<float>& input, int numFrames)
+void SessionSource::feedLive (const SessionMixer::Live& layout, const torq::AudioBuffer<float>& input, int numFrames)
 {
     const auto size = liveRing.getNumSamples();
 
@@ -202,7 +202,7 @@ void SessionSource::feedLive (const SessionMixer::Live& layout, const juce::Audi
 
     live.inputs = layout.inputs;
     live.count = layout.count;
-    const auto channels = juce::jmin (input.getNumChannels(), liveRing.getNumChannels());
+    const auto channels = torq::jmin (input.getNumChannels(), liveRing.getNumChannels());
     const auto mask = size - 1;
 
     for (int ch = 0; ch < channels; ++ch)
@@ -232,7 +232,7 @@ const SessionMixer::Live* SessionSource::takeLive (int numFrames, bool clips)
         return nullptr;
 
     // Short of input (the resampler's first read wants a few frames more): silence first.
-    const auto have = juce::jmin (numFrames, liveCount);
+    const auto have = torq::jmin (numFrames, liveCount);
     const auto pad = numFrames - have;
     const auto mask = liveRing.getNumSamples() - 1;
 
@@ -240,7 +240,7 @@ const SessionMixer::Live* SessionSource::takeLive (int numFrames, bool clips)
     {
         const auto* ring = liveRing.getReadPointer (ch);
         auto* out = liveBlock.getWritePointer (ch);
-        juce::FloatVectorOperations::clear (out, pad);
+        torq::FloatVectorOperations::clear (out, pad);
 
         for (int i = 0; i < have; ++i)
             out[pad + i] = ring[(liveRead + i) & mask];
@@ -253,7 +253,7 @@ const SessionMixer::Live* SessionSource::takeLive (int numFrames, bool clips)
     return &live;
 }
 
-void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuffer<float>& buffer, int numFrames, bool effects)
+void SessionSource::scrub (Scrubber& scrubber, double deviceRate, torq::AudioBuffer<float>& buffer, int numFrames, bool effects)
 {
     refreshState();
 
@@ -264,23 +264,23 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
     {
         Mix (SessionSource& o, bool fx) : owner (o), session (*o.state), withEffects (fx) {}
 
-        juce::int64 getNumFrames() const override   { return session.getLength(); }
+        torq::int64 getNumFrames() const override   { return session.getLength(); }
         int getNumChannels() const override         { return 2; }
 
         /** Frames [from, from + count) of the mix into dest from destStart, in pieces the mixer has
             room for, so it doesn't allocate. */
-        void mix (juce::int64 from, juce::AudioBuffer<float>& dest, int destStart, int count)
+        void mix (torq::int64 from, torq::AudioBuffer<float>& dest, int destStart, int count)
         {
             for (int done = 0; done < count;)
             {
-                const auto n = juce::jmin (scrubChunk, count - done);
+                const auto n = torq::jmin (scrubChunk, count - done);
                 SessionMixer::render (session, from + done, dest, destStart + done, n, owner.scrubBuffers,
                                       withEffects ? &owner.inserts : nullptr);
                 done += n;
             }
         }
 
-        void read (juce::AudioBuffer<float>& into, juce::int64 first, int count) override
+        void read (torq::AudioBuffer<float>& into, torq::int64 first, int count) override
         {
             if (! withEffects)
             {
@@ -308,7 +308,7 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
 
                 for (int done = 0; done < scrubWarmUp;)
                 {
-                    const auto n = juce::jmin (capacity, scrubWarmUp - done);
+                    const auto n = torq::jmin (capacity, scrubWarmUp - done);
                     mix (first - scrubWarmUp + done, kept, 0, n);
                     done += n;
                 }
@@ -336,7 +336,7 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
                 to = end;
             }
 
-            for (int ch = 0; ch < juce::jmin (2, into.getNumChannels()); ++ch)
+            for (int ch = 0; ch < torq::jmin (2, into.getNumChannels()); ++ch)
                 into.copyFrom (ch, 0, kept, ch, (int) (first - from), count);
         }
 
@@ -357,7 +357,7 @@ void SessionSource::scrub (Scrubber& scrubber, double deviceRate, juce::AudioBuf
         nextFrame = -1;
 }
 
-void SessionSource::renderLive (const juce::AudioSourceChannelInfo& info)
+void SessionSource::renderLive (const torq::AudioSourceChannelInfo& info)
 {
     refreshState();
     const auto* in = takeLive (info.numSamples, false);
@@ -373,7 +373,7 @@ void SessionSource::renderLive (const juce::AudioSourceChannelInfo& info)
     scrubTo = -1;
 }
 
-void SessionSource::renderIdle (const juce::AudioSourceChannelInfo& info)
+void SessionSource::renderIdle (const torq::AudioSourceChannelInfo& info)
 {
     refreshState();
 
@@ -389,7 +389,7 @@ void SessionSource::renderIdle (const juce::AudioSourceChannelInfo& info)
     scrubTo = -1;
 }
 
-void SessionSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     ++blocksRead;
     refreshState();
@@ -402,7 +402,7 @@ void SessionSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
     {
         for (int done = 0; done < info.numSamples;)
         {
-            const auto n = (int) juce::jmin ((juce::int64) (info.numSamples - done), to - start);
+            const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), to - start);
             renderRun (start, info, info.startSample + done, n);
             done += n;
             start += n;
@@ -422,7 +422,7 @@ void SessionSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
     position = nextFrame = start + info.numSamples;
 }
 
-bool SessionSource::playChain (const juce::AudioSourceChannelInfo& info)
+bool SessionSource::playChain (const torq::AudioSourceChannelInfo& info)
 {
     const auto& s = *state;
     auto start = position.load();
@@ -442,7 +442,7 @@ bool SessionSource::playChain (const juce::AudioSourceChannelInfo& info)
 
     const auto sectionOf = [&s] (int entry) -> const ArrangerSection*
     {
-        return juce::isPositiveAndBelow (entry, (int) s.arrangement.size()) ? s.findSection (s.arrangement[(size_t) entry]) : nullptr;
+        return torq::isPositiveAndBelow (entry, (int) s.arrangement.size()) ? s.findSection (s.arrangement[(size_t) entry]) : nullptr;
     };
 
     if (const auto* now = sectionOf (chainEntry); now == nullptr || start < now->start || start >= now->getEnd())
@@ -465,7 +465,7 @@ bool SessionSource::playChain (const juce::AudioSourceChannelInfo& info)
     for (int done = 0; done < info.numSamples;)
     {
         const auto* sec = sectionOf (chainEntry);
-        const auto n = sec != nullptr ? (int) juce::jmin ((juce::int64) (info.numSamples - done), sec->getEnd() - start)
+        const auto n = sec != nullptr ? (int) torq::jmin ((torq::int64) (info.numSamples - done), sec->getEnd() - start)
                                       : info.numSamples - done;
         renderRun (start, info, info.startSample + done, n);
         done += n;
@@ -495,13 +495,13 @@ bool SessionSource::playChain (const juce::AudioSourceChannelInfo& info)
     return true;
 }
 
-void SessionSource::renderRun (juce::int64 start, const juce::AudioSourceChannelInfo& info, int destStart, int numFrames)
+void SessionSource::renderRun (torq::int64 start, const torq::AudioSourceChannelInfo& info, int destStart, int numFrames)
 {
     const auto stop = stopFrame.load();
     auto count = numFrames;
 
     if (stop >= 0)
-        count = (int) juce::jlimit ((juce::int64) 0, (juce::int64) numFrames, stop - start);
+        count = (int) torq::jlimit ((torq::int64) 0, (torq::int64) numFrames, stop - start);
 
     // After a jump, effects with latency are run over the frames they read ahead, so they play
     // in time from the first block.
@@ -523,9 +523,9 @@ void SessionSource::renderRun (juce::int64 start, const juce::AudioSourceChannel
 
 //==============================================================================
 DocumentPlayerProcessor::DocumentPlayerProcessor (AudioDocument& doc, Session& s, SessionMixer::Inserts& ins, MidiIn::Live* midi)
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                                       .withOutput ("Interface", juce::AudioChannelSet::discreteChannels (SessionTrack::maxDeviceOutputs), true)
-                                       .withOutput ("Click", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo(), true)
+                                       .withOutput ("Interface", torq::AudioChannelSet::discreteChannels (SessionTrack::maxDeviceOutputs), true)
+                                       .withOutput ("Click", torq::AudioChannelSet::stereo(), true)),
       document (doc), session (s), inserts (ins), liveMidi (midi != nullptr ? *midi : ownLive), sessionSource (s, ins)
 {
     liveBlock.ensureSize (1024);
@@ -539,7 +539,7 @@ DocumentPlayerProcessor::~DocumentPlayerProcessor()
     auditioner.setSource (nullptr);
 }
 
-void DocumentPlayerProcessor::audition (std::unique_ptr<juce::AudioFormatReader> reader)
+void DocumentPlayerProcessor::audition (std::unique_ptr<torq::AudioFormatReader> reader)
 {
     auditioner.stop();
     auditioner.setSource (nullptr);
@@ -552,7 +552,7 @@ void DocumentPlayerProcessor::audition (std::unique_ptr<juce::AudioFormatReader>
         auditionThread.startThread();
 
     const auto fileRate = reader->sampleRate;
-    auditionSource = std::make_unique<juce::AudioFormatReaderSource> (reader.release(), true);
+    auditionSource = std::make_unique<torq::AudioFormatReaderSource> (reader.release(), true);
     auditioner.setSource (auditionSource.get(), 32768, &auditionThread, fileRate, 2);
     auditioner.start();
 }
@@ -594,7 +594,7 @@ void DocumentPlayerProcessor::resetSource()
     // goes out of each interface pair; a document, the mix alone.
     sourceRate = modeRate();
     updateTail();
-    transport.setSource (mode == Mode::session ? static_cast<juce::PositionableAudioSource*> (&sessionSource) : &source,
+    transport.setSource (mode == Mode::session ? static_cast<torq::PositionableAudioSource*> (&sessionSource) : &source,
                          0, nullptr, sourceRate, mode == Mode::session || separateOutputs >= 0 ? clickChannel : 2);
     transport.setPosition (0.0);
     stopAt = -1;
@@ -603,7 +603,7 @@ void DocumentPlayerProcessor::resetSource()
     clearLoop();
 }
 
-void DocumentPlayerProcessor::play (juce::int64 startFrame, juce::int64 stopFrame)
+void DocumentPlayerProcessor::play (torq::int64 startFrame, torq::int64 stopFrame)
 {
     transport.stop();
     setStopFrame (stopFrame);
@@ -612,7 +612,7 @@ void DocumentPlayerProcessor::play (juce::int64 startFrame, juce::int64 stopFram
     transport.start();
 }
 
-void DocumentPlayerProcessor::setLoop (juce::int64 start, juce::int64 end)
+void DocumentPlayerProcessor::setLoop (torq::int64 start, torq::int64 end)
 {
     const auto was = mode == Mode::session ? sessionSource.getLoop() : source.getLoop();
     source.setLoop (start, end);
@@ -634,25 +634,25 @@ void DocumentPlayerProcessor::countFromSource()
     // loop's start (the source has just gone round), it is counted from a pass earlier.
     const auto next = mode == Mode::session ? sessionSource.getNextReadPosition() : source.getNextReadPosition();
     const auto [from, to] = mode == Mode::session ? sessionSource.getLoop() : source.getLoop();
-    const auto delay = (juce::int64) outputLatency.load() + (juce::int64) deviceLatency.load();   // the device's frames
-    const auto delayInSource = deviceRate > 0.0 && sourceRate > 0.0 ? (juce::int64) std::llround ((double) delay * sourceRate / deviceRate) : delay;
+    const auto delay = (torq::int64) outputLatency.load() + (torq::int64) deviceLatency.load();   // the device's frames
+    const auto delayInSource = deviceRate > 0.0 && sourceRate > 0.0 ? (torq::int64) std::llround ((double) delay * sourceRate / deviceRate) : delay;
     auto start = next - delayInSource;
 
     if (to > from && next >= from && next < to)
         while (start < from)
             start += to - from;
 
-    start = juce::jmax ((juce::int64) 0, start);
+    start = torq::jmax ((torq::int64) 0, start);
     playStart = start;
     playedFrame = start + delay;
 }
 
-juce::int64 DocumentPlayerProcessor::getPositionFrames() const
+torq::int64 DocumentPlayerProcessor::getPositionFrames() const
 {
-    return (juce::int64) std::llround (transport.getCurrentPosition() * modeRate());
+    return (torq::int64) std::llround (transport.getCurrentPosition() * modeRate());
 }
 
-void DocumentPlayerProcessor::setPositionFrames (juce::int64 frame)
+void DocumentPlayerProcessor::setPositionFrames (torq::int64 frame)
 {
     transport.setPosition ((double) frame / modeRate());
     playedFrame = frame;
@@ -661,14 +661,14 @@ void DocumentPlayerProcessor::setPositionFrames (juce::int64 frame)
 
 void DocumentPlayerProcessor::setOutputLatency (int deviceFrames)
 {
-    outputLatency = juce::jmax (0, deviceFrames);
+    outputLatency = torq::jmax (0, deviceFrames);
     updateTail();
 }
 
-juce::int64 DocumentPlayerProcessor::latencyFrames() const
+torq::int64 DocumentPlayerProcessor::latencyFrames() const
 {
-    const auto latency = (juce::int64) outputLatency.load();
-    return deviceRate > 0.0 && sourceRate > 0.0 ? (juce::int64) std::llround ((double) latency * sourceRate / deviceRate) : latency;
+    const auto latency = (torq::int64) outputLatency.load();
+    return deviceRate > 0.0 && sourceRate > 0.0 ? (torq::int64) std::llround ((double) latency * sourceRate / deviceRate) : latency;
 }
 
 void DocumentPlayerProcessor::updateTail()
@@ -678,7 +678,7 @@ void DocumentPlayerProcessor::updateTail()
     sessionSource.setTail (tail);
 }
 
-juce::int64 DocumentPlayerProcessor::getHeardFrame() const
+torq::int64 DocumentPlayerProcessor::getHeardFrame() const
 {
     const auto start = playStart.load();
 
@@ -686,16 +686,16 @@ juce::int64 DocumentPlayerProcessor::getHeardFrame() const
     auto elapsed = playedFrame.load() - start;
 
     if (deviceRate > 0.0 && sourceRate > 0.0)
-        elapsed = (juce::int64) std::llround ((double) elapsed * sourceRate / deviceRate);
+        elapsed = (torq::int64) std::llround ((double) elapsed * sourceRate / deviceRate);
 
     // The device's own delay, in the source's frames.
-    auto device = (juce::int64) deviceLatency.load();
+    auto device = (torq::int64) deviceLatency.load();
 
     if (deviceRate > 0.0 && sourceRate > 0.0)
-        device = (juce::int64) std::llround ((double) device * sourceRate / deviceRate);
+        device = (torq::int64) std::llround ((double) device * sourceRate / deviceRate);
 
     // While the effects and the device fill with the first frames, what sounds is from before the start.
-    const auto heard = juce::jmax ((juce::int64) 0, elapsed - latencyFrames() - device);
+    const auto heard = torq::jmax ((torq::int64) 0, elapsed - latencyFrames() - device);
     auto frame = start + heard;
 
     // Round the loop, as the source plays it (from its end back to its start, once it gets there).
@@ -712,17 +712,17 @@ void DocumentPlayerProcessor::prepareToPlay (double sampleRate, int blockSize)
     deviceRate = sampleRate;
     liveMidi.prepare (sampleRate);
     updateTail();
-    monitorInput.setSize (2 * SessionMixer::Live::maxTracks, juce::jmax (8192, 4 * blockSize));
+    monitorInput.setSize (2 * SessionMixer::Live::maxTracks, torq::jmax (8192, 4 * blockSize));
     monitorFrames = 0;
     transport.prepareToPlay (blockSize, sampleRate);
     auditioner.prepareToPlay (blockSize, sampleRate);
-    auditionBuffer.setSize (2, juce::jmax (8192, 4 * blockSize));
+    auditionBuffer.setSize (2, torq::jmax (8192, 4 * blockSize));
     scrubber.prepare (blockSize);
 }
 
 void DocumentPlayerProcessor::setMonitoredTracks (const std::vector<MonitoredTrack>& tracks)
 {
-    const juce::SpinLock::ScopedLockType lock (monitoredLock);
+    const torq::SpinLock::ScopedLockType lock (monitoredLock);
     numMonitored = 0;
 
     for (auto& t : tracks)
@@ -733,7 +733,7 @@ void DocumentPlayerProcessor::setMonitoredTracks (const std::vector<MonitoredTra
 void DocumentPlayerProcessor::setMonitorInput (const float* const* inputs, int numInputs, int numFrames)
 {
     // Pick up a new list of tracks when the message thread is not changing it.
-    if (const juce::SpinLock::ScopedTryLockType lock (monitoredLock); lock.isLocked())
+    if (const torq::SpinLock::ScopedTryLockType lock (monitoredLock); lock.isLocked())
     {
         monitorTracks = monitored;
         numMonitorTracks = numMonitored;
@@ -767,15 +767,15 @@ void DocumentPlayerProcessor::releaseResources()
     auditioner.releaseResources();
 }
 
-void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numFrames = buffer.getNumSamples();
     const auto monitoring = mode == Mode::session && monitorLayout.count > 0 && monitorFrames == numFrames
-                            && juce::exactlyEqual (sourceRate, deviceRate);
+                            && torq::exactlyEqual (sourceRate, deviceRate);
     sessionSource.feedLive (monitoring ? monitorLayout : SessionMixer::Live(), monitorInput, numFrames);
     monitorFrames = 0;
 
-    juce::AudioSourceChannelInfo info (&buffer, 0, numFrames);
+    torq::AudioSourceChannelInfo info (&buffer, 0, numFrames);
     const auto playing = transport.isPlaying();
 
     if (loopChanged.exchange (false) && playing)
@@ -797,14 +797,14 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     const auto blockFrame = sessionSource.getNextReadPosition();
     inserts.setLiveMidi (liveMidi.getPlayingTrack(), &liveBlock);   // with the editor in front too: an instrument's window may be open over it
 
-    const auto atSessionFrames = playing && mode == Mode::session && juce::exactlyEqual (sourceRate, deviceRate);
+    const auto atSessionFrames = playing && mode == Mode::session && torq::exactlyEqual (sourceRate, deviceRate);
 
     // MIDI out: each message leaves when the audio it goes with is heard.
     if (midiOut != nullptr)
     {
-        const auto heardIn = (double) (outputLatency.load() + midiOutDelay.load()) / juce::jmax (1.0, deviceRate);
-        midiOut->beginBlock (juce::Time::getMillisecondCounterHiRes() + 1000.0 * heardIn, deviceRate,
-                             playing && mode == Mode::session, juce::exactlyEqual (sourceRate, deviceRate));
+        const auto heardIn = (double) (outputLatency.load() + midiOutDelay.load()) / torq::jmax (1.0, deviceRate);
+        midiOut->beginBlock (torq::Time::getMillisecondCounterHiRes() + 1000.0 * heardIn, deviceRate,
+                             playing && mode == Mode::session, torq::exactlyEqual (sourceRate, deviceRate));
 
         if (mode == Mode::session && liveAny)
             midiOut->playLive (sessionSource.currentState(), liveMidi.getPlayingTrack(), liveBlock);
@@ -851,7 +851,7 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     // A document has nothing for the interface pairs (the transport read the mix alone), unless
     // its channels past the first two play out of their own outputs.
     if (mode != Mode::session && separateOutputs < 0)
-        for (int ch = 2; ch < juce::jmin (clickChannel, buffer.getNumChannels()); ++ch)
+        for (int ch = 2; ch < torq::jmin (clickChannel, buffer.getNumChannels()); ++ch)
             buffer.clear (ch, 0, numFrames);
 
     if (buffer.getNumChannels() >= clickChannel + 2)
@@ -859,12 +859,12 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         buffer.clear (clickChannel, 0, numFrames);
         buffer.clear (clickChannel + 1, 0, numFrames);
 
-        if (playing && mode == Mode::session && juce::exactlyEqual (sourceRate, deviceRate))
+        if (playing && mode == Mode::session && torq::exactlyEqual (sourceRate, deviceRate))
             addClicks (buffer, playedFrame.load(), numFrames);
 
         if (auditioner.isPlaying() && numFrames <= auditionBuffer.getNumSamples())
         {
-            juce::AudioSourceChannelInfo heard (&auditionBuffer, 0, numFrames);
+            torq::AudioSourceChannelInfo heard (&auditionBuffer, 0, numFrames);
             auditioner.getNextAudioBlock (heard);
             buffer.addFrom (clickChannel, 0, auditionBuffer, 0, 0, numFrames);
             buffer.addFrom (clickChannel + 1, 0, auditionBuffer, 1, 0, numFrames);
@@ -875,7 +875,7 @@ void DocumentPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         playedFrame += numFrames;
 }
 
-void DocumentPlayerProcessor::addClicks (juce::AudioBuffer<float>& buffer, juce::int64 firstFrame, int numFrames)
+void DocumentPlayerProcessor::addClicks (torq::AudioBuffer<float>& buffer, torq::int64 firstFrame, int numFrames)
 {
     if (const auto v = session.getVersion(); clickState == nullptr || v != clickVersion)
     {
@@ -908,22 +908,22 @@ void DocumentPlayerProcessor::addClicks (juce::AudioBuffer<float>& buffer, juce:
 
 //==============================================================================
 /** Runs before the player in each device cycle and hands it the input to monitor. */
-class AudioEngine::MonitorTap final : public juce::AudioIODeviceCallback
+class AudioEngine::MonitorTap final : public torq::AudioIODeviceCallback
 {
 public:
     explicit MonitorTap (DocumentPlayerProcessor& p) : player (p) {}
 
     void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs,
-                                           int numSamples, const juce::AudioIODeviceCallbackContext&) override
+                                           int numSamples, const torq::AudioIODeviceCallbackContext&) override
     {
         for (int ch = 0; ch < numOutputs; ++ch)
             if (outputs[ch] != nullptr)
-                juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+                torq::FloatVectorOperations::clear (outputs[ch], numSamples);
 
         player.setMonitorInput (inputs, numInputs, numSamples);
     }
 
-    void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+    void audioDeviceAboutToStart (torq::AudioIODevice*) override {}
     void audioDeviceStopped() override {}
 
 private:
@@ -932,28 +932,28 @@ private:
 
 //==============================================================================
 /** Passes the mix through on its way to the outputs and keeps its peaks, for the master meter. */
-class AudioEngine::MasterMeter final : public juce::AudioProcessor
+class AudioEngine::MasterMeter final : public torq::AudioProcessor
 {
 public:
-    MasterMeter() : AudioProcessor (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                                     .withOutput ("Out", juce::AudioChannelSet::stereo(), true)) {}
+    MasterMeter() : AudioProcessor (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                                     .withOutput ("Out", torq::AudioChannelSet::stereo(), true)) {}
 
     std::pair<float, float> take (int reader)     { return { peaks[reader][0].exchange (0.0f), peaks[reader][1].exchange (0.0f) }; }
 
-    void copyRecent (juce::AudioBuffer<float>& dest) const   { tap.copyRecent (dest); }
+    void copyRecent (torq::AudioBuffer<float>& dest) const   { tap.copyRecent (dest); }
 
-    const juce::String getName() const override   { return "Master Meter"; }
+    const torq::String getName() const override   { return "Master Meter"; }
     void prepareToPlay (double, int) override     {}
     void releaseResources() override              {}
 
-    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+    void processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&) override
     {
         tap.write (buffer);
 
-        for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
+        for (int ch = 0; ch < torq::jmin (2, buffer.getNumChannels()); ++ch)
         {
-            const auto range = juce::FloatVectorOperations::findMinAndMax (buffer.getReadPointer (ch), buffer.getNumSamples());
-            const auto peak = juce::jmax (-range.getStart(), range.getEnd());
+            const auto range = torq::FloatVectorOperations::findMinAndMax (buffer.getReadPointer (ch), buffer.getNumSamples());
+            const auto peak = torq::jmax (-range.getStart(), range.getEnd());
 
             for (auto& reader : peaks)
             {
@@ -969,14 +969,14 @@ public:
     double getTailLengthSeconds() const override  { return 0.0; }
     bool acceptsMidi() const override             { return false; }
     bool producesMidi() const override            { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override               { return false; }
     int getNumPrograms() override                 { return 1; }
     int getCurrentProgram() override              { return 0; }
     void setCurrentProgram (int) override         {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
 private:
@@ -989,7 +989,7 @@ std::pair<float, float> AudioEngine::takeMasterPeaks (MasterReader reader)
     return static_cast<MasterMeter*> (meterNode->getProcessor())->take ((int) reader);
 }
 
-void AudioEngine::copyRecentOutput (juce::AudioBuffer<float>& dest) const
+void AudioEngine::copyRecentOutput (torq::AudioBuffer<float>& dest) const
 {
     static_cast<MasterMeter*> (meterNode->getProcessor())->copyRecent (dest);
 }
@@ -1004,14 +1004,14 @@ double AudioEngine::getOutputSampleRate() const
 AudioEngine::AudioEngine()
 {
     AudioFileIO::registerFormats (formatManager);
-    juce::addDefaultFormatsToManager (pluginFormatManager);
+    torq::addDefaultFormatsToManager (pluginFormatManager);
     pluginFormatManager.addFormat (ClapHost::createFormat());
     pluginFormatManager.addFormat (BuiltInEffects::createFormat());
     trackEffects.prepare (session.getSampleRate());
     trackEffects.onEdited = [this] { session.markEffectsEdited(); };
-    trackEffects.makeCopy = [this] (const juce::PluginDescription& d)
+    trackEffects.makeCopy = [this] (const torq::PluginDescription& d)
     {
-        juce::String error;
+        torq::String error;
         return pluginFormatManager.createPluginInstance (d, session.getSampleRate(), TrackEffects::maxBlock, error);
     };
 
@@ -1021,7 +1021,7 @@ AudioEngine::AudioEngine()
     player->setMidiOut (&midiPlayer);
     playerNode = graph.addNode (std::move (playerProcessor));
 
-    using IO = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+    using IO = torq::AudioProcessorGraph::AudioGraphIOProcessor;
     outputNode = graph.addNode (std::make_unique<IO> (IO::audioOutputNode));
     meterNode = graph.addNode (std::make_unique<MasterMeter>());
     recorder = std::make_unique<Recorder> (player->getPlayedFrame());
@@ -1057,7 +1057,7 @@ AudioEngine::~AudioEngine()
     deviceManager.closeAudioDevice();
 }
 
-juce::String AudioEngine::openDevice (const juce::XmlElement* savedState)
+torq::String AudioEngine::openDevice (const torq::XmlElement* savedState)
 {
     // Inputs stay off until one is chosen for recording; up to 256 outputs so large interfaces such
     // as a 30-output Fireface show every channel. With no saved state the system default device
@@ -1080,32 +1080,32 @@ juce::String AudioEngine::openDevice (const juce::XmlElement* savedState)
     return error;
 }
 
-void AudioEngine::enableMidiInputs (const juce::XmlElement* savedState)
+void AudioEngine::enableMidiInputs (const torq::XmlElement* savedState)
 {
     // The saved state turned on the inputs it names (the device manager restored them); with none
     // named, every input there is plays, until Settings turns one off.
     if (savedState != nullptr && savedState->getChildByName ("MIDIINPUT") != nullptr)
         return;
 
-    for (auto& input : juce::MidiInput::getAvailableDevices())
+    for (auto& input : torq::MidiInput::getAvailableDevices())
         deviceManager.setMidiInputDeviceEnabled (input.identifier, true);
 }
 
-void AudioEngine::setControlSurfaceInput (const juce::String& identifier)
+void AudioEngine::setControlSurfaceInput (const torq::String& identifier)
 {
     // Its own port is opened apart (on Windows, a port opens once): the live inputs let it go.
     if (identifier.isNotEmpty())
         deviceManager.setMidiInputDeviceEnabled (identifier, false);
 
-    const juce::SpinLock::ScopedLockType sl (surfaceInputLock);
+    const torq::SpinLock::ScopedLockType sl (surfaceInputLock);
     surfaceInput = identifier;
 }
 
-void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& m)
+void AudioEngine::handleIncomingMidiMessage (torq::MidiInput* source, const torq::MidiMessage& m)
 {
     if (source != nullptr)
     {
-        const juce::SpinLock::ScopedLockType sl (surfaceInputLock);
+        const torq::SpinLock::ScopedLockType sl (surfaceInputLock);
 
         if (surfaceInput.isNotEmpty() && source->getIdentifier() == surfaceInput)
             return;
@@ -1117,7 +1117,7 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
     liveMidi.addMessage (m);
 }
 
-const juce::XmlElement* AudioEngine::namingADevice (const juce::XmlElement* savedState)
+const torq::XmlElement* AudioEngine::namingADevice (const torq::XmlElement* savedState)
 {
     if (savedState == nullptr)
         return nullptr;
@@ -1126,9 +1126,9 @@ const juce::XmlElement* AudioEngine::namingADevice (const juce::XmlElement* save
     return names.trim().isEmpty() ? nullptr : savedState;
 }
 
-juce::String AudioEngine::probeDevice (const juce::XmlElement* savedState)
+torq::String AudioEngine::probeDevice (const torq::XmlElement* savedState)
 {
-   #if JUCE_WINDOWS
+   #if TORQ_WINDOWS
     // WASAPI is COM, which each thread that uses it starts for itself. Declared first, so it ends
     // after the device objects below are gone.
     struct ComForThisThread
@@ -1139,29 +1139,29 @@ juce::String AudioEngine::probeDevice (const juce::XmlElement* savedState)
     } com;
    #endif
 
-    std::unique_ptr<juce::AudioIODeviceType> type;
-   #if JUCE_MAC
-    type.reset (juce::AudioIODeviceType::createAudioIODeviceType_CoreAudio());
-   #elif JUCE_WINDOWS
+    std::unique_ptr<torq::AudioIODeviceType> type;
+   #if TORQ_MAC
+    type.reset (torq::AudioIODeviceType::createAudioIODeviceType_CoreAudio());
+   #elif TORQ_WINDOWS
     // The type the saved setup used, or Windows Audio (shared mode), which the device manager opens first.
-    const auto typeName = savedState != nullptr ? savedState->getStringAttribute ("deviceType") : juce::String();
+    const auto typeName = savedState != nullptr ? savedState->getStringAttribute ("deviceType") : torq::String();
 
     if (typeName == "DirectSound")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_DirectSound());
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_DirectSound());
     else if (typeName == "Windows Audio (Exclusive Mode)")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::exclusive));
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_WASAPI (torq::WASAPIDeviceMode::exclusive));
     else if (typeName == "Windows Audio (Low Latency Mode)")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::sharedLowLatency));
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_WASAPI (torq::WASAPIDeviceMode::sharedLowLatency));
     else if (typeName.isEmpty() || typeName == "Windows Audio")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::shared));
-   #elif JUCE_LINUX
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_WASAPI (torq::WASAPIDeviceMode::shared));
+   #elif TORQ_LINUX
     // The type the saved setup used, or ALSA, which the device manager opens first.
-    const auto typeName = savedState != nullptr ? savedState->getStringAttribute ("deviceType") : juce::String();
+    const auto typeName = savedState != nullptr ? savedState->getStringAttribute ("deviceType") : torq::String();
 
     if (typeName == "JACK")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_JACK());
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_JACK());
     else if (typeName.isEmpty() || typeName == "ALSA")
-        type.reset (juce::AudioIODeviceType::createAudioIODeviceType_ALSA());
+        type.reset (torq::AudioIODeviceType::createAudioIODeviceType_ALSA());
    #endif
 
     if (type == nullptr)
@@ -1169,7 +1169,7 @@ juce::String AudioEngine::probeDevice (const juce::XmlElement* savedState)
 
     type->scanForDevices();
     const auto names = type->getDeviceNames (false);
-    auto name = savedState != nullptr ? savedState->getStringAttribute ("audioOutputDeviceName") : juce::String();
+    auto name = savedState != nullptr ? savedState->getStringAttribute ("audioOutputDeviceName") : torq::String();
 
     if (! names.contains (name))
         name = names[type->getDefaultDeviceIndex (false)];
@@ -1178,7 +1178,7 @@ juce::String AudioEngine::probeDevice (const juce::XmlElement* savedState)
         return {};
 
     // Making the device, and asking it what it offers, is where a stuck audio service was seen to wait.
-    const std::unique_ptr<juce::AudioIODevice> device (type->createDevice (name, {}));
+    const std::unique_ptr<torq::AudioIODevice> device (type->createDevice (name, {}));
 
     if (device == nullptr)
         return {};
@@ -1188,24 +1188,24 @@ juce::String AudioEngine::probeDevice (const juce::XmlElement* savedState)
     return name;
 }
 
-bool AudioEngine::auditionFile (const juce::File& file)
+bool AudioEngine::auditionFile (const torq::File& file)
 {
-    std::unique_ptr<juce::AudioFormatReader> reader;
+    std::unique_ptr<torq::AudioFormatReader> reader;
 
     if (file.existsAsFile())
-        reader = std::unique_ptr<juce::AudioFormatReader> (formatManager.createReaderFor (file));
+        reader = std::unique_ptr<torq::AudioFormatReader> (formatManager.createReaderFor (file));
 
     const auto readable = reader != nullptr && reader->lengthInSamples > 0 && reader->sampleRate > 0.0;
     player->audition (readable ? std::move (reader) : nullptr);
     return readable;
 }
 
-juce::String AudioEngine::openFile (const juce::File& file)
+torq::String AudioEngine::openFile (const torq::File& file)
 {
     return adoptFile (file, AudioFileIO::load (file, formatManager));
 }
 
-juce::String AudioEngine::adoptFile (const juce::File& file, AudioFileIO::Loaded loaded)
+torq::String AudioEngine::adoptFile (const torq::File& file, AudioFileIO::Loaded loaded)
 {
     if (loaded.error.isNotEmpty())
         return loaded.error;
@@ -1217,7 +1217,7 @@ juce::String AudioEngine::adoptFile (const juce::File& file, AudioFileIO::Loaded
     return {};
 }
 
-void AudioEngine::newDocument (int channels, double sampleRate, int bitDepth, juce::int64 frames)
+void AudioEngine::newDocument (int channels, double sampleRate, int bitDepth, torq::int64 frames)
 {
     player->pause();
     document.reset (AudioEdits::blank (channels, frames), sampleRate, {}, bitDepth);
@@ -1234,7 +1234,7 @@ void AudioEngine::swapDocument (AudioDocument& other)
 }
 
 //==============================================================================
-juce::StringArray AudioEngine::getDeviceOutputChannelNames() const
+torq::StringArray AudioEngine::getDeviceOutputChannelNames() const
 {
     if (auto* device = deviceManager.getCurrentAudioDevice())
         return device->getOutputChannelNames();
@@ -1242,7 +1242,7 @@ juce::StringArray AudioEngine::getDeviceOutputChannelNames() const
     return {};
 }
 
-juce::String AudioEngine::inputDeviceNameFor (const juce::AudioDeviceManager::AudioDeviceSetup& setup) const
+torq::String AudioEngine::inputDeviceNameFor (const torq::AudioDeviceManager::AudioDeviceSetup& setup) const
 {
     if (setup.inputDeviceName.isNotEmpty())
         return setup.inputDeviceName;
@@ -1261,7 +1261,7 @@ juce::String AudioEngine::inputDeviceNameFor (const juce::AudioDeviceManager::Au
     return inputs[type->getDefaultDeviceIndex (true)];
 }
 
-juce::StringArray AudioEngine::getDeviceInputChannelNames() const
+torq::StringArray AudioEngine::getDeviceInputChannelNames() const
 {
     if (auto* device = deviceManager.getCurrentAudioDevice())
         if (const auto names = device->getInputChannelNames(); ! names.isEmpty())
@@ -1280,18 +1280,18 @@ juce::StringArray AudioEngine::getDeviceInputChannelNames() const
     if (type == nullptr || name.isEmpty())
         return {};
 
-    if (std::unique_ptr<juce::AudioIODevice> device (type->createDevice ({}, name)); device != nullptr)
+    if (std::unique_ptr<torq::AudioIODevice> device (type->createDevice ({}, name)); device != nullptr)
         return device->getInputChannelNames();
 
     return {};
 }
 
-juce::String AudioEngine::setInput (int firstChannel, int numChannels)
+torq::String AudioEngine::setInput (int firstChannel, int numChannels)
 {
     const auto names = getDeviceInputChannelNames();
-    numChannels = juce::jlimit (0, 2, juce::jmin (numChannels, names.size() - firstChannel));
-    inputFirstChannel = juce::jmax (0, firstChannel);
-    inputNumChannels = juce::jmax (0, numChannels);
+    numChannels = torq::jlimit (0, 2, torq::jmin (numChannels, names.size() - firstChannel));
+    inputFirstChannel = torq::jmax (0, firstChannel);
+    inputNumChannels = torq::jmax (0, numChannels);
 
     if (inputNumChannels > 0)
         recorder->setInput (inputFirstChannel, inputNumChannels);
@@ -1299,7 +1299,7 @@ juce::String AudioEngine::setInput (int firstChannel, int numChannels)
     return applyInputChannels();
 }
 
-juce::String AudioEngine::applyInputChannels()
+torq::String AudioEngine::applyInputChannels()
 {
     // On: the recording input and every extra input, and nothing else.
     auto setup = deviceManager.getAudioDeviceSetup();
@@ -1314,7 +1314,7 @@ juce::String AudioEngine::applyInputChannels()
         setup.inputChannels.setRange (input.first, input.channels, true);
 
     setup.inputChannels |= insertInputs;   // what the hardware inserts return on
-    setup.inputChannels.setRange (numDeviceInputs, juce::jmax (0, setup.inputChannels.getHighestBit() + 1 - numDeviceInputs), false);
+    setup.inputChannels.setRange (numDeviceInputs, torq::jmax (0, setup.inputChannels.getHighestBit() + 1 - numDeviceInputs), false);
 
     if (! setup.inputChannels.isZero())
         setup.inputDeviceName = inputDeviceNameFor (setup);
@@ -1326,7 +1326,7 @@ juce::String AudioEngine::applyInputChannels()
     {
         const auto active = device->getActiveInputChannels();
         appliedInputs = active;
-        recorder->configure (device->getCurrentSampleRate(), inputNumChannels > 0 ? active : juce::BigInteger());
+        recorder->configure (device->getCurrentSampleRate(), inputNumChannels > 0 ? active : torq::BigInteger());
 
         for (auto& [input, extra] : extraRecorders)
             extra->configure (device->getCurrentSampleRate(), active);
@@ -1336,7 +1336,7 @@ juce::String AudioEngine::applyInputChannels()
     return error;
 }
 
-juce::String AudioEngine::setTrackInputs (const std::vector<TrackInput>& inputs)
+torq::String AudioEngine::setTrackInputs (const std::vector<TrackInput>& inputs)
 {
     // The distinct inputs that are not the recording input. This is called often, so it returns
     // before asking the device anything when they are what they were.
@@ -1369,7 +1369,7 @@ juce::String AudioEngine::setTrackInputs (const std::vector<TrackInput>& inputs)
         current.push_back (input);
 
     if (wanted == current)
-        return stale ? applyInputChannels() : juce::String();
+        return stale ? applyInputChannels() : torq::String();
 
     for (auto& [input, extra] : extraRecorders)
     {
@@ -1418,7 +1418,7 @@ std::vector<Recorder*> AudioEngine::getRecorders()
     return all;
 }
 
-void AudioEngine::setMonitoredTracks (const std::vector<std::pair<juce::uint32, TrackInput>>& tracks)
+void AudioEngine::setMonitoredTracks (const std::vector<std::pair<torq::uint32, TrackInput>>& tracks)
 {
     std::vector<DocumentPlayerProcessor::MonitoredTrack> monitored;
 
@@ -1429,7 +1429,7 @@ void AudioEngine::setMonitoredTracks (const std::vector<std::pair<juce::uint32, 
     player->setMonitoredTracks (monitored);
 }
 
-void AudioEngine::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details)
+void AudioEngine::audioProcessorChanged (torq::AudioProcessor*, const ChangeDetails& details)
 {
     // The graph has rebuilt its chain (an effect added, removed or changed its latency): the player
     // shows the heard frame that much behind, and plays on that much past the end.
@@ -1439,7 +1439,7 @@ void AudioEngine::audioProcessorChanged (juce::AudioProcessor*, const ChangeDeta
 
 int AudioEngine::deviceOutputDelay() const
 {
-   #if JUCE_LINUX
+   #if TORQ_LINUX
     auto* device = deviceManager.getCurrentAudioDevice();
 
     if (device == nullptr)
@@ -1472,7 +1472,7 @@ void AudioEngine::setOutputPair (int firstChannel)
 {
     // A pair saved for a larger interface falls back to the first pair on a smaller one.
     const auto numDeviceOutputs = getDeviceOutputChannelNames().size();
-    outputPairFirstChannel = juce::isPositiveAndBelow (firstChannel, numDeviceOutputs) ? firstChannel : 0;
+    outputPairFirstChannel = torq::isPositiveAndBelow (firstChannel, numDeviceOutputs) ? firstChannel : 0;
 
     turnOnOutputPair();
     useDeviceOutputs();   // a file's extra channels follow the pair
@@ -1489,7 +1489,7 @@ bool AudioEngine::turnOnOutputPair()
     auto setup = deviceManager.getAudioDeviceSetup();
     auto changed = false;
 
-    for (int ch = outputPairFirstChannel; ch < juce::jmin (outputPairFirstChannel + 2, numDeviceOutputs); ++ch)
+    for (int ch = outputPairFirstChannel; ch < torq::jmin (outputPairFirstChannel + 2, numDeviceOutputs); ++ch)
     {
         if (! setup.outputChannels[ch])
         {
@@ -1507,9 +1507,9 @@ bool AudioEngine::turnOnOutputPair()
     return changed;
 }
 
-juce::BigInteger AudioEngine::deviceOutputsOf (const SessionState& state, int surroundFrom)
+torq::BigInteger AudioEngine::deviceOutputsOf (const SessionState& state, int surroundFrom)
 {
-    juce::BigInteger used;
+    torq::BigInteger used;
 
     if (state.surround && surroundFrom >= 0)
         used.setRange (surroundFrom, state.masterChannels() - 2, true);
@@ -1525,7 +1525,7 @@ namespace
 {
     /** The graph's output channels are the device's active output channels, in order: a device
         channel's place among them. */
-    int graphChannelOf (const juce::BigInteger& active, int deviceChannel)
+    int graphChannelOf (const torq::BigInteger& active, int deviceChannel)
     {
         int graphChannel = 0;
 
@@ -1537,19 +1537,19 @@ namespace
     }
 
     /** A rack slot that takes the channels past L and R itself, linked (the built-in compressor and limiter). */
-    bool linksInRack (const juce::AudioProcessorGraph::Node& slot)
+    bool linksInRack (const torq::AudioProcessorGraph::Node& slot)
     {
         auto* effect = dynamic_cast<const BuiltInEffects::BuiltInEffect*> (slot.getProcessor());
         return effect != nullptr && effect->linksChannels();
     }
 
-    const RackCopy* asCopy (const juce::AudioProcessorGraph::Node::Ptr& node)
+    const RackCopy* asCopy (const torq::AudioProcessorGraph::Node::Ptr& node)
     {
         return node != nullptr ? dynamic_cast<const RackCopy*> (node->getProcessor()) : nullptr;
     }
 
     /** Where a pair comes out of a node in its chain: a copy's first two outputs, a linking slot's own. */
-    int firstOutputOf (const juce::AudioProcessorGraph::Node::Ptr& node, int pair)
+    int firstOutputOf (const torq::AudioProcessorGraph::Node::Ptr& node, int pair)
     {
         return asCopy (node) != nullptr ? 0 : 2 + 2 * pair;
     }
@@ -1560,7 +1560,7 @@ bool AudioEngine::playsThroughRack (int deviceChannel) const
     auto* device = deviceManager.getCurrentAudioDevice();
     const auto pair = (deviceChannel - outputPairFirstChannel - 2) / 2;
 
-    if (device == nullptr || deviceChannel < outputPairFirstChannel + 2 || ! juce::isPositiveAndBelow (deviceChannel, SessionTrack::maxDeviceOutputs)
+    if (device == nullptr || deviceChannel < outputPairFirstChannel + 2 || ! torq::isPositiveAndBelow (deviceChannel, SessionTrack::maxDeviceOutputs)
         || ! device->getActiveOutputChannels()[deviceChannel] || pair >= (int) rackCopies.size() || rackCopies[(size_t) pair].empty()
         || rackCopies[(size_t) pair].back() == nullptr)
         return false;
@@ -1574,7 +1574,7 @@ bool AudioEngine::playsOutOf (int deviceChannel) const
 {
     auto* device = deviceManager.getCurrentAudioDevice();
 
-    if (device == nullptr || ! juce::isPositiveAndBelow (deviceChannel, SessionTrack::maxDeviceOutputs)
+    if (device == nullptr || ! torq::isPositiveAndBelow (deviceChannel, SessionTrack::maxDeviceOutputs)
         || ! device->getActiveOutputChannels()[deviceChannel])
         return false;
 
@@ -1606,7 +1606,7 @@ void AudioEngine::useDeviceOutputs()
     const auto numDeviceOutputs = getDeviceOutputChannelNames().size();
     auto changed = false;
 
-    for (int ch = 0; ch < juce::jmin (numDeviceOutputs, SessionTrack::maxDeviceOutputs); ++ch)
+    for (int ch = 0; ch < torq::jmin (numDeviceOutputs, SessionTrack::maxDeviceOutputs); ++ch)
     {
         if (used[ch] && ! setup.outputChannels[ch])
         {
@@ -1624,7 +1624,7 @@ void AudioEngine::useDeviceOutputs()
     rebuildConnections();
 }
 
-void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster* source)
+void AudioEngine::changeListenerCallback (torq::ChangeBroadcaster* source)
 {
     if (source == &session || source == &document)
         useDeviceOutputs();
@@ -1635,10 +1635,10 @@ void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster* source)
         const auto rate = player->getMode() == DocumentPlayerProcessor::Mode::session ? session.getSampleRate()
                                                                                      : document.getSampleRate();
 
-        if (! juce::exactlyEqual (player->getSourceRate(), rate))
+        if (! torq::exactlyEqual (player->getSourceRate(), rate))
             player->resetSource();
 
-        if (! juce::exactlyEqual (trackEffects.getSampleRate(), session.getSampleRate()))
+        if (! torq::exactlyEqual (trackEffects.getSampleRate(), session.getSampleRate()))
             trackEffects.prepare (session.getSampleRate());
 
         updateWideTracks();
@@ -1678,7 +1678,7 @@ void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster* source)
     sendChangeMessage();
 }
 
-void AudioEngine::setMidiClockPort (const juce::String& identifier)
+void AudioEngine::setMidiClockPort (const torq::String& identifier)
 {
     midiPlayer.setClockPort (identifier);
     updateMidiOut();
@@ -1686,8 +1686,8 @@ void AudioEngine::setMidiClockPort (const juce::String& identifier)
 
 void AudioEngine::updateMidiOut()
 {
-    juce::StringArray ports;
-    std::set<juce::uint32> sources;
+    torq::StringArray ports;
+    std::set<torq::uint32> sources;
     const auto state = session.getState();
 
     for (auto& t : state->tracks)
@@ -1715,13 +1715,13 @@ void AudioEngine::updateMidiOut()
 
     if (const auto failed = midiSender.usePorts (ports); ! failed.isEmpty() && onMidiPortsFailed != nullptr)
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& id : failed)
         {
             auto name = id;
 
-            for (auto& d : juce::MidiOutput::getAvailableDevices())
+            for (auto& d : torq::MidiOutput::getAvailableDevices())
                 if (d.identifier == id)
                     name = d.name;
 
@@ -1749,16 +1749,16 @@ void AudioEngine::updateWideTracks()
         onEffectsNotCopied (failed);
 }
 
-juce::String AudioEngine::deviceSignature() const
+torq::String AudioEngine::deviceSignature() const
 {
     auto* d = deviceManager.getCurrentAudioDevice();
 
     if (d == nullptr)
         return "none";
 
-    return d->getTypeName() + "|" + d->getName() + "|" + juce::String (d->getCurrentSampleRate()) + "|"
-         + juce::String (d->getCurrentBufferSizeSamples()) + "|" + d->getActiveInputChannels().toString (2) + "|"
-         + d->getActiveOutputChannels().toString (2) + "|" + juce::String ((int) d->isOpen()) + juce::String ((int) d->isPlaying());
+    return d->getTypeName() + "|" + d->getName() + "|" + torq::String (d->getCurrentSampleRate()) + "|"
+         + torq::String (d->getCurrentBufferSizeSamples()) + "|" + d->getActiveInputChannels().toString (2) + "|"
+         + d->getActiveOutputChannels().toString (2) + "|" + torq::String ((int) d->isOpen()) + torq::String ((int) d->isPlaying());
 }
 
 int AudioEngine::extraChannels() const
@@ -1769,7 +1769,7 @@ int AudioEngine::extraChannels() const
     if (player->getMode() == DocumentPlayerProcessor::Mode::session)
         return session.getState()->masterChannels() - 2;
 
-    return juce::jlimit (0, 6, document.getNumChannels() - 2);
+    return torq::jlimit (0, 6, document.getNumChannels() - 2);
 }
 
 void AudioEngine::updateRackCopies()
@@ -1777,7 +1777,7 @@ void AudioEngine::updateRackCopies()
     const auto extra = extraChannels();
     const auto pairs = (extra + 1) / 2;
     std::vector<std::vector<Node::Ptr>> wanted ((size_t) pairs);
-    juce::StringArray failed;
+    torq::StringArray failed;
 
     // A slot that links takes them itself: its main bus as wide as L and R and the rest (stereo
     // again when there are none), changed between blocks.
@@ -1785,11 +1785,11 @@ void AudioEngine::updateRackCopies()
         if (linksInRack (*slot))
         {
             auto& p = *slot->getProcessor();
-            const auto width = extra > 0 ? juce::AudioChannelSet::discreteChannels (2 + extra) : juce::AudioChannelSet::stereo();
+            const auto width = extra > 0 ? torq::AudioChannelSet::discreteChannels (2 + extra) : torq::AudioChannelSet::stereo();
 
             if (p.getChannelLayoutOfBus (true, 0) != width)
             {
-                const juce::ScopedLock between (p.getCallbackLock());
+                const torq::ScopedLock between (p.getCallbackLock());
                 p.setChannelLayoutOfBus (true, 0, width);
                 p.setChannelLayoutOfBus (false, 0, width);
             }
@@ -1813,12 +1813,12 @@ void AudioEngine::updateRackCopies()
                         found = c;
 
             if (found == nullptr)
-                if (auto* original = dynamic_cast<juce::AudioPluginInstance*> (slot->getProcessor()))
+                if (auto* original = dynamic_cast<torq::AudioPluginInstance*> (slot->getProcessor()))
                 {
-                    juce::String error;
+                    torq::String error;
 
                     if (auto copy = pluginFormatManager.createPluginInstance (original->getPluginDescription(), currentSampleRate(), currentBlockSize(), error))
-                        found = graph.addNode (std::make_unique<RackCopy> (slot, std::move (copy)), {}, juce::AudioProcessorGraph::UpdateKind::none);
+                        found = graph.addNode (std::make_unique<RackCopy> (slot, std::move (copy)), {}, torq::AudioProcessorGraph::UpdateKind::none);
                     else if (! failed.contains (original->getName()))
                         failed.add (original->getName());
                 }
@@ -1829,12 +1829,12 @@ void AudioEngine::updateRackCopies()
     for (auto& copies : rackCopies)
         for (auto& c : copies)
             if (asCopy (c) != nullptr && std::none_of (wanted.begin(), wanted.end(), [&c] (auto& w) { return std::find (w.begin(), w.end(), c) != w.end(); }))
-                graph.removeNode (c.get(), juce::AudioProcessorGraph::UpdateKind::none);
+                graph.removeNode (c.get(), torq::AudioProcessorGraph::UpdateKind::none);
 
     rackCopies = std::move (wanted);
 
     if (! failed.isEmpty() && onEffectsNotCopied != nullptr)
-        juce::MessageManager::callAsync ([this, failed, isAlive = alive]
+        torq::MessageManager::callAsync ([this, failed, isAlive = alive]
         {
             if (*isAlive && onEffectsNotCopied != nullptr)
                 onEffectsNotCopied (failed);
@@ -1862,7 +1862,7 @@ int AudioEngine::getNumRackSlotsLinking() const
     return count;
 }
 
-void AudioEngine::refreshEffectCopies (const juce::AudioProcessor& p)
+void AudioEngine::refreshEffectCopies (const torq::AudioProcessor& p)
 {
     trackEffects.refreshCopies (p);
     auto any = false;
@@ -1871,7 +1871,7 @@ void AudioEngine::refreshEffectCopies (const juce::AudioProcessor& p)
         for (auto& c : copies)
             if (auto* copy = asCopy (c); copy != nullptr && copy->getOriginal() == &p)
             {
-                graph.removeNode (c.get(), juce::AudioProcessorGraph::UpdateKind::none);
+                graph.removeNode (c.get(), torq::AudioProcessorGraph::UpdateKind::none);
                 c = nullptr;
                 any = true;
             }
@@ -1884,7 +1884,7 @@ void AudioEngine::refreshEffectCopies (const juce::AudioProcessor& p)
 void AudioEngine::rebuildConnections()
 {
     for (auto& c : graph.getConnections())
-        graph.removeConnection (c, juce::AudioProcessorGraph::UpdateKind::none);
+        graph.removeConnection (c, torq::AudioProcessorGraph::UpdateKind::none);
 
     updateRackCopies();
 
@@ -1900,12 +1900,12 @@ void AudioEngine::rebuildConnections()
 
         for (int ch = 0; ch < 2; ++ch)
         {
-            const auto src = juce::jmin (ch, fromChannels - 1);
+            const auto src = torq::jmin (ch, fromChannels - 1);
             const auto dst = toFirstChannel + ch;
 
             if (src >= 0 && dst < toChannels)
                 graph.addConnection ({ { from->nodeID, src }, { to->nodeID, dst } },
-                                     juce::AudioProcessorGraph::UpdateKind::none);
+                                     torq::AudioProcessorGraph::UpdateKind::none);
         }
     };
 
@@ -1942,15 +1942,15 @@ void AudioEngine::rebuildConnections()
             // rack's latency, so it stays in time with the music.
             for (int ch = 0; ch < 2; ++ch)
                 graph.addConnection ({ { playerNode->nodeID, DocumentPlayerProcessor::clickChannel + ch }, { outputNode->nodeID, graphChannel + ch } },
-                                     juce::AudioProcessorGraph::UpdateKind::none);
+                                     torq::AudioProcessorGraph::UpdateKind::none);
 
             // A pair whose second channel is inactive (or a mono device) still gets the left side.
             if (! active[outputPairFirstChannel + 1])
             {
                 graph.removeConnection ({ { source->nodeID, 1 }, { outputNode->nodeID, graphChannel + 1 } },
-                                        juce::AudioProcessorGraph::UpdateKind::none);
+                                        torq::AudioProcessorGraph::UpdateKind::none);
                 graph.removeConnection ({ { playerNode->nodeID, DocumentPlayerProcessor::clickChannel + 1 }, { outputNode->nodeID, graphChannel + 1 } },
-                                        juce::AudioProcessorGraph::UpdateKind::none);
+                                        torq::AudioProcessorGraph::UpdateKind::none);
             }
         }
 
@@ -1962,7 +1962,7 @@ void AudioEngine::rebuildConnections()
 
         for (int pair = 0; throughRack && pair < (int) rackCopies.size(); ++pair)
         {
-            const auto first = outputPairFirstChannel + 2 + 2 * pair, count = juce::jmin (2, extra - 2 * pair);
+            const auto first = outputPairFirstChannel + 2 + 2 * pair, count = torq::jmin (2, extra - 2 * pair);
             auto from = playerNode;
             auto fromFirst = DocumentPlayerProcessor::firstInterfaceChannel + first;
             auto complete = true;
@@ -1978,8 +1978,8 @@ void AudioEngine::rebuildConnections()
                 const auto toFirst = firstOutputOf (copy, pair);
 
                 for (int ch = 0; ch < (toFirst == 0 ? 2 : count); ++ch)
-                    graph.addConnection ({ { from->nodeID, fromFirst + juce::jmin (ch, count - 1) }, { copy->nodeID, toFirst + ch } },
-                                         juce::AudioProcessorGraph::UpdateKind::none);
+                    graph.addConnection ({ { from->nodeID, fromFirst + torq::jmin (ch, count - 1) }, { copy->nodeID, toFirst + ch } },
+                                         torq::AudioProcessorGraph::UpdateKind::none);
 
                 from = copy;
                 fromFirst = toFirst;
@@ -1988,7 +1988,7 @@ void AudioEngine::rebuildConnections()
             for (int ch = 0; complete && ch < count; ++ch)
                 if (first + ch < SessionTrack::maxDeviceOutputs && active[first + ch])
                     graph.addConnection ({ { from->nodeID, fromFirst + ch }, { outputNode->nodeID, graphChannelOf (active, first + ch) } },
-                                         juce::AudioProcessorGraph::UpdateKind::none);
+                                         torq::AudioProcessorGraph::UpdateKind::none);
         }
 
         // Tracks and buses playing out of interface pairs: straight from the player to those
@@ -2005,7 +2005,7 @@ void AudioEngine::rebuildConnections()
 
             graph.addConnection ({ { playerNode->nodeID, DocumentPlayerProcessor::firstInterfaceChannel + ch },
                                    { outputNode->nodeID, graphChannelOf (active, ch) } },
-                                 juce::AudioProcessorGraph::UpdateKind::none);
+                                 torq::AudioProcessorGraph::UpdateKind::none);
         }
     }
 
@@ -2013,7 +2013,7 @@ void AudioEngine::rebuildConnections()
 }
 
 //==============================================================================
-void AudioEngine::setPreviewEffect (std::unique_ptr<juce::AudioPluginInstance> effect)
+void AudioEngine::setPreviewEffect (std::unique_ptr<torq::AudioPluginInstance> effect)
 {
     if (previewNode != nullptr)
     {
@@ -2033,9 +2033,9 @@ void AudioEngine::setPreviewEffect (std::unique_ptr<juce::AudioPluginInstance> e
     rebuildConnections();
 }
 
-juce::AudioPluginInstance* AudioEngine::getPreviewEffect() const
+torq::AudioPluginInstance* AudioEngine::getPreviewEffect() const
 {
-    return previewNode != nullptr ? dynamic_cast<juce::AudioPluginInstance*> (previewNode->getProcessor()) : nullptr;
+    return previewNode != nullptr ? dynamic_cast<torq::AudioPluginInstance*> (previewNode->getProcessor()) : nullptr;
 }
 
 void AudioEngine::setPreviewBypassed (bool bypassed)
@@ -2050,22 +2050,22 @@ bool AudioEngine::isPreviewBypassed() const
 }
 
 //==============================================================================
-juce::AudioPluginInstance* AudioEngine::getRackPlugin (int index) const
+torq::AudioPluginInstance* AudioEngine::getRackPlugin (int index) const
 {
-    if (juce::isPositiveAndBelow (index, (int) rack.size()))
-        return dynamic_cast<juce::AudioPluginInstance*> (rack[(size_t) index]->getProcessor());
+    if (torq::isPositiveAndBelow (index, (int) rack.size()))
+        return dynamic_cast<torq::AudioPluginInstance*> (rack[(size_t) index]->getProcessor());
 
     return nullptr;
 }
 
 bool AudioEngine::isRackSlotBypassed (int index) const
 {
-    return juce::isPositiveAndBelow (index, (int) rack.size()) && rack[(size_t) index]->isBypassed();
+    return torq::isPositiveAndBelow (index, (int) rack.size()) && rack[(size_t) index]->isBypassed();
 }
 
 void AudioEngine::setRackSlotBypassed (int index, bool shouldBeBypassed)
 {
-    if (juce::isPositiveAndBelow (index, (int) rack.size()))
+    if (torq::isPositiveAndBelow (index, (int) rack.size()))
     {
         rack[(size_t) index]->setBypassed (shouldBeBypassed);
         sendChangeMessage();
@@ -2074,8 +2074,8 @@ void AudioEngine::setRackSlotBypassed (int index, bool shouldBeBypassed)
 
 void AudioEngine::moveRackSlot (int fromIndex, int toIndex)
 {
-    if (! juce::isPositiveAndBelow (fromIndex, (int) rack.size())
-        || ! juce::isPositiveAndBelow (toIndex, (int) rack.size())
+    if (! torq::isPositiveAndBelow (fromIndex, (int) rack.size())
+        || ! torq::isPositiveAndBelow (toIndex, (int) rack.size())
         || fromIndex == toIndex)
         return;
 
@@ -2102,20 +2102,20 @@ int AudioEngine::currentBlockSize() const
     return 512;
 }
 
-void AudioEngine::createPlugin (const juce::PluginDescription& description, double rate,
-                                std::function<void (std::unique_ptr<juce::AudioPluginInstance>, const juce::String&)> onCreated)
+void AudioEngine::createPlugin (const torq::PluginDescription& description, double rate,
+                                std::function<void (std::unique_ptr<torq::AudioPluginInstance>, const torq::String&)> onCreated)
 {
     // Asynchronous creation is required for AUv3 and keeps the UI responsive for slow plug-ins.
     pluginFormatManager.createPluginInstanceAsync (description, rate, currentBlockSize(),
-        [isAlive = alive, done = std::move (onCreated)] (std::unique_ptr<juce::AudioPluginInstance> instance,
-                                                          const juce::String& error)
+        [isAlive = alive, done = std::move (onCreated)] (std::unique_ptr<torq::AudioPluginInstance> instance,
+                                                          const torq::String& error)
         {
             if (! *isAlive)
                 return;
 
             if (instance == nullptr)
             {
-                done (nullptr, error.isNotEmpty() ? error : juce::String ("The plug-in could not be created."));
+                done (nullptr, error.isNotEmpty() ? error : torq::String ("The plug-in could not be created."));
                 return;
             }
 
@@ -2124,10 +2124,10 @@ void AudioEngine::createPlugin (const juce::PluginDescription& description, doub
         });
 }
 
-void AudioEngine::addPlugin (const juce::PluginDescription& description, AddCallback onDone)
+void AudioEngine::addPlugin (const torq::PluginDescription& description, AddCallback onDone)
 {
     createPlugin (description, currentSampleRate(),
-                  [this, done = std::move (onDone)] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+                  [this, done = std::move (onDone)] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
                   {
                       if (instance != nullptr)
                       {
@@ -2144,7 +2144,7 @@ void AudioEngine::addPlugin (const juce::PluginDescription& description, AddCall
 
 void AudioEngine::removeRackSlot (int index)
 {
-    if (! juce::isPositiveAndBelow (index, (int) rack.size()))
+    if (! torq::isPositiveAndBelow (index, (int) rack.size()))
         return;
 
     auto node = rack[(size_t) index];
@@ -2174,14 +2174,14 @@ void AudioEngine::setRackInChain (bool on)
     rebuildConnections();
 }
 
-std::unique_ptr<juce::XmlElement> AudioEngine::createRackXml() const
+std::unique_ptr<torq::XmlElement> AudioEngine::createRackXml() const
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_RACK");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_RACK");
     xml->setAttribute ("version", 1);
 
     for (auto& node : rack)
     {
-        auto* plugin = dynamic_cast<juce::AudioPluginInstance*> (node->getProcessor());
+        auto* plugin = dynamic_cast<torq::AudioPluginInstance*> (node->getProcessor());
 
         if (plugin == nullptr)
             continue;
@@ -2190,7 +2190,7 @@ std::unique_ptr<juce::XmlElement> AudioEngine::createRackXml() const
         slot->setAttribute ("bypassed", node->isBypassed());
         slot->addChildElement (plugin->getPluginDescription().createXml().release());
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         plugin->getStateInformation (state);
         slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
     }
@@ -2198,7 +2198,7 @@ std::unique_ptr<juce::XmlElement> AudioEngine::createRackXml() const
     return xml;
 }
 
-void AudioEngine::loadRackXml (const juce::XmlElement& xml, AddCallback onDone)
+void AudioEngine::loadRackXml (const torq::XmlElement& xml, AddCallback onDone)
 {
     if (! PreviousName::hasTag (xml, "TORQWAVE_RACK"))
     {
@@ -2209,16 +2209,16 @@ void AudioEngine::loadRackXml (const juce::XmlElement& xml, AddCallback onDone)
 
     clearRack();
 
-    auto slots = std::make_shared<std::vector<std::unique_ptr<juce::XmlElement>>>();
+    auto slots = std::make_shared<std::vector<std::unique_ptr<torq::XmlElement>>>();
 
     for (auto* slot : xml.getChildWithTagNameIterator ("SLOT"))
-        slots->push_back (std::make_unique<juce::XmlElement> (*slot));
+        slots->push_back (std::make_unique<torq::XmlElement> (*slot));
 
     addPluginsFromXml (slots, 0, {}, std::move (onDone));
 }
 
-void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr<juce::XmlElement>>> slots,
-                                     size_t next, juce::StringArray errors, AddCallback onDone)
+void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr<torq::XmlElement>>> slots,
+                                     size_t next, torq::StringArray errors, AddCallback onDone)
 {
     if (next >= slots->size())
     {
@@ -2228,11 +2228,11 @@ void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr
     }
 
     const auto& slot = *(*slots)[next];
-    juce::PluginDescription description;
+    torq::PluginDescription description;
 
     if (auto* descXml = slot.getChildByName ("PLUGIN"); descXml == nullptr || ! description.loadFromXml (*descXml))
     {
-        errors.add ("Slot " + juce::String ((int) next + 1) + ": missing plug-in description.");
+        errors.add ("Slot " + torq::String ((int) next + 1) + ": missing plug-in description.");
         addPluginsFromXml (slots, next + 1, errors, std::move (onDone));
         return;
     }
@@ -2240,7 +2240,7 @@ void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr
     PreviousName::upgrade (description);
 
     // Plug-ins load one after another so the rack keeps its order.
-    addPlugin (description, [this, slots, next, errors, onDone, description] (const juce::String& error) mutable
+    addPlugin (description, [this, slots, next, errors, onDone, description] (const torq::String& error) mutable
     {
         if (error.isNotEmpty())
         {
@@ -2253,7 +2253,7 @@ void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr
 
             if (auto* stateXml = loadedSlot.getChildByName ("STATE"); plugin != nullptr && stateXml != nullptr)
             {
-                juce::MemoryBlock state;
+                torq::MemoryBlock state;
 
                 if (state.fromBase64Encoding (stateXml->getAllSubText()))
                     plugin->setStateInformation (state.getData(), (int) state.getSize());
@@ -2267,11 +2267,11 @@ void AudioEngine::addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr
 }
 
 //==============================================================================
-void AudioEngine::addTrackPlugin (juce::uint32 trackId, const juce::PluginDescription& description, AddCallback onDone)
+void AudioEngine::addTrackPlugin (torq::uint32 trackId, const torq::PluginDescription& description, AddCallback onDone)
 {
     createPlugin (description, session.getSampleRate(),
-                  [this, trackId, description, done = std::move (onDone)] (std::unique_ptr<juce::AudioPluginInstance> instance,
-                                                                           const juce::String& error)
+                  [this, trackId, description, done = std::move (onDone)] (std::unique_ptr<torq::AudioPluginInstance> instance,
+                                                                           const torq::String& error)
                   {
                       if (instance != nullptr)
                       {
@@ -2290,7 +2290,7 @@ void AudioEngine::addTrackPlugin (juce::uint32 trackId, const juce::PluginDescri
                   });
 }
 
-bool AudioEngine::setInstrumentState (juce::uint32 trackId, const juce::MemoryBlock& state)
+bool AudioEngine::setInstrumentState (torq::uint32 trackId, const torq::MemoryBlock& state)
 {
     auto* plugin = trackEffects.getInstrument (trackId);
 
@@ -2303,7 +2303,7 @@ bool AudioEngine::setInstrumentState (juce::uint32 trackId, const juce::MemoryBl
     return true;
 }
 
-bool AudioEngine::changeInstrument (juce::uint32 trackId, const std::function<bool (juce::AudioPluginInstance&)>& change)
+bool AudioEngine::changeInstrument (torq::uint32 trackId, const std::function<bool (torq::AudioPluginInstance&)>& change)
 {
     auto* plugin = trackEffects.getInstrument (trackId);
 
@@ -2315,7 +2315,7 @@ bool AudioEngine::changeInstrument (juce::uint32 trackId, const std::function<bo
     return true;
 }
 
-void AudioEngine::removeTrackPlugin (juce::uint32 trackId, int slot)
+void AudioEngine::removeTrackPlugin (torq::uint32 trackId, int slot)
 {
     auto* plugin = trackEffects.getPlugin (trackId, slot);
 
@@ -2329,13 +2329,13 @@ void AudioEngine::removeTrackPlugin (juce::uint32 trackId, int slot)
     session.markEffectsChanged();
 }
 
-void AudioEngine::setTrackPluginBypassed (juce::uint32 trackId, int slot, bool bypassed)
+void AudioEngine::setTrackPluginBypassed (torq::uint32 trackId, int slot, bool bypassed)
 {
     trackEffects.setBypassed (trackId, slot, bypassed);
     session.markEffectsChanged();
 }
 
-void AudioEngine::moveTrackPlugin (juce::uint32 trackId, int from, int to)
+void AudioEngine::moveTrackPlugin (torq::uint32 trackId, int from, int to)
 {
     trackEffects.move (trackId, from, to);
     session.markEffectsChanged();
@@ -2350,10 +2350,10 @@ void AudioEngine::clearTrackEffects()
     trackEffects.clear();
 }
 
-void AudioEngine::loadTrackEffects (std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> effects, AddCallback onDone)
+void AudioEngine::loadTrackEffects (std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> effects, AddCallback onDone)
 {
     // Held by the callback until it has run, or is dropped unrun.
-    loadEffectsInto (trackEffects, session.getSampleRate(), std::move (effects), [this, onDone, loading = trackEffectsLoading] (const juce::String& errors)
+    loadEffectsInto (trackEffects, session.getSampleRate(), std::move (effects), [this, onDone, loading = trackEffectsLoading] (const torq::String& errors)
     {
         updateInsertChannels();
 
@@ -2362,21 +2362,21 @@ void AudioEngine::loadTrackEffects (std::map<juce::uint32, std::shared_ptr<juce:
     });
 }
 
-void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> effects, AddCallback onDone,
+void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> effects, AddCallback onDone,
                                    std::shared_ptr<const bool> intoAlive)
 {
     // Flattened to (track, slot) pairs, loaded one after another so each chain keeps its order.
-    auto queue = std::make_shared<std::vector<std::pair<juce::uint32, std::shared_ptr<juce::XmlElement>>>>();
+    auto queue = std::make_shared<std::vector<std::pair<torq::uint32, std::shared_ptr<torq::XmlElement>>>>();
 
     for (auto& [id, xml] : effects)
         if (xml != nullptr)
             for (auto* slot : xml->getChildWithTagNameIterator ("SLOT"))
-                queue->emplace_back (id, std::make_shared<juce::XmlElement> (*slot));
+                queue->emplace_back (id, std::make_shared<torq::XmlElement> (*slot));
 
     struct Loader
     {
         static void next (AudioEngine& engine, TrackEffects& into, double rate, std::shared_ptr<bool> isAlive, std::shared_ptr<const bool> intoAlive,
-                          decltype (queue) q, size_t index, juce::StringArray errors, AddCallback done)
+                          decltype (queue) q, size_t index, torq::StringArray errors, AddCallback done)
         {
             if (! *isAlive || (intoAlive != nullptr && ! *intoAlive))
                 return;
@@ -2389,7 +2389,7 @@ void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juc
             }
 
             const auto [trackId, slot] = (*q)[index];
-            juce::PluginDescription description;
+            torq::PluginDescription description;
 
             if (auto* descXml = slot->getChildByName ("PLUGIN"); descXml == nullptr || ! description.loadFromXml (*descXml))
             {
@@ -2402,7 +2402,7 @@ void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juc
 
             engine.createPlugin (description, rate,
                 [&engine, &into, rate, isAlive, intoAlive, q, index, errors, done, description, trackId, slot]
-                (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error) mutable
+                (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error) mutable
                 {
                     if (! *isAlive || (intoAlive != nullptr && ! *intoAlive))
                         return;
@@ -2415,13 +2415,13 @@ void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juc
                     {
                         // State after preparing, as the rack does it.
                         auto* plugin = instance.get();
-                        into.add (trackId, std::move (instance), (juce::uint32) slot->getIntAttribute ("id"));
+                        into.add (trackId, std::move (instance), (torq::uint32) slot->getIntAttribute ("id"));
                         const auto added = into.getNumSlots (trackId) - 1;
                         into.setBypassed (trackId, added, slot->getBoolAttribute ("bypassed"));
 
                         if (auto* stateXml = slot->getChildByName ("STATE"))
                         {
-                            juce::MemoryBlock state;
+                            torq::MemoryBlock state;
 
                             if (state.fromBase64Encoding (stateXml->getAllSubText()))
                                 plugin->setStateInformation (state.getData(), (int) state.getSize());
@@ -2442,9 +2442,9 @@ void AudioEngine::loadEffectsInto (TrackEffects& into, double rate, std::map<juc
 void AudioEngine::updateInsertChannels()
 {
     // The pairs every hardware insert uses, on the tracks and in the rack.
-    juce::BigInteger outputs, inputs;
+    torq::BigInteger outputs, inputs;
 
-    const auto note = [&] (juce::AudioProcessor* p)
+    const auto note = [&] (torq::AudioProcessor* p)
     {
         if (auto* insert = dynamic_cast<HardwareInsert::Processor*> (p))
         {
@@ -2470,7 +2470,7 @@ void AudioEngine::updateInsertChannels()
     const auto numDeviceOutputs = getDeviceOutputChannelNames().size();
     auto changed = false;
 
-    for (int ch = 0; ch < juce::jmin (numDeviceOutputs, HardwareInsert::maxChannels); ++ch)
+    for (int ch = 0; ch < torq::jmin (numDeviceOutputs, HardwareInsert::maxChannels); ++ch)
     {
         if (outputs[ch] && ! setup.outputChannels[ch])
         {
@@ -2489,7 +2489,7 @@ void AudioEngine::updateInsertChannels()
         applyInputChannels();
 }
 
-bool AudioEngine::applyChannelStrip (juce::uint32 trackId, const juce::XmlElement& strip, AddCallback onDone)
+bool AudioEngine::applyChannelStrip (torq::uint32 trackId, const torq::XmlElement& strip, AddCallback onDone)
 {
     auto next = *session.getState();
     const auto applied = TrackTemplate::apply (next, trackId, strip);
@@ -2498,7 +2498,7 @@ bool AudioEngine::applyChannelStrip (juce::uint32 trackId, const juce::XmlElemen
         return false;
 
     session.apply (std::move (next), "Apply Channel Strip");
-    const auto missing = applied.missingBuses.isEmpty() ? juce::String()
+    const auto missing = applied.missingBuses.isEmpty() ? torq::String()
                                                        : "No bus here is called " + applied.missingBuses.joinIntoString (", ") + ", so the track doesn't play into it.";
 
     if (applied.effects == nullptr)
@@ -2516,10 +2516,10 @@ bool AudioEngine::applyChannelStrip (juce::uint32 trackId, const juce::XmlElemen
         removeTrackPlugin (trackId, slot);
 
     session.markEffectsChanged();
-    loadTrackEffects ({ { trackId, applied.effects } }, [missing, done = std::move (onDone)] (const juce::String& errors)
+    loadTrackEffects ({ { trackId, applied.effects } }, [missing, done = std::move (onDone)] (const torq::String& errors)
     {
         if (done != nullptr)
-            done (juce::StringArray { errors, missing }.joinIntoString ("\n").trim());
+            done (torq::StringArray { errors, missing }.joinIntoString ("\n").trim());
     });
 
     return true;

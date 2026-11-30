@@ -3,7 +3,7 @@
 
 namespace KeyShortcuts
 {
-void store (juce::KeyPressMappingSet& mappings, juce::PropertiesFile& settings)
+void store (torq::KeyPressMappingSet& mappings, torq::PropertiesFile& settings)
 {
     const auto xml = mappings.createXml (true);
 
@@ -15,7 +15,7 @@ void store (juce::KeyPressMappingSet& mappings, juce::PropertiesFile& settings)
     settings.saveIfNeeded();
 }
 
-bool restore (juce::KeyPressMappingSet& mappings, juce::PropertiesFile& settings)
+bool restore (torq::KeyPressMappingSet& mappings, torq::PropertiesFile& settings)
 {
     const auto xml = settings.getXmlValue (settingsKey);
     return xml != nullptr && xml->getNumChildElements() > 0 && mappings.restoreFromXml (*xml);
@@ -23,7 +23,7 @@ bool restore (juce::KeyPressMappingSet& mappings, juce::PropertiesFile& settings
 
 namespace
 {
-    bool sameKeys (juce::Array<juce::KeyPress> a, juce::Array<juce::KeyPress> b)
+    bool sameKeys (torq::Array<torq::KeyPress> a, torq::Array<torq::KeyPress> b)
     {
         if (a.size() != b.size())
             return false;
@@ -36,7 +36,7 @@ namespace
     }
 }
 
-juce::String describe (const juce::KeyPress& k)
+torq::String describe (const torq::KeyPress& k)
 {
     return k.getTextDescriptionWithIcons();
 }
@@ -70,10 +70,10 @@ std::vector<PanelKey> panelKeys()
     };
 }
 
-std::vector<Row> rows (juce::ApplicationCommandManager& commands, const juce::String& query, bool changedOnly)
+std::vector<Row> rows (torq::ApplicationCommandManager& commands, const torq::String& query, bool changedOnly)
 {
     auto& mappings = *commands.getKeyMappings();
-    juce::StringArray words;
+    torq::StringArray words;
     words.addTokens (query.toLowerCase(), " ", "\"");
     words.removeEmptyStrings();
     std::vector<Row> result;
@@ -82,7 +82,7 @@ std::vector<Row> rows (juce::ApplicationCommandManager& commands, const juce::St
     {
         const auto* info = commands.getCommandForIndex (i);
 
-        if (info == nullptr || (info->flags & juce::ApplicationCommandInfo::hiddenFromKeyEditor) != 0)
+        if (info == nullptr || (info->flags & torq::ApplicationCommandInfo::hiddenFromKeyEditor) != 0)
             continue;
 
         Row r;
@@ -92,7 +92,7 @@ std::vector<Row> rows (juce::ApplicationCommandManager& commands, const juce::St
         r.description = info->description;
         r.keys = mappings.getKeyPressesAssignedToCommand (r.id);
         r.changed = ! sameKeys (r.keys, info->defaultKeypresses);
-        r.readOnly = (info->flags & juce::ApplicationCommandInfo::readOnlyInKeyEditor) != 0;
+        r.readOnly = (info->flags & torq::ApplicationCommandInfo::readOnlyInKeyEditor) != 0;
 
         if (changedOnly && ! r.changed)
             continue;
@@ -145,11 +145,11 @@ std::vector<Row> rows (juce::ApplicationCommandManager& commands, const juce::St
     return result;
 }
 
-juce::StringArray applySet (juce::ApplicationCommandManager& commands, const KeySet& set)
+torq::StringArray applySet (torq::ApplicationCommandManager& commands, const KeySet& set)
 {
     auto& mappings = *commands.getKeyMappings();
     mappings.resetToDefaultMappings();
-    juce::StringArray taken;
+    torq::StringArray taken;
 
     for (auto& [id, key] : set.keys)
         if (commands.getCommandForID (id) != nullptr)
@@ -159,7 +159,7 @@ juce::StringArray applySet (juce::ApplicationCommandManager& commands, const Key
     return taken;
 }
 
-juce::CommandID assign (juce::KeyPressMappingSet& mappings, juce::CommandID id, const juce::KeyPress& key, int replaceIndex)
+torq::CommandID assign (torq::KeyPressMappingSet& mappings, torq::CommandID id, const torq::KeyPress& key, int replaceIndex)
 {
     if (! key.isValid())
         return 0;
@@ -196,9 +196,9 @@ juce::CommandID assign (juce::KeyPressMappingSet& mappings, juce::CommandID id, 
     return taken;
 }
 
-juce::Array<juce::KeyPress> resetCommand (juce::ApplicationCommandManager& commands, juce::CommandID id)
+torq::Array<torq::KeyPress> resetCommand (torq::ApplicationCommandManager& commands, torq::CommandID id)
 {
-    juce::Array<juce::KeyPress> keptElsewhere;
+    torq::Array<torq::KeyPress> keptElsewhere;
     auto& mappings = *commands.getKeyMappings();
     const auto* info = commands.getCommandForID (id);
 
@@ -220,40 +220,40 @@ juce::Array<juce::KeyPress> resetCommand (juce::ApplicationCommandManager& comma
     return keptElsewhere;
 }
 
-juce::Result exportTo (juce::KeyPressMappingSet& mappings, const juce::File& file)
+torq::Result exportTo (torq::KeyPressMappingSet& mappings, const torq::File& file)
 {
     const auto xml = mappings.createXml (true);
 
     if (xml == nullptr || ! xml->writeTo (file))
-        return juce::Result::fail ("The shortcuts couldn't be written to " + file.getFullPathName() + ".");
+        return torq::Result::fail ("The shortcuts couldn't be written to " + file.getFullPathName() + ".");
 
-    return juce::Result::ok();
+    return torq::Result::ok();
 }
 
-juce::Result importFrom (juce::KeyPressMappingSet& mappings, const juce::File& file)
+torq::Result importFrom (torq::KeyPressMappingSet& mappings, const torq::File& file)
 {
-    const auto xml = juce::XmlDocument::parse (file);
+    const auto xml = torq::XmlDocument::parse (file);
 
     if (xml == nullptr || ! xml->hasTagName ("KEYMAPPINGS"))
-        return juce::Result::fail (file.getFileName() + " isn't a set of keyboard shortcuts.");
+        return torq::Result::fail (file.getFileName() + " isn't a set of keyboard shortcuts.");
 
     // A set always counts from the defaults, so what it doesn't change comes out as the defaults.
     auto fromDefaults = *xml;
     fromDefaults.setAttribute ("basedOnDefaults", true);
 
     if (! mappings.restoreFromXml (fromDefaults))
-        return juce::Result::fail (file.getFileName() + " couldn't be read.");
+        return torq::Result::fail (file.getFileName() + " couldn't be read.");
 
-    return juce::Result::ok();
+    return torq::Result::ok();
 }
 
 //==============================================================================
 /** Asks for a key: shows what was pressed and which command has it now, until Assign or Cancel. */
-class Editor::KeyEntry final : public juce::AlertWindow
+class Editor::KeyEntry final : public torq::AlertWindow
 {
 public:
-    KeyEntry (juce::KeyPressMappingSet& m, juce::CommandID forCommand, const juce::String& commandName, juce::Component* over)
-        : AlertWindow ("Set Key", "Press the keys for " + commandName.quoted() + ".", juce::MessageBoxIconType::NoIcon, over),
+    KeyEntry (torq::KeyPressMappingSet& m, torq::CommandID forCommand, const torq::String& commandName, torq::Component* over)
+        : AlertWindow ("Set Key", "Press the keys for " + commandName.quoted() + ".", torq::MessageBoxIconType::NoIcon, over),
           mappings (m), id (forCommand), name (commandName)
     {
         // Buttons without keys of their own, so Return, Escape and the rest can be chosen too.
@@ -264,7 +264,7 @@ public:
         grabKeyboardFocus();
     }
 
-    bool keyPressed (const juce::KeyPress& key) override
+    bool keyPressed (const torq::KeyPress& key) override
     {
         pressed = key;
         auto message = "Press the keys for " + name.quoted() + ".\n\n" + describe (key);
@@ -280,16 +280,16 @@ public:
         return true;
     }
 
-    juce::KeyPress pressed;
+    torq::KeyPress pressed;
 
 private:
-    juce::KeyPressMappingSet& mappings;
-    juce::CommandID id;
-    juce::String name;
+    torq::KeyPressMappingSet& mappings;
+    torq::CommandID id;
+    torq::String name;
 };
 
 //==============================================================================
-Editor::Editor (juce::ApplicationCommandManager& c, std::vector<KeySet> s) : commands (c), sets (std::move (s))
+Editor::Editor (torq::ApplicationCommandManager& c, std::vector<KeySet> s) : commands (c), sets (std::move (s))
 {
     search.setTextToShowWhenEmpty ("Search commands or keys", Theme::dimText);
     search.onTextChange = [this] { refresh(); };
@@ -302,8 +302,8 @@ Editor::Editor (juce::ApplicationCommandManager& c, std::vector<KeySet> s) : com
     list.setRowHeight (24);
     addAndMakeVisible (list);
 
-    title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    Theme::follow (description, juce::Label::textColourId, Theme::text);
+    title.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    Theme::follow (description, torq::Label::textColourId, Theme::text);
     description.setMinimumHorizontalScale (1.0f);
     addAndMakeVisible (title);
     addAndMakeVisible (description);
@@ -315,12 +315,12 @@ Editor::Editor (juce::ApplicationCommandManager& c, std::vector<KeySet> s) : com
 
         if (! kept.isEmpty())
         {
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (auto& k : kept)
                 names.add (describe (k) + " (" + commands.getNameOfCommand (commands.getKeyMappings()->findCommandForKeyPress (k)) + ")");
 
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Reset",
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, "Reset",
                                                     "These default keys are used by other commands now and stay with them: "
                                                         + names.joinIntoString (", ") + ".");
         }
@@ -329,9 +329,9 @@ Editor::Editor (juce::ApplicationCommandManager& c, std::vector<KeySet> s) : com
     exportButton.onClick = [this] { exportSet(); };
     resetAll.onClick = [this]
     {
-        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Reset All Shortcuts",
+        torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Reset All Shortcuts",
                                             "Put every command's keys back to the defaults?", "Reset All", "Cancel", this,
-                                            juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<Editor> (this)] (int result)
+                                            torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<Editor> (this)] (int result)
         {
             if (safe != nullptr && result == 1)
                 safe->commands.getKeyMappings()->resetToDefaultMappings();
@@ -374,13 +374,13 @@ void Editor::refresh()
     showDetails();
 }
 
-void Editor::choose (juce::CommandID id)
+void Editor::choose (torq::CommandID id)
 {
     chosen = id;
     refresh();
 }
 
-void Editor::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+void Editor::paintListBoxItem (int row, torq::Graphics& g, int width, int height, bool selected)
 {
     if (row < 0 || row >= (int) shown.size())
         return;
@@ -389,28 +389,28 @@ void Editor::paintListBoxItem (int row, juce::Graphics& g, int width, int height
     auto& lf = getLookAndFeel();
 
     if (selected)
-        g.fillAll (lf.findColour (juce::TextEditor::highlightColourId));
+        g.fillAll (lf.findColour (torq::TextEditor::highlightColourId));
     else if (row % 2 == 1)
-        g.fillAll (lf.findColour (juce::ListBox::backgroundColourId).brighter (0.04f));
+        g.fillAll (lf.findColour (torq::ListBox::backgroundColourId).brighter (0.04f));
 
-    auto area = juce::Rectangle<int> (0, 0, width, height).reduced (8, 0);
-    g.setFont (juce::FontOptions (12.0f));
+    auto area = torq::Rectangle<int> (0, 0, width, height).reduced (8, 0);
+    g.setFont (torq::FontOptions (12.0f));
     g.setColour (Theme::dimText);
-    g.drawText (r.menu, area.removeFromLeft (90), juce::Justification::centredLeft, true);
+    g.drawText (r.menu, area.removeFromLeft (90), torq::Justification::centredLeft, true);
 
-    juce::StringArray keys;
+    torq::StringArray keys;
 
     for (auto& k : r.keys)
         keys.add (describe (k));
 
-    const auto keyText = r.fixedKeys.isNotEmpty() ? r.fixedKeys : keys.isEmpty() ? juce::String ("no key") : keys.joinIntoString ("   ");
-    auto keyArea = area.removeFromRight (juce::jmin (220, width / 3));
-    g.setFont (juce::FontOptions (13.0f));
-    g.setColour (r.fixedKeys.isNotEmpty() || keys.isEmpty() ? Theme::dimText : (r.changed ? juce::Colour (0xffffc857) : lf.findColour (juce::ListBox::textColourId)));
-    g.drawText (keyText, keyArea, juce::Justification::centredRight, true);
+    const auto keyText = r.fixedKeys.isNotEmpty() ? r.fixedKeys : keys.isEmpty() ? torq::String ("no key") : keys.joinIntoString ("   ");
+    auto keyArea = area.removeFromRight (torq::jmin (220, width / 3));
+    g.setFont (torq::FontOptions (13.0f));
+    g.setColour (r.fixedKeys.isNotEmpty() || keys.isEmpty() ? Theme::dimText : (r.changed ? torq::Colour (0xffffc857) : lf.findColour (torq::ListBox::textColourId)));
+    g.drawText (keyText, keyArea, torq::Justification::centredRight, true);
 
-    g.setColour (lf.findColour (juce::ListBox::textColourId));
-    g.drawText (r.name + (r.changed ? "  *" : ""), area, juce::Justification::centredLeft, true);
+    g.setColour (lf.findColour (torq::ListBox::textColourId));
+    g.drawText (r.name + (r.changed ? "  *" : ""), area, torq::Justification::centredLeft, true);
 }
 
 void Editor::selectedRowsChanged (int lastRowSelected)
@@ -425,18 +425,18 @@ void Editor::showDetails()
 {
     keyButtons.clear();
     const auto* info = commands.getCommandForID (chosen);
-    const auto readOnly = info == nullptr || (info->flags & juce::ApplicationCommandInfo::readOnlyInKeyEditor) != 0;
+    const auto readOnly = info == nullptr || (info->flags & torq::ApplicationCommandInfo::readOnlyInKeyEditor) != 0;
     const auto fixed = std::find_if (shown.begin(), shown.end(), [this] (const Row& r) { return r.id == chosen && r.id < 0; });
 
     if (fixed != shown.end())
     {
-        title.setText (fixed->name + "  (" + fixed->menu + ": " + fixed->fixedKeys + ")", juce::dontSendNotification);
-        description.setText (fixed->description, juce::dontSendNotification);
+        title.setText (fixed->name + "  (" + fixed->menu + ": " + fixed->fixedKeys + ")", torq::dontSendNotification);
+        description.setText (fixed->description, torq::dontSendNotification);
     }
     else
     {
-        title.setText (info != nullptr ? info->shortName + "  (" + info->categoryName + ")" : "Choose a command to change its keys.", juce::dontSendNotification);
-        description.setText (info != nullptr ? info->description : juce::String(), juce::dontSendNotification);
+        title.setText (info != nullptr ? info->shortName + "  (" + info->categoryName + ")" : "Choose a command to change its keys.", torq::dontSendNotification);
+        description.setText (info != nullptr ? info->description : torq::String(), torq::dontSendNotification);
     }
 
     if (info != nullptr)
@@ -445,18 +445,18 @@ void Editor::showDetails()
 
         for (int i = 0; i < keys.size(); ++i)
         {
-            auto* b = keyButtons.add (new juce::TextButton (describe (keys[i])));
+            auto* b = keyButtons.add (new torq::TextButton (describe (keys[i])));
             b->setTooltip ("Change or remove this key");
             b->setEnabled (! readOnly);
             b->onClick = [this, i, b]
             {
-                juce::PopupMenu m;
+                torq::PopupMenu m;
                 m.addItem ("Change...", [this, i] { askForKey (i); });
                 m.addItem ("Remove", [this, i]
                 {
                     commands.getKeyMappings()->removeKeyPress (chosen, i);
                 });
-                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (b));
+                m.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (b));
             };
             addAndMakeVisible (b);
         }
@@ -473,7 +473,7 @@ void Editor::askForKey (int replaceIndex)
         return;
 
     auto* box = new KeyEntry (*commands.getKeyMappings(), chosen, commands.getNameOfCommand (chosen), this);
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<Editor> (this), box, replaceIndex,
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<Editor> (this), box, replaceIndex,
                                                                       id = chosen] (int result)
     {
         if (safe == nullptr || result != 1 || ! box->pressed.isValid())
@@ -485,38 +485,38 @@ void Editor::askForKey (int replaceIndex)
 
 void Editor::importSet()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Import Shortcuts", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
-                                                   juce::String ("*") + fileSuffix);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Import Shortcuts", torq::File::getSpecialLocation (torq::File::userDocumentsDirectory),
+                                                   torq::String ("*") + fileSuffix);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::Component::SafePointer<Editor> (this)] (const torq::FileChooser& fc)
     {
-        if (safe == nullptr || fc.getResult() == juce::File())
+        if (safe == nullptr || fc.getResult() == torq::File())
             return;
 
         if (const auto r = importFrom (*safe->commands.getKeyMappings(), fc.getResult()); r.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import Shortcuts", r.getErrorMessage());
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Import Shortcuts", r.getErrorMessage());
     });
 }
 
 void Editor::exportSet()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Export Shortcuts",
-                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (juce::String ("Shortcuts") + fileSuffix),
-                                                   juce::String ("*") + fileSuffix);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Export Shortcuts",
+                                                   torq::File::getSpecialLocation (torq::File::userDocumentsDirectory).getChildFile (torq::String ("Shortcuts") + fileSuffix),
+                                                   torq::String ("*") + fileSuffix);
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [safe = torq::Component::SafePointer<Editor> (this)] (const torq::FileChooser& fc)
     {
-        if (safe == nullptr || fc.getResult() == juce::File())
+        if (safe == nullptr || fc.getResult() == torq::File())
             return;
 
         if (const auto r = exportTo (*safe->commands.getKeyMappings(), fc.getResult().withFileExtension (fileSuffix)); r.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export Shortcuts", r.getErrorMessage());
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Export Shortcuts", r.getErrorMessage());
     });
 }
 
-void Editor::paint (juce::Graphics& g)
+void Editor::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void Editor::resized()
@@ -553,7 +553,7 @@ void Editor::resized()
 
     for (auto* b : keyButtons)
     {
-        const auto w = juce::jmin (keysRow.getWidth(), b->getBestWidthForHeight (28) + 16);
+        const auto w = torq::jmin (keysRow.getWidth(), b->getBestWidthForHeight (28) + 16);
         b->setBounds (keysRow.removeFromLeft (w));
         keysRow.removeFromLeft (6);
     }
@@ -561,13 +561,13 @@ void Editor::resized()
 
 void Editor::chooseSet()
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
 
     for (size_t i = 0; i < sets.size(); ++i)
         menu.addItem ((int) i + 1, sets[i].name + "...");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (setsButton),
-                        [safe = juce::Component::SafePointer<Editor> (this)] (int picked)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (setsButton),
+                        [safe = torq::Component::SafePointer<Editor> (this)] (int picked)
                         {
                             if (safe != nullptr && picked > 0)
                                 safe->offerSet ((size_t) picked - 1);
@@ -580,11 +580,11 @@ void Editor::offerSet (size_t index)
         return;
 
     const auto& set = sets[index];
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, set.name,
+    torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, set.name,
                                         set.about + "\n\nThis puts every command's keys back to the defaults first, replacing your own changes "
                                                     "(export them first to keep them).",
                                         "Use " + set.name, "Cancel", this,
-                                        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<Editor> (this), index] (int result)
+                                        torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<Editor> (this), index] (int result)
     {
         if (safe == nullptr || result != 1)
             return;
@@ -592,7 +592,7 @@ void Editor::offerSet (size_t index)
         const auto taken = applySet (safe->commands, safe->sets[index]);
 
         if (! taken.isEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, safe->sets[index].name,
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, safe->sets[index].name,
                                                     "These keys were moved from other commands: " + taken.joinIntoString (", ") + ".");
     }));
 }

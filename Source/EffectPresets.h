@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Named presets for effects. A preset is a set of named values (each a setting's plain value: Hz,
     dB, ms, a percentage, a choice's index, 1 or 0 for on or off), kept under the effect's key in a
@@ -13,36 +13,36 @@
     them reads the same as before where texts aren't asked for. */
 namespace EffectPresets
 {
-    using Values = std::map<juce::String, double>;
-    using Texts = std::map<juce::String, juce::String>;
+    using Values = std::map<torq::String, double>;
+    using Texts = std::map<torq::String, torq::String>;
 
     class Store
     {
     public:
         /** Presets kept as one file an effect in this folder (made when the first is saved). */
-        explicit Store (juce::File folder);
+        explicit Store (torq::File folder);
 
         /** The effect's presets' names, sorted, ignoring case. */
-        juce::StringArray getNames (const juce::String& effectKey) const;
+        torq::StringArray getNames (const torq::String& effectKey) const;
 
-        std::optional<Values> load (const juce::String& effectKey, const juce::String& name) const;
+        std::optional<Values> load (const torq::String& effectKey, const torq::String& name) const;
 
         /** The named preset's texts: empty if it has none (or there is no such preset). */
-        Texts loadTexts (const juce::String& effectKey, const juce::String& name) const;
+        Texts loadTexts (const torq::String& effectKey, const torq::String& name) const;
 
         /** Saves (or replaces) the named preset; false if the file can't be written or the name is empty. */
-        bool save (const juce::String& effectKey, const juce::String& name, const Values&, const Texts& = {});
+        bool save (const torq::String& effectKey, const torq::String& name, const Values&, const Texts& = {});
 
         /** Removes the named preset; false if there was none or the file can't be written. */
-        bool remove (const juce::String& effectKey, const juce::String& name);
+        bool remove (const torq::String& effectKey, const torq::String& name);
 
-        juce::File getFolder() const                    { return folder; }
+        torq::File getFolder() const                    { return folder; }
 
     private:
-        juce::File fileFor (const juce::String& effectKey) const;
-        std::unique_ptr<juce::XmlElement> read (const juce::String& effectKey) const;
+        torq::File fileFor (const torq::String& effectKey) const;
+        std::unique_ptr<torq::XmlElement> read (const torq::String& effectKey) const;
 
-        juce::File folder;
+        torq::File folder;
     };
 
     /** The user's presets, in the app's data folder (Application Support/Torqwave/Presets). */
@@ -52,17 +52,17 @@ namespace EffectPresets
         changed or deleted; one of the user's own may have the same name. */
     struct Factory
     {
-        juce::String name;
+        torq::String name;
         Values values;
-        juce::String category = {};    // a sub-menu of the list to show it in; none, the list itself
+        torq::String category = {};    // a sub-menu of the list to show it in; none, the list itself
         Texts texts = {};              // what it carries besides its values (the sampler's zones), given to carryTexts' apply
     };
 
     /** The effect's factory presets, in the order they are listed (none for an effect without any). */
-    const std::vector<Factory>& factory (const juce::String& effectKey);
+    const std::vector<Factory>& factory (const torq::String& effectKey);
 
     /** Every effect key with factory presets. */
-    juce::StringArray factoryKeys();
+    torq::StringArray factoryKeys();
 
     /** A row for a dialog or window: the effect's presets in a menu, the factory ones first, then
         the user's (choosing one loads it through `apply`), Save... (asks for a name and saves
@@ -71,10 +71,10 @@ namespace EffectPresets
         (through the factory ones' sub-menus in turn, then the user's), round from the last to the
         first; so do the left and right arrow keys while the row has the keyboard, and the mouse
         wheel over the menu. */
-    class Bar final : public juce::Component
+    class Bar final : public torq::Component
     {
     public:
-        Bar (Store&, juce::String effectKey, std::function<Values()> current, std::function<void (const Values&)> apply);
+        Bar (Store&, torq::String effectKey, std::function<Values()> current, std::function<void (const Values&)> apply);
         ~Bar() override;
 
         /** Reads the names again (another window may have saved one). */
@@ -85,7 +85,7 @@ namespace EffectPresets
         bool step (int by);
 
         /** The presets' names in the order the arrows go through them. */
-        juce::StringArray getOrder() const;
+        torq::StringArray getOrder() const;
 
         /** For an effect with texts in its presets: saving takes `current()`'s with the values, and
             loading one of the user's presets hands its texts to `apply` after its values (empty for
@@ -98,7 +98,7 @@ namespace EffectPresets
         /** Shows a toggle after the arrows (an instrument's window: "play each sound as it is
             chosen"), set to `on`; `changed` is told when it is clicked. */
         void showAudition (bool on, std::function<void (bool)> changed);
-        void setAudition (bool on)                  { audition.setToggleState (on, juce::dontSendNotification); }
+        void setAudition (bool on)                  { audition.setToggleState (on, torq::dontSendNotification); }
 
         /** Shows Loop (a toggle: the audition goes round until stopped) and Stop beside the
             audition toggle; `loopChanged` is told when Loop is clicked, `stopNow` when Stop is. */
@@ -106,17 +106,17 @@ namespace EffectPresets
 
         /** Shows the audition's pattern menu after Stop: `names` the patterns the instrument's
             sound can be auditioned by, `chosen` the one it is on, `choose` told of a choice. */
-        void showPatterns (std::function<juce::StringArray()> names, std::function<int()> chosen, std::function<void (int)> choose);
+        void showPatterns (std::function<torq::StringArray()> names, std::function<int()> chosen, std::function<void (int)> choose);
 
         /** Sets the audition toggle, Loop, and whether Stop has anything to stop. */
         void setAuditionState (bool on, bool loop, bool playing);
 
         /** The chosen preset's name; empty with none chosen. */
-        juce::String getChosen() const              { return list.getSelectedId() > 0 ? list.getText() : juce::String(); }
+        torq::String getChosen() const              { return list.getSelectedId() > 0 ? list.getText() : torq::String(); }
 
         void resized() override;
-        bool keyPressed (const juce::KeyPress&) override;
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        bool keyPressed (const torq::KeyPress&) override;
+        void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
     private:
         std::vector<int> orderedIds() const;
@@ -126,25 +126,25 @@ namespace EffectPresets
         static constexpr int userBase = 1000;   // the user's presets' item IDs come after this; factory ones from 1
 
         Store& store;
-        juce::String key;
+        torq::String key;
         std::function<Values()> currentValues;
         std::function<void (const Values&)> applyValues;
         std::function<Texts()> currentTexts;
         std::function<void (const Texts&)> applyTexts;
-        juce::ComboBox list;
-        juce::TextButton save { "Save..." }, remove { "Delete" };
-        juce::TextButton audition { juce::String::fromUTF8 ("\xe2\x99\xaa") };
+        torq::ComboBox list;
+        torq::TextButton save { "Save..." }, remove { "Delete" };
+        torq::TextButton audition { torq::String::fromUTF8 ("\xe2\x99\xaa") };
         std::function<void (bool)> auditionChanged;
-        juce::TextButton loop, stop, pattern;
-        std::function<juce::StringArray()> patternNames;
+        torq::TextButton loop, stop, pattern;
+        std::function<torq::StringArray()> patternNames;
         std::function<int()> patternChosen;
         std::function<void (int)> choosePattern;
         void showPatternName();
         std::function<void (bool)> loopChanged;
         std::function<void()> stopNow;
-        juce::TextButton previous { juce::String::fromUTF8 ("\xe2\x80\xb9") }, next { juce::String::fromUTF8 ("\xe2\x80\xba") };
+        torq::TextButton previous { torq::String::fromUTF8 ("\xe2\x80\xb9") }, next { torq::String::fromUTF8 ("\xe2\x80\xba") };
         float wheel = 0.0f;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)
     };
 }

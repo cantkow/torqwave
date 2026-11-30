@@ -8,4 +8,4 @@ class AudioEngine;
 void runPresetTests (AudioEngine&);
 
 /** The guide's picture of the Sequence Library and the Sequencer (guide-presets.png), into folder. */
-void saveSequencerGuidePicture (AudioEngine&, const juce::File& folder);
+void saveSequencerGuidePicture (AudioEngine&, const torq::File& folder);

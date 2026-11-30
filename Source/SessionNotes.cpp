@@ -7,7 +7,7 @@ SessionNotes::SessionNotes (Session& s) : session (s)
     editor.setReturnKeyStartsNewLine (true);
     editor.setTabKeyUsedAsCharacter (true);
     editor.setScrollbarsShown (true);
-    editor.setFont (juce::FontOptions (14.0f));
+    editor.setFont (torq::FontOptions (14.0f));
     editor.setTextToShowWhenEmpty ("Notes for this session: lyrics, takes, things to do...", Theme::dimText);
     editor.setText (session.getState()->notes, false);
     editor.onTextChange = [this]
@@ -31,7 +31,7 @@ void SessionNotes::resized()
     editor.setBounds (getLocalBounds().reduced (6));
 }
 
-void SessionNotes::changeListenerCallback (juce::ChangeBroadcaster*)
+void SessionNotes::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     // Undo, redo or another session: show its notes, the caret kept where it can be.
     const auto& notes = session.getState()->notes;
@@ -40,6 +40,6 @@ void SessionNotes::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         const auto caret = editor.getCaretPosition();
         editor.setText (notes, false);
-        editor.setCaretPosition (juce::jmin (caret, notes.length()));
+        editor.setCaretPosition (torq::jmin (caret, notes.length()));
     }
 }

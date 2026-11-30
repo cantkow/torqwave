@@ -5,33 +5,33 @@ using namespace SignalConsole;
 
 namespace SignalConsoleDrawing
 {
-    juce::Font mono (float size, bool bold)
+    torq::Font mono (float size, bool bold)
     {
-        return juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size, bold ? juce::Font::bold : juce::Font::plain);
+        return torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), size, bold ? torq::Font::bold : torq::Font::plain);
     }
 
-    void text (juce::Graphics& g, const juce::String& s, float x, float y, float size, juce::Colour colour,
-               juce::Justification where, bool bold)
+    void text (torq::Graphics& g, const torq::String& s, float x, float y, float size, torq::Colour colour,
+               torq::Justification where, bool bold)
     {
         g.setColour (colour);
         g.setFont (mono (size, bold));
         const auto w = 400.0f, h = size + 6.0f;
-        const auto left = where.testFlags (juce::Justification::left) ? x : where.testFlags (juce::Justification::right) ? x - w : x - w * 0.5f;
-        g.drawText (s, juce::Rectangle<float> (left, y - h * 0.5f, w, h), where, false);
+        const auto left = where.testFlags (torq::Justification::left) ? x : where.testFlags (torq::Justification::right) ? x - w : x - w * 0.5f;
+        g.drawText (s, torq::Rectangle<float> (left, y - h * 0.5f, w, h), where, false);
     }
 
     /** A sound's signature: a spoke for each band of its spectrum, longer where it is stronger, round a ring,
         the same on its left as on its right. */
-    void drawSignature (juce::Graphics& g, juce::Point<float> c, float r, const Signature& s, juce::Colour colour, float alpha, bool glow)
+    void drawSignature (torq::Graphics& g, torq::Point<float> c, float r, const Signature& s, torq::Colour colour, float alpha, bool glow)
     {
-        juce::Path spokes;
+        torq::Path spokes;
 
         // The spectrum runs down both sides from the top: low at twelve o'clock, high at six.
         for (int b = 0; b < Signature::bands * 2; ++b)
         {
             const auto a = ((float) b + 0.5f) / (float) (Signature::bands * 2) * tau - tau * 0.25f;
             const auto band = b < Signature::bands ? b : Signature::bands * 2 - 1 - b;
-            const auto reach = r * (0.5f + 0.5f * juce::jmax (0.06f, s.band[(size_t) band]));
+            const auto reach = r * (0.5f + 0.5f * torq::jmax (0.06f, s.band[(size_t) band]));
             spokes.startNewSubPath (c.x + std::cos (a) * r * 0.5f, c.y + std::sin (a) * r * 0.5f);
             spokes.lineTo (c.x + std::cos (a) * reach, c.y + std::sin (a) * reach);
         }
@@ -41,16 +41,16 @@ namespace SignalConsoleDrawing
         if (glow)
         {
             g.setColour (colour.withAlpha (alpha * 0.22f));
-            g.strokePath (spokes, juce::PathStrokeType (width * 3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (spokes, torq::PathStrokeType (width * 3.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
         }
 
         g.setColour (colour.withAlpha (alpha));
-        g.strokePath (spokes, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (spokes, torq::PathStrokeType (width, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
         g.drawEllipse (c.x - r * 0.44f, c.y - r * 0.44f, r * 0.88f, r * 0.88f, 1.0f);
     }
 
     /** A chip: a label in a rounded box, tinted when it is on. */
-    void drawChip (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& label, juce::Colour colour, bool filled, juce::Colour labelColour)
+    void drawChip (torq::Graphics& g, torq::Rectangle<float> r, const torq::String& label, torq::Colour colour, bool filled, torq::Colour labelColour)
     {
         if (filled)
         {
@@ -62,7 +62,7 @@ namespace SignalConsoleDrawing
         g.drawRoundedRectangle (r, 4.0f, 1.0f);
         g.setColour (labelColour);
         g.setFont (mono (12.0f, true));
-        g.drawText (label, r, juce::Justification::centred, false);
+        g.drawText (label, r, torq::Justification::centred, false);
     }
 
     float sectorMiddle (int part)   { return (float) part / (float) numParts * tau - tau * 0.25f; }
@@ -74,15 +74,15 @@ namespace
 {
     constexpr int hearMs = 600, jumpMs = 220;
 
-    const juce::StringArray& sectorLabels()
+    const torq::StringArray& sectorLabels()
     {
-        static const juce::StringArray n { "OSCILLATORS", "FILTER", "ENVELOPES", "MODULATION", "EFFECTS" };
+        static const torq::StringArray n { "OSCILLATORS", "FILTER", "ENVELOPES", "MODULATION", "EFFECTS" };
         return n;
     }
 
-    const juce::StringArray& chipLabels()
+    const torq::StringArray& chipLabels()
     {
-        static const juce::StringArray n { "OSC", "FILTER", "ENV", "MOD", "FX" };
+        static const torq::StringArray n { "OSC", "FILTER", "ENV", "MOD", "FX" };
         return n;
     }
 }
@@ -120,7 +120,7 @@ void SignalConsoleView::visibilityChanged()
 
 void SignalConsoleView::timerCallback()
 {
-    const auto now = juce::Time::getMillisecondCounter();
+    const auto now = torq::Time::getMillisecondCounter();
 
     if (now - lastSync > 500)
     {
@@ -128,7 +128,7 @@ void SignalConsoleView::timerCallback()
         console.sync();
     }
 
-    const auto animating = (heard > -2 && now - heardAt < (juce::uint32) hearMs) || now - jumpedAt < (juce::uint32) jumpMs;
+    const auto animating = (heard > -2 && now - heardAt < (torq::uint32) hearMs) || now - jumpedAt < (torq::uint32) jumpMs;
     moving = motion;
 
     if (motion)
@@ -146,7 +146,7 @@ void SignalConsoleView::resized()
     const auto b = getLocalBounds().toFloat();
     panel = b.withTrimmedLeft (b.getWidth() - 320.0f).reduced (4.0f, 8.0f);
     const auto scope = b.withTrimmedRight (328.0f);
-    radius = juce::jmin ((scope.getWidth() - 110.0f) * 0.5f, (scope.getHeight() - 54.0f - 64.0f) * 0.5f);
+    radius = torq::jmin ((scope.getWidth() - 110.0f) * 0.5f, (scope.getHeight() - 54.0f - 64.0f) * 0.5f);
     centre = { scope.getCentreX(), 34.0f + radius };
 
     // Under the scope: the firewalls, Reach and Rescan.
@@ -154,7 +154,7 @@ void SignalConsoleView::resized()
     auto x = 24.0f;
     for (int part = 0; part < numParts; ++part)
     {
-        const auto w = juce::GlyphArrangement::getStringWidth (mono (12.0f, true), chipLabels()[part]) + 24.0f;
+        const auto w = torq::GlyphArrangement::getStringWidth (mono (12.0f, true), chipLabels()[part]) + 24.0f;
         firewallChips[(size_t) part] = { x, y - 12.0f, w, 24.0f };
         x += w + 8.0f;
     }
@@ -172,7 +172,7 @@ void SignalConsoleView::layoutNodes()
     std::array<std::vector<int>, numParts> inPart;
 
     for (int i = 0; i < (int) nodes.size(); ++i)
-        inPart[(size_t) juce::jlimit (0, (int) numParts - 1, nodes[(size_t) i].part)].push_back (i);
+        inPart[(size_t) torq::jlimit (0, (int) numParts - 1, nodes[(size_t) i].part)].push_back (i);
 
     std::vector<float> angle (nodes.size()), far (nodes.size());
 
@@ -184,7 +184,7 @@ void SignalConsoleView::layoutNodes()
         {
             const auto i = (size_t) inPart[(size_t) part][(size_t) k];
             angle[i] = sectorMiddle (part) + (((float) k + 0.5f) / (float) count - 0.5f) * 0.8f * tau / (float) numParts;
-            far[i] = inner + (outer - inner) * juce::jlimit (0.0f, 1.0f, nodes[i].distance);
+            far[i] = inner + (outer - inner) * torq::jlimit (0.0f, 1.0f, nodes[i].distance);
         }
     }
 
@@ -195,12 +195,12 @@ void SignalConsoleView::layoutNodes()
         for (size_t a = 0; a < nodes.size(); ++a)
             for (size_t b = a + 1; b < nodes.size(); ++b)
             {
-                const juce::Point<float> pa { std::cos (angle[a]) * far[a], std::sin (angle[a]) * far[a] }, pb { std::cos (angle[b]) * far[b], std::sin (angle[b]) * far[b] };
+                const torq::Point<float> pa { std::cos (angle[a]) * far[a], std::sin (angle[a]) * far[a] }, pb { std::cos (angle[b]) * far[b], std::sin (angle[b]) * far[b] };
 
                 if (pa.getDistanceFrom (pb) < apart)
                 {
                     auto& moved = nodes[a].distance >= nodes[b].distance ? far[a] : far[b];
-                    moved = juce::jmin (outer, moved + apart * 0.25f);
+                    moved = torq::jmin (outer, moved + apart * 0.25f);
                 }
             }
 
@@ -208,12 +208,12 @@ void SignalConsoleView::layoutNodes()
         places[i] = { centre.x + std::cos (angle[i]) * far[i], centre.y + std::sin (angle[i]) * far[i] };
 }
 
-juce::Point<float> SignalConsoleView::nodeCentre (int node) const
+torq::Point<float> SignalConsoleView::nodeCentre (int node) const
 {
-    return juce::isPositiveAndBelow (node, (int) places.size()) ? places[(size_t) node] : centre;
+    return torq::isPositiveAndBelow (node, (int) places.size()) ? places[(size_t) node] : centre;
 }
 
-juce::Rectangle<float> SignalConsoleView::routeBounds (int entry) const
+torq::Rectangle<float> SignalConsoleView::routeBounds (int entry) const
 {
     for (size_t i = 0; i < routeRows.size(); ++i)
         if (routeEntries[i] == entry)
@@ -222,7 +222,7 @@ juce::Rectangle<float> SignalConsoleView::routeBounds (int entry) const
     return {};
 }
 
-int SignalConsoleView::nodeAt (juce::Point<float> p) const
+int SignalConsoleView::nodeAt (torq::Point<float> p) const
 {
     const auto reach = radius * 0.1f;
 
@@ -234,7 +234,7 @@ int SignalConsoleView::nodeAt (juce::Point<float> p) const
 }
 
 //==============================================================================
-void SignalConsoleView::paint (juce::Graphics& g)
+void SignalConsoleView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base.darker (0.25f));
 
@@ -250,19 +250,19 @@ void SignalConsoleView::paint (juce::Graphics& g)
     drawPanel (g);
 }
 
-void SignalConsoleView::drawScope (juce::Graphics& g)
+void SignalConsoleView::drawScope (torq::Graphics& g)
 {
     const auto& nodes = console.getNodes();
     const auto& settings = console.getSettings();
     const auto k = radius / 236.0f;
     const auto accent = Theme::accent, wall = Theme::danger;
-    const auto now = juce::Time::getMillisecondCounter();
+    const auto now = torq::Time::getMillisecondCounter();
     const auto inner = radius * 0.31f, outer = radius * 0.95f;
 
     // The rings: near to far.
     for (auto f : { 0.3f, 0.53f, 0.77f, 1.0f })
     {
-        g.setColour (juce::exactlyEqual (f, 1.0f) ? Theme::lineStrong : Theme::line);
+        g.setColour (torq::exactlyEqual (f, 1.0f) ? Theme::lineStrong : Theme::line);
         g.drawEllipse (centre.x - radius * f, centre.y - radius * f, radius * f * 2.0f, radius * f * 2.0f, 1.0f);
     }
 
@@ -272,11 +272,11 @@ void SignalConsoleView::drawScope (juce::Graphics& g)
     // Reach: a ring that widens round the node held.
     {
         const auto r = inner + (outer - inner) * settings.reach;
-        juce::Path ring;
+        torq::Path ring;
         ring.addEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
         const float dashes[] = { 3.0f, 6.0f };
-        juce::Path dashed;
-        juce::PathStrokeType (1.2f).createDashedStroke (dashed, ring, dashes, 2);
+        torq::Path dashed;
+        torq::PathStrokeType (1.2f).createDashedStroke (dashed, ring, dashes, 2);
         g.setColour (accent.withAlpha (0.45f));
         g.fillPath (dashed);
     }
@@ -291,31 +291,31 @@ void SignalConsoleView::drawScope (juce::Graphics& g)
         const auto held = settings.firewall[(size_t) part];
         const auto middle = sectorMiddle (part);
         text (g, sectorLabels()[part], centre.x + std::cos (middle) * (radius + 24.0f), centre.y + std::sin (middle) * (radius + 17.0f), 11.5f,
-              held ? wall : Theme::dimText, juce::Justification::centred, true);
+              held ? wall : Theme::dimText, torq::Justification::centred, true);
 
         if (held)
         {
             // juce's arcs measure from twelve o'clock, clockwise: a quarter turn on from these angles.
-            juce::Path wedge;
+            torq::Path wedge;
             wedge.addPieSegment (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, from + tau * 0.25f, to + tau * 0.25f, 0.0f);
-            juce::Graphics::ScopedSaveState state (g);
+            torq::Graphics::ScopedSaveState state (g);
             g.reduceClipRegion (wedge);
             g.setColour (wall.withAlpha (0.22f));
 
             for (float x = centre.x - radius * 2.0f; x < centre.x + radius; x += 12.0f)
                 g.drawLine (x, centre.y - radius, x + radius * 2.0f, centre.y + radius, 1.0f);
 
-            juce::Path barrier;
+            torq::Path barrier;
             barrier.addCentredArc (centre.x, centre.y, radius * 0.27f, radius * 0.27f, 0.0f, from + tau * 0.25f, to + tau * 0.25f, true);
             g.setColour (wall);
-            g.strokePath (barrier, juce::PathStrokeType (2.0f));
+            g.strokePath (barrier, torq::PathStrokeType (2.0f));
         }
     }
 
     // The sweep.
     {
         const auto at = motion ? sweep : -tau * 0.25f;
-        juce::Path wedge;
+        torq::Path wedge;
         wedge.addPieSegment (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, at - 0.5f + tau * 0.25f, at + tau * 0.25f, 0.0f);
         g.setColour (accent.withAlpha (0.07f));
         g.fillPath (wedge);
@@ -330,9 +330,9 @@ void SignalConsoleView::drawScope (juce::Graphics& g)
     for (int i = 0; i < (int) nodes.size() && i < (int) places.size(); ++i)
     {
         const auto p = places[(size_t) i];
-        const auto toward = (p - centre) / juce::jmax (1.0f, p.getDistanceFrom (centre));
+        const auto toward = (p - centre) / torq::jmax (1.0f, p.getDistanceFrom (centre));
         g.setColour (accent.withAlpha (i == shown ? 0.5f : 0.14f));
-        g.drawLine (juce::Line<float> (centre + toward * 46.0f * k, p - toward * (nodeRadius + 4.0f)), 1.0f);
+        g.drawLine (torq::Line<float> (centre + toward * 46.0f * k, p - toward * (nodeRadius + 4.0f)), 1.0f);
     }
 
     for (int i = 0; i < (int) nodes.size() && i < (int) places.size(); ++i)
@@ -348,32 +348,32 @@ void SignalConsoleView::drawScope (juce::Graphics& g)
         }
 
         // A scan line sweeps a node while it sounds.
-        if (heard == i && now - heardAt < (juce::uint32) hearMs)
+        if (heard == i && now - heardAt < (torq::uint32) hearMs)
         {
             const auto t = (float) (now - heardAt) / (float) hearMs;
-            juce::Path scan;
+            torq::Path scan;
             scan.addCentredArc (p.x, p.y, nodeRadius + 10.0f, nodeRadius + 10.0f, 0.0f, t * tau * 1.5f, t * tau * 1.5f + 1.6f, true);
             g.setColour (accent);
-            g.strokePath (scan, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (scan, torq::PathStrokeType (2.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
         }
 
-        text (g, addressText (nodes[(size_t) i].address), p.x, p.y + nodeRadius + 12.0f, 10.5f, on ? Theme::textStrong : Theme::dimText, juce::Justification::centred, on);
+        text (g, addressText (nodes[(size_t) i].address), p.x, p.y + nodeRadius + 12.0f, 10.5f, on ? Theme::textStrong : Theme::dimText, torq::Justification::centred, on);
     }
 
     // The node held, in the middle.
     drawSignature (g, centre, 40.0f * k, console.getHeld().signature, accent, 1.0f, true);
 
-    if (heard == -1 && now - heardAt < (juce::uint32) hearMs)
+    if (heard == -1 && now - heardAt < (torq::uint32) hearMs)
     {
         const auto t = (float) (now - heardAt) / (float) hearMs;
-        juce::Path scan;
+        torq::Path scan;
         scan.addCentredArc (centre.x, centre.y, 48.0f * k, 48.0f * k, 0.0f, t * tau * 1.5f, t * tau * 1.5f + 1.6f, true);
         g.setColour (accent);
-        g.strokePath (scan, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (scan, torq::PathStrokeType (2.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     }
 
     // A jump: a ring runs in along the link from where the node was.
-    if (motion && now - jumpedAt < (juce::uint32) jumpMs)
+    if (motion && now - jumpedAt < (torq::uint32) jumpMs)
     {
         const auto t = (float) (now - jumpedAt) / (float) jumpMs;
         const auto p = jumpedFrom + (centre - jumpedFrom) * (t * t * (3.0f - 2.0f * t));
@@ -383,10 +383,10 @@ void SignalConsoleView::drawScope (juce::Graphics& g)
     }
 
     if (nodes.empty())
-        text (g, console.isScanning() ? "SCANNING" : "", centre.x, centre.y + 62.0f * k, 11.0f, accent, juce::Justification::centred, true);
+        text (g, console.isScanning() ? "SCANNING" : "", centre.x, centre.y + 62.0f * k, 11.0f, accent, torq::Justification::centred, true);
 }
 
-void SignalConsoleView::drawControls (juce::Graphics& g)
+void SignalConsoleView::drawControls (torq::Graphics& g)
 {
     const auto& settings = console.getSettings();
 
@@ -396,26 +396,26 @@ void SignalConsoleView::drawControls (juce::Graphics& g)
         drawChip (g, firewallChips[(size_t) part], chipLabels()[part], held ? Theme::danger : Theme::lineStrong, held, held ? Theme::danger : Theme::dimText);
     }
 
-    text (g, "FIREWALLS", firewallChips[0].getX(), firewallChips[0].getY() - 12.0f, 10.0f, Theme::faintText, juce::Justification::centredLeft, true);
+    text (g, "FIREWALLS", firewallChips[0].getX(), firewallChips[0].getY() - 12.0f, 10.0f, Theme::faintText, torq::Justification::centredLeft, true);
 
     // Reach: a small dial, its name and its value.
-    const juce::Point<float> c { reachArea.getX() + 20.0f, reachArea.getCentreY() };
+    const torq::Point<float> c { reachArea.getX() + 20.0f, reachArea.getCentreY() };
     const auto r = 15.0f, from = tau * 0.625f, to = from + tau * 0.75f * settings.reach;
-    juce::Path track, value;
+    torq::Path track, value;
     track.addCentredArc (c.x, c.y, r, r, 0.0f, from, from + tau * 0.75f, true);
     value.addCentredArc (c.x, c.y, r, r, 0.0f, from, to, true);
     g.setColour (Theme::lineStrong);
-    g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (track, torq::PathStrokeType (3.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     g.setColour (Theme::accent);
-    g.strokePath (value, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (value, torq::PathStrokeType (3.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     g.setColour (Theme::textStrong);
     g.drawLine (c.x + std::sin (to) * r * 0.3f, c.y - std::cos (to) * r * 0.3f, c.x + std::sin (to) * r * 0.78f, c.y - std::cos (to) * r * 0.78f, 2.0f);
     text (g, "REACH", c.x + r + 10.0f, c.y - 8.0f, 11.0f, Theme::dimText);
-    text (g, juce::String (settings.reach, 2), c.x + r + 10.0f, c.y + 8.0f, 13.0f, Theme::textStrong, juce::Justification::centredLeft, true);
+    text (g, torq::String (settings.reach, 2), c.x + r + 10.0f, c.y + 8.0f, 13.0f, Theme::textStrong, torq::Justification::centredLeft, true);
     drawChip (g, rescanChip, "Rescan", Theme::lineStrong, false, Theme::dimText);
 }
 
-void SignalConsoleView::drawPanel (juce::Graphics& g)
+void SignalConsoleView::drawPanel (torq::Graphics& g)
 {
     g.setColour (Theme::inset);
     g.fillRoundedRectangle (panel, 8.0f);
@@ -425,18 +425,18 @@ void SignalConsoleView::drawPanel (juce::Graphics& g)
     const auto& nodes = console.getNodes();
     const auto& settings = console.getSettings();
     const auto shown = shownNode();
-    const auto isNode = juce::isPositiveAndBelow (shown, (int) nodes.size());
+    const auto isNode = torq::isPositiveAndBelow (shown, (int) nodes.size());
     const auto& node = isNode ? nodes[(size_t) shown] : console.getHeld();
     const auto x = panel.getX() + 18.0f, right = panel.getRight() - 18.0f;
     auto y = panel.getY() + 24.0f;
 
-    text (g, "NODE " + addressText (node.address), x, y, 12.0f, Theme::accent, juce::Justification::centredLeft, true);
-    text (g, isNode ? juce::String (node.distance, 2) + " away" : juce::String ("held"), right, y, 12.0f, Theme::dimText, juce::Justification::centredRight);
+    text (g, "NODE " + addressText (node.address), x, y, 12.0f, Theme::accent, torq::Justification::centredLeft, true);
+    text (g, isNode ? torq::String (node.distance, 2) + " away" : torq::String ("held"), right, y, 12.0f, Theme::dimText, torq::Justification::centredRight);
     drawSignature (g, { x + 40.0f, y + 64.0f }, 34.0f, node.signature, Theme::accent, 1.0f, true);
-    text (g, isNode ? partNames()[node.part] : juce::String ("The sound you hold"), x + 92.0f, y + 46.0f, 13.0f, Theme::textStrong, juce::Justification::centredLeft, true);
-    text (g, isNode ? juce::String ("changed most") : console.getHeld().patch.name, x + 92.0f, y + 66.0f, 12.0f, Theme::dimText);
+    text (g, isNode ? partNames()[node.part] : torq::String ("The sound you hold"), x + 92.0f, y + 46.0f, 13.0f, Theme::textStrong, torq::Justification::centredLeft, true);
+    text (g, isNode ? torq::String ("changed most") : console.getHeld().patch.name, x + 92.0f, y + 66.0f, 12.0f, Theme::dimText);
 
-    juce::StringArray walls;
+    torq::StringArray walls;
 
     for (int part = 0; part < numParts; ++part)
         if (settings.firewall[(size_t) part])
@@ -453,7 +453,7 @@ void SignalConsoleView::drawPanel (juce::Graphics& g)
         if (isNode && i < (int) node.changes.size())
         {
             text (g, node.changes[(size_t) i].name, x, y, 12.0f, Theme::dimText);
-            text (g, node.changes[(size_t) i].text, right, y, 12.0f, Theme::textStrong, juce::Justification::centredRight, true);
+            text (g, node.changes[(size_t) i].text, right, y, 12.0f, Theme::textStrong, torq::Justification::centredRight, true);
         }
         else if (! isNode && i == 0)
             text (g, "Click a node to hear it,", x, y, 12.0f, Theme::dimText);
@@ -470,19 +470,19 @@ void SignalConsoleView::drawPanel (juce::Graphics& g)
 
     // The route: where it has been, the newest last, as many as fit.
     y += 58.0f;
-    text (g, "ROUTE", x, y, 11.0f, Theme::dimText, juce::Justification::centredLeft, true);
+    text (g, "ROUTE", x, y, 11.0f, Theme::dimText, torq::Justification::centredLeft, true);
     y += 22.0f;
     const auto& route = console.getRoute();
     const auto rowHeight = 34.0f;
-    const auto fit = juce::jmax (1, (int) ((panel.getBottom() - 12.0f - y) / rowHeight));
-    const auto first = juce::jmax (0, (int) route.size() - fit);
+    const auto fit = torq::jmax (1, (int) ((panel.getBottom() - 12.0f - y) / rowHeight));
+    const auto first = torq::jmax (0, (int) route.size() - fit);
     routeRows.clear();
     routeEntries.clear();
 
     for (int i = first; i < (int) route.size(); ++i)
     {
         const auto current = i == console.getRoutePosition();
-        const juce::Rectangle<float> row { x - 6.0f, y - rowHeight * 0.5f + 4.0f, right - x + 12.0f, rowHeight - 2.0f };
+        const torq::Rectangle<float> row { x - 6.0f, y - rowHeight * 0.5f + 4.0f, right - x + 12.0f, rowHeight - 2.0f };
         routeRows.push_back (row);
         routeEntries.push_back (i);
 
@@ -499,14 +499,14 @@ void SignalConsoleView::drawPanel (juce::Graphics& g)
         }
 
         drawSignature (g, { x + 12.0f, y + 4.0f }, 11.0f, route[(size_t) i].signature, current ? Theme::accent : Theme::dimText, current ? 1.0f : 0.75f, current);
-        text (g, addressText (route[(size_t) i].address), x + 34.0f, y + 4.0f, 12.0f, current ? Theme::textStrong : Theme::dimText, juce::Justification::centredLeft, current);
-        text (g, route[(size_t) i].patch.name, right, y + 4.0f, 11.0f, Theme::faintText, juce::Justification::centredRight);
+        text (g, addressText (route[(size_t) i].address), x + 34.0f, y + 4.0f, 12.0f, current ? Theme::textStrong : Theme::dimText, torq::Justification::centredLeft, current);
+        text (g, route[(size_t) i].patch.name, right, y + 4.0f, 11.0f, Theme::faintText, torq::Justification::centredRight);
         y += rowHeight;
     }
 }
 
 //==============================================================================
-void SignalConsoleView::mouseMove (const juce::MouseEvent& e)
+void SignalConsoleView::mouseMove (const torq::MouseEvent& e)
 {
     const auto at = nodeAt (e.position);
 
@@ -517,7 +517,7 @@ void SignalConsoleView::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void SignalConsoleView::mouseExit (const juce::MouseEvent&)
+void SignalConsoleView::mouseExit (const torq::MouseEvent&)
 {
     if (hovered != -2)
     {
@@ -526,14 +526,14 @@ void SignalConsoleView::mouseExit (const juce::MouseEvent&)
     }
 }
 
-void SignalConsoleView::mouseDown (const juce::MouseEvent& e)
+void SignalConsoleView::mouseDown (const torq::MouseEvent& e)
 {
     const auto p = e.position;
     const auto hearNode = [this] (int node)
     {
         console.hear (node);
         heard = node;
-        heardAt = juce::Time::getMillisecondCounter();
+        heardAt = torq::Time::getMillisecondCounter();
     };
 
     if (reachArea.contains (p))
@@ -562,17 +562,17 @@ void SignalConsoleView::mouseDown (const juce::MouseEvent& e)
 
     if (hearChip.contains (p))
     {
-        hearNode (juce::jmax (-1, shownNode()));
+        hearNode (torq::jmax (-1, shownNode()));
         repaint();
         return;
     }
 
     if (jumpChip.contains (p))
     {
-        if (const auto node = shownNode(); juce::isPositiveAndBelow (node, (int) console.getNodes().size()))
+        if (const auto node = shownNode(); torq::isPositiveAndBelow (node, (int) console.getNodes().size()))
         {
             jumpedFrom = nodeCentre (node);
-            jumpedAt = juce::Time::getMillisecondCounter();
+            jumpedAt = torq::Time::getMillisecondCounter();
             selected = -1;
             hovered = -2;
             console.jump (node);
@@ -598,7 +598,7 @@ void SignalConsoleView::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void SignalConsoleView::mouseDrag (const juce::MouseEvent& e)
+void SignalConsoleView::mouseDrag (const torq::MouseEvent& e)
 {
     if (draggingReach)
     {
@@ -607,7 +607,7 @@ void SignalConsoleView::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void SignalConsoleView::mouseDoubleClick (const juce::MouseEvent& e)
+void SignalConsoleView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (reachArea.contains (e.position))
     {
@@ -616,17 +616,17 @@ void SignalConsoleView::mouseDoubleClick (const juce::MouseEvent& e)
         return;
     }
 
-    if (const auto node = nodeAt (e.position); juce::isPositiveAndBelow (node, (int) console.getNodes().size()))
+    if (const auto node = nodeAt (e.position); torq::isPositiveAndBelow (node, (int) console.getNodes().size()))
     {
         jumpedFrom = nodeCentre (node);
-        jumpedAt = juce::Time::getMillisecondCounter();
+        jumpedAt = torq::Time::getMillisecondCounter();
         selected = -1;
         hovered = -2;
         console.jump (node);
     }
 }
 
-juce::String SignalConsoleView::getTooltip()
+torq::String SignalConsoleView::getTooltip()
 {
     const auto p = getMouseXYRelative().toFloat();
 

@@ -6,9 +6,9 @@ namespace ClapHost
 namespace
 {
     /** Resolves the native shared-library path inside a .clap bundle (macOS) or file (Windows/Linux). */
-    juce::File resolveModuleBinary (const juce::File& clapPath)
+    torq::File resolveModuleBinary (const torq::File& clapPath)
     {
-       #if JUCE_MAC
+       #if TORQ_MAC
         if (clapPath.isDirectory())
         {
             const auto macosDir = clapPath.getChildFile ("Contents/MacOS");
@@ -17,7 +17,7 @@ namespace
                 const auto plist = clapPath.getChildFile ("Contents/Info.plist");
                 if (plist.existsAsFile())
                 {
-                    if (const auto xml = juce::parseXML (plist))
+                    if (const auto xml = torq::parseXML (plist))
                     {
                         if (const auto* dict = xml->getChildByName ("dict"))
                         {
@@ -39,7 +39,7 @@ namespace
                 const auto stem = macosDir.getChildFile (clapPath.getFileNameWithoutExtension());
                 if (stem.existsAsFile())
                     return stem;
-                auto files = macosDir.findChildFiles (juce::File::findFiles, false);
+                auto files = macosDir.findChildFiles (torq::File::findFiles, false);
                 if (! files.isEmpty())
                     return files.getFirst();
             }
@@ -51,7 +51,7 @@ namespace
     /** Ref-counted loaded CLAP module (calls entry->init once, entry->deinit on final release). */
     struct LoadedModule
     {
-        juce::DynamicLibrary library;
+        torq::DynamicLibrary library;
         const clap_plugin_entry_t* entry = nullptr;
         bool initialized = false;
         bool ownsEntry = true;
@@ -63,7 +63,7 @@ namespace
         }
     };
 
-    std::shared_ptr<LoadedModule> loadModule (const juce::File& clapPath, juce::String& error)
+    std::shared_ptr<LoadedModule> loadModule (const torq::File& clapPath, torq::String& error)
     {
         const auto bin = resolveModuleBinary (clapPath);
         if (! bin.existsAsFile())
@@ -105,12 +105,12 @@ namespace
         return mod;
     }
 
-    juce::String encodeIdentifier (const juce::String& filePath, const juce::String& pluginId)
+    torq::String encodeIdentifier (const torq::String& filePath, const torq::String& pluginId)
     {
         return filePath + "|" + pluginId;
     }
 
-    std::pair<juce::String, juce::String> decodeIdentifier (const juce::String& id)
+    std::pair<torq::String, torq::String> decodeIdentifier (const torq::String& id)
     {
         const auto sep = id.lastIndexOfChar ('|');
         if (sep < 0)
@@ -128,14 +128,14 @@ namespace
         return false;
     }
 
-    juce::PluginDescription makeDescription (const juce::File& file, const clap_plugin_descriptor_t* desc)
+    torq::PluginDescription makeDescription (const torq::File& file, const clap_plugin_descriptor_t* desc)
     {
-        juce::PluginDescription d;
+        torq::PluginDescription d;
         d.pluginFormatName = formatName;
-        d.name = d.descriptiveName = (desc != nullptr && desc->name != nullptr) ? juce::String::fromUTF8 (desc->name) : file.getFileNameWithoutExtension();
-        d.manufacturerName = (desc != nullptr && desc->vendor != nullptr && desc->vendor[0] != '\0') ? juce::String::fromUTF8 (desc->vendor) : "Unknown";
-        d.version = (desc != nullptr && desc->version != nullptr) ? juce::String::fromUTF8 (desc->version) : "1.0";
-        const auto clapId = (desc != nullptr && desc->id != nullptr) ? juce::String::fromUTF8 (desc->id) : d.name;
+        d.name = d.descriptiveName = (desc != nullptr && desc->name != nullptr) ? torq::String::fromUTF8 (desc->name) : file.getFileNameWithoutExtension();
+        d.manufacturerName = (desc != nullptr && desc->vendor != nullptr && desc->vendor[0] != '\0') ? torq::String::fromUTF8 (desc->vendor) : "Unknown";
+        d.version = (desc != nullptr && desc->version != nullptr) ? torq::String::fromUTF8 (desc->version) : "1.0";
+        const auto clapId = (desc != nullptr && desc->id != nullptr) ? torq::String::fromUTF8 (desc->id) : d.name;
         d.fileOrIdentifier = encodeIdentifier (file.getFullPathName(), clapId);
         d.uniqueId = d.deprecatedUid = (int) clapId.hashCode();
         d.isInstrument = descriptorHasFeature (desc, CLAP_PLUGIN_FEATURE_INSTRUMENT);
@@ -240,15 +240,15 @@ namespace
     };
 
     //==========================================================================
-    class ClapPluginInstance final : public juce::AudioPluginInstance
+    class ClapPluginInstance final : public torq::AudioPluginInstance
     {
     public:
-        class ClapParameter final : public juce::AudioProcessorParameterWithID
+        class ClapParameter final : public torq::AudioProcessorParameterWithID
         {
         public:
             ClapParameter (ClapPluginInstance& o, const clap_param_info_t& info)
-                : AudioProcessorParameterWithID (juce::ParameterID { juce::String ((juce::int64) info.id), 1 },
-                                                 juce::String::fromUTF8 (info.name)),
+                : AudioProcessorParameterWithID (torq::ParameterID { torq::String ((torq::int64) info.id), 1 },
+                                                 torq::String::fromUTF8 (info.name)),
                   owner (o), clapId (info.id), cookie (info.cookie),
                   minVal (info.min_value), maxVal (info.max_value), defVal (info.default_value),
                   currentPlain (info.default_value), stepped ((info.flags & CLAP_PARAM_IS_STEPPED) != 0)
@@ -260,13 +260,13 @@ namespace
                 const auto span = maxVal - minVal;
                 if (span <= 0.0)
                     return 0.0f;
-                return (float) juce::jlimit (0.0, 1.0, (currentPlain.load (std::memory_order_relaxed) - minVal) / span);
+                return (float) torq::jlimit (0.0, 1.0, (currentPlain.load (std::memory_order_relaxed) - minVal) / span);
             }
 
             void setValue (float newValue) override
             {
                 const auto span = maxVal - minVal;
-                auto plain = minVal + (double) juce::jlimit (0.0f, 1.0f, newValue) * span;
+                auto plain = minVal + (double) torq::jlimit (0.0f, 1.0f, newValue) * span;
                 if (stepped)
                     plain = std::round (plain);
                 currentPlain.store (plain, std::memory_order_relaxed);
@@ -276,32 +276,32 @@ namespace
             float getDefaultValue() const override
             {
                 const auto span = maxVal - minVal;
-                return span > 0.0 ? (float) juce::jlimit (0.0, 1.0, (defVal - minVal) / span) : 0.0f;
+                return span > 0.0 ? (float) torq::jlimit (0.0, 1.0, (defVal - minVal) / span) : 0.0f;
             }
 
-            juce::String getText (float v, int) const override
+            torq::String getText (float v, int) const override
             {
                 const auto plain = minVal + (double) v * (maxVal - minVal);
                 if (owner.extParams != nullptr && owner.extParams->value_to_text != nullptr && owner.plugin != nullptr)
                 {
                     char buf[128] {};
                     if (owner.extParams->value_to_text (owner.plugin, clapId, plain, buf, sizeof (buf)))
-                        return juce::String::fromUTF8 (buf);
+                        return torq::String::fromUTF8 (buf);
                 }
-                return juce::String (plain, stepped ? 0 : 2);
+                return torq::String (plain, stepped ? 0 : 2);
             }
 
-            float getValueForText (const juce::String& text) const override
+            float getValueForText (const torq::String& text) const override
             {
                 const auto span = maxVal - minVal;
                 if (span <= 0.0)
                     return 0.0f;
-                return (float) juce::jlimit (0.0, 1.0, (text.getDoubleValue() - minVal) / span);
+                return (float) torq::jlimit (0.0, 1.0, (text.getDoubleValue() - minVal) / span);
             }
 
             void syncPlainFromPlugin (double plain) noexcept
             {
-                currentPlain.store (juce::jlimit (minVal, maxVal, plain), std::memory_order_relaxed);
+                currentPlain.store (torq::jlimit (minVal, maxVal, plain), std::memory_order_relaxed);
             }
 
             clap_id getClapId() const noexcept { return clapId; }
@@ -315,11 +315,11 @@ namespace
             bool stepped = false;
         };
 
-        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, const clap_plugin_t* p, const juce::PluginDescription& d)
+        ClapPluginInstance (std::shared_ptr<LoadedModule> mod, const clap_plugin_t* p, const torq::PluginDescription& d)
             : AudioPluginInstance (d.isInstrument
-                  ? BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo())
-                  : BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
-                                     .withOutput ("Output", juce::AudioChannelSet::stereo())),
+                  ? BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo())
+                  : BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo())
+                                     .withOutput ("Output", torq::AudioChannelSet::stereo())),
               module (std::move (mod)), plugin (p), desc (d)
         {
             if (plugin != nullptr && plugin->get_extension != nullptr)
@@ -372,8 +372,8 @@ namespace
             }
         }
 
-        void fillInPluginDescription (juce::PluginDescription& d) const override { d = desc; }
-        const juce::String getName() const override { return desc.name; }
+        void fillInPluginDescription (torq::PluginDescription& d) const override { d = desc; }
+        const torq::String getName() const override { return desc.name; }
         bool acceptsMidi() const override  { return desc.isInstrument || desc.category == "MIDI FX"; }
         bool producesMidi() const override { return desc.category == "MIDI FX"; }
         double getTailLengthSeconds() const override
@@ -390,9 +390,9 @@ namespace
         {
             const auto out = layout.getMainOutputChannelSet();
             if (desc.isInstrument)
-                return layout.getMainInputChannelSet().isDisabled() && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
+                return layout.getMainInputChannelSet().isDisabled() && (out == torq::AudioChannelSet::mono() || out == torq::AudioChannelSet::stereo());
             const auto in = layout.getMainInputChannelSet();
-            return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+            return in == out && (in == torq::AudioChannelSet::mono() || in == torq::AudioChannelSet::stereo());
         }
 
         void prepareToPlay (double sampleRate, int maxBlockSize) override
@@ -400,8 +400,8 @@ namespace
             if (plugin == nullptr)
                 return;
 
-            currentRate = juce::jmax (8000.0, sampleRate);
-            const auto block = (uint32_t) juce::jmax (1, maxBlockSize);
+            currentRate = torq::jmax (8000.0, sampleRate);
+            const auto block = (uint32_t) torq::jmax (1, maxBlockSize);
 
             if (processing) { plugin->stop_processing (plugin); processing = false; }
             if (activated)  { plugin->deactivate (plugin); activated = false; }
@@ -434,7 +434,7 @@ namespace
                 plugin->reset (plugin);
         }
 
-        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
+        void processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi) override
         {
             const auto numSamples = buffer.getNumSamples();
             if (plugin == nullptr || ! activated || numSamples <= 0)
@@ -449,7 +449,7 @@ namespace
                 outCopy.setSize (2, numSamples, false, false, true);
             }
 
-            const auto numCh = juce::jmin (2, buffer.getNumChannels());
+            const auto numCh = torq::jmin (2, buffer.getNumChannels());
             inCopy.clear();
             outCopy.clear();
             for (int c = 0; c < numCh; ++c)
@@ -462,7 +462,7 @@ namespace
 
             // Flush queued host parameter changes
             {
-                const juce::SpinLock::ScopedLockType sl (pendingParamLock);
+                const torq::SpinLock::ScopedLockType sl (pendingParamLock);
                 for (const auto& pc : pendingParams)
                     inEvents.addParamValue (0, pc.id, pc.cookie, pc.plain);
                 pendingParams.clear();
@@ -472,7 +472,7 @@ namespace
             for (const auto meta : midi)
             {
                 const auto msg = meta.getMessage();
-                const auto pos = (uint32_t) juce::jlimit (0, numSamples - 1, meta.samplePosition);
+                const auto pos = (uint32_t) torq::jlimit (0, numSamples - 1, meta.samplePosition);
                 if (msg.isNoteOn())
                     inEvents.addNote (CLAP_EVENT_NOTE_ON, pos, (int16_t) (msg.getChannel() - 1), (int16_t) msg.getNoteNumber(), (double) msg.getFloatVelocity());
                 else if (msg.isNoteOff())
@@ -553,11 +553,11 @@ namespace
                     }
                     else if (producesMidi())
                     {
-                        const auto pos = (int) juce::jlimit (0u, (uint32_t) (numSamples - 1), ev.header.time);
+                        const auto pos = (int) torq::jlimit (0u, (uint32_t) (numSamples - 1), ev.header.time);
                         if (ev.header.type == CLAP_EVENT_NOTE_ON)
-                            midi.addEvent (juce::MidiMessage::noteOn (ev.note.channel + 1, ev.note.key, (float) ev.note.velocity), pos);
+                            midi.addEvent (torq::MidiMessage::noteOn (ev.note.channel + 1, ev.note.key, (float) ev.note.velocity), pos);
                         else if (ev.header.type == CLAP_EVENT_NOTE_OFF)
-                            midi.addEvent (juce::MidiMessage::noteOff (ev.note.channel + 1, ev.note.key, (float) ev.note.velocity), pos);
+                            midi.addEvent (torq::MidiMessage::noteOff (ev.note.channel + 1, ev.note.key, (float) ev.note.velocity), pos);
                         else if (ev.header.type == CLAP_EVENT_MIDI)
                             midi.addEvent (ev.midi.data, 3, pos);
                     }
@@ -565,21 +565,21 @@ namespace
             }
         }
 
-        juce::AudioProcessorEditor* createEditor() override { return new juce::GenericAudioProcessorEditor (*this); }
+        torq::AudioProcessorEditor* createEditor() override { return new torq::GenericAudioProcessorEditor (*this); }
         bool hasEditor() const override { return true; }
 
         int getNumPrograms() override { return 1; }
         int getCurrentProgram() override { return 0; }
         void setCurrentProgram (int) override {}
-        const juce::String getProgramName (int) override { return {}; }
-        void changeProgramName (int, const juce::String&) override {}
+        const torq::String getProgramName (int) override { return {}; }
+        void changeProgramName (int, const torq::String&) override {}
 
-        void getStateInformation (juce::MemoryBlock& dest) override
+        void getStateInformation (torq::MemoryBlock& dest) override
         {
             if (extState == nullptr || extState->save == nullptr || plugin == nullptr)
                 return;
 
-            struct Writer { juce::MemoryBlock* out; };
+            struct Writer { torq::MemoryBlock* out; };
             Writer w { &dest };
             clap_ostream_t stream {};
             stream.ctx = &w;
@@ -626,7 +626,7 @@ namespace
 
         void queueParamChange (clap_id id, void* cookie, double plain)
         {
-            const juce::SpinLock::ScopedLockType sl (pendingParamLock);
+            const torq::SpinLock::ScopedLockType sl (pendingParamLock);
             pendingParams.push_back ({ id, cookie, plain });
         }
 
@@ -651,7 +651,7 @@ namespace
 
         std::shared_ptr<LoadedModule> module;
         const clap_plugin_t* plugin = nullptr;
-        juce::PluginDescription desc;
+        torq::PluginDescription desc;
 
         const clap_plugin_params_t*  extParams  = nullptr;
         const clap_plugin_state_t*   extState   = nullptr;
@@ -663,13 +663,13 @@ namespace
         double currentRate = 48000.0;
         int64_t steadyTime = 0;
 
-        juce::AudioBuffer<float> inCopy, outCopy;
+        torq::AudioBuffer<float> inCopy, outCopy;
         EventQueue inEvents, outEvents;
         std::map<clap_id, ClapParameter*> paramMap;
-        juce::SpinLock pendingParamLock;
+        torq::SpinLock pendingParamLock;
         std::vector<ParamChange> pendingParams;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginInstance)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClapPluginInstance)
     };
 
     // Host struct kept alive inside a small holder alongside the plugin
@@ -679,12 +679,12 @@ namespace
         return h;
     }
 
-    std::unique_ptr<juce::AudioPluginInstance> instantiateFromFactory (std::shared_ptr<LoadedModule> mod,
+    std::unique_ptr<torq::AudioPluginInstance> instantiateFromFactory (std::shared_ptr<LoadedModule> mod,
                                                                        const clap_plugin_factory_t* factory,
-                                                                       const juce::File& file,
-                                                                       const juce::String& wantedId,
+                                                                       const torq::File& file,
+                                                                       const torq::String& wantedId,
                                                                        double sampleRate, int blockSize,
-                                                                       juce::String& error)
+                                                                       torq::String& error)
     {
         if (factory == nullptr || factory->get_plugin_count == nullptr || factory->get_plugin_descriptor == nullptr || factory->create_plugin == nullptr)
         {
@@ -700,7 +700,7 @@ namespace
             const auto* d = factory->get_plugin_descriptor (factory, i);
             if (d == nullptr || d->id == nullptr)
                 continue;
-            if (wantedId.isEmpty() || wantedId == juce::String::fromUTF8 (d->id))
+            if (wantedId.isEmpty() || wantedId == torq::String::fromUTF8 (d->id))
             {
                 chosen = d;
                 break;
@@ -716,7 +716,7 @@ namespace
         const auto* plugin = factory->create_plugin (factory, &sharedHost(), chosen->id);
         if (plugin == nullptr)
         {
-            error = "CLAP factory failed to create plug-in " + juce::String::fromUTF8 (chosen->id);
+            error = "CLAP factory failed to create plug-in " + torq::String::fromUTF8 (chosen->id);
             return nullptr;
         }
 
@@ -724,7 +724,7 @@ namespace
         {
             if (plugin->destroy != nullptr)
                 plugin->destroy (plugin);
-            error = "CLAP plugin::init() failed for " + juce::String::fromUTF8 (chosen->id);
+            error = "CLAP plugin::init() failed for " + torq::String::fromUTF8 (chosen->id);
             return nullptr;
         }
 
@@ -734,16 +734,16 @@ namespace
     }
 
     //==========================================================================
-    class ClapPluginFormat final : public juce::AudioPluginFormat
+    class ClapPluginFormat final : public torq::AudioPluginFormat
     {
     public:
-        juce::String getName() const override { return formatName; }
+        torq::String getName() const override { return formatName; }
 
-        void findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>& results, const juce::String& fileOrId) override
+        void findAllTypesForFile (torq::OwnedArray<torq::PluginDescription>& results, const torq::String& fileOrId) override
         {
             const auto [path, wantedId] = decodeIdentifier (fileOrId);
-            const juce::File f (path);
-            juce::String err;
+            const torq::File f (path);
+            torq::String err;
             auto mod = loadModule (f, err);
             if (mod == nullptr || mod->entry == nullptr || mod->entry->get_factory == nullptr)
                 return;
@@ -758,60 +758,60 @@ namespace
                 const auto* desc = factory->get_plugin_descriptor (factory, i);
                 if (desc == nullptr)
                     continue;
-                if (wantedId.isEmpty() || (desc->id != nullptr && wantedId == juce::String::fromUTF8 (desc->id)))
-                    results.add (new juce::PluginDescription (makeDescription (f, desc)));
+                if (wantedId.isEmpty() || (desc->id != nullptr && wantedId == torq::String::fromUTF8 (desc->id)))
+                    results.add (new torq::PluginDescription (makeDescription (f, desc)));
             }
         }
 
-        bool fileMightContainThisPluginType (const juce::String& fileOrId) override
+        bool fileMightContainThisPluginType (const torq::String& fileOrId) override
         {
             const auto [path, _] = decodeIdentifier (fileOrId);
-            const juce::File f (path);
+            const torq::File f (path);
             return f.hasFileExtension (".clap") && f.exists();
         }
 
-        juce::String getNameOfPluginFromIdentifier (const juce::String& fileOrId) override
+        torq::String getNameOfPluginFromIdentifier (const torq::String& fileOrId) override
         {
             const auto [path, pid] = decodeIdentifier (fileOrId);
-            return pid.isNotEmpty() ? pid : juce::File (path).getFileNameWithoutExtension();
+            return pid.isNotEmpty() ? pid : torq::File (path).getFileNameWithoutExtension();
         }
 
-        bool pluginNeedsRescanning (const juce::PluginDescription&) override { return false; }
+        bool pluginNeedsRescanning (const torq::PluginDescription&) override { return false; }
 
-        bool doesPluginStillExist (const juce::PluginDescription& d) override
+        bool doesPluginStillExist (const torq::PluginDescription& d) override
         {
             const auto [path, _] = decodeIdentifier (d.fileOrIdentifier);
-            return juce::File (path).exists();
+            return torq::File (path).exists();
         }
 
         bool canScanForPlugins() const override { return true; }
         bool isTrivialToScan() const override   { return false; }
 
-        juce::StringArray searchPathsForPlugins (const juce::FileSearchPath& dirs, bool recursive, bool) override
+        torq::StringArray searchPathsForPlugins (const torq::FileSearchPath& dirs, bool recursive, bool) override
         {
-            juce::StringArray found;
+            torq::StringArray found;
             for (int i = 0; i < dirs.getNumPaths(); ++i)
             {
                 const auto dir = dirs[i];
                 if (! dir.isDirectory())
                     continue;
                 // On macOS .clap is a bundle directory; on Windows/Linux it's a file.
-                const int what = juce::File::findFilesAndDirectories;
+                const int what = torq::File::findFilesAndDirectories;
                 for (const auto& entry : dir.findChildFiles (what, recursive, "*.clap"))
                     found.addIfNotAlreadyThere (entry.getFullPathName());
             }
             return found;
         }
 
-        juce::FileSearchPath getDefaultLocationsToSearch() override { return defaultSearchPaths(); }
-        bool requiresUnblockedMessageThreadDuringCreation (const juce::PluginDescription&) const override { return false; }
+        torq::FileSearchPath getDefaultLocationsToSearch() override { return defaultSearchPaths(); }
+        bool requiresUnblockedMessageThreadDuringCreation (const torq::PluginDescription&) const override { return false; }
 
     protected:
-        void createPluginInstance (const juce::PluginDescription& d, double sampleRate, int blockSize, PluginCreationCallback done) override
+        void createPluginInstance (const torq::PluginDescription& d, double sampleRate, int blockSize, PluginCreationCallback done) override
         {
             const auto [path, wantedId] = decodeIdentifier (d.fileOrIdentifier);
-            const juce::File f (path);
-            juce::String err;
+            const torq::File f (path);
+            torq::String err;
             auto mod = loadModule (f, err);
             if (mod == nullptr)
             {
@@ -828,49 +828,49 @@ namespace
     };
 }
 
-std::unique_ptr<juce::AudioPluginFormat> createFormat()
+std::unique_ptr<torq::AudioPluginFormat> createFormat()
 {
     return std::make_unique<ClapPluginFormat>();
 }
 
-juce::FileSearchPath defaultSearchPaths()
+torq::FileSearchPath defaultSearchPaths()
 {
-    juce::FileSearchPath paths;
-   #if JUCE_MAC
-    paths.add (juce::File ("/Library/Audio/Plug-Ins/CLAP"));
-    paths.add (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/CLAP"));
-   #elif JUCE_WINDOWS
-    const auto common = juce::SystemStats::getEnvironmentVariable ("CommonProgramFiles", "C:\\Program Files\\Common Files");
-    paths.add (juce::File (common).getChildFile ("CLAP"));
-    const auto local = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {});
+    torq::FileSearchPath paths;
+   #if TORQ_MAC
+    paths.add (torq::File ("/Library/Audio/Plug-Ins/CLAP"));
+    paths.add (torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/CLAP"));
+   #elif TORQ_WINDOWS
+    const auto common = torq::SystemStats::getEnvironmentVariable ("CommonProgramFiles", "C:\\Program Files\\Common Files");
+    paths.add (torq::File (common).getChildFile ("CLAP"));
+    const auto local = torq::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {});
     if (local.isNotEmpty())
-        paths.add (juce::File (local).getChildFile ("Programs\\Common\\CLAP"));
+        paths.add (torq::File (local).getChildFile ("Programs\\Common\\CLAP"));
    #else
-    paths.add (juce::File ("/usr/lib/clap"));
-    paths.add (juce::File ("/usr/local/lib/clap"));
-    paths.add (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".clap"));
+    paths.add (torq::File ("/usr/lib/clap"));
+    paths.add (torq::File ("/usr/local/lib/clap"));
+    paths.add (torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile (".clap"));
    #endif
 
-    const auto env = juce::SystemStats::getEnvironmentVariable ("CLAP_PATH", {});
+    const auto env = torq::SystemStats::getEnvironmentVariable ("CLAP_PATH", {});
     if (env.isNotEmpty())
     {
         const auto sep =
-           #if JUCE_WINDOWS
+           #if TORQ_WINDOWS
             ";";
            #else
             ":";
            #endif
-        for (const auto& p : juce::StringArray::fromTokens (env, sep, {}))
+        for (const auto& p : torq::StringArray::fromTokens (env, sep, {}))
             if (p.trim().isNotEmpty())
-                paths.addIfNotAlreadyThere (juce::File (p.trim()));
+                paths.addIfNotAlreadyThere (torq::File (p.trim()));
     }
     return paths;
 }
 
-std::unique_ptr<juce::AudioPluginInstance> createFromEntry (const clap_plugin_entry_t* entry,
-                                                            const juce::String& pluginId,
+std::unique_ptr<torq::AudioPluginInstance> createFromEntry (const clap_plugin_entry_t* entry,
+                                                            const torq::String& pluginId,
                                                             double sampleRate, int maxBlockSize,
-                                                            juce::String& error)
+                                                            torq::String& error)
 {
     if (entry == nullptr || entry->get_factory == nullptr)
     {
@@ -882,6 +882,6 @@ std::unique_ptr<juce::AudioPluginInstance> createFromEntry (const clap_plugin_en
     mod->entry = entry;
     mod->ownsEntry = false;
     const auto* factory = static_cast<const clap_plugin_factory_t*> (entry->get_factory (CLAP_PLUGIN_FACTORY_ID));
-    return instantiateFromFactory (std::move (mod), factory, juce::File(), pluginId, sampleRate, maxBlockSize, error);
+    return instantiateFromFactory (std::move (mod), factory, torq::File(), pluginId, sampleRate, maxBlockSize, error);
 }
 }

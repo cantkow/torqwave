@@ -18,7 +18,7 @@ namespace
     struct Gap
     {
         int channel;
-        juce::int64 start, end;
+        torq::int64 start, end;
     };
 
     /** Levinson-Durbin: prediction-error filter a[0..p] (a[0] = 1) from autocorrelation r[0..p]. */
@@ -65,7 +65,7 @@ namespace
         std::vector<double> w ((size_t) n);
 
         for (int i = 0; i < n; ++i)
-            w[(size_t) i] = x[i] * 0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * (i + 0.5) / n));
+            w[(size_t) i] = x[i] * 0.5 * (1.0 - std::cos (torq::MathConstants<double>::twoPi * (i + 0.5) / n));
 
         for (int lag = 0; lag <= p; ++lag)
         {
@@ -132,8 +132,8 @@ namespace
         miss; it reaches back to the first forward miss before the core (forward prediction from clean
         audio fails where the click begins) and on to the last backward miss after it (backward
         prediction fails where it ends), so smooth click edges are caught as well. */
-    void detectBlock (const AudioSnapshot& snapshot, juce::int64 from, juce::int64 to, double threshold, bool voice, int stretch,
-                      juce::AudioBuffer<float>& window, std::vector<Gap>& raw)
+    void detectBlock (const AudioSnapshot& snapshot, torq::int64 from, torq::int64 to, double threshold, bool voice, int stretch,
+                      torq::AudioBuffer<float>& window, std::vector<Gap>& raw)
     {
         const auto windowStart = from - blockSize / 2;
         snapshot.read (window, 0, windowStart, window.getNumSamples());
@@ -176,9 +176,9 @@ namespace
 
             if (voice)
             {
-                const auto high = juce::jmin (count - 1, (int) (0.95 * count));
+                const auto high = torq::jmin (count - 1, (int) (0.95 * count));
                 std::nth_element (sorted.begin(), sorted.begin() + high, sorted.end());
-                spread = juce::jmax (spread, sorted[(size_t) high] / 1.96);
+                spread = torq::jmax (spread, sorted[(size_t) high] / 1.96);
             }
 
             // The same spread over each stretch of the block (stretch samples, several times a click's
@@ -190,7 +190,7 @@ namespace
 
             for (int s = 0; s < stretches; ++s)
             {
-                const auto begin = s * stretch, n = juce::jmin (stretch, span - begin);
+                const auto begin = s * stretch, n = torq::jmin (stretch, span - begin);
                 sorted.assign (forward.begin() + begin, forward.begin() + begin + n);
                 std::nth_element (sorted.begin(), sorted.begin() + n / 2, sorted.end());
                 spreads[(size_t) s] = sorted[(size_t) n / 2] / 0.6745;
@@ -199,8 +199,8 @@ namespace
             for (int j = 0; j < span; ++j)
             {
                 const auto s = j / stretch;
-                const auto local = juce::jmax (spreads[(size_t) juce::jmax (0, s - 1)], spreads[(size_t) s], spreads[(size_t) juce::jmin (stretches - 1, s + 1)]);
-                limits[(size_t) j] = threshold * juce::jmax (minSigma, spread, local);
+                const auto local = torq::jmax (spreads[(size_t) torq::jmax (0, s - 1)], spreads[(size_t) s], spreads[(size_t) torq::jmin (stretches - 1, s + 1)]);
+                limits[(size_t) j] = threshold * torq::jmax (minSigma, spread, local);
             }
 
             auto both = [&] (int j) { return forward[(size_t) j] > limits[(size_t) j] && backward[(size_t) j] > limits[(size_t) j]; };
@@ -215,7 +215,7 @@ namespace
                 if (forward[(size_t) j] <= limits[(size_t) j])
                     return -1;
 
-                for (int k = juce::jmin (span - 1, j + pairReach); k >= j; --k)
+                for (int k = torq::jmin (span - 1, j + pairReach); k >= j; --k)
                     if (backward[(size_t) k] > limits[(size_t) k])
                         return k;
 
@@ -245,7 +245,7 @@ namespace
 
                 auto last = coreEnd - 1;
 
-                for (int k = coreEnd; k < juce::jmin (span, coreEnd + order); ++k)
+                for (int k = coreEnd; k < torq::jmin (span, coreEnd + order); ++k)
                     if (backward[(size_t) k] > limits[(size_t) k])
                         last = k;
 
@@ -262,13 +262,13 @@ namespace
                     return std::sqrt (sum / n);
                 };
 
-                const auto reach = juce::jmin (stretch, offset - order - 1);
+                const auto reach = torq::jmin (stretch, offset - order - 1);
                 const auto before = levelOf (offset + first - order - reach, reach), after = levelOf (offset + last + 1 - order, reach);
 
-                if (juce::jmax (before, after) <= onsetStep * juce::jmax (minSigma, juce::jmin (before, after)))
+                if (torq::jmax (before, after) <= onsetStep * torq::jmax (minSigma, torq::jmin (before, after)))
                     raw.push_back ({ ch, from + first - order, from + last + 1 - order });
 
-                j = juce::jmax (coreEnd, last + 1);
+                j = torq::jmax (coreEnd, last + 1);
             }
         }
     }
@@ -277,14 +277,14 @@ namespace
     std::optional<std::vector<float>> interpolate (const AudioSnapshot& snapshot, const Gap& gap)
     {
         const auto m = (int) (gap.end - gap.start);
-        const auto context = juce::jmax (2048, 8 * m);   // enough periods to resolve low tones
-        const auto left = (int) juce::jmin ((juce::int64) context, gap.start);
-        const auto right = (int) juce::jmin ((juce::int64) context, snapshot.getNumFrames() - gap.end);
+        const auto context = torq::jmax (2048, 8 * m);   // enough periods to resolve low tones
+        const auto left = (int) torq::jmin ((torq::int64) context, gap.start);
+        const auto right = (int) torq::jmin ((torq::int64) context, snapshot.getNumFrames() - gap.end);
 
         if (left < 2 * order || right < 2 * order)
             return std::nullopt;
 
-        juce::AudioBuffer<float> all (snapshot.getNumChannels(), left + m + right);
+        torq::AudioBuffer<float> all (snapshot.getNumChannels(), left + m + right);
         snapshot.read (all, 0, gap.start - left, all.getNumSamples());
         std::vector<float> x (all.getReadPointer (gap.channel), all.getReadPointer (gap.channel) + all.getNumSamples());
 
@@ -349,11 +349,11 @@ namespace
 
         for (int i = 0; i < n; ++i)
         {
-            for (int j = juce::jmax (0, i - band); j <= i; ++j)
+            for (int j = torq::jmax (0, i - band); j <= i; ++j)
             {
                 auto sum = at (i, j);
 
-                for (int k = juce::jmax (0, i - band); k < j; ++k)
+                for (int k = torq::jmax (0, i - band); k < j; ++k)
                     sum -= at (i, k) * at (j, k);
 
                 if (j < i)
@@ -374,7 +374,7 @@ namespace
         {
             auto sum = b[(size_t) i];
 
-            for (int k = juce::jmax (0, i - band); k < i; ++k)
+            for (int k = torq::jmax (0, i - band); k < i; ++k)
                 sum -= at (i, k) * b[(size_t) k];
 
             b[(size_t) i] = sum / at (i, i);
@@ -384,7 +384,7 @@ namespace
         {
             auto sum = b[(size_t) i];
 
-            for (int k = i + 1; k <= juce::jmin (n - 1, i + band); ++k)
+            for (int k = i + 1; k <= torq::jmin (n - 1, i + band); ++k)
                 sum -= at (k, i) * b[(size_t) k];
 
             b[(size_t) i] = sum / at (i, i);
@@ -446,7 +446,7 @@ bool fillMissing (float* x, int n, const std::vector<int>& missing, const std::v
         {
             const auto pi = missing[(size_t) open[(size_t) i]];
 
-            for (int j = juce::jmax (0, i - order); j <= i; ++j)
+            for (int j = torq::jmax (0, i - order); j <= i; ++j)
             {
                 const auto d = pi - missing[(size_t) open[(size_t) j]];
                 matrix[(size_t) (i * w + (j - i + order))] = d <= order ? ra[(size_t) d] * (i == j ? 1.0 + 1.0e-9 : 1.0) : 0.0;
@@ -488,12 +488,12 @@ bool fillMissing (float* x, int n, const std::vector<int>& missing, const std::v
     return true;
 }
 
-std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+std::optional<Result> repair (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                               Settings settings, const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
     Result result;
 
     if (end <= start)
@@ -501,17 +501,17 @@ std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, 
 
     // 1. Detection, block by block (85% of the progress bar).
     const auto threshold = std::pow (10.0, settings.thresholdDb / 20.0);
-    juce::AudioBuffer<float> window (snapshot.getNumChannels(), 2 * blockSize);
+    torq::AudioBuffer<float> window (snapshot.getNumChannels(), 2 * blockSize);
     std::vector<Gap> raw;
 
     // A stretch for the local spread: at least three and a half times the longest click, so a click
     // is never most of one (512 samples at 48 kHz with the default 3 ms).
-    const auto longest = juce::jmax (1.0, settings.maxLengthMs / 1000.0 * sampleRate);
-    const auto stretch = juce::jlimit (64, blockSize, juce::nextPowerOfTwo ((int) std::ceil (3.5 * longest)));
+    const auto longest = torq::jmax (1.0, settings.maxLengthMs / 1000.0 * sampleRate);
+    const auto stretch = torq::jlimit (64, blockSize, torq::nextPowerOfTwo ((int) std::ceil (3.5 * longest)));
 
     for (auto b = start; b < end; b += blockSize)
     {
-        detectBlock (snapshot, b, juce::jmin (end, b + blockSize), threshold, settings.voice, stretch, window, raw);
+        detectBlock (snapshot, b, torq::jmin (end, b + blockSize), threshold, settings.voice, stretch, window, raw);
 
         if (progress != nullptr && ! progress (0.85f * (float) ((double) (b - start) / (double) (end - start))))
             return std::nullopt;
@@ -525,17 +525,17 @@ std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, 
     for (auto g : raw)
     {
         const auto margin = pad + (g.end - g.start) / 4;
-        g.start = juce::jmax (start, g.start - margin);
-        g.end = juce::jmin (end, g.end + margin);
+        g.start = torq::jmax (start, g.start - margin);
+        g.end = torq::jmin (end, g.end + margin);
 
         if (! gaps.empty() && gaps.back().channel == g.channel && g.start - gaps.back().end <= mergeGap)
-            gaps.back().end = juce::jmax (gaps.back().end, g.end);
+            gaps.back().end = torq::jmax (gaps.back().end, g.end);
         else
             gaps.push_back (g);
     }
 
     // 3. Interpolation, from the original audio around each click.
-    const auto maxLength = (juce::int64) std::llround (settings.maxLengthMs / 1000.0 * sampleRate);
+    const auto maxLength = (torq::int64) std::llround (settings.maxLengthMs / 1000.0 * sampleRate);
     std::vector<std::pair<Gap, std::vector<float>>> fixes;
 
     for (size_t i = 0; i < gaps.size(); ++i)
@@ -556,7 +556,7 @@ std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, 
         return result;
 
     // Clicks are counted once across channels.
-    std::vector<juce::Range<juce::int64>> spans;
+    std::vector<torq::Range<torq::int64>> spans;
 
     for (auto& f : fixes)
         spans.push_back ({ f.first.start, f.first.end });
@@ -568,7 +568,7 @@ std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, 
         auto reach = spans[i].getEnd();
 
         for (++i; i < spans.size() && spans[i].getStart() < reach; ++i)
-            reach = juce::jmax (reach, spans[i].getEnd());
+            reach = torq::jmax (reach, spans[i].getEnd());
     }
 
     // 4. Only the stretches with repairs are rewritten; the rest keeps sharing the old blocks.
@@ -582,10 +582,10 @@ std::optional<Result> repair (const AudioSnapshot& snapshot, juce::int64 start, 
         auto last = i;
 
         while (last < fixes.size() && fixes[last].first.start < chunkEnd)
-            chunkEnd = juce::jmax (chunkEnd, fixes[last++].first.end);
+            chunkEnd = torq::jmax (chunkEnd, fixes[last++].first.end);
 
-        chunkEnd = juce::jmin (chunkEnd, end);
-        current = AudioEdits::processRange (*current, chunkStart, chunkEnd, [&] (juce::AudioBuffer<float>& b)
+        chunkEnd = torq::jmin (chunkEnd, end);
+        current = AudioEdits::processRange (*current, chunkStart, chunkEnd, [&] (torq::AudioBuffer<float>& b)
         {
             for (auto f = i; f < last; ++f)
             {

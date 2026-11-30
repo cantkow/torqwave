@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Torqwave's own time stretch, alongside Signalsmith Stretch: a phase vocoder that keeps
     attacks as they were.
@@ -20,11 +20,11 @@
 namespace PhaseVocoder
 {
     /** Where attacks start in the input (frames in [from, to)), in order. */
-    std::vector<int> onsets (const juce::AudioBuffer<float>& input, int from, int to, double sampleRate);
+    std::vector<int> onsets (const torq::AudioBuffer<float>& input, int from, int to, double sampleRate);
 
     /** The input stretched to round (numSamples * ratio) samples (ratio from 0.25 to 4), its ends
         carried on as for TimeStretch::stretch. progress hears how far it is (0 to 1); when it
         returns false, stretching stops and an empty buffer comes back. */
-    juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double ratio, double sampleRate,
+    torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, double ratio, double sampleRate,
                                       const std::function<bool (float)>& progress = {});
 }

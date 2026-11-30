@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AuditionPreview.h"
 #include "TestUtils.h"
@@ -13,20 +13,20 @@ namespace
     constexpr int fileFrames = 9600;   // 0.2 s
 
     /** A stereo 32-bit float WAV of noise, different on each side. */
-    juce::File writeNoise (const juce::File& file, juce::AudioBuffer<float>& written)
+    torq::File writeNoise (const torq::File& file, torq::AudioBuffer<float>& written)
     {
         written.setSize (2, fileFrames);
-        juce::Random random (17);
+        torq::Random random (17);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < fileFrames; ++i)
                 written.setSample (ch, i, (random.nextFloat() - 0.5f) * (ch == 0 ? 0.8f : 0.4f));
 
         file.deleteFile();
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
-                                                                                    .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+        auto writer = wav.createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
+                                                                                    .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint));
         if (writer != nullptr)
             writer->writeFromAudioSampleBuffer (written, 0, fileFrames);
 
@@ -35,14 +35,14 @@ namespace
 
     constexpr int click = DocumentPlayerProcessor::clickChannel;
 
-    void testPlayer (juce::AudioFormatManager& formats, const juce::File& file, const juce::AudioBuffer<float>& written)
+    void testPlayer (torq::AudioFormatManager& formats, const torq::File& file, const torq::AudioBuffer<float>& written)
     {
         AudioDocument document;
         Session session;
         TrackEffects inserts;
         DocumentPlayerProcessor player { document, session, inserts };
         player.prepareToPlay (rate, blockSize);
-        player.audition (std::unique_ptr<juce::AudioFormatReader> (formats.createReaderFor (file)));
+        player.audition (std::unique_ptr<torq::AudioFormatReader> (formats.createReaderFor (file)));
         const auto started = player.isAuditioning();
 
         std::array<std::vector<float>, 4> sent;
@@ -50,9 +50,9 @@ namespace
 
         for (int b = 0; b < blocks; ++b)
         {
-            juce::AudioBuffer<float> out (click + 2, blockSize);
+            torq::AudioBuffer<float> out (click + 2, blockSize);
             out.clear();
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
             player.processBlock (out, midi);
 
             for (int ch = 0; ch < 4; ++ch)   // the mix, then the click and auditioned file
@@ -64,27 +64,27 @@ namespace
 
         for (size_t i = 0; i < sent[0].size(); ++i)
         {
-            mainPeak = juce::jmax (mainPeak, std::abs (sent[0][i]), std::abs (sent[1][i]));
+            mainPeak = torq::jmax (mainPeak, std::abs (sent[0][i]), std::abs (sent[1][i]));
 
             for (int ch = 0; ch < 2; ++ch)
             {
                 const auto heard = sent[(size_t) ch + 2][i];
 
                 if ((int) i < fileFrames)
-                    heardError = juce::jmax (heardError, std::abs (heard - written.getSample (ch, (int) i)));
+                    heardError = torq::jmax (heardError, std::abs (heard - written.getSample (ch, (int) i)));
                 else
-                    afterPeak = juce::jmax (afterPeak, std::abs (heard));
+                    afterPeak = torq::jmax (afterPeak, std::abs (heard));
             }
         }
 
         check (started && ! player.isAuditioning() && heardError < 1.0e-6f && mainPeak == 0.0f && afterPeak == 0.0f,
                "audition: a file plays once from its start on the second output (left and right apart, within "
-                   + juce::String (heardError, 9) + "), not through the main output (the effects rack), then stops by itself");
+                   + torq::String (heardError, 9) + "), not through the main output (the effects rack), then stops by itself");
 
         // Stopping part way: silence from the next block on.
-        player.audition (std::unique_ptr<juce::AudioFormatReader> (formats.createReaderFor (file)));
-        juce::AudioBuffer<float> out (click + 2, blockSize);
-        juce::MidiBuffer midi;
+        player.audition (std::unique_ptr<torq::AudioFormatReader> (formats.createReaderFor (file)));
+        torq::AudioBuffer<float> out (click + 2, blockSize);
+        torq::MidiBuffer midi;
         player.processBlock (out, midi);
         const auto playedFirst = out.getMagnitude (click, 0, blockSize) > 0.0f;
         player.audition (nullptr);
@@ -95,7 +95,7 @@ namespace
         player.releaseResources();
     }
 
-    void testEngine (AudioEngine& engine, const juce::File& file, const juce::File& text)
+    void testEngine (AudioEngine& engine, const torq::File& file, const torq::File& text)
     {
         const auto refused = ! engine.auditionFile (text) && ! engine.getPlayer().isAuditioning();
         const auto played = engine.auditionFile (file) && engine.getPlayer().isAuditioning();
@@ -103,11 +103,11 @@ namespace
         check (refused && played && stopped, "audition: the engine plays a readable file, refuses one that isn't audio, and an empty file stops it");
     }
 
-    void testPreview (juce::AudioFormatManager& formats, const juce::File& file, const juce::File& text)
+    void testPreview (torq::AudioFormatManager& formats, const torq::File& file, const torq::File& text)
     {
-        juce::Array<juce::File> calls;
+        torq::Array<torq::File> calls;
         bool playing = false;
-        AuditionPreview::Player fake { [&] (const juce::File& f) { calls.add (f); playing = f != juce::File(); return playing; },
+        AuditionPreview::Player fake { [&] (const torq::File& f) { calls.add (f); playing = f != torq::File(); return playing; },
                                        [&] { return playing; } };
         std::optional<bool> remembered;
 
@@ -126,7 +126,7 @@ namespace
 
         calls.clear();
         preview.selectedFileChanged (text);
-        const auto stopsOnOther = calls.size() == 1 && calls[0] == juce::File() && ! playing && preview.getDescription().isEmpty();
+        const auto stopsOnOther = calls.size() == 1 && calls[0] == torq::File() && ! playing && preview.getDescription().isEmpty();
 
         preview.selectedFileChanged (file);
         const auto playsNext = calls.getLast() == file && playing;
@@ -147,9 +147,9 @@ namespace
 
 void runAuditionTests (AudioEngine& engine)
 {
-    const auto dir = juce::File::createTempFile ("audition");
+    const auto dir = torq::File::createTempFile ("audition");
     dir.createDirectory();
-    juce::AudioBuffer<float> written;
+    torq::AudioBuffer<float> written;
     const auto file = writeNoise (dir.getChildFile ("noise.wav"), written);
     const auto text = dir.getChildFile ("notes.txt");
     text.replaceWithText ("not audio");

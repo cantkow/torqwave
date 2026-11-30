@@ -7,7 +7,7 @@ namespace DrumMachine
 {
 namespace
 {
-    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    constexpr double twoPi = torq::MathConstants<double>::twoPi;
 
     /** Each sound's prefix, name, pad note, decay as it starts (ms to fall 60 dB), and the trim in
         dB that sets its peak at full velocity and 0 dB where it sits in a kit (the kick near 0 dB,
@@ -47,7 +47,7 @@ namespace
 
         void set (double hz, double q, double rate)
         {
-            const auto g = (float) std::tan (juce::MathConstants<double>::pi * juce::jlimit (10.0, rate * 0.45, hz) / rate);
+            const auto g = (float) std::tan (torq::MathConstants<double>::pi * torq::jlimit (10.0, rate * 0.45, hz) / rate);
             k = (float) (1.0 / q);
             a1 = 1.0f / (1.0f + g * (g + k));
             a2 = g * a1;
@@ -80,13 +80,13 @@ namespace
         void set (double seconds, double rate)
         {
             v = 1.0f;
-            k = (float) std::exp (-1.0 / (juce::jmax (1.0e-4, seconds) * rate));
+            k = (float) std::exp (-1.0 / (torq::jmax (1.0e-4, seconds) * rate));
         }
 
         float next()   { const auto r = v; v *= k; return r; }
     };
 
-    float noise (juce::uint32& state)
+    float noise (torq::uint32& state)
     {
         state = state * 1664525u + 1013904223u;
         return (float) (state >> 8) / (float) (1u << 23) - 1.0f;
@@ -120,7 +120,7 @@ namespace
     /** A band-limited square (its steps smoothed with polyBLEP, so the metal doesn't alias as much). */
     float square (double& phase, double hz, double rate)
     {
-        const auto dt = juce::jmin (0.5, hz / rate);
+        const auto dt = torq::jmin (0.5, hz / rate);
         auto v = phase < 0.5 ? 1.0 : -1.0;
         v += polyBlep (phase, dt);
         auto half = phase + 0.5;
@@ -184,8 +184,8 @@ std::optional<Sound> soundFor (int note)
 }
 
 int padNote (Sound s)              { return infos[(size_t) s].pad; }
-juce::String nameOf (Sound s)      { return infos[(size_t) s].name; }
-juce::String idOf (Sound s)        { return infos[(size_t) s].id; }
+torq::String nameOf (Sound s)      { return infos[(size_t) s].name; }
+torq::String idOf (Sound s)        { return infos[(size_t) s].id; }
 
 int chokeGroup (int note)
 {
@@ -198,8 +198,8 @@ int chokeGroup (int note)
     }
 }
 
-juce::StringArray kickCharacterNames()   { return { "Boom", "Punch", "Hard" }; }
-juce::StringArray typeNames()            { return { "Classic", "Modern" }; }
+torq::StringArray kickCharacterNames()   { return { "Boom", "Punch", "Hard" }; }
+torq::StringArray typeNames()            { return { "Classic", "Modern" }; }
 
 bool hasTypes (Sound s)
 {
@@ -216,9 +216,9 @@ bool hasTypes (Sound s)
     }
 }
 
-juce::StringArray typeNamesFor (Sound s)
+torq::StringArray typeNamesFor (Sound s)
 {
-    return hasTypes (s) ? juce::StringArray { "Classic", "Modern", "Sample" } : juce::StringArray { "Classic", "Sample" };
+    return hasTypes (s) ? torq::StringArray { "Classic", "Modern", "Sample" } : torq::StringArray { "Classic", "Sample" };
 }
 
 int typeAt (Sound s, int index)
@@ -231,13 +231,13 @@ int typeIndexFor (Sound s, int type)
     return type == sampleType ? (hasTypes (s) ? 2 : 1) : type == modernType && hasTypes (s) ? 1 : 0;
 }
 
-juce::StringArray filterNames()          { return { "Off", "Low-pass", "Band-pass", "High-pass" }; }
-juce::StringArray delayTimeNames()       { return { "1/16", "1/8T", "1/8", "1/8 dotted", "1/4", "1/4 dotted" }; }
+torq::StringArray filterNames()          { return { "Off", "Low-pass", "Band-pass", "High-pass" }; }
+torq::StringArray delayTimeNames()       { return { "1/16", "1/8T", "1/8", "1/8 dotted", "1/4", "1/4 dotted" }; }
 
 double delayBeats (int index)
 {
     static constexpr double beats[] { 0.25, 1.0 / 3.0, 0.5, 0.75, 1.0, 1.5 };
-    return beats[juce::jlimit (0, 5, index)];
+    return beats[torq::jlimit (0, 5, index)];
 }
 
 Settings defaultsFor (Sound s)
@@ -690,7 +690,7 @@ const std::vector<Kit>& kits()
     return all;
 }
 
-int kitIndex (const juce::String& name)
+int kitIndex (const torq::String& name)
 {
     const auto& all = kits();
     const auto now = FactoryRenames::now (FactoryRenames::drumKits, name);   // a kit by its name before 0.22.0 too
@@ -721,7 +721,7 @@ struct Engine::Hit
     Svf filterL, filterR;
     float crushStep = 0.0f, holdInc = 1.0f, holdPhase = 1.0f, heldL = 0.0f, heldR = 0.0f;   // crushStep 0: no crush
     float sendReverb = 0.0f, sendDelay = 0.0f;
-    juce::int64 age = 0, length = 0;
+    torq::int64 age = 0, length = 0;
     int rise = 1, tail = 1;               // samples of its onset ramp and of its last fade
     int fade = 0, fadeLength = 0;         // when cut: samples left of its fade out
     double rate = 48000.0;
@@ -732,11 +732,11 @@ struct Engine::Hit
     // it played ([first, first + frames) in its frames), how far along that it is and how many of
     // its frames go by in a sample of output at its tuning, and how far its pitch starts off (octaves).
     const Sampler::Sample* sample = nullptr;
-    juce::uint32 samplesGeneration = 0;
-    juce::int64 first = 0, frames = 0;
+    torq::uint32 samplesGeneration = 0;
+    torq::int64 first = 0, frames = 0;
     double place = 0.0, ratio = 1.0, bend = 0.0;
     bool reverse = false;
-    juce::int64 fadeFrom = 0, fadeOver = 0;   // its decay: from that age it falls to nothing over this many samples (0: it plays to its end)
+    torq::int64 fadeFrom = 0, fadeOver = 0;   // its decay: from that age it falls to nothing over this many samples (0: it plays to its end)
     float endFade = 1.0f;                     // samples of output its own end is faded over
     double vel = 1.0;                     // how hard it is struck, 0 to 1: a Modern sound's own use of it
     KickCharacter kick = KickCharacter::punch;
@@ -745,7 +745,7 @@ struct Engine::Hit
     std::array<Svf, 10> f {};
     std::array<Decay, 8> e {};
     std::array<double, 12> v {};
-    juce::uint32 n1 = 1, n2 = 2, n3 = 3;
+    torq::uint32 n1 = 1, n2 = 2, n3 = 3;
 };
 
 namespace
@@ -764,7 +764,7 @@ namespace
         h.e[2].set (0.55 * decaySeconds / 6.9, h.rate);
         h.e[3].set (strikeTime, h.rate);
         h.f[0].set (strikeHz, 1.0, h.rate);
-        h.length = (juce::int64) (decaySeconds * h.rate);
+        h.length = (torq::int64) (decaySeconds * h.rate);
     }
 
     float membrane (Hit& h)
@@ -796,7 +796,7 @@ namespace
         h.e[0].set (seconds / 6.9, h.rate);
         h.e[1].set (noiseLonger * seconds / 6.9, h.rate);
         h.e[2].set (0.015, h.rate);
-        h.length = (juce::int64) (juce::jmax (1.0, noiseLonger) * seconds * h.rate);
+        h.length = (torq::int64) (torq::jmax (1.0, noiseLonger) * seconds * h.rate);
     }
 
     void cymbal (Hit& h, float& l, float& r, float shape)
@@ -883,7 +883,7 @@ namespace
         h.e[5].set (0.012, h.rate);
         h.f[0].set (strikeHz, 1.0, h.rate);
         h.f[1].set (base * 4.5, 0.9, h.rate);
-        h.length = (juce::int64) (decaySeconds * h.rate);
+        h.length = (torq::int64) (decaySeconds * h.rate);
     }
 
     float skin (Hit& h)
@@ -923,14 +923,14 @@ namespace
         h.v[0] = noiseMix;
         h.v[1] = stick * (0.3 + 0.7 * h.vel);
         h.v[2] = (double) ((h.n3 = h.n3 * 1664525u + 1013904223u) >> 8) / (double) (1u << 24);   // where the shimmer starts
-        h.v[5] = 1.0 - std::exp (-twoPi * juce::jmin (0.45 * h.rate, 3500.0 * bright) / h.rate);     // the wash's top: from 14 kHz
-        h.v[6] = 1.0 - std::exp (-twoPi * juce::jmin (0.45 * h.rate, 14000.0 * bright) / h.rate);    // at the strike down to 3.5
+        h.v[5] = 1.0 - std::exp (-twoPi * torq::jmin (0.45 * h.rate, 3500.0 * bright) / h.rate);     // the wash's top: from 14 kHz
+        h.v[6] = 1.0 - std::exp (-twoPi * torq::jmin (0.45 * h.rate, 14000.0 * bright) / h.rate);    // at the strike down to 3.5
         h.e[0].set (seconds / 6.9, h.rate);
         h.e[1].set (noiseLonger * seconds / 6.9, h.rate);
         h.e[2].set (0.015, h.rate);
         h.e[3].set (highShare * seconds / 6.9, h.rate);
         h.e[4].set (0.008, h.rate);
-        h.length = (juce::int64) (juce::jmax (1.0, noiseLonger) * seconds * h.rate);
+        h.length = (torq::int64) (torq::jmax (1.0, noiseLonger) * seconds * h.rate);
     }
 
     void metal (Hit& h, float& l, float& r, float shape)
@@ -993,7 +993,7 @@ namespace
                 static constexpr double bases[] { 47.0, 52.0, 55.0 }, holds[] { 0.02, 0.012, 0.008 }, shapes[] { 1.1, 1.8, 4.0 }, clicks[] { 0.7, 1.5, 2.2 };
                 static constexpr double drop1[] { 1.4, 3.2, 6.0 }, time1[] { 0.006, 0.004, 0.0025 }, drop2[] { 0.9, 1.3, 1.9 }, time2[] { 0.06, 0.042, 0.03 };
                 static constexpr double biases[] { 0.2, 0.4, 0.5 }, shells[] { 0.45, 0.9, 1.2 }, octaves[] { 0.4, 0.6, 0.65 };
-                const auto hold = holds[character] * juce::jmin (1.0, S);
+                const auto hold = holds[character] * torq::jmin (1.0, S);
                 h.v[0] = bases[character] * T * (low ? semis (-2.0) : 1.0);
                 h.v[1] = drop1[character] * (0.35 + 0.65 * vel);
                 h.v[2] = drop2[character] * (0.6 + 0.4 * vel);
@@ -1004,8 +1004,8 @@ namespace
                 h.v[7] = 1.0 - std::exp (-twoPi * 20.0 / rate);
                 h.v[9] = shells[character] * vel;
                 h.v[10] = octaves[character];
-                h.e[0].set (juce::jmax (0.005, decay - hold) / (6.9 + std::log (kickSustain / std::tanh (kickSustain))), rate);
-                h.e[5].set (0.08 * juce::jmin (1.0, S), rate);
+                h.e[0].set (torq::jmax (0.005, decay - hold) / (6.9 + std::log (kickSustain / std::tanh (kickSustain))), rate);
+                h.e[5].set (0.08 * torq::jmin (1.0, S), rate);
                 h.e[1].set (time1[character], rate);
                 h.e[2].set (time2[character], rate);
                 h.e[3].set (0.003, rate);
@@ -1013,14 +1013,14 @@ namespace
                 h.f[0].set (700.0 * std::exp2 ((u + 1.0) * 2.5), 0.707, rate);
                 h.f[1].set (3800.0 * std::sqrt (T), 0.8, rate);
                 h.f[2].set (220.0 * T, 1.2, rate);
-                h.length = (juce::int64) ((hold + decay) * rate);
+                h.length = (torq::int64) ((hold + decay) * rate);
                 return 0.0002;
             }
             case Sound::snare:
             {
                 const auto electric = note == 40;
                 const auto t = T * (electric ? semis (3.0) : 1.0);
-                const auto tone = juce::jlimit (-1.0, 1.0, u + (electric ? 0.3 : 0.0));
+                const auto tone = torq::jlimit (-1.0, 1.0, u + (electric ? 0.3 : 0.0));
                 h.v[0] = 185.0 * t;
                 h.v[1] = 330.0 * t;
                 h.v[2] = (electric ? 0.35 : 0.48) - 0.18 * tone;
@@ -1039,7 +1039,7 @@ namespace
                 h.f[1].set (5200.0 * std::exp2 (1.2 * tone), 0.5, rate);
                 h.f[2].set (2500.0, 0.7, rate);
                 h.f[3].set (1500.0 * std::sqrt (t) * std::exp2 (0.5 * tone), 0.8, rate);
-                h.length = (juce::int64) (juce::jmax (D, 0.35 * S) * rate);
+                h.length = (torq::int64) (torq::jmax (D, 0.35 * S) * rate);
                 return 0.0003;
             }
             case Sound::clap:
@@ -1059,7 +1059,7 @@ namespace
                 h.f[3].set (hz * 0.75, 0.8, rate);
                 h.f[4].set (hz * 2.4, 0.7, rate);
                 h.f[5].set (hz * 2.4, 0.7, rate);
-                h.length = (juce::int64) ((0.028 + juce::jmax (D, 0.16 * S * 6.9)) * rate);
+                h.length = (torq::int64) ((0.028 + torq::jmax (D, 0.16 * S * 6.9)) * rate);
                 return 0.0004;
             }
             case Sound::closedHat: case Sound::pedalHat: case Sound::openHat:
@@ -1082,7 +1082,7 @@ namespace
                 h.e[0].set (decay / 6.9, rate);
                 h.e[1].set (0.004, rate);
                 h.e[2].set (0.6 * decay / 6.9, rate);
-                h.length = (juce::int64) (decay * rate);
+                h.length = (torq::int64) (decay * rate);
                 return h.sound == Sound::pedalHat ? 0.0015 : 0.0003;
             }
             case Sound::lowTom: case Sound::midTom: case Sound::highTom:
@@ -1119,7 +1119,7 @@ namespace
                 h.e[0].set (decay / 6.9, rate);
                 h.f[0].set ((cabasa ? 5200.0 : 4000.0) * T * std::exp2 (0.6 * u), 0.7, rate);
                 h.f[1].set (10500.0 * std::exp2 (0.5 * u), 0.6, rate);
-                h.length = (juce::int64) (decay * rate);
+                h.length = (torq::int64) (decay * rate);
                 return 0.005;
             }
             case Sound::tambourine:
@@ -1129,7 +1129,7 @@ namespace
                 h.e[0].set (D / 6.9, rate);
                 h.f[0].set (5200.0 * std::exp2 (0.5 * u), 0.7, rate);
                 h.f[1].set (12000.0 * std::exp2 (0.5 * u), 0.6, rate);
-                h.length = (juce::int64) (D * rate);
+                h.length = (torq::int64) (D * rate);
                 return 0.0005;
             case Sound::agogo:
                 h.v[0] = (note == 67 ? 950.0 : 700.0) * T;
@@ -1138,12 +1138,12 @@ namespace
                 h.e[2].set (0.25 * D / 6.9, rate);
                 h.e[3].set (0.003, rate);
                 h.f[0].set (h.v[0] * 3.0, 1.0, rate);
-                h.length = (juce::int64) (D * rate);
+                h.length = (torq::int64) (D * rate);
                 return 0.0003;
             case Sound::whistle:
                 h.v[0] = (note == 71 ? 0.09 : 0.45) * S;
                 h.f[0].set (2600.0 * T, 6.0, rate);
-                h.length = (juce::int64) ((h.v[0] + 0.15) * rate);
+                h.length = (torq::int64) ((h.v[0] + 0.15) * rate);
                 return 0.0;   // its blow rises over 10 ms of its own
             case Sound::triangle:
             {
@@ -1153,7 +1153,7 @@ namespace
                 h.e[2].set (0.5 * decay / 6.9, rate);
                 h.e[3].set (0.002, rate);
                 h.f[0].set (6000.0, 0.7, rate);
-                h.length = (juce::int64) (decay * rate);
+                h.length = (torq::int64) (decay * rate);
                 return 0.00025;
             }
             case Sound::rim: case Sound::cowbell: case Sound::rideBell: case Sound::vibraslap: case Sound::timbale: case Sound::guiro:
@@ -1177,7 +1177,7 @@ namespace
             {
                 const auto hz = h.v[0] * (1.0 + h.v[1] * h.e[1].next() + h.v[2] * h.e[2].next());
                 const auto body = sine (h.ph[0], hz, h.rate) + (float) h.v[10] * h.e[5].next() * sine (h.ph[2], 2.0 * hz, h.rate);
-                const auto amp = h.age < (juce::int64) h.v[5] ? 1.0f : std::tanh ((float) kickSustain * h.e[0].next()) / std::tanh ((float) kickSustain);
+                const auto amp = h.age < (torq::int64) h.v[5] ? 1.0f : std::tanh ((float) kickSustain * h.e[0].next()) / std::tanh ((float) kickSustain);
 
                 // Clipped off centre, so the body has even harmonics as well as odd (what is heard of a
                 // kick on small speakers); what that leaves under 20 Hz is taken off again.
@@ -1221,10 +1221,10 @@ namespace
 
                 for (size_t k = 0; k < 4; ++k)
                     if (const auto dt = t - h.v[k]; dt >= 0.0)
-                        bursts += (float) (juce::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0028));
+                        bursts += (float) (torq::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0028));
 
                 const auto dt = t - h.v[3];
-                const auto tail = dt >= 0.0 ? (float) (0.55 * juce::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[4])) : 0.0f;
+                const auto tail = dt >= 0.0 ? (float) (0.55 * torq::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[4])) : 0.0f;
                 const auto clap = h.f[0].bandPass (h.f[1].highPass (noise (h.n1))) * (bursts + tail) * 2.6f;
                 const auto room = (float) ((1.0 - std::exp (-t / 0.01)) * std::exp (-t / h.v[5])) * 0.9f;
                 const auto nl = noise (h.n2), nr = noise (h.n3);
@@ -1274,9 +1274,9 @@ namespace
 
                 for (auto at : { 0.0, 0.007, 0.015 })
                     if (const auto dt = t - at; dt >= 0.0)
-                        shakes += (float) (juce::jmin (1.0, dt / 0.0005) * std::exp (-dt / 0.006));
+                        shakes += (float) (torq::jmin (1.0, dt / 0.0005) * std::exp (-dt / 0.006));
 
-                const auto tail = (float) juce::jmin (1.0, t / 0.002) * h.e[0].next();
+                const auto tail = (float) torq::jmin (1.0, t / 0.002) * h.e[0].next();
                 s = 1.6f * h.f[1].lowPass (h.f[0].highPass (0.55f * squares / 6.0f + 0.45f * noise (h.n1))) * (0.6f * shakes + 0.7f * tail);
                 break;
             }
@@ -1328,7 +1328,7 @@ namespace
         const auto* a = audio.getReadPointer (0);
         const auto* b = audio.getNumChannels() > 1 ? audio.getReadPointer (1) : nullptr;
 
-        if (juce::exactlyEqual (ratio, 1.0) && juce::exactlyEqual (at, std::floor (at)))
+        if (torq::exactlyEqual (ratio, 1.0) && torq::exactlyEqual (at, std::floor (at)))
         {
             const auto i = (int) at;
             l = a[i];
@@ -1347,8 +1347,8 @@ namespace
 
         if (h.fadeOver > 0 && h.age > h.fadeFrom)
         {
-            const auto x = juce::jmin (1.0f, (float) (h.age - h.fadeFrom) / (float) h.fadeOver);
-            const auto c = std::cos (x * juce::MathConstants<float>::halfPi);
+            const auto x = torq::jmin (1.0f, (float) (h.age - h.fadeFrom) / (float) h.fadeOver);
+            const auto c = std::cos (x * torq::MathConstants<float>::halfPi);
             g *= c * c;
         }
 
@@ -1411,29 +1411,29 @@ namespace
     {
         const auto rate = h.rate, T = h.T, S = h.S, u = h.u;
         const auto fall = D / 6.9;   // the time constant of a fall of 60 dB in D
-        h.length = (juce::int64) (D * rate);
+        h.length = (torq::int64) (D * rate);
         auto rise = 0.00025;
 
         switch ((Source) h.source)
         {
             case Source::subKick:
             {
-                const auto hold = 0.03 * juce::jmin (1.0, S);
+                const auto hold = 0.03 * torq::jmin (1.0, S);
                 h.v[0] = 44.0 * T;
                 h.v[1] = 0.35 * (0.5 + 0.5 * u);
                 h.v[2] = hold * rate;
-                h.e[0].set (juce::jmax (0.005, D - hold) / 6.9, rate);
+                h.e[0].set (torq::jmax (0.005, D - hold) / 6.9, rate);
                 h.e[1].set (0.014, rate);
                 h.e[2].set (0.002, rate);
                 h.f[0].set (900.0 * std::exp2 (2.0 * u), 0.7, rate);
-                h.length = (juce::int64) ((hold + D) * rate);
+                h.length = (torq::int64) ((hold + D) * rate);
                 rise = 0.0002;
                 break;
             }
             case Source::rumbleKick:
                 h.v[0] = 50.0 * T;
                 h.v[1] = 0.4 * (0.5 + 0.5 * u);
-                h.e[0].set (0.05 * juce::jlimit (0.5, 1.5, S), rate);
+                h.e[0].set (0.05 * torq::jlimit (0.5, 1.5, S), rate);
                 h.e[1].set (0.005, rate);
                 h.e[2].set (0.03, rate);
                 h.e[3].set (fall, rate);
@@ -1470,7 +1470,7 @@ namespace
             case Source::noiseSnare:
                 h.v[0] = 185.0 * T;
                 h.v[1] = 280.0 * T;
-                h.e[0].set (0.03 * juce::jlimit (0.5, 2.0, S), rate);
+                h.e[0].set (0.03 * torq::jlimit (0.5, 2.0, S), rate);
                 h.e[1].set (0.02, rate);
                 h.e[2].set (fall, rate);
                 h.e[3].set (0.004, rate);
@@ -1481,7 +1481,7 @@ namespace
                 break;
             case Source::fmSnare:
                 h.v[0] = 210.0 * T;
-                h.e[0].set (0.07 * juce::jlimit (0.5, 2.0, S), rate);
+                h.e[0].set (0.07 * torq::jlimit (0.5, 2.0, S), rate);
                 h.e[1].set (0.025, rate);
                 h.e[2].set (fall, rate);
                 h.f[0].set (3200.0 * T * std::exp2 (u), 0.6, rate);
@@ -1501,7 +1501,7 @@ namespace
                 h.f[1].set (600.0 * T, 0.7, rate);
                 h.f[2].set (1250.0 * T * std::exp2 (u) * 1.04, 1.1, rate);
                 h.f[3].set (600.0 * T, 0.7, rate);
-                h.length = (juce::int64) ((stackTimes.back() + D) * rate);
+                h.length = (torq::int64) ((stackTimes.back() + D) * rate);
                 break;
             case Source::snap:
                 h.e[0].set (fall, rate);
@@ -1574,8 +1574,8 @@ namespace
                 for (size_t k = 0; k < 3; ++k)
                 {
                     const auto f = hz[k] * T * (k == 2 ? std::exp2 (0.5 * u) : 1.0);
-                    h.f[k].set (f, juce::jlimit (2.0, 400.0, juce::MathConstants<double>::pi * f * fall * share[k]), rate);
-                    h.v[k] = 1.0 / std::sqrt (juce::jlimit (2.0, 400.0, juce::MathConstants<double>::pi * f * fall * share[k]));
+                    h.f[k].set (f, torq::jlimit (2.0, 400.0, torq::MathConstants<double>::pi * f * fall * share[k]), rate);
+                    h.v[k] = 1.0 / std::sqrt (torq::jlimit (2.0, 400.0, torq::MathConstants<double>::pi * f * fall * share[k]));
                 }
 
                 h.v[3] = 65.0 * T;
@@ -1621,7 +1621,7 @@ namespace
             case Source::subKick:
             {
                 const auto body = sine (h.ph[0], h.v[0] * (1.0 + 1.6 * h.e[1].next()), rate);
-                const auto amp = h.age < (juce::int64) h.v[2] ? 1.0f : h.e[0].next();
+                const auto amp = h.age < (torq::int64) h.v[2] ? 1.0f : h.e[0].next();
                 s = 0.95f * std::tanh (1.2f * body * amp) / std::tanh (1.2f) + h.f[0].lowPass (noise (h.n1)) * h.e[2].next() * (float) h.v[1];
                 break;
             }
@@ -1677,10 +1677,10 @@ namespace
 
                 for (auto at : stackTimes)
                     if (const auto dt = t - at; dt >= 0.0)
-                        bursts += (float) (juce::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0026));
+                        bursts += (float) (torq::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0026));
 
                 const auto dt = t - stackTimes.back();
-                const auto env = bursts + (dt >= 0.0 ? (float) (0.6 * juce::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[0])) : 0.0f);
+                const auto env = bursts + (dt >= 0.0 ? (float) (0.6 * torq::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[0])) : 0.0f);
                 l = 2.4f * h.f[0].bandPass (h.f[1].highPass (noise (h.n1))) * env;
                 r = 2.4f * h.f[2].bandPass (h.f[3].highPass (noise (h.n2))) * env;
                 return;
@@ -1691,7 +1691,7 @@ namespace
 
                 for (auto at : { 0.0, 0.007 })
                     if (const auto dt = t - at; dt >= 0.0)
-                        bursts += (float) (juce::jmin (1.0, dt / 0.0003) * std::exp (-dt / 0.002));
+                        bursts += (float) (torq::jmin (1.0, dt / 0.0003) * std::exp (-dt / 0.002));
 
                 s = 1.6f * h.f[0].bandPass (noise (h.n1)) * (bursts + 0.25f * h.e[0].next()) + 0.3f * sine (h.ph[0], 1900.0 * T, rate) * h.e[1].next();
                 break;
@@ -1816,7 +1816,7 @@ namespace
             {
                 const auto hz = h.v[0] * (1.0 + h.v[1] * h.e[1].next() + h.v[2] * h.e[2].next());
                 const auto body = sine (h.ph[0], hz, h.rate);
-                const auto amp = h.age < (juce::int64) h.v[5] ? 1.0f : h.e[0].next();
+                const auto amp = h.age < (torq::int64) h.v[5] ? 1.0f : h.e[0].next();
                 const auto shape = (float) h.v[3];
                 const auto driven = h.f[0].lowPass (std::tanh (shape * body * amp) / std::tanh (shape));
                 const auto click = (0.8f * h.f[1].bandPass (noise (h.n1)) + 0.4f * sine (h.ph[1], 1700.0 * h.T, h.rate)) * h.e[3].next() * (float) h.v[4];
@@ -1839,10 +1839,10 @@ namespace
 
                 for (size_t k = 0; k < 4; ++k)
                     if (const auto dt = t - h.v[k]; dt >= 0.0)
-                        bursts += (float) (juce::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0028));
+                        bursts += (float) (torq::jmin (1.0, dt / 0.0004) * std::exp (-dt / 0.0028));
 
                 const auto dt = t - h.v[3];
-                const auto tail = dt >= 0.0 ? (float) (0.55 * juce::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[4])) : 0.0f;
+                const auto tail = dt >= 0.0 ? (float) (0.55 * torq::jmin (1.0, dt / 0.002) * std::exp (-dt / h.v[4])) : 0.0f;
                 const auto clap = h.f[0].bandPass (h.f[1].highPass (noise (h.n1))) * (bursts + tail) * 2.6f;
                 const auto room = (float) ((1.0 - std::exp (-t / 0.01)) * std::exp (-t / h.v[5])) * 0.9f;
                 l = clap + h.f[2].bandPass (noise (h.n2)) * room;
@@ -1914,9 +1914,9 @@ namespace
 
                 for (auto at : { 0.0, 0.007, 0.015 })
                     if (const auto dt = t - at; dt >= 0.0)
-                        shakes += (float) (juce::jmin (1.0, dt / 0.0005) * std::exp (-dt / 0.006));
+                        shakes += (float) (torq::jmin (1.0, dt / 0.0005) * std::exp (-dt / 0.006));
 
-                const auto tail = (float) juce::jmin (1.0, t / 0.002) * h.e[0].next();
+                const auto tail = (float) torq::jmin (1.0, t / 0.002) * h.e[0].next();
                 s = 1.6f * h.f[0].highPass (0.55f * metal / 6.0f + 0.45f * noise (h.n1)) * (0.6f * shakes + 0.7f * tail);
                 break;
             }
@@ -1943,8 +1943,8 @@ namespace
             case Sound::guiro:
             {
                 const auto teeth = std::fmod (t * 45.0 * h.T, 1.0);
-                const auto edge = juce::jmin (1.0, teeth / 0.03);   // each tooth rises over a moment, not at once
-                const auto end = juce::jmin (1.0, (h.v[0] - t) / 0.02);   // the scrape lifts off over its last 20 ms
+                const auto edge = torq::jmin (1.0, teeth / 0.03);   // each tooth rises over a moment, not at once
+                const auto end = torq::jmin (1.0, (h.v[0] - t) / 0.02);   // the scrape lifts off over its last 20 ms
                 const auto env = t < h.v[0] ? edge * (1.0 - teeth) * (1.0 - teeth) * end * end : 0.0;
                 s = 1.6f * h.f[0].bandPass (noise (h.n1)) * (float) env;
                 break;
@@ -1977,10 +1977,10 @@ namespace
 //==============================================================================
 const SourceInfo& sourceInfo (int source)
 {
-    return sourceInfos[(size_t) juce::jlimit (1, numSources, source) - 1];
+    return sourceInfos[(size_t) torq::jlimit (1, numSources, source) - 1];
 }
 
-int sourceWithId (const juce::String& id)
+int sourceWithId (const torq::String& id)
 {
     for (int s = 1; s <= numSources; ++s)
         if (id == sourceInfos[(size_t) s - 1].id)
@@ -2001,7 +2001,7 @@ Engine::~Engine() = default;
 void Engine::prepare (double sampleRate)
 {
     rate = sampleRate;
-    fadeLength = juce::jmax (1, juce::roundToInt (0.003 * rate));
+    fadeLength = torq::jmax (1, torq::roundToInt (0.003 * rate));
     glueAttack = (float) std::exp (-1.0 / (0.010 * rate));
     glueRelease = (float) std::exp (-1.0 / (0.150 * rate));
 
@@ -2032,7 +2032,7 @@ void Engine::reset()
     turns.fill (0);
     driveAmount.setCurrentAndTargetValue (settings.drive * 0.01f);
     glueAmount.setCurrentAndTargetValue (settings.glue * 0.01f);
-    outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (settings.level, -100.0f));
+    outputGain.setCurrentAndTargetValue (torq::Decibels::decibelsToGain (settings.level, -100.0f));
     glueEnvelope = 0.0f;
     reductionDb = 0.0f;
     clearEffects();
@@ -2053,12 +2053,12 @@ void Engine::clearEffects()
 
 void Engine::setReverbSize()
 {
-    if (juce::exactlyEqual (reverbSizeSet, settings.reverbSize))
+    if (torq::exactlyEqual (reverbSizeSet, settings.reverbSize))
         return;
 
     reverbSizeSet = settings.reverbSize;
-    juce::Reverb::Parameters p;
-    p.roomSize = 0.35f + 0.6f * juce::jlimit (0.0f, 1.0f, settings.reverbSize * 0.01f);
+    torq::Reverb::Parameters p;
+    p.roomSize = 0.35f + 0.6f * torq::jlimit (0.0f, 1.0f, settings.reverbSize * 0.01f);
     p.damping = 0.45f;
     p.wetLevel = 0.5f;
     p.dryLevel = 0.0f;
@@ -2072,8 +2072,8 @@ float Engine::delayTarget() const
     if (delayL.size() < 8)
         return 1.0f;
 
-    const auto length = delayBeats (settings.delayTime) * 60.0 / juce::jlimit (20.0, 999.0, tempo) * rate;
-    return (float) juce::jlimit (1.0, (double) delayL.size() - 3.0, length);
+    const auto length = delayBeats (settings.delayTime) * 60.0 / torq::jlimit (20.0, 999.0, tempo) * rate;
+    return (float) torq::jlimit (1.0, (double) delayL.size() - 3.0, length);
 }
 
 void Engine::setTempo (double bpm)
@@ -2087,7 +2087,7 @@ void Engine::setSettings (const KitSettings& s)
     settings = s;
     driveAmount.setTargetValue (s.drive * 0.01f);
     glueAmount.setTargetValue (s.glue * 0.01f);
-    outputGain.setTargetValue (juce::Decibels::decibelsToGain (s.level, -100.0f));
+    outputGain.setTargetValue (torq::Decibels::decibelsToGain (s.level, -100.0f));
     feedbackAmount.setTargetValue (s.feedback * 0.009f);
     setReverbSize();
 }
@@ -2097,14 +2097,14 @@ void Engine::setSamples (SamplesPtr next)
     samples = std::move (next);
 }
 
-juce::uint32 Engine::oldestSamplesInUse() const noexcept
+torq::uint32 Engine::oldestSamplesInUse() const noexcept
 {
-    auto oldest = samples != nullptr ? samples->generation : std::numeric_limits<juce::uint32>::max();
+    auto oldest = samples != nullptr ? samples->generation : std::numeric_limits<torq::uint32>::max();
 
     for (auto* all : { &hits, &fading, &userHits, &userFading })
         for (auto& h : *all)
             if (h.active && h.sample != nullptr)
-                oldest = juce::jmin (oldest, h.samplesGeneration);
+                oldest = torq::jmin (oldest, h.samplesGeneration);
 
     return oldest;
 }
@@ -2219,7 +2219,7 @@ void Engine::noteOn (int note, float velocity)
 
 void Engine::padOn (int pad, float velocity)
 {
-    if (velocity <= 0.0f || ! juce::isPositiveAndBelow (pad, numPads))
+    if (velocity <= 0.0f || ! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     if (pad < numSounds)
@@ -2277,8 +2277,8 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
         if (samples != nullptr)
         {
             const auto& layers = samples->pads[(size_t) pad];
-            const auto v = juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f));
-            const auto among = (juce::uint32) std::count_if (layers.begin(), layers.end(), [v] (const Layer& l) { return l.plays (v); });
+            const auto v = torq::jlimit (1, 127, torq::roundToInt (velocity * 127.0f));
+            const auto among = (torq::uint32) std::count_if (layers.begin(), layers.end(), [v] (const Layer& l) { return l.plays (v); });
 
             if (among > 0)
             {
@@ -2309,14 +2309,14 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
     h.sound = sound;
     h.note = note;
     h.pad = pad;
-    h.outputBus = juce::jlimit (0, numAuxBuses, st.outputBus);
+    h.outputBus = torq::jlimit (0, numAuxBuses, st.outputBus);
     h.shaped = h.effects.start (st.effects, rate);
     h.rate = rate;
     h.kick = settings.kick;
     h.T = semis (st.tune);
     h.S = st.decay / (sourced ? sourceInfos[(size_t) (st.source - 1)].decayMs : infos[(size_t) sound].decayMs);
-    h.u = juce::jlimit (-1.0, 1.0, st.tone * 0.01);
-    h.n1 = 0x9e3779b9u ^ ((juce::uint32) note * 2654435761u);
+    h.u = torq::jlimit (-1.0, 1.0, st.tone * 0.01);
+    h.n1 = 0x9e3779b9u ^ ((torq::uint32) note * 2654435761u);
     h.n2 = h.n1 * 747796405u + 2891336453u;
     h.n3 = h.n2 * 747796405u + 2891336453u;
 
@@ -2324,16 +2324,16 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
     if (! sourced && st.type == modernType && hasTypes (sound))
     {
         h.modern = true;
-        h.vel = juce::jlimit (0.0, 1.0, (double) velocity);
-        h.u = juce::jlimit (-1.0, 1.0, h.u - 0.45 * (1.0 - h.vel));
+        h.vel = torq::jlimit (0.0, 1.0, (double) velocity);
+        h.u = torq::jlimit (-1.0, 1.0, h.u - 0.45 * (1.0 - h.vel));
     }
 
     // A synthesized sound has a trim that sets its peak; a sample plays at the level it was recorded at.
     const auto levelDb = sampled ? st.level
                        : sourced ? st.level + sourceInfos[(size_t) (st.source - 1)].trimDb
                                  : st.level + infos[(size_t) sound].trimDb + (h.modern ? modernTrimDb (sound) : 0.0f);
-    const auto gain = juce::Decibels::decibelsToGain (levelDb, -100.0f) * velocity;
-    const auto angle = (juce::jlimit (-100.0f, 100.0f, st.pan) * 0.01f + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+    const auto gain = torq::Decibels::decibelsToGain (levelDb, -100.0f) * velocity;
+    const auto angle = (torq::jlimit (-100.0f, 100.0f, st.pan) * 0.01f + 1.0f) * torq::MathConstants<float>::pi * 0.25f;
     h.gainL = gain * std::sqrt (2.0f) * std::cos (angle);
     h.gainR = gain * std::sqrt (2.0f) * std::sin (angle);
 
@@ -2346,9 +2346,9 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
     if (st.filter > 0)
     {
         // Up to a Q of about 12; the band-pass held to unity at its peak, the others let ring.
-        const auto q = 0.6 + juce::jlimit (0.0f, 100.0f, st.resonance) * 0.11;
-        h.filter = juce::jlimit (1, 3, st.filter);
-        h.filterL.set (juce::jlimit (20.0f, 20000.0f, st.cutoff), q, rate);
+        const auto q = 0.6 + torq::jlimit (0.0f, 100.0f, st.resonance) * 0.11;
+        h.filter = torq::jlimit (1, 3, st.filter);
+        h.filterL.set (torq::jlimit (20.0f, 20000.0f, st.cutoff), q, rate);
         h.filterR = h.filterL;
         h.filterGain = h.filter == 2 ? h.filterL.k : 1.0f;
     }
@@ -2356,15 +2356,15 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
     if (st.crush > 0.0f)
     {
         // From 16 bits down to 4, and from every sample to one held for 20.
-        const auto c = juce::jlimit (0.0f, 1.0f, st.crush * 0.01f);
+        const auto c = torq::jlimit (0.0f, 1.0f, st.crush * 0.01f);
         h.crushStep = std::exp2 (1.0f - (16.0f - 12.0f * c));
         h.holdInc = 1.0f / (1.0f + 19.0f * c * c);
     }
 
-    h.sendReverb = juce::jlimit (0.0f, 100.0f, st.reverb) * 0.01f;
-    h.sendDelay = juce::jlimit (0.0f, 100.0f, st.delay) * 0.01f;
+    h.sendReverb = torq::jlimit (0.0f, 100.0f, st.reverb) * 0.01f;
+    h.sendDelay = torq::jlimit (0.0f, 100.0f, st.delay) * 0.01f;
 
-    if (sampled || sourced ? ! juce::exactlyEqual (st.tone, 0.0f) && (sampled || sourceTilts (st.source)) : tilts (sound))
+    if (sampled || sourced ? ! torq::exactlyEqual (st.tone, 0.0f) && (sampled || sourceTilts (st.source)) : tilts (sound))
     {
         h.tilt = (float) std::exp2 (1.5 * h.u);   // the top end above 2 kHz, up to 9 dB either way
         h.tiltK = (float) (1.0 - std::exp (-twoPi * 2000.0 / rate));
@@ -2381,22 +2381,22 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
         // the last two fifths of the decay.
         h.sample = recording;
         h.samplesGeneration = samples->generation;
-        const auto total = (juce::int64) recording->getNumFrames();
-        const auto skipped = (juce::int64) ((double) total * juce::jlimit (0.0f, 95.0f, st.start) * 0.01);
+        const auto total = (torq::int64) recording->getNumFrames();
+        const auto skipped = (torq::int64) ((double) total * torq::jlimit (0.0f, 95.0f, st.start) * 0.01);
         h.reverse = st.reverse;
         h.first = h.reverse ? 0 : skipped;
         h.frames = total - skipped;
         h.ratio = recording->rate / rate * T;
-        h.bend = (double) juce::jlimit (-24.0f, 24.0f, st.bend) / 12.0;
+        h.bend = (double) torq::jlimit (-24.0f, 24.0f, st.bend) / 12.0;
         h.e[0].set (0.03, rate);
-        h.endFade = (float) juce::jmax (1.0, Sampler::endFadeSeconds * rate);
-        h.length = std::numeric_limits<juce::int64>::max() / 4;
+        h.endFade = (float) torq::jmax (1.0, Sampler::endFadeSeconds * rate);
+        h.length = std::numeric_limits<torq::int64>::max() / 4;
         riseSeconds = Sampler::minimumAttackSeconds;
 
-        if (const auto decaying = (juce::int64) (D * rate); D < longestDecaySeconds - 1.0e-4 && (double) decaying < (double) h.frames / h.ratio)
+        if (const auto decaying = (torq::int64) (D * rate); D < longestDecaySeconds - 1.0e-4 && (double) decaying < (double) h.frames / h.ratio)
         {
-            h.length = juce::jmax ((juce::int64) 8, decaying);
-            h.fadeOver = juce::jmax ((juce::int64) 1, h.length * 2 / 5);
+            h.length = torq::jmax ((torq::int64) 8, decaying);
+            h.fadeOver = torq::jmax ((torq::int64) 1, h.length * 2 / 5);
             h.fadeFrom = h.length - h.fadeOver;
         }
     }
@@ -2416,20 +2416,20 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             const auto decay = D * (low ? 1.15 : 1.0);
             static constexpr double bases[] { 47.0, 52.0, 55.0 }, holds[] { 0.02, 0.012, 0.008 }, shapes[] { 1.1, 1.8, 4.0 }, clicks[] { 0.25, 0.6, 0.9 };
             static constexpr double drop1[] { 1.4, 3.2, 6.0 }, time1[] { 0.006, 0.004, 0.0025 }, drop2[] { 0.8, 1.1, 1.8 }, time2[] { 0.05, 0.028, 0.02 };
-            const auto hold = holds[character] * juce::jmin (1.0, S);
+            const auto hold = holds[character] * torq::jmin (1.0, S);
             h.v[0] = bases[character] * T * (low ? semis (-2.0) : 1.0);
             h.v[1] = drop1[character];
             h.v[2] = drop2[character];
             h.v[3] = shapes[character];
             h.v[4] = clicks[character] * (0.5 + 0.5 * u);
             h.v[5] = hold * rate;
-            h.e[0].set (juce::jmax (0.005, decay - hold) / 6.9, rate);
+            h.e[0].set (torq::jmax (0.005, decay - hold) / 6.9, rate);
             h.e[1].set (time1[character], rate);
             h.e[2].set (time2[character], rate);
             h.e[3].set (0.0015, rate);
             h.f[0].set (700.0 * std::exp2 ((u + 1.0) * 2.5), 0.707, rate);
             h.f[1].set (3200.0 * std::sqrt (T), 0.7, rate);
-            h.length = (juce::int64) ((hold + decay) * rate);
+            h.length = (torq::int64) ((hold + decay) * rate);
             riseSeconds = 0.0002;
             break;
         }
@@ -2437,7 +2437,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
         {
             const auto electric = note == 40;
             const auto t = T * (electric ? semis (3.0) : 1.0);
-            const auto tone = juce::jlimit (-1.0, 1.0, u + (electric ? 0.3 : 0.0));
+            const auto tone = torq::jlimit (-1.0, 1.0, u + (electric ? 0.3 : 0.0));
             h.v[0] = 185.0 * t;
             h.v[1] = 330.0 * t;
             h.v[2] = (electric ? 0.55 : 0.75) - 0.3 * tone;
@@ -2451,7 +2451,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             h.f[0].set (500.0, 0.7, rate);
             h.f[1].set (4200.0 * std::exp2 (1.2 * tone), 0.6, rate);
             h.f[2].set (2500.0, 0.7, rate);
-            h.length = (juce::int64) (juce::jmax (D, 0.35 * S) * rate);
+            h.length = (torq::int64) (torq::jmax (D, 0.35 * S) * rate);
             riseSeconds = 0.0003;
             break;
         }
@@ -2469,7 +2469,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             h.f[1].set (400.0, 0.7, rate);
             h.f[2].set (hz * 0.7, 0.8, rate);
             h.f[3].set (hz * 0.75, 0.8, rate);
-            h.length = (juce::int64) ((0.028 + juce::jmax (D, 0.16 * S * 6.9)) * rate);
+            h.length = (torq::int64) ((0.028 + torq::jmax (D, 0.16 * S * 6.9)) * rate);
             riseSeconds = 0.0004;
             break;
         }
@@ -2488,7 +2488,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             h.v[1] = 0.3 + 0.15 * u;
             h.e[0].set (D / 6.9, rate);
             h.e[1].set (0.01, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             riseSeconds = sound == Sound::pedalHat ? 0.0015 : 0.0003;
             break;
         }
@@ -2511,7 +2511,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             h.e[0].set (D / 6.9, rate);
             h.e[1].set (0.0015, rate);
             h.f[0].set (2000.0 * std::exp2 (u), 0.7, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             break;
         case Sound::crash:
             startCymbal (h, note == 57 ? 1.35 * semis (2.0) : 1.35, 5000.0, 0.6, 3500.0, 6000.0, 0.6, 1.2, D);
@@ -2541,14 +2541,14 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
 
             h.e[4].set (0.6 * D / 6.9, rate);
             h.f[0].set (2200.0, 0.7, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             break;
         }
         case Sound::cowbell:
             h.e[0].set (0.012, rate);
             h.e[1].set (D / 6.9, rate);
             h.f[0].set (1000.0 * std::exp2 (0.5 * u), 0.8, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             riseSeconds = 0.0003;
             break;
         case Sound::shaker:
@@ -2557,7 +2557,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             const auto decay = D * (cabasa ? 1.5 : 1.0);
             h.e[0].set (decay / 6.9, rate);
             h.f[0].set ((cabasa ? 6500.0 : 5000.0) * T * std::exp2 (0.6 * u), 0.7, rate);
-            h.length = (juce::int64) (decay * rate);
+            h.length = (torq::int64) (decay * rate);
             riseSeconds = 0.005;
             break;
         }
@@ -2567,13 +2567,13 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
 
             h.e[0].set (D / 6.9, rate);
             h.f[0].set (6500.0 * std::exp2 (0.5 * u), 0.7, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             riseSeconds = 0.0005;
             break;
         case Sound::vibraslap:
             h.e[0].set (D / 6.9, rate);
             h.f[0].set (2400.0 * T, 1.5, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             riseSeconds = 0.001;
             break;
         case Sound::timbale:
@@ -2582,43 +2582,43 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             h.e[1].set (0.5 * D / 6.9, rate);
             h.e[2].set (0.02, rate);
             h.f[0].set (3000.0, 0.7, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             break;
         case Sound::agogo:
             h.v[0] = (note == 67 ? 950.0 : 700.0) * T;
             h.e[0].set (D / 6.9, rate);
             h.e[1].set (0.45 * D / 6.9, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             riseSeconds = 0.0003;
             break;
         case Sound::whistle:
             h.v[0] = (note == 71 ? 0.09 : 0.45) * S;
-            h.length = (juce::int64) ((h.v[0] + 0.15) * rate);
+            h.length = (torq::int64) ((h.v[0] + 0.15) * rate);
             riseSeconds = 0.0;   // its blow rises over 10 ms of its own
             break;
         case Sound::guiro:
             h.v[0] = (note == 73 ? 0.11 : 0.38) * S;
             h.f[0].set (3200.0, 1.5, rate);
-            h.length = (juce::int64) ((h.v[0] + 0.01) * rate);
+            h.length = (torq::int64) ((h.v[0] + 0.01) * rate);
             break;
         case Sound::claves:
             h.e[0].set (D / 6.9, rate);
             h.e[1].set (0.4 * D / 6.9, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             break;
         case Sound::woodBlock:
             h.v[0] = (note == 76 ? 1850.0 : 1300.0) * T;
             h.e[0].set (D / 6.9, rate);
             h.e[1].set (0.004, rate);
             h.f[0].set (h.v[0], 1.0, rate);
-            h.length = (juce::int64) (D * rate);
+            h.length = (torq::int64) (D * rate);
             break;
         case Sound::cuica:
         {
             const auto open = note == 79;
             const auto decay = D * (open ? 1.0 : 0.4);
             h.v[0] = decay / 6.9;
-            h.length = (juce::int64) ((decay + 0.008) * rate);
+            h.length = (torq::int64) ((decay + 0.008) * rate);
             riseSeconds = 0.0;   // it rises over 8 ms of its own
             break;
         }
@@ -2627,7 +2627,7 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
             const auto decay = D * (note == 80 ? 0.025 : 1.0);
             h.e[0].set (decay / 6.9, rate);
             h.e[1].set (0.6 * decay / 6.9, rate);
-            h.length = (juce::int64) (decay * rate);
+            h.length = (torq::int64) (decay * rate);
             break;
         }
         case Sound::count:
@@ -2636,11 +2636,11 @@ void Engine::start (Hit& h, int pad, int note, float velocity)
 
     // Its envelope, when it has one, ends it no later than the envelope does.
     if (h.effects.envelopeLength > 0)
-        h.length = juce::jmin (h.length, h.effects.envelopeLength);
+        h.length = torq::jmin (h.length, h.effects.envelopeLength);
 
-    h.rise = juce::jmax (1, juce::roundToInt (riseSeconds * rate));
-    h.length = juce::jmax ((juce::int64) h.rise + 1, h.length);
-    h.tail = (int) juce::jmin ((juce::int64) juce::roundToInt (0.005 * rate), h.length / 2);
+    h.rise = torq::jmax (1, torq::roundToInt (riseSeconds * rate));
+    h.length = torq::jmax ((torq::int64) h.rise + 1, h.length);
+    h.tail = (int) torq::jmin ((torq::int64) torq::roundToInt (0.005 * rate), h.length / 2);
 }
 
 void Engine::renderHits (float* left, float* right, int count, float* toReverbL, float* toReverbR, float* toDelayL, float* toDelayR)
@@ -2700,7 +2700,7 @@ void Engine::renderHits (float* left, float* right, int count, float* toReverbL,
                 g = (float) h.age / (float) h.rise;
 
             if (const auto remaining = h.length - h.age; remaining < h.tail)
-                g *= (float) juce::jmax ((juce::int64) 0, remaining) / (float) h.tail;
+                g *= (float) torq::jmax ((torq::int64) 0, remaining) / (float) h.tail;
 
             if (fadingOut)
                 g *= (float) h.fade / (float) h.fadeLength;
@@ -2750,7 +2750,7 @@ void Engine::render (float* left, float* right, int count)
 
         for (int done = 0; done < count;)
         {
-            const auto n = juce::jmin ((int) scratch.size(), count - done);
+            const auto n = torq::jmin ((int) scratch.size(), count - done);
             render (left + done, scratch.data(), n);
 
             for (int i = 0; i < n; ++i)
@@ -2763,10 +2763,10 @@ void Engine::render (float* left, float* right, int count)
     }
 
     for (int done = 0; done < count; done += chunk)
-        renderBlock (left + done, right + done, juce::jmin (chunk, count - done));
+        renderBlock (left + done, right + done, torq::jmin (chunk, count - done));
 }
 
-juce::StringArray outputBusNames()
+torq::StringArray outputBusNames()
 {
     return { "Main", "Out 1 (Kick)", "Out 2 (Snare)", "Out 3 (Clap)", "Out 4 (Hats)",
              "Out 5 (Toms)", "Out 6 (Cymbals)", "Out 7 (Perc)", "Out 8 (Aux)" };
@@ -2817,7 +2817,7 @@ void Engine::renderMultiOut (float* mainL, float* mainR,
 
             auto g = 1.0f;
             if (h.age < h.rise) g = (float) h.age / (float) h.rise;
-            if (const auto remaining = h.length - h.age; remaining < h.tail) g *= (float) juce::jmax ((juce::int64) 0, remaining) / (float) h.tail;
+            if (const auto remaining = h.length - h.age; remaining < h.tail) g *= (float) torq::jmax ((torq::int64) 0, remaining) / (float) h.tail;
             if (fadingOut) g *= (float) h.fade / (float) h.fadeLength;
 
             l *= g * h.gainL;
@@ -2836,7 +2836,7 @@ void Engine::renderMultiOut (float* mainL, float* mainR,
 
     for (int done = 0; done < count; done += chunk)
     {
-        const auto n = juce::jmin (chunk, count - done);
+        const auto n = torq::jmin (chunk, count - done);
         for (auto* send : { &sendReverbL, &sendReverbR, &sendDelayL, &sendDelayR })
             std::fill (send->begin(), send->begin() + n, 0.0f);
 
@@ -2949,13 +2949,13 @@ void Engine::renderBlock (float* left, float* right, int count)
         }
 
         // Glue: a linked bus compressor, threshold and ratio moving together, a little make-up.
-        const auto peak = juce::jmax (std::abs (l), std::abs (r));
+        const auto peak = torq::jmax (std::abs (l), std::abs (r));
         glueEnvelope = peak > glueEnvelope ? peak + glueAttack * (glueEnvelope - peak) : peak + glueRelease * (glueEnvelope - peak);
 
         if (const auto amount = glueAmount.getNextValue(); amount > 0.0f)
         {
             const auto threshold = -4.0f - 20.0f * amount, ratio = 1.5f + 2.5f * amount, knee = 6.0f;
-            const auto levelDb = juce::Decibels::gainToDecibels (glueEnvelope, -120.0f);
+            const auto levelDb = torq::Decibels::gainToDecibels (glueEnvelope, -120.0f);
             const auto over = levelDb - threshold;
             auto reduction = 0.0f;
 
@@ -2964,9 +2964,9 @@ void Engine::renderBlock (float* left, float* right, int count)
             else if (over > -knee * 0.5f)
                 reduction = (1.0f / ratio - 1.0f) * (over + knee * 0.5f) * (over + knee * 0.5f) / (2.0f * knee);
 
-            mostReduction = juce::jmin (mostReduction, reduction);
+            mostReduction = torq::jmin (mostReduction, reduction);
             const auto makeUp = -threshold * (1.0f - 1.0f / ratio) * 0.35f;
-            const auto gain = juce::Decibels::decibelsToGain (reduction + makeUp);
+            const auto gain = torq::Decibels::decibelsToGain (reduction + makeUp);
             l *= gain;
             r *= gain;
         }
@@ -2979,27 +2979,27 @@ void Engine::renderBlock (float* left, float* right, int count)
     reductionDb.store (mostReduction, std::memory_order_relaxed);
 }
 
-juce::AudioBuffer<float> Engine::renderOne (const KitSettings& kit, Sound sound, double sampleRate, double seconds, int note, SamplesPtr with)
+torq::AudioBuffer<float> Engine::renderOne (const KitSettings& kit, Sound sound, double sampleRate, double seconds, int note, SamplesPtr with)
 {
     Engine engine;
     engine.setSettings (kit);
     engine.setSamples (std::move (with));
     engine.prepare (sampleRate);
     engine.noteOn (note < 0 ? padNote (sound) : note, 1.0f);
-    juce::AudioBuffer<float> out (2, juce::jmax (1, (int) (seconds * sampleRate)));
+    torq::AudioBuffer<float> out (2, torq::jmax (1, (int) (seconds * sampleRate)));
     out.clear();
     engine.renderHits (out.getWritePointer (0), out.getWritePointer (1), out.getNumSamples());
     return out;
 }
 
-juce::AudioBuffer<float> Engine::renderPad (const KitSettings& kit, int pad, double sampleRate, double seconds, SamplesPtr with)
+torq::AudioBuffer<float> Engine::renderPad (const KitSettings& kit, int pad, double sampleRate, double seconds, SamplesPtr with)
 {
     Engine engine;
     engine.setSettings (kit);
     engine.setSamples (std::move (with));
     engine.prepare (sampleRate);
     engine.padOn (pad, 1.0f);
-    juce::AudioBuffer<float> out (2, juce::jmax (1, (int) (seconds * sampleRate)));
+    torq::AudioBuffer<float> out (2, torq::jmax (1, (int) (seconds * sampleRate)));
     out.clear();
     engine.renderHits (out.getWritePointer (0), out.getWritePointer (1), out.getNumSamples());
     return out;
@@ -3011,9 +3011,9 @@ namespace BuiltInEffects
 {
 using namespace DrumMachine;
 
-juce::PluginDescription basicDrumsDescription()
+torq::PluginDescription basicDrumsDescription()
 {
-    juce::PluginDescription d;
+    torq::PluginDescription d;
     d.name = d.descriptiveName = "Basic Drums";
     d.pluginFormatName = formatName;
     d.category = "Instrument";
@@ -3082,7 +3082,7 @@ BasicDrumsProcessor::BasicDrumsProcessor()
     // And after those, the 34 user pads: each the twelve settings a sound has and a Sample's three.
     for (int u = 0; u < numUserPads; ++u)
     {
-        const auto id = idOfPad (numSounds + u), name = "User Pad " + juce::String (u + 1);
+        const auto id = idOfPad (numSounds + u), name = "User Pad " + torq::String (u + 1);
         const auto d = defaultUserSettings();
         auto& p = users[(size_t) u];
         p.tune = addFloat (id + "_tune", name + " Tune", { -24.0f, 24.0f }, d.tune, "st");
@@ -3111,14 +3111,14 @@ BasicDrumsProcessor::BasicDrumsProcessor()
     retiredSamples.reserve (64);
 }
 
-juce::String BasicDrumsProcessor::idOfPad (int pad)
+torq::String BasicDrumsProcessor::idOfPad (int pad)
 {
-    return pad < numSounds ? idOf ((Sound) pad) : "user" + juce::String (pad - numSounds + 1);
+    return pad < numSounds ? idOf ((Sound) pad) : "user" + torq::String (pad - numSounds + 1);
 }
 
 const BasicDrumsProcessor::SoundParameters& BasicDrumsProcessor::of (int pad) const noexcept
 {
-    return pad < numSounds ? sounds[(size_t) juce::jmax (0, pad)] : users[(size_t) juce::jmin (numUserPads - 1, pad - numSounds)];
+    return pad < numSounds ? sounds[(size_t) torq::jmax (0, pad)] : users[(size_t) torq::jmin (numUserPads - 1, pad - numSounds)];
 }
 
 KitSettings BasicDrumsProcessor::currentSettings() const
@@ -3196,7 +3196,7 @@ void BasicDrumsProcessor::applySettings (const KitSettings& k)
         setExactly (*p.start, s.start);
         p.reverse->setValueNotifyingHost (s.reverse ? 1.0f : 0.0f);
         setExactly (*p.bend, s.bend);
-        userNotes[u].store (juce::jlimit (0, 127, k.user[u].note));
+        userNotes[u].store (torq::jlimit (0, 127, k.user[u].note));
     }
 
     for (int pad = 0; pad < numPads; ++pad)
@@ -3205,7 +3205,7 @@ void BasicDrumsProcessor::applySettings (const KitSettings& k)
         setEffects (pad, s.effects);
         setChoke (pad, s.choke);
 
-        if (const auto source = juce::jlimit (0, numSources, s.source); sources[(size_t) pad].exchange (source) != source)
+        if (const auto source = torq::jlimit (0, numSources, s.source); sources[(size_t) pad].exchange (source) != source)
             samplesVersion.fetch_add (1);
     }
 
@@ -3249,7 +3249,7 @@ bool BasicDrumsProcessor::kitModified() const
     if (const auto held = getSamples(); held != nullptr && std::any_of (held->pads.begin(), held->pads.end(), [] (const auto& layers) { return ! layers.empty(); }))
         return true;
 
-    const auto near = [] (float a, float b) { return std::abs (a - b) <= 1.0e-3f * juce::jmax (1.0f, std::abs (b)); };
+    const auto near = [] (float a, float b) { return std::abs (a - b) <= 1.0e-3f * torq::jmax (1.0f, std::abs (b)); };
     const auto now = currentSettings();
     const auto& kit = kits()[(size_t) index].settings;
 
@@ -3295,12 +3295,12 @@ bool BasicDrumsProcessor::kitModified() const
         || ! near (now.reverbSize, kit.reverbSize) || now.delayTime != kit.delayTime || ! near (now.feedback, kit.feedback);
 }
 
-juce::AudioParameterFloat* BasicDrumsProcessor::parameterOf (Sound sound, const juce::String& what) const
+torq::AudioParameterFloat* BasicDrumsProcessor::parameterOf (Sound sound, const torq::String& what) const
 {
     return parameterOf ((int) sound, what);
 }
 
-juce::AudioParameterFloat* BasicDrumsProcessor::parameterOf (int pad, const juce::String& what) const
+torq::AudioParameterFloat* BasicDrumsProcessor::parameterOf (int pad, const torq::String& what) const
 {
     const auto& p = of (pad);
     return what == "tune" ? p.tune : what == "decay" ? p.decay : what == "tone" ? p.tone
@@ -3309,7 +3309,7 @@ juce::AudioParameterFloat* BasicDrumsProcessor::parameterOf (int pad, const juce
          : what == "reverb" ? p.reverb : what == "delay" ? p.delay : what == "start" ? p.start : what == "bend" ? p.bend : nullptr;
 }
 
-void BasicDrumsProcessor::addToState (juce::XmlElement& xml) const
+void BasicDrumsProcessor::addToState (torq::XmlElement& xml) const
 {
     xml.setAttribute ("kit", kitName);
     writeSamples (xml);
@@ -3317,13 +3317,13 @@ void BasicDrumsProcessor::addToState (juce::XmlElement& xml) const
     writeEffects (xml);
 }
 
-void BasicDrumsProcessor::readFromState (const juce::XmlElement& xml)
+void BasicDrumsProcessor::readFromState (const torq::XmlElement& xml)
 {
     // A state that only names a factory kit (the factory sequence presets' voices): the kit as it is now.
     if (xml.hasAttribute ("factoryKit"))
     {
         const auto index = DrumMachine::kitIndex (xml.getStringAttribute ("factoryKit"));
-        applyKit (DrumMachine::kits()[(size_t) juce::jmax (0, index)]);
+        applyKit (DrumMachine::kits()[(size_t) torq::jmax (0, index)]);
         return;
     }
 
@@ -3364,7 +3364,7 @@ void BasicDrumsProcessor::prepareToPlay (double sampleRate, int)
     engine.prepare (sampleRate);
     volume = 1.0f;
 
-    const juce::SpinLock::ScopedLockType lock (samplesLock);
+    const torq::SpinLock::ScopedLockType lock (samplesLock);
     engine.setSamples (samples);
     pendingSamples = nullptr;
     samplesChanged.store (false);
@@ -3380,7 +3380,7 @@ void BasicDrumsProcessor::reset()
 
 void BasicDrumsProcessor::audition (int note, float velocity)
 {
-    const juce::SpinLock::ScopedLockType lock (auditionLock);
+    const torq::SpinLock::ScopedLockType lock (auditionLock);
 
     if (auditions.size() < auditions.capacity())
         auditions.emplace_back (note, velocity);
@@ -3391,7 +3391,7 @@ void BasicDrumsProcessor::auditionPad (int pad, float velocity)
     audition (-pad - 1, velocity);
 }
 
-void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void BasicDrumsProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
     const auto n = buffer.getNumSamples();
     const auto channels = buffer.getNumChannels();
@@ -3407,7 +3407,7 @@ void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     if (samplesChanged.load())
     {
-        const juce::SpinLock::ScopedTryLockType lock (samplesLock);
+        const torq::SpinLock::ScopedTryLockType lock (samplesLock);
 
         if (lock.isLocked() && pendingSamples != nullptr)
         {
@@ -3422,7 +3422,7 @@ void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             if (const auto bpm = position->getBpm())
                 engine.setTempo (*bpm);
 
-    if (const juce::SpinLock::ScopedTryLockType lock (auditionLock); lock.isLocked())
+    if (const torq::SpinLock::ScopedTryLockType lock (auditionLock); lock.isLocked())
     {
         // A pad alone is kept as a note below zero.
         for (auto [note, velocity] : auditions)
@@ -3442,7 +3442,7 @@ void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     for (const auto meta : midi)
     {
-        const auto at = juce::jlimit (done, n, meta.samplePosition);
+        const auto at = torq::jlimit (done, n, meta.samplePosition);
         engine.render (left + done, right != nullptr ? right + done : nullptr, at - done);
         done = at;
 
@@ -3461,7 +3461,7 @@ void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     engine.render (left + done, right != nullptr ? right + done : nullptr, n - done);
     oldestSamplesInUse.store (engine.oldestSamplesInUse());
 
-    if (! juce::exactlyEqual (volume, 1.0f))
+    if (! torq::exactlyEqual (volume, 1.0f))
         buffer.applyGain (volume * volume);
 
     for (int ch = 2; ch < channels; ++ch)
@@ -3470,7 +3470,7 @@ void BasicDrumsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     midi.clear();
 }
 
-juce::AudioProcessorEditor* BasicDrumsProcessor::createEditor()
+torq::AudioProcessorEditor* BasicDrumsProcessor::createEditor()
 {
     return new DrumMachineEditor (*this);
 }
@@ -3484,7 +3484,7 @@ using namespace DrumMachine;
 
 SamplesPtr BasicDrumsProcessor::getSamples() const
 {
-    const juce::SpinLock::ScopedLockType lock (samplesLock);
+    const torq::SpinLock::ScopedLockType lock (samplesLock);
     return samples;
 }
 
@@ -3501,12 +3501,12 @@ void BasicDrumsProcessor::setSamples (PadLayers pads)
 
         for (auto& l : layers)
         {
-            l.lowVelocity = juce::jlimit (1, 127, l.lowVelocity);
-            l.highVelocity = juce::jlimit (l.lowVelocity, 127, l.highVelocity);
+            l.lowVelocity = torq::jlimit (1, 127, l.lowVelocity);
+            l.highVelocity = torq::jlimit (l.lowVelocity, 127, l.highVelocity);
         }
     }
 
-    const juce::SpinLock::ScopedLockType lock (samplesLock);
+    const torq::SpinLock::ScopedLockType lock (samplesLock);
 
     if (samples != nullptr)
         retiredSamples.push_back (samples);
@@ -3534,12 +3534,12 @@ void BasicDrumsProcessor::clearSamples()
 std::vector<Layer> BasicDrumsProcessor::getLayers (int pad) const
 {
     const auto held = getSamples();
-    return held != nullptr && juce::isPositiveAndBelow (pad, numPads) ? held->pads[(size_t) pad] : std::vector<Layer>();
+    return held != nullptr && torq::isPositiveAndBelow (pad, numPads) ? held->pads[(size_t) pad] : std::vector<Layer>();
 }
 
 void BasicDrumsProcessor::setLayers (int pad, std::vector<Layer> layers)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     const auto held = getSamples();
@@ -3556,15 +3556,15 @@ bool BasicDrumsProcessor::playsSamples (int pad) const
 
 int BasicDrumsProcessor::getSource (int pad) const
 {
-    return sources[(size_t) juce::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
+    return sources[(size_t) torq::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
 }
 
 void BasicDrumsProcessor::setSource (int pad, int source)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
-    source = juce::jlimit (0, numSources, source);
+    source = torq::jlimit (0, numSources, source);
 
     if (sources[(size_t) pad].exchange (source) == source)
         return;
@@ -3580,51 +3580,51 @@ void BasicDrumsProcessor::setSource (int pad, int source)
     stateEdited();
 }
 
-juce::String BasicDrumsProcessor::getPadName (int pad) const
+torq::String BasicDrumsProcessor::getPadName (int pad) const
 {
     if (pad < numSounds)
     {
         // A sound's pad has the name given to it while it plays samples or a source; with a source
         // and no name given, the source's; otherwise the sound's.
-        const auto& given = soundNames[(size_t) juce::jmax (0, pad)];
+        const auto& given = soundNames[(size_t) torq::jmax (0, pad)];
         const auto source = getSource (pad);
-        return given.isNotEmpty() && (source > 0 || playsSamples (pad)) ? given : source > 0 ? juce::String (sourceInfo (source).name) : nameOf ((Sound) pad);
+        return given.isNotEmpty() && (source > 0 || playsSamples (pad)) ? given : source > 0 ? torq::String (sourceInfo (source).name) : nameOf ((Sound) pad);
     }
 
     const auto& name = userNames[(size_t) (pad - numSounds)];
     const auto source = getSource (pad);
-    return name.isNotEmpty() ? name : source > 0 ? juce::String (sourceInfo (source).name) : "Pad " + juce::String (pad + 1);
+    return name.isNotEmpty() ? name : source > 0 ? torq::String (sourceInfo (source).name) : "Pad " + torq::String (pad + 1);
 }
 
-void BasicDrumsProcessor::setPadName (int pad, const juce::String& name)
+void BasicDrumsProcessor::setPadName (int pad, const torq::String& name)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     const auto trimmed = name.trim().substring (0, 40);
 
     if (pad < numSounds)
-        soundNames[(size_t) pad] = trimmed == nameOf ((Sound) pad) ? juce::String() : trimmed;
+        soundNames[(size_t) pad] = trimmed == nameOf ((Sound) pad) ? torq::String() : trimmed;
     else
-        userNames[(size_t) (pad - numSounds)] = trimmed == "Pad " + juce::String (pad + 1) ? juce::String() : trimmed;
+        userNames[(size_t) (pad - numSounds)] = trimmed == "Pad " + torq::String (pad + 1) ? torq::String() : trimmed;
 
     padsVersion.fetch_add (1);
 }
 
-juce::Colour BasicDrumsProcessor::getPadColour (int pad) const
+torq::Colour BasicDrumsProcessor::getPadColour (int pad) const
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return {};
 
     if (pad < numSounds)
-        return playsSamples (pad) || getSource (pad) > 0 ? soundColours[(size_t) pad] : juce::Colour();
+        return playsSamples (pad) || getSource (pad) > 0 ? soundColours[(size_t) pad] : torq::Colour();
 
     return userColours[(size_t) (pad - numSounds)];
 }
 
-void BasicDrumsProcessor::setPadColour (int pad, juce::Colour colour)
+void BasicDrumsProcessor::setPadColour (int pad, torq::Colour colour)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     (pad < numSounds ? soundColours[(size_t) pad] : userColours[(size_t) (pad - numSounds)]) = colour;
@@ -3666,7 +3666,7 @@ std::vector<DrumSound> BasicDrumsProcessor::drumSounds() const
 
 bool BasicDrumsProcessor::hasOwnLook (int pad) const
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return false;
 
     return pad < numSounds ? soundNames[(size_t) pad].isNotEmpty() || ! soundColours[(size_t) pad].isTransparent()
@@ -3675,7 +3675,7 @@ bool BasicDrumsProcessor::hasOwnLook (int pad) const
 
 int BasicDrumsProcessor::getPadNote (int pad) const
 {
-    return pad < numSounds ? padNote ((Sound) pad) : userNotes[(size_t) juce::jmin (numUserPads - 1, pad - numSounds)].load();
+    return pad < numSounds ? padNote ((Sound) pad) : userNotes[(size_t) torq::jmin (numUserPads - 1, pad - numSounds)].load();
 }
 
 void BasicDrumsProcessor::setPadNote (int pad, int note)
@@ -3683,21 +3683,21 @@ void BasicDrumsProcessor::setPadNote (int pad, int note)
     if (pad < numSounds || pad >= numPads)
         return;
 
-    userNotes[(size_t) (pad - numSounds)].store (juce::jlimit (0, 127, note));
+    userNotes[(size_t) (pad - numSounds)].store (torq::jlimit (0, 127, note));
     padsVersion.fetch_add (1);
 }
 
 int BasicDrumsProcessor::getChoke (int pad) const
 {
-    return chokes[(size_t) juce::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
+    return chokes[(size_t) torq::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
 }
 
 void BasicDrumsProcessor::setChoke (int pad, int group)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
-    group = juce::jlimit (0, numChokeGroups, group);
+    group = torq::jlimit (0, numChokeGroups, group);
 
     if (chokes[(size_t) pad].exchange (group) != group)
     {
@@ -3708,15 +3708,15 @@ void BasicDrumsProcessor::setChoke (int pad, int group)
 
 int BasicDrumsProcessor::getOutputBus (int pad) const
 {
-    return outputBuses[(size_t) juce::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
+    return outputBuses[(size_t) torq::jlimit (0, numPads - 1, pad)].load (std::memory_order_relaxed);
 }
 
 void BasicDrumsProcessor::setOutputBus (int pad, int bus)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
-    bus = juce::jlimit (0, numAuxBuses, bus);
+    bus = torq::jlimit (0, numAuxBuses, bus);
     if (outputBuses[(size_t) pad].exchange (bus) != bus)
     {
         padsVersion.fetch_add (1);
@@ -3749,14 +3749,14 @@ void BasicDrumsProcessor::resetPads()
     for (size_t u = 0; u < userNames.size(); ++u)
     {
         userNames[u].clear();
-        userColours[u] = juce::Colour();
+        userColours[u] = torq::Colour();
         userNotes[u].store (firstUserNote + (int) u);
     }
 
     for (size_t i = 0; i < soundNames.size(); ++i)
     {
         soundNames[i].clear();
-        soundColours[i] = juce::Colour();
+        soundColours[i] = torq::Colour();
     }
 
     for (auto& c : chokes)
@@ -3780,7 +3780,7 @@ void BasicDrumsProcessor::clearPad (int pad)
     const auto u = (size_t) (pad - numSounds);
     setUserDefaults (users[u]);
     userNames[u].clear();
-    userColours[u] = juce::Colour();
+    userColours[u] = torq::Colour();
     userNotes[u].store (firstUserNote + (int) u);
     chokes[(size_t) pad].store (0);
     sources[(size_t) pad].store (0);
@@ -3793,13 +3793,13 @@ void BasicDrumsProcessor::clearPad (int pad)
 //==============================================================================
 float BasicDrumsProcessor::getEffect (int pad, Fx fx) const
 {
-    return effects[(size_t) juce::jlimit (0, numPads - 1, pad)][(size_t) fx].load (std::memory_order_relaxed);
+    return effects[(size_t) torq::jlimit (0, numPads - 1, pad)][(size_t) fx].load (std::memory_order_relaxed);
 }
 
 PadEffects BasicDrumsProcessor::getEffects (int pad) const
 {
     PadEffects all;
-    const auto& held = effects[(size_t) juce::jlimit (0, numPads - 1, pad)];
+    const auto& held = effects[(size_t) torq::jlimit (0, numPads - 1, pad)];
 
     for (size_t f = 0; f < all.values.size(); ++f)
         all.values[f] = held[f].load (std::memory_order_relaxed);
@@ -3809,7 +3809,7 @@ PadEffects BasicDrumsProcessor::getEffects (int pad) const
 
 void BasicDrumsProcessor::setEffect (int pad, Fx fx, float value)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     auto all = getEffects (pad);
@@ -3819,7 +3819,7 @@ void BasicDrumsProcessor::setEffect (int pad, Fx fx, float value)
 
 void BasicDrumsProcessor::setEffects (int pad, const PadEffects& given)
 {
-    if (! juce::isPositiveAndBelow (pad, numPads))
+    if (! torq::isPositiveAndBelow (pad, numPads))
         return;
 
     auto all = given;
@@ -3835,10 +3835,10 @@ void BasicDrumsProcessor::setEffects (int pad, const PadEffects& given)
     stateEdited();
 }
 
-void BasicDrumsProcessor::writeEffects (juce::XmlElement& xml) const
+void BasicDrumsProcessor::writeEffects (torq::XmlElement& xml) const
 {
     // Only what is not as it starts: a kit that uses none of them says nothing of them.
-    juce::XmlElement all ("PADEFFECTS");
+    torq::XmlElement all ("PADEFFECTS");
     const PadEffects fresh;
 
     for (int pad = 0; pad < numPads; ++pad)
@@ -3852,15 +3852,15 @@ void BasicDrumsProcessor::writeEffects (juce::XmlElement& xml) const
         e->setAttribute ("id", idOfPad (pad));
 
         for (int f = 0; f < numFx; ++f)
-            if (! juce::exactlyEqual (now.values[(size_t) f], fresh.values[(size_t) f]))
+            if (! torq::exactlyEqual (now.values[(size_t) f], fresh.values[(size_t) f]))
                 e->setAttribute (fxInfo (f).id, (double) now.values[(size_t) f]);
     }
 
     if (all.getNumChildElements() > 0)
-        xml.addChildElement (new juce::XmlElement (all));
+        xml.addChildElement (new torq::XmlElement (all));
 }
 
-void BasicDrumsProcessor::readEffects (const juce::XmlElement& xml)
+void BasicDrumsProcessor::readEffects (const torq::XmlElement& xml)
 {
     // A state from before pads had effects has none: every pad's are off, as they start.
     std::array<PadEffects, (size_t) numPads> read;
@@ -3877,9 +3877,9 @@ void BasicDrumsProcessor::readEffects (const juce::XmlElement& xml)
         setEffects (pad, read[(size_t) pad]);
 }
 
-void BasicDrumsProcessor::writePads (juce::XmlElement& xml) const
+void BasicDrumsProcessor::writePads (torq::XmlElement& xml) const
 {
-    juce::XmlElement all ("PADS");
+    torq::XmlElement all ("PADS");
 
     for (int u = 0; u < numUserPads; ++u)
     {
@@ -3929,10 +3929,10 @@ void BasicDrumsProcessor::writePads (juce::XmlElement& xml) const
     }
 
     if (all.getNumChildElements() > 0)
-        xml.addChildElement (new juce::XmlElement (all));
+        xml.addChildElement (new torq::XmlElement (all));
 }
 
-void BasicDrumsProcessor::readPads (const juce::XmlElement& xml)
+void BasicDrumsProcessor::readPads (const torq::XmlElement& xml)
 {
     resetPads();
 
@@ -3942,44 +3942,44 @@ void BasicDrumsProcessor::readPads (const juce::XmlElement& xml)
                 if (idOf ((Sound) i) == e->getStringAttribute ("id"))
                 {
                     soundNames[(size_t) i] = e->getStringAttribute ("name");
-                    soundColours[(size_t) i] = juce::Colour::fromString (e->getStringAttribute ("colour", "00000000"));
-                    chokes[(size_t) i].store (juce::jlimit (0, numChokeGroups, e->getIntAttribute ("choke")));
+                    soundColours[(size_t) i] = torq::Colour::fromString (e->getStringAttribute ("colour", "00000000"));
+                    chokes[(size_t) i].store (torq::jlimit (0, numChokeGroups, e->getIntAttribute ("choke")));
                     sources[(size_t) i].store (sourceWithId (e->getStringAttribute ("source")));
-                    outputBuses[(size_t) i].store (juce::jlimit (0, numAuxBuses, e->getIntAttribute ("outputBus")));
+                    outputBuses[(size_t) i].store (torq::jlimit (0, numAuxBuses, e->getIntAttribute ("outputBus")));
                 }
 
     if (const auto* all = xml.getChildByName ("PADS"))
         for (auto* e : all->getChildWithTagNameIterator ("USER"))
-            if (const auto u = e->getIntAttribute ("index") - 1; juce::isPositiveAndBelow (u, numUserPads))
+            if (const auto u = e->getIntAttribute ("index") - 1; torq::isPositiveAndBelow (u, numUserPads))
             {
                 userNames[(size_t) u] = e->getStringAttribute ("name");
-                userColours[(size_t) u] = juce::Colour::fromString (e->getStringAttribute ("colour", "00000000"));
-                userNotes[(size_t) u].store (juce::jlimit (0, 127, e->getIntAttribute ("note", firstUserNote + u)));
-                chokes[(size_t) (numSounds + u)].store (juce::jlimit (0, numChokeGroups, e->getIntAttribute ("choke")));
+                userColours[(size_t) u] = torq::Colour::fromString (e->getStringAttribute ("colour", "00000000"));
+                userNotes[(size_t) u].store (torq::jlimit (0, 127, e->getIntAttribute ("note", firstUserNote + u)));
+                chokes[(size_t) (numSounds + u)].store (torq::jlimit (0, numChokeGroups, e->getIntAttribute ("choke")));
                 sources[(size_t) (numSounds + u)].store (sourceWithId (e->getStringAttribute ("source")));
-                outputBuses[(size_t) (numSounds + u)].store (juce::jlimit (0, numAuxBuses, e->getIntAttribute ("outputBus")));
+                outputBuses[(size_t) (numSounds + u)].store (torq::jlimit (0, numAuxBuses, e->getIntAttribute ("outputBus")));
             }
 
     padsVersion.fetch_add (1);
 }
 
-juce::Array<juce::File> BasicDrumsProcessor::getFiles() const
+torq::Array<torq::File> BasicDrumsProcessor::getFiles() const
 {
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
 
     if (const auto held = getSamples())
         for (auto& layers : held->pads)
             for (auto& l : layers)
-                if (l.file != juce::File())
+                if (l.file != torq::File())
                     files.addIfNotAlreadyThere (l.file);
 
     return files;
 }
 
-juce::int64 BasicDrumsProcessor::bytesHeld() const
+torq::int64 BasicDrumsProcessor::bytesHeld() const
 {
     std::set<const Sampler::Sample*> counted;
-    juce::int64 bytes = 0;
+    torq::int64 bytes = 0;
 
     if (const auto held = getSamples())
         for (auto& layers : held->pads)
@@ -3990,13 +3990,13 @@ juce::int64 BasicDrumsProcessor::bytesHeld() const
     return bytes;
 }
 
-juce::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair<Sampler::SamplePtr, juce::File>>& given)
+torq::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair<Sampler::SamplePtr, torq::File>>& given)
 {
-    if (! juce::isPositiveAndBelow (s, numPads))
+    if (! torq::isPositiveAndBelow (s, numPads))
         return {};
 
     auto layers = getLayers (s);
-    juce::String refused;
+    torq::String refused;
     auto bytes = bytesHeld();
     std::set<const Sampler::Sample*> here;
     auto longest = 0.0;
@@ -4014,14 +4014,14 @@ juce::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair
 
         if ((int) layers.size() >= maxLayers)
         {
-            refused = getPadName (s) + " has " + juce::String (maxLayers) + " layers, the most a pad can have: " + sample->name + " was left out.";
+            refused = getPadName (s) + " has " + torq::String (maxLayers) + " layers, the most a pad can have: " + sample->name + " was left out.";
             break;
         }
 
         if (here.count (sample.get()) == 0 && bytes + sample->bytes() > most)
         {
-            refused = sample->name + " takes " + juce::File::descriptionOfSizeInBytes (sample->bytes()) + ", and the kit holds " + juce::File::descriptionOfSizeInBytes (bytes)
-                      + " already. One kit can hold " + juce::File::descriptionOfSizeInBytes (most) + " of samples: they are held in memory, not played from disk.";
+            refused = sample->name + " takes " + torq::File::descriptionOfSizeInBytes (sample->bytes()) + ", and the kit holds " + torq::File::descriptionOfSizeInBytes (bytes)
+                      + " already. One kit can hold " + torq::File::descriptionOfSizeInBytes (most) + " of samples: they are held in memory, not played from disk.";
             break;
         }
 
@@ -4032,7 +4032,7 @@ juce::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair
         l.sample = sample;
         l.file = file;
         layers.push_back (std::move (l));
-        longest = juce::jmax (longest, (double) sample->getNumFrames() / sample->rate);
+        longest = torq::jmax (longest, (double) sample->getNumFrames() / sample->rate);
         ++added;
     }
 
@@ -4046,7 +4046,7 @@ juce::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair
 
         // Long enough for the longest of them to play whole (the knob's top plays any sample whole).
         auto& decay = *of (s).decay;
-        const auto needed = (float) juce::jmin (longestDecaySeconds * 1000.0, std::ceil (longest * 1000.0));
+        const auto needed = (float) torq::jmin (longestDecaySeconds * 1000.0, std::ceil (longest * 1000.0));
 
         if (decay.get() < needed)
             setExactly (decay, needed);
@@ -4055,14 +4055,14 @@ juce::String BasicDrumsProcessor::addSamples (int s, const std::vector<std::pair
     return refused;
 }
 
-juce::String BasicDrumsProcessor::addFiles (int s, const juce::Array<juce::File>& files)
+torq::String BasicDrumsProcessor::addFiles (int s, const torq::Array<torq::File>& files)
 {
-    std::vector<std::pair<Sampler::SamplePtr, juce::File>> read;
-    juce::String error;
+    std::vector<std::pair<Sampler::SamplePtr, torq::File>> read;
+    torq::String error;
 
     for (auto& f : files)
     {
-        juce::String why;
+        torq::String why;
 
         if (auto sample = Sampler::sharedSample (f, why))
             read.emplace_back (sample, f);
@@ -4074,7 +4074,7 @@ juce::String BasicDrumsProcessor::addFiles (int s, const juce::Array<juce::File>
     return refused.isNotEmpty() ? refused : error;
 }
 
-int BasicDrumsProcessor::locate (const juce::File& found)
+int BasicDrumsProcessor::locate (const torq::File& found)
 {
     const auto held = getSamples();
 
@@ -4085,17 +4085,17 @@ int BasicDrumsProcessor::locate (const juce::File& found)
     const auto folder = found.isDirectory() ? found : found.getParentDirectory();
     auto bytes = bytesHeld();
     int back = 0;
-    juce::StringArray still;
+    torq::StringArray still;
 
     for (auto& layers : pads)
     {
         for (auto& l : layers)
         {
-            if (l.sample != nullptr || l.file == juce::File())
+            if (l.sample != nullptr || l.file == torq::File())
                 continue;
 
             const auto candidate = ! found.isDirectory() && found.getFileName() == l.file.getFileName() ? found : folder.getChildFile (l.file.getFileName());
-            juce::String error;
+            torq::String error;
             auto sample = candidate.existsAsFile() ? Sampler::sharedSample (candidate, error) : nullptr;
 
             if (sample != nullptr && bytes + sample->bytes() <= most)
@@ -4119,7 +4119,7 @@ int BasicDrumsProcessor::locate (const juce::File& found)
     return back;
 }
 
-void BasicDrumsProcessor::writeSamples (juce::XmlElement& xml) const
+void BasicDrumsProcessor::writeSamples (torq::XmlElement& xml) const
 {
     const auto held = getSamples();
 
@@ -4146,7 +4146,7 @@ void BasicDrumsProcessor::writeSamples (juce::XmlElement& xml) const
     }
 }
 
-void BasicDrumsProcessor::readSamples (const juce::XmlElement& xml)
+void BasicDrumsProcessor::readSamples (const torq::XmlElement& xml)
 {
     missing.clear();
     const auto* all = xml.getChildByName ("SAMPLES");
@@ -4158,8 +4158,8 @@ void BasicDrumsProcessor::readSamples (const juce::XmlElement& xml)
     }
 
     PadLayers pads;
-    std::map<juce::String, Sampler::SamplePtr> read;
-    juce::int64 held = 0;
+    std::map<torq::String, Sampler::SamplePtr> read;
+    torq::int64 held = 0;
 
     for (auto* pad : all->getChildWithTagNameIterator ("PAD"))
     {
@@ -4180,7 +4180,7 @@ void BasicDrumsProcessor::readSamples (const juce::XmlElement& xml)
             l.highVelocity = e->getIntAttribute ("highVelocity", 127);
             l.file = Sampler::findFile (*e, kitFolder);
 
-            if (l.file == juce::File())
+            if (l.file == torq::File())
                 continue;
 
             const auto path = l.file.getFullPathName();
@@ -4191,12 +4191,12 @@ void BasicDrumsProcessor::readSamples (const juce::XmlElement& xml)
             }
             else
             {
-                juce::String error;
+                torq::String error;
                 l.sample = Sampler::sharedSample (l.file, error);
 
                 if (l.sample != nullptr && held + l.sample->bytes() > most)
                 {
-                    error = l.file.getFileName() + " was left out: with it the kit would hold more than " + juce::File::descriptionOfSizeInBytes (most) + " of samples.";
+                    error = l.file.getFileName() + " was left out: with it the kit would hold more than " + torq::File::descriptionOfSizeInBytes (most) + " of samples.";
                     l.sample = nullptr;
                 }
 
@@ -4217,40 +4217,40 @@ void BasicDrumsProcessor::readSamples (const juce::XmlElement& xml)
 
 EffectPresets::Texts BasicDrumsProcessor::getPresetTexts() const
 {
-    juce::XmlElement holder ("DRUMS");
+    torq::XmlElement holder ("DRUMS");
     writeSamples (holder);
 
     writePads (holder);
     EffectPresets::Texts texts;
 
     if (const auto* all = holder.getChildByName ("SAMPLES"))
-        texts["samples"] = all->toString (juce::XmlElement::TextFormat().singleLine());
+        texts["samples"] = all->toString (torq::XmlElement::TextFormat().singleLine());
 
     if (const auto* all = holder.getChildByName ("PADS"))
-        texts["pads"] = all->toString (juce::XmlElement::TextFormat().singleLine());
+        texts["pads"] = all->toString (torq::XmlElement::TextFormat().singleLine());
 
     writeEffects (holder);
 
     if (const auto* all = holder.getChildByName ("PADEFFECTS"))
-        texts["effects"] = all->toString (juce::XmlElement::TextFormat().singleLine());
+        texts["effects"] = all->toString (torq::XmlElement::TextFormat().singleLine());
 
     return texts;
 }
 
 void BasicDrumsProcessor::setPresetTexts (const EffectPresets::Texts& texts)
 {
-    juce::XmlElement holder ("DRUMS");
+    torq::XmlElement holder ("DRUMS");
 
     if (const auto found = texts.find ("samples"); found != texts.end() && found->second.isNotEmpty())
-        if (auto all = juce::XmlDocument::parse (found->second))
+        if (auto all = torq::XmlDocument::parse (found->second))
             holder.addChildElement (all.release());
 
     if (const auto found = texts.find ("pads"); found != texts.end() && found->second.isNotEmpty())
-        if (auto all = juce::XmlDocument::parse (found->second))
+        if (auto all = torq::XmlDocument::parse (found->second))
             holder.addChildElement (all.release());
 
     if (const auto found = texts.find ("effects"); found != texts.end() && found->second.isNotEmpty())
-        if (auto all = juce::XmlDocument::parse (found->second))
+        if (auto all = torq::XmlDocument::parse (found->second))
             holder.addChildElement (all.release());
 
     readSamples (holder);
@@ -4285,27 +4285,27 @@ void BasicDrumsProcessor::setPresetValues (const EffectPresets::Values& values)
     BuiltInEffect::setPresetValues (values);
 }
 
-juce::String BasicDrumsProcessor::saveKitWithSamples (const juce::File& folder, juce::StringArray& notThere)
+torq::String BasicDrumsProcessor::saveKitWithSamples (const torq::File& folder, torq::StringArray& notThere)
 {
     if (! folder.createDirectory())
         return "Could not make the folder " + folder.getFullPathName();
 
     // The state, as a session's track would hold it, so the samples are gathered the way a
     // session's are (Sampler::collectFiles): copied beside the kit and named relative to it.
-    juce::MemoryBlock block;
+    torq::MemoryBlock block;
     getStateInformation (block);
 
-    juce::XmlElement rack ("EFFECTS");
+    torq::XmlElement rack ("EFFECTS");
     auto* slot = rack.createNewChildElement ("SLOT");
     slot->createNewChildElement ("PLUGIN")->setAttribute ("file", basicDrumsId);
     slot->createNewChildElement ("STATE")->addTextElement (block.toBase64Encoding());
 
-    std::vector<std::pair<juce::File, juce::File>> copies;
+    std::vector<std::pair<torq::File, torq::File>> copies;
 
     if (const auto error = Sampler::collectFiles (rack, folder, folder.getChildFile ("Samples"), copies, notThere); error.isNotEmpty())
         return error;
 
-    juce::MemoryBlock gathered;
+    torq::MemoryBlock gathered;
 
     if (! gathered.fromBase64Encoding (slot->getChildByName ("STATE")->getAllSubText()))
         return "Could not write the kit.";
@@ -4316,7 +4316,7 @@ juce::String BasicDrumsProcessor::saveKitWithSamples (const juce::File& folder, 
         return "Could not write the kit.";
 
     state->setAttribute ("kit", folder.getFileName());
-    const auto file = folder.getChildFile (juce::File::createLegalFileName (folder.getFileName()) + kitFileExtension);
+    const auto file = folder.getChildFile (torq::File::createLegalFileName (folder.getFileName()) + kitFileExtension);
 
     if (! state->writeTo (file))
         return "Could not write " + file.getFullPathName();
@@ -4324,14 +4324,14 @@ juce::String BasicDrumsProcessor::saveKitWithSamples (const juce::File& folder, 
     return {};
 }
 
-juce::String BasicDrumsProcessor::loadKitFile (const juce::File& file)
+torq::String BasicDrumsProcessor::loadKitFile (const torq::File& file)
 {
-    const auto state = juce::XmlDocument::parse (file);
+    const auto state = torq::XmlDocument::parse (file);
 
     if (state == nullptr)
         return file.getFileName() + " is not a Basic Drums kit.";
 
-    juce::MemoryBlock block;
+    torq::MemoryBlock block;
     copyXmlToBinary (*state, block);
 
     // Its samples are looked for beside it first.
@@ -4340,7 +4340,7 @@ juce::String BasicDrumsProcessor::loadKitFile (const juce::File& file)
     const auto nameBefore = kitName;
     kitName = {};
     setStateInformation (block.getData(), (int) block.getSize());
-    kitFolder = juce::File();
+    kitFolder = torq::File();
 
     // A file that isn't a kit's state changes nothing.
     if (kitName.isEmpty() && before == samplesVersion.load())

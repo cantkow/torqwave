@@ -10,14 +10,14 @@ namespace SoundDesign
 {
 namespace
 {
-    const SessionClip* findClip (const SessionState& s, juce::uint32 clipId)
+    const SessionClip* findClip (const SessionState& s, torq::uint32 clipId)
     {
         const auto where = s.findClip (clipId);
         return where.has_value() ? &s.tracks[(size_t) where->first].clips[(size_t) where->second] : nullptr;
     }
 }
 
-ClipEdit editClip (const SessionState& s, juce::uint32 clipId)
+ClipEdit editClip (const SessionState& s, torq::uint32 clipId)
 {
     ClipEdit edit;
     edit.clipId = clipId;
@@ -44,8 +44,8 @@ ClipEdit editClip (const SessionState& s, juce::uint32 clipId)
         // The part of the original it plays, whole frames round it.
         const auto& original = c->tempoFollow.original;
         const auto span = TempoFollow::spanOf (s, *c);
-        const auto start = juce::jlimit ((juce::int64) 0, original->getNumFrames(), (juce::int64) std::floor (span.start));
-        const auto end = juce::jlimit (start, original->getNumFrames(), (juce::int64) std::ceil (span.end));
+        const auto start = torq::jlimit ((torq::int64) 0, original->getNumFrames(), (torq::int64) std::floor (span.start));
+        const auto end = torq::jlimit (start, original->getNumFrames(), (torq::int64) std::ceil (span.end));
 
         if (end <= start || end - start > std::numeric_limits<int>::max())
         {
@@ -53,7 +53,7 @@ ClipEdit editClip (const SessionState& s, juce::uint32 clipId)
             return edit;
         }
 
-        juce::AudioBuffer<float> part (original->getNumChannels(), (int) (end - start));
+        torq::AudioBuffer<float> part (original->getNumChannels(), (int) (end - start));
         original->read (part, 0, start, part.getNumSamples());
         edit.audio = AudioEdits::fromBuffer (std::move (part));
         edit.original = true;
@@ -70,7 +70,7 @@ ClipEdit editClip (const SessionState& s, juce::uint32 clipId)
     return edit;
 }
 
-AudioDocument::Snapshot toSave (const ClipEdit& edit, const AudioDocument::Snapshot& edited, juce::String& error)
+AudioDocument::Snapshot toSave (const ClipEdit& edit, const AudioDocument::Snapshot& edited, torq::String& error)
 {
     error = {};
 
@@ -87,15 +87,15 @@ AudioDocument::Snapshot toSave (const ClipEdit& edit, const AudioDocument::Snaps
         || edit.from->getNumFrames() > std::numeric_limits<int>::max())
     {
         error = "This clip follows the tempo, so its edit must stay as long as it was ("
-                + juce::String (edit.audio != nullptr ? edit.audio->getNumFrames() : 0) + " frames; it is now "
-                + juce::String (edited->getNumFrames()) + "): its warp markers and place are frames of its audio. "
+                + torq::String (edit.audio != nullptr ? edit.audio->getNumFrames() : 0) + " frames; it is now "
+                + torq::String (edited->getNumFrames()) + "): its warp markers and place are frames of its audio. "
                   "Edit it without changing its length, or play the clip at its own speed first (Tempo > Play at Its Own Speed).";
         return nullptr;
     }
 
     // The whole original with the part replaced; channels the edit added or dropped follow it.
     const auto channels = edited->getNumChannels();
-    juce::AudioBuffer<float> whole (channels, (int) edit.from->getNumFrames()), part (channels, (int) edited->getNumFrames());
+    torq::AudioBuffer<float> whole (channels, (int) edit.from->getNumFrames()), part (channels, (int) edited->getNumFrames());
     whole.clear();
     edit.from->read (whole, 0, 0, whole.getNumSamples());
     edited->read (part, 0, 0, part.getNumSamples());
@@ -106,7 +106,7 @@ AudioDocument::Snapshot toSave (const ClipEdit& edit, const AudioDocument::Snaps
     return AudioEdits::fromBuffer (std::move (whole));
 }
 
-bool putBack (SessionState& s, const ClipEdit& edit, const juce::File& file, AudioDocument::Snapshot saved, juce::String& error)
+bool putBack (SessionState& s, const ClipEdit& edit, const torq::File& file, AudioDocument::Snapshot saved, torq::String& error)
 {
     error = {};
     const auto* c = findClip (s, edit.clipId);
@@ -161,7 +161,7 @@ AudioDocument::Snapshot clipSound (const SessionClip& c)
         return nullptr;
 
     // As the mixer reads it: the fades, then the gain line at the clip's audio frames, then the gain.
-    juce::AudioBuffer<float> audio (played->getNumChannels(), (int) c.length);
+    torq::AudioBuffer<float> audio (played->getNumChannels(), (int) c.length);
     played->read (audio, 0, 0, audio.getNumSamples());
     const auto count = audio.getNumSamples();
     std::vector<float> line ((size_t) count, 0.0f);
@@ -171,10 +171,10 @@ AudioDocument::Snapshot clipSound (const SessionClip& c)
         c.gainEnvelope.fill (c.offset, line.data(), count);
 
         for (auto& g : line)
-            g = juce::Decibels::decibelsToGain (g, -150.0f);
+            g = torq::Decibels::decibelsToGain (g, -150.0f);
     }
 
-    const auto gain = juce::Decibels::decibelsToGain (c.gainDb, -150.0f);
+    const auto gain = torq::Decibels::decibelsToGain (c.gainDb, -150.0f);
 
     for (int ch = 0; ch < audio.getNumChannels(); ++ch)
     {
@@ -195,9 +195,9 @@ AudioDocument::Snapshot clipSound (const SessionClip& c)
     return AudioEdits::fromBuffer (std::move (audio));
 }
 
-SessionState combineSource (const SessionState& s, const std::vector<juce::uint32>& clipIds)
+SessionState combineSource (const SessionState& s, const std::vector<torq::uint32>& clipIds)
 {
-    const std::set<juce::uint32> wanted (clipIds.begin(), clipIds.end());
+    const std::set<torq::uint32> wanted (clipIds.begin(), clipIds.end());
     auto alone = s;
     alone.tracks.clear();
     alone.surround = alone.sevenOne = false;
@@ -220,7 +220,7 @@ SessionState combineSource (const SessionState& s, const std::vector<juce::uint3
 
         copy.noteClips.clear();
         copy.frozenAudio = nullptr;    // its clips, as they are, rather than what it was frozen to
-        copy.frozenFile = juce::File();
+        copy.frozenFile = torq::File();
         copy.sends.clear();
         copy.mute = copy.solo = false;
         copy.outputBusId = 0;
@@ -234,26 +234,26 @@ SessionState combineSource (const SessionState& s, const std::vector<juce::uint3
     return alone;
 }
 
-juce::Range<juce::int64> combineRange (const SessionState& s, const std::vector<juce::uint32>& clipIds)
+torq::Range<torq::int64> combineRange (const SessionState& s, const std::vector<torq::uint32>& clipIds)
 {
-    std::optional<juce::Range<juce::int64>> range;
+    std::optional<torq::Range<torq::int64>> range;
 
     for (auto id : clipIds)
         if (const auto* c = findClip (s, id))
-            range = range.has_value() ? range->getUnionWith ({ c->position, c->getEnd() }) : juce::Range<juce::int64> (c->position, c->getEnd());
+            range = range.has_value() ? range->getUnionWith ({ c->position, c->getEnd() }) : torq::Range<torq::int64> (c->position, c->getEnd());
 
-    return range.value_or (juce::Range<juce::int64>());
+    return range.value_or (torq::Range<torq::int64>());
 }
 
-juce::uint32 landCombined (SessionState& s, const std::vector<juce::uint32>& clipIds, const juce::File& file, AudioDocument::Snapshot audio,
-                           juce::int64 position, const juce::String& name)
+torq::uint32 landCombined (SessionState& s, const std::vector<torq::uint32>& clipIds, const torq::File& file, AudioDocument::Snapshot audio,
+                           torq::int64 position, const torq::String& name)
 {
     auto last = -1;
 
     for (auto id : clipIds)
         if (const auto where = s.findClip (id))
         {
-            last = juce::jmax (last, where->first);
+            last = torq::jmax (last, where->first);
             s.tracks[(size_t) where->first].clips[(size_t) where->second].muted = true;
         }
 
@@ -271,16 +271,16 @@ juce::uint32 landCombined (SessionState& s, const std::vector<juce::uint32>& cli
     // From the end, where addTrack put it, to just after the last of the clips' tracks.
     std::rotate (s.tracks.begin() + last + 1, s.tracks.end() - 1, s.tracks.end());
     jassert (s.tracks[(size_t) last + 1].id == trackId);
-    juce::ignoreUnused (trackId);
+    torq::ignoreUnused (trackId);
     return clipId;
 }
 
 //==============================================================================
-Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, double sampleRate, const juce::File& folder, const juce::String& name,
-                    const juce::String& catId, const juce::StringArray& tags, juce::AudioFormatManager& formats)
+Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, double sampleRate, const torq::File& folder, const torq::String& name,
+                    const torq::String& catId, const torq::StringArray& tags, torq::AudioFormatManager& formats)
 {
     Filed filed;
-    const auto legal = juce::File::createLegalFileName (name.trim());
+    const auto legal = torq::File::createLegalFileName (name.trim());
 
     if (! index.isOpen())
         filed.error = "The Sound Library's index can't be opened: " + index.getError();
@@ -311,7 +311,7 @@ Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, doub
     if (const auto error = AudioFileIO::save (audio, sampleRate, filed.file, 24, formats); error.isNotEmpty())
     {
         filed.error = error;
-        filed.file = juce::File();
+        filed.file = torq::File();
         return filed;
     }
 
@@ -319,7 +319,7 @@ Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, doub
     const auto* entry = Ucs::byCatId (catId);
 
     if (entry != nullptr || ! tags.isEmpty())
-        if (const auto error = SoundMetadata::write (filed.file, { entry != nullptr ? entry->catId : juce::String(), tags }); error.isNotEmpty())
+        if (const auto error = SoundMetadata::write (filed.file, { entry != nullptr ? entry->catId : torq::String(), tags }); error.isNotEmpty())
         {
             filed.error = "The sound was written, but its category and tags couldn't go into the file: " + error;
             return filed;
@@ -334,7 +334,7 @@ Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, doub
     }
 
     filed.id = sound->id;
-    const std::vector<juce::int64> ids { filed.id };
+    const std::vector<torq::int64> ids { filed.id };
 
     if (entry != nullptr)
         index.setCategory (ids, entry->catId);
@@ -345,11 +345,11 @@ Filed addToLibrary (SoundLibrary::Index& index, const AudioSnapshot& audio, doub
     return filed;
 }
 
-juce::StringArray tagsFrom (const juce::String& line)
+torq::StringArray tagsFrom (const torq::String& line)
 {
-    juce::StringArray tags;
+    torq::StringArray tags;
 
-    for (auto& part : juce::StringArray::fromTokens (line, ",", "\""))
+    for (auto& part : torq::StringArray::fromTokens (line, ",", "\""))
         if (const auto tag = part.trim(); tag.isNotEmpty() && ! tags.contains (tag, true))
             tags.add (tag);
 

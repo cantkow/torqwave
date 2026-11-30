@@ -9,14 +9,14 @@ double Kit::bars() const noexcept
     double most = 0.0;
 
     for (auto& p : parts)
-        most = juce::jmax (most, p.bars());
+        most = torq::jmax (most, p.bars());
 
     return most;
 }
 
-std::unique_ptr<juce::XmlElement> toXml (const Kit& kit)
+std::unique_ptr<torq::XmlElement> toXml (const Kit& kit)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_KIT");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_KIT");
     xml->setAttribute ("version", 1);
     xml->setAttribute ("name", kit.name);
     xml->setAttribute ("key", kit.key);
@@ -33,7 +33,7 @@ std::unique_ptr<juce::XmlElement> toXml (const Kit& kit)
         xml->setAttribute ("favourite", true);
 
     if (kit.added > 0)
-        xml->setAttribute ("added", juce::String (kit.added));
+        xml->setAttribute ("added", torq::String (kit.added));
 
     for (auto& part : kit.parts)
         xml->addChildElement (SequenceFile::toXml (part).release());
@@ -41,7 +41,7 @@ std::unique_ptr<juce::XmlElement> toXml (const Kit& kit)
     return xml;
 }
 
-std::optional<Kit> fromXml (const juce::XmlElement& xml)
+std::optional<Kit> fromXml (const torq::XmlElement& xml)
 {
     if (! xml.hasTagName ("TORQWAVE_KIT"))
         return std::nullopt;
@@ -54,9 +54,9 @@ std::optional<Kit> fromXml (const juce::XmlElement& xml)
     kit.tags.removeEmptyStrings();
     kit.note = xml.getStringAttribute ("note");
     kit.style = xml.getStringAttribute ("style").trim();
-    kit.rating = juce::jlimit (0, 5, xml.getIntAttribute ("rating"));
+    kit.rating = torq::jlimit (0, 5, xml.getIntAttribute ("rating"));
     kit.favourite = xml.getBoolAttribute ("favourite");
-    kit.added = juce::jmax ((juce::int64) 0, xml.getStringAttribute ("added").getLargeIntValue());
+    kit.added = torq::jmax ((torq::int64) 0, xml.getStringAttribute ("added").getLargeIntValue());
 
     for (auto* e : xml.getChildWithTagNameIterator ("TORQWAVE_SEQUENCE"))
         if (auto part = SequenceFile::fromXml (*e))
@@ -65,19 +65,19 @@ std::optional<Kit> fromXml (const juce::XmlElement& xml)
     return kit;
 }
 
-juce::String save (const Kit& kit, const juce::File& file)
+torq::String save (const Kit& kit, const torq::File& file)
 {
     auto xml = toXml (kit);
 
     if (kit.added <= 0 || ! file.existsAsFile())
-        xml->setAttribute ("added", juce::String (juce::Time::currentTimeMillis()));
+        xml->setAttribute ("added", torq::String (torq::Time::currentTimeMillis()));
 
     return SequenceFile::writeXml (*xml, file);
 }
 
-std::optional<Kit> load (const juce::File& file, juce::String& error)
+std::optional<Kit> load (const torq::File& file, torq::String& error)
 {
-    const auto xml = juce::XmlDocument::parse (file);
+    const auto xml = torq::XmlDocument::parse (file);
     auto kit = xml != nullptr ? fromXml (*xml) : std::nullopt;
 
     if (! kit.has_value())
@@ -88,11 +88,11 @@ std::optional<Kit> load (const juce::File& file, juce::String& error)
     return kit;
 }
 
-std::optional<Kit> fromFiles (const juce::String& name, const juce::Array<juce::File>& files, juce::String& error)
+std::optional<Kit> fromFiles (const torq::String& name, const torq::Array<torq::File>& files, torq::String& error)
 {
     Kit kit;
-    kit.name = name.trim().isNotEmpty() ? name.trim() : juce::String ("Kit");
-    juce::StringArray keys;
+    kit.name = name.trim().isNotEmpty() ? name.trim() : torq::String ("Kit");
+    torq::StringArray keys;
 
     for (auto& f : files)
     {
@@ -122,11 +122,11 @@ std::optional<Kit> fromFiles (const juce::String& name, const juce::Array<juce::
         return std::nullopt;
     }
 
-    kit.key = keys.size() == 1 ? keys[0] : juce::String();
+    kit.key = keys.size() == 1 ? keys[0] : torq::String();
     return kit;
 }
 
-Placed place (SessionState& s, const Kit& kit, juce::int64 position)
+Placed place (SessionState& s, const Kit& kit, torq::int64 position)
 {
     Placed placed;
     auto& folder = s.addFolder();
@@ -150,7 +150,7 @@ Placed place (SessionState& s, const Kit& kit, juce::int64 position)
     return placed;
 }
 
-Placed addToSession (AudioEngine& engine, const Kit& kit, juce::int64 position, std::function<void (const juce::String& errors)> done)
+Placed addToSession (AudioEngine& engine, const Kit& kit, torq::int64 position, std::function<void (const torq::String& errors)> done)
 {
     auto next = *engine.session.getState();
     auto placed = place (next, kit, position);
@@ -165,7 +165,7 @@ Placed addToSession (AudioEngine& engine, const Kit& kit, juce::int64 position, 
 
     engine.session.apply (std::move (next), "Add Kit " + kit.name);
 
-    std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> chains;
+    std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> chains;
 
     for (auto& p : placed.parts)
         if (p.effects != nullptr)

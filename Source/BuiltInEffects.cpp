@@ -18,7 +18,7 @@ namespace
     thread_local int restoringState = 0;
 
     constexpr double shelfQ = 0.7071067811865476;
-    const juce::StringArray typeNames { "Bell", "Low Shelf", "High Shelf", "High-Pass", "Low-Pass" };
+    const torq::StringArray typeNames { "Bell", "Low Shelf", "High Shelf", "High-Pass", "Low-Pass" };
 
     // The panel's starting bands: a low shelf at 100 Hz, bells at 400 Hz, 1 kHz and 3 kHz and a
     // high shelf at 8 kHz, all at 0 dB.
@@ -30,9 +30,9 @@ namespace
         { Equalizer::BandType::highShelf, 8000.0, 0.0, shelfQ },
     }};
 
-    juce::PluginDescription describe (const char* name, const char* category, const char* id, int uid)
+    torq::PluginDescription describe (const char* name, const char* category, const char* id, int uid)
     {
-        juce::PluginDescription d;
+        torq::PluginDescription d;
         d.name = d.descriptiveName = name;
         d.pluginFormatName = formatName;
         d.category = category;
@@ -45,46 +45,46 @@ namespace
         return d;
     }
 
-    juce::PluginDescription parametricEqDescription()   { return describe ("Parametric EQ", "EQ", parametricEqId, 0x53425051); }  // "SBPQ"
-    juce::PluginDescription compressorDescription()     { return describe ("Compressor", "Dynamics", compressorId, 0x53424350); }  // "SBCP"
-    juce::PluginDescription limiterDescription()        { return describe ("Limiter", "Dynamics", limiterId, 0x53424c4d); }       // "SBLM"
-    juce::PluginDescription chorusDescription()         { return describe ("Chorus", "Modulation", chorusId, 0x53424348); }       // "SBCH"
-    juce::PluginDescription flangerDescription()        { return describe ("Flanger", "Modulation", flangerId, 0x5342464c); }     // "SBFL"
-    juce::PluginDescription phaserDescription()         { return describe ("Phaser", "Modulation", phaserId, 0x53425048); }       // "SBPH"
+    torq::PluginDescription parametricEqDescription()   { return describe ("Parametric EQ", "EQ", parametricEqId, 0x53425051); }  // "SBPQ"
+    torq::PluginDescription compressorDescription()     { return describe ("Compressor", "Dynamics", compressorId, 0x53424350); }  // "SBCP"
+    torq::PluginDescription limiterDescription()        { return describe ("Limiter", "Dynamics", limiterId, 0x53424c4d); }       // "SBLM"
+    torq::PluginDescription chorusDescription()         { return describe ("Chorus", "Modulation", chorusId, 0x53424348); }       // "SBCH"
+    torq::PluginDescription flangerDescription()        { return describe ("Flanger", "Modulation", flangerId, 0x5342464c); }     // "SBFL"
+    torq::PluginDescription phaserDescription()         { return describe ("Phaser", "Modulation", phaserId, 0x53425048); }       // "SBPH"
 
-    juce::PluginDescription reverbDescription()         { return describe ("Reverb", "Reverb", reverbId, 0x53425256); }         // "SBRV"
+    torq::PluginDescription reverbDescription()         { return describe ("Reverb", "Reverb", reverbId, 0x53425256); }         // "SBRV"
 
-    juce::PluginDescription convolutionDescription()    { return describe ("Convolution Reverb", "Reverb", convolutionId, 0x5342434f); }  // "SBCO"
+    torq::PluginDescription convolutionDescription()    { return describe ("Convolution Reverb", "Reverb", convolutionId, 0x5342434f); }  // "SBCO"
 
-    juce::PluginDescription multibandDescription()      { return describe ("Multiband Compressor", "Dynamics", multibandId, 0x53424d42); }   // "SBMB"
-    juce::PluginDescription deEsserDescription()        { return describe ("De-esser", "Dynamics", deEsserId, 0x53424445); }                 // "SBDE"
-    juce::PluginDescription dynamicEqDescription()      { return describe ("Dynamic EQ", "EQ", dynamicEqId, 0x53424451); }                   // "SBDQ"
-    juce::PluginDescription multibandWidthDescription() { return describe ("Multiband Stereo Width", "Spatial", multibandWidthId, 0x53424d57); }   // "SBMW"
-    juce::PluginDescription exciterDescription()        { return describe ("Exciter", "Distortion", exciterId, 0x53424558); }                     // "SBEX"
-    juce::PluginDescription maximizerDescription()      { return describe ("Maximizer", "Dynamics", maximizerId, 0x53424d58); }                   // "SBMX"
-    juce::PluginDescription transientShaperDescription() { return describe ("Transient Shaper", "Dynamics", transientShaperId, 0x53425453); }     // "SBTS"
-    juce::PluginDescription graphicEqDescription (int bands)
+    torq::PluginDescription multibandDescription()      { return describe ("Multiband Compressor", "Dynamics", multibandId, 0x53424d42); }   // "SBMB"
+    torq::PluginDescription deEsserDescription()        { return describe ("De-esser", "Dynamics", deEsserId, 0x53424445); }                 // "SBDE"
+    torq::PluginDescription dynamicEqDescription()      { return describe ("Dynamic EQ", "EQ", dynamicEqId, 0x53424451); }                   // "SBDQ"
+    torq::PluginDescription multibandWidthDescription() { return describe ("Multiband Stereo Width", "Spatial", multibandWidthId, 0x53424d57); }   // "SBMW"
+    torq::PluginDescription exciterDescription()        { return describe ("Exciter", "Distortion", exciterId, 0x53424558); }                     // "SBEX"
+    torq::PluginDescription maximizerDescription()      { return describe ("Maximizer", "Dynamics", maximizerId, 0x53424d58); }                   // "SBMX"
+    torq::PluginDescription transientShaperDescription() { return describe ("Transient Shaper", "Dynamics", transientShaperId, 0x53425453); }     // "SBTS"
+    torq::PluginDescription graphicEqDescription (int bands)
     {
         return bands == 31 ? describe ("Graphic EQ (31 Bands)", "EQ", graphicEq31Id, 0x53424733)    // "SBG3"
                            : describe ("Graphic EQ (10 Bands)", "EQ", graphicEq10Id, 0x53424731);   // "SBG1"
     }
 
-    const juce::StringArray stageNames { "2", "4", "6", "8", "10", "12" };
+    const torq::StringArray stageNames { "2", "4", "6", "8", "10", "12" };
 
-    class Format final : public juce::AudioPluginFormat
+    class Format final : public torq::AudioPluginFormat
     {
     public:
-        juce::String getName() const override                     { return formatName; }
+        torq::String getName() const override                     { return formatName; }
 
-        void findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>& results, const juce::String& id) override
+        void findAllTypesForFile (torq::OwnedArray<torq::PluginDescription>& results, const torq::String& id) override
         {
             for (auto& d : getDescriptions())
                 if (d.fileOrIdentifier == id)
-                    results.add (new juce::PluginDescription (d));
+                    results.add (new torq::PluginDescription (d));
         }
 
-        bool fileMightContainThisPluginType (const juce::String& id) override    { return id.startsWith ("torqwave:"); }
-        juce::String getNameOfPluginFromIdentifier (const juce::String& id) override
+        bool fileMightContainThisPluginType (const torq::String& id) override    { return id.startsWith ("torqwave:"); }
+        torq::String getNameOfPluginFromIdentifier (const torq::String& id) override
         {
             for (auto& d : getDescriptions())
                 if (d.fileOrIdentifier == id)
@@ -93,8 +93,8 @@ namespace
             return id;
         }
 
-        bool pluginNeedsRescanning (const juce::PluginDescription&) override     { return false; }
-        bool doesPluginStillExist (const juce::PluginDescription& d) override
+        bool pluginNeedsRescanning (const torq::PluginDescription&) override     { return false; }
+        bool doesPluginStillExist (const torq::PluginDescription& d) override
         {
             for (auto& known : getDescriptions())
                 if (known.fileOrIdentifier == d.fileOrIdentifier)
@@ -104,12 +104,12 @@ namespace
         }
         bool canScanForPlugins() const override                                    { return false; }
         bool isTrivialToScan() const override                                      { return true; }
-        juce::StringArray searchPathsForPlugins (const juce::FileSearchPath&, bool, bool) override { return {}; }
-        juce::FileSearchPath getDefaultLocationsToSearch() override               { return {}; }
-        bool requiresUnblockedMessageThreadDuringCreation (const juce::PluginDescription&) const override { return false; }
+        torq::StringArray searchPathsForPlugins (const torq::FileSearchPath&, bool, bool) override { return {}; }
+        torq::FileSearchPath getDefaultLocationsToSearch() override               { return {}; }
+        bool requiresUnblockedMessageThreadDuringCreation (const torq::PluginDescription&) const override { return false; }
 
     protected:
-        void createPluginInstance (const juce::PluginDescription& d, double rate, int blockSize, PluginCreationCallback done) override
+        void createPluginInstance (const torq::PluginDescription& d, double rate, int blockSize, PluginCreationCallback done) override
         {
             std::unique_ptr<BuiltInEffect> effect;
 
@@ -198,7 +198,7 @@ namespace
     };
 }
 
-juce::PluginDescription swarmGuitarDescription()
+torq::PluginDescription swarmGuitarDescription()
 {
     auto d = describe ("StringSwarm", "Instrument", swarmGuitarId, 0x53425347);   // "SBSG"
     d.isInstrument = true;
@@ -206,7 +206,7 @@ juce::PluginDescription swarmGuitarDescription()
     return d;
 }
 
-juce::PluginDescription samplerDescription()
+torq::PluginDescription samplerDescription()
 {
     auto d = describe ("Torqwave Sampler", "Instrument", samplerId, 0x5351534d);   // "SQSM"
     d.isInstrument = true;
@@ -214,12 +214,12 @@ juce::PluginDescription samplerDescription()
     return d;
 }
 
-std::unique_ptr<juce::AudioPluginFormat> createFormat()
+std::unique_ptr<torq::AudioPluginFormat> createFormat()
 {
     return std::make_unique<Format>();
 }
 
-juce::Array<juce::PluginDescription> getDescriptions()
+torq::Array<torq::PluginDescription> getDescriptions()
 {
     return { parametricEqDescription(), compressorDescription(), limiterDescription(), chorusDescription(), flangerDescription(), phaserDescription(), reverbDescription(), convolutionDescription(),
              graphicEqDescription (10), graphicEqDescription (31), multibandDescription(), deEsserDescription(), dynamicEqDescription(), multibandWidthDescription(), exciterDescription(), maximizerDescription(), transientShaperDescription(),
@@ -228,14 +228,14 @@ juce::Array<juce::PluginDescription> getDescriptions()
              basicSynthDescription(), basicDrumsDescription(), swarmGuitarDescription(), samplerDescription(), HardwareInsert::Processor::description() };
 }
 
-void addTo (juce::KnownPluginList& list)
+void addTo (torq::KnownPluginList& list)
 {
     for (auto& d : getDescriptions())
         list.addType (d);
 }
 
 //==============================================================================
-void setExactly (juce::AudioParameterFloat& p, float plain)
+void setExactly (torq::AudioParameterFloat& p, float plain)
 {
     // The normalised value JUCE works out is tried, then its neighbours a few floats away, since the
     // conversion back through a skewed range can land a float off.
@@ -266,17 +266,17 @@ void setExactly (juce::AudioParameterFloat& p, float plain)
 }
 
 //==============================================================================
-juce::AudioProcessor::BusesProperties BuiltInEffect::busesFor (bool sidechain, bool instrument)
+torq::AudioProcessor::BusesProperties BuiltInEffect::busesFor (bool sidechain, bool instrument)
 {
     if (instrument)
-        return BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo());
+        return BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo());
 
-    auto buses = BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
-                                  .withOutput ("Output", juce::AudioChannelSet::stereo());
-    return sidechain ? buses.withInput ("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
+    auto buses = BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo())
+                                  .withOutput ("Output", torq::AudioChannelSet::stereo());
+    return sidechain ? buses.withInput ("Sidechain", torq::AudioChannelSet::stereo(), false) : buses;
 }
 
-BuiltInEffect::BuiltInEffect (const juce::PluginDescription& d, const juce::String& stateTag, bool sidechain, bool isInstrument)
+BuiltInEffect::BuiltInEffect (const torq::PluginDescription& d, const torq::String& stateTag, bool sidechain, bool isInstrument)
     : AudioPluginInstance (busesFor (sidechain, isInstrument)), description (d), tag (stateTag), instrument (isInstrument)
 {
 }
@@ -286,26 +286,26 @@ bool BuiltInEffect::isBusesLayoutSupported (const BusesLayout& layout) const
     const auto in = layout.getMainInputChannelSet(), out = layout.getMainOutputChannelSet();
 
     if (instrument)
-        return in.isDisabled() && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
+        return in.isDisabled() && (out == torq::AudioChannelSet::mono() || out == torq::AudioChannelSet::stereo());
 
-    const auto key = layout.inputBuses.size() > 1 ? layout.getChannelSet (true, 1) : juce::AudioChannelSet::disabled();
+    const auto key = layout.inputBuses.size() > 1 ? layout.getChannelSet (true, 1) : torq::AudioChannelSet::disabled();
     const auto wide = linksChannels() && in.isDiscreteLayout() && in.size() > 2 && in.size() <= mostLinkedChannels;
-    return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo() || wide)
-           && (key.isDisabled() || key == juce::AudioChannelSet::mono() || key == juce::AudioChannelSet::stereo());
+    return in == out && (in == torq::AudioChannelSet::mono() || in == torq::AudioChannelSet::stereo() || wide)
+           && (key.isDisabled() || key == torq::AudioChannelSet::mono() || key == torq::AudioChannelSet::stereo());
 }
 
-juce::AudioParameterFloat* BuiltInEffect::addFloat (const juce::String& id, const juce::String& name, juce::NormalisableRange<float> range,
-                                                    float start, const juce::String& label)
+torq::AudioParameterFloat* BuiltInEffect::addFloat (const torq::String& id, const torq::String& name, torq::NormalisableRange<float> range,
+                                                    float start, const torq::String& label)
 {
     // Shown to two decimals under 100, one under 1,000 and none above, so a value a skewed range
     // holds a float off (3.9999998) reads as what was set (4.00).
     const auto text = [] (float v, int)
     {
         const auto size = std::abs (v);
-        return juce::String (v, size >= 1000.0f ? 0 : size >= 100.0f ? 1 : 2);
+        return torq::String (v, size >= 1000.0f ? 0 : size >= 100.0f ? 1 : 2);
     };
-    auto p = std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, range, start,
-                                                          juce::AudioParameterFloatAttributes().withLabel (label).withStringFromValueFunction (text));
+    auto p = std::make_unique<torq::AudioParameterFloat> (torq::ParameterID { id, 1 }, name, range, start,
+                                                          torq::AudioParameterFloatAttributes().withLabel (label).withStringFromValueFunction (text));
     auto* raw = p.get();
     addHostedParameter (std::move (p));
 
@@ -315,17 +315,17 @@ juce::AudioParameterFloat* BuiltInEffect::addFloat (const juce::String& id, cons
     return raw;
 }
 
-juce::AudioParameterChoice* BuiltInEffect::addChoice (const juce::String& id, const juce::String& name, const juce::StringArray& choices, int start)
+torq::AudioParameterChoice* BuiltInEffect::addChoice (const torq::String& id, const torq::String& name, const torq::StringArray& choices, int start)
 {
-    auto p = std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, name, choices, start);
+    auto p = std::make_unique<torq::AudioParameterChoice> (torq::ParameterID { id, 1 }, name, choices, start);
     auto* raw = p.get();
     addHostedParameter (std::move (p));
     return raw;
 }
 
-juce::AudioParameterBool* BuiltInEffect::addBool (const juce::String& id, const juce::String& name, bool start)
+torq::AudioParameterBool* BuiltInEffect::addBool (const torq::String& id, const torq::String& name, bool start)
 {
-    auto p = std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, start);
+    auto p = std::make_unique<torq::AudioParameterBool> (torq::ParameterID { id, 1 }, name, start);
     auto* raw = p.get();
     addHostedParameter (std::move (p));
     return raw;
@@ -337,11 +337,11 @@ EffectPresets::Values BuiltInEffect::getPresetValues() const
 
     for (auto* p : getParameters())
     {
-        if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (p))
+        if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (p))
             v[f->paramID] = (double) f->get();
-        else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p))
+        else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (p))
             v[c->paramID] = c->getIndex();
-        else if (auto* b = dynamic_cast<juce::AudioParameterBool*> (p))
+        else if (auto* b = dynamic_cast<torq::AudioParameterBool*> (p))
             v[b->paramID] = b->get() ? 1.0 : 0.0;
     }
 
@@ -352,17 +352,17 @@ void BuiltInEffect::setPresetValues (const EffectPresets::Values& values)
 {
     for (auto* p : getParameters())
     {
-        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        auto* ranged = dynamic_cast<torq::RangedAudioParameter*> (p);
         const auto found = ranged != nullptr ? values.find (ranged->paramID) : values.end();
 
         if (found == values.end() || ! std::isfinite (found->second))
             continue;
 
-        if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (p))
+        if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (p))
             setExactly (*f, (float) found->second);
-        else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p))
-            c->setValueNotifyingHost (c->convertTo0to1 ((float) juce::jlimit (0, c->choices.size() - 1, (int) std::lround (found->second))));
-        else if (auto* b = dynamic_cast<juce::AudioParameterBool*> (p))
+        else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (p))
+            c->setValueNotifyingHost (c->convertTo0to1 ((float) torq::jlimit (0, c->choices.size() - 1, (int) std::lround (found->second))));
+        else if (auto* b = dynamic_cast<torq::AudioParameterBool*> (p))
             b->setValueNotifyingHost (found->second != 0.0 ? 1.0f : 0.0f);
     }
 }
@@ -371,8 +371,8 @@ namespace
 {
     /** A built-in effect's plain window: its presets above the list of its parameters, and, for an
         effect that turns the sound down, a strip under them showing by how much as it plays. */
-    class PresetsAndParameters final : public juce::AudioProcessorEditor,
-                                       private juce::Timer
+    class PresetsAndParameters final : public torq::AudioProcessorEditor,
+                                       private torq::Timer
     {
     public:
         explicit PresetsAndParameters (BuiltInEffect& e, std::function<double()> reductionDb = {})
@@ -388,12 +388,12 @@ namespace
             // bar (and never past 1,000 points), scrolling only beyond that.
             auto room = 1000;
 
-            if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-                room = juce::jmin (room, (int) display->userBounds.getHeight() - 40 - 60);
+            if (const auto* display = torq::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                room = torq::jmin (room, (int) display->userBounds.getHeight() - 40 - 60);
 
-            const auto shown = juce::jlimit (parameters.getHeight(), juce::jmax (parameters.getHeight(), room),
+            const auto shown = torq::jlimit (parameters.getHeight(), torq::jmax (parameters.getHeight(), room),
                                              (int) e.getParameters().size() * 40);
-            setSize (juce::jmax (400, parameters.getWidth()), shown + 40 + (reading != nullptr ? stripHeight : 0));
+            setSize (torq::jmax (400, parameters.getWidth()), shown + 40 + (reading != nullptr ? stripHeight : 0));
 
             if (reading != nullptr)
                 startTimerHz (20);
@@ -404,9 +404,9 @@ namespace
             stopTimer();
         }
 
-        void paint (juce::Graphics& g) override
+        void paint (torq::Graphics& g) override
         {
-            g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+            g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 
             if (reading == nullptr)
                 return;
@@ -414,14 +414,14 @@ namespace
             // "Reduction", the dB, and a bar growing from the right as the sound is turned down (24 dB full).
             auto strip = getLocalBounds().removeFromBottom (stripHeight).reduced (12, 8);
             g.setColour (Theme::dimText);
-            g.setFont (juce::FontOptions (12.0f));
-            g.drawText ("Reduction", strip.removeFromLeft (80), juce::Justification::centredLeft);
-            g.drawText (juce::String (shownDb, 1) + " dB", strip.removeFromRight (64), juce::Justification::centredRight);
+            g.setFont (torq::FontOptions (12.0f));
+            g.drawText ("Reduction", strip.removeFromLeft (80), torq::Justification::centredLeft);
+            g.drawText (torq::String (shownDb, 1) + " dB", strip.removeFromRight (64), torq::Justification::centredRight);
             auto bar = strip.reduced (8, 0).withSizeKeepingCentre (strip.getWidth() - 16, 6);
             g.setColour (Theme::inset);
             g.fillRect (bar);
             g.setColour (Theme::meterHigh);
-            g.fillRect (bar.removeFromRight (juce::roundToInt (bar.getWidth() * juce::jlimit (0.0, 1.0, -shownDb / 24.0))));
+            g.fillRect (bar.removeFromRight (torq::roundToInt (bar.getWidth() * torq::jlimit (0.0, 1.0, -shownDb / 24.0))));
         }
 
         void resized() override
@@ -443,7 +443,7 @@ namespace
         void timerCallback() override
         {
             // Rounded to a tenth of a dB, so a steady signal doesn't repaint.
-            if (const auto now = std::round (reading() * 10.0) / 10.0; ! juce::exactlyEqual (now, shownDb))
+            if (const auto now = std::round (reading() * 10.0) / 10.0; ! torq::exactlyEqual (now, shownDb))
             {
                 shownDb = now;
                 repaint (getLocalBounds().removeFromBottom (stripHeight));
@@ -451,29 +451,29 @@ namespace
         }
 
         EffectPresets::Bar presets;
-        juce::GenericAudioProcessorEditor parameters;
+        torq::GenericAudioProcessorEditor parameters;
         std::function<double()> reading;
         double shownDb = 0.0;
     };
 }
 
-juce::AudioProcessorEditor* BuiltInEffect::createEditor()
+torq::AudioProcessorEditor* BuiltInEffect::createEditor()
 {
     return new PresetsAndParameters (*this);
 }
 
-void BuiltInEffect::getStateInformation (juce::MemoryBlock& block)
+void BuiltInEffect::getStateInformation (torq::MemoryBlock& block)
 {
-    juce::XmlElement xml (tag);
+    torq::XmlElement xml (tag);
     xml.setAttribute ("version", 1);
 
     for (auto* p : getParameters())
     {
-        if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (p))
+        if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (p))
             xml.setAttribute (f->paramID, (double) f->get());
-        else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p))
+        else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (p))
             xml.setAttribute (c->paramID, c->getIndex());
-        else if (auto* b = dynamic_cast<juce::AudioParameterBool*> (p))
+        else if (auto* b = dynamic_cast<torq::AudioParameterBool*> (p))
             xml.setAttribute (b->paramID, b->get() ? 1 : 0);
     }
 
@@ -488,13 +488,13 @@ bool BuiltInEffect::isRestoringState() noexcept
 
 void BuiltInEffect::stateEdited()
 {
-    if (restoringState == 0 && juce::MessageManager::existsAndIsCurrentThread())
+    if (restoringState == 0 && torq::MessageManager::existsAndIsCurrentThread())
         updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
 void BuiltInEffect::setStateInformation (const void* data, int size)
 {
-    const juce::ScopedValueSetter<int> restoring (restoringState, restoringState + 1);
+    const torq::ScopedValueSetter<int> restoring (restoringState, restoringState + 1);
     const auto xml = getXmlFromBinary (data, size);
 
     if (xml == nullptr || ! PreviousName::hasTag (*xml, tag))
@@ -502,11 +502,11 @@ void BuiltInEffect::setStateInformation (const void* data, int size)
 
     for (auto* p : getParameters())
     {
-        if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (p); f != nullptr && xml->hasAttribute (f->paramID))
+        if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (p); f != nullptr && xml->hasAttribute (f->paramID))
             setExactly (*f, (float) xml->getDoubleAttribute (f->paramID));
-        else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p); c != nullptr && xml->hasAttribute (c->paramID))
-            c->setValueNotifyingHost (c->convertTo0to1 ((float) juce::jlimit (0, c->choices.size() - 1, xml->getIntAttribute (c->paramID))));
-        else if (auto* b = dynamic_cast<juce::AudioParameterBool*> (p); b != nullptr && xml->hasAttribute (b->paramID))
+        else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (p); c != nullptr && xml->hasAttribute (c->paramID))
+            c->setValueNotifyingHost (c->convertTo0to1 ((float) torq::jlimit (0, c->choices.size() - 1, xml->getIntAttribute (c->paramID))));
+        else if (auto* b = dynamic_cast<torq::AudioParameterBool*> (p); b != nullptr && xml->hasAttribute (b->paramID))
             b->setValueNotifyingHost (xml->getIntAttribute (b->paramID) != 0 ? 1.0f : 0.0f);
     }
 
@@ -519,12 +519,12 @@ ParametricEqProcessor::ParametricEqProcessor()
 {
     for (int i = 0; i < numBands; ++i)
     {
-        const auto n = juce::String (i + 1);
+        const auto n = torq::String (i + 1);
         const auto& start = startingBands[(size_t) i];
         auto& p = bandParameters[(size_t) i];
-        const juce::NormalisableRange<float> hz (20.0f, 20000.0f, 0.0f, 0.2f);
-        const juce::NormalisableRange<float> db (-24.0f, 24.0f);
-        const juce::NormalisableRange<float> q (0.1f, 20.0f, 0.0f, 0.3f);
+        const torq::NormalisableRange<float> hz (20.0f, 20000.0f, 0.0f, 0.2f);
+        const torq::NormalisableRange<float> db (-24.0f, 24.0f);
+        const torq::NormalisableRange<float> q (0.1f, 20.0f, 0.0f, 0.3f);
 
         p.on = addBool ("band" + n + "On", "Band " + n + " On", true);
         p.type = addChoice ("band" + n + "Type", "Band " + n + " Type", typeNames, (int) start.type);
@@ -590,9 +590,9 @@ void ParametricEqProcessor::reset()
     linear.reset();
 }
 
-void ParametricEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ParametricEqProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
-    const auto channels = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
+    const auto channels = torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
 
     if (channels != channelsRunning)
     {
@@ -653,7 +653,7 @@ void ParametricEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     }
 }
 
-juce::AudioProcessorEditor* ParametricEqProcessor::createEditor()
+torq::AudioProcessorEditor* ParametricEqProcessor::createEditor()
 {
     return new ParametricEqEditor (*this);
 }
@@ -674,8 +674,8 @@ namespace
 
     bool same (const ParametricEq::BandSetting& a, const ParametricEq::BandSetting& b)
     {
-        return a.on == b.on && a.band.type == b.band.type && juce::exactlyEqual (a.band.frequency, b.band.frequency)
-            && juce::exactlyEqual (a.band.gainDb, b.band.gainDb) && juce::exactlyEqual (a.band.q, b.band.q);
+        return a.on == b.on && a.band.type == b.band.type && torq::exactlyEqual (a.band.frequency, b.band.frequency)
+            && torq::exactlyEqual (a.band.gainDb, b.band.gainDb) && torq::exactlyEqual (a.band.q, b.band.q);
     }
 }
 
@@ -685,7 +685,7 @@ EffectPresets::Values eqPresetValues (const ParametricEq::Settings& s, bool line
 
     for (int i = 0; i < ParametricEqProcessor::numBands; ++i)
     {
-        const auto n = "band" + juce::String (i + 1);
+        const auto n = "band" + torq::String (i + 1);
         const auto& b = s[(size_t) i];
         v[n + "On"] = b.on ? 1.0 : 0.0;
         v[n + "Type"] = (double) (int) b.band.type;
@@ -706,7 +706,7 @@ bool eqLinearPhaseFrom (const EffectPresets::Values& v, bool start)
 
 ParametricEq::Settings eqSettingsFrom (const EffectPresets::Values& v, ParametricEq::Settings s)
 {
-    const auto take = [&v] (const juce::String& id, double& into)
+    const auto take = [&v] (const torq::String& id, double& into)
     {
         if (const auto f = v.find (id); f != v.end() && std::isfinite (f->second))
             into = f->second;
@@ -714,7 +714,7 @@ ParametricEq::Settings eqSettingsFrom (const EffectPresets::Values& v, Parametri
 
     for (int i = 0; i < ParametricEqProcessor::numBands; ++i)
     {
-        const auto n = "band" + juce::String (i + 1);
+        const auto n = "band" + torq::String (i + 1);
         auto& b = s[(size_t) i];
         auto on = b.on ? 1.0 : 0.0, type = (double) (int) b.band.type, channel = (double) (int) b.band.channel;
         take (n + "On", on);
@@ -724,8 +724,8 @@ ParametricEq::Settings eqSettingsFrom (const EffectPresets::Values& v, Parametri
         take (n + "Gain", b.band.gainDb);
         take (n + "Q", b.band.q);
         b.on = on != 0.0;
-        b.band.type = (Equalizer::BandType) juce::jlimit (0, typeNames.size() - 1, (int) std::lround (type));
-        b.band.channel = (Equalizer::Channel) juce::jlimit (0, Equalizer::channelNames().size() - 1, (int) std::lround (channel));
+        b.band.type = (Equalizer::BandType) torq::jlimit (0, typeNames.size() - 1, (int) std::lround (type));
+        b.band.channel = (Equalizer::Channel) torq::jlimit (0, Equalizer::channelNames().size() - 1, (int) std::lround (channel));
     }
 
     return s;
@@ -778,16 +778,16 @@ void ParametricEqEditor::panelChanged()
         if (same (wanted[(size_t) i], shown[(size_t) i]))
             continue;
 
-        for (auto* p : { (juce::AudioProcessorParameter*) &eq.onParameter (i), (juce::AudioProcessorParameter*) &eq.typeParameter (i),
-                         (juce::AudioProcessorParameter*) &eq.frequencyParameter (i), (juce::AudioProcessorParameter*) &eq.gainParameter (i),
-                         (juce::AudioProcessorParameter*) &eq.qParameter (i) })
+        for (auto* p : { (torq::AudioProcessorParameter*) &eq.onParameter (i), (torq::AudioProcessorParameter*) &eq.typeParameter (i),
+                         (torq::AudioProcessorParameter*) &eq.frequencyParameter (i), (torq::AudioProcessorParameter*) &eq.gainParameter (i),
+                         (torq::AudioProcessorParameter*) &eq.qParameter (i) })
             p->beginChangeGesture();
 
         eq.setBand (i, wanted[(size_t) i].on, wanted[(size_t) i].band);
 
-        for (auto* p : { (juce::AudioProcessorParameter*) &eq.onParameter (i), (juce::AudioProcessorParameter*) &eq.typeParameter (i),
-                         (juce::AudioProcessorParameter*) &eq.frequencyParameter (i), (juce::AudioProcessorParameter*) &eq.gainParameter (i),
-                         (juce::AudioProcessorParameter*) &eq.qParameter (i) })
+        for (auto* p : { (torq::AudioProcessorParameter*) &eq.onParameter (i), (torq::AudioProcessorParameter*) &eq.typeParameter (i),
+                         (torq::AudioProcessorParameter*) &eq.frequencyParameter (i), (torq::AudioProcessorParameter*) &eq.gainParameter (i),
+                         (torq::AudioProcessorParameter*) &eq.qParameter (i) })
             p->endChangeGesture();
     }
 
@@ -865,28 +865,28 @@ void CompressorProcessor::refreshSettings()
 {
     const auto now = getSettings();
 
-    if (! juce::exactlyEqual (now.thresholdDb, applied.thresholdDb) || ! juce::exactlyEqual (now.ratio, applied.ratio)
-        || ! juce::exactlyEqual (now.kneeDb, applied.kneeDb) || ! juce::exactlyEqual (now.attackMs, applied.attackMs)
-        || ! juce::exactlyEqual (now.releaseMs, applied.releaseMs) || ! juce::exactlyEqual (now.makeupDb, applied.makeupDb))
+    if (! torq::exactlyEqual (now.thresholdDb, applied.thresholdDb) || ! torq::exactlyEqual (now.ratio, applied.ratio)
+        || ! torq::exactlyEqual (now.kneeDb, applied.kneeDb) || ! torq::exactlyEqual (now.attackMs, applied.attackMs)
+        || ! torq::exactlyEqual (now.releaseMs, applied.releaseMs) || ! torq::exactlyEqual (now.makeupDb, applied.makeupDb))
     {
         applied = now;
         core.set (applied, rate);
     }
 }
 
-void CompressorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void CompressorProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     refreshSettings();
-    const auto channels = juce::jmin (buffer.getNumChannels(), getChannelCountOfBus (true, 0));
+    const auto channels = torq::jmin (buffer.getNumChannels(), getChannelCountOfBus (true, 0));
 
     // The level comes from the sidechain input when it is switched on (silence when nothing feeds it).
     const auto keyed = sidechain->get() && getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
     const auto firstKey = keyed ? getChannelIndexInProcessBlockBuffer (true, 1, 0) : 0;
-    const auto keyChannels = keyed ? juce::jmin (getChannelCountOfBus (true, 1), buffer.getNumChannels() - firstKey) : channels;
+    const auto keyChannels = keyed ? torq::jmin (getChannelCountOfBus (true, 1), buffer.getNumChannels() - firstKey) : channels;
     compress (buffer, channels, firstKey, keyChannels);
 }
 
-bool CompressorProcessor::processLinked (juce::AudioBuffer<float>& audio)
+bool CompressorProcessor::processLinked (torq::AudioBuffer<float>& audio)
 {
     if (sidechain->get() || audio.getNumChannels() > mostLinkedChannels)
         return false;
@@ -896,14 +896,14 @@ bool CompressorProcessor::processLinked (juce::AudioBuffer<float>& audio)
     return true;
 }
 
-void CompressorProcessor::compress (juce::AudioBuffer<float>& buffer, int channels, int firstKey, int keyChannels)
+void CompressorProcessor::compress (torq::AudioBuffer<float>& buffer, int channels, int firstKey, int keyChannels)
 {
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
         double level = 0.0;
 
         for (int ch = firstKey; ch < firstKey + keyChannels; ++ch)
-            level = juce::jmax (level, (double) std::abs (buffer.getSample (ch, i)));
+            level = torq::jmax (level, (double) std::abs (buffer.getSample (ch, i)));
 
         const auto factor = core.next (level);
 
@@ -914,7 +914,7 @@ void CompressorProcessor::compress (juce::AudioBuffer<float>& buffer, int channe
 
 //==============================================================================
 LimiterProcessor::LimiterProcessor (double lookahead)
-    : BuiltInEffect (limiterDescription(), "TORQWAVE_LIMITER"), lookaheadMs (juce::jlimit (0.1, 50.0, lookahead))
+    : BuiltInEffect (limiterDescription(), "TORQWAVE_LIMITER"), lookaheadMs (torq::jlimit (0.1, 50.0, lookahead))
 {
     // The offline Limiter's ranges.
     const Dynamics::Limiter start;
@@ -940,7 +940,7 @@ void LimiterProcessor::prepareToPlay (double sampleRate, int)
     rate = sampleRate;
     const auto ahead = Dynamics::lookaheadFrames (getSettings(), rate);
     setLatencySamples (ahead);
-    delay.setSize (juce::jmax (mostLinkedChannels, getTotalNumInputChannels()), ahead);
+    delay.setSize (torq::jmax (mostLinkedChannels, getTotalNumInputChannels()), ahead);
     reset();
 }
 
@@ -952,12 +952,12 @@ void LimiterProcessor::reset()
     delayPosition = 0;
 }
 
-void LimiterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void LimiterProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
-    limit (buffer, juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()));
+    limit (buffer, torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels()));
 }
 
-bool LimiterProcessor::processLinked (juce::AudioBuffer<float>& audio)
+bool LimiterProcessor::processLinked (torq::AudioBuffer<float>& audio)
 {
     if (audio.getNumChannels() > delay.getNumChannels())
         return false;
@@ -966,12 +966,12 @@ bool LimiterProcessor::processLinked (juce::AudioBuffer<float>& audio)
     return true;
 }
 
-void LimiterProcessor::limit (juce::AudioBuffer<float>& buffer, int channels)
+void LimiterProcessor::limit (torq::AudioBuffer<float>& buffer, int channels)
 {
     const auto settings = getSettings();
     const auto input = std::pow (10.0, settings.inputGainDb / 20.0);
     const auto top = Dynamics::ceilingGain (settings.ceilingDb);
-    const auto unity = juce::exactlyEqual (settings.inputGainDb, 0.0);
+    const auto unity = torq::exactlyEqual (settings.inputGainDb, 0.0);
     core.setRelease (Dynamics::smoothingCoefficient (settings.releaseMs, rate));
 
     for (int i = 0; i < buffer.getNumSamples(); ++i)
@@ -979,7 +979,7 @@ void LimiterProcessor::limit (juce::AudioBuffer<float>& buffer, int channels)
         double peak = 0.0;
 
         for (int ch = 0; ch < channels; ++ch)
-            peak = juce::jmax (peak, (double) std::abs (buffer.getSample (ch, i)));
+            peak = torq::jmax (peak, (double) std::abs (buffer.getSample (ch, i)));
 
         const auto frameGain = core.push (Dynamics::limiterNeed (peak, input, top));
 
@@ -989,10 +989,10 @@ void LimiterProcessor::limit (juce::AudioBuffer<float>& buffer, int channels)
             const auto old = delay.getSample (ch, delayPosition);
             delay.setSample (ch, delayPosition, buffer.getSample (ch, i));
 
-            if (! frameGain.has_value() || (unity && juce::exactlyEqual (*frameGain, 1.0)))
+            if (! frameGain.has_value() || (unity && torq::exactlyEqual (*frameGain, 1.0)))
                 buffer.setSample (ch, i, old);
             else
-                buffer.setSample (ch, i, (float) juce::jlimit (-top, top, (double) old * input * *frameGain));
+                buffer.setSample (ch, i, (float) torq::jlimit (-top, top, (double) old * input * *frameGain));
         }
 
         delayPosition = (delayPosition + 1) % delay.getNumSamples();
@@ -1031,13 +1031,13 @@ void SweptDelayProcessor::setSettings (const Modulation::Delay& s)
 
 void SweptDelayProcessor::prepareToPlay (double sampleRate, int)
 {
-    core.prepare (sampleRate, juce::jmax (1, getTotalNumInputChannels()));
+    core.prepare (sampleRate, torq::jmax (1, getTotalNumInputChannels()));
 }
 
-void SweptDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SweptDelayProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     core.set (getSettings());
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
 
 //==============================================================================
@@ -1045,7 +1045,7 @@ PhaserProcessor::PhaserProcessor()
     : BuiltInEffect (phaserDescription(), "TORQWAVE_PHASER")
 {
     const Modulation::Phaser start;
-    const juce::NormalisableRange<float> hz (20.0f, 20000.0f, 0.0f, 0.2f);
+    const torq::NormalisableRange<float> hz (20.0f, 20000.0f, 0.0f, 0.2f);
     rate = addFloat ("rate", "Rate", { 0.01f, 10.0f, 0.0f, 0.3f }, (float) start.rateHz, "Hz");
     low = addFloat ("low", "Low Frequency", hz, (float) start.lowHz, "Hz");
     high = addFloat ("high", "High Frequency", hz, (float) start.highHz, "Hz");
@@ -1066,7 +1066,7 @@ void PhaserProcessor::setSettings (const Modulation::Phaser& s)
     setExactly (*rate, (float) s.rateHz);
     setExactly (*low, (float) s.lowHz);
     setExactly (*high, (float) s.highHz);
-    stages->setValueNotifyingHost (stages->convertTo0to1 ((float) juce::jlimit (0, stageNames.size() - 1, s.stages / 2 - 1)));
+    stages->setValueNotifyingHost (stages->convertTo0to1 ((float) torq::jlimit (0, stageNames.size() - 1, s.stages / 2 - 1)));
     setExactly (*feedback, (float) s.feedback);
     setExactly (*mix, (float) s.mixPercent);
     setExactly (*spread, (float) s.spreadDegrees);
@@ -1074,13 +1074,13 @@ void PhaserProcessor::setSettings (const Modulation::Phaser& s)
 
 void PhaserProcessor::prepareToPlay (double sampleRate, int)
 {
-    core.prepare (sampleRate, juce::jmax (1, getTotalNumInputChannels()));
+    core.prepare (sampleRate, torq::jmax (1, getTotalNumInputChannels()));
 }
 
-void PhaserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void PhaserProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     core.set (getSettings());   // a high frequency below the low one sweeps the other way
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
 
 //==============================================================================
@@ -1118,20 +1118,20 @@ void ReverbProcessor::prepareToPlay (double sampleRate, int)
     core.set (applied);
 }
 
-void ReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ReverbProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     // Set again only on a change: setting works out the lines' lengths and losses.
     const auto now = getSettings();
 
-    if (! juce::exactlyEqual (now.preDelayMs, applied.preDelayMs) || ! juce::exactlyEqual (now.decaySeconds, applied.decaySeconds)
-        || ! juce::exactlyEqual (now.sizePercent, applied.sizePercent) || ! juce::exactlyEqual (now.dampingPercent, applied.dampingPercent)
-        || ! juce::exactlyEqual (now.widthPercent, applied.widthPercent) || ! juce::exactlyEqual (now.mixPercent, applied.mixPercent))
+    if (! torq::exactlyEqual (now.preDelayMs, applied.preDelayMs) || ! torq::exactlyEqual (now.decaySeconds, applied.decaySeconds)
+        || ! torq::exactlyEqual (now.sizePercent, applied.sizePercent) || ! torq::exactlyEqual (now.dampingPercent, applied.dampingPercent)
+        || ! torq::exactlyEqual (now.widthPercent, applied.widthPercent) || ! torq::exactlyEqual (now.mixPercent, applied.mixPercent))
     {
         applied = now;
         core.set (applied);
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
 
 //==============================================================================
@@ -1155,11 +1155,11 @@ void ConvolutionProcessor::rebuild()
     // Built here, then swapped in, so the audio thread waits only for the swap.
     auto next = std::make_unique<Convolver::Core>();
     const auto usable = Convolver::problemWith (impulse).isEmpty();
-    next->prepare (usable ? Convolver::atRate (impulse, rate) : juce::AudioBuffer<float>(), juce::jmax (1, getTotalNumInputChannels()));
+    next->prepare (usable ? Convolver::atRate (impulse, rate) : torq::AudioBuffer<float>(), torq::jmax (1, getTotalNumInputChannels()));
     setLatencySamples (Convolver::blockSize);
 
     {
-        const juce::SpinLock::ScopedLockType sl (coreLock);
+        const torq::SpinLock::ScopedLockType sl (coreLock);
         std::swap (core, next);
         coreHasImpulse = usable;
     }
@@ -1173,15 +1173,15 @@ void ConvolutionProcessor::prepareToPlay (double sampleRate, int)
 
 void ConvolutionProcessor::reset()
 {
-    const juce::SpinLock::ScopedLockType sl (coreLock);
+    const torq::SpinLock::ScopedLockType sl (coreLock);
     core->reset();
 }
 
-void ConvolutionProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ConvolutionProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
-    const juce::SpinLock::ScopedLockType sl (coreLock);
+    const torq::SpinLock::ScopedLockType sl (coreLock);
     core->setMix (coreHasImpulse ? (double) mix->get() : 0.0);
-    core->process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
+    core->process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels()), buffer.getNumSamples());
 }
 
 double ConvolutionProcessor::getTailLengthSeconds() const
@@ -1189,7 +1189,7 @@ double ConvolutionProcessor::getTailLengthSeconds() const
     return impulse.sampleRate > 0.0 ? impulse.samples.getNumSamples() / impulse.sampleRate : 0.0;
 }
 
-void ConvolutionProcessor::addToState (juce::XmlElement& xml) const
+void ConvolutionProcessor::addToState (torq::XmlElement& xml) const
 {
     // The impulse's samples as they were read, each channel's floats in base 64.
     if (Convolver::problemWith (impulse).isNotEmpty())
@@ -1202,10 +1202,10 @@ void ConvolutionProcessor::addToState (juce::XmlElement& xml) const
 
     for (int ch = 0; ch < impulse.samples.getNumChannels(); ++ch)
         e->createNewChildElement ("CHANNEL")->addTextElement (
-            juce::MemoryBlock (impulse.samples.getReadPointer (ch), (size_t) impulse.samples.getNumSamples() * sizeof (float)).toBase64Encoding());
+            torq::MemoryBlock (impulse.samples.getReadPointer (ch), (size_t) impulse.samples.getNumSamples() * sizeof (float)).toBase64Encoding());
 }
 
-void ConvolutionProcessor::readFromState (const juce::XmlElement& xml)
+void ConvolutionProcessor::readFromState (const torq::XmlElement& xml)
 {
     Convolver::Impulse i;
 
@@ -1222,7 +1222,7 @@ void ConvolutionProcessor::readFromState (const juce::XmlElement& xml)
 
             for (int ch = 0; ch < count; ++ch)
             {
-                juce::MemoryBlock block;
+                torq::MemoryBlock block;
 
                 if (! block.fromBase64Encoding (e->getChildElement (ch)->getAllSubText()) || block.getSize() != (size_t) frames * sizeof (float))
                     return;
@@ -1236,7 +1236,7 @@ void ConvolutionProcessor::readFromState (const juce::XmlElement& xml)
         setImpulse (std::move (i));
 }
 
-juce::AudioProcessorEditor* ConvolutionProcessor::createEditor()
+torq::AudioProcessorEditor* ConvolutionProcessor::createEditor()
 {
     return new ConvolutionEditor (*this);
 }
@@ -1253,7 +1253,7 @@ ConvolutionEditor::ConvolutionEditor (ConvolutionProcessor& owner)
     addAndMakeVisible (mix);
     addAndMakeVisible (mixLabel);
     mix.setTextValueSuffix (" %");
-    mixAttachment = std::make_unique<juce::SliderParameterAttachment> (*owner.mix, mix);
+    mixAttachment = std::make_unique<torq::SliderParameterAttachment> (*owner.mix, mix);
     mix.setNumDecimalPlacesToDisplay (1);
     load.onClick = [this] { chooseImpulse(); };
     showImpulse();
@@ -1266,29 +1266,29 @@ void ConvolutionEditor::showImpulse()
 {
     const auto& i = convolution.getImpulse();
     impulseName.setText (Convolver::problemWith (i).isEmpty()
-                             ? i.name + " (" + juce::String (i.samples.getNumSamples() / i.sampleRate, 2) + " s, "
+                             ? i.name + " (" + torq::String (i.samples.getNumSamples() / i.sampleRate, 2) + " s, "
                                    + (i.samples.getNumChannels() == 1 ? "mono" : "stereo") + ")"
-                             : juce::String ("No impulse response: the sound passes through."),
-                         juce::dontSendNotification);
+                             : torq::String ("No impulse response: the sound passes through."),
+                         torq::dontSendNotification);
 }
 
 void ConvolutionEditor::chooseImpulse()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Load impulse response", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::Component::SafePointer<ConvolutionEditor> (this)] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Load impulse response", torq::File(), "*.wav;*.aif;*.aiff;*.flac");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::Component::SafePointer<ConvolutionEditor> (this)] (const torq::FileChooser& fc)
                           {
                               if (safe == nullptr || ! fc.getResult().existsAsFile())
                                   return;
 
-                              juce::AudioFormatManager formats;
+                              torq::AudioFormatManager formats;
                               AudioFileIO::registerFormats (formats);
-                              juce::String error;
+                              torq::String error;
                               auto impulse = Convolver::read (fc.getResult(), formats, error);
 
                               if (error.isNotEmpty())
                               {
-                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Load Impulse", error);
+                                  torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Load Impulse", error);
                                   return;
                               }
 
@@ -1297,9 +1297,9 @@ void ConvolutionEditor::chooseImpulse()
                           });
 }
 
-void ConvolutionEditor::paint (juce::Graphics& g)
+void ConvolutionEditor::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void ConvolutionEditor::resized()
@@ -1324,7 +1324,7 @@ GraphicEqProcessor::GraphicEqProcessor (int numBands)
     const auto g = (float) GraphicEq::maxGainDb;
 
     for (size_t i = 0; i < centres.size(); ++i)
-        gains.push_back (addFloat ("band" + juce::String ((int) i + 1), juce::String (centres[i]) + " Hz", { -g, g }, 0.0f, "dB"));
+        gains.push_back (addFloat ("band" + torq::String ((int) i + 1), torq::String (centres[i]) + " Hz", { -g, g }, 0.0f, "dB"));
 
     filters.resize (centres.size());
     filtersSetFor.resize (centres.size());
@@ -1358,9 +1358,9 @@ void GraphicEqProcessor::reset()
         f.reset();
 }
 
-void GraphicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void GraphicEqProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
-    const auto channels = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
+    const auto channels = torq::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
     const auto& centres = GraphicEq::centres (getNumBands());
     const auto q = GraphicEq::bandQ (getNumBands());
 
@@ -1382,7 +1382,7 @@ void GraphicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             set.reset();
         }
 
-        if (! set.has_value() || ! juce::exactlyEqual (*set, band.gainDb))
+        if (! set.has_value() || ! torq::exactlyEqual (*set, band.gainDb))
         {
             for (auto& f : bandFilters)
                 f.setBand (band, rate);
@@ -1395,7 +1395,7 @@ void GraphicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     }
 }
 
-juce::AudioProcessorEditor* GraphicEqProcessor::createEditor()
+torq::AudioProcessorEditor* GraphicEqProcessor::createEditor()
 {
     return new GraphicEqEditor (*this);
 }
@@ -1416,7 +1416,7 @@ GraphicEqEditor::GraphicEqEditor (GraphicEqProcessor& owner)
     panel.onChange = [this] { panelChanged(); };
     addAndMakeVisible (presets);
     addAndMakeVisible (panel);
-    setSize (juce::jmax (420, panel.getWidth()), panel.getHeight() + 40);
+    setSize (torq::jmax (420, panel.getWidth()), panel.getHeight() + 40);
     startTimerHz (10);
 }
 
@@ -1432,7 +1432,7 @@ void GraphicEqEditor::panelChanged()
 
     for (size_t i = 0; i < wanted.size() && i < eq.gains.size(); ++i)
     {
-        if (juce::exactlyEqual (wanted[i], shown[i]))
+        if (torq::exactlyEqual (wanted[i], shown[i]))
             continue;
 
         eq.gains[i]->beginChangeGesture();
@@ -1454,9 +1454,9 @@ void GraphicEqEditor::refresh()
     panel.setGains (now);
 }
 
-void GraphicEqEditor::paint (juce::Graphics& g)
+void GraphicEqEditor::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void GraphicEqEditor::resized()
@@ -1479,7 +1479,7 @@ MultibandProcessor::MultibandProcessor()
 
     for (size_t b = 0; b < 3; ++b)
     {
-        const juce::String id (bandNames[b]), name (titles[b]);
+        const torq::String id (bandNames[b]), name (titles[b]);
         const auto& s = start.bands[b];
         bands[b].threshold = addFloat (id + "Threshold", name + " Threshold", { -80.0f, 0.0f }, (float) s.thresholdDb, "dB");
         bands[b].ratio = addFloat (id + "Ratio", name + " Ratio", { 1.0f, 100.0f, 0.0f, 0.25f }, (float) s.ratio, ":1");
@@ -1492,9 +1492,9 @@ MultibandProcessor::MultibandProcessor()
     linearPhase = addBool ("linearPhase", "Linear Phase", start.linearPhase);
 }
 
-std::vector<juce::AudioParameterFloat*> MultibandProcessor::parameterOrder() const
+std::vector<torq::AudioParameterFloat*> MultibandProcessor::parameterOrder() const
 {
-    std::vector<juce::AudioParameterFloat*> order { lowCrossover, highCrossover, output };
+    std::vector<torq::AudioParameterFloat*> order { lowCrossover, highCrossover, output };
 
     for (auto& b : bands)
         order.insert (order.end(), { b.threshold, b.ratio, b.attack, b.release, b.makeup });
@@ -1544,7 +1544,7 @@ void MultibandProcessor::setSettings (const Multiband::Compressor& s)
     *linearPhase = s.linearPhase;
 }
 
-juce::AudioProcessorEditor* MultibandProcessor::createEditor()
+torq::AudioProcessorEditor* MultibandProcessor::createEditor()
 {
     return new MultibandEditor (*this);
 }
@@ -1552,7 +1552,7 @@ juce::AudioProcessorEditor* MultibandProcessor::createEditor()
 void MultibandProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = valuesOf (getParameterSettings());
     core.set (getSettings());
@@ -1560,7 +1560,7 @@ void MultibandProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (core.getLatency());
 }
 
-void MultibandProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void MultibandProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     if (auto now = valuesOf (getParameterSettings()); now != applied)
     {
@@ -1571,7 +1571,7 @@ void MultibandProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             setLatencySamples (core.getLatency());
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
     const auto now = core.getReductionDb();
 
     for (size_t b = 0; b < 3; ++b)
@@ -1624,7 +1624,7 @@ void MultibandEditor::panelChanged()
 
     for (size_t i = 0; i < order.size(); ++i)
     {
-        if (juce::exactlyEqual (wanted[i], panelValues[i]))
+        if (torq::exactlyEqual (wanted[i], panelValues[i]))
             continue;
 
         order[i]->beginChangeGesture();
@@ -1632,7 +1632,7 @@ void MultibandEditor::panelChanged()
         order[i]->endChangeGesture();
     }
 
-    if (! juce::exactlyEqual (wanted.back(), panelValues.back()))
+    if (! torq::exactlyEqual (wanted.back(), panelValues.back()))
     {
         auto& p = effect.linearPhaseParameter();
         p.beginChangeGesture();
@@ -1656,9 +1656,9 @@ void MultibandEditor::refresh()
     }
 }
 
-void MultibandEditor::paint (juce::Graphics& g)
+void MultibandEditor::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void MultibandEditor::resized()
@@ -1684,7 +1684,7 @@ DeEsserProcessor::DeEsserProcessor()
 Multiband::DeEsser DeEsserProcessor::getSettings() const
 {
     // Below 0.45 of the rate, as the offline effect needs it under half.
-    return { juce::jmin ((double) frequency->get(), 0.45 * rate), (double) threshold->get(), (double) reduction->get(), mode->getIndex() == 1, linearPhase->get() };
+    return { torq::jmin ((double) frequency->get(), 0.45 * rate), (double) threshold->get(), (double) reduction->get(), mode->getIndex() == 1, linearPhase->get() };
 }
 
 void DeEsserProcessor::setSettings (const Multiband::DeEsser& s)
@@ -1699,7 +1699,7 @@ void DeEsserProcessor::setSettings (const Multiband::DeEsser& s)
 void DeEsserProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = getSettings();
     core.set (applied);
@@ -1707,12 +1707,12 @@ void DeEsserProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (core.getLatency());
 }
 
-void DeEsserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DeEsserProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto now = getSettings();
 
-    if (! juce::exactlyEqual (now.frequency, applied.frequency) || ! juce::exactlyEqual (now.thresholdDb, applied.thresholdDb)
-        || ! juce::exactlyEqual (now.maxReductionDb, applied.maxReductionDb) || now.wholeSound != applied.wholeSound
+    if (! torq::exactlyEqual (now.frequency, applied.frequency) || ! torq::exactlyEqual (now.thresholdDb, applied.thresholdDb)
+        || ! torq::exactlyEqual (now.maxReductionDb, applied.maxReductionDb) || now.wholeSound != applied.wholeSound
         || now.linearPhase != applied.linearPhase)
     {
         applied = now;
@@ -1723,7 +1723,7 @@ void DeEsserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     core.setListening (listen->get());
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
     reductionDb = core.getReductionDb();
 }
 
@@ -1733,7 +1733,7 @@ void DeEsserProcessor::reset()
     reductionDb = 0.0;
 }
 
-juce::AudioProcessorEditor* DeEsserProcessor::createEditor()
+torq::AudioProcessorEditor* DeEsserProcessor::createEditor()
 {
     return new PresetsAndParameters (*this, [this] { return getReductionDb(); });
 }
@@ -1775,7 +1775,7 @@ void MultibandWidthProcessor::setSettings (const Multiband::Width& w)
     *linearPhase = w.linearPhase;
 }
 
-juce::AudioProcessorEditor* MultibandWidthProcessor::createEditor()
+torq::AudioProcessorEditor* MultibandWidthProcessor::createEditor()
 {
     return new PresetsAndParameters (*this);
 }
@@ -1783,7 +1783,7 @@ juce::AudioProcessorEditor* MultibandWidthProcessor::createEditor()
 void MultibandWidthProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = { lowCrossover->get(), highCrossover->get(), widths[0]->get(), widths[1]->get(), widths[2]->get(), linearPhase->get() ? 1.0f : 0.0f };
     core.set (getSettings());
@@ -1791,7 +1791,7 @@ void MultibandWidthProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (core.getLatency());
 }
 
-void MultibandWidthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void MultibandWidthProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     if (const std::array<float, 6> now { lowCrossover->get(), highCrossover->get(), widths[0]->get(), widths[1]->get(), widths[2]->get(),
                                          linearPhase->get() ? 1.0f : 0.0f }; now != applied)
@@ -1803,7 +1803,7 @@ void MultibandWidthProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
             setLatencySamples (core.getLatency());
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
 }
 
 void MultibandWidthProcessor::reset()
@@ -1822,7 +1822,7 @@ ExciterProcessor::ExciterProcessor()
 
     for (size_t b = 0; b < 3; ++b)
     {
-        const juce::String id (ids[b]), name (names[b]);
+        const torq::String id (ids[b]), name (names[b]);
         bands[b].drive = addFloat (id + "Drive", name + " Drive", { 0.0f, 36.0f }, (float) start.bands[b].driveDb, "dB");
         bands[b].curve = addChoice (id + "Curve", name + " Curve", Exciter::curveNames(), (int) start.bands[b].curve);
         bands[b].mix = addFloat (id + "Mix", name + " Mix", { 0.0f, 100.0f }, (float) start.bands[b].mixPercent, "%");
@@ -1878,7 +1878,7 @@ void ExciterProcessor::setSettings (const Exciter::Settings& s)
     *linearPhase = s.linearPhase;
 }
 
-juce::AudioProcessorEditor* ExciterProcessor::createEditor()
+torq::AudioProcessorEditor* ExciterProcessor::createEditor()
 {
     return new PresetsAndParameters (*this);
 }
@@ -1886,7 +1886,7 @@ juce::AudioProcessorEditor* ExciterProcessor::createEditor()
 void ExciterProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = valuesOfParameters();
     core.set (getSettings());
@@ -1894,7 +1894,7 @@ void ExciterProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (core.getLatency());
 }
 
-void ExciterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ExciterProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     if (auto now = valuesOfParameters(); now != applied)
     {
@@ -1905,7 +1905,7 @@ void ExciterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             setLatencySamples (core.getLatency());
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
 }
 
 void ExciterProcessor::reset()
@@ -1937,7 +1937,7 @@ void MaximizerProcessor::setSettings (const Maximizer::Settings& s)
     setExactly (*emphasis, (float) s.emphasisPercent);
 }
 
-juce::AudioProcessorEditor* MaximizerProcessor::createEditor()
+torq::AudioProcessorEditor* MaximizerProcessor::createEditor()
 {
     return new PresetsAndParameters (*this, [this] { return getReductionDb(); });
 }
@@ -1945,7 +1945,7 @@ juce::AudioProcessorEditor* MaximizerProcessor::createEditor()
 void MaximizerProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = getSettings();
     core.set (applied);
@@ -1953,12 +1953,12 @@ void MaximizerProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (Maximizer::latencyFrames (applied.character, rate));
 }
 
-void MaximizerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void MaximizerProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto now = getSettings();
 
-    if (! juce::exactlyEqual (now.gainDb, applied.gainDb) || ! juce::exactlyEqual (now.ceilingDb, applied.ceilingDb) || now.character != applied.character
-        || ! juce::exactlyEqual (now.emphasisPercent, applied.emphasisPercent))
+    if (! torq::exactlyEqual (now.gainDb, applied.gainDb) || ! torq::exactlyEqual (now.ceilingDb, applied.ceilingDb) || now.character != applied.character
+        || ! torq::exactlyEqual (now.emphasisPercent, applied.emphasisPercent))
     {
         const auto characterChanged = now.character != applied.character;
         applied = now;
@@ -1968,7 +1968,7 @@ void MaximizerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             setLatencySamples (Maximizer::latencyFrames (applied.character, rate));
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
     reductionDb = core.getReductionDb();
 }
 
@@ -1989,7 +1989,7 @@ TransientShaperProcessor::TransientShaperProcessor()
 
     for (size_t b = 0; b < 3; ++b)
     {
-        const juce::String id (ids[b]), name (names[b]);
+        const torq::String id (ids[b]), name (names[b]);
         bands[b].first = addFloat (id + "Attack", name + " Attack", { -12.0f, 12.0f }, (float) start.bands[b].attackDb, "dB");
         bands[b].second = addFloat (id + "Sustain", name + " Sustain", { -12.0f, 12.0f }, (float) start.bands[b].sustainDb, "dB");
     }
@@ -2043,7 +2043,7 @@ void TransientShaperProcessor::setSettings (const TransientShaper::Settings& s)
     *linearPhase = s.linearPhase;
 }
 
-juce::AudioProcessorEditor* TransientShaperProcessor::createEditor()
+torq::AudioProcessorEditor* TransientShaperProcessor::createEditor()
 {
     return new PresetsAndParameters (*this);
 }
@@ -2051,7 +2051,7 @@ juce::AudioProcessorEditor* TransientShaperProcessor::createEditor()
 void TransientShaperProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = valuesOfParameters();
     core.set (getSettings());
@@ -2059,7 +2059,7 @@ void TransientShaperProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (core.getLatency());
 }
 
-void TransientShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TransientShaperProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     if (auto now = valuesOfParameters(); now != applied)
     {
@@ -2070,7 +2070,7 @@ void TransientShaperProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
             setLatencySamples (core.getLatency());
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
 }
 
 void TransientShaperProcessor::reset()
@@ -2086,7 +2086,7 @@ DynamicEqProcessor::DynamicEqProcessor()
 
     for (size_t i = 0; i < bands.size(); ++i)
     {
-        const auto id = "band" + juce::String ((int) i + 1), name = "Band " + juce::String ((int) i + 1);
+        const auto id = "band" + torq::String ((int) i + 1), name = "Band " + torq::String ((int) i + 1);
         const auto& b = start.bands[i];
         auto& p = bands[i];
         p.on = addBool (id + "On", name + " On", b.on);
@@ -2172,7 +2172,7 @@ DynamicEq::Panel::Readings DynamicEqProcessor::getReadings() const noexcept
     return r;
 }
 
-juce::AudioProcessorEditor* DynamicEqProcessor::createEditor()
+torq::AudioProcessorEditor* DynamicEqProcessor::createEditor()
 {
     return new DynamicEqEditor (*this);
 }
@@ -2180,14 +2180,14 @@ juce::AudioProcessorEditor* DynamicEqProcessor::createEditor()
 void DynamicEqProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, getTotalNumInputChannels());
+    channelsPrepared = torq::jmax (1, getTotalNumInputChannels());
     core.prepare (channelsPrepared, rate);
     applied = parameterValues();
     core.set (getSettings());
     core.reset();
 }
 
-void DynamicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DynamicEqProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     if (auto now = parameterValues(); now != applied)
     {
@@ -2195,7 +2195,7 @@ void DynamicEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         core.set (getSettings());
     }
 
-    core.process (buffer.getArrayOfWritePointers(), juce::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
+    core.process (buffer.getArrayOfWritePointers(), torq::jmin (buffer.getNumChannels(), channelsPrepared), buffer.getNumSamples());
     const auto& gains = core.getGainDb();
     const auto levels = core.getLevelDb();
 
@@ -2257,9 +2257,9 @@ void DynamicEqEditor::refresh()
     }
 }
 
-void DynamicEqEditor::paint (juce::Graphics& g)
+void DynamicEqEditor::paint (torq::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (getLookAndFeel().findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void DynamicEqEditor::resized()

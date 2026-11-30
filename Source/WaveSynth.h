@@ -60,38 +60,38 @@ namespace WaveSynth
     constexpr int lfoSource (int l) noexcept      { return l < numFirstLfos ? lfo1 + l : lfo3 + (l - numFirstLfos); }
     /** The LFO (0 to 3) a source is, or -1. */
     constexpr int lfoOf (int source) noexcept     { return source == lfo1 || source == lfo2 ? source - lfo1 : source == lfo3 || source == lfo4 ? numFirstLfos + source - lfo3 : -1; }
-    const juce::StringArray& sourceNames();
+    const torq::StringArray& sourceNames();
 
     /** The parameters a slot can move, by ID, and their names in its menu, in menu order (added
         to at the end only, since sessions keep the index). */
-    const juce::StringArray& destinationIds();
-    const juce::StringArray& destinationNames();
+    const torq::StringArray& destinationIds();
+    const torq::StringArray& destinationNames();
     /** The menu's sections: a heading before the destination at each index. */
-    const std::vector<std::pair<int, juce::String>>& destinationSections();
+    const std::vector<std::pair<int, torq::String>>& destinationSections();
 
     enum class Warp { off, sync, bend, squeeze, mirror, fm, crush, fold };
-    const juce::StringArray& warpNames();
+    const torq::StringArray& warpNames();
     /** An oscillator's FM From choices: "Before" (the one before it: 1 takes 3, 2 takes 1, 3 takes 2, as
         it always has, and each of 4 to 9 the one before it), then Osc 1 to Osc 9. */
-    const juce::StringArray& fmFromNames();
+    const torq::StringArray& fmFromNames();
     /** The oscillator (1 to 9) a parameter ID belongs to, or 0. */
-    int oscillatorOf (const juce::String& parameterId);
+    int oscillatorOf (const torq::String& parameterId);
     /** True for a parameter added with oscillators 4 to 9 (theirs, and each oscillator's FM From). */
-    bool isAddedWithNine (const juce::String& parameterId);
+    bool isAddedWithNine (const torq::String& parameterId);
     /** How many destinations a slot's menu had when a saved state (as a session keeps it: base64) was made: 46
         before nine oscillators, 100 before 0.23.0 (LFOs 3 and 4, the slots' depths), numDestinations since; 0 if it isn't Torqwave Synth's. An
         automation lane on a slot's Source or Destination holds values normalised over the menu as it was, which
         slotChoiceFrom puts back on the same source or destination in the menus there are now. */
-    int destinationsWhenSaved (const juce::String& base64State);
+    int destinationsWhenSaved (const torq::String& base64State);
     /** A slot's Source or Destination lane's value, saved when the menu had `destinationsThen` destinations (and,
         before LFOs 3 and 4, sources up to Random), as the same choice now; any other parameter's as it is. */
-    float slotChoiceFrom (const juce::String& parameterId, float normalised, int destinationsThen);
+    float slotChoiceFrom (const torq::String& parameterId, float normalised, int destinationsThen);
 
     enum class FilterType { off, ladder24, ladder12, ladderHigh, ladderBand, svfLow, svfBand, svfHigh, svfNotch, comb };
-    const juce::StringArray& filterNames();
+    const torq::StringArray& filterNames();
 
-    const juce::StringArray& lfoShapeNames();
-    const juce::StringArray& divisionNames();
+    const torq::StringArray& lfoShapeNames();
+    const torq::StringArray& divisionNames();
     /** A division's length in beats. */
     double divisionBeats (int index);
 
@@ -99,9 +99,9 @@ namespace WaveSynth
         defaults), plus its macros' names. */
     struct Patch
     {
-        juce::String name, category;
+        torq::String name, category;
         EffectPresets::Values values;
-        std::array<juce::String, numMacros> macroNames;
+        std::array<torq::String, numMacros> macroNames;
     };
 
     /** The factory patches, by category in browser order. */
@@ -109,10 +109,10 @@ namespace WaveSynth
     /** The Complex patches: a list of their own after the factory patches (whose indices they leave as
         they are), four oscillators or more in each, by category in browser order. */
     const std::vector<Patch>& complexPatches();
-    const juce::StringArray& patchCategories();
+    const torq::StringArray& patchCategories();
     /** The name a factory patch has now: a patch renamed since a session, preset or favourite was
         saved is found under its new name; any other name is given back as it is. */
-    juce::String patchNamedNow (const juce::String& name);
+    torq::String patchNamedNow (const torq::String& name);
 
     /** A mono audio texture for the synth's sample-based Noise Player (optional; when null, the
         built-in white/pink/crackle/digital generator plays instead). */
@@ -120,7 +120,7 @@ namespace WaveSynth
     {
         std::vector<float> samples;
         double sampleRate = 48000.0;
-        juce::String name;
+        torq::String name;
     };
 
     /** What the window reads as the synth plays: each destination's modulated value (normalised;
@@ -155,24 +155,24 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         /** Its automation menus' groups: each oscillator, then sub and noise, the filters, amp and voice,
             the envelopes, the LFOs, the modulation slots, the macros and the effects. */
-        juce::StringArray parameterGroups() const override;
-        juce::String parameterGroupOf (const juce::String& parameterId) const override;
+        torq::StringArray parameterGroups() const override;
+        torq::String parameterGroupOf (const torq::String& parameterId) const override;
 
         /** How many notes are sounding (not counting voices fading out). */
         int getNumSounding() const;
 
         /** A parameter by its ID (nullptr if there is none). */
-        juce::RangedAudioParameter* parameter (const juce::String& id) const;
+        torq::RangedAudioParameter* parameter (const torq::String& id) const;
 
         /** Loads a factory patch (every parameter to its default, then the patch's), by index or name; by
             name, a Complex patch too. */
         void loadPatch (int index);
-        bool loadPatch (const juce::String& name);
+        bool loadPatch (const torq::String& name);
 
         /** What the next and previous arrows go through (the window's, and the arrow keys'): every
             factory patch in the browser's order, or, while the favourites are being browsed and
@@ -193,19 +193,19 @@ namespace BuiltInEffects
             ends; from a sound that isn't in the list, the first (or last). Its index, or -1 if
             the list is empty. */
         int stepPatch (int by);
-        const juce::String& getPatchName() const noexcept            { return patchName; }
-        void setPatchName (const juce::String& name)                  { patchName = name; }
-        const juce::String& getMacroName (int i) const               { return macroNames[(size_t) i]; }
-        void setMacroName (int i, const juce::String& n)              { macroNames[(size_t) i] = n; }
+        const torq::String& getPatchName() const noexcept            { return patchName; }
+        void setPatchName (const torq::String& name)                  { patchName = name; }
+        const torq::String& getMacroName (int i) const               { return macroNames[(size_t) i]; }
+        void setMacroName (int i, const torq::String& n)              { macroNames[(size_t) i] = n; }
 
         /** Routes a source to a destination parameter in the first free slot (or the slot already
             joining them); the slot's index, or -1 when every slot is taken. */
-        int addModulation (int source, const juce::String& destinationId, float amount = 0.25f);
+        int addModulation (int source, const torq::String& destinationId, float amount = 0.25f);
         void removeModulation (int slot);
         void setModulationAmount (int slot, float amount);
 
         /** The slots reaching a parameter: (slot, source, amount -1 to 1). */
-        std::vector<std::tuple<int, int, float>> modulationOf (const juce::String& id) const;
+        std::vector<std::tuple<int, int, float>> modulationOf (const torq::String& id) const;
 
         WaveSynth::Readings& getReadings() noexcept                  { return readings; }
 
@@ -252,40 +252,40 @@ namespace BuiltInEffects
         struct Engine;
 
     protected:
-        void addToState (juce::XmlElement&) const override;
-        void readFromState (const juce::XmlElement&) override;
+        void addToState (torq::XmlElement&) const override;
+        void readFromState (const torq::XmlElement&) override;
 
     private:
-        std::unique_ptr<juce::XmlElement> sampledElement (int oscillator) const;
+        std::unique_ptr<torq::XmlElement> sampledElement (int oscillator) const;
         void setAllToDefault();
         /** Oscillators 4 to 9 (with their Sampled tables) and every FM From to their defaults: for a state
             or a whole patch saved before they were added. */
         void resetAddedWithNine();
 
         std::unique_ptr<Engine> engine;
-        std::map<juce::String, juce::RangedAudioParameter*> byId;
-        juce::String patchName { "Init" };
-        std::array<juce::String, WaveSynth::numMacros> macroNames;
+        std::map<torq::String, torq::RangedAudioParameter*> byId;
+        torq::String patchName { "Init" };
+        std::array<torq::String, WaveSynth::numMacros> macroNames;
         WaveSynth::Readings readings;
 
         // The sampled tables: swapped under the lock, which the audio thread only tries. One taken
         // away is kept until the voices have moved on from it.
         std::array<std::shared_ptr<const WaveTables::Sampled>, WaveSynth::numOscillators> sampled;
-        std::vector<std::pair<juce::uint32, std::shared_ptr<const WaveTables::Sampled>>> retired;
+        std::vector<std::pair<torq::uint32, std::shared_ptr<const WaveTables::Sampled>>> retired;
         std::shared_ptr<const WaveSynth::NoiseSample> noiseSample;
-        std::vector<std::pair<juce::uint32, std::shared_ptr<const WaveSynth::NoiseSample>>> retiredNoise;
-        juce::SpinLock sampledLock;
-        std::atomic<juce::uint32> sampledGeneration { 0 }, sampledSeen { 0 };
+        std::vector<std::pair<torq::uint32, std::shared_ptr<const WaveSynth::NoiseSample>>> retiredNoise;
+        torq::SpinLock sampledLock;
+        std::atomic<torq::uint32> sampledGeneration { 0 }, sampledSeen { 0 };
 
         bool browsingFavourites = false, browsingDecrypted = false, browsingComplex = false;
         std::array<std::array<float, WaveSynth::numDestinations>, maxScenes> sceneValues {};
         std::array<bool, maxScenes> sceneCaptured {};
-        juce::SpinLock sceneLock;
+        torq::SpinLock sceneLock;
         std::unique_ptr<SignalConsole::Console> console;
         std::atomic<SignalConsole::Console*> consoleForAudio { nullptr };
         double preparedRate = 0.0;
         int preparedBlock = 512;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BasicSynthProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BasicSynthProcessor)
     };
 }

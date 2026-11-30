@@ -34,10 +34,10 @@ namespace
     int classOf (int pitch) noexcept   { return ((pitch % 12) + 12) % 12; }
 
     /** A pitch class written at the start of text ("A", "Bb", "F#"), and how many characters it took. */
-    std::optional<std::pair<int, int>> readPitchClass (const juce::String& text)
+    std::optional<std::pair<int, int>> readPitchClass (const torq::String& text)
     {
         static const int letters[] = { 9, 11, 0, 2, 4, 5, 7 };   // A to G
-        const auto first = juce::CharacterFunctions::toUpperCase (text[0]);
+        const auto first = torq::CharacterFunctions::toUpperCase (text[0]);
 
         if (first < 'A' || first > 'G')
             return std::nullopt;
@@ -45,15 +45,15 @@ namespace
         auto pc = letters[first - 'A'];
         auto used = 1;
 
-        if (text[1] == '#' || text[1] == (juce::juce_wchar) 0x266F)       { ++pc; ++used; }
-        else if (text[1] == 'b' || text[1] == (juce::juce_wchar) 0x266D)  { --pc; ++used; }
+        if (text[1] == '#' || text[1] == (torq::torq_wchar) 0x266F)       { ++pc; ++used; }
+        else if (text[1] == 'b' || text[1] == (torq::torq_wchar) 0x266D)  { --pc; ++used; }
 
         return std::make_pair (classOf (pc), used);
     }
 
-    juce::int64 spread (juce::Random& r, juce::int64 amount)
+    torq::int64 spread (torq::Random& r, torq::int64 amount)
     {
-        return (juce::int64) std::llround ((r.nextDouble() * 2.0 - 1.0) * (double) amount);
+        return (torq::int64) std::llround ((r.nextDouble() * 2.0 - 1.0) * (double) amount);
     }
 }
 
@@ -100,19 +100,19 @@ int Scale::step (int pitch, int degrees) const noexcept
 
 int Scale::degree (int number, int octave) const noexcept
 {
-    const auto size = juce::jmax (1, (int) steps.size());
-    const auto n = juce::jmax (0, number - 1);
+    const auto size = torq::jmax (1, (int) steps.size());
+    const auto n = torq::jmax (0, number - 1);
     return 12 * (octave + 1) + root + steps[(size_t) (n % size)] + 12 * (n / size);
 }
 
-juce::String Scale::name() const
+torq::String Scale::name() const
 {
-    return juce::String (pitchNames[classOf (root)]) + " " + mode;
+    return torq::String (pitchNames[classOf (root)]) + " " + mode;
 }
 
-juce::StringArray modes()
+torq::StringArray modes()
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto& m : allModes())
         names.add (m.name);
@@ -120,7 +120,7 @@ juce::StringArray modes()
     return names;
 }
 
-std::optional<Scale> parseKey (const juce::String& text)
+std::optional<Scale> parseKey (const torq::String& text)
 {
     const auto t = text.trim();
     const auto pc = readPitchClass (t);
@@ -149,7 +149,7 @@ Scale guessKey (const std::vector<ClipNote>& notes)
 
     for (auto& n : notes)
     {
-        weight[(size_t) classOf (n.pitch)] += (double) juce::jmax ((juce::int64) 1, n.length);
+        weight[(size_t) classOf (n.pitch)] += (double) torq::jmax ((torq::int64) 1, n.length);
 
         if (first == nullptr || n.start < first->start)
             first = &n;
@@ -171,7 +171,7 @@ Scale guessKey (const std::vector<ClipNote>& notes)
 
             const auto onFirst = first != nullptr && classOf (first->pitch) == root;
 
-            if (score > bestScore || (juce::exactlyEqual (score, bestScore) && onFirst && ! bestOnFirst))
+            if (score > bestScore || (torq::exactlyEqual (score, bestScore) && onFirst && ! bestOnFirst))
             {
                 best = s;
                 bestScore = score;
@@ -183,39 +183,39 @@ Scale guessKey (const std::vector<ClipNote>& notes)
 }
 
 //==============================================================================
-std::vector<Chord> parseProgression (const juce::String& text, const Scale& scale, int octave, juce::String& error)
+std::vector<Chord> parseProgression (const torq::String& text, const Scale& scale, int octave, torq::String& error)
 {
     error.clear();
 
     if (scale.steps.size() != 7)
     {
-        error = "Roman numerals need a scale of seven notes; " + scale.name() + " has " + juce::String ((int) scale.steps.size()) + ".";
+        error = "Roman numerals need a scale of seven notes; " + scale.name() + " has " + torq::String ((int) scale.steps.size()) + ".";
         return {};
     }
 
     auto spaced = text;
 
     for (auto separator : { "-", ",", "|", "\xe2\x80\x93", "\xe2\x80\x94" })
-        spaced = spaced.replace (juce::String::fromUTF8 (separator), " ");
+        spaced = spaced.replace (torq::String::fromUTF8 (separator), " ");
 
     std::vector<Chord> chords;
 
-    for (auto token : juce::StringArray::fromTokens (spaced, " \t\n", {}))
+    for (auto token : torq::StringArray::fromTokens (spaced, " \t\n", {}))
     {
         if (token.isEmpty())
             continue;
 
         int i = 0, accidental = 0;
 
-        if ((token[0] == 'b' || token[0] == (juce::juce_wchar) 0x266D) && juce::String ("IViv").containsChar (token[1]))       { accidental = -1; ++i; }
-        else if ((token[0] == '#' || token[0] == (juce::juce_wchar) 0x266F) && juce::String ("IViv").containsChar (token[1]))  { accidental = 1; ++i; }
+        if ((token[0] == 'b' || token[0] == (torq::torq_wchar) 0x266D) && torq::String ("IViv").containsChar (token[1]))       { accidental = -1; ++i; }
+        else if ((token[0] == '#' || token[0] == (torq::torq_wchar) 0x266F) && torq::String ("IViv").containsChar (token[1]))  { accidental = 1; ++i; }
 
-        juce::String numeral;
+        torq::String numeral;
 
-        while (i < token.length() && juce::String ("IViv").containsChar (token[i]))
-            numeral << juce::String::charToString (token[i++]);
+        while (i < token.length() && torq::String ("IViv").containsChar (token[i]))
+            numeral << torq::String::charToString (token[i++]);
 
-        const auto value = juce::StringArray { "I", "II", "III", "IV", "V", "VI", "VII" }.indexOf (numeral.toUpperCase()) + 1;
+        const auto value = torq::StringArray { "I", "II", "III", "IV", "V", "VI", "VII" }.indexOf (numeral.toUpperCase()) + 1;
 
         if (value <= 0 || (numeral != numeral.toUpperCase() && numeral != numeral.toLowerCase()))
         {
@@ -226,7 +226,7 @@ std::vector<Chord> parseProgression (const juce::String& text, const Scale& scal
         auto rest = token.substring (i).trimCharactersAtStart ("/").toLowerCase();
         std::vector<int> triad = numeral == numeral.toUpperCase() ? std::vector<int> { 0, 4, 7 } : std::vector<int> { 0, 3, 7 };
         int seventh = -1;
-        const auto take = [&rest] (const juce::String& part)
+        const auto take = [&rest] (const torq::String& part)
         {
             if (! rest.contains (part))
                 return false;
@@ -234,7 +234,7 @@ std::vector<Chord> parseProgression (const juce::String& text, const Scale& scal
             rest = rest.replaceFirstOccurrenceOf (part, {});
             return true;
         };
-        const auto halfDiminished = juce::String::fromUTF8 ("\xc3\xb8"), diminished = juce::String::fromUTF8 ("\xc2\xb0");
+        const auto halfDiminished = torq::String::fromUTF8 ("\xc3\xb8"), diminished = torq::String::fromUTF8 ("\xc2\xb0");
 
         // The symbols one at a time, then a 7: a half-diminished sign brings its seventh; with the diminished sign or dim, a 7 is diminished.
         auto halfDim = false;
@@ -262,7 +262,7 @@ std::vector<Chord> parseProgression (const juce::String& text, const Scale& scal
         if (rest.trim().isNotEmpty())
         {
             error = "\"" + token + "\": \"" + rest.trim() + "\" can't be read "
-                    + juce::String::fromUTF8 ("(use 7, maj7, dim or \xc2\xb0, \xc3\xb8 or m7b5, aug or +, sus2, sus4).");
+                    + torq::String::fromUTF8 ("(use 7, maj7, dim or \xc2\xb0, \xc3\xb8 or m7b5, aug or +, sus2, sus4).");
             return {};
         }
 
@@ -271,10 +271,10 @@ std::vector<Chord> parseProgression (const juce::String& text, const Scale& scal
         c.symbol = token;
 
         for (auto interval : triad)
-            c.pitches.push_back (juce::jlimit (0, 127, root + interval));
+            c.pitches.push_back (torq::jlimit (0, 127, root + interval));
 
         if (seventh >= 0)
-            c.pitches.push_back (juce::jlimit (0, 127, root + seventh));
+            c.pitches.push_back (torq::jlimit (0, 127, root + seventh));
 
         chords.push_back (std::move (c));
     }
@@ -285,20 +285,20 @@ std::vector<Chord> parseProgression (const juce::String& text, const Scale& scal
     return chords;
 }
 
-std::vector<ClipNote> chordNotes (const std::vector<Chord>& chords, juce::int64 start, juce::int64 each, float velocity)
+std::vector<ClipNote> chordNotes (const std::vector<Chord>& chords, torq::int64 start, torq::int64 each, float velocity)
 {
     std::vector<ClipNote> notes;
-    each = juce::jmax ((juce::int64) 1, each);
+    each = torq::jmax ((torq::int64) 1, each);
 
     for (size_t i = 0; i < chords.size(); ++i)
         for (auto p : chords[i].pitches)
-            notes.push_back ({ p, start + (juce::int64) i * each, each, velocity });
+            notes.push_back ({ p, start + (torq::int64) i * each, each, velocity });
 
     return notes;
 }
 
 //==============================================================================
-juce::StringArray arpOrderNames()
+torq::StringArray arpOrderNames()
 {
     return { "Up", "Down", "Up and Down", "Random" };
 }
@@ -311,7 +311,7 @@ std::vector<ClipNote> arpeggiate (const std::vector<ClipNote>& notes, const Arp&
     auto sorted = notes;
     std::stable_sort (sorted.begin(), sorted.end(), [] (const ClipNote& a, const ClipNote& b) { return a.start < b.start; });
 
-    juce::Random random ((juce::int64) arp.seed);
+    torq::Random random ((torq::int64) arp.seed);
     std::vector<ClipNote> out;
     int previous = -1;
 
@@ -325,7 +325,7 @@ std::vector<ClipNote> arpeggiate (const std::vector<ClipNote>& notes, const Arp&
 
         for (; g < sorted.size() && sorted[g].start - groupStart <= arp.step / 2; ++g, ++count)
         {
-            groupEnd = juce::jmax (groupEnd, sorted[g].start + juce::jmax ((juce::int64) 1, sorted[g].length));
+            groupEnd = torq::jmax (groupEnd, sorted[g].start + torq::jmax ((torq::int64) 1, sorted[g].length));
             pitches.push_back (sorted[g].pitch);
             velocity += sorted[g].velocity;
         }
@@ -336,7 +336,7 @@ std::vector<ClipNote> arpeggiate (const std::vector<ClipNote>& notes, const Arp&
 
         std::vector<int> pool;
 
-        for (int o = 0; o < juce::jlimit (1, 4, arp.octaves); ++o)
+        for (int o = 0; o < torq::jlimit (1, 4, arp.octaves); ++o)
             for (auto p : pitches)
                 if (p + 12 * o <= 127)
                     pool.push_back (p + 12 * o);
@@ -371,7 +371,7 @@ std::vector<ClipNote> arpeggiate (const std::vector<ClipNote>& notes, const Arp&
                 pitch = order[(size_t) k % order.size()];
             }
 
-            const auto length = juce::jlimit ((juce::int64) 1, groupEnd - t, (juce::int64) std::llround ((double) arp.step * juce::jlimit (0.05, 1.0, arp.gate)));
+            const auto length = torq::jlimit ((torq::int64) 1, groupEnd - t, (torq::int64) std::llround ((double) arp.step * torq::jlimit (0.05, 1.0, arp.gate)));
             out.push_back ({ pitch, t, length, velocity });
         }
     }
@@ -380,9 +380,9 @@ std::vector<ClipNote> arpeggiate (const std::vector<ClipNote>& notes, const Arp&
 }
 
 //==============================================================================
-void humanize (std::vector<ClipNote>& notes, const std::set<int>& which, const Humanize& h, juce::int64 length)
+void humanize (std::vector<ClipNote>& notes, const std::set<int>& which, const Humanize& h, torq::int64 length)
 {
-    juce::Random random ((juce::int64) h.seed);
+    torq::Random random ((torq::int64) h.seed);
 
     for (int i = 0; i < (int) notes.size(); ++i)
     {
@@ -393,9 +393,9 @@ void humanize (std::vector<ClipNote>& notes, const std::set<int>& which, const H
             continue;
 
         auto& n = notes[(size_t) i];
-        n.start = juce::jlimit ((juce::int64) 0, juce::jmax ((juce::int64) 0, length - 1), n.start + dt);
-        n.length = juce::jlimit ((juce::int64) 1, juce::jmax ((juce::int64) 1, length - n.start), n.length);
-        n.velocity = juce::jlimit (1.0f / 127.0f, 1.0f, n.velocity * (1.0f + dv));
+        n.start = torq::jlimit ((torq::int64) 0, torq::jmax ((torq::int64) 0, length - 1), n.start + dt);
+        n.length = torq::jlimit ((torq::int64) 1, torq::jmax ((torq::int64) 1, length - n.start), n.length);
+        n.velocity = torq::jlimit (1.0f / 127.0f, 1.0f, n.velocity * (1.0f + dv));
     }
 }
 
@@ -406,9 +406,9 @@ void fitToScale (std::vector<ClipNote>& notes, const std::set<int>& which, const
             notes[(size_t) i].pitch = scale.snap (notes[(size_t) i].pitch);
 }
 
-std::vector<ClipNote> vary (const std::vector<ClipNote>& notes, const Vary& v, juce::int64 length)
+std::vector<ClipNote> vary (const std::vector<ClipNote>& notes, const Vary& v, torq::int64 length)
 {
-    juce::Random random ((juce::int64) v.seed);
+    torq::Random random ((torq::int64) v.seed);
     std::vector<ClipNote> kept;
 
     for (auto n : notes)
@@ -421,7 +421,7 @@ std::vector<ClipNote> vary (const std::vector<ClipNote>& notes, const Vary& v, j
         if (dropped)
             continue;
 
-        n.velocity = juce::jlimit (1.0f / 127.0f, 1.0f, n.velocity * (1.0f + dv));
+        n.velocity = torq::jlimit (1.0f / 127.0f, 1.0f, n.velocity * (1.0f + dv));
 
         if (moves)
             n.pitch = v.scale.step (n.pitch, up ? 1 : -1);
@@ -438,7 +438,7 @@ std::vector<ClipNote> vary (const std::vector<ClipNote>& notes, const Vary& v, j
         std::stable_sort (byStart.begin(), byStart.end(), [] (const ClipNote& a, const ClipNote& b) { return a.start < b.start; });
         std::vector<ClipNote> added;
 
-        for (juce::int64 t = 0; t < length; t += v.step)
+        for (torq::int64 t = 0; t < length; t += v.step)
         {
             const auto taken = std::any_of (byStart.begin(), byStart.end(), [&] (const ClipNote& n) { return n.start >= t && n.start < t + v.step; });
             const auto draw = random.nextFloat();
@@ -452,8 +452,8 @@ std::vector<ClipNote> vary (const std::vector<ClipNote>& notes, const Vary& v, j
                 if (n.start < t)
                     model = &n;
 
-            added.push_back ({ model->pitch, t, juce::jlimit ((juce::int64) 1, juce::jmax ((juce::int64) 1, length - t), juce::jmin (v.step, model->length)),
-                               juce::jmax (1.0f / 127.0f, model->velocity * 0.6f), model->probability });
+            added.push_back ({ model->pitch, t, torq::jlimit ((torq::int64) 1, torq::jmax ((torq::int64) 1, length - t), torq::jmin (v.step, model->length)),
+                               torq::jmax (1.0f / 127.0f, model->velocity * 0.6f), model->probability });
         }
 
         kept.insert (kept.end(), added.begin(), added.end());
@@ -512,26 +512,26 @@ std::vector<GrooveTemplate> groovePresets()
     return list;
 }
 
-GrooveTemplate grooveFromOffsets (const juce::String& name, const std::vector<double>& offsets, int stepsPerBeat)
+GrooveTemplate grooveFromOffsets (const torq::String& name, const std::vector<double>& offsets, int stepsPerBeat)
 {
     GrooveTemplate g;
-    g.name = name.isNotEmpty() ? name : juce::String ("Extracted Groove");
-    g.stepsPerBeat = juce::jmax (1, stepsPerBeat);
+    g.name = name.isNotEmpty() ? name : torq::String ("Extracted Groove");
+    g.stepsPerBeat = torq::jmax (1, stepsPerBeat);
     g.beatOffsets.assign (16, 0.0);
     g.velocityScales.assign (16, 1.0f);
-    for (size_t i = 0; i < juce::jmin (offsets.size(), g.beatOffsets.size()); ++i)
-        g.beatOffsets[i] = juce::jlimit (-0.2, 0.2, offsets[i]);
+    for (size_t i = 0; i < torq::jmin (offsets.size(), g.beatOffsets.size()); ++i)
+        g.beatOffsets[i] = torq::jlimit (-0.2, 0.2, offsets[i]);
     return g;
 }
 
 void applyGroove (std::vector<ClipNote>& notes, const std::set<int>& which, const GrooveTemplate& groove,
-                  double beatFrames, float strength, juce::int64 length)
+                  double beatFrames, float strength, torq::int64 length)
 {
     if (notes.empty() || groove.beatOffsets.empty() || beatFrames <= 1.0 || strength <= 0.0f)
         return;
 
-    const auto s = juce::jlimit (0.0f, 1.0f, strength);
-    const auto stepFrames = beatFrames / (double) juce::jmax (1, groove.stepsPerBeat);
+    const auto s = torq::jlimit (0.0f, 1.0f, strength);
+    const auto stepFrames = beatFrames / (double) torq::jmax (1, groove.stepsPerBeat);
     const auto nSteps = (int) groove.beatOffsets.size();
 
     for (size_t i = 0; i < notes.size(); ++i)
@@ -541,13 +541,13 @@ void applyGroove (std::vector<ClipNote>& notes, const std::set<int>& which, cons
 
         auto& n = notes[i];
         const auto stepIndex = ((int) std::llround ((double) n.start / stepFrames) % nSteps + nSteps) % nSteps;
-        const auto offsetFrames = (juce::int64) std::llround (groove.beatOffsets[(size_t) stepIndex] * beatFrames * (double) s);
-        n.start = juce::jlimit ((juce::int64) 0, juce::jmax ((juce::int64) 0, length - 1), n.start + offsetFrames);
+        const auto offsetFrames = (torq::int64) std::llround (groove.beatOffsets[(size_t) stepIndex] * beatFrames * (double) s);
+        n.start = torq::jlimit ((torq::int64) 0, torq::jmax ((torq::int64) 0, length - 1), n.start + offsetFrames);
 
         if ((int) groove.velocityScales.size() > stepIndex)
         {
             const auto scale = 1.0f + s * (groove.velocityScales[(size_t) stepIndex] - 1.0f);
-            n.velocity = juce::jlimit (1.0f / 127.0f, 1.0f, n.velocity * scale);
+            n.velocity = torq::jlimit (1.0f / 127.0f, 1.0f, n.velocity * scale);
         }
     }
 }

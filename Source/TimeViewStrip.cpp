@@ -8,24 +8,24 @@ TimeViewStrip::TimeViewStrip()
 
 TimeViewStrip::~TimeViewStrip() = default;
 
-juce::int64 TimeViewStrip::frameAt (float x) const
+torq::int64 TimeViewStrip::frameAt (float x) const
 {
-    return (juce::int64) std::llround ((double) x / juce::jmax (1, getWidth()) * getTotalFrames());
+    return (torq::int64) std::llround ((double) x / torq::jmax (1, getWidth()) * getTotalFrames());
 }
 
 float TimeViewStrip::xFor (double frame) const
 {
-    return (float) (frame / juce::jmax (1.0, getTotalFrames()) * getWidth());
+    return (float) (frame / torq::jmax (1.0, getTotalFrames()) * getWidth());
 }
 
-juce::Rectangle<float> TimeViewStrip::getViewFrame() const
+torq::Rectangle<float> TimeViewStrip::getViewFrame() const
 {
     const auto shown = getShownFrames();
     const auto x0 = xFor (shown.getStart());
-    return { x0, 0.5f, juce::jmax (3.0f, xFor (shown.getEnd()) - x0), (float) getHeight() - 1.0f };
+    return { x0, 0.5f, torq::jmax (3.0f, xFor (shown.getEnd()) - x0), (float) getHeight() - 1.0f };
 }
 
-void TimeViewStrip::paint (juce::Graphics& g)
+void TimeViewStrip::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
     paintContent (g);
@@ -41,10 +41,10 @@ void TimeViewStrip::paint (juce::Graphics& g)
     {
         g.setColour (Theme::accent);
         const auto x = grab == Grab::start ? frame.getX() : frame.getRight() - 2.0f;
-        g.fillRect (juce::Rectangle<float> (x, frame.getY(), 2.0f, frame.getHeight()));
+        g.fillRect (torq::Rectangle<float> (x, frame.getY(), 2.0f, frame.getHeight()));
     }
 
-    g.setColour (juce::Colour (0xfff2cc60));
+    g.setColour (torq::Colour (0xfff2cc60));
     g.drawVerticalLine ((int) xFor (getCursorFrame()), 0.0f, (float) getHeight());
 }
 
@@ -69,18 +69,18 @@ TimeViewStrip::Grab TimeViewStrip::grabAt (float x) const
     return inside ? Grab::move : Grab::none;
 }
 
-void TimeViewStrip::mouseMove (const juce::MouseEvent& e)
+void TimeViewStrip::mouseMove (const torq::MouseEvent& e)
 {
     switch (grabAt (e.position.x))
     {
         case Grab::start:
-        case Grab::end:   setMouseCursor (juce::MouseCursor::LeftRightResizeCursor); break;
-        case Grab::move:  setMouseCursor (juce::MouseCursor::DraggingHandCursor); break;
-        case Grab::none:  setMouseCursor (juce::MouseCursor::NormalCursor); break;
+        case Grab::end:   setMouseCursor (torq::MouseCursor::LeftRightResizeCursor); break;
+        case Grab::move:  setMouseCursor (torq::MouseCursor::DraggingHandCursor); break;
+        case Grab::none:  setMouseCursor (torq::MouseCursor::NormalCursor); break;
     }
 }
 
-void TimeViewStrip::mouseDown (const juce::MouseEvent& e)
+void TimeViewStrip::mouseDown (const torq::MouseEvent& e)
 {
     totalAtGrab = getTotalFrames();
     shownAtGrab = getShownFrames();
@@ -103,12 +103,12 @@ void TimeViewStrip::mouseDown (const juce::MouseEvent& e)
     repaint();
 }
 
-void TimeViewStrip::mouseDrag (const juce::MouseEvent& e)
+void TimeViewStrip::mouseDrag (const torq::MouseEvent& e)
 {
     // Frames from where the mouse is, across the timeline as it was when the drag began (the
     // timeline may grow as the view goes past its end).
-    const auto at = juce::jlimit (0.0, totalAtGrab, (double) e.position.x / juce::jmax (1, getWidth()) * totalAtGrab);
-    const auto minLength = juce::jmax (16.0, totalAtGrab / 1.0e6);
+    const auto at = torq::jlimit (0.0, totalAtGrab, (double) e.position.x / torq::jmax (1, getWidth()) * totalAtGrab);
+    const auto minLength = torq::jmax (16.0, totalAtGrab / 1.0e6);
 
     switch (grab)
     {
@@ -117,11 +117,11 @@ void TimeViewStrip::mouseDrag (const juce::MouseEvent& e)
             break;
 
         case Grab::start:
-            showFrames ({ juce::jmin (at, shownAtGrab.getEnd() - minLength), shownAtGrab.getEnd() });
+            showFrames ({ torq::jmin (at, shownAtGrab.getEnd() - minLength), shownAtGrab.getEnd() });
             break;
 
         case Grab::end:
-            showFrames ({ shownAtGrab.getStart(), juce::jmax (at, shownAtGrab.getStart() + minLength) });
+            showFrames ({ shownAtGrab.getStart(), torq::jmax (at, shownAtGrab.getStart() + minLength) });
             break;
 
         case Grab::none:
@@ -131,14 +131,14 @@ void TimeViewStrip::mouseDrag (const juce::MouseEvent& e)
     repaint();
 }
 
-void TimeViewStrip::mouseUp (const juce::MouseEvent& e)
+void TimeViewStrip::mouseUp (const torq::MouseEvent& e)
 {
     grab = Grab::none;
     mouseMove (e);
     repaint();
 }
 
-void TimeViewStrip::mouseDoubleClick (const juce::MouseEvent&)
+void TimeViewStrip::mouseDoubleClick (const torq::MouseEvent&)
 {
     showAll();
     repaint();

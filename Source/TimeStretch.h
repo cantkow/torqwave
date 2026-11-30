@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "AudioEdits.h"
 
 /** Changes the length of audio without changing its pitch, and its pitch without changing its
@@ -20,7 +20,7 @@ namespace TimeStretch
         longest), every channel cut at the same places so they stay in step. progress hears how
         far it is (0 to 1) as it goes; when it returns false, stretching stops and an empty
         buffer comes back. */
-    juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, double ratio, double sampleRate,
+    torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, double ratio, double sampleRate,
                                       const std::function<bool (float)>& progress = {}, Method = Method::signalsmith);
 
     /** A point on a stretch's map: where an input position comes out. */
@@ -37,7 +37,7 @@ namespace TimeStretch
         audio either side of it, and the parts crossfaded over the joinSeconds before each meeting point, so what starts
         on a point is heard whole from the part it starts.
         progress as for stretch; empty when it stops, or the map is unusable. */
-    juce::AudioBuffer<float> stretchAlong (const juce::AudioBuffer<float>& input, const std::vector<MapPoint>& map, double sampleRate,
+    torq::AudioBuffer<float> stretchAlong (const torq::AudioBuffer<float>& input, const std::vector<MapPoint>& map, double sampleRate,
                                            const std::function<bool (float)>& progress = {});
 
     /** Semitones a pitch shift can go up or down: as far as stretching can go. */
@@ -46,7 +46,7 @@ namespace TimeStretch
     /** The input at a pitch `semitones` higher (or lower, when negative; within widestShift),
         just as long. progress as for stretch. With Torqwave's method, stretched by the pitch
         ratio, then resampled back to its length. */
-    juce::AudioBuffer<float> shiftPitch (const juce::AudioBuffer<float>& input, double semitones, double sampleRate,
+    torq::AudioBuffer<float> shiftPitch (const torq::AudioBuffer<float>& input, double semitones, double sampleRate,
                                          const std::function<bool (float)>& progress = {}, Method = Method::signalsmith);
 
     /** How long the joins are crossfaded where a processed range meets the audio around it. */
@@ -57,17 +57,17 @@ namespace TimeStretch
         (`ratio` times its length, process mapping every input position to `ratio` times it),
         put back in its place with its joins blended over joinSeconds; null for an empty range, a
         range too long to hold, or when processing stops (an empty result). */
-    AudioDocument::Snapshot processRange (const AudioSnapshot&, juce::int64 start, juce::int64 end, double ratio, double sampleRate,
-                                          const std::function<juce::AudioBuffer<float> (const juce::AudioBuffer<float>&)>& process);
+    AudioDocument::Snapshot processRange (const AudioSnapshot&, torq::int64 start, torq::int64 end, double ratio, double sampleRate,
+                                          const std::function<torq::AudioBuffer<float> (const torq::AudioBuffer<float>&)>& process);
 
     /** The audio with [start, end) stretched to `ratio` times its length at the same pitch (the
         rest moving with it), its joins with the audio either side crossfaded over joinSeconds.
         Null for an empty range, or when progress stops it. */
-    AudioDocument::Snapshot stretchRange (const AudioSnapshot&, juce::int64 start, juce::int64 end, double ratio, double sampleRate,
+    AudioDocument::Snapshot stretchRange (const AudioSnapshot&, torq::int64 start, torq::int64 end, double ratio, double sampleRate,
                                           const std::function<bool (float)>& progress = {}, Method = Method::signalsmith);
 
     /** The audio with [start, end) `semitones` higher or lower and just as long, its joins
         crossfaded likewise. Null for an empty range, or when progress stops it. */
-    AudioDocument::Snapshot shiftRange (const AudioSnapshot&, juce::int64 start, juce::int64 end, double semitones, double sampleRate,
+    AudioDocument::Snapshot shiftRange (const AudioSnapshot&, torq::int64 start, torq::int64 end, double semitones, double sampleRate,
                                         const std::function<bool (float)>& progress = {}, Method = Method::signalsmith);
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "PreviousName.h"
 
 /** File > Open Recent: the last files and sessions opened, newest first, kept in the settings
@@ -11,7 +11,7 @@ namespace RecentFiles
     inline constexpr const char* settingsKey = "recentFiles";
 
     /** Reads the list kept in the settings. */
-    inline void restore (juce::RecentlyOpenedFilesList& list, juce::PropertiesFile& settings)
+    inline void restore (torq::RecentlyOpenedFilesList& list, torq::PropertiesFile& settings)
     {
         list.setMaxNumberOfItems (maxFiles);
         list.restoreFromString (settings.getValue (settingsKey));
@@ -19,14 +19,14 @@ namespace RecentFiles
 
     /** Puts a file at the top of the list (moving it there when it is already on it) and keeps
         the list in the settings. */
-    inline void note (juce::RecentlyOpenedFilesList& list, const juce::File& file, juce::PropertiesFile& settings)
+    inline void note (torq::RecentlyOpenedFilesList& list, const torq::File& file, torq::PropertiesFile& settings)
     {
         list.setMaxNumberOfItems (maxFiles);
         list.addFile (file);
         settings.setValue (settingsKey, list.toString());
     }
 
-    inline void clear (juce::RecentlyOpenedFilesList& list, juce::PropertiesFile& settings)
+    inline void clear (torq::RecentlyOpenedFilesList& list, torq::PropertiesFile& settings)
     {
         list.clear();
         settings.setValue (settingsKey, list.toString());
@@ -34,9 +34,9 @@ namespace RecentFiles
 
     /** The Open Recent submenu: an item for each file shown (those known to be there), with the
         id baseId plus its place in the list, then Clear Menu (baseId + maxFiles). */
-    inline juce::PopupMenu createMenu (juce::RecentlyOpenedFilesList& list, int baseId, const std::function<bool (const juce::File&)>& shown)
+    inline torq::PopupMenu createMenu (torq::RecentlyOpenedFilesList& list, int baseId, const std::function<bool (const torq::File&)>& shown)
     {
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
 
         for (int i = 0; i < list.getNumFiles(); ++i)
             if (const auto f = list.getFile (i); shown (f))
@@ -51,14 +51,14 @@ namespace RecentFiles
         return menu;
     }
 
-    inline bool isSession (const juce::File& file)        { return file.hasFileExtension ("tqsession") || file.hasFileExtension (PreviousName::sessionExtension); }
+    inline bool isSession (const torq::File& file)        { return file.hasFileExtension ("tqsession") || file.hasFileExtension (PreviousName::sessionExtension); }
 
     /** File > Open's file patterns: the audio ones given, then sessions and projects (the
         project extension given), new names and old. */
-    inline juce::String openPatterns (juce::String audio, const juce::String& projectExtension)
+    inline torq::String openPatterns (torq::String audio, const torq::String& projectExtension)
     {
-        for (const auto& extension : { juce::String ("tqsession"), juce::String (PreviousName::sessionExtension), projectExtension,
-                                       juce::String (PreviousName::projectExtension) })
+        for (const auto& extension : { torq::String ("tqsession"), torq::String (PreviousName::sessionExtension), projectExtension,
+                                       torq::String (PreviousName::projectExtension) })
             audio << (audio.isEmpty() ? "" : ";") << "*." << extension;
 
         return audio;

@@ -1,5 +1,5 @@
 #include <cstring>
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Decrypt.h"
 #include "../Source/AiDecrypt.h"
 #include "TestUtils.h"
@@ -11,7 +11,6 @@
 #include "../Source/WaveSynthEditor.h"
 #include "../Source/Theme.h"
 #include "../Source/Ffmpeg.h"
-#include "../Source/TorqAudioFormatBridge.h"
 #include "DecryptTests.h"
 #include "DecryptReal.h"
 
@@ -22,7 +21,7 @@ namespace
 
     /** A factory patch played dry, as a recording of it: `before` seconds of silence, then the key
         held for `hold` seconds, `length` in all, at `sampleRate` in stereo. */
-    juce::AudioBuffer<float> recordingOf (const juce::String& name, int note, double hold, double length, double sampleRate = rate, double before = 0.0,
+    torq::AudioBuffer<float> recordingOf (const torq::String& name, int note, double hold, double length, double sampleRate = rate, double before = 0.0,
                                           std::function<void (Patch&)> change = nullptr)
     {
         Synth synth;
@@ -43,14 +42,14 @@ namespace
 
         synth.prepareToPlay (sampleRate, 512);
         const auto total = (int) (length * sampleRate), start = (int) (before * sampleRate), off = start + (int) (hold * sampleRate);
-        juce::AudioBuffer<float> out (2, total), part (2, 512);
+        torq::AudioBuffer<float> out (2, total), part (2, 512);
 
         for (int at = 0; at < total; at += 512)
         {
-            const auto n = juce::jmin (512, total - at);
-            juce::MidiBuffer midi;
-            if (start >= at && start < at + n) midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), start - at);
-            if (off >= at && off < at + n) midi.addEvent (juce::MidiMessage::noteOff (1, note), off - at);
+            const auto n = torq::jmin (512, total - at);
+            torq::MidiBuffer midi;
+            if (start >= at && start < at + n) midi.addEvent (torq::MidiMessage::noteOn (1, note, 0.8f), start - at);
+            if (off >= at && off < at + n) midi.addEvent (torq::MidiMessage::noteOff (1, note), off - at);
             part.setSize (2, n, false, false, true);
             part.clear();
             synth.processBlock (part, midi);
@@ -73,33 +72,33 @@ namespace
     {
         synth.prepareToPlay (rate, 512);
         const auto length = target.audio.getNumSamples();
-        juce::AudioBuffer<float> part (2, 512);
+        torq::AudioBuffer<float> part (2, 512);
         float peak = 0.0f;
 
         for (int at = 0; at < length; at += 512)
         {
-            const auto n = juce::jmin (512, length - at);
-            juce::MidiBuffer midi;
-            if (at == 0) midi.addEvent (juce::MidiMessage::noteOn (1, target.note, (juce::uint8) 100), 0);
-            if (target.held >= at && target.held < at + n) midi.addEvent (juce::MidiMessage::noteOff (1, target.note), target.held - at);
+            const auto n = torq::jmin (512, length - at);
+            torq::MidiBuffer midi;
+            if (at == 0) midi.addEvent (torq::MidiMessage::noteOn (1, target.note, (torq::uint8) 100), 0);
+            if (target.held >= at && target.held < at + n) midi.addEvent (torq::MidiMessage::noteOff (1, target.note), target.held - at);
             part.setSize (2, n, false, false, true);
             part.clear();
             synth.processBlock (part, midi);
-            peak = juce::jmax (peak, part.getMagnitude (0, n));
+            peak = torq::jmax (peak, part.getMagnitude (0, n));
         }
 
-        return juce::Decibels::gainToDecibels (peak, -100.0f);
+        return torq::Decibels::gainToDecibels (peak, -100.0f);
     }
 
     void testLevel()
     {
         // Found patches on the keys: before, at whatever level the patch has (the search matches peaks, not levels);
         // after, trimmed to where the window auditions them. Measured on a synth of their own, as the keys play them.
-        juce::StringArray lines;
+        torq::StringArray lines;
         auto within = true, flagged = true;
         float furthestBefore = 0.0f, furthestAfter = 0.0f;
 
-        for (auto& [name, note] : std::vector<std::pair<juce::String, int>> { { "Warehouse Sub", 33 }, { "Abyss Reese", 45 }, { "Cold Bell", 57 }, { "Black Pluck", 60 },
+        for (auto& [name, note] : std::vector<std::pair<torq::String, int>> { { "Warehouse Sub", 33 }, { "Abyss Reese", 45 }, { "Cold Bell", 57 }, { "Black Pluck", 60 },
                                                                               { "Concrete Pad", 57 }, { "Abrasive Bray", 48 } })
         {
             const auto target = prepare (recordingOf (name, note, 0.8, 1.5), rate);
@@ -117,24 +116,24 @@ namespace
             SignalConsole::apply (keys, levelled.patch);
             const auto after = peakOnKeys (keys, target);
             const auto apartAfter = std::abs (after - auditionDb);
-            furthestBefore = juce::jmax (furthestBefore, std::abs (before - auditionDb));
+            furthestBefore = torq::jmax (furthestBefore, std::abs (before - auditionDb));
 
             if (levelled.ranOut)
                 flagged = flagged && apartAfter > 1.0f;
             else
             {
                 within = within && apartAfter <= 1.0f;
-                furthestAfter = juce::jmax (furthestAfter, apartAfter);
+                furthestAfter = torq::jmax (furthestAfter, apartAfter);
             }
 
-            lines.add (name + " (as " + best.from + ") " + juce::String (before - auditionDb, 1) + " to " + juce::String (after - auditionDb, 1) + " dB"
-                       + (levelled.ranOut ? ", Amp Level at its end" : juce::String()));
+            lines.add (name + " (as " + best.from + ") " + torq::String (before - auditionDb, 1) + " to " + torq::String (after - auditionDb, 1) + " dB"
+                       + (levelled.ranOut ? ", Amp Level at its end" : torq::String()));
         }
 
         std::cout << "DECRYPT-LEVEL against the audition: " << lines.joinIntoString ("; ") << std::endl;
         check (within && flagged,
-               "decrypt: a found patch put on the keys plays the matched note at velocity 100 within 1 dB of its audition (the furthest " + juce::String (furthestAfter, 2)
-                   + " dB; " + juce::String (furthestBefore, 1) + " dB before it was trimmed), and where Amp Level's range runs out it is said: " + lines.joinIntoString ("; "));
+               "decrypt: a found patch put on the keys plays the matched note at velocity 100 within 1 dB of its audition (the furthest " + torq::String (furthestAfter, 2)
+                   + " dB; " + torq::String (furthestBefore, 1) + " dB before it was trimmed), and where Amp Level's range runs out it is said: " + lines.joinIntoString ("; "));
     }
 
     /** A patch played dry with the key held for `seconds`: its peak, and its peak from `after` seconds on, in dB. */
@@ -148,9 +147,9 @@ namespace
         synth.setPlayConfigDetails (0, 2, rate, 512);
         synth.setNonRealtime (true);
         const auto audio = render (synth, patch, held);
-        const auto from = juce::jmin (audio.getNumSamples() - 1, (int) (after * rate));
-        return { juce::Decibels::gainToDecibels (audio.getMagnitude (0, audio.getNumSamples()), -100.0f),
-                 juce::Decibels::gainToDecibels (audio.getMagnitude (from, audio.getNumSamples() - from), -100.0f) };
+        const auto from = torq::jmin (audio.getNumSamples() - 1, (int) (after * rate));
+        return { torq::Decibels::gainToDecibels (audio.getMagnitude (0, audio.getNumSamples()), -100.0f),
+                 torq::Decibels::gainToDecibels (audio.getMagnitude (from, audio.getNumSamples() - from), -100.0f) };
     }
 
     /** A target as it was matched before notes that die away were held: let go where it last falls 12 dB under its loudest, no silence after it. */
@@ -168,7 +167,7 @@ namespace
             if (t.measures.loudness[(size_t) f] >= -12.0f)
                 last = f;
 
-        t.held = juce::jlimit (Measures::hop * 5, samples, (last + 1) * Measures::hop);
+        t.held = torq::jlimit (Measures::hop * 5, samples, (last + 1) * Measures::hop);
         t.decays = false;
         return t;
     }
@@ -203,11 +202,11 @@ namespace
         const auto [padPeak, padLate] = heldFor (padFound.patch, pad.note, 3.0, 2.5);
 
         check (stab.decays && after <= peak - 40.0f && ! pad.decays && padLate >= padPeak - 20.0f,
-               "decrypt: a stab that dies away with the key held (" + juce::String (sourceEnds, 2) + " s) is matched with the key held, and its patch ("
-                   + found.from + ", lock " + juce::String (found.lock, 1) + " %) held for 3 s is " + juce::String (peak - after, 1)
-                   + " dB down from 0.1 s after the stab's end (matched the old way, " + oldWay.from + " at " + juce::String (oldWay.lock, 1) + " %, it was "
-                   + juce::String (oldPeak - oldAfter, 1) + " dB down); a pad held and let go is matched as before, and its patch ("
-                   + padFound.from + ", lock " + juce::String (padFound.lock, 1) + " %) still sounds at 2.5 s, " + juce::String (padPeak - padLate, 1) + " dB under its peak");
+               "decrypt: a stab that dies away with the key held (" + torq::String (sourceEnds, 2) + " s) is matched with the key held, and its patch ("
+                   + found.from + ", lock " + torq::String (found.lock, 1) + " %) held for 3 s is " + torq::String (peak - after, 1)
+                   + " dB down from 0.1 s after the stab's end (matched the old way, " + oldWay.from + " at " + torq::String (oldWay.lock, 1) + " %, it was "
+                   + torq::String (oldPeak - oldAfter, 1) + " dB down); a pad held and let go is matched as before, and its patch ("
+                   + padFound.from + ", lock " + torq::String (padFound.lock, 1) + " %) still sounds at 2.5 s, " + torq::String (padPeak - padLate, 1) + " dB under its peak");
     }
 
     void testPrepare()
@@ -220,12 +219,12 @@ namespace
         const auto expectedLength = (int) ((1.5 - 0.3) * rate);
         check (t.problem.isEmpty() && std::abs (cents) < 20.0 && t.note == 57 && std::abs (peak - 0.5f) < 0.001f
                    && t.audio.getNumSamples() <= expectedLength + 600 && t.audio.getNumSamples() > expectedLength / 2,
-               "decrypt: a note recorded at 44.1 kHz after silence is found at its pitch (" + juce::String (cents, 1) + " cents from 220 Hz, key "
-                   + juce::String (t.note) + "), trimmed to the note (" + juce::String (t.audio.getNumSamples() / rate, 2) + " s) and levelled to -6 dB");
+               "decrypt: a note recorded at 44.1 kHz after silence is found at its pitch (" + torq::String (cents, 1) + " cents from 220 Hz, key "
+                   + torq::String (t.note) + "), trimmed to the note (" + torq::String (t.audio.getNumSamples() / rate, 2) + " s) and levelled to -6 dB");
 
-        juce::AudioBuffer<float> silent (2, 48000);
+        torq::AudioBuffer<float> silent (2, 48000);
         silent.clear();
-        juce::AudioBuffer<float> blip (1, 48000);
+        torq::AudioBuffer<float> blip (1, 48000);
         blip.clear();
         for (int i = 0; i < 1000; ++i) blip.setSample (0, 10000 + i, 0.5f * std::sin ((float) i * 0.1f));
         check (prepare (silent, rate).problem.isNotEmpty() && prepare (blip, rate).problem.isNotEmpty(),
@@ -236,9 +235,9 @@ namespace
         const auto reese = prepare (recordingOf ("Abyss Reese", 57, 0.6, 1.5), rate);
         const auto self = distance (bell.measures, bell.measures).total;
         const auto other = distance (bell.measures, reese.measures).total;
-        check (juce::exactlyEqual (self, 0.0f) && juce::exactlyEqual (lockOf (self), 100.0f) && other > 6.0f && lockOf (other) < 75.0f,
-               "decrypt: a sound measures as no distance from itself (a lock of 100 %), and a bell is " + juce::String (other, 1) + " dB from a reese (a lock of "
-                   + juce::String (lockOf (other), 0) + " %)");
+        check (torq::exactlyEqual (self, 0.0f) && torq::exactlyEqual (lockOf (self), 100.0f) && other > 6.0f && lockOf (other) < 75.0f,
+               "decrypt: a sound measures as no distance from itself (a lock of 100 %), and a bell is " + torq::String (other, 1) + " dB from a reese (a lock of "
+                   + torq::String (lockOf (other), 0) + " %)");
     }
 
     /** Ten factory patches of different kinds, by name so new patches never move them, at a note that
@@ -268,7 +267,7 @@ namespace
 
     void testThreshold()
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
         auto worst = 0.0f;
         int measured = 0;
 
@@ -278,26 +277,26 @@ namespace
             if (! isFactoryPatch (c.name))
                 continue;
 
-            const juce::String name (c.name);
+            const torq::String name (c.name);
             const auto target = prepare (recordingOf (name, c.note, 0.8, 1.5), rate);
-            const auto scale = [] (Patch& p, const juce::String& id, double by) { if (auto v = p.values.find (id); v != p.values.end()) v->second *= by; };
+            const auto scale = [] (Patch& p, const torq::String& id, double by) { if (auto v = p.values.find (id); v != p.values.end()) v->second *= by; };
             const std::pair<const char*, std::function<void (Patch&)>> changes[] = {
                 { "3 ct", [] (Patch& p) { for (auto* id : { "osc1Fine", "osc2Fine", "osc3Fine" }) p.values[id] += 3.0; } },
                 { "cutoff +3 %", [scale] (Patch& p) { scale (p, "filter1Cutoff", 1.03); scale (p, "filter2Cutoff", 1.03); } },
-                { "env +5 %", [scale] (Patch& p) { for (int e = 1; e <= WaveSynth::numEnvelopes; ++e) for (auto* stage : { "Attack", "Decay", "Release" }) scale (p, "env" + juce::String (e) + stage, 1.05); } },
+                { "env +5 %", [scale] (Patch& p) { for (int e = 1; e <= WaveSynth::numEnvelopes; ++e) for (auto* stage : { "Attack", "Decay", "Release" }) scale (p, "env" + torq::String (e) + stage, 1.05); } },
             };
-            juce::StringArray here;
+            torq::StringArray here;
 
             for (auto& [what, change] : changes)
             {
                 const auto d = distance (target.measures, prepare (recordingOf (name, c.note, 0.8, 1.5, rate, 0.0, change), rate).measures).total;
-                worst = juce::jmax (worst, d);
-                here.add (juce::String (what) + " " + juce::String (d, 2));
+                worst = torq::jmax (worst, d);
+                here.add (torq::String (what) + " " + torq::String (d, 2));
             }
 
             const auto resampled = distance (target.measures, prepare (recordingOf (name, c.note, 0.8, 1.5, 44100.0), 44100.0).measures).total;
-            worst = juce::jmax (worst, resampled);
-            here.add ("44.1 kHz " + juce::String (resampled, 2));
+            worst = torq::jmax (worst, resampled);
+            here.add ("44.1 kHz " + torq::String (resampled, 2));
             lines.add (name + ": " + here.joinIntoString (", "));
             ++measured;
         }
@@ -305,7 +304,7 @@ namespace
         std::printf ("DECRYPT-EDGE %s\n", lines.joinIntoString ("; ").toRawUTF8());
         check (measured == 20 && worst < foundWithin,
                "decrypt: changes at the edge of hearing (3 cents, the filters 3 % up, the envelopes 5 % longer, a 44.1 kHz recording) measure under the "
-                   + juce::String (foundWithin, 1) + " dB a simple patch's match must come within, on the twenty patches of both sets (the furthest " + juce::String (worst, 2) + " dB)");
+                   + torq::String (foundWithin, 1) + " dB a simple patch's match must come within, on the twenty patches of both sets (the furthest " + torq::String (worst, 2) + " dB)");
     }
 
     /** One set decrypted: each patch recorded dry and decrypted without its own name to start from.
@@ -314,7 +313,7 @@ namespace
         recording's pitch from that key), where it grew from, the rounds and the time. */
     struct SetResult
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
         float worst = 0.0f, meanLock = 0.0f;
         double longest = 0.0, meanSeconds = 0.0;
         int found = 0, within = 0, mostRounds = 0;
@@ -329,7 +328,7 @@ namespace
             if (! isFactoryPatch (c.name))
                 continue;
 
-            const juce::String name (c.name);
+            const torq::String name (c.name);
             const auto target = prepare (recordingOf (name, c.note, 0.8, 1.5), rate);
             Options options;
             options.leaveOut.add (name);
@@ -338,16 +337,16 @@ namespace
             const auto result = search.runNow();
             const auto best = result.best.empty() ? 1000.0f : result.best.front().distance.total;
             const auto lock = result.best.empty() ? 0.0f : result.best.front().lock;
-            r.worst = juce::jmax (r.worst, best);
-            r.longest = juce::jmax (r.longest, result.seconds);
+            r.worst = torq::jmax (r.worst, best);
+            r.longest = torq::jmax (r.longest, result.seconds);
             r.meanSeconds += result.seconds / 10.0;
             r.meanLock += lock / 10.0f;
-            r.mostRounds = juce::jmax (r.mostRounds, result.round);
+            r.mostRounds = torq::jmax (r.mostRounds, result.round);
             ++r.found;
             r.within += best < within ? 1 : 0;
-            r.lines.add (name + " " + juce::String (best, 1) + " dB (" + juce::String (lock, 0) + " %, heard at " + noteName (target.note) + " for " + noteName (c.note) + ", from "
-                         + (result.best.empty() ? juce::String ("nothing") : result.best.front().from) + ", " + juce::String (result.round) + " rounds, "
-                         + juce::String (result.seconds, 1) + " s" + (target.decays ? ", dies away" : "") + ")");
+            r.lines.add (name + " " + torq::String (best, 1) + " dB (" + torq::String (lock, 0) + " %, heard at " + noteName (target.note) + " for " + noteName (c.note) + ", from "
+                         + (result.best.empty() ? torq::String ("nothing") : result.best.front().from) + ", " + torq::String (result.round) + " rounds, "
+                         + torq::String (result.seconds, 1) + " s" + (target.decays ? ", dies away" : "") + ")");
         }
 
         return r;
@@ -364,17 +363,17 @@ namespace
         const auto simple = decryptSet (simpleCases, false, foundWithin);
         std::printf ("DECRYPT simple %s\n", simple.lines.joinIntoString ("; ").toRawUTF8());
         check (simple.found == 10 && simple.within == 10,
-               "decrypt: ten simple factory patches, recorded dry and decrypted in 16 rounds without their own names to start from, each come back within " + juce::String (foundWithin, 1) + " dB ("
-                   + juce::String (simple.within) + " of " + juce::String (simple.found) + ", the furthest " + juce::String (simple.worst, 1) + " dB, the longest search "
-                   + juce::String (simple.longest, 1) + " s: " + simple.lines.joinIntoString ("; ").substring (0, 900) + ")");
+               "decrypt: ten simple factory patches, recorded dry and decrypted in 16 rounds without their own names to start from, each come back within " + torq::String (foundWithin, 1) + " dB ("
+                   + torq::String (simple.within) + " of " + torq::String (simple.found) + ", the furthest " + torq::String (simple.worst, 1) + " dB, the longest search "
+                   + torq::String (simple.longest, 1) + " s: " + simple.lines.joinIntoString ("; ").substring (0, 900) + ")");
 
         const auto complex = decryptSet (complexCases, true, complexWithin);
         std::printf ("DECRYPT complex %s\n", complex.lines.joinIntoString ("; ").toRawUTF8());
         check (complex.found == 10 && complex.within == 10,
                "decrypt: ten complex factory patches (three layers, step gates, many modulation routes), decrypted until settled as the window does, each come back within "
-                   + juce::String (complexWithin, 1) + " dB (" + juce::String (complex.within) + " of " + juce::String (complex.found) + ", the furthest " + juce::String (complex.worst, 1)
-                   + " dB, mean lock " + juce::String (complex.meanLock, 1) + " %, at most " + juce::String (complex.mostRounds) + " rounds, the longest search "
-                   + juce::String (complex.longest, 1) + " s: " + complex.lines.joinIntoString ("; ").substring (0, 1200) + ")");
+                   + torq::String (complexWithin, 1) + " dB (" + torq::String (complex.within) + " of " + torq::String (complex.found) + ", the furthest " + torq::String (complex.worst, 1)
+                   + " dB, mean lock " + torq::String (complex.meanLock, 1) + " %, at most " + torq::String (complex.mostRounds) + " rounds, the longest search "
+                   + torq::String (complex.longest, 1) + " s: " + complex.lines.joinIntoString ("; ").substring (0, 1200) + ")");
     }
 
     void testRepeatable()
@@ -397,12 +396,12 @@ namespace
         c.seed = 2;
         Search three (target, c);
         const auto other = three.runNow();
-        juce::StringArray one8, two8;
-        for (auto& k : first.best)  one8.add (SignalConsole::addressText (k.address) + " " + juce::String (k.distance.total, 4) + " " + k.from);
-        for (auto& k : second.best) two8.add (SignalConsole::addressText (k.address) + " " + juce::String (k.distance.total, 4) + " " + k.from);
+        torq::StringArray one8, two8;
+        for (auto& k : first.best)  one8.add (SignalConsole::addressText (k.address) + " " + torq::String (k.distance.total, 4) + " " + k.from);
+        for (auto& k : second.best) two8.add (SignalConsole::addressText (k.address) + " " + torq::String (k.distance.total, 4) + " " + k.from);
         check (same && ! other.best.empty() && other.best.front().address != first.best.front().address,
                "decrypt: the same clip and seed give the same candidates shown on 2 threads and on 5 (the same patches at the same distances, to the last bit), and another seed others"
-               + (same ? juce::String() : " (on 2: " + one8.joinIntoString (", ") + "; on 5: " + two8.joinIntoString (", ") + ")"));
+               + (same ? torq::String() : " (on 2: " + one8.joinIntoString (", ") + "; on 5: " + two8.joinIntoString (", ") + ")"));
     }
 
     void testStopAndLoad()
@@ -413,25 +412,25 @@ namespace
         playing.loadPatch ("Cathedral Stack Pad");
         playing.prepareToPlay (rate, 512);
         const auto before = SignalConsole::addressOf (SignalConsole::capture (playing));
-        juce::AudioBuffer<float> buffer (2, 512);
-        juce::MidiBuffer start;
-        start.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0);
-        start.addEvent (juce::MidiMessage::noteOn (1, 55, 0.8f), 0);
-        start.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+        torq::AudioBuffer<float> buffer (2, 512);
+        torq::MidiBuffer start;
+        start.addEvent (torq::MidiMessage::noteOn (1, 48, 0.8f), 0);
+        start.addEvent (torq::MidiMessage::noteOn (1, 55, 0.8f), 0);
+        start.addEvent (torq::MidiMessage::noteOn (1, 60, 0.8f), 0);
         playing.processBlock (buffer, start);
 
         const auto blockTimes = [&playing, &buffer] (double seconds)
         {
             std::vector<double> times;
-            const auto until = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
+            const auto until = torq::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
 
-            while (juce::Time::getMillisecondCounterHiRes() < until)
+            while (torq::Time::getMillisecondCounterHiRes() < until)
             {
-                juce::MidiBuffer none;
-                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                torq::MidiBuffer none;
+                const auto t0 = torq::Time::getMillisecondCounterHiRes();
                 playing.processBlock (buffer, none);
-                times.push_back (juce::Time::getMillisecondCounterHiRes() - t0);
-                juce::Thread::sleep (8);   // a block's worth of time, as a device would call it (10.7 ms a block)
+                times.push_back (torq::Time::getMillisecondCounterHiRes() - t0);
+                torq::Thread::sleep (8);   // a block's worth of time, as a device would call it (10.7 ms a block)
             }
 
             std::sort (times.begin(), times.end());
@@ -446,22 +445,22 @@ namespace
         Search search (target, options);
         search.start();
         const auto loaded = blockTimes (3.0);
-        const auto stopAsked = juce::Time::getMillisecondCounterHiRes();
+        const auto stopAsked = torq::Time::getMillisecondCounterHiRes();
         search.stop();
 
-        while (search.isRunning() && juce::Time::getMillisecondCounterHiRes() - stopAsked < 5000.0)
-            juce::Thread::sleep (5);
+        while (search.isRunning() && torq::Time::getMillisecondCounterHiRes() - stopAsked < 5000.0)
+            torq::Thread::sleep (5);
 
-        const auto stopTook = juce::Time::getMillisecondCounterHiRes() - stopAsked;
+        const auto stopTook = torq::Time::getMillisecondCounterHiRes() - stopAsked;
         const auto progress = search.getProgress();
         const auto budget = 512.0 / rate * 1000.0;
         const auto wasRunning = progress.stopped && progress.round < options.rounds;
         check (wasRunning && loaded.second < budget && ! search.isRunning() && stopTook < 1000.0 && SignalConsole::addressOf (SignalConsole::capture (playing)) == before
                    && progress.rendered > 0,
-               "decrypt: a synth playing a chord while a search runs is never late (its slowest block " + juce::String (loaded.second, 2) + " ms against "
-                   + juce::String (budget, 1) + " ms, 99 % under " + juce::String (loaded.first, 2) + " ms; without a search " + juce::String (quiet.second, 2)
-                   + " and " + juce::String (quiet.first, 2) + " ms), the search stops " + juce::String (stopTook, 0) + " ms after it is told to (after "
-                   + juce::String (progress.rendered) + " renders), and the playing synth's patch is as it was");
+               "decrypt: a synth playing a chord while a search runs is never late (its slowest block " + torq::String (loaded.second, 2) + " ms against "
+                   + torq::String (budget, 1) + " ms, 99 % under " + torq::String (loaded.first, 2) + " ms; without a search " + torq::String (quiet.second, 2)
+                   + " and " + torq::String (quiet.first, 2) + " ms), the search stops " + torq::String (stopTook, 0) + " ms after it is told to (after "
+                   + torq::String (progress.rendered) + " renders), and the playing synth's patch is as it was");
     }
 }
 
@@ -523,18 +522,18 @@ namespace
 
         std::atomic<int> asked { 0 };
         std::atomic<bool> sawClip { false }, cancelled { false };
-        juce::StringArray briefs;
+        torq::StringArray briefs;
 
     private:
         /** The late one answers after its time; the silent one not until it is cancelled. False when cancelled. */
         bool wait()
         {
             if (kind == Kind::late)
-                juce::Thread::sleep (timeLimitMs + 400);
+                torq::Thread::sleep (timeLimitMs + 400);
 
             if (kind == Kind::silent)
                 while (! cancelled)
-                    juce::Thread::sleep (5);
+                    torq::Thread::sleep (5);
 
             return ! cancelled.exchange (false);
         }
@@ -548,7 +547,7 @@ namespace
         auto same = a.best.size() == b.best.size() && ! a.best.empty();
 
         for (size_t i = 0; same && i < a.best.size(); ++i)
-            same = a.best[i].address == b.best[i].address && juce::exactlyEqual (a.best[i].distance.total, b.best[i].distance.total);
+            same = a.best[i].address == b.best[i].address && torq::exactlyEqual (a.best[i].distance.total, b.best[i].distance.total);
 
         return same;
     }
@@ -580,7 +579,7 @@ namespace
         check (sameResult (alone, withNonsense) && sameResult (alone, withLate) && sameResult (alone, withSilent) && nonsense->asked > 1 && late->asked > 0 && silent->asked > 0
                    && withSilent.seconds < alone.seconds * 2.0 + 1.0,
                "decrypt: a made-up model that answers nonsense, late or not at all leaves the result as it is with Ask Torq off (the search alone "
-                   + juce::String (alone.seconds, 1) + " s, with the silent one " + juce::String (withSilent.seconds, 1) + " s: it never waits); its nonsense is logged as ignored ("
+                   + torq::String (alone.seconds, 1) + " s, with the silent one " + torq::String (withSilent.seconds, 1) + " s: it never waits); its nonsense is logged as ignored ("
                    + withNonsense.model.joinIntoString (" | ").substring (0, 160) + ")");
 
         // The best a proposal of the reese's own settings can do: its own render against the clip (its
@@ -596,9 +595,9 @@ namespace
         const auto dropped = withBad.model.joinIntoString ("|").contains (": dropped");
         check (kept && ! withGood.best.empty() && withGood.best.front().distance.total < alone.best.front().distance.total && withGood.best.front().lock > ownLock - 0.5f
                    && dropped && sameResult (alone, withBad) && good->sawClip && ! good->briefs.isEmpty(),
-               "decrypt: a proposal that scores better is kept (the reese's own settings, proposed by a made-up model: lock " + juce::String (alone.best.empty() ? 0.0f : alone.best.front().lock, 1)
-                   + " to " + juce::String (withGood.best.empty() ? 0.0f : withGood.best.front().lock, 1) + " %, its own render " + juce::String (ownLock, 1) + " %) and one that scores worse is dropped, leaving the result as without it; the model is told where the two differ ("
-                   + (good->briefs.isEmpty() ? juce::String() : good->briefs[0].substring (0, 120)) + ")");
+               "decrypt: a proposal that scores better is kept (the reese's own settings, proposed by a made-up model: lock " + torq::String (alone.best.empty() ? 0.0f : alone.best.front().lock, 1)
+                   + " to " + torq::String (withGood.best.empty() ? 0.0f : withGood.best.front().lock, 1) + " %, its own render " + torq::String (ownLock, 1) + " %) and one that scores worse is dropped, leaving the result as without it; the model is told where the two differ ("
+                   + (good->briefs.isEmpty() ? torq::String() : good->briefs[0].substring (0, 120)) + ")");
     }
 
     void testWindow()
@@ -609,7 +608,7 @@ namespace
         synth.prepareToPlay (rate, 512);
         synth.loadPatch ("Cathedral Stack Pad");
         const auto before = SignalConsole::addressOf (SignalConsole::capture (synth));
-        std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
         auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
 
         if (window == nullptr || window->getDecryptView() == nullptr)
@@ -629,21 +628,21 @@ namespace
         {
             for (auto scale : { 0.7f, 1.0f, 1.6f })
             {
-                window->setSize (juce::roundToInt (WaveSynthEditor::designWidth * scale), juce::roundToInt (WaveSynthEditor::designHeight * scale));
+                window->setSize (torq::roundToInt (WaveSynthEditor::designWidth * scale), torq::roundToInt (WaveSynthEditor::designHeight * scale));
                 drawn = drawn && window->createComponentSnapshot (window->getLocalBounds(), true, 1.0f).getWidth() == window->getWidth();
             }
 
             window->setSize (WaveSynthEditor::designWidth, WaveSynthEditor::designHeight);
         };
 
-        const auto click = [&view] (juce::Point<float> at, int clicks = 1)
+        const auto click = [&view] (torq::Point<float> at, int clicks = 1)
         {
-            const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+            const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
             if (clicks == 2) view.mouseDoubleClick (event); else view.mouseDown (event);
         };
 
         snapshots();
-        juce::AudioBuffer<float> silence (2, 48000);
+        torq::AudioBuffer<float> silence (2, 48000);
         silence.clear();
         const auto refused = ! view.decrypt (silence, rate, "silence") && view.getSearch() == nullptr;
         click (view.tablesBounds().getCentre());
@@ -666,20 +665,20 @@ namespace
         TestUtils::runUntil ([&view] { return ! view.getSearch()->isRunning(); }, 5000);
         const auto stoppedBack = SignalConsole::addressOf (SignalConsole::capture (synth)) == before;
         const auto untabled = ! view.factoryTablesOnly();
-        juce::StringArray failed;
+        torq::StringArray failed;
         if (! refused)     failed.add ("a silent clip was taken");
         if (! tables || ! untabled) failed.add ("Tables only from the factory did not switch on and off");
         if (! started)     failed.add ("the clip did not start a search");
-        if (! onKeys)      failed.add ("the double-click put nothing on the keys (the search had " + juce::String ((int) searchHad)
+        if (! onKeys)      failed.add ("the double-click put nothing on the keys (the search had " + torq::String ((int) searchHad)
                                        + " candidates, the view had candidate 3 " + (placed ? "placed" : "not placed yet") + ")");
         if (! stoppedBack) failed.add ("Stop did not give back the patch from before");
-        if (! asHeard)     failed.add ("the candidate on the keys peaks at " + juce::String (keysDb, 2) + " dB (the view measured " + juce::String (view.lastKeysDb(), 2)
-                                       + "), not within 1 dB of the audition's " + juce::String (auditionDb, 1));
+        if (! asHeard)     failed.add ("the candidate on the keys peaks at " + torq::String (keysDb, 2) + " dB (the view measured " + torq::String (view.lastKeysDb(), 2)
+                                       + "), not within 1 dB of the audition's " + torq::String (auditionDb, 1));
         if (! drawn)       failed.add ("a snapshot was not drawn at its size");
         check (failed.isEmpty(),
                "decrypt: the window refuses a silent clip, switches Tables only from the factory, starts on a clip, puts a candidate on the keys with a double-click, "
-               "as loud on the keys as its audition (" + juce::String (keysDb - auditionDb, 2) + " dB apart), and Stop gives back the patch it had; it draws at 70 %, 100 % and 160 % "
-                   "before and during a search" + (failed.isEmpty() ? juce::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
+               "as loud on the keys as its audition (" + torq::String (keysDb - auditionDb, 2) + " dB apart), and Stop gives back the patch it had; it draws at 70 %, 100 % and 160 % "
+                   "before and during a search" + (failed.isEmpty() ? torq::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
 
         // Take keeps the best; a model's name for it can be refused, and used.
         const auto namer = std::make_shared<MadeUp> (MadeUp::Kind::namer);
@@ -722,7 +721,7 @@ namespace
             // From a candidate taken: the next search goes on from that one alone.
             // The fourth shown, or the last when fewer are: after two more passes there may be only two or three far enough apart.
             const auto shownNow = view.getSearch()->getProgress().best;
-            const auto pick = juce::jmin (3, (int) shownNow.size() - 1);
+            const auto pick = torq::jmin (3, (int) shownNow.size() - 1);
             const auto picked = shownNow[(size_t) pick];
             view.setHovered (pick);
             view.take();
@@ -744,10 +743,10 @@ namespace
                 falls += view.chainLock (i) < view.chainLock (i - 1) ? 1 : 0;
 
             const auto rising = view.getChainLength() >= 2 && falls <= 1;
-            juce::String chainLocks;
+            torq::String chainLocks;
 
             for (int i = 0; i < view.getChainLength(); ++i)
-                chainLocks << (i > 0 ? ", " : "") << juce::String (view.chainLock (i), 2);
+                chainLocks << (i > 0 ? ", " : "") << torq::String (view.chainLock (i), 2);
 
             click (view.playChainBounds().getCentre());
             const auto playing = view.isPlayingChain();
@@ -763,23 +762,23 @@ namespace
             view.again();
             TestUtils::runUntil ([&view] { return view.hasEnded(); }, 60000);
             const auto onFromIt = view.getPasses() == passesBefore + 1 && view.getSearch()->getProgress().best.front().lock >= view.chainLock (0) - 0.01f;
-            juce::StringArray wrong;
-            if (! rising)         wrong.add ("the locks along it fall " + juce::String (falls) + " times (" + chainLocks + ")");
+            torq::StringArray wrong;
+            if (! rising)         wrong.add ("the locks along it fall " + torq::String (falls) + " times (" + chainLocks + ")");
             if (! playing)        wrong.add ("Play did not start");
             if (! stoppedPlaying) wrong.add ("Play did not stop");
             if (! heardOnly)      wrong.add ("a click on a step changed the chain or started a search");
-            if (! wentBack)       wrong.add ("going back to the first left " + juce::String (view.getChainLength()) + " links or nothing on the keys");
-            if (! onFromIt)       wrong.add ("Again from the first ended at " + juce::String (view.getSearch()->getProgress().best.front().lock, 2) + " %, the first is " + juce::String (view.chainLock (0), 2)
-                                             + " %, passes " + juce::String (view.getPasses()) + " after " + juce::String (passesBefore));
+            if (! wentBack)       wrong.add ("going back to the first left " + torq::String (view.getChainLength()) + " links or nothing on the keys");
+            if (! onFromIt)       wrong.add ("Again from the first ended at " + torq::String (view.getSearch()->getProgress().best.front().lock, 2) + " %, the first is " + torq::String (view.chainLock (0), 2)
+                                             + " %, passes " + torq::String (view.getPasses()) + " after " + torq::String (passesBefore));
             check (wrong.isEmpty(),
-                   "decrypt: the chain gains a link when the nearest patch sounds different enough from the last (" + juce::String (length) + " here); Play goes through it and stops, a click only plays a step, "
-                   "and going back to the first drops the later ones, puts it on the keys and lets Again go on from it" + (wrong.isEmpty() ? juce::String() : " (failed: " + wrong.joinIntoString ("; ") + ")"));
+                   "decrypt: the chain gains a link when the nearest patch sounds different enough from the last (" + torq::String (length) + " here); Play goes through it and stops, a click only plays a step, "
+                   "and going back to the first drops the later ones, puts it on the keys and lets Again go on from it" + (wrong.isEmpty() ? torq::String() : " (failed: " + wrong.joinIntoString ("; ") + ")"));
             view.stop();
             check (tookIt && fromPicked && allFromIt,
                    "decrypt: after Take, Again searches on from the candidate taken alone, and ends no further from the signal than it was");
             check (notYet && ready && going && second >= first && third >= second,
                    "decrypt: Again carries a finished search on from its best twelve, as often as asked, and never ends further from the signal (lock "
-                       + juce::String (first, 1) + ", then " + juce::String (second, 1) + ", then " + juce::String (third, 1) + " %)");
+                       + torq::String (first, 1) + ", then " + torq::String (second, 1) + ", then " + torq::String (third, 1) + " %)");
         }
 
         // Again with a candidate on the keys, not taken: Stop still gives back the patch from before the first pass.
@@ -799,22 +798,22 @@ namespace
         // drawn over anything else and nothing reaches past the panel's edge; after Take there is one question of a
         // name, the model's in it; and how each of the model's tries went is whole wherever it is shown.
         {
-            const juce::StringArray triedLines { "tried \"Enable additive texture\": kept, lock 71 to 78 %",
+            const torq::StringArray triedLines { "tried \"Enable additive texture\": kept, lock 71 to 78 %",
                                                  "tried \"Broaden unison spread\": dropped, lock 70 % against 78 %",
                                                  "tried \"Adjust noise character and bring the second filter in under it\": dropped, lock 64 % against 78 %" };
-            const juce::StringArray outcomes { "kept, lock 71 to 78 %", "dropped, lock 70 %", "dropped, lock 64 %" };
+            const torq::StringArray outcomes { "kept, lock 71 to 78 %", "dropped, lock 70 %", "dropped, lock 64 %" };
             Advisor::Name velvet, longest;
             velvet.name = "Velvet Hiss";
             velvet.category = WaveSynth::patchCategories()[3];
             longest.name = "A Very Long Name For A Patch Of This Kind";
             longest.category = WaveSynth::patchCategories()[3];
-            const auto scratch = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypt-panel-" + juce::String (juce::Time::getMillisecondCounter()));
+            const auto scratch = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypt-panel-" + torq::String (torq::Time::getMillisecondCounter()));
             EffectPresets::Store scratchPresets (scratch.getChildFile ("Presets"));
             DecryptedPatches::Store::use (&scratchPresets, scratch.getChildFile ("Synth Decrypted.xml"));
-            juce::StringArray faults;
+            torq::StringArray faults;
             int states = 0, blocksSeen = 0;
 
-            const auto has = [&view] (const juce::String& what)
+            const auto has = [&view] (const torq::String& what)
             {
                 int n = 0;
 
@@ -824,7 +823,7 @@ namespace
                 return n;
             };
 
-            const auto says = [&view] (const juce::String& what, const juce::String& words)
+            const auto says = [&view] (const torq::String& what, const torq::String& words)
             {
                 for (auto& [name, at] : view.panelBlocks())
                     if (name.startsWith (what + " \"") && name.contains (words))
@@ -833,19 +832,19 @@ namespace
                 return false;
             };
 
-            const auto look = [&] (const juce::String& state)
+            const auto look = [&] (const torq::String& state)
             {
                 ++states;
 
                 for (auto scale : { 0.7f, 1.0f, 1.6f })
                 {
-                    window->setSize (juce::roundToInt (WaveSynthEditor::designWidth * scale), juce::roundToInt (WaveSynthEditor::designHeight * scale));
+                    window->setSize (torq::roundToInt (WaveSynthEditor::designWidth * scale), torq::roundToInt (WaveSynthEditor::designHeight * scale));
                     const auto blocks = view.panelBlocks();
                     const auto inside = view.panelBounds().reduced (15.5f, 8.0f);
-                    blocksSeen = juce::jmax (blocksSeen, (int) blocks.size());
+                    blocksSeen = torq::jmax (blocksSeen, (int) blocks.size());
 
                     if (blocks.size() < 12)
-                        faults.addIfNotAlreadyThere (state + ": only " + juce::String ((int) blocks.size()) + " things in the panel");
+                        faults.addIfNotAlreadyThere (state + ": only " + torq::String ((int) blocks.size()) + " things in the panel");
 
                     for (size_t i = 0; i < blocks.size(); ++i)
                     {
@@ -859,10 +858,10 @@ namespace
 
                     // How each try shown went is whole: the last of the model's lines, as many as there is room for.
                     for (int n = 0; n < view.modelLinesShown(); ++n)
-                        if (! says ("outcome " + juce::String (n + 1), "\"" + outcomes[outcomes.size() - view.modelLinesShown() + n] + "\""))
+                        if (! says ("outcome " + torq::String (n + 1), "\"" + outcomes[outcomes.size() - view.modelLinesShown() + n] + "\""))
                             faults.addIfNotAlreadyThere (state + ": a try's outcome is not whole");
 
-                    if (view.isNaming() && view.nameBoxBounds() != [&] { for (auto& [name, at] : view.panelBlocks()) if (name == "name box") return at.toNearestInt(); return juce::Rectangle<int>(); }())
+                    if (view.isNaming() && view.nameBoxBounds() != [&] { for (auto& [name, at] : view.panelBlocks()) if (name == "name box") return at.toNearestInt(); return torq::Rectangle<int>(); }())
                         faults.addIfNotAlreadyThere (state + ": the name box is not where the panel planned it");
                 }
 
@@ -877,7 +876,7 @@ namespace
             view.setTestModel (triedLines, {});
             look ("ended, the model's tries");
             const auto triedBefore = view.modelLinesShown();
-            click (view.chainBounds (juce::jmax (0, view.getChainLength() - 2)).getCentre());
+            click (view.chainBounds (torq::jmax (0, view.getChainLength() - 2)).getCentre());
             look ("a step chosen");
             click (view.takeBounds().getCentre());
             look ("taken");
@@ -920,13 +919,13 @@ namespace
             if (! afterNotNow)      faults.add ("after Not Now a name offered has not Use and No");
             if (! refusedGone)      faults.add ("No did not take the offer away");
             if (! saved)            faults.add ("the name was not saved");
-            if (triedBefore != 3)   faults.add ("before Take only " + juce::String (triedBefore) + " of the model's three tries are shown");
+            if (triedBefore != 3)   faults.add ("before Take only " + torq::String (triedBefore) + " of the model's three tries are shown");
 
             check (faults.isEmpty(),
-                   "decrypt: in " + juce::String (states) + " states of the panel at 70 %, 100 % and 160 % (up to " + juce::String (blocksSeen) + " lines, bars and controls) nothing is over "
-                   "anything else and nothing reaches outside the panel; the model's three tries show how each went in full (" + juce::String (triedBefore) + " of them before Take, "
-                   + juce::String (triedAfter) + " with Take's name asked for); and after Take there is one question of a name, the model's a line in it with Use"
-                   + (faults.isEmpty() ? juce::String() : " (failed: " + faults.joinIntoString ("; ") + ")"));
+                   "decrypt: in " + torq::String (states) + " states of the panel at 70 %, 100 % and 160 % (up to " + torq::String (blocksSeen) + " lines, bars and controls) nothing is over "
+                   "anything else and nothing reaches outside the panel; the model's three tries show how each went in full (" + torq::String (triedBefore) + " of them before Take, "
+                   + torq::String (triedAfter) + " with Take's name asked for); and after Take there is one question of a name, the model's a line in it with Use"
+                   + (faults.isEmpty() ? torq::String() : " (failed: " + faults.joinIntoString ("; ") + ")"));
         }
 
         // Crowded text: the heading and its status never meet, the chain's hint fits its panel, and the lock labels on
@@ -940,7 +939,7 @@ namespace
 
             for (auto scale : { 0.7f, 1.0f, 1.6f })
             {
-                window->setSize (juce::roundToInt (WaveSynthEditor::designWidth * scale), juce::roundToInt (WaveSynthEditor::designHeight * scale));
+                window->setSize (torq::roundToInt (WaveSynthEditor::designWidth * scale), torq::roundToInt (WaveSynthEditor::designHeight * scale));
                 apart = apart && ! view.headingBounds().isEmpty() && ! view.headingBounds().intersects (view.statusBounds())
                         && view.statusBounds().getWidth() <= view.panelTextWidth() + 0.5f;
                 under = under || view.statusBounds().getY() > view.headingBounds().getY() + 4.0f;
@@ -963,7 +962,7 @@ namespace
                             unprinted = unprinted && ! labels[i].intersects (labels[j]);
                     }
 
-                    keyLabelled = keyLabelled && (juce::isPositiveAndBelow (h, (int) labels.size()) ? ! labels[(size_t) h].isEmpty() : labelled > 0);
+                    keyLabelled = keyLabelled && (torq::isPositiveAndBelow (h, (int) labels.size()) ? ! labels[(size_t) h].isEmpty() : labelled > 0);
 
                     // Each candidate has room of its own for its signature and the lock under it: every one labelled, none over another.
                     const auto rooms = view.candidateRooms();
@@ -985,7 +984,7 @@ namespace
             // However close together they sit, a double-click on a candidate puts that one on the keys, not a neighbour.
             const auto& shownBest = view.getSearch()->getProgress().best;
             hits = 0;
-            juce::StringArray missed;
+            torq::StringArray missed;
 
             for (int i = 0; i < (int) shownBest.size(); ++i)
             {
@@ -994,18 +993,18 @@ namespace
                 hits += hit ? 1 : 0;
 
                 if (! hit)
-                    missed.add (juce::String (i) + " (lock " + juce::String (shownBest[(size_t) i].lock, 1) + ", " + juce::String (view.candidateCentre (i).getDistanceFrom (view.candidateCentre (i == 0 ? 1 : i - 1)), 1)
+                    missed.add (torq::String (i) + " (lock " + torq::String (shownBest[(size_t) i].lock, 1) + ", " + torq::String (view.candidateCentre (i).getDistanceFrom (view.candidateCentre (i == 0 ? 1 : i - 1)), 1)
                                 + " points from its neighbour, the keys hold " + synth.getPatchName() + ")");
             }
 
             view.stop();
             const auto allHit = hits == (int) shownBest.size();
             check (apart && fits && unprinted && keyLabelled && allHit && ownRoom,
-                   "decrypt: at 70 %, 100 % and 160 % the panel's heading and status never meet (the status " + juce::String (under ? "under" : "beside")
-                       + " the heading here), the chain's hint fits (" + juce::String (hint, 0) + " of " + juce::String (room, 0) + " points), and no lock label on the scope "
-                       "prints over another or over another candidate's signature, every candidate labelled (" + juce::String (labelled) + " of " + juce::String (candidates) + "); "
-                       "a double-click on each candidate puts that one on the keys (" + juce::String (hits) + " of " + juce::String (candidates) + ")"
-                       + (missed.isEmpty() ? juce::String() : " (missed: " + missed.joinIntoString ("; ") + ")"));
+                   "decrypt: at 70 %, 100 % and 160 % the panel's heading and status never meet (the status " + torq::String (under ? "under" : "beside")
+                       + " the heading here), the chain's hint fits (" + torq::String (hint, 0) + " of " + torq::String (room, 0) + " points), and no lock label on the scope "
+                       "prints over another or over another candidate's signature, every candidate labelled (" + torq::String (labelled) + " of " + torq::String (candidates) + "); "
+                       "a double-click on each candidate puts that one on the keys (" + torq::String (hits) + " of " + torq::String (candidates) + ")"
+                       + (missed.isEmpty() ? torq::String() : " (missed: " + missed.joinIntoString ("; ") + ")"));
         }
 
         // The chain: a strip of tiles across the page and the same links as a path on the scope; links that differ enough
@@ -1027,12 +1026,12 @@ namespace
 
             // Links differ by the threshold at least (the last may be nearer: the end always takes the last place), and the first is well under the last.
             auto apartEnough = true;
-            juce::StringArray locks;
+            torq::StringArray locks;
 
             for (int i = 0; i < length; ++i)
             {
                 apartEnough = apartEnough && (i == 0 || i == length - 1 || view.chainMoved (i) >= linkApartDb);
-                locks.add (juce::String (juce::roundToInt (view.chainLock (i))));
+                locks.add (torq::String (torq::roundToInt (view.chainLock (i))));
             }
 
             const auto farToNear = length >= 2 && view.chainLock (0) <= view.chainLock (length - 1) - 5.0f;
@@ -1044,7 +1043,7 @@ namespace
 
                 for (auto scale : { 0.7f, 1.0f, 1.6f })
                 {
-                    window->setSize (juce::roundToInt (WaveSynthEditor::designWidth * scale), juce::roundToInt (WaveSynthEditor::designHeight * scale));
+                    window->setSize (torq::roundToInt (WaveSynthEditor::designWidth * scale), torq::roundToInt (WaveSynthEditor::designHeight * scale));
 
                     for (int i = 0; i < links; ++i)
                     {
@@ -1066,7 +1065,7 @@ namespace
             click (view.chainBounds (0).getCentre());
             const auto byTile = view.selectedStep() == 0 && view.heardStep() == 0 && view.stepChange (0).startsWith ("the first rough match");
             click (view.chainNode (length - 1));
-            const auto byNode = view.selectedStep() == length - 1 && view.heardStep() == length - 1 && view.stepChange (length - 1).startsWith ("from step " + juce::String (length - 1));
+            const auto byNode = view.selectedStep() == length - 1 && view.heardStep() == length - 1 && view.stepChange (length - 1).startsWith ("from step " + torq::String (length - 1));
             const auto said = view.stepChange (length - 1);
             click (view.signalTileBounds().getCentre());
             const auto signalHeard = view.heardStep() == -1;
@@ -1094,12 +1093,12 @@ namespace
             view.addTestLinks (20 - view.getChainLength());
             const auto twenty = placedAt (20);
             view.stop();
-            juce::StringArray chainFailed;
+            torq::StringArray chainFailed;
             if (! silent)                   chainFailed.add ("links were played as they landed with Audition off");
             if (! followed)                 chainFailed.add ("links were not played as they landed with Audition on");
-            if (! apartEnough)              chainFailed.add ("two links were nearer than " + juce::String (linkApartDb, 1) + " dB in sound");
+            if (! apartEnough)              chainFailed.add ("two links were nearer than " + torq::String (linkApartDb, 1) + " dB in sound");
             if (! farToNear)                chainFailed.add ("the first link was not well under the last");
-            if (! tilesPlaced || ! twenty)  chainFailed.add (juce::String ("a tile or a node was out of place") + (tilesPlaced ? " with 20 links" : ""));
+            if (! tilesPlaced || ! twenty)  chainFailed.add (torq::String ("a tile or a node was out of place") + (tilesPlaced ? " with 20 links" : ""));
             if (! byTile || ! byNode)       chainFailed.add ("a click on a tile or a node did not play, mark and show its link");
             if (! signalHeard)              chainFailed.add ("the signal's tile did not play the signal");
             if (! playing || ! stopped)     chainFailed.add ("Play did not mark the signal first, or did not stop");
@@ -1108,10 +1107,10 @@ namespace
             check (chainFailed.isEmpty(),
                    "decrypt: the chain is a strip across the page (Play, the signal, a tile for each link) and a numbered path on the scope, every tile and node in place at "
                    "70 %, 100 % and 160 %, with 20 links too; its links run from a rough first match to the nearest (lock " + locks.joinIntoString (", ")
-                       + " %), each " + juce::String (linkApartDb, 1) + " dB or more in sound from the one before; a click on a tile or node plays, marks and describes the link (\""
-                       + said + "\"), a double-click goes back to it and Take keeps it, Again's links follow on (" + juce::String (afterAgain)
+                       + " %), each " + torq::String (linkApartDb, 1) + " dB or more in sound from the one before; a click on a tile or node plays, marks and describes the link (\""
+                       + said + "\"), a double-click goes back to it and Take keeps it, Again's links follow on (" + torq::String (afterAgain)
                        + " after it), and links are heard as they land only with Audition on"
-                       + (chainFailed.isEmpty() ? juce::String() : " (failed: " + chainFailed.joinIntoString ("; ") + ")"));
+                       + (chainFailed.isEmpty() ? torq::String() : " (failed: " + chainFailed.joinIntoString ("; ") + ")"));
         }
 
         // Until settled: the window's searches go on past 16 rounds while they come closer, and say when they no longer do.
@@ -1120,27 +1119,27 @@ namespace
             settle.untilSettled = true;
             settle.threads = 4;
             Search search (prepare (clip, rate), settle);
-            const auto began = juce::Time::getMillisecondCounterHiRes();
+            const auto began = torq::Time::getMillisecondCounterHiRes();
             const auto end = search.runNow();
-            const auto took = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
+            const auto took = (torq::Time::getMillisecondCounterHiRes() - began) / 1000.0;
             Options fixed;
             fixed.threads = 4;
             Search plain (prepare (clip, rate), fixed);
             const auto sixteen = plain.runNow();
             check (end.finished && ! end.stopped && end.round >= 16 && end.round <= 64 && (end.noCloser || end.round == 64)
                        && sixteen.round == 16 && ! sixteen.noCloser && end.best.front().lock >= sixteen.best.front().lock,
-                   "decrypt: a search until settled runs at least its 16 rounds, ends once six in a row come no closer (here after " + juce::String (end.round)
-                       + " rounds and " + juce::String (took, 1) + " s, lock " + juce::String (end.best.front().lock, 1) + " % against "
-                       + juce::String (sixteen.best.front().lock, 1) + " % at 16 rounds), and says so; a search of fixed rounds runs exactly 16");
+                   "decrypt: a search until settled runs at least its 16 rounds, ends once six in a row come no closer (here after " + torq::String (end.round)
+                       + " rounds and " + torq::String (took, 1) + " s, lock " + torq::String (end.best.front().lock, 1) + " % against "
+                       + torq::String (sixteen.best.front().lock, 1) + " % at 16 rounds), and says so; a search of fixed rounds runs exactly 16");
         }
 
         // A sound dragged from inside the app (an open file in the Files panel): the app says it is one and hands over its audio.
         {
             view.stop();
-            const juce::DragAndDropTarget::SourceDetails openFile ("openfile:0", nullptr, {}), other ("dockPanel:Files", nullptr, {});
+            const torq::DragAndDropTarget::SourceDetails openFile ("openfile:0", nullptr, {}), other ("dockPanel:Files", nullptr, {});
             const auto unhooked = ! view.isInterestedInDragSource (openFile);
-            SoundDrops::isSound = [] (const juce::var& d) { return d.toString() == "openfile:0"; };
-            SoundDrops::soundOf = [&clip] (const juce::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { clip, rate, "Dropped", {}, {} }; };
+            SoundDrops::isSound = [] (const torq::var& d) { return d.toString() == "openfile:0"; };
+            SoundDrops::soundOf = [&clip] (const torq::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { clip, rate, "Dropped", {}, {} }; };
             const auto wanted = view.isInterestedInDragSource (openFile) && ! view.isInterestedInDragSource (other);
             view.itemDropped (openFile);
             const auto searching = view.getSearch() != nullptr;
@@ -1163,8 +1162,8 @@ namespace
     {
         int note = 0, held = 0, samples = 0, passes = 0, shownStep = 0, keysStep = 0;
         bool decays = false, playingChain = false;
-        std::vector<juce::uint32> chain, twelve;
-        juce::String heading;
+        std::vector<torq::uint32> chain, twelve;
+        torq::String heading;
 
         bool operator== (const Ended& o) const
         {
@@ -1172,15 +1171,15 @@ namespace
                    && decays == o.decays && playingChain == o.playingChain && chain == o.chain && twelve == o.twelve;
         }
 
-        juce::String differsFrom (const Ended& o) const
+        torq::String differsFrom (const Ended& o) const
         {
-            juce::StringArray d;
+            torq::StringArray d;
             if (note != o.note || held != o.held || samples != o.samples || decays != o.decays) d.add ("the target");
-            if (passes != o.passes)             d.add ("passes " + juce::String (passes) + " for " + juce::String (o.passes));
+            if (passes != o.passes)             d.add ("passes " + torq::String (passes) + " for " + torq::String (o.passes));
             if (shownStep != o.shownStep)       d.add ("a link still chosen");
             if (keysStep != o.keysStep)         d.add ("a link still on the keys");
             if (playingChain != o.playingChain) d.add ("the chain still playing");
-            if (chain != o.chain)               d.add ("the chain (" + juce::String ((int) chain.size()) + " links for " + juce::String ((int) o.chain.size()) + ")");
+            if (chain != o.chain)               d.add ("the chain (" + torq::String ((int) chain.size()) + " links for " + torq::String ((int) o.chain.size()) + ")");
             if (twelve != o.twelve)             d.add ("the best twelve");
             return d.joinIntoString (", ");
         }
@@ -1220,12 +1219,12 @@ namespace
         const auto second = recordingOf ("Cold Bell", 69, 0.3, 0.9);
 
         // The second sound as a file, for the ways that read one (32-bit float, so it is the same sound).
-        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypt-second-" + juce::String (juce::Time::getMillisecondCounter()) + ".wav");
+        const auto file = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypt-second-" + torq::String (torq::Time::getMillisecondCounter()) + ".wav");
         {
-            juce::WavAudioFormat wav;
-            std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-            if (auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
-                                                               .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)))
+            torq::WavAudioFormat wav;
+            std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+            if (auto writer = wav.createWriterFor (stream, torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
+                                                               .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint)))
                 writer->writeFromAudioSampleBuffer (second, 0, second.getNumSamples());
         }
 
@@ -1248,14 +1247,14 @@ namespace
             }
 
             Synth synth;
-            std::unique_ptr<juce::AudioProcessorEditor> made;
+            std::unique_ptr<torq::AudioProcessorEditor> made;
             WaveSynthEditor* window = nullptr;
             DecryptView* view = nullptr;
         };
 
-        const auto click = [] (DecryptView& view, juce::Point<float> at, int clicks = 1)
+        const auto click = [] (DecryptView& view, torq::Point<float> at, int clicks = 1)
         {
-            const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+            const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
             if (clicks == 2) view.mouseDoubleClick (event); else view.mouseDown (event);
         };
 
@@ -1280,14 +1279,14 @@ namespace
 
         const auto fresh = freshFrom (nullptr, false);
         const auto again = freshFrom (nullptr, false);
-        juce::StringArray wrong;
+        torq::StringArray wrong;
 
         if (! (fresh == again))
             wrong.add ("two fresh pages differ in " + again.differsFrom (fresh));
 
         struct State
         {
-            juce::String name;
+            torq::String name;
             std::function<void (Page&)> reach;
             int way = 0;                // 0 a clip given, 1 a file dropped, 2 a sound dragged from inside the app
             bool taken = false, tablesOnly = false;
@@ -1323,9 +1322,9 @@ namespace
                 page.view->filesDropped ({ file.getFullPathName() }, 0, 0);
             else if (state.way == 2)
             {
-                SoundDrops::isSound = [] (const juce::var& d) { return d.toString() == "openfile:0"; };
-                SoundDrops::soundOf = [&second] (const juce::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { second, rate, "second", {}, {} }; };
-                page.view->itemDropped (juce::DragAndDropTarget::SourceDetails ("openfile:0", nullptr, {}));
+                SoundDrops::isSound = [] (const torq::var& d) { return d.toString() == "openfile:0"; };
+                SoundDrops::soundOf = [&second] (const torq::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { second, rate, "second", {}, {} }; };
+                page.view->itemDropped (torq::DragAndDropTarget::SourceDetails ("openfile:0", nullptr, {}));
                 SoundDrops::isSound = nullptr;
                 SoundDrops::soundOf = nullptr;
             }
@@ -1345,9 +1344,9 @@ namespace
             if (got == expected && cleared && givenBack && quiet)
                 ++same;
             else
-                wrong.add (state.name + ": " + (got == expected ? juce::String() : "differs from a fresh page in " + got.differsFrom (expected) + "; ")
+                wrong.add (state.name + ": " + (got == expected ? torq::String() : "differs from a fresh page in " + got.differsFrom (expected) + "; ")
                            + (cleared ? "" : "the first sound's chain, links or passes were left when the second arrived; ")
-                           + (quiet ? "" : juce::String (page.view->playsSinceSound()) + " sounds were played after the second arrived; ") + (givenBack ? "" : "Stop gave back another patch"));
+                           + (quiet ? "" : torq::String (page.view->playsSinceSound()) + " sounds were played after the second arrived; ") + (givenBack ? "" : "Stop gave back another patch"));
         }
 
         // A second sound that can't be matched (silence): the page stays on the first, as it was, and says why.
@@ -1356,7 +1355,7 @@ namespace
             page.view->decrypt (first, rate, "first");
             ended (*page.view);
             const auto was = endedOf (*page.view);
-            juce::AudioBuffer<float> silence (2, 48000);
+            torq::AudioBuffer<float> silence (2, 48000);
             silence.clear();
             const auto refused = ! page.view->decrypt (silence, rate, "nothing");
 
@@ -1369,11 +1368,11 @@ namespace
         file.deleteFile();
         InstrumentKeys::setAudition (auditionWas);
         check (wrong.isEmpty(),
-               "decrypt: a second, very different sound given to the page in " + juce::String ((int) states.size()) + " states (a search just started, running with a candidate on the keys "
+               "decrypt: a second, very different sound given to the page in " + torq::String ((int) states.size()) + " states (a search just started, running with a candidate on the keys "
                "or an audition being rendered, ended, a link chosen or gone back to, the chain playing, after Stop, after and during Again, after Take, Tables only on), as a clip, a "
-               "dropped file and a sound dragged from inside the app, ends as a fresh page given only that sound does: the same target, chain (" + juce::String ((int) fresh.chain.size())
-                   + " links) and best twelve, one pass, nothing chosen, and Stop gives back the patch from before the first sound, or the one taken (" + juce::String (same) + " of "
-                   + juce::String ((int) states.size()) + " the same)" + (wrong.isEmpty() ? juce::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
+               "dropped file and a sound dragged from inside the app, ends as a fresh page given only that sound does: the same target, chain (" + torq::String ((int) fresh.chain.size())
+                   + " links) and best twelve, one pass, nothing chosen, and Stop gives back the patch from before the first sound, or the one taken (" + torq::String (same) + " of "
+                   + torq::String ((int) states.size()) + " the same)" + (wrong.isEmpty() ? torq::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
     }
 }
 
@@ -1386,27 +1385,27 @@ namespace
         Theme::apply (Theme::make ("Dark", "Blue"));
         const auto auditionWas = InstrumentKeys::getAudition();
         InstrumentKeys::setAudition (false);
-        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypted-" + juce::String (juce::Time::getMillisecondCounter()));
+        const auto folder = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypted-" + torq::String (torq::Time::getMillisecondCounter()));
         const auto list = folder.getChildFile ("Synth Decrypted.xml");
         auto presets = std::make_unique<EffectPresets::Store> (folder.getChildFile ("Presets"));
         DecryptedPatches::Store::use (presets.get(), list);
         auto& store = DecryptedPatches::Store::shared;
-        const juce::String key = BuiltInEffects::basicSynthId;
-        juce::StringArray failed;
+        const torq::String key = BuiltInEffects::basicSynthId;
+        torq::StringArray failed;
 
         {
             Synth synth;
             synth.setPlayConfigDetails (0, 2, rate, 512);
             synth.prepareToPlay (rate, 512);
             synth.loadPatch ("Cathedral Stack Pad");
-            std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
             auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
             auto& view = *window->getDecryptView();
             view.setMotion (false);
             window->showView (2);
-            const auto click = [&view] (juce::Point<float> at)
+            const auto click = [&view] (torq::Point<float> at)
             {
-                view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+                view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
             };
             const auto clip = recordingOf ("Abyss Reese", 45, 0.8, 1.5);
             const auto takeOne = [&]
@@ -1437,7 +1436,7 @@ namespace
             click (view.saveNameBounds().getCentre());
             const auto values = synth.getPresetValues();
             const auto texts = synth.getPresetTexts();
-            if (! (! view.isNaming() && store().names() == juce::StringArray { "Night Reese" } && presets->getNames (key).contains ("Night Reese")
+            if (! (! view.isNaming() && store().names() == torq::StringArray { "Night Reese" } && presets->getNames (key).contains ("Night Reese")
                    && synth.getPatchName() == "Night Reese" && view.nameNote().contains ("Night Reese")))
                 failed.add ("a name saved did not make a preset and a Decrypted patch of that name");
 
@@ -1456,8 +1455,8 @@ namespace
 
             // What the list keeps of it: the category guessed from the factory patch it grew from, the lock, the recording's name, the date.
             const auto kept = store().entry ("Night Reese");
-            if (! (kept.has_value() && kept->category == guessed && kept->source == "reese" && kept->lock > 50.0f && juce::exactlyEqual (kept->lock, takenAt)
-                   && (juce::Time::getCurrentTime() - kept->taken).inSeconds() < 120.0))
+            if (! (kept.has_value() && kept->category == guessed && kept->source == "reese" && kept->lock > 50.0f && torq::exactlyEqual (kept->lock, takenAt)
+                   && (torq::Time::getCurrentTime() - kept->taken).inSeconds() < 120.0))
                 failed.add ("the list did not keep the category guessed (" + guessed + "), the lock, the recording's name and the date");
 
             // A name taken asks before replacing; a factory patch's and an empty one are refused; Replace replaces, with the category chosen.
@@ -1482,7 +1481,7 @@ namespace
                 failed.add ("a taken, a factory or an empty name was not asked about or refused as it should be, or the category chosen was not kept");
 
             // Three more, in other categories and in none: the patch list's folder has a sub-menu for each category, then those with none.
-            for (auto& [name, category] : std::vector<std::pair<juce::String, juce::String>> { { "Bell Thing", first }, { "Ash Lead", second }, { "Loose One", {} } })
+            for (auto& [name, category] : std::vector<std::pair<torq::String, torq::String>> { { "Bell Thing", first }, { "Ash Lead", second }, { "Loose One", {} } })
             {
                 takeOne();
                 view.typeName (name);
@@ -1490,7 +1489,7 @@ namespace
                 view.saveName();
             }
 
-            juce::StringArray folderOrder;
+            torq::StringArray folderOrder;
 
             for (auto& e : store().inFolderOrder())
                 folderOrder.add (e.name);
@@ -1498,10 +1497,10 @@ namespace
             {
                 auto ticked = false;
                 const auto menu = WaveSynthEditor::decryptedMenu ("Night Reese", 100, 900, 901, ticked);
-                juce::StringArray top, inSecond;
-                juce::Array<int> ids;
+                torq::StringArray top, inSecond;
+                torq::Array<int> ids;
 
-                for (juce::PopupMenu::MenuItemIterator i (menu); i.next();)
+                for (torq::PopupMenu::MenuItemIterator i (menu); i.next();)
                 {
                     if (i.getItem().isSeparator)
                         continue;
@@ -1509,7 +1508,7 @@ namespace
                     top.add (i.getItem().text);
 
                     if (i.getItem().subMenu != nullptr)
-                        for (juce::PopupMenu::MenuItemIterator j (*i.getItem().subMenu); j.next();)
+                        for (torq::PopupMenu::MenuItemIterator j (*i.getItem().subMenu); j.next();)
                         {
                             ids.add (j.getItem().itemID);
 
@@ -1520,52 +1519,52 @@ namespace
                         ids.add (i.getItem().itemID);
                 }
 
-                if (! (ticked && folderOrder == juce::StringArray { "Bell Thing", "Ash Lead", "Night Reese", "Loose One" } && top[0] == first && top[1] == second && top[2] == "Loose One"
-                       && top[3].startsWith ("Rename") && top[4].startsWith ("Delete") && inSecond == juce::StringArray { "Ash Lead", "Night Reese (ticked)" }
-                       && ids == juce::Array<int> { 100, 101, 102, 103 }))
+                if (! (ticked && folderOrder == torq::StringArray { "Bell Thing", "Ash Lead", "Night Reese", "Loose One" } && top[0] == first && top[1] == second && top[2] == "Loose One"
+                       && top[3].startsWith ("Rename") && top[4].startsWith ("Delete") && inSecond == torq::StringArray { "Ash Lead", "Night Reese (ticked)" }
+                       && ids == torq::Array<int> { 100, 101, 102, 103 }))
                     failed.add ("the patch list's Decrypted folder is not by category, then those with none (" + top.joinIntoString (", ") + "; " + inSecond.joinIntoString (", ") + ")");
             }
 
             // The arrows, and the arrow keys, step through them in the folder's order.
             synth.loadPatch ("Cold Bell");
             synth.setBrowsingDecrypted (true);
-            juce::StringArray stepped;
+            torq::StringArray stepped;
 
             for (int i = 0; i < 5; ++i)
                 stepped.add (InstrumentKeys::stepSound (synth, window, 1));
 
             const auto steppedBack = InstrumentKeys::stepSound (synth, window, -1);
-            if (! (stepped == juce::StringArray { "Bell Thing", "Ash Lead", "Night Reese", "Loose One", "Bell Thing" } && steppedBack == "Loose One" && synth.getPatchName() == "Loose One"))
+            if (! (stepped == torq::StringArray { "Bell Thing", "Ash Lead", "Night Reese", "Loose One", "Bell Thing" } && steppedBack == "Loose One" && synth.getPatchName() == "Loose One"))
                 failed.add ("the arrows did not step through the Decrypted patches in the folder's order (" + stepped.joinIntoString (", ") + ", back to " + steppedBack + ")");
 
             // The Decrypted page: a row each, by name; a click puts one on the keys, a double-click loads it and shows the knobs.
             window->showView (3);
             auto& page = *window->getDecryptedView();
-            const auto pageClick = [&page] (juce::Point<float> at, int clicks = 1, juce::ModifierKeys mods = {})
+            const auto pageClick = [&page] (torq::Point<float> at, int clicks = 1, torq::ModifierKeys mods = {})
             {
-                const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.5f, 0, 0, 0, 0, &page, &page, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+                const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, mods, 0.5f, 0, 0, 0, 0, &page, &page, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
                 if (clicks == 2) page.mouseDoubleClick (event); else page.mouseDown (event);
             };
-            juce::StringArray listed;
+            torq::StringArray listed;
 
             for (int i = 0; i < page.getNumRows(); ++i)
                 listed.add (page.row (i).name + "/" + page.row (i).category);
 
             synth.loadPatch ("Cold Bell");
             pageClick (page.rowBounds (2).getCentre());
-            const auto heardRow = synth.getPatchName() == "Loose One" && page.selected() == juce::StringArray { "Loose One" } && page.isVisible() && synth.isBrowsingDecrypted();
+            const auto heardRow = synth.getPatchName() == "Loose One" && page.selected() == torq::StringArray { "Loose One" } && page.isVisible() && synth.isBrowsingDecrypted();
             pageClick (page.rowBounds (3).getCentre(), 2);
             const auto opened = synth.getPatchName() == "Night Reese" && ! page.isVisible() && synth.getMacroName (0) == "Grit";
             window->showView (3);
             page.select (0);
             page.step (1);
-            const auto steppedRow = page.selected() == juce::StringArray { "Bell Thing" } && synth.getPatchName() == "Bell Thing";
-            if (! (listed == juce::StringArray { "Ash Lead/" + second, "Bell Thing/" + first, "Loose One/", "Night Reese/" + second } && heardRow && opened && steppedRow))
+            const auto steppedRow = page.selected() == torq::StringArray { "Bell Thing" } && synth.getPatchName() == "Bell Thing";
+            if (! (listed == torq::StringArray { "Ash Lead/" + second, "Bell Thing/" + first, "Loose One/", "Night Reese/" + second } && heardRow && opened && steppedRow))
                 failed.add ("the Decrypted page did not list them, put a row clicked on the keys, open one double-clicked, or step (" + listed.joinIntoString (", ") + ")");
 
             // Sorted by a heading, and filtered.
             pageClick (page.headingBounds (DecryptedView::Column::category).getCentre());
-            juce::StringArray byCategory;
+            torq::StringArray byCategory;
             auto inOrder = page.sortedBy() == DecryptedView::Column::category;      // by category's name, those with none last
             for (int i = 0; i < page.getNumRows(); ++i)
             {
@@ -1587,7 +1586,7 @@ namespace
 
             // Several rows selected and given a category at once; one given none.
             page.select (2);                                   // Loose One
-            pageClick (page.rowBounds (0).getCentre(), 1, juce::ModifierKeys (juce::ModifierKeys::commandModifier));   // and Ash Lead
+            pageClick (page.rowBounds (0).getCentre(), 1, torq::ModifierKeys (torq::ModifierKeys::commandModifier));   // and Ash Lead
             const auto two = page.selected().size() == 2 && page.categoriseSelected (third) == 2 && store().entry ("Loose One")->category == third && store().entry ("Ash Lead")->category == third;
             page.select (1);
             const auto none = page.categoriseSelected ({}) == 1 && store().entry ("Bell Thing")->category.isEmpty() && page.categoriseSelected ("Not A Category") == 0;
@@ -1599,7 +1598,7 @@ namespace
             page.select (3);
             const auto refusedNames = ! page.renameSelected ("") && ! page.renameSelected ("bell thing") && ! page.renameSelected ("Abyss Reese") && store().names().contains ("Night Reese");
             const auto renamed = page.renameSelected ("Dusk Reese") && store().names().contains ("Dusk Reese") && ! presets->getNames (key).contains ("Night Reese")
-                                 && synth.getPatchName() == "Dusk Reese" && store().entry ("Dusk Reese")->category == second && juce::exactlyEqual (store().entry ("Dusk Reese")->lock, takenAt2);
+                                 && synth.getPatchName() == "Dusk Reese" && store().entry ("Dusk Reese")->category == second && torq::exactlyEqual (store().entry ("Dusk Reese")->lock, takenAt2);
             synth.loadPatch ("Cold Bell");
             bool renamedLoads = DecryptedPatches::Store::shared().load (synth, "Dusk Reese") && synth.getPatchName() == "Dusk Reese" && synth.getMacroName (0) == "Grit";
             const auto fromBrowser = ! window->renameDecrypted ("Dusk Reese", "ash lead") && window->renameDecrypted ("Dusk Reese", "Dusk Reese II") && window->renameDecrypted ("Dusk Reese II", "Dusk Reese");
@@ -1616,7 +1615,7 @@ namespace
 
             for (size_t i = 0; same && i < after.size(); ++i)
                 same = before[i].name == after[i].name && before[i].category == after[i].category && before[i].source == after[i].source
-                       && juce::exactlyEqual (before[i].lock, after[i].lock) && before[i].taken == after[i].taken;
+                       && torq::exactlyEqual (before[i].lock, after[i].lock) && before[i].taken == after[i].taken;
 
             if (! (same && store().load (synth, "Dusk Reese") && synth.getMacroName (0) == "Grit" && synth.getSampledTable (1) != nullptr))
                 failed.add ("the Decrypted patches did not survive the store being read again");
@@ -1624,11 +1623,11 @@ namespace
             // Delete on the page: gone from the list and from the presets; a preset deleted from the bar is no longer listed.
             page.refresh();
             page.select (1);    // Bell Thing
-            pageClick (page.rowBounds (2).getCentre(), 1, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));   // to Dusk Reese
-            const auto deleted = page.selected().size() == 2 && page.deleteSelected() == 2 && store().names() == juce::StringArray { "Ash Lead", "Loose One" }
+            pageClick (page.rowBounds (2).getCentre(), 1, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));   // to Dusk Reese
+            const auto deleted = page.selected().size() == 2 && page.deleteSelected() == 2 && store().names() == torq::StringArray { "Ash Lead", "Loose One" }
                                  && ! again->getNames (key).contains ("Dusk Reese") && page.getNumRows() == 2 && ! window->deleteDecrypted ("Dusk Reese");
             again->remove (key, "Ash Lead");
-            if (! (deleted && store().names() == juce::StringArray { "Loose One" }))
+            if (! (deleted && store().names() == torq::StringArray { "Loose One" }))
                 failed.add ("delete did not remove the patches, or a preset deleted from the bar was still listed");
 
             view.stop();
@@ -1643,11 +1642,11 @@ namespace
                "macro names, name); a taken name asks before replacing and a factory patch's or an empty one is refused; the patch list's Decrypted folder has them by category and the "
                "arrows step in that order; the Decrypted page lists them, puts a row clicked on the keys, opens one double-clicked, sorts, filters, gives several a category at once, "
                "renames (refusing an empty, taken or factory name) and deletes; the list survives the store being read again"
-                   + (failed.isEmpty() ? juce::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
+                   + (failed.isEmpty() ? torq::String() : " (failed: " + failed.joinIntoString ("; ") + ")"));
     }
 }
 
-void saveDecryptWindow (const juce::File& folder)
+void saveDecryptWindow (const torq::File& folder)
 {
     folder.createDirectory();
     Theme::apply (Theme::make ("Dark", "Blue"));
@@ -1655,7 +1654,7 @@ void saveDecryptWindow (const juce::File& folder)
     synth.setPlayConfigDetails (0, 2, rate, 512);
     synth.prepareToPlay (rate, 512);
     synth.loadPatch ("Cathedral Stack Pad");
-    std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+    std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
     auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
 
     if (window == nullptr || window->getDecryptView() == nullptr)
@@ -1665,41 +1664,41 @@ void saveDecryptWindow (const juce::File& folder)
     view.setMotion (false);
     window->showView (2);
 
-    const auto save = [&] (const juce::String& name)
+    const auto save = [&] (const torq::String& name)
     {
         const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
         auto file = folder.getChildFile (name + ".png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << std::endl;
     };
 
     save ("decrypt-empty");
 
     // The user's own presets are left alone: what is saved here goes to a folder of its own.
-    const auto scratch = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypt-pictures-" + juce::String (juce::Time::getMillisecondCounter()));
+    const auto scratch = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypt-pictures-" + torq::String (torq::Time::getMillisecondCounter()));
     EffectPresets::Store scratchPresets (scratch.getChildFile ("Presets"));
     DecryptedPatches::Store::use (&scratchPresets, scratch.getChildFile ("Synth Decrypted.xml"));
     window->showView (3);
     save ("decrypted-empty");
     window->showView (2);
 
-    for (auto& [name, clip] : std::vector<std::pair<juce::String, juce::AudioBuffer<float>>> { { "reese", recordingOf ("Abyss Reese", 45, 0.8, 1.5) },
+    for (auto& [name, clip] : std::vector<std::pair<torq::String, torq::AudioBuffer<float>>> { { "reese", recordingOf ("Abyss Reese", 45, 0.8, 1.5) },
                                                                                                { "bell", recordingOf ("Cold Bell", 57, 0.6, 1.5) } })
     {
         view.decrypt (clip, rate, name);
         TestUtils::runUntil ([&view] { return view.hasEnded(); }, 120000);
-        juce::StringArray locks;
+        torq::StringArray locks;
 
         for (int i = 0; i < view.getChainLength(); ++i)
-            locks.add (juce::String (view.chainLock (i), 1) + (i > 0 ? " (" + juce::String (view.chainMoved (i), 1) + " dB from the last)" : juce::String()));
+            locks.add (torq::String (view.chainLock (i), 1) + (i > 0 ? " (" + torq::String (view.chainMoved (i), 1) + " dB from the last)" : torq::String()));
 
         std::cout << name << ": " << view.getChainLength() << " links, lock " << locks.joinIntoString (", ") << std::endl;
         save ("decrypt-" + name + "-settled");
-        const auto step = juce::jmax (0, view.getChainLength() - 2);
+        const auto step = torq::jmax (0, view.getChainLength() - 2);
         const auto at = view.chainBounds (step).getCentre();
-        view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+        view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
         save ("decrypt-" + name + "-step");
         view.addTestLinks (20 - view.getChainLength());
         save ("decrypt-" + name + "-20-links");
@@ -1707,9 +1706,9 @@ void saveDecryptWindow (const juce::File& folder)
     }
 
     // Take: the name asked for; then two patches taken and named, and the patch list open on Decrypted.
-    const auto clickAt = [&view] (juce::Point<float> at)
+    const auto clickAt = [&view] (torq::Point<float> at)
     {
-        view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+        view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
     };
 
     view.decrypt (recordingOf ("Cold Bell", 57, 0.6, 1.5), rate, "bell");
@@ -1721,7 +1720,7 @@ void saveDecryptWindow (const juce::File& folder)
     TestUtils::runUntil ([&view] { return view.hasEnded(); }, 120000);
     {
         // What a model adds: three lines it tried, and after Take a name it offers, in the name's prompt.
-        const juce::StringArray tried { "tried \"Enable additive texture\": kept, lock 71 to 78 %", "tried \"Broaden unison spread\": dropped, lock 70 % against 78 %",
+        const torq::StringArray tried { "tried \"Enable additive texture\": kept, lock 71 to 78 %", "tried \"Broaden unison spread\": dropped, lock 70 % against 78 %",
                                         "tried \"Adjust noise character\": dropped, lock 64 % against 78 %" };
         Advisor::Name offered;
         offered.name = "Velvet Hiss";
@@ -1765,10 +1764,10 @@ void saveDecryptWindow (const juce::File& folder)
         {
             synth.loadPatch (factory);
             DecryptedPatches::Entry facts;
-            facts.category = category >= 0 && category < categories.size() ? categories[category] : juce::String();
+            facts.category = category >= 0 && category < categories.size() ? categories[category] : torq::String();
             facts.lock = lock;
             facts.source = source;
-            facts.taken = juce::Time::getCurrentTime() - juce::RelativeTime::days (daysAgo);
+            facts.taken = torq::Time::getCurrentTime() - torq::RelativeTime::days (daysAgo);
             DecryptedPatches::Store::shared().save (synth, name, false, facts);
         }
 
@@ -1777,7 +1776,7 @@ void saveDecryptWindow (const juce::File& folder)
         auto& page = *window->getDecryptedView();
         save ("decrypted-list");
         const auto at = page.rowBounds (4).getCentre();
-        page.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &page, &page, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+        page.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &page, &page, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
         page.select (6, true);
         window->refresh();
         save ("decrypted-selected");
@@ -1789,9 +1788,9 @@ void saveDecryptWindow (const juce::File& folder)
     {
         auto ticked = false;
         const auto menu = WaveSynthEditor::decryptedMenu (synth.getPatchName(), 1, 900, 901, ticked);
-        juce::StringArray items;
+        torq::StringArray items;
 
-        for (juce::PopupMenu::MenuItemIterator i (menu); i.next();)
+        for (torq::PopupMenu::MenuItemIterator i (menu); i.next();)
         {
             if (i.getItem().isSeparator)
             {
@@ -1799,13 +1798,13 @@ void saveDecryptWindow (const juce::File& folder)
                 continue;
             }
 
-            juce::StringArray inside;
+            torq::StringArray inside;
 
             if (i.getItem().subMenu != nullptr)
-                for (juce::PopupMenu::MenuItemIterator j (*i.getItem().subMenu); j.next();)
+                for (torq::PopupMenu::MenuItemIterator j (*i.getItem().subMenu); j.next();)
                     inside.add (j.getItem().text + (j.getItem().isTicked ? " (ticked)" : ""));
 
-            items.add (i.getItem().text + (inside.isEmpty() ? juce::String (i.getItem().isTicked ? " (ticked)" : "") : " [" + inside.joinIntoString (", ") + "]"));
+            items.add (i.getItem().text + (inside.isEmpty() ? torq::String (i.getItem().isTicked ? " (ticked)" : "") : " [" + inside.joinIntoString (", ") + "]"));
         }
 
         std::cout << "the patch list's Decrypted folder: " << items.joinIntoString (" | ") << std::endl;
@@ -1819,23 +1818,23 @@ namespace
 {
     /** The synth's output as its audio thread makes it: blocks processed on a thread of their own, at the pace a
         sound card asks for them, and kept. What the page plays (the signal, a link, a candidate) is mixed in there. */
-    struct Listener final : public juce::Thread
+    struct Listener final : public torq::Thread
     {
-        explicit Listener (Synth& s) : juce::Thread ("decrypt test audio"), synth (s)    { startThread(); }
+        explicit Listener (Synth& s) : torq::Thread ("decrypt test audio"), synth (s)    { startThread(); }
         ~Listener() override                                                              { stopThread (2000); }
 
         void run() override
         {
-            juce::AudioBuffer<float> block (2, 512);
-            auto next = juce::Time::getMillisecondCounterHiRes();
+            torq::AudioBuffer<float> block (2, 512);
+            auto next = torq::Time::getMillisecondCounterHiRes();
 
             while (! threadShouldExit())
             {
                 block.clear();
-                juce::MidiBuffer midi;
+                torq::MidiBuffer midi;
                 synth.processBlock (block, midi);
                 {
-                    const juce::ScopedLock sl (lock);
+                    const torq::ScopedLock sl (lock);
                     const auto* l = block.getReadPointer (0);
                     const auto* r = block.getReadPointer (1);
 
@@ -1844,33 +1843,33 @@ namespace
                 }
 
                 next += 512000.0 / rate;
-                const auto wait = (int) (next - juce::Time::getMillisecondCounterHiRes());
+                const auto wait = (int) (next - torq::Time::getMillisecondCounterHiRes());
 
                 if (wait > 0)
-                    juce::Thread::sleep (wait);
+                    torq::Thread::sleep (wait);
             }
         }
 
-        size_t now() const                  { const juce::ScopedLock sl (lock); return heard.size(); }
+        size_t now() const                  { const torq::ScopedLock sl (lock); return heard.size(); }
 
         /** The loudest sample from a moment on. */
         float peakFrom (size_t from) const
         {
-            const juce::ScopedLock sl (lock);
+            const torq::ScopedLock sl (lock);
             float peak = 0.0f;
 
             for (auto i = from; i < heard.size(); ++i)
-                peak = juce::jmax (peak, std::abs (heard[i]));
+                peak = torq::jmax (peak, std::abs (heard[i]));
 
             return peak;
         }
 
         /** How like a sound what was heard from a moment on is, at its best within a fifth of a second: 1 the same. */
-        float likeness (size_t from, const juce::AudioBuffer<float>& sound) const
+        float likeness (size_t from, const torq::AudioBuffer<float>& sound) const
         {
-            const juce::ScopedLock sl (lock);
+            const torq::ScopedLock sl (lock);
             const auto* s = sound.getReadPointer (0);
-            const auto n = juce::jmin (sound.getNumSamples(), 24000);
+            const auto n = torq::jmin (sound.getNumSamples(), 24000);
             double energy = 0.0;
 
             for (int i = 0; i < n; ++i)
@@ -1889,14 +1888,14 @@ namespace
                 }
 
                 if (own > 1.0e-9)
-                    best = juce::jmax (best, dot / std::sqrt (own * energy / 4.0));
+                    best = torq::jmax (best, dot / std::sqrt (own * energy / 4.0));
             }
 
             return (float) best;
         }
 
         Synth& synth;
-        mutable juce::CriticalSection lock;
+        mutable torq::CriticalSection lock;
         std::vector<float> heard;
     };
 
@@ -1910,23 +1909,23 @@ namespace
         InstrumentKeys::setAudition (true);
         const auto first = recordingOf ("Abyss Reese", 45, 0.8, 1.5);
         const auto second = recordingOf ("Cold Bell", 69, 0.3, 0.9);
-        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypt-heard-" + juce::String (juce::Time::getMillisecondCounter()) + ".wav");
+        const auto file = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypt-heard-" + torq::String (torq::Time::getMillisecondCounter()) + ".wav");
         {
-            juce::WavAudioFormat wav;
-            std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-            if (auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
-                                                               .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)))
+            torq::WavAudioFormat wav;
+            std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+            if (auto writer = wav.createWriterFor (stream, torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (32)
+                                                               .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint)))
                 writer->writeFromAudioSampleBuffer (second, 0, second.getNumSamples());
         }
 
         const auto pump = [] (int ms) { TestUtils::runUntil ([] { return false; }, ms); };
-        juce::StringArray wrong, figures;
+        torq::StringArray wrong, figures;
 
         struct State
         {
-            juce::String name;
+            torq::String name;
             int way;        // 0 a clip given, 1 a file dropped, 2 a sound dragged from inside the app
-            std::function<void (DecryptView&, const std::function<void (juce::Point<float>, int)>&)> reach;
+            std::function<void (DecryptView&, const std::function<void (torq::Point<float>, int)>&)> reach;
         };
 
         const auto ended = [] (DecryptView& view) { TestUtils::runUntil ([&view] { return view.hasEnded(); }, 120000); };
@@ -1952,14 +1951,14 @@ namespace
             synth.setPlayConfigDetails (0, 2, rate, 512);
             synth.prepareToPlay (rate, 512);
             synth.loadPatch ("Cathedral Stack Pad");
-            std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
             auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
             auto& view = *window->getDecryptView();
             view.setMotion (false);
             window->showView (2);
-            const std::function<void (juce::Point<float>, int)> click = [&view] (juce::Point<float> at, int clicks)
+            const std::function<void (torq::Point<float>, int)> click = [&view] (torq::Point<float> at, int clicks)
             {
-                const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+                const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
                 if (clicks == 2) view.mouseDoubleClick (event); else view.mouseDown (event);
             };
 
@@ -1975,9 +1974,9 @@ namespace
                     view.filesDropped ({ file.getFullPathName() }, 0, 0);
                 else if (state.way == 2)
                 {
-                    SoundDrops::isSound = [] (const juce::var& d) { return d.toString() == "openfile:0"; };
-                    SoundDrops::soundOf = [&second] (const juce::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { second, rate, "second", {}, {} }; };
-                    view.itemDropped (juce::DragAndDropTarget::SourceDetails ("openfile:0", nullptr, {}));
+                    SoundDrops::isSound = [] (const torq::var& d) { return d.toString() == "openfile:0"; };
+                    SoundDrops::soundOf = [&second] (const torq::var&, double) -> std::optional<SoundDrops::Sound> { return SoundDrops::Sound { second, rate, "second", {}, {} }; };
+                    view.itemDropped (torq::DragAndDropTarget::SourceDetails ("openfile:0", nullptr, {}));
                     SoundDrops::isSound = nullptr;
                     SoundDrops::soundOf = nullptr;
                 }
@@ -2008,14 +2007,14 @@ namespace
                 pump (1600);
                 const auto candidatePeak = listener.peakFrom (atCandidate);
 
-                figures.add (state.name + ": landing " + juce::String (landed, 2) + ", signal " + juce::String (signalPeak, 2) + " (like the new one " + juce::String (likeNew, 2)
-                             + "), a link " + juce::String (linkPeak, 2) + ", a candidate " + juce::String (candidatePeak, 2));
+                figures.add (state.name + ": landing " + torq::String (landed, 2) + ", signal " + torq::String (signalPeak, 2) + " (like the new one " + torq::String (likeNew, 2)
+                             + "), a link " + torq::String (linkPeak, 2) + ", a candidate " + torq::String (candidatePeak, 2));
 
-                juce::StringArray silent;
+                torq::StringArray silent;
                 if (! isSecond)             silent.add ("the page is not on the second sound");
                 if (landed < 0.1f)          silent.add ("no link was heard as it landed");
                 if (signalPeak < 0.1f)      silent.add ("the signal was silent");
-                else if (likeNew < 0.9f)    silent.add ("what the middle played was not the new signal (likeness " + juce::String (likeNew, 2) + ")");
+                else if (likeNew < 0.9f)    silent.add ("what the middle played was not the new signal (likeness " + torq::String (likeNew, 2) + ")");
                 if (linkPeak < 0.1f)        silent.add ("a link clicked was silent");
                 if (candidatePeak < 0.1f)   silent.add ("a candidate clicked was silent");
 
@@ -2030,9 +2029,9 @@ namespace
         InstrumentKeys::setAudition (auditionWas);
         std::cout << "DECRYPT-HEARD " << figures.joinIntoString (" | ") << std::endl;
         check (wrong.isEmpty(),
-               "decrypt: a second sound is heard: given to the page in " + juce::String ((int) states.size()) + " states with Audition on and the synth's audio running, its links are heard as they "
+               "decrypt: a second sound is heard: given to the page in " + torq::String ((int) states.size()) + " states with Audition on and the synth's audio running, its links are heard as they "
                "land, the middle of the scope plays the new signal (not the first, not silence), and a link and a candidate clicked are heard"
-                   + (wrong.isEmpty() ? juce::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
+                   + (wrong.isEmpty() ? torq::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
     }
 }
 
@@ -2047,28 +2046,28 @@ namespace
         const auto auditionWas = InstrumentKeys::getAudition();
         InstrumentKeys::setAudition (false);
         const auto first = recordingOf ("Abyss Reese", 45, 0.8, 1.5);
-        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-decrypt-routes-" + juce::String (juce::Time::getMillisecondCounter()));
+        const auto folder = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-decrypt-routes-" + torq::String (torq::Time::getMillisecondCounter()));
         folder.createDirectory();
 
         // The bell at a rate, with so many channels, after some seconds of silence, in a file of some seconds.
         const auto bellAt = [] (double sampleRate, int channels, double silenceBefore, double seconds)
         {
             const auto bell = recordingOf ("Cold Bell", 69, 0.3, 0.9, sampleRate);
-            juce::AudioBuffer<float> out (channels, (int) (seconds * sampleRate));
+            torq::AudioBuffer<float> out (channels, (int) (seconds * sampleRate));
             out.clear();
 
             for (int ch = 0; ch < channels; ++ch)
-                out.copyFrom (ch, (int) (silenceBefore * sampleRate), bell, juce::jmin (ch, bell.getNumChannels() - 1), 0,
-                              juce::jmin (bell.getNumSamples(), out.getNumSamples() - (int) (silenceBefore * sampleRate)));
+                out.copyFrom (ch, (int) (silenceBefore * sampleRate), bell, torq::jmin (ch, bell.getNumChannels() - 1), 0,
+                              torq::jmin (bell.getNumSamples(), out.getNumSamples() - (int) (silenceBefore * sampleRate)));
 
             return out;
         };
 
-        const auto write = [&folder] (juce::AudioFormat& format, const juce::String& name, const juce::AudioBuffer<float>& audio, double sampleRate, int bits)
+        const auto write = [&folder] (torq::AudioFormat& format, const torq::String& name, const torq::AudioBuffer<float>& audio, double sampleRate, int bits)
         {
             const auto file = folder.getChildFile (name);
-            std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-            auto options = juce::AudioFormatWriterOptions{}.withSampleRate (sampleRate).withNumChannels (audio.getNumChannels()).withBitsPerSample (bits).withQualityOptionIndex (5);
+            std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+            auto options = torq::AudioFormatWriterOptions{}.withSampleRate (sampleRate).withNumChannels (audio.getNumChannels()).withBitsPerSample (bits).withQualityOptionIndex (5);
 
             if (auto writer = format.createWriterFor (stream, options))
                 writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
@@ -2076,16 +2075,16 @@ namespace
             return file;
         };
 
-        auto wav = TorqAudioBridge::createWavFormat();
-        auto aiff = TorqAudioBridge::createAiffFormat();
-        auto flac = TorqAudioBridge::createFlacFormat();
+        auto wav = std::make_unique<torq::WavAudioFormat>();
+        auto aiff = std::make_unique<torq::AiffAudioFormat>();
+        auto flac = std::make_unique<torq::FlacAudioFormat>();
         const auto plain = bellAt (48000.0, 2, 0.0, 0.9);
         const auto wavFile = write (*wav, "bell.wav", plain, 48000.0, 24);
 
         struct Dropped
         {
-            juce::String what;
-            juce::File file;
+            torq::String what;
+            torq::File file;
             bool taken;         // it must start a search; otherwise it must be refused, with the reason
         };
 
@@ -2103,20 +2102,20 @@ namespace
         if (const auto ffmpeg = Ffmpeg::find(); ffmpeg.existsAsFile())
         {
             const auto oggOut = folder.getChildFile ("bell.ogg");
-            juce::ChildProcess enc;
-            if (enc.start (juce::StringArray { ffmpeg.getFullPathName(), "-y", "-v", "error", "-i", wavFile.getFullPathName(),
+            torq::ChildProcess enc;
+            if (enc.start (torq::StringArray { ffmpeg.getFullPathName(), "-y", "-v", "error", "-i", wavFile.getFullPathName(),
                                                "-c:a", "vorbis", "-strict", "-2", "-b:a", "192k", oggOut.getFullPathName() })
                 && enc.waitForProcessToFinish (20000) && oggOut.existsAsFile())
                 files.push_back ({ "ogg", oggOut, true });
         }
 
         // The kinds the Mac reads: made from the wav by the system's converter, where it is there.
-        if (juce::File ("/usr/bin/afconvert").existsAsFile())
-            for (auto& [extension, arguments] : std::vector<std::pair<juce::String, juce::StringArray>> { { "m4a", { "-f", "m4af", "-d", "aac" } }, { "caf", { "-f", "caff", "-d", "LEI16" } } })
+        if (torq::File ("/usr/bin/afconvert").existsAsFile())
+            for (auto& [extension, arguments] : std::vector<std::pair<torq::String, torq::StringArray>> { { "m4a", { "-f", "m4af", "-d", "aac" } }, { "caf", { "-f", "caff", "-d", "LEI16" } } })
             {
                 const auto out = folder.getChildFile ("bell." + extension);
-                juce::ChildProcess convert;
-                juce::StringArray command { "/usr/bin/afconvert" };
+                torq::ChildProcess convert;
+                torq::StringArray command { "/usr/bin/afconvert" };
                 command.addArray (arguments);
                 command.add (wavFile.getFullPathName());
                 command.add (out.getFullPathName());
@@ -2132,27 +2131,27 @@ namespace
             files.push_back ({ "mp3 that is not audio", fake, false });
         }
 
-        juce::StringArray wrong, took, refused;
+        torq::StringArray wrong, took, refused;
 
         Synth synth;
         synth.setPlayConfigDetails (0, 2, rate, 512);
         synth.prepareToPlay (rate, 512);
         synth.loadPatch ("Cathedral Stack Pad");
-        std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
         auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
         auto& view = *window->getDecryptView();
         view.setMotion (false);
         window->showView (2);
-        const auto click = [&view] (juce::Point<float> at)
+        const auto click = [&view] (torq::Point<float> at)
         {
-            view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+            view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
         };
 
         {
             Listener listener (synth);
 
             // After the first sound is on the page: give it the second by `give`, and see that it took it and plays it, or refused it and says so.
-            const auto tryOne = [&] (const juce::String& what, bool mustTake, const std::function<void()>& give)
+            const auto tryOne = [&] (const torq::String& what, bool mustTake, const std::function<void()>& give)
             {
                 view.decrypt (first, rate, "first");
                 TestUtils::runUntil ([&view] { return view.candidateCount() >= 5; }, 60000);
@@ -2170,7 +2169,7 @@ namespace
                     took.add (what);
 
                     if (like < 0.9f || listener.peakFrom (at) < 0.1f)
-                        wrong.add (what + ": taken, but its signal was not heard (peak " + juce::String (listener.peakFrom (at), 2) + ", likeness " + juce::String (like, 2) + ")");
+                        wrong.add (what + ": taken, but its signal was not heard (peak " + torq::String (listener.peakFrom (at), 2) + ", likeness " + torq::String (like, 2) + ")");
 
                     if (! mustTake)
                         wrong.add (what + ": taken, though it should have been refused");
@@ -2193,13 +2192,13 @@ namespace
                 tryOne ("a dropped " + f.what, f.taken, [&] { if (view.isInterestedInFileDrag ({ f.file.getFullPathName() })) view.filesDropped ({ f.file.getFullPathName() }, 0, 0); });
 
             // From inside the app: what its Files panel hands over for an open file, the first ten seconds at the file's rate and channels.
-            const auto handOver = [&] (const juce::String& what, bool mustTake, std::optional<SoundDrops::Sound> sound)
+            const auto handOver = [&] (const torq::String& what, bool mustTake, std::optional<SoundDrops::Sound> sound)
             {
                 tryOne ("dragged from inside the app, " + what, mustTake, [&]
                 {
-                    SoundDrops::isSound = [] (const juce::var& d) { return d.toString() == "openfile:0"; };
-                    SoundDrops::soundOf = [&sound] (const juce::var&, double) { return sound; };
-                    const juce::DragAndDropTarget::SourceDetails details ("openfile:0", nullptr, {});
+                    SoundDrops::isSound = [] (const torq::var& d) { return d.toString() == "openfile:0"; };
+                    SoundDrops::soundOf = [&sound] (const torq::var&, double) { return sound; };
+                    const torq::DragAndDropTarget::SourceDetails details ("openfile:0", nullptr, {});
 
                     if (view.isInterestedInDragSource (details))
                         view.itemDropped (details);
@@ -2221,9 +2220,9 @@ namespace
         InstrumentKeys::setAudition (auditionWas);
         std::cout << "DECRYPT-ROUTES taken: " << took.joinIntoString ("; ") << " | refused: " << refused.joinIntoString ("; ") << std::endl;
         check (wrong.isEmpty(),
-               "decrypt: a second sound by each real way in either starts a search whose signal is heard or says why not: " + juce::String (took.size()) + " taken and heard ("
-                   + took.joinIntoString ("; ") + "), " + juce::String (refused.size()) + " refused with the reason (" + refused.joinIntoString ("; ") + ")"
-                   + (wrong.isEmpty() ? juce::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
+               "decrypt: a second sound by each real way in either starts a search whose signal is heard or says why not: " + torq::String (took.size()) + " taken and heard ("
+                   + took.joinIntoString ("; ") + "), " + torq::String (refused.size()) + " refused with the reason (" + refused.joinIntoString ("; ") + ")"
+                   + (wrong.isEmpty() ? torq::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
     }
 }
 
@@ -2247,13 +2246,13 @@ namespace
 
         const int blockMs;
         std::atomic<int> asked { 0 }, cancels { 0 };
-        juce::WaitableEvent release { true };
+        torq::WaitableEvent release { true };
     };
 
     /** A server that takes a connection and a request and never answers. */
-    struct SilentServer final : public juce::Thread
+    struct SilentServer final : public torq::Thread
     {
-        SilentServer() : juce::Thread ("decrypt test server")
+        SilentServer() : torq::Thread ("decrypt test server")
         {
             for (port = 47311; port < 47411 && ! listener.createListener (port, "127.0.0.1"); ++port) {}
             startThread();
@@ -2274,8 +2273,8 @@ namespace
         }
 
         int port = 0;
-        juce::StreamingSocket listener;
-        juce::OwnedArray<juce::StreamingSocket> held;
+        torq::StreamingSocket listener;
+        torq::OwnedArray<torq::StreamingSocket> held;
     };
 
     /** A model that is slow, down or hung never makes the page wait or go silent: a second and a third sound are
@@ -2285,9 +2284,9 @@ namespace
         Theme::apply (Theme::make ("Dark", "Blue"));
         const auto auditionWas = InstrumentKeys::getAudition();
         InstrumentKeys::setAudition (true);
-        juce::StringArray wrong, figures;
-        const auto say = [&figures] (const juce::String& line) { figures.add (line); std::cout << "DECRYPT-MODEL " << line << std::endl; };
-        const auto ms = [] (double from) { return juce::Time::getMillisecondCounterHiRes() - from; };
+        torq::StringArray wrong, figures;
+        const auto say = [&figures] (const torq::String& line) { figures.add (line); std::cout << "DECRYPT-MODEL " << line << std::endl; };
+        const auto ms = [] (double from) { return torq::Time::getMillisecondCounterHiRes() - from; };
 
         // Ask Torq's own advisor, its server taking the request and never answering: told to give up, how long until it has.
         for (auto hears : { false, true })
@@ -2295,12 +2294,12 @@ namespace
             SilentServer server;
             Ai::Settings settings;
             settings.enabled = true;
-            settings.serverUrl = "http://127.0.0.1:" + juce::String (server.port) + "/v1";
+            settings.serverUrl = "http://127.0.0.1:" + torq::String (server.port) + "/v1";
             settings.model = "test";
             settings.hearClips = hears;
-            const auto advisor = std::make_shared<Ai::DecryptAdvisor> (settings, juce::String());
+            const auto advisor = std::make_shared<Ai::DecryptAdvisor> (settings, torq::String());
             const auto clip = recordingOf ("Cold Bell", 69, 0.3, 0.9);
-            juce::AudioBuffer<float> mono (1, clip.getNumSamples());
+            torq::AudioBuffer<float> mono (1, clip.getNumSamples());
             mono.copyFrom (0, 0, clip, 0, 0, clip.getNumSamples());
             std::atomic<bool> done { false };
             std::thread asking ([&]
@@ -2312,15 +2311,15 @@ namespace
                 done = true;
             });
             TestUtils::runUntil ([] { return false; }, 700);
-            const auto told = juce::Time::getMillisecondCounterHiRes();
+            const auto told = torq::Time::getMillisecondCounterHiRes();
             advisor->cancel();
             TestUtils::runUntil ([&done] { return done.load(); }, 6000);
             const auto took = ms (told);
-            say (juce::String ("Ask Torq's advisor") + (hears ? ", hearing clips" : "") + ", its server silent: gave up " + (done ? juce::String (took, 0) + " ms after it was told to"
-                                                                                                                                   : juce::String ("not within 6 s of being told to")));
+            say (torq::String ("Ask Torq's advisor") + (hears ? ", hearing clips" : "") + ", its server silent: gave up " + (done ? torq::String (took, 0) + " ms after it was told to"
+                                                                                                                                   : torq::String ("not within 6 s of being told to")));
 
             if (! done || took > 1500.0)
-                wrong.add (juce::String ("Ask Torq's advisor") + (hears ? ", hearing clips," : "") + " did not give up when told to");
+                wrong.add (torq::String ("Ask Torq's advisor") + (hears ? ", hearing clips," : "") + " did not give up when told to");
 
             server.signalThreadShouldExit();
             server.listener.close();
@@ -2337,21 +2336,21 @@ namespace
         {
             const auto stuck = std::make_shared<StuckModel> (blockMs);
             setAdvisorMaker ([stuck] { return stuck; });
-            const auto what = blockMs < 0 ? juce::String ("a model that never answers") : juce::String ("a model stuck for a minute");
+            const auto what = blockMs < 0 ? torq::String ("a model that never answers") : torq::String ("a model stuck for a minute");
             auto synth = std::make_unique<Synth>();
             synth->setPlayConfigDetails (0, 2, rate, 512);
             synth->prepareToPlay (rate, 512);
             synth->loadPatch ("Cathedral Stack Pad");
-            std::unique_ptr<juce::AudioProcessorEditor> made (synth->createEditorAndMakeActive());
+            std::unique_ptr<torq::AudioProcessorEditor> made (synth->createEditorAndMakeActive());
             auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
             auto& view = *window->getDecryptView();
             view.setMotion (false);
             window->showView (2);
-            const auto click = [&view] (juce::Point<float> at)
+            const auto click = [&view] (torq::Point<float> at)
             {
-                view.mouseDown (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false));
+                view.mouseDown (torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false));
             };
-            juce::StringArray times;
+            torq::StringArray times;
             double slowest = 0.0, longestDrop = 0.0, closing = 0.0;
 
             {
@@ -2360,15 +2359,15 @@ namespace
                 // How long until something is heard, from a moment in what was heard: milliseconds, or -1 if nothing within the limit.
                 const auto heardAfter = [&] (size_t from, int limitMs)
                 {
-                    const auto began = juce::Time::getMillisecondCounterHiRes();
+                    const auto began = torq::Time::getMillisecondCounterHiRes();
                     TestUtils::runUntil ([&] { return listener.peakFrom (from) > 0.1f; }, limitMs);
                     return listener.peakFrom (from) > 0.1f ? ms (began) : -1.0;
                 };
 
-                const auto note = [&] (const juce::String& name, double t)
+                const auto note = [&] (const torq::String& name, double t)
                 {
-                    times.add (name + " " + (t < 0.0 ? juce::String ("never") : juce::String (t, 0) + " ms"));
-                    slowest = t < 0.0 ? 1.0e9 : juce::jmax (slowest, t);
+                    times.add (name + " " + (t < 0.0 ? torq::String ("never") : torq::String (t, 0) + " ms"));
+                    slowest = t < 0.0 ? 1.0e9 : torq::jmax (slowest, t);
                 };
 
                 view.decrypt (first, rate, "first");
@@ -2378,11 +2377,11 @@ namespace
                 {
                     TestUtils::runUntil ([] { return false; }, 400);
                     const auto before = listener.now();
-                    const auto began = juce::Time::getMillisecondCounterHiRes();
+                    const auto began = torq::Time::getMillisecondCounterHiRes();
                     view.decrypt (*sound, rate, sound == &second ? "second" : "third");
                     const auto drop = ms (began);
-                    longestDrop = juce::jmax (longestDrop, drop);
-                    times.add (juce::String (sound == &second ? "the second" : "the third") + " sound taken in " + juce::String (drop, 0) + " ms");
+                    longestDrop = torq::jmax (longestDrop, drop);
+                    times.add (torq::String (sound == &second ? "the second" : "the third") + " sound taken in " + torq::String (drop, 0) + " ms");
                     note ("a link as it landed", heardAfter (before + 4800, 4000));
                     TestUtils::runUntil ([&view] { return view.candidateCount() >= 5 && view.getChainLength() > 0; }, 20000);
                     TestUtils::runUntil ([] { return false; }, 1200);
@@ -2410,17 +2409,17 @@ namespace
 
             // The window closed with the model's answers still awaited.
             {
-                const auto began = juce::Time::getMillisecondCounterHiRes();
+                const auto began = torq::Time::getMillisecondCounterHiRes();
                 made.reset();
                 synth.reset();
                 closing = ms (began);
             }
 
-            say (what + ": " + times.joinIntoString (", ") + "; the window closed in " + juce::String (closing, 0) + " ms");
+            say (what + ": " + times.joinIntoString (", ") + "; the window closed in " + torq::String (closing, 0) + " ms");
 
-            if (longestDrop > 1000.0)   wrong.add (what + ": a new sound took " + juce::String (longestDrop, 0) + " ms to be taken (the page waited on the model)");
+            if (longestDrop > 1000.0)   wrong.add (what + ": a new sound took " + torq::String (longestDrop, 0) + " ms to be taken (the page waited on the model)");
             if (slowest > 2000.0)       wrong.add (what + ": something was not heard within two seconds");
-            if (closing > 1500.0)       wrong.add (what + ": the window took " + juce::String (closing, 0) + " ms to close");
+            if (closing > 1500.0)       wrong.add (what + ": the window took " + torq::String (closing, 0) + " ms to close");
 
             setAdvisorMaker (nullptr);
 
@@ -2432,7 +2431,7 @@ namespace
         check (wrong.isEmpty(),
                "decrypt: a model that is slow, down or hung never makes the page wait or go silent: Ask Torq's advisor gives up when it is told to; with a model stuck for a minute and one "
                "that never answers, a second and a third sound are taken at once, their links, signal, a link and a candidate clicked are heard within two seconds, auditions play while a "
-               "name is asked for, and the window closes at once" + (wrong.isEmpty() ? juce::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
+               "name is asked for, and the window closes at once" + (wrong.isEmpty() ? torq::String() : " (wrong: " + wrong.joinIntoString (" | ") + ")"));
     }
 }
 
@@ -2477,7 +2476,7 @@ void runDecryptTests()
     testSearch();
 }
 
-int runDecryptEval (const juce::String& url, const juce::String& model, const juce::String& key)
+int runDecryptEval (const torq::String& url, const torq::String& model, const torq::String& key)
 {
     using namespace Decrypt;
     Ai::Settings settings;
@@ -2492,13 +2491,13 @@ int runDecryptEval (const juce::String& url, const juce::String& model, const ju
         if (! isFactoryPatch (c.name))
             continue;
 
-        const juce::String name (c.name);
+        const torq::String name (c.name);
         const auto target = prepare (recordingOf (name, c.note, 0.8, 1.5), rate);
         const auto run = [&] (std::shared_ptr<Advisor> advisor)
         {
             Options options;
             options.leaveOut.add (name);
-            options.words = "a " + juce::String (c.category).toLowerCase();
+            options.words = "a " + torq::String (c.category).toLowerCase();
             options.advisor = std::move (advisor);
             Search search (target, options);
             return search.runNow();
@@ -2559,11 +2558,11 @@ int runDecryptMeasure()
     return 0;
 }
 
-int runDecryptFile (const juce::String& path)
+int runDecryptFile (const torq::String& path)
 {
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     formats.registerBasicFormats();
-    const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (juce::File (path)));
+    const std::unique_ptr<torq::AudioFormatReader> reader (formats.createReaderFor (torq::File (path)));
 
     if (reader == nullptr)
     {
@@ -2571,8 +2570,8 @@ int runDecryptFile (const juce::String& path)
         return 1;
     }
 
-    const auto length = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
-    juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
+    const auto length = (int) torq::jmin (reader->lengthInSamples, (torq::int64) (reader->sampleRate * 10.0));
+    torq::AudioBuffer<float> audio ((int) torq::jmin (2u, reader->numChannels), length);
     reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
     auto target = Decrypt::prepare (audio, reader->sampleRate);
 
@@ -2594,13 +2593,13 @@ int runDecryptFile (const juce::String& path)
         if (p.round != shown && ! p.best.empty())
         {
             shown = p.round;
-            std::cout << "round " << p.round << ": lock " << juce::String (p.best.front().lock, 2) << " %, " << juce::String (p.best.front().distance.total, 2)
+            std::cout << "round " << p.round << ": lock " << torq::String (p.best.front().lock, 2) << " %, " << torq::String (p.best.front().distance.total, 2)
                       << " dB, from " << p.best.front().from << "  [" << p.stage << "]" << std::endl;
         }
 
         return false;
     });
-    std::cout << "ended: " << end.stage << ", lock " << juce::String (end.best.front().lock, 2) << " %, " << juce::String (end.best.front().distance.total, 2)
-              << " dB, " << juce::String (end.seconds, 1) << " s" << std::endl;
+    std::cout << "ended: " << end.stage << ", lock " << torq::String (end.best.front().lock, 2) << " %, " << torq::String (end.best.front().distance.total, 2)
+              << " dB, " << torq::String (end.seconds, 1) << " s" << std::endl;
     return 0;
 }

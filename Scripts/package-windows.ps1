@@ -4,13 +4,12 @@ and packs it two ways, each with its .sha256:
   dist/Torqwave-<version>-windows-x64.zip        the program and the licences, to run from anywhere
   dist/Torqwave-<version>-windows-x64-setup.exe  an installer (Scripts/Torqwave.iss, Inno Setup 6)
 
-Usage: Scripts/package-windows.ps1 [-Juce <JUCE checkout>] [-Jobs <n>] [-SkipTests] [-NoInstaller]
+Usage: Scripts/package-windows.ps1 [-Jobs <n>] [-SkipTests] [-NoInstaller]
 
 Needs Visual Studio 2022 or later (or its Build Tools) with the C++ workload, found with vswhere, and
 for the installer Inno Setup 6 (ISCC.exe on the PATH, in ISCC, or where its installer puts it).
 #>
 param (
-    [string] $Juce = "",
     [int] $Jobs = 4,
     [switch] $SkipTests,
     [switch] $NoInstaller
@@ -38,7 +37,6 @@ foreach ($tool in "cmake", "ninja", "cl") {
 
 Write-Host "== Building Torqwave $version (x64)"
 $configure = @("-S", $root, "-B", $build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
-if ($Juce) { $configure += "-DTORQWAVE_JUCE_DIR=$Juce" }
 & cmake @configure
 if ($LASTEXITCODE -ne 0) { throw "configuring failed" }
 & cmake --build $build --config Release -j $Jobs
@@ -67,9 +65,7 @@ Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
 Copy-Item (Join-Path $build "_deps\lame-src\COPYING") (Join-Path $stage "LAME-LICENSE.txt")
 Copy-Item (Join-Path $build "_deps\signalsmith_stretch-src\LICENSE.txt") (Join-Path $stage "SIGNALSMITH-STRETCH-LICENSE.txt")
 Copy-Item (Join-Path $build "_deps\signalsmith_linear-src\LICENSE.txt") (Join-Path $stage "SIGNALSMITH-LINEAR-LICENSE.txt")
-# The ASIO SDK's headers, as JUCE bundles them (built in for ASIO devices; GPLv3 or Steinberg's licence).
-$juceSrc = if ($Juce) { $Juce } else { Join-Path $build "_deps\juce-src" }
-Copy-Item (Join-Path $juceSrc "modules\juce_audio_devices\native\asio\LICENSE.txt") (Join-Path $stage "ASIO-SDK-LICENSE.txt")
+Copy-Item (Join-Path $root "ThirdParty\clap\LICENSE") (Join-Path $stage "CLAP-LICENSE.txt")
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 function Write-Sha256 ([string] $file) {
@@ -92,8 +88,10 @@ if (-not $NoInstaller) {
             Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found: install it, or pass -NoInstaller" }
 
-    $icon = Join-Path $build "Torqwave_artefacts\JuceLibraryCode\icon.ico"
-    & $iscc /Q "/DAppVersion=$version" "/DStage=$stage" "/DIconFile=$icon" "/DOutputDir=$dist" (Join-Path $PSScriptRoot "Torqwave.iss")
+    $isccArgs = @("/Q", "/DAppVersion=$version", "/DStage=$stage", "/DOutputDir=$dist")
+    $icon = Join-Path $root "Art\torqwave-icon.ico"
+    if (Test-Path $icon) { $isccArgs += "/DIconFile=$icon" }
+    & $iscc @isccArgs (Join-Path $PSScriptRoot "Torqwave.iss")
     if ($LASTEXITCODE -ne 0) { throw "the installer failed to build" }
     $setup = Join-Path $dist "Torqwave-$version-windows-x64-setup.exe"
     Write-Sha256 $setup

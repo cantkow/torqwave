@@ -42,11 +42,11 @@ namespace Leveller
 
     /** The gain applied over frames [start, end), in dB, one per 50 ms step from start (for
         showing and tests); nothing when cancelled. */
-    std::optional<std::vector<float>> gains (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    std::optional<std::vector<float>> gains (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                              Settings, const std::function<bool (float)>& progress = {});
 
     /** Levels frames [start, end). progress gets 0..1 and returns false to cancel; then (and for
         an empty range or invalid settings) this returns nullptr. */
-    AudioDocument::Snapshot level (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    AudioDocument::Snapshot level (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                    Settings, const std::function<bool (float)>& progress = {});
 }

@@ -73,14 +73,19 @@ namespace tq
            #if TQ_HAS_NEON
             const float32x4_t g = vdupq_n_f32 (gain);
             for (; i + 4 <= n; i += 4)
-                vst1q_f32 (dst + i, vmlaq_f32 (vld1q_f32 (dst + i), vld1q_f32 (src + i), g));
+                vst1q_f32 (dst + i, vfmaq_f32 (vld1q_f32 (dst + i), vld1q_f32 (src + i), g));
+            for (; i < n; ++i)
+                dst[i] = std::fmaf (src[i], gain, dst[i]);
            #elif TQ_HAS_SSE2
             const __m128 g = _mm_set1_ps (gain);
             for (; i + 4 <= n; i += 4)
                 _mm_storeu_ps (dst + i, _mm_add_ps (_mm_loadu_ps (dst + i), _mm_mul_ps (_mm_loadu_ps (src + i), g)));
-           #endif
             for (; i < n; ++i)
                 dst[i] += src[i] * gain;
+           #else
+            for (; i < n; ++i)
+                dst[i] += src[i] * gain;
+           #endif
         }
 
         inline void multiply (float* dst, float gain, size_t n) noexcept
@@ -177,6 +182,16 @@ namespace tq
             channels.assign (externalChannels, externalChannels + numChannels);
         }
 
+        AudioBuffer (SampleType* const* externalChannels, int numChannelsToUse, int startSampleOffset, int numSamplesToUse)
+            : numChannels (max (0, numChannelsToUse)),
+              numSamples (max (0, numSamplesToUse)),
+              ownsMemory (false)
+        {
+            channels.resize (static_cast<size_t> (numChannels));
+            for (int c = 0; c < numChannels; ++c)
+                channels[static_cast<size_t> (c)] = externalChannels[c] ? (externalChannels[c] + startSampleOffset) : nullptr;
+        }
+
         AudioBuffer (const AudioBuffer& other)
         {
             setSize (other.numChannels, other.numSamples, false, false, false);
@@ -258,6 +273,7 @@ namespace tq
 
         [[nodiscard]] SampleType getSample (int ch, int idx) const noexcept             { return channels[static_cast<size_t> (ch)][idx]; }
         void setSample (int ch, int idx, SampleType v) noexcept                         { channels[static_cast<size_t> (ch)][idx] = v; }
+        void addSample (int ch, int idx, SampleType delta) noexcept                     { channels[static_cast<size_t> (ch)][idx] += delta; }
 
         void clear() noexcept
         {
@@ -304,9 +320,12 @@ namespace tq
         {
             if (count <= 0) return;
             SampleType* dst = channels[static_cast<size_t> (dstCh)] + dstStart;
-            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            const SampleType increment = (endGain - startGain) / static_cast<SampleType> (count);
             for (int i = 0; i < count; ++i)
-                dst[i] = src[i] * static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+            {
+                dst[i] = src[i] * startGain;
+                startGain += increment;
+            }
         }
 
         void addFrom (int dstCh, int dstStart, const SampleType* src, int count, SampleType gain = SampleType (1)) noexcept
@@ -335,18 +354,24 @@ namespace tq
         {
             if (count <= 0) return;
             SampleType* dst = channels[static_cast<size_t> (dstCh)] + dstStart;
-            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            const SampleType increment = (endGain - startGain) / static_cast<SampleType> (count);
             for (int i = 0; i < count; ++i)
-                dst[i] += src[i] * static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+            {
+                dst[i] += src[i] * startGain;
+                startGain += increment;
+            }
         }
 
         void applyGainRamp (int ch, int startSample, int count, SampleType startGain, SampleType endGain) noexcept
         {
             if (count <= 0 || ! isPositiveAndBelow (ch, numChannels)) return;
             SampleType* dst = channels[static_cast<size_t> (ch)] + startSample;
-            const double step = (static_cast<double> (endGain) - static_cast<double> (startGain)) / static_cast<double> (count);
+            const SampleType increment = (endGain - startGain) / static_cast<SampleType> (count);
             for (int i = 0; i < count; ++i)
-                dst[i] *= static_cast<SampleType> (static_cast<double> (startGain) + step * static_cast<double> (i));
+            {
+                dst[i] *= startGain;
+                startGain += increment;
+            }
         }
 
         void applyGainRamp (int startSample, int count, SampleType startGain, SampleType endGain) noexcept

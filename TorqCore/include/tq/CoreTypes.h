@@ -20,9 +20,11 @@ namespace tq
 {
     //==========================================================================
     // Synchronization primitives
+    class ScopedLock;
     class CriticalSection
     {
     public:
+        using ScopedLockType = ScopedLock;
         void enter() const { mu.lock(); }
         bool tryEnter() const { return mu.try_lock(); }
         void exit() const { mu.unlock(); }
@@ -42,9 +44,13 @@ namespace tq
         const CriticalSection& lock;
     };
 
+    class ScopedSpinLock;
+    class ScopedTrySpinLock;
     class SpinLock
     {
     public:
+        using ScopedLockType    = ScopedSpinLock;
+        using ScopedTryLockType = ScopedTrySpinLock;
         void enter() const noexcept
         {
             while (flag.test_and_set (std::memory_order_acquire))
@@ -72,6 +78,19 @@ namespace tq
         ScopedSpinLock& operator= (const ScopedSpinLock&) = delete;
     private:
         const SpinLock& sl;
+    };
+
+    class ScopedTrySpinLock
+    {
+    public:
+        explicit ScopedTrySpinLock (const SpinLock& s) noexcept : sl (s), locked (s.tryEnter()) {}
+        ~ScopedTrySpinLock() noexcept { if (locked) sl.exit(); }
+        [[nodiscard]] bool isLocked() const noexcept { return locked; }
+        ScopedTrySpinLock (const ScopedTrySpinLock&) = delete;
+        ScopedTrySpinLock& operator= (const ScopedTrySpinLock&) = delete;
+    private:
+        const SpinLock& sl;
+        bool locked = false;
     };
 
     //==========================================================================
@@ -199,11 +218,22 @@ namespace tq
         Thread (const Thread&) = delete;
         Thread& operator= (const Thread&) = delete;
 
-        void startThread();
+        void startThread (int priority = 2);
         void signalThreadShouldExit() noexcept { shouldExit.store (true, std::memory_order_release); }
         [[nodiscard]] bool threadShouldExit() const noexcept { return shouldExit.load (std::memory_order_acquire); }
         [[nodiscard]] bool isThreadRunning() const noexcept  { return running.load (std::memory_order_acquire); }
         bool stopThread (int timeOutMilliseconds = 4000);
+        bool waitForThreadToExit (int timeOutMilliseconds) const noexcept
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (max (0, timeOutMilliseconds));
+            while (running.load (std::memory_order_acquire))
+            {
+                if (timeOutMilliseconds >= 0 && std::chrono::steady_clock::now() >= deadline)
+                    return false;
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+            return true;
+        }
 
         static void sleep (int milliseconds);
         static void yield();

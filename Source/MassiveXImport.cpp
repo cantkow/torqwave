@@ -8,10 +8,10 @@ namespace MassiveXImport
 {
 namespace
 {
-    using juce::uint8;
-    using juce::uint16;
-    using juce::uint32;
-    using juce::uint64;
+    using torq::uint8;
+    using torq::uint16;
+    using torq::uint32;
+    using torq::uint64;
 
     constexpr size_t maxDecompressedBytes = 32 * 1024 * 1024; // 32 MB safety cap
     constexpr int maxMsgPackDepth = 16;
@@ -61,15 +61,15 @@ namespace
             return (hi << 32) | lo;
         }
 
-        juce::String readStrBytes (size_t n)
+        torq::String readStrBytes (size_t n)
         {
             if (! need (n)) return {};
-            juce::String s = juce::String::fromUTF8 ((const char*) (data + pos), (int) std::min<size_t> (n, 65536));
+            torq::String s = torq::String::fromUTF8 ((const char*) (data + pos), (int) std::min<size_t> (n, 65536));
             pos += n;
             return s;
         }
 
-        bool readString (juce::String& out)
+        bool readString (torq::String& out)
         {
             if (! need (1)) return false;
             const uint8 b = data[pos++];
@@ -222,13 +222,13 @@ namespace
 
     //==========================================================================
     // Zlib helper using JUCE's built-in GZIPDecompressorInputStream
-    bool inflateZlib (const uint8* src, size_t srcLen, juce::MemoryBlock& dest, size_t maxBytes = maxDecompressedBytes)
+    bool inflateZlib (const uint8* src, size_t srcLen, torq::MemoryBlock& dest, size_t maxBytes = maxDecompressedBytes)
     {
         if (src == nullptr || srcLen < 6)
             return false;
 
-        juce::MemoryInputStream mis (src, srcLen, false);
-        juce::GZIPDecompressorInputStream gz (&mis, false, juce::GZIPDecompressorInputStream::zlibFormat);
+        torq::MemoryInputStream mis (src, srcLen, false);
+        torq::GZIPDecompressorInputStream gz (&mis, false, torq::GZIPDecompressorInputStream::zlibFormat);
 
         dest.reset();
         uint8 chunk[16384];
@@ -252,34 +252,34 @@ namespace
     // Parsed Massive X parameter tree
     struct MxTree
     {
-        std::map<juce::String, juce::String> strings;
-        std::map<juce::String, double> doubles;
-        std::map<juce::String, int64_t> ints;
-        std::map<juce::String, bool> bools;
-        std::map<juce::String, std::vector<int64_t>> intVecs;
+        std::map<torq::String, torq::String> strings;
+        std::map<torq::String, double> doubles;
+        std::map<torq::String, int64_t> ints;
+        std::map<torq::String, bool> bools;
+        std::map<torq::String, std::vector<int64_t>> intVecs;
 
-        juce::String str (const juce::String& key, const juce::String& fallback = {}) const
+        torq::String str (const torq::String& key, const torq::String& fallback = {}) const
         {
             if (const auto it = strings.find (key); it != strings.end())
                 return it->second;
             return fallback;
         }
 
-        double num (const juce::String& key, double fallback = 0.0) const
+        double num (const torq::String& key, double fallback = 0.0) const
         {
             if (const auto it = doubles.find (key); it != doubles.end())
                 return it->second;
             return fallback;
         }
 
-        int64_t integer (const juce::String& key, int64_t fallback = 0) const
+        int64_t integer (const torq::String& key, int64_t fallback = 0) const
         {
             if (const auto it = ints.find (key); it != ints.end())
                 return it->second;
             return fallback;
         }
 
-        bool flag (const juce::String& key, bool fallback = false) const
+        bool flag (const torq::String& key, bool fallback = false) const
         {
             if (const auto it = bools.find (key); it != bools.end())
                 return it->second;
@@ -293,7 +293,7 @@ namespace
 
         while (r.ok && r.pos < r.size)
         {
-            juce::String section;
+            torq::String section;
             int64_t marker = 0;
             if (! r.readString (section) || ! r.readInt (marker))
                 break;
@@ -315,7 +315,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 100000) return false;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k, v;
+                    torq::String k, v;
                     if (! r.readString (k)) return false;
                     if (r.pos < r.size && ((r.data[r.pos] & 0xe0) == 0xa0 || r.data[r.pos] == 0xd9 || r.data[r.pos] == 0xda || r.data[r.pos] == 0xdb))
                     {
@@ -334,7 +334,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 100000) return false;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     double v = 0.0;
                     if (! r.readString (k) || ! r.readNumber (v)) return false;
                     if (std::isfinite (v))
@@ -347,7 +347,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 100000) return false;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     int64_t v = 0;
                     if (! r.readString (k) || ! r.readInt (v)) return false;
                     out.ints[k] = v;
@@ -359,7 +359,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 100000) return false;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     bool v = false;
                     if (! r.readString (k) || ! r.readBool (v)) return false;
                     out.bools[k] = v;
@@ -372,7 +372,7 @@ namespace
                     break;
                 for (int64_t i = 0; i < count && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     uint32 len = 0;
                     if (! r.readString (k) || ! r.readArrayHeader (len) || len > 100000) return false;
                     const bool keep = k.contains ("/page 0/points");
@@ -408,7 +408,7 @@ namespace
 
         for (uint32 i = 0; i < n && r.ok; ++i)
         {
-            juce::String key;
+            torq::String key;
             if (! r.readString (key)) break;
 
             if (key == "name")         { r.readString (info.name); }
@@ -421,7 +421,7 @@ namespace
                 {
                     for (uint32 j = 0; j < len && r.ok; ++j)
                     {
-                        juce::String s;
+                        torq::String s;
                         if (r.readString (s) && s.isNotEmpty() && info.bank.isEmpty() && j > 0)
                             info.bank = s;
                     }
@@ -434,7 +434,7 @@ namespace
                 {
                     for (uint32 j = 0; j < len && r.ok; ++j)
                     {
-                        juce::String s;
+                        torq::String s;
                         if (r.readString (s) && s.isNotEmpty())
                             info.characters.addIfNotAlreadyThere (s);
                     }
@@ -452,7 +452,7 @@ namespace
                         {
                             for (uint32 k = 0; k < subLen && r.ok; ++k)
                             {
-                                juce::String s;
+                                torq::String s;
                                 if (r.readString (s) && s.isNotEmpty())
                                     info.types.addIfNotAlreadyThere (s);
                             }
@@ -480,7 +480,7 @@ namespace
         bool match = false;
         for (uint32 i = 0; i < n && r.ok; ++i)
         {
-            juce::String key;
+            torq::String key;
             if (! r.readString (key)) break;
             if (key == "VST.magic")
             {
@@ -490,7 +490,7 @@ namespace
             }
             else if (key == "pluginName")
             {
-                juce::String pname;
+                torq::String pname;
                 if (r.readString (pname) && pname.containsIgnoreCase ("Massive X"))
                     match = true;
             }
@@ -505,7 +505,7 @@ namespace
     //==========================================================================
     // Local user-owned .mxwt wavetable index & single-cycle FFT loader
     // Strictly reads ONLY files already present on the user's machine; never bundles NI data.
-    juce::String stripHyphensLower (const juce::String& s)
+    torq::String stripHyphensLower (const torq::String& s)
     {
         return s.removeCharacters ("-").trim().toLowerCase();
     }
@@ -517,13 +517,13 @@ namespace
     };
 
     std::mutex wtCacheMutex;
-    juce::String cachedWtFolder;
-    std::map<juce::String, juce::File> cachedWtByHash;
-    std::map<juce::String, LoadedMxwt> cachedSampledByHash;
+    torq::String cachedWtFolder;
+    std::map<torq::String, torq::File> cachedWtByHash;
+    std::map<torq::String, LoadedMxwt> cachedSampledByHash;
 
-    juce::String readMxwtHash (const juce::File& file)
+    torq::String readMxwtHash (const torq::File& file)
     {
-        juce::FileInputStream fis (file);
+        torq::FileInputStream fis (file);
         if (! fis.openedOk() || fis.getTotalLength() < 16)
             return {};
 
@@ -533,15 +533,15 @@ namespace
             return {};
 
         // Decompress just the first 2 KB to read meta/hash quickly without loading multi-MB tables
-        juce::MemoryInputStream mis (compressed + 4, (size_t) (compRead - 4), false);
-        juce::GZIPDecompressorInputStream gz (&mis, false, juce::GZIPDecompressorInputStream::zlibFormat);
+        torq::MemoryInputStream mis (compressed + 4, (size_t) (compRead - 4), false);
+        torq::GZIPDecompressorInputStream gz (&mis, false, torq::GZIPDecompressorInputStream::zlibFormat);
         uint8 head[2048];
         const int got = gz.read (head, (int) sizeof (head));
         if (got <= 16)
             return {};
 
         MpReader r { head, (size_t) got, 0, true };
-        juce::String sec;
+        torq::String sec;
         int64_t marker = 0;
         uint32 n = 0;
         if (! r.readString (sec) || sec != "strings" || ! r.readInt (marker) || marker <= 1 || ! r.readMapHeader (n) || n > 64)
@@ -549,7 +549,7 @@ namespace
 
         for (uint32 i = 0; i < n && r.ok; ++i)
         {
-            juce::String k, v;
+            torq::String k, v;
             if (! r.readString (k) || ! r.readString (v)) break;
             if (k == "meta/hash")
                 return stripHyphensLower (v);
@@ -557,13 +557,13 @@ namespace
         return {};
     }
 
-    LoadedMxwt loadLocalMxwt (const juce::String& rawHash, const juce::File& folder)
+    LoadedMxwt loadLocalMxwt (const torq::String& rawHash, const torq::File& folder)
     {
         const auto hash = stripHyphensLower (rawHash);
         if (hash.isEmpty() || ! folder.isDirectory())
             return {};
 
-        juce::File targetFile;
+        torq::File targetFile;
         {
             const std::lock_guard<std::mutex> lock (wtCacheMutex);
             if (cachedWtFolder != folder.getFullPathName())
@@ -572,7 +572,7 @@ namespace
                 cachedWtByHash.clear();
                 cachedSampledByHash.clear();
 
-                for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*.mxwt", juce::File::findFiles))
+                for (const auto& entry : torq::RangedDirectoryIterator (folder, true, "*.mxwt", torq::File::findFiles))
                 {
                     const auto h = readMxwtHash (entry.getFile());
                     if (h.isNotEmpty())
@@ -590,7 +590,7 @@ namespace
         }
 
         // Load and decompress the single requested local .mxwt file
-        juce::MemoryBlock raw, dec;
+        torq::MemoryBlock raw, dec;
         if (! targetFile.loadFileAsData (raw) || raw.getSize() < 16)
             return {};
 
@@ -598,7 +598,7 @@ namespace
             return {};
 
         MpReader r { (const uint8*) dec.getData(), dec.getSize(), 0, true };
-        juce::String tableName = targetFile.getFileNameWithoutExtension();
+        torq::String tableName = targetFile.getFileNameWithoutExtension();
         int wtEntries = 0;
         double transposition = 0.0;
         bool hasTransposition = false;
@@ -607,7 +607,7 @@ namespace
 
         while (r.ok && r.pos < r.size)
         {
-            juce::String sec;
+            torq::String sec;
             int64_t marker = 0;
             if (! r.readString (sec) || ! r.readInt (marker))
                 break;
@@ -621,7 +621,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 128) break;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k, v;
+                    torq::String k, v;
                     if (! r.readString (k) || ! r.readString (v)) break;
                     if (k == "meta/name" && v.isNotEmpty()) tableName = v;
                 }
@@ -632,7 +632,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 128) break;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     int64_t v = 0;
                     if (! r.readString (k) || ! r.readInt (v)) break;
                     if (k == "root/wtEntries") wtEntries = (int) v;
@@ -644,7 +644,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 128) break;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     double v = 0.0;
                     if (! r.readString (k) || ! r.readNumber (v)) break;
                     if (k == "root/transposition" && std::isfinite (v)) transposition = v;
@@ -656,7 +656,7 @@ namespace
                 if (! r.readMapHeader (n) || n > 128) break;
                 for (uint32 i = 0; i < n && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     bool v = false;
                     if (! r.readString (k) || ! r.readBool (v)) break;
                     if (k == "root/hasTransposition") hasTransposition = v;
@@ -677,7 +677,7 @@ namespace
                 if (! r.readInt (cnt) || cnt < 0 || cnt > 64) break;
                 for (int64_t i = 0; i < cnt && r.ok; ++i)
                 {
-                    juce::String k;
+                    torq::String k;
                     if (! r.readString (k)) break;
                     if (k == "root/wtData")
                     {
@@ -768,25 +768,25 @@ namespace
     // Local user-owned Massive X Noisetables (.wav) UUID index & in-place loader
     // Strictly reads ONLY files already present on the user's machine; never bundles NI audio.
     std::mutex noiseCacheMutex;
-    juce::String cachedNoiseFolder;
-    std::map<juce::String, juce::File> cachedNoiseByUuid;
-    std::map<juce::String, std::shared_ptr<const WaveSynth::NoiseSample>> cachedNoiseSampleByUuid;
+    torq::String cachedNoiseFolder;
+    std::map<torq::String, torq::File> cachedNoiseByUuid;
+    std::map<torq::String, std::shared_ptr<const WaveSynth::NoiseSample>> cachedNoiseSampleByUuid;
 
-    juce::String readNoiseWavUuid (const juce::File& file)
+    torq::String readNoiseWavUuid (const torq::File& file)
     {
-        juce::FileInputStream fis (file);
+        torq::FileInputStream fis (file);
         const auto total = fis.getTotalLength();
         if (! fis.openedOk() || total < 64)
             return {};
 
         // NI stores the noise UUID in the trailing ID3 GEOB chunk (last 4 KB)
-        const int64 readLen = std::min<int64> (4096, total);
+        const torq::int64 readLen = std::min<torq::int64> (4096, total);
         fis.setPosition (total - readLen);
         std::vector<char> tail ((size_t) readLen, 0);
         const int got = fis.read (tail.data(), (int) readLen);
         if (got < 40) return {};
 
-        const juce::String s = juce::String::fromUTF8 (tail.data(), got);
+        const torq::String s = torq::String::fromUTF8 (tail.data(), got);
         const int idx = s.indexOf ("uuid");
         if (idx < 0) return {};
 
@@ -799,13 +799,13 @@ namespace
         return {};
     }
 
-    std::shared_ptr<const WaveSynth::NoiseSample> loadLocalNoiseSample (const juce::String& rawUuid, const juce::File& folder)
+    std::shared_ptr<const WaveSynth::NoiseSample> loadLocalNoiseSample (const torq::String& rawUuid, const torq::File& folder)
     {
         const auto id = stripHyphensLower (rawUuid);
         if (id.isEmpty() || ! folder.isDirectory())
             return nullptr;
 
-        juce::File targetFile;
+        torq::File targetFile;
         {
             const std::lock_guard<std::mutex> lock (noiseCacheMutex);
             if (cachedNoiseFolder != folder.getFullPathName())
@@ -814,7 +814,7 @@ namespace
                 cachedNoiseByUuid.clear();
                 cachedNoiseSampleByUuid.clear();
 
-                for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*.wav", juce::File::findFiles))
+                for (const auto& entry : torq::RangedDirectoryIterator (folder, true, "*.wav", torq::File::findFiles))
                 {
                     const auto u = readNoiseWavUuid (entry.getFile());
                     if (u.isNotEmpty())
@@ -830,13 +830,13 @@ namespace
                 return nullptr;
         }
 
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (new juce::FileInputStream (targetFile), true));
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::AudioFormatReader> reader (wav.createReaderFor (new torq::FileInputStream (targetFile), true));
         if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
             return nullptr;
 
-        const int maxSamples = (int) std::min<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 8.0));
-        juce::AudioBuffer<float> buf ((int) std::min<unsigned int> (2u, reader->numChannels), maxSamples);
+        const int maxSamples = (int) std::min<torq::int64> (reader->lengthInSamples, (torq::int64) (reader->sampleRate * 8.0));
+        torq::AudioBuffer<float> buf ((int) std::min<unsigned int> (2u, reader->numChannels), maxSamples);
         if (! reader->read (&buf, 0, maxSamples, 0, true, buf.getNumChannels() > 1))
             return nullptr;
 
@@ -921,7 +921,7 @@ namespace
         return std::clamp (1500.0 * std::pow (c, 2.5), 0.0, 2000.0);
     }
 
-    int mapWarpMode (const juce::String& mode) noexcept
+    int mapWarpMode (const torq::String& mode) noexcept
     {
         if (mode.equalsIgnoreCase ("Hardsync")) return (int) WaveSynth::Warp::sync;
         if (mode.equalsIgnoreCase ("Bend"))     return (int) WaveSynth::Warp::bend;
@@ -932,7 +932,7 @@ namespace
         return (int) WaveSynth::Warp::off;
     }
 
-    int pickFallbackTable (const PresetInfo& info, const juce::String& warpMode, int oscIdx) noexcept
+    int pickFallbackTable (const PresetInfo& info, const torq::String& warpMode, int oscIdx) noexcept
     {
         const auto allTags = (info.types.joinIntoString (" ") + " " + info.characters.joinIntoString (" ")).toLowerCase();
         if (warpMode.equalsIgnoreCase ("Formant") || allTags.contains ("vocal") || allTags.contains ("vox"))
@@ -952,7 +952,7 @@ namespace
         return oscIdx == 0 ? (int) WaveTables::Table::analog : (int) WaveTables::Table::pulse;
     }
 
-    int mapFilterType (const juce::String& plugin, const juce::String& subType) noexcept
+    int mapFilterType (const torq::String& plugin, const torq::String& subType) noexcept
     {
         if (plugin.containsIgnoreCase ("Comb"))
             return (int) WaveSynth::FilterType::comb;
@@ -973,14 +973,14 @@ namespace
         return (int) WaveSynth::FilterType::ladder24;
     }
 
-    int destinationIndexFor (const juce::String& destId)
+    int destinationIndexFor (const torq::String& destId)
     {
         const auto& ids = WaveSynth::destinationIds();
         const int idx = ids.indexOf (destId);
         return idx >= 0 ? idx + 1 : 0; // +1 because choice 0 is "None"
     }
 
-    juce::String mapTargetPathToDestId (const juce::String& key)
+    torq::String mapTargetPathToDestId (const torq::String& key)
     {
         if (key.contains ("FilterSlot/") && (key.contains ("/Cutoff/") || key.contains ("/Freq/") || key.contains ("/Pitch/"))) return "filter1Cutoff";
         if (key.contains ("FilterSlot/") && key.contains ("/Lowpass/"))  return "filter2Cutoff";
@@ -1009,13 +1009,13 @@ namespace
 
     struct RoutingGraph
     {
-        std::map<juce::String, std::vector<juce::String>> edges;
+        std::map<torq::String, std::vector<torq::String>> edges;
         bool hasAnyEdges = false;
 
-        void parse (const MxTree& t, const juce::String& u1)
+        void parse (const MxTree& t, const torq::String& u1)
         {
-            std::map<int, juce::String> srcs, dsts;
-            const juce::String pref = u1 + "routing/routingConnectionsState/connections/";
+            std::map<int, torq::String> srcs, dsts;
+            const torq::String pref = u1 + "routing/routingConnectionsState/connections/";
             for (const auto& [k, val] : t.strings)
             {
                 if (! k.startsWith (pref)) continue;
@@ -1036,11 +1036,11 @@ namespace
             }
         }
 
-        bool canReach (const juce::String& start, const std::vector<juce::String>& targets, const juce::String& avoidNode = {}) const
+        bool canReach (const torq::String& start, const std::vector<torq::String>& targets, const torq::String& avoidNode = {}) const
         {
             if (! hasAnyEdges) return true;
-            std::vector<juce::String> stack { start };
-            std::vector<juce::String> visited;
+            std::vector<torq::String> stack { start };
+            std::vector<torq::String> visited;
             while (! stack.empty())
             {
                 const auto cur = stack.back();
@@ -1059,10 +1059,10 @@ namespace
         }
     };
 
-    void translateTree (const MxTree& t, const juce::File& wtFolder, ImportResult& out)
+    void translateTree (const MxTree& t, const torq::File& wtFolder, ImportResult& out)
     {
         auto& v = out.values;
-        const juce::String u1 = "root/engine/unit1/";
+        const torq::String u1 = "root/engine/unit1/";
 
         // Defaults: clean, predictable baseline
         v["ampLevel"] = -6.0;
@@ -1074,20 +1074,20 @@ namespace
         v["noiseColour"] = -20.0;
         for (int o = 1; o <= WaveSynth::numOscillators; ++o)
         {
-            const auto oid = "osc" + juce::String (o);
+            const auto oid = "osc" + torq::String (o);
             v[oid + "On"] = 0.0;
             v[oid + "Route"] = 0.0;
         }
         for (int s = 1; s <= WaveSynth::numSlots; ++s)
         {
-            v["mod" + juce::String (s) + "Source"] = 0.0;
-            v["mod" + juce::String (s) + "Destination"] = 0.0;
-            v["mod" + juce::String (s) + "Amount"] = 0.0;
+            v["mod" + torq::String (s) + "Source"] = 0.0;
+            v["mod" + torq::String (s) + "Destination"] = 0.0;
+            v["mod" + torq::String (s) + "Amount"] = 0.0;
         }
 
         // 0a. Read initial static values of Massive X macros (macro1..16 + macroMW)
         // Massive X stores saved macro knob positions under .../macroValue/normalizedValue
-        std::map<juce::String, double> staticMacroVals;
+        std::map<torq::String, double> staticMacroVals;
         for (const auto& [k, val] : t.doubles)
         {
             if (k.startsWith ("root/engine/global/macros/")
@@ -1102,14 +1102,14 @@ namespace
         // Index all connected, unmuted modulation targets grouped by parent parameter path
         struct ModLink
         {
-            juce::String targetBase;
-            juce::String srcPath;
+            torq::String targetBase;
+            torq::String srcPath;
             double normAmt = 0.5;
             bool hasNormAmt = false;
             int64_t rawPitchAmt = 0;
             bool hasRawPitchAmt = false;
         };
-        std::map<juce::String, std::vector<ModLink>> modsByParam;
+        std::map<torq::String, std::vector<ModLink>> modsByParam;
         std::vector<ModLink> allActiveMods;
 
         for (const auto& [key, connected] : t.bools)
@@ -1139,7 +1139,7 @@ namespace
             allActiveMods.push_back (link);
         }
 
-        auto staticMacroValueFor = [&] (const juce::String& srcPath) -> std::optional<double>
+        auto staticMacroValueFor = [&] (const torq::String& srcPath) -> std::optional<double>
         {
             if (! srcPath.contains ("/macros/")) return std::nullopt;
             const auto mid = srcPath.fromLastOccurrenceOf ("/", false, false);
@@ -1149,7 +1149,7 @@ namespace
         };
 
         // Effective normalized value of a Massive X knob AFTER applying saved preset macro / ModWheel offsets
-        auto effectiveNorm = [&] (const juce::String& paramPath, double fallback) -> double
+        auto effectiveNorm = [&] (const torq::String& paramPath, double fallback) -> double
         {
             double base = t.num (paramPath + "/Knob/parameterState/normalizedValue", fallback);
             if (const auto it = modsByParam.find (paramPath); it != modsByParam.end())
@@ -1164,7 +1164,7 @@ namespace
             return std::clamp (base, 0.0, 1.0);
         };
 
-        auto hasDynamicModOn = [&] (const juce::String& paramPath) -> bool
+        auto hasDynamicModOn = [&] (const torq::String& paramPath) -> bool
         {
             if (const auto it = modsByParam.find (paramPath); it != modsByParam.end())
             {
@@ -1181,16 +1181,16 @@ namespace
         RoutingGraph graph;
         graph.parse (t, u1);
         const double auxLevel = effectiveNorm (u1 + "audioPluginSlots/AuxiliaryAmplifierSlot/audioPlugins/AuxiliaryAmplifierPlugin/Aux", 0.0);
-        std::vector<juce::String> outputSinks { "UnitFX1", "UnitFX2", "UnitFX3" };
+        std::vector<torq::String> outputSinks { "UnitFX1", "UnitFX2", "UnitFX3" };
         if (auxLevel > 0.02)
             outputSinks.push_back ("Aux");
 
-        auto nodeReachesOutput = [&] (const juce::String& n) { return graph.canReach (n, outputSinks); };
-        auto nodeHitsFilter = [&] (const juce::String& n) { return graph.canReach (n, { "Filter" }) && nodeReachesOutput ("Filter"); };
-        auto nodeBypassesFilter = [&] (const juce::String& n) { return graph.canReach (n, outputSinks, "Filter"); };
+        auto nodeReachesOutput = [&] (const torq::String& n) { return graph.canReach (n, outputSinks); };
+        auto nodeHitsFilter = [&] (const torq::String& n) { return graph.canReach (n, { "Filter" }) && nodeReachesOutput ("Filter"); };
+        auto nodeBypassesFilter = [&] (const torq::String& n) { return graph.canReach (n, outputSinks, "Filter"); };
 
         const bool filterSlotActive = t.flag (u1 + "audioPluginSlots/FilterSlot/pluginSlotActive", true);
-        const juce::String filterPlugin = t.str (u1 + "audioPluginSlots/FilterSlot/selectedPlugin");
+        const torq::String filterPlugin = t.str (u1 + "audioPluginSlots/FilterSlot/selectedPlugin");
         const bool filterEnabled = filterSlotActive && filterPlugin.isNotEmpty()
                                 && ! filterPlugin.containsIgnoreCase ("Bypass")
                                 && nodeReachesOutput ("Filter");
@@ -1200,7 +1200,7 @@ namespace
         v["voiceMode"] = (voiceAlloc == 1) ? 1.0 : (voiceAlloc == 2 ? 2.0 : 0.0);
         const int unisonIdx = (int) t.integer (u1 + "genericAdapters/VoicePage/UnisonVoices/UnisonVoices_1/indexState/value", 0);
         const int unisonVoices = std::clamp (unisonIdx + 1, 1, WaveSynth::maxUnison);
-        const juce::String npPref = u1 + "audioPluginSlots/NotePitchSlot/audioPlugins/NotePitchPlugin/";
+        const torq::String npPref = u1 + "audioPluginSlots/NotePitchSlot/audioPlugins/NotePitchPlugin/";
         const double unisonSpread = effectiveNorm (npPref + "Spread", 0.25);
         const double unisonDetune = effectiveNorm (npPref + "ChordDetune", 0.12);
         const double glideNorm = effectiveNorm (npPref + "Glide", 0.0);
@@ -1220,7 +1220,7 @@ namespace
         bool anyOscDirect = false;
         bool anyOscFiltered = false;
 
-        auto routeForNode = [&] (const juce::String& node) -> double
+        auto routeForNode = [&] (const torq::String& node) -> double
         {
             if (! filterEnabled) return 0.0;
             const bool hits = nodeHitsFilter (node);
@@ -1236,10 +1236,10 @@ namespace
         double stdAlg1WeightTotal = 0.0;
         for (int o = 0; o < 2; ++o)
         {
-            const juce::String slot = "MainOsc" + juce::String (o + 1) + "Slot";
-            const juce::String node = o == 0 ? "OscA" : "OscB";
-            const juce::String pref = u1 + "audioPluginSlots/" + slot + "/audioPlugins/Wavetable/";
-            const juce::String oid = "osc" + juce::String (o + 1);
+            const torq::String slot = "MainOsc" + torq::String (o + 1) + "Slot";
+            const torq::String node = o == 0 ? "OscA" : "OscB";
+            const torq::String pref = u1 + "audioPluginSlots/" + slot + "/audioPlugins/Wavetable/";
+            const torq::String oid = "osc" + torq::String (o + 1);
 
             const bool slotActive = t.flag (u1 + "audioPluginSlots/" + slot + "/pluginSlotActive", true);
             const bool wired = nodeReachesOutput (node);
@@ -1250,8 +1250,8 @@ namespace
             if (! active) continue;
 
             ++out.oscsMapped;
-            const juce::String wtHash = t.str (pref + "wavetable/hash");
-            const juce::String warpMode = t.str (pref + "Mode/selectedEntryName", "Standard");
+            const torq::String wtHash = t.str (pref + "wavetable/hash");
+            const torq::String warpMode = t.str (pref + "Mode/selectedEntryName", "Standard");
 
             double wtTransposition = 0.0;
             if (auto loaded = loadLocalMxwt (wtHash, wtFolder); loaded.sampled != nullptr)
@@ -1306,19 +1306,19 @@ namespace
         int nextFreeOsc = 3;
         for (int idx = 1; idx <= 3 && nextFreeOsc <= WaveSynth::numOscillators; ++idx)
         {
-            const juce::String slot = "InsertFX" + juce::String (idx) + "Slot";
-            const juce::String node = "InsertFX" + juce::String (idx);
-            const juce::String slotPref = u1 + "audioPluginSlots/" + slot + "/";
+            const torq::String slot = "InsertFX" + torq::String (idx) + "Slot";
+            const torq::String node = "InsertFX" + torq::String (idx);
+            const torq::String slotPref = u1 + "audioPluginSlots/" + slot + "/";
             if (! t.flag (slotPref + "pluginSlotActive", true)) continue;
             if (t.str (slotPref + "selectedPlugin") != "InsertOscPlugin") continue;
             if (! nodeReachesOutput (node)) continue;
 
-            const juce::String ipref = slotPref + "audioPlugins/InsertOscPlugin/";
+            const torq::String ipref = slotPref + "audioPlugins/InsertOscPlugin/";
             const double mix = effectiveNorm (ipref + "Mix", 0.0);
             if (mix <= 0.01 && ! hasDynamicModOn (ipref + "Mix")) continue;
 
-            const juce::String oid = "osc" + juce::String (nextFreeOsc++);
-            const juce::String mode = t.str (ipref + "Mode/selectedEntryName", "Sine");
+            const torq::String oid = "osc" + torq::String (nextFreeOsc++);
+            const torq::String mode = t.str (ipref + "Mode/selectedEntryName", "Sine");
             v[oid + "On"] = 1.0;
             v[oid + "Table"] = (double) (int) WaveTables::Table::analog;
             v[oid + "Position"] = mode.containsIgnoreCase ("Pulse") ? 100.0
@@ -1342,9 +1342,9 @@ namespace
         std::array<std::vector<int>, 2> pmDrivesMainOscs; // pmDrivesMainOscs[0] = main oscs (1..2) driven by PM1
         for (int a = 0; a < 2 && nextFreeOsc <= WaveSynth::numOscillators; ++a)
         {
-            const juce::String slot = "AuxiliaryOsc" + juce::String (a + 1) + "Slot";
-            const juce::String pref = u1 + "audioPluginSlots/" + slot + "/audioPlugins/PhaseModOscPlugin/";
-            const juce::String pmTag = "PM" + juce::String (a + 1);
+            const torq::String slot = "AuxiliaryOsc" + torq::String (a + 1) + "Slot";
+            const torq::String pref = u1 + "audioPluginSlots/" + slot + "/audioPlugins/PhaseModOscPlugin/";
+            const torq::String pmTag = "PM" + torq::String (a + 1);
             const double pmAmt = effectiveNorm (pref + "Level", 0.0);
             const bool pmModDriven = hasDynamicModOn (pref + "Level");
             if (pmAmt <= 0.02 && ! pmModDriven)
@@ -1353,8 +1353,8 @@ namespace
             std::vector<int> targets;
             for (int mo = 1; mo <= 2; ++mo)
             {
-                if (v["osc" + juce::String (mo) + "On"] <= 0.5) continue;
-                const juce::String mPref = u1 + "audioPluginSlots/MainOsc" + juce::String (mo) + "Slot/audioPlugins/Wavetable/";
+                if (v["osc" + torq::String (mo) + "On"] <= 0.5) continue;
+                const torq::String mPref = u1 + "audioPluginSlots/MainOsc" + torq::String (mo) + "Slot/audioPlugins/Wavetable/";
                 const auto pm1 = t.str (mPref + "PM1/selectedEntryName");
                 const auto pm2 = t.str (mPref + "PM2/selectedEntryName");
                 if (pm1 == pmTag || pm2 == pmTag)
@@ -1364,7 +1364,7 @@ namespace
                 continue;
 
             const int modOscIdx = nextFreeOsc++;
-            const juce::String oid = "osc" + juce::String (modOscIdx);
+            const torq::String oid = "osc" + torq::String (modOscIdx);
             v[oid + "On"] = 1.0;
             v[oid + "Table"] = (double) (int) WaveTables::Table::analog;
             v[oid + "Position"] = t.str (pref + "Mode/selectedEntryName").containsIgnoreCase ("Tri") ? 33.0 : 0.0;
@@ -1378,7 +1378,7 @@ namespace
             bool anyWired = false;
             for (int mo : targets)
             {
-                const juce::String mainOid = "osc" + juce::String (mo);
+                const torq::String mainOid = "osc" + torq::String (mo);
                 if (v[mainOid + "Warp"] == 0.0)
                 {
                     v[mainOid + "Warp"] = (double) (int) WaveSynth::Warp::fm;
@@ -1413,11 +1413,11 @@ namespace
         int bestNoiseIdx = 0;
         for (int ni = 1; ni <= 2; ++ni)
         {
-            const juce::String nSlot = "Noise" + juce::String (ni) + "Slot";
-            const juce::String nNode = "Noise" + juce::String (ni);
+            const torq::String nSlot = "Noise" + torq::String (ni) + "Slot";
+            const torq::String nNode = "Noise" + torq::String (ni);
             if (! t.flag (u1 + "audioPluginSlots/" + nSlot + "/pluginSlotActive", false)) continue;
             if (! nodeReachesOutput (nNode)) continue;
-            const juce::String np = u1 + "audioPluginSlots/" + nSlot + "/audioPlugins/NoisePlayer/";
+            const torq::String np = u1 + "audioPluginSlots/" + nSlot + "/audioPlugins/NoisePlayer/";
             const double nl = effectiveNorm (np + "Level", 0.0);
             if (nl > noiseLvl || (nl <= 0.01 && hasDynamicModOn (np + "Level") && bestNoiseIdx == 0))
             {
@@ -1427,8 +1427,8 @@ namespace
         }
         if (bestNoiseIdx > 0)
         {
-            const juce::String np = u1 + "audioPluginSlots/Noise" + juce::String (bestNoiseIdx) + "Slot/audioPlugins/NoisePlayer/";
-            const juce::String ntUuid = t.str (np + "noisetable/noisetableId");
+            const torq::String np = u1 + "audioPluginSlots/Noise" + torq::String (bestNoiseIdx) + "Slot/audioPlugins/NoisePlayer/";
+            const torq::String ntUuid = t.str (np + "noisetable/noisetableId");
             const auto noiseDir = defaultLocalNoisetablesFolder();
             if (auto ns = loadLocalNoiseSample (ntUuid, noiseDir))
             {
@@ -1453,8 +1453,8 @@ namespace
         bool combActive = false;
         if (filterEnabled && (anyOscFiltered || ! anyOscDirect))
         {
-            const juce::String fPref = u1 + "audioPluginSlots/FilterSlot/audioPlugins/" + filterPlugin + "/";
-            const juce::String subType = t.str (fPref + "Type/selectedEntryName", t.str (fPref + "Mode/selectedEntryName"));
+            const torq::String fPref = u1 + "audioPluginSlots/FilterSlot/audioPlugins/" + filterPlugin + "/";
+            const torq::String subType = t.str (fPref + "Type/selectedEntryName", t.str (fPref + "Mode/selectedEntryName"));
             v["filter1Type"] = (double) mapFilterType (filterPlugin, subType);
 
             if (filterPlugin.containsIgnoreCase ("Comb"))
@@ -1524,7 +1524,7 @@ namespace
                 }
 
                 // Audio-rate Filter FM (OscA/OscB -> FilterMod cable + FMA/FM knob)
-                auto hasDirectEdge = [&] (const juce::String& sNode, const juce::String& dNode)
+                auto hasDirectEdge = [&] (const torq::String& sNode, const torq::String& dNode)
                 {
                     if (const auto it = graph.edges.find (sNode); it != graph.edges.end())
                         return std::find (it->second.begin(), it->second.end(), dNode) != it->second.end();
@@ -1565,12 +1565,12 @@ namespace
         }
 
         // 6. Envelopes & LFOs (calibrated times + effective modulator output levels!)
-        std::map<juce::String, int> modSlotToSource;
-        std::map<juce::String, double> modSlotLevel;
+        std::map<torq::String, int> modSlotToSource;
+        std::map<torq::String, double> modSlotLevel;
 
         double ampEnvLevel = 1.0;
         {
-            const juce::String aPref = u1 + "modulationPluginSlots/Mod1AmpEnvSlot/modulationPlugins/AmpEnvelope/";
+            const torq::String aPref = u1 + "modulationPluginSlots/Mod1AmpEnvSlot/modulationPlugins/AmpEnvelope/";
             const double att = effectiveNorm (aPref + "Attack", 0.0);
             const double dec = effectiveNorm (aPref + "Decay", 0.35);
             const double h1  = effectiveNorm (aPref + "Hold1", 0.0);
@@ -1601,7 +1601,7 @@ namespace
         int nextLfo = 1; // lfo1..lfo4
 
         // First collect which Mod2..9 slots are actually referenced by active modulation links
-        auto slotIsUsed = [&] (const juce::String& slotToken)
+        auto slotIsUsed = [&] (const torq::String& slotToken)
         {
             for (const auto& link : allActiveMods)
                 if (link.srcPath.contains (slotToken))
@@ -1611,13 +1611,13 @@ namespace
 
         for (int m = 2; m <= 9; ++m)
         {
-            const juce::String slotName = "Mod" + juce::String (m) + "Slot";
+            const torq::String slotName = "Mod" + torq::String (m) + "Slot";
             if (! slotIsUsed (slotName)) continue;
 
-            const juce::String plug = t.str (u1 + "modulationPluginSlots/" + slotName + "/selectedPlugin");
+            const torq::String plug = t.str (u1 + "modulationPluginSlots/" + slotName + "/selectedPlugin");
             if (plug.isEmpty()) continue;
 
-            const juce::String mPref = u1 + "modulationPluginSlots/" + slotName + "/modulationPlugins/" + plug + "/";
+            const torq::String mPref = u1 + "modulationPluginSlots/" + slotName + "/modulationPlugins/" + plug + "/";
             const double mLvl = plug.containsIgnoreCase ("Exciter")
                               ? effectiveNorm (mPref + "Peak", 1.0)
                               : effectiveNorm (mPref + "Level", 1.0);
@@ -1625,7 +1625,7 @@ namespace
 
             if (plug.containsIgnoreCase ("Exciter") && nextEnv <= WaveSynth::numEnvelopes)
             {
-                const juce::String eid = "env" + juce::String (nextEnv);
+                const torq::String eid = "env" + torq::String (nextEnv);
                 const double hold = effectiveNorm (mPref + "Hold", 0.2);
                 const double ratio = effectiveNorm (mPref + "Ratio", 0.5);
                 v[eid + "Attack"]  = std::clamp (mxAttackMs (hold * ratio * 0.35), 1.0, 1200.0);
@@ -1639,7 +1639,7 @@ namespace
             }
             else if (plug.containsIgnoreCase ("Envelope") && nextEnv <= WaveSynth::numEnvelopes)
             {
-                const juce::String eid = "env" + juce::String (nextEnv);
+                const torq::String eid = "env" + torq::String (nextEnv);
                 const double att = effectiveNorm (mPref + "Attack", 0.0);
                 const double dec = effectiveNorm (mPref + "Decay", 0.35);
                 const double h1  = effectiveNorm (mPref + "Hold1", 0.0);
@@ -1657,7 +1657,7 @@ namespace
             }
             else if (plug.containsIgnoreCase ("LFO") && nextLfo <= WaveSynth::numLfos)
             {
-                const juce::String lid = "lfo" + juce::String (nextLfo);
+                const torq::String lid = "lfo" + torq::String (nextLfo);
                 const double rateNorm = t.doubles.count (mPref + "Rate/Rate_1/Knob/parameterState/normalizedValue")
                                       ? effectiveNorm (mPref + "Rate/Rate_1", 0.35)
                                       : effectiveNorm (mPref + "Rate", 0.35);
@@ -1698,13 +1698,13 @@ namespace
         const int curveShapeIdx = WaveSynth::lfoShapeNames().indexOf ("Curve");
         for (int p = 0; p < 3 && nextLfo <= WaveSynth::numLfos; ++p)
         {
-            const juce::String pSlot = "Performer" + juce::String (p + 1) + "Slot";
+            const torq::String pSlot = "Performer" + torq::String (p + 1) + "Slot";
             if (! slotIsUsed (pSlot)) continue;
 
             const double pLvl = effectiveNorm (u1 + "Performers/" + pSlot + "/PerformerPlugin/Level", 1.0);
             if (pLvl < 0.02) continue;
 
-            const juce::String ptsKey = u1 + "Performers/performers/performer " + juce::String (p) + "/page 0/points";
+            const torq::String ptsKey = u1 + "Performers/performers/performer " + torq::String (p) + "/page 0/points";
             const auto it = t.intVecs.find (ptsKey);
             if (it == t.intVecs.end() || it->second.size() < 4) continue;
 
@@ -1712,7 +1712,7 @@ namespace
             const size_t numPts = pts.size() / 2;
             if (numPts < 2) continue;
 
-            const juce::String lid = "lfo" + juce::String (nextLfo);
+            const torq::String lid = "lfo" + torq::String (nextLfo);
             if (curveShapeIdx >= 0)
                 v[lid + "Shape"] = (double) curveShapeIdx;
             v[lid + "Sync"] = 1.0;
@@ -1737,7 +1737,7 @@ namespace
                     yRaw = ya + f * (yb - ya);
                 }
                 const double yNorm = std::clamp (yRaw / 536870912.0, 0.0, 1.0);
-                v[lid + "Step" + juce::String (step + 1)] = yNorm * 100.0;
+                v[lid + "Step" + torq::String (step + 1)] = yNorm * 100.0;
             }
 
             modSlotToSource[pSlot] = WaveSynth::lfoSource (nextLfo - 1);
@@ -1748,8 +1748,8 @@ namespace
         // 8. Macros 1..4 names
         for (int m = 0; m < WaveSynth::numMacros; ++m)
         {
-            const auto mName = t.str ("root/engine/global/macros/macro" + juce::String (m + 1) + "/macroName/value").trim();
-            if (mName.isNotEmpty() && mName != "Macro " + juce::String (m + 1))
+            const auto mName = t.str ("root/engine/global/macros/macro" + torq::String (m + 1) + "/macroName/value").trim();
+            if (mName.isNotEmpty() && mName != "Macro " + torq::String (m + 1))
             {
                 out.macroNames[(size_t) m] = mName;
                 ++out.macrosMapped;
@@ -1758,14 +1758,14 @@ namespace
 
         // 9. Modulation Matrix -> WaveSynth 24 slots
         int modSlot = 1;
-        auto addMod = [&] (int source, const juce::String& destId, double amountPct)
+        auto addMod = [&] (int source, const torq::String& destId, double amountPct)
         {
             if (modSlot > WaveSynth::numSlots || source == WaveSynth::none || destId.isEmpty() || std::abs (amountPct) < 1.0)
                 return;
             const int dIdx = destinationIndexFor (destId);
             if (dIdx <= 0) return;
 
-            const juce::String ms = "mod" + juce::String (modSlot);
+            const torq::String ms = "mod" + torq::String (modSlot);
             v[ms + "Source"] = (double) source;
             v[ms + "Destination"] = (double) dIdx;
             v[ms + "Amount"] = std::clamp (amountPct, -100.0, 100.0);
@@ -1773,7 +1773,7 @@ namespace
             ++out.modsMapped;
         };
 
-        auto resolveSource = [&] (const juce::String& srcPath, double& outScale) -> int
+        auto resolveSource = [&] (const torq::String& srcPath, double& outScale) -> int
         {
             outScale = 1.0;
             if (srcPath.isEmpty()) return WaveSynth::none;
@@ -1812,8 +1812,8 @@ namespace
                 if (link.targetBase.contains ("NotePitchPlugin/Pitch/"))
                 {
                     for (int o = 1; o <= 3; ++o)
-                        if (v["osc" + juce::String (o) + "On"] > 0.5)
-                            addMod (src, "osc" + juce::String (o) + "Pitch", pct);
+                        if (v["osc" + torq::String (o) + "On"] > 0.5)
+                            addMod (src, "osc" + torq::String (o) + "Pitch", pct);
                 }
                 else if (link.targetBase.contains ("MainOsc1Slot/"))
                     addMod (src, "osc1Pitch", pct);
@@ -1831,7 +1831,7 @@ namespace
                 const int pmIdx = link.targetBase.contains ("AuxiliaryOsc2Slot/") ? 1 : 0;
                 const double pct = (link.normAmt - 0.5) * 130.0 * srcScale;
                 for (int mo : pmDrivesMainOscs[(size_t) pmIdx])
-                    addMod (src, "osc" + juce::String (mo) + "WarpAmount", pct);
+                    addMod (src, "osc" + torq::String (mo) + "WarpAmount", pct);
                 continue;
             }
 
@@ -1850,7 +1850,7 @@ namespace
         // (WaveSynth macros default to 0, so this adds interactive control without shifting the saved tone)
         for (int m = 0; m < WaveSynth::numMacros; ++m)
         {
-            const auto path = t.str ("root/engine/global/macros/macro" + juce::String (m + 1) + "/macroAssignment/oneToOneMappingPath");
+            const auto path = t.str ("root/engine/global/macros/macro" + torq::String (m + 1) + "/macroAssignment/oneToOneMappingPath");
             if (path.isNotEmpty())
             {
                 const auto destId = mapTargetPathToDestId (path + "/");
@@ -1864,7 +1864,7 @@ namespace
         {
             bool anyAudible = false;
             for (int o = 1; o <= 3; ++o)
-                if (v["osc" + juce::String (o) + "On"] > 0.5 && v["osc" + juce::String (o) + "Volume"] > 2.0)
+                if (v["osc" + torq::String (o) + "On"] > 0.5 && v["osc" + torq::String (o) + "Volume"] > 2.0)
                     anyAudible = true;
             if (! anyAudible)
             {
@@ -1873,8 +1873,8 @@ namespace
                 bool volModded = false;
                 for (int s = 1; s < modSlot; ++s)
                 {
-                    const int dst = (int) std::lround (v["mod" + juce::String (s) + "Destination"]);
-                    if ((dst == dVol1 || dst == dVol2) && v["mod" + juce::String (s) + "Amount"] > 5.0)
+                    const int dst = (int) std::lround (v["mod" + torq::String (s) + "Destination"]);
+                    if ((dst == dVol1 || dst == dVol2) && v["mod" + torq::String (s) + "Amount"] > 5.0)
                         volModded = true;
                 }
                 if (! volModded)
@@ -1891,17 +1891,17 @@ namespace
         double vcaGainScale = 1.0;
         for (const auto& slot : { "InsertFX1Slot", "InsertFX2Slot", "InsertFX3Slot", "UnitFX1Slot", "UnitFX2Slot", "UnitFX3Slot" })
         {
-            const juce::String slotStr (slot);
-            const juce::String node = slotStr.dropLastCharacters (4); // drop "Slot"
-            const juce::String slotPref = u1 + "audioPluginSlots/" + slotStr + "/";
+            const torq::String slotStr (slot);
+            const torq::String node = slotStr.dropLastCharacters (4); // drop "Slot"
+            const torq::String slotPref = u1 + "audioPluginSlots/" + slotStr + "/";
             if (! t.flag (slotPref + "pluginSlotActive", true)) continue;
             if (slotStr.startsWith ("InsertFX") && ! nodeReachesOutput (node)) continue;
 
-            const juce::String plug = t.str (slotPref + "selectedPlugin");
+            const torq::String plug = t.str (slotPref + "selectedPlugin");
             if (plug.isEmpty() || plug.containsIgnoreCase ("Bypass") || plug == "InsertOscPlugin")
                 continue;
 
-            const juce::String fxPref = slotPref + "audioPlugins/" + plug + "/";
+            const torq::String fxPref = slotPref + "audioPlugins/" + plug + "/";
 
             if (plug == "CorrectionFilterAndVca")
             {
@@ -2077,12 +2077,12 @@ namespace
         // 11. Calibrated master gain staging from Massive X output/Level, PolyphonicMixdown/Level, AmpEnvelope/Level
         int audibleOscs = 0;
         for (int o = 1; o <= 3; ++o)
-            if (v["osc" + juce::String (o) + "On"] > 0.5 && v["osc" + juce::String (o) + "Volume"] > 5.0)
+            if (v["osc" + torq::String (o) + "On"] > 0.5 && v["osc" + torq::String (o) + "Volume"] > 5.0)
                 ++audibleOscs;
         const double outLvl = effectiveNorm ("root/engine/global/output/Level", 0.5);
         const double mixLvl = effectiveNorm (u1 + "audioPluginSlots/PolyphonicMixdownSlot/audioPlugins/PolyphonicMixdown/Level", 0.85);
         const double gainScale = std::clamp (std::pow (std::max (0.05, outLvl * 2.0), 0.65) * mixLvl * std::max (0.15, ampEnvLevel) * vcaGainScale, 0.10, 2.0);
-        double gainDb = juce::Decibels::gainToDecibels (gainScale, -24.0) - 4.5;
+        double gainDb = torq::Decibels::gainToDecibels (gainScale, -24.0) - 4.5;
         if (audibleOscs > 1)
             gainDb -= 3.0 * std::log2 ((double) audibleOscs);
         if (v["fxDriveOn"] > 0.5)
@@ -2096,77 +2096,77 @@ namespace
 }
 
 //==============================================================================
-juce::File defaultLocalWavetablesFolder()
+torq::File defaultLocalWavetablesFolder()
 {
-   #if JUCE_MAC
-    const juce::File dir ("/Library/Application Support/Native Instruments/Massive X/Wavetables");
-   #elif JUCE_WINDOWS
-    const juce::File dir = juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
+   #if TORQ_MAC
+    const torq::File dir ("/Library/Application Support/Native Instruments/Massive X/Wavetables");
+   #elif TORQ_WINDOWS
+    const torq::File dir = torq::File::getSpecialLocation (torq::File::commonApplicationDataDirectory)
                                .getParentDirectory().getChildFile ("Program Files/Common Files/Native Instruments/Massive X/Wavetables");
    #else
-    const juce::File dir;
+    const torq::File dir;
    #endif
-    return dir.isDirectory() ? dir : juce::File();
+    return dir.isDirectory() ? dir : torq::File();
 }
 
-juce::File defaultLocalNoisetablesFolder()
+torq::File defaultLocalNoisetablesFolder()
 {
-   #if JUCE_MAC
-    const juce::File dir ("/Library/Application Support/Native Instruments/Massive X/Noisetables");
-   #elif JUCE_WINDOWS
-    const juce::File dir = juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory)
+   #if TORQ_MAC
+    const torq::File dir ("/Library/Application Support/Native Instruments/Massive X/Noisetables");
+   #elif TORQ_WINDOWS
+    const torq::File dir = torq::File::getSpecialLocation (torq::File::commonApplicationDataDirectory)
                                .getParentDirectory().getChildFile ("Program Files/Common Files/Native Instruments/Massive X/Noisetables");
    #else
-    const juce::File dir;
+    const torq::File dir;
    #endif
-    return dir.isDirectory() ? dir : juce::File();
+    return dir.isDirectory() ? dir : torq::File();
 }
 
-juce::Array<juce::File> defaultLocalPresetFolders()
+torq::Array<torq::File> defaultLocalPresetFolders()
 {
-    juce::Array<juce::File> folders;
-    auto addIfDir = [&] (const juce::File& d)
+    torq::Array<torq::File> folders;
+    auto addIfDir = [&] (const torq::File& d)
     {
         if (d.isDirectory() && ! folders.contains (d))
             folders.add (d);
     };
 
-   #if JUCE_MAC
+   #if TORQ_MAC
     // Auto-discover Massive X Factory Library & all installed Massive X Expansions under /Users/Shared
-    const juce::File sharedDir ("/Users/Shared");
+    const torq::File sharedDir ("/Users/Shared");
     if (sharedDir.isDirectory())
     {
-        for (const auto& child : sharedDir.findChildFiles (juce::File::findDirectories, false, "*Massive X*"))
+        for (const auto& child : sharedDir.findChildFiles (torq::File::findDirectories, false, "*Massive X*"))
         {
             const auto p = child.getChildFile ("Presets");
             addIfDir (p.isDirectory() ? p : child);
         }
     }
-    addIfDir (juce::File ("/Library/Application Support/Native Instruments/Massive X/Presets"));
-    addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    addIfDir (torq::File ("/Library/Application Support/Native Instruments/Massive X/Presets"));
+    addIfDir (torq::File::getSpecialLocation (torq::File::userDocumentsDirectory)
                   .getChildFile ("Native Instruments/User Content/Massive X"));
-   #elif JUCE_WINDOWS
-    const juce::File pubDocs ("C:/Users/Public/Documents");
+   #elif TORQ_WINDOWS
+    const torq::File pubDocs ("C:/Users/Public/Documents");
     if (pubDocs.isDirectory())
     {
-        for (const auto& child : pubDocs.findChildFiles (juce::File::findDirectories, false, "*Massive X*"))
+        for (const auto& child : pubDocs.findChildFiles (torq::File::findDirectories, false, "*Massive X*"))
         {
             const auto p = child.getChildFile ("Presets");
             addIfDir (p.isDirectory() ? p : child);
         }
     }
-    addIfDir (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    addIfDir (torq::File::getSpecialLocation (torq::File::userDocumentsDirectory)
                   .getChildFile ("Native Instruments/User Content/Massive X"));
    #endif
     return folders;
 }
 
-bool scanPresetHeader (const juce::File& file, IndexedPreset& out)
+bool scanPresetHeader (const torq::File& file, IndexedPreset& out)
 {
     if (! file.existsAsFile() || file.getSize() < 48)
         return false;
 
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
     if (! in.openedOk())
         return false;
 
@@ -2207,23 +2207,23 @@ bool scanPresetHeader (const juce::File& file, IndexedPreset& out)
         out.bank = parent.getFileName().isNotEmpty() ? parent.getFileName() : "Massive X";
     }
     out.category = info.category.isNotEmpty() ? info.category
-                 : (info.types.size() > 0 ? info.types[0] : juce::String ("Uncategorized"));
+                 : (info.types.size() > 0 ? info.types[0] : torq::String ("Uncategorized"));
     out.author = info.author;
     out.path = file.getFullPathName();
     return true;
 }
 
-std::vector<IndexedPreset> scanPresetFolders (const juce::Array<juce::File>& folders)
+std::vector<IndexedPreset> scanPresetFolders (const torq::Array<torq::File>& folders)
 {
     std::vector<IndexedPreset> results;
-    std::map<juce::String, bool> seenPaths;
+    std::map<torq::String, bool> seenPaths;
 
     for (const auto& folder : folders)
     {
         if (! folder.isDirectory())
             continue;
 
-        const auto files = folder.findChildFiles (juce::File::findFiles, true, "*.nksf");
+        const auto files = folder.findChildFiles (torq::File::findFiles, true, "*.nksf");
         for (const auto& f : files)
         {
             const auto key = f.getFullPathName();
@@ -2246,20 +2246,20 @@ std::vector<IndexedPreset> scanPresetFolders (const juce::Array<juce::File>& fol
     return results;
 }
 
-juce::File importedIndexFile()
+torq::File importedIndexFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                .getChildFile ("Torqwave")
                .getChildFile ("MassiveXImported.json");
 }
 
-std::vector<IndexedPreset> loadIndexFile (const juce::File& indexFile)
+std::vector<IndexedPreset> loadIndexFile (const torq::File& indexFile)
 {
     std::vector<IndexedPreset> results;
     if (! indexFile.existsAsFile())
         return results;
 
-    const auto parsed = juce::JSON::parse (indexFile);
+    const auto parsed = torq::JSON::parse (indexFile);
     if (auto* arr = parsed.getArray())
     {
         results.reserve ((size_t) arr->size());
@@ -2281,22 +2281,22 @@ std::vector<IndexedPreset> loadIndexFile (const juce::File& indexFile)
     return results;
 }
 
-bool saveIndexFile (const juce::File& indexFile, const std::vector<IndexedPreset>& presets)
+bool saveIndexFile (const torq::File& indexFile, const std::vector<IndexedPreset>& presets)
 {
     indexFile.getParentDirectory().createDirectory();
-    juce::Array<juce::var> arr;
+    torq::Array<torq::var> arr;
     arr.ensureStorageAllocated ((int) presets.size());
     for (const auto& p : presets)
     {
-        auto obj = new juce::DynamicObject();
+        auto obj = new torq::DynamicObject();
         obj->setProperty ("n", p.name);
         obj->setProperty ("b", p.bank);
         obj->setProperty ("c", p.category);
         obj->setProperty ("a", p.author);
         obj->setProperty ("p", p.path);
-        arr.add (juce::var (obj));
+        arr.add (torq::var (obj));
     }
-    const auto text = juce::JSON::toString (juce::var (arr), true);
+    const auto text = torq::JSON::toString (torq::var (arr), true);
     return indexFile.replaceWithText (text);
 }
 
@@ -2322,7 +2322,7 @@ std::vector<IndexedPreset> ImportedLibrary::presets()
     return items;
 }
 
-int ImportedLibrary::importFolders (const juce::Array<juce::File>& folders, bool merge)
+int ImportedLibrary::importFolders (const torq::Array<torq::File>& folders, bool merge)
 {
     auto scanned = scanPresetFolders (folders);
     std::lock_guard<std::mutex> lock (mutex);
@@ -2330,7 +2330,7 @@ int ImportedLibrary::importFolders (const juce::Array<juce::File>& folders, bool
 
     if (merge && ! items.empty())
     {
-        std::map<juce::String, IndexedPreset> byPath;
+        std::map<torq::String, IndexedPreset> byPath;
         for (const auto& existing : items)
             byPath[existing.path] = existing;
         for (const auto& added : scanned)
@@ -2365,12 +2365,12 @@ void ImportedLibrary::clear()
     importedIndexFile().deleteFile();
 }
 
-bool isMassiveXPreset (const juce::File& file)
+bool isMassiveXPreset (const torq::File& file)
 {
     if (! file.existsAsFile() || file.getSize() < 48)
         return false;
 
-    juce::FileInputStream in (file);
+    torq::FileInputStream in (file);
     if (! in.openedOk())
         return false;
 
@@ -2391,7 +2391,7 @@ bool isMassiveXPreset (const juce::File& file)
     return false;
 }
 
-ImportResult importMemory (const void* data, size_t size, const juce::File& localWavetablesFolder)
+ImportResult importMemory (const void* data, size_t size, const torq::File& localWavetablesFolder)
 {
     ImportResult out;
     if (data == nullptr || size < 32)
@@ -2463,7 +2463,7 @@ ImportResult importMemory (const void* data, size_t size, const juce::File& loca
         }
     }
 
-    juce::MemoryBlock dec;
+    torq::MemoryBlock dec;
     if (! inflateZlib (pchkPtr + zlibOff, pchkLen - zlibOff, dec))
     {
         out.error = "Could not decompress the Massive X patch payload.";
@@ -2486,17 +2486,17 @@ ImportResult importMemory (const void* data, size_t size, const juce::File& loca
     out.ok = true;
     out.summary = out.info.name
         + (out.info.author.isNotEmpty() ? " by " + out.info.author : "")
-        + " — " + juce::String (out.oscsMapped) + " osc, "
-        + juce::String (out.modsMapped) + " mod routes, "
-        + juce::String (out.macrosMapped) + " macros, "
-        + juce::String (out.fxMapped) + " FX"
+        + " — " + torq::String (out.oscsMapped) + " osc, "
+        + torq::String (out.modsMapped) + " mod routes, "
+        + torq::String (out.macrosMapped) + " macros, "
+        + torq::String (out.fxMapped) + " FX"
         + (out.localWavetablesLoaded > 0
-               ? " (" + juce::String (out.localWavetablesLoaded) + " local .mxwt wavetable" + (out.localWavetablesLoaded == 1 ? "" : "s") + " loaded in place)"
+               ? " (" + torq::String (out.localWavetablesLoaded) + " local .mxwt wavetable" + (out.localWavetablesLoaded == 1 ? "" : "s") + " loaded in place)"
                : " (mapped to Torqwave built-in wavetables)");
     return out;
 }
 
-ImportResult importFile (const juce::File& nksfFile, const juce::File& localWavetablesFolder)
+ImportResult importFile (const torq::File& nksfFile, const torq::File& localWavetablesFolder)
 {
     ImportResult out;
     if (! nksfFile.existsAsFile())
@@ -2504,7 +2504,7 @@ ImportResult importFile (const juce::File& nksfFile, const juce::File& localWave
         out.error = "Preset file not found: " + nksfFile.getFullPathName();
         return out;
     }
-    juce::MemoryBlock raw;
+    torq::MemoryBlock raw;
     if (! nksfFile.loadFileAsData (raw))
     {
         out.error = "Could not read preset file: " + nksfFile.getFullPathName();

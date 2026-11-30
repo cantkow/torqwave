@@ -11,12 +11,12 @@ namespace
     constexpr float eqTopDb = 20.0f;
     constexpr double eqLowHz = 20.0, eqHighHz = 20000.0;
 
-    juce::String signedText (float v, int places, const juce::String& unit)
+    torq::String signedText (float v, int places, const torq::String& unit)
     {
-        return (v > 0.0f ? "+" : "") + juce::String (v, places) + unit;
+        return (v > 0.0f ? "+" : "") + torq::String (v, places) + unit;
     }
 
-    juce::String textOf (Fx f, float v)
+    torq::String textOf (Fx f, float v)
     {
         if (f == Fx::envCurve)
             return signedText (std::round (v), 0, {});
@@ -28,13 +28,13 @@ namespace
             return signedText (v, 1, " dB");
 
         if (f == Fx::compThreshold)
-            return juce::String (v, 1) + " dB";
+            return torq::String (v, 1) + " dB";
 
         if (f == Fx::compRatio)
-            return juce::String (v, 1) + ":1";
+            return torq::String (v, 1) + ":1";
 
         if (f == Fx::eqBell1Width || f == Fx::eqBell2Width)
-            return juce::String (v, 1) + " oct";
+            return torq::String (v, 1) + " oct";
 
         return SoundControls::formatValue (v, DrumMachine::fxInfo (f).unit);
     }
@@ -53,35 +53,35 @@ namespace
 
     Fx switchOf (int page)
     {
-        return DrumMachine::effectSwitches[(size_t) juce::jlimit (0, DrumMachine::numEffects - 1, page - 1)];
+        return DrumMachine::effectSwitches[(size_t) torq::jlimit (0, DrumMachine::numEffects - 1, page - 1)];
     }
 
     /** How many points a curve across a width gets: one for each pixel of the display. */
-    int pointsAcross (float width, float scale)   { return juce::jmax (2, (int) std::ceil (width * juce::jmax (1.0f, scale))); }
+    int pointsAcross (float width, float scale)   { return torq::jmax (2, (int) std::ceil (width * torq::jmax (1.0f, scale))); }
 
-    void strokeCurve (juce::Graphics& g, const juce::Path& curve, juce::Colour c, float thickness)
+    void strokeCurve (torq::Graphics& g, const torq::Path& curve, torq::Colour c, float thickness)
     {
         g.setColour (c);
-        g.strokePath (curve, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (curve, torq::PathStrokeType (thickness, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     }
 
     /** A hit's level in bins of half a millisecond: each the loudest of the 12 ms from it on, then
         evened out over the same 12 ms, so the line neither ripples with a low sound's cycles nor steps. */
-    std::vector<float> levelOf (const juce::AudioBuffer<float>& hit)
+    std::vector<float> levelOf (const torq::AudioBuffer<float>& hit)
     {
-        const auto per = juce::jmax (1, (int) (binSeconds * pictureRate));
+        const auto per = torq::jmax (1, (int) (binSeconds * pictureRate));
         const auto n = hit.getNumSamples() / per;
         std::vector<float> peaks ((size_t) n, 0.0f);
 
         for (int i = 0; i < n * per; ++i)
-            peaks[(size_t) (i / per)] = juce::jmax (peaks[(size_t) (i / per)], 0.5f * std::abs (hit.getSample (0, i) + hit.getSample (1, i)));
+            peaks[(size_t) (i / per)] = torq::jmax (peaks[(size_t) (i / per)], 0.5f * std::abs (hit.getSample (0, i) + hit.getSample (1, i)));
 
         constexpr int hold = 24;
         std::vector<float> held ((size_t) n, 0.0f), even ((size_t) n, 0.0f);
 
         for (int i = 0; i < n; ++i)
             for (int k = 0; k < hold && i + k < n; ++k)
-                held[(size_t) i] = juce::jmax (held[(size_t) i], peaks[(size_t) (i + k)]);
+                held[(size_t) i] = torq::jmax (held[(size_t) i], peaks[(size_t) (i + k)]);
 
         for (int i = 0; i < n; ++i)
         {
@@ -89,13 +89,13 @@ namespace
             auto count = 0;
 
             for (int k = -hold / 2; k <= hold / 2; ++k)
-                if (juce::isPositiveAndBelow (i + k, n))
+                if (torq::isPositiveAndBelow (i + k, n))
                 {
                     sum += held[(size_t) (i + k)];
                     ++count;
                 }
 
-            even[(size_t) i] = sum / (float) juce::jmax (1, count);
+            even[(size_t) i] = sum / (float) torq::jmax (1, count);
         }
 
         return even;
@@ -147,9 +147,9 @@ DrumPadEffectsView::DrumPadEffectsView (BuiltInEffects::BasicDrumsProcessor& d) 
     }
 }
 
-juce::StringArray DrumPadEffectsView::pageNames()   { return { "FILTER", "ENV", "TRANSIENT", "SATURATE", "EQ", "COMP" }; }
+torq::StringArray DrumPadEffectsView::pageNames()   { return { "FILTER", "ENV", "TRANSIENT", "SATURATE", "EQ", "COMP" }; }
 
-void DrumPadEffectsView::show (int p, juce::Colour c)
+void DrumPadEffectsView::show (int p, torq::Colour c)
 {
     pad = p;
     colour = c;
@@ -166,7 +166,7 @@ void DrumPadEffectsView::show (int p, juce::Colour c)
 
 void DrumPadEffectsView::setPage (int p)
 {
-    p = juce::jlimit (0, (int) numPages - 1, p);
+    p = torq::jlimit (0, (int) numPages - 1, p);
 
     if (p == page)
         return;
@@ -249,12 +249,12 @@ void DrumPadEffectsView::load()
     if (page == satPage)
     {
         selector.setChoices (DrumMachine::saturationNames());
-        selector.setIndex (juce::roundToInt (fx[Fx::satType]), false);
+        selector.setIndex (torq::roundToInt (fx[Fx::satType]), false);
         selector.setTooltip ("The saturator's curve: Tape, soft and even; Tube, lopsided, with even harmonics; Clip, flat at full scale; Fold, the top folded back over");
     }
     else if (page == eqPage)
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& b : bands())
             names.add (b.name);
@@ -280,7 +280,7 @@ void DrumPadEffectsView::load()
         knobs[i].setTooltip (shown[i].tip);
         knobs[i].setBipolar (shown[i].bipolar);
         knobs[i].link().setStandalone ({ info.low, info.high, 0.0f, info.skew }, info.start, info.unit);
-        knobs[i].link().set (juce::NormalisableRange<float> (info.low, info.high, 0.0f, info.skew).convertTo0to1 (fx[shown[i].fx]));
+        knobs[i].link().set (torq::NormalisableRange<float> (info.low, info.high, 0.0f, info.skew).convertTo0to1 (fx[shown[i].fx]));
         knobs[i].setFormatter ([f = shown[i].fx] (float v) { return textOf (f, v); });
         knobs[i].refresh();
         knobs[i].setAlpha (dim ? 0.45f : 1.0f);
@@ -314,7 +314,7 @@ void DrumPadEffectsView::refresh()
 
 void DrumPadEffectsView::soundChanged (double seconds)
 {
-    hitSeconds = juce::jlimit (0.05, 2.0, seconds);
+    hitSeconds = torq::jlimit (0.05, 2.0, seconds);
     transientStale = true;
 }
 
@@ -330,7 +330,7 @@ void DrumPadEffectsView::renderTransient()
 }
 
 //==============================================================================
-juce::Rectangle<int> DrumPadEffectsView::tabBounds (int p) const
+torq::Rectangle<int> DrumPadEffectsView::tabBounds (int p) const
 {
     // Each as wide as its name needs, with room for its dot.
     auto row = getLocalBounds().removeFromTop (tabsHeight).withTrimmedLeft (headingWidth);
@@ -345,23 +345,23 @@ juce::Rectangle<int> DrumPadEffectsView::tabBounds (int p) const
     }
 
     const auto unit = (float) row.getWidth() / (float) all;
-    return juce::Rectangle<float> ((float) row.getX() + unit * (float) ahead, (float) row.getY(), unit * (float) (names[p].length() + 5), (float) row.getHeight())
+    return torq::Rectangle<float> ((float) row.getX() + unit * (float) ahead, (float) row.getY(), unit * (float) (names[p].length() + 5), (float) row.getHeight())
                .reduced (1.5f, 1.0f).toNearestInt();
 }
 
-juce::Rectangle<int> DrumPadEffectsView::getPageBounds() const
+torq::Rectangle<int> DrumPadEffectsView::getPageBounds() const
 {
     return getLocalBounds().withTrimmedTop (tabsHeight + 6);
 }
 
-juce::Rectangle<float> DrumPadEffectsView::pictureBounds() const
+torq::Rectangle<float> DrumPadEffectsView::pictureBounds() const
 {
     const auto area = getPageBounds();
     const auto width = page == envPage ? 190 : page == transPage ? 220 : page == satPage ? 150 : page == eqPage ? 200 : 150;
-    return area.withWidth (juce::jmin (width, area.getWidth() / 2)).toFloat();
+    return area.withWidth (torq::jmin (width, area.getWidth() / 2)).toFloat();
 }
 
-juce::Rectangle<float> DrumPadEffectsView::plotBounds() const
+torq::Rectangle<float> DrumPadEffectsView::plotBounds() const
 {
     return pictureBounds().reduced (6.0f, 6.0f);
 }
@@ -384,25 +384,25 @@ void DrumPadEffectsView::layoutPage()
         rest.removeFromLeft (4);
     }
 
-    const auto count = (int) juce::jmax ((size_t) 1, shown.size());
-    const auto w = juce::jmin (76, rest.getWidth() / count);
+    const auto count = (int) torq::jmax ((size_t) 1, shown.size());
+    const auto w = torq::jmin (76, rest.getWidth() / count);
     rest = rest.withSizeKeepingCentre (w * count, rest.getHeight());
 
     for (size_t i = 0; i < shown.size(); ++i)
     {
         auto cell = rest.removeFromLeft (w);
-        readouts[i].setBounds (cell.removeFromBottom (20).withSizeKeepingCentre (juce::jmin (72, w - 2), 18));
+        readouts[i].setBounds (cell.removeFromBottom (20).withSizeKeepingCentre (torq::jmin (72, w - 2), 18));
         knobs[i].setBounds (cell.reduced (2, 0));
     }
 }
 
 //==============================================================================
-void DrumPadEffectsView::paint (juce::Graphics& g)
+void DrumPadEffectsView::paint (torq::Graphics& g)
 {
     // The heading, then the tabs: the one shown outlined in the pad's colour, a dot lit on each that is on.
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-    g.drawText ("EFFECTS", getLocalBounds().removeFromTop (tabsHeight).withWidth (headingWidth), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+    g.drawText ("EFFECTS", getLocalBounds().removeFromTop (tabsHeight).withWidth (headingWidth), torq::Justification::centredLeft);
     const auto names = pageNames();
 
     for (int p = 0; p < numPages; ++p)
@@ -414,7 +414,7 @@ void DrumPadEffectsView::paint (juce::Graphics& g)
         g.setColour (current ? colour : Theme::line);
         g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, current ? 1.4f : 1.0f);
 
-        const auto dot = juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ r.getX() + 9.0f, r.getCentreY() });
+        const auto dot = torq::Rectangle<float> (6.0f, 6.0f).withCentre ({ r.getX() + 9.0f, r.getCentreY() });
 
         if (isLit (p))
         {
@@ -430,8 +430,8 @@ void DrumPadEffectsView::paint (juce::Graphics& g)
         }
 
         g.setColour (current ? Theme::textStrong : Theme::dimText);
-        g.setFont (juce::FontOptions (9.5f, current ? juce::Font::bold : juce::Font::plain));
-        g.drawFittedText (names[p], r.withTrimmedLeft (16.0f).withTrimmedRight (4.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        g.setFont (torq::FontOptions (9.5f, current ? torq::Font::bold : torq::Font::plain));
+        g.drawFittedText (names[p], r.withTrimmedLeft (16.0f).withTrimmedRight (4.0f).toNearestInt(), torq::Justification::centred, 1, 0.8f);
     }
 
     if (page == filterPage)
@@ -441,7 +441,7 @@ void DrumPadEffectsView::paint (juce::Graphics& g)
     const auto scale = g.getInternalContext().getPhysicalPixelScaleFactor();
     SoundControls::drawDisplayWell (g, well, page == eqPage ? 6 : 4, page == eqPage ? 4 : 2);
     const auto plot = plotBounds();
-    juce::Graphics::ScopedSaveState state (g);
+    torq::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (well.toNearestInt());
 
     if (! fx.on (switchOf (page)))
@@ -458,12 +458,12 @@ void DrumPadEffectsView::paint (juce::Graphics& g)
     }
 }
 
-void DrumPadEffectsView::paintEnvelope (juce::Graphics& g, juce::Rectangle<float> plot, float scale) const
+void DrumPadEffectsView::paintEnvelope (torq::Graphics& g, torq::Rectangle<float> plot, float scale) const
 {
     // The whole envelope and a tenth more, so its end shows.
     const auto seconds = DrumMachine::envelopeSeconds (fx) * 1.1;
     const auto n = pointsAcross (plot.getWidth(), scale);
-    juce::Path curve;
+    torq::Path curve;
 
     for (int i = 0; i < n; ++i)
     {
@@ -480,7 +480,7 @@ void DrumPadEffectsView::paintEnvelope (juce::Graphics& g, juce::Rectangle<float
     SoundControls::drawGlowingCurve (g, curve, colour, plot);
 }
 
-void DrumPadEffectsView::paintTransient (juce::Graphics& g, juce::Rectangle<float> plot, float scale) const
+void DrumPadEffectsView::paintTransient (torq::Graphics& g, torq::Rectangle<float> plot, float scale) const
 {
     if (before.size() < 2 || after.size() < 2)
         return;
@@ -492,23 +492,23 @@ void DrumPadEffectsView::paintTransient (juce::Graphics& g, juce::Rectangle<floa
     for (auto* all : { &before, &after })
         for (size_t i = 0; i < all->size(); ++i)
         {
-            top = juce::jmax (top, (*all)[i]);
+            top = torq::jmax (top, (*all)[i]);
 
             if ((*all)[i] > 1.0e-4f)
-                last = juce::jmax (last, i);
+                last = torq::jmax (last, i);
         }
 
-    const auto length = (float) juce::jmin (before.size() - 1, last + last / 20 + 2);
+    const auto length = (float) torq::jmin (before.size() - 1, last + last / 20 + 2);
     const auto n = pointsAcross (plot.getWidth(), scale);
     const auto pathOf = [&] (const std::vector<float>& level)
     {
-        juce::Path curve;
+        torq::Path curve;
 
         for (int i = 0; i < n; ++i)
         {
             // Between two of its bins, a straight line.
             const auto at = length * (float) i / (float) (n - 1);
-            const auto i0 = juce::jmin (level.size() - 1, (size_t) at), i1 = juce::jmin (level.size() - 1, i0 + 1);
+            const auto i0 = torq::jmin (level.size() - 1, (size_t) at), i1 = torq::jmin (level.size() - 1, i0 + 1);
             const auto v = level[i0] + (at - (float) i0) * (level[i1] - level[i0]);
             const auto x = plot.getX() + plot.getWidth() * (float) i / (float) (n - 1);
             const auto y = plot.getBottom() - plot.getHeight() * 0.94f * v / top;
@@ -525,24 +525,24 @@ void DrumPadEffectsView::paintTransient (juce::Graphics& g, juce::Rectangle<floa
     strokeCurve (g, pathOf (before), Theme::dimText.withAlpha (0.8f), 1.2f);
     SoundControls::drawGlowingCurve (g, pathOf (after), colour, plot, false);
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (9.5f));
-    g.drawText ("grey: before", plot.withTrimmedRight (52.0f).translated (0.0f, -3.0f), juce::Justification::topRight);
+    g.setFont (torq::FontOptions (9.5f));
+    g.drawText ("grey: before", plot.withTrimmedRight (52.0f).translated (0.0f, -3.0f), torq::Justification::topRight);
 }
 
-void DrumPadEffectsView::paintSaturation (juce::Graphics& g, juce::Rectangle<float> plot, float scale) const
+void DrumPadEffectsView::paintSaturation (torq::Graphics& g, torq::Rectangle<float> plot, float scale) const
 {
     // Output against input, both from -1 to 1 across a square; the straight line is the sound unchanged.
-    const auto side = juce::jmin (plot.getWidth(), plot.getHeight());
+    const auto side = torq::jmin (plot.getWidth(), plot.getHeight());
     const auto square = plot.withSizeKeepingCentre (side, side);
     g.setColour (Theme::dimText.withAlpha (0.5f));
     g.drawLine (square.getX(), square.getBottom(), square.getRight(), square.getY(), 1.0f);
     const auto n = pointsAcross (side, scale);
-    juce::Path curve;
+    torq::Path curve;
 
     for (int i = 0; i < n; ++i)
     {
         const auto in = -1.0f + 2.0f * (float) i / (float) (n - 1);
-        const auto out = juce::jlimit (-1.0f, 1.0f, DrumMachine::saturated (fx, in));
+        const auto out = torq::jlimit (-1.0f, 1.0f, DrumMachine::saturated (fx, in));
         const auto x = square.getX() + side * (float) i / (float) (n - 1), y = square.getCentreY() - 0.5f * side * out;
 
         if (i == 0)
@@ -554,24 +554,24 @@ void DrumPadEffectsView::paintSaturation (juce::Graphics& g, juce::Rectangle<flo
     SoundControls::drawGlowingCurve (g, curve, colour, plot, false);
 }
 
-juce::Point<float> DrumPadEffectsView::pointOf (int b, juce::Rectangle<float> plot) const
+torq::Point<float> DrumPadEffectsView::pointOf (int b, torq::Rectangle<float> plot) const
 {
     const auto& which = bands()[(size_t) b];
     const auto x = plot.getX() + plot.getWidth() * (float) (std::log (fx[which.freq] / eqLowHz) / std::log (eqHighHz / eqLowHz));
     return { x, plot.getCentreY() - plot.getHeight() * 0.5f * fx[which.gain] / eqTopDb };
 }
 
-void DrumPadEffectsView::paintEq (juce::Graphics& g, juce::Rectangle<float> plot, float scale) const
+void DrumPadEffectsView::paintEq (torq::Graphics& g, torq::Rectangle<float> plot, float scale) const
 {
     g.setColour (Theme::dimText.withAlpha (0.5f));
-    g.drawHorizontalLine (juce::roundToInt (plot.getCentreY()), plot.getX(), plot.getRight());
+    g.drawHorizontalLine (torq::roundToInt (plot.getCentreY()), plot.getX(), plot.getRight());
     const auto n = pointsAcross (plot.getWidth(), scale);
-    juce::Path curve;
+    torq::Path curve;
 
     for (int i = 0; i < n; ++i)
     {
         const auto share = (double) i / (double) (n - 1);
-        const auto db = juce::jlimit (-eqTopDb, eqTopDb, DrumMachine::eqGainDb (fx, eqLowHz * std::pow (eqHighHz / eqLowHz, share), 48000.0));
+        const auto db = torq::jlimit (-eqTopDb, eqTopDb, DrumMachine::eqGainDb (fx, eqLowHz * std::pow (eqHighHz / eqLowHz, share), 48000.0));
         const auto x = plot.getX() + plot.getWidth() * (float) share, y = plot.getCentreY() - plot.getHeight() * 0.5f * db / eqTopDb;
 
         if (i == 0)
@@ -583,47 +583,47 @@ void DrumPadEffectsView::paintEq (juce::Graphics& g, juce::Rectangle<float> plot
     SoundControls::drawGlowingCurve (g, curve, colour, plot, false);
 
     // A point for each band, numbered; the one the knobs set is filled.
-    g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
+    g.setFont (torq::FontOptions (8.5f, torq::Font::bold));
 
     for (int b = 0; b < 4; ++b)
     {
-        const auto dot = juce::Rectangle<float> (11.0f, 11.0f).withCentre (pointOf (b, plot));
+        const auto dot = torq::Rectangle<float> (11.0f, 11.0f).withCentre (pointOf (b, plot));
         g.setColour (b == band ? colour : Theme::inset);
         g.fillEllipse (dot);
         g.setColour (colour);
         g.drawEllipse (dot, 1.2f);
         g.setColour (b == band ? Theme::inset : colour);
-        g.drawText (juce::String (b + 1), dot, juce::Justification::centred);
+        g.drawText (torq::String (b + 1), dot, torq::Justification::centred);
     }
 
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (8.5f));
+    g.setFont (torq::FontOptions (8.5f));
 
     for (auto [hz, text] : std::initializer_list<std::pair<double, const char*>> { { 100.0, "100" }, { 1000.0, "1k" }, { 10000.0, "10k" } })
     {
         const auto x = plot.getX() + plot.getWidth() * (float) (std::log (hz / eqLowHz) / std::log (eqHighHz / eqLowHz));
-        g.drawText (text, juce::Rectangle<float> (x - 14.0f, plot.getBottom() - 7.0f, 28.0f, 10.0f), juce::Justification::centred);
+        g.drawText (text, torq::Rectangle<float> (x - 14.0f, plot.getBottom() - 7.0f, 28.0f, 10.0f), torq::Justification::centred);
     }
 }
 
-void DrumPadEffectsView::paintCompressor (juce::Graphics& g, juce::Rectangle<float> plot, float scale) const
+void DrumPadEffectsView::paintCompressor (torq::Graphics& g, torq::Rectangle<float> plot, float scale) const
 {
     // On the left, output against input from -60 to 0 dB (the straight line: nothing done); on the
     // right, how far the pad's last hit was turned down.
-    const auto side = juce::jmin (plot.getHeight(), plot.getWidth() * 0.56f);
+    const auto side = torq::jmin (plot.getHeight(), plot.getWidth() * 0.56f);
     auto rest = plot;
     const auto square = rest.removeFromLeft (side).withSizeKeepingCentre (side, side);
     g.setColour (Theme::dimText.withAlpha (0.5f));
     g.drawLine (square.getX(), square.getBottom(), square.getRight(), square.getY(), 1.0f);
     const auto n = pointsAcross (side, scale);
-    juce::Path curve;
+    torq::Path curve;
     auto flat = fx;
     flat[Fx::compGain] = 0.0f;
 
     for (int i = 0; i < n; ++i)
     {
         const auto in = -60.0f + 60.0f * (float) i / (float) (n - 1);
-        const auto out = juce::jlimit (-60.0f, 0.0f, DrumMachine::compressedDb (flat, in));
+        const auto out = torq::jlimit (-60.0f, 0.0f, DrumMachine::compressedDb (flat, in));
         const auto x = square.getX() + side * (float) i / (float) (n - 1), y = square.getY() - side * out / 60.0f;
 
         if (i == 0)
@@ -637,25 +637,25 @@ void DrumPadEffectsView::paintCompressor (juce::Graphics& g, juce::Rectangle<flo
     rest.removeFromLeft (8.0f);
     rest.removeFromTop (22.0f);   // the switch is above it
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (9.5f));
-    g.drawText ("GR", rest.removeFromTop (11.0f), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (9.5f));
+    g.drawText ("GR", rest.removeFromTop (11.0f), torq::Justification::centredLeft);
     g.setColour (Theme::accentLight);
-    g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::bold));
-    g.drawText (getMeterText(), rest.removeFromTop (14.0f), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 11.0f, torq::Font::bold));
+    g.drawText (getMeterText(), rest.removeFromTop (14.0f), torq::Justification::centredLeft);
     auto bar = rest.removeFromTop (9.0f).reduced (0.0f, 2.0f);
     g.setColour (Theme::raised);
     g.fillRoundedRectangle (bar, 2.5f);
 
-    if (const auto share = juce::jlimit (0.0f, 1.0f, -meterDb / 24.0f); share > 0.0f)
+    if (const auto share = torq::jlimit (0.0f, 1.0f, -meterDb / 24.0f); share > 0.0f)
     {
         g.setColour (colour);
-        g.fillRoundedRectangle (bar.withWidth (juce::jmax (5.0f, bar.getWidth() * share)), 2.5f);
+        g.fillRoundedRectangle (bar.withWidth (torq::jmax (5.0f, bar.getWidth() * share)), 2.5f);
     }
 }
 
-juce::String DrumPadEffectsView::getMeterText() const
+torq::String DrumPadEffectsView::getMeterText() const
 {
-    return juce::String (juce::jmin (0.0f, meterDb), 1) + " dB";
+    return torq::String (torq::jmin (0.0f, meterDb), 1) + " dB";
 }
 
 //==============================================================================
@@ -671,12 +671,12 @@ void DrumPadEffectsView::setBand (int b, double hz, float db)
 
 void DrumPadEffectsView::dragPoint (int b, double hz, float db)
 {
-    band = juce::jlimit (0, 3, b);
+    band = torq::jlimit (0, 3, b);
     setBand (band, hz, db);
     layoutPage();
 }
 
-void DrumPadEffectsView::mouseDown (const juce::MouseEvent& e)
+void DrumPadEffectsView::mouseDown (const torq::MouseEvent& e)
 {
     for (int p = 0; p < numPages; ++p)
         if (tabBounds (p).contains (e.getPosition()))
@@ -713,20 +713,20 @@ void DrumPadEffectsView::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void DrumPadEffectsView::mouseDrag (const juce::MouseEvent& e)
+void DrumPadEffectsView::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragging < 0 || page != eqPage)
         return;
 
     const auto plot = plotBounds();
-    const auto share = juce::jlimit (0.0f, 1.0f, (e.position.x - plot.getX()) / plot.getWidth());
-    const auto db = juce::jlimit (-18.0f, 18.0f, (plot.getCentreY() - e.position.y) / (plot.getHeight() * 0.5f) * eqTopDb);
+    const auto share = torq::jlimit (0.0f, 1.0f, (e.position.x - plot.getX()) / plot.getWidth());
+    const auto db = torq::jlimit (-18.0f, 18.0f, (plot.getCentreY() - e.position.y) / (plot.getHeight() * 0.5f) * eqTopDb);
     setBand (dragging, eqLowHz * std::pow (eqHighHz / eqLowHz, (double) share), std::abs (db) < 0.4f ? 0.0f : db);
 }
 
-void DrumPadEffectsView::mouseUp (const juce::MouseEvent&)   { dragging = -1; }
+void DrumPadEffectsView::mouseUp (const torq::MouseEvent&)   { dragging = -1; }
 
-void DrumPadEffectsView::mouseDoubleClick (const juce::MouseEvent& e)
+void DrumPadEffectsView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (page != eqPage)
         return;
@@ -743,7 +743,7 @@ void DrumPadEffectsView::mouseDoubleClick (const juce::MouseEvent& e)
         }
 }
 
-void DrumPadEffectsView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void DrumPadEffectsView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     const auto& which = bands()[(size_t) band];
 
@@ -760,9 +760,9 @@ void DrumPadEffectsView::mouseWheelMove (const juce::MouseEvent& e, const juce::
 //==============================================================================
 void DrumPadEffectsView::clickSwitch()   { onSwitch.setOn (! onSwitch.isOn()); }
 
-juce::StringArray DrumPadEffectsView::getKnobLabels() const
+torq::StringArray DrumPadEffectsView::getKnobLabels() const
 {
-    juce::StringArray labels;
+    torq::StringArray labels;
 
     for (auto& s : shown)
         labels.add (s.label);
@@ -770,7 +770,7 @@ juce::StringArray DrumPadEffectsView::getKnobLabels() const
     return labels;
 }
 
-juce::String DrumPadEffectsView::getKnobText (const juce::String& label) const
+torq::String DrumPadEffectsView::getKnobText (const torq::String& label) const
 {
     for (size_t i = 0; i < shown.size(); ++i)
         if (shown[i].label.equalsIgnoreCase (label))
@@ -779,13 +779,13 @@ juce::String DrumPadEffectsView::getKnobText (const juce::String& label) const
     return {};
 }
 
-bool DrumPadEffectsView::turnKnob (const juce::String& label, float value)
+bool DrumPadEffectsView::turnKnob (const torq::String& label, float value)
 {
     for (size_t i = 0; i < shown.size(); ++i)
         if (shown[i].label.equalsIgnoreCase (label))
         {
             const auto& info = DrumMachine::fxInfo (shown[i].fx);
-            knobs[i].setNormalised (juce::NormalisableRange<float> (info.low, info.high, 0.0f, info.skew).convertTo0to1 (juce::jlimit (info.low, info.high, value)));
+            knobs[i].setNormalised (torq::NormalisableRange<float> (info.low, info.high, 0.0f, info.skew).convertTo0to1 (torq::jlimit (info.low, info.high, value)));
             return true;
         }
 

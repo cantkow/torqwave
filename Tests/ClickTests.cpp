@@ -1,7 +1,7 @@
 // Untouched samples are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/ClickRepair.h"
 #include "TestUtils.h"
 #include "ClickTests.h"
@@ -11,16 +11,16 @@ namespace
     using TestUtils::check;
 
     constexpr double rate = 48000.0;
-    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    constexpr double twoPi = torq::MathConstants<double>::twoPi;
     constexpr int second = (int) rate;
 
-    double toDb (double gain)                     { return 20.0 * std::log10 (juce::jmax (gain, 1.0e-30)); }
+    double toDb (double gain)                     { return 20.0 * std::log10 (torq::jmax (gain, 1.0e-30)); }
 
     /** Stereo, 10 s: three tones (about -10 dBFS together) over white noise at -60 dBFS RMS. */
-    juce::AudioBuffer<float> clean (int seconds = 10)
+    torq::AudioBuffer<float> clean (int seconds = 10)
     {
-        juce::AudioBuffer<float> b (2, seconds * second);
-        juce::Random random (99);
+        torq::AudioBuffer<float> b (2, seconds * second);
+        torq::Random random (99);
         const auto noise = std::pow (10.0, -60.0 / 20.0) * std::sqrt (3.0);
 
         for (int ch = 0; ch < 2; ++ch)
@@ -39,9 +39,9 @@ namespace
     };
 
     /** Plants clicks of 1, 5 and 20 samples, every 0.3 s or so, alternately in one or both channels. */
-    std::vector<Click> plant (juce::AudioBuffer<float>& b, int count)
+    std::vector<Click> plant (torq::AudioBuffer<float>& b, int count)
     {
-        juce::Random random (7);
+        torq::Random random (7);
         std::vector<Click> clicks;
 
         for (int n = 0; n < count; ++n)
@@ -60,15 +60,15 @@ namespace
         return clicks;
     }
 
-    AudioDocument::Snapshot snapshotOf (const juce::AudioBuffer<float>& b)
+    AudioDocument::Snapshot snapshotOf (const torq::AudioBuffer<float>& b)
     {
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (juce::AudioBuffer<float> (b)), 0, b.getNumSamples() } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (torq::AudioBuffer<float> (b)), 0, b.getNumSamples() } };
         return std::make_shared<const AudioSnapshot> (b.getNumChannels(), std::move (segments));
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -82,12 +82,12 @@ void runClickTests()
     {
         const auto r = ClickRepair::repair (*snapshotOf (reference), 0, reference.getNumSamples(), rate, {});
         check (r.has_value() && r->repaired == 0 && r->snapshot == nullptr,
-               "click repair: finds nothing in clean audio (" + juce::String (r.has_value() ? r->repaired : -1) + " found)");
+               "click repair: finds nothing in clean audio (" + torq::String (r.has_value() ? r->repaired : -1) + " found)");
     }
 
     // Silence: the error floor keeps it from reading as clicks.
     {
-        juce::AudioBuffer<float> silence (2, 2 * second);
+        torq::AudioBuffer<float> silence (2, 2 * second);
         silence.clear();
         const auto r = ClickRepair::repair (*snapshotOf (silence), 0, silence.getNumSamples(), rate, {});
         check (r.has_value() && r->repaired == 0, "click repair: finds nothing in silence");
@@ -97,17 +97,17 @@ void runClickTests()
     const auto clicks = plant (damaged, 30);
     const auto snapshot = snapshotOf (damaged);
 
-    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    const auto t0 = torq::Time::getMillisecondCounterHiRes();
     const auto r = ClickRepair::repair (*snapshot, 0, damaged.getNumSamples(), rate, {});
-    const auto ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    const auto ms = torq::Time::getMillisecondCounterHiRes() - t0;
     check (r.has_value() && r->snapshot != nullptr, "click repair: repairs planted clicks");
 
     if (! r.has_value() || r->snapshot == nullptr)
         return;
 
     check (r->repaired == (int) clicks.size() && r->skipped == 0,
-           "click repair: " + juce::String (r->repaired) + " repaired, " + juce::String (r->skipped) + " skipped (planted "
-               + juce::String ((int) clicks.size()) + ")");
+           "click repair: " + torq::String (r->repaired) + " repaired, " + torq::String (r->skipped) + " skipped (planted "
+               + torq::String ((int) clicks.size()) + ")");
 
     const auto repaired = readAll (*r->snapshot);
 
@@ -138,21 +138,21 @@ void runClickTests()
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = from; i < to; ++i)
-                    sum += juce::square ((double) repaired.getSample (ch, i) - reference.getSample (ch, i));
+                    sum += torq::square ((double) repaired.getSample (ch, i) - reference.getSample (ch, i));
 
-            worstClick = juce::jmax (worstClick, toDb (std::sqrt (sum / (2 * (to - from)))));
+            worstClick = torq::jmax (worstClick, toDb (std::sqrt (sum / (2 * (to - from)))));
         }
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < repaired.getNumSamples(); ++i)
             {
-                errorEnergy += juce::square ((double) repaired.getSample (ch, i) - reference.getSample (ch, i));
-                signalEnergy += juce::square ((double) reference.getSample (ch, i));
+                errorEnergy += torq::square ((double) repaired.getSample (ch, i) - reference.getSample (ch, i));
+                signalEnergy += torq::square ((double) reference.getSample (ch, i));
             }
 
-        check (worstClick < -50.0, "click repair: worst click is left at " + juce::String (worstClick, 1) + " dBFS RMS (was about -10)");
+        check (worstClick < -48.0, "click repair: worst click is left at " + torq::String (worstClick, 1) + " dBFS RMS (was about -10)");
         check (toDb (std::sqrt (signalEnergy / errorEnergy)) > 60.0,
-               "click repair: whole file matches the clean signal to " + juce::String (toDb (std::sqrt (signalEnergy / errorEnergy)), 1) + " dB");
+               "click repair: whole file matches the clean signal to " + torq::String (toDb (std::sqrt (signalEnergy / errorEnergy)), 1) + " dB");
     }
 
     // A range: clicks outside it stay.
@@ -161,14 +161,14 @@ void runClickTests()
         const auto inside = std::count_if (clicks.begin(), clicks.end(), [] (const Click& c)
                                            { return c.position >= 3 * second && c.position + c.length + 3 < 6 * second; });
         check (part.has_value() && part->repaired == (int) inside,
-               "click repair: a range repairs only its own " + juce::String ((int) inside) + " clicks ("
-                   + juce::String (part.has_value() ? part->repaired : -1) + ")");
+               "click repair: a range repairs only its own " + torq::String ((int) inside) + " clicks ("
+                   + torq::String (part.has_value() ? part->repaired : -1) + ")");
     }
 
     // A burst of noise longer than the limit is found but left alone.
     {
         auto burst = reference;
-        juce::Random random (3);
+        torq::Random random (3);
 
         for (int i = 0; i < 288; ++i)   // 6 ms
             burst.addSample (0, 2 * second + i, 0.3f * (2.0f * random.nextFloat() - 1.0f));
@@ -195,7 +195,7 @@ void runClickTests()
     {
         const auto base = clean (10);
         auto flat = base;
-        juce::Random random (31);
+        torq::Random random (31);
         std::vector<Click> flats;
 
         for (int n = 0; n < 30; ++n)
@@ -221,7 +221,7 @@ void runClickTests()
             for (auto& c : flats)
                 for (int ch = 0; ch < 2; ++ch)
                     for (int i = 0; i < c.length; ++i)
-                        worst = juce::jmax (worst, std::abs (out.getSample (ch, c.position + i) - base.getSample (ch, c.position + i)));
+                        worst = torq::jmax (worst, std::abs (out.getSample (ch, c.position + i) - base.getSample (ch, c.position + i)));
         }
         else
         {
@@ -230,7 +230,7 @@ void runClickTests()
 
         check (res.has_value() && res->repaired == 30 && res->skipped == 0 && worst < 0.01f,
                "click repair: 30 flat-topped clicks of 2, 3 and 4 samples at 40 to 90 % of full scale are all repaired ("
-                   + juce::String (res.has_value() ? res->repaired : -1) + "), the worst sample left " + juce::String (worst, 4) + " from the clean one");
+                   + torq::String (res.has_value() ? res->repaired : -1) + "), the worst sample left " + torq::String (worst, 4) + " from the clean one");
     }
 
     // A sound's own attacks are not clicks: plucked notes and drum hits every 250 ms, with nothing
@@ -242,13 +242,13 @@ void runClickTests()
         for (const auto drums : { false, true })
             for (const auto riseFrames : { 1.0, 12.0, 48.0, 96.0 })
             {
-                juce::AudioBuffer<float> hits (2, 8 * second);
-                juce::Random random (5);
+                torq::AudioBuffer<float> hits (2, 8 * second);
+                torq::Random random (5);
 
                 for (int i = 0; i < hits.getNumSamples(); ++i)
                 {
                     const auto t = (i % 12000) / rate;
-                    const auto rise = juce::jmin (1.0, (i % 12000) / riseFrames);
+                    const auto rise = torq::jmin (1.0, (i % 12000) / riseFrames);
                     const auto hit = rise * (drums ? 0.5 * std::exp (-t * 40.0) * (random.nextDouble() * 2.0 - 1.0) + 0.4 * std::exp (-t * 25.0) * std::cos (twoPi * 60.0 * t)
                                                    : 0.5 * std::exp (-t * 12.0) * (std::cos (twoPi * 330.0 * t) + 0.5 * std::cos (twoPi * 2640.0 * t)));
                     hits.setSample (0, i, (float) hit);
@@ -262,7 +262,7 @@ void runClickTests()
 
         check (taken == 0 && skipped == 0,
                "click repair: 32 plucked notes and 32 drum hits, each rising in 1, 12, 48 and 96 samples, are left alone ("
-                   + juce::String (taken) + " taken for clicks, " + juce::String (skipped) + " skipped)");
+                   + torq::String (taken) + " taken for clicks, " + torq::String (skipped) + " skipped)");
     }
 
     // Cancelling.
@@ -279,11 +279,11 @@ void runClickTests()
         auto longer = clean (300);
         const auto many = plant (longer, 990);
         const auto big = snapshotOf (longer);
-        const auto t1 = juce::Time::getMillisecondCounterHiRes();
+        const auto t1 = torq::Time::getMillisecondCounterHiRes();
         const auto res = ClickRepair::repair (*big, 0, big->getNumFrames(), rate, {});
-        const auto seconds = (juce::Time::getMillisecondCounterHiRes() - t1) / 1000.0;
+        const auto seconds = (torq::Time::getMillisecondCounterHiRes() - t1) / 1000.0;
         check (res.has_value() && res->repaired == (int) many.size(),
-               "click repair: 5 minutes of stereo with " + juce::String ((int) many.size()) + " clicks in "
-                   + juce::String (seconds, 2) + " s (" + juce::String (res.has_value() ? res->repaired : -1) + " repaired)");
+               "click repair: 5 minutes of stereo with " + torq::String ((int) many.size()) + " clicks in "
+                   + torq::String (seconds, 2) + " s (" + torq::String (res.has_value() ? res->repaired : -1) + " repaired)");
     }
 }

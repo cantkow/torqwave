@@ -17,7 +17,7 @@ namespace
 
     double smoothStep (double x)
     {
-        x = juce::jlimit (0.0, 1.0, x);
+        x = torq::jlimit (0.0, 1.0, x);
         return x * x * (3.0 - 2.0 * x);
     }
 
@@ -26,7 +26,7 @@ namespace
         Transform()
         {
             for (int i = 0; i < size; ++i)
-                window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * i / size)));
+                window[(size_t) i] = (float) std::sqrt (0.5 * (1.0 - std::cos (torq::MathConstants<double>::twoPi * i / size)));
 
             // The windows multiply to a periodic Hann; at 75% overlap those sum to 2. The FFT
             // pair's own scale is measured rather than assumed.
@@ -60,10 +60,10 @@ namespace
     };
 }
 
-std::optional<Print> capture (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate)
+std::optional<Print> capture (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate)
 {
-    start = juce::jmax ((juce::int64) 0, start);
-    end = juce::jmin (snapshot.getNumFrames(), end);
+    start = torq::jmax ((torq::int64) 0, start);
+    end = torq::jmin (snapshot.getNumFrames(), end);
 
     if (end - start < size)
         return std::nullopt;
@@ -72,7 +72,7 @@ std::optional<Print> capture (const AudioSnapshot& snapshot, juce::int64 start, 
     Print print { sampleRate, std::vector<std::vector<float>> ((size_t) channels, std::vector<float> ((size_t) bins)) };
     std::vector<std::vector<double>> sums ((size_t) channels, std::vector<double> ((size_t) bins));
     Transform t;
-    juce::AudioBuffer<float> frame (channels, size);
+    torq::AudioBuffer<float> frame (channels, size);
     int frames = 0;
 
     for (auto p = start; p + size <= end; p += hop, ++frames)
@@ -95,13 +95,13 @@ std::optional<Print> capture (const AudioSnapshot& snapshot, juce::int64 start, 
     return print;
 }
 
-AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                                 const Print& print, Settings settings, const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
     const auto channels = snapshot.getNumChannels();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (end <= start || print.power.empty())
         return nullptr;
@@ -130,34 +130,34 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start
         }
     }
 
-    const auto floorGain = std::pow (10.0f, -juce::jmax (0.0f, settings.reductionDb) / 20.0f);
+    const auto floorGain = std::pow (10.0f, -torq::jmax (0.0f, settings.reductionDb) / 20.0f);
 
     // Frames start two frames before the selection, so the SNR estimate has settled and every
     // replaced sample has full window overlap; the selection plus one frame each side is replaced.
     const auto workStart = start - 2 * size;
-    const auto replaceStart = juce::jmax ((juce::int64) 0, start - size);
-    const auto replaceEnd = juce::jmin (length, end + size);
+    const auto replaceStart = torq::jmax ((torq::int64) 0, start - size);
+    const auto replaceEnd = torq::jmin (length, end + size);
     const auto totalFrames = (replaceEnd - workStart + hop - 1) / hop;
 
     Transform t;
-    juce::AudioBuffer<float> frame (channels, size);
-    juce::AudioBuffer<float> sum (channels, size);    // overlap-add of [q, q + size)
+    torq::AudioBuffer<float> frame (channels, size);
+    torq::AudioBuffer<float> sum (channels, size);    // overlap-add of [q, q + size)
     sum.clear();
     std::vector<std::vector<float>> previousClean ((size_t) channels, std::vector<float> ((size_t) bins));
 
     std::vector<AudioSnapshot::Segment> segments;
-    juce::AudioBuffer<float> block (channels, outputBlockFrames);
+    torq::AudioBuffer<float> block (channels, outputBlockFrames);
     int blockFill = 0;
 
-    auto emit = [&] (juce::int64 from, int count)
+    auto emit = [&] (torq::int64 from, int count)
     {
         // Keep only what falls in the replaced range.
-        const auto first = juce::jmax (from, replaceStart);
-        const auto last = juce::jmin (from + count, replaceEnd);
+        const auto first = torq::jmax (from, replaceStart);
+        const auto last = torq::jmin (from + count, replaceEnd);
 
         for (auto pos = first; pos < last;)
         {
-            const auto n = (int) juce::jmin (last - pos, (juce::int64) (outputBlockFrames - blockFill));
+            const auto n = (int) torq::jmin (last - pos, (torq::int64) (outputBlockFrames - blockFill));
 
             for (int ch = 0; ch < channels; ++ch)
                 block.copyFrom (ch, blockFill, sum, ch, (int) (pos - from), n);
@@ -168,13 +168,13 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start
             if (blockFill == outputBlockFrames)
             {
                 segments.push_back ({ std::make_shared<const AudioBlock> (std::move (block)), 0, outputBlockFrames });
-                block = juce::AudioBuffer<float> (channels, outputBlockFrames);
+                block = torq::AudioBuffer<float> (channels, outputBlockFrames);
                 blockFill = 0;
             }
         }
     };
 
-    juce::int64 frameIndex = 0;
+    torq::int64 frameIndex = 0;
 
     for (auto q = workStart; q < replaceEnd; q += hop, ++frameIndex)
     {
@@ -182,7 +182,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start
 
         // Full inside the selection, easing out over one hop either side.
         const auto centre = (double) (q + size / 2);
-        const auto timeWeight = (float) smoothStep (juce::jmin (centre - ((double) start - hop), ((double) end + hop) - centre) / (2.0 * hop));
+        const auto timeWeight = (float) smoothStep (torq::jmin (centre - ((double) start - hop), ((double) end + hop) - centre) / (2.0 * hop));
 
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -199,7 +199,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start
                 {
                     const auto posterior = p / n[(size_t) b];
                     const auto prior = (float) (smoothing * clean[(size_t) b] / n[(size_t) b]
-                                                + (1.0 - smoothing) * juce::jmax (0.0f, posterior - 1.0f));
+                                                + (1.0 - smoothing) * torq::jmax (0.0f, posterior - 1.0f));
                     const auto wiener = prior / (1.0f + prior);
                     clean[(size_t) b] = wiener * wiener * p;
                     g = floorGain + (1.0f - floorGain) * wiener;
@@ -224,7 +224,7 @@ AudioDocument::Snapshot reduce (const AudioSnapshot& snapshot, juce::int64 start
         {
             auto* s = sum.getWritePointer (ch);
             std::memmove (s, s + hop, sizeof (float) * (size_t) (size - hop));
-            juce::FloatVectorOperations::clear (s + size - hop, hop);
+            torq::FloatVectorOperations::clear (s + size - hop, hop);
         }
 
         if (progress != nullptr && (frameIndex & 63) == 0 && ! progress ((float) ((double) frameIndex / (double) totalFrames)))

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/TonalBalance.h"
 #include "TestUtils.h"
 #include "TonalBalanceTests.h"
@@ -12,7 +12,7 @@ namespace
     /** A window's spectrum of noise with this slope in dB an octave (0 for white), the same every time. */
     std::vector<float> noiseSpectrum (double slopeDbPerOctave, int seed)
     {
-        juce::Random r (seed);
+        torq::Random r (seed);
         std::vector<float> white ((size_t) Analysis::fftSize);
 
         for (auto& v : white)
@@ -77,7 +77,7 @@ void runTonalBalanceTests()
         panel.setStyle (TonalBalance::Style::speech);
         const auto switched = panel.getStyle() == TonalBalance::Style::speech && panel.getShareWithin() < pinkShare;
 
-        std::cout << "      pink noise within the Full mix target: " << juce::roundToInt (pinkShare * 100.0) << " %; white noise: " << juce::roundToInt (whiteShare * 100.0)
+        std::cout << "      pink noise within the Full mix target: " << torq::roundToInt (pinkShare * 100.0) << " %; white noise: " << torq::roundToInt (whiteShare * 100.0)
                   << " %, " << w[topPoint] << " dB at 10 kHz against a top of " << full.high[topPoint] << std::endl;
         check (pinkMiddle && pinkShare > 0.9 && whiteShare < pinkShare && brightAtTop && std::abs (mean) < 1.0e-9 && narrower && switched,
                "tonal balance: pink noise sits within the Full mix target from 50 Hz to 10 kHz (over 90 % of the range within); white noise is outside "

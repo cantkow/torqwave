@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "MultitrackView.h"
 #include "AudioEngine.h"
 
@@ -14,8 +14,8 @@
     the session's tempo (a click opens Tempo...), Tap (tap tempo) and the Bars switch, lit while the ruler counts bars
     and beats. Each button runs
     its command, so it does what the menu item and keys do. */
-class TrackTools final : public juce::Component,
-                         private juce::Timer
+class TrackTools final : public torq::Component,
+                         private torq::Timer
 {
 public:
     struct Commands
@@ -24,37 +24,37 @@ public:
         int tempo = 0, barsAndBeats = 0, snapping = 0, tapTempo = 0;
     };
 
-    TrackTools (juce::ApplicationCommandManager&, MultitrackView&, AudioEngine&, Commands);
+    TrackTools (torq::ApplicationCommandManager&, MultitrackView&, AudioEngine&, Commands);
     ~TrackTools() override;
 
     /** Runs a button's command; by default through the command manager. */
     std::function<void (int commandId)> run;
 
-    juce::Button& getToolButton (MultitrackView::Tool);
-    juce::TextButton& getTempoButton()                  { return tempoButton; }
-    juce::TextButton& getBarsButton()                   { return barsButton; }
-    juce::TextButton& getSnapButton()                   { return snapButton; }
-    juce::ComboBox& getGridBox()                        { return gridBox; }
-    juce::TextButton& getTapButton()                    { return tapButton; }
-    juce::Label& getLoopStartField()                    { return loopStartField; }
-    juce::Label& getLoopEndField()                      { return loopEndField; }
+    torq::Button& getToolButton (MultitrackView::Tool);
+    torq::TextButton& getTempoButton()                  { return tempoButton; }
+    torq::TextButton& getBarsButton()                   { return barsButton; }
+    torq::TextButton& getSnapButton()                   { return snapButton; }
+    torq::ComboBox& getGridBox()                        { return gridBox; }
+    torq::TextButton& getTapButton()                    { return tapButton; }
+    torq::Label& getLoopStartField()                    { return loopStartField; }
+    torq::Label& getLoopEndField()                      { return loopEndField; }
 
     /** A frame as the locators show it: bars ("5.1.1.0") while counting bars, else the time format. */
-    juce::String locatorText (juce::int64 frame) const;
+    torq::String locatorText (torq::int64 frame) const;
 
     /** A locator typed in the same form, as a frame; nothing when it isn't one. */
-    std::optional<juce::int64> parseLocator (const juce::String&) const;
+    std::optional<torq::int64> parseLocator (const torq::String&) const;
 
     /** Called when a grid size is chosen from the box (after the view has it), to keep it. */
     std::function<void (MultitrackView::GridSize)> onGridSize;
 
     /** What the tool in hand does, as shown beside the tools. */
-    static juce::String hintFor (MultitrackView::Tool);
+    static torq::String hintFor (MultitrackView::Tool);
 
     /** The tempo as shown, e.g. "120 bpm, 4/4" or "98.5 bpm, 3/4". */
-    static juce::String tempoText (double tempo, int beatsPerBar);
+    static torq::String tempoText (double tempo, int beatsPerBar);
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
 
     static constexpr int height = 24;
@@ -65,17 +65,17 @@ private:
     void timerCallback() override;
     void update();
 
-    juce::ApplicationCommandManager& commands;
+    torq::ApplicationCommandManager& commands;
     MultitrackView& view;
     AudioEngine& engine;
     Commands ids;
-    juce::OwnedArray<ToolButton> tools;
+    torq::OwnedArray<ToolButton> tools;
     void locatorTyped (bool isStart);
 
-    juce::TextButton tempoButton, barsButton { "Bars" }, snapButton { "Snap" }, tapButton { "Tap" };
-    juce::ComboBox gridBox;
-    juce::Label loopStartField, loopEndField;
+    torq::TextButton tempoButton, barsButton { "Bars" }, snapButton { "Snap" }, tapButton { "Tap" };
+    torq::ComboBox gridBox;
+    torq::Label loopStartField, loopEndField;
     MultitrackView::Tool shownTool = MultitrackView::Tool::select;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackTools)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackTools)
 };

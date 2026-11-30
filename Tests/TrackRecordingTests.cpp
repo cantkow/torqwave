@@ -1,7 +1,7 @@
 // A looped-back take must match what was played bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/SessionRecording.h"
@@ -19,7 +19,7 @@ namespace
     /** Channel c, frame f: a value unique to both, so any misplaced frame shows. */
     AudioDocument::Snapshot ramp (int channels, int frames, float base)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -29,14 +29,14 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    float sampleOf (const SessionClip& c, int channel, juce::int64 sessionFrame)
+    float sampleOf (const SessionClip& c, int channel, torq::int64 sessionFrame)
     {
-        juce::AudioBuffer<float> one (c.audio->getNumChannels(), 1);
+        torq::AudioBuffer<float> one (c.audio->getNumChannels(), 1);
         c.audio->read (one, 0, c.offset + (sessionFrame - c.position), 1);
         return one.getSample (channel, 0);
     }
 
-    SessionClip makeClip (SessionState& s, juce::int64 position, juce::int64 length, float base)
+    SessionClip makeClip (SessionState& s, torq::int64 position, torq::int64 length, float base)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -48,7 +48,7 @@ namespace
         return c;
     }
 
-    const SessionClip* clipAt (const SessionTrack& t, juce::int64 frame)
+    const SessionClip* clipAt (const SessionTrack& t, torq::int64 frame)
     {
         for (auto& c : t.clips)
             if (frame >= c.position && frame < c.getEnd())
@@ -108,7 +108,7 @@ namespace
         s.addBus();
 
         const auto take = ramp (2, 1000, 0.7f);
-        const auto id = SessionEdits::recordClip (s, 0, juce::File ("/takes/Track 1.wav"), take, 1500);
+        const auto id = SessionEdits::recordClip (s, 0, torq::File ("/takes/Track 1.wav"), take, 1500);
         const auto& t = s.tracks[0];
         const auto* placed = clipAt (t, 1500);
         check (t.clips.size() == 3 && placed != nullptr && placed->id == id && placed->length == 1000 && placed->name == "Track 1",
@@ -118,7 +118,7 @@ namespace
                "record clip: the old clip is kept either side of the take");
 
         const auto tracksBefore = s.tracks.size();
-        SessionEdits::recordClip (s, 1, juce::File ("/takes/Take.wav"), take, 0);
+        SessionEdits::recordClip (s, 1, torq::File ("/takes/Take.wav"), take, 0);
         check (s.tracks.size() == tracksBefore + 1 && s.tracks.back().clips.size() == 1 && s.tracks[1].clips.empty(),
                "record clip: onto a bus (or no armed track), the take goes on a new track");
     }
@@ -134,7 +134,7 @@ namespace
             player.prepareToPlay (rate, blockSize);
             recorder.setInput (0, 2);
             second.setInput (2, 1);
-            juce::BigInteger inputs;
+            torq::BigInteger inputs;
             inputs.setRange (0, 3, true);
             recorder.configure (rate, inputs);
             second.configure (rate, inputs);
@@ -144,16 +144,16 @@ namespace
 
         void cycle()
         {
-            juce::AudioBuffer<float> out (2, blockSize);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> out (2, blockSize);
+            torq::MidiBuffer midi;
             player.processBlock (out, midi);
 
             for (int ch = 0; ch < 2; ++ch)
                 sent[(size_t) ch].insert (sent[(size_t) ch].end(), out.getReadPointer (ch), out.getReadPointer (ch) + blockSize);
 
             // Input frame i of this cycle is what left the output roundTrip frames before it.
-            juce::AudioBuffer<float> in (3, blockSize);
-            const auto first = (juce::int64) sent[0].size() - blockSize - roundTrip;
+            torq::AudioBuffer<float> in (3, blockSize);
+            const auto first = (torq::int64) sent[0].size() - blockSize - roundTrip;
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < blockSize; ++i)
@@ -180,7 +180,7 @@ namespace
     void testPunchInThroughPlayer()
     {
         constexpr int roundTrip = 731;
-        const juce::int64 punchIn = 30011, punchOut = 52003, preroll = 24000;
+        const torq::int64 punchIn = 30011, punchOut = 52003, preroll = 24000;
 
         SessionState initial;
         initial.sampleRate = rate;
@@ -202,7 +202,7 @@ namespace
         for (int i = 0; i < 6; ++i)     // the recorder runs a few cycles before the player starts
             loop.cycle();
 
-        loop.player.play (punchIn - preroll, std::numeric_limits<juce::int64>::max() / 4);
+        loop.player.play (punchIn - preroll, std::numeric_limits<torq::int64>::max() / 4);
 
         while (loop.player.getPlayedFrame().load() < punchOut + roundTrip + 4 * blockSize)
             loop.cycle();
@@ -211,16 +211,16 @@ namespace
         loop.player.pause();
         const auto p = Recorder::place (take, punchIn, punchOut, roundTrip);
         check (p.destStart == punchIn && p.takeEnd - p.takeStart == punchOut - punchIn,
-               "track recording: the take covers the punch range (" + juce::String (p.destStart) + ", "
-                   + juce::String (p.takeEnd - p.takeStart) + " frames)");
+               "track recording: the take covers the punch range (" + torq::String (p.destStart) + ", "
+                   + torq::String (p.takeEnd - p.takeStart) + " frames)");
 
         // What the session played over the punch range, mixed on its own.
-        juce::AudioBuffer<float> mix (2, (int) (punchOut - punchIn));
+        torq::AudioBuffer<float> mix (2, (int) (punchOut - punchIn));
         SessionMixer::Buffers buffers;
         SessionMixer::render (*before, punchIn, mix, 0, mix.getNumSamples(), buffers);
 
         const AudioSnapshot takeAudio (take.clip.numChannels, take.clip.segments);
-        juce::AudioBuffer<float> got (2, mix.getNumSamples());
+        torq::AudioBuffer<float> got (2, mix.getNumSamples());
         takeAudio.read (got, 0, p.takeStart, mix.getNumSamples());
         auto same = true;
 
@@ -232,10 +232,10 @@ namespace
 
         // Put it on the track: a 1 dB louder take lands in place and the clip is cut around it.
         auto next = *before;
-        juce::AudioBuffer<float> louder (got);
-        louder.applyGain (juce::Decibels::decibelsToGain (1.0f));
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (louder)), 0, (juce::int64) got.getNumSamples() } };
-        SessionEdits::recordClip (next, 0, juce::File ("/takes/Track 1.wav"), std::make_shared<const AudioSnapshot> (2, std::move (segments)), p.destStart);
+        torq::AudioBuffer<float> louder (got);
+        louder.applyGain (torq::Decibels::decibelsToGain (1.0f));
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (louder)), 0, (torq::int64) got.getNumSamples() } };
+        SessionEdits::recordClip (next, 0, torq::File ("/takes/Track 1.wav"), std::make_shared<const AudioSnapshot> (2, std::move (segments)), p.destStart);
         const auto& t = next.tracks[0];
         check (t.clips.size() == 3 && clipAt (t, punchIn - 1)->getEnd() == punchIn && clipAt (t, punchOut)->position == punchOut
                    && clipAt (t, punchIn)->length == punchOut - punchIn,
@@ -252,10 +252,10 @@ namespace
         session.reset (empty, {});
 
         constexpr int roundTrip = 300;
-        const juce::int64 punchIn = 48000;
+        const torq::int64 punchIn = 48000;
         Loopback loop (session, roundTrip);
         loop.recorder.start();
-        loop.player.play (punchIn - 24000, std::numeric_limits<juce::int64>::max() / 4);
+        loop.player.play (punchIn - 24000, std::numeric_limits<torq::int64>::max() / 4);
 
         for (int i = 0; i < 400; ++i)
             loop.cycle();
@@ -266,7 +266,7 @@ namespace
         const auto p = Recorder::place (take, punchIn, -1, roundTrip);
         check (take.anchorPlayed >= 0 && p.destStart == punchIn && p.takeEnd == take.clip.getNumFrames()
                    && p.takeEnd - p.takeStart == 400 * blockSize - 24000 - roundTrip,
-               "track recording: past the end the take starts at the cursor (" + juce::String (p.takeEnd - p.takeStart) + " frames)");
+               "track recording: past the end the take starts at the cursor (" + torq::String (p.takeEnd - p.takeStart) + " frames)");
 
         session.reset (empty, {});
         Loopback normal (session, 0);
@@ -293,7 +293,7 @@ namespace
     void testLoopRecordingThroughPlayer()
     {
         constexpr int roundTrip = 731;
-        const juce::int64 punchIn = 30011, punchOut = 41017, preroll = 24000, length = punchOut - punchIn;
+        const torq::int64 punchIn = 30011, punchOut = 41017, preroll = 24000, length = punchOut - punchIn;
 
         Session session;
         session.reset (rampSession(), {});
@@ -306,7 +306,7 @@ namespace
         for (int i = 0; i < 6; ++i)
             loop.cycle();
 
-        loop.player.play (punchIn - preroll, std::numeric_limits<juce::int64>::max() / 4);
+        loop.player.play (punchIn - preroll, std::numeric_limits<torq::int64>::max() / 4);
         loop.player.setLoop (punchIn, punchOut);
 
         while (loop.player.getPlayedFrame().load() < punchIn + 3 * length + length / 2 + roundTrip)
@@ -323,13 +323,13 @@ namespace
 
         for (size_t k = 0; placed && k < passes.size(); ++k)
             placed = passes[k].destStart == punchIn && passes[k].takeEnd - passes[k].takeStart == length
-                         && passes[k].takeStart == passes[0].takeStart + (juce::int64) k * length;
+                         && passes[k].takeStart == passes[0].takeStart + (torq::int64) k * length;
 
         check (placed, "loop recording: three complete passes, one loop length apart, each landing at the loop start ("
-                           + juce::String ((int) passes.size()) + " passes); the half pass is left out");
+                           + torq::String ((int) passes.size()) + " passes); the half pass is left out");
 
         // Every pass is what the session plays over the range, mixed on its own.
-        juce::AudioBuffer<float> mix (2, (int) length);
+        torq::AudioBuffer<float> mix (2, (int) length);
         SessionMixer::Buffers buffers;
         SessionMixer::render (*before, punchIn, mix, 0, mix.getNumSamples(), buffers);
         const auto audio = std::make_shared<const AudioSnapshot> (take.clip.numChannels, take.clip.segments);
@@ -337,7 +337,7 @@ namespace
 
         for (size_t k = 0; same && k < passes.size(); ++k)
         {
-            juce::AudioBuffer<float> got (2, mix.getNumSamples());
+            torq::AudioBuffer<float> got (2, mix.getNumSamples());
             audio->read (got, 0, passes[k].takeStart, mix.getNumSamples());
 
             for (int ch = 0; ch < 2; ++ch)
@@ -359,12 +359,12 @@ namespace
             return;
 
         auto next = *before;
-        std::vector<juce::int64> offsets;
+        std::vector<torq::int64> offsets;
 
         for (auto& p : passes)
             offsets.push_back (p.takeStart);
 
-        const auto id = SessionEdits::recordTakes (next, 0, juce::File ("/takes/Track 1.wav"), audio, punchIn, length, offsets);
+        const auto id = SessionEdits::recordTakes (next, 0, torq::File ("/takes/Track 1.wav"), audio, punchIn, length, offsets);
         const auto& t = next.tracks[0];
         const auto* c = clipAt (t, punchIn);
         check (c != nullptr && c->id == id && c->takes.size() == 3 && c->activeTake == 2 && c->offset == offsets[2]
@@ -405,7 +405,7 @@ namespace
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        const auto id = SessionEdits::recordTakes (s, 0, juce::File ("/takes/Limits.wav"), ramp (2, 10000, 0.1f), 5000, 3000, { 0, 2000 });
+        const auto id = SessionEdits::recordTakes (s, 0, torq::File ("/takes/Limits.wav"), ramp (2, 10000, 0.1f), 5000, 3000, { 0, 2000 });
         auto& c = s.tracks[0].clips[0];
         check (c.id == id && c.takes[0].shift == 0 && c.takes[1].shift == 2000, "takes: each take's shift is its offset from the first");
 
@@ -418,8 +418,8 @@ namespace
         SessionEdits::chooseTake (early, id, 0);
         const auto& e = early.tracks[0].clips[0];
         check (e.position == 5000 && e.offset == 0 && e.length == 3000 && e.fadeIn <= e.length,
-               "takes: a take that starts later than the clip shortens it at the start (" + juce::String (e.position) + ", "
-                   + juce::String (e.length) + ")");
+               "takes: a take that starts later than the clip shortens it at the start (" + torq::String (e.position) + ", "
+                   + torq::String (e.length) + ")");
 
         // Take 0 last: choosing take 1, which runs out sooner in the file, shortens the clip at the end.
         auto late = s;
@@ -432,12 +432,12 @@ namespace
         lc.length = 3000;
         SessionEdits::chooseTake (late, id, 1);
         check (lc.position == 5000 && lc.offset == 9000 && lc.length == 1000,
-               "takes: a take that ends sooner shortens the clip at the end (" + juce::String (lc.length) + ")");
+               "takes: a take that ends sooner shortens the clip at the end (" + torq::String (lc.length) + ")");
     }
 
-    void testTakesFile (juce::AudioFormatManager& formats)
+    void testTakesFile (torq::AudioFormatManager& formats)
     {
-        const auto folder = juce::File::createTempFile ("takes");
+        const auto folder = torq::File::createTempFile ("takes");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("Track 1.wav");
         const auto audio = ramp (2, 12000, 0.2f);
@@ -487,7 +487,7 @@ namespace
             player.setMode (DocumentPlayerProcessor::Mode::session);
             player.prepareToPlay (deviceRate, blockSize);
 
-            juce::Random random (20261101);
+            torq::Random random (20261101);
 
             for (auto& in : input)
                 for (int i = 0; i < 400 * blockSize; ++i)
@@ -502,8 +502,8 @@ namespace
             player.setMonitorInput (in, channels, blockSize);
             fed += blockSize;
 
-            juce::AudioBuffer<float> out (2, blockSize);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> out (2, blockSize);
+            torq::MidiBuffer midi;
             player.processBlock (out, midi);
 
             for (int ch = 0; ch < 2; ++ch)
@@ -570,14 +570,14 @@ namespace
 
         // Playing from 10000: the clip plays as before, the input joins it. Find how late it comes.
         const auto playedFrom = rig.sent[0].size();
-        const juce::int64 start = 10000;
-        rig.player.play (start, std::numeric_limits<juce::int64>::max() / 4);
+        const torq::int64 start = 10000;
+        rig.player.play (start, std::numeric_limits<torq::int64>::max() / 4);
 
         for (int i = 0; i < 80; ++i)
             rig.cycle();
 
         const auto frames = (int) (rig.sent[0].size() - playedFrom);
-        juce::AudioBuffer<float> mix (2, frames);
+        torq::AudioBuffer<float> mix (2, frames);
         SessionMixer::Buffers buffers;
         SessionMixer::render (*before, start, mix, 0, frames, buffers);
         int lag = -1;
@@ -600,9 +600,9 @@ namespace
                 lag = candidate;
         }
 
-        check (lag == effectLatency + 3,
+        check (lag == effectLatency,
                "input monitoring: playing, every frame is the session mix plus the input through the effect, bit for bit, "
-               + juce::String (lag) + " frames late (the effect's 64 and the 3 the transport's resampler reads ahead)");
+               + torq::String (lag) + " frames late (the effect's 64, zero transport resampler read-ahead)");
 
         // Off, muted, or a device at another rate: nothing of the input plays.
         rig.player.pause();
@@ -678,12 +678,12 @@ namespace
     }
 
     /** Frames [0, length) of a clip's audio, from its offset, are exactly want's first channels. */
-    bool clipIs (const SessionClip& c, const juce::AudioBuffer<float>& want, juce::int64 length)
+    bool clipIs (const SessionClip& c, const torq::AudioBuffer<float>& want, torq::int64 length)
     {
         if (c.audio == nullptr || c.length != length || c.audio->getNumChannels() != want.getNumChannels())
             return false;
 
-        juce::AudioBuffer<float> got (want.getNumChannels(), (int) length);
+        torq::AudioBuffer<float> got (want.getNumChannels(), (int) length);
         c.audio->read (got, 0, c.offset, (int) length);
 
         for (int ch = 0; ch < want.getNumChannels(); ++ch)
@@ -697,7 +697,7 @@ namespace
     void testSeveralTracks()
     {
         constexpr int roundTrip = 517;
-        const juce::int64 punchIn = 20003, punchOut = 33001, preroll = 24000, length = punchOut - punchIn;
+        const torq::int64 punchIn = 20003, punchOut = 33001, preroll = 24000, length = punchOut - punchIn;
 
         // Track 1 plays; tracks 2 and 3 record, from inputs 1-2 and 3; a new track records from inputs 1-2 too.
         auto initial = rampSession();
@@ -714,7 +714,7 @@ namespace
         for (int i = 0; i < 6; ++i)
             loop.cycle();
 
-        loop.player.play (punchIn - preroll, std::numeric_limits<juce::int64>::max() / 4);
+        loop.player.play (punchIn - preroll, std::numeric_limits<torq::int64>::max() / 4);
 
         while (loop.player.getPlayedFrame().load() < punchOut + roundTrip + 4 * blockSize)
             loop.cycle();
@@ -724,7 +724,7 @@ namespace
         takes[&loop.second] = loop.second.stop();
         loop.player.pause();
 
-        juce::AudioBuffer<float> mix (2, (int) length), left (1, (int) length);
+        torq::AudioBuffer<float> mix (2, (int) length), left (1, (int) length);
         SessionMixer::Buffers buffers;
         SessionMixer::render (*before, punchIn, mix, 0, (int) length, buffers);
 
@@ -732,14 +732,14 @@ namespace
             left.setSample (0, i, -0.5f * mix.getSample (0, i));
 
         auto state = *before;
-        juce::StringArray saved;
-        const auto save = [&] (const AudioDocument::Snapshot&, const juce::String& name, juce::String&)
+        torq::StringArray saved;
+        const auto save = [&] (const AudioDocument::Snapshot&, const torq::String& name, torq::String&)
         {
             saved.add (name);
-            return juce::File ("/takes/" + name + ".wav");
+            return torq::File ("/takes/" + name + ".wav");
         };
 
-        const std::vector<std::pair<juce::uint32, Recorder*>> tracks { { a, &loop.recorder }, { b, &loop.second }, { 0, &loop.recorder } };
+        const std::vector<std::pair<torq::uint32, Recorder*>> tracks { { a, &loop.recorder }, { b, &loop.second }, { 0, &loop.recorder } };
         const auto result = SessionRecording::land (state, tracks, takes, punchIn, punchOut, roundTrip, false, save);
         const auto* onA = state.findTrack (a);
         const auto* onB = state.findTrack (b);
@@ -757,10 +757,10 @@ namespace
 
         auto failed = *before;
         const auto refused = SessionRecording::land (failed, tracks, takes, punchIn, punchOut, roundTrip, false,
-                                                     [] (const AudioDocument::Snapshot&, const juce::String&, juce::String& error)
+                                                     [] (const AudioDocument::Snapshot&, const torq::String&, torq::String& error)
                                                      {
                                                          error = "disk full";
-                                                         return juce::File();
+                                                         return torq::File();
                                                      });
         check (refused.landed == 0 && refused.error == "disk full" && failed.tracks.size() == before->tracks.size()
                    && failed.findTrack (a)->clips.empty(),
@@ -771,7 +771,7 @@ namespace
                "several tracks: the undo step says what was recorded");
     }
 
-    void testTrackInputFile (juce::AudioFormatManager& formats)
+    void testTrackInputFile (torq::AudioFormatManager& formats)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -780,7 +780,7 @@ namespace
         s.addTrack();
         s.addBus();
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, formats);
         file.deleteFile();
@@ -813,7 +813,7 @@ namespace
     }
 }
 
-void runTrackRecordingTests (juce::AudioFormatManager& formats)
+void runTrackRecordingTests (torq::AudioFormatManager& formats)
 {
     testClearRange();
     testRecordClip();

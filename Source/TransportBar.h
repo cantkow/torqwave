@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "TimeFormat.h"
 
 /** The main window's controls along the top: transport buttons, the time, zoom buttons; and the
@@ -15,99 +15,99 @@ namespace TransportBar
     };
 
     /** A button's tooltip: the command's name and its keys as they are set now, e.g. "Loop Playback (⌘L)". */
-    juce::String tooltipFor (juce::ApplicationCommandManager&, int commandId);
+    torq::String tooltipFor (torq::ApplicationCommandManager&, int commandId);
 
     /** The shapes drawn on the buttons, in a 1 x 1 square. */
     namespace Icons
     {
-        juce::Path goToStart();
-        juce::Path goToEnd();
-        juce::Path play();
-        juce::Path pause();
-        juce::Path stop();
-        juce::Path record();
-        juce::Path loop();
-        juce::Path zoomIn();
-        juce::Path zoomOut();
-        juce::Path zoomSelection();
-        juce::Path zoomFit();
+        torq::Path goToStart();
+        torq::Path goToEnd();
+        torq::Path play();
+        torq::Path pause();
+        torq::Path stop();
+        torq::Path record();
+        torq::Path loop();
+        torq::Path zoomIn();
+        torq::Path zoomOut();
+        torq::Path zoomSelection();
+        torq::Path zoomFit();
     }
 
     /** A square button with an icon; lit in its own colour while its toggle state is on. */
-    class IconButton final : public juce::Button
+    class IconButton final : public torq::Button
     {
     public:
-        IconButton (const juce::String& name, juce::Path icon, juce::Colour onColour);
+        IconButton (const torq::String& name, torq::Path icon, torq::Colour onColour);
 
-        void setIcon (juce::Path);
-        juce::Colour onColour;          // the fill while on
+        void setIcon (torq::Path);
+        torq::Colour onColour;          // the fill while on
         bool tintedWhenOff = false;     // the icon drawn in onColour while off too (Play, Record)
 
     protected:
-        void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+        void paintButton (torq::Graphics&, bool highlighted, bool down) override;
 
     private:
-        juce::Path icon;
+        torq::Path icon;
     };
 
     /** The row of transport and zoom buttons with the time between them. A click runs the button's
         command through the command manager, so it does exactly what the menu item and keys do. */
-    class Bar final : public juce::Component,
-                      private juce::ChangeListener
+    class Bar final : public torq::Component,
+                      private torq::ChangeListener
     {
     public:
-        Bar (juce::ApplicationCommandManager&, Commands);
+        Bar (torq::ApplicationCommandManager&, Commands);
         ~Bar() override;
 
         /** Shows the state: Play or Pause, recording, looping, and the time ("REC" while recording). */
-        void update (bool playing, bool recording, bool looping, const juce::String& time);
+        void update (bool playing, bool recording, bool looping, const torq::String& time);
 
         /** The tooltips again, after a key change. */
         void refreshTooltips();
 
         IconButton& getButton (int commandId);
-        juce::String getTimeText() const                     { return timeText; }
+        torq::String getTimeText() const                     { return timeText; }
 
         /** The width the buttons and the time take at the bar's height. */
         int getIdealWidth() const;
         static constexpr int height = 28, timeWidth = 170;
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
-        void changeListenerCallback (juce::ChangeBroadcaster*) override  { refreshTooltips(); }
+        void changeListenerCallback (torq::ChangeBroadcaster*) override  { refreshTooltips(); }
 
-        juce::ApplicationCommandManager& commands;
+        torq::ApplicationCommandManager& commands;
         Commands ids;
-        juce::OwnedArray<IconButton> transport, zoom;
-        juce::String timeText;
+        torq::OwnedArray<IconButton> transport, zoom;
+        torq::String timeText;
         bool showingRecording = false;
-        juce::Rectangle<int> timeArea;
+        torq::Rectangle<int> timeArea;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)
     };
 
     /** Selection and View, each with its start, end and duration. A click on the panel calls onClick. */
-    class SelectionPanel final : public juce::Component,
-                                 public juce::SettableTooltipClient
+    class SelectionPanel final : public torq::Component,
+                                 public torq::SettableTooltipClient
     {
     public:
         SelectionPanel();
 
         /** Empty ranges show dashes. Times show a session's timecode when it has one. */
-        void set (juce::Range<juce::int64> selection, juce::Range<juce::int64> view, double sampleRate, const TimeFormat::Timecode& timecode = {});
+        void set (torq::Range<torq::int64> selection, torq::Range<torq::int64> view, double sampleRate, const TimeFormat::Timecode& timecode = {});
 
         /** The text in a cell: row 0 is Selection, 1 View; column 0 Start, 1 End, 2 Duration. */
-        juce::String getCell (int row, int column) const     { return cells[(size_t) row][(size_t) column]; }
+        torq::String getCell (int row, int column) const     { return cells[(size_t) row][(size_t) column]; }
 
         std::function<void()> onClick;
 
-        void paint (juce::Graphics&) override;
-        void mouseUp (const juce::MouseEvent&) override;
+        void paint (torq::Graphics&) override;
+        void mouseUp (const torq::MouseEvent&) override;
 
-        static juce::String format (juce::int64 frames, double sampleRate);
+        static torq::String format (torq::int64 frames, double sampleRate);
 
     private:
-        std::array<std::array<juce::String, 3>, 2> cells;
+        std::array<std::array<torq::String, 3>, 2> cells;
     };
 }

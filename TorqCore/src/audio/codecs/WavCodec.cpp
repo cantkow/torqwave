@@ -657,21 +657,24 @@ namespace
             }
             else
             {
-                uint8_t header[44] = {
-                    'R','I','F','F', 0,0,0,0, 'W','A','V','E',
-                    'f','m','t',' ', 16,0,0,0,
-                    0,0, 0,0, 0,0,0,0, 0,0,0,0, 0,0, 0,0,
-                    'd','a','t','a', 0,0,0,0
-                };
-                ByteOrder::writeLE16 (header + 20, subFmt);
-                ByteOrder::writeLE16 (header + 22, static_cast<uint16_t> (opt.numChannels));
-                ByteOrder::writeLE32 (header + 24, static_cast<uint32_t> (std::lround (opt.sampleRate)));
-                ByteOrder::writeLE32 (header + 28, byteRate);
-                ByteOrder::writeLE16 (header + 32, blockAlign);
-                ByteOrder::writeLE16 (header + 34, static_cast<uint16_t> (opt.bitsPerSample));
+                // Standard RIFF/WAVE with 52-byte RF64 JUNK placeholder before fmt chunk
+                uint8_t header[104] = {};
+                std::memcpy (header + 0,  "RIFF", 4);
+                std::memcpy (header + 8,  "WAVE", 4);
+                std::memcpy (header + 12, "JUNK", 4);
+                ByteOrder::writeLE32 (header + 16, 52);
+                std::memcpy (header + 72, "fmt ", 4);
+                ByteOrder::writeLE32 (header + 76, 16);
+                ByteOrder::writeLE16 (header + 80, subFmt);
+                ByteOrder::writeLE16 (header + 82, static_cast<uint16_t> (opt.numChannels));
+                ByteOrder::writeLE32 (header + 84, static_cast<uint32_t> (std::lround (opt.sampleRate)));
+                ByteOrder::writeLE32 (header + 88, byteRate);
+                ByteOrder::writeLE16 (header + 92, blockAlign);
+                ByteOrder::writeLE16 (header + 94, static_cast<uint16_t> (opt.bitsPerSample));
+                std::memcpy (header + 96, "data", 4);
 
-                w->out.write (reinterpret_cast<const char*> (header), 44);
-                w->dataChunkSizePos = 40;
+                w->out.write (reinterpret_cast<const char*> (header), 104);
+                w->dataChunkSizePos = 100;
             }
             return w;
         }

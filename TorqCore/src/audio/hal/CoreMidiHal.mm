@@ -52,6 +52,136 @@ struct MidiInputPort::Impl
     std::atomic<bool> active { false };
     Callback callback;
 
+    std::vector<uint8_t> sysexBuf;
+    bool inSysEx = false;
+    uint8_t runningStatus = 0;
+
+    static int channelMsgLen (uint8_t status) noexcept
+    {
+        switch (status & 0xf0u)
+        {
+            case 0x80u: case 0x90u: case 0xa0u: case 0xb0u: case 0xe0u: return 3;
+            case 0xc0u: case 0xd0u: return 2;
+            default: return 0;
+        }
+    }
+
+    static int systemMsgLen (uint8_t status) noexcept
+    {
+        switch (status)
+        {
+            case 0xf1u: case 0xf3u: return 2;
+            case 0xf2u: return 3;
+            case 0xf6u: case 0xf8u: case 0xfau: case 0xfbu: case 0xfcu: case 0xfeu: case 0xffu: return 1;
+            default: return 1;
+        }
+    }
+
+    void parseBytes (const uint8_t* data, size_t len)
+    {
+        size_t i = 0;
+        while (i < len)
+        {
+            const uint8_t b = data[i];
+
+            // Real-time messages (0xF8..0xFF) are always 1 byte and may interleave anywhere
+            if (b >= 0xf8u)
+            {
+                MidiMessage msg (&b, 1, 0.0);
+                callback (msg);
+                ++i;
+                continue;
+            }
+
+            if (inSysEx)
+            {
+                if (b == 0xf7u)
+                {
+                    sysexBuf.push_back (b);
+                    MidiMessage msg (sysexBuf.data(), static_cast<int> (sysexBuf.size()), 0.0);
+                    sysexBuf.clear();
+                    inSysEx = false;
+                    callback (msg);
+                    ++i;
+                }
+                else if (b >= 0x80u)
+                {
+                    // Aborted SysEx before 0xF7; re-process this status byte
+                    sysexBuf.clear();
+                    inSysEx = false;
+                }
+                else
+                {
+                    sysexBuf.push_back (b);
+                    ++i;
+                }
+                continue;
+            }
+
+            if (b == 0xf0u)
+            {
+                runningStatus = 0;
+                sysexBuf.clear();
+                sysexBuf.push_back (b);
+                inSysEx = true;
+                ++i;
+                continue;
+            }
+
+            if (b >= 0x80u && b < 0xf0u)
+            {
+                runningStatus = b;
+                const int mlen = channelMsgLen (b);
+                if (mlen > 0 && i + static_cast<size_t> (mlen) <= len)
+                {
+                    MidiMessage msg (data + i, mlen, 0.0);
+                    callback (msg);
+                    i += static_cast<size_t> (mlen);
+                }
+                else
+                {
+                    break;
+                }
+                continue;
+            }
+
+            if (b >= 0xf1u && b <= 0xf7u)
+            {
+                runningStatus = 0;
+                const int mlen = systemMsgLen (b);
+                if (i + static_cast<size_t> (mlen) <= len)
+                {
+                    if (b != 0xf7u)
+                    {
+                        MidiMessage msg (data + i, mlen, 0.0);
+                        callback (msg);
+                    }
+                    i += static_cast<size_t> (mlen);
+                }
+                else
+                {
+                    break;
+                }
+                continue;
+            }
+
+            // Data byte using running status
+            if (runningStatus >= 0x80u && runningStatus < 0xf0u)
+            {
+                const int mlen = channelMsgLen (runningStatus);
+                if (mlen >= 2 && i + static_cast<size_t> (mlen - 1) <= len)
+                {
+                    uint8_t tmp[3] { runningStatus, data[i], mlen == 3 ? data[i + 1] : uint8_t (0) };
+                    MidiMessage msg (tmp, mlen, 0.0);
+                    callback (msg);
+                    i += static_cast<size_t> (mlen - 1);
+                    continue;
+                }
+            }
+            ++i;
+        }
+    }
+
     static void readProc (const MIDIPacketList* pktList, void* readProcRefCon, void*)
     {
         auto* self = static_cast<Impl*> (readProcRefCon);
@@ -62,10 +192,7 @@ struct MidiInputPort::Impl
         for (UInt32 i = 0; i < pktList->numPackets; ++i)
         {
             if (pkt->length > 0)
-            {
-                MidiMessage msg (pkt->data, static_cast<int> (pkt->length), 0.0);
-                self->callback (msg);
-            }
+                self->parseBytes (pkt->data, static_cast<size_t> (pkt->length));
             pkt = MIDIPacketNext (pkt);
         }
     }
@@ -210,11 +337,12 @@ void MidiOutputPort::sendMessageNow (const MidiMessage& msg)
     if (msg.isEmpty() || impl->endpoint == 0)
         return;
 
-    Byte buf[512] {};
-    auto* pktList = reinterpret_cast<MIDIPacketList*> (buf);
+    const size_t rawSize = static_cast<size_t> (msg.getRawDataSize());
+    std::vector<Byte> buf (rawSize + 64u, 0);
+    auto* pktList = reinterpret_cast<MIDIPacketList*> (buf.data());
     MIDIPacket* pkt = MIDIPacketListInit (pktList);
-    pkt = MIDIPacketListAdd (pktList, sizeof (buf), pkt, 0,
-                             static_cast<ByteCount> (msg.getRawDataSize()),
+    pkt = MIDIPacketListAdd (pktList, buf.size(), pkt, 0,
+                             static_cast<ByteCount> (rawSize),
                              msg.getRawData());
     if (! pkt)
         return;

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <sstream>
 
@@ -275,12 +276,16 @@ namespace
             std::string err;
             for (const auto& info : tq::scanLv2Bundle (f.nativePath(), &err))
             {
+                {
+                    std::lock_guard<std::mutex> lk (uriMapLock);
+                    uriToBundle[info.uri] = f.nativePath();
+                }
                 auto* d = new PluginDescription();
                 d->name = String (info.name.empty() ? info.uri : info.name);
                 d->descriptiveName = d->name;
                 d->pluginFormatName = "LV2";
                 d->category = "Effect";
-                d->fileOrIdentifier = fileOrId;
+                d->fileOrIdentifier = String (info.uri.empty() ? fileOrId.toStdString() : info.uri);
                 d->uniqueId = hashUid (info.uri);
                 int inCh = 0, outCh = 0;
                 for (const auto& pt : info.ports)
@@ -299,11 +304,18 @@ namespace
 
         void createPluginInstance (const PluginDescription& desc, double sr, int, PluginCreationCallback cb) override
         {
+            std::string bundlePath = File (desc.fileOrIdentifier).nativePath();
+            {
+                std::lock_guard<std::mutex> lk (uriMapLock);
+                if (auto it = uriToBundle.find (desc.fileOrIdentifier.toStdString()); it != uriToBundle.end())
+                    bundlePath = it->second;
+            }
             std::string err;
-            const auto found = tq::scanLv2Bundle (File (desc.fileOrIdentifier).nativePath(), &err);
+            const auto found = tq::scanLv2Bundle (bundlePath, &err);
             for (const auto& info : found)
             {
-                if (desc.name.isEmpty() || info.name == desc.name.toStdString() || info.uri == desc.name.toStdString() || found.size() == 1)
+                if (info.uri == desc.fileOrIdentifier.toStdString() || desc.name.isEmpty()
+                    || info.name == desc.name.toStdString() || info.uri == desc.name.toStdString() || found.size() == 1)
                 {
                     if (auto proc = tq::instantiateLv2Plugin (info, sr, &err))
                     {
@@ -314,6 +326,10 @@ namespace
             }
             cb (nullptr, String (err.empty() ? "Could not instantiate LV2 plugin" : err));
         }
+
+    private:
+        std::mutex uriMapLock;
+        std::map<std::string, std::string> uriToBundle;
     };
 
    #if TORQ_MAC
@@ -401,7 +417,18 @@ namespace
                 std::string err;
                 if (auto proc = tq::instantiateAudioUnit (a, sr, blk, &err))
                 {
-                    cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), desc), {});
+                    PluginDescription fullDesc = desc;
+                    if (fullDesc.name.isEmpty()) fullDesc.name = String (a.name);
+                    if (fullDesc.descriptiveName.isEmpty()) fullDesc.descriptiveName = fullDesc.name;
+                    fullDesc.pluginFormatName = "AudioUnit";
+                    if (fullDesc.manufacturerName.isEmpty()) fullDesc.manufacturerName = String (a.manufacturer);
+                    fullDesc.fileOrIdentifier = makeIdentifier (a);
+                    fullDesc.uniqueId = static_cast<int> (a.componentSubType ^ (a.componentManufacturer << 1));
+                    fullDesc.isInstrument = (a.componentType == 0x61756d75u);
+                    if (fullDesc.category.isEmpty()) fullDesc.category = fullDesc.isInstrument ? "Synth" : "Effect";
+                    fullDesc.numInputChannels = fullDesc.isInstrument ? 0 : 2;
+                    fullDesc.numOutputChannels = 2;
+                    cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});
                     return;
                 }
                 cb (nullptr, String (err.empty() ? "Could not instantiate Audio Unit" : err));
@@ -556,7 +583,7 @@ bool ChildProcess::start (const StringArray& arguments, int streamFlags)
         storage.reserve (static_cast<size_t> (arguments.size()));
         std::vector<char*> argv;
         argv.reserve (static_cast<size_t> (arguments.size()) + 1);
-        for (const auto& a : arguments) storage.push_back (a.unquoted().toStdString());
+        for (const auto& a : arguments) storage.push_back (a.toStdString());
         for (auto& s : storage) argv.push_back (s.data());
         argv.push_back (nullptr);
         ::execvp (argv[0], argv.data());
@@ -564,8 +591,6 @@ bool ChildProcess::start (const StringArray& arguments, int streamFlags)
     }
 
     ::close (pipefd[1]);
-    const int flags = ::fcntl (pipefd[0], F_GETFL, 0);
-    if (flags >= 0) ::fcntl (pipefd[0], F_SETFL, flags | O_NONBLOCK);
     impl->pid = pid;
     impl->readFd = pipefd[0];
     return true;
@@ -602,16 +627,18 @@ int ChildProcess::readProcessOutput (void* destBuffer, int numBytesToRead)
     if (! destBuffer || numBytesToRead <= 0) return 0;
    #if defined(_WIN32)
     if (! impl->readPipe) return 0;
-    DWORD avail = 0;
-    if (! PeekNamedPipe (impl->readPipe, nullptr, 0, nullptr, &avail, nullptr) || avail == 0) return 0;
     DWORD got = 0;
-    if (! ReadFile (impl->readPipe, destBuffer, static_cast<DWORD> (jmin<DWORD> (avail, static_cast<DWORD> (numBytesToRead))), &got, nullptr))
+    if (! ReadFile (impl->readPipe, destBuffer, static_cast<DWORD> (numBytesToRead), &got, nullptr))
         return 0;
     return static_cast<int> (got);
    #else
     if (impl->readFd < 0) return 0;
-    const ssize_t n = ::read (impl->readFd, destBuffer, static_cast<size_t> (numBytesToRead));
-    return n > 0 ? static_cast<int> (n) : 0;
+    for (;;)
+    {
+        const ssize_t n = ::read (impl->readFd, destBuffer, static_cast<size_t> (numBytesToRead));
+        if (n < 0 && errno == EINTR) continue;
+        return n > 0 ? static_cast<int> (n) : 0;
+    }
    #endif
 }
 

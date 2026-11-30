@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Maximizer.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -10,27 +10,27 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    juce::AudioBuffer<float> applied (const juce::AudioBuffer<float>& in, const Maximizer::Settings& s)
+    torq::AudioBuffer<float> applied (const torq::AudioBuffer<float>& in, const Maximizer::Settings& s)
     {
-        return readAll (*Maximizer::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
+        return readAll (*Maximizer::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
     }
 
     /** A second of hits: a 1 kHz tone at -14 dB with a 3 ms burst at full scale every 125 ms. */
-    juce::AudioBuffer<float> hits()
+    torq::AudioBuffer<float> hits()
     {
-        juce::AudioBuffer<float> b (2, 48000);
+        torq::AudioBuffer<float> b (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
-            const auto tone = 0.2 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate);
-            const auto burst = i % 6000 < 144 ? 0.8 * std::sin (juce::MathConstants<double>::twoPi * 3000.0 * i / rate) : 0.0;
+            const auto tone = 0.2 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate);
+            const auto burst = i % 6000 < 144 ? 0.8 * std::sin (torq::MathConstants<double>::twoPi * 3000.0 * i / rate) : 0.0;
             b.setSample (0, i, (float) (tone + burst));
             b.setSample (1, i, (float) (tone + burst));
         }
@@ -38,12 +38,12 @@ namespace
         return b;
     }
 
-    double peakOf (const juce::AudioBuffer<float>& b)
+    double peakOf (const torq::AudioBuffer<float>& b)
     {
         return (double) b.getMagnitude (0, b.getNumSamples());
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
@@ -62,13 +62,13 @@ void runMaximizerTests()
     // peak at it or a hair under (the second stage's margin), for every character; so does one that
     // starts loud at once, which the first stage alone lets over through its first look-ahead.
     {
-        juce::AudioBuffer<float> in (2, 48000), abrupt (2, 48000);
+        torq::AudioBuffer<float> in (2, 48000), abrupt (2, 48000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
             {
-                const auto v = 0.9 * std::sin (juce::MathConstants<double>::twoPi * 997.0 * i / rate + ch);
-                in.setSample (ch, i, (float) (v * juce::jmin (1.0, i / 2400.0)));
+                const auto v = 0.9 * std::sin (torq::MathConstants<double>::twoPi * 997.0 * i / rate + ch);
+                in.setSample (ch, i, (float) (v * torq::jmin (1.0, i / 2400.0)));
                 abrupt.setSample (ch, i, (float) v);
             }
 
@@ -84,9 +84,9 @@ void runMaximizerTests()
             s.character = c;
             const auto out = applied (in, s);
             under = under && peakOf (out) <= top && peakOf (applied (abrupt, s)) <= top;
-            const auto truePeak = Dynamics::truePeakDb (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (out)), 0, 48000, rate);
-            worstOver = juce::jmax (worstOver, truePeak + 1.0);
-            worstStart = juce::jmax (worstStart, Dynamics::truePeakDb (*AudioEdits::fromBuffer (applied (abrupt, s)), 0, 48000, rate) + 1.0);
+            const auto truePeak = Dynamics::truePeakDb (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (out)), 0, 48000, rate);
+            worstOver = torq::jmax (worstOver, truePeak + 1.0);
+            worstStart = torq::jmax (worstStart, Dynamics::truePeakDb (*AudioEdits::fromBuffer (applied (abrupt, s)), 0, 48000, rate) + 1.0);
             held = held && truePeak + 1.0 <= 0.0 && truePeak + 1.0 > -0.05;
         }
 
@@ -100,13 +100,13 @@ void runMaximizerTests()
     // peaks between samples the moving gain and the clip remake (the first stage alone: 0.3 dB over).
     // Driven 4 to 16 dB, the true peak, as the loudness meter measures it, is not over the ceiling.
     {
-        juce::AudioBuffer<float> in (2, 96000);
-        juce::Random random (20);
+        torq::AudioBuffer<float> in (2, 96000);
+        torq::Random random (20);
 
         for (int i = 0; i < 96000; ++i)
         {
             const auto t = (i % 6000) / rate;
-            const auto thump = 0.5 * std::exp (-t * 30.0) * std::sin (juce::MathConstants<double>::twoPi * 55.0 * t);
+            const auto thump = 0.5 * std::exp (-t * 30.0) * std::sin (torq::MathConstants<double>::twoPi * 55.0 * t);
             const auto noise = 0.35 * std::exp (-t * 60.0);
             in.setSample (0, i, (float) (thump + noise * (random.nextDouble() * 2.0 - 1.0)));
             in.setSample (1, i, (float) (thump + noise * (random.nextDouble() * 2.0 - 1.0)));
@@ -126,7 +126,7 @@ void runMaximizerTests()
                     s.emphasisPercent = emphasis;
                     const auto out = applied (in, s);
                     under = under && peakOf (out) <= Dynamics::ceilingGain (-1.0);
-                    worst = juce::jmax (worst, Dynamics::truePeakDb (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (out)), 0, 96000, rate) + 1.0);
+                    worst = torq::jmax (worst, Dynamics::truePeakDb (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (out)), 0, 96000, rate) + 1.0);
                 }
 
         std::cout << "      noise bursts over a thump, driven 4 to 16 dB: the true peak from a -1 dBTP ceiling by at most " << worst << " dB" << std::endl;
@@ -138,8 +138,8 @@ void runMaximizerTests()
     // The second stage's detector reads what the meter reads: over a second of white noise, the
     // largest peak it gives is the true peak Dynamics measures.
     {
-        juce::AudioBuffer<float> noise (1, 48000);
-        juce::Random random (7);
+        torq::AudioBuffer<float> noise (1, 48000);
+        torq::Random random (7);
 
         for (int i = 0; i < 48000; ++i)
             noise.setSample (0, i, (float) (0.5 * (random.nextDouble() * 2.0 - 1.0)));
@@ -148,9 +148,9 @@ void runMaximizerTests()
         auto peak = 0.0;
 
         for (int i = 0; i < 48000 + SampleRateConverter::PeakDetector::latency(); ++i)
-            peak = juce::jmax (peak, detector.tick (i < 48000 ? noise.getSample (0, i) : 0.0f));
+            peak = torq::jmax (peak, detector.tick (i < 48000 ? noise.getSample (0, i) : 0.0f));
 
-        const auto metered = Dynamics::truePeakDb (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (noise)), 0, 48000, rate);
+        const auto metered = Dynamics::truePeakDb (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (noise)), 0, 48000, rate);
         const auto apart = 20.0 * std::log10 (peak) - metered;
         std::cout << "      peak detector: " << apart << " dB from the meter's true peak on white noise" << std::endl;
         check (std::abs (apart) < 0.0001,
@@ -160,11 +160,11 @@ void runMaximizerTests()
 
     // A quiet sound with no gain passes bit for bit, in place (the latency taken off).
     {
-        juce::AudioBuffer<float> in (2, 24000);
+        torq::AudioBuffer<float> in (2, 24000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 24000; ++i)
-                in.setSample (ch, i, (float) (0.1 * std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate + ch)));
+                in.setSample (ch, i, (float) (0.1 * std::sin (torq::MathConstants<double>::twoPi * 440.0 * i / rate + ch)));
 
         Maximizer::Settings s;
         s.emphasisPercent = 0.0;
@@ -173,7 +173,7 @@ void runMaximizerTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 24000; ++i)
-                same = same && juce::exactlyEqual (out.getSample (ch, i), in.getSample (ch, i));
+                same = same && torq::exactlyEqual (out.getSample (ch, i), in.getSample (ch, i));
 
         check (same, "maximizer: a quiet sound with no gain passes bit for bit, where it was");
     }
@@ -231,19 +231,19 @@ void runMaximizerTests()
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
         const auto latency = Maximizer::latencyFrames (s.character, rate);
-        juce::AudioBuffer<float> played (2, 48000 + latency);
+        torq::AudioBuffer<float> played (2, 48000 + latency);
         played.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             played.copyFrom (ch, 0, in, ch, 0, 48000);
 
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -253,18 +253,18 @@ void runMaximizerTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
 
         const auto reportedLoud = live.getLatencySamples();
         auto wider = s;
         wider.character = Maximizer::Character::transparent;
         live.setSettings (wider);
-        juce::AudioBuffer<float> one (2, 64);
+        torq::AudioBuffer<float> one (2, 64);
         one.clear();
         live.processBlock (one, midi);
         const auto reportedTransparent = live.getLatencySamples();
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         live.getStateInformation (state);
         BuiltInEffects::MaximizerProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -276,7 +276,7 @@ void runMaximizerTests()
         tooLoud.gainDb = 30.0;
         auto tooLow = s;
         tooLow.ceilingDb = -30.0;
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto refused = Maximizer::apply (*snap, 0, 48000, rate, tooLoud) == nullptr && Maximizer::apply (*snap, 0, 48000, rate, tooLow) == nullptr
                              && Maximizer::apply (*snap, 100, 100, rate, s) == nullptr;
 

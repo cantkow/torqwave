@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "PlayheadTests.h"
 #include "TestUtils.h"
 #include "../Source/AudioEngine.h"
@@ -13,9 +13,9 @@ namespace
 
     struct Rig
     {
-        Rig (juce::int64 frames)
+        Rig (torq::int64 frames)
         {
-            juce::AudioBuffer<float> audio (2, (int) frames);
+            torq::AudioBuffer<float> audio (2, (int) frames);
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < (int) frames; ++i)
@@ -32,8 +32,8 @@ namespace
         /** One block; true when it was all silence. */
         bool block()
         {
-            juce::AudioBuffer<float> out (2, blockSize);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> out (2, blockSize);
+            torq::MidiBuffer midi;
             player.processBlock (out, midi);
             return out.getMagnitude (0, blockSize) <= 0.0f;
         }
@@ -41,7 +41,7 @@ namespace
         void blocks (int n)  { for (int i = 0; i < n; ++i) block(); }
 
         /** The position is at frame, give or take the few frames the transport's resampler reads ahead. */
-        bool at (juce::int64 frame) const  { return std::abs (player.getPositionFrames() - frame) <= 8; }
+        bool at (torq::int64 frame) const  { return std::abs (player.getPositionFrames() - frame) <= 8; }
 
         Session session;
         AudioDocument document;

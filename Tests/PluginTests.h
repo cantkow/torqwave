@@ -9,4 +9,4 @@ void runPluginTests (AudioEngine&);
 
 /** Scans every plug-in on this machine the way the app does and writes a report (opt-in: it takes
     a while, and some plug-ins open licence windows). Returns the number not working. */
-int runPluginSweep (AudioEngine&, const juce::File& report);
+int runPluginSweep (AudioEngine&, const torq::File& report);

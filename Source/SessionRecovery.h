@@ -12,21 +12,21 @@ namespace SessionRecovery
 
     struct Copy
     {
-        juce::File session;                // the copy, to open
-        juce::File original;               // the session's own file, or none for an unsaved one
-        juce::Time written;
+        torq::File session;                // the copy, to open
+        torq::File original;               // the session's own file, or none for an unsaved one
+        torq::Time written;
     };
 
     /** Writes the copy into folder (made if need be), replacing the last: the session, with
         trackEffects as SessionFile::save takes them, and a note of its own file and the time.
         Returns an error message, or empty. */
-    juce::String write (const SessionState&, const juce::File& original,
-                        const std::function<std::unique_ptr<juce::XmlElement> (juce::uint32 trackId)>& trackEffects,
-                        const juce::File& folder);
+    torq::String write (const SessionState&, const torq::File& original,
+                        const std::function<std::unique_ptr<torq::XmlElement> (torq::uint32 trackId)>& trackEffects,
+                        const torq::File& folder);
 
     /** The copy in folder, if there is one. */
-    std::optional<Copy> find (const juce::File& folder);
+    std::optional<Copy> find (const torq::File& folder);
 
     /** Removes the copy from folder. */
-    void clear (const juce::File& folder);
+    void clear (const torq::File& folder);
 }

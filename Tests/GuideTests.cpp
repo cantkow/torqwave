@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Guide.h"
 #include "TestUtils.h"
 #include "GuideTests.h"
@@ -58,7 +58,7 @@ namespace
         check (pages.size() == 16, "the guide has its contents, fourteen pages and the shortcut list");
         check (pages[0] == "docs/guide/README.md" && pages[pages.size() - 1] == "docs/SHORTCUTS.md", "the contents come first, the shortcuts last");
 
-        juce::StringArray problems;
+        torq::StringArray problems;
 
         for (const auto& page : pages)
         {
@@ -113,7 +113,7 @@ namespace
             }
         }
 
-        check (problems.isEmpty(), "every page's images and links are good" + (problems.isEmpty() ? juce::String() : ": " + problems.joinIntoString ("; ")));
+        check (problems.isEmpty(), "every page's images and links are good" + (problems.isEmpty() ? torq::String() : ": " + problems.joinIntoString ("; ")));
 
         const auto out = Guide::resolve ("docs/guide/README.md", "../../README.md#install");
         check (out.page.isEmpty() && out.url.startsWith ("https://github.com/BobClawblaw/torqwave/blob/") && out.url.endsWith ("/README.md#install"),

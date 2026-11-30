@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Multiband.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -10,24 +10,24 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Sines at these frequencies and amplitudes added, on two channels, for a second. */
-    juce::AudioBuffer<float> sines (std::initializer_list<std::pair<double, double>> parts, int frames = 48000)
+    torq::AudioBuffer<float> sines (std::initializer_list<std::pair<double, double>> parts, int frames = 48000)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int i = 0; i < frames; ++i)
         {
             double v = 0.0;
 
             for (auto [hz, amp] : parts)
-                v += amp * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+                v += amp * std::sin (torq::MathConstants<double>::twoPi * hz * i / rate);
 
             b.setSample (0, i, (float) v);
             b.setSample (1, i, (float) v);
@@ -37,13 +37,13 @@ namespace
     }
 
     /** A frequency's amplitude in channel 0 over [from, from + length): a single-bin DFT. */
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -69,22 +69,22 @@ void runMultibandTests()
     // Multiband width: left = a + b (a the mid, b the side) with the side in three bands; each band's
     // side scaled on its own, the mid untouched, every band at 100 % flat, a mono sound unchanged.
     {
-        juce::AudioBuffer<float> in (2, 48000);
+        torq::AudioBuffer<float> in (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
             const auto t = i / rate;
-            const auto mid = 0.2 * std::sin (juce::MathConstants<double>::twoPi * 80.0 * t) + 0.2 * std::sin (juce::MathConstants<double>::twoPi * 700.0 * t)
-                             + 0.2 * std::sin (juce::MathConstants<double>::twoPi * 6000.0 * t);
-            const auto side = 0.1 * std::sin (juce::MathConstants<double>::twoPi * 60.0 * t + 1.0) + 0.1 * std::sin (juce::MathConstants<double>::twoPi * 500.0 * t + 1.0)
-                              + 0.1 * std::sin (juce::MathConstants<double>::twoPi * 8000.0 * t + 1.0);
+            const auto mid = 0.2 * std::sin (torq::MathConstants<double>::twoPi * 80.0 * t) + 0.2 * std::sin (torq::MathConstants<double>::twoPi * 700.0 * t)
+                             + 0.2 * std::sin (torq::MathConstants<double>::twoPi * 6000.0 * t);
+            const auto side = 0.1 * std::sin (torq::MathConstants<double>::twoPi * 60.0 * t + 1.0) + 0.1 * std::sin (torq::MathConstants<double>::twoPi * 500.0 * t + 1.0)
+                              + 0.1 * std::sin (torq::MathConstants<double>::twoPi * 8000.0 * t + 1.0);
             in.setSample (0, i, (float) (mid + side));
             in.setSample (1, i, (float) (mid - side));
         }
 
-        const auto part = [] (const juce::AudioBuffer<float>& x, double hz, bool mid)   // the mid's or the side's amplitude at hz, over the second half
+        const auto part = [] (const torq::AudioBuffer<float>& x, double hz, bool mid)   // the mid's or the side's amplitude at hz, over the second half
         {
-            juce::AudioBuffer<float> m (2, x.getNumSamples());
+            torq::AudioBuffer<float> m (2, x.getNumSamples());
 
             for (int i = 0; i < x.getNumSamples(); ++i)
                 m.setSample (0, i, 0.5f * (x.getSample (0, i) + (mid ? 1.0f : -1.0f) * x.getSample (1, i)));
@@ -93,59 +93,59 @@ void runMultibandTests()
         };
 
         Multiband::Width w { 150.0, 2000.0, { 0.0, 100.0, 200.0 } };
-        const auto out = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, w));
+        const auto out = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, w));
         const auto lowSide = db (part (out, 60.0, false) / part (in, 60.0, false)), midSide = db (part (out, 500.0, false) / part (in, 500.0, false));
         const auto highSide = db (part (out, 8000.0, false) / part (in, 8000.0, false));
         auto midWorst = 0.0;
 
         for (auto hz : { 80.0, 700.0, 6000.0 })
-            midWorst = juce::jmax (midWorst, std::abs (db (part (out, hz, true) / part (in, hz, true))));
+            midWorst = torq::jmax (midWorst, std::abs (db (part (out, hz, true) / part (in, hz, true))));
 
         const Multiband::Width flat;
-        const auto unchanged = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, flat));
+        const auto unchanged = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, flat));
         auto flatWorst = 0.0;
 
         for (auto hz : { 60.0, 500.0, 8000.0 })
-            flatWorst = juce::jmax (flatWorst, std::abs (db (part (unchanged, hz, false) / part (in, hz, false))));
+            flatWorst = torq::jmax (flatWorst, std::abs (db (part (unchanged, hz, false) / part (in, hz, false))));
 
-        juce::AudioBuffer<float> mono (1, 48000);
+        torq::AudioBuffer<float> mono (1, 48000);
         mono.copyFrom (0, 0, in, 0, 0, 48000);
-        const auto monoOut = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (mono)), 0, 48000, rate, w));
+        const auto monoOut = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (mono)), 0, 48000, rate, w));
         auto monoSame = true;
 
         for (int i = 0; i < 48000; ++i)
-            monoSame = monoSame && juce::exactlyEqual (monoOut.getSample (0, i), mono.getSample (0, i));
+            monoSame = monoSame && torq::exactlyEqual (monoOut.getSample (0, i), mono.getSample (0, i));
 
         const Multiband::Width close { 1000.0, 1500.0, { 100.0, 100.0, 100.0 } }, wide { 150.0, 2000.0, { 100.0, 250.0, 100.0 } };
-        const auto refused = Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, close) == nullptr
-                             && Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, wide) == nullptr
-                             && juce::exactlyEqual (Multiband::spaced (close, rate).highCrossover, 2000.0);
+        const auto refused = Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, close) == nullptr
+                             && Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, wide) == nullptr
+                             && torq::exactlyEqual (Multiband::spaced (close, rate).highCrossover, 2000.0);
 
         // In linear phase: the same bands (the sides scaled alike, the mid untouched), every band at 100 %
         // the sound exactly as it was (to the float's rounding), a mono sound untouched bit for bit.
         auto wl = w;
         wl.linearPhase = true;
-        const auto outLinear = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, wl));
+        const auto outLinear = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, wl));
         const auto lowSideL = db (part (outLinear, 60.0, false) / part (in, 60.0, false)), midSideL = db (part (outLinear, 500.0, false) / part (in, 500.0, false));
         const auto highSideL = db (part (outLinear, 8000.0, false) / part (in, 8000.0, false));
         auto midWorstL = 0.0;
 
         for (auto hz : { 80.0, 700.0, 6000.0 })
-            midWorstL = juce::jmax (midWorstL, std::abs (db (part (outLinear, hz, true) / part (in, hz, true))));
+            midWorstL = torq::jmax (midWorstL, std::abs (db (part (outLinear, hz, true) / part (in, hz, true))));
 
         auto flatL = flat;
         flatL.linearPhase = true;
-        const auto unchangedL = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, flatL));
-        const auto monoOutL = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (mono)), 0, 48000, rate, wl));
+        const auto unchangedL = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, flatL));
+        const auto monoOutL = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (mono)), 0, 48000, rate, wl));
         auto flatWorstL = 0.0f;
         auto monoSameL = true;
 
         for (int i = 0; i < 48000; ++i)
         {
             for (int ch = 0; ch < 2; ++ch)
-                flatWorstL = juce::jmax (flatWorstL, std::abs (unchangedL.getSample (ch, i) - in.getSample (ch, i)));
+                flatWorstL = torq::jmax (flatWorstL, std::abs (unchangedL.getSample (ch, i) - in.getSample (ch, i)));
 
-            monoSameL = monoSameL && juce::exactlyEqual (monoOutL.getSample (0, i), mono.getSample (0, i));
+            monoSameL = monoSameL && torq::exactlyEqual (monoOutL.getSample (0, i), mono.getSample (0, i));
         }
 
         std::cout << "      linear-phase width: sides " << lowSideL << " / " << midSideL << " / " << highSideL << " dB, mid moved at most " << midWorstL
@@ -159,26 +159,26 @@ void runMultibandTests()
         live.setSettings (w);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (in);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> played (in);
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < 48000; ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], 48000 - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], 48000 - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
 
-        const auto offline = readAll (*Multiband::widen (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, live.getSettings()));
+        const auto offline = readAll (*Multiband::widen (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, live.getSettings()));
         auto liveSame = true;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                liveSame = liveSame && juce::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
+                liveSame = liveSame && torq::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         live.getStateInformation (state);
         BuiltInEffects::MultibandWidthProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -207,8 +207,8 @@ void runMultibandTests()
         for (auto hz : { 40.0, 150.0, 200.0, 600.0, 2000.0, 5000.0, 15000.0 })
         {
             const auto in = sines ({ { hz, 0.5 } });
-            const auto out = readAll (*Multiband::compress (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, unity()));
-            worst = juce::jmax (worst, std::abs (db (amplitude (out, hz, 24000, 24000) / amplitude (in, hz, 24000, 24000))));
+            const auto out = readAll (*Multiband::compress (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, unity()));
+            worst = torq::jmax (worst, std::abs (db (amplitude (out, hz, 24000, 24000) / amplitude (in, hz, 24000, 24000))));
 
             // Not the same samples: the phase is turned.
             auto differs = false;
@@ -228,13 +228,13 @@ void runMultibandTests()
         auto c = unity();
         c.bands[0] = { -40.0, 10.0, 0.0, 5.0, 50.0, 0.0 };
         const auto in = sines ({ { 100.0, 0.4 }, { 5000.0, 0.1 } });
-        const auto out = readAll (*Multiband::compress (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, c));
+        const auto out = readAll (*Multiband::compress (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, c));
         const auto lowChange = db (amplitude (out, 100.0, 24000, 24000) / amplitude (in, 100.0, 24000, 24000));
         const auto highChange = db (amplitude (out, 5000.0, 24000, 24000) / amplitude (in, 5000.0, 24000, 24000));
 
         auto h = unity();
         h.bands[2] = c.bands[0];
-        const auto outHigh = readAll (*Multiband::compress (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, 48000, rate, h));
+        const auto outHigh = readAll (*Multiband::compress (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, 48000, rate, h));
         const auto lowKept = db (amplitude (outHigh, 100.0, 24000, 24000) / amplitude (in, 100.0, 24000, 24000));
         const auto highDown = db (amplitude (outHigh, 5000.0, 24000, 24000) / amplitude (in, 5000.0, 24000, 24000));
 
@@ -252,7 +252,7 @@ void runMultibandTests()
         d.thresholdDb = -40.0;
         d.maxReductionDb = 10.0;
         const auto in = sines ({ { 500.0, 0.3 }, { 10000.0, 0.3 } });
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto split = readAll (*Multiband::deEss (*snap, 0, 48000, rate, d));
         d.wholeSound = true;
         const auto whole = readAll (*Multiband::deEss (*snap, 0, 48000, rate, d));
@@ -263,7 +263,7 @@ void runMultibandTests()
         // Quiet: below the threshold nothing is turned down.
         d.wholeSound = false;
         const auto quietIn = sines ({ { 10000.0, 0.005 } });
-        const auto quiet = readAll (*Multiband::deEss (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (quietIn)), 0, 48000, rate, d));
+        const auto quiet = readAll (*Multiband::deEss (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (quietIn)), 0, 48000, rate, d));
         const auto quietChange = db (amplitude (quiet, 10000.0, 24000, 24000) / amplitude (quietIn, 10000.0, 24000, 24000));
 
         std::cout << "      de-esser: 10 kHz " << ess << " dB, 500 Hz " << voice << " dB; whole sound: 500 Hz " << wholeVoice
@@ -293,8 +293,8 @@ void runMultibandTests()
 
     // Live: both in blocks of 1, 7, 512 and 3,000 frames give the offline samples bit for bit; state and presets keep the settings.
     {
-        juce::Random r (17);
-        juce::AudioBuffer<float> in (2, 96000);
+        torq::Random r (17);
+        torq::AudioBuffer<float> in (2, 96000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < in.getNumSamples(); ++i)
@@ -304,25 +304,25 @@ void runMultibandTests()
         {
             effect.setPlayConfigDetails (2, 2, rate, 512);
             effect.prepareToPlay (rate, 3000);
-            juce::AudioBuffer<float> live (in);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> live (in);
+            torq::MidiBuffer midi;
             const int sizes[] = { 1, 7, 512, 3000 };
 
             for (int pos = 0, k = 0; pos < live.getNumSamples(); ++k)
             {
-                const auto n = juce::jmin (sizes[k % 4], live.getNumSamples() - pos);
-                juce::AudioBuffer<float> block (live.getArrayOfWritePointers(), 2, pos, n);
+                const auto n = torq::jmin (sizes[k % 4], live.getNumSamples() - pos);
+                torq::AudioBuffer<float> block (live.getArrayOfWritePointers(), 2, pos, n);
                 effect.processBlock (block, midi);
                 pos += n;
             }
 
             return live;
         };
-        const auto same = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+        const auto same = [] (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
         {
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < a.getNumSamples(); ++i)
-                    if (! juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
+                    if (! torq::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
                         return false;
 
             return true;
@@ -337,7 +337,7 @@ void runMultibandTests()
         m.outputDb = -1.5;
         BuiltInEffects::MultibandProcessor multiband;
         multiband.setSettings (m);
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto multibandSame = same (runLive (multiband), readAll (*Multiband::compress (*snap, 0, 96000, rate, multiband.getSettings())));
 
         Multiband::DeEsser d { 5500.0, -35.0, 8.0, false };
@@ -365,8 +365,8 @@ void runMultibandTests()
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < 96000; ++i)
                 {
-                    worst = juce::jmax (worst, std::abs (a.getSample (ch, i) + b.getSample (ch, i) - whole0.getSample (ch, i)));
-                    taken = juce::jmax (taken, std::abs (b.getSample (ch, i)));
+                    worst = torq::jmax (worst, std::abs (a.getSample (ch, i) + b.getSample (ch, i) - whole0.getSample (ch, i)));
+                    taken = torq::jmax (taken, std::abs (b.getSample (ch, i)));
                 }
 
             std::cout << "      de-esser listening (" << (whole ? "whole sound" : "band") << "): taken out peaks at " << taken
@@ -381,7 +381,7 @@ void runMultibandTests()
         check (addsUp && listenOff, "built-in de-esser: Listen puts out only what it takes away, which with the result adds up to the sound with "
                                     "nothing taken (to 1e-6), on the band and on the whole sound; off again, it gives the offline samples");
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         multiband.getStateInformation (state);
         BuiltInEffects::MultibandProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -404,13 +404,13 @@ void runMultibandTests()
         squeezed.setSettings (close);
         squeezed.setPlayConfigDetails (2, 2, rate, 512);
         squeezed.prepareToPlay (rate, 512);
-        const auto apart = juce::exactlyEqual (squeezed.getSettings().highCrossover, 300.0) && Multiband::isValid (squeezed.getSettings(), rate);
+        const auto apart = torq::exactlyEqual (squeezed.getSettings().highCrossover, 300.0) && Multiband::isValid (squeezed.getSettings(), rate);
 
         // The rack window: the panel shows the effect's settings, a change on it reaches the effect, and one at the effect reaches it.
         auto windowWorks = false;
         {
-            juce::ScopedJuceInitialiser_GUI gui;
-            std::unique_ptr<juce::AudioProcessorEditor> made (multiband.createEditor());
+            torq::ScopedTorqInitialiser_GUI gui;
+            std::unique_ptr<torq::AudioProcessorEditor> made (multiband.createEditor());
 
             // Within a part in 10^5: the parameters hold floats, and the sliders snap to their steps.
             const auto near = [&values] (const Multiband::Compressor& a, const Multiband::Compressor& b)
@@ -418,7 +418,7 @@ void runMultibandTests()
                 const auto x = values (a), y = values (b);
 
                 for (size_t i = 0; i < x.size(); ++i)
-                    if (std::abs (x[i] - y[i]) > 1.0e-5 * juce::jmax (1.0, std::abs (y[i])))
+                    if (std::abs (x[i] - y[i]) > 1.0e-5 * torq::jmax (1.0, std::abs (y[i])))
                         return false;
 
                 return true;
@@ -453,7 +453,7 @@ void runMultibandTests()
             Multiband::CompressorCore mc;
             mc.prepare (2, rate);
             mc.set (multiband.getSettings());
-            juce::AudioBuffer<float> a (in);
+            torq::AudioBuffer<float> a (in);
             mc.process (a.getArrayOfWritePointers(), 2, a.getNumSamples());
             runLive (multiband);
 
@@ -461,15 +461,15 @@ void runMultibandTests()
             dc.prepare (2, rate);
             deEsser.setSettings (d);
             dc.set (deEsser.getSettings());
-            juce::AudioBuffer<float> b (in);
+            torq::AudioBuffer<float> b (in);
             dc.process (b.getArrayOfWritePointers(), 2, b.getNumSamples());
             runLive (deEsser);
 
-            readingsRight = multiband.getReductionDb() == mc.getReductionDb() && juce::exactlyEqual (deEsser.getReductionDb(), dc.getReductionDb())
+            readingsRight = multiband.getReductionDb() == mc.getReductionDb() && torq::exactlyEqual (deEsser.getReductionDb(), dc.getReductionDb())
                             && dc.getReductionDb() < 0.0;
             multiband.reset();
             deEsser.reset();
-            readingsRight = readingsRight && juce::exactlyEqual (deEsser.getReductionDb(), 0.0) && multiband.getReductionDb() == std::array<double, 3> {};
+            readingsRight = readingsRight && torq::exactlyEqual (deEsser.getReductionDb(), 0.0) && multiband.getReductionDb() == std::array<double, 3> {};
         }
 
         check (readingsRight, "built-in multiband compressor and de-esser: the reductions their windows show are what the cores ended the "
@@ -485,23 +485,23 @@ void runMultibandTests()
     // minimum-phase split lifts their peaks. Live, late by the latency, which is reported and
     // reported again when the switch turns.
     {
-        juce::AudioBuffer<float> in (2, 48000);
+        torq::AudioBuffer<float> in (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
-            in.setSample (0, i, std::sin (juce::MathConstants<double>::twoPi * 100.0 * i / rate) >= 0.0 ? 1.0f : -1.0f);
-            in.setSample (1, i, std::sin (juce::MathConstants<double>::twoPi * 700.0 * i / rate) >= 0.0 ? 1.0f : -1.0f);
+            in.setSample (0, i, std::sin (torq::MathConstants<double>::twoPi * 100.0 * i / rate) >= 0.0 ? 1.0f : -1.0f);
+            in.setSample (1, i, std::sin (torq::MathConstants<double>::twoPi * 700.0 * i / rate) >= 0.0 ? 1.0f : -1.0f);
         }
 
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
-        const auto peakOf = [] (const juce::AudioBuffer<float>& b) { return (double) b.getMagnitude (0, b.getNumSamples()); };
-        const auto worstOff = [&in] (const juce::AudioBuffer<float>& b)
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
+        const auto peakOf = [] (const torq::AudioBuffer<float>& b) { return (double) b.getMagnitude (0, b.getNumSamples()); };
+        const auto worstOff = [&in] (const torq::AudioBuffer<float>& b)
         {
             auto worst = 0.0f;
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < 48000; ++i)
-                    worst = juce::jmax (worst, std::abs (b.getSample (ch, i) - in.getSample (ch, i)));
+                    worst = torq::jmax (worst, std::abs (b.getSample (ch, i) - in.getSample (ch, i)));
 
             return worst;
         };
@@ -532,23 +532,23 @@ void runMultibandTests()
                   << worstOff (heldEss) << std::endl;
 
         // Live, late by the latency: the offline samples bit for bit.
-        const auto late = [&in] (BuiltInEffects::BuiltInEffect& effect, const juce::AudioBuffer<float>& offline, int latency)
+        const auto late = [&in] (BuiltInEffects::BuiltInEffect& effect, const torq::AudioBuffer<float>& offline, int latency)
         {
             effect.setPlayConfigDetails (2, 2, rate, 512);
             effect.prepareToPlay (rate, 3000);
-            juce::AudioBuffer<float> played (2, 48000 + latency);
+            torq::AudioBuffer<float> played (2, 48000 + latency);
             played.clear();
 
             for (int ch = 0; ch < 2; ++ch)
                 played.copyFrom (ch, 0, in, ch, 0, 48000);
 
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
             const int sizes[] = { 1, 7, 512, 3000 };
 
             for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
             {
-                const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-                juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+                const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+                torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
                 effect.processBlock (block, midi);
                 pos += n;
             }
@@ -558,7 +558,7 @@ void runMultibandTests()
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < 48000; ++i)
-                    if (! juce::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i)))
+                    if (! torq::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i)))
                         return false;
 
             return true;
@@ -571,12 +571,12 @@ void runMultibandTests()
         // The switch turned off while playing: the latency reported again, and the minimum-phase samples.
         idle.linearPhase = false;
         compressor.setSettings (idle);
-        juce::AudioBuffer<float> block (in);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (in);
+        torq::MidiBuffer midi;
         compressor.processBlock (block, midi);
         const auto backToNone = compressor.getLatencySamples() == 0 && compressor.getSettings().linearPhase == false;
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         width.getStateInformation (state);
         BuiltInEffects::MultibandWidthProcessor copy;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -584,10 +584,10 @@ void runMultibandTests()
         std::cout << "      live late: compressor " << (compressorLate ? "yes" : "NO") << ", width " << (widthLate ? "yes" : "NO") << ", de-esser "
                   << (deEsserLate ? "yes" : "NO") << "; back to none " << (backToNone ? "yes" : "NO") << ", state keeps the switch "
                   << (copy.getSettings().linearPhase ? "yes" : "NO") << std::endl;
-        check (juce::exactlyEqual (peakOf (in), 1.0) && peakOf (turned) > 1.1 && worstOff (held) < 1.0e-5f && worstOff (heldWidth) < 1.0e-5f && worstOff (heldEss) < 1.0e-5f
+        check (torq::exactlyEqual (peakOf (in), 1.0) && peakOf (turned) > 1.1 && worstOff (held) < 1.0e-5f && worstOff (heldWidth) < 1.0e-5f && worstOff (heldEss) < 1.0e-5f
                    && liveLate && backToNone && copy.getSettings().linearPhase,
                "linear-phase band split: full-scale squares through the minimum-phase split peak over 1.1, through the linear-phase split they come "
                "back within 1e-5 of themselves (compressor at 1:1, width at 100 %, de-esser taking nothing); live in uneven blocks each gives the "
-               "offline samples bit for bit, late by the " + juce::String (latency) + " frames it reports, 0 again once the switch is off; the state keeps the switch");
+               "offline samples bit for bit, late by the " + torq::String (latency) + " frames it reports, 0 again once the switch is off; the state keeps the switch");
     }
 }

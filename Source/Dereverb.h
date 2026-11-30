@@ -42,7 +42,7 @@ namespace Dereverb
         (the test's dry bursts under 0.1 s, a studio voice-over 0.3 s); a room measures its own time
         (synthetic rooms of 0.5, 1 and 2 s measure 0.51, 1.01 and 1.74). Nothing when cancelled, or
         when the range is too short for a frame and the 80 ms. */
-    std::optional<float> measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    std::optional<float> measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                   const std::function<bool (float)>& progress = {});
 
     /** Lowers the reverberation over frames [start, end), easing in and out over about a frame at
@@ -50,6 +50,6 @@ namespace Dereverb
         the setting or the measured time, whichever is shorter (never under shortestReverb), and
         is written to reverbSecondsUsed when given. progress gets 0..1 and returns false to cancel;
         then (and for an empty range or invalid settings) this returns nullptr. */
-    AudioDocument::Snapshot reduce (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    AudioDocument::Snapshot reduce (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                     Settings, const std::function<bool (float)>& progress = {}, float* reverbSecondsUsed = nullptr);
 }

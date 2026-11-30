@@ -5,29 +5,29 @@ namespace Ai
 {
 namespace
 {
-    juce::var textMessage (const juce::String& role, const juce::String& content)
+    torq::var textMessage (const torq::String& role, const torq::String& content)
     {
-        auto* m = new juce::DynamicObject();
+        auto* m = new torq::DynamicObject();
         m->setProperty ("role", role);
         m->setProperty ("content", content);
-        return juce::var (m);
+        return torq::var (m);
     }
 
     /** The JSON object in an answer: from its first { to its last }. */
-    juce::var objectIn (const juce::String& answer)
+    torq::var objectIn (const torq::String& answer)
     {
         const auto from = answer.indexOfChar ('{'), to = answer.lastIndexOfChar ('}');
 
         if (from < 0 || to <= from)
             return {};
 
-        const auto parsed = juce::JSON::parse (answer.substring (from, to + 1));
-        return parsed.isObject() ? parsed : juce::var();
+        const auto parsed = torq::JSON::parse (answer.substring (from, to + 1));
+        return parsed.isObject() ? parsed : torq::var();
     }
 
-    juce::StringArray stringsIn (const juce::var& v)
+    torq::StringArray stringsIn (const torq::var& v)
     {
-        juce::StringArray out;
+        torq::StringArray out;
 
         if (const auto* a = v.getArray())
             for (auto& x : *a)
@@ -44,7 +44,7 @@ namespace
         "only if it comes closer. The effects are off while matching. Answer with one JSON object and nothing else.";
 }
 
-DecryptAdvisor::DecryptAdvisor (Settings s, juce::String k) : settings (std::move (s)), key (std::move (k)) {}
+DecryptAdvisor::DecryptAdvisor (Settings s, torq::String k) : settings (std::move (s)), key (std::move (k)) {}
 
 std::shared_ptr<Decrypt::Advisor> DecryptAdvisor::fromSettings (const Settings& s)
 {
@@ -52,24 +52,24 @@ std::shared_ptr<Decrypt::Advisor> DecryptAdvisor::fromSettings (const Settings& 
         return nullptr;
 
     const auto saved = AiKeychain::load (s.keyAccount().toStdString());
-    return std::make_shared<DecryptAdvisor> (s, saved ? juce::String::fromUTF8 (saved->c_str(), (int) saved->size()) : juce::String());
+    return std::make_shared<DecryptAdvisor> (s, saved ? torq::String::fromUTF8 (saved->c_str(), (int) saved->size()) : torq::String());
 }
 
 void DecryptAdvisor::cancel()
 {
     gaveUp = true;      // for whatever is left of the call in hand: its other requests are not made
     cancelled = true;
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
 
     if (current != nullptr)
         current->cancel();
 }
 
-juce::String DecryptAdvisor::ask (const juce::String& system, const juce::String& user, const juce::String& audioBase64)
+torq::String DecryptAdvisor::ask (const torq::String& system, const torq::String& user, const torq::String& audioBase64)
 {
     Client client (settings, key);
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         if (cancelled.exchange (false) || gaveUp)
             return {};
@@ -77,33 +77,33 @@ juce::String DecryptAdvisor::ask (const juce::String& system, const juce::String
         current = &client;
     }
 
-    juce::Array<juce::var> messages { textMessage ("system", system) };
+    torq::Array<torq::var> messages { textMessage ("system", system) };
 
     if (audioBase64.isEmpty())
         messages.add (textMessage ("user", user));
     else
     {
         // The Chat Completions form for a clip: text, then the audio as a WAV file.
-        auto* text = new juce::DynamicObject();
+        auto* text = new torq::DynamicObject();
         text->setProperty ("type", "text");
         text->setProperty ("text", user);
-        auto* data = new juce::DynamicObject();
+        auto* data = new torq::DynamicObject();
         data->setProperty ("data", audioBase64);
         data->setProperty ("format", "wav");
-        auto* audio = new juce::DynamicObject();
+        auto* audio = new torq::DynamicObject();
         audio->setProperty ("type", "input_audio");
-        audio->setProperty ("input_audio", juce::var (data));
-        auto* m = new juce::DynamicObject();
+        audio->setProperty ("input_audio", torq::var (data));
+        auto* m = new torq::DynamicObject();
         m->setProperty ("role", "user");
-        m->setProperty ("content", juce::Array<juce::var> { juce::var (text), juce::var (audio) });
-        messages.add (juce::var (m));
+        m->setProperty ("content", torq::Array<torq::var> { torq::var (text), torq::var (audio) });
+        messages.add (torq::var (m));
     }
 
     // Thinking off: a reasoning model that thinks first takes minutes over an answer the search
     // needs in seconds. A server that refuses the field by name is asked again without it.
-    auto* kwargs = new juce::DynamicObject();
+    auto* kwargs = new torq::DynamicObject();
     kwargs->setProperty ("enable_thinking", false);
-    client.requestExtras.set ("chat_template_kwargs", juce::var (kwargs));
+    client.requestExtras.set ("chat_template_kwargs", torq::var (kwargs));
     auto reply = client.chat (messages, {});
 
     if (reply.error.isNotEmpty() && reply.status >= 400 && reply.error.contains ("chat_template_kwargs") && ! cancelled)
@@ -113,11 +113,11 @@ juce::String DecryptAdvisor::ask (const juce::String& system, const juce::String
     }
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         current = nullptr;
     }
 
-    return reply.error.isEmpty() && ! cancelled.exchange (false) ? reply.content : juce::String();
+    return reply.error.isEmpty() && ! cancelled.exchange (false) ? reply.content : torq::String();
 }
 
 //==============================================================================
@@ -132,7 +132,7 @@ Decrypt::Advisor::Start DecryptAdvisor::start (const Brief& b)
                        "its attack and how it dies away. No preamble.",
                        "Describe this recording of one note.", wavBase64 (*b.clip, Decrypt::rate)).trim().substring (0, 300);
 
-    juce::String user;
+    torq::String user;
     user << "The recording: " << b.target << ".\n";
 
     if (s.heard.isNotEmpty())
@@ -156,13 +156,13 @@ Decrypt::Advisor::Start DecryptAdvisor::start (const Brief& b)
 std::vector<Decrypt::Advisor::Change> DecryptAdvisor::structure (const Brief& b)
 {
     gaveUp = false;
-    juce::String user;
+    torq::String user;
     user << "The recording: " << b.target << ".\n";
 
     if (b.words.isNotEmpty())
         user << "The user says: " << b.words << "\n";
 
-    user << "\nThe best candidate so far (lock " << juce::String (b.lock, 0) << " %), its settings that differ from the synth's defaults, by ID:\n"
+    user << "\nThe best candidate so far (lock " << torq::String (b.lock, 0) << " %), its settings that differ from the synth's defaults, by ID:\n"
          << b.best << "\n\nWhere it differs from the recording: " << b.difference << ".\n\n"
          << "The search moves knobs well but changes structure badly. Propose up to five changes of structure to this candidate, each a few "
             "settings that go together: which table an oscillator plays, which filter type, a second or third oscillator an octave or a "
@@ -176,8 +176,8 @@ std::vector<Decrypt::Advisor::Change> DecryptAdvisor::structure (const Brief& b)
 Decrypt::Advisor::Name DecryptAdvisor::name (const Brief& b)
 {
     gaveUp = false;
-    juce::String user;
-    user << "Decrypt found this patch for a recording: " << b.target << " (lock " << juce::String (b.lock, 0) << " %).\n";
+    torq::String user;
+    user << "Decrypt found this patch for a recording: " << b.target << " (lock " << torq::String (b.lock, 0) << " %).\n";
 
     if (b.words.isNotEmpty())
         user << "The user says: " << b.words << "\n";
@@ -192,7 +192,7 @@ Decrypt::Advisor::Name DecryptAdvisor::name (const Brief& b)
 }
 
 //==============================================================================
-Decrypt::Advisor::Start DecryptAdvisor::readStart (const juce::String& answer)
+Decrypt::Advisor::Start DecryptAdvisor::readStart (const torq::String& answer)
 {
     Start s;
     const auto o = objectIn (answer);
@@ -211,7 +211,7 @@ Decrypt::Advisor::Start DecryptAdvisor::readStart (const juce::String& answer)
     return s;
 }
 
-std::vector<Decrypt::Advisor::Change> DecryptAdvisor::readChanges (const juce::String& answer)
+std::vector<Decrypt::Advisor::Change> DecryptAdvisor::readChanges (const torq::String& answer)
 {
     std::vector<Change> changes;
     const auto o = objectIn (answer);
@@ -241,17 +241,17 @@ std::vector<Decrypt::Advisor::Change> DecryptAdvisor::readChanges (const juce::S
 
                 const auto text = value.toString().trim();
 
-                if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (p))
+                if (auto* choice = dynamic_cast<torq::AudioParameterChoice*> (p))
                 {
                     auto index = choice->choices.indexOf (text, true);
 
                     if (index < 0 && (value.isInt() || value.isDouble() || value.isInt64()))
                         index = (int) value;
 
-                    if (juce::isPositiveAndBelow (index, choice->choices.size()))
+                    if (torq::isPositiveAndBelow (index, choice->choices.size()))
                         c.values[id] = index;
                 }
-                else if (dynamic_cast<juce::AudioParameterBool*> (p) != nullptr)
+                else if (dynamic_cast<torq::AudioParameterBool*> (p) != nullptr)
                 {
                     if (text.equalsIgnoreCase ("on") || text.equalsIgnoreCase ("true") || text == "1")
                         c.values[id] = 1.0;
@@ -275,7 +275,7 @@ std::vector<Decrypt::Advisor::Change> DecryptAdvisor::readChanges (const juce::S
     return changes;
 }
 
-Decrypt::Advisor::Name DecryptAdvisor::readName (const juce::String& answer)
+Decrypt::Advisor::Name DecryptAdvisor::readName (const torq::String& answer)
 {
     Name n;
     const auto o = objectIn (answer);
@@ -294,24 +294,24 @@ Decrypt::Advisor::Name DecryptAdvisor::readName (const juce::String& answer)
     return n;
 }
 
-juce::String DecryptAdvisor::wavBase64 (const juce::AudioBuffer<float>& audio, double sampleRate)
+torq::String DecryptAdvisor::wavBase64 (const torq::AudioBuffer<float>& audio, double sampleRate)
 {
     constexpr double outRate = 16000.0;
     const auto ratio = sampleRate / outRate;
-    juce::AudioBuffer<float> mono (1, juce::jmax (1, (int) (audio.getNumSamples() / ratio)));
-    juce::LagrangeInterpolator interpolator;
+    torq::AudioBuffer<float> mono (1, torq::jmax (1, (int) (audio.getNumSamples() / ratio)));
+    torq::LagrangeInterpolator interpolator;
     interpolator.process (ratio, audio.getReadPointer (0), mono.getWritePointer (0), mono.getNumSamples(), audio.getNumSamples(), 0);
 
-    juce::MemoryBlock bytes;
+    torq::MemoryBlock bytes;
     {
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (bytes, false);
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (outRate).withNumChannels (1).withBitsPerSample (16);
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::MemoryOutputStream> (bytes, false);
+        const auto options = torq::AudioFormatWriterOptions{}.withSampleRate (outRate).withNumChannels (1).withBitsPerSample (16);
 
         if (auto writer = wav.createWriterFor (stream, options))
             writer->writeFromAudioSampleBuffer (mono, 0, mono.getNumSamples());
     }
 
-    return juce::Base64::toBase64 (bytes.getData(), bytes.getSize());
+    return torq::Base64::toBase64 (bytes.getData(), bytes.getSize());
 }
 }

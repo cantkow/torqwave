@@ -5,9 +5,9 @@
 
 namespace Instrument
 {
-    juce::Array<juce::PluginDescription> known (const juce::KnownPluginList& list)
+    torq::Array<torq::PluginDescription> known (const torq::KnownPluginList& list)
     {
-        juce::Array<juce::PluginDescription> instruments, scanned;
+        torq::Array<torq::PluginDescription> instruments, scanned;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.isInstrument)
@@ -17,7 +17,7 @@ namespace Instrument
             if (t.isInstrument && t.pluginFormatName != BuiltInEffects::formatName)
                 scanned.add (t);
 
-        std::stable_sort (scanned.begin(), scanned.end(), [] (const juce::PluginDescription& a, const juce::PluginDescription& b)
+        std::stable_sort (scanned.begin(), scanned.end(), [] (const torq::PluginDescription& a, const torq::PluginDescription& b)
         {
             if (const auto byName = a.name.compareIgnoreCase (b.name); byName != 0)
                 return byName < 0;
@@ -29,15 +29,15 @@ namespace Instrument
         return instruments;
     }
 
-    void addMenu (juce::PopupMenu& menu, const juce::Array<juce::PluginDescription>& instruments,
-                  const std::function<void (const juce::PluginDescription&)>& choose, const juce::PluginDescription* ticked)
+    void addMenu (torq::PopupMenu& menu, const torq::Array<torq::PluginDescription>& instruments,
+                  const std::function<void (const torq::PluginDescription&)>& choose, const torq::PluginDescription* ticked)
     {
-        const auto isTicked = [ticked] (const juce::PluginDescription& d)
+        const auto isTicked = [ticked] (const torq::PluginDescription& d)
         {
             return ticked != nullptr && ticked->createIdentifierString() == d.createIdentifierString();
         };
 
-        juce::Array<juce::PluginDescription> scanned;
+        torq::Array<torq::PluginDescription> scanned;
 
         for (auto& d : instruments)
         {
@@ -51,7 +51,7 @@ namespace Instrument
             return;
 
         // Flat only when few and all of one format: otherwise a format can't be told at a glance.
-        const auto oneFormat = std::all_of (scanned.begin(), scanned.end(), [&scanned] (const juce::PluginDescription& d)
+        const auto oneFormat = std::all_of (scanned.begin(), scanned.end(), [&scanned] (const torq::PluginDescription& d)
         {
             return d.pluginFormatName == scanned.getReference (0).pluginFormatName;
         });
@@ -65,31 +65,31 @@ namespace Instrument
         }
 
         // Formats in PluginMenu's order, each with its makers in order and their instruments by name.
-        juce::StringArray formats;
+        torq::StringArray formats;
 
         for (auto& d : scanned)
             formats.addIfNotAlreadyThere (d.pluginFormatName);
 
-        const auto rank = [] (const juce::String& f) { return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : 2; };
-        std::stable_sort (formats.begin(), formats.end(), [&rank] (const juce::String& a, const juce::String& b)
+        const auto rank = [] (const torq::String& f) { return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : 2; };
+        std::stable_sort (formats.begin(), formats.end(), [&rank] (const torq::String& a, const torq::String& b)
         {
             return rank (a) != rank (b) ? rank (a) < rank (b) : a.compareIgnoreCase (b) < 0;
         });
 
         for (auto& format : formats)
         {
-            std::map<juce::String, std::vector<juce::PluginDescription>, std::function<bool (const juce::String&, const juce::String&)>> makers (
-                [] (const juce::String& a, const juce::String& b) { return a.compareIgnoreCase (b) < 0; });
+            std::map<torq::String, std::vector<torq::PluginDescription>, std::function<bool (const torq::String&, const torq::String&)>> makers (
+                [] (const torq::String& a, const torq::String& b) { return a.compareIgnoreCase (b) < 0; });
 
             for (auto& d : scanned)
                 if (d.pluginFormatName == format)
-                    makers[d.manufacturerName.trim().isEmpty() ? juce::String ("Unknown maker") : d.manufacturerName.trim()].push_back (d);
+                    makers[d.manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker") : d.manufacturerName.trim()].push_back (d);
 
-            juce::PopupMenu byMaker;
+            torq::PopupMenu byMaker;
 
             for (auto& [maker, list] : makers)
             {
-                juce::PopupMenu items;
+                torq::PopupMenu items;
 
                 for (auto& d : list)
                     items.addItem (d.name, true, isTicked (d), [choose, d] { choose (d); });
@@ -101,9 +101,9 @@ namespace Instrument
         }
     }
 
-    juce::String title (const juce::PluginDescription& d)
+    torq::String title (const torq::PluginDescription& d)
     {
-        return d.name + " (" + (d.pluginFormatName == BuiltInEffects::formatName ? juce::String ("built in")
+        return d.name + " (" + (d.pluginFormatName == BuiltInEffects::formatName ? torq::String ("built in")
                                                                                   : PluginMenu::formatTitle (d.pluginFormatName) + ", " + d.manufacturerName.trim()) + ")";
     }
 
@@ -112,9 +112,9 @@ namespace
     constexpr int blockSize = 1024;
 
     /** A note's letter as semitones above C, or -1. */
-    int semitoneOf (juce::juce_wchar letter)
+    int semitoneOf (torq::torq_wchar letter)
     {
-        switch (juce::CharacterFunctions::toUpperCase (letter))
+        switch (torq::CharacterFunctions::toUpperCase (letter))
         {
             case 'C': return 0;
             case 'D': return 2;
@@ -134,14 +134,14 @@ bool isValid (const Phrase& phrase)
         return false;
 
     for (auto& n : phrase.notes)
-        if (! juce::isPositiveAndBelow (n.pitch, 128) || ! (n.velocity >= 0.0f && n.velocity <= 1.0f)
+        if (! torq::isPositiveAndBelow (n.pitch, 128) || ! (n.velocity >= 0.0f && n.velocity <= 1.0f)
             || ! (n.start >= 0.0) || ! (n.hold > 0.0) || ! std::isfinite (n.start) || ! std::isfinite (n.hold))
             return false;
 
     return true;
 }
 
-std::optional<int> parsePitch (const juce::String& given)
+std::optional<int> parsePitch (const torq::String& given)
 {
     const auto text = given.trim();
 
@@ -151,7 +151,7 @@ std::optional<int> parsePitch (const juce::String& given)
     if (text.containsOnly ("0123456789"))
     {
         const auto number = text.getIntValue();
-        return juce::isPositiveAndBelow (number, 128) ? std::optional<int> (number) : std::nullopt;
+        return torq::isPositiveAndBelow (number, 128) ? std::optional<int> (number) : std::nullopt;
     }
 
     auto rest = text;
@@ -184,12 +184,12 @@ std::optional<int> parsePitch (const juce::String& given)
         return std::nullopt;
 
     const auto pitch = (octave + 1) * 12 + semitone + accidental;
-    return juce::isPositiveAndBelow (pitch, 128) ? std::optional<int> (pitch) : std::nullopt;
+    return torq::isPositiveAndBelow (pitch, 128) ? std::optional<int> (pitch) : std::nullopt;
 }
 
-std::optional<std::vector<int>> parsePitches (const juce::String& text)
+std::optional<std::vector<int>> parsePitches (const torq::String& text)
 {
-    juce::StringArray parts;
+    torq::StringArray parts;
     parts.addTokens (text, ", ", {});
     parts.removeEmptyStrings();
 
@@ -211,11 +211,11 @@ std::optional<std::vector<int>> parsePitches (const juce::String& text)
     return pitches;
 }
 
-juce::String pitchName (int pitch)
+torq::String pitchName (int pitch)
 {
     static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    const auto p = juce::jlimit (0, 127, pitch);
-    return juce::String (names[p % 12]) + juce::String (p / 12 - 1);
+    const auto p = torq::jlimit (0, 127, pitch);
+    return torq::String (names[p % 12]) + torq::String (p / 12 - 1);
 }
 
 Phrase together (const std::vector<int>& pitches, double hold, double lengthSeconds, float velocity)
@@ -240,28 +240,28 @@ Phrase inTurn (const std::vector<int>& pitches, double hold, double lengthSecond
     return phrase;
 }
 
-juce::MidiMessageSequence midiOf (const Phrase& phrase, double sampleRate)
+torq::MidiMessageSequence midiOf (const Phrase& phrase, double sampleRate)
 {
     struct Event
     {
-        juce::int64 frame;
+        torq::int64 frame;
         bool on;
-        juce::MidiMessage message;
+        torq::MidiMessage message;
     };
 
     std::vector<Event> events;
-    const auto frames = (juce::int64) std::ceil (phrase.lengthSeconds * sampleRate);
+    const auto frames = (torq::int64) std::ceil (phrase.lengthSeconds * sampleRate);
 
     for (auto& n : phrase.notes)
     {
-        const auto start = (juce::int64) std::llround (n.start * sampleRate);
+        const auto start = (torq::int64) std::llround (n.start * sampleRate);
 
         if (start >= frames)
             continue;
 
-        const auto end = juce::jmax (start + 1, (juce::int64) std::llround ((n.start + n.hold) * sampleRate));
-        events.push_back ({ start, true, juce::MidiMessage::noteOn (1, n.pitch, n.velocity) });
-        events.push_back ({ end, false, juce::MidiMessage::noteOff (1, n.pitch) });
+        const auto end = torq::jmax (start + 1, (torq::int64) std::llround ((n.start + n.hold) * sampleRate));
+        events.push_back ({ start, true, torq::MidiMessage::noteOn (1, n.pitch, n.velocity) });
+        events.push_back ({ end, false, torq::MidiMessage::noteOff (1, n.pitch) });
     }
 
     std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b)
@@ -269,7 +269,7 @@ juce::MidiMessageSequence midiOf (const Phrase& phrase, double sampleRate)
         return a.frame != b.frame ? a.frame < b.frame : (! a.on && b.on);
     });
 
-    juce::MidiMessageSequence sequence;
+    torq::MidiMessageSequence sequence;
 
     for (auto& e : events)
     {
@@ -280,8 +280,8 @@ juce::MidiMessageSequence midiOf (const Phrase& phrase, double sampleRate)
     return sequence;
 }
 
-juce::String render (juce::AudioPluginInstance& instrument, const Phrase& phrase, double sampleRate, int numChannels,
-                     juce::AudioBuffer<float>& out, const std::function<bool (float)>& progress)
+torq::String render (torq::AudioPluginInstance& instrument, const Phrase& phrase, double sampleRate, int numChannels,
+                     torq::AudioBuffer<float>& out, const std::function<bool (float)>& progress)
 {
     out.setSize (0, 0);
 
@@ -302,26 +302,26 @@ juce::String render (juce::AudioPluginInstance& instrument, const Phrase& phrase
         return instrument.getName() + " has no audio outputs.";
     }
 
-    const auto latency = juce::jmax (0, instrument.getLatencySamples());
+    const auto latency = torq::jmax (0, instrument.getLatencySamples());
     const auto frames = (int) std::ceil (phrase.lengthSeconds * sampleRate);
-    const auto total = (juce::int64) frames + latency;
+    const auto total = (torq::int64) frames + latency;
     const auto sequence = midiOf (phrase, sampleRate);
     int nextEvent = 0;
 
-    juce::AudioBuffer<float> work (juce::jmax (1, ins, outs), blockSize);
-    juce::MidiBuffer midi;
+    torq::AudioBuffer<float> work (torq::jmax (1, ins, outs), blockSize);
+    torq::MidiBuffer midi;
     out.setSize (numChannels, frames);
     out.clear();
 
-    for (juce::int64 pos = 0; pos < total; pos += blockSize)
+    for (torq::int64 pos = 0; pos < total; pos += blockSize)
     {
-        const auto n = (int) juce::jmin ((juce::int64) blockSize, total - pos);
+        const auto n = (int) torq::jmin ((torq::int64) blockSize, total - pos);
         work.clear();
         midi.clear();
 
         for (; nextEvent < sequence.getNumEvents(); ++nextEvent)
         {
-            const auto frame = (juce::int64) sequence.getEventPointer (nextEvent)->message.getTimeStamp();
+            const auto frame = (torq::int64) sequence.getEventPointer (nextEvent)->message.getTimeStamp();
 
             if (frame >= pos + n)
                 break;
@@ -329,13 +329,13 @@ juce::String render (juce::AudioPluginInstance& instrument, const Phrase& phrase
             midi.addEvent (sequence.getEventPointer (nextEvent)->message, (int) (frame - pos));
         }
 
-        juce::AudioBuffer<float> block (work.getArrayOfWritePointers(), work.getNumChannels(), n);
+        torq::AudioBuffer<float> block (work.getArrayOfWritePointers(), work.getNumChannels(), n);
         instrument.processBlock (block, midi);
 
         // The output lands `latency` frames late: drop that much from the start.
-        const auto skip = (int) juce::jmax ((juce::int64) 0, (juce::int64) latency - pos);
+        const auto skip = (int) torq::jmax ((torq::int64) 0, (torq::int64) latency - pos);
         const auto destStart = pos + skip - latency;
-        const auto count = (int) juce::jmin ((juce::int64) (n - skip), (juce::int64) frames - destStart);
+        const auto count = (int) torq::jmin ((torq::int64) (n - skip), (torq::int64) frames - destStart);
 
         if (count > 0)
             for (int ch = 0; ch < numChannels; ++ch)
@@ -353,12 +353,12 @@ juce::String render (juce::AudioPluginInstance& instrument, const Phrase& phrase
     return {};
 }
 
-juce::String render (juce::AudioPluginFormatManager& formats, const juce::PluginDescription& description, const juce::MemoryBlock& state,
+torq::String render (torq::AudioPluginFormatManager& formats, const torq::PluginDescription& description, const torq::MemoryBlock& state,
                      const Phrase& phrase, double sampleRate, int numChannels,
-                     juce::AudioBuffer<float>& out, const std::function<bool (float)>& progress)
+                     torq::AudioBuffer<float>& out, const std::function<bool (float)>& progress)
 {
     out.setSize (0, 0);
-    juce::String error;
+    torq::String error;
     auto instrument = formats.createPluginInstance (description, sampleRate, blockSize, error);
 
     if (instrument == nullptr)

@@ -1,7 +1,7 @@
 // Chains with an instrument are expected to be exact: mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <thread>
 #include "../Source/AudioFileIO.h"
 #include "../Source/Session.h"
@@ -31,17 +31,17 @@ namespace
     constexpr double rate = 48000.0;
 
     /** (frame, note on, pitch) for each event, in the order the clip gives them over blocks of this size. */
-    using Event = std::tuple<juce::int64, bool, int>;
+    using Event = std::tuple<torq::int64, bool, int>;
 
-    std::vector<Event> eventsOf (const NoteClip& c, juce::int64 upTo, int blockSize)
+    std::vector<Event> eventsOf (const NoteClip& c, torq::int64 upTo, int blockSize)
     {
         std::vector<Event> out;
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
 
-        for (juce::int64 from = 0; from < upTo; from += blockSize)
+        for (torq::int64 from = 0; from < upTo; from += blockSize)
         {
             midi.clear();
-            c.addMidi (from, (int) juce::jmin ((juce::int64) blockSize, upTo - from), midi);
+            c.addMidi (from, (int) torq::jmin ((torq::int64) blockSize, upTo - from), midi);
 
             for (const auto meta : midi)
                 out.emplace_back (from + meta.samplePosition, meta.getMessage().isNoteOn(), meta.getMessage().getNoteNumber());
@@ -53,18 +53,18 @@ namespace
     /** A stereo clip of one value, `frames` long. */
     AudioDocument::Snapshot constant (int frames, float value)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
-            juce::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
+            torq::FloatVectorOperations::fill (b.getWritePointer (ch), value, frames);
 
         std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, frames } };
         return std::make_shared<const AudioSnapshot> (2, std::move (segments));
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (blockSize);
 
@@ -72,12 +72,12 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumSamples() != b.getNumSamples())
             return false;
@@ -90,7 +90,7 @@ namespace
         return true;
     }
 
-    double rms (const juce::AudioBuffer<float>& b, int from, int n)
+    double rms (const torq::AudioBuffer<float>& b, int from, int n)
     {
         double sum = 0.0;
 
@@ -100,13 +100,13 @@ namespace
         return std::sqrt (sum / n);
     }
 
-    void setPlain (juce::AudioPluginInstance& p, const juce::String& id, float plain)
+    void setPlain (torq::AudioPluginInstance& p, const torq::String& id, float plain)
     {
         for (auto* param : p.getParameters())
         {
-            if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (param); f != nullptr && f->paramID == id)
+            if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (param); f != nullptr && f->paramID == id)
                 BuiltInEffects::setExactly (*f, plain);
-            else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (param); c != nullptr && c->paramID == id)
+            else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (param); c != nullptr && c->paramID == id)
                 *c = (int) plain;
         }
     }
@@ -142,7 +142,7 @@ namespace
         NoteClip loud;
         loud.length = 100;
         loud.notes = { { 200, 0, 10, 3.0f } };
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
         loud.addMidi (0, 100, midi);
         auto first = true;
         auto limited = false;
@@ -164,13 +164,13 @@ namespace
 
         const auto events = [] (const NoteClip& clip, int blockSize)
         {
-            std::vector<std::tuple<juce::int64, int, int>> out;   // (frame, controller or 128 for the bend, or -1 for a note on, value)
-            juce::MidiBuffer buffer;
+            std::vector<std::tuple<torq::int64, int, int>> out;   // (frame, controller or 128 for the bend, or -1 for a note on, value)
+            torq::MidiBuffer buffer;
 
-            for (juce::int64 from = 0; from < 16000; from += blockSize)
+            for (torq::int64 from = 0; from < 16000; from += blockSize)
             {
                 buffer.clear();
-                clip.addMidi (from, (int) juce::jmin ((juce::int64) blockSize, 16000 - from), buffer);
+                clip.addMidi (from, (int) torq::jmin ((torq::int64) blockSize, 16000 - from), buffer);
 
                 for (const auto meta : buffer)
                 {
@@ -300,7 +300,7 @@ namespace
         const auto across = SessionEdits::addNoteClip (s, trackId, a);
         const auto deleted = SessionEdits::deleteTime (s, 9500, 21000);
         const auto& after = s.tracks[0].noteClips;
-        const auto at = [&after] (juce::int64 position) -> const NoteClip*
+        const auto at = [&after] (torq::int64 position) -> const NoteClip*
         {
             for (auto& clip : after)
                 if (clip.position == position)
@@ -323,7 +323,7 @@ namespace
     }
 
     /** The events a clip gives in [from, to), as (session frame, on, pitch). */
-    std::vector<Event> between (const NoteClip& c, juce::int64 from, juce::int64 to)
+    std::vector<Event> between (const NoteClip& c, torq::int64 from, torq::int64 to)
     {
         std::vector<Event> out;
 
@@ -435,7 +435,7 @@ namespace
         // Each kind of clip goes on its kind of track: an audio clip meant for the instrument
         // track lands on a new audio track, a note clip meant for the audio track is refused or
         // placed on a new instrument track, and a move onto the wrong kind leaves the clip where it is.
-        SessionEdits::addClip (s, 1, juce::File ("/takes/a.wav"), constant (1000, 0.5f), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/a.wav"), constant (1000, 0.5f), 0);
         const auto onNew = s.tracks.size() == 3 && ! s.tracks[2].isInstrument && s.tracks[2].clips.size() == 1 && s.tracks[1].clips.empty();
         const auto refused = SessionEdits::addNoteClip (s, audioId, notes) == 0 && s.tracks[0].noteClips.empty();
         const auto placed = SessionEdits::placeNoteClip (s, 0, notes, 0);
@@ -477,9 +477,9 @@ namespace
         // Files keep the kind. One saved before tracks had kinds reads a track with an instrument
         // heading its chain, or with note clips and no audio clips, as an instrument track, and
         // clips on the wrong kind of track go to a track of their own after it, named like it.
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         formats.registerBasicFormats();
-        const auto wav = juce::File::createTempFile (".wav");
+        const auto wav = torq::File::createTempFile (".wav");
         AudioFileIO::save (*constant (1000, 0.25f), rate, wav, 24, formats);
         SessionState f;
         f.sampleRate = rate;
@@ -499,34 +499,34 @@ namespace
 
         SessionEdits::addNoteClip (f, f.tracks[3].id, notes);
         const auto synthId = f.tracks[0].id;
-        const auto effectsFor = [synthId] (juce::uint32 id) -> std::unique_ptr<juce::XmlElement>
+        const auto effectsFor = [synthId] (torq::uint32 id) -> std::unique_ptr<torq::XmlElement>
         {
             if (id != synthId)
                 return nullptr;
 
-            auto xml = std::make_unique<juce::XmlElement> ("EFFECTS");
-            juce::PluginDescription d;
+            auto xml = std::make_unique<torq::XmlElement> ("EFFECTS");
+            torq::PluginDescription d;
             d.name = "Old Synth";
             d.isInstrument = true;
             xml->createNewChildElement ("SLOT")->addChildElement (d.createXml().release());
             return xml;
         };
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto saved = SessionFile::save (f, file, effectsFor).isEmpty();
         const auto reloaded = SessionFile::load (file, formats);
         const auto names = [] (const SessionState& state)
         {
-            juce::StringArray list;
+            torq::StringArray list;
 
             for (auto& t : state.tracks)
-                list.add (t.name + (t.isInstrument ? " (inst)" : "") + " " + juce::String ((int) t.clips.size()) + "/" + juce::String ((int) t.noteClips.size()));
+                list.add (t.name + (t.isInstrument ? " (inst)" : "") + " " + torq::String ((int) t.clips.size()) + "/" + torq::String ((int) t.noteClips.size()));
 
             return list.joinIntoString (", ");
         };
         const auto keptKinds = names (reloaded.state) == "Synth 0/0, Both 1/0, Both (inst) 0/1, Notes 0/0, Notes (inst) 0/1, Keys (inst) 0/1, Plain 0/0";
 
-        auto xml = juce::XmlDocument::parse (file);
+        auto xml = torq::XmlDocument::parse (file);
 
         for (auto* t : xml->getChildWithTagNameIterator ("TRACK"))
             t->removeAttribute ("instrument");
@@ -582,7 +582,7 @@ namespace
                             && m->lanes[0].envelope.points == std::vector<AutomationPoint> { { 0, 0.2f }, { 12000, 0.8f }, { 24000, 0.2f }, { 36000, 0.8f }, { 59000, 0.9f } }
                             && m->lanes[1].controller == 7 && m->lanes[1].envelope.points == std::vector<AutomationPoint> { { 59000, 0.4f }, { 61000, 0.4f } };   // its value at b's start, then its point
         check (flattened && joined, "note clips: flattened, a repeating clip's passes are written out from its start; merged, two clips become one from the first start to the last end, "
-                                    "playing what both did, the second clip's notes and lanes moved along (" + juce::String (m != nullptr ? (int) m->notes.size() : -1) + " notes)");
+                                    "playing what both did, the second clip's notes and lanes moved along (" + torq::String (m != nullptr ? (int) m->notes.size() : -1) + " notes)");
 
         // Stretched by 1.5 keeping the start: notes, lanes, loop and length scale; by 0.5 keeping
         // the end: the start moves up; a ratio out of range or not a number does nothing.
@@ -602,7 +602,7 @@ namespace
         check (scaled && fromEnd && refused, "note clips: stretched by a ratio, the notes, lanes, loop and length scale with it, keeping the start or the end; no ratio of 0 or not a number");
     }
 
-    void testFile (juce::AudioFormatManager& formats)
+    void testFile (torq::AudioFormatManager& formats)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -619,7 +619,7 @@ namespace
         c.colour = 2;
         const auto id = SessionEdits::addNoteClip (s, t.id, c);
 
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, formats);
         file.deleteFile();
@@ -632,7 +632,7 @@ namespace
     }
 
     /** A track with a constant stereo clip from 0 to 9,000 and a repeating note clip. */
-    SessionState clicksSession (juce::uint32& trackId)
+    SessionState clicksSession (torq::uint32& trackId)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -655,7 +655,7 @@ namespace
 
     void testChain()
     {
-        juce::uint32 trackId = 0;
+        torq::uint32 trackId = 0;
         auto s = clicksSession (trackId);
 
         // A gain after the instrument (added first, the instrument still goes in front): the clip's
@@ -728,15 +728,15 @@ namespace
         // On a 5.1 track the instrument needs no copies and plays into L and R alone.
         TrackEffects wide;
         wide.prepare (rate);
-        wide.makeCopy = [] (const juce::PluginDescription&) -> std::unique_ptr<juce::AudioPluginInstance> { return nullptr; };
+        wide.makeCopy = [] (const torq::PluginDescription&) -> std::unique_ptr<torq::AudioPluginInstance> { return nullptr; };
         wide.add (trackId, std::make_unique<ClickInstrument> (0));
         const auto failed = wide.setWideTracks ({ trackId });
         auto track = s.tracks[0];
         track.fiveOne = true;
-        juce::AudioBuffer<float> six (6, 64);
+        torq::AudioBuffer<float> six (6, 64);
 
         for (int ch = 0; ch < 6; ++ch)
-            juce::FloatVectorOperations::fill (six.getWritePointer (ch), 0.5f, 64);
+            torq::FloatVectorOperations::fill (six.getWritePointer (ch), 0.5f, 64);
 
         wide.process (track, 2000, six, 64, {});
         check (failed.isEmpty() && six.getSample (0, 0) == 1.5f && six.getSample (1, 0) == 1.5f && six.getSample (0, 1) == 0.5f
@@ -746,13 +746,13 @@ namespace
 
     void testSynth (AudioEngine& engine)
     {
-        juce::PluginDescription synthDescription;
+        torq::PluginDescription synthDescription;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
                 synthDescription = d;
 
-        juce::String error;
+        torq::String error;
         auto synth = engine.pluginFormatManager.createPluginInstance (synthDescription, rate, 512, error);
 
         if (synth == nullptr)
@@ -787,8 +787,8 @@ namespace
         const auto plain = play (s, 0, 48000, 512, &effects);
         const auto sounding = rms (plain, 2000, 20000), after = rms (plain, 30000, 18000);
         check (sounding > 0.3 && after < 1.0e-6,
-               "instrument tracks: the basic synth on a track plays a note clip (RMS " + juce::String (sounding, 3) + " through the note, "
-                   + juce::String (after, 9) + " after it)");
+               "instrument tracks: the basic synth on a track plays a note clip (RMS " + torq::String (sounding, 3) + " through the note, "
+                   + torq::String (after, 9) + " after it)");
 
         // Its level automated down to the bottom of its range (-40 dB): a hundredth of the sound.
         auto automated = s;
@@ -796,7 +796,7 @@ namespace
         const auto low = play (automated, 0, 48000, 512, &effects);
         const auto ratio = rms (low, 2000, 20000) / sounding;
         check (std::abs (ratio - 0.01) < 0.0005,
-               "instrument tracks: an envelope on the synth's level follows it like any effect parameter (ratio " + juce::String (ratio, 5) + " for -40 dB)");
+               "instrument tracks: an envelope on the synth's level follows it like any effect parameter (ratio " + torq::String (ratio, 5) + " for -40 dB)");
 
         // Freezing renders the note clips (they are in the source), and a bounce or mixdown loads
         // the same chain afresh from its XML (the synth's state as the envelope left it), instrument
@@ -804,7 +804,7 @@ namespace
         const auto live = play (s, 0, 48000, 512, &effects);
         const auto frozen = SessionEdits::frozenSource (s, trackId);
         const auto* frozenTrack = frozen.findTrack (trackId);
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> xml;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> xml;
         xml[trackId] = effects.createXml (trackId);
         TrackEffects offline;
         const auto errors = OfflineRender::loadTrackEffects (xml, engine.pluginFormatManager, rate, offline);
@@ -823,17 +823,17 @@ namespace
         const Envelope drawn { { { 0, minus20 }, { 12031, minus20 }, { 12032, zero }, { 47999, zero } } };
         auto drawnOn = s;
         const auto set = SessionEdits::setEnvelope (drawnOn, trackId, AutomationTarget::effect (instrumentSlot, "ampLevel"), drawn);
-        const auto file = juce::File::createTempFile (".tqsession");
-        const auto saveError = SessionFile::save (drawnOn, file, [&effects] (juce::uint32 id) { return effects.createXml (id); });
+        const auto file = torq::File::createTempFile (".tqsession");
+        const auto saveError = SessionFile::save (drawnOn, file, [&effects] (torq::uint32 id) { return effects.createXml (id); });
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
 
         const auto* back = loaded.state.tracks.size() == 1 ? &loaded.state.tracks[0] : nullptr;
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> loadedXml;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> loadedXml;
 
         for (auto& [id, chain] : loaded.effects)
             if (chain != nullptr)
-                loadedXml[id] = std::make_unique<juce::XmlElement> (*chain);
+                loadedXml[id] = std::make_unique<torq::XmlElement> (*chain);
 
         TrackEffects reloaded;
         const auto reloadErrors = OfflineRender::loadTrackEffects (loadedXml, engine.pluginFormatManager, rate, reloaded);
@@ -853,7 +853,7 @@ namespace
         const auto followed = level != nullptr && std::abs (level->getValue() - zero) < 1.0e-6f;
         const auto liveHeard = play (drawnOn, 0, 48000, 512, &effects);
         check (followed && std::abs (quiet / loud - 0.1) < 0.0005 && std::abs (loud - sounding) < 0.001 * sounding && same (heard, liveHeard),
-               "instrument tracks: reloaded, the instrument follows its envelope as it plays (" + juce::String (quiet / loud, 5)
+               "instrument tracks: reloaded, the instrument follows its envelope as it plays (" + torq::String (quiet / loud, 5)
                    + " of the sound at -20 dB before 12,032, the full sound after, its level left at the envelope's end), the same as before saving, bit for bit");
     }
 
@@ -861,13 +861,13 @@ namespace
     // chosen track's instrument sounds them through the player straight away.
     void testLivePlay (AudioEngine& engine)
     {
-        juce::PluginDescription synthDescription;
+        torq::PluginDescription synthDescription;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
                 synthDescription = d;
 
-        juce::String error;
+        torq::String error;
         auto synth = engine.pluginFormatManager.createPluginInstance (synthDescription, rate, 512, error);
 
         if (synth == nullptr)
@@ -899,8 +899,8 @@ namespace
         player.prepareToPlay (rate, 512);
         live.setTrack (trackId);
 
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
 
         const auto loudest = [&] (int blocks)
         {
@@ -909,19 +909,19 @@ namespace
             for (int i = 0; i < blocks; ++i)
             {
                 player.processBlock (block, midi);
-                peak = juce::jmax (peak, block.getMagnitude (0, 512));
+                peak = torq::jmax (peak, block.getMagnitude (0, 512));
             }
 
             return peak;
         };
 
         const auto before = loudest (4);
-        live.addMessage (juce::MidiMessage::noteOn (1, 69, 1.0f));
+        live.addMessage (torq::MidiMessage::noteOn (1, 69, 1.0f));
         const auto held = loudest (20);
 
         check (before == 0.0f && held > 0.5f,
                "instrument tracks: a note played live with the session stopped sounds through the chosen track's instrument (peak "
-                   + juce::String (held, 3) + ")");
+                   + torq::String (held, 3) + ")");
     }
 
     void testLiveThroughLock()
@@ -948,11 +948,11 @@ namespace
         player.prepareToPlay (rate, 512);
         live.setTrack (trackId);
 
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
         const auto play = [&] (int blocks) { for (int i = 0; i < blocks; ++i) player.processBlock (block, midi); };
 
-        live.addMessage (juce::MidiMessage::noteOn (1, 64, 1.0f));
+        live.addMessage (torq::MidiMessage::noteOn (1, 64, 1.0f));
         play (2);
 
         std::atomic<bool> saving { false }, release { false };
@@ -968,7 +968,7 @@ namespace
         while (! saving)
             std::this_thread::yield();
 
-        live.addMessage (juce::MidiMessage::noteOff (1, 64));
+        live.addMessage (torq::MidiMessage::noteOff (1, 64));
         play (3);
         const auto offWhileLocked = click.offs.size();
         release = true;
@@ -978,8 +978,8 @@ namespace
 
         check (click.notes.size() == 1 && offWhileLocked == 0 && click.offs.size() == 1 && click.offs[0].first == 64,
                "instrument tracks: a live note-off that comes while the chains are held reaches the instrument once they are free ("
-                   + juce::String ((int) click.offs.size()) + " offs, " + juce::String ((int) offWhileLocked) + " while held, "
-                   + juce::String ((int) click.notes.size()) + " ons)");
+                   + torq::String ((int) click.offs.size()) + " offs, " + torq::String ((int) offWhileLocked) + " while held, "
+                   + torq::String ((int) click.notes.size()) + " ons)");
     }
 }
 
@@ -994,8 +994,8 @@ namespace
         s.sampleRate = rate;
         const auto trackId = s.addInstrumentTrack().id;
         NoteClip clip;
-        clip.length = (juce::int64) rate;
-        clip.notes = { { 60, 0, (juce::int64) (rate / 2), 0.8f } };
+        clip.length = (torq::int64) rate;
+        clip.notes = { { 60, 0, (torq::int64) (rate / 2), 0.8f } };
         SessionEdits::addNoteClip (s, trackId, clip);
 
         AudioDocument document;
@@ -1013,14 +1013,14 @@ namespace
         player.prepareToPlay (rate, 512);
         live.setTrack (trackId);
 
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
-        live.addMessage (juce::MidiMessage::noteOn (1, 64, 1.0f));
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
+        live.addMessage (torq::MidiMessage::noteOn (1, 64, 1.0f));
 
         for (int i = 0; i < 20; ++i)
             player.processBlock (block, midi);
 
-        live.addMessage (juce::MidiMessage::noteOff (1, 64));
+        live.addMessage (torq::MidiMessage::noteOff (1, 64));
 
         for (int i = 0; i < 4; ++i)
             player.processBlock (block, midi);
@@ -1028,7 +1028,7 @@ namespace
         const auto clipStarts = std::count_if (click.notes.begin(), click.notes.end(), [] (auto& n) { return n.first == 60; });
         const auto liveStarts = std::count_if (click.notes.begin(), click.notes.end(), [] (auto& n) { return n.first == 64; });
         check (clipStarts == 0 && liveStarts == 1 && click.offs.size() == 1,
-               "instrument tracks: stopped, a note clip's note at the cursor is not played (" + juce::String ((int) clipStarts)
+               "instrument tracks: stopped, a note clip's note at the cursor is not played (" + torq::String ((int) clipStarts)
                    + " starts of it over 24 blocks), and a note played live is, once, and ends");
     }
 
@@ -1041,8 +1041,8 @@ namespace
         s.sampleRate = rate;
         const auto trackId = s.addInstrumentTrack().id;
         NoteClip clip;
-        clip.length = (juce::int64) (4 * rate);
-        clip.notes = { { 60, 0, (juce::int64) (4 * rate), 0.8f } };
+        clip.length = (torq::int64) (4 * rate);
+        clip.notes = { { 60, 0, (torq::int64) (4 * rate), 0.8f } };
         SessionEdits::addNoteClip (s, trackId, clip);
 
         AudioDocument document;
@@ -1058,8 +1058,8 @@ namespace
         DocumentPlayerProcessor player (document, session, effects, &live);
         player.setMode (DocumentPlayerProcessor::Mode::session);
         player.prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
         const auto run = [&] (int blocks) { for (int i = 0; i < blocks; ++i) player.processBlock (block, midi); };
 
         player.play (0, -1);
@@ -1073,7 +1073,7 @@ namespace
         // Its own off, for the many instruments that ignore All Notes Off, and All Notes Off.
         check (started && click.allOff > offsWhilePlaying && click.offs.size() == 1 && click.offs[0].first == 60,
                "instrument tracks: stopping playback in the middle of a clip's note sends the instrument that note's off ("
-                   + juce::String ((int) click.offs.size()) + ") and every note off, so the note does not go on sounding");
+                   + torq::String ((int) click.offs.size()) + ") and every note off, so the note does not go on sounding");
 
         // With the editor in front (an instrument's window open over it, a sound dragged to it from the Files panel)
         // a note played to the instrument is still heard.
@@ -1081,22 +1081,22 @@ namespace
         live.setTrack (trackId);
         run (1000);     // the tail of what was sounding runs out (ten seconds)
         const auto notesBefore = click.notes.size();
-        live.addMessage (juce::MidiMessage::noteOn (1, 64, 0.8f));
+        live.addMessage (torq::MidiMessage::noteOn (1, 64, 0.8f));
         float heard = 0.0f;
 
         for (int i = 0; i < 4; ++i)
         {
             player.processBlock (block, midi);
-            heard = juce::jmax (heard, block.getMagnitude (0, block.getNumSamples()));
+            heard = torq::jmax (heard, block.getMagnitude (0, block.getNumSamples()));
         }
 
         const auto played = click.notes.size() == notesBefore + 1 && click.notes.back().first == 64;
-        live.addMessage (juce::MidiMessage::noteOff (1, 64));
+        live.addMessage (torq::MidiMessage::noteOff (1, 64));
         run (2);
         const auto letGo = ! click.offs.empty() && click.offs.back().first == 64;
 
         check (played && heard > 0.0f && letGo,
-               "instrument tracks: with the editor in front and nothing playing, a note played to an instrument reaches it and is heard (peak " + juce::String (heard, 2)
+               "instrument tracks: with the editor in front and nothing playing, a note played to an instrument reaches it and is heard (peak " + torq::String (heard, 2)
                    + "), and so does its off");
     }
 
@@ -1127,12 +1127,12 @@ namespace
 
         // A right-click on a lane away from the clips: adding tracks anywhere, notes on an
         // instrument track's lane alone; Add Track adds one.
-        const auto itemsAt = [&view] (juce::Point<int> p)
+        const auto itemsAt = [&view] (torq::Point<int> p)
         {
-            juce::StringArray names;
+            torq::StringArray names;
             auto menu = view.laneMenuAt (p);
 
-            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            for (torq::PopupMenu::MenuItemIterator it (menu); it.next();)
                 if (! it.getItem().isSeparator)
                     names.add (it.getItem().text);
 
@@ -1142,11 +1142,11 @@ namespace
         const auto onAudio = itemsAt ({ x, MultitrackView::rulerHeight + laneMiddle });
         const auto onInstrument = itemsAt ({ x, MultitrackView::rulerHeight + view.getLaneHeight() + laneMiddle });
         const auto below = itemsAt ({ x, MultitrackView::rulerHeight + 2 * view.getLaneHeight() + laneMiddle });
-        const auto adds = [] (const juce::StringArray& n) { return n.contains ("Add Track") && n.contains ("Add Instrument Track") && n.contains ("Add Bus")
+        const auto adds = [] (const torq::StringArray& n) { return n.contains ("Add Track") && n.contains ("Add Instrument Track") && n.contains ("Add Bus")
                                                                    && n.contains ("Paste Here") && n.contains ("Select All Clips"); };
         auto addTrack = view.laneMenuAt ({ x, MultitrackView::rulerHeight + laneMiddle });
 
-        for (juce::PopupMenu::MenuItemIterator it (addTrack); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (addTrack); it.next();)
             if (it.getItem().text == "Add Track" && it.getItem().action != nullptr)
                 it.getItem().action();
 
@@ -1155,7 +1155,7 @@ namespace
         // The track list's empty space below the headers is the view's, so its right-click opens that menu.
         view.setSize (800, 900);
         view.setVisible (true);
-        const auto belowHeaders = view.getComponentAt (juce::Point<int> (20, 700)) == &view;
+        const auto belowHeaders = view.getComponentAt (torq::Point<int> (20, 700)) == &view;
         check (adds (onAudio) && adds (onInstrument) && adds (below)
                    && onInstrument.contains ("Add Notes Here...") && onInstrument.contains ("Add Trigger Here")
                    && ! onAudio.contains ("Add Notes Here...") && ! below.contains ("Add Trigger Here") && tracksAfter == 3 && belowHeaders,
@@ -1166,9 +1166,9 @@ namespace
         // The menu: a few scanned instruments of one format flat with their format and maker in the
         // name; many, or a few in more than one format, in submenus a format and a maker; the
         // built-in always first and plain.
-        const auto fake = [] (const juce::String& name, const juce::String& format, const juce::String& maker)
+        const auto fake = [] (const torq::String& name, const torq::String& format, const torq::String& maker)
         {
-            juce::PluginDescription d;
+            torq::PluginDescription d;
             d.name = name;
             d.pluginFormatName = format;
             d.manufacturerName = maker;
@@ -1176,40 +1176,40 @@ namespace
             d.fileOrIdentifier = format + ":" + maker + ":" + name;
             return d;
         };
-        juce::Array<juce::PluginDescription> few { known[0], fake ("Zed", "VST3", "Acme"), fake ("Alpha", "VST3", "Beta Labs") };
-        juce::Array<juce::PluginDescription> mixed { known[0], fake ("Zed", "VST3", "Acme"), fake ("Alpha", "AudioUnit", "Beta Labs") };
-        juce::PopupMenu fewMenu, mixedMenu, manyMenu;
-        juce::PluginDescription chosen;
-        Instrument::addMenu (fewMenu, few, [&chosen] (const juce::PluginDescription& d) { chosen = d; });
-        juce::StringArray fewTexts;
+        torq::Array<torq::PluginDescription> few { known[0], fake ("Zed", "VST3", "Acme"), fake ("Alpha", "VST3", "Beta Labs") };
+        torq::Array<torq::PluginDescription> mixed { known[0], fake ("Zed", "VST3", "Acme"), fake ("Alpha", "AudioUnit", "Beta Labs") };
+        torq::PopupMenu fewMenu, mixedMenu, manyMenu;
+        torq::PluginDescription chosen;
+        Instrument::addMenu (fewMenu, few, [&chosen] (const torq::PluginDescription& d) { chosen = d; });
+        torq::StringArray fewTexts;
         auto fewSubmenus = 0;
 
-        for (juce::PopupMenu::MenuItemIterator it (fewMenu); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (fewMenu); it.next();)
         {
             fewTexts.add (it.getItem().text);
             fewSubmenus += it.getItem().subMenu != nullptr ? 1 : 0;
         }
 
-        Instrument::addMenu (mixedMenu, mixed, [&chosen] (const juce::PluginDescription& d) { chosen = d; });
-        juce::StringArray mixedTexts;
+        Instrument::addMenu (mixedMenu, mixed, [&chosen] (const torq::PluginDescription& d) { chosen = d; });
+        torq::StringArray mixedTexts;
 
-        for (juce::PopupMenu::MenuItemIterator it (mixedMenu); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (mixedMenu); it.next();)
             mixedTexts.add (it.getItem().text + (it.getItem().subMenu != nullptr ? " >" : ""));
 
         auto many = mixed;
 
         for (int i = 0; i < Instrument::groupFrom; ++i)
-            many.add (fake ("Synth " + juce::String (i), i % 2 == 0 ? "VST3" : "AudioUnit", i % 3 == 0 ? "Acme" : "Beta Labs"));
+            many.add (fake ("Synth " + torq::String (i), i % 2 == 0 ? "VST3" : "AudioUnit", i % 3 == 0 ? "Acme" : "Beta Labs"));
 
-        Instrument::addMenu (manyMenu, many, [&chosen] (const juce::PluginDescription& d) { chosen = d; });
-        juce::StringArray manyTexts;
+        Instrument::addMenu (manyMenu, many, [&chosen] (const torq::PluginDescription& d) { chosen = d; });
+        torq::StringArray manyTexts;
 
-        for (juce::PopupMenu::MenuItemIterator it (manyMenu); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (manyMenu); it.next();)
             manyTexts.add (it.getItem().text + (it.getItem().subMenu != nullptr ? " >" : ""));
 
         const auto flat = fewTexts.size() == 3 && fewTexts[0] == "Torqwave Synth (built in)" && fewTexts[1] == "Zed (VST3, Acme)" && fewTexts[2] == "Alpha (VST3, Beta Labs)" && fewSubmenus == 0;
         const auto grouped = manyTexts.size() == 3 && manyTexts[0] == "Torqwave Synth (built in)" && manyTexts[1] == "Audio Units >" && manyTexts[2] == "VST3 >";
-        const auto byFormat = mixedTexts == juce::StringArray { "Torqwave Synth (built in)", "Audio Units >", "VST3 >" };
+        const auto byFormat = mixedTexts == torq::StringArray { "Torqwave Synth (built in)", "Audio Units >", "VST3 >" };
         check (flat && grouped && byFormat, "instrument tracks: the instrument menu lists a few scanned instruments of one format flat with their format and maker, and many, "
                                             "or a few in two formats, under a submenu a format and a maker, the built-in always first ("
                                             + fewTexts.joinIntoString (", ") + " / " + mixedTexts.joinIntoString (", ") + " / " + manyTexts.joinIntoString (", ") + ")");
@@ -1217,7 +1217,7 @@ namespace
         check (builtInFirst && added && loaded && engine.getTrackEffects().getInstrument (trackId) == nullptr,
                "instrument tracks: the known instruments start with the Torqwave Synth (built in); Add Instrument Track adds a track named after "
                "it, selected, with the instrument first in its chain, and Remove Instrument takes it out"
-                   + juce::String (builtInFirst ? "" : " [known]") + (added ? "" : " [added]") + (loaded ? "" : " [loaded]"));
+                   + torq::String (builtInFirst ? "" : " [known]") + (added ? "" : " [added]") + (loaded ? "" : " [loaded]"));
         engine.clearTrackEffects();
     }
 }
@@ -1238,7 +1238,7 @@ namespace
         s.addTrack();
         s.addInstrumentTrack();
         s.addTrack();
-        const auto wav = juce::File ("/tmp/beat.wav");
+        const auto wav = torq::File ("/tmp/beat.wav");
         SessionEdits::addClip (s, 0, wav, constant (48000, 0.25f), 96000);
         NoteClip pattern;
         pattern.length = 96000;
@@ -1286,12 +1286,12 @@ namespace
         withBus.addBus();
         withBus.addFolder();
         const auto refused = ! SessionEdits::setTrackMusical (withBus, withBus.tracks[3].id, true) && ! SessionEdits::setTrackMusical (withBus, withBus.tracks[4].id, true);
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         formats.registerBasicFormats();
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto saved = SessionFile::save (s, file).isEmpty();
         const auto reloaded = SessionFile::load (file, formats);
-        auto xml = juce::XmlDocument::parse (file);
+        auto xml = torq::XmlDocument::parse (file);
 
         for (auto* t : xml->getChildWithTagNameIterator ("TRACK"))
             t->removeAttribute ("musical");
@@ -1320,14 +1320,14 @@ namespace
         pattern.notes = { { 60, 0, 24000, 0.8f }, { 120, 6500, 12000, 0.5f }, { 64, 11000, 24000, 1.0f } };
         const auto id = SessionEdits::placeNoteClip (s, 0, pattern, 96000);
         const auto notes = [&] { return s.tracks[0].noteClips[0].notes; };
-        const auto pitches = [&] { juce::String t; for (auto& n : notes()) t << n.pitch << " "; return t.trim(); };
+        const auto pitches = [&] { torq::String t; for (auto& n : notes()) t << n.pitch << " "; return t.trim(); };
 
         const auto up = SessionEdits::transposeNotes (s, { id }, 12) == 1 && pitches() == "72 127 76";
         const auto still = SessionEdits::transposeNotes (s, { id }, 0) == 0 && SessionEdits::transposeNotes (s, { 999 }, 5) == 0;
         const auto down = SessionEdits::transposeNotes (s, { id }, -80) == 1 && pitches() == "0 47 0";
         check (up && still && down, "notes across clips: transposed by semitones, each pitch kept to 0 to 127 (" + pitches() + "); nothing by 0 or for no such clip");
 
-        const auto velocities = [&] { juce::String t; for (auto& n : notes()) t << juce::roundToInt (n.velocity * 127.0f) << " "; return t.trim(); };
+        const auto velocities = [&] { torq::String t; for (auto& n : notes()) t << torq::roundToInt (n.velocity * 127.0f) << " "; return t.trim(); };
         const auto set = SessionEdits::setNotesVelocity (s, { id }, 100, 1.0) == 1 && velocities() == "100 100 100";
         const auto scaled = SessionEdits::setNotesVelocity (s, { id }, 0, 0.5) == 1 && velocities() == "50 50 50";
         const auto clamped = SessionEdits::setNotesVelocity (s, { id }, 0, 4.0) == 1 && velocities() == "127 127 127"
@@ -1336,42 +1336,42 @@ namespace
 
         // Lines every 6000 session frames: a note at 6500 of a clip at 96000 goes to 6000, one at
         // 11000 to 12000; a line before the timeline's start is not crossed.
-        const auto lines = [] (juce::int64 frame) { return (juce::int64) std::llround ((double) frame / 6000.0) * 6000; };
+        const auto lines = [] (torq::int64 frame) { return (torq::int64) std::llround ((double) frame / 6000.0) * 6000; };
         const auto quantized = SessionEdits::quantizeNotes (s, { id }, lines) == 1;
-        const auto starts = [&] { juce::String t; for (auto& n : notes()) t << n.start << " "; return t.trim(); };
+        const auto starts = [&] { torq::String t; for (auto& n : notes()) t << n.start << " "; return t.trim(); };
         const auto onLines = starts() == "0 6000 12000" && SessionEdits::quantizeNotes (s, { id }, lines) == 0;
         SessionEdits::moveNoteClip (s, id, 0, 2000);   // the clip's origin at 2000: a note at 0 (frame 2000) rounds to 0, kept at the start
         const auto kept = SessionEdits::quantizeNotes (s, { id }, lines) == 1 && starts() == "0 4000 10000";
         check (quantized && onLines && kept, "notes across clips: quantized to the nearest session line (" + starts() + "), a note never before the clip's timeline start");
     }
-    juce::File writeFloatWav (const juce::File& file, const juce::AudioBuffer<float>& audio)
+    torq::File writeFloatWav (const torq::File& file, const torq::AudioBuffer<float>& audio)
     {
         file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-        auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
-                                                                          .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+        auto writer = torq::WavAudioFormat().createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
+                                                                          .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint));
         if (writer != nullptr)
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
 
         return file;
     }
 
-    std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chainFor (juce::uint32 trackId, const juce::XmlElement& effects)
+    std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chainFor (torq::uint32 trackId, const torq::XmlElement& effects)
     {
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> xml;
-        xml[trackId] = std::make_unique<juce::XmlElement> (effects);
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> xml;
+        xml[trackId] = std::make_unique<torq::XmlElement> (effects);
         return xml;
     }
 
     /** Torqwave Sampler on a session's track: a clip sliced onto it, the chain loaded afresh, the tempo, Generate from Instrument, a sequence's voice. */
     void testSampler (AudioEngine& engine)
     {
-        const auto folder = juce::File::createTempFile ("samplertrack");
+        const auto folder = torq::File::createTempFile ("samplertrack");
         folder.createDirectory();
 
         // Two seconds of hits: bursts of a falling tone, left and right a little different, at uneven times.
         constexpr int loopFrames = 96000;
-        juce::AudioBuffer<float> loop (2, loopFrames);
+        torq::AudioBuffer<float> loop (2, loopFrames);
         loop.clear();
 
         for (const auto [when, hz, level] : { std::tuple { 0.0, 90.0, 0.8 }, std::tuple { 0.25, 1800.0, 0.3 }, std::tuple { 0.5, 220.0, 0.6 }, std::tuple { 0.75, 2400.0, 0.3 },
@@ -1379,7 +1379,7 @@ namespace
             for (int i = 0; i < 9000; ++i)
             {
                 const auto t = i / rate;
-                const auto x = level * std::exp (-t * 28.0) * std::sin (juce::MathConstants<double>::twoPi * hz * t * (1.0 + 0.3 * std::exp (-t * 60.0)));
+                const auto x = level * std::exp (-t * 28.0) * std::sin (torq::MathConstants<double>::twoPi * hz * t * (1.0 + 0.3 * std::exp (-t * 60.0)));
                 const auto at = (int) (when * rate) + i;
                 loop.addSample (0, at, (float) x);
                 loop.addSample (1, at, (float) (0.8 * x));
@@ -1403,7 +1403,7 @@ namespace
         const auto asAudio = play (s, 0, total, 512, nullptr);
 
         // Slice to Sampler Track, its chain loaded as the app loads it: the session sounds as it did.
-        juce::String error;
+        torq::String error;
         const auto sound = SamplerTrack::soundOf (s, 9001, error);
         const auto made = sound.has_value() ? SamplerTrack::make (*sound, true) : SamplerTrack::Made();
 
@@ -1425,7 +1425,7 @@ namespace
 
         if (notes != nullptr)
         {
-            std::vector<juce::int64> cuts { notes->position + notes->length };
+            std::vector<torq::int64> cuts { notes->position + notes->length };
 
             for (auto& n : notes->notes)
                 cuts.push_back (notes->position + n.start);
@@ -1433,13 +1433,13 @@ namespace
             slices = (int) notes->notes.size();
 
             for (int i = 0; i < total; ++i)
-                if (std::none_of (cuts.begin(), cuts.end(), [i] (juce::int64 cut) { return std::abs ((juce::int64) i - cut) < 72; }))
-                    apart = juce::jmax (apart, std::abs (asNotes.getSample (0, i) - asAudio.getSample (0, i)), std::abs (asNotes.getSample (1, i) - asAudio.getSample (1, i)));
+                if (std::none_of (cuts.begin(), cuts.end(), [i] (torq::int64 cut) { return std::abs ((torq::int64) i - cut) < 72; }))
+                    apart = torq::jmax (apart, std::abs (asNotes.getSample (0, i) - asAudio.getSample (0, i)), std::abs (asNotes.getSample (1, i) - asAudio.getSample (1, i)));
         }
 
         check (loadErrors.isEmpty() && chain.getInstrument (placed.trackId) != nullptr && slices == 8 && apart < 1.0e-5f && rms (asAudio, 24000, 4000) > 0.05,
-               "sampler on a track: a clip of eight hits sliced to a sampler track plays, from its " + juce::String (slices) + " notes with the audio clip muted, what the clip played: within "
-                   + juce::String (juce::Decibels::gainToDecibels (apart), 1) + " dB away from the cuts (1.5 ms either side of each)");
+               "sampler on a track: a clip of eight hits sliced to a sampler track plays, from its " + torq::String (slices) + " notes with the audio clip muted, what the clip played: within "
+                   + torq::String (torq::Decibels::gainToDecibels (apart), 1) + " dB away from the cuts (1.5 ms either side of each)");
 
         // The chain a freeze, bounce or mixdown loads afresh from the session's XML mixes the same, at any block size.
         {
@@ -1453,15 +1453,15 @@ namespace
                    "sampler on a track: the chain a freeze, bounce or mixdown loads afresh from the session mixes the same as the one playing, bit for bit, in blocks of 512 and of 100");
 
             // Generate from Instrument: the sampler from its state, a slice's key played.
-            juce::PluginDescription description;
+            torq::PluginDescription description;
 
             for (auto& d : BuiltInEffects::getDescriptions())
                 if (d.fileOrIdentifier == BuiltInEffects::samplerId)
                     description = d;
 
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             chain.getInstrument (placed.trackId)->getStateInformation (state);
-            juce::AudioBuffer<float> generated;
+            torq::AudioBuffer<float> generated;
             const auto renderError = Instrument::render (engine.pluginFormatManager, description, state, Instrument::together ({ 36 }, 0.2, 0.5, 1.0f), rate, 2, generated);
             auto firstSlice = generated.getNumSamples() == 24000;
 
@@ -1474,15 +1474,15 @@ namespace
             // A sequence saved with the sampler as its voice brings it back, samples and all.
             auto q = SequenceFile::fromClip (sliced, placed.clipId, chain.createXml (placed.trackId));
             const auto file = folder.getChildFile ("Hits.tqseq");
-            const auto saveError = q.has_value() ? SequenceFile::save (*q, file) : juce::String ("no sequence");
-            juce::String loadError;
+            const auto saveError = q.has_value() ? SequenceFile::save (*q, file) : torq::String ("no sequence");
+            torq::String loadError;
             const auto back = SequenceFile::load (file, loadError);
             SessionState other;
             other.sampleRate = rate;
             const auto dropped = back.has_value() ? SequenceFile::place (other, *back, -1, 0, false) : SequenceFile::Placed();
             TrackEffects voice;
             const auto voiceErrors = dropped.effects != nullptr ? OfflineRender::loadTrackEffects (chainFor (dropped.trackId, *dropped.effects), engine.pluginFormatManager, rate, voice)
-                                                                : juce::String ("no voice");
+                                                                : torq::String ("no voice");
             auto* voiced = dynamic_cast<BuiltInEffects::SamplerProcessor*> (voice.getInstrument (dropped.trackId));
 
             check (saveError.isEmpty() && loadError.isEmpty() && voiceErrors.isEmpty() && voiced != nullptr && voiced->getZones().size() == 8 && voiced->getZones()[0].sample != nullptr
@@ -1492,8 +1492,8 @@ namespace
 
         // Its LFO in note values follows the session's tempo.
         {
-            juce::AudioBuffer<float> steady (1, 5 * 48000);
-            juce::FloatVectorOperations::fill (steady.getWritePointer (0), 0.5f, steady.getNumSamples());
+            torq::AudioBuffer<float> steady (1, 5 * 48000);
+            torq::FloatVectorOperations::fill (steady.getWritePointer (0), 0.5f, steady.getNumSamples());
             const auto steadyFile = writeFloatWav (folder.getChildFile ("Steady.wav"), steady);
             auto sampler = std::make_unique<BuiltInEffects::SamplerProcessor>();
             Sampler::Zone z;
@@ -1515,15 +1515,15 @@ namespace
             effects.prepare (rate);
             const auto slotId = effects.add (trackId, std::move (sampler));
 
-            auto dips = [] (const juce::AudioBuffer<float>& out)
+            auto dips = [] (const torq::AudioBuffer<float>& out)
             {
                 const auto* x = out.getReadPointer (0);
                 auto low = 1.0e9f, high = 0.0f;
 
                 for (int i = 1000; i < out.getNumSamples() - 1000; ++i)
                 {
-                    low = juce::jmin (low, x[i]);
-                    high = juce::jmax (high, x[i]);
+                    low = torq::jmin (low, x[i]);
+                    high = torq::jmax (high, x[i]);
                 }
 
                 const auto middle = 0.5f * (low + high);
@@ -1547,16 +1547,16 @@ namespace
             t.tracks[0].effectEnvelopes.push_back ({ slotId, "level", Envelope { { { 0, down }, { 4 * 48000, down } } } });
             const auto quiet = rms (play (t, 0, 48000, 512, &effects), 2000, 40000);
 
-            check (at120 == 8 && at90 == 6 && std::abs (juce::Decibels::gainToDecibels (quiet / full) + 20.0) < 0.2,
-                   "sampler on a track: its LFO at 1/4 dips the level " + juce::String (at120) + " times in four seconds at the session's 120 BPM and " + juce::String (at90)
-                       + " at 90; an envelope on its Level 20 dB down plays " + juce::String (juce::Decibels::gainToDecibels (quiet / full), 1) + " dB");
+            check (at120 == 8 && at90 == 6 && std::abs (torq::Decibels::gainToDecibels (quiet / full) + 20.0) < 0.2,
+                   "sampler on a track: its LFO at 1/4 dips the level " + torq::String (at120) + " times in four seconds at the session's 120 BPM and " + torq::String (at90)
+                       + " at 90; an envelope on its Level 20 dB down plays " + torq::String (torq::Decibels::gainToDecibels (quiet / full), 1) + " dB");
         }
 
         folder.deleteRecursively();
     }
 }
 
-bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool writeFixtures)
+bool writeSessionReference (AudioEngine& engine, const torq::File& folder, bool writeFixtures)
 {
     // Sessions with Torqwave Synth on their tracks, kept as fixtures (Tests/Fixtures/SynthSessions)
     // written once by the 0.22.0 engine, so a later build plays the files that one saved and can
@@ -1567,8 +1567,8 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
     // goes to hashes.txt in the folder. A fixture missing is a failure; --write-session-fixtures
     // writes them, and only where none is.
     folder.createDirectory();
-    const auto fixtures = juce::File::getCurrentWorkingDirectory().getChildFile ("Tests/Fixtures/SynthSessions");
-    juce::PluginDescription synthDescription;
+    const auto fixtures = torq::File::getCurrentWorkingDirectory().getChildFile ("Tests/Fixtures/SynthSessions");
+    torq::PluginDescription synthDescription;
 
     for (auto& d : BuiltInEffects::getDescriptions())
         if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
@@ -1576,22 +1576,22 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
 
     struct Part
     {
-        juce::String patch;                                            // a factory or Complex patch, or empty to set by hand
-        std::vector<std::pair<juce::String, float>> settings;          // plain values set after it
+        torq::String patch;                                            // a factory or Complex patch, or empty to set by hand
+        std::vector<std::pair<torq::String, float>> settings;          // plain values set after it
         std::vector<ClipNote> notes;
-        std::vector<std::pair<juce::String, Envelope>> automation;     // parameter, its envelope (0 to 1)
+        std::vector<std::pair<torq::String, Envelope>> automation;     // parameter, its envelope (0 to 1)
         std::vector<ControllerLane> lanes;
     };
 
-    const auto phrase = [] (std::vector<int> keys, juce::int64 step, juce::int64 hold, float velocity)
+    const auto phrase = [] (std::vector<int> keys, torq::int64 step, torq::int64 hold, float velocity)
     {
         std::vector<ClipNote> n;
-        juce::int64 at = 0;
+        torq::int64 at = 0;
 
         for (auto k : keys)
         {
             n.push_back ({ k, at, hold, velocity });
-            velocity = juce::jlimit (0.2f, 1.0f, velocity * 0.87f + 0.11f);
+            velocity = torq::jlimit (0.2f, 1.0f, velocity * 0.87f + 0.11f);
             at += step;
         }
 
@@ -1629,11 +1629,11 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
     sessions[2].back().automation = { { "macro3", ramp (0.0f, 1.0f) } };
     sessions[2].back().lanes = { ControllerLane { 1, Envelope { { { 0, 0.5f }, { 280000, 0.0f } } } } };
 
-    juce::StringArray lines;
+    torq::StringArray lines;
 
     for (size_t n = 0; n < sessions.size(); ++n)
     {
-        const auto file = fixtures.getChildFile ("session-" + juce::String ((int) n) + ".tqsession");
+        const auto file = fixtures.getChildFile ("session-" + torq::String ((int) n) + ".tqsession");
 
         if (file.existsAsFile() == writeFixtures)
         {
@@ -1652,7 +1652,7 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
 
             for (auto& piece : sessions[n])
             {
-                juce::String error;
+                torq::String error;
                 auto instance = engine.pluginFormatManager.createPluginInstance (synthDescription, rate, 512, error);
                 auto* synth = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (instance.get());
 
@@ -1678,7 +1678,7 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
                     SessionEdits::setEnvelope (s, trackId, AutomationTarget::effect (slot, id), envelope);
             }
 
-            if (const auto error = SessionFile::save (s, file, [&effects] (juce::uint32 id) { return effects.createXml (id); }); error.isNotEmpty())
+            if (const auto error = SessionFile::save (s, file, [&effects] (torq::uint32 id) { return effects.createXml (id); }); error.isNotEmpty())
             {
                 std::cout << "FAILED session " << n << ": " << error << std::endl;
                 return false;
@@ -1686,28 +1686,28 @@ bool writeSessionReference (AudioEngine& engine, const juce::File& folder, bool 
         }
 
         const auto loaded = SessionFile::load (file, engine.formatManager);
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> xml;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> xml;
 
         for (auto& [id, chain] : loaded.effects)
             if (chain != nullptr)
-                xml[id] = std::make_unique<juce::XmlElement> (*chain);
+                xml[id] = std::make_unique<torq::XmlElement> (*chain);
 
         TrackEffects chains;
         const auto errors = OfflineRender::loadTrackEffects (xml, engine.pluginFormatManager, rate, chains);
         const auto out = play (loaded.state, 0, 288000, 512, &chains);
-        juce::uint64 hash = 1469598103934665603ull;
+        torq::uint64 hash = 1469598103934665603ull;
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             for (int i = 0; i < out.getNumSamples(); ++i)
             {
-                juce::uint32 bits;
+                torq::uint32 bits;
                 const auto sample = out.getSample (ch, i);
                 std::memcpy (&bits, &sample, sizeof (bits));
                 hash = (hash ^ bits) * 1099511628211ull;
             }
 
-        lines.add (file.getFileName() + "|" + juce::String ((int) loaded.state.tracks.size()) + " tracks|" + (loaded.error + errors).trim()
-                   + "|rms " + juce::String (rms (out, 0, out.getNumSamples()), 5) + "|" + juce::String::toHexString ((juce::int64) hash));
+        lines.add (file.getFileName() + "|" + torq::String ((int) loaded.state.tracks.size()) + " tracks|" + (loaded.error + errors).trim()
+                   + "|rms " + torq::String (rms (out, 0, out.getNumSamples()), 5) + "|" + torq::String::toHexString ((torq::int64) hash));
     }
 
     folder.getChildFile ("hashes.txt").replaceWithText (lines.joinIntoString ("\n") + "\n");

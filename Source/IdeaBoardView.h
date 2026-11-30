@@ -12,48 +12,48 @@ class AudioEngine;
     It plays through each sequence's own voice, beside the session, at the session's tempo or
     its own. Send to Session lays the scenes out in the session. The board is saved as it
     changes, in its file in the Boards folder. */
-class IdeaBoardView final : public juce::Component,
-                            public juce::DragAndDropTarget,
-                            public juce::FileDragAndDropTarget,
-                            private juce::Timer
+class IdeaBoardView final : public torq::Component,
+                            public torq::DragAndDropTarget,
+                            public torq::FileDragAndDropTarget,
+                            private torq::Timer
 {
 public:
     explicit IdeaBoardView (AudioEngine&);
     ~IdeaBoardView() override;
 
     std::function<void (const IdeaBoard&)> onSendToSession;
-    std::function<void (const juce::File&)> onEdit;                 // a cell's sequence, to open in the Sequencer
-    std::function<void (juce::AudioProcessor*)> onPluginRemoved;   // its window to close
+    std::function<void (const torq::File&)> onEdit;                 // a cell's sequence, to open in the Sequencer
+    std::function<void (torq::AudioProcessor*)> onPluginRemoved;   // its window to close
 
     const IdeaBoard& getBoard() const noexcept             { return board; }
-    const juce::File& getFile() const noexcept             { return file; }
+    const torq::File& getFile() const noexcept             { return file; }
     SequencerPlayer& getPlayer() noexcept                  { return player; }
     const IdeaBoardLauncher& getLauncher() const noexcept  { return launcher; }
 
     /** For tests and the menus: what the clicks do. */
-    void openBoard (const IdeaBoard&, const juce::File&);
-    void setCell (int part, int scene, const juce::File& sequence);
+    void openBoard (const IdeaBoard&, const torq::File&);
+    void setCell (int part, int scene, const torq::File& sequence);
     void clickCell (int part, int scene);
     void clickScene (int scene);
     void clickPart (int part);
     void stopAll();
 
     /** A cell's length as it is shown: "1 bar", "2 bars", "1.50 bars". */
-    static juce::String lengthText (double bars);
+    static torq::String lengthText (double bars);
 
     /** The cell under a point ({ -1, -1 } for none), and a cell's bounds. */
-    IdeaBoard::Cell cellAt (juce::Point<int>) const;
-    juce::Rectangle<int> cellBounds (int part, int scene) const;
+    IdeaBoard::Cell cellAt (torq::Point<int>) const;
+    torq::Rectangle<int> cellBounds (int part, int scene) const;
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
 
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
-    bool isInterestedInFileDrag (const juce::StringArray&) override;
-    void filesDropped (const juce::StringArray&, int x, int y) override;
+    bool isInterestedInFileDrag (const torq::StringArray&) override;
+    void filesDropped (const torq::StringArray&, int x, int y) override;
 
 private:
     void timerCallback() override;
@@ -68,31 +68,31 @@ private:
     void showOpenChooser();
     void openLatest();
     double rate() const;
-    juce::Rectangle<int> gridArea() const;
+    torq::Rectangle<int> gridArea() const;
 
     AudioEngine& engine;
     IdeaBoard board;
-    juce::File file;
+    torq::File file;
     IdeaBoardLauncher launcher;
     SequencerPlayer player;
-    juce::AudioSourcePlayer devicePlayer;
+    torq::AudioSourcePlayer devicePlayer;
 
     SessionState base;                                              // a track for each cell, no clips
-    std::map<IdeaBoard::Cell, juce::uint32> trackOf;
+    std::map<IdeaBoard::Cell, torq::uint32> trackOf;
     std::map<IdeaBoard::Cell, SequenceFile::Sequence> sequences;
-    std::map<IdeaBoard::Cell, juce::String> loadedFrom;             // each cell's file and its time, as loaded
-    std::map<juce::uint32, std::shared_ptr<bool>> loading;          // each track's voice loading: false once it goes
+    std::map<IdeaBoard::Cell, torq::String> loadedFrom;             // each cell's file and its time, as loaded
+    std::map<torq::uint32, std::shared_ptr<bool>> loading;          // each track's voice loading: false once it goes
 
-    juce::TextButton newButton { "New..." }, openButton { "Open..." }, addPartButton { "+ Part" }, addSceneButton { "+ Scene" },
+    torq::TextButton newButton { "New..." }, openButton { "Open..." }, addPartButton { "+ Part" }, addSceneButton { "+ Scene" },
                      stopButton { "Stop All" }, sendButton { "Send to Session" };
-    juce::ToggleButton sessionTempoButton { "Session tempo" };
-    juce::Slider tempoSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-    juce::Label title, where;
-    std::unique_ptr<juce::FileChooser> chooser;
+    torq::ToggleButton sessionTempoButton { "Session tempo" };
+    torq::Slider tempoSlider { torq::Slider::IncDecButtons, torq::Slider::TextBoxLeft };
+    torq::Label title, where;
+    std::unique_ptr<torq::FileChooser> chooser;
     IdeaBoard::Cell dropTarget { -1, -1 };
 
     static constexpr int rowHeight = 30, headerHeight = 28, partWidth = 120;
 
-    JUCE_DECLARE_WEAK_REFERENCEABLE (IdeaBoardView)
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IdeaBoardView)
+    TORQ_DECLARE_WEAK_REFERENCEABLE (IdeaBoardView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IdeaBoardView)
 };

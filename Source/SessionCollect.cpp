@@ -3,16 +3,16 @@
 
 namespace SessionCollect
 {
-Plan plan (const SessionState& s, const juce::File& audioFolder)
+Plan plan (const SessionState& s, const torq::File& audioFolder)
 {
     Plan p;
     p.state = s;
-    std::map<juce::String, juce::File> placed;   // full path of each file used, and where it goes
-    std::set<juce::String> taken;                // names already given in the folder, ignoring case
+    std::map<torq::String, torq::File> placed;   // full path of each file used, and where it goes
+    std::set<torq::String> taken;                // names already given in the folder, ignoring case
 
-    const auto place = [&] (juce::File& f)
+    const auto place = [&] (torq::File& f)
     {
-        if (f == juce::File())
+        if (f == torq::File())
             return;
 
         if (! f.existsAsFile())
@@ -23,12 +23,12 @@ Plan plan (const SessionState& s, const juce::File& audioFolder)
 
         auto& to = placed[f.getFullPathName()];
 
-        if (to == juce::File())
+        if (to == torq::File())
         {
             auto name = f.getFileName();
 
             for (int n = 2; taken.count (name.toLowerCase()) > 0; ++n)
-                name = f.getFileNameWithoutExtension() + " " + juce::String (n) + f.getFileExtension();
+                name = f.getFileNameWithoutExtension() + " " + torq::String (n) + f.getFileExtension();
 
             taken.insert (name.toLowerCase());
             to = audioFolder.getChildFile (name);
@@ -55,9 +55,9 @@ Plan plan (const SessionState& s, const juce::File& audioFolder)
     return p;
 }
 
-juce::String save (const SessionState& s, const juce::File& sessionFile,
-                   const std::function<std::unique_ptr<juce::XmlElement> (juce::uint32 trackId)>& trackEffects,
-                   juce::StringArray& missing)
+torq::String save (const SessionState& s, const torq::File& sessionFile,
+                   const std::function<std::unique_ptr<torq::XmlElement> (torq::uint32 trackId)>& trackEffects,
+                   torq::StringArray& missing)
 {
     const auto folder = sessionFile.getParentDirectory().getChildFile ("Audio");
     auto p = plan (s, folder);
@@ -71,10 +71,10 @@ juce::String save (const SessionState& s, const juce::File& sessionFile,
             return "Could not copy " + from.getFullPathName() + " to " + to.getFullPathName();
 
     // The samples its samplers play go with it too, into Audio/Samples, and the copy names those.
-    juce::String sampleError;
-    std::vector<std::pair<juce::File, juce::File>> samples;
+    torq::String sampleError;
+    std::vector<std::pair<torq::File, torq::File>> samples;
 
-    const auto withSamples = [&] (juce::uint32 trackId)
+    const auto withSamples = [&] (torq::uint32 trackId)
     {
         auto effects = trackEffects ? trackEffects (trackId) : nullptr;
 

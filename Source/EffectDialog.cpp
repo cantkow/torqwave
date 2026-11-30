@@ -16,7 +16,7 @@ namespace
     }
 
     /** Wheel notches from a wheel move: a mouse wheel's click is one, a trackpad's fractions add up. */
-    double notchesOf (const juce::MouseWheelDetails& wheel, double& leftOver)
+    double notchesOf (const torq::MouseWheelDetails& wheel, double& leftOver)
     {
         auto delta = std::abs (wheel.deltaY) >= std::abs (wheel.deltaX) ? wheel.deltaY : -wheel.deltaX;
 
@@ -35,13 +35,13 @@ namespace
 
 //==============================================================================
 /** A number: a slider with its value beside it. */
-class EffectDialog::Number final : public juce::Slider
+class EffectDialog::Number final : public torq::Slider
 {
 public:
     explicit Number (const Field& f) : field (f)
     {
-        setSliderStyle (juce::Slider::LinearHorizontal);
-        setTextBoxStyle (juce::Slider::TextBoxRight, false, 90, rowHeight - 6);
+        setSliderStyle (torq::Slider::LinearHorizontal);
+        setTextBoxStyle (torq::Slider::TextBoxRight, false, 90, rowHeight - 6);
         setRange (f.min, f.max, 0.0);
 
         // Wide ranges of positive values (frequencies, times) spread evenly in ratio rather than in steps.
@@ -49,32 +49,32 @@ public:
             setSkewFactorFromMidPoint (std::sqrt (f.min * f.max));
 
         setNumDecimalPlacesToDisplay (f.decimals);
-        setValue (f.value, juce::dontSendNotification);
+        setValue (f.value, torq::dontSendNotification);
         setDoubleClickReturnValue (true, f.value);
         setWantsKeyboardFocus (true);
     }
 
     double getShownValue() const      { return rounded (getValue(), field.decimals); }
 
-    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
     {
         if (! isEnabled())
             return;
 
         if (const auto notches = notchesOf (wheel, leftOver); notches != 0.0)
-            setValue (nudged (field, getValue(), notches, e.mods.isShiftDown()), juce::sendNotificationSync);
+            setValue (nudged (field, getValue(), notches, e.mods.isShiftDown()), torq::sendNotificationSync);
     }
 
-    bool keyPressed (const juce::KeyPress& key) override
+    bool keyPressed (const torq::KeyPress& key) override
     {
         const auto code = key.getKeyCode();
-        const auto up = code == juce::KeyPress::upKey || code == juce::KeyPress::rightKey;
-        const auto down = code == juce::KeyPress::downKey || code == juce::KeyPress::leftKey;
+        const auto up = code == torq::KeyPress::upKey || code == torq::KeyPress::rightKey;
+        const auto down = code == torq::KeyPress::downKey || code == torq::KeyPress::leftKey;
 
         if (! up && ! down)
             return false;   // Space, Return and Escape go to the dialog
 
-        setValue (nudged (field, getValue(), up ? 1.0 : -1.0, key.getModifiers().isShiftDown()), juce::sendNotificationSync);
+        setValue (nudged (field, getValue(), up ? 1.0 : -1.0, key.getModifiers().isShiftDown()), torq::sendNotificationSync);
         return true;
     }
 
@@ -86,28 +86,28 @@ private:
 namespace
 {
     /** A choice: a menu the wheel steps through, which leaves Space to the dialog. */
-    class Choice final : public juce::ComboBox
+    class Choice final : public torq::ComboBox
     {
     public:
         explicit Choice (const EffectDialog::Field& f)
         {
             addItemList (f.choices, 1);
-            setSelectedItemIndex (juce::jlimit (0, f.choices.size() - 1, (int) std::lround (f.value)), juce::dontSendNotification);
+            setSelectedItemIndex (torq::jlimit (0, f.choices.size() - 1, (int) std::lround (f.value)), torq::dontSendNotification);
         }
 
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+        void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails& wheel) override
         {
             if (! isEnabled())
                 return;
 
             // Wheel down moves down the list, as the menu shows it.
             if (const auto notches = notchesOf (wheel, leftOver); notches != 0.0)
-                setSelectedItemIndex (juce::jlimit (0, getNumItems() - 1, getSelectedItemIndex() - (int) notches), juce::sendNotificationSync);
+                setSelectedItemIndex (torq::jlimit (0, getNumItems() - 1, getSelectedItemIndex() - (int) notches), torq::sendNotificationSync);
         }
 
-        bool keyPressed (const juce::KeyPress& key) override
+        bool keyPressed (const torq::KeyPress& key) override
         {
-            return key != juce::KeyPress (juce::KeyPress::spaceKey) && juce::ComboBox::keyPressed (key);
+            return key != torq::KeyPress (torq::KeyPress::spaceKey) && torq::ComboBox::keyPressed (key);
         }
 
     private:
@@ -118,7 +118,7 @@ namespace
 namespace
 {
     /** Text: leaves Space, Return and Escape to the dialog. */
-    class Text final : public juce::TextEditor
+    class Text final : public torq::TextEditor
     {
     public:
         explicit Text (const EffectDialog::Field& f)
@@ -127,13 +127,13 @@ namespace
             setText (f.text, false);
         }
 
-        bool keyPressed (const juce::KeyPress& key) override
+        bool keyPressed (const torq::KeyPress& key) override
         {
-            if (key == juce::KeyPress (juce::KeyPress::spaceKey) || key == juce::KeyPress (juce::KeyPress::returnKey)
-                || key == juce::KeyPress (juce::KeyPress::escapeKey))
+            if (key == torq::KeyPress (torq::KeyPress::spaceKey) || key == torq::KeyPress (torq::KeyPress::returnKey)
+                || key == torq::KeyPress (torq::KeyPress::escapeKey))
                 return false;
 
-            return juce::TextEditor::keyPressed (key);
+            return torq::TextEditor::keyPressed (key);
         }
     };
 }
@@ -141,21 +141,21 @@ namespace
 struct EffectDialog::Row
 {
     Field field;
-    juce::Label label;
+    torq::Label label;
     std::unique_ptr<Number> number;
-    std::unique_ptr<juce::ComboBox> menu;
-    std::unique_ptr<juce::TextEditor> text;
+    std::unique_ptr<torq::ComboBox> menu;
+    std::unique_ptr<torq::TextEditor> text;
 
-    juce::Component& control() const
+    torq::Component& control() const
     {
         if (number != nullptr)
             return *number;
 
-        return menu != nullptr ? static_cast<juce::Component&> (*menu) : *text;
+        return menu != nullptr ? static_cast<torq::Component&> (*menu) : *text;
     }
 };
 
-EffectDialog::Field EffectDialog::Field::textField (juce::String id, juce::String label, juce::String text, juce::String allowed, int maxLength)
+EffectDialog::Field EffectDialog::Field::textField (torq::String id, torq::String label, torq::String text, torq::String allowed, int maxLength)
 {
     Field f;
     f.id = std::move (id);
@@ -175,13 +175,13 @@ double EffectDialog::nudged (const Field& f, double value, double notches, bool 
     // From a value off the step's grid, the first step lands on it.
     auto next = value + notches * step;
     next = std::round (next / step) * step;
-    return juce::jlimit (f.min, f.max, rounded (next, f.decimals + (fine ? 1 : 0)));
+    return torq::jlimit (f.min, f.max, rounded (next, f.decimals + (fine ? 1 : 0)));
 }
 
 EffectDialog::EffectDialog (Options o) : options (std::move (o))
 {
-    message.setText (options.message, juce::dontSendNotification);
-    message.setJustificationType (juce::Justification::topLeft);
+    message.setText (options.message, torq::dontSendNotification);
+    message.setJustificationType (torq::Justification::topLeft);
     message.setMinimumHorizontalScale (1.0f);
     message.setBorderSize ({});   // drawn at the width its height is measured for
     addAndMakeVisible (message);
@@ -190,7 +190,7 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
     {
         auto row = std::make_unique<Row>();
         row->field = f;
-        row->label.setText (f.label, juce::dontSendNotification);
+        row->label.setText (f.label, torq::dontSendNotification);
         row->label.setMinimumHorizontalScale (0.8f);
         addAndMakeVisible (row->label);
 
@@ -238,7 +238,7 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
         bypass.setEnabled (preview.getToggleState());
 
         if (! preview.getToggleState())
-            bypass.setToggleState (false, juce::dontSendNotification);
+            bypass.setToggleState (false, torq::dontSendNotification);
 
         if (onPreview != nullptr)
             onPreview (preview.getToggleState());
@@ -249,8 +249,8 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
             onBypass (bypass.getToggleState());
     };
 
-    status.setColour (juce::Label::textColourId, findColour (juce::Label::textColourId).withAlpha (0.7f));
-    status.setFont (juce::FontOptions (12.0f));   // small enough for two lines in its row (a finding can be long)
+    status.setColour (torq::Label::textColourId, findColour (torq::Label::textColourId).withAlpha (0.7f));
+    status.setFont (torq::FontOptions (12.0f));   // small enough for two lines in its row (a finding can be long)
     status.setMinimumHorizontalScale (1.0f);
     addAndMakeVisible (status);
 
@@ -271,9 +271,9 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
     addChildComponent (extraButton);
 
     // The message's height at the dialog's width.
-    juce::AttributedString text;
+    torq::AttributedString text;
     text.append (options.message, message.getFont());
-    juce::TextLayout layout;
+    torq::TextLayout layout;
     layout.createLayout (text, (float) (width - 2 * margin));
     const auto messageHeight = options.message.isEmpty() ? 0 : (int) std::ceil (layout.getHeight()) + 4;
 
@@ -305,15 +305,15 @@ EffectDialog::Values EffectDialog::getValues() const
     return v;
 }
 
-juce::String EffectDialog::getText (const juce::String& id) const
+torq::String EffectDialog::getText (const torq::String& id) const
 {
     auto* t = getTextField (id);
-    return t != nullptr ? t->getText().trim() : juce::String();
+    return t != nullptr ? t->getText().trim() : torq::String();
 }
 
-std::map<juce::String, juce::String> EffectDialog::getTexts() const
+std::map<torq::String, torq::String> EffectDialog::getTexts() const
 {
-    std::map<juce::String, juce::String> texts;
+    std::map<torq::String, torq::String> texts;
 
     for (auto& r : rows)
         if (r->text != nullptr)
@@ -322,7 +322,7 @@ std::map<juce::String, juce::String> EffectDialog::getTexts() const
     return texts;
 }
 
-juce::TextEditor* EffectDialog::getTextField (const juce::String& id) const
+torq::TextEditor* EffectDialog::getTextField (const torq::String& id) const
 {
     for (auto& r : rows)
         if (r->field.id == id)
@@ -341,9 +341,9 @@ void EffectDialog::setValues (const Values& values)
             continue;
 
         if (r->number != nullptr)
-            r->number->setValue (found->second, juce::dontSendNotification);
+            r->number->setValue (found->second, torq::dontSendNotification);
         else
-            r->menu->setSelectedItemIndex (juce::jlimit (0, r->field.choices.size() - 1, (int) std::lround (found->second)), juce::dontSendNotification);
+            r->menu->setSelectedItemIndex (torq::jlimit (0, r->field.choices.size() - 1, (int) std::lround (found->second)), torq::dontSendNotification);
     }
 
     changed();
@@ -352,36 +352,36 @@ void EffectDialog::setValues (const Values& values)
 bool EffectDialog::isPreviewOn() const       { return preview.getToggleState(); }
 bool EffectDialog::isBypassed() const        { return bypass.getToggleState(); }
 
-void EffectDialog::setPreviewOn (bool on, juce::NotificationType n)
+void EffectDialog::setPreviewOn (bool on, torq::NotificationType n)
 {
     if (on == preview.getToggleState() || ! options.canPreview)
         return;
 
-    preview.setToggleState (on, juce::dontSendNotification);
+    preview.setToggleState (on, torq::dontSendNotification);
     bypass.setEnabled (on);
 
     if (! on)
-        bypass.setToggleState (false, juce::dontSendNotification);
+        bypass.setToggleState (false, torq::dontSendNotification);
 
-    if (n != juce::dontSendNotification && onPreview != nullptr)
+    if (n != torq::dontSendNotification && onPreview != nullptr)
         onPreview (on);
 }
 
-void EffectDialog::setBypassed (bool on, juce::NotificationType n)
+void EffectDialog::setBypassed (bool on, torq::NotificationType n)
 {
     if (on == bypass.getToggleState() || ! bypass.isEnabled())
         return;
 
-    bypass.setToggleState (on, juce::dontSendNotification);
+    bypass.setToggleState (on, torq::dontSendNotification);
 
-    if (n != juce::dontSendNotification && onBypass != nullptr)
+    if (n != torq::dontSendNotification && onBypass != nullptr)
         onBypass (on);
 }
 
-void EffectDialog::setStatus (const juce::String& s)   { status.setText (s, juce::dontSendNotification); }
-juce::String EffectDialog::getStatus() const           { return status.getText(); }
+void EffectDialog::setStatus (const torq::String& s)   { status.setText (s, torq::dontSendNotification); }
+torq::String EffectDialog::getStatus() const           { return status.getText(); }
 
-juce::Slider* EffectDialog::getSlider (const juce::String& id) const
+torq::Slider* EffectDialog::getSlider (const torq::String& id) const
 {
     for (auto& r : rows)
         if (r->field.id == id)
@@ -390,7 +390,7 @@ juce::Slider* EffectDialog::getSlider (const juce::String& id) const
     return nullptr;
 }
 
-juce::ComboBox* EffectDialog::getMenu (const juce::String& id) const
+torq::ComboBox* EffectDialog::getMenu (const torq::String& id) const
 {
     for (auto& r : rows)
         if (r->field.id == id)
@@ -431,25 +431,25 @@ void EffectDialog::apply()
 
 void EffectDialog::close()
 {
-    if (auto* window = findParentComponentOfClass<juce::DialogWindow>())
+    if (auto* window = findParentComponentOfClass<torq::DialogWindow>())
         window->exitModalState (0);
 }
 
-bool EffectDialog::keyPressed (const juce::KeyPress& key)
+bool EffectDialog::keyPressed (const torq::KeyPress& key)
 {
-    if (key == juce::KeyPress (juce::KeyPress::spaceKey))
+    if (key == torq::KeyPress (torq::KeyPress::spaceKey))
     {
         setPreviewOn (! isPreviewOn());
         return true;
     }
 
-    if (key == juce::KeyPress (juce::KeyPress::returnKey))
+    if (key == torq::KeyPress (torq::KeyPress::returnKey))
     {
         apply();
         return true;
     }
 
-    if (key == juce::KeyPress (juce::KeyPress::escapeKey))
+    if (key == torq::KeyPress (torq::KeyPress::escapeKey))
     {
         close();
         return true;
@@ -458,9 +458,9 @@ bool EffectDialog::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-void EffectDialog::paint (juce::Graphics& g)
+void EffectDialog::paint (torq::Graphics& g)
 {
-    g.fillAll (findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (findColour (torq::ResizableWindow::backgroundColourId));
 }
 
 void EffectDialog::resized()
@@ -469,9 +469,9 @@ void EffectDialog::resized()
 
     if (options.message.isNotEmpty())
     {
-        juce::AttributedString text;
+        torq::AttributedString text;
         text.append (options.message, message.getFont());
-        juce::TextLayout layout;
+        torq::TextLayout layout;
         layout.createLayout (text, (float) r.getWidth());
         message.setBounds (r.removeFromTop ((int) std::ceil (layout.getHeight()) + 4));
         r.removeFromTop (gap);
@@ -483,7 +483,7 @@ void EffectDialog::resized()
         r.removeFromTop (4);
         row->label.setBounds (line.removeFromLeft (labelWidth - gap));
         line.removeFromLeft (gap);
-        row->control().setBounds (row->number == nullptr ? line.withWidth (juce::jmin (line.getWidth(), 300)) : line);
+        row->control().setBounds (row->number == nullptr ? line.withWidth (torq::jmin (line.getWidth(), 300)) : line);
     }
 
     if (presets != nullptr)
@@ -505,7 +505,7 @@ void EffectDialog::resized()
     cancelButton.setBounds (buttons.removeFromRight (100));
 
     if (options.extraText.isNotEmpty())
-        extraButton.setBounds (buttons.removeFromLeft (juce::jmin (180, juce::jmax (0, buttons.getWidth() - gap))));
+        extraButton.setBounds (buttons.removeFromLeft (torq::jmin (180, torq::jmax (0, buttons.getWidth() - gap))));
 }
 
 void EffectDialog::nudge()
@@ -513,13 +513,13 @@ void EffectDialog::nudge()
     changed();
 }
 
-void EffectDialog::show (std::unique_ptr<EffectDialog> dialog, const juce::String& title, juce::Component* parent)
+void EffectDialog::show (std::unique_ptr<EffectDialog> dialog, const torq::String& title, torq::Component* parent)
 {
     auto* content = dialog.release();
-    juce::DialogWindow::LaunchOptions o;
+    torq::DialogWindow::LaunchOptions o;
     o.content.setOwned (content);
     o.dialogTitle = title;
-    o.dialogBackgroundColour = content->findColour (juce::ResizableWindow::backgroundColourId);
+    o.dialogBackgroundColour = content->findColour (torq::ResizableWindow::backgroundColourId);
     o.componentToCentreAround = parent;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;

@@ -1,10 +1,9 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/BuiltInEffects.h"
 #include "../Source/DrumMachine.h"
 #include "../Source/Sampler.h"
 #include "../Source/SwarmGuitar.h"
 #include "../Source/WaveSynth.h"
-#include "../Source/TorqAudioFormatBridge.h"
 #include "SamplerContent.h"
 
 namespace
@@ -88,19 +87,19 @@ namespace
     }
 
     /** A note held for `seconds` on an instrument, from a fresh start. */
-    juce::AudioBuffer<float> hold (juce::AudioProcessor& instrument, int note, double seconds)
+    torq::AudioBuffer<float> hold (torq::AudioProcessor& instrument, int note, double seconds)
     {
         instrument.prepareToPlay (rate, 512);
         const auto total = (int) (seconds * rate);
-        juce::AudioBuffer<float> out (2, total), block (2, 512);
+        torq::AudioBuffer<float> out (2, total), block (2, 512);
 
         for (int at = 0; at < total; at += 512)
         {
-            const auto n = juce::jmin (512, total - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (512, total - at);
+            torq::MidiBuffer midi;
 
             if (at == 0)
-                midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
+                midi.addEvent (torq::MidiMessage::noteOn (1, note, 0.8f), 0);
 
             block.setSize (2, n, false, false, true);
             instrument.processBlock (block, midi);
@@ -112,7 +111,7 @@ namespace
     }
 
     /** Two bars of a kit. */
-    juce::AudioBuffer<float> beat (const Loop& loop)
+    torq::AudioBuffer<float> beat (const Loop& loop)
     {
         DrumMachine::Engine drums;
         drums.prepare (rate);
@@ -122,13 +121,13 @@ namespace
             drums.setSettings (DrumMachine::kits()[(size_t) index].settings);
 
         const auto step = 60.0 / loop.bpm / 4.0;
-        juce::AudioBuffer<float> out (2, (int) std::lround (32 * step * rate));
+        torq::AudioBuffer<float> out (2, (int) std::lround (32 * step * rate));
         out.clear();
         int at = 0;
 
         for (auto& hit : loop.hits)
         {
-            const auto frame = juce::jmin (out.getNumSamples(), (int) std::lround (hit.step * step * rate));
+            const auto frame = torq::jmin (out.getNumSamples(), (int) std::lround (hit.step * step * rate));
 
             if (frame > at)
             {
@@ -144,9 +143,9 @@ namespace
     }
 
     /** One channel (the two mixed) or both, scaled, its last 10 ms faded out. */
-    juce::AudioBuffer<float> finished (const juce::AudioBuffer<float>& audio, bool stereo, float gain)
+    torq::AudioBuffer<float> finished (const torq::AudioBuffer<float>& audio, bool stereo, float gain)
     {
-        juce::AudioBuffer<float> out (stereo ? 2 : 1, audio.getNumSamples());
+        torq::AudioBuffer<float> out (stereo ? 2 : 1, audio.getNumSamples());
 
         if (stereo)
         {
@@ -160,18 +159,18 @@ namespace
             out.applyGain (0.5f * gain);
         }
 
-        const auto fade = juce::jmin (out.getNumSamples(), (int) (0.01 * rate));
+        const auto fade = torq::jmin (out.getNumSamples(), (int) (0.01 * rate));
         out.applyGainRamp (out.getNumSamples() - fade, fade, 1.0f, 0.0f);
         return out;
     }
 
-    juce::int64 writeFlac (const juce::File& file, const juce::AudioBuffer<float>& audio)
+    torq::int64 writeFlac (const torq::File& file, const torq::AudioBuffer<float>& audio)
     {
         file.getParentDirectory().createDirectory();
         file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-        auto flacFmt = TorqAudioBridge::createFlacFormat();
-        auto writer = flacFmt->createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels())
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+        auto flacFmt = std::make_unique<torq::FlacAudioFormat>();
+        auto writer = flacFmt->createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels())
                                                                            .withBitsPerSample (24).withQualityOptionIndex (8));
         if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))
         {
@@ -190,7 +189,7 @@ namespace
     }
 
     /** A preset's entry in the manifest: its settings and its zones as the sampler holds them. */
-    void addPreset (juce::XmlElement& manifest, const juce::String& name, const juce::String& category, BuiltInEffects::SamplerProcessor& sampler)
+    void addPreset (torq::XmlElement& manifest, const torq::String& name, const torq::String& category, BuiltInEffects::SamplerProcessor& sampler)
     {
         auto* preset = manifest.createNewChildElement ("PRESET");
         preset->setAttribute ("name", name);
@@ -200,26 +199,26 @@ namespace
         for (auto& [id, value] : sampler.getPresetValues())
             values->setAttribute (id, value);
 
-        if (auto zones = juce::XmlDocument::parse (sampler.getPresetTexts()["zones"]))
+        if (auto zones = torq::XmlDocument::parse (sampler.getPresetTexts()["zones"]))
             preset->addChildElement (zones.release());
     }
 }
 
-void writeSamplerContent (const juce::File& folder)
+void writeSamplerContent (const torq::File& folder)
 {
     folder.createDirectory();
 
     // The samples are named relative to this folder in the manifest, as they are to the factory folder in the app.
     const auto before = Sampler::factoryFolder();
     Sampler::setFactoryFolder (folder);
-    juce::XmlElement manifest ("SAMPLER_PRESETS");
-    juce::int64 bytes = 0;
+    torq::XmlElement manifest ("SAMPLER_PRESETS");
+    torq::int64 bytes = 0;
     int files = 0;
 
     for (auto& instrument : played())
     {
         // Its notes, rendered, then all scaled alike so the loudest peaks at -6 dB.
-        std::vector<juce::AudioBuffer<float>> notes;
+        std::vector<torq::AudioBuffer<float>> notes;
         auto loudest = 0.0f;
 
         for (const auto note : instrument.notes)
@@ -252,7 +251,7 @@ void writeSamplerContent (const juce::File& folder)
                 notes.push_back (hold (synth, note, instrument.seconds));
             }
 
-            loudest = juce::jmax (loudest, notes.back().getMagnitude (0, notes.back().getNumSamples()));
+            loudest = torq::jmax (loudest, notes.back().getMagnitude (0, notes.back().getNumSamples()));
         }
 
         if (notes.size() != instrument.notes.size() || loudest <= 0.0f)
@@ -264,15 +263,15 @@ void writeSamplerContent (const juce::File& folder)
         for (size_t i = 0; i < notes.size(); ++i)
         {
             const auto note = instrument.notes[i];
-            const auto file = folder.getChildFile (instrument.category).getChildFile (juce::String (instrument.name) + " " + Instrument::pitchName (note) + ".flac");
+            const auto file = folder.getChildFile (instrument.category).getChildFile (torq::String (instrument.name) + " " + Instrument::pitchName (note) + ".flac");
             bytes += writeFlac (file, finished (notes[i], instrument.stereo, 0.5f / loudest));
             ++files;
 
-            juce::String error;
+            torq::String error;
             Sampler::Zone z;
             z.sample = Sampler::sharedSample (file, error);
             z.file = file;
-            z.name = juce::String (instrument.name) + " " + Instrument::pitchName (note);
+            z.name = torq::String (instrument.name) + " " + Instrument::pitchName (note);
             z.root = note;
             z.lowKey = i == 0 ? 0 : (instrument.notes[i - 1] + note) / 2 + 1;
             z.highKey = i + 1 == notes.size() ? 127 : (note + instrument.notes[i + 1]) / 2;
@@ -315,11 +314,11 @@ void writeSamplerContent (const juce::File& folder)
             continue;
         }
 
-        const auto file = folder.getChildFile ("Sliced Kits").getChildFile (juce::String (loop.name) + " " + juce::String (juce::roundToInt (loop.bpm)) + " BPM.flac");
+        const auto file = folder.getChildFile ("Sliced Kits").getChildFile (torq::String (loop.name) + " " + torq::String (torq::roundToInt (loop.bpm)) + " BPM.flac");
         bytes += writeFlac (file, finished (audio, true, 0.7f / peak));
         ++files;
 
-        juce::String error;
+        torq::String error;
         const auto sample = Sampler::sharedSample (file, error);
         BuiltInEffects::SamplerProcessor sampler;
         Sampler::Slicing how;
@@ -339,5 +338,5 @@ void writeSamplerContent (const juce::File& folder)
     written.deleteFile();
     manifest.writeTo (written);
     Sampler::setFactoryFolder (before);
-    std::cout << files << " samples, " << juce::String ((double) bytes / (1024.0 * 1024.0), 2) << " MB, " << manifest.getNumChildElements() << " presets, in " << folder.getFullPathName() << std::endl;
+    std::cout << files << " samples, " << torq::String ((double) bytes / (1024.0 * 1024.0), 2) << " MB, " << manifest.getNumChildElements() << " presets, in " << folder.getFullPathName() << std::endl;
 }

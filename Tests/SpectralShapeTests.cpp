@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <tq/Fft.h>
 #include "../Source/SpectralEdit.h"
 #include "../Source/AudioEdits.h"
@@ -13,20 +13,20 @@ namespace
     using SpectralEdit::Shape;
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    double amplitude (const juce::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
+    double amplitude (const torq::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + n; ++i)
         {
-            const auto w = juce::MathConstants<double>::twoPi * frequency * i / rate;
+            const auto w = torq::MathConstants<double>::twoPi * frequency * i / rate;
             re += b.getSample (channel, i) * std::cos (w);
             im += b.getSample (channel, i) * std::sin (w);
         }
@@ -35,7 +35,7 @@ namespace
     }
 
     /** Power from lo to hi Hz in one Hann-windowed 4096-sample frame starting at from. */
-    double bandPower (const juce::AudioBuffer<float>& b, int channel, int from, double lo, double hi)
+    double bandPower (const torq::AudioBuffer<float>& b, int channel, int from, double lo, double hi)
     {
         constexpr int order = 12, size = 1 << order;
         tq::Fft fft (order);
@@ -47,14 +47,14 @@ namespace
         double sum = 0.0;
 
         for (int k = (int) std::ceil (lo * size / rate); k < (int) (hi * size / rate); ++k)
-            sum += juce::square ((double) data[(size_t) k]);
+            sum += torq::square ((double) data[(size_t) k]);
 
         return sum;
     }
 
-    double db (double ratio)        { return 20.0 * std::log10 (juce::jmax (ratio, 1.0e-12)); }
-    double powerDb (double ratio)   { return 10.0 * std::log10 (juce::jmax (ratio, 1.0e-24)); }
-    juce::String r (double v, int places = 1)   { return juce::String (v, places); }
+    double db (double ratio)        { return 20.0 * std::log10 (torq::jmax (ratio, 1.0e-12)); }
+    double powerDb (double ratio)   { return 10.0 * std::log10 (torq::jmax (ratio, 1.0e-24)); }
+    torq::String r (double v, int places = 1)   { return torq::String (v, places); }
 
     /** A rectangle as a lasso stroke, frames by Hz. */
     SpectralEdit::Stroke outline (double fromFrame, double toFrame, double loHz, double hiHz, bool subtract = false)
@@ -89,7 +89,7 @@ namespace
                    && quarter.size() == 1 && std::abs (quarter[0].getEnd() - 10.0) < 1.0e-9
                    && s.contains (500.0, 512.0) && ! s.contains (100.0, 2048.0) && ! s.contains (1500.0, 1024.0)
                    && s.contains (2000.0, std::exp2 (10.4)) && ! s.contains (2090.0, std::exp2 (10.4)) && s.contains (2090.0, 1024.0)
-                   && juce::exactlyEqual (frames.getStart(), 0.0) && juce::exactlyEqual (frames.getEnd(), 2100.0)
+                   && torq::exactlyEqual (frames.getStart(), 0.0) && torq::exactlyEqual (frames.getEnd(), 2100.0)
                    && std::abs (band.getStart() - 256.0) < 1.0e-6 && std::abs (band.getEnd() - 4096.0) < 1.0e-6,
                "shapes: a lasso holds the frequencies between its edges at each frame and a brush dab its ellipse, together, "
                "with their span in time and frequency");
@@ -119,8 +119,8 @@ namespace
         check (gap.size() == 2 && std::abs (gap[0].getStart() - std::log2 (1000.0)) < 1.0e-9 && std::abs (gap[0].getEnd() - std::log2 (1200.0)) < 1.0e-9
                    && std::abs (gap[1].getStart() - std::log2 (1500.0)) < 1.0e-9 && std::abs (gap[1].getEnd() - std::log2 (2000.0)) < 1.0e-9
                    && whole.size() == 1 && ! drawn.contains (300.0, 1300.0) && drawn.contains (600.0, 1300.0) && drawn.contains (300.0, 1100.0)
-                   && juce::exactlyEqual (drawn.weightAt (600.0, 3000.0), 0.5f) && juce::exactlyEqual (drawn.weightAt (600.0, 1100.0), 1.0f)
-                   && juce::exactlyEqual (drawn.weightAt (600.0, 1800.0), 0.5f) && juce::exactlyEqual (drawn.frames().getEnd(), 1000.0)
+                   && torq::exactlyEqual (drawn.weightAt (600.0, 3000.0), 0.5f) && torq::exactlyEqual (drawn.weightAt (600.0, 1100.0), 1.0f)
+                   && torq::exactlyEqual (drawn.weightAt (600.0, 1800.0), 0.5f) && torq::exactlyEqual (drawn.frames().getEnd(), 1000.0)
                    && std::abs (drawn.frequencies().getEnd() - 3000.0 * std::exp2 (0.2)) < 1.0e-6,
                "shapes: a stroke drawn with Option takes its part out of the drawing (the box's middle gone at frame 300, whole at 600), "
                "a half-strength brush weighs a half, a half-strength take lowers a full part to a half, and the span is the adding strokes'");
@@ -128,18 +128,18 @@ namespace
 
     void testCut()
     {
-        juce::AudioBuffer<float> b (2, (int) (3 * rate));
+        torq::AudioBuffer<float> b (2, (int) (3 * rate));
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
             const auto t = i / rate;
-            const auto v = (float) (0.25 * std::sin (juce::MathConstants<double>::twoPi * 500.0 * t)
-                                    + 0.25 * std::sin (juce::MathConstants<double>::twoPi * 4000.0 * t));
+            const auto v = (float) (0.25 * std::sin (torq::MathConstants<double>::twoPi * 500.0 * t)
+                                    + 0.25 * std::sin (torq::MathConstants<double>::twoPi * 4000.0 * t));
             b.setSample (0, i, v);
             b.setSample (1, i, -v);
         }
 
-        const auto source = AudioEdits::fromBuffer (juce::AudioBuffer<float> (b));
+        const auto source = AudioEdits::fromBuffer (torq::AudioBuffer<float> (b));
         const auto from = (int) rate, to = (int) (2 * rate);
         const auto cut = SpectralEdit::changeShape (*source, box (from, to, 3000.0, 5500.0), rate, -std::numeric_limits<float>::infinity());
         const auto after = readAll (*cut);
@@ -157,12 +157,12 @@ namespace
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < b.getNumSamples(); ++i)
                 if (i < from - reach || i >= to + reach)
-                    untouched = untouched && juce::exactlyEqual (after.getSample (ch, i), b.getSample (ch, i));
+                    untouched = untouched && torq::exactlyEqual (after.getSample (ch, i), b.getSample (ch, i));
 
         check (gone < -60.0 && goneRight < -60.0 && std::abs (kept) < 0.05 && std::abs (earlier) < 0.01 && untouched,
                "shapes: cutting a lasso drawn over a 4 kHz tone from 1 s to 2 s takes it down " + r (-gone, 0) + " dB on both channels, "
                    "leaves a 500 Hz tone beside it within " + r (std::abs (kept), 3) + " dB and the 4 kHz tone before it within "
-                   + r (std::abs (earlier), 3) + " dB, and every sample more than " + juce::String (reach) + " from the shape bit for bit");
+                   + r (std::abs (earlier), 3) + " dB, and every sample more than " + torq::String (reach) + " from the shape bit for bit");
 
         // What plays with the lasso selected: everything outside it over its span removed.
         const auto only = readAll (*SpectralEdit::changeOutsideShape (*source, box (from, to, 3000.0, 5500.0), rate, -std::numeric_limits<float>::infinity()));
@@ -174,11 +174,11 @@ namespace
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < b.getNumSamples(); ++i)
                 if (i < from - reach || i >= to + reach)
-                    onlyUntouched = onlyUntouched && juce::exactlyEqual (only.getSample (ch, i), b.getSample (ch, i));
+                    onlyUntouched = onlyUntouched && torq::exactlyEqual (only.getSample (ch, i), b.getSample (ch, i));
 
         check (std::abs (toneKept) < 0.05 && besideGone < -60.0 && besideGoneRight < -60.0 && onlyUntouched,
                "shapes: keeping only the lasso leaves the 4 kHz tone within " + r (std::abs (toneKept), 3) + " dB, takes the 500 Hz tone beside it down "
-                   + r (-besideGone, 0) + " dB on both channels, and leaves every sample more than " + juce::String (reach) + " from the shape bit for bit");
+                   + r (-besideGone, 0) + " dB on both channels, and leaves every sample more than " + torq::String (reach) + " from the shape bit for bit");
 
         Shape brush;
         brush.strokes.push_back ({});
@@ -190,7 +190,7 @@ namespace
         auto taken = box (0.5 * rate, 2.8 * rate, 3000.0, 5500.0);
         taken.strokes.push_back (outline (1.3 * rate, 2.1 * rate, 3000.0, 5500.0, true));
         const auto afterTake = readAll (*SpectralEdit::changeShape (*source, taken, rate, -std::numeric_limits<float>::infinity()));
-        const auto level = [&] (const juce::AudioBuffer<float>& a, double seconds) { return db (amplitude (a, 0, 4000.0, (int) (seconds * rate), span) / amplitude (b, 0, 4000.0, (int) (seconds * rate), span)); };
+        const auto level = [&] (const torq::AudioBuffer<float>& a, double seconds) { return db (amplitude (a, 0, 4000.0, (int) (seconds * rate), span) / amplitude (b, 0, 4000.0, (int) (seconds * rate), span)); };
         const auto goneBefore = level (afterTake, 0.6), keptMiddle = level (afterTake, 1.4), goneAfter = level (afterTake, 2.15);
         check (goneBefore < -60.0 && std::abs (keptMiddle) < 0.01 && goneAfter < -60.0,
                "shapes: a box over 0.5 s to 2.8 s with 1.3 s to 2.1 s taken back out of it removes the tone before (" + r (-goneBefore, 0) + " dB) and after ("
@@ -211,8 +211,8 @@ namespace
 
     void testHeal()
     {
-        juce::Random random (7);
-        juce::AudioBuffer<float> noise (1, (int) (3 * rate));
+        torq::Random random (7);
+        torq::AudioBuffer<float> noise (1, (int) (3 * rate));
 
         for (int i = 0; i < noise.getNumSamples(); ++i)
             noise.setSample (0, i, 0.055f * (2.0f * random.nextFloat() - 1.0f));   // white, about -30 dBFS RMS
@@ -221,12 +221,12 @@ namespace
         const auto burst = (int) rate, burstLength = (int) (0.03 * rate);
 
         for (int i = burst; i < burst + burstLength; ++i)
-            marred.addSample (0, i, (float) (0.3 * std::sin (juce::MathConstants<double>::twoPi * 3000.0 * i / rate)));
+            marred.addSample (0, i, (float) (0.3 * std::sin (torq::MathConstants<double>::twoPi * 3000.0 * i / rate)));
 
         const auto click = (int) (2 * rate);
         marred.addSample (0, click, 0.8f);
 
-        const auto source = AudioEdits::fromBuffer (juce::AudioBuffer<float> (marred));
+        const auto source = AudioEdits::fromBuffer (torq::AudioBuffer<float> (marred));
         auto shape = box (burst, burst + burstLength, 2500.0, 3600.0);
         const auto healedBurst = readAll (*SpectralEdit::heal (*source, shape, rate));
         const auto at = burst + burstLength / 2 - 2048;
@@ -243,8 +243,8 @@ namespace
         const auto peakBefore = marred.getMagnitude (0, click - 1000, 2000);
         const auto peakAfter = healedClick.getMagnitude (0, click - 1000, 2000);
         const auto noiseRms = noise.getRMSLevel (0, click - 4800, 9600);
-        const auto level = powerDb (juce::square ((double) healedClick.getRMSLevel (0, click - 2048, 4096))
-                                    / juce::square ((double) noise.getRMSLevel (0, click - 2048, 4096)));
+        const auto level = powerDb (torq::square ((double) healedClick.getRMSLevel (0, click - 2048, 4096))
+                                    / torq::square ((double) noise.getRMSLevel (0, click - 2048, 4096)));
         check (peakAfter < 5.0f * noiseRms && std::abs (level) < 1.0,
                "heal: a click of 0.8 in that noise (" + r (peakBefore / noiseRms) + " times its RMS) is healed to a peak of " + r (peakAfter, 3)
                    + " (" + r (peakAfter / noiseRms) + " times), the level around it " + r (level, 2) + " dB from the noise's");
@@ -255,13 +255,13 @@ namespace
 {
     void testHealThroughTone()
     {
-        juce::AudioBuffer<float> b (1, (int) (4 * rate));
-        juce::Random random (11);
+        torq::AudioBuffer<float> b (1, (int) (4 * rate));
+        torq::Random random (11);
         const auto cough = (int) (2 * rate), coughLength = (int) (0.05 * rate);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
-            auto v = 0.3f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate);
+            auto v = 0.3f * (float) std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate);
 
             if (i >= cough && i < cough + coughLength)
                 v += 0.3f * (2.0f * random.nextFloat() - 1.0f);
@@ -269,7 +269,7 @@ namespace
             b.setSample (0, i, v);
         }
 
-        const auto source = AudioEdits::fromBuffer (juce::AudioBuffer<float> (b));
+        const auto source = AudioEdits::fromBuffer (torq::AudioBuffer<float> (b));
         const auto healed = readAll (*SpectralEdit::heal (*source, box (cough, cough + coughLength, 30.0, 24000.0), rate));
         const auto window = (int) (0.1 * rate);
         const auto from = cough + coughLength / 2 - window / 2;
@@ -280,9 +280,9 @@ namespace
 
         for (int i = cough; i < cough + coughLength; ++i)
         {
-            const auto clean = 0.3 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate);
-            left += juce::square (healed.getSample (0, i) - clean);
-            added += juce::square (b.getSample (0, i) - clean);
+            const auto clean = 0.3 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate);
+            left += torq::square (healed.getSample (0, i) - clean);
+            added += torq::square (b.getSample (0, i) - clean);
         }
 
         const auto residue = powerDb (left / added);
@@ -290,16 +290,16 @@ namespace
                "heal: a 1 kHz tone with a 50 ms burst of loud noise over it, healed, runs on through at " + r (tone, 2)
                    + " dB of its level, what the burst added down " + r (-residue) + " dB");
 
-        juce::AudioBuffer<float> big (2, (int) (12 * rate));
+        torq::AudioBuffer<float> big (2, (int) (12 * rate));
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < big.getNumSamples(); ++i)
                 big.setSample (ch, i, 0.1f * (2.0f * random.nextFloat() - 1.0f));
 
         const auto bigSource = AudioEdits::fromBuffer (std::move (big));
-        const auto started = juce::Time::getMillisecondCounterHiRes();
+        const auto started = torq::Time::getMillisecondCounterHiRes();
         const auto bigHealed = SpectralEdit::heal (*bigSource, box (rate, 11 * rate, 30.0, 23000.0), rate);
-        const auto seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        const auto seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
         check (bigHealed != nullptr && seconds < 10.0,
                "heal: a lasso over 10 s of stereo at every frequency heals in " + r (seconds, 2) + " s");
     }
@@ -307,14 +307,14 @@ namespace
 
 namespace
 {
-    juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::Point<float> down, juce::ModifierKeys mods = {})
+    torq::MouseEvent mouse (torq::Component& c, torq::Point<float> at, torq::Point<float> down, torq::ModifierKeys mods = {})
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
                                  now, down, now, 1, at != down);
     }
 
-    void drag (WaveformView& view, std::initializer_list<juce::Point<float>> points, juce::ModifierKeys mods = {})
+    void drag (WaveformView& view, std::initializer_list<torq::Point<float>> points, torq::ModifierKeys mods = {})
     {
         const auto down = *points.begin();
         view.mouseDown (mouse (view, down, down, mods));
@@ -328,7 +328,7 @@ namespace
     void testTools()
     {
         AudioEngine engine;
-        juce::AudioBuffer<float> silence (2, (int) (2 * rate));
+        torq::AudioBuffer<float> silence (2, (int) (2 * rate));
         silence.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (silence)), rate, {}, 24);
         WaveformView view (engine);
@@ -337,7 +337,7 @@ namespace
         view.zoomToFit();
         const auto area = view.getWaveArea().toFloat();
         const auto top = area.withHeight (area.getHeight() / 2.0f);   // the left channel's spectrogram
-        const auto at = [&top] (float fx, float fy) { return juce::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
+        const auto at = [&top] (float fx, float fy) { return torq::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
         const auto frameAt = [&view, &area] (float x) { return view.getVisibleFrames().getStart() + (double) (x - area.getX()) / area.getWidth() * view.getVisibleFrames().getLength(); };
         const auto hzAt = [&top] (float y) { return Spectrogram::yToFrequency (y - top.getY(), rate, (int) top.getHeight()); };
 
@@ -351,9 +351,9 @@ namespace
                    && std::abs ((double) sel.getStart() - frameAt (at (0.2f, 0.0f).x)) < 200.0 && std::abs ((double) sel.getEnd() - frameAt (at (0.5f, 0.0f).x)) < 200.0,
                "spectral tools: a lasso drawn in a spectrogram holds what is inside it and not beside or above it, and selects the time it spans");
 
-        drag (view, { at (0.7f, 0.2f), at (0.9f, 0.2f), at (0.8f, 0.4f) }, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+        drag (view, { at (0.7f, 0.2f), at (0.9f, 0.2f), at (0.8f, 0.4f) }, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));
         const auto two = view.getSpectralShape().strokes.size() == 2 && view.getSelection().getEnd() > sel.getEnd();
-        drag (view, { at (0.3f, 0.4f), at (0.45f, 0.4f), at (0.45f, 0.6f), at (0.3f, 0.6f) }, juce::ModifierKeys (juce::ModifierKeys::altModifier));
+        drag (view, { at (0.3f, 0.4f), at (0.45f, 0.4f), at (0.45f, 0.6f), at (0.3f, 0.6f) }, torq::ModifierKeys (torq::ModifierKeys::altModifier));
         const auto& withTake = view.getSpectralShape();
         const auto taken = withTake.strokes.size() == 3 && withTake.strokes.back().subtract && ! withTake.contains (frameAt (at (0.38f, 0.5f).x), hzAt (at (0.38f, 0.5f).y))
                            && withTake.contains (frameAt (at (0.25f, 0.5f).x), hzAt (at (0.25f, 0.5f).y))
@@ -367,7 +367,7 @@ namespace
         view.setBrushRadius (12.0f);
         drag (view, { at (0.2f, 0.5f), at (0.3f, 0.5f), at (0.4f, 0.5f) });
         const auto& brushed = view.getSpectralShape();
-        const auto mid = at (0.3f, 0.5f), off = at (0.3f, 0.5f) + juce::Point<float> (0.0f, 20.0f);
+        const auto mid = at (0.3f, 0.5f), off = at (0.3f, 0.5f) + torq::Point<float> (0.0f, 20.0f);
         const auto fpp = view.getVisibleFrames().getLength() / area.getWidth();
         const auto span = view.getSelection();
         const auto dabCount = brushed.strokes.size() == 1 ? brushed.strokes.front().dabs.size() : (size_t) 0;
@@ -375,7 +375,7 @@ namespace
                    && ! brushed.contains (frameAt (off.x), hzAt (off.y))
                    && std::abs ((double) span.getStart() - (frameAt (at (0.2f, 0.0f).x) - 12.0 * fpp)) < 2.0 * fpp
                    && std::abs ((double) span.getEnd() - (frameAt (at (0.4f, 0.0f).x) + 12.0 * fpp)) < 2.0 * fpp,
-               "spectral tools: the brush paints a band as wide as its circle along the stroke (" + juce::String ((int) dabCount)
+               "spectral tools: the brush paints a band as wide as its circle along the stroke (" + torq::String ((int) dabCount)
                    + " dabs), selecting the time it covers");
 
         const auto place = view.getPlace();
@@ -400,13 +400,13 @@ namespace
         view.setSpectralTool (WaveformView::SpectralTool::box);
         drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) });
         const auto boxed = view.getSpectralShape().isEmpty() && view.getSelection().getLength() > 0 && inBand();
-        drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) }, juce::ModifierKeys (juce::ModifierKeys::altModifier));
+        drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) }, torq::ModifierKeys (torq::ModifierKeys::altModifier));
         const auto boxTime = view.getSelection().getLength() > 0 && view.getSpectralBand().isEmpty();
         view.setSpectralTool (WaveformView::SpectralTool::time);
         drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) });
         const auto timed = view.getSpectralShape().isEmpty() && view.getSelection().getLength() > 0 && view.getSpectralBand().isEmpty();
-        drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) }, juce::ModifierKeys (juce::ModifierKeys::altModifier));
-        check (juce::exactlyEqual (big, WaveformView::maxBrushRadius) && juce::exactlyEqual (view.getBrushRadius(), WaveformView::minBrushRadius)
+        drag (view, { at (0.2f, 0.3f), at (0.4f, 0.6f) }, torq::ModifierKeys (torq::ModifierKeys::altModifier));
+        check (torq::exactlyEqual (big, WaveformView::maxBrushRadius) && torq::exactlyEqual (view.getBrushRadius(), WaveformView::minBrushRadius)
                    && boxed && boxTime && timed && inBand(),
                "spectral tools: the brush is 3 to 60 pixels; with the box tool a plain drag in a spectrogram selects a box of time and frequency and Option-drag time alone; with the time tool, the other way round");
 
@@ -420,7 +420,7 @@ namespace
                            && std::abs ((double) view.getSelection().getEnd() - frameAt (at (0.5f, 0.0f).x)) < 200.0 && view.getSpectralBand() == bandBefore;
         drag (view, { at (0.5f, 0.3f), at (0.6f, 0.2f) });
         const auto cornered = std::abs ((double) view.getSelection().getEnd() - frameAt (at (0.6f, 0.0f).x)) < 200.0 && view.getSelection().getStart() == before.getStart()
-                              && view.getSpectralBand().getEnd() > bandBefore.getEnd() && juce::exactlyEqual (view.getSpectralBand().getStart(), bandBefore.getStart());
+                              && view.getSpectralBand().getEnd() > bandBefore.getEnd() && torq::exactlyEqual (view.getSpectralBand().getStart(), bandBefore.getStart());
         drag (view, { at (0.3f, 0.6f), at (0.3f, 0.7f) });
         const auto lower = view.getSpectralBand().getStart() < bandBefore.getStart() && view.getSpectralBand().getEnd() > bandBefore.getEnd()
                            && view.getSelection().getStart() == before.getStart();
@@ -454,7 +454,7 @@ namespace
     void testLassoLook()
     {
         AudioEngine engine;
-        juce::AudioBuffer<float> silence (2, (int) (2 * rate));
+        torq::AudioBuffer<float> silence (2, (int) (2 * rate));
         silence.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (silence)), rate, {}, 24);
         WaveformView view (engine);
@@ -464,20 +464,20 @@ namespace
         view.setSpectralTool (WaveformView::SpectralTool::lasso);
         const auto area = view.getWaveArea().toFloat();
         const auto top = area.withHeight (area.getHeight() / 2.0f);
-        const auto at = [&top] (float fx, float fy) { return juce::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
-        const auto brightness = [] (const juce::Image& image, juce::Point<float> p) { return image.getPixelAt ((int) p.x, (int) p.y).getBrightness(); };
+        const auto at = [&top] (float fx, float fy) { return torq::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
+        const auto brightness = [] (const torq::Image& image, torq::Point<float> p) { return image.getPixelAt ((int) p.x, (int) p.y).getBrightness(); };
 
         // The brightest and darkest pixel along a line, sampled every pixel.
-        const auto along = [&brightness] (const juce::Image& image, juce::Point<float> a, juce::Point<float> b)
+        const auto along = [&brightness] (const torq::Image& image, torq::Point<float> a, torq::Point<float> b)
         {
             float brightest = 0.0f, darkest = 1.0f;
             const auto n = (int) a.getDistanceFrom (b);
 
             for (int i = 0; i <= n; ++i)
             {
-                const auto v = brightness (image, a + (b - a) * ((float) i / (float) juce::jmax (1, n)));
-                brightest = juce::jmax (brightest, v);
-                darkest = juce::jmin (darkest, v);
+                const auto v = brightness (image, a + (b - a) * ((float) i / (float) torq::jmax (1, n)));
+                brightest = torq::jmax (brightest, v);
+                darkest = torq::jmin (darkest, v);
             }
 
             return std::pair (brightest, darkest);
@@ -494,35 +494,35 @@ namespace
         view.mouseDrag (mouse (view, c, a));
         const auto drawing = view.createComponentSnapshot (view.getLocalBounds());
         const auto background = brightness (drawing, under);
-        const auto [lineBright, lineDark] = along (drawing, a + juce::Point<float> (6.0f, 0.0f), b - juce::Point<float> (6.0f, 0.0f));
+        const auto [lineBright, lineDark] = along (drawing, a + torq::Point<float> (6.0f, 0.0f), b - torq::Point<float> (6.0f, 0.0f));
         const auto [closingBright, closingDark] = along (drawing, c + (a - c) * 0.1f, c + (a - c) * 0.9f);
-        check (juce::exactlyEqual (brightness (drawing, centre), background)
+        check (torq::exactlyEqual (brightness (drawing, centre), background)
                    && lineBright > 0.5f && lineDark < 0.2f && closingBright > 0.3f && closingBright < lineBright,
-               "lasso look: while it is drawn, no wash inside (centre " + juce::String (brightness (drawing, centre), 2) + " = under it "
-                   + juce::String (background, 2) + "), its line so far in dashes (brightest " + juce::String (lineBright, 2) + ", darkest "
-                   + juce::String (lineDark, 2) + ") and the edge that will close it dotted faintly (" + juce::String (closingBright, 2) + ")");
+               "lasso look: while it is drawn, no wash inside (centre " + torq::String (brightness (drawing, centre), 2) + " = under it "
+                   + torq::String (background, 2) + "), its line so far in dashes (brightest " + torq::String (lineBright, 2) + ", darkest "
+                   + torq::String (lineDark, 2) + ") and the edge that will close it dotted faintly (" + torq::String (closingBright, 2) + ")");
 
         view.mouseDrag (mouse (view, d, a));
         view.mouseUp (mouse (view, d, a));
         const auto closed = view.createComponentSnapshot (view.getLocalBounds());
         const auto [edgeBright, edgeDark] = along (closed, d + (a - d) * 0.1f, d + (a - d) * 0.9f);
         check (brightness (closed, centre) > brightness (closed, under) + 0.1f && edgeBright > 0.5f && edgeDark < edgeBright - 0.3f,
-               "lasso look: released, the shape is washed inside (" + juce::String (brightness (closed, centre), 2) + " over " + juce::String (brightness (closed, under), 2)
-                   + ") with a dashed edge along the closing side (brightest " + juce::String (edgeBright, 2) + ", darkest " + juce::String (edgeDark, 2) + ")");
+               "lasso look: released, the shape is washed inside (" + torq::String (brightness (closed, centre), 2) + " over " + torq::String (brightness (closed, under), 2)
+                   + ") with a dashed edge along the closing side (brightest " + torq::String (edgeBright, 2) + ", darkest " + torq::String (edgeDark, 2) + ")");
 
         view.mouseMove (mouse (view, centre, centre));
         const auto lassoPointer = view.getMouseCursor();
         view.setSpectralTool (WaveformView::SpectralTool::brush);
         view.mouseMove (mouse (view, centre, centre));
-        check (lassoPointer != juce::MouseCursor (juce::MouseCursor::CrosshairCursor) && lassoPointer != juce::MouseCursor (juce::MouseCursor::NormalCursor)
-                   && view.getMouseCursor() == juce::MouseCursor (juce::MouseCursor::CrosshairCursor),
+        check (lassoPointer != torq::MouseCursor (torq::MouseCursor::CrosshairCursor) && lassoPointer != torq::MouseCursor (torq::MouseCursor::NormalCursor)
+                   && view.getMouseCursor() == torq::MouseCursor (torq::MouseCursor::CrosshairCursor),
                "lasso look: the lasso has a pointer of its own over a spectrogram, and the brush keeps the crosshair");
     }
 
     void testStrokeUndo()
     {
         AudioEngine engine;
-        juce::AudioBuffer<float> silence (2, (int) (2 * rate));
+        torq::AudioBuffer<float> silence (2, (int) (2 * rate));
         silence.clear();
         engine.document.reset (AudioEdits::fromBuffer (std::move (silence)), rate, {}, 24);
         WaveformView view (engine);
@@ -530,15 +530,15 @@ namespace
         view.setDisplay (WaveformView::Display::spectrogram);
         view.zoomToFit();
         const auto top = view.getWaveArea().toFloat().withHeight (view.getWaveArea().toFloat().getHeight() / 2.0f);
-        const auto at = [&top] (float fx, float fy) { return juce::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
+        const auto at = [&top] (float fx, float fy) { return torq::Point<float> (top.getX() + top.getWidth() * fx, top.getY() + top.getHeight() * fy); };
 
         const auto nothing = ! view.canUndoStroke() && ! view.undoStroke();
         view.setSpectralTool (WaveformView::SpectralTool::lasso);
         drag (view, { at (0.2f, 0.3f), at (0.5f, 0.3f), at (0.5f, 0.7f), at (0.2f, 0.7f) });
         const auto first = view.getSelection();
-        drag (view, { at (0.7f, 0.2f), at (0.9f, 0.2f), at (0.8f, 0.4f) }, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+        drag (view, { at (0.7f, 0.2f), at (0.9f, 0.2f), at (0.8f, 0.4f) }, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));
         const auto second = view.getSelection();
-        drag (view, { at (0.3f, 0.4f), at (0.45f, 0.4f), at (0.45f, 0.6f), at (0.3f, 0.6f) }, juce::ModifierKeys (juce::ModifierKeys::altModifier));
+        drag (view, { at (0.3f, 0.4f), at (0.45f, 0.4f), at (0.45f, 0.6f), at (0.3f, 0.6f) }, torq::ModifierKeys (torq::ModifierKeys::altModifier));
         const auto three = view.getSpectralShape().strokes.size() == 3 && view.canUndoStroke();
 
         const auto undoTake = view.undoStroke() && view.getSpectralShape().strokes.size() == 2 && ! view.getSpectralShape().strokes.back().subtract
@@ -551,7 +551,7 @@ namespace
 
         drag (view, { at (0.2f, 0.3f), at (0.5f, 0.3f), at (0.5f, 0.7f), at (0.2f, 0.7f) });
         const auto drawn = view.canUndoStroke();
-        juce::AudioBuffer<float> other (2, (int) (2 * rate));
+        torq::AudioBuffer<float> other (2, (int) (2 * rate));
         other.clear();
         engine.document.apply (AudioEdits::fromBuffer (std::move (other)), "Nothing");
         check (drawn && ! view.canUndoStroke() && ! view.undoStroke() && view.getSpectralShape().strokes.size() == 1,
@@ -563,7 +563,7 @@ namespace
         // A 100-frame square wave crosses zero at every 50th frame: with the view asked to snap,
         // a selection dragged in the waveform lands both ends on crossings near where the mouse was.
         AudioEngine engine;
-        juce::AudioBuffer<float> square (2, (int) (2 * rate));
+        torq::AudioBuffer<float> square (2, (int) (2 * rate));
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < square.getNumSamples(); ++i)
@@ -580,7 +580,7 @@ namespace
 
         drag (view, { { 101.0f, y }, { 503.0f, y } });
         const auto plain = view.getSelection();
-        view.snapSelectionFrame = [&engine] (juce::int64 frame) { return AudioEdits::zeroCrossingNear (engine.document.getSnapshot(), frame, 60); };
+        view.snapSelectionFrame = [&engine] (torq::int64 frame) { return AudioEdits::zeroCrossingNear (engine.document.getSnapshot(), frame, 60); };
         drag (view, { { 101.0f, y }, { 503.0f, y } });
         const auto snapped = view.getSelection();
         view.snapSelectionFrame = nullptr;
@@ -588,8 +588,8 @@ namespace
         check (! plain.isEmpty() && snapped.getStart() % 50 == 0 && snapped.getEnd() % 50 == 0
                    && std::abs ((double) snapped.getStart() - frameAt (101.0f)) < 200.0 && std::abs ((double) snapped.getEnd() - frameAt (503.0f)) < 200.0
                    && std::abs (snapped.getStart() - plain.getStart()) <= 60 && std::abs (snapped.getEnd() - plain.getEnd()) <= 60,
-               "snapping: a selection dragged with the view asked to snap lands both ends on zero crossings (" + juce::String (snapped.getStart()) + " and "
-                   + juce::String (snapped.getEnd()) + ", from " + juce::String (plain.getStart()) + " and " + juce::String (plain.getEnd()) + " without)");
+               "snapping: a selection dragged with the view asked to snap lands both ends on zero crossings (" + torq::String (snapped.getStart()) + " and "
+                   + torq::String (snapped.getEnd()) + ", from " + torq::String (plain.getStart()) + " and " + torq::String (plain.getEnd()) + " without)");
     }
 }
 

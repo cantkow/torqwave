@@ -25,7 +25,6 @@ namespace torq
     using tq::AudioBuffer;
     using tq::MidiMessage;
     using tq::MidiBuffer;
-    using tq::MidiFile;
     using tq::LagrangeInterpolator;
     using tq::SmoothedValue;
     using tq::MidiMessageCollector;
@@ -45,7 +44,7 @@ namespace torq
         MidiMessageSequence() = default;
         MidiMessageSequence (const MidiMessageSequence& o)
         {
-            for (const auto& e : o.events) events.push_back (std::make_unique<MidiEventHolder> (e->message));
+            for (auto* e : o.events) events.add (new MidiEventHolder (e->message));
             updateMatchedPairs();
         }
         MidiMessageSequence& operator= (const MidiMessageSequence& o)
@@ -53,7 +52,7 @@ namespace torq
             if (this != &o)
             {
                 events.clear();
-                for (const auto& e : o.events) events.push_back (std::make_unique<MidiEventHolder> (e->message));
+                for (auto* e : o.events) events.add (new MidiEventHolder (e->message));
                 updateMatchedPairs();
             }
             return *this;
@@ -65,39 +64,38 @@ namespace torq
         {
             auto copy = m;
             copy.setTimeStamp (copy.getTimeStamp() + timeAdjustment);
-            events.push_back (std::make_unique<MidiEventHolder> (copy));
-            return events.back().get();
+            return events.add (new MidiEventHolder (copy));
         }
         void clear() { events.clear(); }
         void sort()
         {
-            std::stable_sort (events.begin(), events.end(), [] (const auto& a, const auto& b) {
+            std::stable_sort (events.begin(), events.end(), [] (const MidiEventHolder* a, const MidiEventHolder* b) {
                 return a->message.getTimeStamp() < b->message.getTimeStamp();
             });
         }
         void updateMatchedPairs()
         {
-            for (auto& e : events) e->noteOffObject = nullptr;
-            for (size_t i = 0; i < events.size(); ++i)
+            for (auto* e : events) e->noteOffObject = nullptr;
+            for (int i = 0; i < events.size(); ++i)
             {
                 if (! events[i]->message.isNoteOn()) continue;
                 const int ch = events[i]->message.getChannel();
                 const int note = events[i]->message.getNoteNumber();
-                for (size_t j = i + 1; j < events.size(); ++j)
+                for (int j = i + 1; j < events.size(); ++j)
                 {
                     if (events[j]->message.isNoteOff() && events[j]->message.getChannel() == ch && events[j]->message.getNoteNumber() == note)
                     {
-                        events[i]->noteOffObject = events[j].get();
+                        events[i]->noteOffObject = events[j];
                         break;
                     }
                 }
             }
         }
-        [[nodiscard]] int getNumEvents() const noexcept { return static_cast<int> (events.size()); }
-        [[nodiscard]] MidiEventHolder* getEventPointer (int i) const noexcept { return isPositiveAndBelow (i, getNumEvents()) ? events[static_cast<size_t> (i)].get() : nullptr; }
+        [[nodiscard]] int getNumEvents() const noexcept { return events.size(); }
+        [[nodiscard]] MidiEventHolder* getEventPointer (int i) const noexcept { return events[i]; }
         [[nodiscard]] double getEventTime (int i) const noexcept { auto* e = getEventPointer (i); return e ? e->message.getTimeStamp() : 0.0; }
-        [[nodiscard]] double getStartTime() const noexcept { return events.empty() ? 0.0 : events.front()->message.getTimeStamp(); }
-        [[nodiscard]] double getEndTime() const noexcept   { return events.empty() ? 0.0 : events.back()->message.getTimeStamp(); }
+        [[nodiscard]] double getStartTime() const noexcept { return events.isEmpty() ? 0.0 : events.getFirst()->message.getTimeStamp(); }
+        [[nodiscard]] double getEndTime() const noexcept   { return events.isEmpty() ? 0.0 : events.getLast()->message.getTimeStamp(); }
 
         auto begin() noexcept       { return events.begin(); }
         auto end() noexcept         { return events.end(); }
@@ -105,7 +103,61 @@ namespace torq
         auto end() const noexcept   { return events.end(); }
 
     private:
-        std::vector<std::unique_ptr<MidiEventHolder>> events;
+        OwnedArray<MidiEventHolder> events;
+    };
+
+    /** Clean-room Standard MIDI File wrapper over tq::MidiFile using torq::MidiMessageSequence. */
+    class MidiFile
+    {
+    public:
+        void setTicksPerQuarterNote (int ticks) noexcept { inner.ticksPerQuarterNote = static_cast<short> (jmax (1, ticks)); }
+        [[nodiscard]] short getTimeFormat() const noexcept { return inner.ticksPerQuarterNote; }
+        void setSmpteTimeFormat (int, int) noexcept {}
+        [[nodiscard]] int getNumTracks() const noexcept { return static_cast<int> (tracks.size()); }
+        [[nodiscard]] const MidiMessageSequence* getTrack (int i) const noexcept
+        {
+            return isPositiveAndBelow (i, getNumTracks()) ? &tracks[static_cast<size_t> (i)] : nullptr;
+        }
+        void addTrack (const MidiMessageSequence& seq)
+        {
+            tracks.push_back (seq);
+            tq::MidiFile::Track t;
+            for (const auto& e : seq) t.events.push_back (e->message);
+            inner.tracks.push_back (std::move (t));
+        }
+        void clear() { tracks.clear(); inner.tracks.clear(); }
+        void convertTimestampTicksToSeconds()
+        {
+            inner.convertTimestampTicksToSeconds();
+            syncFromInner();
+        }
+        bool readFrom (InputStream& in, bool = true, int* = nullptr)
+        {
+            MemoryBlock mb; in.readIntoMemoryBlock (mb);
+            if (! inner.readFromMemory (std::span<const uint8_t> (static_cast<const uint8_t*> (mb.getData()), mb.getSize())))
+                return false;
+            syncFromInner();
+            return true;
+        }
+        bool writeTo (OutputStream& out, int = 1) const
+        {
+            const auto bytes = inner.writeToMemory();
+            return ! bytes.empty() && out.write (bytes.data(), bytes.size());
+        }
+    private:
+        tq::MidiFile inner;
+        std::vector<MidiMessageSequence> tracks;
+        void syncFromInner()
+        {
+            tracks.clear();
+            for (const auto& tr : inner.tracks)
+            {
+                MidiMessageSequence seq;
+                for (const auto& m : tr.events) seq.addEvent (m);
+                seq.updateMatchedPairs();
+                tracks.push_back (std::move (seq));
+            }
+        }
     };
 
     //==========================================================================
@@ -438,12 +490,21 @@ namespace torq
         virtual bool readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
                                   int64 startSampleInFile, int numSamples) = 0;
 
+        virtual bool readFloatSamples (AudioBuffer<float>&, int, int, int64) { return false; }
+
         bool read (AudioBuffer<float>* buffer, int startSampleInDestBuffer, int numSamples,
                    int64 readerStartSample, bool useReaderLeftChan, bool useReaderRightChan)
         {
             if (! buffer || numSamples <= 0) return true;
             const int destCh = buffer->getNumChannels();
             if (destCh <= 0) return true;
+
+            if (readFloatSamples (*buffer, startSampleInDestBuffer, numSamples, readerStartSample))
+            {
+                if (numChannels == 1 && destCh >= 2 && useReaderLeftChan && useReaderRightChan)
+                    buffer->copyFrom (1, startSampleInDestBuffer, *buffer, 0, startSampleInDestBuffer, numSamples);
+                return true;
+            }
 
             if (usesFloatingPointData)
             {
@@ -472,6 +533,39 @@ namespace torq
             if (numChannels == 1 && destCh >= 2 && useReaderLeftChan && useReaderRightChan)
                 buffer->copyFrom (1, startSampleInDestBuffer, *buffer, 0, startSampleInDestBuffer, numSamples);
             return true;
+        }
+
+        bool read (float* const* destChannels, int numDestChannels, int64 startSampleInFile, int numSamples)
+        {
+            if (! destChannels || numDestChannels <= 0 || numSamples <= 0) return true;
+            AudioBuffer<float> view (destChannels, numDestChannels, numSamples);
+            return read (&view, 0, numSamples, startSampleInFile, true, true);
+        }
+
+        void readMaxLevels (int64 startSample, int64 numSamples, Range<float>* results, int numChannelsToRead)
+        {
+            if (! results || numChannelsToRead <= 0) return;
+            for (int c = 0; c < numChannelsToRead; ++c) results[c] = Range<float> (0.0f, 0.0f);
+            if (numSamples <= 0) return;
+            constexpr int chunk = 4096;
+            AudioBuffer<float> tmp (numChannelsToRead, chunk);
+            bool first = true;
+            int64 rem = numSamples;
+            int64 pos = startSample;
+            while (rem > 0)
+            {
+                const int n = static_cast<int> (jmin<int64> (chunk, rem));
+                if (! read (&tmp, 0, n, pos, true, true)) break;
+                for (int c = 0; c < numChannelsToRead; ++c)
+                {
+                    const auto r = FloatVectorOperations::findMinAndMax (tmp.getReadPointer (c), n);
+                    if (first) results[c] = r;
+                    else results[c] = Range<float> (jmin (results[c].getStart(), r.getStart()), jmax (results[c].getEnd(), r.getEnd()));
+                }
+                first = false;
+                pos += n;
+                rem -= n;
+            }
         }
 
         double sampleRate = 0.0;
@@ -556,6 +650,25 @@ namespace torq
             return write (ptrs.data(), numSamples);
         }
 
+        bool writeFromAudioReader (AudioFormatReader& reader, int64 startSample, int64 numSamplesToRead)
+        {
+            if (numSamplesToRead < 0) numSamplesToRead = jmax<int64> (0, reader.lengthInSamples - startSample);
+            const int chs = static_cast<int> (jmax (1u, numChannels));
+            constexpr int chunk = 4096;
+            AudioBuffer<float> tmp (chs, chunk);
+            int64 pos = startSample;
+            int64 rem = numSamplesToRead;
+            while (rem > 0)
+            {
+                const int n = static_cast<int> (jmin<int64> (chunk, rem));
+                if (! reader.read (&tmp, 0, n, pos, true, true)) return false;
+                if (! writeFromAudioSampleBuffer (tmp, 0, n)) return false;
+                pos += n;
+                rem -= n;
+            }
+            return true;
+        }
+
         [[nodiscard]] double getSampleRate() const noexcept { return sampleRate; }
         [[nodiscard]] unsigned int getNumChannels() const noexcept { return numChannels; }
         [[nodiscard]] unsigned int getBitsPerSample() const noexcept { return bitsPerSample; }
@@ -576,6 +689,8 @@ namespace torq
     public:
         AudioFormat (const String& name, const StringArray& extensions)
             : formatName (name), fileExtensions (extensions) {}
+        AudioFormat (const String& name, const String& extensionsSpaceOrSemi)
+            : formatName (name), fileExtensions (StringArray::fromTokens (extensionsSpaceOrSemi, " ;,", "\"")) {}
         AudioFormat (const String& name, const char* const* extensions)
             : formatName (name)
         {
@@ -675,6 +790,21 @@ namespace torq
             return std::make_unique<Writer> (std::move (w), getFormatName(), opt, std::move (stream), std::move (tmp));
         }
 
+        AudioFormatWriter* createWriterFor (OutputStream* streamToWriteTo, double sampleRateToUse, unsigned int numberOfChannels,
+                                            int bitsPerSample, const StringPairArray& metadataValues, int qualityOptionIndex) override
+        {
+            if (! streamToWriteTo) return nullptr;
+            std::unique_ptr<OutputStream> s (streamToWriteTo);
+            auto w = createWriterFor (s, AudioFormatWriterOptions()
+                                             .withSampleRate (sampleRateToUse)
+                                             .withNumChannels (static_cast<int> (numberOfChannels))
+                                             .withBitsPerSample (bitsPerSample)
+                                             .withMetadataValues (metadataValues)
+                                             .withQualityOptionIndex (qualityOptionIndex));
+            if (! w) { s.release(); return nullptr; }
+            return w.release();
+        }
+
     private:
         class Reader final : public AudioFormatReader
         {
@@ -686,14 +816,38 @@ namespace torq
                 bitsPerSample = static_cast<unsigned int> (inner->bitsPerSample);
                 lengthInSamples = static_cast<int64> (inner->lengthInSamples);
                 numChannels = static_cast<unsigned int> (inner->numChannels);
-                usesFloatingPointData = true;
+                usesFloatingPointData = inner->usesFloatingPointData;
                 for (const auto& [k, v] : inner->metadata)
                     metadataValues.set (String::fromUTF8 (k.c_str()), String::fromUTF8 (v.c_str()));
             }
             AudioChannelSet getChannelLayout() override { return AudioChannelSet::fromWaveChannelMask (inner->channelMask, static_cast<int> (numChannels)); }
+            bool readFloatSamples (AudioBuffer<float>& buffer, int startOff, int count, int64 startInFile) override
+            {
+                const int destCh = buffer.getNumChannels();
+                std::vector<float*> ptrs (static_cast<size_t> (destCh), nullptr);
+                for (int c = 0; c < destCh; ++c) ptrs[static_cast<size_t> (c)] = buffer.getWritePointer (c);
+                return inner->readSamples (ptrs.data(), destCh, startOff, startInFile, count);
+            }
             bool readSamples (int* const* dst, int numDst, int startOff, int64 startInFile, int count) override
             {
-                return inner->readSamples (reinterpret_cast<float* const*> (dst), numDst, startOff, startInFile, count);
+                if (usesFloatingPointData)
+                    return inner->readSamples (reinterpret_cast<float* const*> (dst), numDst, startOff, startInFile, count);
+                if (numDst <= 0 || count <= 0) return true;
+                AudioBuffer<float> tmp (numDst, count);
+                std::vector<float*> ptrs (static_cast<size_t> (numDst), nullptr);
+                for (int c = 0; c < numDst; ++c) ptrs[static_cast<size_t> (c)] = tmp.getWritePointer (c);
+                if (! inner->readSamples (ptrs.data(), numDst, 0, startInFile, count)) return false;
+                for (int c = 0; c < numDst; ++c)
+                {
+                    if (! dst[c]) continue;
+                    const float* s = tmp.getReadPointer (c);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const double clamped = jlimit (-1.0, 1.0 - (1.0 / 2147483648.0), static_cast<double> (s[i]));
+                        dst[c][startOff + i] = static_cast<int> (std::llround (clamped * 2147483648.0));
+                    }
+                }
+                return true;
             }
         private:
             std::unique_ptr<tq::AudioFileReader> inner;
@@ -741,11 +895,18 @@ namespace torq
     {
     public:
         WavAudioFormat() : TorqCodecAudioFormat (tq::createWavCodec()) {}
+        static inline const char* const bwavDescription = "bwav description";
+        static inline const char* const bwavOriginator = "bwav originator";
+        static inline const char* const bwavOriginatorRef = "bwav originator ref";
+        static inline const char* const bwavOriginationDate = "bwav origination date";
+        static inline const char* const bwavOriginationTime = "bwav origination time";
+        static inline const char* const bwavTimeReference = "bwav time reference";
         static inline const char* const bwfDescription = "bwav description";
         static inline const char* const bwfOriginator = "bwav originator";
         static inline const char* const bwfOriginatorRef = "bwav originator ref";
         static inline const char* const bwfOriginationDate = "bwav origination date";
         static inline const char* const bwfOriginationTime = "bwav origination time";
+        static inline const char* const aswgCatId = "aswg catId";
         static inline const char* const bwfTimeReference = "bwav time reference";
         static inline const char* const riffInfoTitle = "INAM";
         static inline const char* const riffInfoArtist = "IART";
@@ -992,32 +1153,56 @@ namespace torq
         ~ResamplingAudioSource() override { if (owns) delete source; }
         void setResamplingRatio (double r) noexcept { ratio = jmax (0.01, r); }
         [[nodiscard]] double getResamplingRatio() const noexcept { return ratio; }
-        void flushBuffers() { for (auto& x : interps) x.reset(); }
+        [[nodiscard]] int getBufferedInputSamples() const noexcept { return inBufValid; }
+        void flushBuffers() { for (auto& x : interps) x.reset(); inBufValid = 0; }
         void prepareToPlay (int blk, double sr) override
         {
             flushBuffers();
             inBuf.setSize (numChannels, jmax (64, static_cast<int> (std::ceil (blk * ratio)) + 32));
             if (source) source->prepareToPlay (blk, sr);
         }
-        void releaseResources() override { if (source) source->releaseResources(); }
+        void releaseResources() override { flushBuffers(); if (source) source->releaseResources(); }
         void getNextAudioBlock (const AudioSourceChannelInfo& info) override
         {
             if (! source || ! info.buffer || info.numSamples <= 0) { info.clearActiveBufferRegion(); return; }
-            if (approximatelyEqual (ratio, 1.0, 1e-7)) { source->getNextAudioBlock (info); return; }
-            const int needed = jmax (1, static_cast<int> (std::ceil (info.numSamples * ratio)) + 8);
-            if (inBuf.getNumSamples() < needed || inBuf.getNumChannels() < info.buffer->getNumChannels())
-                inBuf.setSize (info.buffer->getNumChannels(), needed);
-            AudioSourceChannelInfo sub (&inBuf, 0, needed);
-            source->getNextAudioBlock (sub);
-            const int chs = jmin (info.buffer->getNumChannels(), static_cast<int> (interps.size()));
-            for (int c = 0; c < chs; ++c)
-                interps[static_cast<size_t> (c)].process (ratio, inBuf.getReadPointer (c), info.buffer->getWritePointer (c, info.startSample), info.numSamples);
+            if (approximatelyEqual (ratio, 1.0, 1e-7) && inBufValid == 0) { source->getNextAudioBlock (info); return; }
+
+            const int outChs = info.buffer->getNumChannels();
+            const int chs = jmax (outChs, numChannels);
+            if (static_cast<int> (interps.size()) < chs) interps.resize (static_cast<size_t> (chs));
+            const int needed = jmax (8, static_cast<int> (std::ceil (info.numSamples * ratio)) + 8);
+            if (inBuf.getNumSamples() < needed || inBuf.getNumChannels() < chs)
+                inBuf.setSize (chs, jmax (needed, inBuf.getNumSamples()), true, true, false);
+
+            if (inBufValid < needed)
+            {
+                const int toRead = needed - inBufValid;
+                AudioSourceChannelInfo sub (&inBuf, inBufValid, toRead);
+                source->getNextAudioBlock (sub);
+                inBufValid += toRead;
+            }
+
+            int consumed = 0;
+            for (int c = 0; c < outChs; ++c)
+                consumed = interps[static_cast<size_t> (c)].process (ratio, inBuf.getReadPointer (c),
+                                                                     info.buffer->getWritePointer (c, info.startSample),
+                                                                     info.numSamples);
+
+            const int rem = jmax (0, inBufValid - consumed);
+            if (rem > 0 && consumed > 0)
+            {
+                for (int c = 0; c < chs; ++c)
+                    std::memmove (inBuf.getWritePointer (c), inBuf.getReadPointer (c, consumed),
+                                  static_cast<size_t> (rem) * sizeof (float));
+            }
+            inBufValid = rem;
         }
     private:
         AudioSource* source = nullptr;
         bool owns = false;
         int numChannels = 2;
         double ratio = 1.0;
+        int inBufValid = 0;
         AudioBuffer<float> inBuf;
         std::vector<LagrangeInterpolator> interps;
     };
@@ -1028,47 +1213,85 @@ namespace torq
         void setSource (PositionableAudioSource* newSrc, int = 0, TimeSliceThread* = nullptr, double srcSr = 0.0, int maxCh = 2)
         {
             stop();
+            resampler.reset();
             source = newSrc;
             srcRate = srcSr > 0.0 ? srcSr : deviceRate;
             numCh = jmax (1, maxCh);
             streamFinished.store (false);
-            if (source && deviceRate > 0.0) source->prepareToPlay (blockSize, srcRate);
+            if (source)
+            {
+                resampler = std::make_unique<ResamplingAudioSource> (source, false, numCh);
+                if (deviceRate > 0.0)
+                {
+                    resampler->setResamplingRatio (srcRate / deviceRate);
+                    resampler->prepareToPlay (blockSize, deviceRate);
+                }
+            }
         }
-        void start() { if (! playing.exchange (true)) sendChangeMessage(); }
-        void stop()  { if (playing.exchange (false)) sendChangeMessage(); }
+        void start() { pendingStop = false; if (! playing.exchange (true)) sendChangeMessage(); }
+        void stop()  { pendingStop = false; if (playing.exchange (false)) sendChangeMessage(); }
         [[nodiscard]] bool isPlaying() const noexcept { return playing.load(); }
         void setGain (float g) noexcept { gain = g; }
         [[nodiscard]] float getGain() const noexcept { return gain; }
-        void setPosition (double secs) { if (source && srcRate > 0.0) source->setNextReadPosition (static_cast<int64> (secs * srcRate)); }
+        void setPosition (double secs)
+        {
+            if (source && srcRate > 0.0)
+            {
+                source->setNextReadPosition (static_cast<int64> (secs * srcRate));
+                if (resampler) resampler->flushBuffers();
+            }
+        }
         [[nodiscard]] double getCurrentPosition() const { return (source && srcRate > 0.0) ? static_cast<double> (source->getNextReadPosition()) / srcRate : 0.0; }
         [[nodiscard]] double getLengthInSeconds() const { return (source && srcRate > 0.0) ? static_cast<double> (source->getTotalLength()) / srcRate : 0.0; }
         [[nodiscard]] bool hasStreamFinished() const noexcept { return streamFinished.load(); }
-        void setNextReadPosition (int64 p) override { if (source) source->setNextReadPosition (p); }
+        void setNextReadPosition (int64 p) override { if (source) source->setNextReadPosition (p); if (resampler) resampler->flushBuffers(); }
         int64 getNextReadPosition() const override { return source ? source->getNextReadPosition() : 0; }
         int64 getTotalLength() const override { return source ? source->getTotalLength() : 0; }
         bool isLooping() const override { return source && source->isLooping(); }
         void prepareToPlay (int blk, double sr) override
         {
             blockSize = blk; deviceRate = sr > 0.0 ? sr : 48000.0;
-            if (source) source->prepareToPlay (blk, srcRate > 0.0 ? srcRate : deviceRate);
+            if (resampler)
+            {
+                resampler->setResamplingRatio ((srcRate > 0.0 ? srcRate : deviceRate) / deviceRate);
+                resampler->prepareToPlay (blk, deviceRate);
+            }
+            else if (source)
+                source->prepareToPlay (blk, srcRate > 0.0 ? srcRate : deviceRate);
         }
-        void releaseResources() override { if (source) source->releaseResources(); }
+        void releaseResources() override
+        {
+            if (resampler) resampler->releaseResources();
+            else if (source) source->releaseResources();
+        }
         void getNextAudioBlock (const AudioSourceChannelInfo& info) override
         {
             if (! source || ! playing.load()) { info.clearActiveBufferRegion(); return; }
-            source->getNextAudioBlock (info);
+            if (resampler) resampler->getNextAudioBlock (info);
+            else           source->getNextAudioBlock (info);
             if (info.buffer && gain != 1.0f) info.buffer->applyGain (info.startSample, info.numSamples, gain);
-            if (! source->isLooping() && source->getNextReadPosition() >= source->getTotalLength())
+            const int64 effectivePos = source->getNextReadPosition() - (resampler ? resampler->getBufferedInputSamples() : 0);
+            if (! source->isLooping() && effectivePos >= source->getTotalLength())
             {
-                streamFinished.store (true);
-                stop();
+                const bool isResampling = resampler != nullptr && ! approximatelyEqual (resampler->getResamplingRatio(), 1.0, 1.0e-7);
+                if (! isResampling || pendingStop)
+                {
+                    streamFinished.store (true);
+                    stop();
+                }
+                else
+                {
+                    pendingStop = true;
+                }
             }
         }
     private:
         PositionableAudioSource* source = nullptr;
+        std::unique_ptr<ResamplingAudioSource> resampler;
         double srcRate = 48000.0, deviceRate = 48000.0;
         int blockSize = 512, numCh = 2;
         float gain = 1.0f;
+        bool pendingStop = false;
         std::atomic<bool> playing { false };
         std::atomic<bool> streamFinished { false };
     };
@@ -1077,17 +1300,25 @@ namespace torq
     // AudioIODevice, MidiInput, MidiOutput, AudioDeviceManager, AudioSourcePlayer
     struct AudioIODeviceCallbackContext {};
 
+    class AudioIODeviceCallback;
+
     class AudioIODevice
     {
     public:
+        AudioIODevice (const String& name = {}, const String& typeName = {}) : devName (name), devType (typeName) {}
         virtual ~AudioIODevice() = default;
-        [[nodiscard]] virtual String getName() const = 0;
-        [[nodiscard]] virtual String getTypeName() const = 0;
+        [[nodiscard]] virtual String getName() const { return devName; }
+        [[nodiscard]] virtual String getTypeName() const { return devType; }
         [[nodiscard]] virtual StringArray getOutputChannelNames() = 0;
         [[nodiscard]] virtual StringArray getInputChannelNames() = 0;
-        [[nodiscard]] virtual Array<double> getAvailableSampleRates() = 0;
-        [[nodiscard]] virtual Array<int> getAvailableBufferSizes() = 0;
+        virtual Array<double> getAvailableSampleRates() = 0;
+        virtual Array<int> getAvailableBufferSizes() = 0;
         [[nodiscard]] virtual int getDefaultBufferSize() = 0;
+        virtual String open (const BigInteger&, const BigInteger&, double, int) { return {}; }
+        virtual void close() {}
+        virtual void start (AudioIODeviceCallback*) {}
+        virtual void stop() {}
+        [[nodiscard]] virtual String getLastError() { return {}; }
         [[nodiscard]] virtual double getCurrentSampleRate() = 0;
         [[nodiscard]] virtual int getCurrentBufferSizeSamples() = 0;
         [[nodiscard]] virtual int getCurrentBitDepth() { return 32; }
@@ -1097,6 +1328,8 @@ namespace torq
         [[nodiscard]] virtual int getInputLatencyInSamples() { return 0; }
         [[nodiscard]] virtual bool isOpen() { return false; }
         [[nodiscard]] virtual bool isPlaying() { return false; }
+    private:
+        String devName, devType;
     };
 
     class AudioIODeviceCallback
@@ -1108,6 +1341,7 @@ namespace torq
                                                        int numSamples, const AudioIODeviceCallbackContext&) = 0;
         virtual void audioDeviceAboutToStart (AudioIODevice* device) = 0;
         virtual void audioDeviceStopped() = 0;
+        virtual void audioDeviceError (const String&) {}
     };
 
     enum class WASAPIDeviceMode { shared = 0, exclusive, sharedLowLatency };
@@ -1138,18 +1372,44 @@ namespace torq
         }
         virtual bool hasSeparateInputsAndOutputs() const { return true; }
 
-        static AudioIODeviceType* createAudioIODeviceType_WASAPI (WASAPIDeviceMode)
+        virtual AudioIODevice* createDevice (const String& outputDeviceName, const String& inputDeviceName)
         {
-            return new AudioIODeviceType ("Windows Audio");
+            const String chosen = outputDeviceName.isNotEmpty() ? outputDeviceName : inputDeviceName;
+            if (chosen.isEmpty()) return nullptr;
+            class ProbeDevice final : public AudioIODevice
+            {
+            public:
+                ProbeDevice (String n, String t) : devName (std::move (n)), devType (std::move (t)) {}
+                String getName() const override { return devName; }
+                String getTypeName() const override { return devType; }
+                StringArray getOutputChannelNames() override { return { "Left", "Right" }; }
+                StringArray getInputChannelNames() override  { return { "Left", "Right" }; }
+                Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 88200.0, 96000.0 }; }
+                Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024, 2048 }; }
+                int getDefaultBufferSize() override { return 512; }
+                double getCurrentSampleRate() override { return 48000.0; }
+                int getCurrentBufferSizeSamples() override { return 512; }
+                BigInteger getActiveOutputChannels() const override { return BigInteger (3u); }
+                BigInteger getActiveInputChannels() const override  { return BigInteger (3u); }
+            private:
+                String devName, devType;
+            };
+            return new ProbeDevice (chosen, typeName);
         }
+
+        static AudioIODeviceType* createAudioIODeviceType_CoreAudio() { return new AudioIODeviceType ("CoreAudio"); }
+        static AudioIODeviceType* createAudioIODeviceType_DirectSound() { return new AudioIODeviceType ("DirectSound"); }
+        static AudioIODeviceType* createAudioIODeviceType_WASAPI (WASAPIDeviceMode) { return new AudioIODeviceType ("Windows Audio"); }
+        static AudioIODeviceType* createAudioIODeviceType_ALSA() { return new AudioIODeviceType ("ALSA"); }
+        static AudioIODeviceType* createAudioIODeviceType_JACK() { return new AudioIODeviceType ("JACK"); }
         static AudioIODeviceType* createDefaultDeviceType()
         {
            #if TORQ_MAC
-            return new AudioIODeviceType ("CoreAudio");
+            return createAudioIODeviceType_CoreAudio();
            #elif TORQ_WINDOWS
-            return new AudioIODeviceType ("Windows Audio");
+            return createAudioIODeviceType_WASAPI (WASAPIDeviceMode::shared);
            #else
-            return new AudioIODeviceType ("ALSA");
+            return createAudioIODeviceType_ALSA();
            #endif
         }
 
@@ -1201,6 +1461,15 @@ namespace torq
             });
             return in->port ? std::move (in) : nullptr;
         }
+        static std::unique_ptr<MidiInput> createNewDevice (const String& name, MidiInputCallback* callback)
+        {
+            auto in = std::make_unique<MidiInput> (name, name);
+            auto* raw = in.get();
+            in->port = tq::MidiInputPort::createVirtual (name.toStdString(), [raw, callback] (const MidiMessage& m) {
+                if (callback) callback->handleIncomingMidiMessage (raw, m);
+            });
+            return in->port ? std::move (in) : nullptr;
+        }
     private:
         String devName, devId;
         std::unique_ptr<tq::MidiInputPort> port;
@@ -1226,6 +1495,12 @@ namespace torq
         {
             auto out = std::make_unique<MidiOutput> (id, id);
             out->port = tq::MidiOutputPort::openDevice (id.toStdString());
+            return out->port ? std::move (out) : nullptr;
+        }
+        static std::unique_ptr<MidiOutput> createNewDevice (const String& name)
+        {
+            auto out = std::make_unique<MidiOutput> (name, name);
+            out->port = tq::MidiOutputPort::createVirtual (name.toStdString());
             return out->port ? std::move (out) : nullptr;
         }
     private:
@@ -1363,6 +1638,7 @@ namespace torq
         }
 
         [[nodiscard]] double getCpuUsage() const noexcept { return inner.getCpuUsage(); }
+        [[nodiscard]] int getXRunCount() const noexcept   { return 0; }
         void playTestSound() { inner.playTestSound(); }
 
         [[nodiscard]] std::unique_ptr<XmlElement> createStateXml() const
@@ -1452,6 +1728,7 @@ namespace torq
     public:
         explicit AudioThumbnailCache (int maxNumThumbsToStore) : capacity (maxNumThumbsToStore) {}
         void clear() {}
+        [[nodiscard]] int getCapacity() const noexcept { return capacity; }
     private:
         int capacity = 16;
     };

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/OpenFiles.h"
@@ -12,18 +12,18 @@ namespace
 {
     using TestUtils::check;
 
-    void settle()   { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); }
+    void settle()   { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); }
 
-    void loadTone (AudioEngine& engine, const juce::String& name, int frames)
+    void loadTone (AudioEngine& engine, const torq::String& name, int frames)
     {
-        juce::AudioBuffer<float> b (1, frames);
+        torq::AudioBuffer<float> b (1, frames);
         b.clear();
         b.setSample (0, 0, 0.5f);
         AudioFileIO::Loaded loaded;
         loaded.snapshot = AudioEdits::fromBuffer (std::move (b));
         loaded.sampleRate = 48000.0;
         loaded.bitDepth = 24;
-        engine.adoptFile (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name), std::move (loaded));
+        engine.adoptFile (torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile (name), std::move (loaded));
     }
 
     void testFileHistory()
@@ -73,9 +73,9 @@ namespace
     {
         LevelsPanel levels;
         levels.setSize (800, 70);
-        check (juce::exactlyEqual (LevelsPanel::xFor (-60.0f, 600.0f), 0.0f) && juce::exactlyEqual (LevelsPanel::xFor (-30.0f, 600.0f), 300.0f)
-                   && juce::exactlyEqual (LevelsPanel::xFor (0.0f, 600.0f), 600.0f) && juce::exactlyEqual (LevelsPanel::xFor (-90.0f, 600.0f), 0.0f)
-                   && juce::exactlyEqual (LevelsPanel::xFor (3.0f, 600.0f), 600.0f),
+        check (torq::exactlyEqual (LevelsPanel::xFor (-60.0f, 600.0f), 0.0f) && torq::exactlyEqual (LevelsPanel::xFor (-30.0f, 600.0f), 300.0f)
+                   && torq::exactlyEqual (LevelsPanel::xFor (0.0f, 600.0f), 600.0f) && torq::exactlyEqual (LevelsPanel::xFor (-90.0f, 600.0f), 0.0f)
+                   && torq::exactlyEqual (LevelsPanel::xFor (3.0f, 600.0f), 600.0f),
                "levels: the scale runs evenly in dB from -60 at the left to 0 at the right, kept inside the bar");
 
         const auto silent = levels.readout (0) == "-inf" && levels.readout (1) == "-inf";
@@ -111,7 +111,7 @@ namespace
         std::vector<float> out ((size_t) n);
 
         for (int i = 0; i < n; ++i)
-            out[(size_t) i] = amplitude * (float) std::sin (juce::MathConstants<double>::twoPi * frequency * i / rate);
+            out[(size_t) i] = amplitude * (float) std::sin (torq::MathConstants<double>::twoPi * frequency * i / rate);
 
         return out;
     }
@@ -137,7 +137,7 @@ namespace
 
         std::vector<float> silence ((size_t) fftSize, 0.0f);
         const auto quiet = spectrumDb (silence.data(), fftSize);
-        check (std::all_of (quiet.begin(), quiet.end(), [] (float v) { return juce::exactlyEqual (v, -150.0f); }),
+        check (std::all_of (quiet.begin(), quiet.end(), [] (float v) { return torq::exactlyEqual (v, -150.0f); }),
                "spectrum: silence reads -150 dB in every bin");
 
         check (std::abs (SpectrumPanel::xFor (20.0, 300.0f)) < 1.0e-4f && std::abs (SpectrumPanel::xFor (20000.0, 300.0f) - 300.0f) < 1.0e-3f
@@ -163,16 +163,16 @@ namespace
         std::transform (a.begin(), a.end(), inverted.begin(), [] (float v) { return -v; });
         const auto n = (int) a.size();
         check (std::abs (correlation (a.data(), a.data(), n) - 1.0f) < 1.0e-5f && std::abs (correlation (a.data(), inverted.data(), n) + 1.0f) < 1.0e-5f
-                   && std::abs (correlation (a.data(), b.data(), n)) < 0.02f && juce::exactlyEqual (correlation (a.data(), silent.data(), n), 0.0f),
+                   && std::abs (correlation (a.data(), b.data(), n)) < 0.02f && torq::exactlyEqual (correlation (a.data(), silent.data(), n), 0.0f),
                "phase: correlation +1 for the same signal, -1 for one inverted, about 0 for unrelated ones, 0 with a channel silent");
 
-        check (goniometerPoint (1.0f, 1.0f) == juce::Point<float> (0.0f, 1.0f) && goniometerPoint (1.0f, -1.0f) == juce::Point<float> (-1.0f, 0.0f)
-                   && goniometerPoint (1.0f, 0.0f) == juce::Point<float> (-0.5f, 0.5f) && goniometerPoint (0.0f, 1.0f) == juce::Point<float> (0.5f, 0.5f),
+        check (goniometerPoint (1.0f, 1.0f) == torq::Point<float> (0.0f, 1.0f) && goniometerPoint (1.0f, -1.0f) == torq::Point<float> (-1.0f, 0.0f)
+                   && goniometerPoint (1.0f, 0.0f) == torq::Point<float> (-0.5f, 0.5f) && goniometerPoint (0.0f, 1.0f) == torq::Point<float> (0.5f, 0.5f),
                "phase: the goniometer draws mono straight up, out of phase across, and each channel alone on its own diagonal");
 
         PhasePanel panel;
         panel.setSize (240, 280);
-        juce::AudioBuffer<float> same (2, n), opposite (2, n);
+        torq::AudioBuffer<float> same (2, n), opposite (2, n);
         same.copyFrom (0, 0, a.data(), n);
         same.copyFrom (1, 0, a.data(), n);
         opposite.copyFrom (0, 0, a.data(), n);
@@ -188,11 +188,11 @@ namespace
     void testOutputTap()
     {
         Analysis::OutputTap tap;
-        juce::AudioBuffer<float> recent (2, 8);
+        torq::AudioBuffer<float> recent (2, 8);
         tap.copyRecent (recent);
         const auto emptyIsSilent = recent.getMagnitude (0, 8) == 0.0f;
 
-        juce::AudioBuffer<float> block (2, 5);
+        torq::AudioBuffer<float> block (2, 5);
 
         for (int i = 0; i < 5; ++i)
         {
@@ -202,21 +202,21 @@ namespace
 
         tap.write (block);
         tap.copyRecent (recent);
-        const auto padded = juce::exactlyEqual (recent.getSample (0, 2), 0.0f) && juce::exactlyEqual (recent.getSample (0, 3), 1.0f)
-                            && juce::exactlyEqual (recent.getSample (0, 7), 5.0f) && juce::exactlyEqual (recent.getSample (1, 7), -5.0f);
+        const auto padded = torq::exactlyEqual (recent.getSample (0, 2), 0.0f) && torq::exactlyEqual (recent.getSample (0, 3), 1.0f)
+                            && torq::exactlyEqual (recent.getSample (0, 7), 5.0f) && torq::exactlyEqual (recent.getSample (1, 7), -5.0f);
 
-        juce::AudioBuffer<float> mono (1, 4);
+        torq::AudioBuffer<float> mono (1, 4);
 
         for (int i = 0; i < 4; ++i)
             mono.setSample (0, i, 10.0f + (float) i);
 
         tap.write (mono);
         tap.copyRecent (recent);
-        const auto newest = juce::exactlyEqual (recent.getSample (0, 3), 5.0f) && juce::exactlyEqual (recent.getSample (0, 7), 13.0f)
-                            && juce::exactlyEqual (recent.getSample (1, 7), 13.0f) && juce::exactlyEqual (recent.getSample (1, 3), -5.0f);
+        const auto newest = torq::exactlyEqual (recent.getSample (0, 3), 5.0f) && torq::exactlyEqual (recent.getSample (0, 7), 13.0f)
+                            && torq::exactlyEqual (recent.getSample (1, 7), 13.0f) && torq::exactlyEqual (recent.getSample (1, 3), -5.0f);
 
         // Past the ring's end: the newest frames still come back in order.
-        juce::AudioBuffer<float> big (2, Analysis::OutputTap::size - 3);
+        torq::AudioBuffer<float> big (2, Analysis::OutputTap::size - 3);
 
         for (int i = 0; i < big.getNumSamples(); ++i)
             big.setSample (0, i, (float) i), big.setSample (1, i, 0.0f);
@@ -224,7 +224,7 @@ namespace
         tap.write (big);
         tap.copyRecent (recent);
         const auto last = (float) (big.getNumSamples() - 1);
-        const auto wrapped = juce::exactlyEqual (recent.getSample (0, 7), last) && juce::exactlyEqual (recent.getSample (0, 0), last - 7.0f);
+        const auto wrapped = torq::exactlyEqual (recent.getSample (0, 7), last) && torq::exactlyEqual (recent.getSample (0, 0), last - 7.0f);
         check (emptyIsSilent && padded && newest && wrapped,
                "output tap: the newest frames oldest first, silence before the first, a mono block in both channels, in order across the ring's end");
     }

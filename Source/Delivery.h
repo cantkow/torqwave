@@ -10,7 +10,7 @@ namespace Delivery
 {
     struct Spec
     {
-        juce::String name;
+        torq::String name;
         double targetLufs = -23.0;
         double toleranceLu = 0.5;      // the integrated loudness passes within this either side
         double maxTruePeak = -1.0;     // dBTP
@@ -32,7 +32,7 @@ namespace Delivery
         line with an empty `required` is for information and always passes. */
     struct Line
     {
-        juce::String what, measured, required;
+        torq::String what, measured, required;
         bool pass = true;
     };
 
@@ -46,25 +46,25 @@ namespace Delivery
         Loudness::Result before, after;
         double gainDb = 0.0;
         bool limited = false;              // a true-peak limiter was needed
-        juce::String error;
+        torq::String error;
     };
 
     /** Brings [start, end) to the spec: gain to the target, or, where that would take the true
         peak past the ceiling, gain into a true-peak limiter at the ceiling (Dynamics::matchLoudness),
         aiming 0.1 dB under it so the result measures within it. Measures before and after.
         progress gets 0..1 for the measuring and returns false to cancel. */
-    Delivered deliver (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Spec&,
+    Delivered deliver (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Spec&,
                        const std::function<bool (float)>& progress = {});
 
     /** The report as text: the spec, what was done, and each line with PASS or FAIL (and the
         measurement before, for comparison). */
-    juce::String report (const Spec&, const Delivered&, const juce::String& title);
+    torq::String report (const Spec&, const Delivered&, const torq::String& title);
 
     /** Whether every line passes. */
     bool passes (const Spec&, const Loudness::Result&);
 
     /** In a few words: "meets it at -23.0 LUFS, true peak -16.2 dBTP", or "does not meet it, at ...". */
-    juce::String summary (const Spec&, const Loudness::Result& after);
+    torq::String summary (const Spec&, const Loudness::Result& after);
 
     /** Stems to a spec: one gain for them all, the one that brings their mix to the target, so
         they still add up to the mix as delivered. No limiter, as a limiter on each stem would not
@@ -73,10 +73,10 @@ namespace Delivery
     struct Stems
     {
         double gainDb = 0.0;
-        juce::String report, error;     // error: nothing above the gate to measure
+        torq::String report, error;     // error: nothing above the gate to measure
     };
 
     /** Measures the mix, finds the stems' gain and writes the report (the mix's lines after the
         gain, measured on the mix with it). The mix is left as it was. */
-    Stems planStems (const Spec&, const juce::AudioBuffer<float>& mix, double sampleRate, int stems, const juce::String& title);
+    Stems planStems (const Spec&, const torq::AudioBuffer<float>& mix, double sampleRate, int stems, const torq::String& title);
 }

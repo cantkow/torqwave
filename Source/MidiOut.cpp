@@ -9,7 +9,7 @@ namespace MidiOut
         constexpr int stopAll = -1, endHeld = -2;
     }
 
-    Sender::Sender() : juce::Thread ("Torqwave MIDI out")
+    Sender::Sender() : torq::Thread ("Torqwave MIDI out")
     {
         pending.reserve (8192);
 
@@ -17,7 +17,7 @@ namespace MidiOut
             for (auto& channel : port)
                 channel.reset();
 
-        startThread (juce::Thread::Priority::highest);
+        startThread (torq::Thread::Priority::highest);
     }
 
     Sender::~Sender()
@@ -25,10 +25,10 @@ namespace MidiOut
         stopThread (2000);
     }
 
-    juce::StringArray Sender::usePorts (const juce::StringArray& wanted)
+    torq::StringArray Sender::usePorts (const torq::StringArray& wanted)
     {
-        juce::StringArray failed;
-        const juce::ScopedLock sl (portsLock);
+        torq::StringArray failed;
+        const torq::ScopedLock sl (portsLock);
 
         for (int i = 0; i < maxPorts; ++i)
             if (identifiers[(size_t) i].isNotEmpty() && ! wanted.contains (identifiers[(size_t) i]))
@@ -43,7 +43,7 @@ namespace MidiOut
                 continue;
 
             const auto free = std::find_if (identifiers.begin(), identifiers.end(), [] (auto& s) { return s.isEmpty(); });
-            auto output = free != identifiers.end() ? juce::MidiOutput::openDevice (id) : nullptr;
+            auto output = free != identifiers.end() ? torq::MidiOutput::openDevice (id) : nullptr;
 
             if (output == nullptr)
             {
@@ -62,9 +62,9 @@ namespace MidiOut
         return failed;
     }
 
-    void Sender::usePort (const juce::String& identifier, std::unique_ptr<juce::MidiOutput> output)
+    void Sender::usePort (const torq::String& identifier, std::unique_ptr<torq::MidiOutput> output)
     {
-        const juce::ScopedLock sl (portsLock);
+        const torq::ScopedLock sl (portsLock);
         const auto free = std::find_if (identifiers.begin(), identifiers.end(), [] (auto& s) { return s.isEmpty(); });
 
         if (free == identifiers.end() || output == nullptr)
@@ -75,7 +75,7 @@ namespace MidiOut
         identifiers[i] = identifier;
     }
 
-    int Sender::indexOf (const juce::String& identifier) const noexcept
+    int Sender::indexOf (const torq::String& identifier) const noexcept
     {
         if (identifier.isEmpty())
             return -1;
@@ -87,11 +87,11 @@ namespace MidiOut
         return -1;
     }
 
-    bool Sender::send (int port, const juce::MidiMessage& m, double ms) noexcept
+    bool Sender::send (int port, const torq::MidiMessage& m, double ms) noexcept
     {
         const auto size = m.getRawDataSize();
 
-        if (! juce::isPositiveAndBelow (port, maxPorts) || size < 1 || size > 3)
+        if (! torq::isPositiveAndBelow (port, maxPorts) || size < 1 || size > 3)
             return false;
 
         const auto write = fifo.write (1);
@@ -125,7 +125,7 @@ namespace MidiOut
 
     bool Sender::endNotes (int port, double ms) noexcept
     {
-        return juce::isPositiveAndBelow (port, maxPorts) && queueMarker (endHeld, port, ms);
+        return torq::isPositiveAndBelow (port, maxPorts) && queueMarker (endHeld, port, ms);
     }
 
     bool Sender::notesOff() noexcept
@@ -167,7 +167,7 @@ namespace MidiOut
                 return a.ms < b.ms || (! (b.ms < a.ms) && a.order < b.order);
             });
 
-            const auto now = juce::Time::getMillisecondCounterHiRes();
+            const auto now = torq::Time::getMillisecondCounterHiRes();
             auto due = pending.begin();
 
             while (due != pending.end() && due->ms <= now)
@@ -180,7 +180,7 @@ namespace MidiOut
             bool anyOpen = false;
 
             {
-                const juce::ScopedLock sl (portsLock);
+                const torq::ScopedLock sl (portsLock);
                 anyOpen = std::any_of (outputs.begin(), outputs.end(), [] (auto& o) { return o != nullptr; });
             }
 
@@ -190,7 +190,7 @@ namespace MidiOut
 
     void Sender::sendNow (const Event& e)
     {
-        const juce::ScopedLock sl (portsLock);
+        const torq::ScopedLock sl (portsLock);
 
         // Every note a port has on (all of them for stopAll) gets its own off.
         if (e.size == stopAll || e.size == endHeld)
@@ -205,7 +205,7 @@ namespace MidiOut
                         if (held[(size_t) p][(size_t) channel][(size_t) pitch])
                         {
                             if (auto* out = outputs[(size_t) p].get())
-                                out->sendMessageNow (juce::MidiMessage::noteOff (channel + 1, pitch));
+                                out->sendMessageNow (torq::MidiMessage::noteOff (channel + 1, pitch));
 
                             ++sent;
                         }
@@ -217,8 +217,8 @@ namespace MidiOut
             return;
         }
 
-        const juce::MidiMessage m (e.bytes, e.size);
-        auto& notes = held[(size_t) e.port][(size_t) juce::jlimit (0, 15, m.getChannel() - 1)];
+        const torq::MidiMessage m (e.bytes, e.size);
+        auto& notes = held[(size_t) e.port][(size_t) torq::jlimit (0, 15, m.getChannel() - 1)];
 
         if (m.isNoteOn())
             notes.set ((size_t) m.getNoteNumber());
@@ -234,22 +234,22 @@ namespace MidiOut
     }
 
     //==============================================================================
-    void Player::setClockPort (const juce::String& identifier)
+    void Player::setClockPort (const torq::String& identifier)
     {
-        const juce::SpinLock::ScopedLockType sl (clockLock);
+        const torq::SpinLock::ScopedLockType sl (clockLock);
         clockPort = identifier;
     }
 
-    juce::String Player::getClockPort() const
+    torq::String Player::getClockPort() const
     {
-        const juce::SpinLock::ScopedLockType sl (clockLock);
+        const torq::SpinLock::ScopedLockType sl (clockLock);
         return clockPort;
     }
 
     void Player::beginBlock (double ms, double sampleRate, bool isPlaying, bool atDeviceRate) noexcept
     {
         blockMs = ms;
-        rate = juce::jmax (1.0, sampleRate);
+        rate = torq::jmax (1.0, sampleRate);
         active = atDeviceRate;
         playing = isPlaying;
 
@@ -266,14 +266,14 @@ namespace MidiOut
     {
         sender.notesOff();
 
-        const juce::SpinLock::ScopedTryLockType sl (clockLock);
+        const torq::SpinLock::ScopedTryLockType sl (clockLock);
 
         if (sl.isLocked())
             if (const auto port = sender.indexOf (clockPort); port >= 0)
-                sender.send (port, juce::MidiMessage::midiStop(), timeOf (0));
+                sender.send (port, torq::MidiMessage::midiStop(), timeOf (0));
     }
 
-    void Player::run (const SessionState& state, juce::int64 start, int offset, int count) noexcept
+    void Player::run (const SessionState& state, torq::int64 start, int offset, int count) noexcept
     {
         if (! active || ! playing || count <= 0)
             return;
@@ -318,9 +318,9 @@ namespace MidiOut
         clock (state, start, offset, count, first, jumped);
     }
 
-    void Player::clock (const SessionState& state, juce::int64 start, int offset, int count, bool first, bool jumped) noexcept
+    void Player::clock (const SessionState& state, torq::int64 start, int offset, int count, bool first, bool jumped) noexcept
     {
-        const juce::SpinLock::ScopedTryLockType sl (clockLock);
+        const torq::SpinLock::ScopedTryLockType sl (clockLock);
 
         if (! sl.isLocked())
             return;
@@ -339,12 +339,12 @@ namespace MidiOut
             const auto at = timeOf (offset);
 
             if (jumped)
-                sender.send (port, juce::MidiMessage::midiStop(), at);
+                sender.send (port, torq::MidiMessage::midiStop(), at);
 
             const auto position = songPosition (from);
-            sender.send (port, juce::MidiMessage::songPositionPointer (position), at);
-            sender.send (port, position == 0 && ! jumped ? juce::MidiMessage::midiStart() : juce::MidiMessage::midiContinue(), at);
-            nextTick = (juce::int64) std::ceil (from * 24.0 - 1.0e-9);
+            sender.send (port, torq::MidiMessage::songPositionPointer (position), at);
+            sender.send (port, position == 0 && ! jumped ? torq::MidiMessage::midiStart() : torq::MidiMessage::midiContinue(), at);
+            nextTick = (torq::int64) std::ceil (from * 24.0 - 1.0e-9);
         }
 
         // A clock at each 24th of a beat in the run.
@@ -353,11 +353,11 @@ namespace MidiOut
         for (; (double) nextTick / 24.0 < to; ++nextTick)
         {
             const auto frame = map.frameAtBeatPosition ((double) nextTick / 24.0);
-            sender.send (port, juce::MidiMessage::midiClock(), timeOf (offset + (int) juce::jlimit ((juce::int64) 0, (juce::int64) count - 1, frame - start)));
+            sender.send (port, torq::MidiMessage::midiClock(), timeOf (offset + (int) torq::jlimit ((torq::int64) 0, (torq::int64) count - 1, frame - start)));
         }
     }
 
-    void Player::playLive (const SessionState& state, juce::uint32 trackId, const juce::MidiBuffer& live) noexcept
+    void Player::playLive (const SessionState& state, torq::uint32 trackId, const torq::MidiBuffer& live) noexcept
     {
         if (live.isEmpty() || trackId == 0)
             return;

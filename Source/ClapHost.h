@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <clap/clap.h>
 
 /** CLAP (CLever Audio Plugin) 1.2 host format for Torqwave: discovers, scans (including out of
@@ -11,15 +11,15 @@ namespace ClapHost
     constexpr const char* formatName = "CLAP";
 
     /** The format to register on AudioPluginFormatManager alongside VST3, AU, LV2 and Built-In. */
-    std::unique_ptr<juce::AudioPluginFormat> createFormat();
+    std::unique_ptr<torq::AudioPluginFormat> createFormat();
 
     /** Default search paths for .clap plug-ins on this operating system (plus CLAP_PATH). */
-    juce::FileSearchPath defaultSearchPaths();
+    torq::FileSearchPath defaultSearchPaths();
 
     /** Creates a hosted CLAP instance directly from an in-process entry point (used by tests to
         verify the full CLAP host lifecycle without needing third-party .clap files installed). */
-    std::unique_ptr<juce::AudioPluginInstance> createFromEntry (const clap_plugin_entry_t* entry,
-                                                                const juce::String& pluginId,
+    std::unique_ptr<torq::AudioPluginInstance> createFromEntry (const clap_plugin_entry_t* entry,
+                                                                const torq::String& pluginId,
                                                                 double sampleRate, int maxBlockSize,
-                                                                juce::String& error);
+                                                                torq::String& error);
 }

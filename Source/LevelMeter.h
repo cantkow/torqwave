@@ -1,13 +1,13 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Theme.h"
 
 /** A level meter (the input's and the output's): one bar per channel on a -60..0 dB scale with a
     falling peak hold and a clip light. Levels come from a callback polled on the message thread. */
-class LevelMeter final : public juce::Component,
-                         public juce::SettableTooltipClient,
-                         private juce::Timer
+class LevelMeter final : public torq::Component,
+                         public torq::SettableTooltipClient,
+                         private torq::Timer
 {
 public:
     /** Returns the peak of a channel (0 or 1) since the last call. */
@@ -15,9 +15,9 @@ public:
 
     LevelMeter()                                  { startTimerHz (30); }
 
-    void setNumChannels (int n)                   { numChannels = juce::jlimit (0, 2, n); repaint(); }
+    void setNumChannels (int n)                   { numChannels = torq::jlimit (0, 2, n); repaint(); }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
         g.setColour (Theme::inset);
@@ -40,7 +40,7 @@ public:
             g.fillRect (clipArea);
 
             const auto w = row.getWidth() * proportion (level[ch]);
-            g.setGradientFill (juce::ColourGradient::horizontal (Theme::meterLow, row.getX(),
+            g.setGradientFill (torq::ColourGradient::horizontal (Theme::meterLow, row.getX(),
                                                                  Theme::meterMid, row.getRight()));
             g.fillRect (row.withWidth (w));
 
@@ -52,7 +52,7 @@ public:
         }
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const torq::MouseEvent&) override
     {
         clipped[0] = clipped[1] = false;   // click to clear the clip lights
         repaint();
@@ -61,8 +61,8 @@ public:
 private:
     static float proportion (float gain)
     {
-        const auto db = juce::Decibels::gainToDecibels (gain, -60.0f);
-        return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        const auto db = torq::Decibels::gainToDecibels (gain, -60.0f);
+        return torq::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
     }
 
     void timerCallback() override
@@ -73,7 +73,7 @@ private:
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const auto peak = readPeak (ch);
-            level[ch] = juce::jmax (peak, level[ch] * 0.80f);
+            level[ch] = torq::jmax (peak, level[ch] * 0.80f);
 
             if (peak >= hold[ch])
             {

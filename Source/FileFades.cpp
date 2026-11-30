@@ -11,20 +11,20 @@ float level (double x, float curve)
     if (x >= 1.0)
         return 1.0f;
 
-    return (float) std::pow (x, std::pow (4.0, (double) -juce::jlimit (-1.0f, 1.0f, curve)));
+    return (float) std::pow (x, std::pow (4.0, (double) -torq::jlimit (-1.0f, 1.0f, curve)));
 }
 
 std::shared_ptr<const AudioSnapshot> render (const AudioSnapshot& s, Fade in, Fade out)
 {
     const auto length = s.getNumFrames();
-    in.frames = juce::jlimit ((juce::int64) 0, length, in.frames);
-    out.frames = juce::jlimit ((juce::int64) 0, length - in.frames, out.frames);
+    in.frames = torq::jlimit ((torq::int64) 0, length, in.frames);
+    out.frames = torq::jlimit ((torq::int64) 0, length - in.frames, out.frames);
     std::shared_ptr<const AudioSnapshot> result;
 
     // Each frame of a fade in gets level ((i + 1) / n): the first is nearly silent and the last at
     // full level; a fade out mirrors it, ending on a frame nearly silent.
     if (in.frames > 0)
-        result = AudioEdits::processRange (s, 0, in.frames, [in] (juce::AudioBuffer<float>& b)
+        result = AudioEdits::processRange (s, 0, in.frames, [in] (torq::AudioBuffer<float>& b)
         {
             const auto n = b.getNumSamples();
 
@@ -38,7 +38,7 @@ std::shared_ptr<const AudioSnapshot> render (const AudioSnapshot& s, Fade in, Fa
         });
 
     if (out.frames > 0)
-        result = AudioEdits::processRange (result != nullptr ? *result : s, length - out.frames, length, [out] (juce::AudioBuffer<float>& b)
+        result = AudioEdits::processRange (result != nullptr ? *result : s, length - out.frames, length, [out] (torq::AudioBuffer<float>& b)
         {
             const auto n = b.getNumSamples();
 
@@ -64,15 +64,15 @@ Fade Draft::get (const AudioDocument& doc, bool isOut) const
     return isLive (doc) ? (isOut ? out : in) : Fade {};
 }
 
-juce::int64 Draft::maxFrames (const AudioDocument& doc, bool isOut) const
+torq::int64 Draft::maxFrames (const AudioDocument& doc, bool isOut) const
 {
-    return juce::jmax ((juce::int64) 0, doc.getNumFrames() - get (doc, ! isOut).frames);
+    return torq::jmax ((torq::int64) 0, doc.getNumFrames() - get (doc, ! isOut).frames);
 }
 
 Fade Draft::set (AudioDocument& doc, bool isOut, Fade fade)
 {
-    fade.frames = juce::jlimit ((juce::int64) 0, maxFrames (doc, isOut), fade.frames);
-    fade.curve = juce::jlimit (-1.0f, 1.0f, fade.curve);
+    fade.frames = torq::jlimit ((torq::int64) 0, maxFrames (doc, isOut), fade.frames);
+    fade.curve = torq::jlimit (-1.0f, 1.0f, fade.curve);
 
     if (isLive (doc))
     {

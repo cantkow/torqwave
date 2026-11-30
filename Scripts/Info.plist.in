@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>Torqwave</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.torqwave.editor</string>
+    <key>CFBundleName</key>
+    <string>Torqwave</string>
+    <key>CFBundleDisplayName</key>
+    <string>Torqwave</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright (C) 2026 BobClawblaw. Licensed under the GNU AGPLv3.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Torqwave records from your audio interface.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Ask Torq connects to the language model server you name in Settings, which may be on your local network.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>wav</string><string>aif</string><string>aiff</string><string>aifc</string>
+                <string>flac</string><string>ogg</string><string>mp3</string><string>m4a</string>
+                <string>caf</string><string>tqsession</string><string>tqproject</string>
+                <string>sbsession</string><string>sbproject</string><string>tqseq</string><string>tqkit</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>Torqwave Audio and Session Files</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+        </dict>
+    </array>
+</dict>
+</plist>

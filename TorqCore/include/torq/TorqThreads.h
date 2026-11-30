@@ -41,7 +41,25 @@ namespace torq
     class Thread : public tq::Thread
     {
     public:
+        enum class Priority { highest = 4, high = 3, normal = 2, low = 1, background = 0 };
+        using ThreadID = void*;
+
         explicit Thread (const String& threadName) : tq::Thread (threadName.toStdString()) {}
+        static ThreadID getCurrentThreadId() noexcept
+        {
+            static thread_local int marker = 0;
+            return static_cast<void*> (&marker);
+        }
+        using tq::Thread::startThread;
+        void startThread (Priority p) { tq::Thread::startThread (static_cast<int> (p)); }
+        static void launch (std::function<void()> fn)
+        {
+            if (fn) std::thread (std::move (fn)).detach();
+        }
+        static void launch (Priority, std::function<void()> fn)
+        {
+            launch (std::move (fn));
+        }
         bool wait (int timeOutMs) const
         {
             if (timeOutMs < 0) timeOutMs = 10;
@@ -72,8 +90,13 @@ namespace torq
 
     struct ThreadPoolOptions
     {
+        String threadName;
         int numberOfThreads = jmax (1, tq::SystemStats::getNumCpus());
-        [[nodiscard]] ThreadPoolOptions withNumberOfThreads (int n) const noexcept
+        [[nodiscard]] ThreadPoolOptions withThreadName (const String& n) const
+        {
+            auto o = *this; o.threadName = n; return o;
+        }
+        [[nodiscard]] ThreadPoolOptions withNumberOfThreads (int n) const
         {
             auto o = *this; o.numberOfThreads = jmax (1, n); return o;
         }
