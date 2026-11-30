@@ -351,6 +351,28 @@ Every single plug-in tested across the entire machine library (**954 working + 9
 })();
 </script>
 
+### 6.4 Video Pipeline Multi-Codec Verification (`TorqwaveTests --video`, 29 / 29 PASSED)
+
+TorqCore's AVFoundation `VideoPlayerMac` + `Ffmpeg` pipeline was verified across **15 distinct container/codec/framerate/channel combinations** inside a live Cocoa `DocumentWindow` (`Video::Panel`), checking audio extraction, video stream-copy MD5 preservation on audio replacement, native display dimensions (including rotation metadata), frame-accurate seek, live playhead drift, automatic ffmpeg preview generation & cache reuse, scene change detection, corrupt-file recovery, and end-of-file auto-pause:
+
+| Video Format / Scenario | Resolution & Rate | Audio Track | Playback Mode | Verified Checks | Status |
+|---|---|---|---|---|---|
+| Cinema H.264 `.mp4` | 1920x1080 @ 23.976 fps | Stereo AAC (48 kHz) | Native AVFoundation | 2ch load, seek 0.600s, stream-copy MD5 identical | **PASS** |
+| Broadcast NTSC HEVC / H.265 (`hvc1`) `.mov` | 1920x1080 @ 29.97 fps | Stereo AAC (48 kHz) | Native AVFoundation | 2ch load, seek 0.600s, stream-copy MD5 identical | **PASS** |
+| Apple ProRes 422 `.mov` | 1920x1080 @ 24 fps | Stereo 24-bit PCM | Native AVFoundation | 2ch load, lossless 24-bit round-trip, stream-copy MD5 identical | **PASS** |
+| 4K UHD H.264 `.mp4` | 3840x2160 @ 30 fps | Stereo AAC (48 kHz) | Native AVFoundation | 3840x2160 native size, seek 0.600s, stream-copy MD5 identical | **PASS** |
+| High-FPS Game Capture H.264 `.mp4` | 1920x1080 @ 60 fps | Stereo AAC (48 kHz) | Native AVFoundation | 2ch load, seek 0.600s, stream-copy MD5 identical | **PASS** |
+| Portrait 9:16 Rotated Phone `.mov` (`display_rotation=90`) | 720x1280 @ 30 fps | Stereo AAC (48 kHz) | Native AVFoundation | Rotated display size `720x1280` honored, seek 0.600s, MD5 identical | **PASS** |
+| Silent Picture-Only `.mp4` | 1280x720 @ 24 fps | None (0ch) | Native AVFoundation | Plays cleanly, `replaceAudio` muxes new mix with MD5 identical | **PASS** |
+| 5.1 Surround `.mov` | 640x360 @ 24 fps | 6ch 24-bit PCM | Native AVFoundation | All 6 surround channels extracted, seek 0.600s, MD5 identical | **PASS** |
+| MKV HEVC + Opus `.mkv` | 1280x720 @ 24 fps | Stereo Opus | Auto ffmpeg preview | Automatic H.264 preview + cache reuse, seek 0.600s, MD5 identical | **PASS** |
+| Classic 6-container matrix (`.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`) | 320x240 @ 25 fps | AAC, 24-bit PCM, FLAC, Opus | Native + preview cache (`28 ms` reopen) | Stream-copy MD5 identical, 0.99-step 24-bit lossless / 65.5 dB AAC / 45.0 dB Opus, `32.6 ms` live drift | **PASS** |
+| Frame-accurate picture recut on audio edit | 25 fps luma-coded | Stereo AAC | `Ffmpeg::replaceAudio` + `PictureMap` | 1s delete + 0.4s silence insert: **85 / 85 frames exact** (0 wrong by pixel brightness) | **PASS** |
+| Multitrack session mix-into-video (0.5s offset) | `.mov` H.264 + 24-bit PCM | Session stereo mix | `Video::saveMixInto` | Tone onset at exact frame 24,001 (0.5s), 0.99-step 24-bit accuracy, MD5 identical | **PASS** |
+| Scene change detection | 3-scene color cuts | None | `Ffmpeg::findSceneChanges` | Exact 2 cuts detected at `1.00s` and `2.00s` | **PASS** |
+| Corrupt / truncated `.mp4` | Garbage bytes | None | `Video::Panel` | Clean error message, zero hang, zero crash | **PASS** |
+| End-of-file auto-pause | 0.4s H.264 `.mp4` | Stereo AAC | `VideoPlayerMac` | `isPlaying()` transitions cleanly to `false` at EOF (`pos=0.400s`) | **PASS** |
+
 ---
 
 ## 7. Real Parity & Hosting Bugs Caught & Fixed Before Release
@@ -372,6 +394,7 @@ Every bug below was uncovered by our visual, interactive, live-app, and 1,050-pl
 13. **Native CLAP 1.2 Cocoa GUI hosting (`Source/ClapHost.cpp`):** Replaced the `GenericAudioProcessorEditor` placeholder with full `CLAP_EXT_GUI` (`CLAP_WINDOW_API_COCOA`), per-instance `clap_host_t`, `clap_host_gui_t` resize callbacks, `clap_host_params_t`, and `request_callback -> on_main_thread`. All 9 tested CLAP flagships (`Surge XT`, `Zebralette3`, `Odin2`, `Dexed`, `TyrellN6`, `CHOWTapeModel`, `Dragonfly Hall Reverb`, `Airwindows Consolidated`, `Surge XT Effects`) now open their native Cocoa UIs.
 14. **Audio Unit post-initialize parameter discovery & Cocoa UI hardening (`AuHostMac.mm`):** Moved `loadParameters()` after `AudioUnitInitialize()` (restoring AU parameters on plug-ins like Soundtoys `Decapitator`: `0 -> 12`), added `kAudioUnitProperty_SupportedNumChannels` layout negotiation, and accepted Cocoa UI factories implementing `uiViewForAudioUnit:withSize:` plus AutoLayout `fittingSize` sizing.
 15. **VST3 state format compatibility (`Vst3Host.cpp`):** Upgraded `getState()` / `setState()` to save and restore `IEditController` state alongside `IComponent`, read legacy `0.24.x` `<VST3PluginState>` XML session blobs, parse Steinberg `.vstpreset` (`Comp`/`Cont`) files (verified with Audio Ease `Speakerphone`), and load raw NI `PCHK` chunks (verified with `Massive X` `.nksf` presets).
+16. **AVFoundation `VideoPlayer::isPlaying()` EOF auto-pause & rotation fallback (`VideoPlayerMac.mm`):** `isPlaying()` previously OR'd `player.rate > 0` with a sticky `impl->playing` atomic that never cleared when `AVPlayer` auto-paused at the end of a clip. Updated `isPlaying()` to reflect `player.rate > 0` directly and added a `preferredTransform` size fallback for rotated phone videos (verified 29/29 across 15 video formats in `TorqwaveTests --video`).
 
 ---
 
