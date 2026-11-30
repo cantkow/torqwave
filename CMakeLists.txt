@@ -129,7 +129,31 @@ else()
 endif()
 
 if(APPLE)
-    add_executable(Torqwave MACOSX_BUNDLE)
+    set(TORQWAVE_ICONSET_DIR "${CMAKE_BINARY_DIR}/Icon.iconset")
+    set(TORQWAVE_ICNS "${CMAKE_BINARY_DIR}/Icon.icns")
+    add_custom_command(
+        OUTPUT "${TORQWAVE_ICNS}"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${TORQWAVE_ICONSET_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TORQWAVE_ICONSET_DIR}"
+        COMMAND /usr/bin/sips -z 16 16     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png" --out "${TORQWAVE_ICONSET_DIR}/icon_16x16.png" >/dev/null
+        COMMAND /usr/bin/sips -z 32 32     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png" --out "${TORQWAVE_ICONSET_DIR}/icon_16x16@2x.png" >/dev/null
+        COMMAND /usr/bin/sips -z 32 32     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png" --out "${TORQWAVE_ICONSET_DIR}/icon_32x32.png" >/dev/null
+        COMMAND /usr/bin/sips -z 64 64     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png" --out "${TORQWAVE_ICONSET_DIR}/icon_32x32@2x.png" >/dev/null
+        COMMAND /usr/bin/sips -z 128 128   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_128x128.png" >/dev/null
+        COMMAND /usr/bin/sips -z 256 256   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_128x128@2x.png" >/dev/null
+        COMMAND /usr/bin/sips -z 256 256   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_256x256.png" >/dev/null
+        COMMAND /usr/bin/sips -z 512 512   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_256x256@2x.png" >/dev/null
+        COMMAND /usr/bin/sips -z 512 512   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_512x512.png" >/dev/null
+        COMMAND /usr/bin/sips -z 1024 1024 "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       --out "${TORQWAVE_ICONSET_DIR}/icon_512x512@2x.png" >/dev/null
+        COMMAND /usr/bin/iconutil -c icns "${TORQWAVE_ICONSET_DIR}" -o "${TORQWAVE_ICNS}"
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png"
+        COMMENT "Generating macOS app icon (Icon.icns)"
+    )
+    set_source_files_properties("${TORQWAVE_ICNS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
+    add_executable(Torqwave MACOSX_BUNDLE "${TORQWAVE_ICNS}")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Info.plist.in" "${CMAKE_BINARY_DIR}/Torqwave-Info.plist" @ONLY)
     set_target_properties(Torqwave PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-Info.plist"
