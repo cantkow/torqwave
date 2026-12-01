@@ -866,25 +866,33 @@ namespace
                         return nullptr;
                 }
 
-                // Undo stereo decorrelation
+                // Undo stereo decorrelation (64-bit intermediates prevent signed 32-bit overflow
+                // and negative left-shift UB on malformed/adversarial FLAC frames).
                 if (chAssign == 8) // left-side
                 {
                     for (int i = 0; i < blockSize; ++i)
-                        subBuf[1][static_cast<size_t> (i)] = subBuf[0][static_cast<size_t> (i)] - subBuf[1][static_cast<size_t> (i)];
+                    {
+                        const auto idx = static_cast<size_t> (i);
+                        subBuf[1][idx] = static_cast<int32_t> (static_cast<int64_t> (subBuf[0][idx]) - static_cast<int64_t> (subBuf[1][idx]));
+                    }
                 }
                 else if (chAssign == 9) // right-side
                 {
                     for (int i = 0; i < blockSize; ++i)
-                        subBuf[0][static_cast<size_t> (i)] = subBuf[0][static_cast<size_t> (i)] + subBuf[1][static_cast<size_t> (i)];
+                    {
+                        const auto idx = static_cast<size_t> (i);
+                        subBuf[0][idx] = static_cast<int32_t> (static_cast<int64_t> (subBuf[0][idx]) + static_cast<int64_t> (subBuf[1][idx]));
+                    }
                 }
                 else if (chAssign == 10) // mid-side
                 {
                     for (int i = 0; i < blockSize; ++i)
                     {
-                        const int64_t side = subBuf[1][static_cast<size_t> (i)];
-                        const int64_t mid  = (static_cast<int64_t> (subBuf[0][static_cast<size_t> (i)]) << 1) | (side & 1LL);
-                        subBuf[0][static_cast<size_t> (i)] = static_cast<int32_t> ((mid + side) >> 1);
-                        subBuf[1][static_cast<size_t> (i)] = static_cast<int32_t> ((mid - side) >> 1);
+                        const auto idx = static_cast<size_t> (i);
+                        const int64_t side = static_cast<int64_t> (subBuf[1][idx]);
+                        const int64_t mid  = static_cast<int64_t> (subBuf[0][idx]) * 2LL + (side & 1LL);
+                        subBuf[0][idx] = static_cast<int32_t> ((mid + side) >> 1);
+                        subBuf[1][idx] = static_cast<int32_t> ((mid - side) >> 1);
                     }
                 }
 
