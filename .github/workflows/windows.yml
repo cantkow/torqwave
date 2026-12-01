@@ -25,12 +25,15 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write
     env:
       RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Preserve LF line endings on checkout
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG || github.ref }}

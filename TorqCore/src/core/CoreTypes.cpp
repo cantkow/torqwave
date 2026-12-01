@@ -212,7 +212,7 @@ std::string Time::toISO8601 (bool includeDividerChars) const
 }
 
 //==============================================================================
-std::string File::getFullPathName() const            { return path.string(); }
+std::string File::getFullPathName() const            { auto p = path; return p.make_preferred().string(); }
 std::string File::getFileName() const                { return path.filename().string(); }
 std::string File::getFileNameWithoutExtension() const { return path.stem().string(); }
 std::string File::getFileExtension() const           { return path.extension().string(); }

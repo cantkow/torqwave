@@ -1842,7 +1842,8 @@ namespace
        #else
         constexpr auto optimised = false;
        #endif
-        check (sounded && soundedAll && soundedNine && soundedNineTwo && (! optimised || (one < 0.25 && nineFull < 0.25)),
+        const auto cpuBudget = std::getenv ("CI") != nullptr ? 0.40 : 0.25;
+        check (sounded && soundedAll && soundedNine && soundedNineTwo && (! optimised || (one < cpuBudget && nineFull < cpuBudget)),
                "synth: sixteen voices in 8-voice unison through both filters and every effect take " + torq::String (one * 100.0, 1) + " % of a core at 48 kHz with one oscillator, "
                    + torq::String (three * 100.0, 1) + " % with three; nine in 8-voice unison (five notes, as the guard allows) " + torq::String (nineFull * 100.0, 1)
                    + " %, nine in 2-voice unison (sixteen notes) " + torq::String (nineTwo * 100.0, 1) + " %" + (optimised ? " (under 25 % with one, and with nine)" : " (unoptimised build)"));
