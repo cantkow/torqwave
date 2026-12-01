@@ -154,7 +154,9 @@ if(APPLE)
         COMMAND /usr/bin/touch "$<TARGET_BUNDLE_DIR:Torqwave>"
         COMMENT "Refreshing Torqwave.app bundle timestamp")
 elseif(WIN32)
-    add_executable(Torqwave WIN32)
+    set(TORQWAVE_WIN_ICON "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.ico")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Torqwave.rc.in" "${CMAKE_BINARY_DIR}/Torqwave.rc" @ONLY)
+    add_executable(Torqwave WIN32 "${CMAKE_BINARY_DIR}/Torqwave.rc")
     set_target_properties(Torqwave PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
 else()

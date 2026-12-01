@@ -31,6 +31,13 @@ namespace tq
         [[nodiscard]] virtual float getNormalized() const noexcept { return currentNorm.load (std::memory_order_relaxed); }
         [[nodiscard]] float getValue() const noexcept          { return range.convertFrom0to1 (getNormalized()); }
         [[nodiscard]] float getDefaultValue() const noexcept   { return defaultValue; }
+        [[nodiscard]] virtual float getDefaultNormalized() const noexcept { return range.convertTo0to1 (defaultValue); }
+        [[nodiscard]] virtual std::string formatValue (float norm) const
+        {
+            char buf[64];
+            std::snprintf (buf, sizeof (buf), "%.3g", static_cast<double> (range.convertFrom0to1 (clamp (0.0f, 1.0f, norm))));
+            return std::string (buf);
+        }
 
         virtual void setNormalized (float norm) noexcept
         {
@@ -75,10 +82,15 @@ namespace tq
 
         [[nodiscard]] virtual int getNumInputChannels() const noexcept  { return 2; }
         [[nodiscard]] virtual int getNumOutputChannels() const noexcept { return 2; }
+        [[nodiscard]] virtual int getSidechainInputChannels() const noexcept { return 0; }
         [[nodiscard]] virtual bool acceptsMidi() const noexcept         { return false; }
         [[nodiscard]] virtual bool producesMidi() const noexcept        { return false; }
         [[nodiscard]] virtual bool isMidiEffect() const noexcept        { return false; }
         [[nodiscard]] virtual int getLatencySamples() const noexcept    { return latencySamples.load (std::memory_order_relaxed); }
+
+        std::function<void (int /*paramIndex*/, float /*normalizedValue*/)> onParameterValueChanged;
+        std::function<void (int /*paramIndex*/, bool /*isStarting*/)> onParameterGestureChanged;
+        std::function<void (int /*newLatencySamples*/)> onLatencyChanged;
 
         [[nodiscard]] virtual std::vector<uint8_t> getState() const { return {}; }
         virtual bool setState (std::span<const uint8_t>) { return true; }

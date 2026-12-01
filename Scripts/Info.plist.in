@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
     <key>CFBundleExecutable</key>
     <string>Torqwave</string>
     <key>CFBundleIdentifier</key>
@@ -20,6 +22,8 @@
     <string>@PROJECT_VERSION@</string>
     <key>CFBundleVersion</key>
     <string>@PROJECT_VERSION@</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>
     <string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
     <key>NSHumanReadableCopyright</key>
@@ -40,15 +44,47 @@
         <dict>
             <key>CFBundleTypeExtensions</key>
             <array>
-                <string>wav</string><string>aif</string><string>aiff</string><string>aifc</string>
-                <string>flac</string><string>ogg</string><string>mp3</string><string>m4a</string>
-                <string>caf</string><string>tqsession</string><string>tqproject</string>
+                <string>wav</string><string>wave</string><string>bwf</string><string>aif</string><string>aiff</string><string>aifc</string>
+                <string>flac</string><string>ogg</string><string>opus</string><string>wv</string><string>mp3</string><string>m4a</string>
+                <string>ac3</string><string>caf</string><string>mp4</string><string>mov</string><string>mkv</string><string>webm</string>
+                <string>tqsession</string><string>tqproject</string>
                 <string>sbsession</string><string>sbproject</string><string>tqseq</string><string>tqkit</string>
             </array>
             <key>CFBundleTypeName</key>
-            <string>Torqwave Audio and Session Files</string>
+            <string>Torqwave Audio, Video, and Session Files</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.torqwave.session</string>
+            <key>UTTypeDescription</key><string>Torqwave Multitrack Session</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>tqsession</string><string>sbsession</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.torqwave.project</string>
+            <key>UTTypeDescription</key><string>Torqwave Project</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>tqproject</string><string>sbproject</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.torqwave.sequence</string>
+            <key>UTTypeDescription</key><string>Torqwave Sequence</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>tqseq</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.torqwave.kit</string>
+            <key>UTTypeDescription</key><string>Torqwave Drum Kit</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>tqkit</string></array></dict>
         </dict>
     </array>
 </dict>

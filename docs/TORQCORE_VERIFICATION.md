@@ -10,7 +10,7 @@ wide: true
 
 > **Preview Status:** Torqwave **0.25.0** is currently in final stabilization and will be released soon. This page previews the upcoming release and documents the verification measurements and full third-party plug-in library audit taken on the `feature/torqcore` build. The latest published download is **v0.24.3** on [GitHub Releases](https://github.com/BobClawblaw/torqwave/releases/latest).
 
-Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (~47.7k LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
+Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (~50.9k LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
 
 ---
 
@@ -20,10 +20,10 @@ Verified automatically by `python3 Scripts/audit_juce_deps.py` across the entire
 
 | Directory | Files | Lines of Code | Files with JUCE `#include` | `juce::` Tokens | Unique JUCE Symbols |
 |---|---:|---:|---:|---:|---:|
-| `Source/` | 432 | 203,056 | **0** | **0** | **0** |
-| `Tests/` | 267 | 80,342 | **0** | **0** | **0** |
-| `TorqCore/` | 87 | 47,723 | **0** | **0** | **0** |
-| **Total** | **786** | **331,121** | **0** | **0** | **0** |
+| `Source/` | 432 | 203,619 | **0** | **0** | **0** |
+| `Tests/` | 267 | 81,243 | **0** | **0** | **0** |
+| `TorqCore/` | 87 | 50,866 | **0** | **0** | **0** |
+| **Total** | **786** | **335,728** | **0** | **0** | **0** |
 
 Command registry integrity verified by `python3 Scripts/check_commands.py`:
 - **390** registered application commands, each described, performed, and mapped in menus.

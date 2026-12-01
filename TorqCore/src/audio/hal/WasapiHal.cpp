@@ -291,26 +291,48 @@ std::string AudioDevice::open (std::string_view outputDeviceId, std::string_view
     impl->renderClient->SetEventHandle (impl->renderEvent);
     impl->renderClient->GetService (__uuidof (IAudioRenderClient), reinterpret_cast<void**> (&impl->renderSvc));
 
-    // Optional capture device
+    // Optional capture device (also falls back to default capture when empty)
     if (! inputDeviceId.empty())
     {
         const auto wid = utf8ToWide (inputDeviceId);
-        if (SUCCEEDED (enumerator->GetDevice (wid.c_str(), &impl->captureDev)) && impl->captureDev)
+        if (FAILED (enumerator->GetDevice (wid.c_str(), &impl->captureDev)) || ! impl->captureDev)
         {
-            if (SUCCEEDED (impl->captureDev->Activate (__uuidof (IAudioClient), CLSCTX_ALL, nullptr,
-                                                       reinterpret_cast<void**> (&impl->captureClient))) && impl->captureClient)
+            // Also allow matching by friendly device name
+            IMMDeviceCollection* col = nullptr;
+            if (SUCCEEDED (enumerator->EnumAudioEndpoints (eCapture, DEVICE_STATE_ACTIVE, &col)) && col)
             {
-                WAVEFORMATEX* capFmt = nullptr;
-                if (SUCCEEDED (impl->captureClient->GetMixFormat (&capFmt)) && capFmt)
+                UINT count = 0;
+                col->GetCount (&count);
+                for (UINT i = 0; i < count && ! impl->captureDev; ++i)
                 {
-                    if (SUCCEEDED (impl->captureClient->Initialize (AUDCLNT_SHAREMODE_SHARED, 0, hnsDur, 0, capFmt, nullptr)))
+                    IMMDevice* d = nullptr;
+                    if (SUCCEEDED (col->Item (i, &d)) && d)
                     {
-                        impl->inChannels = capFmt->nChannels;
-                        impl->captureClient->GetService (__uuidof (IAudioCaptureClient), reinterpret_cast<void**> (&impl->captureSvc));
-                        impl->captureClient->Start();
+                        if (getFriendlyName (d) == inputDeviceId)
+                            impl->captureDev = d;
+                        else
+                            d->Release();
                     }
-                    CoTaskMemFree (capFmt);
                 }
+                col->Release();
+            }
+        }
+    }
+    if (impl->captureDev)
+    {
+        if (SUCCEEDED (impl->captureDev->Activate (__uuidof (IAudioClient), CLSCTX_ALL, nullptr,
+                                                   reinterpret_cast<void**> (&impl->captureClient))) && impl->captureClient)
+        {
+            WAVEFORMATEX* capFmt = nullptr;
+            if (SUCCEEDED (impl->captureClient->GetMixFormat (&capFmt)) && capFmt)
+            {
+                if (SUCCEEDED (impl->captureClient->Initialize (AUDCLNT_SHAREMODE_SHARED, 0, hnsDur, 0, capFmt, nullptr)))
+                {
+                    impl->inChannels = capFmt->nChannels;
+                    impl->captureClient->GetService (__uuidof (IAudioCaptureClient), reinterpret_cast<void**> (&impl->captureSvc));
+                    impl->captureClient->Start();
+                }
+                CoTaskMemFree (capFmt);
             }
         }
     }

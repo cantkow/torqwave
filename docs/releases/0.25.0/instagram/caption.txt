@@ -3,11 +3,12 @@ Torqwave 0.25.0 is here: a major clean-room, zero-JUCE C++20 rewrite of the enti
 Free, open-source (AGPL-3.0) audio editor, spectral repair & mastering suite, multitrack DAW, and four-instrument synthesis workstation for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription: 100% offline-first.
 
 Swipe through to see what ships in 0.25.0:
-1. TorqCore: 47,197 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 328k LOC).
+1. TorqCore: 50,866 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 335k LOC).
 2. 100% DSP bit-identity verified across all 3,627 WaveSynth patches, 1,024 presets, 74 renders, and 3 sessions.
-3. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2) tested on 19 commercial VST3/AU plug-ins.
-4. Design G1 Retina 2D graphics, silky continuous vector strokes, offscreen transparency layers, and 0 missing UI glyphs.
-5. 36 built-in FX & instruments, 48 of 53 comparison matrix rows, Grand-Staff Score + MusicXML 3.1, and Maschine/MPC/Battery/SF2/SFZ import.
+3. Live selected-track Sequence Library auditioning directly through your active instrument track and FX chain.
+4. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2 native GUIs) verified on a 1,050-plug-in library audit (954 working).
+5. Design G1 Retina 2D graphics, silky continuous vector strokes, offscreen transparency layers, and 0 missing UI glyphs.
+6. 36 built-in FX & instruments, 48 of 53 comparison matrix rows, Grand-Staff Score + MusicXML 3.1, and Maschine/MPC/Battery/SF2/SFZ import.
 
 Built with AI-generated code (started by Claude Opus & Fable, taken over by Google Antigravity/Gemini) directed by a retired 20-year video game sound designer.
 

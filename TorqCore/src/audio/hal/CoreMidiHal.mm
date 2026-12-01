@@ -2,6 +2,7 @@
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <CoreMIDI/CoreMIDI.h>
+#include <mach/mach_time.h>
 
 #include <atomic>
 #include <cstring>
@@ -10,6 +11,25 @@ namespace tq
 {
 namespace
 {
+    double hostTimeToSeconds (MIDITimeStamp ts) noexcept
+    {
+        if (ts == 0) return 0.0;
+        static mach_timebase_info_data_t tb = [] {
+            mach_timebase_info_data_t info { 1, 1 };
+            mach_timebase_info (&info);
+            return info;
+        }();
+        const double ns = static_cast<double> (ts) * static_cast<double> (tb.numer) / static_cast<double> (tb.denom);
+        return ns * 1.0e-9;
+    }
+
+    void midiNotifyProc (const MIDINotification* msg, void*)
+    {
+        if (msg && msg->messageID == kMIDIMsgSetupChanged)
+        {
+            // CoreMIDI hotplug notification acknowledged; subsequent enumerateInputs/Outputs see updated graph.
+        }
+    }
     std::string midiStringProp (MIDIObjectRef obj, CFStringRef prop)
     {
         CFStringRef ref = nullptr;
@@ -38,7 +58,7 @@ namespace
     {
         static MIDIClientRef client = 0;
         if (client == 0)
-            MIDIClientCreate (CFSTR ("TorqCoreMIDI"), nullptr, nullptr, &client);
+            MIDIClientCreate (CFSTR ("TorqCoreMIDI"), &midiNotifyProc, nullptr, &client);
         return client;
     }
 }
@@ -77,7 +97,7 @@ struct MidiInputPort::Impl
         }
     }
 
-    void parseBytes (const uint8_t* data, size_t len)
+    void parseBytes (const uint8_t* data, size_t len, double timestampSec)
     {
         size_t i = 0;
         while (i < len)
@@ -87,7 +107,7 @@ struct MidiInputPort::Impl
             // Real-time messages (0xF8..0xFF) are always 1 byte and may interleave anywhere
             if (b >= 0xf8u)
             {
-                MidiMessage msg (&b, 1, 0.0);
+                MidiMessage msg (&b, 1, timestampSec);
                 callback (msg);
                 ++i;
                 continue;
@@ -98,7 +118,7 @@ struct MidiInputPort::Impl
                 if (b == 0xf7u)
                 {
                     sysexBuf.push_back (b);
-                    MidiMessage msg (sysexBuf.data(), static_cast<int> (sysexBuf.size()), 0.0);
+                    MidiMessage msg (sysexBuf.data(), static_cast<int> (sysexBuf.size()), timestampSec);
                     sysexBuf.clear();
                     inSysEx = false;
                     callback (msg);
@@ -134,7 +154,7 @@ struct MidiInputPort::Impl
                 const int mlen = channelMsgLen (b);
                 if (mlen > 0 && i + static_cast<size_t> (mlen) <= len)
                 {
-                    MidiMessage msg (data + i, mlen, 0.0);
+                    MidiMessage msg (data + i, mlen, timestampSec);
                     callback (msg);
                     i += static_cast<size_t> (mlen);
                 }
@@ -153,7 +173,7 @@ struct MidiInputPort::Impl
                 {
                     if (b != 0xf7u)
                     {
-                        MidiMessage msg (data + i, mlen, 0.0);
+                        MidiMessage msg (data + i, mlen, timestampSec);
                         callback (msg);
                     }
                     i += static_cast<size_t> (mlen);
@@ -172,7 +192,7 @@ struct MidiInputPort::Impl
                 if (mlen >= 2 && i + static_cast<size_t> (mlen - 1) <= len)
                 {
                     uint8_t tmp[3] { runningStatus, data[i], mlen == 3 ? data[i + 1] : uint8_t (0) };
-                    MidiMessage msg (tmp, mlen, 0.0);
+                    MidiMessage msg (tmp, mlen, timestampSec);
                     callback (msg);
                     i += static_cast<size_t> (mlen - 1);
                     continue;
@@ -192,7 +212,7 @@ struct MidiInputPort::Impl
         for (UInt32 i = 0; i < pktList->numPackets; ++i)
         {
             if (pkt->length > 0)
-                self->parseBytes (pkt->data, static_cast<size_t> (pkt->length));
+                self->parseBytes (pkt->data, static_cast<size_t> (pkt->length), hostTimeToSeconds (pkt->timeStamp));
             pkt = MIDIPacketNext (pkt);
         }
     }

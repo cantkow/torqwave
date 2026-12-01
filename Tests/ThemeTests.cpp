@@ -165,7 +165,7 @@ namespace
         const auto fieldPixel = field.createComponentSnapshot (field.getLocalBounds()).getPixelAt (100, 12);
         const auto boxPixel = box.createComponentSnapshot (box.getLocalBounds()).getPixelAt (4, 4);
         const auto thumb = bar.createComponentSnapshot (bar.getLocalBounds()).getPixelAt (5, 20);
-        check (fieldPixel == Theme::inset && boxPixel == Theme::raised && thumb == Theme::lineStrong,
+        check (fieldPixel == Theme::inset && boxPixel == Theme::raised && thumb == Theme::lineStrong.brighter (0.22f),
                "theme: text fields sit in the inset colour, menus on the raised one, and scroll bars a quiet grey");
 
         const auto tip = look.getTooltipBounds ("Show or hide the panel metering what goes to the outputs", { 100, 100 }, { 0, 0, 1000, 800 });

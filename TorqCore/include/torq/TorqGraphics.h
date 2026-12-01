@@ -1354,8 +1354,7 @@ namespace torq
         void reduceClipRegion (int x, int y, int w, int h) { reduceClipRegion ({ x, y, w, h }); }
         void reduceClipRegion (const Path& p, const AffineTransform& t = {})
         {
-            const auto b = p.getBounds();
-            if (! b.isEmpty()) reduceClipRegion (Rectangle<float> (b).transformedBy (t).getSmallestIntegerContainer());
+            if (auto* g = active()) g->reduceClipRegion (p, t);
         }
         void addTransform (const AffineTransform& t) { if (auto* g = active()) g->addTransform (t); }
         void setOrigin (int x, int y) { addTransform (AffineTransform::translation (static_cast<float> (x), static_cast<float> (y))); }

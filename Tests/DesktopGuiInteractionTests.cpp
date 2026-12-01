@@ -2599,6 +2599,81 @@ namespace
                    + "->" + torq::String (h0AltWheel) + ", t1 stayed " + torq::String (h1AfterAltWheel)
                    + ", Shift-all=" + torq::String (h0ShiftAll));
         }
+
+        // 15) Label::attachToComponent positions label on left (fixes Dynamic EQ invisible labels)
+        {
+            torq::Component parent;
+            parent.setBounds (0, 0, 320, 100);
+            torq::Slider s;
+            parent.addAndMakeVisible (s);
+            torq::Label lbl ("freq", "Frequency");
+            lbl.attachToComponent (&s, true);
+            s.setBounds (120, 20, 180, 24);
+            check (lbl.getParentComponent() == &parent && lbl.isVisible()
+                       && lbl.getWidth() >= 48 && lbl.getRight() <= s.getX(),
+                   "regression: Label::attachToComponent mounts and positions label beside target slider");
+        }
+
+        // 16) MidiKeyboardComponent::setAvailableRange(24, 108) starts at C1 (24) with no dead gap
+        {
+            torq::MidiKeyboardState st;
+            torq::MidiKeyboardComponent kb (st, torq::MidiKeyboardComponent::horizontalKeyboard);
+            kb.setAvailableRange (24, 108);
+            check (kb.getLowestVisibleKey() == 24,
+                   "regression: MidiKeyboardComponent starts at C1 (24) after setAvailableRange(24, 108)");
+        }
+
+        // 17) Slider decimal places, textBoxWidth, and right-click ignore
+        {
+            torq::Slider s (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
+            s.setRange (0.0, 100.0, 1.0);
+            s.setNumDecimalPlacesToDisplay (0);
+            s.setTextBoxStyle (torq::Slider::TextBoxRight, false, 80, 22);
+            s.setValue (42.0, torq::dontSendNotification);
+            s.setBounds (0, 0, 240, 24);
+            const bool intText = (s.getTextFromValue (42.0) == "42");
+            const bool boxW = (s.getSliderTrackArea().getWidth() == 160);
+            check (intText && boxW,
+                   "regression: Slider respects setNumDecimalPlacesToDisplay(0) and textBoxWidth=80");
+        }
+
+        // 18) Hiding a parent component clears keyboard focus from focused TextEditor child
+        {
+            torq::Component panel;
+            panel.setBounds (0, 0, 240, 80);
+            panel.setVisible (true);
+            torq::TextEditor ed;
+            ed.setBounds (10, 10, 200, 28);
+            panel.addAndMakeVisible (ed);
+            ed.grabKeyboardFocus();
+            const bool wasFocused = (torq::Component::getCurrentlyFocusedComponent() == &ed);
+            panel.setVisible (false);
+            const bool clearedOnHide = (torq::Component::getCurrentlyFocusedComponent() == nullptr);
+            check (wasFocused && clearedOnHide,
+                   "regression: hiding a container clears keyboard focus from its focused TextEditor");
+        }
+
+        // 19) Graphics::reduceClipRegion(const Path&) clips to true polygon shape, not bounding box
+        {
+            torq::Image img (torq::Image::ARGB, 40, 40, true);
+            {
+                torq::Graphics g (img);
+                g.fillAll (torq::Colours::black);
+                torq::Path tri;
+                tri.startNewSubPath (20.0f, 2.0f);
+                tri.lineTo (38.0f, 38.0f);
+                tri.lineTo (2.0f, 38.0f);
+                tri.closeSubPath();
+                g.reduceClipRegion (tri);
+                g.fillAll (torq::Colours::white);
+            }
+            const auto* buf = img.rawBuffer();
+            const uint8_t cornerR = buf->rgba[(4 * 40 + 4) * 4 + 0];   // inside bbox, outside triangle -> must stay 0
+            const uint8_t centerR = buf->rgba[(30 * 40 + 20) * 4 + 0]; // inside triangle -> must be 255
+            check (cornerR == 0 && centerR == 255,
+                   "regression: Graphics::reduceClipRegion(Path) clips to true triangle mask (corner="
+                   + torq::String ((int) cornerR) + ", center=" + torq::String ((int) centerR) + ")");
+        }
     }
 }
 

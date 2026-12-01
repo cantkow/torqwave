@@ -230,6 +230,9 @@ namespace
         std::string getName() const override { return info.name.empty() ? info.uri : info.name; }
         int getNumInputChannels() const noexcept override  { return static_cast<int> (audioInPorts.size()); }
         int getNumOutputChannels() const noexcept override { return static_cast<int> (audioOutPorts.size()); }
+        bool acceptsMidi() const noexcept override         { return ! atomInPorts.empty(); }
+        bool producesMidi() const noexcept override        { return ! atomOutPorts.empty(); }
+        bool isMidiEffect() const noexcept override        { return audioInPorts.empty() && audioOutPorts.empty() && ! atomOutPorts.empty(); }
 
         void prepareToPlay (double, int maxBlockSize) override
         {
@@ -322,6 +325,49 @@ namespace
             }
 
             desc->run (instance, static_cast<uint32_t> (n));
+
+            // Read latency control output port if plugin reports latency
+            for (size_t i = 0; i < info.ports.size(); ++i)
+            {
+                if (info.ports[i].isControl && ! info.ports[i].isInput
+                    && (info.ports[i].symbol == "latency" || info.ports[i].name == "Latency"))
+                {
+                    const int lat = max (0, roundToInt (controlValues[i]));
+                    if (lat != getLatencySamples())
+                    {
+                        setLatencySamples (lat);
+                        if (onLatencyChanged) onLatencyChanged (lat);
+                    }
+                }
+            }
+
+            // Decode LV2_Atom_Sequence MIDI output ports back into MidiBuffer
+            if (! atomOutPorts.empty())
+            {
+                bool decodedAny = false;
+                for (size_t ao = 0; ao < atomOutPorts.size(); ++ao)
+                {
+                    const auto& buf = atomBuffers[atomInPorts.size() + ao];
+                    const auto* seq = reinterpret_cast<const Lv2AtomSequence*> (buf.data());
+                    const size_t totalBytes = min (buf.size(), static_cast<size_t> (seq->atom.size) + sizeof (Lv2Atom));
+                    size_t off = sizeof (Lv2AtomSequence);
+                    while (off + sizeof (Lv2AtomEvent) <= totalBytes)
+                    {
+                        const auto* aev = reinterpret_cast<const Lv2AtomEvent*> (buf.data() + off);
+                        const size_t payloadOff = off + sizeof (Lv2AtomEvent);
+                        const size_t payloadSz = static_cast<size_t> (aev->body.size);
+                        if (payloadOff + payloadSz > totalBytes) break;
+                        if (aev->body.type == uridMidiEvent && payloadSz > 0 && payloadSz <= 3)
+                        {
+                            if (! decodedAny) { midi.clear(); decodedAny = true; }
+                            const int pos = clamp (0, max (0, n - 1), static_cast<int> (aev->frames));
+                            midi.addEvent (MidiMessage (buf.data() + payloadOff, static_cast<int> (payloadSz)), pos);
+                        }
+                        const size_t paddedSz = (payloadSz + 7u) & ~7u;
+                        off = payloadOff + paddedSz;
+                    }
+                }
+            }
         }
 
         std::vector<uint8_t> getState() const override

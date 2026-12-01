@@ -16,6 +16,7 @@
  #endif
  #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
+ #include <windowsx.h>
  #include <shellapi.h>
  #include <commdlg.h>
  #include <shlobj.h>
@@ -24,6 +25,21 @@
  #include <signal.h>
  #include <sys/wait.h>
  #include <unistd.h>
+ #if !defined(__APPLE__)
+  #include <X11/Xlib.h>
+  #include <X11/Xutil.h>
+  #include <X11/keysym.h>
+  #include <X11/cursorfont.h>
+  #undef None
+  #undef Status
+  #undef Success
+  #undef True
+  #undef False
+  #undef KeyPress
+  #undef KeyRelease
+  #undef Font
+  #undef Time
+ #endif
 #endif
 
 namespace torq
@@ -70,8 +86,9 @@ namespace
 
         [[nodiscard]] float getValue() const override        { return param.getNormalized(); }
         void setValue (float norm) override                  { param.setNormalized (norm); }
-        [[nodiscard]] float getDefaultValue() const override { return 0.5f; }
-        [[nodiscard]] String getText (float norm, int) const override { return String (norm, 3); }
+        [[nodiscard]] float getDefaultValue() const override { return param.getDefaultNormalized(); }
+        [[nodiscard]] String getText (float norm, int) const override { return String (param.formatValue (norm)); }
+        void notifyHostValueChanged (float norm) { sendValueChangedMessageToListeners (norm); }
     private:
         tq::AudioParameter& param;
     };
@@ -79,14 +96,52 @@ namespace
     class HostedTqPluginInstance final : public AudioPluginInstance
     {
     public:
+        static BusesProperties makeBuses (const tq::AudioProcessor& proc)
+        {
+            auto b = BusesProperties()
+                         .withInput ("Input", AudioChannelSet::canonicalChannelSet (proc.getNumInputChannels()), proc.getNumInputChannels() > 0)
+                         .withOutput ("Output", AudioChannelSet::canonicalChannelSet (jmax (1, proc.getNumOutputChannels())), true);
+            if (const int sc = proc.getSidechainInputChannels(); sc > 0)
+                b = b.withInput ("Sidechain", AudioChannelSet::canonicalChannelSet (sc), true);
+            return b;
+        }
+
         HostedTqPluginInstance (std::unique_ptr<tq::AudioProcessor> proc, PluginDescription desc)
-            : AudioPluginInstance (BusesProperties()
-                                       .withInput ("Input", AudioChannelSet::canonicalChannelSet (proc->getNumInputChannels()), proc->getNumInputChannels() > 0)
-                                       .withOutput ("Output", AudioChannelSet::canonicalChannelSet (jmax (1, proc->getNumOutputChannels())), true)),
+            : AudioPluginInstance (makeBuses (*proc)),
               inner (std::move (proc)), description (std::move (desc))
         {
             for (const auto& p : inner->parameters())
                 addParameter (new HostedTqParam (*p));
+            inner->onParameterValueChanged = [this] (int idx, float norm)
+            {
+                const auto& plist = getParameters();
+                if (isPositiveAndBelow (idx, plist.size()))
+                    if (auto* hp = dynamic_cast<HostedTqParam*> (plist[idx]))
+                        hp->notifyHostValueChanged (norm);
+            };
+            inner->onParameterGestureChanged = [this] (int idx, bool starting)
+            {
+                const auto& plist = getParameters();
+                if (isPositiveAndBelow (idx, plist.size()))
+                {
+                    if (starting) plist[idx]->beginChangeGesture();
+                    else          plist[idx]->endChangeGesture();
+                }
+            };
+            inner->onLatencyChanged = [this] (int newLatency)
+            {
+                setLatencySamples (newLatency);
+            };
+        }
+
+        ~HostedTqPluginInstance() override
+        {
+            if (inner)
+            {
+                inner->onParameterValueChanged = nullptr;
+                inner->onParameterGestureChanged = nullptr;
+                inner->onLatencyChanged = nullptr;
+            }
         }
 
         const String getName() const override { return description.name.isNotEmpty() ? description.name : String (inner->getName()); }
@@ -351,6 +406,23 @@ namespace
         {
             std::string bundlePath = File (desc.fileOrIdentifier).nativePath();
             {
+                std::lock_guard<std::mutex> lk (uriMapLock);
+                if (auto it = uriToBundle.find (desc.fileOrIdentifier.toStdString()); it != uriToBundle.end())
+                    bundlePath = it->second;
+            }
+            // If loading from a saved session/cache after restart, uriToBundle is empty: resolve URI by scanning default LV2 paths.
+            if (! File (String (bundlePath)).exists())
+            {
+                const auto bundles = searchPathsForPlugins (getDefaultLocationsToSearch(), true, false);
+                for (const auto& bp : bundles)
+                {
+                    std::string scanErr;
+                    for (const auto& info : tq::scanLv2Bundle (File (bp).nativePath(), &scanErr))
+                    {
+                        std::lock_guard<std::mutex> lk (uriMapLock);
+                        uriToBundle[info.uri] = File (bp).nativePath();
+                    }
+                }
                 std::lock_guard<std::mutex> lk (uriMapLock);
                 if (auto it = uriToBundle.find (desc.fileOrIdentifier.toStdString()); it != uriToBundle.end())
                     bundlePath = it->second;
@@ -881,7 +953,750 @@ namespace
         WideCharToMultiByte (CP_UTF8, 0, w.data(), static_cast<int> (w.size()), out.data(), n, nullptr, nullptr);
         return String::fromUTF8 (out.c_str());
     }
+
+    ModifierKeys winMods (bool left = false, bool right = false, bool mid = false) noexcept
+    {
+        int b = 0;
+        if (GetKeyState (VK_SHIFT)   < 0) b |= ModifierKeys::shiftModifier;
+        if (GetKeyState (VK_CONTROL) < 0) b |= ModifierKeys::ctrlModifier | ModifierKeys::commandModifier;
+        if (GetKeyState (VK_MENU)    < 0) b |= ModifierKeys::altModifier;
+        if (left  || GetKeyState (VK_LBUTTON) < 0) b |= ModifierKeys::leftButtonModifier;
+        if (right || GetKeyState (VK_RBUTTON) < 0) b |= ModifierKeys::rightButtonModifier;
+        if (mid   || GetKeyState (VK_MBUTTON) < 0) b |= ModifierKeys::middleButtonModifier;
+        return ModifierKeys (b);
+    }
+
+    int winVkToTorqKey (WPARAM vk) noexcept
+    {
+        switch (vk)
+        {
+            case VK_RETURN: return KeyPress::returnKey;
+            case VK_ESCAPE: return KeyPress::escapeKey;
+            case VK_TAB:    return KeyPress::tabKey;
+            case VK_SPACE:  return KeyPress::spaceKey;
+            case VK_BACK:   return KeyPress::backspaceKey;
+            case VK_DELETE: return KeyPress::deleteKey;
+            case VK_LEFT:   return KeyPress::leftKey;
+            case VK_RIGHT:  return KeyPress::rightKey;
+            case VK_UP:     return KeyPress::upKey;
+            case VK_DOWN:   return KeyPress::downKey;
+            case VK_HOME:   return KeyPress::homeKey;
+            case VK_END:    return KeyPress::endKey;
+            case VK_PRIOR:  return KeyPress::pageUpKey;
+            case VK_NEXT:   return KeyPress::pageDownKey;
+            case VK_F1:     return KeyPress::F1Key;
+            case VK_F2:     return KeyPress::F2Key;
+            case VK_F3:     return KeyPress::F3Key;
+            case VK_F4:     return KeyPress::F4Key;
+            case VK_F5:     return KeyPress::F5Key;
+            case VK_F6:     return KeyPress::F6Key;
+            case VK_F7:     return KeyPress::F7Key;
+            case VK_F8:     return KeyPress::F8Key;
+            case VK_F9:     return KeyPress::F9Key;
+            case VK_F10:    return KeyPress::F10Key;
+            case VK_F11:    return KeyPress::F11Key;
+            case VK_F12:    return KeyPress::F12Key;
+            default:
+                if (vk >= '0' && vk <= 'Z') return static_cast<int> (vk);
+                return static_cast<int> (MapVirtualKeyW (static_cast<UINT> (vk), MAPVK_VK_TO_CHAR) & 0xffffu);
+        }
+    }
+
+    class Win32ComponentPeer final : public ComponentPeer
+    {
+    public:
+        Win32ComponentPeer (Component& owner_, int styleFlags) : owner (&owner_)
+        {
+            static const wchar_t* kCls = L"TorqwaveWin32PeerClass";
+            static bool registered = false;
+            if (! registered)
+            {
+                WNDCLASSEXW wc {};
+                wc.cbSize = sizeof (wc);
+                wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
+                wc.lpfnWndProc = &Win32ComponentPeer::wndProc;
+                wc.hInstance = GetModuleHandleW (nullptr);
+                wc.hCursor = LoadCursorW (nullptr, IDC_ARROW);
+                wc.lpszClassName = kCls;
+                RegisterClassExW (&wc);
+                registered = true;
+            }
+            DWORD style = WS_POPUP;
+            DWORD exStyle = 0;
+            if ((styleFlags & windowHasTitleBar) != 0)
+            {
+                style = WS_OVERLAPPED | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU;
+                if ((styleFlags & windowHasMinimiseButton) != 0) style |= WS_MINIMIZEBOX;
+                if ((styleFlags & windowHasMaximiseButton) != 0) style |= WS_MAXIMIZEBOX;
+            }
+            if ((styleFlags & windowIgnoresMouseClicks) != 0)
+                exStyle |= WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+
+            const auto b = owner->getBounds();
+            RECT wr { b.getX(), b.getY(), b.getX() + jmax (200, b.getWidth()), b.getY() + jmax (120, b.getHeight()) };
+            AdjustWindowRectEx (&wr, style, FALSE, exStyle);
+            const auto wTitle = utf8ToWide (owner->getName());
+            hwnd = CreateWindowExW (exStyle, kCls, wTitle.c_str(), style,
+                                    wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top,
+                                    nullptr, nullptr, GetModuleHandleW (nullptr), this);
+            setNativeHandle (hwnd);
+        }
+
+        ~Win32ComponentPeer() override
+        {
+            if (hwnd)
+            {
+                SetWindowLongPtrW (hwnd, GWLP_USERDATA, 0);
+                DestroyWindow (hwnd);
+                hwnd = nullptr;
+            }
+        }
+
+        void setTitle (const String& t) override { if (hwnd) SetWindowTextW (hwnd, utf8ToWide (t).c_str()); }
+        void setVisible (bool v) override
+        {
+            if (! hwnd) return;
+            ShowWindow (hwnd, v ? SW_SHOW : SW_HIDE);
+            if (v) InvalidateRect (hwnd, nullptr, FALSE);
+        }
+        void setBounds (const Rectangle<int>& r) override
+        {
+            if (! hwnd || inNativeMove) return;
+            RECT wr { r.getX(), r.getY(), r.getRight(), r.getBottom() };
+            AdjustWindowRectEx (&wr, static_cast<DWORD> (GetWindowLongW (hwnd, GWL_STYLE)), FALSE,
+                                static_cast<DWORD> (GetWindowLongW (hwnd, GWL_EXSTYLE)));
+            inNativeMove = true;
+            SetWindowPos (hwnd, nullptr, wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            inNativeMove = false;
+        }
+        void repaint() override { if (hwnd) InvalidateRect (hwnd, nullptr, FALSE); }
+        void toFront (bool focus) override
+        {
+            if (! hwnd) return;
+            SetWindowPos (hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | (focus ? 0 : SWP_NOACTIVATE));
+            if (focus) SetForegroundWindow (hwnd);
+        }
+        void setAlwaysOnTop (bool onTop) override
+        {
+            if (hwnd) SetWindowPos (hwnd, onTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        void setMouseCursor (const MouseCursor& c) override
+        {
+            LPCWSTR id = IDC_ARROW;
+            switch (c.type)
+            {
+                case MouseCursor::IBeamCursor: id = IDC_IBEAM; break;
+                case MouseCursor::CrosshairCursor: id = IDC_CROSS; break;
+                case MouseCursor::PointingHandCursor: id = IDC_HAND; break;
+                case MouseCursor::LeftRightResizeCursor:
+                case MouseCursor::LeftEdgeResizeCursor:
+                case MouseCursor::RightEdgeResizeCursor: id = IDC_SIZEWE; break;
+                case MouseCursor::UpDownResizeCursor:
+                case MouseCursor::TopEdgeResizeCursor:
+                case MouseCursor::BottomEdgeResizeCursor: id = IDC_SIZENS; break;
+                case MouseCursor::TopLeftCornerResizeCursor:
+                case MouseCursor::BottomRightCornerResizeCursor: id = IDC_SIZENWSE; break;
+                case MouseCursor::TopRightCornerResizeCursor:
+                case MouseCursor::BottomLeftCornerResizeCursor: id = IDC_SIZENESW; break;
+                case MouseCursor::UpDownLeftRightResizeCursor: id = IDC_SIZEALL; break;
+                case MouseCursor::WaitCursor: id = IDC_WAIT; break;
+                default: break;
+            }
+            SetCursor (LoadCursorW (nullptr, id));
+        }
+        void setMinimised (bool b) override { if (hwnd) ShowWindow (hwnd, b ? SW_MINIMIZE : SW_RESTORE); }
+        bool isMinimised() const override { return hwnd && IsIconic (hwnd) != 0; }
+        bool isFocused() const override { return hwnd && GetForegroundWindow() == hwnd; }
+
+    private:
+        MouseEvent makeMouse (Component* tgt, float rx, float ry, const ModifierKeys& m, int clicks = 1)
+        {
+            MouseInputSource src;
+            POINT sp {};
+            GetCursorPos (&sp);
+            src.screenPos = { static_cast<float> (sp.x), static_cast<float> (sp.y) };
+            Desktop::getInstance().setMainMousePosition (src.screenPos);
+            const Point<float> rp { rx, ry };
+            const auto lp = tgt ? tgt->getLocalPoint (owner, rp) : rp;
+            const auto ld = tgt ? tgt->getLocalPoint (owner, downPos) : downPos;
+            return MouseEvent (src, lp, m, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, tgt, tgt, Time::getCurrentTime(), ld, downTime, clicks, dragged);
+        }
+
+        static LRESULT CALLBACK wndProc (HWND h, UINT msg, WPARAM wp, LPARAM lp)
+        {
+            if (msg == WM_NCCREATE)
+            {
+                auto* cs = reinterpret_cast<CREATESTRUCTW*> (lp);
+                SetWindowLongPtrW (h, GWLP_USERDATA, reinterpret_cast<LONG_PTR> (cs->lpCreateParams));
+                return DefWindowProcW (h, msg, wp, lp);
+            }
+            auto* self = reinterpret_cast<Win32ComponentPeer*> (GetWindowLongPtrW (h, GWLP_USERDATA));
+            if (! self || ! self->owner) return DefWindowProcW (h, msg, wp, lp);
+
+            switch (msg)
+            {
+                case WM_PAINT:
+                {
+                    PAINTSTRUCT ps {};
+                    HDC hdc = BeginPaint (h, &ps);
+                    RECT cr {};
+                    GetClientRect (h, &cr);
+                    const int w = jmax (1, static_cast<int> (cr.right - cr.left));
+                    const int hh = jmax (1, static_cast<int> (cr.bottom - cr.top));
+                    if (! self->fb.isValid() || self->fb.getWidth() != w || self->fb.getHeight() != hh)
+                        self->fb = Image (Image::ARGB, w, hh, true);
+                    {
+                        Graphics g (self->fb);
+                        self->owner->paintEntireComponent (g, true);
+                    }
+                    if (const auto* buf = self->fb.rawBuffer(); buf && buf->isValid())
+                    {
+                        self->bgra.resize (buf->rgba.size());
+                        for (size_t i = 0; i + 3 < buf->rgba.size(); i += 4)
+                        {
+                            self->bgra[i + 0] = buf->rgba[i + 2];
+                            self->bgra[i + 1] = buf->rgba[i + 1];
+                            self->bgra[i + 2] = buf->rgba[i + 0];
+                            self->bgra[i + 3] = 255;
+                        }
+                        BITMAPINFO bmi {};
+                        bmi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
+                        bmi.bmiHeader.biWidth = w;
+                        bmi.bmiHeader.biHeight = -hh;
+                        bmi.bmiHeader.biPlanes = 1;
+                        bmi.bmiHeader.biBitCount = 32;
+                        bmi.bmiHeader.biCompression = BI_RGB;
+                        StretchDIBits (hdc, 0, 0, w, hh, 0, 0, w, hh, self->bgra.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+                    }
+                    EndPaint (h, &ps);
+                    return 0;
+                }
+                case WM_SIZE:
+                {
+                    if (! self->inNativeMove)
+                    {
+                        RECT cr {};
+                        GetClientRect (h, &cr);
+                        POINT tl { 0, 0 };
+                        ClientToScreen (h, &tl);
+                        self->inNativeMove = true;
+                        self->owner->setBounds (tl.x, tl.y, jmax (1, static_cast<int> (cr.right)), jmax (1, static_cast<int> (cr.bottom)));
+                        self->inNativeMove = false;
+                        InvalidateRect (h, nullptr, FALSE);
+                    }
+                    return 0;
+                }
+                case WM_CLOSE:
+                {
+                    if (auto* dw = dynamic_cast<DocumentWindow*> (self->owner))
+                        dw->closeButtonPressed();
+                    else if (self->owner->isCurrentlyModal())
+                        self->owner->exitModalState (0);
+                    else
+                        self->owner->setVisible (false);
+                    return 0;
+                }
+                case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
+                case WM_LBUTTONDBLCLK:
+                {
+                    SetCapture (h);
+                    const float rx = static_cast<float> (GET_X_LPARAM (lp));
+                    const float ry = static_cast<float> (GET_Y_LPARAM (lp));
+                    auto* hit = self->owner->getComponentAt (static_cast<int> (rx), static_cast<int> (ry));
+                    self->mouseGrab = hit;
+                    self->downPos = { rx, ry };
+                    self->downTime = Time::getCurrentTime();
+                    self->dragged = false;
+                    Component::pressedComponent() = hit;
+                    if (hit)
+                    {
+                        Component* ft = nullptr;
+                        for (auto* p = hit; p != nullptr; p = p->getParentComponent())
+                            if (p->getWantsKeyboardFocus()) { ft = p; break; }
+                        if (ft) { if (ft->getMouseClickGrabsKeyboardFocus()) ft->grabKeyboardFocus(); }
+                        else if (auto* pf = Component::getCurrentlyFocusedComponent()) pf->giveAwayKeyboardFocus();
+                        const int clicks = (msg == WM_LBUTTONDBLCLK) ? 2 : 1;
+                        auto me = self->makeMouse (hit, rx, ry, winMods (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK, msg == WM_RBUTTONDOWN, msg == WM_MBUTTONDOWN), clicks);
+                        Component::SafePointer<Component> sh (hit);
+                        hit->mouseDown (me);
+                        if (sh.getComponent()) Component::notifyMouseListeners (sh.getComponent(), Component::MouseListenerOp::down, me);
+                        if (clicks >= 2 && sh.getComponent()) { sh->mouseDoubleClick (me); if (sh.getComponent()) Component::notifyMouseListeners (sh.getComponent(), Component::MouseListenerOp::doubleClick, me); }
+                    }
+                    return 0;
+                }
+                case WM_MOUSEMOVE:
+                {
+                    const float rx = static_cast<float> (GET_X_LPARAM (lp));
+                    const float ry = static_cast<float> (GET_Y_LPARAM (lp));
+                    if (auto* grab = self->mouseGrab.getComponent())
+                    {
+                        if (Point<float> (rx, ry).getDistanceFrom (self->downPos) >= 3.0f) self->dragged = true;
+                        auto me = self->makeMouse (grab, rx, ry, winMods(), 1);
+                        grab->mouseDrag (me);
+                        Component::notifyMouseListeners (grab, Component::MouseListenerOp::drag, me);
+                        if (auto* dnd = DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                            dnd->updateDragOver (self->owner, { rx, ry });
+                    }
+                    else
+                    {
+                        auto* hit = self->owner->getComponentAt (static_cast<int> (rx), static_cast<int> (ry));
+                        Component::hoveredComponent() = hit;
+                        if (hit)
+                        {
+                            auto me = self->makeMouse (hit, rx, ry, winMods(), 0);
+                            hit->mouseMove (me);
+                            Component::notifyMouseListeners (hit, Component::MouseListenerOp::move, me);
+                        }
+                    }
+                    return 0;
+                }
+                case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP:
+                {
+                    ReleaseCapture();
+                    const float rx = static_cast<float> (GET_X_LPARAM (lp));
+                    const float ry = static_cast<float> (GET_Y_LPARAM (lp));
+                    if (auto* dnd = DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                        dnd->finishDrag (self->owner, { rx, ry });
+                    Component::SafePointer<Component> st (self->mouseGrab.getComponent());
+                    self->mouseGrab = nullptr;
+                    Component::pressedComponent() = nullptr;
+                    if (st.getComponent())
+                    {
+                        auto me = self->makeMouse (st.getComponent(), rx, ry, winMods(), 1);
+                        st->mouseUp (me);
+                        if (st.getComponent()) Component::notifyMouseListeners (st.getComponent(), Component::MouseListenerOp::up, me);
+                    }
+                    return 0;
+                }
+                case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
+                {
+                    POINT pt { GET_X_LPARAM (lp), GET_Y_LPARAM (lp) };
+                    ScreenToClient (h, &pt);
+                    auto* hit = self->owner->getComponentAt (pt.x, pt.y);
+                    if (! hit) hit = self->owner;
+                    MouseWheelDetails wd;
+                    const float step = static_cast<float> (GET_WHEEL_DELTA_WPARAM (wp)) / 120.0f * 0.25f;
+                    if (msg == WM_MOUSEWHEEL) wd.deltaY = step; else wd.deltaX = -step;
+                    auto me = self->makeMouse (hit, static_cast<float> (pt.x), static_cast<float> (pt.y), winMods(), 0);
+                    hit->mouseWheelMove (me, wd);
+                    Component::notifyMouseListeners (hit, Component::MouseListenerOp::wheel, me, &wd);
+                    return 0;
+                }
+                case WM_KEYDOWN: case WM_SYSKEYDOWN:
+                {
+                    const int kc = winVkToTorqKey (wp);
+                    if (kc != 0)
+                    {
+                        const auto mods = winMods();
+                        torq_wchar ch = 0;
+                        if (kc >= 32 && kc < 127 && ! mods.isCommandDown())
+                            ch = static_cast<torq_wchar> (mods.isShiftDown() ? kc : std::tolower (kc));
+                        Component::dispatchKeyPressedToTree (self->owner, KeyPress (kc, mods, ch));
+                    }
+                    return 0;
+                }
+                default: break;
+            }
+            return DefWindowProcW (h, msg, wp, lp);
+        }
+
+        Component* owner = nullptr;
+        HWND hwnd = nullptr;
+        bool inNativeMove = false, dragged = false;
+        Component::SafePointer<Component> mouseGrab;
+        Point<float> downPos;
+        Time downTime;
+        Image fb;
+        std::vector<uint8_t> bgra;
+    };
+
+    void pumpWin32Events()
+    {
+        MSG msg {};
+        while (PeekMessageW (&msg, nullptr, 0, 0, PM_REMOVE))
+        {
+            TranslateMessage (&msg);
+            DispatchMessageW (&msg);
+        }
+    }
+   #else
+    ::Display*& sharedX11Display() noexcept { static ::Display* d = nullptr; return d; }
+
+    ::Display* openSharedX11Display()
+    {
+        if (! sharedX11Display()) sharedX11Display() = XOpenDisplay (nullptr);
+        return sharedX11Display();
+    }
+
+    class X11ComponentPeer;
+    std::map<::Window, X11ComponentPeer*>& x11PeerMap()
+    {
+        static std::map<::Window, X11ComponentPeer*> m;
+        return m;
+    }
+
+    ModifierKeys x11Mods (unsigned int state) noexcept
+    {
+        int b = 0;
+        if (state & ShiftMask)   b |= ModifierKeys::shiftModifier;
+        if (state & ControlMask) b |= ModifierKeys::ctrlModifier | ModifierKeys::commandModifier;
+        if (state & Mod1Mask)    b |= ModifierKeys::altModifier;
+        if (state & Button1Mask) b |= ModifierKeys::leftButtonModifier;
+        if (state & Button3Mask) b |= ModifierKeys::rightButtonModifier;
+        if (state & Button2Mask) b |= ModifierKeys::middleButtonModifier;
+        return ModifierKeys (b);
+    }
+
+    int x11KeySymToTorq (KeySym sym, torq_wchar& outCh) noexcept
+    {
+        outCh = 0;
+        switch (sym)
+        {
+            case XK_Return: case XK_KP_Enter: return KeyPress::returnKey;
+            case XK_Escape: return KeyPress::escapeKey;
+            case XK_Tab:    return KeyPress::tabKey;
+            case XK_space:  outCh = ' '; return KeyPress::spaceKey;
+            case XK_BackSpace: return KeyPress::backspaceKey;
+            case XK_Delete: return KeyPress::deleteKey;
+            case XK_Left:   return KeyPress::leftKey;
+            case XK_Right:  return KeyPress::rightKey;
+            case XK_Up:     return KeyPress::upKey;
+            case XK_Down:   return KeyPress::downKey;
+            case XK_Home:   return KeyPress::homeKey;
+            case XK_End:    return KeyPress::endKey;
+            case XK_Page_Up: return KeyPress::pageUpKey;
+            case XK_Page_Down: return KeyPress::pageDownKey;
+            default:
+                if (sym >= 32 && sym < 127)
+                {
+                    outCh = static_cast<torq_wchar> (sym);
+                    return static_cast<int> (std::toupper (static_cast<unsigned char> (sym)));
+                }
+                return 0;
+        }
+    }
+
+    class X11ComponentPeer final : public ComponentPeer
+    {
+    public:
+        X11ComponentPeer (Component& owner_, int styleFlags) : owner (&owner_)
+        {
+            display = openSharedX11Display();
+            if (! display) return;
+            const int scr = DefaultScreen (display);
+            const auto b = owner->getBounds();
+            w = jmax (200, b.getWidth());
+            h = jmax (120, b.getHeight());
+            win = XCreateSimpleWindow (display, RootWindow (display, scr), b.getX(), b.getY(),
+                                       static_cast<unsigned int> (w), static_cast<unsigned int> (h), 0, 0, 0);
+            if ((styleFlags & windowHasTitleBar) == 0)
+            {
+                XSetWindowAttributes swa {};
+                swa.override_redirect = 1;
+                XChangeWindowAttributes (display, win, CWOverrideRedirect, &swa);
+            }
+            if (owner->getName().isNotEmpty())
+                XStoreName (display, win, owner->getName().toRawUTF8());
+            XSelectInput (display, win, ExposureMask | StructureNotifyMask | KeyPressMask | KeyReleaseMask
+                                        | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
+            wmDelete = XInternAtom (display, "WM_DELETE_WINDOW", 0);
+            XSetWMProtocols (display, win, &wmDelete, 1);
+            gc = XCreateGC (display, win, 0, nullptr);
+            x11PeerMap()[win] = this;
+            setNativeHandle (reinterpret_cast<void*> (static_cast<uintptr_t> (win)));
+        }
+
+        ~X11ComponentPeer() override
+        {
+            if (win)
+            {
+                x11PeerMap().erase (win);
+                if (display)
+                {
+                    if (gc) XFreeGC (display, gc);
+                    XDestroyWindow (display, win);
+                    XFlush (display);
+                }
+                win = 0;
+            }
+        }
+
+        void setTitle (const String& t) override { if (display && win) { XStoreName (display, win, t.toRawUTF8()); XFlush (display); } }
+        void setVisible (bool v) override
+        {
+            if (! display || ! win) return;
+            if (v) { XMapRaised (display, win); needsPaint = true; }
+            else   XUnmapWindow (display, win);
+            XFlush (display);
+        }
+        void setBounds (const Rectangle<int>& r) override
+        {
+            if (! display || ! win || inNativeMove) return;
+            w = jmax (1, r.getWidth());
+            h = jmax (1, r.getHeight());
+            XMoveResizeWindow (display, win, r.getX(), r.getY(), static_cast<unsigned int> (w), static_cast<unsigned int> (h));
+            needsPaint = true;
+            XFlush (display);
+        }
+        void repaint() override { needsPaint = true; }
+        void toFront (bool) override { if (display && win) { XRaiseWindow (display, win); XFlush (display); } }
+        void setMouseCursor (const MouseCursor& c) override
+        {
+            if (! display || ! win) return;
+            unsigned int shape = XC_left_ptr;
+            switch (c.type)
+            {
+                case MouseCursor::IBeamCursor: shape = XC_xterm; break;
+                case MouseCursor::CrosshairCursor: shape = XC_crosshair; break;
+                case MouseCursor::PointingHandCursor: shape = XC_hand2; break;
+                case MouseCursor::LeftRightResizeCursor:
+                case MouseCursor::LeftEdgeResizeCursor:
+                case MouseCursor::RightEdgeResizeCursor: shape = XC_sb_h_double_arrow; break;
+                case MouseCursor::UpDownResizeCursor:
+                case MouseCursor::TopEdgeResizeCursor:
+                case MouseCursor::BottomEdgeResizeCursor: shape = XC_sb_v_double_arrow; break;
+                case MouseCursor::UpDownLeftRightResizeCursor: shape = XC_fleur; break;
+                default: break;
+            }
+            ::Cursor cur = XCreateFontCursor (display, shape);
+            XDefineCursor (display, win, cur);
+            XFreeCursor (display, cur);
+        }
+
+        void blitIfNeeded()
+        {
+            if (! needsPaint || ! display || ! win || ! gc || ! owner || ! owner->isVisible()) return;
+            needsPaint = false;
+            if (! fb.isValid() || fb.getWidth() != w || fb.getHeight() != h)
+                fb = Image (Image::ARGB, w, h, true);
+            {
+                Graphics g (fb);
+                owner->paintEntireComponent (g, true);
+            }
+            if (const auto* buf = fb.rawBuffer(); buf && buf->isValid())
+            {
+                bgra.resize (buf->rgba.size());
+                for (size_t i = 0; i + 3 < buf->rgba.size(); i += 4)
+                {
+                    bgra[i + 0] = buf->rgba[i + 2];
+                    bgra[i + 1] = buf->rgba[i + 1];
+                    bgra[i + 2] = buf->rgba[i + 0];
+                    bgra[i + 3] = 255;
+                }
+                const int scr = DefaultScreen (display);
+                XImage* xi = XCreateImage (display, DefaultVisual (display, scr),
+                                           static_cast<unsigned int> (DefaultDepth (display, scr)), ZPixmap, 0,
+                                           reinterpret_cast<char*> (bgra.data()),
+                                           static_cast<unsigned int> (w), static_cast<unsigned int> (h), 32, w * 4);
+                if (xi)
+                {
+                    XPutImage (display, win, gc, xi, 0, 0, 0, 0, static_cast<unsigned int> (w), static_cast<unsigned int> (h));
+                    xi->data = nullptr;
+                    XDestroyImage (xi);
+                    XFlush (display);
+                }
+            }
+        }
+
+        void handleEvent (const XEvent& ev)
+        {
+            if (! owner) return;
+            auto mkMouse = [&] (Component* tgt, float rx, float ry, const ModifierKeys& m, int clicks) {
+                MouseInputSource src;
+                src.screenPos = owner->localPointToGlobal ({ static_cast<int> (rx), static_cast<int> (ry) }).toFloat();
+                Desktop::getInstance().setMainMousePosition (src.screenPos);
+                const Point<float> rp { rx, ry };
+                return MouseEvent (src, tgt ? tgt->getLocalPoint (owner, rp) : rp, m, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                   tgt, tgt, Time::getCurrentTime(), tgt ? tgt->getLocalPoint (owner, downPos) : downPos, downTime, clicks, dragged);
+            };
+            switch (ev.type)
+            {
+                case Expose:
+                    needsPaint = true;
+                    break;
+                case ConfigureNotify:
+                    if (ev.xconfigure.width != w || ev.xconfigure.height != h)
+                    {
+                        w = jmax (1, ev.xconfigure.width);
+                        h = jmax (1, ev.xconfigure.height);
+                        inNativeMove = true;
+                        owner->setBounds (ev.xconfigure.x, ev.xconfigure.y, w, h);
+                        inNativeMove = false;
+                        needsPaint = true;
+                    }
+                    break;
+                case ClientMessage:
+                    if (static_cast<Atom> (ev.xclient.data.l[0]) == wmDelete)
+                    {
+                        if (auto* dw = dynamic_cast<DocumentWindow*> (owner)) dw->closeButtonPressed();
+                        else if (owner->isCurrentlyModal()) owner->exitModalState (0);
+                        else owner->setVisible (false);
+                    }
+                    break;
+                case ButtonPress:
+                {
+                    const float rx = static_cast<float> (ev.xbutton.x);
+                    const float ry = static_cast<float> (ev.xbutton.y);
+                    if (ev.xbutton.button >= 4 && ev.xbutton.button <= 7)
+                    {
+                        auto* hit = owner->getComponentAt (ev.xbutton.x, ev.xbutton.y);
+                        if (! hit) hit = owner;
+                        MouseWheelDetails wd;
+                        if (ev.xbutton.button == 4) wd.deltaY = 0.25f;
+                        else if (ev.xbutton.button == 5) wd.deltaY = -0.25f;
+                        else if (ev.xbutton.button == 6) wd.deltaX = 0.25f;
+                        else if (ev.xbutton.button == 7) wd.deltaX = -0.25f;
+                        auto me = mkMouse (hit, rx, ry, x11Mods (ev.xbutton.state), 0);
+                        hit->mouseWheelMove (me, wd);
+                        Component::notifyMouseListeners (hit, Component::MouseListenerOp::wheel, me, &wd);
+                        break;
+                    }
+                    auto* hit = owner->getComponentAt (ev.xbutton.x, ev.xbutton.y);
+                    mouseGrab = hit;
+                    downPos = { rx, ry };
+                    downTime = Time::getCurrentTime();
+                    dragged = false;
+                    Component::pressedComponent() = hit;
+                    if (hit)
+                    {
+                        Component* ft = nullptr;
+                        for (auto* p = hit; p != nullptr; p = p->getParentComponent())
+                            if (p->getWantsKeyboardFocus()) { ft = p; break; }
+                        if (ft) { if (ft->getMouseClickGrabsKeyboardFocus()) ft->grabKeyboardFocus(); }
+                        else if (auto* pf = Component::getCurrentlyFocusedComponent()) pf->giveAwayKeyboardFocus();
+                        auto me = mkMouse (hit, rx, ry, x11Mods (ev.xbutton.state), 1);
+                        Component::SafePointer<Component> sh (hit);
+                        hit->mouseDown (me);
+                        if (sh.getComponent()) Component::notifyMouseListeners (sh.getComponent(), Component::MouseListenerOp::down, me);
+                    }
+                    needsPaint = true;
+                    break;
+                }
+                case MotionNotify:
+                {
+                    const float rx = static_cast<float> (ev.xmotion.x);
+                    const float ry = static_cast<float> (ev.xmotion.y);
+                    if (auto* grab = mouseGrab.getComponent())
+                    {
+                        if (Point<float> (rx, ry).getDistanceFrom (downPos) >= 3.0f) dragged = true;
+                        auto me = mkMouse (grab, rx, ry, x11Mods (ev.xmotion.state), 1);
+                        grab->mouseDrag (me);
+                        Component::notifyMouseListeners (grab, Component::MouseListenerOp::drag, me);
+                        if (auto* dnd = DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                            dnd->updateDragOver (owner, { rx, ry });
+                    }
+                    else
+                    {
+                        auto* hit = owner->getComponentAt (ev.xmotion.x, ev.xmotion.y);
+                        Component::hoveredComponent() = hit;
+                        if (hit)
+                        {
+                            auto me = mkMouse (hit, rx, ry, x11Mods (ev.xmotion.state), 0);
+                            hit->mouseMove (me);
+                            Component::notifyMouseListeners (hit, Component::MouseListenerOp::move, me);
+                        }
+                    }
+                    break;
+                }
+                case ButtonRelease:
+                {
+                    if (ev.xbutton.button >= 4 && ev.xbutton.button <= 7) break;
+                    const float rx = static_cast<float> (ev.xbutton.x);
+                    const float ry = static_cast<float> (ev.xbutton.y);
+                    if (auto* dnd = DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
+                        dnd->finishDrag (owner, { rx, ry });
+                    Component::SafePointer<Component> st (mouseGrab.getComponent());
+                    mouseGrab = nullptr;
+                    Component::pressedComponent() = nullptr;
+                    if (st.getComponent())
+                    {
+                        auto me = mkMouse (st.getComponent(), rx, ry, x11Mods (ev.xbutton.state), 1);
+                        st->mouseUp (me);
+                        if (st.getComponent()) Component::notifyMouseListeners (st.getComponent(), Component::MouseListenerOp::up, me);
+                    }
+                    needsPaint = true;
+                    break;
+                }
+                case 2: // KeyPress
+                {
+                    XKeyEvent kev = ev.xkey;
+                    KeySym sym = XLookupKeysym (&kev, (ev.xkey.state & ShiftMask) ? 1 : 0);
+                    torq_wchar ch = 0;
+                    const int kc = x11KeySymToTorq (sym, ch);
+                    if (kc != 0)
+                        Component::dispatchKeyPressedToTree (owner, KeyPress (kc, x11Mods (ev.xkey.state), ch));
+                    needsPaint = true;
+                    break;
+                }
+                default: break;
+            }
+        }
+
+    private:
+        Component* owner = nullptr;
+        ::Display* display = nullptr;
+        ::Window win = 0;
+        GC gc = nullptr;
+        Atom wmDelete = 0;
+        int w = 800, h = 600;
+        bool needsPaint = true, inNativeMove = false, dragged = false;
+        Component::SafePointer<Component> mouseGrab;
+        Point<float> downPos;
+        Time downTime;
+        Image fb;
+        std::vector<uint8_t> bgra;
+    };
+
+    void pumpX11Events()
+    {
+        ::Display* d = sharedX11Display();
+        if (! d) return;
+        while (XPending (d) > 0)
+        {
+            XEvent ev {};
+            XNextEvent (d, &ev);
+            if (auto it = x11PeerMap().find (ev.xany.window); it != x11PeerMap().end() && it->second)
+                it->second->handleEvent (ev);
+        }
+        for (auto& [w, p] : x11PeerMap())
+            if (p) p->blitIfNeeded();
+    }
    #endif
+
+    class NonMacNativePluginEditor final : public AudioProcessorEditor
+    {
+    public:
+        NonMacNativePluginEditor (AudioPluginInstance& inst, tq::AudioProcessor& proc)
+            : AudioProcessorEditor (inst), inner (proc)
+        {
+            setSize (640, 420);
+        }
+        ~NonMacNativePluginEditor() override
+        {
+            if (nativeView) { inner.destroyNativeEditorView (nativeView); nativeView = nullptr; }
+        }
+        void parentHierarchyChanged() override
+        {
+            if (attached) return;
+            auto* top = getTopLevelComponent();
+            if (! top || ! top->getPeer() || ! top->getPeer()->getNativeHandle()) return;
+            int w = getWidth(), h = getHeight();
+            nativeView = inner.createNativeEditorView (top->getPeer()->getNativeHandle(), w, h);
+            if (nativeView)
+            {
+                attached = true;
+                setSize (jmax (100, w), jmax (80, h));
+            }
+        }
+        void resized() override
+        {
+            if (attached) inner.resizeNativeEditorView (getWidth(), getHeight());
+        }
+    private:
+        tq::AudioProcessor& inner;
+        void* nativeView = nullptr;
+        bool attached = false;
+    };
 }
 
 int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_ptr<TorqApplication>()> factory)
@@ -907,7 +1722,16 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
    #endif
 
     app->initialise (cmd);
-    MessageManager::getInstance()->runDispatchLoop();
+    while (! tq::MessageLoop::instance().quitRequested())
+    {
+       #if defined(_WIN32)
+        if (nonMacDesktopActive()) pumpWin32Events();
+       #else
+        if (nonMacDesktopActive()) pumpX11Events();
+       #endif
+        tq::MessageLoop::instance().dispatchPending (false);
+        tq::MessageLoop::instance().runUntil (16);
+    }
     app->shutdown();
     tq::shutdownVst3Modules();
     nonMacDesktopActive() = false;
@@ -917,14 +1741,34 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
 
 bool ComponentPeer::isDesktopGuiRunning() noexcept { return nonMacDesktopActive(); }
 void ComponentPeer::setDesktopGuiEnabledForTesting (bool enabled) { nonMacDesktopActive() = enabled; }
-void ComponentPeer::pumpNativeEventLoop (int milliseconds) { tq::MessageLoop::instance().runUntil (jmax (1, milliseconds)); }
+void ComponentPeer::pumpNativeEventLoop (int milliseconds)
+{
+   #if defined(_WIN32)
+    if (nonMacDesktopActive()) pumpWin32Events();
+   #else
+    if (nonMacDesktopActive()) pumpX11Events();
+   #endif
+    tq::MessageLoop::instance().runUntil (jmax (1, milliseconds));
+}
 bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray&, bool, Component*, std::function<void()>) { return false; }
 void NSViewComponent::syncPlatformView() {}
 void NSViewComponent::detachPlatformView() {}
 void NSViewComponent::resizeToFitView() {}
-AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance&, tq::AudioProcessor&) { return nullptr; }
+AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& inst, tq::AudioProcessor& proc)
+{
+    if (! nonMacDesktopActive() || ! proc.hasNativeEditor()) return nullptr;
+    return new NonMacNativePluginEditor (inst, proc);
+}
 
-std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component&, int, void*) { return nullptr; }
+std::unique_ptr<ComponentPeer> ComponentPeer::createPlatformPeer (Component& owner, int styleFlags, void*)
+{
+    if (! nonMacDesktopActive()) return nullptr;
+   #if defined(_WIN32)
+    return std::make_unique<Win32ComponentPeer> (owner, styleFlags);
+   #else
+    return std::make_unique<X11ComponentPeer> (owner, styleFlags);
+   #endif
+}
 
 void Desktop::refreshPlatformDisplays()
 {
@@ -949,6 +1793,19 @@ void Desktop::refreshPlatformDisplays()
             return TRUE;
         }, reinterpret_cast<LPARAM> (&found));
     if (! found.isEmpty()) disp.displays = std::move (found);
+   #else
+    if (! nonMacDesktopActive()) return;
+    if (::Display* dpy = openSharedX11Display())
+    {
+        const int scr = DefaultScreen (dpy);
+        Display d;
+        d.totalArea = { 0, 0, DisplayWidth (dpy, scr), DisplayHeight (dpy, scr) };
+        d.userArea = d.totalArea;
+        d.userBounds = d.totalArea;
+        d.isMain = true;
+        disp.displays.clear();
+        disp.displays.add (d);
+    }
    #endif
 }
 
@@ -1004,30 +1861,47 @@ void AlertWindow::showMessageBoxAsync (MessageBoxIconType icon, const String& ti
         MessageBoxW (GetActiveWindow(), utf8ToWide (msg).c_str(), utf8ToWide (title).c_str(), MB_OK | ico);
     }
    #else
-    (void) icon; (void) title; (void) msg;
+    if (nonMacDesktopActive())
+    {
+        ChildProcess cp;
+        cp.start (StringArray { "zenity", (icon == MessageBoxIconType::WarningIcon ? "--warning" : "--info"),
+                                "--title", title, "--text", msg });
+        cp.waitForProcessToFinish (60000);
+    }
    #endif
     if (cb) { cb->modalStateFinished (0); delete cb; }
 }
 
-void AlertWindow::showOkCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+void AlertWindow::showOkCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& okText, const String& cancelText, Component*, ModalCallbackFunction::Callback* cb)
 {
     int res = 0;
    #if defined(_WIN32)
+    (void) okText; (void) cancelText;
     if (nonMacDesktopActive())
     {
         const UINT ico = (icon == MessageBoxIconType::WarningIcon) ? MB_ICONWARNING : MB_ICONQUESTION;
         res = (MessageBoxW (GetActiveWindow(), utf8ToWide (msg).c_str(), utf8ToWide (title).c_str(), MB_OKCANCEL | ico) == IDOK) ? 1 : 0;
     }
    #else
-    (void) icon; (void) title; (void) msg;
+    (void) icon;
+    if (nonMacDesktopActive())
+    {
+        StringArray args { "zenity", "--question", "--title", title, "--text", msg };
+        if (okText.isNotEmpty())     { args.add ("--ok-label");     args.add (okText); }
+        if (cancelText.isNotEmpty()) { args.add ("--cancel-label"); args.add (cancelText); }
+        ChildProcess cp;
+        if (cp.start (args) && cp.waitForProcessToFinish (60000))
+            res = (cp.getExitCode() == 0) ? 1 : 0;
+    }
    #endif
     if (cb) { cb->modalStateFinished (res); delete cb; }
 }
 
-void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String&, const String&, const String&, Component*, ModalCallbackFunction::Callback* cb)
+void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& title, const String& msg, const String& yesText, const String& noText, const String& cancelText, Component*, ModalCallbackFunction::Callback* cb)
 {
     int res = 0;
    #if defined(_WIN32)
+    (void) yesText; (void) noText; (void) cancelText;
     if (nonMacDesktopActive())
     {
         const UINT ico = (icon == MessageBoxIconType::WarningIcon) ? MB_ICONWARNING : MB_ICONQUESTION;
@@ -1035,7 +1909,23 @@ void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& tit
         res = (r == IDYES) ? 1 : ((r == IDNO) ? 2 : 0);
     }
    #else
-    (void) icon; (void) title; (void) msg;
+    (void) icon;
+    if (nonMacDesktopActive())
+    {
+        StringArray args { "zenity", "--question", "--title", title, "--text", msg,
+                           "--ok-label", yesText.isNotEmpty() ? yesText : String ("Yes"),
+                           "--cancel-label", cancelText.isNotEmpty() ? cancelText : String ("Cancel"),
+                           "--extra-button", noText.isNotEmpty() ? noText : String ("No") };
+        ChildProcess cp;
+        if (cp.start (args))
+        {
+            const String out = cp.readAllProcessOutput().trim();
+            const int code = cp.getExitCode();
+            if (code == 0) res = 1;
+            else if (out == (noText.isNotEmpty() ? noText : String ("No"))) res = 2;
+            else res = 0;
+        }
+    }
    #endif
     if (cb) { cb->modalStateFinished (res); delete cb; }
 }
@@ -1043,16 +1933,47 @@ void AlertWindow::showYesNoCancelBox (MessageBoxIconType icon, const String& tit
 void AlertWindow::showAsync (const MessageBoxOptions& opts, std::function<void (int)> cb)
 {
     int res = 0;
+    const int nBtns = opts.button3.isNotEmpty() ? 3 : (opts.button2.isNotEmpty() ? 2 : 1);
    #if defined(_WIN32)
     if (nonMacDesktopActive())
     {
-        const UINT flags = opts.button3.isNotEmpty() ? MB_YESNOCANCEL : (opts.button2.isNotEmpty() ? MB_OKCANCEL : MB_OK);
+        const UINT flags = (nBtns == 3) ? MB_YESNOCANCEL : ((nBtns == 2) ? MB_OKCANCEL : MB_OK);
         const int r = MessageBoxW (GetActiveWindow(), utf8ToWide (opts.message).c_str(), utf8ToWide (opts.title).c_str(), flags);
-        if (opts.button3.isNotEmpty()) res = (r == IDYES) ? 0 : ((r == IDNO) ? 1 : 2);
-        else if (opts.button2.isNotEmpty()) res = (r == IDOK) ? 0 : 1;
+        if (nBtns == 1)      res = 0;
+        else if (nBtns == 2) res = (r == IDOK) ? 1 : 0;
+        else                 res = (r == IDYES) ? 1 : ((r == IDNO) ? 2 : 0);
     }
    #else
-    (void) opts;
+    if (nonMacDesktopActive())
+    {
+        if (nBtns == 1)
+        {
+            ChildProcess cp;
+            cp.start (StringArray { "zenity", "--info", "--title", opts.title, "--text", opts.message });
+            cp.waitForProcessToFinish (60000);
+            res = 0;
+        }
+        else if (nBtns == 2)
+        {
+            StringArray args { "zenity", "--question", "--title", opts.title, "--text", opts.message,
+                               "--ok-label", opts.button1, "--cancel-label", opts.button2 };
+            ChildProcess cp;
+            if (cp.start (args) && cp.waitForProcessToFinish (60000))
+                res = (cp.getExitCode() == 0) ? 1 : 0;
+        }
+        else
+        {
+            StringArray args { "zenity", "--question", "--title", opts.title, "--text", opts.message,
+                               "--ok-label", opts.button1, "--cancel-label", opts.button3, "--extra-button", opts.button2 };
+            ChildProcess cp;
+            if (cp.start (args))
+            {
+                const String out = cp.readAllProcessOutput().trim();
+                const int code = cp.getExitCode();
+                res = (code == 0) ? 1 : ((out == opts.button2) ? 2 : 0);
+            }
+        }
+    }
    #endif
     if (cb) cb (res);
 }
@@ -1103,6 +2024,16 @@ namespace SystemClipboard
             }
             CloseClipboard();
         }
+       #else
+        if (nonMacDesktopActive())
+        {
+            if (FILE* pipe = popen ("xclip -selection clipboard 2>/dev/null || wl-copy 2>/dev/null", "w"))
+            {
+                const auto s = t.toStdString();
+                if (! s.empty()) std::fwrite (s.data(), 1, s.size(), pipe);
+                pclose (pipe);
+            }
+        }
        #endif
     }
     String getTextFromClipboard()
@@ -1120,6 +2051,19 @@ namespace SystemClipboard
             CloseClipboard();
             if (res.isNotEmpty()) return res;
         }
+       #else
+        if (nonMacDesktopActive())
+        {
+            if (FILE* pipe = popen ("xclip -o -selection clipboard 2>/dev/null || wl-paste -n 2>/dev/null", "r"))
+            {
+                std::string out;
+                char buf[512];
+                while (const size_t n = std::fread (buf, 1, sizeof (buf), pipe))
+                    out.append (buf, n);
+                pclose (pipe);
+                if (! out.empty()) return String::fromUTF8 (out.c_str());
+            }
+        }
        #endif
         return gClip;
     }
@@ -1132,6 +2076,8 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
     if (nonMacDesktopActive())
     {
         const bool isSave = (flags & FileBrowserComponent::saveMode) != 0;
+        const bool canMulti = (flags & FileBrowserComponent::canSelectMultipleItems) != 0 && ! isSave;
+        const bool warnOverwrite = (flags & FileBrowserComponent::warnAboutOverwriting) != 0;
         const bool canDirs = (flags & FileBrowserComponent::canSelectDirectories) != 0 && (flags & FileBrowserComponent::canSelectFiles) == 0;
         if (canDirs)
         {
@@ -1149,19 +2095,19 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
         }
         else
         {
-            wchar_t fileBuf[4096] {};
+            std::vector<wchar_t> fileBuf (32768, L'\0');
             const auto initName = initialFile.isDirectory() ? String() : initialFile.getFileName();
             if (initName.isNotEmpty())
             {
                 const auto wn = utf8ToWide (initName);
-                wcsncpy (fileBuf, wn.c_str(), 4095);
+                wcsncpy (fileBuf.data(), wn.c_str(), fileBuf.size() - 1);
             }
             const auto initDir = utf8ToWide (initialFile.isDirectory() ? initialFile.getFullPathName() : initialFile.getParentDirectory().getFullPathName());
             const auto wTitle = utf8ToWide (dialogTitle);
             std::wstring wFilter;
-            if (fileFilters.isNotEmpty() && fileFilters != "*" && fileFilters != "*.*")
+            if (filePatterns.isNotEmpty() && filePatterns != "*" && filePatterns != "*.*")
             {
-                const auto pats = utf8ToWide (fileFilters);
+                const auto pats = utf8ToWide (filePatterns);
                 wFilter = L"Supported Files (" + pats + L")";
                 wFilter.push_back (L'\0');
                 wFilter += pats;
@@ -1174,31 +2120,53 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
             wFilter.push_back (L'\0');
             OPENFILENAMEW ofn {};
             ofn.lStructSize = sizeof (ofn);
-            ofn.lpstrFile = fileBuf;
-            ofn.nMaxFile = 4096;
+            ofn.lpstrFile = fileBuf.data();
+            ofn.nMaxFile = static_cast<DWORD> (fileBuf.size());
             ofn.lpstrFilter = wFilter.c_str();
             ofn.nFilterIndex = 1;
             ofn.lpstrInitialDir = initDir.empty() ? nullptr : initDir.c_str();
             ofn.lpstrTitle = wTitle.empty() ? nullptr : wTitle.c_str();
-            ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (isSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+            ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER
+                      | (isSave ? (warnOverwrite ? OFN_OVERWRITEPROMPT : 0) : (OFN_FILEMUSTEXIST | (canMulti ? OFN_ALLOWMULTISELECT : 0)));
             const BOOL ok = isSave ? GetSaveFileNameW (&ofn) : GetOpenFileNameW (&ofn);
             if (ok && fileBuf[0] != 0)
-                results.emplace_back (wideToUtf8 (fileBuf));
+            {
+                const wchar_t* p = fileBuf.data();
+                const std::wstring first (p);
+                p += first.size() + 1;
+                if (canMulti && *p != 0)
+                {
+                    const File dir (wideToUtf8 (first));
+                    while (*p != 0)
+                    {
+                        const std::wstring name (p);
+                        results.emplace_back (dir.getChildFile (wideToUtf8 (name)));
+                        p += name.size() + 1;
+                    }
+                }
+                else
+                {
+                    results.emplace_back (wideToUtf8 (first));
+                }
+            }
         }
     }
    #else
     if (nonMacDesktopActive())
     {
         const bool isSave = (flags & FileBrowserComponent::saveMode) != 0;
+        const bool canMulti = (flags & FileBrowserComponent::canSelectMultipleItems) != 0 && ! isSave;
+        const bool warnOverwrite = (flags & FileBrowserComponent::warnAboutOverwriting) != 0;
         const bool canDirs = (flags & FileBrowserComponent::canSelectDirectories) != 0 && (flags & FileBrowserComponent::canSelectFiles) == 0;
         StringArray args { "zenity", "--file-selection" };
-        if (isSave)  args.add ("--save");
+        if (isSave) { args.add ("--save"); if (warnOverwrite) args.add ("--confirm-overwrite"); }
+        if (canMulti) { args.add ("--multiple"); args.add ("--separator=\n"); }
         if (canDirs) args.add ("--directory");
         if (dialogTitle.isNotEmpty()) { args.add ("--title"); args.add (dialogTitle); }
         if (initialFile != File()) { args.add ("--filename=" + initialFile.getFullPathName()); }
-        if (! canDirs && fileFilters.isNotEmpty() && fileFilters != "*" && fileFilters != "*.*")
+        if (! canDirs && filePatterns.isNotEmpty() && filePatterns != "*" && filePatterns != "*.*")
         {
-            const auto tokens = StringArray::fromTokens (fileFilters, ";, ", "");
+            const auto tokens = StringArray::fromTokens (filePatterns, ";, ", "");
             if (! tokens.isEmpty())
                 args.add ("--file-filter=Supported Files | " + tokens.joinIntoString (" "));
         }
@@ -1207,7 +2175,11 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
         {
             const String out = cp.readAllProcessOutput().trim();
             if (out.isNotEmpty() && cp.getExitCode() == 0)
-                results.emplace_back (out);
+            {
+                for (const auto& line : StringArray::fromLines (out))
+                    if (line.trim().isNotEmpty())
+                        results.emplace_back (line.trim());
+            }
         }
     }
    #endif

@@ -145,7 +145,7 @@ torq::StringArray FramePlayer::command (double from, bool oneFrame) const
     else
         filter << ",fps=" << torq::String (frameRate, 6);   // a frame every 1/frameRate seconds, whatever the file's timing
 
-    args.addArray ({ "-vf", filter, "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1" });
+    args.addArray ({ "-vf", filter, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1" });
     return args;
 }
 

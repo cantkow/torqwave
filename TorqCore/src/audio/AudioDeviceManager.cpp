@@ -187,6 +187,7 @@ std::unique_ptr<XmlElement> AudioDeviceManager::createStateXml() const
 void AudioDeviceManager::audioAboutToStart (double sampleRate, int bufferSize, int numInputChannels, int numOutputChannels)
 {
     currentRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    mixScratch.setSize (max (2, numOutputChannels), max (4096, bufferSize * 4), false, true, false);
     std::lock_guard<std::mutex> lock (mu);
     for (auto* cb : callbacks)
         if (cb) cb->audioAboutToStart (sampleRate, bufferSize, numInputChannels, numOutputChannels);
@@ -202,27 +203,36 @@ void AudioDeviceManager::audioProcess (const float* const* inputChannels, int nu
         if (outputChannels && outputChannels[c])
             std::memset (outputChannels[c], 0, static_cast<size_t> (numSamples) * sizeof (float));
 
-    std::vector<AudioCallback*> active;
+    AudioCallback* active[16];
+    int numActive = 0;
     {
-        std::lock_guard<std::mutex> lock (mu);
-        active = callbacks;
+        std::unique_lock<std::mutex> lock (mu, std::try_to_lock);
+        if (lock.owns_lock())
+        {
+            for (auto* cb : callbacks)
+                if (cb && numActive < 16) active[numActive++] = cb;
+        }
     }
 
-    if (active.size() == 1)
+    if (numActive == 1)
     {
         active[0]->audioProcess (inputChannels, numInputChannels, outputChannels, numOutputChannels, numSamples);
     }
-    else if (active.size() > 1)
+    else if (numActive > 1)
     {
-        AudioBuffer<float> scratch (max (1, numOutputChannels), numSamples);
-        for (auto* cb : active)
+        const int mixCh = min (numOutputChannels, mixScratch.getNumChannels());
+        const int mixN  = min (numSamples, mixScratch.getNumSamples());
+        if (mixCh > 0 && mixN > 0)
         {
-            scratch.clear();
-            cb->audioProcess (inputChannels, numInputChannels, scratch.getArrayOfWritePointers(), numOutputChannels, numSamples);
-            for (int c = 0; c < numOutputChannels; ++c)
-                if (outputChannels && outputChannels[c])
-                    for (int i = 0; i < numSamples; ++i)
-                        outputChannels[c][i] += scratch.getSample (c, i);
+            for (int k = 0; k < numActive; ++k)
+            {
+                mixScratch.clear (0, mixN);
+                active[k]->audioProcess (inputChannels, numInputChannels, mixScratch.getArrayOfWritePointers(), mixCh, mixN);
+                for (int c = 0; c < mixCh; ++c)
+                    if (outputChannels && outputChannels[c])
+                        for (int i = 0; i < mixN; ++i)
+                            outputChannels[c][i] += mixScratch.getSample (c, i);
+            }
         }
     }
 

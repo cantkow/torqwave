@@ -941,22 +941,65 @@ namespace
            #elif defined(_WIN32)
             std::filesystem::path dll = bundlePath;
             if (std::filesystem::is_directory (bundlePath))
-                dll = bundlePath / "Contents/x86_64-win" / bundlePath.filename();
+            {
+                const char* archDirs[] = {
+                   #if defined(_M_ARM64) || defined(__aarch64__)
+                    "Contents/arm64-win", "Contents/x86_64-win"
+                   #else
+                    "Contents/x86_64-win", "Contents/arm64-win"
+                   #endif
+                };
+                bool foundDll = false;
+                for (const char* sub : archDirs)
+                {
+                    const auto dir = bundlePath / sub;
+                    if (! std::filesystem::exists (dir)) continue;
+                    const auto exact = dir / bundlePath.filename();
+                    if (std::filesystem::exists (exact)) { dll = exact; foundDll = true; break; }
+                    for (const auto& e : std::filesystem::directory_iterator (dir))
+                    {
+                        if (e.is_regular_file() && (e.path().extension() == ".vst3" || e.path().extension() == ".dll"))
+                        {
+                            dll = e.path();
+                            foundDll = true;
+                            break;
+                        }
+                    }
+                    if (foundDll) break;
+                }
+            }
             handle = LoadLibraryA (dll.string().c_str());
             if (! handle) return false;
+            using InitDllFn = bool (*)();
+            if (auto initFn = reinterpret_cast<InitDllFn> (GetProcAddress (static_cast<HMODULE> (handle), "InitDll")))
+                initFn();
             getFactory = reinterpret_cast<GetFactoryFn> (GetProcAddress (static_cast<HMODULE> (handle), "GetPluginFactory"));
             return getFactory != nullptr;
            #else
             std::filesystem::path so = bundlePath;
             if (std::filesystem::is_directory (bundlePath))
             {
-                const auto dir = bundlePath / "Contents/x86_64-linux";
-                if (std::filesystem::exists (dir))
+                const char* archDirs[] = {
+                   #if defined(__aarch64__)
+                    "Contents/aarch64-linux", "Contents/x86_64-linux"
+                   #else
+                    "Contents/x86_64-linux", "Contents/aarch64-linux"
+                   #endif
+                };
+                for (const char* sub : archDirs)
+                {
+                    const auto dir = bundlePath / sub;
+                    if (! std::filesystem::exists (dir)) continue;
                     for (const auto& e : std::filesystem::directory_iterator (dir))
                         if (e.path().extension() == ".so") { so = e.path(); break; }
+                    if (so != bundlePath) break;
+                }
             }
             handle = dlopen (so.string().c_str(), RTLD_LOCAL | RTLD_NOW);
             if (! handle) return false;
+            using ModuleEntryFn = bool (*)(void*);
+            if (auto entryFn = reinterpret_cast<ModuleEntryFn> (dlsym (handle, "ModuleEntry")))
+                entryFn (handle);
             getFactory = reinterpret_cast<GetFactoryFn> (dlsym (handle, "GetPluginFactory"));
             return getFactory != nullptr;
            #endif
@@ -972,6 +1015,22 @@ namespace
                 if (auto exitFn = reinterpret_cast<BundleExitFn> (CFBundleGetFunctionPointerForName (cfBundle, CFSTR ("bundleExit"))))
                     exitFn();
             }
+           #elif defined(_WIN32)
+            if (handle && ! exited)
+            {
+                exited = true;
+                using ExitDllFn = bool (*)();
+                if (auto exitFn = reinterpret_cast<ExitDllFn> (GetProcAddress (static_cast<HMODULE> (handle), "ExitDll")))
+                    exitFn();
+            }
+           #else
+            if (handle && ! exited)
+            {
+                exited = true;
+                using ModuleExitFn = bool (*)();
+                if (auto exitFn = reinterpret_cast<ModuleExitFn> (dlsym (handle, "ModuleExit")))
+                    exitFn();
+            }
            #endif
         }
 
@@ -985,8 +1044,10 @@ namespace
                 cfBundle = nullptr;
             }
            #elif defined(_WIN32)
+            callExitOnce();
             if (handle) FreeLibrary (static_cast<HMODULE> (handle));
            #else
+            callExitOnce();
             if (handle) dlclose (handle);
            #endif
         }
@@ -1034,8 +1095,8 @@ namespace
         switch (ch)
         {
             case 0: return 0ull;
-            case 1: return 1ull << 2; // kSpeakerM (mono)
-            case 2: return 0x3ull;    // kSpeakerL | kSpeakerR (stereo)
+            case 1: return 1ull << 19; // kSpeakerM (mono)
+            case 2: return 0x3ull;     // kSpeakerL | kSpeakerR (stereo)
             default:
                 return (ch >= 64) ? ~0ull : ((1ull << ch) - 1ull);
         }
@@ -1062,10 +1123,10 @@ namespace
         uint32_t TQ_VST3_CALL addRef() override  { return ++refs; }
         uint32_t TQ_VST3_CALL release() override { return --refs; }
 
-        TResult TQ_VST3_CALL beginEdit (ParamID) override { return kResultOk; }
+        TResult TQ_VST3_CALL beginEdit (ParamID id) override;
         TResult TQ_VST3_CALL performEdit (ParamID id, ParamValue valueNormalized) override;
-        TResult TQ_VST3_CALL endEdit (ParamID) override { return kResultOk; }
-        TResult TQ_VST3_CALL restartComponent (int32_t) override { return kResultOk; }
+        TResult TQ_VST3_CALL endEdit (ParamID id) override;
+        TResult TQ_VST3_CALL restartComponent (int32_t flags) override;
 
     private:
         std::atomic<uint32_t> refs { 1 };
@@ -1113,6 +1174,7 @@ namespace
 
         void setNormalized (float norm) noexcept override;
         void setNormalizedFromHost (float norm) noexcept { AudioParameter::setNormalized (norm); }
+        std::string formatValue (float norm) const override;
         [[nodiscard]] ParamID vstParamId() const noexcept { return paramId; }
 
     private:
@@ -1229,9 +1291,70 @@ namespace
         std::string getName() const override { return info.name; }
         int getNumInputChannels() const noexcept override  { return inCh; }
         int getNumOutputChannels() const noexcept override { return outCh; }
+        int getSidechainInputChannels() const noexcept override { return inBuses.size() > 1 ? inBuses[1].channels : 0; }
         bool acceptsMidi() const noexcept override         { return hasEventIn; }
         bool producesMidi() const noexcept override        { return hasEventOut; }
         bool isMidiEffect() const noexcept override        { return hasEventIn && hasEventOut && inCh == 0 && outCh == 0; }
+
+        int findParamIndex (ParamID pid) const noexcept
+        {
+            for (size_t i = 0; i < params.size(); ++i)
+                if (auto* vp = dynamic_cast<Vst3Parameter*> (params[i].get()); vp && vp->vstParamId() == pid)
+                    return static_cast<int> (i);
+            return -1;
+        }
+
+        void handlePluginBeginEdit (ParamID pid)
+        {
+            const int idx = findParamIndex (pid);
+            if (idx >= 0 && onParameterGestureChanged)
+                onParameterGestureChanged (idx, true);
+        }
+
+        void handlePluginPerformEdit (ParamID pid, ParamValue valueNormalized)
+        {
+            enqueueParamChange (pid, valueNormalized, false);
+            const int idx = findParamIndex (pid);
+            if (idx >= 0)
+            {
+                const float norm = clamp (0.0f, 1.0f, static_cast<float> (valueNormalized));
+                if (auto* vp = dynamic_cast<Vst3Parameter*> (params[static_cast<size_t> (idx)].get()))
+                    vp->setNormalizedFromHost (norm);
+                if (onParameterValueChanged)
+                    onParameterValueChanged (idx, norm);
+            }
+        }
+
+        void handlePluginEndEdit (ParamID pid)
+        {
+            const int idx = findParamIndex (pid);
+            if (idx >= 0 && onParameterGestureChanged)
+                onParameterGestureChanged (idx, false);
+        }
+
+        void handleRestartComponent (int32_t flags)
+        {
+            // kLatencyChanged = 1 << 3, kParamValuesChanged = 1 << 1
+            if ((flags & (1 << 3)) != 0 && processor != nullptr)
+            {
+                const int newLat = static_cast<int> (processor->getLatencySamples());
+                setLatencySamples (newLat);
+                if (onLatencyChanged) onLatencyChanged (newLat);
+            }
+            if ((flags & (1 << 1)) != 0 && controller != nullptr)
+            {
+                for (size_t i = 0; i < params.size(); ++i)
+                {
+                    if (auto* vp = dynamic_cast<Vst3Parameter*> (params[i].get()))
+                    {
+                        const float norm = clamp (0.0f, 1.0f, static_cast<float> (controller->getParamNormalized (vp->vstParamId())));
+                        vp->setNormalizedFromHost (norm);
+                        if (onParameterValueChanged)
+                            onParameterValueChanged (static_cast<int> (i), norm);
+                    }
+                }
+            }
+        }
 
         bool hasNativeEditor() const noexcept override { return controller != nullptr; }
         bool needsWindowBeforeAttach() const noexcept override { return true; }
@@ -1499,14 +1622,17 @@ namespace
             if (needResize)
                 allocateBusScratch (numSamples);
 
-            // Drain pending parameter changes into inputParamChanges
+            // Drain pending parameter changes into inputParamChanges (non-blocking on audio thread)
             inputParamChanges.clear();
             outputParamChanges.clear();
             {
-                std::lock_guard<std::mutex> lock (pendingParamMutex);
-                for (const auto& [pid, val] : pendingParams)
-                    inputParamChanges.setParamChange (pid, val, 0);
-                pendingParams.clear();
+                std::unique_lock<std::mutex> lock (pendingParamMutex, std::try_to_lock);
+                if (lock.owns_lock())
+                {
+                    for (const auto& [pid, val] : pendingParams)
+                        inputParamChanges.setParamChange (pid, val, 0);
+                    pendingParams.clear();
+                }
             }
 
             // Encode incoming MidiBuffer into VST3 IEventList
@@ -1645,6 +1771,47 @@ namespace
                 const int copyCh = min (mainOut.channels, audio.getNumChannels());
                 for (int c = 0; c < copyCh; ++c)
                     std::memcpy (audio.getWritePointer (c), mainOut.ptrs[static_cast<size_t> (c)], bytes);
+            }
+
+            // Propagate output parameter changes back to parameter objects
+            const int32_t nOutParams = outputParamChanges.getParameterCount();
+            for (int32_t qi = 0; qi < nOutParams; ++qi)
+            {
+                auto* q = outputParamChanges.getParameterData (qi);
+                if (! q) continue;
+                const int32_t nPts = q->getPointCount();
+                if (nPts <= 0) continue;
+                int32_t sOff = 0;
+                ParamValue lastVal = 0.0;
+                if (q->getPoint (nPts - 1, sOff, lastVal) != kResultOk) continue;
+                const int idx = findParamIndex (q->getParameterId());
+                if (idx >= 0)
+                {
+                    const float norm = clamp (0.0f, 1.0f, static_cast<float> (lastVal));
+                    if (auto* vp = dynamic_cast<Vst3Parameter*> (params[static_cast<size_t> (idx)].get()))
+                        vp->setNormalizedFromHost (norm);
+                }
+            }
+
+            // Convert VST3 output events back into MidiBuffer
+            if (hasEventOut && ! outputEvents.events.empty())
+            {
+                midi.clear();
+                for (const auto& ve : outputEvents.events)
+                {
+                    const int pos = clamp (0, max (0, numSamples - 1), static_cast<int> (ve.sampleOffset));
+                    if (ve.type == 0) // kNoteOnEvent
+                        midi.addEvent (MidiMessage::noteOn (ve.noteOn.channel + 1, ve.noteOn.pitch, clamp (0.0f, 1.0f, ve.noteOn.velocity)), pos);
+                    else if (ve.type == 1) // kNoteOffEvent
+                        midi.addEvent (MidiMessage::noteOff (ve.noteOff.channel + 1, ve.noteOff.pitch, clamp (0.0f, 1.0f, ve.noteOff.velocity)), pos);
+                    else if (ve.type == 2) // kPolyPressureEvent
+                    {
+                        const uint8_t raw[3] = { static_cast<uint8_t> (0xa0u | (ve.polyPressure.channel & 0x0f)),
+                                                 static_cast<uint8_t> (ve.polyPressure.pitch & 0x7f),
+                                                 static_cast<uint8_t> (clamp (0, 127, static_cast<int> (ve.polyPressure.pressure * 127.0f + 0.5f))) };
+                        midi.addEvent (MidiMessage (raw, 3), pos);
+                    }
+                }
             }
 
             playHead.samplePosition += numSamples;
@@ -1837,10 +2004,27 @@ namespace
         }
     };
 
+    TResult TQ_VST3_CALL HostComponentHandler::beginEdit (ParamID id)
+    {
+        if (owner) owner->handlePluginBeginEdit (id);
+        return kResultOk;
+    }
+
     TResult TQ_VST3_CALL HostComponentHandler::performEdit (ParamID id, ParamValue valueNormalized)
     {
-        if (owner)
-            owner->enqueueParamChange (id, valueNormalized, false);
+        if (owner) owner->handlePluginPerformEdit (id, valueNormalized);
+        return kResultOk;
+    }
+
+    TResult TQ_VST3_CALL HostComponentHandler::endEdit (ParamID id)
+    {
+        if (owner) owner->handlePluginEndEdit (id);
+        return kResultOk;
+    }
+
+    TResult TQ_VST3_CALL HostComponentHandler::restartComponent (int32_t flags)
+    {
+        if (owner) owner->handleRestartComponent (flags);
         return kResultOk;
     }
 
@@ -1849,6 +2033,20 @@ namespace
         AudioParameter::setNormalized (norm);
         if (owner)
             owner->enqueueParamChange (paramId, static_cast<ParamValue> (getNormalized()), true);
+    }
+
+    std::string Vst3Parameter::formatValue (float norm) const
+    {
+        if (owner && owner->controller)
+        {
+            char16_t buf[128] {};
+            if (owner->controller->getParamStringByValue (paramId, static_cast<ParamValue> (clamp (0.0f, 1.0f, norm)), buf) == kResultOk)
+            {
+                const auto s = utf16ToUtf8 (buf, 128);
+                if (! s.empty()) return s;
+            }
+        }
+        return AudioParameter::formatValue (norm);
     }
 }
 

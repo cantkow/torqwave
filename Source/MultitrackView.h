@@ -942,7 +942,7 @@ private:
     void askToInsertBars (torq::uint32 id);
     bool editSession (const torq::String& description, const std::function<bool (SessionState&)>& edit);
     void drawClip (torq::Graphics&, int track, const SessionClip&) const;
-    void selectTrack (int track);
+    void selectTrack (int track, bool preserveClipSelection = false);
     void scrollToTrack (int track);    // its lane in view
     void selectClip (torq::uint32 clipId, bool adding);   // adding: Shift-click, which toggles it
 

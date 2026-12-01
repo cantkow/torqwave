@@ -135,14 +135,19 @@ std::string AudioDevice::open (std::string_view outputDeviceId, std::string_view
 
     unsigned int rate = static_cast<unsigned int> (sampleRate > 0.0 ? sampleRate : 48000.0);
     snd_pcm_uframes_t period = static_cast<snd_pcm_uframes_t> (max (64, bufferSize));
-    if (! configureAlsaPcm (impl->playback, rate, 2, period))
+    int outCh = 2;
+    if (! configureAlsaPcm (impl->playback, rate, outCh, period))
     {
-        close();
-        return "ALSA: failed to configure playback parameters";
+        outCh = 1;
+        if (! configureAlsaPcm (impl->playback, rate, outCh, period))
+        {
+            close();
+            return "ALSA: failed to configure playback parameters";
+        }
     }
     impl->sampleRate = static_cast<double> (rate);
     impl->bufferSize = static_cast<int> (period);
-    impl->outChannels = 2;
+    impl->outChannels = outCh;
 
     if (! inputDeviceId.empty())
     {
@@ -153,6 +158,8 @@ std::string AudioDevice::open (std::string_view outputDeviceId, std::string_view
             snd_pcm_uframes_t inPeriod = period;
             if (configureAlsaPcm (impl->capture, inRate, 2, inPeriod))
                 impl->inChannels = 2;
+            else if (configureAlsaPcm (impl->capture, inRate, 1, inPeriod))
+                impl->inChannels = 1;
             else
                 { snd_pcm_close (impl->capture); impl->capture = nullptr; }
         }

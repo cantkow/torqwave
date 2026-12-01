@@ -1968,8 +1968,9 @@ void runMultitrackViewTests (AudioEngine& engine)
         check (moved == "Four One Two Three" && selected == 0 && names (*engine.session.getState()) == "One Two Three Four",
                "tracks: Move Track is an undo step, and the moved track stays selected");
 
-        // The header's background, below its controls: drag the first track down to the third lane.
-        const auto background = torq::Point<float> (6.0f, (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight) - 3.0f);
+        // The header's background, below its controls (above the 6 px bottom-edge lane height grip):
+        // drag the first track down to the third lane.
+        const auto background = torq::Point<float> (6.0f, (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight) - 10.0f);
         // The view isn't on screen here, so look through the header area's children for it.
         torq::Component* header = nullptr;
 

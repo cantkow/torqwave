@@ -425,8 +425,80 @@ namespace
                 }
             }
         }
+        auto makeRetinaArrowCursor = [] (int mode) -> NSCursor*
+        {
+            // mode: 0 = NW-SE diagonal, 1 = NE-SW diagonal, 2 = 4-way move/resize, 3 = invisible
+            if (mode == 3)
+            {
+                NSImage* empty = [[NSImage alloc] initWithSize:NSMakeSize (1, 1)];
+                return [[NSCursor alloc] initWithImage:empty hotSpot:NSMakePoint (0, 0)];
+            }
+            constexpr int sz = 20, scale = 2;
+            Image img (Image::ARGB, sz * scale, sz * scale, true);
+            Graphics g (img);
+            g.addTransform (AffineTransform::scale (static_cast<float> (scale)));
+
+            auto drawDoubleArrow = [&] (float x1, float y1, float x2, float y2)
+            {
+                const float dx = x2 - x1, dy = y2 - y1;
+                const float len = std::hypot (dx, dy);
+                if (len < 1.0f) return;
+                const float ux = dx / len, uy = dy / len;
+                const float px = -uy, py = ux;
+                const float head = 4.2f, wing = 3.2f;
+                Path p;
+                p.startNewSubPath (x1, y1);
+                p.lineTo (x2, y2);
+                p.startNewSubPath (x1 + ux * head + px * wing, y1 + uy * head + py * wing);
+                p.lineTo (x1, y1);
+                p.lineTo (x1 + ux * head - px * wing, y1 + uy * head - py * wing);
+                p.startNewSubPath (x2 - ux * head + px * wing, y2 - uy * head + py * wing);
+                p.lineTo (x2, y2);
+                p.lineTo (x2 - ux * head - px * wing, y2 - uy * head - py * wing);
+                g.setColour (Colours::black);
+                g.strokePath (p, PathStrokeType (3.0f, PathStrokeType::mitered, PathStrokeType::rounded));
+                g.setColour (Colours::white);
+                g.strokePath (p, PathStrokeType (1.4f, PathStrokeType::mitered, PathStrokeType::rounded));
+            };
+
+            if (mode == 0)
+                drawDoubleArrow (4.0f, 4.0f, 16.0f, 16.0f);
+            else if (mode == 1)
+                drawDoubleArrow (16.0f, 4.0f, 4.0f, 16.0f);
+            else
+            {
+                drawDoubleArrow (3.0f, 10.0f, 17.0f, 10.0f);
+                drawDoubleArrow (10.0f, 3.0f, 10.0f, 17.0f);
+            }
+
+            const auto* buf = img.rawBuffer();
+            if (! buf || ! buf->isValid()) return [NSCursor arrowCursor];
+            NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                            pixelsWide:buf->width
+                                                                            pixelsHigh:buf->height
+                                                                         bitsPerSample:8
+                                                                       samplesPerPixel:4
+                                                                              hasAlpha:YES
+                                                                              isPlanar:NO
+                                                                        colorSpaceName:NSCalibratedRGBColorSpace
+                                                                           bytesPerRow:buf->width * 4
+                                                                          bitsPerPixel:32];
+            if (! rep) return [NSCursor arrowCursor];
+            std::memcpy ([rep bitmapData], buf->rgba.data(), buf->rgba.size());
+            const NSSize logicalSize = NSMakeSize (sz, sz);
+            [rep setSize:logicalSize];
+            NSImage* nsImg = [[NSImage alloc] initWithSize:logicalSize];
+            [nsImg addRepresentation:rep];
+            return [[NSCursor alloc] initWithImage:nsImg hotSpot:NSMakePoint (sz / 2, sz / 2)];
+        };
+
         switch (c.type)
         {
+            case MouseCursor::NoCursor:
+            {
+                static NSCursor* cur = makeRetinaArrowCursor (3);
+                return cur;
+            }
             case MouseCursor::IBeamCursor:             return [NSCursor IBeamCursor];
             case MouseCursor::CrosshairCursor:         return [NSCursor crosshairCursor];
             case MouseCursor::PointingHandCursor:      return [NSCursor pointingHandCursor];
@@ -437,6 +509,23 @@ namespace
             case MouseCursor::UpDownResizeCursor:
             case MouseCursor::TopEdgeResizeCursor:
             case MouseCursor::BottomEdgeResizeCursor:  return [NSCursor resizeUpDownCursor];
+            case MouseCursor::TopLeftCornerResizeCursor:
+            case MouseCursor::BottomRightCornerResizeCursor:
+            {
+                static NSCursor* cur = makeRetinaArrowCursor (0);
+                return cur;
+            }
+            case MouseCursor::TopRightCornerResizeCursor:
+            case MouseCursor::BottomLeftCornerResizeCursor:
+            {
+                static NSCursor* cur = makeRetinaArrowCursor (1);
+                return cur;
+            }
+            case MouseCursor::UpDownLeftRightResizeCursor:
+            {
+                static NSCursor* cur = makeRetinaArrowCursor (2);
+                return cur;
+            }
             case MouseCursor::CopyingCursor:           return [NSCursor dragCopyCursor];
             default:                                   return [NSCursor arrowCursor];
         }
@@ -456,6 +545,7 @@ namespace
     struct MacPeerState
     {
         Component* root = nullptr;
+        ComponentPeer* ownerPeer = nullptr;
         Component::SafePointer<Component> mouseGrab;
         Component::SafePointer<Component> hovered;
         Component::SafePointer<Component> fileDropComp;
@@ -464,8 +554,23 @@ namespace
         Time downTime;
         bool dragged = false;
         bool inNativeResizeOrMove = false;
+        bool allowTransparency = false;
         Image framebuffer;
     };
+
+    inline std::vector<MacPeerState*>& activeMacPeerStates() noexcept
+    {
+        static std::vector<MacPeerState*> list;
+        return list;
+    }
+
+    inline void clearAllMacMouseGrabs() noexcept
+    {
+        Component::pressedComponent() = nullptr;
+        for (auto* st : activeMacPeerStates())
+            if (st)
+                st->mouseGrab = nullptr;
+    }
 }
 } // namespace torq
 
@@ -609,7 +714,7 @@ namespace
 }
 
 - (BOOL) isFlipped { return YES; }
-- (BOOL) isOpaque { return YES; }
+- (BOOL) isOpaque { return (peerState && peerState->allowTransparency) ? NO : YES; }
 - (BOOL) acceptsFirstResponder { return YES; }
 
 - (void) updateTrackingAreas
@@ -619,7 +724,7 @@ namespace
         [self removeTrackingArea:ta];
     NSTrackingArea* area = [[NSTrackingArea alloc] initWithRect:self.bounds
                                                         options:(NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited
-                                                                 | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect)
+                                                                 | NSTrackingActiveInActiveApp | NSTrackingInVisibleRect)
                                                           owner:self
                                                        userInfo:nil];
     [self addTrackingArea:area];
@@ -649,6 +754,12 @@ namespace
     const int ly1 = resizedBuf ? h : std::min (h, static_cast<int> (std::ceil (dirtyRect.origin.y + dirtyRect.size.height)) + 1);
     if (lx0 >= lx1 || ly0 >= ly1)
         return;
+
+    if (peerState->allowTransparency)
+    {
+        if (auto* clearBuf = peerState->framebuffer.rawBuffer(); clearBuf && clearBuf->isValid())
+            std::fill (clearBuf->rgba.begin(), clearBuf->rgba.end(), static_cast<uint8_t> (0));
+    }
 
     {
         torq::Graphics g (peerState->framebuffer);
@@ -681,12 +792,15 @@ namespace
 
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGDataProviderRef prov = CGDataProviderCreateWithData (nullptr, buf->rgba.data() + startOff, dataLen, nullptr);
+    const CGBitmapInfo alphaInfo = peerState->allowTransparency
+                                       ? static_cast<CGBitmapInfo> (kCGImageAlphaLast)
+                                       : static_cast<CGBitmapInfo> (kCGImageAlphaNoneSkipLast);
     CGImageRef cgImg = CGImageCreate (static_cast<size_t> (subW),
                                       static_cast<size_t> (subH),
                                       8, 32,
                                       rowBytes,
                                       cs,
-                                      static_cast<CGBitmapInfo> (kCGBitmapByteOrderDefault) | static_cast<CGBitmapInfo> (kCGImageAlphaNoneSkipLast),
+                                      static_cast<CGBitmapInfo> (kCGBitmapByteOrderDefault) | alphaInfo,
                                       prov, nullptr, false, kCGRenderingIntentDefault);
     if (cgImg)
     {
@@ -755,14 +869,31 @@ namespace
     torq::Component::pressedComponent() = hit;
     if (hit)
     {
-        if (hit->getWantsKeyboardFocus())
-            hit->grabKeyboardFocus();
-        auto me = [self buildEvent:ev forComp:hit rootPt:rp left:isLeft right:isRight middle:isMiddle];
         torq::Component::SafePointer<torq::Component> safeHit (hit);
-        hit->mouseDown (me);
+        torq::Component* focusTarget = nullptr;
+        for (auto* p = hit; p != nullptr; p = p->getParentComponent())
+        {
+            if (p->getWantsKeyboardFocus())
+            {
+                focusTarget = p;
+                break;
+            }
+        }
+        if (focusTarget != nullptr)
+        {
+            if (focusTarget->getMouseClickGrabsKeyboardFocus())
+                focusTarget->grabKeyboardFocus();
+        }
+        else if (auto* prevFocused = torq::Component::getCurrentlyFocusedComponent())
+        {
+            prevFocused->giveAwayKeyboardFocus();
+        }
+        if (! peerState || ! peerState->root || ! safeHit.getComponent()) return;
+        auto me = [self buildEvent:ev forComp:safeHit.getComponent() rootPt:rp left:isLeft right:isRight middle:isMiddle];
+        safeHit->mouseDown (me);
         if (safeHit.getComponent())
             torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::down, me);
-        if (ev.clickCount >= 2 && safeHit.getComponent() && peerState->mouseGrab.getComponent() == safeHit.getComponent())
+        if (peerState && ev.clickCount >= 2 && safeHit.getComponent() && peerState->mouseGrab.getComponent() == safeHit.getComponent())
         {
             safeHit->mouseDoubleClick (me);
             if (safeHit.getComponent())
@@ -770,6 +901,10 @@ namespace
         }
         if (safeHit.getComponent())
             safeHit->repaint();
+    }
+    else if (auto* prevFocused = torq::Component::getCurrentlyFocusedComponent())
+    {
+        prevFocused->giveAwayKeyboardFocus();
     }
 }
 
@@ -787,6 +922,7 @@ namespace
     target->mouseDrag (me);
     if (safeTarget.getComponent())
         torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::drag, me);
+    if (! peerState || ! peerState->root) return;
     if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
         dnd->updateDragOver (peerState->root, rp);
 }
@@ -799,16 +935,31 @@ namespace
     if (auto* dnd = torq::DragAndDropContainer::activeContainer(); dnd && dnd->isDragAndDropActive())
         dnd->finishDrag (peerState->root, rp);
 
+    if (! peerState || ! peerState->root)
+    {
+        torq::Component::pressedComponent() = nullptr;
+        return;
+    }
     torq::Component::SafePointer<torq::Component> safeTarget (peerState->mouseGrab.getComponent());
     peerState->mouseGrab = nullptr;
     torq::Component::pressedComponent() = nullptr;
-    if (! safeTarget.getComponent()) return;
-    auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:isLeft right:isRight middle:isMiddle];
-    safeTarget->mouseUp (me);
     if (safeTarget.getComponent())
-        torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::up, me);
-    if (safeTarget.getComponent())
-        safeTarget->repaint();
+    {
+        auto me = [self buildEvent:ev forComp:safeTarget.getComponent() rootPt:rp left:isLeft right:isRight middle:isMiddle];
+        safeTarget->mouseUp (me);
+        if (safeTarget.getComponent())
+            torq::Component::notifyMouseListeners (safeTarget.getComponent(), torq::Component::MouseListenerOp::up, me);
+        if (safeTarget.getComponent())
+            safeTarget->repaint();
+    }
+    if (! peerState || ! peerState->root) return;
+    auto* nowHit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    peerState->hovered = nowHit;
+    torq::Component::hoveredComponent() = nowHit;
+    if (nowHit)
+        [torq::macCursorFor (torq::effectiveCursorFor (nowHit)) set];
+    else
+        [[NSCursor arrowCursor] set];
 }
 
 - (void) mouseDown:(NSEvent*)ev         { [self handleMouseDown:ev left:YES right:NO middle:NO]; }
@@ -826,53 +977,65 @@ namespace
     if (! peerState || ! peerState->root) return;
     const NSPoint pt = [self convertPoint:ev.locationInWindow fromView:nil];
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
-    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
-    auto* prev = peerState->hovered.getComponent();
-    if (prev != hit)
+    torq::Component::SafePointer<torq::Component> safeHit (peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y)));
+    torq::Component::SafePointer<torq::Component> safePrev (peerState->hovered.getComponent());
+    if (safePrev.getComponent() != safeHit.getComponent())
     {
-        torq::Component::hoveredComponent() = hit;
-        if (prev)
+        torq::Component::hoveredComponent() = safeHit.getComponent();
+        if (safePrev.getComponent())
         {
-            auto mePrev = [self buildEvent:ev forComp:prev rootPt:rp left:NO right:NO middle:NO];
-            prev->mouseExit (mePrev);
-            torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, mePrev);
-            prev->repaint();
+            auto mePrev = [self buildEvent:ev forComp:safePrev.getComponent() rootPt:rp left:NO right:NO middle:NO];
+            safePrev->mouseExit (mePrev);
+            if (safePrev.getComponent())
+                torq::Component::notifyMouseListeners (safePrev.getComponent(), torq::Component::MouseListenerOp::exit, mePrev);
+            if (safePrev.getComponent())
+                safePrev->repaint();
         }
-        peerState->hovered = hit;
-        if (hit)
+        if (! peerState || ! peerState->root) return;
+        peerState->hovered = safeHit.getComponent();
+        torq::Component::hoveredComponent() = safeHit.getComponent();
+        if (safeHit.getComponent())
         {
-            auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
-            hit->mouseEnter (meHit);
-            torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::enter, meHit);
-            hit->repaint();
-            [torq::macCursorFor (torq::effectiveCursorFor (hit)) set];
+            auto meHit = [self buildEvent:ev forComp:safeHit.getComponent() rootPt:rp left:NO right:NO middle:NO];
+            safeHit->mouseEnter (meHit);
+            if (safeHit.getComponent())
+                torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::enter, meHit);
+            if (safeHit.getComponent())
+            {
+                safeHit->repaint();
+                [torq::macCursorFor (torq::effectiveCursorFor (safeHit.getComponent())) set];
+            }
         }
         else
         {
             [[NSCursor arrowCursor] set];
         }
     }
-    else if (hit)
+    else if (safeHit.getComponent())
     {
-        auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
-        hit->mouseMove (meHit);
-        torq::Component::notifyMouseListeners (hit, torq::Component::MouseListenerOp::move, meHit);
-        [torq::macCursorFor (torq::effectiveCursorFor (hit)) set];
+        auto meHit = [self buildEvent:ev forComp:safeHit.getComponent() rootPt:rp left:NO right:NO middle:NO];
+        safeHit->mouseMove (meHit);
+        if (safeHit.getComponent())
+            torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::move, meHit);
+        if (safeHit.getComponent())
+            [torq::macCursorFor (torq::effectiveCursorFor (safeHit.getComponent())) set];
     }
 }
 
 - (void) mouseExited:(NSEvent*)ev
 {
     if (! peerState) return;
-    auto* prev = peerState->hovered.getComponent();
+    torq::Component::SafePointer<torq::Component> safePrev (peerState->hovered.getComponent());
     peerState->hovered = nullptr;
     torq::Component::hoveredComponent() = nullptr;
-    if (prev)
+    if (safePrev.getComponent())
     {
-        auto me = [self buildEvent:ev forComp:prev rootPt:{ 0.0f, 0.0f } left:NO right:NO middle:NO];
-        prev->mouseExit (me);
-        torq::Component::notifyMouseListeners (prev, torq::Component::MouseListenerOp::exit, me);
-        prev->repaint();
+        auto me = [self buildEvent:ev forComp:safePrev.getComponent() rootPt:{ 0.0f, 0.0f } left:NO right:NO middle:NO];
+        safePrev->mouseExit (me);
+        if (safePrev.getComponent())
+            torq::Component::notifyMouseListeners (safePrev.getComponent(), torq::Component::MouseListenerOp::exit, me);
+        if (safePrev.getComponent())
+            safePrev->repaint();
     }
     [[NSCursor arrowCursor] set];
 }
@@ -940,12 +1103,12 @@ namespace
     hit->mouseMagnify (meHit, factor);
 }
 
-- (void) keyDown:(NSEvent*)ev
+- (BOOL) dispatchTorqKeyEvent:(NSEvent*)ev
 {
-    if (! peerState || ! peerState->root) return;
+    if (! peerState || ! peerState->root) return NO;
     torq::torq_wchar ch = 0;
     const int code = torq::macKeyCodeToTorq (ev, ch);
-    if (code == 0) return;
+    if (code == 0) return NO;
     const auto mods = torq::macModsFromEvent (ev.modifierFlags);
     torq::ModifierKeys::setCurrentModifiers (mods);
     torq::KeyPress::setKeyCurrentlyDown (code, true);
@@ -953,14 +1116,42 @@ namespace
         torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), true);
     const torq::KeyPress kp (code, mods, ch);
 
-    const bool handled = torq::Component::dispatchKeyPressedToTree (peerState->root, kp);
+    bool handled = torq::Component::dispatchKeyPressedToTree (peerState->root, kp);
     // Support Cmd+Shift+= (Cmd++) as an alias for Cmd+= when Cmd+Shift+= is unbound
-    if (! handled && mods.isCommandDown() && mods.isShiftDown() && (code == '=' || code == '+'))
+    if (! handled && peerState && peerState->root && mods.isCommandDown() && mods.isShiftDown() && (code == '=' || code == '+'))
     {
         const torq::KeyPress unshifted ('=', mods.withoutFlags (torq::ModifierKeys::shiftModifier), '=');
-        torq::Component::dispatchKeyPressedToTree (peerState->root, unshifted);
+        handled = torq::Component::dispatchKeyPressedToTree (peerState->root, unshifted);
     }
-    torq::Component::dispatchKeyStateChangedToTree (peerState->root, true);
+    // Support Shift+{ / Shift+} matching [ / ] bindings (e.g. Cmd+Shift+[ / Cmd+Shift+])
+    if (! handled && peerState && peerState->root && mods.isShiftDown() && (code == '{' || code == '}'))
+    {
+        const int unshiftedCode = (code == '{') ? '[' : ']';
+        const torq::KeyPress bracketKp (unshiftedCode, mods, static_cast<torq::torq_wchar> (unshiftedCode));
+        handled = torq::Component::dispatchKeyPressedToTree (peerState->root, bracketKp);
+    }
+    if (peerState && peerState->root)
+        torq::Component::dispatchKeyStateChangedToTree (peerState->root, true);
+    return handled ? YES : NO;
+}
+
+- (BOOL) performKeyEquivalent:(NSEvent*)ev
+{
+    if (! peerState || ! peerState->root || ! self.window || ! self.window.isKeyWindow)
+        return NO;
+    if (ev.type != NSEventTypeKeyDown)
+        return NO;
+    const NSEventModifierFlags flags = ev.modifierFlags;
+    if ((flags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) == 0)
+        return NO;
+    if ([self dispatchTorqKeyEvent:ev])
+        return YES;
+    return [super performKeyEquivalent:ev];
+}
+
+- (void) keyDown:(NSEvent*)ev
+{
+    [self dispatchTorqKeyEvent:ev];
 }
 
 - (void) keyUp:(NSEvent*)ev
@@ -975,7 +1166,8 @@ namespace
     if (ch >= 32 && ch < 127)
         torq::KeyPress::setKeyCurrentlyDown (static_cast<int> (ch), false);
 
-    torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
+    if (peerState && peerState->root)
+        torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
 }
 
 - (void) flagsChanged:(NSEvent*)ev
@@ -983,10 +1175,29 @@ namespace
     if (! peerState || ! peerState->root) return;
     const auto mods = torq::macModsFromEvent (ev.modifierFlags);
     torq::Component::dispatchModifierKeysChangedToTree (peerState->root, mods);
-    torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
+    if (peerState && peerState->root)
+        torq::Component::dispatchKeyStateChangedToTree (peerState->root, false);
 }
 
 @end
+
+namespace torq
+{
+namespace
+{
+    class OpenPanelPreviewPeer final : public ComponentPeer
+    {
+    public:
+        explicit OpenPanelPreviewPeer (TorqMacView* v) : view (v) {}
+        void repaint() override
+        {
+            if (view) [view setNeedsDisplay:YES];
+        }
+    private:
+        __weak TorqMacView* view = nil;
+    };
+}
+}
 
 @interface TorqOpenPanelDelegate : NSObject <NSOpenSavePanelDelegate>
 {
@@ -998,11 +1209,17 @@ namespace
 @end
 
 @implementation TorqOpenPanelDelegate
+- (void) dealloc
+{
+    if (self.previewView) self.previewView->peerState = nullptr;
+    if (auto* p = preview.getComponent()) p->detachPeer();
+}
 - (void) panelSelectionDidChange:(id)sender
 {
     if (! preview.getComponent()) return;
     NSOpenPanel* panel = (NSOpenPanel*) sender;
-    NSURL* url = [panel URL];
+    NSURL* url = [[panel URLs] firstObject];
+    if (! url) url = [panel URL];
     torq::File selected = (url && [url path]) ? torq::File (torq::String::fromUTF8 ([[url path] UTF8String])) : torq::File();
     preview->selectedFileChanged (selected);
     if (self.previewView) [self.previewView setNeedsDisplay:YES];
@@ -1047,6 +1264,15 @@ namespace
     peerState->inNativeResizeOrMove = false;
 }
 
+- (void) windowDidChangeBackingProperties:(NSNotification*)note
+{
+    if (! peerState) return;
+    NSWindow* win = note.object;
+    if (peerState->ownerPeer && win && win.backingScaleFactor > 0.0)
+        peerState->ownerPeer->setPlatformScaleFactor (win.backingScaleFactor);
+    if (win) [win.contentView setNeedsDisplay:YES];
+}
+
 - (void) windowDidBecomeKey:(NSNotification*)note
 {
     (void) note;
@@ -1059,7 +1285,11 @@ namespace
 {
     (void) note;
     torq::KeyPress::clearCurrentlyDownKeys();
+    torq::TooltipWindow::hideAllTooltips();
     if (! peerState || ! peerState->root) return;
+    if (peerState->hovered.getComponent() && torq::Component::hoveredComponent() == peerState->hovered.getComponent())
+        torq::Component::hoveredComponent() = nullptr;
+    peerState->hovered = nullptr;
     if (auto* cb = dynamic_cast<torq::CallOutBox*> (peerState->root))
     {
         cb->dismiss();
@@ -1076,6 +1306,11 @@ namespace
     if (auto* dw = dynamic_cast<torq::DocumentWindow*> (peerState->root))
     {
         dw->closeButtonPressed();
+        return NO;
+    }
+    if (peerState->root->isCurrentlyModal())
+    {
+        peerState->root->exitModalState (0);
         return NO;
     }
     peerState->root->setVisible (false);
@@ -1138,6 +1373,15 @@ namespace torq
 {
     (void) note;
     torq::syncMacMainMenuOnLaunch();
+}
+
+- (void) applicationDidResignActive:(NSNotification*)note
+{
+    (void) note;
+    torq::KeyPress::clearCurrentlyDownKeys();
+    torq::clearAllMacMouseGrabs();
+    torq::Component::hoveredComponent() = nullptr;
+    torq::TooltipWindow::hideAllTooltips();
 }
 
 - (void) tickPump:(NSTimer*)timer
@@ -1219,6 +1463,7 @@ namespace
         TorqMacView* acc = [[TorqMacView alloc] initWithFrame:NSMakeRect (0, 0, w, h)];
         acc->peerState = &del->previewState;
         del.previewView = acc;
+        preview->attachPeer (std::make_unique<OpenPanelPreviewPeer> (acc));
         panel.accessoryView = acc;
         panel.delegate = del;
         return del;
@@ -1230,6 +1475,8 @@ namespace
         TorqMacPeer (Component& owner, int styleFlags)
         {
             state.root = &owner;
+            state.ownerPeer = this;
+            activeMacPeerStates().push_back (&state);
             @autoreleasepool
             {
                 NSWindowStyleMask mask = NSWindowStyleMaskBorderless;
@@ -1255,6 +1502,14 @@ namespace
                 window.acceptsMouseMovedEvents = YES;
                 ignoresClicks = ((styleFlags & windowIgnoresMouseClicks) != 0);
                 window.ignoresMouseEvents = ignoresClicks ? YES : NO;
+                if ((styleFlags & windowHasTitleBar) == 0
+                    && (dynamic_cast<TooltipWindow*> (&owner) != nullptr
+                        || dynamic_cast<CallOutBox*> (&owner) != nullptr))
+                {
+                    state.allowTransparency = true;
+                    window.opaque = NO;
+                    window.backgroundColor = [NSColor clearColor];
+                }
                 if ((styleFlags & windowHasTitleBar) != 0)
                 {
                     if ((styleFlags & windowHasMaximiseButton) != 0)
@@ -1282,6 +1537,8 @@ namespace
 
         ~TorqMacPeer() override
         {
+            auto& states = activeMacPeerStates();
+            states.erase (std::remove (states.begin(), states.end(), &state), states.end());
             @autoreleasepool
             {
                 if (view)     view->peerState = nullptr;
@@ -1528,13 +1785,25 @@ namespace
             return;
         const int kc = kp.getKeyCode();
         NSString* eq = nil;
+        auto fnStr = [] (unichar u) -> NSString* { return [NSString stringWithCharacters:&u length:1]; };
         if (kc >= 33 && kc < 127)
         {
             char buf[2] = { static_cast<char> (std::tolower (kc)), 0 };
             eq = [NSString stringWithUTF8String:buf];
         }
         else if (kc == KeyPress::backspaceKey) eq = @"\b";
+        else if (kc == KeyPress::deleteKey)    eq = fnStr (NSDeleteFunctionKey);
         else if (kc == KeyPress::returnKey)    eq = @"\r";
+        else if (kc == KeyPress::tabKey)       eq = @"\t";
+        else if (kc == KeyPress::spaceKey)     eq = @" ";
+        else if (kc == KeyPress::leftKey)      eq = fnStr (NSLeftArrowFunctionKey);
+        else if (kc == KeyPress::rightKey)     eq = fnStr (NSRightArrowFunctionKey);
+        else if (kc == KeyPress::upKey)        eq = fnStr (NSUpArrowFunctionKey);
+        else if (kc == KeyPress::downKey)      eq = fnStr (NSDownArrowFunctionKey);
+        else if (kc == KeyPress::homeKey)      eq = fnStr (NSHomeFunctionKey);
+        else if (kc == KeyPress::endKey)       eq = fnStr (NSEndFunctionKey);
+        else if (kc == KeyPress::pageUpKey)    eq = fnStr (NSPageUpFunctionKey);
+        else if (kc == KeyPress::pageDownKey)  eq = fnStr (NSPageDownFunctionKey);
         if (! eq) return;
         mi.keyEquivalent = eq;
         NSEventModifierFlags mask = 0;
@@ -1571,6 +1840,16 @@ namespace
                 continue;
             }
             NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:label action:nil keyEquivalent:@""];
+            if (item.colour.getAlpha() > 0)
+            {
+                NSColor* col = [NSColor colorWithSRGBRed:static_cast<CGFloat> (item.colour.getRed())   / 255.0
+                                                   green:static_cast<CGFloat> (item.colour.getGreen()) / 255.0
+                                                    blue:static_cast<CGFloat> (item.colour.getBlue())  / 255.0
+                                                   alpha:static_cast<CGFloat> (item.colour.getAlpha()) / 255.0];
+                NSDictionary* attrs = @{ NSForegroundColorAttributeName: col,
+                                         NSFontAttributeName: [NSFont menuFontOfSize:0] };
+                mi.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:attrs];
+            }
             mi.enabled = item.isEnabled ? YES : NO;
             mi.state = item.isTicked ? NSControlStateValueOn : NSControlStateValueOff;
             if (item.subMenu)
@@ -1967,7 +2246,11 @@ bool DragAndDropContainer::performExternalDragDropOfFiles (const StringArray& fi
         static TorqExternalDragSource* gDragSrc = nil;
         gDragSrc = [[TorqExternalDragSource alloc] init];
         auto cbCopy = std::move (callback);
-        gDragSrc.completion = ^{ if (cbCopy) cbCopy(); };
+        gDragSrc.completion = ^{
+            clearAllMacMouseGrabs();
+            if (cbCopy) cbCopy();
+        };
+        clearAllMacMouseGrabs();
         [hostView beginDraggingSessionWithItems:dragItems event:curEvent source:gDragSrc];
         return true;
     }
@@ -2038,7 +2321,9 @@ void PopupMenu::showMenuAsync (const Options& opts, std::function<void (int)> cb
                 loc = NSMakePoint (pt.x, pt.y);
             }
         }
+        clearAllMacMouseGrabs();
         [menu popUpMenuPositioningItem:nil atLocation:loc inView:hostView];
+        clearAllMacMouseGrabs();
         if (cb) cb (chosen);
     }
 }
@@ -2130,8 +2415,11 @@ void AlertWindow::showAsync (const MessageBoxOptions& opts, std::function<void (
         else                           [alert addButtonWithTitle:@"OK"];
         if (opts.button2.isNotEmpty()) [alert addButtonWithTitle:[NSString stringWithUTF8String:opts.button2.toRawUTF8()]];
         if (opts.button3.isNotEmpty()) [alert addButtonWithTitle:[NSString stringWithUTF8String:opts.button3.toRawUTF8()]];
+        const int nBtns = opts.button3.isNotEmpty() ? 3 : (opts.button2.isNotEmpty() ? 2 : 1);
         const NSModalResponse r = [alert runModal];
-        res = (r == NSAlertFirstButtonReturn) ? 0 : ((r == NSAlertSecondButtonReturn) ? 1 : 2);
+        if (nBtns == 1)      res = 0;
+        else if (nBtns == 2) res = (r == NSAlertFirstButtonReturn) ? 1 : 0;
+        else                 res = (r == NSAlertFirstButtonReturn) ? 1 : ((r == NSAlertSecondButtonReturn) ? 2 : 0);
     }
     if (cb) cb (res);
 }

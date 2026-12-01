@@ -4849,13 +4849,13 @@ int MultitrackView::getSelectedTrack() const
     return -1;
 }
 
-void MultitrackView::selectTrack (int track)
+void MultitrackView::selectTrack (int track, bool preserveClipSelection)
 {
     const auto& tracks = shown().tracks;
     const auto prevTrackId = selectedTrackId;
     selectedTrackId = torq::isPositiveAndBelow (track, (int) tracks.size()) ? tracks[(size_t) track].id : 0;
 
-    if (selectedTrackId != prevTrackId && selectedTrackId != 0 && torq::isPositiveAndBelow (track, (int) tracks.size()))
+    if (! preserveClipSelection && selectedTrackId != prevTrackId && selectedTrackId != 0 && torq::isPositiveAndBelow (track, (int) tracks.size()))
     {
         const auto& chosen = tracks[(size_t) track];
         const auto where = selectedNoteClip != 0 ? shown().findNoteClip (selectedNoteClip) : std::nullopt;
@@ -7084,7 +7084,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         dragFrame = snappedToGrid (frameForX ((float) p.x));
         setCursor (dragFrame);
         setTimeSelection ({});
-        selectTrack (trackAt (p.y));
+        selectTrack (trackAt (p.y), true);
         return;
     }
 
@@ -7124,7 +7124,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         {
             // Shift-click adds the clip to the selection or takes it out; no drag.
             selectNoteClip (clip.id, true);
-            selectTrack (hit->first);
+            selectTrack (hit->first, true);
             return;
         }
 
@@ -7134,7 +7134,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
 
         selectedNoteClip = clip.id;
         lastPickedNotes = true;
-        selectTrack (hit->first);
+        selectTrack (hit->first, true);
 
         if (e.mods.isPopupMenu())
         {
@@ -7198,7 +7198,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
             selectClip (clip.id, false);
 
         selectedClip = clip.id;
-        selectTrack (hit->first);
+        selectTrack (hit->first, true);
 
         // Over two clips that overlap without a crossfade: making one comes first.
         torq::PopupMenu first;
@@ -7388,7 +7388,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         {
             // Shift-click adds the clip to the selection or takes it out; no drag.
             selectClip (clip.id, true);
-            selectTrack (hit->first);
+            selectTrack (hit->first, true);
             return;
         }
 
@@ -7422,7 +7422,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         dragDescription = drag == Drag::move ? "Move Clip" : drag == Drag::clipGain ? "Clip Gain" : drag == Drag::fadeIn ? "Clip Fade In"
                         : drag == Drag::fadeOut ? "Clip Fade Out" : drag == Drag::stretchStart || drag == Drag::stretchEnd ? "Stretch Clip"
                         : "Trim Clip";
-        selectTrack (hit->first);
+        selectTrack (hit->first, true);
         return;
     }
 
@@ -7441,7 +7441,7 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
     dragFrame = snapped (frameForX ((float) p.x), 0, false);
     setCursor (dragFrame);
     setTimeSelection ({});
-    selectTrack (trackAt (p.y));
+    selectTrack (trackAt (p.y), true);
 }
 
 void MultitrackView::mouseDrag (const torq::MouseEvent& e)

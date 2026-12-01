@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tq/AudioBuffer.h"
 #include "tq/AudioDevices.h"
 #include "tq/Events.h"
 #include "tq/Xml.h"
@@ -82,5 +83,6 @@ namespace tq
         std::atomic<int> testToneSamplesLeft { 0 };
         double testTonePhase = 0.0;
         double currentRate = 48000.0;
+        AudioBuffer<float> mixScratch;
     };
 }

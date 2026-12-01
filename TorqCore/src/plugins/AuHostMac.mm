@@ -60,8 +60,15 @@ namespace
             const float clamped = clamp (0.0f, 1.0f, norm);
             AudioParameter::setNormalized (clamped);
             if (unit != nullptr)
-                AudioUnitSetParameter (unit, paramId, kAudioUnitScope_Global, 0, range.convertFrom0to1 (clamped), 0);
+            {
+                const AudioUnitParameterValue plain = range.convertFrom0to1 (clamped);
+                AudioUnitSetParameter (unit, paramId, kAudioUnitScope_Global, 0, plain, 0);
+                AudioUnitParameter auParam { unit, paramId, kAudioUnitScope_Global, 0 };
+                AUParameterListenerNotify (nullptr, nullptr, &auParam);
+            }
         }
+
+        [[nodiscard]] AudioUnitParameterID auParamId() const noexcept { return paramId; }
 
     private:
         AudioUnit unit = nullptr;
@@ -73,18 +80,31 @@ namespace
     public:
         AuPluginInfo info;
         AudioComponentInstance unit = nullptr;
+        AUEventListenerRef eventListener = nullptr;
         bool initialized = false;
         double currentRate = 48000.0;
         int currentMaxBlock = 512;
         int inChannels = 2;
         int outChannels = 2;
+        int sidechainChannels = 0;
         int64_t sampleTime = 0;
 
         const AudioBuffer<float>* renderInput = nullptr;
+        MidiBuffer* renderMidiOut = nullptr;
         AudioBuffer<float> outputScratch;
+        std::vector<uint8_t> ablMem;
+        std::function<void (int, int)> resizeCallback;
+        id frameObserver = nil;
+        void* activeCocoaView = nullptr;
 
         ~AuPluginProcessor() override
         {
+            destroyNativeEditorView (activeCocoaView);
+            if (eventListener != nullptr)
+            {
+                AUListenerDispose (eventListener);
+                eventListener = nullptr;
+            }
             if (unit != nullptr)
             {
                 if (initialized)
@@ -97,6 +117,7 @@ namespace
         std::string getName() const override { return info.name; }
         int getNumInputChannels() const noexcept override  { return inChannels; }
         int getNumOutputChannels() const noexcept override { return outChannels; }
+        int getSidechainInputChannels() const noexcept override { return sidechainChannels; }
         bool acceptsMidi() const noexcept override
         {
             return info.componentType == kAudioUnitType_MusicDevice
@@ -110,6 +131,94 @@ namespace
         bool isMidiEffect() const noexcept override
         {
             return info.componentType == kAudioUnitType_MIDIProcessor;
+        }
+
+        static OSStatus midiOutputCallback (void* userData, const AudioTimeStamp*, UInt32, const MIDIPacketList* pktList)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (userData);
+            if (! self || ! self->renderMidiOut || ! pktList) return noErr;
+            const MIDIPacket* pkt = &pktList->packet[0];
+            for (UInt32 i = 0; i < pktList->numPackets; ++i)
+            {
+                if (pkt->length > 0 && pkt->length <= 3)
+                    self->renderMidiOut->addEvent (MidiMessage (pkt->data, static_cast<int> (pkt->length)), 0);
+                pkt = MIDIPacketNext (pkt);
+            }
+            return noErr;
+        }
+
+        static void auEventProc (void* userData, void*, const AudioUnitEvent* event, UInt64, AudioUnitParameterValue value)
+        {
+            auto* self = static_cast<AuPluginProcessor*> (userData);
+            if (! self || ! event) return;
+            if (event->mEventType == kAudioUnitEvent_PropertyChange)
+            {
+                if (event->mArgument.mProperty.mPropertyID == kAudioUnitProperty_Latency && self->unit)
+                {
+                    Float64 latSec = 0.0;
+                    UInt32 latSz = sizeof (latSec);
+                    if (AudioUnitGetProperty (self->unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latSec, &latSz) == noErr)
+                    {
+                        const int newLat = roundToInt (latSec * self->currentRate);
+                        self->setLatencySamples (newLat);
+                        if (self->onLatencyChanged) self->onLatencyChanged (newLat);
+                    }
+                }
+                return;
+            }
+            const AudioUnitParameterID pid = event->mArgument.mParameter.mParameterID;
+            for (size_t i = 0; i < self->params.size(); ++i)
+            {
+                if (auto* ap = dynamic_cast<AuParameter*> (self->params[i].get()); ap && ap->auParamId() == pid)
+                {
+                    if (event->mEventType == kAudioUnitEvent_ParameterValueChange)
+                    {
+                        ap->syncFromUnit();
+                        const float norm = ap->getNormalized();
+                        (void) value;
+                        if (self->onParameterValueChanged)
+                            self->onParameterValueChanged (static_cast<int> (i), norm);
+                    }
+                    else if (event->mEventType == kAudioUnitEvent_BeginParameterChangeGesture)
+                    {
+                        if (self->onParameterGestureChanged)
+                            self->onParameterGestureChanged (static_cast<int> (i), true);
+                    }
+                    else if (event->mEventType == kAudioUnitEvent_EndParameterChangeGesture)
+                    {
+                        if (self->onParameterGestureChanged)
+                            self->onParameterGestureChanged (static_cast<int> (i), false);
+                    }
+                    break;
+                }
+            }
+        }
+
+        void installEventListener()
+        {
+            if (! unit || eventListener != nullptr) return;
+            if (AUEventListenerCreate (&AuPluginProcessor::auEventProc, this,
+                                       CFRunLoopGetMain(), kCFRunLoopCommonModes, 0.03f, 0.03f, &eventListener) != noErr)
+                return;
+            AudioUnitEvent latEv {};
+            latEv.mEventType = kAudioUnitEvent_PropertyChange;
+            latEv.mArgument.mProperty = { unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0 };
+            AUEventListenerAddEventType (eventListener, this, &latEv);
+
+            for (const auto& p : params)
+            {
+                if (auto* ap = dynamic_cast<AuParameter*> (p.get()))
+                {
+                    AudioUnitEvent ev {};
+                    ev.mArgument.mParameter = { unit, ap->auParamId(), kAudioUnitScope_Global, 0 };
+                    ev.mEventType = kAudioUnitEvent_ParameterValueChange;
+                    AUEventListenerAddEventType (eventListener, this, &ev);
+                    ev.mEventType = kAudioUnitEvent_BeginParameterChangeGesture;
+                    AUEventListenerAddEventType (eventListener, this, &ev);
+                    ev.mEventType = kAudioUnitEvent_EndParameterChangeGesture;
+                    AUEventListenerAddEventType (eventListener, this, &ev);
+                }
+            }
         }
 
         static OSStatus hostGetBeatAndTempo (void* inHostUserData, Float64* outCurrentBeat, Float64* outCurrentTempo)
@@ -154,77 +263,127 @@ namespace
             if (! unit) return false;
             UInt32 dataSize = 0;
             Boolean writable = false;
-            return AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) == noErr
-                   && dataSize >= sizeof (AudioUnitCocoaViewInfo);
+            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) == noErr
+                && dataSize >= sizeof (AudioUnitCocoaViewInfo))
+                return true;
+            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_RequestViewController, kAudioUnitScope_Global, 0, &dataSize, &writable) == noErr)
+                return true;
+            return false;
         }
 
-        void* activeCocoaView = nullptr;
+        void setNativeEditorResizeCallback (std::function<void (int, int)> cb) override
+        {
+            resizeCallback = std::move (cb);
+        }
 
         void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
         {
             if (! unit) return nullptr;
+            NSView* auView = nil;
             UInt32 dataSize = 0;
             Boolean writable = false;
-            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) != noErr
-                || dataSize < sizeof (AudioUnitCocoaViewInfo))
-                return nullptr;
-
-            std::vector<uint8_t> raw (dataSize);
-            auto* viewInfo = reinterpret_cast<AudioUnitCocoaViewInfo*> (raw.data());
-            if (AudioUnitGetProperty (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, viewInfo, &dataSize) != noErr)
-                return nullptr;
-
-            NSView* auView = nil;
-            @autoreleasepool
+            if (AudioUnitGetPropertyInfo (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &dataSize, &writable) == noErr
+                && dataSize >= sizeof (AudioUnitCocoaViewInfo))
             {
-                NSURL* bundleUrl = (__bridge NSURL*) viewInfo->mCocoaAUViewBundleLocation;
-                NSString* factoryClassName = (__bridge NSString*) viewInfo->mCocoaAUViewClass[0];
-                if (bundleUrl && factoryClassName)
+                std::vector<uint8_t> raw (dataSize);
+                auto* viewInfo = reinterpret_cast<AudioUnitCocoaViewInfo*> (raw.data());
+                if (AudioUnitGetProperty (unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, viewInfo, &dataSize) == noErr)
                 {
-                    NSBundle* viewBundle = [NSBundle bundleWithURL:bundleUrl];
-                    if (viewBundle)
+                    @autoreleasepool
                     {
-                        Class factoryClass = [viewBundle classNamed:factoryClassName];
-                        const bool supportsCocoaUi = factoryClass != Nil
-                            && ([factoryClass conformsToProtocol:@protocol(AUCocoaUIBase)]
-                                || [factoryClass instancesRespondToSelector:@selector(uiViewForAudioUnit:withSize:)]);
-                        if (supportsCocoaUi)
+                        NSURL* bundleUrl = (__bridge NSURL*) viewInfo->mCocoaAUViewBundleLocation;
+                        NSString* factoryClassName = (__bridge NSString*) viewInfo->mCocoaAUViewClass[0];
+                        if (bundleUrl && factoryClassName)
                         {
-                            id<AUCocoaUIBase> factory = [[factoryClass alloc] init];
-                            auView = [factory uiViewForAudioUnit:unit withSize:NSMakeSize (600, 400)];
-                            if (auView)
+                            NSBundle* viewBundle = [NSBundle bundleWithURL:bundleUrl];
+                            if (viewBundle)
                             {
-                                NSRect frame = [auView frame];
-                                if (frame.size.width < 10.0 || frame.size.height < 10.0)
+                                Class factoryClass = [viewBundle classNamed:factoryClassName];
+                                const bool supportsCocoaUi = factoryClass != Nil
+                                    && ([factoryClass conformsToProtocol:@protocol(AUCocoaUIBase)]
+                                        || [factoryClass instancesRespondToSelector:@selector(uiViewForAudioUnit:withSize:)]);
+                                if (supportsCocoaUi)
                                 {
-                                    const NSSize fit = [auView fittingSize];
-                                    if (fit.width >= 10.0 && fit.height >= 10.0)
-                                        frame.size = fit;
-                                    else
-                                        frame.size = NSMakeSize (600, 400);
-                                }
-                                widthOut  = max (100, static_cast<int> (frame.size.width));
-                                heightOut = max (100, static_cast<int> (frame.size.height));
-                                auView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-                                if (parentNativeView)
-                                {
-                                    NSView* parent = (__bridge NSView*) parentNativeView;
-                                    [parent setFrameSize:NSMakeSize (widthOut, heightOut)];
-                                    [auView setFrame:NSMakeRect (0, 0, widthOut, heightOut)];
-                                    [parent addSubview:auView];
+                                    id<AUCocoaUIBase> factory = [[factoryClass alloc] init];
+                                    auView = [factory uiViewForAudioUnit:unit withSize:NSMakeSize (600, 400)];
                                 }
                             }
                         }
                     }
+
+                    if (viewInfo->mCocoaAUViewBundleLocation)
+                        CFRelease (viewInfo->mCocoaAUViewBundleLocation);
+                    const size_t numClasses = (dataSize - sizeof (CFURLRef)) / sizeof (CFStringRef);
+                    for (size_t i = 0; i < numClasses; ++i)
+                        if (viewInfo->mCocoaAUViewClass[i])
+                            CFRelease (viewInfo->mCocoaAUViewClass[i]);
                 }
             }
 
-            if (viewInfo->mCocoaAUViewBundleLocation)
-                CFRelease (viewInfo->mCocoaAUViewBundleLocation);
-            const size_t numClasses = (dataSize - sizeof (CFURLRef)) / sizeof (CFStringRef);
-            for (size_t i = 0; i < numClasses; ++i)
-                if (viewInfo->mCocoaAUViewClass[i])
-                    CFRelease (viewInfo->mCocoaAUViewClass[i]);
+            if (! auView)
+            {
+                // AUv3 view controller request fallback
+                typedef void (^ReqVcBlock)(NSViewController*);
+                ReqVcBlock blk = ^(NSViewController* vc) {
+                    if (! vc || ! vc.view || ! parentNativeView) return;
+                    NSView* v = vc.view;
+                    NSView* parent = (__bridge NSView*) parentNativeView;
+                    NSRect f = v.frame;
+                    const int w = max (200, static_cast<int> (f.size.width > 10 ? f.size.width : 640));
+                    const int h = max (160, static_cast<int> (f.size.height > 10 ? f.size.height : 420));
+                    v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+                    [v setFrame:NSMakeRect (0, 0, w, h)];
+                    [parent addSubview:v];
+                    if (resizeCallback) resizeCallback (w, h);
+                };
+                if (AudioUnitSetProperty (unit, kAudioUnitProperty_RequestViewController, kAudioUnitScope_Global, 0, &blk, sizeof (blk)) == noErr)
+                {
+                    widthOut = 640;
+                    heightOut = 420;
+                    return parentNativeView;
+                }
+                return nullptr;
+            }
+
+            @autoreleasepool
+            {
+                NSRect frame = [auView frame];
+                if (frame.size.width < 10.0 || frame.size.height < 10.0)
+                {
+                    const NSSize fit = [auView fittingSize];
+                    if (fit.width >= 10.0 && fit.height >= 10.0)
+                        frame.size = fit;
+                    else
+                        frame.size = NSMakeSize (600, 400);
+                }
+                widthOut  = max (100, static_cast<int> (frame.size.width));
+                heightOut = max (100, static_cast<int> (frame.size.height));
+                auView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+                auView.postsFrameChangedNotifications = YES;
+                if (frameObserver)
+                {
+                    [[NSNotificationCenter defaultCenter] removeObserver:frameObserver];
+                    frameObserver = nil;
+                }
+                frameObserver = [[NSNotificationCenter defaultCenter]
+                    addObserverForName:NSViewFrameDidChangeNotification
+                                object:auView
+                                 queue:[NSOperationQueue mainQueue]
+                            usingBlock:^(NSNotification* note) {
+                                NSView* v = note.object;
+                                if (! v || ! resizeCallback) return;
+                                const int nw = max (100, static_cast<int> (std::lround (v.frame.size.width)));
+                                const int nh = max (80, static_cast<int> (std::lround (v.frame.size.height)));
+                                resizeCallback (nw, nh);
+                            }];
+                if (parentNativeView)
+                {
+                    NSView* parent = (__bridge NSView*) parentNativeView;
+                    [parent setFrameSize:NSMakeSize (widthOut, heightOut)];
+                    [auView setFrame:NSMakeRect (0, 0, widthOut, heightOut)];
+                    [parent addSubview:auView];
+                }
+            }
 
             activeCocoaView = auView ? (__bridge_retained void*) auView : nullptr;
             return activeCocoaView;
@@ -242,6 +401,11 @@ namespace
 
         void destroyNativeEditorView (void* view) override
         {
+            if (frameObserver)
+            {
+                [[NSNotificationCenter defaultCenter] removeObserver:frameObserver];
+                frameObserver = nil;
+            }
             if (! view) return;
             if (view == activeCocoaView) activeCocoaView = nullptr;
             @autoreleasepool
@@ -410,13 +574,34 @@ namespace
                 }
             }
 
-            outputScratch.setSize (max (1, outChannels), currentMaxBlock);
+            sidechainChannels = 0;
+            if (inBusCount > 1)
+            {
+                AudioStreamBasicDescription scFmt {};
+                UInt32 scSz = sizeof (scFmt);
+                if (AudioUnitGetProperty (unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 1, &scFmt, &scSz) == noErr
+                    && scFmt.mChannelsPerFrame > 0)
+                    sidechainChannels = static_cast<int> (scFmt.mChannelsPerFrame);
+                else
+                    sidechainChannels = 2;
+            }
+
+            if (producesMidi())
+            {
+                AUMIDIOutputCallbackStruct midiOutCb { &AuPluginProcessor::midiOutputCallback, this };
+                AudioUnitSetProperty (unit, kAudioUnitProperty_MIDIOutputCallback, kAudioUnitScope_Global, 0, &midiOutCb, sizeof (midiOutCb));
+            }
+
+            outputScratch.setSize (max (1, outChannels), max (4096, currentMaxBlock));
+            ablMem.resize (offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (max (1, outChannels)));
             sampleTime = 0;
 
             Float64 latSec = 0.0;
             UInt32 latSz = sizeof (latSec);
             if (AudioUnitGetProperty (unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latSec, &latSz) == noErr)
                 setLatencySamples (roundToInt (latSec * currentRate));
+
+            installEventListener();
         }
 
         void releaseResources() override
@@ -450,9 +635,12 @@ namespace
             }
 
             renderInput = &audio;
+            MidiBuffer midiOutLocal;
+            renderMidiOut = producesMidi() ? &midiOutLocal : nullptr;
 
             const int chCount = max (1, outChannels);
-            std::vector<uint8_t> ablMem (offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (chCount));
+            const size_t needBytes = offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (chCount);
+            if (ablMem.size() < needBytes) ablMem.resize (needBytes);
             auto* abl = reinterpret_cast<AudioBufferList*> (ablMem.data());
             abl->mNumberBuffers = static_cast<UInt32> (chCount);
             for (int c = 0; c < chCount; ++c)
@@ -477,6 +665,12 @@ namespace
             }
 
             renderInput = nullptr;
+            renderMidiOut = nullptr;
+            if (producesMidi() && ! midiOutLocal.isEmpty())
+            {
+                midi.clear();
+                midi.addEvents (midiOutLocal, 0, numFrames, 0);
+            }
         }
 
         std::vector<uint8_t> getState() const override
@@ -560,7 +754,7 @@ namespace
 std::vector<AuPluginInfo> enumerateAudioUnits()
 {
     std::vector<AuPluginInfo> result;
-    const uint32_t types[] = { kAudioUnitType_Effect, kAudioUnitType_MusicEffect, kAudioUnitType_MusicDevice };
+    const uint32_t types[] = { kAudioUnitType_Effect, kAudioUnitType_MusicEffect, kAudioUnitType_MusicDevice, kAudioUnitType_MIDIProcessor };
 
     for (uint32_t t : types)
     {

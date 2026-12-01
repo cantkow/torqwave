@@ -313,6 +313,70 @@ void Canvas::reduceClipRegion (Rect<int> rect)
     state.clip = state.clip.getIntersection (mapped);
 }
 
+void Canvas::reduceClipRegion (const Path& path, const AffineTransform& extra)
+{
+    if (state.clip.isEmpty() || path.isEmpty())
+    {
+        state.clip = {};
+        return;
+    }
+    const auto combined = extra.followedBy (state.transform);
+    const auto b = path.getBounds();
+    const auto p0 = combined.transformPoint ({ b.x, b.y });
+    const auto p1 = combined.transformPoint ({ b.getRight(), b.y });
+    const auto p2 = combined.transformPoint ({ b.x, b.getBottom() });
+    const auto p3 = combined.transformPoint ({ b.getRight(), b.getBottom() });
+    const float minX = min (min (p0.x, p1.x), min (p2.x, p3.x));
+    const float minY = min (min (p0.y, p1.y), min (p2.y, p3.y));
+    const float maxX = max (max (p0.x, p1.x), max (p2.x, p3.x));
+    const float maxY = max (max (p0.y, p1.y), max (p2.y, p3.y));
+    const Rect<int> mapped {
+        static_cast<int> (std::floor (minX)),
+        static_cast<int> (std::floor (minY)),
+        static_cast<int> (std::ceil (maxX)) - static_cast<int> (std::floor (minX)),
+        static_cast<int> (std::ceil (maxY)) - static_cast<int> (std::floor (minY))
+    };
+    const auto newClip = state.clip.getIntersection (mapped);
+    if (newClip.isEmpty())
+    {
+        state.clip = {};
+        state.clipMask.reset();
+        return;
+    }
+
+    auto maskBuf = std::make_shared<ImageBuffer>();
+    maskBuf->width = newClip.w;
+    maskBuf->height = newClip.h;
+    maskBuf->rgba.assign (static_cast<size_t> (newClip.w) * static_cast<size_t> (newClip.h) * 4u, 0u);
+    {
+        Canvas mc (*maskBuf);
+        mc.addTransform (combined.followedBy (AffineTransform::translation (static_cast<float> (-newClip.x), static_cast<float> (-newClip.y))));
+        mc.setColour (Colour (0xffffffffu));
+        mc.fillPath (path);
+    }
+    if (state.clipMask != nullptr && state.clipMask->isValid())
+    {
+        const auto& prev = *state.clipMask;
+        const auto& pb = state.clipMaskBounds;
+        for (int y = 0; y < newClip.h; ++y)
+        {
+            const int py = newClip.y + y - pb.y;
+            for (int x = 0; x < newClip.w; ++x)
+            {
+                const int px = newClip.x + x - pb.x;
+                uint8_t prevA = 0;
+                if (px >= 0 && px < prev.width && py >= 0 && py < prev.height)
+                    prevA = prev.rgba[static_cast<size_t> (py * prev.width + px) * 4u + 3u];
+                uint8_t& dstA = maskBuf->rgba[static_cast<size_t> (y * newClip.w + x) * 4u + 3u];
+                dstA = static_cast<uint8_t> (div255 (static_cast<uint32_t> (dstA) * static_cast<uint32_t> (prevA)));
+            }
+        }
+    }
+    state.clip = newClip;
+    state.clipMask = std::move (maskBuf);
+    state.clipMaskBounds = newClip;
+}
+
 bool Canvas::clipIntersects (Rect<int> rect) const noexcept
 {
     if (state.clip.isEmpty() || rect.isEmpty()) return false;
@@ -376,6 +440,21 @@ void Canvas::blendPixel (int x, int y, Colour src, uint8_t coverage) noexcept
     if (! state.clip.contains (x, y) || coverage == 0)
         return;
 
+    if (state.clipMask != nullptr && state.clipMask->isValid())
+    {
+        const int mx = x - state.clipMaskBounds.x;
+        const int my = y - state.clipMaskBounds.y;
+        if (mx < 0 || mx >= state.clipMask->width || my < 0 || my >= state.clipMask->height)
+            return;
+        const uint8_t maskA = state.clipMask->rgba[static_cast<size_t> (my * state.clipMask->width + mx) * 4u + 3u];
+        if (maskA == 0)
+            return;
+        if (maskA < 255u)
+            coverage = static_cast<uint8_t> (div255 (static_cast<uint32_t> (coverage) * static_cast<uint32_t> (maskA)));
+        if (coverage == 0)
+            return;
+    }
+
     const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
     const uint32_t sa = div255 (div255 (static_cast<uint32_t> (src.getAlpha()) * static_cast<uint32_t> (coverage)) * op255);
     if (sa == 0)
@@ -412,7 +491,7 @@ void Canvas::blitAlphaMask (int dstX, int dstY, int maskW, int maskH, const uint
     const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
     if (op255 == 0) return;
 
-    const bool solid = ! state.useGradient;
+    const bool solid = ! state.useGradient && state.clipMask == nullptr;
     const uint32_t baseA = solid ? div255 (static_cast<uint32_t> (state.colour.getAlpha()) * op255) : op255;
     if (solid && baseA == 0) return;
     const uint8_t sr = state.colour.getRed(), sg = state.colour.getGreen(), sb = state.colour.getBlue();
@@ -461,6 +540,14 @@ void Canvas::fillAll (Colour c)
     if (! img.isValid() || state.clip.isEmpty())
         return;
 
+    if (state.clipMask != nullptr)
+    {
+        for (int y = state.clip.getY(); y < state.clip.getBottom(); ++y)
+            for (int x = state.clip.getX(); x < state.clip.getRight(); ++x)
+                blendPixel (x, y, c, 255u);
+        return;
+    }
+
     const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
     fillSolidPixels (img, state.clip.getX(), state.clip.getY(), state.clip.getRight(), state.clip.getBottom(), c, op255);
 }
@@ -472,7 +559,7 @@ void Canvas::rasterizePolygons (const std::vector<std::vector<Point<float>>>& po
 
     const uint32_t op255 = static_cast<uint32_t> (roundToInt (state.opacity * 255.0f));
     if (op255 == 0) return;
-    const bool solid = ! state.useGradient;
+    const bool solid = ! state.useGradient && state.clipMask == nullptr;
     const uint32_t solidBaseA = solid ? div255 (static_cast<uint32_t> (state.colour.getAlpha()) * op255) : op255;
     if (solid && solidBaseA == 0) return;
 
@@ -654,7 +741,7 @@ void Canvas::fillRect (Rect<float> r)
 
     // Fast path for axis-aligned solid rectangles (eliminates 4x scanline polygon overhead)
     const auto& xf = state.transform;
-    if (! state.useGradient && std::abs (xf.m01) < 1e-6f && std::abs (xf.m10) < 1e-6f)
+    if (! state.useGradient && state.clipMask == nullptr && std::abs (xf.m01) < 1e-6f && std::abs (xf.m10) < 1e-6f)
     {
         const auto p0 = xf.transformPoint ({ r.x, r.y });
         const auto p1 = xf.transformPoint ({ r.getRight(), r.getBottom() });

@@ -22,10 +22,10 @@ The announcement for a release that uses these graphics is beside the other anno
 python3 docs/compare/generate.py
 ```
 
-It writes `MATRIX.md` and the five SVGs. The PNGs are written too when `rsvg-convert` is on the `PATH` (librsvg); without it, convert the SVGs with any tool you have. Nothing is installed by the script.
+It writes `MATRIX.md` and the seven SVGs. The PNGs are written too when `rsvg-convert` is on the `PATH` (librsvg); without it, convert the SVGs with any tool you have. Nothing is installed by the script.
 
 ```bash
-python3 docs/compare/generate.py --posts docs/announcements/ANNOUNCEMENT-0.20.0.md
+python3 docs/compare/generate.py --posts docs/releases/0.25.0/ANNOUNCEMENT.md
 ```
 
 counts each post in an announcement as X counts it (a link is 23 characters) and fails if one is over 280, or an alt text over 1,000.
@@ -101,7 +101,7 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 - 0.24.0 is set against 0.23.0.
 - One matrix row flips from **no** to **yes**, lifting Torqwave from **47 of 53** to **48 of 53**:
   - **Notation editor** (`no` → `yes`): dedicated **Score / Notation** window (`Window > Score / Notation`, `Option-S`, plus **Score** toggle in Piano Roll) displaying treble + bass grand staves with clefs, key signatures, time signatures, barlines, ledger lines, note durations, direct note editing, and standard **MusicXML 3.1** export.
-- Updated notes across existing rows capture the rest of 0.24.0: **Zero Telemetry & Zero Tracking** (verified offline-first invariant), clean-room **NI Maschine 2/3 (`.mxgrp`/`.mxsnd`)** kit & MIDI pattern import (with Drum Synth & per-pad FX translation and one-click track drop), **Akai MPC (`.xpm`)** Drum & Keygroup import, **SoundFont 2 (`.sf2`)** multi-preset bank import in Torqwave Sampler, and four new Live Creative FX (**Frequency Shifter**, **Shimmer Delay**, **24-band Vocoder**, and **Spectral Freeze** — 36 built-in plug-ins total).
+- Updated notes across existing rows capture the rest of 0.24.0: **Zero Telemetry & Zero Tracking** (verified offline-first invariant), clean-room **NI Maschine 2/3 (`.mxgrp`/`.mxsnd`)** kit & MIDI pattern import (with Drum Synth & per-pad FX translation and one-click track drop), **Akai MPC (`.xpm`)** Drum & Keygroup import, **SoundFont 2 (`.sf2`)** multi-preset bank import in Torqwave Sampler, and four new Live Creative FX (**Frequency Shifter**, **Shimmer Delay**, **24-band Vocoder**, and **Spectral Freeze**, 36 built-in plug-ins total).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.
 
 ## 0.25.0
@@ -112,6 +112,6 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 
 - 0.24.1 is set against 0.24.0 (matrix coverage stays at **48 of 53** rows; updated Torqwave Synth and honesty notes reflect 0.24.1).
 - Expands Torqwave Synth's DSP engine from 456 to **478 parameters** (100% sample-for-sample bit-identical on all 3,627 existing patches via `--synth-identity`): phase-preserving 128-frame Sampled wavetables, built-in 3-band EQ, 3-band Multiband OTT, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM & post-filter feedback loop, pitch-tracked sample Noise Player, secondary Warp 2, and Unison Chord mode.
-- Adds one-click **`Import All Massive X Patches...`** → **`Massive X Imported`** browser group (`Bank → Category → A–Z pages`, `<2 ms` on-demand `.nksf` loading) and major translation upgrades verified on 3,121/3,121 local files — explicitly framed as an experimental proof-of-concept novelty for licensed Native Instruments Massive X owners (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets).
+- Adds one-click **`Import All Massive X Patches...`** -> **`Massive X Imported`** browser group (`Bank -> Category -> A-Z pages`, `<2 ms` on-demand `.nksf` loading) and major translation upgrades verified on 3,121/3,121 local files, explicitly framed as an experimental proof-of-concept novelty for licensed Native Instruments Massive X owners (Massive X is the superior, dedicated synthesizer; Torqwave bundles zero NI assets).
 - Maintains the **Zero Telemetry & Zero Tracking** guarantee (100% offline-first, no account, no subscription).
 - The other products' cells were not read again for it: they are as read on 2026-11-23.

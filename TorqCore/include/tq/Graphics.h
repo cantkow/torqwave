@@ -530,6 +530,7 @@ namespace tq
         void saveState();
         void restoreState();
         void reduceClipRegion (Rect<int> rect);
+        void reduceClipRegion (const Path& path, const AffineTransform& extra = {});
         void addTransform (const AffineTransform& t);
 
         void setColour (Colour c) noexcept;
@@ -572,6 +573,8 @@ namespace tq
             float opacity = 1.0f;
             Rect<int> clip;
             AffineTransform transform;
+            std::shared_ptr<ImageBuffer> clipMask;
+            Rect<int> clipMaskBounds;
         };
 
         ImageBuffer& img;

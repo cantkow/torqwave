@@ -1388,25 +1388,60 @@ namespace torq
         {
             const String chosen = outputDeviceName.isNotEmpty() ? outputDeviceName : inputDeviceName;
             if (chosen.isEmpty()) return nullptr;
+            if (devices.empty()) scanForDevices();
+
+            int inCh = 0, outCh = 0;
+            Array<double> rates;
+            for (const auto& d : devices)
+            {
+                if (inputDeviceName.isNotEmpty() && (String (d.name) == inputDeviceName || String (d.id) == inputDeviceName))
+                    inCh = jmax (inCh, d.inputChannels);
+                if (outputDeviceName.isNotEmpty() && (String (d.name) == outputDeviceName || String (d.id) == outputDeviceName))
+                {
+                    outCh = jmax (outCh, d.outputChannels);
+                    for (double r : d.sampleRates) rates.addIfNotAlreadyThere (r);
+                }
+                if (inputDeviceName.isEmpty() && (String (d.name) == chosen || String (d.id) == chosen))
+                    inCh = jmax (inCh, d.inputChannels);
+            }
+            if (outCh == 0 && outputDeviceName.isNotEmpty()) outCh = 2;
+            if (rates.isEmpty()) rates = { 44100.0, 48000.0, 88200.0, 96000.0 };
+
             class ProbeDevice final : public AudioIODevice
             {
             public:
-                ProbeDevice (String n, String t) : devName (std::move (n)), devType (std::move (t)) {}
+                ProbeDevice (String n, String t, int ic, int oc, Array<double> r)
+                    : devName (std::move (n)), devType (std::move (t)), inCount (ic), outCount (oc), sampleRates (std::move (r)) {}
                 String getName() const override { return devName; }
                 String getTypeName() const override { return devType; }
-                StringArray getOutputChannelNames() override { return { "Left", "Right" }; }
-                StringArray getInputChannelNames() override  { return { "Left", "Right" }; }
-                Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 88200.0, 96000.0 }; }
+                StringArray getOutputChannelNames() override
+                {
+                    if (outCount == 2) return { "Left", "Right" };
+                    StringArray out;
+                    for (int i = 0; i < outCount; ++i) out.add ("Out " + String (i + 1));
+                    return out;
+                }
+                StringArray getInputChannelNames() override
+                {
+                    if (inCount == 1) return { "In 1" };
+                    if (inCount == 2) return { "Left", "Right" };
+                    StringArray out;
+                    for (int i = 0; i < inCount; ++i) out.add ("In " + String (i + 1));
+                    return out;
+                }
+                Array<double> getAvailableSampleRates() override { return sampleRates; }
                 Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024, 2048 }; }
                 int getDefaultBufferSize() override { return 512; }
-                double getCurrentSampleRate() override { return 48000.0; }
+                double getCurrentSampleRate() override { return sampleRates.isEmpty() ? 48000.0 : sampleRates[0]; }
                 int getCurrentBufferSizeSamples() override { return 512; }
-                BigInteger getActiveOutputChannels() const override { return BigInteger (3u); }
-                BigInteger getActiveInputChannels() const override  { return BigInteger (3u); }
+                BigInteger getActiveOutputChannels() const override { BigInteger b; b.setRange (0, outCount, true); return b; }
+                BigInteger getActiveInputChannels() const override  { BigInteger b; b.setRange (0, inCount, true); return b; }
             private:
                 String devName, devType;
+                int inCount = 0, outCount = 0;
+                Array<double> sampleRates;
             };
-            return new ProbeDevice (chosen, typeName);
+            return new ProbeDevice (chosen, typeName, inCh, outCh, std::move (rates));
         }
 
         static AudioIODeviceType* createAudioIODeviceType_CoreAudio() { return new AudioIODeviceType ("CoreAudio"); }
@@ -1559,7 +1594,7 @@ namespace torq
         {
             (void) preferredDefault;
             AudioDeviceSetup desired;
-            desired.sampleRate = 48000.0;
+            desired.sampleRate = 0.0; // 0 = preserve device's current nominal sample rate unless explicitly specified
             desired.bufferSize = 512;
             desired.inputChannels.setRange (0, jmax (0, numInputCh), true);
             desired.outputChannels.setRange (0, jmax (0, numOutputCh), true);
@@ -1568,10 +1603,28 @@ namespace torq
             {
                 desired.outputDeviceName = savedState->getStringAttribute ("audioOutputDeviceName");
                 desired.inputDeviceName  = savedState->getStringAttribute ("audioInputDeviceName");
-                const double sr = savedState->getDoubleAttribute ("audioDeviceRate", 48000.0);
+                const double sr = savedState->getDoubleAttribute ("audioDeviceRate", 0.0);
                 const int blk   = savedState->getIntAttribute ("audioDeviceBufferSize", 512);
                 if (sr > 0.0) desired.sampleRate = sr;
                 if (blk > 0) desired.bufferSize = blk;
+                const String inMask = savedState->getStringAttribute ("audioDeviceInChans");
+                if (inMask.isNotEmpty())
+                {
+                    desired.inputChannels.parseString (inMask, 2);
+                    desired.useDefaultInputChannels = false;
+                }
+                const String outMask = savedState->getStringAttribute ("audioDeviceOutChans");
+                if (outMask.isNotEmpty())
+                {
+                    desired.outputChannels.parseString (outMask, 2);
+                    desired.useDefaultOutputChannels = false;
+                }
+                for (auto* child : savedState->getChildWithTagNameIterator ("MIDIINPUT"))
+                {
+                    const String midiId = child->getStringAttribute ("name");
+                    if (midiId.isNotEmpty())
+                        setMidiInputDeviceEnabled (midiId, true);
+                }
             }
             if (preferredSetup)
                 desired = *preferredSetup;
@@ -1581,6 +1634,7 @@ namespace torq
             {
                 desired.outputDeviceName = {};
                 desired.inputDeviceName  = {};
+                desired.sampleRate = 0.0;
                 err = setAudioDeviceSetup (desired, false);
             }
             return err;
@@ -1615,13 +1669,12 @@ namespace torq
         String setAudioDeviceSetup (const AudioDeviceSetup& newSetup, bool treatAsChosen)
         {
             setup = newSetup;
-            if (setup.sampleRate <= 0.0) setup.sampleRate = 48000.0;
             if (setup.bufferSize <= 0) setup.bufferSize = 512;
 
             tq::AudioDeviceSetup tqSetup;
             tqSetup.outputDeviceName        = setup.outputDeviceName.toStdString();
             tqSetup.inputDeviceName         = setup.inputDeviceName.toStdString();
-            tqSetup.sampleRate              = setup.sampleRate;
+            tqSetup.sampleRate              = setup.sampleRate; // 0.0 = keep hardware default rate
             tqSetup.bufferSize              = setup.bufferSize;
             tqSetup.useDefaultInputChannels  = setup.useDefaultInputChannels;
             tqSetup.useDefaultOutputChannels = setup.useDefaultOutputChannels;
@@ -1631,7 +1684,7 @@ namespace torq
             {
                 if (auto* dev = inner.getCurrentAudioDevice())
                 {
-                    setup.sampleRate = dev->currentSampleRate();
+                    setup.sampleRate = dev->currentSampleRate() > 0.0 ? dev->currentSampleRate() : 48000.0;
                     setup.bufferSize = dev->currentBufferSize();
                     const int outCh = jmax (2, dev->activeOutputChannels());
                     const int inCh  = jmax (0, dev->activeInputChannels());
@@ -1642,7 +1695,6 @@ namespace torq
                     }
                     else
                     {
-                        // Never leave channel bits set past the open hardware device's output count.
                         setup.outputChannels.setRange (outCh, jmax (0, setup.outputChannels.getHighestBit() + 1 - outCh), false);
                     }
                     if (setup.useDefaultInputChannels)
@@ -1667,6 +1719,13 @@ namespace torq
             }
             else
             {
+                if (setup.sampleRate <= 0.0) setup.sampleRate = 48000.0;
+                const bool hasHardware = ! tq::AudioDevice::enumerateDevices().empty();
+                if (hasHardware && (newSetup.outputDeviceName.isNotEmpty() || newSetup.inputDeviceName.isNotEmpty()))
+                {
+                    open = (inner.getCurrentAudioDevice() != nullptr);
+                    return String (err);
+                }
                 // Headless / no-audio-hardware fallback: stay virtually open so tests & offline processing still work
                 open = true;
             }
@@ -1723,19 +1782,32 @@ namespace torq
         void addMidiInputDeviceCallback (const String& id, MidiInputCallback* cb)
         {
             if (! cb) return;
+            MidiInput* srcPtr = nullptr;
             {
                 std::lock_guard<std::mutex> l (cbMu);
                 if (std::find (midiCallbacks.begin(), midiCallbacks.end(), cb) == midiCallbacks.end())
                     midiCallbacks.push_back (cb);
+                if (id.isNotEmpty())
+                {
+                    auto& holder = midiSources[id.toStdString()];
+                    if (! holder)
+                    {
+                        String devName = id;
+                        for (const auto& d : MidiInput::getAvailableDevices())
+                            if (d.identifier == id || d.name == id) { devName = d.name; break; }
+                        holder = std::make_unique<MidiInput> (devName, id);
+                    }
+                    srcPtr = holder.get();
+                }
             }
-            inner.addMidiInputDeviceCallback (id.toStdString(), [this] (const tq::MidiMessage& msg) {
+            inner.addMidiInputDeviceCallback (id.toStdString(), [this, srcPtr] (const tq::MidiMessage& msg) {
                 std::vector<MidiInputCallback*> copy;
                 {
                     std::lock_guard<std::mutex> l (cbMu);
                     copy = midiCallbacks;
                 }
                 for (auto* mcb : copy)
-                    if (mcb) mcb->handleIncomingMidiMessage (nullptr, msg);
+                    if (mcb) mcb->handleIncomingMidiMessage (srcPtr, msg);
             });
         }
         void removeMidiInputDeviceCallback (const String& id, MidiInputCallback* cb)
@@ -1758,6 +1830,15 @@ namespace torq
             xml->setAttribute ("audioInputDeviceName", setup.inputDeviceName);
             xml->setAttribute ("audioDeviceRate", setup.sampleRate);
             xml->setAttribute ("audioDeviceBufferSize", setup.bufferSize);
+            if (! setup.useDefaultInputChannels)
+                xml->setAttribute ("audioDeviceInChans", setup.inputChannels.toString (2));
+            if (! setup.useDefaultOutputChannels)
+                xml->setAttribute ("audioDeviceOutChans", setup.outputChannels.toString (2));
+            for (const auto& midiId : enabledMidiInputs)
+            {
+                auto* m = xml->createNewChildElement ("MIDIINPUT");
+                m->setAttribute ("name", midiId);
+            }
             return xml;
         }
 
@@ -1788,25 +1869,57 @@ namespace torq
                 }
                 if (nCbs == 0) return;
 
+                // Compact active input and output channels in bit order to match getActiveInputChannels()/getActiveOutputChannels()
+                const float* activeIn[64];
+                int nActiveIn = 0;
+                const auto& inMask = owner.setup.inputChannels;
+                if (inCh && numIn > 0)
+                {
+                    if (! inMask.isZero())
+                    {
+                        for (int c = 0; c < numIn && nActiveIn < 64; ++c)
+                            if (inMask[c]) activeIn[nActiveIn++] = inCh[c];
+                    }
+                    else
+                    {
+                        for (int c = 0; c < numIn && nActiveIn < 64; ++c)
+                            activeIn[nActiveIn++] = inCh[c];
+                    }
+                }
+
+                float* activeOut[64];
+                int nActiveOut = 0;
+                const auto& outMask = owner.setup.outputChannels;
+                if (! outMask.isZero())
+                {
+                    for (int c = 0; c < numOut && nActiveOut < 64; ++c)
+                        if (outMask[c]) activeOut[nActiveOut++] = outCh[c];
+                }
+                if (nActiveOut == 0)
+                {
+                    for (int c = 0; c < numOut && nActiveOut < 64; ++c)
+                        activeOut[nActiveOut++] = outCh[c];
+                }
+
                 const AudioIODeviceCallbackContext ctx {};
                 if (nCbs == 1)
                 {
-                    stackCbs[0]->audioDeviceIOCallbackWithContext (inCh, numIn, outCh, numOut, numSamples, ctx);
+                    stackCbs[0]->audioDeviceIOCallbackWithContext (activeIn, nActiveIn, activeOut, nActiveOut, numSamples, ctx);
                     return;
                 }
 
-                const int mixCh = jmin (numOut, scratch.getNumChannels());
+                const int mixCh = jmin (nActiveOut, scratch.getNumChannels());
                 const int mixN  = jmin (numSamples, scratch.getNumSamples());
                 if (mixCh <= 0 || mixN <= 0) return;
                 for (int i = 0; i < nCbs; ++i)
                 {
                     scratch.clear (0, mixN);
-                    stackCbs[i]->audioDeviceIOCallbackWithContext (inCh, numIn, scratch.getArrayOfWritePointers(), mixCh, mixN, ctx);
+                    stackCbs[i]->audioDeviceIOCallbackWithContext (activeIn, nActiveIn, scratch.getArrayOfWritePointers(), mixCh, mixN, ctx);
                     for (int c = 0; c < mixCh; ++c)
                     {
-                        if (! outCh[c]) continue;
+                        if (! activeOut[c]) continue;
                         const float* src = scratch.getReadPointer (c);
-                        float* dst = outCh[c];
+                        float* dst = activeOut[c];
                         for (int s = 0; s < mixN; ++s) dst[s] += src[s];
                     }
                 }
@@ -1896,6 +2009,7 @@ namespace torq
         std::mutex cbMu;
         std::vector<AudioIODeviceCallback*> callbacks;
         std::vector<MidiInputCallback*> midiCallbacks;
+        std::map<std::string, std::unique_ptr<MidiInput>> midiSources;
         StringArray enabledMidiInputs;
     };
 

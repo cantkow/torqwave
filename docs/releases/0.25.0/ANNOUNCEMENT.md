@@ -14,11 +14,12 @@ Torqwave is a free, open-source audio editor, spectral repair and mastering suit
 
 0.25.0 IS A MAJOR CORE ENGINE REWRITE: TORQCORE (ZERO JUCE)
 
-We replaced all 13 JUCE framework modules with TorqCore, our own 100% clean-room, zero-third-party C++20 runtime (47,197 LOC across 87 files; 0 JUCE includes and 0 juce:: symbols across all 328,490 LOC of the codebase).
+We replaced all 13 JUCE framework modules with TorqCore, our own 100% clean-room, zero-third-party C++20 runtime (50,866 LOC across 87 files; 0 JUCE includes and 0 juce:: symbols across all 335,728 LOC of the codebase).
 
 WHAT TORQCORE BRINGS IN 0.25.0:
 • 100% DSP Bit-Identity Preserved: TorqwaveTests --synth-identity verifies sample-for-sample bit-identity across all 3,627 existing WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions compared to the previous JUCE engine.
-• Four Clean-Room Plug-in Hosts: native clean-room VST3 (IMessage, IAttributeList, IPlugFrame resizing, IMidiMapping, 8-byte aligned VstEvent, multi-bus audio & sidechain), async AudioUnit v2/v3 (AudioComponentInstantiate + native multi-channel fallback), LV2 with built-in Turtle parser, and CLAP 1.2. Torture-tested across 19 commercial VST3 & AU plug-ins (Apple, iZotope Ozone 11 / Nectar 4 / Neutron 4 / Vinyl, Arturia Acid V, Kilohearts, Spectrasonics Stylus RMX, Native Instruments Battery 4, Plugin Alliance).
+• Live Selected-Track Sequence Library Auditioning: browsing the Sequence Library in Multitrack view defaults to playing sequences live through your selected instrument track, active patch, MIDI FX, and audio FX chain with instant track switching and automatic preset fallback.
+• Four Clean-Room Plug-in Hosts: native clean-room VST3 (IMessage, IAttributeList, IPlugFrame resizing, IMidiMapping, 8-byte aligned VstEvent, multi-bus audio & sidechain), async AudioUnit v2/v3 (AudioComponentInstantiate + native multi-channel fallback), LV2 with built-in Turtle parser, and CLAP 1.2 with native Cocoa GUIs. Verified across a 1,050-plug-in full library audit (954 working; 96.3% of Apple-Silicon-compatible plug-ins pass with 0 VST3/CLAP crashes) and an 83-plug-in deep native-GUI and audio torture sweep.
 • Design G1 Retina 2D Graphics & TrueType: analytic anti-aliased rasterizer, continuous clockwise vector strokes, offscreen premultiplied Porter-Duff transparency layers, line-height-matched TrueType typography with multi-font Unicode symbol fallback (0 missing glyphs across all painted editors), multi-run word-wrapping TextLayout, and cross-window drag-and-drop.
 • Zero Third-Party Dynamic Libraries on macOS: the universal binary (arm64 + x86_64) links exclusively against Apple OS system frameworks.
 • Zero Telemetry & Zero Tracking: verified by automated audit. Optional Ask Torq is off by default with no server configured.
@@ -51,7 +52,7 @@ https://bobclawblaw.github.io/torqwave/
 **Post 2 - attach `x/03-where-torqwave-stands.png`:**
 
 ```text
-TorqCore replaces all 13 JUCE modules with 47k LOC of clean-room C++20 (0 JUCE symbols across 328k LOC) while keeping 100% sample-for-sample WaveSynth bit-identity across all 3,627 patches, 1,024 presets & 3 sessions.
+TorqCore replaces all 13 JUCE modules with 50k LOC of clean-room C++20 (0 JUCE symbols across 335k LOC) while keeping 100% sample-for-sample WaveSynth bit-identity across all 3,627 patches, 1,024 presets & 3 sessions.
 
 Report: https://bobclawblaw.github.io/torqwave/TORQCORE_VERIFICATION.html
 ```
@@ -60,12 +61,12 @@ Report: https://bobclawblaw.github.io/torqwave/TORQCORE_VERIFICATION.html
 
 ```text
 Four clean-room plug-in hosts in TorqCore:
-- VST3 (IMessage, IPlugFrame, IMidiMapping, multi-bus, sidechain)
+- VST3 (IMessage, IPlugFrame, IMidiMapping, sidechain)
 - Async AudioUnit v2/v3 + multi-channel fallback
-- LV2 + built-in Turtle parser
-- CLAP 1.2
+- LV2 + Turtle parser
+- CLAP 1.2 native GUIs
 
-Verified on 19 commercial VST3/AU plug-ins.
+Audited on 1,050 plug-ins (954 working; 96.3% arm64 pass).
 ```
 
 **Post 4 - attach `x/06-against-the-editors.png` & `x/07-synth.png`:**
@@ -114,11 +115,12 @@ Torqwave 0.25.0 is here: a major clean-room, zero-JUCE C++20 rewrite of the enti
 Free, open-source (AGPL-3.0) audio editor, spectral repair & mastering suite, multitrack DAW, and four-instrument synthesis workstation for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription: 100% offline-first.
 
 Swipe through to see what ships in 0.25.0:
-1. TorqCore: 47,197 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 328k LOC).
+1. TorqCore: 50,866 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 335k LOC).
 2. 100% DSP bit-identity verified across all 3,627 WaveSynth patches, 1,024 presets, 74 renders, and 3 sessions.
-3. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2) tested on 19 commercial VST3/AU plug-ins.
-4. Design G1 Retina 2D graphics, silky continuous vector strokes, offscreen transparency layers, and 0 missing UI glyphs.
-5. 36 built-in FX & instruments, 48 of 53 comparison matrix rows, Grand-Staff Score + MusicXML 3.1, and Maschine/MPC/Battery/SF2/SFZ import.
+3. Live selected-track Sequence Library auditioning directly through your active instrument track and FX chain.
+4. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2 native GUIs) verified on a 1,050-plug-in library audit (954 working).
+5. Design G1 Retina 2D graphics, silky continuous vector strokes, offscreen transparency layers, and 0 missing UI glyphs.
+6. 36 built-in FX & instruments, 48 of 53 comparison matrix rows, Grand-Staff Score + MusicXML 3.1, and Maschine/MPC/Battery/SF2/SFZ import.
 
 Built with AI-generated code (started by Claude Opus & Fable, taken over by Google Antigravity/Gemini) directed by a retired 20-year video game sound designer.
 

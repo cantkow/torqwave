@@ -65,6 +65,18 @@ namespace
         }
     };
 
+    struct ClapModuleCache
+    {
+        std::mutex mutex;
+        std::map<std::string, std::weak_ptr<LoadedModule>> modules;
+    };
+
+    ClapModuleCache& clapModuleCache()
+    {
+        static auto& cache = *new ClapModuleCache();
+        return cache;
+    }
+
     std::shared_ptr<LoadedModule> loadModule (const torq::File& clapPath, torq::String& error)
     {
         const auto bin = resolveModuleBinary (clapPath);
@@ -73,6 +85,13 @@ namespace
             error = "CLAP binary not found at " + clapPath.getFullPathName();
             return nullptr;
         }
+
+        const std::string key = bin.getFullPathName().toStdString();
+        auto& cache = clapModuleCache();
+        std::lock_guard<std::mutex> lock (cache.mutex);
+        if (auto it = cache.modules.find (key); it != cache.modules.end())
+            if (auto existing = it->second.lock())
+                return existing;
 
         auto mod = std::make_shared<LoadedModule>();
         if (! mod->library.open (bin.getFullPathName()))
@@ -104,6 +123,7 @@ namespace
             mod->initialized = true;
         }
 
+        cache.modules[key] = mod;
         return mod;
     }
 
@@ -247,10 +267,14 @@ namespace
         clap_host_t host {};
         clap_host_gui_t hostGui {};
         clap_host_params_t hostParams {};
+        clap_host_latency_t hostLatency {};
         std::atomic<bool> alive { true };
         const clap_plugin_t* plugin = nullptr;
         std::mutex resizeMutex;
         std::function<void (int, int)> onResize;
+        std::function<void()> onParamsFlush;
+        std::function<void()> onParamsRescan;
+        std::function<void()> onLatencyChanged;
 
         ClapHostContext()
         {
@@ -276,9 +300,32 @@ namespace
             hostGui.request_hide = [] (const clap_host_t*) -> bool { return true; };
             hostGui.closed = [] (const clap_host_t*, bool) {};
 
-            hostParams.rescan = [] (const clap_host_t*, clap_param_rescan_flags) {};
+            hostParams.rescan = [] (const clap_host_t* h, clap_param_rescan_flags)
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! ctx->alive.load()) return;
+                torq::MessageManager::callAsync ([ctx]() {
+                    if (ctx->alive.load() && ctx->onParamsRescan) ctx->onParamsRescan();
+                });
+            };
             hostParams.clear = [] (const clap_host_t*, clap_id, clap_param_clear_flags) {};
-            hostParams.request_flush = [] (const clap_host_t*) {};
+            hostParams.request_flush = [] (const clap_host_t* h)
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! ctx->alive.load()) return;
+                torq::MessageManager::callAsync ([ctx]() {
+                    if (ctx->alive.load() && ctx->onParamsFlush) ctx->onParamsFlush();
+                });
+            };
+
+            hostLatency.changed = [] (const clap_host_t* h)
+            {
+                auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
+                if (! ctx || ! ctx->alive.load()) return;
+                torq::MessageManager::callAsync ([ctx]() {
+                    if (ctx->alive.load() && ctx->onLatencyChanged) ctx->onLatencyChanged();
+                });
+            };
 
             host.clap_version = CLAP_VERSION;
             host.host_data = this;
@@ -290,8 +337,9 @@ namespace
             {
                 auto* ctx = h ? static_cast<ClapHostContext*> (h->host_data) : nullptr;
                 if (! ctx || ! id) return nullptr;
-                if (std::strcmp (id, CLAP_EXT_GUI) == 0)    return &ctx->hostGui;
-                if (std::strcmp (id, CLAP_EXT_PARAMS) == 0) return &ctx->hostParams;
+                if (std::strcmp (id, CLAP_EXT_GUI) == 0)     return &ctx->hostGui;
+                if (std::strcmp (id, CLAP_EXT_PARAMS) == 0)  return &ctx->hostParams;
+                if (std::strcmp (id, CLAP_EXT_LATENCY) == 0) return &ctx->hostLatency;
                 return nullptr;
             };
             host.request_restart = [] (const clap_host_t*) {};
@@ -500,6 +548,12 @@ namespace
                 currentPlain.store (torq::jlimit (minVal, maxVal, plain), std::memory_order_relaxed);
             }
 
+            void syncAndNotifyPlainFromPlugin (double plain)
+            {
+                syncPlainFromPlugin (plain);
+                sendValueChangedMessageToListeners (getValue());
+            }
+
             clap_id getClapId() const noexcept { return clapId; }
 
         private:
@@ -511,21 +565,87 @@ namespace
             bool stepped = false;
         };
 
+        static BusesProperties probeClapBuses (const clap_plugin_t* p, const torq::PluginDescription& d)
+        {
+            if (p != nullptr && p->get_extension != nullptr)
+            {
+                if (const auto* ports = static_cast<const clap_plugin_audio_ports_t*> (p->get_extension (p, CLAP_EXT_AUDIO_PORTS));
+                    ports != nullptr && ports->count != nullptr && ports->get != nullptr)
+                {
+                    BusesProperties bp;
+                    const uint32_t nIn = ports->count (p, true);
+                    for (uint32_t i = 0; i < nIn; ++i)
+                    {
+                        clap_audio_port_info_t info {};
+                        if (ports->get (p, i, true, &info) && info.channel_count > 0)
+                            bp = bp.withInput (info.name[0] ? torq::String::fromUTF8 (info.name) : (i == 0 ? torq::String ("Input") : torq::String ("Sidechain")),
+                                               torq::AudioChannelSet::canonicalChannelSet ((int) info.channel_count), true);
+                    }
+                    const uint32_t nOut = ports->count (p, false);
+                    for (uint32_t i = 0; i < nOut; ++i)
+                    {
+                        clap_audio_port_info_t info {};
+                        if (ports->get (p, i, false, &info) && info.channel_count > 0)
+                            bp = bp.withOutput (info.name[0] ? torq::String::fromUTF8 (info.name) : torq::String ("Output"),
+                                                torq::AudioChannelSet::canonicalChannelSet ((int) info.channel_count), true);
+                    }
+                    if (nOut > 0)
+                        return bp;
+                }
+            }
+            return d.isInstrument
+                ? BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo())
+                : BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo())
+                                   .withOutput ("Output", torq::AudioChannelSet::stereo());
+        }
+
         ClapPluginInstance (std::shared_ptr<LoadedModule> mod, std::shared_ptr<ClapHostContext> ctx,
                             const clap_plugin_t* p, const torq::PluginDescription& d)
-            : AudioPluginInstance (d.isInstrument
-                  ? BusesProperties().withOutput ("Output", torq::AudioChannelSet::stereo())
-                  : BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo())
-                                     .withOutput ("Output", torq::AudioChannelSet::stereo())),
+            : AudioPluginInstance (probeClapBuses (p, d)),
               module (std::move (mod)), hostCtx (std::move (ctx)), plugin (p), desc (d)
         {
             if (plugin != nullptr && plugin->get_extension != nullptr)
             {
-                extParams  = static_cast<const clap_plugin_params_t*>  (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
-                extState   = static_cast<const clap_plugin_state_t*>   (plugin->get_extension (plugin, CLAP_EXT_STATE));
-                extLatency = static_cast<const clap_plugin_latency_t*> (plugin->get_extension (plugin, CLAP_EXT_LATENCY));
-                extTail    = static_cast<const clap_plugin_tail_t*>    (plugin->get_extension (plugin, CLAP_EXT_TAIL));
-                extGui     = static_cast<const clap_plugin_gui_t*>     (plugin->get_extension (plugin, CLAP_EXT_GUI));
+                extParams     = static_cast<const clap_plugin_params_t*>      (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
+                extState      = static_cast<const clap_plugin_state_t*>       (plugin->get_extension (plugin, CLAP_EXT_STATE));
+                extLatency    = static_cast<const clap_plugin_latency_t*>     (plugin->get_extension (plugin, CLAP_EXT_LATENCY));
+                extTail       = static_cast<const clap_plugin_tail_t*>        (plugin->get_extension (plugin, CLAP_EXT_TAIL));
+                extGui        = static_cast<const clap_plugin_gui_t*>         (plugin->get_extension (plugin, CLAP_EXT_GUI));
+                extAudioPorts = static_cast<const clap_plugin_audio_ports_t*> (plugin->get_extension (plugin, CLAP_EXT_AUDIO_PORTS));
+            }
+            hasSidechainInput = (getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0);
+            if (hostCtx)
+            {
+                hostCtx->onLatencyChanged = [this] {
+                    if (extLatency && extLatency->get && plugin)
+                        setLatencySamples ((int) extLatency->get (plugin));
+                };
+                hostCtx->onParamsRescan = [this] {
+                    if (! extParams || ! extParams->get_value || ! plugin) return;
+                    for (auto& [pid, cp] : paramMap)
+                    {
+                        double cur = 0.0;
+                        if (extParams->get_value (plugin, pid, &cur))
+                            cp->syncAndNotifyPlainFromPlugin (cur);
+                    }
+                };
+                hostCtx->onParamsFlush = [this] {
+                    if (! extParams || ! extParams->flush || ! plugin || processing) return;
+                    EventQueue flushIn, flushOut;
+                    {
+                        const torq::SpinLock::ScopedLockType sl (pendingParamLock);
+                        for (const auto& pc : pendingParams)
+                            flushIn.addParamValue (0, pc.id, pc.cookie, pc.plain);
+                        pendingParams.clear();
+                    }
+                    auto inL = flushIn.asInput();
+                    auto outL = flushOut.asOutput();
+                    extParams->flush (plugin, &inL, &outL);
+                    for (const auto& ev : flushOut.events)
+                        if (ev.header.space_id == CLAP_CORE_EVENT_SPACE_ID && ev.header.type == CLAP_EVENT_PARAM_VALUE)
+                            if (auto it = paramMap.find (ev.paramValue.param_id); it != paramMap.end())
+                                it->second->syncAndNotifyPlainFromPlugin (ev.paramValue.value);
+                };
             }
 
             if (plugin != nullptr && extGui != nullptr)
@@ -622,6 +742,7 @@ namespace
                 setLatencySamples ((int) extLatency->get (plugin));
 
             inCopy.setSize (2, (int) block);
+            sidechainCopy.setSize (2, (int) block);
             outCopy.setSize (2, (int) block);
         }
 
@@ -652,16 +773,26 @@ namespace
             if (inCopy.getNumSamples() < numSamples)
             {
                 inCopy.setSize (2, numSamples, false, false, true);
+                sidechainCopy.setSize (2, numSamples, false, false, true);
                 outCopy.setSize (2, numSamples, false, false, true);
             }
 
             const auto numCh = torq::jmin (2, buffer.getNumChannels());
             inCopy.clear();
+            sidechainCopy.clear();
             outCopy.clear();
             for (int c = 0; c < numCh; ++c)
                 inCopy.copyFrom (c, 0, buffer, c, 0, numSamples);
             if (numCh == 1)
                 inCopy.copyFrom (1, 0, buffer, 0, 0, numSamples);
+            if (hasSidechainInput && buffer.getNumChannels() > 2)
+            {
+                const int scCh = torq::jmin (2, buffer.getNumChannels() - 2);
+                for (int c = 0; c < scCh; ++c)
+                    sidechainCopy.copyFrom (c, 0, buffer, 2 + c, 0, numSamples);
+                if (scCh == 1)
+                    sidechainCopy.copyFrom (1, 0, buffer, 2, 0, numSamples);
+            }
 
             inEvents.clear();
             outEvents.clear();
@@ -712,11 +843,14 @@ namespace
             }
 
             float* inPtrs[2] = { inCopy.getWritePointer (0), inCopy.getWritePointer (1) };
+            float* scPtrs[2] = { sidechainCopy.getWritePointer (0), sidechainCopy.getWritePointer (1) };
             float* outPtrs[2] = { outCopy.getWritePointer (0), outCopy.getWritePointer (1) };
 
-            clap_audio_buffer_t inAudio {};
-            inAudio.data32 = inPtrs;
-            inAudio.channel_count = 2;
+            clap_audio_buffer_t inAudios[2] {};
+            inAudios[0].data32 = inPtrs;
+            inAudios[0].channel_count = 2;
+            inAudios[1].data32 = scPtrs;
+            inAudios[1].channel_count = 2;
 
             clap_audio_buffer_t outAudio {};
             outAudio.data32 = outPtrs;
@@ -725,12 +859,13 @@ namespace
             auto inList = inEvents.asInput();
             auto outList = outEvents.asOutput();
 
+            const uint32_t inBusCount = desc.isInstrument ? 0u : (hasSidechainInput ? 2u : 1u);
             clap_process_t proc {};
             proc.steady_time = steadyTime;
             proc.frames_count = (uint32_t) numSamples;
             proc.transport = &transport;
-            proc.audio_inputs = desc.isInstrument ? nullptr : &inAudio;
-            proc.audio_inputs_count = desc.isInstrument ? 0u : 1u;
+            proc.audio_inputs = inBusCount > 0u ? inAudios : nullptr;
+            proc.audio_inputs_count = inBusCount;
             proc.audio_outputs = &outAudio;
             proc.audio_outputs_count = 1u;
             proc.in_events = &inList;
@@ -755,7 +890,17 @@ namespace
                     if (ev.header.type == CLAP_EVENT_PARAM_VALUE)
                     {
                         if (const auto it = paramMap.find (ev.paramValue.param_id); it != paramMap.end())
-                            it->second->syncPlainFromPlugin (ev.paramValue.value);
+                            it->second->syncAndNotifyPlainFromPlugin (ev.paramValue.value);
+                    }
+                    else if (ev.header.type == CLAP_EVENT_PARAM_GESTURE_BEGIN)
+                    {
+                        if (const auto it = paramMap.find (ev.gesture.param_id); it != paramMap.end())
+                            it->second->beginChangeGesture();
+                    }
+                    else if (ev.header.type == CLAP_EVENT_PARAM_GESTURE_END)
+                    {
+                        if (const auto it = paramMap.find (ev.gesture.param_id); it != paramMap.end())
+                            it->second->endChangeGesture();
                     }
                     else if (producesMidi())
                     {
@@ -765,7 +910,13 @@ namespace
                         else if (ev.header.type == CLAP_EVENT_NOTE_OFF)
                             midi.addEvent (torq::MidiMessage::noteOff (ev.note.channel + 1, ev.note.key, (float) ev.note.velocity), pos);
                         else if (ev.header.type == CLAP_EVENT_MIDI)
-                            midi.addEvent (ev.midi.data, 3, pos);
+                        {
+                            const uint8_t st = ev.midi.data[0];
+                            int mlen = 3;
+                            if (st >= 0xf8u || st == 0xf6u) mlen = 1;
+                            else if ((st & 0xf0u) == 0xc0u || (st & 0xf0u) == 0xd0u || st == 0xf1u || st == 0xf3u) mlen = 2;
+                            midi.addEvent (ev.midi.data, mlen, pos);
+                        }
                     }
                 }
             }
@@ -854,14 +1005,15 @@ namespace
         const clap_plugin_state_t*   extState   = nullptr;
         const clap_plugin_latency_t* extLatency = nullptr;
         const clap_plugin_tail_t*    extTail    = nullptr;
-        const clap_plugin_gui_t*     extGui     = nullptr;
+        const clap_plugin_gui_t*          extGui        = nullptr;
+        const clap_plugin_audio_ports_t*  extAudioPorts = nullptr;
         std::unique_ptr<ClapNativeGuiBridge> guiBridge;
 
-        bool activated = false, processing = false;
+        bool activated = false, processing = false, hasSidechainInput = false;
         double currentRate = 48000.0;
         int64_t steadyTime = 0;
 
-        torq::AudioBuffer<float> inCopy, outCopy;
+        torq::AudioBuffer<float> inCopy, sidechainCopy, outCopy;
         EventQueue inEvents, outEvents;
         std::map<clap_id, ClapParameter*> paramMap;
         torq::SpinLock pendingParamLock;
