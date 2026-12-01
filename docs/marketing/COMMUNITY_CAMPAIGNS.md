@@ -1,0 +1,251 @@
+---
+layout: default
+title: "Community Campaigns"
+description: "Targeted, rule-respecting outreach plans for ten audio production communities, built only on verified product facts and verified community data."
+---
+# Community Campaigns: Ten Audio Production Communities
+
+Plan date: 2026-12-01. Release in scope: Torqwave 0.25.1 (repository HEAD `07030a41`).
+
+**Verification standard.** Every number, rule, and product claim in this document was checked on 2026-12-01. Product claims were checked against the source code, tests, and docs in this repository. Community figures and rules were read directly from each community's own pages. Anything that could not be checked is listed under [Not verified: do not claim](#7-not-verified-do-not-claim) and does not appear in any campaign copy. Re-check community rules by hand on the day you post, because moderators change them.
+
+---
+
+## 1. Starting Point (GitHub API, 2026-12-01)
+
+| Metric | Value |
+|---|---|
+| Stars / forks / open issues | 74 / 3 / 1 |
+| Downloads, all assets: v0.25.1 / v0.25.0 / v0.24.3 | 9 / 22 / 19 |
+| Top referrer, last 14 days | `news.ycombinator.com`: 869 views, 776 unique visitors |
+| Audio community referrers, last 14 days | None in the top 10 |
+
+Developers have found Torqwave through Hacker News. Musicians have not found it yet.
+
+---
+
+## 2. The Ten Communities
+
+Communities report different metrics, so a single cross-site ranking would not be accurate. Traffic estimates from third-party services could not be verified and are left out. The table groups communities by the kind of figure each one publishes.
+
+| Community | Verified size (as displayed, 2026-12-01) | Core audience | Phase |
+|---|---|---|---|
+| **KVR Audio** | 693,414 members, 6,699,185 posts, 414,267 topics | Plug-in users and developers | 1 |
+| **HomeRecording.com** | 176,251 members, 4,338,838 messages, 376,502 threads | Project-studio musicians | 3 |
+| **ModWiggler** | 55,022 members, 3,953,960 posts, 204,159 topics | Modular synth users | 2 |
+| **Elektronauts** | 49,199 users, 2,568,061 posts; 4,517 active users and 19,496 posts in the last 30 days | Groovebox and hardware producers | 2 |
+| **Reddit production cluster** | Weekly visitors: r/musicproduction 157K, r/FL_Studio 123K, r/ableton 97K, r/WeAreTheMusicMakers 84K. Relabelled figures: r/audioengineering "164K samples per second", r/edmproduction "88K knob twisters", r/linuxaudio "19K Penguins in Headphones" | Hobbyist and bedroom producers | 1 to 3 (per sub) |
+| **Freesound.org** | 744,505 sounds in the library; the forum's "Production Techniques, Music Gear, Tips and Tricks" board has 1,338 threads and 7,153 posts | Sound designers, field recordists | 2 |
+| **VI-Control** | No site-wide statistics shown to guests | Film, TV, and game composers | 2 |
+| **Gearspace** | Not verified: automated visits get an anti-bot check | Professional engineers | 3 |
+| **Cockos REAPER Forum** | Not verified: automated visits get an anti-bot check | REAPER power users | 3 |
+| **Sound On Sound forum** | No statistics found on the forum pages | Serious home-studio and UK/EU engineers | 3 |
+
+**Strong-fit smaller channel:** LinuxMusicians.com (8,518 members, 167,382 posts, 18,548 topics). It has a "Marketplace" board ("hardware or software, Free or proprietary, go wild!") and a "Linux Music News" board.
+
+---
+
+## 3. Verified Product Facts (the only claims campaigns may use)
+
+| Area | Verified claim | Evidence |
+|---|---|---|
+| Pillars | Free, open source (AGPL-3.0), no account, no subscription | [LICENSE](https://github.com/BobClawblaw/torqwave/blob/main/LICENSE), [README](https://github.com/BobClawblaw/torqwave/blob/main/README.md) |
+| Zero telemetry | Network code is used only by the optional Ask Torq client, which is off by default (`enabled = false`), and by links the user clicks. No update checks, telemetry, or downloads. | `Source/AiClient.h`, `Source/AiClient.cpp`, `Source/GuideView.cpp` |
+| Spectral repair | Heal (box, lasso, brush), Remove Hum (50/60 Hz plus harmonics), Click and Pop Repair, Repair Clipping, Reduce Reverb, Noise Reduction (print-based), Adaptive Noise Reduction (no noise print), Dialogue Isolation (classic DSP, not machine learning), Mouth De-click, De-crackle, Wow and Flutter, De-plosive, Breath Control | `Source/MainComponent.cpp` menus; restoration test suites |
+| Delivery | Meet Delivery Spec: EBU R128 (-23 LUFS ±0.5, -1 dBTP), ATSC A/85 (-24 LUFS ±2, -2 dBTP), Online -16 and -14, or a custom spec; adds a true-peak limiter only when gain alone would exceed the ceiling | `Source/Delivery.cpp`, `Source/Delivery.h` |
+| Batch | Sample rate (keep, 44.1, 48, 88.2, 96, 192 kHz), channels (keep, mono, stereo), bit depth (keep, 16, 24, 32-bit float), peak or loudness normalization or delivery spec, WAV/AIFF/FLAC/MP3/AAC output | `Source/Batch.h`, `Tests/BatchTests.cpp` |
+| WAV markers | Writes RIFF `cue ` points with `LIST adtl` labels and regions, also at 32-bit float; a test shows markers survive batch conversion to 48 kHz 32-bit float | `TorqCore/src/audio/codecs/WavCodec.cpp`, `Tests/BatchTests.cpp` |
+| Plug-in hosting | VST3, AU, CLAP 1.2, LV2 (macOS and Linux); scans run in a separate worker process | `Source/PluginScanner.h`, `ThirdParty/clap` |
+| Plug-in audit | 1,050 plug-ins tested on macOS arm64 with 0.25.0-preview: 954 working, 96 not (59 Intel-only, 22 timeouts, 14 initialization failures, 1 crash). Kontakt 8 VST3 and AU passed the deep sweep. | [plugin-audit-025.json](../verification/plugin-audit-025.json) |
+| Composer tools | Docked video panel following the playhead; Find Cuts and Save Sound into Video need an ffmpeg the user installs; 5.1 and 7.1 surround with ITU-R BS.775 fold-down; Grand-Staff score with MusicXML 3.1 export | `Source/Video.h`, `Source/Ffmpeg.cpp`, `Source/Surround.h`, `Source/Notation.cpp` |
+| Instruments | Torqwave Synth: 9 oscillators, 478 parameters, 3,685 factory patches, Decrypt audio-to-patch | `Source/WaveSynth.h`, `Tests/WaveSynthTests.cpp`, `Source/WaveSynthPatch*.cpp` |
+| Recording | Loop recording into takes, punch in/out, take comping; Audio-to-MIDI (melody and drums) | `Source/SessionRecording.h`, `Source/Session.h`, `Source/AudioToMidi.h` |
+| Kit import | Maschine (`.mxgrp`), Battery 4 (`.nbkt`), MPC (`.xpm` Drum and Keygroup) | `Source/MaschineKit.h`, `Source/BatteryKit.h`, `Source/MpcKit.h` |
+| Sound library | UCS library indexes only folders you add, using UCS v8.2.1 categories; no network | `Source/SoundLibrary.h` |
+| Linux audio | ALSA backend; PipeWire and PulseAudio are reached only through their ALSA plug-ins | `TorqCore/src/audio/hal/AlsaHal.cpp` |
+| File handling | Opens files passed as absolute paths on the command line and through macOS open-document events; Save writes back in place in the same format and bit depth | `TorqCore/src/framework/TorqFramework.cpp`, `Source/Main.cpp`, `Source/MainComponent.cpp` |
+
+**Limitations every campaign must state where relevant:**
+- 0.25.x is "VERY, VERY RAW" (README wording); v0.24.3 stays on Releases.
+- macOS build is signed ad hoc and not notarized. The Windows build is unsigned, so SmartScreen warns.
+- The 0.25.x Windows and Linux GUIs have not been hand-tested on physical hardware (README).
+- No VST2 (deliberate), no AAX, no AAF/OMF/Pro Tools session interchange, no native JACK backend, ffmpeg not bundled.
+- The plug-in audit covers macOS arm64 only.
+
+---
+
+## 4. Rules for Every Campaign
+
+1. **Posted by a person, under the developer's name.** Say "I'm the developer" in the first line. No sockpuppets, paid posters, or vote coordination.
+2. **Every post carries the pillars:** zero telemetry and zero tracking, free, open-source AGPL-3.0, no account, no subscription.
+3. **State the limitations** from §3 that matter to that audience.
+4. **No tracking in campaigns:** no UTM tags or analytics scripts. Measure with §6.
+5. **One thread per community, then stay in it.** Reply for at least 72 hours, move bug reports into GitHub issues, and post the issue links back in the thread.
+6. **Trademarks:** Kontakt, Maschine, Battery, and MPC belong to their owners. Torqwave is not affiliated and ships none of their content.
+7. **Brand mark (AGENTS.md §4):** graphics use white "TORQ" and Hot Orange `#ff5c1f` "WAVE". Reuse `docs/releases/0.25.1/` assets.
+
+---
+
+## 5. Campaigns
+
+### KVR Audio (Phase 1, start here)
+
+- **Audience:** plug-in collectors and developers who value format support and compatibility data.
+- **Verified posting path:**
+  - KVR offers a Developer Account and a "Submit: News, Plugins, Hosts & Apps" page for listing products and sending news.
+  - New developers must announce in **"New Developer Product Announcements"**. The forum description says: "Do NOT announce your products in the main Instrument, Effects or Host & Applications forums."
+- **Hook:** VST3, AU, CLAP 1.2, and LV2 hosting with out-of-process scanning, plus a public audit: 954 of 1,050 plug-ins working on macOS arm64.
+- **Offer:** "Tell us which plug-in fails and we'll work on it in the open." Link the audit JSON and the issue tracker.
+- **Draft:**
+  > **Torqwave: free, open-source audio editor + DAW with VST3 / AU / CLAP 1.2 / LV2 hosting**
+  > I'm the developer. Torqwave is AGPL-3.0, free, with no account, no subscription, and zero telemetry. We publish our plug-in audit: 1,050 plug-ins tested on macOS arm64, 954 working; the 96 that don't are listed (mostly Intel-only builds and timeouts). Scans run in a separate process, so a bad plug-in can't take the app down while scanning. Honest status: 0.25.x is very raw after an engine rewrite, the Mac build isn't notarized, the Windows build is unsigned, and the audit covers Mac only. If your plug-in misbehaves, please open an issue.
+- **Steps:** apply for the developer account, add the product listing, post the announcement, then submit a news item with each release.
+
+### Reddit production cluster (Phases 1 to 3, per sub)
+
+| Sub | Verified rule | Plan |
+|---|---|---|
+| r/linuxaudio | Rule 3: "All promotion of software must be limited to FOSS software"; expects disclosure of self-promotion | **Phase 1** standalone post: Linux build, ALSA (PipeWire through its ALSA plug-in), LV2 + CLAP + VST3 hosting. State plainly that there is no native JACK backend. |
+| r/AudioProgramming | Rule 5 bans self-promotion posts; has a "Weekly Self-Promo Thread" | **Phase 1** comment in the weekly thread about TorqCore and the fuzzing ledger. |
+| r/edmproduction | Rule 6: software you made goes in the Weekly Marketplace Thread, "with one exception: genuinely free and open source projects (e.g. hosted on GitHub, no paid tier, no sign-up wall, no data collection)" | **Phase 2** standalone post (Torqwave meets every condition): Torqwave Synth, 9 oscillators, 478 parameters, 3,685 patches, Decrypt. |
+| r/musicproduction | Rule 3 allows sharing what you've made if users aren't charged and no sign-up is required; Rule 5 bans selling | **Phase 3** standalone post; ask the moderators first, because Rule 3's examples are presets and samples. |
+| r/WeAreTheMusicMakers | Rule 2: "NO 'I BUILT A TOOL...'"; products only in the "/r/WATMM Weekly Promotion Thread" | **Phase 3**, weekly promotion thread only. Never post on its own. |
+| r/audioengineering | Rule 7: no "promoting, giveaways, contests, surveys, or selling products" | **Do not promote here.** |
+| r/FL_Studio, r/ableton | Advertising banned (FL Rule 12); r/ableton Rule 5: "be a redditor with a brand" | **Do not promote.** These are communities for other DAWs. |
+
+**r/edmproduction draft (Rule 6 exception):**
+> **Free & open-source (AGPL-3.0) wavetable synth inside a free DAW: 9 oscillators, 478 parameters, 3,685 patches**
+> I'm the developer. It's on GitHub, with no paid tier, no sign-up, and zero data collection (the only network feature is an optional AI helper that's off by default). Torqwave Synth ships inside Torqwave, an audio editor + DAW for macOS, Windows, and Linux. Decrypt tries to build a patch from an audio clip. Honest status: 0.25.x is very raw, the Mac build isn't notarized, and the Windows build is unsigned...
+
+### Freesound.org (Phase 2)
+
+- **Audience:** sound designers, field recordists, and contributors to a library of 744,505 free sounds.
+- **Verified context:** the "Production Techniques, Music Gear, Tips and Tricks" board already has developer posts about free tools ("Free EQ-matching plugin", "Improved version of spectral compressor plugin"). It also has open questions Torqwave addresses: "De-noise challenge", "How do you get away from noise?", "Clipping sections from long recordings".
+- **Hook:** clean and deliver field recordings offline. Remove Hum, Click and Pop Repair, Adaptive Noise Reduction, Batch Process (sample rate, channels, bit depth, loudness), and a UCS library that indexes only your folders.
+- **Asset gap:** the repository has **no before/after repair demos** yet (`docs/sounds/` is instrument and FX demos). Record and publish real before/after pairs before this campaign starts.
+- **Before posting:** read the Freesound forum rules by hand (not verified automatically).
+- **Caveat to state:** Torqwave has no Freesound integration; it works on local files.
+
+### Elektronauts (Phase 2)
+
+- **Audience:** owners of Elektron hardware who use a computer for sample prep.
+- **Verified context:** the top-level categories are Elektron Gear, Elektronauts, The Lounge, Elektron Software, Beta, News, and AMA. The FAQ asks people to "put things in the right place" and forbids spam. None of the categories is dedicated to third-party computer software, so ask a moderator where a post fits.
+- **Hook:** batch-prep sample packs offline: resample to 48 kHz, fold to mono, write 16-bit WAV, normalize peaks or loudness, all in one pass.
+- **Caveat to state:** no Elektron integration (no Overbridge, no Transfer). Torqwave works on plain audio files.
+
+### ModWiggler (Phase 2)
+
+- **Audience:** modular users recording long patches and preparing samples.
+- **Verified context:** boards include "Music Software" and "Production Techniques". The rules threads ("Forum Rules & Guidelines", "ALL NOTE: People using this forum for business communication") could not be read automatically. **Read both by hand before posting.**
+- **Hook:** record long jams with loop takes, clean them with spectral repair, and export WAV with markers and regions (`cue ` plus `LIST adtl`, including 32-bit float).
+- **Do not claim** that markers work as splice points on any particular module (not tested on hardware).
+
+### VI-Control (Phase 2)
+
+- **Audience:** media composers.
+- **Verified posting path:** the main "Commercial Announcements" board is "for paying advertisers" (from \$19/month per the rules thread). Free or non-paying developers post in **"Commercial Announcements Tier 2"**. A "Members Professional Updates & Self-Promotion" board also exists.
+- **Hook:** docked video panel following the playhead; 5.1 and 7.1 surround with ITU-R BS.775 fold-down; MusicXML 3.1 score export; ATSC A/85 and EBU R128 delivery in one step; Kontakt 8 (VST3 and AU) passed our deep plug-in sweep on macOS.
+- **Caveats to state:**
+  - Find Cuts and saving audio back into video need ffmpeg installed separately.
+  - No AAF, OMF, or EDL interchange.
+  - No orchestral libraries are bundled.
+  - The audit is macOS-only, and other sample players have not been tested.
+
+### Gearspace (Phase 3)
+
+- **Audience:** working engineers.
+- **Verification gap:** automated visits got an anti-bot check, so rules and board names are unverified. **Read the rules and find the right board by hand.**
+- **Hook:** evidence over adjectives. Delivery specs with exact targets, the public plug-in audit, and the fuzzing ledger ([FUZZING.md](../FUZZING.md)).
+- **Why Phase 3:** a professional audience will judge the unsigned, unnotarized, "very raw" build harshly. Pass the stability gate in §6 first.
+
+### Cockos REAPER Forum (Phase 3)
+
+- **Audience:** REAPER power users.
+- **Verification gap:** automated visits got an anti-bot check. **Read the rules by hand before posting.**
+- **Angle:** a spectral repair companion rather than a REAPER replacement. Verified building blocks: Torqwave opens a file passed as an absolute path and Save writes it back in place in the same format.
+- **Before claiming a REAPER workflow:** test REAPER's external-editor setting with Torqwave by hand on each OS. Until then, only describe the building blocks.
+
+### HomeRecording.com (Phase 3)
+
+- **Audience:** musicians recording real instruments at home.
+- **Verified context:** boards include "Audio Software & DAWs", "Digital Recording & Computers", and "Newbies". The terms ban "spam or spam-like" content; no specific self-promotion rule was found, so ask the moderators.
+- **Hook:** record loop takes, comp them, clean noise, and master to Online -14 or -16 LUFS, free, with no subscription.
+- **Why Phase 3:** this audience needs installers that open without security warnings.
+
+### Sound On Sound forum (Phase 3)
+
+- **Audience:** serious home-studio owners and UK/EU engineers.
+- **Verified context:** the forum has Mixing, Mastering, and Post Production sections, Windows Music, and Recording: Gear+Techniques, plus a Rules page. Rules on product posts were not found automatically. **Read the Rules page by hand.**
+- **Hook:** EBU R128 delivery (-23 LUFS ±0.5, -1 dBTP) and published verification documents.
+- **Editorial pitch:** after the stability gate, send SOS a press release written by a person, with the limitations list attached.
+
+---
+
+## 6. Rollout and Measurement
+
+```mermaid
+flowchart LR
+    P1["Phase 1: Dec 2026<br/>KVR, r/linuxaudio,<br/>LinuxMusicians,<br/>r/AudioProgramming weekly"] --> P2["Phase 2: Jan to Feb 2027<br/>Freesound, r/edmproduction,<br/>Elektronauts, ModWiggler,<br/>VI-Control Tier 2"]
+    P2 --> G{"Stability gate"}
+    G --> P3["Phase 3<br/>Gearspace, REAPER forum,<br/>HomeRecording, SOS,<br/>r/musicproduction, r/WATMM weekly"]
+```
+
+**Stability gate (all must be true before Phase 3):**
+- macOS build notarized.
+- Windows build signed.
+- 0.25.x Windows and Linux GUIs hand-tested on physical hardware.
+- README no longer calls the build "VERY, VERY RAW".
+- Doc corrections in §8 merged.
+
+**Calendar notes:**
+- Black Friday was 2026-11-27, so December posts arrive just after the plug-in sale season. "Free, no subscription" needs no sale.
+- The 2027 NAMM Show runs January 26 to 30, 2027 (exhibits January 28 to 30, per namm.org). Don't schedule Phase 2 posts that week.
+
+**Measurement (public data only, no tracking):**
+
+| Signal | Source | 90-day goal |
+|---|---|---|
+| Downloads per release | `gh api repos/BobClawblaw/torqwave/releases` | 10x the current 9 to 22 per release |
+| Referring sites | GitHub Insights > Traffic (14-day window; take a snapshot weekly) | 5 or more audio communities among the top 10 referrers |
+| Stars | GitHub | 74 → 500 |
+| Actionable reports | New issues naming a plug-in or OS | 30 or more |
+| Community health | Posts removed or warnings received | Zero |
+
+Keep a weekly log: date, community, link, replies, issues opened, referrer count.
+
+---
+
+## 7. Not Verified: Do Not Claim
+
+- Traffic rankings or monthly visit estimates for any site.
+- Gearspace and REAPER forum sizes, rules, or board names; ModWiggler and Freesound forum rules; Sound On Sound rules on product posts.
+- Total Reddit membership (Reddit now shows weekly visitors or custom labels).
+- Torqwave as a REAPER external editor (not tested by hand).
+- WAV markers acting as splice points on any hardware sampler or Eurorack module.
+- Compatibility with Spitfire, BBC Symphony Orchestra, or other sample players not in the audit.
+- Kontakt 7 compatibility (the deep sweep recorded a VST3 crash).
+- Any Windows or Linux plug-in compatibility figures (the audit is macOS arm64 only).
+- Single-instance behavior on Windows or Linux (not implemented).
+- Native JACK support.
+- Bit-identity for all 3,685 patches (the identity fixture covers 3,627).
+- Before/after repair demos (none exist yet).
+
+---
+
+## 8. Documentation Corrections Found During Verification
+
+Campaigns link to these docs, so fix them before Phase 3:
+
+1. **README "Platform notes" says "ALSA (PipeWire/PulseAudio) and JACK".** The JACK device type is a label over the ALSA backend; there is no libjack client.
+2. **README and `Source/AiAssistant.cpp` say "100% WaveSynth bit-identity across all 3,627 patches".** Torqwave ships 3,685 patches; the 58 newer Complex patches are outside the identity fixture. CHANGELOG's wording ("all 3,627 existing") is accurate.
+3. **`docs/TORQCORE_VERIFICATION.md` per-format "not working" split (AU 34, VST3 62)** contradicts `plugin-audit-025.json` (AU 32, VST3 64). The totals agree.
+4. **`docs/TORQCORE_VERIFICATION.md` says Kontakt 7 passed 2/2 standalone,** but the deep sweep data records a Kontakt 7 VST3 crash (exit 70).
+5. **`Source/Main.cpp` comment** says a second Windows launch hands its command line to the running instance. No code does this, because `moreThanOneInstanceAllowed()` is never called.
+
+---
+
+## Sources (checked 2026-12-01)
+
+- Community pages: kvraudio.com/forum, kvraudio.com/submissions, kvraudio.com/devs; homerecording.com/bbs (statistics and terms); modwiggler.com/forum (index); elektronauts.com (`/about.json`, `/categories.json`, `/faq`); freesound.org (home page and forum); vi-control.net/community (Commercial Announcements board and rules thread); linuxmusicians.com (index and posting guidelines); soundonsound.com/forum; reddit.com subreddit sidebars and rules for the subs listed above; namm.org/thenammshow.
+- Anti-bot checks that blocked automated reading: gearspace.com, forum.cockos.com (and ModWiggler topic pages).
+- Repository evidence: files cited in §3, at HEAD `07030a41`.
