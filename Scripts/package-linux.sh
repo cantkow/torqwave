@@ -30,8 +30,17 @@ arch="$(uname -m)"
 generator="Unix Makefiles"
 command -v ninja > /dev/null && generator="Ninja"
 
+launcher_args=()
+if [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] || [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]; then
+    [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}")
+    [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}")
+elif [ -z "${TORQWAVE_NO_CCACHE:-}" ] && command -v ccache > /dev/null; then
+    ccache_bin="$(command -v ccache)"
+    launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${ccache_bin}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_bin}")
+fi
+
 echo "== Building Torqwave $version ($arch)"
-cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release
+cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release "${launcher_args[@]}"
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave"

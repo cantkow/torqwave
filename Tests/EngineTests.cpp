@@ -50,6 +50,7 @@
 #include "Release024Tests.h"
 #include "DecryptReal.h"
 #include "WaveSynthTests.h"
+#include "SynthClickTests.h"
 #include "Release023Tests.h"
 #include "DrumMachineTests.h"
 #include "PresetTests.h"
@@ -1466,154 +1467,205 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    int shardIndex = 0;   // 1-based when sharding, 0 when running all suites
+    int shardTotal = 1;
+    if (const auto shardArg = valueOf ("--shard"); shardArg.isNotEmpty())
+    {
+        const auto slash = shardArg.indexOfChar ('/');
+        if (slash <= 0 || slash + 1 >= shardArg.length())
+        {
+            std::cerr << "Invalid --shard value (expected i/N, e.g. 1/4): " << shardArg << std::endl;
+            return 2;
+        }
+        shardIndex = shardArg.substring (0, slash).getIntValue();
+        shardTotal = shardArg.substring (slash + 1).getIntValue();
+        if (shardIndex < 1 || shardTotal < 1 || shardIndex > shardTotal)
+        {
+            std::cerr << "Invalid --shard range (expected 1 <= i <= N): " << shardArg << std::endl;
+            return 2;
+        }
+    }
+
     std::cout << "Scan worker: " << TestUtils::appExecutable.getFullPathName() << std::endl;
 
     {
         AudioEngine engine;
-        runDocumentTests (engine);
-        runRecorderTests();
-        runMarkerTests (engine);
-        runConverterTests();
-        runCommandAuditTests();
-        runPlayheadTests();
-        runSpectralTests();
-        runLoudnessTests();
-        runSoundLibraryTests();
-        runEqTests();
-        runGraphicEqTests();
-        runMultibandTests();
-        runDynamicEqTests();
-        runExciterTests();
-        runMaximizerTests();
-        runTransientShaperTests();
-        runMatchEqTests();
-        runTonalBalanceTests();
-        runStatisticsTests();
-        runExtremeStretchTests();
-        runTimeFormatTests();
-        runDitherTests();
-        runDialogueIsolationTests();
-        runAdaptiveDenoiseTests();
-        runPlosiveTests();
-        runBreathTests();
-        runSpillTests();
-        runWowFlutterTests();
-        runSpectralRecoveryTests();
-        runRebalanceTests();
-        runAmbienceTests();
-        runDialogueContourTests();
-        runAzimuthTests();
-        runGuideTests();
-        runHomeTests();
-        runResumeTests();
-        runAiTests();
-        runCodecPreviewTests();
-        runDynamicsTests();
-        runModulationTests();
-        runReverbTests();
-        runConvolverTests();
-        runEffectPresetsTests();
-        runBuiltInEffectsTests (engine);
-        runNoiseTests();
-        runDereverbTests();
-        runLevellerTests();
-        runScrubberTests();
-        runCentreChannelTests();
-        runPhaseCorrectionTests();
-        runPitchCorrectionTests();
-        runClickTests();
-        runSessionTests (engine.formatManager);
-        runTrackEffectsTests();
-        runBusTests();
-        runSidechainTests();
-        runBatchTests (engine);
-        runSequencesTests (engine);
-        runEffectPreviewTests (engine);
-        runSurroundTests (engine);
-        runSurroundSessionTests (engine);
-        runSurroundEffectsTests (engine);
-        runSessionScrubTests (engine);
-        runVideoTests();
-        runProjectTests();
-        runAutomationTests (engine.formatManager);
-        runMultitrackViewTests (engine);
-        runMixDownTests (engine);
-        runEffectAutomationTests (engine.formatManager);
-        runTrackRecordingTests (engine.formatManager);
-        runCompTests (engine.formatManager);
-        runArrangerTests (engine.formatManager);
-        runAutomationModeTests (engine);
-        runDrumGridTests (engine.formatManager);
-        runMidiOutTests();
-        runControlSurfaceTests (engine);
-        runTempoFollowTests();
-        runSoundDesignTests (engine);
-        runPictureTests (engine);
-        runSmallPiecesTests (engine);
-        runSequenceTests (engine);
-        runCrossfadeTests (engine);
-        runMetronomeTests (engine.formatManager);
-        runMixerTests (engine);
-        runBounceTests();
-        runAuditionTests (engine);
-        runDockTests();
-        runOpenFilesTests();
-        runSettingsPanelTests();
-        runPanelTests();
-        runThemeTests();
-        runEditorBarTests();
-        runNavigationTests();
-        runRestorationTests();
-        runGeneratorTests();
-        runInstrumentTests (engine);
-        runSwarmGuitarTests (engine);
-        runSamplerTests (engine);
-        runDrumMachineTests (engine);
-        runSoundControlsTests();
-        runInstrumentTrackTests (engine);
-        runNoteEditorTests();
-        runDesktopGuiInteractionTests (engine);
-        runMidiInputTests();
-        runLossyFilesTests();
-        runFfmpegTests();
-        runFileInfoTests();
-        runSpectralShapeTests();
-        runDuckingTests();
-        runFadeHandleTests();
-        runTimeViewStripTests();
-        runRelease023Tests();
-        runMaschineKitTests();
-        runRelease024Tests();
-
         const bool headless = args.contains ("--headless");
 
-        if (! headless)
+        std::vector<std::function<void()>> suites;
+        suites.reserve (128);
+        suites.emplace_back ([&] { runDocumentTests (engine); });
+        suites.emplace_back ([] { runRecorderTests(); });
+        suites.emplace_back ([&] { runMarkerTests (engine); });
+        suites.emplace_back ([] { runConverterTests(); });
+        suites.emplace_back ([] { runCommandAuditTests(); });
+        suites.emplace_back ([] { runPlayheadTests(); });
+        suites.emplace_back ([] { runSpectralTests(); });
+        suites.emplace_back ([] { runLoudnessTests(); });
+        suites.emplace_back ([] { runSoundLibraryTests(); });
+        suites.emplace_back ([] { runEqTests(); });
+        suites.emplace_back ([] { runGraphicEqTests(); });
+        suites.emplace_back ([] { runMultibandTests(); });
+        suites.emplace_back ([] { runDynamicEqTests(); });
+        suites.emplace_back ([] { runExciterTests(); });
+        suites.emplace_back ([] { runMaximizerTests(); });
+        suites.emplace_back ([] { runTransientShaperTests(); });
+        suites.emplace_back ([] { runMatchEqTests(); });
+        suites.emplace_back ([] { runTonalBalanceTests(); });
+        suites.emplace_back ([] { runStatisticsTests(); });
+        suites.emplace_back ([] { runExtremeStretchTests(); });
+        suites.emplace_back ([] { runTimeFormatTests(); });
+        suites.emplace_back ([] { runDitherTests(); });
+        suites.emplace_back ([] { runDialogueIsolationTests(); });
+        suites.emplace_back ([] { runAdaptiveDenoiseTests(); });
+        suites.emplace_back ([] { runPlosiveTests(); });
+        suites.emplace_back ([] { runBreathTests(); });
+        suites.emplace_back ([] { runSpillTests(); });
+        suites.emplace_back ([] { runWowFlutterTests(); });
+        suites.emplace_back ([] { runSpectralRecoveryTests(); });
+        suites.emplace_back ([] { runRebalanceTests(); });
+        suites.emplace_back ([] { runAmbienceTests(); });
+        suites.emplace_back ([] { runDialogueContourTests(); });
+        suites.emplace_back ([] { runAzimuthTests(); });
+        suites.emplace_back ([] { runGuideTests(); });
+        suites.emplace_back ([] { runHomeTests(); });
+        suites.emplace_back ([] { runResumeTests(); });
+        suites.emplace_back ([] { runAiTests(); });
+        suites.emplace_back ([] { runCodecPreviewTests(); });
+        suites.emplace_back ([] { runDynamicsTests(); });
+        suites.emplace_back ([] { runModulationTests(); });
+        suites.emplace_back ([] { runReverbTests(); });
+        suites.emplace_back ([] { runConvolverTests(); });
+        suites.emplace_back ([] { runEffectPresetsTests(); });
+        suites.emplace_back ([&] { runBuiltInEffectsTests (engine); });
+        suites.emplace_back ([] { runNoiseTests(); });
+        suites.emplace_back ([] { runDereverbTests(); });
+        suites.emplace_back ([] { runLevellerTests(); });
+        suites.emplace_back ([] { runScrubberTests(); });
+        suites.emplace_back ([] { runCentreChannelTests(); });
+        suites.emplace_back ([] { runPhaseCorrectionTests(); });
+        suites.emplace_back ([] { runPitchCorrectionTests(); });
+        suites.emplace_back ([] { runClickTests(); });
+        suites.emplace_back ([&] { runSessionTests (engine.formatManager); });
+        suites.emplace_back ([] { runTrackEffectsTests(); });
+        suites.emplace_back ([] { runBusTests(); });
+        suites.emplace_back ([] { runSidechainTests(); });
+        suites.emplace_back ([&] { runBatchTests (engine); });
+        suites.emplace_back ([&] { runSequencesTests (engine); });
+        suites.emplace_back ([&] { runEffectPreviewTests (engine); });
+        suites.emplace_back ([&] { runSurroundTests (engine); });
+        suites.emplace_back ([&] { runSurroundSessionTests (engine); });
+        suites.emplace_back ([&] { runSurroundEffectsTests (engine); });
+        suites.emplace_back ([&] { runSessionScrubTests (engine); });
+        suites.emplace_back ([] { runVideoTests(); });
+        suites.emplace_back ([] { runProjectTests(); });
+        suites.emplace_back ([&] { runAutomationTests (engine.formatManager); });
+        suites.emplace_back ([&] { runMultitrackViewTests (engine); });
+        suites.emplace_back ([&] { runMixDownTests (engine); });
+        suites.emplace_back ([&] { runEffectAutomationTests (engine.formatManager); });
+        suites.emplace_back ([&] { runTrackRecordingTests (engine.formatManager); });
+        suites.emplace_back ([&] { runCompTests (engine.formatManager); });
+        suites.emplace_back ([&] { runArrangerTests (engine.formatManager); });
+        suites.emplace_back ([&] { runAutomationModeTests (engine); });
+        suites.emplace_back ([&] { runDrumGridTests (engine.formatManager); });
+        suites.emplace_back ([] { runMidiOutTests(); });
+        suites.emplace_back ([&] { runControlSurfaceTests (engine); });
+        suites.emplace_back ([] { runTempoFollowTests(); });
+        suites.emplace_back ([&] { runSoundDesignTests (engine); });
+        suites.emplace_back ([&] { runPictureTests (engine); });
+        suites.emplace_back ([&] { runSmallPiecesTests (engine); });
+        suites.emplace_back ([&] { runSequenceTests (engine); });
+        suites.emplace_back ([&] { runCrossfadeTests (engine); });
+        suites.emplace_back ([&] { runMetronomeTests (engine.formatManager); });
+        suites.emplace_back ([&] { runMixerTests (engine); });
+        suites.emplace_back ([] { runBounceTests(); });
+        suites.emplace_back ([&] { runAuditionTests (engine); });
+        suites.emplace_back ([] { runDockTests(); });
+        suites.emplace_back ([] { runOpenFilesTests(); });
+        suites.emplace_back ([] { runSettingsPanelTests(); });
+        suites.emplace_back ([] { runPanelTests(); });
+        suites.emplace_back ([] { runThemeTests(); });
+        suites.emplace_back ([] { runEditorBarTests(); });
+        suites.emplace_back ([] { runNavigationTests(); });
+        suites.emplace_back ([] { runRestorationTests(); });
+        suites.emplace_back ([] { runGeneratorTests(); });
+        suites.emplace_back ([&] { runInstrumentTests (engine, false); });
+        suites.emplace_back ([] { runInstrumentKeysTests(); });
+        suites.emplace_back ([&] { runWaveSynthTests (engine); });
+        suites.emplace_back ([] { runSignalConsoleTests(); });
+        suites.emplace_back ([&] { runSynthClickTests (engine); });
+        suites.emplace_back ([] { runWaveSynthBankTests(); });
+        suites.emplace_back ([&] { runSwarmGuitarTests (engine); });
+        suites.emplace_back ([&] { runSamplerTests (engine); });
+        suites.emplace_back ([&] { runDrumMachineTests (engine); });
+        suites.emplace_back ([] { runSoundControlsTests(); });
+        suites.emplace_back ([&] { runInstrumentTrackTests (engine); });
+        suites.emplace_back ([] { runNoteEditorTests(); });
+        suites.emplace_back ([&] { runDesktopGuiInteractionTests (engine); });
+        suites.emplace_back ([] { runMidiInputTests(); });
+        suites.emplace_back ([] { runLossyFilesTests(); });
+        suites.emplace_back ([] { runFfmpegTests(); });
+        suites.emplace_back ([] { runFileInfoTests(); });
+        suites.emplace_back ([] { runSpectralShapeTests(); });
+        suites.emplace_back ([] { runDuckingTests(); });
+        suites.emplace_back ([] { runFadeHandleTests(); });
+        suites.emplace_back ([] { runTimeViewStripTests(); });
+        suites.emplace_back ([] { runRelease023Tests(); });
+        suites.emplace_back ([] { runMaschineKitTests(); });
+        suites.emplace_back ([] { runRelease024Tests(); });
+        if (headless)
         {
-            // Scan the way the app does: on a background thread, with the message loop running.
-            std::atomic<bool> scanned { false };
-            std::thread scanThread ([&] { testScanner (engine, found); scanned = true; });
-            runUntil ([&] { return scanned.load(); }, 600000);
-            scanThread.join();
+            suites.emplace_back ([&]
+            {
+                if (found.isEmpty())
+                    for (auto& d : BuiltInEffects::getDescriptions())
+                        if (! d.isInstrument)
+                            found.add (d);
+
+                runPluginTests (engine);
+                testPluginMenu (found);
+            });
         }
 
-        // Without Apple's effects, with no plug-ins installed, or in --headless mode, check the menu and rack with Torqwave's own.
-        if (found.isEmpty())
-            for (auto& d : BuiltInEffects::getDescriptions())
-                if (! d.isInstrument)
-                    found.add (d);
+        size_t ran = 0;
+        for (size_t i = 0; i < suites.size(); ++i)
+        {
+            if (shardIndex == 0 || static_cast<int> (i % static_cast<size_t> (shardTotal)) == (shardIndex - 1))
+            {
+                suites[i]();
+                ++ran;
+            }
+        }
 
-        runPluginTests (engine);
-        testPluginMenu (found);
+        if (shardIndex > 0)
+            std::cout << "Shard " << shardIndex << "/" << shardTotal << ": ran " << ran << "/" << suites.size() << " suites" << std::endl;
 
         if (! headless)
         {
-            testDevice (engine);
-            testOutputLatency (engine);
-            runSurroundDeviceTests (engine);
-            runMasterRackDeviceTests (engine);
-            if (liveInput)
-                testLiveInput (engine);
-            testRack (engine, found);
+            if (shardIndex == 0 || shardIndex == 1)
+            {
+                // Scan the way the app does: on a background thread, with the message loop running.
+                std::atomic<bool> scanned { false };
+                std::thread scanThread ([&] { testScanner (engine, found); scanned = true; });
+                runUntil ([&] { return scanned.load(); }, 600000);
+                scanThread.join();
+
+                // Without Apple's effects, with no plug-ins installed, check the menu and rack with Torqwave's own.
+                if (found.isEmpty())
+                    for (auto& d : BuiltInEffects::getDescriptions())
+                        if (! d.isInstrument)
+                            found.add (d);
+
+                runPluginTests (engine);
+                testPluginMenu (found);
+                testDevice (engine);
+                testOutputLatency (engine);
+                runSurroundDeviceTests (engine);
+                runMasterRackDeviceTests (engine);
+                if (liveInput)
+                    testLiveInput (engine);
+                testRack (engine, found);
+            }
         }
     }
 

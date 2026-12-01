@@ -35,10 +35,23 @@ done
 version="$(sed -n 's/^project(Torqwave VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")"
 [ -n "$version" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
 
+generator="Unix Makefiles"
+command -v ninja > /dev/null && generator="Ninja"
+
+launcher_args=()
+if [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] || [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]; then
+    [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}")
+    [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}")
+elif [ -z "${TORQWAVE_NO_CCACHE:-}" ] && command -v ccache > /dev/null; then
+    ccache_bin="$(command -v ccache)"
+    launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${ccache_bin}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_bin}")
+fi
+
 echo "== Building Torqwave $version (arm64 and x86_64, macOS 13.0+)"
-cmake -S "$root" -B "$build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
-      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+      "${launcher_args[@]}"
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave.app"

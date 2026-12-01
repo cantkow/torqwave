@@ -231,7 +231,7 @@ void runPresetTests (AudioEngine& engine)
             {
                 ++perRole[f.xml->getStringAttribute ("role")];
 
-                if (f.file.getParentDirectory().getRelativePathFrom (presets) != f.xml->getStringAttribute ("role") + "/" + f.xml->getStringAttribute ("subRole"))
+                if (f.file.getParentDirectory().getRelativePathFrom (presets).replaceCharacter ('\\', '/') != f.xml->getStringAttribute ("role") + "/" + f.xml->getStringAttribute ("subRole"))
                     problems.add (f.file.getFileName() + ": not in its role's and sub-role's folder");
             }
 

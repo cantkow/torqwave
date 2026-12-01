@@ -582,7 +582,7 @@ namespace torq
         {
             std::error_code ec;
             auto rel = std::filesystem::relative (inner.nativePath(), dir.inner.nativePath(), ec);
-            return ec ? getFullPathName() : String (rel.generic_string());
+            return ec ? getFullPathName() : String (rel.make_preferred().string());
         }
         [[nodiscard]] bool isAChildOf (const File& potentialParent) const
         {

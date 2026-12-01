@@ -57,7 +57,7 @@ namespace
 
 }
 
-void runInstrumentTests (AudioEngine& engine)
+void runInstrumentTests (AudioEngine& engine, bool includeSynthSuites)
 {
     using namespace Instrument;
 
@@ -123,12 +123,15 @@ void runInstrumentTests (AudioEngine& engine)
     if (synth == nullptr)
         return;
 
-    // Torqwave Synth's engine, patches and window, and its clicks.
-    runInstrumentKeysTests();
-    runWaveSynthTests (engine);
-    runSignalConsoleTests();
-    runSynthClickTests (engine);
-    runWaveSynthBankTests();
+    if (includeSynthSuites)
+    {
+        // Torqwave Synth's engine, patches and window, and its clicks.
+        runInstrumentKeysTests();
+        runWaveSynthTests (engine);
+        runSignalConsoleTests();
+        runSynthClickTests (engine);
+        runWaveSynthBankTests();
+    }
 
     // Rendering through any instrument: latency dropped, a mono output on every channel, the notes delivered in order, stopping.
     {

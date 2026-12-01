@@ -171,8 +171,8 @@ else()
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
 endif()
 
-target_sources(Torqwave PRIVATE
-    Source/Main.cpp
+# Shared application library: compiled once and linked into both Torqwave and TorqwaveTests.
+add_library(TorqwaveLib OBJECT
     Source/AudioDocument.cpp
     Source/Markers.cpp
     Source/Metronome.cpp
@@ -353,7 +353,6 @@ target_sources(Torqwave PRIVATE
     Source/TrackInspector.cpp
     Source/PluginScanner.cpp
     Source/PluginCatalogue.cpp
-    Source/MainComponent.cpp
     Source/PitchEditor.cpp
     Source/NoteEditor.cpp
     Source/MidiInput.cpp
@@ -389,7 +388,11 @@ target_sources(Torqwave PRIVATE
     Source/GuideView.cpp
     Source/Home.cpp)
 
-target_compile_definitions(Torqwave PRIVATE
+target_sources(Torqwave PRIVATE
+    Source/Main.cpp
+    Source/MainComponent.cpp)
+
+target_compile_definitions(TorqwaveLib PUBLIC
     TORQ_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
     TORQ_APPLICATION_NAME_STRING="Torqwave"
     TORQ_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
@@ -402,8 +405,15 @@ add_custom_target(TorqwaveBuildStamp ALL
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/Scripts/build-stamp.cmake
     BYPRODUCTS ${TORQWAVE_STAMP_DIR}/TorqwaveBuildStamp.h
     COMMENT "Stamping the build")
-add_dependencies(Torqwave TorqwaveBuildStamp)
-target_include_directories(Torqwave PRIVATE ${TORQWAVE_STAMP_DIR})
+add_dependencies(TorqwaveLib TorqwaveBuildStamp)
+target_include_directories(TorqwaveLib PUBLIC ${TORQWAVE_STAMP_DIR})
+
+# Optional precompiled header for cold local builds without a compiler cache (ccache/sccache
+# skip PCH-compiled units, so leave this OFF whenever a compiler launcher is configured).
+option(TORQWAVE_ENABLE_PCH "Use a precompiled header for TorqwaveLib (disabled automatically when a compiler launcher is set)" OFF)
+if(TORQWAVE_ENABLE_PCH AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    target_precompile_headers(TorqwaveLib PUBLIC <torq/TorqHeader.h>)
+endif()
 
 # Clean-room zero-third-party TorqCore foundation (strictly isolated from JUCE).
 add_subdirectory(TorqCore)
@@ -469,7 +479,7 @@ add_custom_command(OUTPUT ${torqwave_samples_zip}
     VERBATIM)
 torqcore_add_binary_data(TorqwaveSamples NAMESPACE FactorySampleData HEADER_NAME FactorySampleData.h SOURCES ${torqwave_samples_zip})
 
-target_link_libraries(Torqwave PRIVATE
+target_link_libraries(TorqwaveLib PUBLIC
     TorqwaveArt
     TorqwavePresets
     TorqwaveSamples
@@ -482,11 +492,13 @@ target_link_libraries(Torqwave PRIVATE
 
 # Windows' own AAC encoder and AAC and Apple Lossless decoders (Media Foundation), for .m4a files.
 if(WIN32)
-    target_link_libraries(Torqwave PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
-    target_link_options(Torqwave PRIVATE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
+    target_link_libraries(TorqwaveLib PUBLIC mfplat mfuuid wmcodecdspuuid delayimp)
+    target_link_options(TorqwaveLib INTERFACE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
 elseif(APPLE)
-    target_link_libraries(Torqwave PRIVATE "-framework Security")
+    target_link_libraries(TorqwaveLib PUBLIC "-framework Security")
 endif()
+
+target_link_libraries(Torqwave PRIVATE TorqwaveLib)
 
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
 add_executable(TorqwaveTests)
@@ -624,221 +636,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/HomeTests.cpp
     Tests/ResumeTests.cpp
     Tests/AiTests.cpp
-    Tests/AiEval.cpp
-    Source/AiClient.cpp
-    Source/AiKeychain.cpp
-    Source/AiWorkspace.cpp
-    Source/AiSession.cpp
-    Source/AiDecrypt.cpp
-    Source/AiLibrary.cpp
-    Source/AiSequence.cpp
-    Source/InstrumentPresets.cpp
-    Source/AiCatalogue.cpp
-    Source/AiAssistant.cpp
-    Source/AudioDocument.cpp
-    Source/Markers.cpp
-    Source/Metronome.cpp
-    Source/AudioEdits.cpp
-    Source/Batch.cpp
-    Source/Sequences.cpp
-    Source/EffectPreview.cpp
-    Source/EffectDialog.cpp
-    Source/Surround.cpp
-    Source/Video.cpp
-    Source/FramePlayer.cpp
-    Source/Project.cpp
-    Source/PictureMap.cpp
-    Source/AudioFileIO.cpp
-    Source/GaplessMp3.cpp
-    Source/OfflineRender.cpp
-    Source/AudioEngine.cpp
-    Source/SampleRateConverter.cpp
-    Source/TimeStretch.cpp
-    Source/ExtremeStretch.cpp
-    Source/PhaseVocoder.cpp
-    Source/TrackTemplate.cpp
-    Source/SequenceFile.cpp
-    Source/SequenceKit.cpp
-    Source/SequenceMidi.cpp
-    Source/SequenceLibrary.cpp
-    Source/SequenceLibraryView.cpp
-    Source/SequencePropertiesDialog.cpp
-    Source/SequencePreview.cpp
-    Source/IdeaBoard.cpp
-    Source/IdeaBoardView.cpp
-    Source/NoteTools.cpp
-    Source/Notation.cpp
-    Source/Sequencer.cpp
-    Source/SequencerView.cpp
-    Source/UndoHistory.cpp
-    Source/Spectrogram.cpp
-    Source/SpectralEdit.cpp
-    Source/Loudness.cpp
-    Source/Delivery.cpp
-    Source/SoundLibrary.cpp
-    Source/SoundLibraryView.cpp
-    Source/SoundLibraryPreview.cpp
-    Source/SoundCategories.cpp
-    Source/SoundMetadata.cpp
-    Source/Equalizer.cpp
-    Source/GraphicEq.cpp
-    Source/Dynamics.cpp
-    Source/Multiband.cpp
-    Source/Modulation.cpp
-    Source/Reverb.cpp
-    Source/Convolver.cpp
-    Source/BuiltInEffects.cpp
-    Source/SwarmGuitar.cpp
-    Source/SwarmGuitarPresets.cpp
-    Source/DrumMaps.cpp
-    Source/SwarmGuitarEditor.cpp
-    Source/Sampler.cpp
-    Source/SamplerEditor.cpp
-    Source/SamplerTrack.cpp
-    Source/DrumMachine.cpp
-    Source/DrumPadEffects.cpp
-    Source/DrumMachineEditor.cpp
-    Source/DrumPadEffectsView.cpp
-    Source/BatteryKit.cpp
-    Source/MaschineKit.cpp
-    Source/MpcKit.cpp
-    Source/Sf2Import.cpp
-    Source/MassiveXImport.cpp
-    Source/DrumKitImport.cpp
-    Source/EffectPresets.cpp
-    Source/FactoryPresets.cpp
-    Source/ParametricEq.cpp
-    Source/EqDrawing.cpp
-    Source/DynamicEq.cpp
-    Source/Oversampling.cpp
-    Source/Exciter.cpp
-    Source/Maximizer.cpp
-    Source/TransientShaper.cpp
-    Source/MatchEq.cpp
-    Source/TonalBalance.cpp
-    Source/Statistics.cpp
-    Source/TimeFormat.cpp
-    Source/Dither.cpp
-    Source/DialogueIsolation.cpp
-    Source/AdaptiveDenoise.cpp
-    Source/Plosive.cpp
-    Source/Breath.cpp
-    Source/Spill.cpp
-    Source/WowFlutter.cpp
-    Source/SpectralRecovery.cpp
-    Source/Rebalance.cpp
-    Source/Ambience.cpp
-    Source/DialogueContour.cpp
-    Source/Azimuth.cpp
-    Source/CodecPreview.cpp
-    Source/NoiseReduction.cpp
-    Source/Dereverb.cpp
-    Source/CentreChannel.cpp
-    Source/PhaseCorrection.cpp
-    Source/PitchCorrection.cpp
-    Source/PitchEditor.cpp
-    Source/NoteEditor.cpp
-    Source/MidiInput.cpp
-    Source/InstrumentKeys.cpp
-    Source/AuditionPatterns.cpp
-    Source/MidiOut.cpp
-    Source/ControlSurface.cpp
-    Source/TempoFollow.cpp
-    Source/ClipEffects.cpp
-    Source/ClipEffectsPanel.cpp
-    Source/CrossfadePanel.cpp
-    Source/SoundDesign.cpp
-    Source/Picture.cpp
-    Source/FitTempoPanel.cpp
-    Source/MixScenes.cpp
-    Source/HardwareInsert.cpp
-    Source/Leveller.cpp
-    Source/Scrubber.cpp
-    Source/ClickRepair.cpp
-    Source/Session.cpp
-    Source/SessionMixer.cpp
-    Source/TrackEffects.cpp
-    Source/RackCopy.cpp
-    Source/Recorder.cpp
-    Source/SessionCollect.cpp
-    Source/SessionNotes.cpp
-    Source/LoadReadout.cpp
-    Source/SessionRecovery.cpp
-    Source/Resume.cpp
-    Source/KeyShortcuts.cpp
-    Source/AuditionPreview.cpp
-    Source/WindowPlaces.cpp
-    Source/Dock.cpp
-    Source/EditorBar.cpp
-    Source/TrackTools.cpp
-    Source/Navigation.cpp
-    Source/Restoration.cpp
-    Source/Generator.cpp
-    Source/Instrument.cpp
-    Source/LossyFiles.cpp
-    Source/AacWriter.cpp
-    Source/Mp4File.cpp
-    Source/MediaFoundation.cpp
-    Source/M4aFormat.cpp
-    Source/PacketReader.cpp
-    Source/Ffmpeg.cpp
-    Source/FileInfo.cpp
-    Source/OpenFiles.cpp
-    Source/SettingsPanel.cpp
-    Source/LevelsPanel.cpp
-    Source/Analysis.cpp
-    Source/Theme.cpp
-    Source/SoundControls.cpp
-    Source/WaveTables.cpp
-    Source/WaveSynth.cpp
-    Source/CreativeEffects.cpp
-    Source/MidiEffects.cpp
-    Source/AudioToMidi.cpp
-    Source/SfzImport.cpp
-    Source/TrackModulators.cpp
-    Source/ClapHost.cpp
-    Source/WaveSynthFavourites.cpp
-    Source/SignalConsole.cpp
-    Source/SignalConsoleView.cpp
-    Source/Decrypt.cpp
-    Source/DecryptView.cpp
-    Source/DecryptPatches.cpp
-    Source/DecryptedView.cpp
-    Source/WaveSynthPatches.cpp
-    Source/WaveSynthPatchBank.cpp
-    Source/WaveSynthPatchBank2.cpp
-    Source/WaveSynthPatchesLayered.cpp
-    Source/WaveSynthPatchesLayeredPads.cpp
-    Source/WaveSynthPatchesLayeredSequences.cpp
-    Source/WaveSynthPatchesLayeredStabs.cpp
-    Source/WaveSynthPatchesLayeredPlucks.cpp
-    Source/WaveSynthPatchesLayeredHits.cpp
-    Source/WaveSynthPatchesLayeredRisers.cpp
-    Source/WaveSynthPatchesComplex.cpp
-    Source/WaveSynthEditor.cpp
-    Source/FileFades.cpp
-    Source/FileChecks.cpp
-    Source/LoadingScreen.cpp
-    Source/TransportBar.cpp
-    Source/WaveformView.cpp
-    Source/SessionOverview.cpp
-    Source/TimeViewStrip.cpp
-    Source/FileOverview.cpp
-    Source/SessionRecording.cpp
-    Source/Bounce.cpp
-    Source/ClipList.cpp
-    Source/MarkerTable.cpp
-    Source/ClipProperties.cpp
-    Source/TrackInspector.cpp
-    Source/PluginScanner.cpp
-    Source/PluginCatalogue.cpp
-    Source/MixerView.cpp
-    Source/SurroundPad.cpp
-    Source/RackView.cpp
-    Source/MultitrackView.cpp
-    Source/Guide.cpp
-    Source/GuideView.cpp
-    Source/Home.cpp)
+    Tests/AiEval.cpp)
 # Plug-in bundles that misbehave on purpose, for the scan tests (see Tests/TestBundle.cpp).
 # On Windows each is a .vst3 DLL; the generator expression keeps multi-config builds from adding a
 # configuration folder. IntelOnlyBundle there is a bundle folder holding only 32-bit (x86-win) code.
@@ -900,26 +698,8 @@ target_compile_definitions(HangingBundle PRIVATE TEST_BUNDLE_HANGS=1)
 target_compile_definitions(CrashingBundle PRIVATE TEST_BUNDLE_CRASHES=1)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_TEST_BUNDLES="${CMAKE_BINARY_DIR}/TestBundles")
 
-get_target_property(torqwave_defs Torqwave COMPILE_DEFINITIONS)
-target_compile_definitions(TorqwaveTests PRIVATE ${torqwave_defs})
 add_dependencies(TorqwaveTests Torqwave)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_APP_EXECUTABLE="$<TARGET_FILE:Torqwave>")
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_include_directories(TorqwaveTests PRIVATE ${TORQWAVE_STAMP_DIR})
 
-if(WIN32)
-    target_link_libraries(TorqwaveTests PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
-    target_link_options(TorqwaveTests PRIVATE /DELAYLOAD:mfplat.dll)
-elseif(APPLE)
-    target_link_libraries(TorqwaveTests PRIVATE "-framework Security")
-endif()
-target_link_libraries(TorqwaveTests PRIVATE
-    TorqwaveArt
-    TorqwavePresets
-    TorqwaveSamples
-    TorqwaveGuide
-    TorqwaveLame
-    TorqwaveStretch
-    TorqwaveClap
-    TorqCore
-    TorqwaveSqlite)
+target_link_libraries(TorqwaveTests PRIVATE TorqwaveLib)

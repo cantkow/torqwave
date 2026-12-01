@@ -37,6 +37,16 @@ foreach ($tool in "cmake", "ninja", "cl") {
 
 Write-Host "== Building Torqwave $version (x64)"
 $configure = @("-S", $root, "-B", $build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
+if ($env:CMAKE_C_COMPILER_LAUNCHER -or $env:CMAKE_CXX_COMPILER_LAUNCHER) {
+    if ($env:CMAKE_C_COMPILER_LAUNCHER)   { $configure += "-DCMAKE_C_COMPILER_LAUNCHER=$env:CMAKE_C_COMPILER_LAUNCHER" }
+    if ($env:CMAKE_CXX_COMPILER_LAUNCHER) { $configure += "-DCMAKE_CXX_COMPILER_LAUNCHER=$env:CMAKE_CXX_COMPILER_LAUNCHER" }
+} elseif (-not $env:TORQWAVE_NO_CCACHE) {
+    $ccache = Get-Command ccache -ErrorAction SilentlyContinue
+    if ($ccache) {
+        $configure += "-DCMAKE_C_COMPILER_LAUNCHER=$($ccache.Source)"
+        $configure += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($ccache.Source)"
+    }
+}
 & cmake @configure
 if ($LASTEXITCODE -ne 0) { throw "configuring failed" }
 & cmake --build $build --config Release -j $Jobs
