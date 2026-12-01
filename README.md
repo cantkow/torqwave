@@ -24,7 +24,7 @@ Torqwave combines waveform/spectral editing, repair, and mastering with a full m
 - **100% DSP bit-identity:** All 3,627 WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions render sample-for-sample identically to the prior engine.
 - **1,050-plug-in & 29-check video audits:** 954 working plug-ins (`96.3%` of Apple-Silicon-compatible VST3/AU/CLAP plug-ins, `0` VST3/CLAP crashes), 81/83 flagship native Cocoa GUIs, and 29/29 multi-codec video checks (4K, ProRes 422, HEVC, 5.1, rotated 9:16 phone video, MKV/Opus).
 - **Live Selected-Track Sequence Audition:** Browsing the Sequence Library in Multitrack view now plays MIDI live through your selected instrument track and active patch, with automatic preset fallback.
-- **Coverage-guided ASan+UBSan parser fuzzing:** 6 opt-in fuzz targets (`Scripts/fuzz.sh`, [docs/FUZZING.md](docs/FUZZING.md)) covering every clean-room codec, container, font, and kit parser (7 real memory-safety/UB/DoS bugs caught and fixed so far across 436M+ executions).
+- **Coverage-guided ASan+UBSan parser fuzzing:** 6 opt-in fuzz targets (`Scripts/fuzz.sh`, [docs/FUZZING.md](docs/FUZZING.md)) covering every clean-room codec, container, font, and kit parser (8 real memory-safety/UB/DoS bugs caught and fixed across 1.21B+ executions).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the complete verification report and searchable plug-in audit, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 

@@ -71,8 +71,8 @@ def fmt_short_execs(n: int) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY)
-    ap.add_argument("--prior-execs", type=int, default=441_100_000,
-                    help="Cumulative executions from earlier completed campaigns (Smoke #1 + Overnight #1)")
+    ap.add_argument("--prior-execs", type=int, default=1_213_369_568,
+                    help="Cumulative executions from earlier completed campaigns (Smoke #1 + Campaign #1 + Campaign #2)")
     args = ap.parse_args()
 
     if not args.summary.exists():
@@ -101,7 +101,7 @@ def main():
         "<!-- fuzz-live:start -->",
         f"*Last synced from live campaign telemetry: **{now_str}** (`overnight-{info['stamp']}`, **{info['status']}**, elapsed: {info['elapsed']}).*",
         "",
-        "### Current Campaign (#2: Continuous macOS `arm64`, Post-Remediation)",
+        "### Current Campaign (#3: Continuous macOS `arm64`, Post-FUZZ-008 Remediation)",
         "",
         "| Target | Status | Executions | Speed | Edge Coverage | Corpus Files | Findings |",
         "|---|---|---:|---:|---:|---:|---:|",
@@ -121,7 +121,8 @@ def main():
         "|---|---|---|---:|---|",
         "| **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |",
         "| **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |",
-        f"| **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | {fmt_short_execs(info['total_execs'])} and climbing | Running continuously on all 6 rebuilt targets, carrying forward all accumulated corpus seeds. Current findings: **{info['total_crashes']}**. |",
+        "| **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (45 min) | 772.3M+ (`fuzz_data_formats` 548.5M, `fuzz_markers_csv` 120.3M, `fuzz_audio_codecs` 75.4M, `fuzz_ni_importers` 13.3M, `fuzz_sampler_importers` 12.0M, `fuzz_truetype` 2.8M) | Zero findings across 5 targets (`fuzz_data_formats`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_markers_csv`). Caught **FUZZ-008** (`FlacCodec` stereo decorrelation signed overflow & shift UB on a 225-byte input after 64.5M audio-codec execs); fixed, replayed cleanly, and passed `TorqCoreTests` (205/205). |",
+        f"| **Continuous Campaign #3** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | {fmt_short_execs(info['total_execs'])} and climbing | Running continuously on all 6 freshly patched targets, carrying forward all accumulated corpus seeds. Current findings: **{info['total_crashes']}**. |",
         "<!-- fuzz-live:end -->",
     ]
     new_block = "\n".join(lines)
