@@ -1503,6 +1503,7 @@ MainComponent::MainComponent()
     multitrack.onFlattenComp = [this] (torq::uint32 clipId) { flattenComp (clipId); };
     multitrack.onEditPlugin = [this] (torq::AudioPluginInstance& p) { showEditor (p); };
     multitrack.onEditNotes = [this] (torq::uint32 trackId, torq::uint32 clipId) { showNoteClipDialog (trackId, clipId); };
+    multitrack.onOpenSpatialMonitor = [this] { if (dock != nullptr) dock->show (Panels::spatial); };
     multitrack.onOpenNotes = [this] (torq::uint32 clipId)
     {
         multitrack.selectNoteClip (clipId);
@@ -15230,6 +15231,152 @@ void MainComponent::showAskTorqwave (bool onSequence)
     askWindow->toFront (true);
 }
 
+std::vector<Ai::Workspace::UiEntry> MainComponent::buildAiUiCatalog()
+{
+    std::vector<Ai::Workspace::UiEntry> catalog;
+
+    // Map command IDs to open_panel IDs where applicable so Ask Torq knows which menus can be opened directly.
+    const auto panelIdForCommand = [] (torq::CommandID id) -> torq::String
+    {
+        switch (id)
+        {
+            case cmdShowScore:           return "score";
+            case cmdShowPianoRoll:       return "pianoRoll";
+            case cmdShowSpatialMonitor:  return "spatial";
+            case cmdMixer:               return "mixer";
+            case cmdTrackInspector:      return "inspector";
+            case cmdShowRack:            return "rack";
+            case cmdShowKeyboard:        return "keyboard";
+            case cmdShowSequencer:       return "sequencer";
+            case cmdShowSequenceLibrary: return "sequenceLibrary";
+            case cmdShowIdeaBoard:       return "ideaBoard";
+            case cmdShowSoundLibrary:    return "soundLibrary";
+            case cmdShowFiles:           return "files";
+            case cmdShowLevels:          return "levels";
+            case cmdShowSpectrum:        return "spectrum";
+            case cmdShowPhase:           return "phase";
+            case cmdShowTonalBalance:    return "tonalBalance";
+            case cmdShowStatistics:      return "statistics";
+            case cmdShowVideo:           return "video";
+            case cmdShowPitchEditor:     return "pitch";
+            case cmdShowSelectionPanel:  return "selection";
+            case cmdClipProperties:      return "clipProperties";
+            case cmdClipList:            return "clipList";
+            case cmdMarkerList:          return "markers";
+            case cmdUndoHistory:         return "history";
+            case cmdSessionNotes:        return "notes";
+            case cmdOpenTrackInstrument: return "trackInstrument";
+            case cmdControlSurface:      return "controlSurface";
+            case cmdAudioSettings:       return "audioSettings";
+            case cmdPlugins:             return "plugins";
+            case cmdKeyShortcuts:        return "shortcuts";
+            case cmdSettings:            return "settings";
+            case cmdUserGuide:           return "userGuide";
+            default:                     return {};
+        }
+    };
+
+    std::function<void (const torq::PopupMenu&, const torq::String&)> walkMenu;
+    walkMenu = [this, &catalog, &panelIdForCommand, &walkMenu] (const torq::PopupMenu& menu, const torq::String& prefix)
+    {
+        torq::String section;
+
+        for (const auto& it : menu.getItems())
+        {
+            if (it.isSeparator)
+                continue;
+
+            if (it.isSectionHeader)
+            {
+                section = it.text.trim();
+                continue;
+            }
+
+            const auto label = it.text.trim();
+            if (label.isEmpty())
+                continue;
+
+            const auto path = prefix + (section.isNotEmpty() ? " > [" + section + "] > " : " > ") + label;
+
+            if (it.subMenu != nullptr && it.subMenu->getNumItems() > 0)
+            {
+                walkMenu (*it.subMenu, path);
+                continue;
+            }
+
+            Ai::Workspace::UiEntry entry;
+            entry.kind = "menu";
+            entry.path = path;
+            entry.enabled = it.isEnabled;
+            entry.ticked = it.isTicked;
+
+            if (it.commandId != 0)
+            {
+                entry.panelId = panelIdForCommand (it.commandId);
+
+                if (const auto* info = commands.getCommandForID (it.commandId))
+                    entry.description = info->description;
+
+                if (auto* km = commands.getKeyMappings())
+                {
+                    const auto keys = km->getKeyPressesAssignedToCommand (it.commandId);
+                    torq::StringArray keyNames;
+                    for (const auto& k : keys)
+                        keyNames.add (KeyShortcuts::describe (k));
+                    entry.shortcut = keyNames.joinIntoString (", ");
+                }
+            }
+
+            if (entry.shortcut.isEmpty() && it.shortcutKeyDescription.isNotEmpty())
+                entry.shortcut = it.shortcutKeyDescription;
+
+            catalog.push_back (std::move (entry));
+        }
+    };
+
+    // 1. Walk every live top-level menu in the application menu bar.
+    const auto topMenus = getMenuBarNames();
+    for (int i = 0; i < topMenus.size(); ++i)
+        walkMenu (getMenuForIndex (i, topMenus[i]), topMenus[i]);
+
+    // 2. Walk every section and option in File > Settings... (live values & help text).
+    const auto model = makeSettingsModel();
+    for (const auto& sec : model)
+    {
+        for (const auto& item : sec.items)
+        {
+            if (item.label.isEmpty())
+                continue;
+
+            Ai::Workspace::UiEntry entry;
+            entry.kind = "settings";
+            entry.path = "File > Settings... > " + sec.name + " > " + item.label;
+            entry.panelId = "settings";
+
+            torq::String desc = item.help;
+            if (item.kind == Settings::Item::Kind::toggle && item.getBool != nullptr)
+                desc << (desc.isNotEmpty() ? " " : "") << "(Currently: " << (item.getBool() ? "On" : "Off") << ")";
+            else if (item.kind == Settings::Item::Kind::choice && item.getChoice != nullptr)
+            {
+                const int cur = item.getChoice();
+                const auto curName = torq::isPositiveAndBelow (cur, item.choices.size()) ? item.choices[cur] : torq::String();
+                if (curName.isNotEmpty())
+                    desc << (desc.isNotEmpty() ? " " : "") << "(Currently: " << curName << "; choices: " << item.choices.joinIntoString (", ") << ")";
+            }
+            else if (item.kind == Settings::Item::Kind::number && item.getNumber != nullptr)
+            {
+                desc << (desc.isNotEmpty() ? " " : "") << "(Currently: " << torq::String (item.getNumber(), item.decimals)
+                     << (item.unit.isNotEmpty() ? " " + item.unit : torq::String()) << ")";
+            }
+
+            entry.description = desc.trim();
+            catalog.push_back (std::move (entry));
+        }
+    }
+
+    return catalog;
+}
+
 std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
 {
     auto& doc = engine.document;
@@ -15249,6 +15396,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
         start.sequence = Ai::SequencerLink::contextFor (*sequencer, pluginCatalogue.get(), sessionTempo, session->tracks.empty() ? torq::String() : session->musicalKey);
         start.plugins = engine.knownPlugins.getTypes();
         start.catalogue = pluginCatalogue.get();
+        start.uiCatalog = buildAiUiCatalog();
         return start;
     }
 
@@ -15275,6 +15423,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
                 start.effects[t.id] = std::move (chain);
 
         start.catalogue = pluginCatalogue.get();
+        start.uiCatalog = buildAiUiCatalog();
         return start;
     }
 
@@ -15294,6 +15443,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
     start.rack = engine.createRackXml();
     start.formats = &engine.pluginFormatManager;
     start.catalogue = pluginCatalogue.get();
+    start.uiCatalog = buildAiUiCatalog();
     return start;
 }
 
@@ -15309,6 +15459,36 @@ torq::String MainComponent::applyAiPlan (Ai::Workspace& w, const torq::String& r
             {
                 if (action.show)
                     commands.invokeDirectly (cmdOpenTrackInstrument, true);
+            }
+            else if (action.panel == "controlSurface")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdControlSurface, true);
+            }
+            else if (action.panel == "audioSettings")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdAudioSettings, true);
+            }
+            else if (action.panel == "plugins")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdPlugins, true);
+            }
+            else if (action.panel == "shortcuts")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdKeyShortcuts, true);
+            }
+            else if (action.panel == "settings")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdSettings, true);
+            }
+            else if (action.panel == "userGuide")
+            {
+                if (action.show)
+                    commands.invokeDirectly (cmdUserGuide, true);
             }
             else if (action.panel == "soundLibrary")
             {

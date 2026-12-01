@@ -26,6 +26,17 @@ namespace Ai
     class Workspace
     {
     public:
+        struct UiEntry
+        {
+            torq::String kind;          // "menu", "context_menu", "panel", "settings"
+            torq::String path;          // e.g. "Multitrack > Automation > Write Automation"
+            torq::String shortcut;      // e.g. "W" or "Cmd+Shift+S"
+            torq::String description;   // command description, option help, or UI guidance
+            torq::String panelId;       // optional open_panel id when openable via open_panel
+            bool enabled = true;
+            bool ticked = false;
+        };
+
         struct Start
         {
             AudioDocument::Snapshot audio;
@@ -37,6 +48,10 @@ namespace Ai
             std::unique_ptr<torq::XmlElement> rack;           // AudioEngine::createRackXml(); none: empty
             torq::AudioPluginFormatManager* formats = nullptr; // none: no plug-in tools
             PluginCatalogue* catalogue = nullptr;              // what is known of the plug-ins; none: nothing
+
+            /** Live snapshot of Torqwave's menus, settings, panels, and shortcuts for Ask Torq's
+                search_ui tool (merged with default context-menu and panel guidance). */
+            std::vector<UiEntry> uiCatalog;
 
             /** A multitrack session to work on in place of a file: the session tools (AiSession)
                 and the plug-in look tools, with no audio. */
@@ -123,9 +138,12 @@ namespace Ai
         /** Panel/window actions to execute when the plan is applied (not part of the audio undo step). */
         const std::vector<PanelAction>& getPanelActions() const noexcept  { return panelActions; }
 
-        /** Resolves a friendly panel name ("score", "notation", "piano roll", "mixer", etc.) to a canonical
+        /** Resolves a friendly panel name ("score", "notation", "piano roll", "mixer", "spatial", etc.) to a canonical
             panel key + human title; returns empty strings if unknown. */
         static std::pair<torq::String, torq::String> resolvePanelName (const torq::String& name);
+
+        /** Built-in context-menu, panel, and options reference merged into search_ui results. */
+        static std::vector<UiEntry> defaultUiCatalog();
 
         /** The plan so far: one line for each change, in order. */
         const torq::StringArray& getSteps() const noexcept          { return steps; }
@@ -184,6 +202,7 @@ namespace Ai
         torq::var removePlugin (const torq::var&);
         torq::var applyChain (const torq::var&);
         torq::var openPanel (const torq::var&);
+        torq::var searchUi (const torq::var&) const;
 
         /** [start, end) from the call's "start" and "end" in seconds, or the selection, or the whole
             file. Sets error for times outside the file or backwards. */
@@ -211,6 +230,7 @@ namespace Ai
         std::shared_ptr<const torq::XmlElement> rendered;
         torq::StringArray steps;
         std::vector<PanelAction> panelActions;
+        std::vector<UiEntry> uiCatalog;
         std::unique_ptr<SessionTools> sessionTools;
         std::unique_ptr<SequenceTools> sequenceTools;
     };

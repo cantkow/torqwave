@@ -3,11 +3,12 @@
 #include "AudioEngine.h"
 #include "SurroundPad.h"
 
-/** Dockable / floating 3D Spatial Renderer & ADM BWF Monitor panel (Window > Spatial Renderer).
-    Displays a real-time 3D isometric room cube with the 7.1.2 bed speakers and moving 3D objects,
-    monitoring format selector (Binaural, Stereo, 5.1, 7.1, 7.1.2, 7.1.4, 9.1.6), selected-track
-    Bed/Object & Elevation Z / Size / Binaural Distance controls, live Atmos delivery metering
-    (-18 LUFS / -1.0 dBTP), and one-click ADM BWF export & import. */
+/** Dockable / floating 3D Spatial Renderer & ADM BWF Monitor panel (Window > Spatial Monitor).
+    Displays a real-time orbitable 3D room cube with the 7.1.2 bed speakers and moving 3D objects,
+    camera presets (3D, Top, Front, Side) plus free Right/Alt-drag orbit, monitoring format selector
+    (Binaural, Stereo, 5.1, 7.1, 7.1.2, 7.1.4, 9.1.6), selected-track Bed/Object & Elevation Z / Size /
+    Binaural Distance controls, live Atmos delivery metering (-18 LUFS / -1.0 dBTP), and one-click
+    ADM BWF export & import. */
 class SpatialMonitorView final : public torq::Component,
                                  private torq::Timer
 {
@@ -23,9 +24,27 @@ public:
     void resized() override;
     void mouseDown (const torq::MouseEvent&) override;
     void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
     void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
+    /** Orbit camera angles in radians (yaw: horizontal rotation around Z; pitch: tilt above floor). */
+    void setCameraAngles (float yawRadians, float pitchRadians);
+    void resetCamera();
+    float getCameraYaw() const noexcept   { return camYaw; }
+    float getCameraPitch() const noexcept { return camPitch; }
+
 private:
+    static constexpr float defaultYaw   = -0.38f;
+    static constexpr float defaultPitch =  0.48f;
+
+    struct Projected
+    {
+        torq::Point<float> pt;
+        float depth = 0.0f;
+    };
+
+    Projected project3D (float x, float y, float z, torq::Rectangle<float> box) const noexcept;
     void timerCallback() override;
     void syncFromSession();
     void applyTrackPan (const SurroundPan& p, const torq::String& desc, bool merge = false);
@@ -41,6 +60,12 @@ private:
     torq::TextButton exportBtn { "Export ADM BWF..." };
     torq::TextButton importBtn { "Import ADM BWF..." };
 
+    // 3D Room camera preset buttons (top-right inside room viewport)
+    torq::TextButton cam3DBtn    { "3D" };
+    torq::TextButton camTopBtn   { "Top" };
+    torq::TextButton camFrontBtn { "Front" };
+    torq::TextButton camSideBtn  { "Side" };
+
     torq::Label trackTitle;
     torq::ComboBox roleBox;
     torq::ComboBox binauralBox;
@@ -55,4 +80,12 @@ private:
     torq::Rectangle<int> meterBounds;
     torq::uint32 lastTrackId = 0;
     bool syncing = false;
+
+    float camYaw = defaultYaw;
+    float camPitch = defaultPitch;
+    bool orbitingCamera = false;
+    bool draggingObject = false;
+    torq::Point<float> orbitStartMouse;
+    float orbitStartYaw = defaultYaw;
+    float orbitStartPitch = defaultPitch;
 };

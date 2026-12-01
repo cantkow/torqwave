@@ -7,6 +7,7 @@
 #include "../Source/Session.h"
 #include "../Source/SessionMixer.h"
 #include "../Source/SpatialMonitorView.h"
+#include "../Source/MultitrackView.h"
 #include "../Source/SpatialRenderer.h"
 #include "../Source/Surround.h"
 #include <cmath>
@@ -333,15 +334,59 @@ void runSpatialAdmTests (AudioEngine& engine)
                "ADM safety & BS.1770-4: malformed ADM rejected safely; 7.1.4 loudness excludes LFE identically");
     }
 
-    // 8. SpatialMonitorView UI Headless Smoke (layout + 3D wireframe paint)
+    // 8. SpatialMonitorView UI Headless Smoke (layout, 3D camera orbit/presets, and paint)
     {
         SpatialMonitorView view (engine, [] () -> torq::uint32 { return 0; });
         view.setSize (720, 420);
         view.refresh();
+        const float defYaw = view.getCameraYaw();
+        const float defPitch = view.getCameraPitch();
+        view.setCameraAngles (1.25f, 1.52f);   // Top-down / rotated
+        const bool rotatedOk = std::abs (view.getCameraYaw() - 1.25f) < 1e-4f
+                            && std::abs (view.getCameraPitch() - 1.52f) < 1e-4f;
+        view.setCameraAngles (0.0f, 99.0f);    // Clamps pitch safely
+        const bool clampedOk = view.getCameraPitch() <= 1.55f && view.getCameraPitch() >= 0.04f;
+        view.resetCamera();
+        const bool resetOk = std::abs (view.getCameraYaw() - defYaw) < 1e-4f
+                          && std::abs (view.getCameraPitch() - defPitch) < 1e-4f;
+
         torq::Image img (torq::Image::ARGB, 720, 420, true);
         torq::Graphics g (img);
         view.paintEntireComponent (g, true);
-        check (view.getWidth() == 720 && view.getHeight() == 420,
-               "SpatialMonitorView UI: lays out and paints 3D room wireframe, 7.1.2 speakers, controls, and Atmos meter cleanly");
+        check (view.getWidth() == 720 && view.getHeight() == 420 && rotatedOk && clampedOk && resetOk,
+               "SpatialMonitorView UI: lays out, orbits/clamps/resets 3D room camera, and paints 7.1.2 speakers, controls, and Atmos meter cleanly");
+    }
+
+    // 9. Track Right-Click Context Menus expose Automation & 3D Spatial directly
+    {
+        SessionState s = SessionState::newEmpty (48000.0);
+        SessionEdits::setSpatial (s, true);
+        auto& tr = s.addTrack();
+        tr.name = "Lead Vox";
+        const auto trId = tr.id;
+        s.addMaster();
+        engine.session.reset (std::move (s), {});
+
+        MultitrackView mv (engine);
+        mv.setSize (900, 400);
+
+        const auto autoMenu = mv.automationMenuFor (trId);
+        const auto spatMenu = mv.spatialMenuFor (trId);
+        const auto laneMenu = mv.laneMenuAt ({ 300, 70 });
+
+        auto hasText = [] (const torq::PopupMenu& m, const torq::String& needle)
+        {
+            for (const auto& it : m.getItems())
+                if (it.text.contains (needle))
+                    return true;
+            return false;
+        };
+
+        const bool autoOk = hasText (autoMenu, "Show Volume Envelope") && hasText (autoMenu, "Show Surround / 3D Envelope");
+        const bool spatOk = hasText (spatMenu, "Route as 3D Object") && hasText (spatMenu, "Binaural Room") && hasText (spatMenu, "Open 3D Spatial Monitor");
+        const bool laneOk = hasText (laneMenu, "Automation") && hasText (laneMenu, "3D Spatial");
+
+        check (autoOk && spatOk && laneOk,
+               "Multitrack track context menu: right-clicking a track exposes Automation (incl. 3D Surround envelopes) and 3D Spatial routing");
     }
 }

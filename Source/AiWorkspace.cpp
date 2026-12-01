@@ -321,8 +321,14 @@ torq::var Workspace::toolDefinitions()
     "parameters": { "type": "object", "properties": { "slot": { "type": "integer" } }, "required": ["slot"] } },
   { "name": "apply_chain", "description": "Render a range through the chain's plug-ins into the audio, then empty the chain (as Apply Effects Rack does), so they aren't heard twice.",
     "parameters": { "type": "object", "properties": { RANGE } } },
-  { "name": "open_panel", "description": "Show or hide a Torqwave Window menu panel or window (score, piano_roll, mixer, track_inspector, effects_rack, keyboard, sequencer, sequence_library, idea_board, sound_library, files, levels, spectrum, phase, tonal_balance, statistics, video, pitch_editor, selection, clip_properties, clip_list, markers, undo_history, session_notes, or track_instrument).",
-    "parameters": { "type": "object", "properties": { "panel": { "type": "string" }, "show": { "type": "boolean" } }, "required": ["panel"] } }
+  { "name": "open_panel", "description": "Show or hide a Torqwave panel, window, or settings dialog (score, piano_roll, spatial, mixer, track_inspector, effects_rack, keyboard, sequencer, sequence_library, idea_board, sound_library, files, levels, spectrum, phase, tonal_balance, statistics, video, pitch_editor, selection, clip_properties, clip_list, markers, undo_history, session_notes, track_instrument, control_surface, audio_settings, plugins, shortcuts, settings, or user_guide).",
+    "parameters": { "type": "object", "properties": { "panel": { "type": "string" }, "show": { "type": "boolean" } }, "required": ["panel"] } },
+  { "name": "search_ui", "description": "Search Torqwave's live menus, submenus, keyboard shortcuts, settings/options, panels, and right-click context menus. Always call this when the user asks where a menu item, option, setting, shortcut, panel, or UI control lives.",
+    "parameters": { "type": "object", "properties": {
+      "query": { "type": "string", "description": "keywords to search for, e.g. \"automation\", \"spatial\", \"binaural\", \"adm\", \"midi learn\", \"theme\", \"export\", or \"rotate\". Empty lists top items in category." },
+      "category": { "type": "string", "enum": ["all", "menu", "context_menu", "panel", "settings"], "description": "optional filter" },
+      "limit": { "type": "integer", "description": "max results, default 20, up to 50" }
+    } } }
 ])";
 
         torq::StringArray kinds;
@@ -364,7 +370,8 @@ torq::String Workspace::instructions()
            "parameters; you can't see or use their windows, so say when a plug-in needs something only its window offers. To "
            "choose a plug-in, read the summaries list_plugins gives and describe_plugin, and add only the one you will use, "
            "rather than adding plug-ins to look at them. A summary that begins \"Not known:\" means the catalogue doesn't know "
-           "what that plug-in does.";
+           "what that plug-in does. When the user asks where a menu option, setting, keyboard shortcut, panel, or right-click "
+           "control is in Torqwave, call search_ui first instead of guessing, and use open_panel if they ask to open a window or panel.";
 }
 
 torq::var Workspace::tools() const
@@ -372,13 +379,14 @@ torq::var Workspace::tools() const
     if (! isSession() && ! isSequence())
         return toolDefinitions();
 
-    // The session's or sequence's tools, and the plug-in look tools so it can say what is there.
+    // The session's or sequence's tools, and the plug-in/UI look tools so it can say what is there.
     auto list = isSequence() ? SequenceTools::toolDefinitions() : SessionTools::toolDefinitions();
     const auto fileTools = toolDefinitions();
 
     if (auto* file = fileTools.getArray())
         for (auto& t : *file)
-            if (const auto name = t["function"]["name"].toString(); name == "list_plugins" || name == "describe_plugin" || name == "open_panel")
+            if (const auto name = t["function"]["name"].toString();
+                name == "list_plugins" || name == "describe_plugin" || name == "open_panel" || name == "search_ui")
                 list.add (t);
 
     return torq::var (list);
@@ -404,7 +412,8 @@ torq::String Workspace::systemMessage() const
         return "You are the assistant inside Torqwave, an audio editor with a Sequencer. The user asks you to write or look at the "
                "sequence open in it. You work on a copy: what you write is shown as a plan and goes in only when the user applies it, as "
                "one undo step; suggestions are shown for the user to apply. Change only what was asked. If the request is unclear or "
-               "can't be done with these tools, make no changes and say so. "
+               "can't be done with these tools, make no changes and say so. When asked where a menu option, setting, shortcut, panel, "
+               "or right-click control is in Torqwave, call search_ui first instead of guessing. "
                + open + SequenceTools::instructions();
     }
 
@@ -415,7 +424,8 @@ torq::String Workspace::systemMessage() const
            "and you make them with the tools. You work on a copy: the user sees your changes as a plan and decides whether to "
            "apply it, as one undo step. So make the changes asked for, then stop and say in a sentence or two what the plan does. "
            "Look before you change: call get_session first. Change only what was asked. If the request is unclear or can't be "
-           "done with these tools, make no changes and say so. "
+           "done with these tools, make no changes and say so. When asked where a menu option, setting, keyboard shortcut, panel, "
+           "or right-click control is in Torqwave, call search_ui first instead of guessing (and use open_panel to open panels when asked). "
            + SessionTools::instructions();
 }
 
@@ -423,8 +433,19 @@ torq::String Workspace::systemMessage() const
 Workspace::Workspace (Start s)
     : original (s.audio), audio (s.audio), sampleRate (s.sampleRate), selection (s.selection), markers (std::move (s.markers)),
       fileName (std::move (s.fileName)), plugins (std::move (s.plugins)), rackXml (std::move (s.rack)), formats (s.formats),
-      catalogue (s.catalogue)
+      catalogue (s.catalogue), uiCatalog (std::move (s.uiCatalog))
 {
+    // Always merge Torqwave's context-menu, panel, and interaction reference alongside the live menu/settings snapshot.
+    std::set<torq::String> seenPaths;
+    for (const auto& entry : uiCatalog)
+        seenPaths.insert (entry.kind + "|" + entry.path.toLowerCase());
+
+    for (auto& def : defaultUiCatalog())
+    {
+        const auto key = def.kind + "|" + def.path.toLowerCase();
+        if (seenPaths.insert (key).second)
+            uiCatalog.push_back (std::move (def));
+    }
     if (s.session)
         sessionTools = std::make_unique<SessionTools> (std::move (*s.session), std::move (s.sessionName), steps, std::move (s.instruments),
                                                        [this] (const torq::String& wanted, torq::String& error) { return findPlugin (wanted, error, true); },
@@ -526,6 +547,9 @@ torq::var Workspace::dispatch (const torq::String& tool, const torq::var& a)
     if (tool == "open_panel")
         return openPanel (a);
 
+    if (tool == "search_ui")
+        return searchUi (a);
+
     if (sequenceTools != nullptr)
     {
         if (const auto result = sequenceTools->run (tool, a))
@@ -592,30 +616,204 @@ std::pair<torq::String, torq::String> Workspace::resolvePanelName (const torq::S
 
     if (k == "score" || k == "notation" || k == "score_notation" || k == "grand_staff")      return { "score", "Score / Notation" };
     if (k == "piano_roll" || k == "pianoroll" || k == "note_editor")                         return { "pianoRoll", "Piano Roll" };
-    if (k == "mixer")                                                                         return { "mixer", "Mixer" };
-    if (k == "track_inspector" || k == "inspector")                                           return { "inspector", "Track Inspector" };
-    if (k == "effects_rack" || k == "rack" || k == "master_bus_effects")                      return { "rack", "Effects Rack" };
-    if (k == "keyboard" || k == "on_screen_keyboard" || k == "midi_keyboard")                 return { "keyboard", "On-Screen Keyboard" };
-    if (k == "sequencer")                                                                     return { "sequencer", "Sequencer" };
-    if (k == "sequence_library")                                                              return { "sequenceLibrary", "Sequence Library" };
-    if (k == "idea_board" || k == "ideaboard")                                                return { "ideaBoard", "Idea Board" };
-    if (k == "sound_library" || k == "soundlibrary")                                          return { "soundLibrary", "Sound Library" };
-    if (k == "files" || k == "file_list")                                                     return { "files", "Files" };
-    if (k == "levels" || k == "level_meter" || k == "meters")                                 return { "levels", "Levels" };
-    if (k == "spectrum" || k == "frequency_analysis" || k == "analyzer")                      return { "spectrum", "Frequency Analysis" };
-    if (k == "phase" || k == "phase_meter" || k == "goniometer")                              return { "phase", "Phase Meter" };
-    if (k == "tonal_balance" || k == "tonalbalance")                                          return { "tonalBalance", "Tonal Balance" };
-    if (k == "statistics" || k == "amplitude_statistics")                                     return { "statistics", "Amplitude Statistics" };
-    if (k == "video")                                                                         return { "video", "Video" };
-    if (k == "pitch_editor" || k == "pitch")                                                  return { "pitch", "Pitch Editor" };
-    if (k == "selection" || k == "selection_view")                                            return { "selection", "Selection/View" };
-    if (k == "clip_properties" || k == "clipproperties")                                      return { "clipProperties", "Clip Properties" };
-    if (k == "clip_list" || k == "cliplist")                                                  return { "clipList", "Clip List" };
-    if (k == "markers" || k == "marker_list")                                                 return { "markers", "Markers" };
-    if (k == "undo_history" || k == "history")                                                return { "history", "Undo History" };
-    if (k == "session_notes" || k == "notes")                                                 return { "notes", "Session Notes" };
-    if (k == "track_instrument" || k == "instrument" || k == "open_instrument")               return { "trackInstrument", "Track Instrument" };
+    if (k == "spatial" || k == "spatial_monitor" || k == "spatial_renderer" || k == "3d_spatial" || k == "atmos" || k == "adm")
+                                                                                             return { "spatial", "Spatial Renderer" };
+    if (k == "mixer")                                                                        return { "mixer", "Mixer" };
+    if (k == "track_inspector" || k == "inspector")                                          return { "inspector", "Track Inspector" };
+    if (k == "effects_rack" || k == "rack" || k == "master_bus_effects")                     return { "rack", "Effects Rack" };
+    if (k == "keyboard" || k == "on_screen_keyboard" || k == "midi_keyboard")                return { "keyboard", "On-Screen Keyboard" };
+    if (k == "sequencer")                                                                    return { "sequencer", "Sequencer" };
+    if (k == "sequence_library")                                                             return { "sequenceLibrary", "Sequence Library" };
+    if (k == "idea_board" || k == "ideaboard")                                               return { "ideaBoard", "Idea Board" };
+    if (k == "sound_library" || k == "soundlibrary")                                         return { "soundLibrary", "Sound Library" };
+    if (k == "files" || k == "file_list")                                                    return { "files", "Files" };
+    if (k == "levels" || k == "level_meter" || k == "meters")                                return { "levels", "Levels" };
+    if (k == "spectrum" || k == "frequency_analysis" || k == "analyzer")                     return { "spectrum", "Frequency Analysis" };
+    if (k == "phase" || k == "phase_meter" || k == "goniometer")                             return { "phase", "Phase Meter" };
+    if (k == "tonal_balance" || k == "tonalbalance")                                         return { "tonalBalance", "Tonal Balance" };
+    if (k == "statistics" || k == "amplitude_statistics")                                    return { "statistics", "Amplitude Statistics" };
+    if (k == "video")                                                                        return { "video", "Video" };
+    if (k == "pitch_editor" || k == "pitch")                                                 return { "pitch", "Pitch Editor" };
+    if (k == "selection" || k == "selection_view")                                           return { "selection", "Selection/View" };
+    if (k == "clip_properties" || k == "clipproperties")                                     return { "clipProperties", "Clip Properties" };
+    if (k == "clip_list" || k == "cliplist")                                                 return { "clipList", "Clip List" };
+    if (k == "markers" || k == "marker_list")                                                return { "markers", "Markers" };
+    if (k == "undo_history" || k == "history")                                               return { "history", "Undo History" };
+    if (k == "session_notes" || k == "notes")                                                return { "notes", "Session Notes" };
+    if (k == "track_instrument" || k == "instrument" || k == "open_instrument")              return { "trackInstrument", "Track Instrument" };
+    if (k == "control_surface" || k == "midi_learn" || k == "controllers")                   return { "controlSurface", "Control Surface" };
+    if (k == "audio_settings" || k == "audio_device" || k == "audio_preferences")            return { "audioSettings", "Audio Settings" };
+    if (k == "plugins" || k == "plugin_manager" || k == "vst" || k == "clap")                return { "plugins", "Plug-ins" };
+    if (k == "shortcuts" || k == "keyboard_shortcuts" || k == "keybindings")                 return { "shortcuts", "Keyboard Shortcuts" };
+    if (k == "settings" || k == "preferences" || k == "options" || k == "ai_settings")       return { "settings", "Settings" };
+    if (k == "guide" || k == "user_guide" || k == "manual" || k == "help")                   return { "userGuide", "User Guide" };
     return {};
+}
+
+std::vector<Workspace::UiEntry> Workspace::defaultUiCatalog()
+{
+    return {
+        { "context_menu", "Track Header / Track Lane Right-Click > Automation", "",
+          "Show or hide automation lanes/envelopes for a track (Volume, Pan, 3D Surround X/Y/Height Z/Size/Width/LFE, Instrument and Effect parameters), switch per-track mode (Off, Read, Touch, Latch, Write), or clear envelopes. Also reachable via the 'A' button on each track header.", "", true, false },
+        { "context_menu", "Track Header 'A' Button (Automation Envelopes & Mode)", "",
+          "Click the A button on any track header in Multitrack view to set that track's automation mode (Off, Read, Touch, Latch, Write), show/hide Volume, Pan, Surround/3D, or Instrument/FX parameter automation envelopes, or clear envelopes.", "", true, false },
+        { "context_menu", "Track Header / Track Lane Right-Click > 3D Spatial", "",
+          "Enable 3D Spatial Master (7.1.2 Bed + up to 118 dynamic objects), route the track to 7.1.2 Bed or as a discrete 3D Object, toggle Stereo Object Pair, choose Binaural Room distance (Off, Near, Mid, Far), or open the 3D Spatial Monitor panel.", "spatial", true, false },
+        { "context_menu", "Track Header Right-Click (Track Options)", "",
+          "Automation submenu, 3D Spatial submenu, Folder, VCA, Group (1-8), Solo Safe, Invert Polarity, MIDI Learn, Instrument Track, Musical Timebase, 5.1/7.1 Track, Instrument chooser, Colour, Note, Hide, Delete Track/Bus/Folder, and Add Track/Instrument/Bus/Folder.", "", true, false },
+        { "context_menu", "Audio / MIDI Clip Right-Click", "",
+          "Switch takes, edit Clip Properties, Clip Effects, Convert to MIDI (Melody via YIN pitch tracking or Drums via 3-band transient detection + groove extraction), Edit in Place, Combine Sound, Add to Sound/Sequence Library, Colour, Lock, Mute, and Group/Ungroup clips.", "", true, false },
+        { "panel", "Window > Spatial Renderer (3D Spatial Room Controls)", "",
+          "Interactive 3D room wireframe: Left-drag moves the selected track in XY; Shift-drag or Scroll Wheel changes Height Z; Right-drag, Alt/Option-drag, or Middle-drag rotates/orbits the 3D room camera (Alt+scroll also orbits); Double-click resets the view; top-right buttons switch 3D, Top, Front, and Side camera angles. Includes Monitor Format (Binaural Headphones, Stereo, 5.1, 7.1, 7.1.2, 7.1.4, 9.1.6), 7.1.2 Bed vs 3D Object, Binaural Distance (Off/Near/Mid/Far), Elevation Z, Object Size, live BS.1770-4 LUFS/dBTP meters, and ADM BWF Export/Import.", "spatial", true, false },
+        { "panel", "Window > Mixer (Channel Strips, Surround Pad & Scenes)", "",
+          "Full multitrack mixer with per-track faders, pan, 3D Surround Pad (in surround/spatial sessions), FX insert slots, sends, solo/mute/polarity, Channel Strip presets (save/apply), and Mixer Scenes.", "mixer", true, false },
+        { "panel", "Window > Track Inspector (Routing, Modulators & FX)", "",
+          "Inspect selected track input/output routing, FX inserts, sends, Track-Level Modulators (tempo-synced/free LFOs and audio envelope followers targeting any plug-in parameter), and MIDI FX chain (Arpeggiator, Chord Trigger, Scale Lock, Note Echo).", "inspector", true, false },
+        { "panel", "Window > Piano Roll (Note Editor, Ratchets, Grooves & Ghost Notes)", "",
+          "Edit MIDI notes, velocity, per-note Ratchets (1x-8x), Micro-Timing offsets, Groove & Swing templates (MPC, Shuffle, extracted audio grooves), and cross-track Ghost Notes.", "pianoRoll", true, false },
+        { "panel", "Window > Score / Notation (Grand Staff & MusicXML)", "",
+          "Grand-staff treble/bass notation editor with direct note editing and MusicXML 3.1 export.", "score", true, false },
+        { "panel", "Multitrack > Controllers > Control Surface... (Hardware & MIDI Learn)", "",
+          "Map external MIDI controllers, faders, knobs, and transport buttons via MIDI Learn (also available via right-click on a track header).", "controlSurface", true, false },
+        { "settings", "File > Settings... (All App Preferences & AI / Ask Torq)", "",
+          "Central preferences window with sections for General, Audio, Recording, Appearance/Theme, Sound Library, and AI (Ask Torq server URL, API key, and model selection).", "settings", true, false },
+        { "settings", "Window > Audio Settings... (Audio/MIDI Devices & Buffer Size)", "",
+          "Choose audio input/output devices, sample rate, buffer size, channel routing (up to 16 outputs for 9.1.6 spatial), and MIDI input/output ports.", "audioSettings", true, false },
+        { "settings", "Window > Plug-ins... (VST3, AU, CLAP 1.2 & LV2 Scanner)", "",
+          "Scan and manage third-party VST3, Audio Unit, CLAP 1.2, and LV2 plug-ins out of process, view plug-in catalogue, and inspect failed plug-ins.", "plugins", true, false },
+        { "settings", "Window > Keyboard Shortcuts... (Customize Key Bindings)", "",
+          "View and customize keyboard shortcuts for all Torqwave commands.", "shortcuts", true, false }
+    };
+}
+
+torq::var Workspace::searchUi (const torq::var& a) const
+{
+    const auto rawQuery = a["query"].toString().trim().toLowerCase();
+    const auto category = a["category"].toString().trim().toLowerCase();
+    const int limit = torq::jlimit (1, 50, a.hasProperty ("limit") ? (int) a["limit"] : 20);
+
+    // Tokenize query and expand a few natural audio/DAW synonyms so searches like "automation controllers"
+    // or "rotate 3d room" find exact menu paths, context menus, and panel controls cleanly.
+    torq::StringArray tokens;
+    tokens.addTokens (rawQuery, " ,;:/<>()[]\"'", "");
+    tokens.removeEmptyStrings();
+
+    torq::StringArray expanded = tokens;
+    for (const auto& tok : tokens)
+    {
+        if (tok == "controller" || tok == "controllers" || tok == "cc" || tok == "lane" || tok == "lanes")
+        {
+            expanded.addIfNotAlreadyThere ("automation");
+            expanded.addIfNotAlreadyThere ("envelope");
+            expanded.addIfNotAlreadyThere ("control");
+        }
+        else if (tok == "rotate" || tok == "orbit" || tok == "camera" || tok == "angle" || tok == "spin")
+        {
+            expanded.addIfNotAlreadyThere ("rotate");
+            expanded.addIfNotAlreadyThere ("orbit");
+            expanded.addIfNotAlreadyThere ("spatial");
+            expanded.addIfNotAlreadyThere ("room");
+        }
+        else if (tok == "atmos" || tok == "3d" || tok == "object" || tok == "objects" || tok == "bed")
+        {
+            expanded.addIfNotAlreadyThere ("spatial");
+            expanded.addIfNotAlreadyThere ("adm");
+            expanded.addIfNotAlreadyThere ("surround");
+        }
+        else if (tok == "prefs" || tok == "preferences" || tok == "options" || tok == "config")
+        {
+            expanded.addIfNotAlreadyThere ("settings");
+        }
+        else if (tok == "hotkey" || tok == "hotkeys" || tok == "keybind" || tok == "keybindings")
+        {
+            expanded.addIfNotAlreadyThere ("shortcut");
+            expanded.addIfNotAlreadyThere ("shortcuts");
+        }
+    }
+
+    struct Scored
+    {
+        int score = 0;
+        const UiEntry* entry = nullptr;
+    };
+
+    std::vector<Scored> matches;
+    matches.reserve (uiCatalog.size());
+
+    for (const auto& entry : uiCatalog)
+    {
+        if (category.isNotEmpty() && category != "all" && entry.kind != category)
+            continue;
+
+        if (rawQuery.isEmpty())
+        {
+            matches.push_back ({ 1, &entry });
+            continue;
+        }
+
+        const auto pathL = entry.path.toLowerCase();
+        const auto descL = entry.description.toLowerCase();
+        const auto keyL  = entry.shortcut.toLowerCase();
+        const auto kindL = entry.kind.toLowerCase();
+
+        int score = 0;
+        if (pathL.contains (rawQuery)) score += 60;
+        if (descL.contains (rawQuery)) score += 30;
+
+        int directHits = 0;
+        for (const auto& tok : tokens)
+        {
+            bool hit = false;
+            if (pathL.contains (tok)) { score += 18; hit = true; }
+            if (descL.contains (tok)) { score += 9;  hit = true; }
+            if (keyL.contains (tok))  { score += 10; hit = true; }
+            if (kindL.contains (tok)) { score += 5;  hit = true; }
+            if (hit) ++directHits;
+        }
+
+        for (int i = tokens.size(); i < expanded.size(); ++i)
+        {
+            const auto& syn = expanded[i];
+            if (pathL.contains (syn)) score += 8;
+            if (descL.contains (syn)) score += 4;
+        }
+
+        if (directHits == tokens.size() && tokens.size() > 1)
+            score += 25;
+
+        if (score > 0)
+            matches.push_back ({ score, &entry });
+    }
+
+    std::stable_sort (matches.begin(), matches.end(), [] (const Scored& lhs, const Scored& rhs)
+    {
+        return lhs.score > rhs.score;
+    });
+
+    torq::Array<torq::var> out;
+    const int count = torq::jmin (limit, (int) matches.size());
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& e = *matches[(size_t) i].entry;
+        auto* o = new torq::DynamicObject();
+        o->setProperty ("kind", e.kind);
+        o->setProperty ("path", e.path);
+        if (e.shortcut.isNotEmpty())    o->setProperty ("shortcut", e.shortcut);
+        if (e.description.isNotEmpty()) o->setProperty ("description", e.description);
+        if (e.panelId.isNotEmpty())     o->setProperty ("panel_id", e.panelId);
+        if (e.kind == "menu")
+        {
+            o->setProperty ("enabled", e.enabled);
+            if (e.ticked) o->setProperty ("ticked", true);
+        }
+        out.add (torq::var (o));
+    }
+
+    return object ({ { "ok", true },
+                     { "query", rawQuery },
+                     { "matches", torq::var (out) },
+                     { "total_matches", (int) matches.size() },
+                     { "catalog_size", (int) uiCatalog.size() } });
 }
 
 torq::var Workspace::openPanel (const torq::var& a)

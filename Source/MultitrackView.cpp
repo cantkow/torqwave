@@ -672,6 +672,8 @@ public:
         // The master: no folder, VCA, group, solo, hiding or deleting; it is always there, last.
         if (t->isMaster)
         {
+            menu.addSubMenu ("Automation", view.automationMenuFor (trackId));
+            menu.addSeparator();
             menu.addItem ("Invert Polarity", true, t->invertPolarity, [this, on = t->invertPolarity] { view.setTrackPolarityInverted (trackId, ! on); });
 
             if (view.addMidiLearnMenu != nullptr)
@@ -684,6 +686,16 @@ public:
             menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
             return;
         }
+
+        // Direct access to Automation envelopes/modes and 3D Spatial routing right from the track context menu.
+        if (! t->isFolder)
+            menu.addSubMenu ("Automation", view.automationMenuFor (trackId));
+
+        if (! t->isControl())
+            menu.addSubMenu ("3D Spatial", view.spatialMenuFor (trackId));
+
+        if (! t->isFolder)
+            menu.addSeparator();
 
         // Folders hold tracks and buses, not other folders.
         if (! t->isFolder)
@@ -1202,7 +1214,8 @@ namespace
 }
 
 torq::PopupMenu MultitrackView::parameterMenu (torq::AudioPluginInstance& plugin, torq::uint32 slotId, const SessionTrack& track,
-                                              const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets)
+                                              const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets,
+                                              std::function<void (const AutomationTarget&)> onChoose)
 {
     std::vector<std::pair<int, torq::String>> byIndex;
 
@@ -1226,7 +1239,21 @@ torq::PopupMenu MultitrackView::parameterMenu (torq::AudioPluginInstance& plugin
         const auto automated = ! track.envelope (target).isEmpty();
         const auto group = groups.indexOf (builtIn != nullptr ? builtIn->parameterGroupOf (id) : torq::String());
         auto& into = group >= 0 ? grouped[(size_t) group] : parameters;
-        into.addItem (firstId + (int) targets.size(), parameter->getName (60) + (automated ? " (automated)" : ""), true, showing == target);
+        const auto label = parameter->getName (60) + (automated ? " (automated)" : "");
+
+        if (onChoose != nullptr)
+        {
+            torq::PopupMenu::Item item (label);
+            item.setID (firstId + (int) targets.size());
+            item.setTicked (showing == target);
+            item.setAction ([onChoose, target] { onChoose (target); });
+            into.addItem (std::move (item));
+        }
+        else
+        {
+            into.addItem (firstId + (int) targets.size(), label, true, showing == target);
+        }
+
         targets.push_back (target);
 
         if (group >= 0 && automated)
@@ -1245,40 +1272,47 @@ torq::PopupMenu MultitrackView::parameterMenu (torq::AudioPluginInstance& plugin
     return parameters;
 }
 
-void MultitrackView::showAutomationMenu (torq::uint32 trackId, torq::Component& target)
+torq::PopupMenu MultitrackView::automationMenuFor (torq::uint32 trackId)
 {
+    torq::PopupMenu menu;
     const auto* track = shown().findTrack (trackId);
 
     if (track == nullptr)
-        return;
+        return menu;
 
-    enum { showVolume = 1, showPan, hide, clearVolume, clearPan, clearEffect, clearSurround, firstMode = 50, firstSurround = 100, firstEffect = 1000 };
+    const torq::Component::SafePointer<MultitrackView> safe (this);
     const auto showing = getShownEnvelope (trackId);
     const auto showingEffect = showing.has_value() && showing->parameter == AutomationParameter::effect;
     const auto showingSurround = showing.has_value() && isSurroundParameter (showing->parameter);
-    torq::PopupMenu menu;
+
     menu.addSectionHeader ("Mode");
 
     for (auto m : { AutomationMode::off, AutomationMode::read, AutomationMode::touch, AutomationMode::latch, AutomationMode::write })
-        menu.addItem (firstMode + (int) m, automationModeName (m), true, track->automationMode == m);
+        menu.addItem (automationModeName (m), true, track->automationMode == m,
+                      [safe, trackId, m] { if (safe != nullptr) safe->setAutomationMode (trackId, m); });
 
     menu.addSeparator();
-    menu.addItem (showVolume, "Show Volume Envelope", true, showing == AutomationParameter::volume);
+    menu.addItem ("Show Volume Envelope", true, showing == AutomationParameter::volume,
+                  [safe, trackId] { if (safe != nullptr) safe->showEnvelope (trackId, AutomationParameter::volume); });
 
     if (! track->isVca)
-        menu.addItem (showPan, "Show Pan Envelope", true, showing == AutomationParameter::pan);
+        menu.addItem ("Show Pan Envelope", true, showing == AutomationParameter::pan,
+                      [safe, trackId] { if (safe != nullptr) safe->showEnvelope (trackId, AutomationParameter::pan); });
 
-    // Where it plays in a surround master (or kept from one): a 5.1 or 7.1 track has no surround pan.
+    // Where it plays in a surround or 3D spatial master (or kept from one): a 5.1 or 7.1 track has no surround pan.
     if ((shown().surround || shown().spatial || track->hasSurroundAutomation()) && ! track->isControl() && ! track->isWide())
     {
         torq::PopupMenu surround;
 
         for (size_t i = 0; i < surroundParameters.size(); ++i)
-            surround.addItem (firstSurround + (int) i,
-                              surroundEnvelopeName (surroundParameters[i]) + (track->surroundEnvelopes[i].isEmpty() ? "" : " (automated)"),
-                              true, showing == surroundParameters[i]);
+        {
+            const auto param = surroundParameters[i];
+            surround.addItem (surroundEnvelopeName (param) + (track->surroundEnvelopes[i].isEmpty() ? "" : " (automated)"),
+                              true, showing == param,
+                              [safe, trackId, param] { if (safe != nullptr) safe->showEnvelope (trackId, param); });
+        }
 
-        menu.addSubMenu ("Show Surround Envelope", surround);
+        menu.addSubMenu ("Show Surround / 3D Envelope", surround);
     }
 
     // The instrument's parameters, then each effect's, in the plug-in's order; automated ones say
@@ -1290,81 +1324,150 @@ void MultitrackView::showAutomationMenu (torq::uint32 trackId, torq::Component& 
     for (int slot = 0; slot < effects.getNumSlots (trackId); ++slot)
     {
         auto* plugin = effects.getPlugin (trackId, slot);
-        const auto parameters = parameterMenu (*plugin, effects.getSlotId (trackId, slot), *track, showing, firstEffect, effectTargets);
+        const auto parameters = parameterMenu (*plugin, effects.getSlotId (trackId, slot), *track, showing, 1000, effectTargets,
+                                               [safe, trackId] (const AutomationTarget& target)
+                                               {
+                                                   if (safe != nullptr)
+                                                       safe->showEnvelope (trackId, target);
+                                               });
         const auto name = slot < firstEffectSlot ? plugin->getName() : torq::String (slot - firstEffectSlot + 1) + ". " + plugin->getName();
         menu.addSubMenu ("Show " + name + " Envelope", parameters, parameters.getNumItems() > 0);
     }
 
-    menu.addItem (hide, "Hide Envelope", showing.has_value());
+    menu.addItem ("Hide Envelope", showing.has_value(), false,
+                  [safe, trackId] { if (safe != nullptr) safe->showEnvelope (trackId, std::nullopt); });
     menu.addSeparator();
-    menu.addItem (clearVolume, "Clear Volume Envelope", ! track->volumeEnvelope.isEmpty());
-    menu.addItem (clearPan, "Clear Pan Envelope", ! track->panEnvelope.isEmpty());
-    menu.addItem (clearEffect, "Clear Shown Effect Envelope", showingEffect && ! track->envelope (*showing).isEmpty());
+    menu.addItem ("Clear Volume Envelope", ! track->volumeEnvelope.isEmpty(), false,
+                  [safe, trackId]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      if (SessionEdits::setEnvelope (next, trackId, AutomationParameter::volume, {}))
+                          safe->engine.session.apply (std::move (next), "Clear Volume Envelope");
+                  });
+    menu.addItem ("Clear Pan Envelope", ! track->panEnvelope.isEmpty(), false,
+                  [safe, trackId]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      if (SessionEdits::setEnvelope (next, trackId, AutomationParameter::pan, {}))
+                          safe->engine.session.apply (std::move (next), "Clear Pan Envelope");
+                  });
+    menu.addItem ("Clear Shown Effect Envelope", showingEffect && ! track->envelope (*showing).isEmpty(), false,
+                  [safe, trackId, showing]
+                  {
+                      if (safe == nullptr || ! showing.has_value()) return;
+                      auto next = *safe->engine.session.getState();
+                      if (SessionEdits::setEnvelope (next, trackId, *showing, {}))
+                          safe->engine.session.apply (std::move (next), "Clear Effect Envelope");
+                  });
 
     if (track->hasSurroundAutomation() || showingSurround)
-        menu.addItem (clearSurround, "Clear Shown Surround Envelope", showingSurround && ! track->envelope (*showing).isEmpty());
+        menu.addItem ("Clear Shown Surround Envelope", showingSurround && ! track->envelope (*showing).isEmpty(), false,
+                      [safe, trackId, showing]
+                      {
+                          if (safe == nullptr || ! showing.has_value()) return;
+                          auto next = *safe->engine.session.getState();
+                          if (SessionEdits::setEnvelope (next, trackId, *showing, {}))
+                              safe->engine.session.apply (std::move (next), "Clear Surround Envelope");
+                      });
 
-    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target),
-        [this, trackId, showing, effectTargets, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
-        {
-            if (safe == nullptr)
-                return;
+    return menu;
+}
 
-            if (result >= firstEffect && result - firstEffect < (int) effectTargets.size())
-            {
-                showEnvelope (trackId, effectTargets[(size_t) (result - firstEffect)]);
-                return;
-            }
+torq::PopupMenu MultitrackView::spatialMenuFor (torq::uint32 trackId)
+{
+    torq::PopupMenu menu;
+    const auto* track = shown().findTrack (trackId);
 
-            if (result >= firstMode && result <= firstMode + (int) AutomationMode::write)
-            {
-                setAutomationMode (trackId, (AutomationMode) (result - firstMode));
-                return;
-            }
+    if (track == nullptr || track->isMaster || track->isControl())
+        return menu;
 
-            if (result >= firstSurround && result - firstSurround < (int) surroundParameters.size())
-            {
-                showEnvelope (trackId, surroundParameters[(size_t) (result - firstSurround)]);
-                return;
-            }
+    const torq::Component::SafePointer<MultitrackView> safe (this);
+    const bool sessionSpatial = shown().spatial;
 
-            switch (result)
-            {
-                case showVolume: showEnvelope (trackId, AutomationParameter::volume); break;
-                case showPan:    showEnvelope (trackId, AutomationParameter::pan); break;
-                case hide:       showEnvelope (trackId, std::nullopt); break;
-                case clearEffect:
-                {
-                    auto next = *engine.session.getState();
+    menu.addItem ("3D Spatial Master (7.1.2 + Objects)", true, sessionSpatial,
+                  [safe, enable = ! sessionSpatial]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      if (SessionEdits::setSpatial (next, enable))
+                          safe->engine.session.apply (std::move (next), enable ? "3D Spatial Master" : "Stereo Master");
+                      if (enable && safe->onOpenSpatialMonitor != nullptr)
+                          safe->onOpenSpatialMonitor();
+                  });
 
-                    if (showing.has_value() && SessionEdits::setEnvelope (next, trackId, *showing, {}))
-                        engine.session.apply (std::move (next), "Clear Effect Envelope");
+    menu.addSeparator();
+    menu.addItem ("Route to 7.1.2 Bed", true, track->spatialRole == SpatialRole::bed,
+                  [safe, trackId]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      bool changed = SessionEdits::setTrackSpatialRole (next, trackId, SpatialRole::bed);
+                      if (! next.spatial)
+                          changed = SessionEdits::setSpatial (next, true) || changed;
+                      if (changed)
+                          safe->engine.session.apply (std::move (next), "Track to 7.1.2 Bed");
+                  });
+    menu.addItem ("Route as 3D Object", true, track->spatialRole == SpatialRole::object,
+                  [safe, trackId]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      bool changed = SessionEdits::setTrackSpatialRole (next, trackId, SpatialRole::object);
+                      if (! next.spatial)
+                          changed = SessionEdits::setSpatial (next, true) || changed;
+                      if (changed)
+                          safe->engine.session.apply (std::move (next), "Track to 3D Object");
+                      if (safe->onOpenSpatialMonitor != nullptr)
+                          safe->onOpenSpatialMonitor();
+                  });
+    menu.addItem ("Stereo Object Pair", track->spatialRole == SpatialRole::object, track->spatialObjectStereo,
+                  [safe, trackId, on = ! track->spatialObjectStereo]
+                  {
+                      if (safe == nullptr) return;
+                      auto next = *safe->engine.session.getState();
+                      if (SessionEdits::setTrackSpatialObjectStereo (next, trackId, on))
+                          safe->engine.session.apply (std::move (next), "Object Stereo Pair");
+                  });
 
-                    break;
-                }
-                case clearSurround:
-                {
-                    auto next = *engine.session.getState();
+    torq::PopupMenu binaural;
+    const std::pair<const char*, BinauralMode> modes[] {
+        { "Off (Direct)", BinauralMode::off },
+        { "Near Room",    BinauralMode::nearField },
+        { "Mid Room",     BinauralMode::mid },
+        { "Far Room",     BinauralMode::farField }
+    };
 
-                    if (showing.has_value() && SessionEdits::setEnvelope (next, trackId, *showing, {}))
-                        engine.session.apply (std::move (next), "Clear Surround Envelope");
+    for (const auto& [label, mode] : modes)
+        binaural.addItem (label, true, track->binauralMode == mode,
+                          [safe, trackId, mode]
+                          {
+                              if (safe == nullptr) return;
+                              auto next = *safe->engine.session.getState();
+                              if (SessionEdits::setTrackBinauralMode (next, trackId, mode))
+                                  safe->engine.session.apply (std::move (next), "Binaural Distance");
+                          });
 
-                    break;
-                }
-                case clearVolume:
-                case clearPan:
-                {
-                    const auto parameter = result == clearVolume ? AutomationParameter::volume : AutomationParameter::pan;
-                    auto next = *engine.session.getState();
+    menu.addSubMenu ("Binaural Room", binaural);
+    menu.addSeparator();
+    menu.addItem ("Open 3D Spatial Monitor", onOpenSpatialMonitor != nullptr, false,
+                  [safe, trackId]
+                  {
+                      if (safe == nullptr) return;
+                      safe->chooseTrack (trackId);
+                      if (safe->onOpenSpatialMonitor != nullptr)
+                          safe->onOpenSpatialMonitor();
+                  });
+    return menu;
+}
 
-                    if (SessionEdits::setEnvelope (next, trackId, parameter, {}))
-                        engine.session.apply (std::move (next), result == clearVolume ? "Clear Volume Envelope" : "Clear Pan Envelope");
+void MultitrackView::showAutomationMenu (torq::uint32 trackId, torq::Component& target)
+{
+    auto menu = automationMenuFor (trackId);
 
-                    break;
-                }
-                default: break;
-            }
-        });
+    if (menu.getNumItems() > 0)
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target));
 }
 
 void MultitrackView::showClipMenu (torq::uint32 clipId, torq::PopupMenu first)
@@ -2146,6 +2249,14 @@ torq::PopupMenu MultitrackView::laneMenuAt (torq::Point<int> p)
     };
 
     torq::PopupMenu menu;
+    if (track != nullptr && ! track->isFolder)
+    {
+        menu.addSubMenu ("Automation", automationMenuFor (trackId));
+        if (! track->isMaster && ! track->isControl())
+            menu.addSubMenu ("3D Spatial", spatialMenuFor (trackId));
+        menu.addSeparator();
+    }
+
     addTrackItems (menu, trackId);
 
     if (track != nullptr && track->takesNoteClips())

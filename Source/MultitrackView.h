@@ -86,6 +86,9 @@ public:
     /** Asks for the note clip dialog: for a new clip on the track (clipId 0), or to change this one. */
     std::function<void (torq::uint32 trackId, torq::uint32 clipId)> onEditNotes;
 
+    /** Opens the 3D Spatial Monitor panel (wired by MainComponent). */
+    std::function<void()> onOpenSpatialMonitor;
+
     /** Adds MIDI learn's items for a track to its header's menu (the app's MidiLearn). */
     std::function<void (torq::PopupMenu&, torq::uint32 trackId)> addMidiLearnMenu;
 
@@ -719,7 +722,16 @@ public:
         names groups (Torqwave Synth's oscillators and sections), each item's ID firstId + its index in
         targets, to which each one's target is added. */
     static torq::PopupMenu parameterMenu (torq::AudioPluginInstance&, torq::uint32 slotId, const SessionTrack&,
-                                          const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets);
+                                          const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets,
+                                          std::function<void (const AutomationTarget&)> onChoose = {});
+
+    /** Automation menu for a track (mode, show/hide/clear volume, pan, 3D surround, and plug-in envelopes).
+        Shown from the track's A button as well as track header and track lane right-click context menus. */
+    torq::PopupMenu automationMenuFor (torq::uint32 trackId);
+
+    /** 3D Spatial menu for a track (enable 3D Spatial master, route to 7.1.2 Bed vs 3D Object, stereo pair,
+        binaural room distance, and open the Spatial Monitor panel). */
+    torq::PopupMenu spatialMenuFor (torq::uint32 trackId);
 
     /** True when a track has automation that plays: volume, pan or surround envelopes, or an
         envelope of an effect (or instrument) still on it. Lights its A button. */

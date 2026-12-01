@@ -215,6 +215,7 @@ private:
     void showAskTorqwave (bool onSequence = false);   // onSequence: on the Sequencer's sequence, until opened without it
     void showPluginCatalogue();
     std::optional<Ai::Workspace::Start> startAiPlan();
+    std::vector<Ai::Workspace::UiEntry> buildAiUiCatalog();
     torq::String applyAiPlan (Ai::Workspace&, const torq::String& request);
     Settings::Model makeSettingsModel();
     void askToNewFile();   // File > New File...: a file of silence at a chosen rate, channels, bit depth and length
