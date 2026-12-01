@@ -432,7 +432,10 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
                 start = from;
         }
 
-        position = nextFrame = start;
+        // Keep nextFrame at the last frame renderRun actually played: if the loop wrapped right
+        // on the block's end, the next block's start != nextFrame still catches the jump and
+        // ends notes held into the loop boundary.
+        position = start;
         return;
     }
 
@@ -512,7 +515,9 @@ bool SessionSource::playChain (const torq::AudioSourceChannelInfo& info)
         }
     }
 
-    position = nextFrame = start;
+    // Keep nextFrame at the last frame renderRun actually played, so a section jump right on
+    // the block's end still triggers prime on the next block.
+    position = start;
     return true;
 }
 

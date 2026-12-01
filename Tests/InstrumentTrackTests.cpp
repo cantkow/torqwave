@@ -1100,6 +1100,146 @@ namespace
                    + "), and so does its off");
     }
 
+    void testLoopEndsHeldNotes()
+    {
+        // Transport looping across both mid-block wraps and exact block-boundary wraps
+        // (e.g. a 96,000-frame 1-bar loop at 512 samples/block wraps mid-block on pass 1
+        // and right on the block boundary on pass 2; at 256 samples/block every wrap is
+        // block-aligned): a note whose off lands right at loopEnd must still receive its
+        // note-off on every wrap so held notes never stick across passes.
+        auto verifyLoopBlockSize = [] (int blockSize)
+        {
+            constexpr torq::int64 loopLen = 96000;
+            SessionState s;
+            s.sampleRate = rate;
+            const auto trackId = s.addInstrumentTrack().id;
+            NoteClip clip;
+            clip.position = 0;
+            clip.length = loopLen;
+            clip.notes = { { 57, 0, 6000, 0.8f }, { 53, 90000, 6000, 0.8f } };
+            SessionEdits::addNoteClip (s, trackId, clip);
+
+            AudioDocument document;
+            Session session;
+            session.reset (s, {});
+            TrackEffects effects;
+            effects.prepare (rate);
+            auto owned = std::make_unique<ClickInstrument> (0);
+            auto& click = *owned;
+            effects.add (trackId, std::move (owned));
+
+            DocumentPlayerProcessor player (document, session, effects);
+            player.setMode (DocumentPlayerProcessor::Mode::session);
+            player.prepareToPlay (rate, blockSize);
+            player.setLoop (0, loopLen);
+            player.play (0, -1);
+
+            torq::AudioBuffer<float> block (2, blockSize);
+            torq::MidiBuffer midi;
+            constexpr int passes = 4;
+            const int totalBlocks = (int) ((loopLen * passes) / blockSize) + 2;
+
+            for (int i = 0; i < totalBlocks; ++i)
+                player.processBlock (block, midi);
+
+            // Each of the 4 passes plays note 57 (at 0) and note 53 (at 90,000), plus
+            // pass 5 starts note 57 in the extra tail blocks; every wrap (passes 0->1,
+            // 1->2, 2->3, 3->4) must have ended note 53 right at the pass boundary.
+            int off53 = 0, on57 = 0, on53 = 0;
+
+            for (const auto& [pitch, at] : click.notes)
+            {
+                torq::ignoreUnused (at);
+                if (pitch == 57) ++on57;
+                if (pitch == 53) ++on53;
+            }
+
+            for (const auto& [pitch, at] : click.offs)
+            {
+                torq::ignoreUnused (at);
+                if (pitch == 53) ++off53;
+            }
+
+            return on53 == passes && off53 == passes && on57 == passes + 1;
+        };
+
+        check (verifyLoopBlockSize (512) && verifyLoopBlockSize (256),
+               "instrument tracks: transport loop wraps end notes held into loopEnd on both mid-block (512) and exact block-boundary (256) wraps");
+
+        // Arrangement chain jump landing right on a block boundary must also end held notes.
+        {
+            SessionState s;
+            s.sampleRate = rate;
+            const auto trackId = s.addInstrumentTrack().id;
+            NoteClip clip;
+            clip.position = 0;
+            clip.length = 4096;
+            clip.notes = { { 60, 0, 1024, 0.8f }, { 64, 2048, 512, 0.8f } };
+            SessionEdits::addNoteClip (s, trackId, clip);
+
+            const auto secA = s.nextId++;
+            const auto secB = s.nextId++;
+            s.sections = { { secA, "A", 0, 1024, -1 }, { secB, "B", 2048, 1024, -1 } };
+            s.arrangement = { secA, secB };
+            s.playArrangement = true;
+
+            AudioDocument document;
+            Session session;
+            session.reset (s, {});
+            TrackEffects effects;
+            effects.prepare (rate);
+            auto owned = std::make_unique<ClickInstrument> (0);
+            auto& click = *owned;
+            effects.add (trackId, std::move (owned));
+
+            DocumentPlayerProcessor player (document, session, effects);
+            player.setMode (DocumentPlayerProcessor::Mode::session);
+            player.prepareToPlay (rate, 512);
+            player.play (0, -1);
+
+            torq::AudioBuffer<float> block (2, 512);
+            torq::MidiBuffer midi;
+            for (int i = 0; i < 4; ++i)
+                player.processBlock (block, midi);
+
+            const auto ended60 = std::any_of (click.offs.begin(), click.offs.end(), [] (auto& e) { return e.first == 60; });
+            const auto played64 = std::any_of (click.notes.begin(), click.notes.end(), [] (auto& e) { return e.first == 64; });
+            check (ended60 && played64,
+                   "instrument tracks: arrangement chain jump on a block boundary ends notes held into section end");
+        }
+
+        // Stepped automation on an instrument track with a non-64-aligned block start must not shift MIDI timing.
+        {
+            SessionState s;
+            s.sampleRate = rate;
+            const auto trackId = s.addInstrumentTrack().id;
+            NoteClip clip;
+            clip.position = 0;
+            clip.length = 2048;
+            clip.notes = { { 60, 20, 100, 0.8f } };
+            SessionEdits::addNoteClip (s, trackId, clip);
+
+            TrackEffects effects;
+            effects.prepare (rate);
+            auto owned = std::make_unique<ClickInstrument> (0);
+            auto& click = *owned;
+            const auto slotId = effects.add (trackId, std::move (owned));
+
+            TrackModulator mod;
+            mod.enabled = true;
+            mod.targetSlotId = slotId;
+            mod.targetParameterId = "0";
+            s.tracks[0].modulators.push_back (mod);
+
+            torq::AudioBuffer<float> buf (2, 128);
+            buf.clear();
+            effects.process (s.tracks[0], 20, buf, 128, {});
+
+            check (click.notes.size() == 1 && click.notes[0].first == 60 && click.notes[0].second == 0,
+                   "instrument tracks: stepped modulation/automation on a non-64-aligned block keeps MIDI note timing exact");
+        }
+    }
+
     void testAddInstrumentTrack (AudioEngine& engine)
     {
         // The instruments the app offers: the built-in synth first, named with where it is from;
@@ -1729,6 +1869,7 @@ void runInstrumentTrackTests (AudioEngine& engine)
     testLiveThroughLock();
     testStoppedClipNotes();
     testStopEndsNotes();
+    testLoopEndsHeldNotes();
     testAddInstrumentTrack (engine);
     testMusicalTimebase();
     testNoteFunctions();

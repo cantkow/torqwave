@@ -1020,7 +1020,8 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
     for (int done = 0; done < numFrames;)
     {
         auto n = torq::jmin (maxBlock, numFrames - done);
-        auto stepStart = frame + done;
+        const auto at = frame + done;
+        auto stepStart = at;
 
         if (stepped)
         {
@@ -1041,7 +1042,7 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
         bool midiPrepared = false;
         bool sawMidiFx = false;
         bool sawInstrument = false;
-        torq::int64 midiAt = stepStart;
+        torq::int64 midiAt = at;
 
         for (auto& s : *chain)
         {
@@ -1127,9 +1128,9 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
             {
                 if (! midiPrepared)
                 {
-                    gatherMidi (*s, n, stepStart - before);
+                    gatherMidi (*s, n, at - before);
                     midiPrepared = true;
-                    midiAt = stepStart - before;
+                    midiAt = at - before;
                 }
                 if (slotMidiFx) sawMidiFx = true;
                 if (slotInst) sawInstrument = true;
@@ -1152,7 +1153,7 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
                 if (pair > 0)
                     followParameters (*s->plugin, *p);
 
-                run (*p, *s, 2 * pair, done, n, stepStart - before, midiPrepared);
+                run (*p, *s, 2 * pair, done, n, at - before, midiPrepared);
             }
         }
 
