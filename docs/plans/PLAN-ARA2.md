@@ -2,7 +2,7 @@
 
 A scope, never started. Asked for on 2026-12-01: hosting ARA 2 plug-ins (Melodyne, SpectraLayers, RX Spectral Editor, VocAlign, Revoice Pro and the like) in the multitrack session. That is the `ara2` row of the [comparison](../compare/MATRIX.md), where Torqwave is marked **no**, and every release announcement since 0.23.0 lists it among the gaps. Nothing here is built, and nothing here is agreed: the decisions below each end with a recommendation and wait for a yes.
 
-The first version this plan proposes: **VST3 ARA plug-ins on mono and stereo audio tracks, on macOS and Windows, one ARA plug-in per track, with Torqwave's clip fades, gain and gain lines still heard, saved in the session, undone with the session, and bounced the same as played.** Linux builds get the same code, tested only against the SDK's own test plug-in, because there are next to no ARA plug-ins for Linux.
+The first version this plan proposes: **VST3 ARA plug-ins on mono and stereo audio tracks, one ARA plug-in per track, with Torqwave's clip fades, gain and gain lines still heard, saved in the session, undone with the session, and bounced the same as played.** It is tested by hand on macOS only. Windows and Linux builds get the same code, tested only by the automated tests against the SDK's own test plug-in: no Windows machine with an ARA plug-in is available to test on, and there are next to no ARA plug-ins for Linux.
 
 ## Where things stand
 
@@ -23,7 +23,7 @@ The first version this plan proposes: **VST3 ARA plug-ins on mono and stereo aud
 
 ### What is installed on the development Mac
 
-Checked on 2026-12-01: **SpectraLayers 13** (VST3 ARA, universal), and **RX 10 Spectral Editor** and **RX 10 Music Rebalance** (AU ARA, Intel only, so only under Rosetta). No Melodyne. A by-hand test of the most-used ARA plug-in needs a Melodyne licence or its trial.
+Checked on 2026-12-01: **SpectraLayers 13** (VST3 ARA, universal), and **RX 10 Spectral Editor** and **RX 10 Music Rebalance** (AU ARA, Intel only, so only under Rosetta). These three are the by-hand test set, all on macOS: SpectraLayers for VST3 (the first version's format), the two RX plug-ins for AU later. Melodyne is not needed to build or test this; without it, the testing notes say "not tested with Melodyne". No ARA plug-in can be tested on Windows.
 
 ## What the others do
 
@@ -160,7 +160,7 @@ Sizes as in the other plans: days of work, one person, with tests.
 - Vendor ARA_API 2.3.0; build `ARA_Examples`' test plug-in (VST3 and CLAP) and the SDK's test host on macOS, Windows and Linux, as test fixtures only, never shipped.
 - In a test, through `Vst3Host`: find the factory, make a document controller, describe one source and one region, bind a playback renderer, play the region, and check the output against the source, sample for sample. The test plug-in passes its source through.
 - The same against **SpectraLayers 13** by hand on the development Mac: does it open, analyse, show the clip, and play it back edited?
-- Measure the cost of round-robin: memory and start-up time per renderer instance for SpectraLayers (and Melodyne, if a trial is to hand), on a 40-clip vocal track.
+- Measure the cost of round-robin: memory and start-up time per renderer instance for SpectraLayers, on a 40-clip vocal track.
 - Write down what the hand-written VST3 host must change: its call order, `IPlugInEntryPoint2` on the component, and processing with no audio input.
 - Ends with a yes or no, the numbers, and answers to the open questions below.
 
@@ -193,7 +193,7 @@ Sizes as in the other plans: days of work, one person, with tests.
 
 ### Phase 6: release
 
-- The comparison's `ara2` cell moves to **yes** only when VST3 ARA works on macOS and Windows as documented. Its note must say what is missing: AUv3, surround, per-clip extensions, and Linux tested only with the SDK's plug-in.
+- The comparison's `ara2` cell moves to **yes** only when VST3 ARA works on macOS as documented, tested by hand. Its note must say what is missing and what is untested: AUv3, surround, per-clip extensions, and Windows and Linux tested only with the SDK's test plug-in, never with a commercial ARA plug-in.
 - CHANGELOG, README, TESTING.md, the Quality page, and a by-hand test list naming each plug-in and version that was actually opened, and each that was not.
 
 **About 31 days in all**, behind the TorqCore 0.25.x stabilisation that the roadmap puts first.
@@ -209,13 +209,14 @@ Sizes as in the other plans: days of work, one person, with tests.
   - A clip deleted and undone keeps its modification.
   - A missing plug-in keeps the data.
   - Under TSan on macOS: reads from the plug-in's threads while the session is edited.
-- **By hand, written down in TESTING.md:** SpectraLayers 13 (VST3, `arm64` and Rosetta), RX 10 Spectral Editor and Music Rebalance (AU, Rosetta), Melodyne (if a trial or licence is used), on macOS and Windows. Anything not opened is listed as not tested.
+- **By hand, written down in TESTING.md:** SpectraLayers 13 (VST3, `arm64` and Rosetta), RX 10 Spectral Editor and Music Rebalance (AU, Rosetta), on macOS. Windows is not tested by hand with any ARA plug-in. Anything not opened is listed as not tested.
 - **Not touched:** WaveSynth, so synth bit-identity is unaffected. It is still run before release, as always.
 
 ## Risks
 
 - **The hand-written VST3 host.** ARA binding has to happen at an exact point in the component's life. A wrong order is a crash inside someone else's plug-in, and plug-ins built against Cubase and Studio One may lean on habits those hosts have and the API does not state.
-- **Few plug-ins to test on.** One VST3 ARA plug-in is installed today, and no Melodyne. The SDK's test plug-in is thorough, but it is not Melodyne.
+- **Few plug-ins to test on.** One VST3 ARA plug-in (SpectraLayers) and two AU ones (RX 10, Intel only) are installed today, all on the Mac. The SDK's test plug-in is thorough, but it is not Melodyne, and plug-ins differ in what they expect of a host.
+- **Windows, untested by hand.** The code is the same and the SDK's tests run there, but no commercial ARA plug-in has been opened on Windows. Its first real test will be a user's, and the release notes must say so.
 - **Instance cost.** If a heavy ARA plug-in costs too much per instance, round-robin falls back to one renderer per track for that plug-in. Clip fades and gain lines are then not heard, and the clip says so. Phase 0's measurement decides.
 - **Linux.** It builds and passes the SDK's tests, and no commercial ARA plug-in is known to run there. The release notes must say exactly that.
 - **Scope creep.** Notes into MIDI, per-clip extensions, surround and comps-as-regions are each worth doing, and none is in the first version.
@@ -234,5 +235,5 @@ Sizes as in the other plans: days of work, one person, with tests.
 1. Per track first (recommended), or per clip?
 2. Is reading Celemony's Apache 2.0 `ARA_Library` and `ARA_Examples` as reference allowed under TorqCore's clean-room rule?
 3. The first version's rules for comps, tempo-following clips and clip effects: refuse with a message (recommended), or attempt them?
-4. Should a Melodyne licence be bought for testing, or is its trial enough for the by-hand list?
-5. Can the comparison cell say **yes** with VST3 only, or should it stay **partial** until AU and CLAP are in?
+4. On Windows: ship ARA support built and passing the SDK's tests, marked in the release notes as never tested with a commercial ARA plug-in (recommended), or keep it switched off there until someone can test it?
+5. Can the comparison cell say **yes** with VST3 only and macOS the only system tested by hand, or should it stay **partial** until AU and CLAP are in, or until Windows has been tried?
