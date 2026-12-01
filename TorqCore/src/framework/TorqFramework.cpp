@@ -2,6 +2,8 @@
 #include "tq/AudioGraph.h"
 #include "tq/Font.h"
 
+#include <algorithm>
+#include <cctype>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -1059,7 +1061,7 @@ namespace
             ShowWindow (hwnd, v ? SW_SHOW : SW_HIDE);
             if (v) InvalidateRect (hwnd, nullptr, FALSE);
         }
-        void setBounds (const Rectangle<int>& r) override
+        void setBounds (Rectangle<int> r) override
         {
             if (! hwnd || inNativeMove) return;
             RECT wr { r.getX(), r.getY(), r.getRight(), r.getBottom() };
@@ -1429,7 +1431,7 @@ namespace
             else   XUnmapWindow (display, win);
             XFlush (display);
         }
-        void setBounds (const Rectangle<int>& r) override
+        void setBounds (Rectangle<int> r) override
         {
             if (! display || ! win || inNativeMove) return;
             w = jmax (1, r.getWidth());
@@ -2100,7 +2102,9 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
             if (initName.isNotEmpty())
             {
                 const auto wn = utf8ToWide (initName);
-                wcsncpy (fileBuf.data(), wn.c_str(), fileBuf.size() - 1);
+                const size_t n = std::min (wn.size(), fileBuf.size() - 1);
+                std::copy_n (wn.data(), n, fileBuf.data());
+                fileBuf[n] = L'\0';
             }
             const auto initDir = utf8ToWide (initialFile.isDirectory() ? initialFile.getFullPathName() : initialFile.getParentDirectory().getFullPathName());
             const auto wTitle = utf8ToWide (dialogTitle);
