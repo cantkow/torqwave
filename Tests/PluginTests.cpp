@@ -487,7 +487,9 @@ int runDeepPluginOne (const torq::String& formatName, const torq::String& target
                       const torq::File& presetFile, bool testGui)
 {
     std::signal (SIGSEGV, deepExitOnCrash);
+   #ifdef SIGBUS
     std::signal (SIGBUS,  deepExitOnCrash);
+   #endif
     std::signal (SIGABRT, deepExitOnCrash);
     std::signal (SIGILL,  deepExitOnCrash);
     std::signal (SIGFPE,  deepExitOnCrash);
