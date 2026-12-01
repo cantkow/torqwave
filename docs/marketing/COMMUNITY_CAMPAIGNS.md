@@ -195,7 +195,6 @@ flowchart LR
 - Windows build signed.
 - 0.25.x Windows and Linux GUIs hand-tested on physical hardware.
 - README no longer calls the build "VERY, VERY RAW".
-- Doc corrections in §8 merged.
 
 **Calendar notes:**
 - Black Friday was 2026-11-27, so December posts arrive just after the plug-in sale season. "Free, no subscription" needs no sale.
@@ -223,7 +222,7 @@ Keep a weekly log: date, community, link, replies, issues opened, referrer count
 - Torqwave as a REAPER external editor (not tested by hand).
 - WAV markers acting as splice points on any hardware sampler or Eurorack module.
 - Compatibility with Spitfire, BBC Symphony Orchestra, or other sample players not in the audit.
-- Kontakt 7 compatibility (the deep sweep recorded a VST3 crash).
+- Kontakt 7 compatibility (crashed in the deep sweep; hung in a 2026-12-01 standalone re-run).
 - Any Windows or Linux plug-in compatibility figures (the audit is macOS arm64 only).
 - Single-instance behavior on Windows or Linux (not implemented).
 - Native JACK support.
@@ -232,15 +231,15 @@ Keep a weekly log: date, community, link, replies, issues opened, referrer count
 
 ---
 
-## 8. Documentation Corrections Found During Verification
+## 8. Documentation Corrections (fixed 2026-12-01)
 
-Campaigns link to these docs, so fix them before Phase 3:
+Campaigns link to these docs, so these errors found during verification were corrected:
 
-1. **README "Platform notes" says "ALSA (PipeWire/PulseAudio) and JACK".** The JACK device type is a label over the ALSA backend; there is no libjack client.
-2. **README and `Source/AiAssistant.cpp` say "100% WaveSynth bit-identity across all 3,627 patches".** Torqwave ships 3,685 patches; the 58 newer Complex patches are outside the identity fixture. CHANGELOG's wording ("all 3,627 existing") is accurate.
-3. **`docs/TORQCORE_VERIFICATION.md` per-format "not working" split (AU 34, VST3 62)** contradicts `plugin-audit-025.json` (AU 32, VST3 64). The totals agree.
-4. **`docs/TORQCORE_VERIFICATION.md` says Kontakt 7 passed 2/2 standalone,** but the deep sweep data records a Kontakt 7 VST3 crash (exit 70).
-5. **`Source/Main.cpp` comment** says a second Windows launch hands its command line to the running instance. No code does this, because `moreThanOneInstanceAllowed()` is never called.
+1. **README "Platform notes"** said "ALSA (PipeWire/PulseAudio) and JACK". The JACK device type is a label over the ALSA backend with no libjack client. It now says there is no native JACK backend yet.
+2. **README, `docs/index.html`, and `Source/AiAssistant.cpp`** said "bit-identity across all 3,627 patches". Torqwave ships 3,685; the identity fixture holds the 3,627 patches from 0.22.0, and the 58 Complex patches added in 0.22.1 are not covered. The wording now says so.
+3. **`docs/TORQCORE_VERIFICATION.md` per-format "not working" split** (AU 34, VST3 62) contradicted `plugin-audit-025.json`. It now matches the JSON rows: AU 32 (5 Intel-only, 18 timeouts, 8 initialization failures, 1 crash) and VST3 64 (54 Intel-only, 4 timeouts, 6 initialization failures).
+4. **`docs/TORQCORE_VERIFICATION.md` said Kontakt 7 passed 2/2 standalone.** The audit JSON records a sweep crash (exit 70), and a standalone re-run on 2026-12-01 hung for over 5 minutes. Kontakt 7 is now listed as failing. "0 VST3/CLAP crashes" claims now say they refer to the library sweep only.
+5. **`Source/Main.cpp` comment** said a second Windows launch hands its files to the running instance. No code does this; the comment now says so.
 
 ---
 

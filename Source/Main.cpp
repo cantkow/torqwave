@@ -19,9 +19,10 @@ public:
     const torq::String getApplicationName() override       { return TORQ_APPLICATION_NAME_STRING; }
     const torq::String getApplicationVersion() override    { return TORQ_APPLICATION_VERSION_STRING; }
 
-    // The plug-in scanner runs as a second copy of this executable. On Windows, where opening a file
-    // from Explorer starts the program again, any other second copy hands its command line (the files
-    // to open) to the one already running and ends; macOS sends files to the running app itself.
+    // The plug-in scanner runs as a second copy of this executable. On Windows this answers that other
+    // second copies should hand their files to the running one, but TorqCore does not consult it yet
+    // (no single-instance lock or forwarding exists), so on Windows and Linux a second launch starts a
+    // second full instance. macOS sends files to the running app itself through LaunchServices.
     bool moreThanOneInstanceAllowed() override
     {
        #if TORQ_WINDOWS

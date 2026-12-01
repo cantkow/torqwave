@@ -92,8 +92,8 @@ We tested TorqCore against the **entire installed plug-in library** on the macOS
 
 | Format | Working Effects | Working Instruments | Total Working | Not Working | Notes |
 |---|---:|---:|---:|---:|---|
-| **Audio Unit (AU)** | 395 | 125 | **520** | 34 | 15 Intel-only (`x86_64`), 12 modal/licence timeouts (>60s), 4 legacy Arturia V2/V3 init failures, 2 Noise Makers Ambisonic AUs broken in Apple's own `auval -v` (`result: -1`), 1 AU crash (`aufx,LBc2,Brwx`, isolated in worker) |
-| **VST3** | 325 | 97 | **422** | 62 | 44 Intel-only (`x86_64`), 10 Rob Papen modal-licence timeouts (>60s), 8 legacy Arturia V2/V3 `IComponent::initialize` failures. **0 VST3 crashes** |
+| **Audio Unit (AU)** | 395 | 125 | **520** | 32 | 5 Intel-only (`x86_64`), 18 timeouts (>60 s to load and run), 6 legacy Arturia V2/V3 `AudioUnitInitialize` failures, 2 Noise Makers Ambisonic AUs that also fail Apple's own `auval -v` (`Initialize: result: -1`), 1 AU crash (`aufx,LBc2,Brwx`, isolated in worker) |
+| **VST3** | 325 | 97 | **422** | 64 | 54 Intel-only (`x86_64`), 4 Rob Papen timeouts (>60 s), 6 legacy Arturia V2/V3 `IComponent::initialize` failures. **0 VST3 crashes in this sweep** (the deep sweep in 6.2 recorded 2 VST3 crashes) |
 | **CLAP 1.2** | 7 | 5 | **12** | **0** | **100% pass rate (12 / 12)**, 0 crashes |
 | **Total Library** | **727** | **227** | **954** | **96** | **954 / 991 (96.3%)** of Apple-Silicon-compatible plug-ins pass full scan, audio/MIDI processing, finite checks, and state round-trip |
 
@@ -103,7 +103,7 @@ The complete machine-readable audit dataset is also archived in [docs/verificati
 
 Each plug-in below ran in an isolated child process (`TorqwaveTests --plugin-deep-sweep`) with real AppKit/Cocoa desktop hosting enabled: instantiate, `prepareToPlay(48000, 512)`, load real local presets (`.nksf`, `.vstpreset`, `.aupreset`) where listed, process 40+ audio/MIDI blocks (chords, drum notes ch 1 & ch 10, CC1, CC74, pitch bend) with async DSP warmup for heavy engines, verify all samples finite, tweak a parameter, save and restore state, open the **real native Cocoa UI** inside a `DocumentWindow`, pump the Cocoa run loop, resize resizable views, and cleanly shut down with `EXIT=0`.
 
-- **Flagship plug-in result:** **81 / 83 PASSED** in-sweep (80 real native Cocoa UIs + 1 AU generic UI `AUMatrixReverb`), **0 skipped**. Both remaining entries are documented plainly below: `Kontakt 7` VST3 passed 2/2 standalone (`native:1023x637`, exit 0) after a single fast-close teardown race in the sweep, and `iZotope Trash` VST3 throws an uncaught `std::bad_function_call` inside its own `WKWebView` `WKURLSchemeHandler` when destroyed 250 ms after opening.
+- **Flagship plug-in result:** **81 / 83 PASSED** in-sweep (80 real native Cocoa UIs + 1 AU generic UI `AUMatrixReverb`), **0 skipped**. Both remaining entries are documented plainly below: `Kontakt 7` VST3 crashed in the sweep (`crashed (exit 70)` in the audit JSON), and a standalone re-run on 2026-12-01 (`TorqwaveTests --plugin-deep-one VST3 ... --gui`, Release build of 2026-11-29) hung for over 5 minutes without opening its window and had to be killed, so Kontakt 7 counts as not working (Kontakt 8 passes in both VST3 and AU); `iZotope Trash` VST3 also crashed in the sweep (`exit 70`), throwing an uncaught `std::bad_function_call` inside its own `WKWebView` `WKURLSchemeHandler` when destroyed 250 ms after opening.
 - **Cross-format DSP parity:** `u-he Zebralette3` produces matching audio output across **all three formats** (VST3 `0.3582 RMS`, AU `0.3581 RMS`, CLAP `0.3581 RMS`), `Soundtoys Decapitator` matches identically across VST3 and AU (`0.1223 RMS / 0.2998 peak`, 12 params, 62 samples latency), `Spectrasonics Stylus RMX` matches identically across VST3 and AU (`0.0782 RMS / 0.4651 peak`), and `Arturia Acid V` matches across VST3 (`0.0402 RMS`) and AU (`0.0404 RMS`).
 
 | Format | Plug-in | Type | Params | State | Latency | Output RMS | Output Peak | Preset / Kit | Native Cocoa UI | Status |
@@ -115,7 +115,7 @@ Each plug-in below ran in an isolated child process (`TorqwaveTests --plugin-dee
 | AudioUnit | Battery 4 | INST | 2,049 | 70,938 B | 0 | 0.0000 | 0.0000 | default | `native:1080x650` | **PASS** |
 | VST3 | Kontakt 8 | INST | 4,145 | 3,949 B | 0 | 0.0000 | 0.0000 | default | `native:1010x647` | **PASS** |
 | AudioUnit | Kontakt 8 | INST | 2,049 | 6,164 B | 0 | 0.0000 | 0.0000 | default | `native:1010x647` | **PASS** |
-| VST3 | Kontakt 7 | - | - | - | - | - | - | - | `-` | FAIL in sweep (PASS 2/2 standalone: `native:1023x637`) |
+| VST3 | Kontakt 7 | - | - | - | - | - | - | - | `-` | FAIL: crashed in sweep (exit 70); standalone re-run 2026-12-01 hung >5 min |
 | VST3 | Maschine 2 | INST | 2,224 | 68,767 B | 0 | 0.0000 | 0.0000 | default | `native:1194x631` | **PASS** |
 | AudioUnit | Maschine 2 | INST | 128 | 94,881 B | 0 | 0.0000 | 0.0000 | default | `native:1080x631` | **PASS** |
 | VST3 | Massive | INST | 207 | 2,716 B | 0 | 0.3099 | 1.1906 | default | `native:1198x851` | **PASS** |
