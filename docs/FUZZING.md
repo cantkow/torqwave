@@ -15,7 +15,7 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
 <!-- fuzz-kpi:start -->
 <div class="numbers">
   <div><b>6</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
-  <div><b>549.6M+</b><span>cumulative fuzz executions across Campaigns #1 and #2</span></div>
+  <div><b>706.8M+</b><span>cumulative fuzz executions across Campaigns #1 and #2</span></div>
   <div><b>7 / 7</b><span>memory-safety, UB, and DoS bugs found and remediated</span></div>
   <div><b>64 / 64</b><span>saved crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
@@ -93,18 +93,18 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 ## 4. Live Campaign Telemetry & History
 
 <!-- fuzz-live:start -->
-*Last synced from live campaign telemetry: **2026-12-01 04:11** (`overnight-20261201-040418`, **RUNNING (6/6 workers active)**, elapsed: 6 min (budget: continuous (until stopped))).*
+*Last synced from live campaign telemetry: **2026-12-01 04:20** (`overnight-20261201-040418`, **RUNNING (6/6 workers active)**, elapsed: 15 min (budget: continuous (until stopped))).*
 
 ### Current Campaign (#2: Continuous macOS `arm64`, Post-Remediation)
 
 | Target | Status | Executions | Speed | Edge Coverage | Corpus Files | Findings |
 |---|---|---:|---:|---:|---:|---:|
-| `fuzz_audio_codecs` | **Running** | 13,359,104 | 37105/s | 1,668 / 23,123 | 178 | **0** |
-| `fuzz_data_formats` | **Running** | 75,394,816 | 209427/s | 4,710 / 18,111 | 515 | **0** |
-| `fuzz_truetype` | **Running** | 371,200 | 1029/s | 718 / 7,508 | 51 | **0** |
-| `fuzz_ni_importers` | **Running** | 1,755,392 | 4873/s | 2,866 / 1,953,544 | 272 | **0** |
-| `fuzz_sampler_importers` | **Running** | 1,640,192 | 4553/s | 3,580 / 1,952,866 | 221 | **0** |
-| `fuzz_markers_csv` | **Running** | 15,990,528 | 44416/s | 2,649 / 1,953,980 | 197 | **0** |
+| `fuzz_audio_codecs` | **Running** | 31,630,080 | 35141/s | 1,676 / 23,123 | 184 | **0** |
+| `fuzz_data_formats` | **Running** | 185,053,952 | 205613/s | 4,714 / 18,111 | 517 | **0** |
+| `fuzz_truetype` | **Running** | 927,744 | 1028/s | 718 / 7,508 | 51 | **0** |
+| `fuzz_ni_importers` | **Running** | 4,425,728 | 4915/s | 2,867 / 1,953,544 | 274 | **0** |
+| `fuzz_sampler_importers` | **Running** | 4,005,376 | 4447/s | 3,580 / 1,952,866 | 221 | **0** |
+| `fuzz_markers_csv` | **Running** | 39,705,088 | 44114/s | 2,649 / 1,953,980 | 197 | **0** |
 
 ### Completed Campaign Ledger
 
@@ -112,7 +112,7 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 |---|---|---|---:|---|
 | **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |
 | **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |
-| **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | 108.5M+ and climbing | Running continuously on all 6 rebuilt targets, carrying forward all accumulated corpus seeds. Current findings: **0**. |
+| **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | 265.7M+ and climbing | Running continuously on all 6 rebuilt targets, carrying forward all accumulated corpus seeds. Current findings: **0**. |
 <!-- fuzz-live:end -->
 
 ---
