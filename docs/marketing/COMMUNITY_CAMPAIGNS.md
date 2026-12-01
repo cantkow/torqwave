@@ -56,7 +56,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 | Batch | Sample rate (keep, 44.1, 48, 88.2, 96, 192 kHz), channels (keep, mono, stereo), bit depth (keep, 16, 24, 32-bit float), peak or loudness normalization or delivery spec, WAV/AIFF/FLAC/MP3/AAC output | `Source/Batch.h`, `Tests/BatchTests.cpp` |
 | WAV markers | Writes RIFF `cue ` points with `LIST adtl` labels and regions, also at 32-bit float; a test shows markers survive batch conversion to 48 kHz 32-bit float | `TorqCore/src/audio/codecs/WavCodec.cpp`, `Tests/BatchTests.cpp` |
 | Plug-in hosting | VST3, AU, CLAP 1.2, LV2 (macOS and Linux); scans run in a separate worker process | `Source/PluginScanner.h`, `ThirdParty/clap` |
-| Plug-in audit | 1,050 plug-ins tested on macOS arm64 with 0.25.0-preview: 954 working, 96 not (59 Intel-only, 22 timeouts, 14 initialization failures, 1 crash). Kontakt 8 VST3 and AU passed the deep sweep. | [plugin-audit-025.json](../verification/plugin-audit-025.json) |
+| Plug-in audit | 1,050 plug-ins tested on macOS arm64 with 0.25.0-preview: 954 working, 96 not (59 Intel-only, 22 timeouts, 14 initialization failures, 1 crash). Kontakt 8 VST3 and AU passed the deep sweep. Kontakt 7 VST3 crashed in that sweep but passed 7/7 standalone deep runs with the current build on 2026-12-01 (native editor opened, clean exit). | [plugin-audit-025.json](../verification/plugin-audit-025.json) |
 | Composer tools | Docked video panel following the playhead; Find Cuts and Save Sound into Video need an ffmpeg the user installs; 5.1 and 7.1 surround with ITU-R BS.775 fold-down; Grand-Staff score with MusicXML 3.1 export | `Source/Video.h`, `Source/Ffmpeg.cpp`, `Source/Surround.h`, `Source/Notation.cpp` |
 | Instruments | Torqwave Synth: 9 oscillators, 478 parameters, 3,685 factory patches, Decrypt audio-to-patch | `Source/WaveSynth.h`, `Tests/WaveSynthTests.cpp`, `Source/WaveSynthPatch*.cpp` |
 | Recording | Loop recording into takes, punch in/out, take comping; Audio-to-MIDI (melody and drums) | `Source/SessionRecording.h`, `Source/Session.h`, `Source/AudioToMidi.h` |
@@ -144,7 +144,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 
 - **Audience:** media composers.
 - **Verified posting path:** the main "Commercial Announcements" board is "for paying advertisers" (from \$19/month per the rules thread). Free or non-paying developers post in **"Commercial Announcements Tier 2"**. A "Members Professional Updates & Self-Promotion" board also exists.
-- **Hook:** docked video panel following the playhead; 5.1 and 7.1 surround with ITU-R BS.775 fold-down; MusicXML 3.1 score export; ATSC A/85 and EBU R128 delivery in one step; Kontakt 8 (VST3 and AU) passed our deep plug-in sweep on macOS.
+- **Hook:** docked video panel following the playhead; 5.1 and 7.1 surround with ITU-R BS.775 fold-down; MusicXML 3.1 score export; ATSC A/85 and EBU R128 delivery in one step; Kontakt 8 (VST3 and AU) passed our deep plug-in sweep on macOS, and Kontakt 7 VST3 passed 7/7 standalone deep runs with the current build.
 - **Caveats to state:**
   - Find Cuts and saving audio back into video need ffmpeg installed separately.
   - No AAF, OMF, or EDL interchange.
@@ -222,7 +222,7 @@ Keep a weekly log: date, community, link, replies, issues opened, referrer count
 - Torqwave as a REAPER external editor (not tested by hand).
 - WAV markers acting as splice points on any hardware sampler or Eurorack module.
 - Compatibility with Spitfire, BBC Symphony Orchestra, or other sample players not in the audit.
-- Kontakt 7 compatibility (crashed in the deep sweep; hung in a 2026-12-01 standalone re-run).
+- Kontakt 7 in a full session or on Windows/Linux (only standalone deep runs on macOS arm64 are verified).
 - Any Windows or Linux plug-in compatibility figures (the audit is macOS arm64 only).
 - Single-instance behavior on Windows or Linux (not implemented).
 - Native JACK support.
@@ -238,7 +238,7 @@ Campaigns link to these docs, so these errors found during verification were cor
 1. **README "Platform notes"** said "ALSA (PipeWire/PulseAudio) and JACK". The JACK device type is a label over the ALSA backend with no libjack client. It now says there is no native JACK backend yet.
 2. **README, `docs/index.html`, and `Source/AiAssistant.cpp`** said "bit-identity across all 3,627 patches". Torqwave ships 3,685; the identity fixture holds the 3,627 patches from 0.22.0, and the 58 Complex patches added in 0.22.1 are not covered. The wording now says so.
 3. **`docs/TORQCORE_VERIFICATION.md` per-format "not working" split** (AU 34, VST3 62) contradicted `plugin-audit-025.json`. It now matches the JSON rows: AU 32 (5 Intel-only, 18 timeouts, 8 initialization failures, 1 crash) and VST3 64 (54 Intel-only, 4 timeouts, 6 initialization failures).
-4. **`docs/TORQCORE_VERIFICATION.md` said Kontakt 7 passed 2/2 standalone.** The audit JSON records a sweep crash (exit 70), and a standalone re-run on 2026-12-01 hung for over 5 minutes. Kontakt 7 is now listed as failing. "0 VST3/CLAP crashes" claims now say they refer to the library sweep only.
+4. **Kontakt 7 status in `docs/TORQCORE_VERIFICATION.md`** now cites data: it crashed in the 0.25.0-preview deep sweep (exit 70), and with the current build it passed 7/7 standalone deep runs on 2026-12-01 (an earlier re-run that hung used an old JUCE-based 0.24.3 binary by mistake and is not counted). "0 VST3/CLAP crashes" claims now say they refer to the library sweep only.
 5. **`Source/Main.cpp` comment** said a second Windows launch hands its files to the running instance. No code does this; the comment now says so.
 
 ---
