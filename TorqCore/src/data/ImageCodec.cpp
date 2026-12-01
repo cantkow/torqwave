@@ -284,7 +284,8 @@ std::optional<ImageBuffer> decodePng (std::span<const uint8_t> pngBytes, std::st
             const uint8_t filter = payload[11];
             interlace            = payload[12];
 
-            if (w == 0 || h == 0 || w > 32768 || h > 32768
+            if (w == 0 || h == 0 || w > 16384 || h > 16384
+                || static_cast<uint64_t> (w) * static_cast<uint64_t> (h) > 33554432ULL
                 || ! validBitDepth (colorType, bitDepth)
                 || comp != 0 || filter != 0 || (interlace != 0 && interlace != 1))
             {

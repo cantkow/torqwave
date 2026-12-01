@@ -282,8 +282,8 @@ namespace
                     if (! br.readUnary (q)) return false;
                     if (riceParam > 0 && ! br.readBits (static_cast<int> (riceParam), r)) return false;
                     const uint32_t folded = (q << riceParam) | r;
-                    const int32_t val = (folded & 1u) ? -static_cast<int32_t> ((folded >> 1) + 1u)
-                                                      : static_cast<int32_t> (folded >> 1);
+                    const uint32_t half = folded >> 1;
+                    const int32_t val = static_cast<int32_t> ((folded & 1u) ? (~half) : half);
                     outSamples[outIdx++] = val;
                 }
             }
@@ -389,8 +389,12 @@ namespace
         }
 
         if (wastedBits > 0)
+        {
+            if (wastedBits >= 32)
+                return false;
             for (int i = 0; i < blockSize; ++i)
-                outSamples[i] <<= wastedBits;
+                outSamples[i] = static_cast<int32_t> (static_cast<uint32_t> (outSamples[i]) << wastedBits);
+        }
 
         return true;
     }
