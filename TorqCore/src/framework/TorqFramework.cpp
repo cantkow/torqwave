@@ -771,15 +771,17 @@ bool ChildProcess::start (const StringArray& arguments, int streamFlags)
         if (arg.containsChar (' ') || arg.isEmpty()) cmd += "\"" + arg.toStdString() + "\"";
         else cmd += arg.toStdString();
     }
-    STARTUPINFOA si {};
+    STARTUPINFOW si {};
     si.cb = sizeof (si);
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = (streamFlags & wantStdOut) ? wPipe : GetStdHandle (STD_OUTPUT_HANDLE);
     si.hStdError  = (streamFlags & wantStdErr) ? wPipe : GetStdHandle (STD_ERROR_HANDLE);
     PROCESS_INFORMATION pi {};
-    std::vector<char> mutableCmd (cmd.begin(), cmd.end());
-    mutableCmd.push_back ('\0');
-    const BOOL ok = CreateProcessA (nullptr, mutableCmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    const int wideLen = MultiByteToWideChar (CP_UTF8, 0, cmd.data(), static_cast<int> (cmd.size()), nullptr, 0);
+    if (wideLen <= 0) { CloseHandle (wPipe); CloseHandle (rPipe); return false; }
+    std::vector<wchar_t> wideCmd (static_cast<size_t> (wideLen) + 1, L'\0');
+    MultiByteToWideChar (CP_UTF8, 0, cmd.data(), static_cast<int> (cmd.size()), wideCmd.data(), wideLen);
+    const BOOL ok = CreateProcessW (nullptr, wideCmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
     CloseHandle (wPipe);
     if (! ok) { CloseHandle (rPipe); return false; }
     CloseHandle (pi.hThread);

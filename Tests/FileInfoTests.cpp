@@ -65,6 +65,10 @@ namespace
                 tags.set (line.upToFirstOccurrenceOf ("=", false, false).toLowerCase(), line.fromFirstOccurrenceOf ("=", false, false));
         }
 
+        // FFmpeg 9+ reports language-tagged ID3v2 COMM frames as "comment-eng" rather than "comment".
+        if (tags["comment"].isEmpty() && tags["comment-eng"].isNotEmpty())
+            tags.set ("comment", tags["comment-eng"]);
+
         return tags;
     }
 
