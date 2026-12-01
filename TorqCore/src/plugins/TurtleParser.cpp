@@ -1,5 +1,6 @@
 #include "tq/Turtle.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 

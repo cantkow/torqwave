@@ -380,7 +380,7 @@ namespace
             {
                 {
                     std::lock_guard<std::mutex> lk (uriMapLock);
-                    uriToBundle[info.uri] = f.nativePath();
+                    uriToBundle[info.uri] = f.nativePath().string();
                 }
                 auto* d = new PluginDescription();
                 d->name = String (info.name.empty() ? info.uri : info.name);
@@ -406,7 +406,7 @@ namespace
 
         void createPluginInstance (const PluginDescription& desc, double sr, int, PluginCreationCallback cb) override
         {
-            std::string bundlePath = File (desc.fileOrIdentifier).nativePath();
+            std::string bundlePath = File (desc.fileOrIdentifier).nativePath().string();
             {
                 std::lock_guard<std::mutex> lk (uriMapLock);
                 if (auto it = uriToBundle.find (desc.fileOrIdentifier.toStdString()); it != uriToBundle.end())
@@ -422,7 +422,7 @@ namespace
                     for (const auto& info : tq::scanLv2Bundle (File (bp).nativePath(), &scanErr))
                     {
                         std::lock_guard<std::mutex> lk (uriMapLock);
-                        uriToBundle[info.uri] = File (bp).nativePath();
+                        uriToBundle[info.uri] = File (bp).nativePath().string();
                     }
                 }
                 std::lock_guard<std::mutex> lk (uriMapLock);
@@ -1018,7 +1018,7 @@ namespace
                 wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
                 wc.lpfnWndProc = &Win32ComponentPeer::wndProc;
                 wc.hInstance = GetModuleHandleW (nullptr);
-                wc.hCursor = LoadCursorW (nullptr, IDC_ARROW);
+                wc.hCursor = LoadCursor (nullptr, IDC_ARROW);
                 wc.lpszClassName = kCls;
                 RegisterClassExW (&wc);
                 registered = true;
@@ -1084,7 +1084,7 @@ namespace
         }
         void setMouseCursor (const MouseCursor& c) override
         {
-            LPCWSTR id = IDC_ARROW;
+            LPCTSTR id = IDC_ARROW;
             switch (c.type)
             {
                 case MouseCursor::IBeamCursor: id = IDC_IBEAM; break;
@@ -1104,7 +1104,7 @@ namespace
                 case MouseCursor::WaitCursor: id = IDC_WAIT; break;
                 default: break;
             }
-            SetCursor (LoadCursorW (nullptr, id));
+            SetCursor (LoadCursor (nullptr, id));
         }
         void setMinimised (bool b) override { if (hwnd) ShowWindow (hwnd, b ? SW_MINIMIZE : SW_RESTORE); }
         bool isMinimised() const override { return hwnd && IsIconic (hwnd) != 0; }

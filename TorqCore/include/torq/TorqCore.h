@@ -40,6 +40,11 @@
 #include <variant>
 #include <vector>
 
+#if defined(_MSC_VER)
+ #include <cstddef>
+ using ssize_t = std::ptrdiff_t;
+#endif
+
 #if defined(__APPLE__)
  #define TORQ_MAC 1
  #define TORQ_WINDOWS 0

@@ -2,10 +2,13 @@
 
 #include "tq/Math.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 #include <span>
 #include <string>

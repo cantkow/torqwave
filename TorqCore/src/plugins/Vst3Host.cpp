@@ -1,9 +1,12 @@
 #include "tq/AudioGraph.h"
 #include "tq/Math.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -911,8 +914,8 @@ namespace
     {
        #if defined(__APPLE__)
         CFBundleRef cfBundle = nullptr;
-        bool exited = false;
        #endif
+        bool exited = false;
         void* handle = nullptr;
         GetFactoryFn getFactory = nullptr;
 
