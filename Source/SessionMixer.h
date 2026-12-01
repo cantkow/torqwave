@@ -169,15 +169,14 @@ namespace SessionMixer
         /** The left and right peaks since this reader's last take. */
         std::pair<float, float> take (int track, int reader = 0) noexcept;
 
-        /** A 5.1 or 7.1 master's channels (L R C LFE Ls Rs, or L R C LFE Lrs Rrs Lss Rss) as mixed,
-            before the effects rack and any fold-down: raised by the audio thread, taken (and started
-            again from 0) per reader. */
+        /** A multichannel master's channels (up to 16 ch for 9.1.6) as mixed, before any fold-down:
+            raised by the audio thread, taken (and started again from 0) per reader. */
         void raiseMaster (int channel, float peak) noexcept;
-        std::array<float, 8> takeMaster (int reader = 0) noexcept;
+        std::array<float, Surround::maxPlayedChannels> takeMaster (int reader = 0) noexcept;
 
     private:
         std::array<std::atomic<float>, 2 * maxTracks * readers> peaks {};
-        std::array<std::atomic<float>, 8 * readers> masterPeaks {};
+        std::array<std::atomic<float>, Surround::maxPlayedChannels * readers> masterPeaks {};
 
         static void raiseTo (std::atomic<float>&, float) noexcept;
     };
@@ -213,8 +212,9 @@ namespace SessionMixer
             interface pairs (2 when playing), or -1 to leave them out (a mixdown). */
         int interfaceChannel = 2;
 
-        torq::AudioBuffer<float> master, panIn;   // a 5.1 master, and what is panned into it
+        torq::AudioBuffer<float> master, panIn;   // a multichannel master, and what is panned into it
         torq::AudioBuffer<float> wide, wideClip, wideHeld;   // a 5.1 or 7.1 track's channels, its clips', and held back
+        torq::AudioBuffer<float> spatialBedIn;    // non-aliasing 10-ch staging buffer for wide tracks routed into 7.1.2 bed
 
         // Ducking: each key track's output for the block, and each ducked track's detector.
         struct Duck
@@ -246,6 +246,7 @@ namespace SessionMixer
                 b->setSize (8, frames);
 
             master.setSize (Surround::nineOneSixChannels, frames);
+            spatialBedIn.setSize (Surround::sevenOneTwoChannels, frames);
             spatialEngine.prepare (48000.0, frames);
             spatialPreparedRate = 48000.0;
             spatialPreparedBlock = frames;

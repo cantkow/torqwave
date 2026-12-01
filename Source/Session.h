@@ -3,6 +3,7 @@
 #include "AudioDocument.h"
 #include "FadeShape.h"
 #include "Metronome.h"
+#include "Surround.h"
 #include "TimeFormat.h"
 #include "TrackModulators.h"
 
@@ -205,7 +206,7 @@ enum class SpatialRole { bed, object };
 enum class BinauralMode { off, nearField, mid, farField };
 
 /** Real-time monitoring target for a 3D Spatial / ADM BWF session. */
-enum class SpatialMonitorMode { stereo, binaural, surround51, surround71, spatial712, spatial714, spatial916 };
+enum class SpatialMonitorMode { stereo, binaural, surround51, spatial514, surround71, spatial712, spatial714, spatial916 };
 
 torq::String spatialRoleName (SpatialRole);
 std::optional<SpatialRole> spatialRoleNamed (const torq::String&);
@@ -214,6 +215,7 @@ std::optional<BinauralMode> binauralModeNamed (const torq::String&);
 torq::String spatialMonitorModeName (SpatialMonitorMode);
 std::optional<SpatialMonitorMode> spatialMonitorModeNamed (const torq::String&);
 int spatialMonitorChannels (SpatialMonitorMode) noexcept;
+Surround::Layout spatialMonitorLayout (SpatialMonitorMode) noexcept;
 
 /** How a track's or bus's automation plays and is written, as in Cubase:
     - off: its envelopes are ignored, and its controls set its settings;
@@ -329,6 +331,7 @@ struct SurroundPan
     float lfeDb = lfeOff;                  // the LFE's share, in dB; lfeOff for none (bed tracks)
     float z = 0.0f;                        // elevation: 0 ear level, +1 ceiling (-1 floor allowed for ADM round-trip)
     float size = 0.0f;                     // 3D object divergence / diffuse size: 0 point source to 1 full room
+    bool cartesian = true;                 // true: BS.2127-1 Cartesian/allocentric; false: polar/egocentric VBAP
 
     static constexpr float lfeOff = -150.0f, maxLfeDb = 10.0f;
 
@@ -336,7 +339,8 @@ struct SurroundPan
     bool operator== (const SurroundPan& o) const noexcept
     {
         return torq::exactlyEqual (x, o.x) && torq::exactlyEqual (y, o.y) && torq::exactlyEqual (width, o.width)
-            && torq::exactlyEqual (lfeDb, o.lfeDb) && torq::exactlyEqual (z, o.z) && torq::exactlyEqual (size, o.size);
+            && torq::exactlyEqual (lfeDb, o.lfeDb) && torq::exactlyEqual (z, o.z) && torq::exactlyEqual (size, o.size)
+            && cartesian == o.cartesian;
     }
 };
 
@@ -862,6 +866,14 @@ struct SessionState
 
     /** The master's channels: 2, 6 for 5.1, 8 for 7.1, or the spatial monitor channel count when spatial is on. */
     int masterChannels() const noexcept    { return spatial ? spatialMonitorChannels (spatialMonitor) : ! surround ? 2 : sevenOne ? 8 : 6; }
+
+    /** Explicit BS.2051-3 / BS.2094-2 master layout (disambiguates 10-ch 5.1.4 from 7.1.2). */
+    Surround::Layout masterLayout() const noexcept
+    {
+        if (spatial)
+            return spatialMonitorLayout (spatialMonitor);
+        return ! surround ? Surround::Layout::stereo : sevenOne ? Surround::Layout::sevenOne : Surround::Layout::fiveOne;
+    }
 
     /** The end of the last clip. */
     torq::int64 getLength() const;
