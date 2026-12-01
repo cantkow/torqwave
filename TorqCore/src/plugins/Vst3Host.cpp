@@ -1217,6 +1217,7 @@ namespace
         int inCh = 2;
         int outCh = 2;
         double currentSampleRate = 48000.0;
+        int64_t continuousSamples = 0;
         std::vector<BusState> inBuses;
         std::vector<BusState> outBuses;
         std::vector<AudioBusBuffers> inBusViews;
@@ -1547,6 +1548,7 @@ namespace
             releaseResources();
 
             currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+            continuousSamples = 0;
             queryAudioBuses();
 
             std::vector<uint64_t> inArrs, outArrs;
@@ -1638,6 +1640,9 @@ namespace
                 }
             }
 
+            const double tempo = playHead.bpm > 0.0 ? playHead.bpm : 120.0;
+            const double beatsPerSample = tempo / (60.0 * max (1.0, currentSampleRate));
+
             // Encode incoming MidiBuffer into VST3 IEventList
             inputEvents.clear();
             outputEvents.clear();
@@ -1649,7 +1654,7 @@ namespace
                     VstEvent ve {};
                     ve.busIndex = 0;
                     ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
-                    ve.ppqPosition = playHead.ppqPosition;
+                    ve.ppqPosition = playHead.ppqPosition + static_cast<double> (ve.sampleOffset) * beatsPerSample;
                     ve.type = 0; // kNoteOnEvent
                     ve.noteOn.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
                     ve.noteOn.pitch = static_cast<int16_t> (m.getNoteNumber());
@@ -1662,7 +1667,7 @@ namespace
                     VstEvent ve {};
                     ve.busIndex = 0;
                     ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
-                    ve.ppqPosition = playHead.ppqPosition;
+                    ve.ppqPosition = playHead.ppqPosition + static_cast<double> (ve.sampleOffset) * beatsPerSample;
                     ve.type = 1; // kNoteOffEvent
                     ve.noteOff.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
                     ve.noteOff.pitch = static_cast<int16_t> (m.getNoteNumber());
@@ -1675,7 +1680,7 @@ namespace
                     VstEvent ve {};
                     ve.busIndex = 0;
                     ve.sampleOffset = clamp (0, max (0, numSamples - 1), ev.samplePosition);
-                    ve.ppqPosition = playHead.ppqPosition;
+                    ve.ppqPosition = playHead.ppqPosition + static_cast<double> (ve.sampleOffset) * beatsPerSample;
                     ve.type = 2; // kPolyPressureEvent
                     ve.polyPressure.channel = static_cast<int16_t> (max (0, m.getChannel() - 1));
                     ve.polyPressure.pitch = static_cast<int16_t> (m.getNoteNumber());
@@ -1742,12 +1747,26 @@ namespace
             }
 
             ProcessContext ctx {};
-            // kPlaying (1<<1) | kProjectTimeMusicValid (1<<9) | kTempoValid (1<<10) | kTimeSigValid (1<<13)
-            ctx.state = (playHead.isPlaying ? 1u << 1 : 0u) | (1u << 9) | (1u << 10) | (1u << 13);
+            // kPlaying (1<<1) | kProjectTimeMusicValid (1<<9) | kTempoValid (1<<10) | kTimeSigValid (1<<13) | kContTimeValid (1<<17)
+            ctx.state = (playHead.isPlaying ? 1u << 1 : 0u) | (1u << 9) | (1u << 10) | (1u << 13) | (1u << 17);
+            if (playHead.hasBarPosition)
+            {
+                ctx.state |= (1u << 11); // kBarPositionValid
+                ctx.barPositionMusic = playHead.barPositionMusic;
+            }
+            if (playHead.hasCyclePoints)
+            {
+                ctx.state |= (1u << 12); // kCycleValid
+                if (playHead.isLooping)
+                    ctx.state |= (1u << 2); // kCycleActive
+                ctx.cycleStartMusic = playHead.cycleStartMusic;
+                ctx.cycleEndMusic = playHead.cycleEndMusic;
+            }
             ctx.sampleRate = currentSampleRate;
             ctx.projectTimeSamples = playHead.samplePosition;
+            ctx.continousTimeSamples = continuousSamples;
             ctx.projectTimeMusic = playHead.ppqPosition;
-            ctx.tempo = playHead.bpm > 0.0 ? playHead.bpm : 120.0;
+            ctx.tempo = tempo;
             ctx.timeSigNumerator = max (1, playHead.timeSigNumerator);
             ctx.timeSigDenominator = max (1, playHead.timeSigDenominator);
 
@@ -1818,6 +1837,7 @@ namespace
             }
 
             playHead.samplePosition += numSamples;
+            continuousSamples += numSamples;
         }
 
         static std::string b64Encode (const std::vector<uint8_t>& in)

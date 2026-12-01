@@ -183,6 +183,8 @@ namespace
                     if (auto ts = pos->getTimeSignature()) { info.timeSigNumerator = ts->numerator; info.timeSigDenominator = ts->denominator; }
                     if (auto smp = pos->getTimeInSamples()) info.samplePosition = *smp;
                     if (auto ppq = pos->getPpqPosition()) info.ppqPosition = *ppq;
+                    if (auto bar = pos->getPpqPositionOfLastBarStart()) { info.barPositionMusic = *bar; info.hasBarPosition = true; }
+                    if (auto lp = pos->getLoopPoints()) { info.cycleStartMusic = lp->ppqStart; info.cycleEndMusic = lp->ppqEnd; info.hasCyclePoints = true; }
                     info.isPlaying = pos->getIsPlaying();
                     info.isLooping = pos->getIsLooping();
                     inner->setPlayHeadInfo (info);

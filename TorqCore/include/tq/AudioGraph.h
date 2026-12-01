@@ -67,6 +67,11 @@ namespace tq
         bool isLooping = false;
         int64_t samplePosition = 0;
         double ppqPosition = 0.0;
+        double barPositionMusic = 0.0;
+        bool hasBarPosition = false;
+        double cycleStartMusic = 0.0;
+        double cycleEndMusic = 0.0;
+        bool hasCyclePoints = false;
     };
 
     /** Clean-room audio processor base (built-in effects, synths, and hosted VST3/AU/LV2/CLAP plugins). */

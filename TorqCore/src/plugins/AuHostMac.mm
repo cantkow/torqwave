@@ -239,7 +239,7 @@ namespace
             if (outDeltaSampleOffsetToNextBeat) *outDeltaSampleOffsetToNextBeat = 0;
             if (outTimeSigNumerator)   *outTimeSigNumerator   = static_cast<Float32> (max (1, self->playHead.timeSigNumerator));
             if (outTimeSigDenominator) *outTimeSigDenominator = static_cast<UInt32> (max (1, self->playHead.timeSigDenominator));
-            if (outCurrentMeasureDownBeat) *outCurrentMeasureDownBeat = 0.0;
+            if (outCurrentMeasureDownBeat) *outCurrentMeasureDownBeat = self->playHead.hasBarPosition ? self->playHead.barPositionMusic : 0.0;
             return noErr;
         }
 
@@ -253,8 +253,8 @@ namespace
             if (outTransportStateChanged) *outTransportStateChanged = false;
             if (outCurrentSampleInTimeLine) *outCurrentSampleInTimeLine = static_cast<Float64> (self->playHead.samplePosition);
             if (outIsCycling) *outIsCycling = self->playHead.isLooping;
-            if (outCycleStartBeat) *outCycleStartBeat = 0.0;
-            if (outCycleEndBeat) *outCycleEndBeat = 0.0;
+            if (outCycleStartBeat) *outCycleStartBeat = self->playHead.hasCyclePoints ? self->playHead.cycleStartMusic : 0.0;
+            if (outCycleEndBeat) *outCycleEndBeat = self->playHead.hasCyclePoints ? self->playHead.cycleEndMusic : 0.0;
             return noErr;
         }
 
