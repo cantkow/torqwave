@@ -373,13 +373,13 @@ std::unique_ptr<MidiOutputPort> MidiOutputPort::createVirtual (std::string_view 
 
 void MidiOutputPort::sendMessageNow (const MidiMessage& msg)
 {
-    if (! impl->seq || ! impl->encoder || msg.data.empty()) return;
+    if (! impl->seq || ! impl->encoder || msg.getRawDataSize() <= 0) return;
     snd_seq_event_t ev;
     snd_seq_ev_clear (&ev);
     snd_seq_ev_set_source (&ev, static_cast<unsigned char> (impl->portId));
     snd_seq_ev_set_subs (&ev);
     snd_seq_ev_set_direct (&ev);
-    if (snd_midi_event_encode (impl->encoder, msg.data.data(), static_cast<long> (msg.data.size()), &ev) > 0)
+    if (snd_midi_event_encode (impl->encoder, msg.getRawData(), static_cast<long> (msg.getRawDataSize()), &ev) > 0)
     {
         snd_seq_event_output_direct (impl->seq, &ev);
         snd_seq_drain_output (impl->seq);

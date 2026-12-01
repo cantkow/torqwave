@@ -493,19 +493,21 @@ std::unique_ptr<MidiOutputPort> MidiOutputPort::createVirtual (std::string_view)
 
 void MidiOutputPort::sendMessageNow (const MidiMessage& msg)
 {
-    if (! impl->handle || msg.data.empty()) return;
-    if (msg.data.size() <= 3)
+    const int n = msg.getRawDataSize();
+    const uint8_t* raw = msg.getRawData();
+    if (! impl->handle || n <= 0 || ! raw) return;
+    if (n <= 3)
     {
-        DWORD packed = msg.data[0];
-        if (msg.data.size() > 1) packed |= (static_cast<DWORD> (msg.data[1]) << 8);
-        if (msg.data.size() > 2) packed |= (static_cast<DWORD> (msg.data[2]) << 16);
+        DWORD packed = raw[0];
+        if (n > 1) packed |= (static_cast<DWORD> (raw[1]) << 8);
+        if (n > 2) packed |= (static_cast<DWORD> (raw[2]) << 16);
         midiOutShortMsg (impl->handle, packed);
     }
     else
     {
         MIDIHDR hdr {};
-        hdr.lpData = reinterpret_cast<LPSTR> (const_cast<uint8_t*> (msg.data.data()));
-        hdr.dwBufferLength = static_cast<DWORD> (msg.data.size());
+        hdr.lpData = reinterpret_cast<LPSTR> (const_cast<uint8_t*> (raw));
+        hdr.dwBufferLength = static_cast<DWORD> (n);
         midiOutPrepareHeader (impl->handle, &hdr, sizeof (hdr));
         midiOutLongMsg (impl->handle, &hdr, sizeof (hdr));
         midiOutUnprepareHeader (impl->handle, &hdr, sizeof (hdr));
