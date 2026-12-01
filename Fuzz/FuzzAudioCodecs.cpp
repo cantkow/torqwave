@@ -60,9 +60,10 @@ extern "C" int LLVMFuzzerTestOneInput (const uint8_t* data, size_t size)
         case 3: exerciseReader (ogg->openMemory (payload).get());  break;
         default:
         {
-            // Also allow raw header-first corpus files without selector byte.
+            // Also allow raw header-first corpus files without selector byte (RIFF, RF64, BW64).
             const std::span<const uint8_t> raw (data, size);
-            if (size >= 4 && data[0] == 'R' && data[1] == 'I')
+            if (size >= 4 && ((data[0] == 'R' && (data[1] == 'I' || data[1] == 'F'))
+                              || (data[0] == 'B' && data[1] == 'W')))
                 exerciseReader (wav->openMemory (raw).get());
             else if (size >= 4 && data[0] == 'F' && data[1] == 'O')
                 exerciseReader (aiff->openMemory (raw).get());

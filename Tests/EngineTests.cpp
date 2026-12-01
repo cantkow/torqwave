@@ -111,6 +111,7 @@
 #include "SurroundSessionTests.h"
 #include "SurroundEffectsTests.h"
 #include "SpatialAdmTests.h"
+#include "AdmComplianceTests.h"
 #include "SpatialBaselineTests.h"
 #include "SessionScrubTests.h"
 #include "VideoTests.h"
@@ -1353,6 +1354,22 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    if (args.contains ("--adm-compliance"))
+    {
+        AudioEngine engine;
+        runAdmComplianceTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
+    if (args.contains ("--spatial-adm"))
+    {
+        AudioEngine engine;
+        runSpatialAdmTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     if (args.contains ("--spatial-baseline"))
     {
         AudioEngine engine;
@@ -1572,6 +1589,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([&] { runSurroundSessionTests (engine); });
         suites.emplace_back ([&] { runSurroundEffectsTests (engine); });
         suites.emplace_back ([&] { runSpatialAdmTests (engine); });
+        suites.emplace_back ([&] { runAdmComplianceTests (engine); });
         suites.emplace_back ([&] { runSpatialBaselineTests (engine); });
         suites.emplace_back ([&] { runSessionScrubTests (engine); });
         suites.emplace_back ([] { runVideoTests(); });

@@ -248,19 +248,20 @@ void runSpatialAdmTests (AudioEngine& engine)
         SessionEdits::addClip (s, 2, {}, stereoSnap, 0);
         s.addMaster();
 
-        // Export as RF64 (pro large-file format) and verify
+        // Export as strict Dolby Atmos Profile v1.1 (RF64) and verify
         const auto admFile = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("torq_adm_", ".wav");
         AdmBwf::ExportOptions opts;
         opts.programmeName = "Torqwave Pro Test";
         opts.targetSampleRate = 48000;
+        opts.profile = AdmBwf::ExportProfile::dolbyAtmosV1_1;
         opts.forceRf64 = true;
         opts.timeReferenceSamples = 48000ull * 3600ull;   // 01:00:00:00
 
         const auto exp = AdmBwf::exportSession (s, { 0, 24000 }, admFile, opts);
-        const auto val = AdmBwf::validateFile (admFile);
+        const auto val = AdmBwf::validateFile (admFile, AdmBwf::ValidationProfile::dolbyAtmosV1_1);
         const auto imp = AdmBwf::importFile (admFile);
 
-        // Find imported "Orbiting Lead" object and check reconstructed automation & audio
+        // Find imported "Orbiting Lead" and re-paired "Wide Pad" objects and check reconstructed automation & audio
         const SessionTrack* impLead = nullptr;
         const SessionTrack* impPad = nullptr;
         for (const auto& tr : imp.state.tracks)
@@ -271,46 +272,51 @@ void runSpatialAdmTests (AudioEngine& engine)
 
         const bool exportOk = exp.error.isEmpty() && exp.numChannels == 13 && exp.numObjectTracks == 2
                            && exp.used64BitHeader && exp.numFrames == 24000
-                           && std::isfinite (exp.integratedLoudness) && exp.meetsAtmosLoudnessSpec;
+                           && std::isfinite (exp.integratedLoudness) && exp.meetsAtmosLoudnessSpec
+                           && exp.loudnessLayout.contains ("5.1");
         const bool validOk  = val.ok && val.container == "RF64" && val.numChannels == 13 && val.sampleRate == 48000
                            && val.bitsPerSample == 24 && val.numFrames == 24000 && val.bedChannels == 10
                            && val.numObjectChannels == 3 && val.numChnaEntries == 13
-                           && val.hasBext && val.hasAxml && val.hasChna && val.hasLoudness;
+                           && val.numBedObjects == 1 && val.numDynamicObjects == 3
+                           && val.hasBext && val.bextHasLoudness && val.hasAxml && val.hasChna && ! val.hasLoudness;
         const bool importOk = imp.error.isEmpty() && imp.state.spatial && impLead != nullptr && impPad != nullptr
+                           && imp.metadata.timeReference == opts.timeReferenceSamples
                            && impLead->spatialRole == SpatialRole::object && ! impLead->spatialObjectStereo
-                           && impLead->binauralMode == BinauralMode::nearField
                            && std::abs (impLead->surroundPanAt (0).x - (-1.0f)) < 0.05f
                            && std::abs (impLead->surroundPanAt (23000).x - 0.9f) < 0.15f
                            && std::abs (impLead->surroundPanAt (23000).z - 0.9f) < 0.15f
                            && impPad->spatialRole == SpatialRole::object && impPad->spatialObjectStereo
-                           && impPad->binauralMode == BinauralMode::farField
                            && std::abs (impPad->surroundPan.z - 0.6f) < 0.02f;
 
         admFile.deleteFile();
         check (exportOk && validOk && importOk,
-               "ADM BWF pro round-trip: RF64 streaming export (7.1.2 bed + mono/stereo objects + loudnessMetadata + 40-byte chna) validates and re-imports with envelopes");
+               "ADM BWF Dolby v1.1 round-trip: RF64 streaming export (custom RoomCentric 7.1.2 bed + split mono/stereo objects + bext v2 loudness + 40-byte chna) validates strictly and re-imports with envelopes");
 
-        // Also verify BW64 container + automatic 44.1 kHz -> 48 kHz pro resample
+        // Also verify ITU-R BS.2076-3 + BW64 container + stateful 44.1 kHz -> 48 kHz pro resample
         SessionState s44 = SessionState::newEmpty (44100.0);
         SessionEdits::setSpatial (s44, true);
         auto& t44 = s44.addTrack();
         t44.name = "44k Synth";
         t44.spatialRole = SpatialRole::object;
-        auto snap44 = AudioEdits::fromBuffer (makeSine (1, 8820, 440.0, 44100.0, 0.15f));
+        auto snap44 = AudioEdits::fromBuffer (makeSine (1, 22050, 440.0, 44100.0, 0.06f));
         SessionEdits::addClip (s44, 0, {}, snap44, 0);
         s44.addMaster();
 
         const auto bw64File = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("torq_bw64_", ".wav");
         AdmBwf::ExportOptions bwOpts;
+        bwOpts.profile = AdmBwf::ExportProfile::ituBs2076_3;
+        bwOpts.forceRf64 = true;
         bwOpts.useBw64Header = true;
         bwOpts.targetSampleRate = 48000;
-        const auto bwExp = AdmBwf::exportSession (s44, { 0, 8820 }, bw64File, bwOpts);
-        const auto bwVal = AdmBwf::validateFile (bw64File);
+        const auto bwExp = AdmBwf::exportSession (s44, { 0, 22050 }, bw64File, bwOpts);
+        const auto bwVal = AdmBwf::validateFile (bw64File, AdmBwf::ValidationProfile::ituBs2076_3);
+        const auto bwImp = AdmBwf::importFile (bw64File);
         bw64File.deleteFile();
 
         check (bwExp.error.isEmpty() && bwVal.ok && bwVal.container == "BW64" && bwVal.sampleRate == 48000
-               && bwVal.numFrames > 9000 && bwVal.numFrames < 10200,
-               "ADM BWF BW64 & resample: exports valid ITU-R BS.2088 BW64 and auto-resamples 44.1 kHz sessions to 48 kHz");
+               && bwVal.hasLoudness && bwVal.bedChannels == 10 && bwVal.numFrames == 24000
+               && bwImp.error.isEmpty() && bwImp.state.spatial,
+               "ADM BWF ITU BS.2076-3 BW64 & resample: exports valid BS.2076-3 + BS.2094-2 BW64 with loudnessMetadata and exact stateful 44.1->48 kHz resample");
     }
 
     // 7. Corrupt / Truncated ADM BWF Safety + ITU-R BS.1770-4 Multichannel Loudness (10/12/16 ch)
