@@ -16,6 +16,8 @@ What comes next, in order. Finished work moves to the [changelog](CHANGELOG.md).
 
 3. **AI assistance with a model you run yourself (experimental, in since 0.17.0, on files, sessions and sequences):** an optional language model, off by default, on any server that speaks the OpenAI-compatible API (a local model through Ollama, LM Studio, llama.cpp, vLLM and the like, on your computer or network), turning sentences into plans of Torqwave's commands, plug-in chains and settings (built-in and third-party AU, CLAP, VST3 and LV2), batch jobs, names, Sound Library categories and MIDI, each shown before it is applied and undone in one step. Torqwave ships no model, and sends no audio unless Let the model hear clips is turned on for Decrypt. Models that work on audio (transcription, polyphonic audio to MIDI beyond 0.23.0's DSP melody/drum extraction, generation) come after it. The plan and the tools the model can use are in [AI assistance](docs/AI.md).
 
+4. **ARA 2 plug-ins (scoped, not started):** hosting Melodyne, SpectraLayers, RX Spectral Editor and other ARA 2 plug-ins on session tracks, VST3 first, with clip fades and gain still heard, saved in the session and undone with it. The scope, its decisions and its open questions are in [the plan](docs/plans/PLAN-ARA2.md); nothing is built until those are answered.
+
 ## Out of scope
 
 - **Legacy VST2 hosting:** deliberately out of scope. Steinberg discontinued the VST2 SDK in 2018 (and its license is incompatible with AGPL-3.0), modern plug-ins already ship in **CLAP 1.2, VST3, AU, or LV2** (all hosted natively by Torqwave), and legacy VST2-only plug-ins on macOS are mostly Intel-only or 32-bit.
