@@ -7,19 +7,19 @@ home: true
 wide: true
 ---
 <div class="hero">
-  <div class="hero-badge">0.25.0 Preview (Forthcoming) · TorqCore (Zero JUCE) · Free &amp; Open Source · Zero Telemetry</div>
+  <div class="hero-badge">Release {{ site.version }} · TorqCore (Zero JUCE) · Free &amp; Open Source · Zero Telemetry</div>
   <h1>TORQ<span>WAVE</span></h1>
   <p class="tag">An audio editor, spectral repair &amp; mastering suite, multitrack DAW, and four-instrument synthesis workstation in one.</p>
-  <p class="sub">Free, open source, and 100% offline-first for macOS, Windows, and Linux: zero telemetry, zero tracking, no account, and no subscription. <strong>Previewing forthcoming release 0.25.0:</strong> Torqwave sheds JUCE completely and moves to <strong>TorqCore</strong>, our 100% clean-room, zero-third-party C++20 engine, alongside live selected-track Sequence Library auditioning and refreshed Retina visuals. The official 0.25.0 release is in final stabilization and coming soon; Torqwave {{ site.version }} is available to download today.</p>
+  <p class="sub">Free, open source, and 100% offline-first for macOS, Windows, and Linux: zero telemetry, zero tracking, no account, and no subscription. <strong>New in {{ site.version }}:</strong> Torqwave sheds JUCE completely and moves to <strong>TorqCore</strong>, our 100% clean-room, zero-third-party C++20 engine, alongside live selected-track Sequence Library auditioning and refreshed Retina visuals.</p>
   <div class="actions">
-    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }} (Latest)</a>
-    <a class="button plain" href="TORQCORE_VERIFICATION.html">0.25.0 TorqCore Preview</a>
+    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button plain" href="TORQCORE_VERIFICATION.html">TorqCore Verification</a>
     <a class="button plain" href="sounds/">Hear Built-in Instruments</a>
     <a class="button plain" href="guide/">Read the User Guide</a>
   </div>
-  <p class="meta">Forthcoming 0.25.0 preview screenshots captured directly on TorqCore (Zero JUCE) · Latest published release: v{{ site.version }} · macOS 13+ (Apple silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (64-bit x86) · AGPL-3.0 · Zero telemetry &amp; tracking.</p>
+  <p class="meta">Version {{ site.version }} running on TorqCore (Zero JUCE) · macOS 13+ (Apple silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (64-bit x86) · AGPL-3.0 · Zero telemetry &amp; tracking.</p>
   <div class="chips">
-    <a href="#hear">Hear it</a><a href="#new">0.25.0 Preview</a><a href="#engine">TorqCore Engine</a><a href="#editor">The editor</a><a href="#repair">Spectral repair</a><a href="#effects">Effects</a><a href="#mastering">Mastering</a>
+    <a href="#hear">Hear it</a><a href="#new">What's new</a><a href="#engine">TorqCore Engine</a><a href="#editor">The editor</a><a href="#repair">Spectral repair</a><a href="#effects">Effects</a><a href="#mastering">Mastering</a>
     <a href="#sessions">Sessions</a><a href="#synth">Torqwave Synth</a><a href="#decrypt">Decrypt</a><a href="#sampler">Sampler</a><a href="#swarm-drums">StringSwarm &amp; Drums</a>
     <a href="#sequencer">Sequencer &amp; Score</a><a href="#video">Video &amp; surround</a><a href="#library">Sound Library</a><a href="#asktorq">Ask Torq</a><a href="#authorship">How It Is Made</a><a href="#evidence">Evidence</a><a href="#get">Get it</a>
   </div>
@@ -41,11 +41,11 @@ wide: true
 </section>
 
 <section id="new">
-  <h2>0.25.0 Preview (Forthcoming Release)</h2>
-  <p class="lede"><strong>Release 0.25.0 is forthcoming</strong> and currently in final stabilization. It introduces <strong>TorqCore</strong>, a 100% clean-room, zero-JUCE, zero-third-party C++20 rewrite of Torqwave's entire core engine (audio I/O, codecs, DSP, VST3/AU/LV2/CLAP plug-in hosting, Retina 2D graphics, TrueType typography with Unicode symbol fallback, and native desktop GUI) while preserving <strong>100% sample-for-sample bit-identity</strong> across all 3,627 WaveSynth patches, adding <strong>live selected-track Sequence Library auditioning</strong>, and keeping <strong>zero telemetry &amp; zero tracking</strong>. Below is the full 0.25.0 preview alongside the capabilities shipped through {{ site.version }}.</p>
+  <h2>What's new in 0.25.0</h2>
+  <p class="lede"><strong>Release 0.25.0</strong> introduces <strong>TorqCore</strong>, a 100% clean-room, zero-JUCE, zero-third-party C++20 rewrite of Torqwave's entire core engine (audio I/O, codecs, DSP, VST3/AU/LV2/CLAP plug-in hosting, Retina 2D graphics, TrueType typography with Unicode symbol fallback, and native desktop GUI) while preserving <strong>100% sample-for-sample bit-identity</strong> across all 3,627 WaveSynth patches, adding <strong>live selected-track Sequence Library auditioning</strong>, and keeping <strong>zero telemetry &amp; zero tracking</strong>.</p>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.0 preview overview: TorqCore zero-JUCE clean-room C++20 core engine rewrite, 100% DSP bit-identity, 36 built-in FX and instruments, 48 of 53 matrix rows, and Zero Telemetry &amp; Tracking" width="1600" height="900">
-    <figcaption>Torqwave 0.25.0 preview at a glance (official release forthcoming). See the full <a href="compare/">15-product comparison matrix</a> and the <a href="TORQCORE_VERIFICATION.html">TorqCore formal verification report</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.0 overview: TorqCore zero-JUCE clean-room C++20 core engine rewrite, 100% DSP bit-identity, 36 built-in FX and instruments, 48 of 53 matrix rows, and Zero Telemetry &amp; Tracking" width="1600" height="900">
+    <figcaption>Torqwave 0.25.0 at a glance. See the full <a href="compare/">15-product comparison matrix</a> and the <a href="TORQCORE_VERIFICATION.html">TorqCore formal verification report</a>.</figcaption>
   </figure>
   <div class="numbers">
     <div><b>0</b><span>JUCE dependencies, telemetry, tracking, accounts, or background calls</span></div>
@@ -56,8 +56,8 @@ wide: true
     <div><b>4</b><span>plug-in formats hosted clean-room: VST3, AU, LV2 and CLAP 1.2</span></div>
   </div>
   <div class="grid">
-    <div class="card"><h3>TorqCore: Zero-JUCE Core Engine Rewrite (0.25.0 Preview)</h3><p>Replaces all 13 JUCE modules with Torqwave's own clean-room C++20 runtime: zero-alloc vDSP FFT, real hardware latency CoreAudio/WASAPI/ALSA HALs, clean-room VST3 (IMessage, IPlugFrame, IMidiMapping, 8-byte aligned VstEvent, multi-bus &amp; sidechain), async AudioUnit hosting with native multi-channel fallback, LV2 + Turtle parser, Design G1 Retina graphics with silky continuous strokes, TrueType symbol fallback, offscreen premultiplied transparency layers, multi-run TextLayout, and cross-window drag-and-drop.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">Formal verification</a></p></div>
-    <div class="card"><h3>Live Selected-Track Sequence Audition (0.25.0 Preview)</h3><p>Browsing the Sequence Library in Multitrack view now defaults to playing MIDI sequences live through your currently selected instrument track, active patch, and track FX chain with zero render delay. Tweak synth patches or switch tracks on the fly with clean note-offs and zero capture leakage; when no instrument track is selected, preview automatically falls back to each sequence's preset sound.</p><p class="more"><a href="guide/07-instruments-and-midi.html#the-sequence-library">In the guide</a></p></div>
+    <div class="card"><h3>TorqCore: Zero-JUCE Core Engine Rewrite (0.25.0)</h3><p>Replaces all 13 JUCE modules with Torqwave's own clean-room C++20 runtime: zero-alloc vDSP FFT, real hardware latency CoreAudio/WASAPI/ALSA HALs, clean-room VST3 (IMessage, IPlugFrame, IMidiMapping, 8-byte aligned VstEvent, multi-bus &amp; sidechain), async AudioUnit hosting with native multi-channel fallback, LV2 + Turtle parser, Design G1 Retina graphics with silky continuous strokes, TrueType symbol fallback, offscreen premultiplied transparency layers, multi-run TextLayout, and cross-window drag-and-drop.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">Formal verification</a></p></div>
+    <div class="card"><h3>Live Selected-Track Sequence Audition (0.25.0)</h3><p>Browsing the Sequence Library in Multitrack view now defaults to playing MIDI sequences live through your currently selected instrument track, active patch, and track FX chain with zero render delay. Tweak synth patches or switch tracks on the fly with clean note-offs and zero capture leakage; when no instrument track is selected, preview automatically falls back to each sequence's preset sound.</p><p class="more"><a href="guide/07-instruments-and-midi.html#the-sequence-library">In the guide</a></p></div>
     <div class="card"><h3>Zero Telemetry &amp; Zero Tracking (0.24.0 - 0.25.0)</h3><p>100% offline-first by engineering rule and automated audit: no account, no subscription, no analytics, no crash beacons, and no licence phone-home. Optional Ask Torq is off by default with no server configured until you point it at your own local model.</p></div>
     <div class="card"><h3>Native CLAP 1.2 Custom Plug-In UIs (0.24.3)</h3><p>CLAP 1.2 plug-ins open their own native custom editors directly inside Torqwave (macOS NSView, Windows HWND, Linux XEmbed) with bidirectional resizing, per-instance host extensions, and UI parameter gesture forwarding (contributed by Cesare Ferrari / @cesaref in PR #96).</p></div>
     <div class="card"><h3>Torqwave Synth 478-Parameter DSP Engine (0.24.1)</h3><p>9 wavetable oscillators with phase-preserving 128-frame Sampled wavetables, FM From, Warp 2, Unison Chord, audio-rate Filter 1 FM &amp; feedback, pitch-tracked sample Noise Player, 4 LFOs (with 16-node MSEG Curve), 24 mod slots, Arpeggiator, 4-Scene Evolve, built-in 3-band EQ, 3-band Multiband OTT, Hilbert SSB Frequency Shifter, and Decrypt (verified 100% bit-identical on all 3,627 existing patches).</p><p class="more"><a href="guide/07-instruments-and-midi.html">In the guide</a></p></div>
@@ -66,14 +66,14 @@ wide: true
     <div class="card"><h3>36 Built-In Live FX, MIDI FX &amp; Instruments</h3><p>Includes 8th-order Hilbert SSB Frequency Shifter (49.6 dB image rejection), granular Shimmer Delay, 24-band Vocoder, live STFT Spectral Freeze, Tape Delay with wet ducking, 4x-oversampled Distortion &amp; Bitcrusher, Auto-Filter, Volume Shaper / Club Pump, live Noise Gate, Tremolo &amp; Auto-Pan, plus 4 live MIDI FX (Arpeggiator, Chord Trigger, Scale Lock, Note Echo).</p></div>
     <div class="card"><h3>Grand-Staff Notation &amp; MusicXML 3.1</h3><p>Switch the Note Editor or open the dedicated dockable <strong>Score / Notation</strong> window (<kbd>Option-S</kbd>) for interactive treble + bass grand staves with key signatures, automatic ledger lines, direct note editing, and standard <strong>MusicXML 3.1</strong> export.</p></div>
   </div>
-  <p class="meta">0.25.0 is forthcoming. The <a href="https://github.com/BobClawblaw/torqwave/releases/latest">latest release notes (v{{ site.version }})</a> and the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">full changelog (including the 0.25.0 preview changelist)</a> document what was measured and what has not been tried by hand.</p>
+  <p class="meta">The <a href="https://github.com/BobClawblaw/torqwave/releases/latest">release notes (v{{ site.version }})</a> and the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">full changelog</a> document what was measured and what has not been tried by hand.</p>
 </section>
 
 <section id="engine">
   <h2>Built on TorqCore: Zero-JUCE Clean-Room Engine</h2>
   <p class="lede">Every layer below the DAW (audio I/O, codecs, DSP, plug-in hosting, 2D graphics, typography, and native windowing) is Torqwave's own C++20 code, with zero framework lock-in and zero third-party runtime bloat.</p>
   <div class="grid">
-    <div class="card"><h3>Zero JUCE, Zero Third-Party Runtime</h3><p>87 files and 51,176 lines of clean-room C++20 inside <code>TorqCore/</code> replace all 13 JUCE modules. Verified by automated audit: <strong>0 JUCE includes</strong> and <strong>0 <code>juce::</code> symbols</strong> across all 336,039 LOC of the codebase. On macOS, the universal app links exclusively against Apple OS system frameworks.</p></div>
+    <div class="card"><h3>Zero JUCE, Zero Third-Party Runtime</h3><p>87 files and 51,388 lines of clean-room C++20 inside <code>TorqCore/</code> replace all 13 JUCE modules. Verified by automated audit: <strong>0 JUCE includes</strong> and <strong>0 <code>juce::</code> symbols</strong> across all 336,323 LOC of the codebase. On macOS, the universal app links exclusively against Apple OS system frameworks.</p></div>
     <div class="card"><h3>Verified 100% DSP Bit-Identity</h3><p>Running <code>TorqwaveTests --synth-identity</code> on an optimized Release build confirms sample-for-sample bit-identity across all 3,627 existing WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions compared to the previous JUCE engine.</p></div>
     <div class="card"><h3>Four Clean-Room Plug-in Hosts (1,050-Plug-in Audit)</h3><p>Native clean-room ABI implementations for <strong>VST3</strong> (deferred window-attached <code>IPlugView</code>, <code>IMessage</code>, <code>IPlugFrame</code>, <code>IMidiMapping</code>, 8-byte aligned <code>VstEvent</code>, <code>.vstpreset</code> &amp; NI <code>PCHK</code> state, multi-bus &amp; sidechain), <strong>Audio Units</strong> (async <code>AudioComponentInstantiate</code> + post-init params), <strong>LV2</strong> (built-in Turtle parser), and <strong>CLAP 1.2</strong> (with native Cocoa GUIs). Audited across <strong>1,050 installed plug-ins (954 working, 0 VST3/CLAP crashes)</strong> and <strong>83 flagship native-GUI &amp; audio torture tests</strong>.</p></div>
     <div class="card"><h3>Design G1 Retina Graphics &amp; TrueType</h3><p>Unified software 2D rasterizer with analytic anti-aliasing, continuous clockwise vector strokes, offscreen premultiplied Porter-Duff transparency layers, clean-room TrueType outline rendering with multi-font Unicode symbol fallback (<strong>0 missing glyphs</strong> across all real app editors), and multi-run rich <code>TextLayout</code>.</p></div>
@@ -380,21 +380,21 @@ wide: true
 <section id="evidence">
   <h2>Evidence, not adjectives</h2>
   <div class="grid">
-    <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">0.25.0 Preview</div><h3>TorqCore zero-JUCE verification</h3><p>Dependency audit (0 JUCE symbols), 100% WaveSynth bit-identity proof, universal binary and zero-telemetry audit, 19-plug-in VST3/AU torture sweep, and pre-release parity bug log.</p></a>
+    <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">0.25.0 Verified</div><h3>TorqCore zero-JUCE verification</h3><p>Dependency audit (0 JUCE symbols), 100% WaveSynth bit-identity proof, universal binary and zero-telemetry audit, 1,050-plug-in library audit, and 83-plug-in deep torture sweep.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 SMT &amp; RT-safety audit</h3><p>Six-layer formal verification report covering mixer graph acyclicity, PDC alignment, zero audio-thread allocations, and bounds-checked binary parsers.</p></a>
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before and after, with numbers</h3><p>Hiss, hum and missing highs repaired at the default settings, and a loop brought to a loudness, on clips Torqwave rendered itself; what the tests measure; and what has not been checked.</p></a>
     <a class="card" href="sounds/"><div class="count">Sounds</div><h3>Hear what is built in</h3><p>Patches, presets, kits and sequences from every built-in instrument, most chosen by rule and not by ear, so you hear what the lists are like.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>Against fifteen other editors and DAWs</h3><p>A feature matrix, each cell read from that product's own documentation, showing what Torqwave lacks as plainly as what it has.</p></a>
-    <a class="card" href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md"><div class="count">Changelog</div><h3>What was measured, and what was not tried</h3><p>Every piece of work, including the forthcoming 0.25.0 changelist, with what the tests measured, what was tried by hand and what was not.</p></a>
+    <a class="card" href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md"><div class="count">Changelog</div><h3>What was measured, and what was not tried</h3><p>Every piece of work, including the 0.25.0 changelist, with what the tests measured, what was tried by hand and what was not.</p></a>
   </div>
 </section>
 
 <section id="get">
   <h2>Get it</h2>
-  <p class="lede">Torqwave <strong>{{ site.version }}</strong> is available now. <strong>Torqwave 0.25.0</strong> (powered by the zero-JUCE TorqCore engine previewed on this page) is in final stabilization and will be released soon.</p>
+  <p class="lede">Torqwave <strong>{{ site.version }}</strong> (powered by the zero-JUCE TorqCore engine) is free and open source for macOS, Windows, and Linux with zero telemetry and no account required.</p>
   <div class="actions">
-    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }} (Latest)</a>
-    <a class="button plain" href="TORQCORE_VERIFICATION.html">Read 0.25.0 TorqCore Preview</a>
+    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button plain" href="TORQCORE_VERIFICATION.html">TorqCore Verification Report</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>
     <a class="button plain" href="SHORTCUTS.html">Keyboard shortcuts</a>
   </div>

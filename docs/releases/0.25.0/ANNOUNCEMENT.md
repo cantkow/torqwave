@@ -14,7 +14,7 @@ Torqwave is a free, open-source audio editor, spectral repair and mastering suit
 
 0.25.0 IS A MAJOR CORE ENGINE REWRITE: TORQCORE (ZERO JUCE)
 
-We replaced all 13 JUCE framework modules with TorqCore, our own 100% clean-room, zero-third-party C++20 runtime (51,176 LOC across 87 files; 0 JUCE includes and 0 juce:: symbols across all 336,039 LOC of the codebase).
+We replaced all 13 JUCE framework modules with TorqCore, our own 100% clean-room, zero-third-party C++20 runtime (51,388 LOC across 87 files; 0 JUCE includes and 0 juce:: symbols across all 336,323 LOC of the codebase).
 
 WHAT TORQCORE BRINGS IN 0.25.0:
 • 100% DSP Bit-Identity Preserved: TorqwaveTests --synth-identity verifies sample-for-sample bit-identity across all 3,627 existing WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions compared to the previous JUCE engine.

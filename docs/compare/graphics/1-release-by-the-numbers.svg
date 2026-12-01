@@ -109,5 +109,5 @@
 <text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Zero Telemetry &amp; Zero Tracking</text>
 <text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">(AGPL-3.0, no account)</text>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-30 · Torqwave 0.25.0 (preview) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-01 · Torqwave 0.25.0 (released) · Sources &amp; method: docs/compare</text>
 </svg>

@@ -1,16 +1,14 @@
 ---
 layout: default
-title: "TorqCore 0.25.0 Preview: Clean-Room Engine Architecture & Formal Verification"
-description: "Forthcoming 0.25.0 preview, formal verification report, and complete 1,050-plug-in library audit for TorqCore, Torqwave's 100% clean-room, zero-JUCE C++20 core engine."
+title: "TorqCore 0.25.0: Clean-Room Engine Architecture & Formal Verification"
+description: "Formal verification report and complete 1,050-plug-in library audit for TorqCore, Torqwave 0.25.0's 100% clean-room, zero-JUCE C++20 core engine."
 section: torqcore
 wide: true
 ---
 
-# TorqCore (0.25.0 Preview - Forthcoming Release): Clean-Room Architecture & Formal Verification
+# TorqCore (0.25.0): Clean-Room Architecture & Formal Verification
 
-> **Preview Status:** Torqwave **0.25.0** is currently in final stabilization and will be released soon. This page previews the upcoming release and documents the verification measurements and full third-party plug-in library audit taken on the `feature/torqcore` build. The latest published download is **v0.24.3** on [GitHub Releases](https://github.com/BobClawblaw/torqwave/releases/latest).
-
-Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (~50.9k LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
+Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (51,388 LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
 
 ---
 
@@ -20,10 +18,10 @@ Verified automatically by `python3 Scripts/audit_juce_deps.py` across the entire
 
 | Directory | Files | Lines of Code | Files with JUCE `#include` | `juce::` Tokens | Unique JUCE Symbols |
 |---|---:|---:|---:|---:|---:|
-| `Source/` | 432 | 203,619 | **0** | **0** | **0** |
-| `Tests/` | 267 | 81,244 | **0** | **0** | **0** |
-| `TorqCore/` | 87 | 51,176 | **0** | **0** | **0** |
-| **Total** | **786** | **336,039** | **0** | **0** | **0** |
+| `Source/` | 432 | 203,611 | **0** | **0** | **0** |
+| `Tests/` | 267 | 81,324 | **0** | **0** | **0** |
+| `TorqCore/` | 87 | 51,388 | **0** | **0** | **0** |
+| **Total** | **786** | **336,323** | **0** | **0** | **0** |
 
 Command registry integrity verified by `python3 Scripts/check_commands.py`:
 - **390** registered application commands, each described, performed, and mapped in menus.
