@@ -496,9 +496,14 @@ namespace
 
             RackView view (engine);
             view.setSize (400, 300);
+            torq::Component* rowParent = &view;
+            for (auto* c : view.getChildren())
+                if (auto* vp = dynamic_cast<torq::Viewport*> (c); vp != nullptr && vp->getViewedComponent() != nullptr)
+                    rowParent = vp->getViewedComponent();
+
             torq::Array<torq::Component*> before;
 
-            for (auto* c : view.getChildren())
+            for (auto* c : rowParent->getChildren())
                 before.add (c);
 
             engine.addChangeListener (&counter);
@@ -513,7 +518,7 @@ namespace
 
             torq::Array<torq::Component*> after;
 
-            for (auto* c : view.getChildren())
+            for (auto* c : rowParent->getChildren())
                 after.add (c);
 
             const torq::Component::SafePointer<torq::Component> row (before.getLast());   // a row is gone once rebuilt
