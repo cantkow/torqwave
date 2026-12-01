@@ -618,6 +618,18 @@ namespace torq
         bool deleteRecursively() const noexcept   { return inner.deleteRecursively(); }
         bool moveToTrash() const noexcept         { return inner.deleteRecursively(); }
         bool moveFileTo (const File& dst) const noexcept { return inner.moveFileTo (dst.inner); }
+        bool replaceFileIn (const File& dst) const noexcept
+        {
+            std::error_code ec;
+            std::filesystem::rename (inner.nativePath(), dst.inner.nativePath(), ec);
+            if (! ec) return true;
+            if (copyFileTo (dst))
+            {
+                deleteFile();
+                return true;
+            }
+            return false;
+        }
         bool copyFileTo (const File& dst) const noexcept { return inner.copyFileTo (dst.inner); }
         bool copyDirectoryTo (const File& dst) const noexcept
         {
