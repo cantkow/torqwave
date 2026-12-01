@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Session.h"
+#include "SpatialRenderer.h"
 
 /** Mixes a session to stereo.
 
@@ -231,13 +232,23 @@ namespace SessionMixer
         std::vector<char> marks;
         std::vector<std::pair<int, int>> busOrder;   // (minus depth, place): each bus before those it plays into
 
+        SpatialRenderer::Engine spatialEngine;
+        SpatialRenderer::Telemetry* spatialTelemetry = nullptr;
+        double spatialPreparedRate = 0.0;
+        int spatialPreparedBlock = 0;
+
         void reserve (int frames)
         {
             for (auto* b : { &clip, &track, &held, &discard, &automation, &vca, &clipGains, &keyHeld, &duckGains, &panIn })
                 b->setSize (2, frames);
 
-            for (auto* b : { &master, &wide, &wideClip, &wideHeld, &comp })
+            for (auto* b : { &wide, &wideClip, &wideHeld, &comp })
                 b->setSize (8, frames);
+
+            master.setSize (Surround::nineOneSixChannels, frames);
+            spatialEngine.prepare (48000.0, frames);
+            spatialPreparedRate = 48000.0;
+            spatialPreparedBlock = frames;
 
             order.reserve (64);
             keyAudio.reserve (16);

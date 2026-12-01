@@ -213,10 +213,11 @@ void runSurroundTests (AudioEngine& engine)
                    && Surround::channelName (4, 3) == "4" && Surround::channelFileName ("Mix", 6, 3) == "Mix LFE" && Surround::channelFileName ("Take", 3, 2) == "Take 3"
                    && sameChannel (out, 0, folded, 0, frames) && sameChannel (out, 1, folded, 1, frames)
                    && bits (Surround::extraOutputs (6, 0, true)) == "111100" && bits (Surround::extraOutputs (6, 2, true)) == "11110000"
-                   && bits (Surround::extraOutputs (10, 0, true)) == "11111100" && Surround::extraOutputs (2, 0, true).isZero()
+                   && bits (Surround::extraOutputs (10, 0, true)) == "1111111100"
+                   && bits (Surround::extraOutputs (20, 0, true)) == "1111111111111100" && Surround::extraOutputs (2, 0, true).isZero()
                    && Surround::extraOutputs (6, 0, false).isZero(),
                "surround: channels are named L R C LFE Ls Rs; the fold-down is each side plus its centre and surround at -3 dB, bit for bit; "
-               "past the first two, a file's channels use the outputs after the pair (5.1 on 1/2: outputs 3 to 6), at most 8 channels");
+               "past the first two, a file's channels use the outputs after the pair (5.1 on 1/2: outputs 3 to 6), at most 16 channels");
     }
 
     // Mono and stereo from 5.1: the fold-down, through Make Stereo and Mix to Mono, a played step and a batch.

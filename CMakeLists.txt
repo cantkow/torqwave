@@ -182,6 +182,8 @@ add_library(TorqwaveLib OBJECT
     Source/EffectPreview.cpp
     Source/EffectDialog.cpp
     Source/Surround.cpp
+    Source/SpatialRenderer.cpp
+    Source/AdmBwf.cpp
     Source/Video.cpp
     Source/FramePlayer.cpp
     Source/Project.cpp
@@ -372,6 +374,7 @@ add_library(TorqwaveLib OBJECT
     Source/WaveformView.cpp
     Source/MixerView.cpp
     Source/SurroundPad.cpp
+    Source/SpatialMonitorView.cpp
     Source/MultitrackView.cpp
     Source/RackView.cpp
     Source/Guide.cpp
@@ -565,6 +568,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/SurroundTests.cpp
     Tests/SurroundSessionTests.cpp
     Tests/SurroundEffectsTests.cpp
+    Tests/SpatialAdmTests.cpp
     Tests/SessionScrubTests.cpp
     Tests/VideoTests.cpp
     Tests/ProjectTests.cpp

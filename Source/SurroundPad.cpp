@@ -26,6 +26,12 @@ void SurroundPad::setSevenOne (bool seven)
         repaint();
 }
 
+void SurroundPad::setSpatialMode (bool spatial)
+{
+    if (std::exchange (spatialMode, spatial) != spatial)
+        repaint();
+}
+
 void SurroundPad::setPan (const SurroundPan& p)
 {
     if (p == pan)
@@ -93,8 +99,30 @@ void SurroundPad::paint (torq::Graphics& g)
         }
     }
 
-    g.setColour (Theme::accent.withAlpha (alpha));
+    if (spatialMode && pan.size > 0.01f)
+    {
+        const float haloR = 7.0f + pan.size * (square.getWidth() * 0.28f);
+        g.setColour (Theme::brandOrange().withAlpha (0.16f * alpha));
+        g.fillEllipse (torq::Rectangle<float> (haloR * 2.0f, haloR * 2.0f).withCentre (point));
+    }
+
+    if (spatialMode && pan.z > 0.01f)
+    {
+        // Glowing orange height ring expands as object rises toward ceiling (z -> 1.0)
+        const float zRing = 11.0f + pan.z * 12.0f;
+        g.setColour (Theme::brandOrange().withAlpha (0.85f * alpha));
+        g.drawEllipse (torq::Rectangle<float> (zRing, zRing).withCentre (point), 1.6f);
+    }
+
+    g.setColour ((spatialMode ? Theme::brandOrange() : Theme::accent).withAlpha (alpha));
     g.fillEllipse (torq::Rectangle<float> (9.0f, 9.0f).withCentre (point));
+
+    if (spatialMode)
+    {
+        g.setColour (Theme::dimText);
+        g.setFont (torq::FontOptions (9.5f));
+        g.drawText ("Z " + torq::String (pan.z, 2), square.toNearestInt().reduced (3, 2).removeFromBottom (12), torq::Justification::right);
+    }
 }
 
 void SurroundPad::moveTo (torq::Point<float> p, bool dragging)
@@ -134,11 +162,29 @@ void SurroundPad::mouseUp (const torq::MouseEvent& e)
 
 void SurroundPad::mouseDoubleClick (const torq::MouseEvent&)
 {
-    if (torq::exactlyEqual (pan.x, 0.0f) && torq::exactlyEqual (pan.y, 1.0f))
+    if (torq::exactlyEqual (pan.x, 0.0f) && torq::exactlyEqual (pan.y, 1.0f) && (! spatialMode || torq::exactlyEqual (pan.z, 0.0f)))
         return;
 
     pan.x = 0.0f;
     pan.y = 1.0f;
+    if (spatialMode)
+        pan.z = 0.0f;
+    repaint();
+
+    if (onChange != nullptr)
+        onChange (pan, false);
+}
+
+void SurroundPad::mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails& wheel)
+{
+    if (! spatialMode || ! isEnabled())
+        return;
+
+    const float nextZ = torq::jlimit (0.0f, 1.0f, pan.z + wheel.deltaY * 0.25f);
+    if (torq::exactlyEqual (nextZ, pan.z))
+        return;
+
+    pan.z = nextZ;
     repaint();
 
     if (onChange != nullptr)

@@ -131,4 +131,15 @@ A session mixes in stereo unless you choose **Multitrack > Surround > 5.1 Master
 - The master plays folded down or to separate outputs, as a surround file does, through the effects rack on every pair.
 - A mixdown writes six or eight channels.
 
+## 3D spatial mixing and ADM BWF
+
+For object-based immersive mixing compatible with Dolby Atmos and other ITU-R BS.2076 ADM workflows, enable **Multitrack > Surround > Spatial 3D Master (7.1.2 + Objects)** and open **Window > Spatial Monitor**.
+
+- **Architecture:** 10-channel **7.1.2 Bed** (`L, R, C, LFE, Lss, Rss, Lrs, Rrs, Ltm, Rtm`) plus up to **118 dynamic mono/stereo 3D objects** (128 total ADM channels).
+- **Per-track controls:** Assign any track to the **7.1.2 Bed** or as a **3D Object** (mono or stereo object pair), automate 3D coordinates (`X`, `Y`, elevation `Z`, and `Size`), and set per-track **Binaural Distance** (`Off`, `Near`, `Mid`, `Far`).
+- **Real-time monitoring:** Switch live between **Binaural (Headphones)**, **Stereo**, **5.1**, **7.1**, **7.1.2**, **7.1.4**, and **9.1.6** speaker arrays (up to 16 outputs), with a live ITU-R BS.1770-4 integrated LUFS and peak meter targeting the `-18 LUFS / -1 dBTP` Atmos delivery window.
+- **Exporting for pro studios:** **File > Export ADM BWF (.wav)...** streams a standards-compliant 24-bit `48 kHz` (or `96 kHz`) ADM BWF master (`RIFF`, `RF64`, or `BW64` with `ds64`, 16-byte `WAVE_FORMAT_PCM` `fmt `, EBU `bext`, ITU-R BS.2076-2 `axml`, and ITU-R BS.2088 `chna`) directly to disk with constant memory usage. The exported file can be opened directly in Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or DaVinci Resolve for downstream mixing, proprietary binaural auditioning, or AC-4 / E-AC-3 JOC encoding.
+- **Importing ADM BWF masters:** **File > Import ADM BWF (.wav)...** imports external `RIFF`, `RF64`, and `BW64` ADM masters (both Cartesian and Polar object coordinates), rebuilding the 7.1.2 bed, object tracks, and 3D automation envelopes in Torqwave.
+- **Clean-room transparency:** Torqwave's binaural headphone renderer is a 100% clean-room analytical spatializer (spherical-head ITD/ILD, elevation cues, and room reflections) with zero proprietary SDKs and zero telemetry. Because Dolby's binaural renderer is proprietary, final certified Atmos deliveries should be auditioned and mastered downstream in Dolby Atmos Renderer using the exported ADM BWF file.
+
 Next: [The Sound Library](10-sound-library.md).

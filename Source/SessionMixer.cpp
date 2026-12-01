@@ -802,7 +802,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     grow (buffers.automation, numFrames);
     grow (buffers.vca, numFrames);
 
-    if (state.surround)
+    if (state.surround || state.spatial)
     {
         grow (buffers.panIn, numFrames);
         buffers.panIn.clear (0, numFrames);
@@ -811,6 +811,17 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             buffers.master.setSize (state.masterChannels(), numFrames, false, false, true);
 
         buffers.master.clear (0, numFrames);
+
+        if (state.spatial)
+        {
+            if (! torq::exactlyEqual (buffers.spatialPreparedRate, state.sampleRate) || buffers.spatialPreparedBlock < numFrames)
+            {
+                buffers.spatialEngine.prepare (state.sampleRate, torq::jmax (numFrames, buffers.spatialPreparedBlock));
+                buffers.spatialPreparedRate = state.sampleRate;
+                buffers.spatialPreparedBlock = torq::jmax (numFrames, buffers.spatialPreparedBlock);
+            }
+            buffers.spatialEngine.beginBlock (numFrames);
+        }
     }
     auto* pans = buffers.automation.getWritePointer (0);
     auto* volumes = buffers.automation.getWritePointer (1);
@@ -1035,6 +1046,57 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
                 addHeld (buffers, { track.id, 0 }, ahead - pathLatency (state, *bus, inserts), buffers.track, numFrames,
                          buffers.buses[bus->id], 0, volume);
         }
+        else if (state.spatial && track.deviceOutput < 0)
+        {
+            const auto held = ahead - mixLatency (state, inserts);
+            const auto atFrame = start + ahead - held;
+
+            if (fiveOne)
+            {
+                // Wide 5.1/7.1 tracks map directly into the 7.1.2 spatial bed
+                if (buffers.wideHeld.getNumChannels() < Surround::sevenOneTwoChannels || buffers.wideHeld.getNumSamples() < numFrames)
+                    buffers.wideHeld.setSize (Surround::sevenOneTwoChannels, numFrames, false, false, true);
+                buffers.wideHeld.clear (0, numFrames);
+                static constexpr int fiveInto712[]  { 0, 1, 2, 3, 4, 5 };
+                static constexpr int sevenInto712[] { 0, 1, 2, 3, 6, 7, 4, 5 };   // WAV 7.1 (Lrs,Rrs,Lss,Rss) -> 7.1.2 (Lss,Rss,Lrs,Rrs)
+                addHeld (buffers, { track.id, 0 }, held, wide, numFrames, buffers.wideHeld, 0, volume, 0, width,
+                         width == 8 ? sevenInto712 : fiveInto712);
+                buffers.spatialEngine.addBed712 (buffers.wideHeld.getArrayOfReadPointers(), numFrames, track.binauralMode);
+            }
+            else
+            {
+                buffers.panIn.clear (0, numFrames);
+                addHeld (buffers, { track.id, 0 }, held, buffers.track, numFrames, buffers.panIn, 0, volume);
+                const auto pStart = track.surroundPanAt (atFrame);
+                const auto pEnd   = track.surroundPanAt (atFrame + numFrames);
+
+                if (track.spatialRole == SpatialRole::object)
+                {
+                    if (! track.spatialObjectStereo)
+                    {
+                        // Sum L+R cleanly into channel 0 so a mono 3D object is never silenced by legacy track.pan
+                        auto* dstMono = buffers.panIn.getWritePointer (0);
+                        const auto* srcR = buffers.panIn.getReadPointer (1);
+                        for (int i = 0; i < numFrames; ++i)
+                            dstMono[i] = 0.5f * (dstMono[i] + srcR[i]);
+                    }
+                    buffers.spatialEngine.addObject (buffers.panIn.getReadPointer (0),
+                                                     buffers.panIn.getReadPointer (1),
+                                                     track.spatialObjectStereo,
+                                                     pStart, pEnd,
+                                                     state.spatialMonitor,
+                                                     track.binauralMode,
+                                                     numFrames, track.id);
+                }
+                else
+                {
+                    buffers.spatialEngine.addTrackToBed (buffers.panIn.getReadPointer (0),
+                                                         buffers.panIn.getReadPointer (1),
+                                                         true, pStart, pEnd, numFrames, track.binauralMode);
+                }
+                buffers.panIn.clear (0, numFrames);
+            }
+        }
         else if (state.surround && track.deviceOutput < 0)
         {
             const auto held = ahead - mixLatency (state, inserts);   // to the master's input
@@ -1119,15 +1181,45 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             outStart = outChannel = 0;
         }
 
-        // Into a 5.1 master: through panIn, then panned; or, with the pan as it starts, straight to L and R.
+        // Into a 5.1/7.1 or 3D spatial master: through panIn, then panned into surround or spatial renderer.
+        const auto toSpatial = state.spatial && out == &dest && bus.deviceOutput < 0;
         const auto toMaster = state.surround && out == &dest && bus.deviceOutput < 0;
         const auto panned = toMaster && ! plainSurround (bus);
 
-        if (toMaster)
+        if (toSpatial)
+        {
+            buffers.panIn.clear (0, numFrames);
+            out = &buffers.panIn;
+            outStart = outChannel = 0;
+        }
+        else if (toMaster)
         {
             out = panned ? &buffers.panIn : &buffers.master;
             outStart = outChannel = 0;
         }
+
+        const auto routeSpatialBus = [&] ()
+        {
+            if (! toSpatial)
+                return;
+
+            const auto pStart = bus.surroundPanAt (outAt);
+            const auto pEnd   = bus.surroundPanAt (outAt + numFrames);
+            if (bus.spatialRole == SpatialRole::object)
+            {
+                buffers.spatialEngine.addObject (buffers.panIn.getReadPointer (0),
+                                                 buffers.panIn.getReadPointer (1),
+                                                 bus.spatialObjectStereo,
+                                                 pStart, pEnd, state.spatialMonitor, bus.binauralMode, numFrames, bus.id);
+            }
+            else
+            {
+                buffers.spatialEngine.addTrackToBed (buffers.panIn.getReadPointer (0),
+                                                     buffers.panIn.getReadPointer (1),
+                                                     true, pStart, pEnd, numFrames, bus.binauralMode);
+            }
+            buffers.panIn.clear (0, numFrames);
+        };
 
         const auto* vca = state.vcaOf (bus);
 
@@ -1149,6 +1241,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             if (panned)
                 addPanned (buffers, state, bus, outAt, numFrames);
 
+            routeSpatialBus();
             continue;
         }
 
@@ -1190,14 +1283,20 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
         if (panned)
             addPanned (buffers, state, bus, outAt, numFrames);
+
+        routeSpatialBus();
     }
 
-    // The master: the mix (or the 5.1 or 7.1 master's channels) through its effects, then its volume.
+    if (state.spatial)
+        buffers.spatialEngine.finishBlock (buffers.master, state.spatialMonitor, numFrames, buffers.spatialTelemetry);
+
+    // The master: the mix (or the 5.1, 7.1, or 3D spatial master's channels) through its effects, then its volume.
+    const bool usesMasterBuf = state.surround || state.spatial;
     if (const auto* master = state.findMaster())
     {
         const auto latency = mixLatency (state, inserts);
-        torq::AudioBuffer<float> mix (state.surround ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
-                                      state.surround ? state.masterChannels() : 2, state.surround ? 0 : destStart, numFrames);
+        torq::AudioBuffer<float> mix (usesMasterBuf ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
+                                      usesMasterBuf ? state.masterChannels() : 2, usesMasterBuf ? 0 : destStart, numFrames);
 
         if (inserts != nullptr && inserts->isActive (master->id))
             inserts->process (*master, start + latency, mix, numFrames, sidechainKeys (state, *master, latency, numFrames, buffers, inserts));
@@ -1229,17 +1328,22 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             buffers.levels->raise ((int) (master - state.tracks.data()), peakOf (mix, 0, numFrames), peakOf (mix, 1, numFrames));
     }
 
-    // A 5.1 or 7.1 master: metered, then L and R to the mix, and the rest to their channels, or all folded down.
-    if (state.surround)
+    // A 5.1, 7.1, or 3D spatial master: metered, then L and R to the mix, and the rest to their channels, or folded down.
+    if (usesMasterBuf)
     {
         const auto first = buffers.surroundChannel;
         const auto channels = state.masterChannels();
 
         if (buffers.levels != nullptr)
-            for (int ch = 0; ch < channels; ++ch)
+            for (int ch = 0; ch < torq::jmin (8, channels); ++ch)
                 buffers.levels->raiseMaster (ch, peakOf (buffers.master, ch, numFrames));
 
-        if (first >= 0 && first + channels - 2 <= dest.getNumChannels())
+        if (channels <= 2)
+        {
+            for (int ch = 0; ch < torq::jmin (channels, dest.getNumChannels()); ++ch)
+                dest.addFrom (ch, destStart, buffers.master, ch, 0, numFrames);
+        }
+        else if (first >= 0 && first + channels - 2 <= dest.getNumChannels())
         {
             for (int ch = 0; ch < channels; ++ch)
                 dest.addFrom (ch < 2 ? ch : first + ch - 2, destStart, buffers.master, ch, 0, numFrames);
@@ -1260,7 +1364,7 @@ std::map<torq::uint32, int> wideChannels (const SessionState& state)
         if (t.isWide() && ! t.isFrozen())
             wide[t.id] = t.wideChannels();
 
-    if (const auto* master = state.findMaster(); master != nullptr && state.surround)
+    if (const auto* master = state.findMaster(); master != nullptr && (state.surround || (state.spatial && state.masterChannels() > 2)))
         wide[master->id] = state.masterChannels();
 
     return wide;

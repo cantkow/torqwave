@@ -195,8 +195,25 @@ struct SessionSend
 };
 
 /** What an envelope automates: a track's volume or pan, or a parameter of one of its effects;
-    or where it plays in a 5.1 master: its surround pan's x, y and width, and its LFE share. */
-enum class AutomationParameter { volume, pan, effect, surroundX, surroundY, surroundWidth, lfe };
+    or where it plays in a 5.1/7.1/3D spatial master: x, y, width, LFE, elevation z, and object size. */
+enum class AutomationParameter { volume, pan, effect, surroundX, surroundY, surroundWidth, lfe, surroundZ, surroundSize };
+
+/** Whether a track feeds the shared 7.1.2 spatial bed or exports/renders as a discrete 3D object. */
+enum class SpatialRole { bed, object };
+
+/** Clean-room headphone virtualization distance cue (matching ADM binauralRenderMode tags). */
+enum class BinauralMode { off, nearField, mid, farField };
+
+/** Real-time monitoring target for a 3D Spatial / ADM BWF session. */
+enum class SpatialMonitorMode { stereo, binaural, surround51, surround71, spatial712, spatial714, spatial916 };
+
+torq::String spatialRoleName (SpatialRole);
+std::optional<SpatialRole> spatialRoleNamed (const torq::String&);
+torq::String binauralModeName (BinauralMode);
+std::optional<BinauralMode> binauralModeNamed (const torq::String&);
+torq::String spatialMonitorModeName (SpatialMonitorMode);
+std::optional<SpatialMonitorMode> spatialMonitorModeNamed (const torq::String&);
+int spatialMonitorChannels (SpatialMonitorMode) noexcept;
 
 /** How a track's or bus's automation plays and is written, as in Cubase:
     - off: its envelopes are ignored, and its controls set its settings;
@@ -210,9 +227,10 @@ enum class AutomationMode { off, read, touch, latch, write };
 torq::String automationModeName (AutomationMode);
 std::optional<AutomationMode> automationModeNamed (const torq::String&);
 
-/** The surround pan's parameters, in SessionTrack::surroundEnvelopes' order. */
-inline constexpr std::array<AutomationParameter, 4> surroundParameters { AutomationParameter::surroundX, AutomationParameter::surroundY,
-                                                                         AutomationParameter::surroundWidth, AutomationParameter::lfe };
+/** The surround/spatial pan's parameters, in SessionTrack::surroundEnvelopes' order. */
+inline constexpr std::array<AutomationParameter, 6> surroundParameters { AutomationParameter::surroundX, AutomationParameter::surroundY,
+                                                                         AutomationParameter::surroundWidth, AutomationParameter::lfe,
+                                                                         AutomationParameter::surroundZ, AutomationParameter::surroundSize };
 
 /** An envelope's target. For an effect parameter: the effect's slot (its TrackEffects slot id,
     which stays with the effect when the chain is reordered) and the parameter's ID. */
@@ -306,10 +324,11 @@ struct Sidechain
     over all five. Ignored in a stereo master. */
 struct SurroundPan
 {
-    float x = 0.0f, y = 1.0f;              // in front, at the edge
-    float width = 1.0f;                    // 1: the left and right channels 30 degrees either side of the point (to L and R
-                                           // from the front); 0: both at the point, as one mono source
-    float lfeDb = lfeOff;                  // the LFE's share, in dB; lfeOff for none
+    float x = 0.0f, y = 1.0f;              // in front, at the edge (-1..+1 left/right, -1..+1 back/front)
+    float width = 1.0f;                    // 1: stereo L/R spread 30 deg either side; 0: collapsed mono point
+    float lfeDb = lfeOff;                  // the LFE's share, in dB; lfeOff for none (bed tracks)
+    float z = 0.0f;                        // elevation: 0 ear level, +1 ceiling (-1 floor allowed for ADM round-trip)
+    float size = 0.0f;                     // 3D object divergence / diffuse size: 0 point source to 1 full room
 
     static constexpr float lfeOff = -150.0f, maxLfeDb = 10.0f;
 
@@ -317,7 +336,7 @@ struct SurroundPan
     bool operator== (const SurroundPan& o) const noexcept
     {
         return torq::exactlyEqual (x, o.x) && torq::exactlyEqual (y, o.y) && torq::exactlyEqual (width, o.width)
-            && torq::exactlyEqual (lfeDb, o.lfeDb);
+            && torq::exactlyEqual (lfeDb, o.lfeDb) && torq::exactlyEqual (z, o.z) && torq::exactlyEqual (size, o.size);
     }
 };
 
@@ -584,8 +603,17 @@ struct SessionTrack
     int deviceOutput = -1;
     static constexpr int maxDeviceOutputs = 32;   // pairs from 1/2 to 31/32
 
-    /** Where it plays when its output goes to a 5.1 master. */
+    /** Where it plays when its output goes to a 5.1, 7.1, or 3D Spatial master. */
     SurroundPan surroundPan;
+
+    /** In a 3D Spatial (ADM BWF) session: routes into the shared 7.1.2 bed or renders/exports as a discrete 3D object. */
+    SpatialRole spatialRole = SpatialRole::bed;
+
+    /** Headphone binaural virtualization distance mode (Off / Near / Mid / Far), stored in ADM metadata. */
+    BinauralMode binauralMode = BinauralMode::mid;
+
+    /** When spatialRole == object, stereo tracks export as a stereo-linked pair of objects when true, or mono when false. */
+    bool spatialObjectStereo = true;
 
     /** A 5.1 track (tracks only): its clips play six channels, L R C LFE Ls Rs (a 5.1 clip as it
         is, a mono one to C, a stereo one to L and R, others their first six channels in order),
@@ -662,8 +690,8 @@ struct SessionTrack
     std::vector<SessionSend> sends;
     Envelope volumeEnvelope, panEnvelope;  // dB, and -1 to +1
 
-    /** The surround pan's envelopes, in surroundParameters' order: x, y, width, LFE (dB, off at -60). */
-    std::array<Envelope, 4> surroundEnvelopes;
+    /** The surround/spatial pan's envelopes, in surroundParameters' order: x, y, width, LFE, z, size. */
+    std::array<Envelope, 6> surroundEnvelopes;
 
     /** True when any part of its surround pan follows an envelope. */
     bool hasSurroundAutomation() const noexcept
@@ -801,6 +829,13 @@ struct SessionState
         than 5.1. */
     bool sevenOne = false;
 
+    /** 3D object-based Spatial / ADM BWF mixing mode: 7.1.2 Bed + up to 118 dynamic 3D objects,
+        rendered in real time to spatialMonitor and exportable as ITU-R BS.2076 ADM BWF (.wav). */
+    bool spatial = false;
+
+    /** Active monitoring format when spatial is true (default: clean-room Binaural headphones). */
+    SpatialMonitorMode spatialMonitor = SpatialMonitorMode::binaural;
+
     /** Overlapping clips on a track layer, rather than mix: a clip later in its track's list (on
         top) hides the part of the ones under it it covers, except over its own fades, so
         crossfades still sound both. */
@@ -825,8 +860,8 @@ struct SessionState
         return s;
     }
 
-    /** The master's channels: 2, 6 for 5.1 or 8 for 7.1. */
-    int masterChannels() const noexcept    { return ! surround ? 2 : sevenOne ? 8 : 6; }
+    /** The master's channels: 2, 6 for 5.1, 8 for 7.1, or the spatial monitor channel count when spatial is on. */
+    int masterChannels() const noexcept    { return spatial ? spatialMonitorChannels (spatialMonitor) : ! surround ? 2 : sevenOne ? 8 : 6; }
 
     /** The end of the last clip. */
     torq::int64 getLength() const;
@@ -905,7 +940,7 @@ struct SessionTime
         std::vector<SessionClip> clips;            // cut to the stretch, unlocked
         std::vector<NoteClip> noteClips;           // cut to the stretch
         Envelope volume, pan;                      // empty where the track had none
-        std::array<Envelope, 4> surround;          // likewise, in surroundParameters' order
+        std::array<Envelope, 6> surround;          // likewise, in surroundParameters' order
         std::vector<EffectEnvelope> effects;
     };
 
@@ -1465,9 +1500,23 @@ namespace SessionEdits
     /** Makes the master stereo (2), 5.1 (6) or 7.1 (8). False for another count, or when it is already so. */
     bool setMasterChannels (SessionState&, int channels);
 
-    /** Places a track or bus in a 5.1 master; x, y are kept to [-1, 1], width to [0, 1] and the LFE to
-        [-60 dB, maxLfeDb] or off (anything below -60). False for a folder, a track that is gone,
-        or when it is already so. */
+    /** Enables or disables 3D Spatial / ADM BWF mixing mode (7.1.2 bed + objects). */
+    bool setSpatial (SessionState&, bool enabled);
+
+    /** Sets the real-time monitoring target for 3D Spatial mode. */
+    bool setSpatialMonitor (SessionState&, SpatialMonitorMode mode);
+
+    /** Sets whether a track feeds the 7.1.2 bed or renders/exports as a discrete 3D object. */
+    bool setTrackSpatialRole (SessionState&, torq::uint32 trackId, SpatialRole role);
+
+    /** Sets a track's headphone binaural virtualization distance mode (Off/Near/Mid/Far). */
+    bool setTrackBinauralMode (SessionState&, torq::uint32 trackId, BinauralMode mode);
+
+    /** Sets whether an object track exports stereo-linked object pairs or mono. */
+    bool setTrackSpatialObjectStereo (SessionState&, torq::uint32 trackId, bool stereo);
+
+    /** Places a track or bus in a 5.1, 7.1, or 3D spatial master; x, y, z are kept to [-1, 1],
+        width and size to [0, 1], and LFE to [-60 dB, maxLfeDb] or off (anything below -60). */
     bool setSurroundPan (SessionState&, torq::uint32 trackId, SurroundPan);
 
     /** Sets a track's send to a bus, adding it if there is none. */

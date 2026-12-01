@@ -194,6 +194,80 @@ std::optional<AutomationMode> automationModeNamed (const torq::String& name)
     return std::nullopt;
 }
 
+torq::String spatialRoleName (SpatialRole r)
+{
+    return r == SpatialRole::object ? "Object" : "Bed";
+}
+
+std::optional<SpatialRole> spatialRoleNamed (const torq::String& name)
+{
+    if (name.trim().equalsIgnoreCase ("Object"))
+        return SpatialRole::object;
+    if (name.trim().equalsIgnoreCase ("Bed"))
+        return SpatialRole::bed;
+    return std::nullopt;
+}
+
+torq::String binauralModeName (BinauralMode m)
+{
+    switch (m)
+    {
+        case BinauralMode::off:       return "Off";
+        case BinauralMode::nearField: return "Near";
+        case BinauralMode::mid:       return "Mid";
+        case BinauralMode::farField:  return "Far";
+    }
+    return "Mid";
+}
+
+std::optional<BinauralMode> binauralModeNamed (const torq::String& name)
+{
+    for (auto m : { BinauralMode::off, BinauralMode::nearField, BinauralMode::mid, BinauralMode::farField })
+        if (binauralModeName (m).equalsIgnoreCase (name.trim()))
+            return m;
+    return std::nullopt;
+}
+
+torq::String spatialMonitorModeName (SpatialMonitorMode m)
+{
+    switch (m)
+    {
+        case SpatialMonitorMode::stereo:     return "Stereo";
+        case SpatialMonitorMode::binaural:   return "Binaural";
+        case SpatialMonitorMode::surround51: return "5.1";
+        case SpatialMonitorMode::surround71: return "7.1";
+        case SpatialMonitorMode::spatial712: return "7.1.2";
+        case SpatialMonitorMode::spatial714: return "7.1.4";
+        case SpatialMonitorMode::spatial916: return "9.1.6";
+    }
+    return "Binaural";
+}
+
+std::optional<SpatialMonitorMode> spatialMonitorModeNamed (const torq::String& name)
+{
+    for (auto m : { SpatialMonitorMode::stereo, SpatialMonitorMode::binaural, SpatialMonitorMode::surround51,
+                    SpatialMonitorMode::surround71, SpatialMonitorMode::spatial712, SpatialMonitorMode::spatial714,
+                    SpatialMonitorMode::spatial916 })
+        if (spatialMonitorModeName (m).equalsIgnoreCase (name.trim()))
+            return m;
+    return std::nullopt;
+}
+
+int spatialMonitorChannels (SpatialMonitorMode m) noexcept
+{
+    switch (m)
+    {
+        case SpatialMonitorMode::stereo:
+        case SpatialMonitorMode::binaural:   return 2;
+        case SpatialMonitorMode::surround51: return Surround::fiveOneChannels;
+        case SpatialMonitorMode::surround71: return Surround::sevenOneChannels;
+        case SpatialMonitorMode::spatial712: return Surround::sevenOneTwoChannels;
+        case SpatialMonitorMode::spatial714: return Surround::sevenOneFourChannels;
+        case SpatialMonitorMode::spatial916: return Surround::nineOneSixChannels;
+    }
+    return 2;
+}
+
 bool SessionState::isSoloSafe (const SessionTrack& t) const
 {
     const auto* folder = t.folderId != 0 ? findTrack (t.folderId) : nullptr;
@@ -864,8 +938,10 @@ torq::Range<float> automationRange (AutomationParameter p)
         case AutomationParameter::pan:    return { -1.0f, 1.0f };
         case AutomationParameter::effect: return { 0.0f, 1.0f };
         case AutomationParameter::surroundX:
-        case AutomationParameter::surroundY:     return { -1.0f, 1.0f };
-        case AutomationParameter::surroundWidth: return { 0.0f, 1.0f };
+        case AutomationParameter::surroundY:
+        case AutomationParameter::surroundZ:     return { -1.0f, 1.0f };
+        case AutomationParameter::surroundWidth:
+        case AutomationParameter::surroundSize:  return { 0.0f, 1.0f };
         case AutomationParameter::lfe:           return { -60.0f, SurroundPan::maxLfeDb };
     }
 
@@ -890,6 +966,8 @@ const Envelope& SessionTrack::envelope (const AutomationTarget& t) const
         case AutomationParameter::surroundY:
         case AutomationParameter::surroundWidth:
         case AutomationParameter::lfe:
+        case AutomationParameter::surroundZ:
+        case AutomationParameter::surroundSize:
             return surroundEnvelopes[(size_t) ((int) t.parameter - (int) AutomationParameter::surroundX)];
     }
 
@@ -914,6 +992,8 @@ SurroundPan SessionTrack::surroundPanAt (torq::int64 frame) const
         p.lfeDb = db <= -60.0f ? SurroundPan::lfeOff : db;
     }
 
+    p.z = at (4, p.z);
+    p.size = at (5, p.size);
     return p;
 }
 
@@ -930,6 +1010,8 @@ float SessionTrack::valueAt (const AutomationTarget& t, torq::int64 frame) const
         case AutomationParameter::surroundY:     return surroundPan.y;
         case AutomationParameter::surroundWidth: return surroundPan.width;
         case AutomationParameter::lfe:           return torq::jmax (-60.0f, surroundPan.lfeDb);
+        case AutomationParameter::surroundZ:     return surroundPan.z;
+        case AutomationParameter::surroundSize:  return surroundPan.size;
         case AutomationParameter::effect:        break;
     }
 
@@ -4068,11 +4150,68 @@ bool setSurround (SessionState& s, bool fiveOne)
 
 bool setMasterChannels (SessionState& s, int channels)
 {
-    if ((channels != 2 && channels != 6 && channels != 8) || s.masterChannels() == channels)
+    if ((channels != 2 && channels != 6 && channels != 8) || (! s.spatial && s.masterChannels() == channels))
         return false;
 
+    s.spatial = false;
     s.surround = channels > 2;
     s.sevenOne = channels == 8;
+    return true;
+}
+
+bool setSpatial (SessionState& s, bool enabled)
+{
+    if (s.spatial == enabled)
+        return false;
+
+    s.spatial = enabled;
+    if (enabled)
+    {
+        s.surround = false;
+        s.sevenOne = false;
+    }
+    return true;
+}
+
+bool setSpatialMonitor (SessionState& s, SpatialMonitorMode mode)
+{
+    if (s.spatialMonitor == mode)
+        return false;
+
+    s.spatialMonitor = mode;
+    return true;
+}
+
+bool setTrackSpatialRole (SessionState& s, torq::uint32 trackId, SpatialRole role)
+{
+    auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
+
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->spatialRole == role)
+        return false;
+
+    track->spatialRole = role;
+    return true;
+}
+
+bool setTrackBinauralMode (SessionState& s, torq::uint32 trackId, BinauralMode mode)
+{
+    auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
+
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->binauralMode == mode)
+        return false;
+
+    track->binauralMode = mode;
+    return true;
+}
+
+bool setTrackSpatialObjectStereo (SessionState& s, torq::uint32 trackId, bool stereo)
+{
+    auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
+
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->spatialObjectStereo == stereo)
+        return false;
+
+    track->spatialObjectStereo = stereo;
     return true;
 }
 
@@ -4087,6 +4226,8 @@ bool setSurroundPan (SessionState& s, torq::uint32 trackId, SurroundPan pan)
     pan.y = torq::jlimit (-1.0f, 1.0f, std::isfinite (pan.y) ? pan.y : 1.0f);
     pan.width = torq::jlimit (0.0f, 1.0f, std::isfinite (pan.width) ? pan.width : 1.0f);
     pan.lfeDb = ! std::isfinite (pan.lfeDb) || pan.lfeDb < -60.0f ? SurroundPan::lfeOff : torq::jmin (pan.lfeDb, SurroundPan::maxLfeDb);
+    pan.z = torq::jlimit (-1.0f, 1.0f, std::isfinite (pan.z) ? pan.z : 0.0f);
+    pan.size = torq::jlimit (0.0f, 1.0f, std::isfinite (pan.size) ? pan.size : 0.0f);
 
     if (track->surroundPan == pan)
         return false;
@@ -5306,7 +5447,7 @@ void writeEnvelopes (const SessionTrack& t, torq::XmlElement& into)
 
     for (size_t e = 0; e < t.surroundEnvelopes.size(); ++e)
         if (auto* xml = writeEnvelope (t.surroundEnvelopes[e]))
-            xml->setAttribute ("parameter", torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }[(int) e]);
+            xml->setAttribute ("parameter", torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe", "surroundZ", "surroundSize" }[(int) e]);
 
     for (auto& e : t.effectEnvelopes)
     {
@@ -5341,7 +5482,7 @@ void readEnvelopes (SessionState& state, torq::uint32 trackId, const torq::XmlEl
             target = AutomationParameter::volume;
         else if (name == "pan")
             target = AutomationParameter::pan;
-        else if (const auto e = torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe" }.indexOf (name); e >= 0)
+        else if (const auto e = torq::StringArray { "surroundX", "surroundY", "surroundWidth", "lfe", "surroundZ", "surroundSize" }.indexOf (name); e >= 0)
             target = surroundParameters[(size_t) e];
         else if (name == "effect")
             target = AutomationTarget::effect ((torq::uint32) envelopeXml->getIntAttribute ("slot"), envelopeXml->getStringAttribute ("id"));
@@ -5385,6 +5526,12 @@ torq::String save (const SessionState& state, const torq::File& target,
 
     if (state.surround && state.sevenOne)
         root.setAttribute ("sevenOne", true);
+
+    if (state.spatial)
+    {
+        root.setAttribute ("spatial", true);
+        root.setAttribute ("spatialMonitor", spatialMonitorModeName (state.spatialMonitor));
+    }
 
     if (state.layerClips)
         root.setAttribute ("layerClips", true);
@@ -5484,6 +5631,24 @@ torq::String save (const SessionState& state, const torq::File& target,
 
             if (t.surroundPan.lfeDb > SurroundPan::lfeOff)
                 track->setAttribute ("lfeDb", t.surroundPan.lfeDb);
+
+            if (! torq::exactlyEqual (t.surroundPan.z, 0.0f))
+                track->setAttribute ("surroundZ", t.surroundPan.z);
+
+            if (! torq::exactlyEqual (t.surroundPan.size, 0.0f))
+                track->setAttribute ("surroundSize", t.surroundPan.size);
+        }
+
+        if (! t.isMaster && ! t.isControl())
+        {
+            if (t.spatialRole != SpatialRole::bed)
+                track->setAttribute ("spatialRole", spatialRoleName (t.spatialRole));
+
+            if (t.binauralMode != BinauralMode::mid)
+                track->setAttribute ("binauralMode", binauralModeName (t.binauralMode));
+
+            if (! t.spatialObjectStereo)
+                track->setAttribute ("spatialObjectStereo", false);
         }
 
         if (t.ducking.isOn() && indexOf.count (t.ducking.keyTrackId) > 0)
@@ -5868,6 +6033,14 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
     state.beatsPerBar = torq::jlimit (1, 16, root->getIntAttribute ("beatsPerBar", 4));
     state.surround = root->getBoolAttribute ("surround");
     state.sevenOne = state.surround && root->getBoolAttribute ("sevenOne");
+    state.spatial = root->getBoolAttribute ("spatial");
+    if (state.spatial)
+    {
+        state.surround = false;
+        state.sevenOne = false;
+        if (const auto m = spatialMonitorModeNamed (root->getStringAttribute ("spatialMonitor", "Binaural")))
+            state.spatialMonitor = *m;
+    }
     state.layerClips = root->getBoolAttribute ("layerClips");
     state.barsAndBeats = root->getBoolAttribute ("barsAndBeats");
 
@@ -5956,10 +6129,23 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
             undecided.emplace_back (state.tracks.size() - 1, hasInstrumentPlugin (*trackXml));
 
         if (! track.isControl())
+        {
             SessionEdits::setSurroundPan (state, track.id, { (float) trackXml->getDoubleAttribute ("surroundX", 0.0),
                                                             (float) trackXml->getDoubleAttribute ("surroundY", 1.0),
                                                             (float) trackXml->getDoubleAttribute ("surroundWidth", 1.0),
-                                                            (float) trackXml->getDoubleAttribute ("lfeDb", SurroundPan::lfeOff) });
+                                                            (float) trackXml->getDoubleAttribute ("lfeDb", SurroundPan::lfeOff),
+                                                            (float) trackXml->getDoubleAttribute ("surroundZ", 0.0),
+                                                            (float) trackXml->getDoubleAttribute ("surroundSize", 0.0) });
+
+            if (! track.isMaster)
+            {
+                if (const auto role = spatialRoleNamed (trackXml->getStringAttribute ("spatialRole", "Bed")))
+                    track.spatialRole = *role;
+                if (const auto bm = binauralModeNamed (trackXml->getStringAttribute ("binauralMode", "Mid")))
+                    track.binauralMode = *bm;
+                track.spatialObjectStereo = trackXml->getBoolAttribute ("spatialObjectStereo", true);
+            }
+        }
 
         if (const auto* duck = trackXml->getChildByName ("DUCKING"))
         {

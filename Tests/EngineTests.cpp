@@ -110,6 +110,7 @@
 #include "SurroundTests.h"
 #include "SurroundSessionTests.h"
 #include "SurroundEffectsTests.h"
+#include "SpatialAdmTests.h"
 #include "SessionScrubTests.h"
 #include "VideoTests.h"
 #include "ProjectTests.h"
@@ -1561,6 +1562,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([&] { runSurroundTests (engine); });
         suites.emplace_back ([&] { runSurroundSessionTests (engine); });
         suites.emplace_back ([&] { runSurroundEffectsTests (engine); });
+        suites.emplace_back ([&] { runSpatialAdmTests (engine); });
         suites.emplace_back ([&] { runSessionScrubTests (engine); });
         suites.emplace_back ([] { runVideoTests(); });
         suites.emplace_back ([] { runProjectTests(); });

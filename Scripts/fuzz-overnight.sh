@@ -45,6 +45,7 @@ TARGETS=(
     fuzz_ni_importers
     fuzz_sampler_importers
     fuzz_markers_csv
+    fuzz_adm_bwf
 )
 
 # 1. Build all coverage-guided fuzzers + generate fresh seeds.
