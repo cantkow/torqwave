@@ -51,7 +51,7 @@ echo "== Building Torqwave $version (arm64 and x86_64, macOS 13.0+)"
 cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
       "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
-      "${launcher_args[@]}"
+      ${launcher_args[@]+"${launcher_args[@]}"}
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave.app"

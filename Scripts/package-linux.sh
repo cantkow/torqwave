@@ -40,7 +40,7 @@ elif [ -z "${TORQWAVE_NO_CCACHE:-}" ] && command -v ccache > /dev/null; then
 fi
 
 echo "== Building Torqwave $version ($arch)"
-cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release "${launcher_args[@]}"
+cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release ${launcher_args[@]+"${launcher_args[@]}"}
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave"
