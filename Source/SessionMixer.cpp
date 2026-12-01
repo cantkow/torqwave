@@ -1072,6 +1072,14 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
                 if (track.spatialRole == SpatialRole::object)
                 {
+                    if (! track.spatialObjectStereo)
+                    {
+                        // Sum L+R cleanly into channel 0 so a mono 3D object is never silenced by legacy track.pan
+                        auto* dstMono = buffers.panIn.getWritePointer (0);
+                        const auto* srcR = buffers.panIn.getReadPointer (1);
+                        for (int i = 0; i < numFrames; ++i)
+                            dstMono[i] = 0.5f * (dstMono[i] + srcR[i]);
+                    }
                     buffers.spatialEngine.addObject (buffers.panIn.getReadPointer (0),
                                                      buffers.panIn.getReadPointer (1),
                                                      track.spatialObjectStereo,

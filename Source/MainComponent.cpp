@@ -4712,6 +4712,8 @@ void MainComponent::openSession (const torq::File& file, std::optional<torq::Fil
     multitrack.setCursor (0);
     setMultitrack (true);
     multitrack.zoomToFit();
+    if (engine.session.getState()->spatial && dock != nullptr)
+        dock->show (Panels::spatial);
     refreshTitle();
 
     // A recovered copy isn't a file the user opened.

@@ -121,9 +121,9 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     addAndMakeVisible (pad);
     pad.setSevenOne (true);
     pad.setSpatialMode (true);
-    pad.onChange = [this] (const SurroundPan& p, bool)
+    pad.onChange = [this] (const SurroundPan& p, bool dragging)
     {
-        applyTrackPan (p, "Spatial Pan");
+        applyTrackPan (p, "Spatial Pan", dragging);
     };
 
     addAndMakeVisible (zLabel);
@@ -167,13 +167,60 @@ SpatialMonitorView::~SpatialMonitorView()
     stopTimer();
 }
 
-void SpatialMonitorView::applyTrackPan (const SurroundPan& p, const torq::String& desc)
+void SpatialMonitorView::applyTrackPan (const SurroundPan& p, const torq::String& desc, bool merge)
 {
     if (lastTrackId == 0) return;
     auto next = *engine.session.getState();
     if (SessionEdits::setSurroundPan (next, lastTrackId, p))
-        engine.session.apply (std::move (next), desc);
+        engine.session.apply (std::move (next), desc, merge);
     pad.setPan (p);
+    zSlider.setValue (p.z, torq::dontSendNotification);
+    sizeSlider.setValue (p.size, torq::dontSendNotification);
+}
+
+void SpatialMonitorView::dragRoomTo (torq::Point<float> pos, bool shiftForZ, bool merge)
+{
+    if (lastTrackId == 0 || ! roomBounds.toFloat().contains (pos))
+        return;
+
+    const auto box = roomBounds.toFloat();
+    const float nx = torq::jlimit (-1.0f, 1.0f, ((pos.x - box.getCentreX()) / torq::jmax (1.0f, box.getWidth() * 0.34f)));
+    const float ny = torq::jlimit (-1.0f, 1.0f, ((box.getCentreY() - pos.y) / torq::jmax (1.0f, box.getHeight() * 0.28f)));
+    const float nz = torq::jlimit (0.0f, 1.0f, (box.getBottom() - 28.0f - pos.y) / torq::jmax (1.0f, box.getHeight() * 0.65f));
+
+    auto p = pad.getPan();
+    if (shiftForZ)
+        p.z = nz;
+    else
+    {
+        p.x = nx;
+        p.y = ny;
+    }
+    applyTrackPan (p, shiftForZ ? "Elevation Z" : "Spatial Pan", merge);
+    repaint();
+}
+
+void SpatialMonitorView::mouseDown (const torq::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu() && roomBounds.contains (e.getPosition()))
+        dragRoomTo (e.position, e.mods.isShiftDown(), false);
+}
+
+void SpatialMonitorView::mouseDrag (const torq::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu() && roomBounds.contains (e.getMouseDownPosition()))
+        dragRoomTo (e.position, e.mods.isShiftDown(), true);
+}
+
+void SpatialMonitorView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
+{
+    if (lastTrackId == 0 || ! roomBounds.contains (e.getPosition()))
+        return;
+
+    auto p = pad.getPan();
+    p.z = torq::jlimit (0.0f, 1.0f, p.z + wheel.deltaY * 0.25f);
+    applyTrackPan (p, "Elevation Z", true);
+    repaint();
 }
 
 void SpatialMonitorView::refresh()

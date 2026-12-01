@@ -185,16 +185,29 @@ public:
             const auto p = (float) pan.getValue() / 100.0f;
 
             if (! record ({ AutomationParameter::pan }, { p }))
-                edit ("Track Pan", true, [p] (SessionTrack& t) { t.pan = p; });
+            {
+                const bool sp = view.engine.session.getState()->spatial;
+                edit ("Track Pan", true, [p, sp] (SessionTrack& t)
+                {
+                    t.pan = p;
+                    if (sp)
+                        t.surroundPan.x = p;
+                });
+            }
         };
         pan.onDragEnd = [this] { finishRecording (AutomationParameter::pan); };
         pan.updateText();   // the text box was made before textFromValueFunction: show "C", not "0"
 
-        // A 5.1 or 7.1 master's controls: the point, the width and the LFE's share.
+        // A 5.1, 7.1, or 3D spatial master's controls: the point, the width and the LFE's share.
         surroundPad.onChange = [this] (const SurroundPan& p, bool dragging)
         {
             if (! record ({ AutomationParameter::surroundX, AutomationParameter::surroundY }, { p.x, p.y }))
-                edit ("Surround Pan", dragging, [x = p.x, y = p.y] (SessionTrack& t) { t.surroundPan.x = x; t.surroundPan.y = y; });
+                edit ("Surround Pan", dragging, [x = p.x, y = p.y, z = p.z] (SessionTrack& t)
+                {
+                    t.surroundPan.x = x;
+                    t.surroundPan.y = y;
+                    t.surroundPan.z = z;
+                });
         };
         surroundPad.onRelease = [this] { finishRecording (AutomationParameter::surroundX); };
 
@@ -341,8 +354,9 @@ public:
         if (! readout.isBeingEdited())
             readout.setText (torq::String (db, 1) + " dB", torq::dontSendNotification);
 
-        // The surround controls, in a surround master; a 5.1 or 7.1 track has neither them nor a pan.
-        const auto showSurround = view.engine.session.getState()->surround && ! isFolder && ! t.isWide();
+        // The surround controls, in a surround or 3D spatial master; a 5.1 or 7.1 track has neither them nor a pan.
+        const auto curState = view.engine.session.getState();
+        const auto showSurround = (curState->surround || curState->spatial) && ! isFolder && ! t.isWide();
         pan.setEnabled ((! panAutomated || writes) && ! t.isWide());
 
         if (t.isWide())
@@ -375,7 +389,8 @@ public:
                           + writeTip);
         lfe.setTooltip ((lfeAutomated && ! writing ? "The LFE's share follows its envelope" : "How much also goes to the LFE (far left: none)") + writeTip);
 
-        surroundPad.setSevenOne (view.engine.session.getState()->sevenOne);
+        surroundPad.setSevenOne (curState->sevenOne || curState->spatial);
+        surroundPad.setSpatialMode (curState->spatial);
 
         if (! surroundPad.isMouseButtonDown())
             surroundPad.setPan (now);

@@ -1544,7 +1544,7 @@ torq::BigInteger AudioEngine::deviceOutputsOf (const SessionState& state, int su
 {
     torq::BigInteger used;
 
-    if (state.surround && surroundFrom >= 0)
+    if ((state.surround || (state.spatial && state.masterChannels() > 2)) && surroundFrom >= 0)
         used.setRange (surroundFrom, state.masterChannels() - 2, true);
 
     for (auto& t : state.tracks)

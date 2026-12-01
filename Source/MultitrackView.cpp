@@ -142,7 +142,15 @@ public:
             const auto p = (float) pan.getValue() / 100.0f;
 
             if (! controlChanged (AutomationParameter::pan, p))
-                view.editTrack (trackId, "Track Pan", true, [p] (SessionTrack& t) { t.pan = p; });
+            {
+                const bool sp = view.shown().spatial;
+                view.editTrack (trackId, "Track Pan", true, [p, sp] (SessionTrack& t)
+                {
+                    t.pan = p;
+                    if (sp)
+                        t.surroundPan.x = p;
+                });
+            }
         };
 
         for (auto* s : { &gain, &pan })
@@ -1261,7 +1269,7 @@ void MultitrackView::showAutomationMenu (torq::uint32 trackId, torq::Component& 
         menu.addItem (showPan, "Show Pan Envelope", true, showing == AutomationParameter::pan);
 
     // Where it plays in a surround master (or kept from one): a 5.1 or 7.1 track has no surround pan.
-    if ((shown().surround || track->hasSurroundAutomation()) && ! track->isControl() && ! track->isWide())
+    if ((shown().surround || shown().spatial || track->hasSurroundAutomation()) && ! track->isControl() && ! track->isWide())
     {
         torq::PopupMenu surround;
 

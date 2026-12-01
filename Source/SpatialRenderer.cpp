@@ -621,8 +621,8 @@ void BinauralProcessor::EarlyReflections::tick (float inL, float inR, float wetG
         const float l = bufL[(size_t) ((writePos - tapsL[t]) & kMask)];
         const float r = bufR[(size_t) ((writePos - tapsR[t]) & kMask)];
         // Subtle cross-coupled reflections preserve room space without washing hard-panned objects
-        sumL += (l * 0.85f + r * 0.15f) * tapG[t];
-        sumR += (r * 0.85f + l * 0.15f) * tapG[t];
+        sumL += (l * 0.88f + r * 0.12f) * tapG[t];
+        sumR += (r * 0.88f + l * 0.12f) * tapG[t];
     }
 
     writePos = (writePos + 1) & kMask;
@@ -701,8 +701,8 @@ void BinauralProcessor::prepare (double sr)
         }
 
         // Physically calibrated broadband ILD shaping (paired with HeadShadow HF attenuation):
-        // At +-90 deg hard side (sideRatio = +-1), far ear sits -16.5 dB broadband (and ~-28 dB in highs)
-        // while near ear gets +1.5 dB diffraction lift -> ~18 dB broadband / ~30 dB HF lateral separation.
+        // Sub-linear curve gives crisp stereo width at +-30 deg (~15 dB) and deep hard-side separation
+        // at +-90 deg (~25.5 dB broadband, ~35 dB HF) while remaining 0.0 dB identical at center.
         const float baseGain = 0.78f;
         const float sideRatio = torq::jlimit (-1.0f, 1.0f, sp.x);
         const float leftNear  = torq::jmax (0.0f, -sideRatio);
@@ -710,8 +710,8 @@ void BinauralProcessor::prepare (double sr)
         const float rightNear = torq::jmax (0.0f,  sideRatio);
         const float rightFar  = torq::jmax (0.0f, -sideRatio);
 
-        const float gainDbL = 1.5f * leftNear  - 16.5f * std::pow (leftFar,  1.15f);
-        const float gainDbR = 1.5f * rightNear - 16.5f * std::pow (rightFar, 1.15f);
+        const float gainDbL = 1.5f * leftNear  - 24.0f * std::pow (leftFar,  0.72f);
+        const float gainDbR = 1.5f * rightNear - 24.0f * std::pow (rightFar, 0.72f);
         earL[(size_t) ch].gain = baseGain * torq::Decibels::decibelsToGain (gainDbL);
         earR[(size_t) ch].gain = baseGain * torq::Decibels::decibelsToGain (gainDbR);
     }
@@ -777,8 +777,8 @@ void BinauralProcessor::process (const float* const* rigNear12,
             // Feed room reflections proportional to each distance bus (L/R polarity by channel side)
             const bool leftSide = (ch == 0 || ch == 4 || ch == 6 || ch == 8 || ch == 10);
             const bool rightSide = (ch == 1 || ch == 5 || ch == 7 || ch == 9 || ch == 11);
-            const float wL = leftSide ? 0.92f : rightSide ? 0.10f : 0.65f;
-            const float wR = rightSide ? 0.92f : leftSide ? 0.10f : 0.65f;
+            const float wL = leftSide ? 0.95f : rightSide ? 0.05f : 0.65f;
+            const float wR = rightSide ? 0.95f : leftSide ? 0.05f : 0.65f;
 
             nearRoomL += sn * wL; nearRoomR += sn * wR;
             midRoomL  += sm * wL; midRoomR  += sm * wR;
@@ -790,10 +790,10 @@ void BinauralProcessor::process (const float* const* rigNear12,
         sumL += lfeOut;
         sumR += lfeOut;
 
-        // Distance virtual-room early reflections: Near (-22 dB), Mid (-15 dB), Far (-10 dB)
-        roomNear.tick (nearRoomL, nearRoomR, 0.080f, sumL, sumR);
-        roomMid.tick  (midRoomL,  midRoomR,  0.180f, sumL, sumR);
-        roomFar.tick  (farRoomL,  farRoomR,  0.320f, sumL, sumR);
+        // Distance virtual-room early reflections: Near (-26 dB), Mid (-17 dB), Far (-11 dB)
+        roomNear.tick (nearRoomL, nearRoomR, 0.050f, sumL, sumR);
+        roomMid.tick  (midRoomL,  midRoomR,  0.140f, sumL, sumR);
+        roomFar.tick  (farRoomL,  farRoomR,  0.280f, sumL, sumR);
 
         outL[i] = sumL;
         outR[i] = sumR;

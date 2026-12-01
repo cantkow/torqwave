@@ -21,11 +21,15 @@ public:
     void refresh();
     void paint (torq::Graphics&) override;
     void resized() override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
 private:
     void timerCallback() override;
     void syncFromSession();
-    void applyTrackPan (const SurroundPan& p, const torq::String& desc);
+    void applyTrackPan (const SurroundPan& p, const torq::String& desc, bool merge = false);
+    void dragRoomTo (torq::Point<float> pos, bool shiftForZ, bool merge);
 
     AudioEngine& engine;
     std::function<torq::uint32()> getSelectedTrackId;
