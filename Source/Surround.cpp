@@ -16,6 +16,15 @@ torq::String channelName (int numChannels, int channel)
     if (numChannels == sevenOneChannels && torq::isPositiveAndBelow (channel, sevenOneChannels))
         return torq::StringArray { "L", "R", "C", "LFE", "Lrs", "Rrs", "Lss", "Rss" }[channel];
 
+    if (numChannels == sevenOneTwoChannels && torq::isPositiveAndBelow (channel, sevenOneTwoChannels))
+        return torq::StringArray { "L", "R", "C", "LFE", "Lss", "Rss", "Lrs", "Rrs", "Ltm", "Rtm" }[channel];
+
+    if (numChannels == sevenOneFourChannels && torq::isPositiveAndBelow (channel, sevenOneFourChannels))
+        return torq::StringArray { "L", "R", "C", "LFE", "Lss", "Rss", "Lrs", "Rrs", "Ltf", "Rtf", "Ltr", "Rtr" }[channel];
+
+    if (numChannels == nineOneSixChannels && torq::isPositiveAndBelow (channel, nineOneSixChannels))
+        return torq::StringArray { "L", "R", "C", "LFE", "Lss", "Rss", "Lrs", "Rrs", "Lw", "Rw", "Ltf", "Rtf", "Ltm", "Rtm", "Ltr", "Rtr" }[channel];
+
     return torq::String (channel + 1);
 }
 
@@ -33,18 +42,57 @@ void foldDown (const float* const* in, float* left, float* right, int numFrames)
 
 void foldDown (const float* const* in, int numChannels, float* left, float* right, int numFrames)
 {
-    if (numChannels != sevenOneChannels)
+    if (numChannels == fiveOneChannels)
     {
         foldDown (in, left, right, numFrames);
         return;
     }
 
-    for (int i = 0; i < numFrames; ++i)
+    if (numChannels == sevenOneChannels)
     {
-        const auto centre = foldGain * in[2][i];
-        left[i] = in[0][i] + centre + foldGain * in[4][i] + foldGain * in[6][i];
-        right[i] = in[1][i] + centre + foldGain * in[5][i] + foldGain * in[7][i];
+        for (int i = 0; i < numFrames; ++i)
+        {
+            const auto centre = foldGain * in[2][i];
+            left[i] = in[0][i] + centre + foldGain * in[4][i] + foldGain * in[6][i];
+            right[i] = in[1][i] + centre + foldGain * in[5][i] + foldGain * in[7][i];
+        }
+        return;
     }
+
+    if (numChannels == sevenOneTwoChannels)
+    {
+        for (int i = 0; i < numFrames; ++i)
+        {
+            const auto centre = foldGain * in[2][i];
+            left[i] = in[0][i] + centre + foldGain * (in[4][i] + in[6][i] + in[8][i]);
+            right[i] = in[1][i] + centre + foldGain * (in[5][i] + in[7][i] + in[9][i]);
+        }
+        return;
+    }
+
+    if (numChannels == sevenOneFourChannels)
+    {
+        for (int i = 0; i < numFrames; ++i)
+        {
+            const auto centre = foldGain * in[2][i];
+            left[i] = in[0][i] + centre + foldGain * (in[4][i] + in[6][i] + in[8][i] + in[10][i]);
+            right[i] = in[1][i] + centre + foldGain * (in[5][i] + in[7][i] + in[9][i] + in[11][i]);
+        }
+        return;
+    }
+
+    if (numChannels == nineOneSixChannels)
+    {
+        for (int i = 0; i < numFrames; ++i)
+        {
+            const auto centre = foldGain * in[2][i];
+            left[i] = in[0][i] + centre + foldGain * (in[4][i] + in[6][i] + in[8][i] + in[10][i] + in[12][i] + in[14][i]);
+            right[i] = in[1][i] + centre + foldGain * (in[5][i] + in[7][i] + in[9][i] + in[11][i] + in[13][i] + in[15][i]);
+        }
+        return;
+    }
+
+    foldDown (in, left, right, numFrames);
 }
 
 torq::Array<torq::File> orderForCombining (torq::Array<torq::File> files)
@@ -56,6 +104,15 @@ torq::Array<torq::File> orderForCombining (torq::Array<torq::File> files)
 
         if (count == sevenOneChannels)
             return { "l", "r", "c", "lfe", "lrs", "rrs", "lss", "rss" };
+
+        if (count == sevenOneTwoChannels)
+            return { "l", "r", "c", "lfe", "lss", "rss", "lrs", "rrs", "ltm", "rtm" };
+
+        if (count == sevenOneFourChannels)
+            return { "l", "r", "c", "lfe", "lss", "rss", "lrs", "rrs", "ltf", "rtf", "ltr", "rtr" };
+
+        if (count == nineOneSixChannels)
+            return { "l", "r", "c", "lfe", "lss", "rss", "lrs", "rrs", "lw", "rw", "ltf", "rtf", "ltm", "rtm", "ltr", "rtr" };
 
         return {};
     };

@@ -54,6 +54,8 @@
 #include "LevelsPanel.h"
 #include "Analysis.h"
 #include "Surround.h"
+#include "AdmBwf.h"
+#include "SpatialMonitorView.h"
 #include "Video.h"
 #include "Picture.h"
 #include "FitTempoPanel.h"
@@ -110,12 +112,12 @@ namespace
                            clipProperties { "clipProperties" }, clipList { "clipList" }, markers { "markers" },
                            history { "history" }, notes { "notes" }, files { "files" }, levels { "levels" },
                                 spectrum { "spectrum" }, phase { "phase" }, video { "video" }, pitch { "pitch" }, tonalBalance { "tonalBalance" }, statistics { "statistics" },
-                           pianoRoll { "pianoRoll" }, score { "score" }, keyboard { "keyboard" }, inspector { "inspector" }, sequenceLibrary { "sequenceLibrary" },
+                           pianoRoll { "pianoRoll" }, score { "score" }, spatial { "spatial" }, keyboard { "keyboard" }, inspector { "inspector" }, sequenceLibrary { "sequenceLibrary" },
                            sequencer { "sequencer" }, ideaBoard { "ideaBoard" };
 
         torq::StringArray all()
         {
-            return { editor, rack, selection, mixer, clipProperties, clipList, markers, history, notes, files, levels, spectrum, phase, video, pitch, tonalBalance, statistics, pianoRoll, score, keyboard, inspector, sequenceLibrary, sequencer, ideaBoard };
+            return { editor, rack, selection, mixer, clipProperties, clipList, markers, history, notes, files, levels, spectrum, phase, video, pitch, tonalBalance, statistics, pianoRoll, score, spatial, keyboard, inspector, sequenceLibrary, sequencer, ideaBoard };
         }
     }
 
@@ -219,6 +221,7 @@ namespace
         cmdCrossfadeSelected, cmdEditCrossfade,
         cmdNewFromClipboard, cmdHandTool,
         cmdSamplerFromSelection,
+        cmdSpatialMaster, cmdShowSpatialMonitor, cmdExportAdmBwf, cmdImportAdmBwf,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -2535,6 +2538,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
         case cmdShowScore: info.setInfo ("Score / Notation", "Show or hide the grand-staff music notation window for viewing, editing, and exporting the selected note clip to MusicXML", "Window", 0);
                            info.addDefaultKeypress ('s', torq::ModifierKeys::altModifier);
                            info.setTicked (dock->isShown (Panels::score)); break;
+        case cmdShowSpatialMonitor: info.setInfo ("Spatial Renderer (3D / ADM)", "Show or hide the 3D Spatial Renderer monitor with live object room view, binaural/speaker monitoring, and ADM BWF export/import", "Window", 0);
+                           info.setTicked (dock->isShown (Panels::spatial)); break;
         case cmdShowKeyboard: info.setInfo ("On-Screen Keyboard", "Show or hide the on-screen keyboard: while it shows, the computer's keys play the selected track's instrument from any window", "Window", 0);
                            info.addDefaultKeypress ('k', torq::ModifierKeys::altModifier);
                            info.setTicked (dock->isShown (Panels::keyboard)); break;
@@ -2881,7 +2886,13 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                                 info.setTicked (engine.session.getState()->masterChannels() == 6); info.setActive (multitrackMode && ! isRecording()); break;
         case cmdSevenOneMaster: info.setInfo ("7.1 Master", "Mix the session to 7.1 (L R C LFE Lrs Rrs Lss Rss) instead of stereo, placing each track "
                                                     "and bus with the surround pad on its mixer strip", "Multitrack", 0);
-                                info.setTicked (engine.session.getState()->masterChannels() == 8); info.setActive (multitrackMode && ! isRecording()); break;
+                                info.setTicked (! engine.session.getState()->spatial && engine.session.getState()->masterChannels() == 8); info.setActive (multitrackMode && ! isRecording()); break;
+        case cmdSpatialMaster: info.setInfo ("3D Spatial / ADM Master (7.1.2 + Objects)", "Mix the session in 3D object-based spatial mode (7.1.2 Bed + up to 118 dynamic objects) with clean-room binaural or multichannel monitoring and pro ADM BWF export", "Multitrack", 0);
+                                info.setTicked (engine.session.getState()->spatial); info.setActive (multitrackMode && ! isRecording()); break;
+        case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (.wav)...", "Export a 48 kHz / 24-bit ITU-R BS.2076 ADM BWF master (7.1.2 Bed + dynamic 3D objects) compatible with Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, and Apple Music", "Multitrack", 0);
+                                info.setActive (multitrackMode && backgroundJob == nullptr && (engine.session.getState()->getLength() > 0 || ! multitrack.getTimeSelection().isEmpty())); break;
+        case cmdImportAdmBwf: info.setInfo ("Import ADM BWF (.wav)...", "Import an ITU-R BS.2076 ADM BWF master (.wav) into a 3D Spatial session with bed, objects, and 3D automation envelopes", "Multitrack", 0);
+                                info.setActive (backgroundJob == nullptr && ! isRecording()); break;
         case cmdBarsAndBeats: info.setInfo ("Bars and Beats", "Count the ruler in bars and beats of the tempo, and snap to its beats", "Multitrack", 0);
                             info.addDefaultKeypress ('b', 0); info.setTicked (multitrack.isShowingBars()); info.setActive (multitrackMode); break;
         case cmdTimeWithBars: info.setInfo ("Time with Bars", "With the ruler counting bars and beats, show the time as well, in a row under them", "Multitrack", 0);
@@ -3755,6 +3766,25 @@ bool MainComponent::perform (const InvocationInfo& info)
 
             break;
         }
+        case cmdSpatialMaster:
+        {
+            auto next = *engine.session.getState();
+            const bool enable = ! next.spatial;
+            if (SessionEdits::setSpatial (next, enable))
+                engine.session.apply (std::move (next), enable ? "3D Spatial Master" : "Stereo Master");
+            if (enable)
+                dock->show (Panels::spatial);
+            break;
+        }
+        case cmdShowSpatialMonitor:
+            dock->toggle (Panels::spatial);
+            break;
+        case cmdExportAdmBwf:
+            chooseExportAdmBwfFile();
+            break;
+        case cmdImportAdmBwf:
+            chooseImportAdmBwfFile();
+            break;
         case cmdBarsAndBeats:
             multitrack.setShowBars (! multitrack.isShowingBars());
             commands.commandStatusChanged();
@@ -4056,7 +4086,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         }
         case 4:
             // The panels and Import at the top; the rest in groups by what they do.
-            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, 0 });
+            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, 0 });
             group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
                                0, cmdTrackAbove, cmdTrackBelow, 0, cmdUnsoloAll, cmdUnmuteAll });
             group ("Tools", { cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute });
@@ -4108,8 +4138,8 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
 
                 menu.addSubMenu ("MIDI Clock Out", clock);
             }
-            group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster });
-            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
+            group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster });
+            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
             break;
         case 5: add ({ cmdPlayPause, cmdStop, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
         case 6: add ({ cmdAddMarker, cmdRegionFromClips, cmdRegionsOverClips, cmdMarkersAtIntervals, cmdMarkersAtSilences, cmdRegionsOverSounds, cmdMarkClipping, cmdRegionsFromMarkers, cmdFitRegions, cmdRenameMarkers, 0, cmdPreviousMarker, cmdNextMarker, cmdSelectBetweenMarkers, cmdSelectRegion, cmdPreviousRegion, cmdNextRegion, cmdMarkersToZero, 0, cmdMoveMarkersInSelection, cmdDeleteMarkersInSelection, cmdDeleteAllMarkers }); break;
@@ -4140,7 +4170,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             menu.addSubMenu ("Workspace", workspaceMenu);
 
             add ({ 0, cmdMixer, cmdTrackInspector, cmdShowRack, 0,
-                   cmdShowPianoRoll, cmdShowScore, cmdShowKeyboard, 0 });
+                   cmdShowPianoRoll, cmdShowScore, cmdShowSpatialMonitor, cmdShowKeyboard, 0 });
 
             group ("Sequencing & Libraries", { cmdShowSoundLibrary, cmdShowSequenceLibrary, cmdShowSequencer, cmdShowIdeaBoard, 0, cmdShowFiles });
             group ("Meters & Analysis", { cmdShowLevels, cmdShowSpectrum, cmdShowPhase, cmdShowTonalBalance, cmdShowStatistics });
@@ -4799,6 +4829,107 @@ void MainComponent::askForMixDownFormat (const torq::File& file)
             const auto tail = (torq::int64) std::llround (tails[(size_t) box->getComboBoxComponent ("tail")->getSelectedItemIndex()] * rate);
             mixDown (file, depth, range.withEnd (range.getEnd() + tail), loudnessChoice (box->getComboBoxComponent ("loudness")->getSelectedItemIndex()));
         }), true);
+}
+
+void MainComponent::chooseExportAdmBwfFile()
+{
+    const auto session = engine.session.getFile();
+    const auto suggested = session != torq::File() ? session.withFileExtension ("adm.wav")
+                                                   : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("SpatialMaster-ADM.wav");
+
+    chooser = std::make_unique<torq::FileChooser> ("Export ADM BWF (.wav) Master", suggested, "*.wav");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const torq::FileChooser& fc)
+                          {
+                              auto file = fc.getResult();
+                              if (file == torq::File())
+                                  return;
+                              if (! file.hasFileExtension ("wav"))
+                                  file = file.withFileExtension ("wav");
+
+                              const auto state = engine.session.getState();
+                              const auto timeRange = multitrack.getTimeSelection();
+                              const auto range = ! timeRange.isEmpty() ? timeRange : torq::Range<torq::int64> (0, state->getLength());
+                              const auto rate = engine.session.getSampleRate();
+
+                              auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
+                              for (auto& track : state->tracks)
+                                  if (auto xml = engine.getTrackEffects().createXml (track.id))
+                                      (*effects)[track.id] = std::move (xml);
+
+                              auto inserts = std::make_shared<TrackEffects>();
+                              auto res = std::make_shared<AdmBwf::ExportResult>();
+
+                              backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting ADM BWF...",
+                                  [this, state, rate, effects, inserts, res, file, range] (const std::function<bool (float)>& progress)
+                                  {
+                                      OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
+                                      AdmBwf::ExportOptions opts;
+                                      opts.programmeName = file.getFileNameWithoutExtension();
+                                      opts.targetSampleRate = (int) std::llround (rate) == 96000 ? 96000 : 48000;
+                                      *res = AdmBwf::exportSession (*state, range, file, opts, inserts.get(), progress);
+                                      return res->error != "Export cancelled.";
+                                  },
+                                  [this, res, file]
+                                  {
+                                      if (res->error.isNotEmpty())
+                                      {
+                                          showError ("Export ADM BWF", res->error);
+                                          return;
+                                      }
+                                      const torq::String lufsStr = std::isfinite (res->integratedLoudness)
+                                          ? (torq::String (res->integratedLoudness, 1) + " LUFS") : "-inf LUFS";
+                                      const torq::String tpStr = std::isfinite (res->maxTruePeak)
+                                          ? (torq::String (res->maxTruePeak, 1) + " dBFS") : "-inf dBFS";
+                                      torq::AlertWindow::showMessageBoxAsync (
+                                          torq::MessageBoxIconType::InfoIcon,
+                                          "ADM BWF Export Complete",
+                                          file.getFileName() + "\n"
+                                          + torq::String (res->numChannels) + " channels (7.1.2 bed + "
+                                          + torq::String (res->numObjectTracks) + " object tracks)\n"
+                                          + "Integrated loudness: " + lufsStr + " | Peak: " + tpStr);
+                                  });
+                              backgroundJob->launchThread();
+                              commands.commandStatusChanged();
+                          });
+}
+
+void MainComponent::chooseImportAdmBwfFile()
+{
+    const auto start = engine.session.getFile() != torq::File()
+                           ? engine.session.getFile().getParentDirectory()
+                           : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+
+    chooser = std::make_unique<torq::FileChooser> ("Import ADM BWF (.wav) Master", start, "*.wav");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (file == torq::File())
+                                  return;
+
+                              auto imported = std::make_shared<AdmBwf::ImportedSession>();
+                              backgroundJob = std::make_unique<BackgroundJob> (*this, "Importing ADM BWF...",
+                                  [imported, file] (const std::function<bool (float)>& progress)
+                                  {
+                                      *imported = AdmBwf::importFile (file, progress);
+                                      return imported->error != "Import cancelled.";
+                                  },
+                                  [this, imported, file]
+                                  {
+                                      if (imported->error.isNotEmpty())
+                                      {
+                                          showError ("Import ADM BWF", imported->error);
+                                          return;
+                                      }
+                                      engine.session.reset (std::move (imported->state), {});
+                                      setMultitrack (true);
+                                      dock->show (Panels::spatial);
+                                  });
+                              backgroundJob->launchThread();
+                              commands.commandStatusChanged();
+                          });
 }
 
 void MainComponent::duplicateTrack()
@@ -16431,6 +16562,18 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
     }
     else if (id == Panels::keyboard)
         made = std::make_unique<MidiIn::KeyboardPanel> (engine.getLiveMidi());
+    else if (id == Panels::spatial)
+    {
+        auto panel = std::make_unique<SpatialMonitorView> (engine, [this]() -> torq::uint32
+        {
+            const auto state = engine.session.getState();
+            const int idx = multitrack.getSelectedTrack();
+            return torq::isPositiveAndBelow (idx, (int) state->tracks.size()) ? state->tracks[(size_t) idx].id : 0u;
+        });
+        panel->onExportAdmBwf = [this] { chooseExportAdmBwfFile(); };
+        panel->onImportAdmBwf = [this] { chooseImportAdmBwfFile(); };
+        made = std::move (panel);
+    }
     else if (id == Panels::pianoRoll || id == Panels::score)
     {
         auto panel = std::make_unique<NoteEditor>();
@@ -16665,6 +16808,7 @@ torq::String MainComponent::getTitle (const torq::String& id)
     if (id == Panels::pitch)           return "Pitch Editor";
     if (id == Panels::pianoRoll)       return "Piano Roll";
     if (id == Panels::score)           return "Score / Notation";
+    if (id == Panels::spatial)         return "Spatial Renderer";
     if (id == Panels::keyboard)        return "Keyboard";
     return id;
 }
@@ -16686,7 +16830,7 @@ void MainComponent::layoutChanged()
 
 double MainComponent::defaultShare (const torq::String& id)
 {
-    return id == Panels::levels ? 0.12 : id == Panels::files ? 0.2 : id == Panels::video ? 0.45 : id == Panels::score ? 0.36 : 0.3;
+    return id == Panels::levels ? 0.12 : id == Panels::files ? 0.2 : id == Panels::video ? 0.45 : (id == Panels::score || id == Panels::spatial) ? 0.36 : 0.3;
 }
 
 std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::String& id)
@@ -16704,6 +16848,7 @@ std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::Str
     if (id == Panels::statistics)  return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::pianoRoll)   return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::score)       return { Panels::editor, Dock::Side::bottom };
+    if (id == Panels::spatial)     return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::keyboard)    return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::phase)       return { dock->getLayout().isDocked (Panels::spectrum) ? Panels::spectrum : Panels::editor,
                                             dock->getLayout().isDocked (Panels::spectrum) ? Dock::Side::right : Dock::Side::bottom };

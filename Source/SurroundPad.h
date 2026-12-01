@@ -16,6 +16,9 @@ public:
 
     /** Shows a 7.1 master's seven speakers rather than 5.1's five. */
     void setSevenOne (bool);
+
+    /** Enables 3D Spatial display: shows elevation Z halo, object size ring, and Shift-drag/wheel Z control. */
+    void setSpatialMode (bool);
     const SurroundPan& getPan() const noexcept       { return pan; }
 
     /** Called with the new pan as the point moves: dragging is false for a click or double-click
@@ -37,10 +40,12 @@ public:
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;
     void mouseDoubleClick (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
 private:
     SurroundPan pan;
     bool sevenOne = false;
+    bool spatialMode = false;
 
     void moveTo (torq::Point<float>, bool dragging);
 };

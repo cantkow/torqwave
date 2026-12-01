@@ -1,6 +1,7 @@
 // Generates valid minimal seed corpora for all Torqwave fuzz targets using TorqCore + Torqwave's
 // own encoders (zero binary fixtures committed to git).
 
+#include "AdmBwf.h"
 #include "BatteryKit.h"
 #include "Markers.h"
 #include "MaschineKit.h"
@@ -260,6 +261,55 @@ namespace
         writePrefixedText (dir / "meta.txt.seed", 1, "NumCuePoints=1\nCue0Offset=48000\nCue0Identifier=1\nCueLabel0Text=Hit\n");
         writePrefixedText (dir / "session.xml.seed", 2, "<SESSION rate=\"48000\" tempo=\"128\"><TRACK name=\"Drums\"/></SESSION>");
     }
+    void generateAdmBwfSeeds (const fs::path& dir)
+    {
+        const fs::path tmpDir = dir / "_tmp";
+        fs::create_directories (tmpDir);
+
+        auto writeAdmSeed = [&] (const std::string& name, bool forceRf64, bool useBw64)
+        {
+            AdmBwf::Metadata meta;
+            meta.programmeName = "FuzzSpatial";
+            meta.sampleRate = 48000;
+            meta.bitsPerSample = 24;
+            meta.numChannels = 11;
+            meta.numFrames = 32;
+            meta.hasBed712 = true;
+            meta.hasLoudness = true;
+            meta.integratedLoudness = -18.5;
+            meta.maxTruePeak = -1.2;
+
+            AdmBwf::ObjectTrackDesc obj;
+            obj.name = "LeadObj";
+            obj.firstChannelIndex = 10;
+            obj.isStereoPair = false;
+            obj.keyframesL.push_back ({ 0.0, 0.00033, -0.5f, 0.5f, 0.25f, 0.1f, 1.0f });
+            obj.keyframesL.push_back ({ 0.00033, 0.00034, 0.5f, -0.2f, 0.8f, 0.25f, 0.8f });
+            meta.objects.push_back (std::move (obj));
+
+            const fs::path tmp = tmpDir / name;
+            AdmBwf::StreamingWriter writer;
+            if (writer.open (torq::File (tmp), 11, 48000, 24, 0, "FuzzSpatial", forceRf64, useBw64))
+            {
+                torq::AudioBuffer<float> buf (11, 32);
+                buf.clear();
+                for (int i = 0; i < 32; ++i)
+                    buf.setSample (10, i, 0.25f * std::sin (2.0f * 3.14159265f * i / 16.0f));
+                (void) writer.writeBlock (buf.getArrayOfReadPointers(), 32);
+                (void) writer.finalize (meta);
+            }
+            const auto bytes = readBytes (tmp);
+            if (! bytes.empty())
+                writeFile (dir / (name + ".seed"), bytes.data(), bytes.size());
+        };
+
+        writeAdmSeed ("spatial_riff.wav", false, false);
+        writeAdmSeed ("spatial_rf64.wav", true, false);
+        writeAdmSeed ("spatial_bw64.wav", true, true);
+
+        std::error_code ec;
+        fs::remove_all (tmpDir, ec);
+    }
 }
 
 int main (int argc, char** argv)
@@ -271,6 +321,7 @@ int main (int argc, char** argv)
     generateNiSeeds       (root / "fuzz_ni_importers");
     generateSamplerSeeds  (root / "fuzz_sampler_importers");
     generateMarkerSeeds   (root / "fuzz_markers_csv");
+    generateAdmBwfSeeds   (root / "fuzz_adm_bwf");
     std::cout << "[fuzz-seeds] Generated seed corpora under " << root.string() << "\n";
     return 0;
 }

@@ -1177,12 +1177,19 @@ namespace
         return std::find (surroundParameters.begin(), surroundParameters.end(), p) != surroundParameters.end();
     }
 
-    /** A surround envelope's name in the menu and on its lane, saying which way is up. */
+    /** A surround/spatial envelope's name in the menu and on its lane, saying which way is up. */
     torq::String surroundEnvelopeName (AutomationParameter p)
     {
-        return p == AutomationParameter::surroundX ? "Left-Right (left at the top)"
-             : p == AutomationParameter::surroundY ? "Front-Back (front at the top)"
-             : p == AutomationParameter::surroundWidth ? "Width" : "LFE (off at the bottom)";
+        switch (p)
+        {
+            case AutomationParameter::surroundX:     return "Left-Right (left at the top)";
+            case AutomationParameter::surroundY:     return "Front-Back (front at the top)";
+            case AutomationParameter::surroundWidth: return "Width";
+            case AutomationParameter::lfe:           return "LFE (off at the bottom)";
+            case AutomationParameter::surroundZ:     return "Elevation Z (ceiling at the top)";
+            case AutomationParameter::surroundSize:  return "Object Size";
+            default:                                 return "Surround";
+        }
     }
 }
 
@@ -3289,10 +3296,12 @@ void MultitrackView::drawEnvelope (torq::Graphics& g, int track, const Automatio
     if (isSurroundParameter (p.parameter))
     {
         const auto value = lineValueAt (t, p, controlFrame());
-        const auto text = p.parameter == AutomationParameter::surroundWidth ? torq::String (torq::roundToInt (value * 100.0f)) + "%"
+        const auto text = (p.parameter == AutomationParameter::surroundWidth || p.parameter == AutomationParameter::surroundSize)
+                              ? torq::String (torq::roundToInt (value * 100.0f)) + "%"
                         : p.parameter == AutomationParameter::lfe ? (value <= -60.0f ? torq::String ("off") : torq::String (value, 1) + " dB")
                         : torq::String (value, 2);
-        label = "Surround " + surroundEnvelopeName (p.parameter) + " " + text + (shown().surround ? "" : " (in a 5.1 or 7.1 master)");
+        label = (shown().spatial ? "Spatial " : "Surround ") + surroundEnvelopeName (p.parameter) + " " + text
+              + ((shown().surround || shown().spatial) ? "" : " (in a surround or spatial master)");
     }
 
     if (p.parameter == AutomationParameter::effect)

@@ -587,6 +587,8 @@ private:
     void chooseMixDownFile();
     void askForMixDownFormat (const torq::File&);
     void mixDown (const torq::File&, int bitDepth, torq::Range<torq::int64>, std::optional<Delivery::Spec> spec = std::nullopt);
+    void chooseExportAdmBwfFile();
+    void chooseImportAdmBwfFile();
     void bounceTrack();
     void freezeOrUnfreezeTrack();
 

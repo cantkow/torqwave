@@ -561,6 +561,7 @@ DocumentPlayerProcessor::DocumentPlayerProcessor (AudioDocument& doc, Session& s
 {
     liveBlock.ensureSize (1024);
     sessionSource.setLevels (&levels);
+    sessionSource.setSpatialTelemetry (&spatialTelemetry);
     resetSource();
 }
 

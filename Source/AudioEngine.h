@@ -122,6 +122,9 @@ public:
     /** Meters the tracks and buses into these levels as it mixes. */
     void setLevels (SessionMixer::Levels* levels)             { buffers.levels = levels; }
 
+    /** Publishes live 3D spatial object telemetry as it mixes. */
+    void setSpatialTelemetry (SpatialRenderer::Telemetry* t)  { buffers.spatialTelemetry = t; }
+
     /** The channel a 5.1 master's C goes to, then LFE, Ls and Rs (see SessionMixer::Buffers),
         or -1 to fold it down. */
     void setSurroundChannel (int first)                       { surroundChannel = first; }
@@ -273,6 +276,9 @@ public:
     /** The session's tracks' and buses' levels as they play, by their place in the session. */
     SessionMixer::Levels& getLevels() noexcept    { return levels; }
 
+    /** Live 3D spatial object telemetry updated by the audio thread. */
+    SpatialRenderer::Telemetry& getSpatialTelemetry() noexcept { return spatialTelemetry; }
+
     /** A track and the inputs it monitors: 1 or 2 from firstInput, numbered as the device
         callback numbers its (active) inputs. */
     struct MonitoredTrack
@@ -354,6 +360,7 @@ private:
     torq::AudioTransportSource auditioner;
     torq::AudioBuffer<float> auditionBuffer;
     SessionMixer::Levels levels;
+    SpatialRenderer::Telemetry spatialTelemetry;
     Scrubber scrubber;
     AudioDocument::Snapshot scrubSnapshot;     // audio thread's own reference
     torq::uint32 scrubVersion = 0;
@@ -413,6 +420,7 @@ public:
     AudioDocument document;
     Session session;
     DocumentPlayerProcessor& getPlayer()          { return *player; }
+    SpatialRenderer::Telemetry& getSpatialTelemetry() noexcept { return player->getSpatialTelemetry(); }
 
     /** Loads a file into the document. Returns an error message, or empty on success. */
     torq::String openFile (const torq::File& file);

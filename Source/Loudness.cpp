@@ -62,6 +62,14 @@ namespace
         if (numChannels == 8)
             return channel == 3 ? 0.0 : channel >= 6 ? 1.41 : 1.0;
 
+        // 7.1.2 (10 ch: L R C LFE Lss Rss Lrs Rrs Ltm Rtm),
+        // 7.1.4 (12 ch: L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr),
+        // 9.1.6 (16 ch: L R C LFE Lss Rss Lrs Rrs Lw Rw Ltf Rtf Ltm Rtm Ltr Rtr):
+        // LFE (ch 3) is excluded; side surrounds (ch 4, 5 at +-90 deg) carry 1.41 weight;
+        // front, rear, wide, and height channels carry 1.0 weight per ITU-R BS.1770-4.
+        if (numChannels == 10 || numChannels == 12 || numChannels == 16)
+            return channel == 3 ? 0.0 : (channel == 4 || channel == 5) ? 1.41 : 1.0;
+
         return 1.0;
     }
 

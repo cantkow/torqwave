@@ -24,6 +24,7 @@ ALL_TARGETS=(
     fuzz_ni_importers
     fuzz_sampler_importers
     fuzz_markers_csv
+    fuzz_adm_bwf
 )
 
 TIME_SEC=20
