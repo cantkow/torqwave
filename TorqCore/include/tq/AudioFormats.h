@@ -66,6 +66,8 @@ namespace tq
         uint32_t channelMask = 0;
         int qualityOptionIndex = 0;
         MetadataMap metadata;
+        bool allowBw64 = false;
+        bool reserveRf64Placeholder = false;
     };
 
     /** Clean-room audio format codec interface (WAV/BWF/RF64, AIFF/AIFC, FLAC, MP3, Ogg/Vorbis, OS codecs). */
