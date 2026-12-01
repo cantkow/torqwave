@@ -181,10 +181,17 @@ bool ChildProcess::start (const std::vector<std::string>& args)
         if (i > 0) cmd.push_back (' ');
         cmd += quoteWinArg (args[i]);
     }
-    std::vector<char> mutableCmd (cmd.begin(), cmd.end());
-    mutableCmd.push_back ('\0');
+    const int wideLen = MultiByteToWideChar (CP_UTF8, 0, cmd.data(), static_cast<int> (cmd.size()), nullptr, 0);
+    if (wideLen <= 0)
+    {
+        CloseHandle (readPipe);
+        CloseHandle (writePipe);
+        return false;
+    }
+    std::vector<wchar_t> wideCmd (static_cast<size_t> (wideLen) + 1, L'\0');
+    MultiByteToWideChar (CP_UTF8, 0, cmd.data(), static_cast<int> (cmd.size()), wideCmd.data(), wideLen);
 
-    STARTUPINFOA si {};
+    STARTUPINFOW si {};
     si.cb = sizeof (si);
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = writePipe;
@@ -192,7 +199,7 @@ bool ChildProcess::start (const std::vector<std::string>& args)
     si.hStdInput = GetStdHandle (STD_INPUT_HANDLE);
 
     PROCESS_INFORMATION pi {};
-    const BOOL ok = CreateProcessA (nullptr, mutableCmd.data(), nullptr, nullptr, TRUE,
+    const BOOL ok = CreateProcessW (nullptr, wideCmd.data(), nullptr, nullptr, TRUE,
                                     CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
     CloseHandle (writePipe);
 

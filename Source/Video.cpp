@@ -256,18 +256,7 @@ void Panel::setFile (const torq::File& f)
 
 void Panel::load (const torq::File& played)
 {
-   #if TORQ_WINDOWS
-    // A player made off the screen can't open anything here: it waits for the panel's window.
-    if (getPeer() == nullptr)
-    {
-        waitingForWindow = played;
-        message = "Opening " + file.getFileName() + "...";
-        repaint();
-        return;
-    }
-
     waitingForWindow = torq::File();
-   #endif
 
     ticksWaiting = 0;
     follower.restart();

@@ -468,27 +468,17 @@ void runVideoTests()
         Video::Panel panel;
         panel.setSize (400, 320);
 
-       #if TORQ_WINDOWS
-        // DirectShow draws into a window of its own inside the panel's, so the panel has to be on the
-        // screen (in the app it is in the main window).
-        panel.setVisible (true);
-        panel.addToDesktop (torq::ComponentPeer::windowIsTemporary);
-       #endif
         auto audio = 1.0;
         auto playing = false;
         panel.readPlayhead = [&] { return std::optional<Video::Panel::Playhead> ({ audio, playing, false }); };
 
-        // DirectShow, which plays video on Windows, has no MP4 or QuickTime reader: only AVI is shown as it is there.
-       #if TORQ_WINDOWS
-        const torq::StringArray previewed { "mp4", "m4v", "mov", "mkv", "webm" };
-        const torq::String expectedShown ("mp4 (preview),m4v (preview),mov (preview),mkv (preview),webm (preview),avi");
-       #elif TORQ_LINUX
-        // FramePlayer decodes every type with ffmpeg: no previews.
-        const torq::StringArray previewed;
-        const torq::String expectedShown ("mp4,m4v,mov,mkv,webm,avi");
-       #else
+       #if TORQ_MAC
         const torq::StringArray previewed { "mkv", "webm" };
         const torq::String expectedShown ("mp4,m4v,mov,mkv (preview),webm (preview),avi");
+       #else
+        // FramePlayer decodes every type with ffmpeg on Windows and Linux: no previews.
+        const torq::StringArray previewed;
+        const torq::String expectedShown ("mp4,m4v,mov,mkv,webm,avi");
        #endif
         torq::StringArray shown, refused;
         auto refusalSaid = true, previewsOk = true;

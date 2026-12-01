@@ -233,10 +233,21 @@ void runFileInfoTests()
             torq::ChildProcess decode;
             decode.start (torq::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-i", file.getFullPathName(), "-f", "null", "-" });
             const auto complaints = decode.readAllProcessOutput().trim();
-            check (tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
-                       && tags["date"] == info.year && tags["comment"] == info.comment && trackOk && complaints.isEmpty(),
+            const bool tagsOk = tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
+                                && tags["date"] == info.year && tags["comment"] == info.comment && trackOk && complaints.isEmpty();
+            torq::String diff;
+            if (! tagsOk)
+            {
+                if (tags["title"] != info.title) diff << " title=" << tags["title"];
+                if (tags["artist"] != info.artist) diff << " artist=" << tags["artist"];
+                if (tags["album"] != info.album) diff << " album=" << tags["album"];
+                if (tags["genre"] != info.genre) diff << " genre=" << tags["genre"];
+                if (tags["date"] != info.year) diff << " date=" << tags["date"];
+                if (tags["comment"] != info.comment) diff << " comment=" << tags["comment"];
+            }
+            check (tagsOk,
                    "file info: ffmpeg reads the same tags from the " + kind + " (track \"" + tags["track"] + "\", total \"" + tags["tracktotal"]
-                       + "\") and decodes it without a complaint" + (complaints.isEmpty() ? torq::String() : ": " + complaints));
+                       + "\") and decodes it without a complaint" + (complaints.isEmpty() ? torq::String() : ": " + complaints) + diff);
         }
     }
 
