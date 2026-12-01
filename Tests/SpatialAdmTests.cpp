@@ -121,7 +121,7 @@ void runSpatialAdmTests (AudioEngine& engine)
 
         auto leftBuf  = renderPos ({ -1.0f, 0.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.0f }, BinauralMode::mid);
         auto rightBuf = renderPos ({  1.0f, 0.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.0f }, BinauralMode::mid);
-        auto farBuf   = renderPos ({ -1.0f, 0.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.0f }, BinauralMode::far);
+        auto farBuf   = renderPos ({ -1.0f, 0.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.0f }, BinauralMode::farField);
         auto offBuf   = renderPos ({ -1.0f, 0.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.0f }, BinauralMode::off);
 
         const float lL = rmsOf (leftBuf.getReadPointer (0) + 256, 1500);
@@ -149,7 +149,7 @@ void runSpatialAdmTests (AudioEngine& engine)
         auto& tr = s.addTrack();
         tr.name = "Flying Synth";
         SessionEdits::setTrackSpatialRole (s, tr.id, SpatialRole::object);
-        SessionEdits::setTrackBinauralMode (s, tr.id, BinauralMode::far);
+        SessionEdits::setTrackBinauralMode (s, tr.id, BinauralMode::farField);
         SessionEdits::setTrackSpatialObjectStereo (s, tr.id, false);
         SessionEdits::setSurroundPan (s, tr.id, { -0.5f, 0.25f, 0.4f, SurroundPan::lfeOff, 0.85f, 0.3f });
         SessionEdits::setEnvelope (s, tr.id, AutomationParameter::surroundZ, { { { 0, 0.0f }, { 48000, 1.0f } } });
@@ -164,7 +164,7 @@ void runSpatialAdmTests (AudioEngine& engine)
         const auto* lt = loaded.state.tracks.empty() ? nullptr : &loaded.state.tracks[0];
         const bool rtOk = saveErr.isEmpty() && loaded.error.isEmpty() && lt != nullptr
                        && loaded.state.spatial && loaded.state.spatialMonitor == SpatialMonitorMode::spatial714
-                       && lt->spatialRole == SpatialRole::object && lt->binauralMode == BinauralMode::far
+                       && lt->spatialRole == SpatialRole::object && lt->binauralMode == BinauralMode::farField
                        && ! lt->spatialObjectStereo
                        && std::abs (lt->surroundPan.z - 0.85f) < 1.0e-4f
                        && std::abs (lt->surroundPan.size - 0.3f) < 1.0e-4f
@@ -229,7 +229,7 @@ void runSpatialAdmTests (AudioEngine& engine)
         monoObj.name = "Orbiting Lead";
         monoObj.spatialRole = SpatialRole::object;
         monoObj.spatialObjectStereo = false;
-        monoObj.binauralMode = BinauralMode::near;
+        monoObj.binauralMode = BinauralMode::nearField;
         monoObj.surroundPan = { -1.0f, 1.0f, 0.0f, SurroundPan::lfeOff, 0.0f, 0.2f };
         SessionEdits::setEnvelope (s, monoObj.id, AutomationParameter::surroundX, { { { 0, -1.0f }, { 24000, 1.0f } } });
         SessionEdits::setEnvelope (s, monoObj.id, AutomationParameter::surroundZ, { { { 0, 0.0f }, { 24000, 1.0f } } });
@@ -240,7 +240,7 @@ void runSpatialAdmTests (AudioEngine& engine)
         stereoObj.name = "Wide Pad";
         stereoObj.spatialRole = SpatialRole::object;
         stereoObj.spatialObjectStereo = true;
-        stereoObj.binauralMode = BinauralMode::far;
+        stereoObj.binauralMode = BinauralMode::farField;
         stereoObj.surroundPan = { 0.0f, -0.5f, 0.8f, SurroundPan::lfeOff, 0.6f, 0.4f };
         auto stereoSnap = AudioEdits::fromBuffer (makeSine (2, 24000, 440.0, 48000.0, 0.05f));
         SessionEdits::addClip (s, 2, {}, stereoSnap, 0);
@@ -276,12 +276,12 @@ void runSpatialAdmTests (AudioEngine& engine)
                            && val.hasBext && val.hasAxml && val.hasChna && val.hasLoudness;
         const bool importOk = imp.error.isEmpty() && imp.state.spatial && impLead != nullptr && impPad != nullptr
                            && impLead->spatialRole == SpatialRole::object && ! impLead->spatialObjectStereo
-                           && impLead->binauralMode == BinauralMode::near
+                           && impLead->binauralMode == BinauralMode::nearField
                            && std::abs (impLead->surroundPanAt (0).x - (-1.0f)) < 0.05f
                            && std::abs (impLead->surroundPanAt (23000).x - 0.9f) < 0.15f
                            && std::abs (impLead->surroundPanAt (23000).z - 0.9f) < 0.15f
                            && impPad->spatialRole == SpatialRole::object && impPad->spatialObjectStereo
-                           && impPad->binauralMode == BinauralMode::far
+                           && impPad->binauralMode == BinauralMode::farField
                            && std::abs (impPad->surroundPan.z - 0.6f) < 0.02f;
 
         admFile.deleteFile();

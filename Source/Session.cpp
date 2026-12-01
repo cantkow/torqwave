@@ -212,17 +212,17 @@ torq::String binauralModeName (BinauralMode m)
 {
     switch (m)
     {
-        case BinauralMode::off:  return "Off";
-        case BinauralMode::near: return "Near";
-        case BinauralMode::mid:  return "Mid";
-        case BinauralMode::far:  return "Far";
+        case BinauralMode::off:       return "Off";
+        case BinauralMode::nearField: return "Near";
+        case BinauralMode::mid:       return "Mid";
+        case BinauralMode::farField:  return "Far";
     }
     return "Mid";
 }
 
 std::optional<BinauralMode> binauralModeNamed (const torq::String& name)
 {
-    for (auto m : { BinauralMode::off, BinauralMode::near, BinauralMode::mid, BinauralMode::far })
+    for (auto m : { BinauralMode::off, BinauralMode::nearField, BinauralMode::mid, BinauralMode::farField })
         if (binauralModeName (m).equalsIgnoreCase (name.trim()))
             return m;
     return std::nullopt;

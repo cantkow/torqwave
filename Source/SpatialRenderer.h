@@ -255,10 +255,10 @@ namespace SpatialRenderer
         {
             switch (bm)
             {
-                case BinauralMode::off:  return 0;
-                case BinauralMode::near: return 1;
-                case BinauralMode::mid:  return 2;
-                case BinauralMode::far:  return 3;
+                case BinauralMode::off:       return 0;
+                case BinauralMode::nearField: return 1;
+                case BinauralMode::mid:       return 2;
+                case BinauralMode::farField:  return 3;
             }
             return 2;
         }

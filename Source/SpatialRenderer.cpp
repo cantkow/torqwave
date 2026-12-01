@@ -806,9 +806,9 @@ void BinauralProcessor::processSingleRig (const float* const* rig12,
         return;
     }
 
-    process (mode == BinauralMode::near ? rig12 : nullptr,
-             mode == BinauralMode::mid  ? rig12 : nullptr,
-             mode == BinauralMode::far  ? rig12 : nullptr,
+    process (mode == BinauralMode::nearField ? rig12 : nullptr,
+             mode == BinauralMode::mid       ? rig12 : nullptr,
+             mode == BinauralMode::farField  ? rig12 : nullptr,
              nullptr, nullptr, outL, outR, numFrames);
 }
 

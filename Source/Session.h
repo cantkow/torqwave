@@ -202,7 +202,7 @@ enum class AutomationParameter { volume, pan, effect, surroundX, surroundY, surr
 enum class SpatialRole { bed, object };
 
 /** Clean-room headphone virtualization distance cue (matching ADM binauralRenderMode tags). */
-enum class BinauralMode { off, near, mid, far };
+enum class BinauralMode { off, nearField, mid, farField };
 
 /** Real-time monitoring target for a 3D Spatial / ADM BWF session. */
 enum class SpatialMonitorMode { stereo, binaural, surround51, surround71, spatial712, spatial714, spatial916 };

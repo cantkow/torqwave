@@ -98,7 +98,7 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     binauralBox.onChange = [this]
     {
         if (syncing || lastTrackId == 0) return;
-        static constexpr BinauralMode modes[4] = { BinauralMode::off, BinauralMode::near, BinauralMode::mid, BinauralMode::far };
+        static constexpr BinauralMode modes[4] = { BinauralMode::off, BinauralMode::nearField, BinauralMode::mid, BinauralMode::farField };
         const int idx = binauralBox.getSelectedId() - 1;
         if (idx >= 0 && idx < 4)
         {
