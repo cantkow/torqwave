@@ -1,10 +1,10 @@
 #include "AuditionPreview.h"
 #include "Theme.h"
 
-AuditionPreview::AuditionPreview (juce::AudioFormatManager& f, Player p, bool previewOn)
+AuditionPreview::AuditionPreview (torq::AudioFormatManager& f, Player p, bool previewOn)
     : formats (f), player (std::move (p))
 {
-    previewToggle.setToggleState (previewOn, juce::dontSendNotification);
+    previewToggle.setToggleState (previewOn, torq::dontSendNotification);
     previewToggle.setTooltip ("Play each audio file as you select it");
     previewToggle.onClick = [this] { setPreviewOn (previewToggle.getToggleState()); };
     addAndMakeVisible (previewToggle);
@@ -13,8 +13,8 @@ AuditionPreview::AuditionPreview (juce::AudioFormatManager& f, Player p, bool pr
     playButton.setEnabled (false);
     addAndMakeVisible (playButton);
 
-    description.setFont (juce::FontOptions (12.0f));
-    Theme::follow (description, juce::Label::textColourId, Theme::dimText);
+    description.setFont (torq::FontOptions (12.0f));
+    Theme::follow (description, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (description);
 
     setSize (520, 36);
@@ -25,36 +25,36 @@ AuditionPreview::~AuditionPreview()
     stopTimer();
 }
 
-juce::String AuditionPreview::describe (juce::AudioFormatManager& formatManager, const juce::File& file)
+torq::String AuditionPreview::describe (torq::AudioFormatManager& formatManager, const torq::File& file)
 {
     if (! file.existsAsFile())
         return {};
 
-    const std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    const std::unique_ptr<torq::AudioFormatReader> reader (formatManager.createReaderFor (file));
 
     if (reader == nullptr || reader->sampleRate <= 0.0 || reader->numChannels == 0)
         return {};
 
     const auto ext = file.getFileExtension().trimCharactersAtStart (".").toUpperCase();
-    const auto channels = reader->numChannels == 1 ? juce::String ("mono")
-                        : reader->numChannels == 2 ? juce::String ("stereo")
-                                                   : juce::String ((int) reader->numChannels) + " ch";
-    const auto depth = reader->usesFloatingPointData ? juce::String (reader->bitsPerSample) + "-bit float"
-                                                     : juce::String (reader->bitsPerSample) + "-bit";
+    const auto channels = reader->numChannels == 1 ? torq::String ("mono")
+                        : reader->numChannels == 2 ? torq::String ("stereo")
+                                                   : torq::String ((int) reader->numChannels) + " ch";
+    const auto depth = reader->usesFloatingPointData ? torq::String (reader->bitsPerSample) + "-bit float"
+                                                     : torq::String (reader->bitsPerSample) + "-bit";
     const auto seconds = (double) reader->lengthInSamples / reader->sampleRate;
     const auto minutes = (int) (seconds / 60.0);
     const auto rest = seconds - 60.0 * minutes;
-    const auto length = juce::String (minutes) + ":" + (rest < 10.0 ? "0" : "") + juce::String (rest, 1);
+    const auto length = torq::String (minutes) + ":" + (rest < 10.0 ? "0" : "") + torq::String (rest, 1);
 
-    return ext + ", " + juce::String (reader->sampleRate / 1000.0, 1) + " kHz, " + channels + (reader->bitsPerSample > 0 ? ", " + depth : juce::String()) + ", " + length;
+    return ext + ", " + torq::String (reader->sampleRate / 1000.0, 1) + " kHz, " + channels + (reader->bitsPerSample > 0 ? ", " + depth : torq::String()) + ", " + length;
 }
 
-void AuditionPreview::selectedFileChanged (const juce::File& file)
+void AuditionPreview::selectedFileChanged (const torq::File& file)
 {
     selected = file;
     const auto text = describe (formats, file);
     readable = text.isNotEmpty();
-    description.setText (text, juce::dontSendNotification);
+    description.setText (text, torq::dontSendNotification);
 
     if (isPreviewOn() && readable)
         player.play (file);
@@ -66,8 +66,8 @@ void AuditionPreview::selectedFileChanged (const juce::File& file)
 
 void AuditionPreview::setPreviewOn (bool on)
 {
-    previewToggle.setToggleState (on, juce::dontSendNotification);
-    player.play (on && readable ? selected : juce::File());
+    previewToggle.setToggleState (on, torq::dontSendNotification);
+    player.play (on && readable ? selected : torq::File());
     updateButton();
 
     if (onPreviewChanged != nullptr)

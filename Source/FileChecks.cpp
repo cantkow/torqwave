@@ -6,12 +6,12 @@ struct FileChecks::Shared
     struct Result
     {
         Known known = Known::unknown;
-        juce::uint32 checkedAt = 0;
+        torq::uint32 checkedAt = 0;
         bool running = false;
     };
 
     std::mutex lock;
-    std::map<juce::String, Result> results;
+    std::map<torq::String, Result> results;
     FileChecks* owner = nullptr;   // nullptr once the owner is gone; message thread only
 };
 
@@ -26,11 +26,11 @@ FileChecks::~FileChecks()
     shared->owner = nullptr;
 }
 
-FileChecks::Known FileChecks::check (const juce::File& file)
+FileChecks::Known FileChecks::check (const torq::File& file)
 {
-    JUCE_ASSERT_MESSAGE_THREAD
+    TORQ_ASSERT_MESSAGE_THREAD
     const auto key = file.getFullPathName();
-    const auto now = juce::Time::getMillisecondCounter();
+    const auto now = torq::Time::getMillisecondCounter();
     Known known;
 
     {
@@ -38,7 +38,7 @@ FileChecks::Known FileChecks::check (const juce::File& file)
         auto& r = shared->results[key];
         known = r.known;
 
-        if (r.running || (r.known != Known::unknown && now - r.checkedAt < (juce::uint32) maxAge))
+        if (r.running || (r.known != Known::unknown && now - r.checkedAt < (torq::uint32) maxAge))
             return known;
 
         r.running = true;
@@ -53,11 +53,11 @@ FileChecks::Known FileChecks::check (const juce::File& file)
             const std::lock_guard<std::mutex> l (s->lock);
             auto& r = s->results[key];
             changed = r.known != found;
-            r = { found, juce::Time::getMillisecondCounter(), false };
+            r = { found, torq::Time::getMillisecondCounter(), false };
         }
 
         if (changed)
-            juce::MessageManager::callAsync ([s]
+            torq::MessageManager::callAsync ([s]
             {
                 if (s->owner != nullptr && s->owner->onChange != nullptr)
                     s->owner->onChange();
@@ -76,22 +76,22 @@ int FileChecks::getNumRunning() const
 //==============================================================================
 namespace BackgroundLoad
 {
-AudioFileIO::Loaded readIfThere (const juce::File& file)
+AudioFileIO::Loaded readIfThere (const torq::File& file)
 {
     if (! file.existsAsFile())
         return {};
 
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     AudioFileIO::registerFormats (formats);
     return AudioFileIO::load (file, formats);
 }
 
-void start (const juce::File& file, std::function<void (AudioFileIO::Loaded)> onLoaded, Loader loader)
+void start (const torq::File& file, std::function<void (AudioFileIO::Loaded)> onLoaded, Loader loader)
 {
     std::thread ([file, done = std::move (onLoaded), load = std::move (loader)]
     {
         auto loaded = std::make_shared<AudioFileIO::Loaded> (load (file));
-        juce::MessageManager::callAsync ([done, loaded] { done (std::move (*loaded)); });
+        torq::MessageManager::callAsync ([done, loaded] { done (std::move (*loaded)); });
     }).detach();
 }
 }

@@ -1,7 +1,7 @@
 // Rendered previews are compared bit for bit with the effect applied on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/BuiltInEffects.h"
@@ -20,11 +20,11 @@ namespace
 
     AudioDocument::Snapshot tone (double seconds, float level = 0.5f)
     {
-        juce::AudioBuffer<float> b (2, (int) (seconds * rate));
+        torq::AudioBuffer<float> b (2, (int) (seconds * rate));
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             for (int ch = 0; ch < 2; ++ch)
-                b.setSample (ch, i, level * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+                b.setSample (ch, i, level * (float) std::sin (torq::MathConstants<double>::twoPi * 440.0 * i / rate));
 
         return AudioEdits::fromBuffer (std::move (b));
     }
@@ -34,7 +34,7 @@ namespace
         if (a.getNumFrames() != b.getNumFrames() || a.getNumChannels() != b.getNumChannels())
             return false;
 
-        juce::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
+        torq::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
         a.read (x, 0, 0, x.getNumSamples());
         b.read (y, 0, 0, y.getNumSamples());
 
@@ -48,10 +48,10 @@ namespace
 
     void testRequests()
     {
-        const auto r = juce::Range<juce::int64> (1000, 1000 + (juce::int64) (60.0 * rate));
-        check (EffectPreview::partOf (r, rate, false) == r.withLength ((juce::int64) (30.0 * rate))
+        const auto r = torq::Range<torq::int64> (1000, 1000 + (torq::int64) (60.0 * rate));
+        check (EffectPreview::partOf (r, rate, false) == r.withLength ((torq::int64) (30.0 * rate))
                    && EffectPreview::partOf (r, rate, true) == r
-                   && EffectPreview::partOf ({ 5, 500 }, rate, false) == juce::Range<juce::int64> (5, 500),
+                   && EffectPreview::partOf ({ 5, 500 }, rate, false) == torq::Range<torq::int64> (5, 500),
                "a preview processes the range's first 30 s, or all of it when it needs it all");
 
         const auto a = EffectPreview::ofStep ({ "echo", { { "delay", 250.0 }, { "feedback", 40.0 } }, nullptr }, rate);
@@ -91,7 +91,7 @@ namespace
         // Only the newest request is answered; one under way stops at its next progress check.
         std::atomic<bool> firstStopped { false };
         int firstAnswers = 0, secondAnswers = 0;
-        EffectPreview::Request slow { "slow", [&] (const AudioDocument::Snapshot&, juce::int64 s, juce::int64 e, double, const std::function<bool (float)>& progress)
+        EffectPreview::Request slow { "slow", [&] (const AudioDocument::Snapshot&, torq::int64 s, torq::int64 e, double, const std::function<bool (float)>& progress)
         {
             for (int i = 0; i < 1000; ++i)
             {
@@ -101,14 +101,14 @@ namespace
                     return EffectPreview::Rendered { nullptr, s, e, "Stopped." };
                 }
 
-                juce::Thread::sleep (2);
+                torq::Thread::sleep (2);
             }
 
             return EffectPreview::Rendered { nullptr, s, e, {} };
         } };
 
         preview.render (slow, audio, { 0, 100 }, rate, [&] (const EffectPreview::Rendered&) { ++firstAnswers; });
-        juce::Thread::sleep (20);
+        torq::Thread::sleep (20);
         preview.render (*EffectPreview::ofStep (step, rate), audio, { 0, 100 }, rate, [&] (const EffectPreview::Rendered&) { ++secondAnswers; });
         TestUtils::runUntil ([&] { return secondAnswers > 0; }, 10000);
         TestUtils::runUntil ([] { return false; }, 100);
@@ -151,7 +151,7 @@ namespace
         t.levelDb = -12.0;
         constexpr int longFrames = (int) (45.0 * rate);
         run (EffectPreview::generated ("tone", 999999999, [t] { return Generator::tone (t, 2, longFrames, rate); }));
-        const auto first = (juce::int64) (30.0 * rate);
+        const auto first = (torq::int64) (30.0 * rate);
         check (got.has_value() && got->snapshot != nullptr && got->start == audio->getNumFrames() && got->end == got->start + first
                    && got->snapshot->getNumFrames() == audio->getNumFrames() + first && got->note.contains ("first 30 s"),
                "a generated preview past the end goes in at the end, and of 45 s only the first 30 s play (it says so)");
@@ -166,12 +166,12 @@ namespace
         doc.reset (tone (1.0), rate, {}, 24);
         DocumentSource source (doc);
         source.prepareToPlay (512, rate);
-        juce::AudioBuffer<float> out (2, 512);
-        const auto play = [&] (juce::int64 from)
+        torq::AudioBuffer<float> out (2, 512);
+        const auto play = [&] (torq::int64 from)
         {
             out.clear();
             source.setNextReadPosition (from);
-            source.getNextAudioBlock (juce::AudioSourceChannelInfo (out));
+            source.getNextAudioBlock (torq::AudioSourceChannelInfo (out));
             return out.getMagnitude (0, 0, 512);
         };
 
@@ -218,19 +218,19 @@ namespace
 
         auto* slider = dialog.getSlider ("gain");
         auto* menu = dialog.getMenu ("mode");
-        const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), {}, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                  slider, slider, juce::Time::getCurrentTime(), {}, juce::Time::getCurrentTime(), 1, false);
-        juce::MouseWheelDetails notch { 0.0f, 0.1f, false, false, false };
+        const torq::MouseEvent e (torq::Desktop::getInstance().getMainMouseSource(), {}, torq::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                  slider, slider, torq::Time::getCurrentTime(), {}, torq::Time::getCurrentTime(), 1, false);
+        torq::MouseWheelDetails notch { 0.0f, 0.1f, false, false, false };
         slider->mouseWheelMove (e, notch);
         const auto afterWheel = dialog.getValues().at ("gain");
         notch.deltaY = -0.1f;
         slider->mouseWheelMove (e, notch);
         slider->mouseWheelMove (e, notch);
         const auto afterDown = dialog.getValues().at ("gain");
-        slider->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        slider->keyPressed (torq::KeyPress (torq::KeyPress::upKey));
         const auto afterKey = dialog.getValues().at ("gain");
 
-        juce::MouseWheelDetails down { 0.0f, -0.1f, false, false, false };
+        torq::MouseWheelDetails down { 0.0f, -0.1f, false, false, false };
         menu->mouseWheelMove (e.getEventRelativeTo (menu), down);
         const auto afterMenu = dialog.getValues().at ("mode");
 
@@ -240,19 +240,19 @@ namespace
         TestUtils::runUntil ([&] { return settled > 0; }, 2000);
         check (settled == 1, "the settings settle once they stop changing");
 
-        check (! slider->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)) && ! menu->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)),
+        check (! slider->keyPressed (torq::KeyPress (torq::KeyPress::spaceKey)) && ! menu->keyPressed (torq::KeyPress (torq::KeyPress::spaceKey)),
                "Space passes by the fields to the dialog");
 
-        dialog.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+        dialog.keyPressed (torq::KeyPress (torq::KeyPress::spaceKey));
         const auto bypassable = dialog.isPreviewOn();
         dialog.setBypassed (true);
         const auto bypassed = dialog.isBypassed();
-        dialog.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+        dialog.keyPressed (torq::KeyPress (torq::KeyPress::spaceKey));
         check (previews == std::vector<bool> { true, false } && bypassable && bypassed && ! dialog.isBypassed(),
                "Space starts and stops the preview; stopping it ends Bypass");
 
         dialog.setValues ({ { "gain", -12.0 }, { "other", 1.0 } });
-        dialog.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        dialog.keyPressed (torq::KeyPress (torq::KeyPress::returnKey));
         check (applied == 1 && appliedValues.at ("gain") == -12.0 && appliedValues.at ("mode") == 2.0, "Return applies the settings shown (a preset's too)");
     }
 }
@@ -267,16 +267,16 @@ namespace
         auto* text = dialog.getTextField ("digits");
         text->clear();
         text->insertTextAtCaret ("12,34 5");
-        const auto passes = ! text->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)) && ! text->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        const auto passes = ! text->keyPressed (torq::KeyPress (torq::KeyPress::spaceKey)) && ! text->keyPressed (torq::KeyPress (torq::KeyPress::returnKey));
         check (dialog.getText ("digits") == "12,345" && dialog.getTexts().at ("digits") == "12,345" && dialog.getValues().count ("digits") == 0
                    && dialog.getValues().at ("level") == -6.0 && passes,
                "a text field takes only its characters, stays out of the values, and leaves Space and Return to the dialog");
     }
 
     /** The step a dialog's preset runs as, for the effects that are steps (the phase dialog names its polarity otherwise). */
-    std::optional<Sequences::Step> stepOf (const juce::String& key, const EffectPresets::Values& v)
+    std::optional<Sequences::Step> stepOf (const torq::String& key, const EffectPresets::Values& v)
     {
-        static const std::map<juce::String, juce::String> kinds {
+        static const std::map<torq::String, torq::String> kinds {
             { "torqwave:gain", "gain" }, { "torqwave:normalize", "normalize" }, { "torqwave:match-loudness", "matchLoudness" },
             { "torqwave:level-speech", "levelSpeech" }, { "torqwave:balance", "balance" }, { "torqwave:stereo-width", "stereoWidth" },
             { "torqwave:centre-channel", "centre" }, { "torqwave:reduce-reverb", "dereverb" }, { "torqwave:stretch", "stretch" }, { "torqwave:extreme-stretch", "extremeStretch" },
@@ -292,7 +292,7 @@ namespace
         return found != kinds.end() ? std::optional<Sequences::Step> (Sequences::Step { found->second, v, nullptr }) : std::nullopt;
     }
 
-    std::unique_ptr<BuiltInEffects::BuiltInEffect> liveEffectOf (const juce::String& key)
+    std::unique_ptr<BuiltInEffects::BuiltInEffect> liveEffectOf (const torq::String& key)
     {
         using namespace BuiltInEffects;
 
@@ -319,11 +319,11 @@ namespace
     void testFactoryPresets()
     {
         auto presets = 0, steps = 0, live = 0;
-        juce::StringArray badSteps, badLive, repeated;
+        torq::StringArray badSteps, badLive, repeated;
 
         for (auto& key : EffectPresets::factoryKeys())
         {
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (auto& p : EffectPresets::factory (key))
             {
@@ -350,7 +350,7 @@ namespace
 
                     for (auto* param : effect->getParameters())
                     {
-                        auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (param);
+                        auto* withId = dynamic_cast<torq::AudioProcessorParameterWithID*> (param);
 
                         if (withId != nullptr && withId->paramID == "sidechain")
                             continue;
@@ -359,16 +359,16 @@ namespace
 
                         if (ok)
                         {
-                            if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (param))
-                                ok = f->range.getRange().contains ((float) found->second) || juce::exactlyEqual ((float) found->second, f->range.end);
-                            else if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (param))
-                                ok = juce::isPositiveAndBelow ((int) found->second, c->choices.size());
+                            if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (param))
+                                ok = f->range.getRange().contains ((float) found->second) || torq::exactlyEqual ((float) found->second, f->range.end);
+                            else if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (param))
+                                ok = torq::isPositiveAndBelow ((int) found->second, c->choices.size());
                             else
-                                ok = juce::exactlyEqual (found->second, 0.0) || juce::exactlyEqual (found->second, 1.0);
+                                ok = torq::exactlyEqual (found->second, 0.0) || torq::exactlyEqual (found->second, 1.0);
                         }
 
                         if (! ok)
-                            badLive.add (key + " " + p.name + ": " + (withId != nullptr ? withId->paramID : juce::String ("?")));
+                            badLive.add (key + " " + p.name + ": " + (withId != nullptr ? withId->paramID : torq::String ("?")));
                     }
                 }
             }
@@ -386,19 +386,19 @@ namespace
                "every factory preset is a setting its effect takes: as a step, and for a live effect every parameter but the side-chain switch set within its range; no name repeated");
 
         // The presets bar: factory presets first, under their heading, chosen ones applied; only the user's can be deleted.
-        const auto folder = juce::File::createTempFile ("presets");
+        const auto folder = torq::File::createTempFile ("presets");
         EffectPresets::Store store (folder);
         store.save ("torqwave:echo", "Mine", { { "delay", 333.0 }, { "feedback", 20.0 } });
         EffectPresets::Values applied;
         EffectPresets::Bar bar (store, "torqwave:echo", [] { return EffectPresets::Values {}; }, [&] (const EffectPresets::Values& v) { applied = v; });
-        auto* list = dynamic_cast<juce::ComboBox*> (bar.getChildComponent (0));
-        auto* remove = dynamic_cast<juce::Button*> (bar.getChildComponent (2));
+        auto* list = dynamic_cast<torq::ComboBox*> (bar.getChildComponent (0));
+        auto* remove = dynamic_cast<torq::Button*> (bar.getChildComponent (2));
         const auto& echo = EffectPresets::factory ("torqwave:echo");
         const auto factoryCount = (int) echo.size();
 
-        list->setSelectedId (1, juce::sendNotificationSync);
+        list->setSelectedId (1, torq::sendNotificationSync);
         const auto firstApplied = applied == echo[0].values && ! remove->isEnabled();
-        list->setSelectedId (1001, juce::sendNotificationSync);
+        list->setSelectedId (1001, torq::sendNotificationSync);
         const auto mineApplied = applied.at ("delay") == 333.0 && remove->isEnabled();
 
         check (list->getNumItems() == factoryCount + 1 && list->getItemText (0) == echo[0].name && list->getItemText (factoryCount) == "Mine"
@@ -408,25 +408,25 @@ namespace
         // The arrows: next and previous through the menu's order, round its ends, each applied as it is chosen.
         {
             const auto order = bar.getOrder();
-            list->setSelectedId (0, juce::dontSendNotification);
+            list->setSelectedId (0, torq::dontSendNotification);
             const auto first = bar.step (1) && bar.getChosen() == order[0] && applied == echo[0].values;
             const auto second = bar.step (1) && bar.getChosen() == order[1];
             const auto back = bar.step (-1) && bar.getChosen() == order[0];
             const auto roundToLast = bar.step (-1) && bar.getChosen() == "Mine" && applied.at ("delay") == 333.0;
             const auto roundToFirst = bar.step (1) && bar.getChosen() == order[0];
-            const auto byKey = bar.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)) && bar.getChosen() == order[1]
-                                   && bar.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)) && bar.getChosen() == order[0];
+            const auto byKey = bar.keyPressed (torq::KeyPress (torq::KeyPress::rightKey)) && bar.getChosen() == order[1]
+                                   && bar.keyPressed (torq::KeyPress (torq::KeyPress::leftKey)) && bar.getChosen() == order[0];
 
             // StringSwarm's presets are in sub-menus: the arrows go through each sub-menu in turn, every preset once.
             EffectPresets::Bar swarm (store, "torqwave:swarm-guitar", [] { return EffectPresets::Values {}; }, [] (const EffectPresets::Values&) {});
             const auto& made = EffectPresets::factory ("torqwave:swarm-guitar");
             const auto swarmOrder = swarm.getOrder();
             auto grouped = swarmOrder.size() == (int) made.size() && ! made.empty();
-            juce::StringArray seen, visited;
+            torq::StringArray seen, visited;
 
             for (int i = 0; i < swarmOrder.size() && grouped; ++i)
             {
-                juce::String category;
+                torq::String category;
 
                 for (auto& f : made)
                     if (f.name == swarmOrder[i])
@@ -447,7 +447,7 @@ namespace
             check (order.size() == factoryCount + 1 && first && second && back && roundToLast && roundToFirst && byKey
                        && grouped && visited.size() == (int) made.size() && ! none.step (1),
                    "the presets row's arrows (and the left and right keys) step to the next and previous preset in the menu's order, round its ends, each applied as chosen; "
-                   "StringSwarm's " + juce::String ((int) made.size()) + " go by one sub-menu after another, each once; with no presets the arrows do nothing");
+                   "StringSwarm's " + torq::String ((int) made.size()) + " go by one sub-menu after another, each once; with no presets the arrows do nothing");
         }
 
         folder.deleteRecursively();

@@ -22,6 +22,6 @@ namespace CodecPreview
     /** The round trip over [start, end). Nothing (an error) for settings that aren't valid, more
         than two channels, an empty range, a file that couldn't be written or read back, or when
         cancelled. */
-    std::optional<Result> roundTrip (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const LossyFiles::Settings&,
-                                     juce::String& error, const std::function<bool (float)>& progress = {});
+    std::optional<Result> roundTrip (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const LossyFiles::Settings&,
+                                     torq::String& error, const std::function<bool (float)>& progress = {});
 }

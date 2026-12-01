@@ -1,7 +1,7 @@
 // What the effects make of each pair is compared bit for bit with the same effects on a stereo track.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
@@ -25,8 +25,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int length, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, length);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, length);
 
         // Each channel at its own level, so dynamics on one pair act differently from another's.
         for (int ch = 0; ch < channels; ++ch)
@@ -40,7 +40,7 @@ namespace
     /** Channels [first, first + count) of a snapshot as a snapshot of their own. */
     AudioDocument::Snapshot channelsOf (const AudioSnapshot& audio, int first, int count)
     {
-        juce::AudioBuffer<float> all (audio.getNumChannels(), (int) audio.getNumFrames()), part (count, (int) audio.getNumFrames());
+        torq::AudioBuffer<float> all (audio.getNumChannels(), (int) audio.getNumFrames()), part (count, (int) audio.getNumFrames());
         audio.read (all, 0, 0, all.getNumSamples());
 
         for (int ch = 0; ch < count; ++ch)
@@ -70,10 +70,10 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> render (const SessionState& s, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> render (const SessionState& s, int blockSize, SessionMixer::Inserts* inserts)
     {
         const auto channels = s.masterChannels();
-        juce::AudioBuffer<float> out (channels, frames);
+        torq::AudioBuffer<float> out (channels, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (blockSize);
         buffers.surroundChannel = 2;
@@ -81,7 +81,7 @@ namespace
 
         if (inserts != nullptr)
         {
-            std::map<juce::uint32, int> wide;
+            std::map<torq::uint32, int> wide;
 
             for (auto& t : s.tracks)
                 if (t.isWide())
@@ -92,27 +92,27 @@ namespace
         }
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, int chA, const juce::AudioBuffer<float>& b, int chB)
+    bool same (const torq::AudioBuffer<float>& a, int chA, const torq::AudioBuffer<float>& b, int chB)
     {
         return std::memcmp (a.getReadPointer (chA), b.getReadPointer (chB), sizeof (float) * (size_t) a.getNumSamples()) == 0;
     }
 
-    bool silent (const juce::AudioBuffer<float>& b, int ch)
+    bool silent (const torq::AudioBuffer<float>& b, int ch)
     {
         return b.getMagnitude (ch, 0, b.getNumSamples()) == 0.0f;
     }
 
-    std::unique_ptr<juce::AudioPluginInstance> make (juce::AudioPluginFormatManager& formats, const char* id)
+    std::unique_ptr<torq::AudioPluginInstance> make (torq::AudioPluginFormatManager& formats, const char* id)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == id)
             {
-                juce::String error;
+                torq::String error;
                 return formats.createPluginInstance (d, rate, TrackEffects::maxBlock, error);
             }
 
@@ -120,7 +120,7 @@ namespace
     }
 
     /** A compressor (hard) and a limiter (pushed into its ceiling), set as given. */
-    void setUp (juce::AudioPluginInstance& compressor, juce::AudioPluginInstance& limiter, float threshold)
+    void setUp (torq::AudioPluginInstance& compressor, torq::AudioPluginInstance& limiter, float threshold)
     {
         auto& c = dynamic_cast<BuiltInEffects::CompressorProcessor&> (compressor);
         BuiltInEffects::setExactly (*c.threshold, threshold);
@@ -131,14 +131,14 @@ namespace
     }
 
     /** A parametric EQ (a 9 dB bell at 1 kHz) and a phaser: built-in effects that don't link channels. */
-    void setUpPairs (juce::AudioPluginInstance& eq)
+    void setUpPairs (torq::AudioPluginInstance& eq)
     {
         BuiltInEffects::setExactly (dynamic_cast<BuiltInEffects::ParametricEqProcessor&> (eq).gainParameter (2), 9.0f);
     }
 
     void testBuiltIns (AudioEngine& engine)
     {
-        juce::AudioPluginFormatManager formats;
+        torq::AudioPluginFormatManager formats;
         formats.addFormat (BuiltInEffects::createFormat());
         const auto audio = noise (6, 4000, 41);
         const auto s = session (audio);
@@ -148,9 +148,9 @@ namespace
         // changed once its copies are there.
         TrackEffects effects;
         effects.prepare (rate);
-        effects.makeCopy = [&formats] (const juce::PluginDescription& d)
+        effects.makeCopy = [&formats] (const torq::PluginDescription& d)
         {
-            juce::String error;
+            torq::String error;
             return formats.createPluginInstance (d, rate, TrackEffects::maxBlock, error);
         };
         effects.add (id, make (formats, BuiltInEffects::parametricEqId));
@@ -200,10 +200,10 @@ namespace
             const auto dry = render (s, 97, nullptr);
             const auto& compressor = dynamic_cast<BuiltInEffects::CompressorProcessor&> (*dynamics.getPlugin (id, 0));
             const auto& limiter = dynamic_cast<BuiltInEffects::LimiterProcessor&> (*dynamics.getPlugin (id, 1));
-            const auto drySnap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (dry));
+            const auto drySnap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (dry));
             const auto compressed = Dynamics::compress (*drySnap, 0, frames, rate, compressor.getSettings());
             const auto limited = Dynamics::limit (*compressed, 0, frames, rate, limiter.getSettings());
-            juce::AudioBuffer<float> want (6, frames);
+            torq::AudioBuffer<float> want (6, frames);
             limited->read (want, 0, 0, frames);
             float worstOff = 0.0f;
             double spread = 0.0;
@@ -215,34 +215,34 @@ namespace
 
                 for (int ch = 0; ch < 6; ++ch)
                 {
-                    worstOff = juce::jmax (worstOff, std::abs (linked.getSample (ch, i) - want.getSample (ch, i)));
+                    worstOff = torq::jmax (worstOff, std::abs (linked.getSample (ch, i) - want.getSample (ch, i)));
 
                     if (std::abs (dry.getSample (ch, i)) > 1.0e-3f)
                     {
                         const auto g = (double) linked.getSample (ch, i) / dry.getSample (ch, i);
-                        low = juce::jmin (low, g);
-                        high = juce::jmax (high, g);
+                        low = torq::jmin (low, g);
+                        high = torq::jmax (high, g);
                     }
                 }
 
                 if (high >= low)
-                    spread = juce::jmax (spread, high - low);
+                    spread = torq::jmax (spread, high - low);
             }
 
             for (int ch = 0; ch < 6; ++ch)
-                loudest = juce::jmax (loudest, linked.getMagnitude (ch, 0, frames));
+                loudest = torq::jmax (loudest, linked.getMagnitude (ch, 0, frames));
 
-            check (worstOff == 0.0f && spread < 1.0e-5 && loudest <= juce::Decibels::decibelsToGain (-1.0f) + 1.0e-6f && dynamics.getChainLatency (id) == 240,
+            check (worstOff == 0.0f && spread < 1.0e-5 && loudest <= torq::Decibels::decibelsToGain (-1.0f) + 1.0e-6f && dynamics.getChainLatency (id) == 240,
                    "5.1 track effects: a compressor and a limiter (240 frames of look-ahead) on a 5.1 track link the six channels, "
                    "bit for bit what compressing and then limiting the six as one file gives, in time (blocks of 97): every channel "
-                   "gets the same gain each frame (within " + juce::String (spread, 7) + "), the loudest at "
-                   + juce::String (juce::Decibels::gainToDecibels (loudest), 2) + " dBFS under a -1 dB ceiling");
+                   "gets the same gain each frame (within " + torq::String (spread, 7) + "), the loudest at "
+                   + torq::String (torq::Decibels::gainToDecibels (loudest), 2) + " dBFS under a -1 dB ceiling");
 
             // With Sidechain on, the compressor is left to the pairs: each hears the key, not the six.
             auto keyed = make (formats, BuiltInEffects::compressorId);
             auto& c = dynamic_cast<BuiltInEffects::CompressorProcessor&> (*keyed);
             c.prepareToPlay (rate, 97);
-            juce::AudioBuffer<float> six (6, 97);
+            torq::AudioBuffer<float> six (6, 97);
             six.clear();
             const auto linksPlain = c.processLinked (six);
             *c.sidechain = true;
@@ -256,11 +256,11 @@ namespace
         }
 
         // A mixdown makes its own copies from the saved chain and gives the same six channels.
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chains;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chains;
         chains[id] = effects.createXml (id);
         TrackEffects offline;
         const auto errors = OfflineRender::loadTrackEffects (chains, formats, rate, offline);
-        juce::AudioBuffer<float> mix;
+        torq::AudioBuffer<float> mix;
         const auto mixed = OfflineRender::mixSession (s, { 0, frames }, mix, &offline, {});
         auto mixSame = mixed && errors.isEmpty() && mix.getNumChannels() == 6;
 
@@ -275,26 +275,26 @@ namespace
         engine.session.reset (wide, {});
         engine.clearTrackEffects();
         auto added = false;
-        juce::PluginDescription compressor;
+        torq::PluginDescription compressor;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::compressorId)
                 compressor = d;
 
-        engine.addTrackPlugin (id, compressor, [&added] (const juce::String& error) { added = error.isEmpty(); });
+        engine.addTrackPlugin (id, compressor, [&added] (const torq::String& error) { added = error.isEmpty(); });
 
         for (int i = 0; i < 50 && ! added; ++i)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (10);
 
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto onWide = engine.getTrackEffects().getNumCopies (id, 0);
         auto stereoNow = *engine.session.getState();
         stereoNow.tracks[0].fiveOne = false;
         engine.session.apply (stereoNow, "Stereo Track");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto onStereo = engine.getTrackEffects().getNumCopies (id, 0);
         engine.session.undo();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto backOnWide = engine.getTrackEffects().getNumCopies (id, 0);
         engine.clearTrackEffects();
         engine.session.reset ({}, {});
@@ -315,7 +315,7 @@ namespace
         {
             TrackEffects effects;
             effects.prepare (rate);
-            effects.makeCopy = [] (const juce::PluginDescription&) { return std::make_unique<GainPlugin>(); };
+            effects.makeCopy = [] (const torq::PluginDescription&) { return std::make_unique<GainPlugin>(); };
             const auto slot = effects.add (id, std::make_unique<GainPlugin>());
             auto automated = s;
             const Envelope ramp { { { 500, 0.0f }, { 5000, 1.0f } } };
@@ -339,9 +339,9 @@ namespace
         {
             TrackEffects effects;
             effects.prepare (rate);
-            effects.makeCopy = [] (const juce::PluginDescription&) { return std::make_unique<DelayPlugin> (240, 1.0f); };
+            effects.makeCopy = [] (const torq::PluginDescription&) { return std::make_unique<DelayPlugin> (240, 1.0f); };
             effects.add (id, std::make_unique<DelayPlugin> (240, 0.5f));
-            const auto ratio = [&dry] (const juce::AudioBuffer<float>& out, int ch)
+            const auto ratio = [&dry] (const torq::AudioBuffer<float>& out, int ch)
             {
                 const auto i = 1500;
                 return out.getSample (ch, i) / dry.getSample (ch, i);
@@ -367,7 +367,7 @@ namespace
         {
             TrackEffects effects;
             effects.prepare (rate);
-            effects.makeCopy = [] (const juce::PluginDescription&) { return std::unique_ptr<juce::AudioPluginInstance>(); };
+            effects.makeCopy = [] (const torq::PluginDescription&) { return std::unique_ptr<torq::AudioPluginInstance>(); };
             effects.add (id, std::make_unique<GainPlugin>());
             const auto failed = effects.setWideTracks ({ id });
             const auto out = render (s, 512, &effects);
@@ -376,13 +376,13 @@ namespace
             stereo.surround = false;
             TrackEffects later;
             later.prepare (rate);
-            later.makeCopy = [] (const juce::PluginDescription&) { return std::make_unique<GainPlugin>(); };
+            later.makeCopy = [] (const torq::PluginDescription&) { return std::make_unique<GainPlugin>(); };
             later.add (id, std::make_unique<GainPlugin>());
             later.setWideTracks ({ id });
             const auto made = later.getNumCopies (id, 0);
             later.setWideTracks ({});
 
-            check (failed == juce::StringArray ("Test Gain") && same (out, 0, dry, 0) && same (out, 1, dry, 1) && silent (out, 2) && silent (out, 3)
+            check (failed == torq::StringArray ("Test Gain") && same (out, 0, dry, 0) && same (out, 1, dry, 1) && silent (out, 2) && silent (out, 3)
                        && silent (out, 4) && silent (out, 5) && made == 2 && later.getNumCopies (id, 0) == 0,
                    "5.1 track effects: an effect that can't be opened twice more is named, and its C LFE and Ls Rs play silence through it; "
                    "a track no longer 5.1 loses its copies");
@@ -394,7 +394,7 @@ namespace
 {
     void testFreezing (AudioEngine& engine)
     {
-        juce::AudioPluginFormatManager formats;
+        torq::AudioPluginFormatManager formats;
         formats.addFormat (BuiltInEffects::createFormat());
         const auto audio = noise (6, 4000, 43);
         auto s = session (audio);
@@ -404,9 +404,9 @@ namespace
 
         TrackEffects effects;
         effects.prepare (rate);
-        effects.makeCopy = [&formats] (const juce::PluginDescription& d)
+        effects.makeCopy = [&formats] (const torq::PluginDescription& d)
         {
-            juce::String error;
+            torq::String error;
             return formats.createPluginInstance (d, rate, TrackEffects::maxBlock, error);
         };
         effects.setWideTracks ({ id });
@@ -420,15 +420,15 @@ namespace
 
         // Freezing as the app does: the track alone, rendered by a mixdown with its effects loaded afresh.
         const auto alone = SessionEdits::frozenSource (s, id);
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chains;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chains;
         chains[id] = effects.createXml (id);
         TrackEffects offline;
         OfflineRender::loadTrackEffects (chains, formats, rate, offline);
-        juce::AudioBuffer<float> rendered;
+        torq::AudioBuffer<float> rendered;
         const auto mixed = OfflineRender::mixSession (alone, { 0, frames }, rendered, &offline, {});
         const auto frozenAudio = AudioEdits::fromBuffer (std::move (rendered));
         auto frozen = s;
-        const auto froze = SessionEdits::freezeTrack (frozen, id, juce::File(), frozenAudio);
+        const auto froze = SessionEdits::freezeTrack (frozen, id, torq::File(), frozenAudio);
 
         // Played frozen, with no effects to run, in a 5.1 master and folded down in a stereo one.
         const auto played = render (frozen, 97, nullptr);
@@ -446,7 +446,7 @@ namespace
 
         // Frozen audio of two channels (a file swapped by hand) plays to L and R, as a stereo clip on it would.
         auto two = s;
-        SessionEdits::freezeTrack (two, id, juce::File(), channelsOf (*frozenAudio, 0, 2));
+        SessionEdits::freezeTrack (two, id, torq::File(), channelsOf (*frozenAudio, 0, 2));
         const auto twoPlayed = render (two, 97, nullptr);
         auto lr = true;
 
@@ -457,7 +457,7 @@ namespace
                "5.1 track freezing: two-channel frozen audio on a 5.1 track plays to L and R alone");
 
         // The session file keeps it frozen, with its six channels; unfrozen, it plays its effects again.
-        const juce::TemporaryFile wav (".wav"), file (".tqsession");
+        const torq::TemporaryFile wav (".wav"), file (".tqsession");
         const auto saveError = AudioFileIO::save (*frozenAudio, rate, wav.getFile(), 32, engine.formatManager);
         auto saved = s;
         SessionEdits::freezeTrack (saved, id, wav.getFile(), frozenAudio);
@@ -481,39 +481,39 @@ namespace
 
 namespace
 {
-    juce::AudioBuffer<float> through (juce::AudioProcessor& p, juce::AudioBuffer<float> audio, int blockSize)
+    torq::AudioBuffer<float> through (torq::AudioProcessor& p, torq::AudioBuffer<float> audio, int blockSize)
     {
         p.setPlayConfigDetails (2, 2, rate, blockSize);
         p.prepareToPlay (rate, blockSize);
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
 
         for (int at = 0; at < audio.getNumSamples(); at += blockSize)
         {
-            juce::AudioBuffer<float> view (audio.getArrayOfWritePointers(), audio.getNumChannels(), at, juce::jmin (blockSize, audio.getNumSamples() - at));
+            torq::AudioBuffer<float> view (audio.getArrayOfWritePointers(), audio.getNumChannels(), at, torq::jmin (blockSize, audio.getNumSamples() - at));
             p.processBlock (view, midi);
         }
 
         return audio;
     }
 
-    juce::AudioBuffer<float> read (const AudioSnapshot& a)
+    torq::AudioBuffer<float> read (const AudioSnapshot& a)
     {
-        juce::AudioBuffer<float> b (a.getNumChannels(), (int) a.getNumFrames());
+        torq::AudioBuffer<float> b (a.getNumChannels(), (int) a.getNumFrames());
         a.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** A rack of these plug-ins, as AudioEngine::createRackXml writes it. */
-    std::unique_ptr<juce::XmlElement> rackOf (std::initializer_list<juce::AudioPluginInstance*> plugins)
+    std::unique_ptr<torq::XmlElement> rackOf (std::initializer_list<torq::AudioPluginInstance*> plugins)
     {
-        auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_RACK");
+        auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_RACK");
 
         for (auto* p : plugins)
         {
             auto* slot = xml->createNewChildElement ("SLOT");
             slot->setAttribute ("bypassed", false);
             slot->addChildElement (p->getPluginDescription().createXml().release());
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             p->getStateInformation (state);
             slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
         }
@@ -522,7 +522,7 @@ namespace
     }
 
     /** A rack of a compressor and a limiter, set as setUp does: both link a 5.1 file's channels. */
-    std::unique_ptr<juce::XmlElement> rackXml (juce::AudioPluginFormatManager& formats)
+    std::unique_ptr<torq::XmlElement> rackXml (torq::AudioPluginFormatManager& formats)
     {
         auto compressor = make (formats, BuiltInEffects::compressorId), limiter = make (formats, BuiltInEffects::limiterId);
         setUp (*compressor, *limiter, -24.0f);
@@ -530,7 +530,7 @@ namespace
     }
 
     /** A rack of a parametric EQ and a phaser, set as setUpPairs does: neither links. */
-    std::unique_ptr<juce::XmlElement> pairsRackXml (juce::AudioPluginFormatManager& formats)
+    std::unique_ptr<torq::XmlElement> pairsRackXml (torq::AudioPluginFormatManager& formats)
     {
         auto eq = make (formats, BuiltInEffects::parametricEqId), phaser = make (formats, BuiltInEffects::phaserId);
         setUpPairs (*eq);
@@ -539,17 +539,17 @@ namespace
 
     void testMasterRack()
     {
-        juce::AudioPluginFormatManager formats;
+        torq::AudioPluginFormatManager formats;
         formats.addFormat (BuiltInEffects::createFormat());
         const auto wide = read (*noise (6, 20000, 44));
 
         // A copy of a rack slot: as the slot's own plug-in would play the pair, following its settings and its bypass.
         {
-            juce::AudioProcessorGraph graph;
+            torq::AudioProcessorGraph graph;
             auto node = graph.addNode (make (formats, BuiltInEffects::compressorId));
             RackCopy copy (node, make (formats, BuiltInEffects::compressorId));
             auto reference = make (formats, BuiltInEffects::compressorId);
-            setUp (dynamic_cast<juce::AudioPluginInstance&> (*node->getProcessor()), *make (formats, BuiltInEffects::limiterId), -30.0f);
+            setUp (dynamic_cast<torq::AudioPluginInstance&> (*node->getProcessor()), *make (formats, BuiltInEffects::limiterId), -30.0f);
             setUp (*reference, *make (formats, BuiltInEffects::limiterId), -30.0f);
             const auto pair = channelsOf (*noise (6, 20000, 44), 2, 2);
             const auto got = through (copy, read (*pair), 512), want = through (*reference, read (*pair), 512);
@@ -577,14 +577,14 @@ namespace
 
             for (int pair = 0; pair < 3; ++pair)
             {
-                juce::AudioBuffer<float> two (2, wide.getNumSamples());
+                torq::AudioBuffer<float> two (2, wide.getNumSamples());
                 two.copyFrom (0, 0, wide, 2 * pair, 0, wide.getNumSamples());
                 two.copyFrom (1, 0, wide, 2 * pair + 1, 0, wide.getNumSamples());
                 OfflineRender::processThroughRack (*rack, formats, rate, two, {});
                 pairs = pairs && same (audio, 2 * pair, two, 0) && same (audio, 2 * pair + 1, two, 1) && ! silent (audio, 2 * pair + 1);
             }
 
-            juce::AudioBuffer<float> three (3, wide.getNumSamples()), last (1, wide.getNumSamples());
+            torq::AudioBuffer<float> three (3, wide.getNumSamples()), last (1, wide.getNumSamples());
 
             for (int ch = 0; ch < 3; ++ch)
                 three.copyFrom (ch, 0, wide, ch, 0, wide.getNumSamples());
@@ -609,7 +609,7 @@ namespace
             auto compressor = make (formats, BuiltInEffects::compressorId), limiter = make (formats, BuiltInEffects::limiterId);
             setUp (*compressor, *limiter, -24.0f);
             const auto length = wide.getNumSamples();
-            const auto compressed = Dynamics::compress (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (wide)), 0, length, rate,
+            const auto compressed = Dynamics::compress (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (wide)), 0, length, rate,
                                                         dynamic_cast<BuiltInEffects::CompressorProcessor&> (*compressor).getSettings());
             const auto want = read (*Dynamics::limit (*compressed, 0, length, rate, dynamic_cast<BuiltInEffects::LimiterProcessor&> (*limiter).getSettings()));
             auto asOneFile = error.isEmpty();
@@ -622,23 +622,23 @@ namespace
             for (auto* p : { compressor.get(), limiter.get() })
             {
                 p->enableAllBuses();
-                widened = widened && p->setChannelLayoutOfBus (true, 0, juce::AudioChannelSet::discreteChannels (6))
-                                  && p->setChannelLayoutOfBus (false, 0, juce::AudioChannelSet::discreteChannels (6));
+                widened = widened && p->setChannelLayoutOfBus (true, 0, torq::AudioChannelSet::discreteChannels (6))
+                                  && p->setChannelLayoutOfBus (false, 0, torq::AudioChannelSet::discreteChannels (6));
                 p->prepareToPlay (rate, 512);
             }
 
             const auto ahead = limiter->getLatencySamples();
-            juce::AudioBuffer<float> played (6, length + ahead);
+            torq::AudioBuffer<float> played (6, length + ahead);
             played.clear();
 
             for (int ch = 0; ch < 6; ++ch)
                 played.copyFrom (ch, 0, wide, ch, 0, length);
 
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
 
             for (int at = 0; at < played.getNumSamples(); at += 512)
             {
-                juce::AudioBuffer<float> view (played.getArrayOfWritePointers(), 6, at, juce::jmin (512, played.getNumSamples() - at));
+                torq::AudioBuffer<float> view (played.getArrayOfWritePointers(), 6, at, torq::jmin (512, played.getNumSamples() - at));
                 compressor->processBlock (view, midi);
                 limiter->processBlock (view, midi);
             }
@@ -648,7 +648,7 @@ namespace
                 live = std::memcmp (played.getReadPointer (ch, ahead), applied.getReadPointer (ch), sizeof (float) * (size_t) length) == 0;
 
             auto eq = make (formats, BuiltInEffects::parametricEqId);
-            const auto eqStaysStereo = ! eq->setChannelLayoutOfBus (true, 0, juce::AudioChannelSet::discreteChannels (6));
+            const auto eqStaysStereo = ! eq->setChannelLayoutOfBus (true, 0, torq::AudioChannelSet::discreteChannels (6));
 
             check (asOneFile && live && eqStaysStereo,
                    "master rack on a 5.1 file: a compressor and a limiter in the rack link the six channels; applied, bit for bit "
@@ -662,14 +662,14 @@ namespace
 {
     void testSevenOne (AudioEngine& engine)
     {
-        juce::AudioPluginFormatManager formats;
+        torq::AudioPluginFormatManager formats;
         formats.addFormat (BuiltInEffects::createFormat());
         const auto audio = noise (8, 4000, 43);
         const auto s = session (audio);
         const auto id = s.tracks[0].id;
-        const auto makeCopy = [&formats] (const juce::PluginDescription& d)
+        const auto makeCopy = [&formats] (const torq::PluginDescription& d)
         {
-            juce::String error;
+            torq::String error;
             return formats.createPluginInstance (d, rate, TrackEffects::maxBlock, error);
         };
 
@@ -716,10 +716,10 @@ namespace
         const auto dry = render (s, 97, nullptr);
         const auto& compressor = dynamic_cast<BuiltInEffects::CompressorProcessor&> (*dynamics.getPlugin (id, 0));
         const auto& limiter = dynamic_cast<BuiltInEffects::LimiterProcessor&> (*dynamics.getPlugin (id, 1));
-        const auto drySnap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (dry));
+        const auto drySnap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (dry));
         const auto limited = Dynamics::limit (*Dynamics::compress (*drySnap, 0, frames, rate, compressor.getSettings()), 0, frames, rate,
                                               limiter.getSettings());
-        juce::AudioBuffer<float> want (8, frames);
+        torq::AudioBuffer<float> want (8, frames);
         limited->read (want, 0, 0, frames);
         auto linkedSame = true, changed = false;
 
@@ -734,11 +734,11 @@ namespace
                "the eight as one file gives, in time (blocks of 97)");
 
         // A mixdown makes its own three copies and gives the same eight channels.
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chains;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chains;
         chains[id] = effects.createXml (id);
         TrackEffects offline;
         const auto errors = OfflineRender::loadTrackEffects (chains, formats, rate, offline);
-        juce::AudioBuffer<float> mix;
+        torq::AudioBuffer<float> mix;
         auto mixSame = OfflineRender::mixSession (s, { 0, frames }, mix, &offline, {}) && errors.isEmpty() && mix.getNumChannels() == 8;
 
         for (int ch = 0; mixSame && ch < 8; ++ch)
@@ -748,25 +748,25 @@ namespace
         engine.session.reset (s, {});
         engine.clearTrackEffects();
         auto added = false;
-        juce::PluginDescription eq;
+        torq::PluginDescription eq;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::parametricEqId)
                 eq = d;
 
-        engine.addTrackPlugin (id, eq, [&added] (const juce::String& error) { added = error.isEmpty(); });
+        engine.addTrackPlugin (id, eq, [&added] (const torq::String& error) { added = error.isEmpty(); });
         TestUtils::runUntil ([&] { return added; }, 2000);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto onSeven = engine.getTrackEffects().getNumCopies (id, 0);
         auto fiveNow = *engine.session.getState();
         SessionEdits::setTrackChannels (fiveNow, id, 6);
         engine.session.apply (fiveNow, "5.1 Track");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto onFive = engine.getTrackEffects().getNumCopies (id, 0);
         auto stereoNow = fiveNow;
         SessionEdits::setTrackChannels (stereoNow, id, 2);
         engine.session.apply (stereoNow, "Stereo Track");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
         const auto onStereo = engine.getTrackEffects().getNumCopies (id, 0);
         engine.clearTrackEffects();
         engine.session.reset ({}, {});
@@ -797,7 +797,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
 
     // Played to separate outputs, a 5.1 master's C LFE and Ls Rs each get a copy of every rack
     // slot that doesn't link them (an EQ), and go through the ones that do (a compressor) themselves.
-    juce::PluginDescription compressor, eq, limiter;
+    torq::PluginDescription compressor, eq, limiter;
 
     for (auto& d : BuiltInEffects::getDescriptions())
     {
@@ -821,7 +821,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     engine.setSurroundOutputs (true);
     engine.useDeviceOutputs();
     auto added = false;
-    engine.addPlugin (eq, [&added] (const juce::String& error) { added = error.isEmpty(); });
+    engine.addPlugin (eq, [&added] (const torq::String& error) { added = error.isEmpty(); });
     TestUtils::runUntil ([&] { return added; }, 5000);
     const auto separate = engine.getNumRackCopies();
     const auto from = engine.getOutputPair() + 2;
@@ -837,7 +837,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     TestUtils::runUntil (routed, 5000);
     const auto throughCopies = routed();
     auto second = false;
-    engine.addPlugin (eq, [&second] (const juce::String& error) { second = error.isEmpty(); });
+    engine.addPlugin (eq, [&second] (const torq::String& error) { second = error.isEmpty(); });
     TestUtils::runUntil ([&] { return second; }, 5000);
     const auto two = engine.getNumRackCopies();
     engine.removeRackSlot (0);
@@ -850,7 +850,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     for (auto* d : { &compressor, &limiter })
     {
         auto done = false;
-        engine.addPlugin (*d, [&done, &linking] (const juce::String& error) { done = true; linking += error.isEmpty() ? 1 : 0; });
+        engine.addPlugin (*d, [&done, &linking] (const torq::String& error) { done = true; linking += error.isEmpty() ? 1 : 0; });
         TestUtils::runUntil ([&] { return done; }, 5000);
     }
 
@@ -865,7 +865,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     engine.setSurroundOutputs (false);
     const auto folded = engine.getNumRackCopies();
     auto narrowed = false;
-    engine.addPlugin (compressor, [&narrowed] (const juce::String& error) { narrowed = error.isEmpty(); });
+    engine.addPlugin (compressor, [&narrowed] (const torq::String& error) { narrowed = error.isEmpty(); });
     TestUtils::runUntil ([&] { return narrowed; }, 5000);
     narrowed = narrowed && engine.getNumRackSlotsLinking() == 0;
     engine.removeRackSlot (0);
@@ -889,7 +889,7 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     for (auto* d : { &eq, &compressor })
     {
         auto done = false;
-        engine.addPlugin (*d, [&done, &sevenAdded] (const juce::String& error) { done = true; sevenAdded += error.isEmpty() ? 1 : 0; });
+        engine.addPlugin (*d, [&done, &sevenAdded] (const torq::String& error) { done = true; sevenAdded += error.isEmpty() ? 1 : 0; });
         TestUtils::runUntil ([&] { return done; }, 5000);
     }
 
@@ -910,13 +910,13 @@ void runMasterRackDeviceTests (AudioEngine& engine)
     player.setMode (mode);
 
     check (sevenOk,
-           "master rack, 7.1: played to separate outputs, a 7.1 master's six channels past L and R reach outputs " + juce::String (from + 1)
-           + " to " + juce::String (from + 6) + " through an EQ's three copies and a compressor that takes them all itself");
+           "master rack, 7.1: played to separate outputs, a 7.1 master's six channels past L and R reach outputs " + torq::String (from + 1)
+           + " to " + torq::String (from + 6) + " through an EQ's three copies and a compressor that takes them all itself");
 
     check (added && second && separate == 2 && throughCopies && two == 4 && afterRemove == 2 && straight && folded == 0 && stereoMaster == 0,
            "master rack copies: played to separate outputs, a 5.1 master's other two pairs get a copy of each rack slot (an EQ: 2 for "
-           "one slot, 4 for two, 2 again when one is removed), and C, LFE, Ls and Rs reach outputs " + juce::String (from + 1) + " to "
-           + juce::String (from + 4) + " of the " + juce::String (engine.getDeviceOutputChannelNames().size()) + "-output interface "
+           "one slot, 4 for two, 2 again when one is removed), and C, LFE, Ls and Rs reach outputs " + torq::String (from + 1) + " to "
+           + torq::String (from + 4) + " of the " + torq::String (engine.getDeviceOutputChannelNames().size()) + "-output interface "
            "through them, not straight from the player; with an empty rack, straight; folded down, or with a stereo master, no copies");
     check (linked && onlyLinked && narrowed,
            "master rack linking: a compressor and a limiter added after the EQ get no copies but take C, LFE, Ls and Rs themselves "

@@ -22,6 +22,8 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9c
 .chips{position:absolute;left:68px;right:68px;display:flex;flex-wrap:wrap;gap:12px}
 .chip{font-weight:700;font-size:25px;padding:14px 22px;border-radius:14px;background:rgba(19,27,42,.82);border:1.5px solid rgba(255,255,255,.12);color:#e6edf7}
 .chip b{color:var(--a);font-weight:800}
+.chip.warn{background:rgba(46,34,14,.92);border-color:#d99b26;color:#fde68a}
+.chip.warn b{color:#f4ca53}
 .cards{position:absolute;left:68px;right:68px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .card{background:linear-gradient(180deg,rgba(23,32,49,.92),rgba(14,20,32,.92));border:1.5px solid #243248;border-radius:18px;padding:22px 24px;position:relative;overflow:hidden}
 .card:before{content:"";position:absolute;left:20px;top:0;width:72px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--a),var(--a2,#ff9c59))}
@@ -47,9 +49,9 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9c
  <h1 style="top:154px;--hs:114px">Edit it.<br>Design it.<br><em>Produce it.</em></h1>
  <div class="sub" style="top:520px">Audio editor, spectral repair &amp; full DAW on <b>TorqCore</b>: clean-room, zero-JUCE C++20. Zero telemetry, no account.</div>
  <div class="chips" style="top:644px">
-  <div class="chip"><b>0</b> JUCE modules (47k LOC)</div>
-  <div class="chip"><b>36</b> built-in FX &amp; instruments</div>
-  <div class="chip"><b>Zero</b> telemetry &amp; tracking</div>
+  <div class="chip"><b>0</b> JUCE modules (51.4k LOC)</div>
+  <div class="chip"><b>954</b> working plug-ins</div>
+  <div class="chip warn"><b>Heads up:</b> very, very raw</div>
  </div>
  <img class="shot" src="../../../screenshots/multitrack.png" style="left:68px;top:824px;width:1420px;transform:perspective(2200px) rotateY(-12deg) rotateX(5deg)">
  <div class="fade"></div>
@@ -61,51 +63,51 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9c
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ZERO-JUCE ENGINE</div></div>
  <h1 style="top:150px;--hs:92px">Built on <em>TorqCore</em>.<br>Zero JUCE.</h1>
- <div class="sub" style="top:368px">47,197 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
+ <div class="sub" style="top:368px">51,388 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
  <div class="cards" style="top:492px">
-  <div class="card"><h3>TorqCore Zero-JUCE Rewrite</h3><p>47,197 LOC clean-room C++20 replacing all 13 JUCE modules with zero third-party runtime</p></div>
+  <div class="card"><h3>TorqCore Zero-JUCE Engine</h3><p>51,388 LOC clean-room C++20 replacing all 13 JUCE modules with zero third-party runtime</p></div>
   <div class="card"><h3>100% DSP Bit-Identity</h3><p>All 3,627 WaveSynth patches, 1,024 presets, 74 renders &amp; 3 sessions play sample-for-sample identical</p></div>
  </div>
  <img class="shot" src="../../../screenshots/guide-synth.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>0 JUCE SYMBOLS ACROSS 328K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>0 JUCE SYMBOLS ACROSS 331K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: Four Clean-Room Plug-in Hosts -->
+<!-- Slide 3: 1,050-Plug-in Library Audit & Four Hosts -->
 <section class="slide" style="--a:#34e8a8;--a2:#4ea8ff;--g1:rgba(52,232,168,.26);--g2:rgba(78,168,255,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">CLEAN-ROOM HOSTING</div></div>
- <h1 style="top:150px;--hs:92px">Four <em>plug-in hosts</em>,<br>zero SDK lock-in.</h1>
- <div class="sub" style="top:372px">Native VST3 (IMessage, IMidiMapping, multi-bus, sidechain), async AU, LV2 + Turtle, and CLAP 1.2. Verified across 19 commercial VST3 &amp; AU plug-ins.</div>
- <div class="chips" style="top:518px">
-  <div class="chip"><b>VST3</b> IMessage + Multi-Bus</div>
-  <div class="chip"><b>AudioUnit</b> Async AUv2/v3</div>
-  <div class="chip"><b>LV2</b> + Turtle Parser</div>
-  <div class="chip"><b>CLAP 1.2</b> Native C ABI</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">1,050-PLUG-IN AUDIT</div></div>
+ <h1 style="top:150px;--hs:92px">Four <em>plug-in hosts</em>,<br>954 working.</h1>
+ <div class="sub" style="top:372px">Clean-room VST3, AudioUnit, LV2 &amp; CLAP 1.2 audited across 1,050 installed plug-ins (96.3% Apple Silicon, 0 VST3/CLAP crashes).</div>
+ <div class="chips" style="top:524px">
+  <div class="chip"><b>VST3</b> 422 working · 0 crashes</div>
+  <div class="chip"><b>AudioUnit</b> 520 working</div>
+  <div class="chip"><b>CLAP 1.2</b> 12/12 · native GUIs</div>
+  <div class="chip"><b>81 / 83</b> flagship native GUIs</div>
  </div>
- <img class="shot" src="../../../screenshots/guide-rack.png" style="left:68px;top:742px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="../../../screenshots/guide-rack.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
  <div class="foot"><span>OUT-OF-PROCESS PLUG-IN SCANNING</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Design G1 Retina Graphics & Score -->
+<!-- Slide 4: Live Track Audition, Video & Design G1 -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DESIGN G1 + SCORE</div></div>
- <h1 style="top:150px;--hs:92px"><em>Retina 2D</em> vectors<br>&amp; Grand-Staff Score.</h1>
- <div class="sub" style="top:368px">Silky analytic AA vectors, offscreen transparency, multi-run TextLayout &amp; 0 missing UI glyphs. Plus interactive Grand-Staff notation with MusicXML 3.1 export.</div>
- <div class="chips" style="top:518px">
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DESIGN G1 + VIDEO</div></div>
+ <h1 style="top:150px;--hs:92px"><em>Live audition</em>,<br>Retina &amp; 29/29 video.</h1>
+ <div class="sub" style="top:368px">Sequence Library plays live through your selected track &amp; patch, plus Retina 2D vectors (0 missing glyphs) and 15 video formats.</div>
+ <div class="chips" style="top:524px">
+  <div class="chip"><b>On: Selected Track</b> live audition</div>
+  <div class="chip"><b>29 / 29</b> multi-codec video checks</div>
   <div class="chip"><b>0</b> missing UI glyphs</div>
-  <div class="chip"><b>Offscreen</b> transparency layers</div>
-  <div class="chip"><b>Window &gt; Score</b> (Option-S)</div>
-  <div class="chip"><b>MusicXML 3.1</b> export</div>
+  <div class="chip"><b>Score / Notation</b> + MusicXML 3.1</div>
  </div>
- <img class="shot" src="../../../screenshots/guide-score.png" style="left:68px;top:742px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="../../../screenshots/guide-score.png" style="left:68px;top:748px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>DESIGN G1 RASTERIZER · SCORE · PIANO ROLL</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>4K · PRORES · HEVC · 5.1 · MKV/OPUS</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 5: Four Instruments + 36 Plug-ins -->
+<!-- Slide 5: Four Built-In Instruments + 36 Plug-ins -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">4 BUILT-IN INSTRUMENTS</div></div>
@@ -122,17 +124,17 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9c
  <div class="foot"><span>BUILT-IN SYNTH · SAMPLER · DRUMS · SWARM</span><div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 6: Matrix + Formal Verification -->
-<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(52,232,168,.16);--glow:rgba(255,92,31,.24)">
+<!-- Slide 6: Matrix + Honest Rawness Warning -->
+<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(244,202,83,.18);--glow:rgba(255,92,31,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FORMAL VERIFICATION</div></div>
- <h1 style="top:148px;--hs:96px"><em>48 of 53</em> rows.<br>Open &amp; verified.</h1>
- <div class="sub" style="top:368px">Documented against 15 editors and DAWs, listing every gap as plainly as what ships.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HONEST &amp; VERY RAW</div></div>
+ <h1 style="top:148px;--hs:94px"><em>48 of 53</em> rows.<br>Very, very raw.</h1>
+ <div class="sub" style="top:368px">JUCE is 100% gone, so expect rough edges and bugs. We will fix issues in TorqCore as we come across them.</div>
  <img class="chart" src="../../../compare/graphics/5-where-torqwave-stands.png" style="top:520px">
  <div class="chips" style="top:1094px">
-  <div class="chip"><b>205</b> TorqCore + <b>65</b> GUI tests</div>
-  <div class="chip"><b>Apple Silicon</b> + Intel Rosetta</div>
-  <div class="chip"><b>Headless CI</b> Win &amp; Linux</div>
+  <div class="chip"><b>3,136+</b> automated checks</div>
+  <div class="chip"><b>Apple Silicon</b> + Rosetta</div>
+  <div class="chip warn"><b>Report bugs</b> on GitHub</div>
  </div>
  <div class="foot"><span>MEASURED AGAINST 15 ALTERNATIVES</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div></div>
 </section>
@@ -140,13 +142,13 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9c
 <!-- Slide 7: CTA Closer -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.30);--g2:rgba(255,138,61,.20);--glow:rgba(255,92,31,.26)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v0.25.0</div></div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v0.25.0 · EARLY TORQCORE</div></div>
  <h1 style="top:174px;--hs:108px"><em>Zero JUCE.</em><br>Zero telemetry.<br>Open source.</h1>
- <div class="sub" style="top:556px">Spectral audio editor, multitrack DAW, 478-param wavetable synth, SF2/SFZ/MPC sampler and 64-pad drum machine: 100% offline-first.</div>
+ <div class="sub" style="top:556px">First release on our clean-room TorqCore engine. Expect it to be <b>very, very raw</b> while we polish rough edges together.</div>
  <div class="list" style="top:730px">
   <div class="list-row"><span>→</span>Zero telemetry, zero tracking, no phone-home</div>
   <div class="list-row"><span>→</span>macOS (Universal), Windows &amp; Linux · AGPL-3.0</div>
-  <div class="list-row"><span>→</span>Hear 1,243 built-in clips &amp; read the verification report</div>
+  <div class="list-row"><span>→</span>Found a TorqCore bug? Report it on GitHub Issues</div>
  </div>
  <div class="urlbox" style="top:1084px">bobclawblaw.github.io/torqwave</div>
  <div class="foot"><span>LINK IN BIO</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div></div>

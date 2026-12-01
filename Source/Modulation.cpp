@@ -6,10 +6,10 @@ namespace
 {
     constexpr double maxDelayMs = 100.0;   // the shortest delay plus the depth, at most
 
-    bool rangeOk (const AudioSnapshot& s, juce::int64& start, juce::int64& end)
+    bool rangeOk (const AudioSnapshot& s, torq::int64& start, torq::int64& end)
     {
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        end = juce::jlimit (start, s.getNumFrames(), end);
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        end = torq::jlimit (start, s.getNumFrames(), end);
         return start < end && end - start <= std::numeric_limits<int>::max();
     }
 
@@ -17,7 +17,7 @@ namespace
     double sweep (double phase, int channel, double spreadDegrees) noexcept
     {
         const auto p = phase + (channel % 2 == 1 ? spreadDegrees / 360.0 : 0.0);
-        return 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * p);
+        return 0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * p);
     }
 
     bool inRange (double v, double low, double high)    { return std::isfinite (v) && v >= low && v <= high; }
@@ -51,7 +51,7 @@ void DelayCore::prepare (double sampleRate, int numChannels)
 {
     rate = sampleRate;
     const auto length = (size_t) std::ceil (maxDelayMs / 1000.0 * sampleRate) + 3;
-    lines.assign ((size_t) juce::jmax (1, numChannels), std::vector<float> (length, 0.0f));
+    lines.assign ((size_t) torq::jmax (1, numChannels), std::vector<float> (length, 0.0f));
     reset();
 }
 
@@ -69,7 +69,7 @@ void DelayCore::process (float* const* channels, int numChannels, int numFrames)
     if (lines.empty())
         return;
 
-    numChannels = juce::jmin (numChannels, (int) lines.size());
+    numChannels = torq::jmin (numChannels, (int) lines.size());
     const auto length = (int) lines[0].size();
     const auto step = settings.rateHz / rate;
     const auto wet = settings.mixPercent / 100.0, dry = 1.0 - wet;
@@ -83,7 +83,7 @@ void DelayCore::process (float* const* channels, int numChannels, int numFrames)
             auto& line = lines[(size_t) ch];
 
             // The delay in frames: at least one, so it reads only what has been written.
-            const auto d = juce::jlimit (1.0, longest, shortest + depth * sweep (phase, ch, settings.spreadDegrees));
+            const auto d = torq::jlimit (1.0, longest, shortest + depth * sweep (phase, ch, settings.spreadDegrees));
             const auto whole = (int) d;
             const auto frac = d - whole;
             auto a = write - whole, b = a - 1;
@@ -106,7 +106,7 @@ void DelayCore::process (float* const* channels, int numChannels, int numFrames)
 void PhaserCore::prepare (double sampleRate, int numChannels)
 {
     rate = sampleRate;
-    state.assign ((size_t) juce::jmax (1, numChannels), {});
+    state.assign ((size_t) torq::jmax (1, numChannels), {});
     last.assign (state.size(), 0.0);
     reset();
 }
@@ -122,12 +122,12 @@ void PhaserCore::reset()
 
 void PhaserCore::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    numChannels = juce::jmin (numChannels, (int) state.size());
+    numChannels = torq::jmin (numChannels, (int) state.size());
     const auto step = settings.rateHz / rate;
     const auto wet = settings.mixPercent / 100.0, dry = 1.0 - wet;
     const auto top = 0.45 * rate;
-    const auto low = juce::jmin (settings.lowHz, top), high = juce::jmin (settings.highHz, top);
-    const auto stages = juce::jlimit (2, maxStages, settings.stages);
+    const auto low = torq::jmin (settings.lowHz, top), high = torq::jmin (settings.highHz, top);
+    const auto stages = torq::jlimit (2, maxStages, settings.stages);
 
     for (int i = 0; i < numFrames; ++i)
     {
@@ -135,7 +135,7 @@ void PhaserCore::process (float* const* channels, int numChannels, int numFrames
         {
             // The all-passes' frequency, swept evenly in octaves from low to high and back.
             const auto f = low * std::pow (high / low, sweep (phase, ch, settings.spreadDegrees));
-            const auto t = std::tan (juce::MathConstants<double>::pi * f / rate);
+            const auto t = std::tan (torq::MathConstants<double>::pi * f / rate);
             const auto c = (t - 1.0) / (t + 1.0);
 
             const auto x = (double) channels[ch][i];
@@ -160,12 +160,12 @@ void PhaserCore::process (float* const* channels, int numChannels, int numFrames
 }
 
 //==============================================================================
-AudioEdits::Snapshot sweptDelay (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Delay& d)
+AudioEdits::Snapshot sweptDelay (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Delay& d)
 {
     if (! isValid (d) || sampleRate <= 0.0 || ! rangeOk (s, start, end))
         return nullptr;
 
-    return AudioEdits::processRange (s, start, end, [&d, sampleRate] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&d, sampleRate] (torq::AudioBuffer<float>& b)
     {
         DelayCore core;
         core.prepare (sampleRate, b.getNumChannels());
@@ -174,12 +174,12 @@ AudioEdits::Snapshot sweptDelay (const AudioSnapshot& s, juce::int64 start, juce
     });
 }
 
-AudioEdits::Snapshot phaser (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Phaser& p)
+AudioEdits::Snapshot phaser (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Phaser& p)
 {
     if (! isValid (p) || sampleRate <= 0.0 || ! rangeOk (s, start, end))
         return nullptr;
 
-    return AudioEdits::processRange (s, start, end, [&p, sampleRate] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&p, sampleRate] (torq::AudioBuffer<float>& b)
     {
         PhaserCore core;
         core.prepare (sampleRate, b.getNumChannels());

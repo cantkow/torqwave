@@ -1,7 +1,7 @@
 // Exact values are what the session holds.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AiSession.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
@@ -19,10 +19,10 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> noiseBuffer (int frames, int seed)
+    torq::AudioBuffer<float> noiseBuffer (int frames, int seed)
     {
-        juce::AudioBuffer<float> b (2, frames);
-        juce::Random r (seed);
+        torq::AudioBuffer<float> b (2, frames);
+        torq::Random r (seed);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -33,12 +33,12 @@ namespace
 
     AudioDocument::Snapshot noise (int frames, int seed)   { return AudioEdits::fromBuffer (noiseBuffer (frames, seed)); }
 
-    void settle()   { juce::MessageManager::getInstance()->runDispatchLoopUntil (30); }
+    void settle()   { torq::MessageManager::getInstance()->runDispatchLoopUntil (30); }
 
     /** The item with this text in a menu or its submenus, or null. */
-    const juce::PopupMenu::Item* findItem (const juce::PopupMenu& menu, const juce::String& text)
+    const torq::PopupMenu::Item* findItem (const torq::PopupMenu& menu, const torq::String& text)
     {
-        for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+        for (torq::PopupMenu::MenuItemIterator it (menu, true); it.next();)
             if (it.getItem().text == text)
                 return &it.getItem();
 
@@ -145,7 +145,7 @@ namespace
         check (applied && undone && mixOf (*engine.session.getState()) == stored, "mixer scenes: a recall is one undo step, undone and redone exactly");
 
         // Through a session file, and an older file without scenes.
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         auto filed = error.isEmpty() && loaded.error.isEmpty() && loaded.state.scenes.size() == 2 && loaded.state.scenes[0].name == "Verse";
@@ -156,7 +156,7 @@ namespace
             auto back = loaded.state;
             const auto stripsBack = back.scenes[0].strips;
             auto same = stripsBack.size() == stored.size();
-            const auto placeOf = [&s] (juce::uint32 id)
+            const auto placeOf = [&s] (torq::uint32 id)
             {
                 return (size_t) std::distance (s.tracks.begin(), std::find_if (s.tracks.begin(), s.tracks.end(), [id] (auto& t) { return t.id == id; }));
             };
@@ -178,7 +178,7 @@ namespace
             filed = same && SessionEdits::recallScene (back, back.scenes[0].id) && back.tracks[0].gainDb == -3.5f && back.tracks[1].gainDb == 2.25f;
         }
 
-        const auto older = juce::File::createTempFile (".tqsession");
+        const auto older = torq::File::createTempFile (".tqsession");
         SessionFile::save (mixed(), older);
         const auto oldLoaded = SessionFile::load (older, engine.formatManager);
         file.deleteFile();
@@ -242,27 +242,27 @@ namespace
                "mixer scenes in the mixer: Store Scene adds a button that recalls the scene; its menu updates, renames and deletes it, each an undo step");
 
         // Ask Torq: store and recall by name.
-        juce::StringArray steps;
+        torq::StringArray steps;
         Ai::SessionTools tools (mixed(), "Song", steps);
-        const auto storedByAi = (bool) (*tools.run ("store_scene", juce::JSON::parse (R"({"name": "Loud"})")))["ok"];
+        const auto storedByAi = (bool) (*tools.run ("store_scene", torq::JSON::parse (R"({"name": "Loud"})")))["ok"];
         const auto listed = (*tools.run ("get_session", {}))["mixer_scenes"].toString() == "Loud";
         Ai::SessionTools again (tools.getState(), "Song", steps);
-        again.run ("set_track", juce::JSON::parse (R"({"track": "Voice", "volume": -30})"));
-        const auto recalledByAi = (bool) (*again.run ("recall_scene", juce::JSON::parse (R"({"name": "loud"})")))["ok"]
+        again.run ("set_track", torq::JSON::parse (R"({"track": "Voice", "volume": -30})"));
+        const auto recalledByAi = (bool) (*again.run ("recall_scene", torq::JSON::parse (R"({"name": "loud"})")))["ok"]
                                   && again.getState().tracks[0].gainDb == -3.5f;
-        const auto unknown = ! (bool) (*again.run ("recall_scene", juce::JSON::parse (R"({"name": "Quiet"})")))["ok"];
+        const auto unknown = ! (bool) (*again.run ("recall_scene", torq::JSON::parse (R"({"name": "Quiet"})")))["ok"];
         // Both are among the session's tools (by name: their number changes as tools are added).
-        juce::String defined;
+        torq::String defined;
 
         for (auto& d : Ai::SessionTools::toolDefinitions())
-            defined << juce::JSON::toString (d, true) << "\n";
+            defined << torq::JSON::toString (d, true) << "\n";
 
         check (storedByAi && listed && recalledByAi && unknown && defined.contains ("\"store_scene\"") && defined.contains ("\"recall_scene\""),
                "mixer scenes in Ask Torq: store_scene and recall_scene by name, get_session lists them, and an unknown name is refused");
     }
 
     /** A track's chain as TrackEffects saves it: a compressor at -30 dB and a reverb. */
-    std::unique_ptr<juce::XmlElement> compressorAndReverb()
+    std::unique_ptr<torq::XmlElement> compressorAndReverb()
     {
         TrackEffects chain;
         chain.prepare (rate);
@@ -275,7 +275,7 @@ namespace
         return chain.createXml (1);
     }
 
-    juce::PluginDescription builtIn (const char* id)
+    torq::PluginDescription builtIn (const char* id)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == id)
@@ -284,10 +284,10 @@ namespace
         return {};
     }
 
-    bool addPlugin (AudioEngine& engine, juce::uint32 trackId, const char* id)
+    bool addPlugin (AudioEngine& engine, torq::uint32 trackId, const char* id)
     {
         auto finished = false;
-        engine.addTrackPlugin (trackId, builtIn (id), [&finished] (const juce::String&) { finished = true; });
+        engine.addTrackPlugin (trackId, builtIn (id), [&finished] (const torq::String&) { finished = true; });
         return TestUtils::runUntil ([&] { return finished; }, 10000);
     }
 
@@ -306,9 +306,9 @@ namespace
         from.tracks[0].outputBusId = from.tracks[2].id;
         const auto strip = TrackTemplate::create (from, from.tracks[0].id, compressorAndReverb());
 
-        const auto folder = juce::File::createTempFile ("strips");
+        const auto folder = torq::File::createTempFile ("strips");
         ChannelStrips::Store store (folder);
-        const auto saved = strip != nullptr && store.save ("Bright Vocal", *strip) && store.getNames() == juce::StringArray { "Bright Vocal" };
+        const auto saved = strip != nullptr && store.save ("Bright Vocal", *strip) && store.getNames() == torq::StringArray { "Bright Vocal" };
         const auto read = store.load ("Bright Vocal");
 
         // The target: a track with an EQ and a send of its own, beside buses of the same names.
@@ -327,8 +327,8 @@ namespace
         const auto ready = addPlugin (engine, voice, BuiltInEffects::parametricEqId) && addPlugin (engine, keys, BuiltInEffects::basicSynthId);
 
         auto finished = false;
-        juce::String problems;
-        const auto applied = read != nullptr && engine.applyChannelStrip (voice, *read, [&] (const juce::String& p) { problems = p; finished = true; });
+        torq::String problems;
+        const auto applied = read != nullptr && engine.applyChannelStrip (voice, *read, [&] (const torq::String& p) { problems = p; finished = true; });
         TestUtils::runUntil ([&] { return finished; }, 10000);
 
         const auto& effects = engine.getTrackEffects();
@@ -353,12 +353,12 @@ namespace
         finished = false;
 
         if (read != nullptr)
-            engine.applyChannelStrip (keys, *read, [&] (const juce::String&) { finished = true; });
+            engine.applyChannelStrip (keys, *read, [&] (const torq::String&) { finished = true; });
 
         TestUtils::runUntil ([&] { return finished; }, 10000);
         const auto kept = effects.getNumSlots (keys) == 3 && effects.getPlugin (keys, 0) != nullptr && TrackEffects::isInstrument (*effects.getPlugin (keys, 0))
                           && dynamic_cast<BuiltInEffects::CompressorProcessor*> (effects.getPlugin (keys, 1)) != nullptr;
-        const auto notPreset = ! engine.applyChannelStrip (voice, juce::XmlElement ("SESSION"), {});
+        const auto notPreset = ! engine.applyChannelStrip (voice, torq::XmlElement ("SESSION"), {});
         check (kept && notPreset, "channel strips: an instrument track keeps its own instrument first, the preset's effects after it; "
                                   "anything that isn't a preset is refused");
 
@@ -377,7 +377,7 @@ namespace
         const auto fromMenu = effects.getNumSlots (voice) == 2 && engine.session.getState()->findTrack (voice)->gainDb == -4.5f;
         const auto copy = mixer.saveChannelStrip (voice, "Voice Copy") ? store.load ("Voice Copy") : nullptr;
         const auto savedFromMixer = copy != nullptr && copy->getChildByName ("EFFECTS") != nullptr
-                                    && store.getNames() == juce::StringArray { "Bright Vocal", "Voice Copy" };
+                                    && store.getNames() == torq::StringArray { "Bright Vocal", "Voice Copy" };
         engine.clearTrackEffects();
         folder.deleteRecursively();
         check (offered && fromMenu && savedFromMixer,
@@ -386,46 +386,46 @@ namespace
 
     //==============================================================================
     /** An interface whose outputs 3/4 are cabled back into its inputs 3/4. */
-    class LoopbackDevice final : public juce::AudioIODevice
+    class LoopbackDevice final : public torq::AudioIODevice
     {
     public:
         LoopbackDevice() : AudioIODevice ("Loopback", "Test") {}
 
-        juce::StringArray getOutputChannelNames() override        { return { "1", "2", "3", "4" }; }
-        juce::StringArray getInputChannelNames() override         { return { "1", "2", "3", "4" }; }
-        juce::Array<double> getAvailableSampleRates() override    { return { rate }; }
-        juce::Array<int> getAvailableBufferSizes() override       { return { 512 }; }
+        torq::StringArray getOutputChannelNames() override        { return { "1", "2", "3", "4" }; }
+        torq::StringArray getInputChannelNames() override         { return { "1", "2", "3", "4" }; }
+        torq::Array<double> getAvailableSampleRates() override    { return { rate }; }
+        torq::Array<int> getAvailableBufferSizes() override       { return { 512 }; }
         int getDefaultBufferSize() override                       { return 512; }
-        juce::String open (const juce::BigInteger&, const juce::BigInteger&, double, int) override { return {}; }
+        torq::String open (const torq::BigInteger&, const torq::BigInteger&, double, int) override { return {}; }
         void close() override                                     {}
         bool isOpen() override                                    { return true; }
-        void start (juce::AudioIODeviceCallback*) override        {}
+        void start (torq::AudioIODeviceCallback*) override        {}
         void stop() override                                      {}
         bool isPlaying() override                                 { return true; }
-        juce::String getLastError() override                      { return {}; }
+        torq::String getLastError() override                      { return {}; }
         int getCurrentBufferSizeSamples() override                { return 512; }
         double getCurrentSampleRate() override                    { return rate; }
         int getCurrentBitDepth() override                         { return 32; }
-        juce::BigInteger getActiveOutputChannels() const override { juce::BigInteger b; b.setRange (0, 4, true); return b; }
-        juce::BigInteger getActiveInputChannels() const override  { juce::BigInteger b; b.setRange (0, 4, true); return b; }
+        torq::BigInteger getActiveOutputChannels() const override { torq::BigInteger b; b.setRange (0, 4, true); return b; }
+        torq::BigInteger getActiveInputChannels() const override  { torq::BigInteger b; b.setRange (0, 4, true); return b; }
         int getOutputLatencyInSamples() override                  { return 100; }
         int getInputLatencyInSamples() override                   { return 50; }
     };
 
     /** The engine's graph player, standing in: plays the session's mix into outputs 1/2. */
-    class MixCallback final : public juce::AudioIODeviceCallback
+    class MixCallback final : public torq::AudioIODeviceCallback
     {
     public:
         std::function<void (float* const*, int)> render;
 
         void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int, int numSamples,
-                                               const juce::AudioIODeviceCallbackContext&) override
+                                               const torq::AudioIODeviceCallbackContext&) override
         {
             if (render != nullptr)
                 render (outputs, numSamples);
         }
 
-        void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+        void audioDeviceAboutToStart (torq::AudioIODevice*) override {}
         void audioDeviceStopped() override {}
     };
 
@@ -440,7 +440,7 @@ namespace
 
         void cycle (int n)
         {
-            juce::AudioBuffer<float> in (4, n), out (4, n);
+            torq::AudioBuffer<float> in (4, n), out (4, n);
             in.clear();
             out.clear();
 
@@ -464,8 +464,8 @@ namespace
         HardwareInsert::Port port;
         LoopbackDevice device;
         MixCallback mix;
-        std::unique_ptr<juce::AudioIODeviceCallback> wrapper = port.wrap (mix);
-        juce::int64 frame = 0;
+        std::unique_ptr<torq::AudioIODeviceCallback> wrapper = port.wrap (mix);
+        torq::int64 frame = 0;
         std::array<std::vector<float>, 2> sent, heard;   // what went out of 3/4, and of 1/2
     };
 
@@ -490,7 +490,7 @@ namespace
     {
         using PingState = HardwareInsert::Port::PingState;
         constexpr auto guard = HardwareInsert::Port::guard;
-        juce::StringArray found;
+        torq::StringArray found;
         auto exact = true;
 
         for (auto [delay, block] : { std::pair { 300, 128 }, std::pair { 1013, 441 }, std::pair { 4000, 1000 }, std::pair { 64, 64 } })
@@ -501,7 +501,7 @@ namespace
             const auto estimated = insert.getLatencySamples() == 150 + guard && insert.getMeasuredRoundTrip() < 0;
             insert.setPairs (2, 2);
             const auto state = pingThrough (rig, insert, block);
-            found.add (juce::String (insert.getMeasuredRoundTrip()));
+            found.add (torq::String (insert.getMeasuredRoundTrip()));
             exact = exact && estimated && state == PingState::done && insert.getMeasuredRoundTrip() == delay
                     && insert.getLatencySamples() == delay + guard;
         }
@@ -522,7 +522,7 @@ namespace
         insert.prepareToPlay (rate, 1024);
         insert.setPairs (2, 2);
         pingThrough (rig, insert, 256);
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         insert.getStateInformation (state);
         HardwareInsert::Processor copy (rig.port), otherRate (rig.port);
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -535,7 +535,7 @@ namespace
         check (exact && failed && refused && kept,
                "hardware insert: a ping through a simulated loopback measures round trips of 300, 1013, 4000 and 64 frames exactly at blocks "
                "of 128, 441, 1000 and 64 (found " + found.joinIntoString (", ") + "), the latency being that plus the guard of "
-               + juce::String (guard) + "; nothing coming back fails; no device refuses; the round trip is saved with its rate");
+               + torq::String (guard) + "; nothing coming back fails; no device refuses; the round trip is saved with its rate");
     }
 
     /** The session played through the rig in blocks (from `blocks`, round and round), the insert
@@ -544,7 +544,7 @@ namespace
     {
         SessionMixer::Buffers buffers;
         buffers.reserve (1024);
-        juce::int64 at = 0;
+        torq::int64 at = 0;
         auto primed = false;
         const auto end = rig.frame + frames;
 
@@ -554,7 +554,7 @@ namespace
             if (! std::exchange (primed, true))
                 SessionMixer::prime (s, 0, buffers, effects);
 
-            juce::AudioBuffer<float> mix (outputs, 2, n);
+            torq::AudioBuffer<float> mix (outputs, 2, n);
             SessionMixer::render (s, at, mix, 0, n, buffers, &effects);
             at += n;
         };
@@ -570,8 +570,8 @@ namespace
     {
         constexpr int delay = 1013, frames = 3 * (int) rate;
         auto aligned = true;
-        juce::StringArray sizes;
-        juce::Random random (42);
+        torq::StringArray sizes;
+        torq::Random random (42);
         std::vector<int> mixedSizes;
 
         for (int i = 0; i < 200; ++i)
@@ -584,8 +584,8 @@ namespace
             s.sampleRate = rate;
             s.addTrack();
             s.addTrack();
-            SessionEdits::addClip (s, 0, juce::File ("/takes/a.wav"), noise ((int) rate, 1), (juce::int64) rate);
-            SessionEdits::addClip (s, 1, juce::File ("/takes/b.wav"), noise ((int) rate, 2), (juce::int64) rate + 1000);
+            SessionEdits::addClip (s, 0, torq::File ("/takes/a.wav"), noise ((int) rate, 1), (torq::int64) rate);
+            SessionEdits::addClip (s, 1, torq::File ("/takes/b.wav"), noise ((int) rate, 2), (torq::int64) rate + 1000);
 
             Rig rig (delay);
             TrackEffects effects;
@@ -599,10 +599,10 @@ namespace
             // What it should give: the same session with no insert at all, sample for sample.
             SessionMixer::Buffers buffers;
             buffers.reserve (1024);
-            juce::AudioBuffer<float> want (2, frames);
+            torq::AudioBuffer<float> want (2, frames);
 
             for (int at = 0; at < frames; at += 512)
-                SessionMixer::render (s, at, want, at, juce::jmin (512, frames - at), buffers);
+                SessionMixer::render (s, at, want, at, torq::jmin (512, frames - at), buffers);
 
             const auto heardFrom = rig.heard[0].size();
             const auto got = playThrough (s, rig, effects, blocks, frames);
@@ -613,7 +613,7 @@ namespace
                 for (int i = 0; i < frames && same; ++i)
                     same = got[(size_t) ch][heardFrom + (size_t) i] == want.getSample (ch, i);
 
-            sizes.add (blocks.size() == 1 ? juce::String (blocks[0]) : "32 to 1,000 at random");
+            sizes.add (blocks.size() == 1 ? torq::String (blocks[0]) : "32 to 1,000 at random");
             aligned = aligned && same;
         }
 
@@ -631,11 +631,11 @@ namespace
         const auto input = noiseBuffer (5000, 3);
         auto b = input;
 
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
 
         for (int at = 0; at < 5000; at += 300)
         {
-            juce::AudioBuffer<float> part (b.getArrayOfWritePointers(), 2, at, juce::jmin (300, 5000 - at));
+            torq::AudioBuffer<float> part (b.getArrayOfWritePointers(), 2, at, torq::jmin (300, 5000 - at));
             insert.processBlock (part, midi);
         }
 
@@ -651,7 +651,7 @@ namespace
         slower.prepareToPlay (44100.0, 1024);
         rig.mix.render = [&] (float* const*, int n)
         {
-            juce::AudioBuffer<float> part (2, n);
+            torq::AudioBuffer<float> part (2, n);
             part.clear();
             slower.processBlock (part, midi);
         };
@@ -660,7 +660,7 @@ namespace
 
         check (delayed && otherRate && BuiltInEffects::getDescriptions().size() == 36,
                "hardware insert: away from the device's cycle (an offline render) or at another rate it passes the audio through, "
-               "delayed by its latency (" + juce::String (latency) + " frames) sample for sample; it is among the built-in effects");
+               "delayed by its latency (" + torq::String (latency) + " frames) sample for sample; it is among the built-in effects");
     }
 }
 

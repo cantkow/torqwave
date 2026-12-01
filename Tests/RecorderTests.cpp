@@ -1,7 +1,7 @@
 // Samples are compared bit for bit on purpose.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Recorder.h"
 #include "TestUtils.h"
 #include "RecorderTests.h"
@@ -14,7 +14,7 @@ namespace
     constexpr int blockSize = 256;
 
     /** Device input channel c at absolute frame f carries a value unique to both. */
-    float inputValue (int channel, juce::int64 frame)
+    float inputValue (int channel, torq::int64 frame)
     {
         return (float) channel + (float) (frame % 100000) * 1.0e-5f;
     }
@@ -22,7 +22,7 @@ namespace
     /** Stands in for the device: hands the recorder blocks of its active inputs, as CoreAudio would. */
     struct FakeDevice
     {
-        FakeDevice (Recorder& r, juce::BigInteger activeInputs) : recorder (r), active (activeInputs)
+        FakeDevice (Recorder& r, torq::BigInteger activeInputs) : recorder (r), active (activeInputs)
         {
             for (int ch = 0; ch <= active.getHighestBit(); ++ch)
                 if (active[ch])
@@ -47,15 +47,15 @@ namespace
         }
 
         Recorder& recorder;
-        juce::BigInteger active;
+        torq::BigInteger active;
         std::vector<int> absoluteChannels;
-        juce::AudioBuffer<float> buffer;
+        torq::AudioBuffer<float> buffer;
         float out[2][blockSize] {};
     };
 
-    juce::BigInteger bits (std::initializer_list<int> channels)
+    torq::BigInteger bits (std::initializer_list<int> channels)
     {
-        juce::BigInteger b;
+        torq::BigInteger b;
 
         for (auto c : channels)
             b.setBit (c);
@@ -63,17 +63,17 @@ namespace
         return b;
     }
 
-    float sampleAt (const AudioClip& clip, int channel, juce::int64 frame)
+    float sampleAt (const AudioClip& clip, int channel, torq::int64 frame)
     {
         const AudioSnapshot s (clip.numChannels, clip.segments);
-        juce::AudioBuffer<float> one (clip.numChannels, 1);
+        torq::AudioBuffer<float> one (clip.numChannels, 1);
         s.read (one, 0, frame, 1);
         return one.getSample (channel, 0);
     }
 
     void testMapping()
     {
-        std::atomic<juce::int64> played { 0 };
+        std::atomic<torq::int64> played { 0 };
         Recorder recorder (played);
 
         recorder.setInput (3, 2);
@@ -97,19 +97,19 @@ namespace
             ok = sampleAt (take.clip, 0, i) == inputValue (5, i);
 
         check (ok, "recorder: records the chosen absolute input among the active ones");
-        check (juce::exactlyEqual (device.out[0][7], 0.0f), "recorder: leaves the outputs silent");
+        check (torq::exactlyEqual (device.out[0][7], 0.0f), "recorder: leaves the outputs silent");
     }
 
     void testCapture()
     {
-        std::atomic<juce::int64> played { 0 };
+        std::atomic<torq::int64> played { 0 };
         Recorder recorder (played);
         recorder.setInput (2, 2);
         FakeDevice device (recorder, bits ({ 0, 1, 2, 3 }));
 
         // 30 s: crosses the recorder's 2^20-frame block boundary and wraps its FIFO many times.
         const int blocks = (int) (30.0 * rate) / blockSize;
-        juce::int64 frame = 0;
+        torq::int64 frame = 0;
         float maxPeak = 0.0f;
 
         recorder.start();
@@ -118,35 +118,35 @@ namespace
         {
             device.cycle ([&] (int ch, int i) { return inputValue (ch, frame + i); });
             frame += blockSize;
-            maxPeak = juce::jmax (maxPeak, recorder.takePeak (1));
+            maxPeak = torq::jmax (maxPeak, recorder.takePeak (1));
 
             if (b % 40 == 0)
                 std::this_thread::sleep_for (std::chrono::milliseconds (1));   // faster than real time, slower than the writer
         }
 
         const auto take = recorder.stop();
-        check (take.droppedFrames == 0, "recorder: no frames dropped (" + juce::String (take.droppedFrames) + ")");
-        check (take.clip.getNumFrames() == frame && take.clip.numChannels == 2 && juce::exactlyEqual (take.clip.sampleRate, rate),
-               "recorder: take has every frame (" + juce::String (take.clip.getNumFrames()) + " of " + juce::String (frame) + ")");
+        check (take.droppedFrames == 0, "recorder: no frames dropped (" + torq::String (take.droppedFrames) + ")");
+        check (take.clip.getNumFrames() == frame && take.clip.numChannels == 2 && torq::exactlyEqual (take.clip.sampleRate, rate),
+               "recorder: take has every frame (" + torq::String (take.clip.getNumFrames()) + " of " + torq::String (frame) + ")");
         check (take.clip.segments.size() >= 2, "recorder: long takes are split into blocks");
 
         const AudioSnapshot s (take.clip.numChannels, take.clip.segments);
-        juce::AudioBuffer<float> all (2, (int) frame);
+        torq::AudioBuffer<float> all (2, (int) frame);
         s.read (all, 0, 0, (int) frame);
-        juce::int64 mismatches = 0;
+        torq::int64 mismatches = 0;
 
         for (int c = 0; c < 2; ++c)
-            for (juce::int64 f = 0; f < frame; ++f)
+            for (torq::int64 f = 0; f < frame; ++f)
                 mismatches += all.getSample (c, (int) f) == inputValue (2 + c, f) ? 0 : 1;
 
-        check (mismatches == 0, "recorder: every sample of a 30 s stereo take is exact (" + juce::String (mismatches) + " wrong)");
+        check (mismatches == 0, "recorder: every sample of a 30 s stereo take is exact (" + torq::String (mismatches) + " wrong)");
         check (maxPeak >= inputValue (3, 99999) - 1.0e-4f, "recorder: meter peaks follow the input");
         check (take.anchorPlayed < 0, "recorder: no anchor without playback");
     }
 
     void testAnchor()
     {
-        std::atomic<juce::int64> played { 1000 };
+        std::atomic<torq::int64> played { 1000 };
         Recorder recorder (played);
         recorder.setInput (0, 1);
         FakeDevice device (recorder, bits ({ 0 }));
@@ -172,8 +172,8 @@ namespace
         device.cycle (silence);                       // [768, 1024): played [1256, 1512)
         const auto take = recorder.stop();
         check (take.anchorRecorded == 3 * blockSize && take.anchorPlayed == 1000 + blockSize,
-               "recorder: anchor pairs recorded frame " + juce::String (take.anchorRecorded)
-                   + " with document frame " + juce::String (take.anchorPlayed));
+               "recorder: anchor pairs recorded frame " + torq::String (take.anchorRecorded)
+                   + " with document frame " + torq::String (take.anchorPlayed));
     }
 
     /** A loop cable through a simulated interface: the input hears the document's own audio,
@@ -181,14 +181,14 @@ namespace
     void testPunchInLoopback()
     {
         constexpr int roundTrip = 517;   // odd, and not a multiple of the block
-        std::atomic<juce::int64> played { 0 };
+        std::atomic<torq::int64> played { 0 };
         Recorder recorder (played);
         recorder.setInput (1, 1);
         FakeDevice device (recorder, bits ({ 0, 1 }));
 
-        auto documentValue = [] (juce::int64 frame) { return frame < 0 ? 0.0f : (float) frame * 1.0e-6f; };
+        auto documentValue = [] (torq::int64 frame) { return frame < 0 ? 0.0f : (float) frame * 1.0e-6f; };
 
-        const juce::int64 punchIn = 96000, punchOut = 144000, preroll = 96000;
+        const torq::int64 punchIn = 96000, punchOut = 144000, preroll = 96000;
         played = punchIn - preroll;
 
         // Ten idle cycles (the recorder starts before the player), then playback.
@@ -209,7 +209,7 @@ namespace
         const auto take = recorder.stop();
         const auto p = Recorder::place (take, punchIn, punchOut, roundTrip);
         check (p.destStart == punchIn && p.takeEnd - p.takeStart == punchOut - punchIn,
-               "punch-in: placed at " + juce::String (p.destStart) + " for " + juce::String (p.takeEnd - p.takeStart) + " frames");
+               "punch-in: placed at " + torq::String (p.destStart) + " for " + torq::String (p.takeEnd - p.takeStart) + " frames");
 
         bool aligned = true;
 
@@ -225,7 +225,7 @@ namespace
     void testPlacementEdges()
     {
         Recorder::Take take;
-        juce::AudioBuffer<float> b (1, 1000);
+        torq::AudioBuffer<float> b (1, 1000);
         b.clear();
         take.clip = { 1, rate, { { std::make_shared<const AudioBlock> (std::move (b)), 0, 1000 } } };
 
@@ -246,7 +246,7 @@ namespace
     void testPeakReaders()
     {
         // The meter under the editor and the track headers each take the input's peaks.
-        std::atomic<juce::int64> played { 0 };
+        std::atomic<torq::int64> played { 0 };
         Recorder recorder (played);
         recorder.setInput (0, 2);
         FakeDevice device (recorder, bits ({ 0, 1 }));
@@ -254,9 +254,9 @@ namespace
 
         const auto first = recorder.takePeak (0, 0), right = recorder.takePeak (1, 0), headers = recorder.takePeak (0, 1);
         const auto again = recorder.takePeak (0, 0), headersAgain = recorder.takePeak (0, 1);
-        check (juce::exactlyEqual (first, 0.75f) && juce::exactlyEqual (right, 0.5f) && juce::exactlyEqual (headers, 0.75f)
-                   && juce::exactlyEqual (again, 0.0f) && juce::exactlyEqual (headersAgain, 0.0f)
-                   && juce::exactlyEqual (recorder.takePeak (0, 2), 0.0f),
+        check (torq::exactlyEqual (first, 0.75f) && torq::exactlyEqual (right, 0.5f) && torq::exactlyEqual (headers, 0.75f)
+                   && torq::exactlyEqual (again, 0.0f) && torq::exactlyEqual (headersAgain, 0.0f)
+                   && torq::exactlyEqual (recorder.takePeak (0, 2), 0.0f),
                "recorder: each meter takes the input's peaks for itself, without taking the other's");
     }
 }

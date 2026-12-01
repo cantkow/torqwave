@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/CrossfadePanel.h"
@@ -13,7 +13,7 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    AudioDocument::Snapshot snapshotOf (juce::AudioBuffer<float> b)
+    AudioDocument::Snapshot snapshotOf (torq::AudioBuffer<float> b)
     {
         const auto frames = b.getNumSamples(), channels = b.getNumChannels();
         std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, frames } };
@@ -22,8 +22,8 @@ namespace
 
     AudioDocument::Snapshot noise (int frames, int seed)
     {
-        juce::AudioBuffer<float> b (1, frames);
-        juce::Random random (seed);
+        torq::AudioBuffer<float> b (1, frames);
+        torq::Random random (seed);
 
         for (int i = 0; i < frames; ++i)
             b.setSample (0, i, random.nextFloat() - 0.5f);
@@ -33,7 +33,7 @@ namespace
 
     AudioDocument::Snapshot steady (int frames, float value)
     {
-        juce::AudioBuffer<float> b (1, frames);
+        torq::AudioBuffer<float> b (1, frames);
 
         for (int i = 0; i < frames; ++i)
             b.setSample (0, i, value);
@@ -42,7 +42,7 @@ namespace
     }
 
     // A clip playing `length` frames of `audio` from `offset`, at `position`.
-    SessionClip clipOf (SessionState& s, AudioDocument::Snapshot audio, juce::int64 position, juce::int64 offset, juce::int64 length)
+    SessionClip clipOf (SessionState& s, AudioDocument::Snapshot audio, torq::int64 position, torq::int64 offset, torq::int64 length)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -56,9 +56,9 @@ namespace
 
     // The left channel of the session over [start, start + frames), the mono clips at the centre
     // brought back to their own level.
-    std::vector<float> played (const SessionState& s, juce::int64 start, int frames)
+    std::vector<float> played (const SessionState& s, torq::int64 start, int frames)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers scratch;
         SessionMixer::render (s, start, out, 0, frames, scratch);
         std::vector<float> left ((size_t) frames);
@@ -69,14 +69,14 @@ namespace
         return left;
     }
 
-    float worstAgainst (const std::vector<float>& heard, const AudioSnapshot& audio, juce::int64 from)
+    float worstAgainst (const std::vector<float>& heard, const AudioSnapshot& audio, torq::int64 from)
     {
-        juce::AudioBuffer<float> b (1, (int) heard.size());
+        torq::AudioBuffer<float> b (1, (int) heard.size());
         audio.read (b, 0, from, b.getNumSamples());
         auto worst = 0.0f;
 
         for (size_t i = 0; i < heard.size(); ++i)
-            worst = juce::jmax (worst, std::abs (heard[i] - b.getSample (0, (int) i)));
+            worst = torq::jmax (worst, std::abs (heard[i] - b.getSample (0, (int) i)));
 
         return worst;
     }
@@ -91,7 +91,7 @@ namespace
         return 10.0 * std::log10 (sum / (double) (to - from));
     }
 
-    const SessionClip& clip (const SessionState& s, juce::uint32 id)
+    const SessionClip& clip (const SessionState& s, torq::uint32 id)
     {
         const auto at = s.findClip (id);
         return s.tracks[(size_t) at->first].clips[(size_t) at->second];
@@ -103,7 +103,7 @@ namespace
     {
         SessionState s;
         AudioDocument::Snapshot audio;
-        juce::uint32 out = 0, in = 0;
+        torq::uint32 out = 0, in = 0;
     };
 
     Halves halves (AudioDocument::Snapshot audio)
@@ -149,7 +149,7 @@ namespace
             SessionEdits::setCrossfadeShapes (s, h.out, h.in, outShape, inShape);
             const auto worst = worstAgainst (played (s, 0, 48000), *h.audio, 0);
             std::cout << "    a file crossfaded into itself, " << name << ": worst difference " << worst << std::endl;
-            check (worst < 1.0e-6f, juce::String ("crossfades: a file crossfaded into more of itself plays as it did, ") + name + " both sides");
+            check (worst < 1.0e-6f, torq::String ("crossfades: a file crossfaded into more of itself plays as it did, ") + name + " both sides");
         }
 
         // Removing it leaves a butt join, where the file plays bit for bit.
@@ -280,11 +280,11 @@ namespace
             auto worst = 0.0f;
 
             for (size_t i = 0; i < 1000; ++i)
-                worst = juce::jmax (worst, std::abs ((power ? g[0][i] * g[0][i] + g[1][i] * g[1][i] : g[0][i] + g[1][i]) - 1.0f));
+                worst = torq::jmax (worst, std::abs ((power ? g[0][i] * g[0][i] + g[1][i] * g[1][i] : g[0][i] + g[1][i]) - 1.0f));
 
             std::cout << "    " << name << " both sides: worst " << (power ? "power" : "gain") << " sum off 1 by " << worst << std::endl;
             check (worst < 1.0e-6f && g[0][0] > 0.99f && g[0][999] < 0.01f,
-                   juce::String ("crossfades: ") + name + " both sides sums to 1 in " + (power ? "power" : "gain") + " at every frame");
+                   torq::String ("crossfades: ") + name + " both sides sums to 1 in " + (power ? "power" : "gain") + " at every frame");
         }
 
         // Two unrelated sounds, equal power: as loud across the crossfade as either side.
@@ -303,7 +303,7 @@ namespace
 
     void testFilesAndView (AudioEngine& engine)
     {
-        const auto dir = juce::File::createTempFile ("tqjoins");
+        const auto dir = torq::File::createTempFile ("tqjoins");
         dir.createDirectory();
         const auto wav = dir.getChildFile ("audio/take.wav");
         wav.getParentDirectory().createDirectory();
@@ -351,14 +351,14 @@ namespace
         TestUtils::runUntil ([] { return false; }, 50);
     }
 
-    juce::MouseEvent mouse (juce::Component& c, juce::Point<int> at, juce::Point<int> down, juce::ModifierKeys mods = {})
+    torq::MouseEvent mouse (torq::Component& c, torq::Point<int> at, torq::Point<int> down, torq::ModifierKeys mods = {})
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(), mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at.toFloat(), mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
                                  now, down.toFloat(), now, 1, at != down);
     }
 
-    void dragOn (juce::Component& c, juce::Point<int> from, juce::Point<int> to)
+    void dragOn (torq::Component& c, torq::Point<int> from, torq::Point<int> to)
     {
         c.mouseDown (mouse (c, from, from));
         c.mouseDrag (mouse (c, to, from));
@@ -366,9 +366,9 @@ namespace
         settle();
     }
 
-    bool runItem (const juce::PopupMenu& menu, const juce::String& name)
+    bool runItem (const torq::PopupMenu& menu, const torq::String& name)
     {
-        for (juce::PopupMenu::MenuItemIterator i (menu, true); i.next();)
+        for (torq::PopupMenu::MenuItemIterator i (menu, true); i.next();)
             if (i.getItem().text == name && i.getItem().action != nullptr)
             {
                 i.getItem().action();
@@ -396,9 +396,9 @@ namespace
         check (b.getWidth() > 40 && b.getHeight() > 20, "crossfade lane: a 100 ms crossfade shows across its overlap");
 
         view.mouseMove (mouse (view, { b.getRight(), b.getCentreY() }, { b.getRight(), b.getCentreY() }));
-        const auto edgeCursor = view.getMouseCursor() == juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        const auto edgeCursor = view.getMouseCursor() == torq::MouseCursor (torq::MouseCursor::LeftRightResizeCursor);
         view.mouseMove (mouse (view, b.getCentre(), b.getCentre()));
-        check (edgeCursor && view.getMouseCursor() == juce::MouseCursor (juce::MouseCursor::DraggingHandCursor),
+        check (edgeCursor && view.getMouseCursor() == torq::MouseCursor (torq::MouseCursor::DraggingHandCursor),
                "crossfade lane: the pointer is a resize arrow over its edges and a hand over its middle");
 
         // The right edge 20 pixels further: both edges move out about the join.
@@ -419,7 +419,7 @@ namespace
 
         // An edge dragged onto the join: as short as the pixel there allows, never none.
         const auto still = view.crossfadeBounds (moved);
-        const auto joinX = juce::roundToInt (still.getX() + (double) moved.length() / 2.0 * pixels);
+        const auto joinX = torq::roundToInt (still.getX() + (double) moved.length() / 2.0 * pixels);
         dragOn (view, { still.getRight(), still.getCentreY() }, { joinX, still.getCentreY() });
         const auto shortest = SessionEdits::crossfadeBetween (*engine.session.getState(), h.out, h.in);
         check (shortest.has_value() && shortest->length() >= 2 && (double) shortest->length() * pixels <= 3.0,
@@ -432,7 +432,7 @@ namespace
                    && engine.session.getState()->tracks[0].clips[1].fadeInShape == FadeShape::equalPower,
                "crossfade lane: its menu's Equal Power gives both sides that shape");
         auto menu = view.crossfadeMenu (now());
-        juce::PopupMenu::MenuItemIterator items (menu);
+        torq::PopupMenu::MenuItemIterator items (menu);
         auto ticked = false;
 
         while (items.next())
@@ -476,22 +476,22 @@ namespace
         SessionEdits::crossfadeClips (h.s, h.in, third, 480);
         engine.session.reset (h.s, {});
         const auto both = SessionEdits::crossfadesOn (*engine.session.getState(), 0);
-        const auto folder = juce::File::createTempFile ("tqxfpresets");
+        const auto folder = torq::File::createTempFile ("tqxfpresets");
         EffectPresets::Store store (folder);
         const auto history = [&] { return engine.session.getHistory().size(); };
 
         {
             CrossfadePanel panel (engine, both, store);
             const auto start = history();
-            const auto lengths = [&] { std::vector<juce::int64> v; for (auto& x : panel.getCrossfades()) v.push_back (x.length()); return v; };
+            const auto lengths = [&] { std::vector<torq::int64> v; for (auto& x : panel.getCrossfades()) v.push_back (x.length()); return v; };
 
-            check (panel.setLengthMs (50.0) && lengths() == std::vector<juce::int64> { 2400, 2400 } && engine.session.getUndoDescription() == "Edit Crossfade",
+            check (panel.setLengthMs (50.0) && lengths() == std::vector<torq::int64> { 2400, 2400 } && engine.session.getUndoDescription() == "Edit Crossfade",
                    "crossfade editor: a length reaches both crossfades it holds, as an Edit Crossfade step");
             panel.setLengthMs (100.0);
             panel.setSymmetric (true);
             panel.setOutShape (FadeShape::linear);
             const auto state = engine.session.getState();
-            check (lengths() == std::vector<juce::int64> { 4800, 4800 } && history() == start + 1
+            check (lengths() == std::vector<torq::int64> { 4800, 4800 } && history() == start + 1
                        && clip (*state, h.in).fadeInShape == FadeShape::linear && clip (*state, h.in).fadeOutShape == FadeShape::linear
                        && clip (*state, third).fadeInShape == FadeShape::linear,
                    "crossfade editor: with Symmetric, the out side's shape sets the in side too; every change stays one undo step");
@@ -513,13 +513,13 @@ namespace
                    "crossfade editor: S-curve both sides is 0 dB in gain at the middle and -3 in power; equal power the other way round");
 
             // Presets: a factory one, one of the user's.
-            check (panel.applyValues (EffectPresets::factory (CrossfadePanel::presetKey)[2].values) && lengths() == std::vector<juce::int64> { 9600, 9600 }
+            check (panel.applyValues (EffectPresets::factory (CrossfadePanel::presetKey)[2].values) && lengths() == std::vector<torq::int64> { 9600, 9600 }
                        && clip (*engine.session.getState(), h.out).fadeOutShape == FadeShape::equalPower,
                    "crossfade editor: the Music factory preset makes them 200 ms, equal power");
             panel.setLengthMs (25.0);
             store.save (CrossfadePanel::presetKey, "Mine", panel.currentValues());
             panel.setLengthMs (300.0);
-            check (panel.applyValues (*store.load (CrossfadePanel::presetKey, "Mine")) && lengths() == std::vector<juce::int64> { 1200, 1200 },
+            check (panel.applyValues (*store.load (CrossfadePanel::presetKey, "Mine")) && lengths() == std::vector<torq::int64> { 1200, 1200 },
                    "crossfade editor: a preset saved from it gives the same crossfade back");
 
             // Auditions: what they render is what the session plays there, of those clips alone.
@@ -527,7 +527,7 @@ namespace
             panel.setPostRollMs (50.0);
             const auto bothSides = panel.renderAudition (CrossfadePanel::Side::both);
             const auto first = panel.getCrossfades().front();
-            juce::AudioBuffer<float> played (2, bothSides.getNumSamples());
+            torq::AudioBuffer<float> played (2, bothSides.getNumSamples());
             SessionMixer::Buffers scratch;
             auto onlyTwo = *engine.session.getState();
             onlyTwo.tracks[0].clips.erase (std::remove_if (onlyTwo.tracks[0].clips.begin(), onlyTwo.tracks[0].clips.end(),
@@ -537,13 +537,13 @@ namespace
 
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < played.getNumSamples(); ++i)
-                    worst = juce::jmax (worst, std::abs (played.getSample (ch, i) - bothSides.getSample (ch, i)));
+                    worst = torq::jmax (worst, std::abs (played.getSample (ch, i) - bothSides.getSample (ch, i)));
 
             const auto outOnly = panel.renderAudition (CrossfadePanel::Side::out), inOnly = panel.renderAudition (CrossfadePanel::Side::in);
             auto summed = 0.0f;
 
             for (int i = 0; i < outOnly.getNumSamples(); ++i)
-                summed = juce::jmax (summed, std::abs (outOnly.getSample (0, i) + inOnly.getSample (0, i) - bothSides.getSample (0, i)));
+                summed = torq::jmax (summed, std::abs (outOnly.getSample (0, i) + inOnly.getSample (0, i) - bothSides.getSample (0, i)));
 
             check (bothSides.getNumSamples() == 4800 + 1200 + 2400 && worst == 0.0f && summed < 1.0e-6f
                        && outOnly.getSample (0, 4800 + 1200 + 100) == 0.0f && inOnly.getSample (0, 100) == 0.0f,
@@ -590,9 +590,9 @@ namespace
         view.zoomToRange ({ 18000, 30000 });
         settle();
         std::vector<SessionEdits::Crossfade> opened;
-        juce::uint32 openedInPlace = 0;
+        torq::uint32 openedInPlace = 0;
         view.onEditCrossfades = [&] (std::vector<SessionEdits::Crossfade> c) { opened = std::move (c); };
-        view.onEditClip = [&] (juce::uint32 id) { openedInPlace = id; };
+        view.onEditClip = [&] (torq::uint32 id) { openedInPlace = id; };
         const auto now = SessionEdits::crossfadesOn (*engine.session.getState(), 0);
         const auto b = view.crossfadeBounds (now[0]);
         view.mouseDoubleClick (mouse (view, b.getCentre(), b.getCentre()));
@@ -612,7 +612,7 @@ namespace
 {
     // Clips laid over each other by hand, as in a session from use: two clips of one file on a track,
     // overlapping by 1.68 s with no fades.
-    SessionState overlaid (juce::uint32& out, juce::uint32& in)
+    SessionState overlaid (torq::uint32& out, torq::uint32& in)
     {
         SessionState s;
         s.sampleRate = rate;
@@ -627,7 +627,7 @@ namespace
 
     void testOverlaid (AudioEngine& engine)
     {
-        juce::uint32 out = 0, in = 0;
+        torq::uint32 out = 0, in = 0;
         const auto start = overlaid (out, in);
         const auto overlap = 52637 - 44563;
 
@@ -648,11 +648,11 @@ namespace
         view.zoomToRange ({ 30000, 70000 });
         settle();
         std::vector<SessionEdits::Crossfade> opened;
-        juce::uint32 openedInPlace = 0;
+        torq::uint32 openedInPlace = 0;
         view.onEditCrossfades = [&] (std::vector<SessionEdits::Crossfade> c) { opened = std::move (c); };
-        view.onEditClip = [&] (juce::uint32 id) { openedInPlace = id; };
+        view.onEditClip = [&] (torq::uint32 id) { openedInPlace = id; };
         // Where frames lie on the lane, from the area a crossfade over them would take.
-        const auto at = [&] (juce::int64 from, juce::int64 to) { return view.crossfadeBounds ({ out, in, 0, from, to }); };
+        const auto at = [&] (torq::int64 from, torq::int64 to) { return view.crossfadeBounds ({ out, in, 0, from, to }); };
         const auto mid = at (44563, 52637).getCentre();
         view.mouseDoubleClick (mouse (view, mid, mid));
         made = SessionEdits::crossfadesOn (*engine.session.getState(), 0);
@@ -664,7 +664,7 @@ namespace
         settle();
         opened.clear();
         view.mouseDoubleClick (mouse (view, mid, mid));
-        const juce::Point<int> clear { at (35000, 35000).getX(), mid.y };
+        const torq::Point<int> clear { at (35000, 35000).getX(), mid.y };
         view.mouseDoubleClick (mouse (view, clear, clear));
         check (opened.size() == 1 && SessionEdits::crossfadesOn (*engine.session.getState(), 0).size() == 1 && openedInPlace == out,
                "overlaid clips: once crossfaded, a double-click opens the crossfade; off the overlap, the clip in place");
@@ -681,28 +681,28 @@ namespace
         // second difference stays within 1.5 times the sine's own (equal power on two copies of one
         // sound adds up to as much as 3 dB louder), mixed or layered.
         {
-            juce::AudioBuffer<float> sine (1, 240000);
+            torq::AudioBuffer<float> sine (1, 240000);
 
             for (int i = 0; i < sine.getNumSamples(); ++i)
-                sine.setSample (0, i, 0.5f * std::sin (juce::MathConstants<float>::twoPi * 220.0f * (float) i / (float) rate));
+                sine.setSample (0, i, 0.5f * std::sin (torq::MathConstants<float>::twoPi * 220.0f * (float) i / (float) rate));
 
             const auto audio = snapshotOf (std::move (sine));
             const auto worstStep = [] (const SessionState& s)
             {
-                juce::AudioBuffer<float> b (2, 30000);
+                torq::AudioBuffer<float> b (2, 30000);
                 SessionMixer::Buffers scratch;
 
                 for (int pos = 0; pos < b.getNumSamples(); pos += 512)
-                    SessionMixer::render (s, 35000 + pos, b, pos, juce::jmin (512, b.getNumSamples() - pos), scratch);
+                    SessionMixer::render (s, 35000 + pos, b, pos, torq::jmin (512, b.getNumSamples() - pos), scratch);
 
                 auto worst = 0.0f;
 
                 for (int i = 2; i < b.getNumSamples(); ++i)
-                    worst = juce::jmax (worst, std::abs (b.getSample (0, i) - 2 * b.getSample (0, i - 1) + b.getSample (0, i - 2)));
+                    worst = torq::jmax (worst, std::abs (b.getSample (0, i) - 2 * b.getSample (0, i - 1) + b.getSample (0, i - 2)));
 
                 return worst / std::sqrt (0.5f);
             };
-            const auto ownStep = 0.5f * std::pow (juce::MathConstants<float>::twoPi * 220.0f / (float) rate, 2.0f);
+            const auto ownStep = 0.5f * std::pow (torq::MathConstants<float>::twoPi * 220.0f / (float) rate, 2.0f);
             auto laid = start;
 
             for (auto& c : laid.tracks[0].clips)
@@ -717,7 +717,7 @@ namespace
                     auto s = laid;
                     s.layerClips = layered;
                     SessionEdits::crossfadeClips (s, out, in, overlap, shape, shape);
-                    worstMade = juce::jmax (worstMade, worstStep (s));
+                    worstMade = torq::jmax (worstMade, worstStep (s));
                 }
 
             std::cout << "    sine laid over itself out of phase: worst step " << worstLaid / ownStep << "x the sine's own; crossfaded, " << worstMade / ownStep << "x" << std::endl;

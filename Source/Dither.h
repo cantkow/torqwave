@@ -16,7 +16,7 @@ namespace Dither
 {
     enum class Shaping { none, light, strong };
 
-    const juce::StringArray& shapingNames();
+    const torq::StringArray& shapingNames();
 
     struct Settings
     {
@@ -30,5 +30,5 @@ namespace Dither
     double stepFor (int bits);
 
     /** Dithers [start, end) to the depth. Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, const Settings&);
 }

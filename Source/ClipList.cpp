@@ -2,7 +2,7 @@
 #include "Theme.h"
 #include "TimeFormat.h"
 
-ClipList::ClipList (AudioEngine& e, std::function<juce::uint32()> selectedClip, std::function<void (juce::uint32)> chooseClip)
+ClipList::ClipList (AudioEngine& e, std::function<torq::uint32()> selectedClip, std::function<void (torq::uint32)> chooseClip)
     : engine (e), selected (std::move (selectedClip)), choose (std::move (chooseClip))
 {
     auto& header = table.getHeader();
@@ -12,17 +12,17 @@ ClipList::ClipList (AudioEngine& e, std::function<juce::uint32()> selectedClip, 
     header.addColumn ("Length", length, 80);
     header.addColumn ("File", file, 180);
     header.addColumn ("", state, 90);
-    Theme::follow (table, juce::ListBox::backgroundColourId, Theme::surface);
+    Theme::follow (table, torq::ListBox::backgroundColourId, Theme::surface);
     table.setRowHeight (22);
     addAndMakeVisible (table);
 
     search.setTextToShowWhenEmpty ("Search names, files and tracks", Theme::dimText);
-    Theme::follow (search, juce::TextEditor::backgroundColourId, Theme::inset);
+    Theme::follow (search, torq::TextEditor::backgroundColourId, Theme::inset);
     search.onTextChange = [this] { rebuild(); };
     search.onEscapeKey = [this] { setSearch ({}); };
     addAndMakeVisible (search);
 
-    Theme::follow (summary, juce::Label::textColourId, Theme::dimText);
+    Theme::follow (summary, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (summary);
 
     engine.session.addChangeListener (this);
@@ -53,19 +53,19 @@ std::vector<std::pair<int, const SessionClip*>> ClipList::inOrder (const Session
     return clips;
 }
 
-juce::String ClipList::toCsv (const SessionState& s)
+torq::String ClipList::toCsv (const SessionState& s)
 {
-    const auto field = [] (juce::String text)
+    const auto field = [] (torq::String text)
     {
         return text.containsAnyOf (",\"\r\n") ? "\"" + text.replace ("\"", "\"\"") + "\"" : text;
     };
-    const auto seconds = [&s] (juce::int64 frames) { return juce::String ((double) frames / s.sampleRate, 6); };
-    juce::String csv ("Track,Name,Start (s),End (s),Length (s),File,Locked,Muted,Start (frames),Length (frames)\r\n");
+    const auto seconds = [&s] (torq::int64 frames) { return torq::String ((double) frames / s.sampleRate, 6); };
+    torq::String csv ("Track,Name,Start (s),End (s),Length (s),File,Locked,Muted,Start (frames),Length (frames)\r\n");
 
     for (auto [t, c] : inOrder (s))
         csv << field (s.tracks[(size_t) t].name) << "," << field (c->name) << "," << seconds (c->position) << "," << seconds (c->getEnd()) << ","
             << seconds (c->length) << "," << field (c->source.getFullPathName()) << "," << (c->locked ? "yes" : "") << ","
-            << (c->muted ? "yes" : "") << "," << juce::String (c->position) << "," << juce::String (c->length) << "\r\n";
+            << (c->muted ? "yes" : "") << "," << torq::String (c->position) << "," << torq::String (c->length) << "\r\n";
 
     return csv;
 }
@@ -84,7 +84,7 @@ void ClipList::rebuild()
             && ! tr.name.containsIgnoreCase (wanted))
             continue;
 
-        juce::StringArray flags;
+        torq::StringArray flags;
 
         if (c->locked)
             flags.add ("Locked");
@@ -99,7 +99,7 @@ void ClipList::rebuild()
 
     // The count line: every clip, its locked and muted ones, and the shown clips' total length.
     auto total = 0, locked = 0, muted = 0;
-    juce::int64 shownFrames = 0;
+    torq::int64 shownFrames = 0;
 
     for (auto& t : s->tracks)
         for (auto& c : t.clips)
@@ -112,7 +112,7 @@ void ClipList::rebuild()
     for (auto& r : rows)
         shownFrames += r.length;
 
-    auto text = juce::String (total) + (total == 1 ? " clip" : " clips");
+    auto text = torq::String (total) + (total == 1 ? " clip" : " clips");
 
     if (locked > 0)
         text << ", " << locked << " locked";
@@ -120,9 +120,9 @@ void ClipList::rebuild()
     if (muted > 0)
         text << ", " << muted << " muted";
 
-    text << (rows.size() < (size_t) total ? "; " + juce::String ((int) rows.size()) + " shown, " : juce::String ("; "))
-         << juce::String ((double) shownFrames / s->sampleRate, 3) << " s in all";
-    summary.setText (text, juce::dontSendNotification);
+    text << (rows.size() < (size_t) total ? "; " + torq::String ((int) rows.size()) + " shown, " : torq::String ("; "))
+         << torq::String ((double) shownFrames / s->sampleRate, 3) << " s in all";
+    summary.setText (text, torq::dontSendNotification);
 
     if (sortColumn != 0)
     {
@@ -148,15 +148,15 @@ void ClipList::rebuild()
     repaint();
 }
 
-juce::String ClipList::getText (int row, int column) const
+torq::String ClipList::getText (int row, int column) const
 {
-    return juce::isPositiveAndBelow (row, (int) rows.size()) && column >= track && column <= state
-               ? rows[(size_t) row].cells[column - track] : juce::String();
+    return torq::isPositiveAndBelow (row, (int) rows.size()) && column >= track && column <= state
+               ? rows[(size_t) row].cells[column - track] : torq::String();
 }
 
-juce::uint32 ClipList::getClip (int row) const
+torq::uint32 ClipList::getClip (int row) const
 {
-    return juce::isPositiveAndBelow (row, (int) rows.size()) ? rows[(size_t) row].clip : 0;
+    return torq::isPositiveAndBelow (row, (int) rows.size()) ? rows[(size_t) row].clip : 0;
 }
 
 void ClipList::chooseRow (int row)
@@ -167,7 +167,7 @@ void ClipList::chooseRow (int row)
     timerCallback();
 }
 
-void ClipList::cellClicked (int row, int, const juce::MouseEvent&)
+void ClipList::cellClicked (int row, int, const torq::MouseEvent&)
 {
     chooseRow (row);
 }
@@ -197,25 +197,25 @@ void ClipList::sortOrderChanged (int column, bool forwards)
     rebuild();
 }
 
-void ClipList::changeListenerCallback (juce::ChangeBroadcaster*)
+void ClipList::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     rebuild();
 }
 
-void ClipList::paintRowBackground (juce::Graphics& g, int, int, int, bool isSelected)
+void ClipList::paintRowBackground (torq::Graphics& g, int, int, int, bool isSelected)
 {
     g.fillAll (isSelected ? Theme::selection : Theme::surface);
 }
 
-void ClipList::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
+void ClipList::paintCell (torq::Graphics& g, int row, int column, int width, int height, bool)
 {
     g.setColour (column == file || column == state ? Theme::text : Theme::textStrong);
     g.setFont (13.0f);
     const auto right = column == start || column == length;
-    g.drawText (getText (row, column), 6, 0, width - 12, height, right ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+    g.drawText (getText (row, column), 6, 0, width - 12, height, right ? torq::Justification::centredRight : torq::Justification::centredLeft, true);
 }
 
-void ClipList::setSearch (const juce::String& text)
+void ClipList::setSearch (const torq::String& text)
 {
     search.setText (text, false);
     rebuild();

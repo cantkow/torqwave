@@ -40,6 +40,6 @@ namespace ClickRepair
 
     /** Repairs frames [start, end) of every channel. progress gets 0..1 and returns false to
         cancel; then this returns nothing. */
-    std::optional<Result> repair (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    std::optional<Result> repair (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                   Settings, const std::function<bool (float)>& progress = {});
 }

@@ -1,6 +1,6 @@
 #include "SampleRateConverter.h"
 
-#if JUCE_ARM
+#if TORQ_ARM
  #include <arm_neon.h>
 #endif
 
@@ -39,7 +39,7 @@ namespace
     {
         int phases = 1;          // rows (plus one extra row for interpolation when inexact)
         bool exact = true;
-        juce::int64 up = 1, down = 1;   // exact ratio out/in = up/down
+        torq::int64 up = 1, down = 1;   // exact ratio out/in = up/down
         int half = 1;            // taps on each side
         int taps = 2;
         std::vector<float> table;
@@ -48,7 +48,7 @@ namespace
 
         Filter (double inRate, double outRate)
         {
-            const auto minRatio = juce::jmin (1.0, outRate / inRate);
+            const auto minRatio = torq::jmin (1.0, outRate / inRate);
             const auto cutoff = 0.5 * (passbandEdge + stopbandEdge) * minRatio;   // cycles per input frame
             const auto transition = (stopbandEdge - passbandEdge) * minRatio;
             const auto length = (attenuationDb - 7.95) / (14.36 * transition);    // Kaiser's estimate
@@ -59,8 +59,8 @@ namespace
 
             if (isWholeNumber (inRate) && isWholeNumber (outRate))
             {
-                const auto in = (juce::int64) std::llround (inRate);
-                const auto out = (juce::int64) std::llround (outRate);
+                const auto in = (torq::int64) std::llround (inRate);
+                const auto out = (torq::int64) std::llround (outRate);
                 const auto g = std::gcd (in, out);
                 up = out / g;
                 down = in / g;
@@ -85,8 +85,8 @@ namespace
                     const auto r = x / (double) half;
                     const auto window = std::abs (r) >= 1.0 ? 0.0 : besselI0 (beta * std::sqrt (1.0 - r * r)) / i0Beta;
                     const auto u = 2.0 * cutoff * x;
-                    const auto sinc = std::abs (u) < 1.0e-12 ? 1.0 : std::sin (juce::MathConstants<double>::pi * u)
-                                                                       / (juce::MathConstants<double>::pi * u);
+                    const auto sinc = std::abs (u) < 1.0e-12 ? 1.0 : std::sin (torq::MathConstants<double>::pi * u)
+                                                                       / (torq::MathConstants<double>::pi * u);
                     coeffs[(size_t) k] = 2.0 * cutoff * sinc * window;
                     sum += coeffs[(size_t) k];
                 }
@@ -100,7 +100,7 @@ namespace
 
     double dot (const float* a, const float* b, int n)
     {
-       #if JUCE_ARM
+       #if TORQ_ARM
         float64x2_t s0 = vdupq_n_f64 (0.0), s1 = s0;
         int i = 0;
 
@@ -138,11 +138,11 @@ namespace
     }
 
     /** Output frames [first, last) of one channel; padded holds the input with half zeros on each side. */
-    void convertRange (const Filter& f, const float* padded, juce::int64 inputFrames, double inRate, double outRate,
-                       float* out, juce::int64 first, juce::int64 last, std::atomic<juce::int64>& done,
+    void convertRange (const Filter& f, const float* padded, torq::int64 inputFrames, double inRate, double outRate,
+                       float* out, torq::int64 first, torq::int64 last, std::atomic<torq::int64>& done,
                        const std::atomic<bool>& cancelled)
     {
-        juce::ignoreUnused (inputFrames);
+        torq::ignoreUnused (inputFrames);
 
         for (auto n = first; n < last; ++n)
         {
@@ -151,7 +151,7 @@ namespace
                 if (cancelled.load())
                     return;
 
-                done += juce::jmin ((juce::int64) 4096, last - n);
+                done += torq::jmin ((torq::int64) 4096, last - n);
             }
 
             if (f.exact)
@@ -165,9 +165,9 @@ namespace
             else
             {
                 const auto t = (double) n * (inRate / outRate);
-                const auto i = (juce::int64) std::floor (t);
+                const auto i = (torq::int64) std::floor (t);
                 const auto pos = (t - (double) i) * f.phases;
-                const auto p = juce::jmin (f.phases - 1, (int) pos);
+                const auto p = torq::jmin (f.phases - 1, (int) pos);
                 const auto a = pos - p;
                 const auto lower = dot (f.row (p), padded + i + 1, f.taps);
                 const auto upper = dot (f.row (p + 1), padded + i + 1, f.taps);
@@ -177,16 +177,16 @@ namespace
     }
 }
 
-juce::int64 getOutputLength (juce::int64 inputFrames, double inRate, double outRate)
+torq::int64 getOutputLength (torq::int64 inputFrames, double inRate, double outRate)
 {
     if (isWholeNumber (inRate) && isWholeNumber (outRate))
     {
-        const auto in = (juce::int64) std::llround (inRate), out = (juce::int64) std::llround (outRate);
+        const auto in = (torq::int64) std::llround (inRate), out = (torq::int64) std::llround (outRate);
         const auto g = std::gcd (in, out);
         return (inputFrames * (out / g) + in / g - 1) / (in / g);
     }
 
-    return (juce::int64) std::ceil ((double) inputFrames * outRate / inRate);
+    return (torq::int64) std::ceil ((double) inputFrames * outRate / inRate);
 }
 
 namespace
@@ -226,27 +226,27 @@ double PeakDetector::tick (float in) noexcept
     const auto* frames = history.data() + pos;
 
     const auto phase = [&] (int p) { return (double) std::abs ((float) dot (f.row (p), frames, f.taps)); };
-    const auto early = juce::jmax (phase (0), phase (1), (double) std::abs (frames[f.half - 1]));
-    const auto late = juce::jmax (phase (2), phase (3));
-    const auto peak = juce::jmax (lateHalf, early, late);
+    const auto early = torq::jmax (phase (0), phase (1), (double) std::abs (frames[f.half - 1]));
+    const auto late = torq::jmax (phase (2), phase (3));
+    const auto peak = torq::jmax (lateHalf, early, late);
     lateHalf = late;
     return peak;
 }
 
-bool convert (const juce::AudioBuffer<float>& input, double inRate, double outRate,
-              juce::AudioBuffer<float>& output, const std::function<bool (float)>& progress)
+bool convert (const torq::AudioBuffer<float>& input, double inRate, double outRate,
+              torq::AudioBuffer<float>& output, const std::function<bool (float)>& progress)
 {
-    const auto inFrames = (juce::int64) input.getNumSamples();
+    const auto inFrames = (torq::int64) input.getNumSamples();
     const auto outFrames = getOutputLength (inFrames, inRate, outRate);
     const auto channels = input.getNumChannels();
     output.setSize (channels, (int) outFrames);
 
     const Filter filter (inRate, outRate);
     std::vector<float> padded ((size_t) (inFrames + 2 * filter.half + 2), 0.0f);
-    std::atomic<juce::int64> done { 0 };
+    std::atomic<torq::int64> done { 0 };
     std::atomic<bool> cancelled { false };
-    const auto total = juce::jmax ((juce::int64) 1, outFrames * channels);
-    const auto threads = (int) juce::jlimit (1u, 16u, std::thread::hardware_concurrency());
+    const auto total = torq::jmax ((torq::int64) 1, outFrames * channels);
+    const auto threads = (int) torq::jlimit (1u, 16u, std::thread::hardware_concurrency());
 
     for (int ch = 0; ch < channels; ++ch)
     {
@@ -257,7 +257,7 @@ bool convert (const juce::AudioBuffer<float>& input, double inRate, double outRa
 
         for (int t = 0; t < threads; ++t)
         {
-            const auto first = juce::jmin (outFrames, per * t), last = juce::jmin (outFrames, per * (t + 1));
+            const auto first = torq::jmin (outFrames, per * t), last = torq::jmin (outFrames, per * (t + 1));
 
             if (first < last)
                 workers.emplace_back ([&, first, last, ch]
@@ -292,10 +292,10 @@ bool convert (const juce::AudioBuffer<float>& input, double inRate, double outRa
 AudioDocument::Snapshot convert (const AudioSnapshot& snapshot, double inRate, double outRate,
                                  const std::function<bool (float)>& progress)
 {
-    juce::AudioBuffer<float> in (snapshot.getNumChannels(), (int) snapshot.getNumFrames());
+    torq::AudioBuffer<float> in (snapshot.getNumChannels(), (int) snapshot.getNumFrames());
     snapshot.read (in, 0, 0, in.getNumSamples());
 
-    juce::AudioBuffer<float> out;
+    torq::AudioBuffer<float> out;
 
     if (! convert (in, inRate, outRate, out, progress))
         return nullptr;
@@ -307,8 +307,8 @@ AudioDocument::Snapshot convert (const AudioSnapshot& snapshot, double inRate, d
 
     for (int pos = 0; pos < out.getNumSamples(); pos += framesPerBlock)
     {
-        const auto count = juce::jmin (framesPerBlock, out.getNumSamples() - pos);
-        juce::AudioBuffer<float> block (out.getNumChannels(), count);
+        const auto count = torq::jmin (framesPerBlock, out.getNumSamples() - pos);
+        torq::AudioBuffer<float> block (out.getNumChannels(), count);
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             block.copyFrom (ch, 0, out, ch, pos, count);
@@ -336,9 +336,9 @@ Markers convert (const Markers& markers, double inRate, double outRate)
 
     for (auto m : markers)
     {
-        const auto end = (juce::int64) std::llround ((double) m.getEnd() * outRate / inRate);
-        m.start = (juce::int64) std::llround ((double) m.start * outRate / inRate);
-        m.length = m.isRegion() ? juce::jmax ((juce::int64) 1, end - m.start) : 0;
+        const auto end = (torq::int64) std::llround ((double) m.getEnd() * outRate / inRate);
+        m.start = (torq::int64) std::llround ((double) m.start * outRate / inRate);
+        m.length = m.isRegion() ? torq::jmax ((torq::int64) 1, end - m.start) : 0;
         result.push_back (m);
     }
 

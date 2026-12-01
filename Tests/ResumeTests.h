@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 void runResumeTests();
 
@@ -12,4 +12,4 @@ void runResumeTests();
     With unsavedSession the session was never saved and has a drum track besides (Basic Drums with
     a kit chosen, a bar of notes, 97 beats a minute): the note says so, and the session is kept
     beside it. */
-bool makeResumeDemo (const juce::File& folder, bool unsavedSession = false);
+bool makeResumeDemo (const torq::File& folder, bool unsavedSession = false);

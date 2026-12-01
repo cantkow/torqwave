@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/InstrumentKeys.h"
 #include "../Source/FactoryRenames.h"
 #include "../Source/BuiltInEffects.h"
@@ -30,9 +30,9 @@ void runInstrumentKeysTests()
                && noteFor ('\'', 3) == 65 && noteFor ('a', 4) == 60 && noteFor ('q', 3) == -1 && noteFor ('z', 3) == -1 && noteFor ('\'', 9) == -1,
            "instrument keys: A to the apostrophe play from C (C3, 48, at octave 3; middle C on K or at octave 4), W E T Y U O P the black keys; other keys play nothing");
 
-    std::vector<juce::MidiMessage> sent;
+    std::vector<torq::MidiMessage> sent;
     int asked = 0;
-    Strip strip ([&] (const juce::MidiMessage& m) { sent.push_back (m); });
+    Strip strip ([&] (const torq::MidiMessage& m) { sent.push_back (m); });
     strip.aboutToPlay = [&] { ++asked; };
 
     // A key down plays once however long it is held, and lets go of the note it started though the octave has moved.
@@ -104,12 +104,12 @@ void runInstrumentKeysTests()
 
         // Any other instrument: through the presets row in its window.
         BuiltInEffects::SwarmGuitarProcessor guitar;
-        std::unique_ptr<juce::AudioProcessorEditor> editor (guitar.createEditor());
+        std::unique_ptr<torq::AudioProcessorEditor> editor (guitar.createEditor());
         const auto& made = EffectPresets::factory (BuiltInEffects::swarmGuitarId);
         const auto one = stepSound (guitar, editor.get(), 1);
         const auto two = stepSound (guitar, editor.get(), 1);
         const auto backToOne = stepSound (guitar, editor.get(), -1);
-        const auto known = [&] (const juce::String& name) { return std::any_of (made.begin(), made.end(), [&] (const EffectPresets::Factory& f) { return f.name == name; }); };
+        const auto known = [&] (const torq::String& name) { return std::any_of (made.begin(), made.end(), [&] (const EffectPresets::Factory& f) { return f.name == name; }); };
 
         check (next == patches[1].name && again == patches[2].name && previous == patches[1].name
                    && last == patches[patches.size() - 1].name && first == patches[0].name && synth.getPatchName() == patches[0].name
@@ -120,7 +120,7 @@ void runInstrumentKeysTests()
 
     // Favourites: Torqwave Synth's patches marked by name in a file, listed by name, and what the arrows go through while they are browsed.
     {
-        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-test-synth-favourites.txt");
+        const auto file = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-test-synth-favourites.txt");
         file.deleteFile();
         WaveSynth::Favourites::useFile (file);
         auto& favourites = WaveSynth::Favourites::shared();
@@ -132,18 +132,18 @@ void runInstrumentKeysTests()
         favourites.set ("Abyss Reese", true);
         favourites.set ("No Such Patch", true);
         const auto& patches = WaveSynth::factoryPatches();
-        const auto treeIndexOf = [&patches] (const juce::String& name)
+        const auto treeIndexOf = [&patches] (const torq::String& name)
         {
             for (size_t i = 0; i < patches.size(); ++i)
                 if (patches[i].name == name)
                     return (int) i;
             return -1;
         };
-        juce::StringArray treeOrder;
+        torq::StringArray treeOrder;
         for (auto i : favourites.inTreeOrder())
             treeOrder.add (patches[(size_t) i].name);
-        const auto listed = favourites.names() == juce::StringArray { "Abyss Reese", "Cold Bell", "Warehouse Sub" } && favourites.indices().size() == 3
-                            && treeOrder == juce::StringArray { "Warehouse Sub", "Abyss Reese", "Cold Bell" };
+        const auto listed = favourites.names() == torq::StringArray { "Abyss Reese", "Cold Bell", "Warehouse Sub" } && favourites.indices().size() == 3
+                            && treeOrder == torq::StringArray { "Warehouse Sub", "Abyss Reese", "Cold Bell" };
 
         // The arrows: every patch until the favourites are browsed, then the favourites alone in the tree's order (Bass, Reese, Bell), round their ends.
         const auto everyPatch = synth.browseList().size() == patches.size();
@@ -156,19 +156,19 @@ void runInstrumentKeysTests()
         // The menu: a sub-menu for each category that holds a favourite, in the tree's order, the patch it is on ticked with its category.
         auto anyTicked = false;
         const auto menu = WaveSynthEditor::favouritesMenu ("Abyss Reese", true, 1, anyTicked);
-        juce::StringArray menuCategories, menuItems, tickedCategories;
-        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        torq::StringArray menuCategories, menuItems, tickedCategories;
+        for (torq::PopupMenu::MenuItemIterator it (menu); it.next();)
         {
             auto& item = it.getItem();
             menuCategories.add (item.text);
             if (item.isTicked) tickedCategories.add (item.text);
             if (item.subMenu != nullptr)
-                for (juce::PopupMenu::MenuItemIterator sub (*item.subMenu); sub.next();)
-                    menuItems.add (sub.getItem().text + (sub.getItem().isTicked ? "*" : "") + "=" + juce::String (sub.getItem().itemID - 1));
+                for (torq::PopupMenu::MenuItemIterator sub (*item.subMenu); sub.next();)
+                    menuItems.add (sub.getItem().text + (sub.getItem().isTicked ? "*" : "") + "=" + torq::String (sub.getItem().itemID - 1));
         }
-        const auto inTree = anyTicked && menuCategories == juce::StringArray { "Bass", "Reese", "Bell" } && tickedCategories == juce::StringArray { "Reese" }
-                            && menuItems == juce::StringArray { "Warehouse Sub=" + juce::String (treeIndexOf ("Warehouse Sub")), "Abyss Reese*=" + juce::String (treeIndexOf ("Abyss Reese")),
-                                                                "Cold Bell=" + juce::String (treeIndexOf ("Cold Bell")) };
+        const auto inTree = anyTicked && menuCategories == torq::StringArray { "Bass", "Reese", "Bell" } && tickedCategories == torq::StringArray { "Reese" }
+                            && menuItems == torq::StringArray { "Warehouse Sub=" + torq::String (treeIndexOf ("Warehouse Sub")), "Abyss Reese*=" + torq::String (treeIndexOf ("Abyss Reese")),
+                                                                "Cold Bell=" + torq::String (treeIndexOf ("Cold Bell")) };
 
         // The file: read again it holds the same; a name that is no factory patch any more is dropped.
         file.appendText ("A Patch That Was Renamed\n");
@@ -179,7 +179,7 @@ void runInstrumentKeysTests()
         const auto oldFile = file.getSiblingFile ("torqwave-test-synth-favourites-old.txt");
         oldFile.replaceWithText ("Foundry Throb\nBasalt Pulse\nTunnel Sub\n");
         const WaveSynth::Favourites old (oldFile);
-        const auto merged = treeIndexOf ("Foundry Throb") < 0 && treeIndexOf ("Tunnel Sub") < 0 && old.names() == juce::StringArray { "Foundry Pump", "Warehouse Sub" };
+        const auto merged = treeIndexOf ("Foundry Throb") < 0 && treeIndexOf ("Tunnel Sub") < 0 && old.names() == torq::StringArray { "Foundry Pump", "Warehouse Sub" };
         oldFile.deleteFile();
 
         // Renamed patches (style names taken out in 0.22.0): found under their old names when loaded, in favourites and in a saved state.
@@ -191,11 +191,11 @@ void runInstrumentKeysTests()
         const WaveSynth::Favourites oldNames (oldFile);
         oldFile.deleteFile();
         const auto renamedFound = loadedOld && savedOld && treeIndexOf ("Body Music") < 0 && treeIndexOf ("Iron Motion") > 0
-                                  && oldNames.names() == juce::StringArray { "Iron Motion", "Machine Sequence" };
+                                  && oldNames.names() == torq::StringArray { "Iron Motion", "Machine Sequence" };
 
         // Unmarked, it leaves the list; with none left the arrows go through every patch again; a sound that is no factory patch has no heart.
         synth.loadPatch ("Cold Bell");
-        const auto unmarked = ! toggleFavourite (synth) && favourites.names() == juce::StringArray { "Abyss Reese", "Warehouse Sub" };
+        const auto unmarked = ! toggleFavourite (synth) && favourites.names() == torq::StringArray { "Abyss Reese", "Warehouse Sub" };
         favourites.set ("Abyss Reese", false);
         favourites.set ("Warehouse Sub", false);
         const auto noneLeft = favourites.names().isEmpty() && synth.browseList().size() == patches.size() && file.loadFileAsString().trim().isEmpty();
@@ -206,7 +206,7 @@ void runInstrumentKeysTests()
         // The window: its heart marks the patch it is on, and its arrows go through the same list as the keys.
         synth.setBrowsingFavourites (false);
         synth.loadPatch ("Minor Stab");
-        std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
         auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
         auto inWindow = window != nullptr;
 
@@ -239,10 +239,10 @@ void runInstrumentKeysTests()
     // Audition: a phrase for each kind of sound, played over time on the keys.
     {
         BuiltInEffects::BasicSynthProcessor synth;
-        const auto phraseOf = [&] (const juce::String& patchName) { synth.loadPatch (patchName); return phraseFor (synth); };
+        const auto phraseOf = [&] (const torq::String& patchName) { synth.loadPatch (patchName); return phraseFor (synth); };
         const auto bass = phraseOf ("Warehouse Sub"), pad = phraseOf ("Grey Sky"), stab = phraseOf ("Minor Stab"), lead = phraseOf ("Cold Saw Lead");
-        const auto topNote = [] (const std::vector<PhraseNote>& p) { int top = 0; for (auto& n : p) top = juce::jmax (top, n.note); return top; };
-        const auto together = [] (const std::vector<PhraseNote>& p) { int n = 0; for (auto& x : p) if (juce::exactlyEqual (x.startMs, 0.0)) ++n; return n; };
+        const auto topNote = [] (const std::vector<PhraseNote>& p) { int top = 0; for (auto& n : p) top = torq::jmax (top, n.note); return top; };
+        const auto together = [] (const std::vector<PhraseNote>& p) { int n = 0; for (auto& x : p) if (torq::exactlyEqual (x.startMs, 0.0)) ++n; return n; };
         BuiltInEffects::BasicDrumsProcessor drums;
         BuiltInEffects::SwarmGuitarProcessor guitar;
         const auto kit = phraseFor (drums), strum = phraseFor (guitar);
@@ -263,7 +263,7 @@ void runInstrumentKeysTests()
                 const auto& list = patternsFor ((Kind) k);
                 const auto want = (Kind) k == Kind::kit ? 20 : k <= (int) Kind::lead ? 12 : ((Kind) k == Kind::other ? 1 : 8);
                 counts = counts && (int) list.size() == want;
-                juce::StringArray names;
+                torq::StringArray names;
 
                 for (auto& pattern : list)
                 {
@@ -271,7 +271,7 @@ void runInstrumentKeysTests()
 
                     for (auto& n : pattern.notes)
                     {
-                        end = juce::jmax (end, n.startMs + n.lengthMs);
+                        end = torq::jmax (end, n.startMs + n.lengthMs);
                         fit = fit && n.note >= 24 && n.note <= 96 && n.lengthMs > 0.0 && n.velocity > 0.0f && n.velocity <= 1.0f;
                     }
 
@@ -291,7 +291,7 @@ void runInstrumentKeysTests()
             setPatternChoices (saved);
             auto restored = getPattern (Kind::bass) == 3 && saved == "bass=Iron Gallop";
             setPatternChoices ({});
-            setPatternChoices (juce::String ("bass=") + FactoryRenames::auditionPatterns[0].first);   // saved before 0.22.0 renamed it
+            setPatternChoices (torq::String ("bass=") + FactoryRenames::auditionPatterns[0].first);   // saved before 0.22.0 renamed it
             restored = restored && getPattern (Kind::bass) == 3;
             setPatternChoices ("bass=No Such Pattern;kit=Four on the Floor");
             const auto unknown = getPattern (Kind::bass) == 0 && getPattern (Kind::kit) == 1;
@@ -300,19 +300,19 @@ void runInstrumentKeysTests()
             // A whole-bar pattern loops on its bars.
             Auditioner looper;
             looper.start (patternsFor (Kind::bass)[1].notes, true, patternsFor (Kind::bass)[1].lengthMs);
-            const auto onBars = juce::exactlyEqual (looper.getLoopLengthMs(), 1920.0);
+            const auto onBars = torq::exactlyEqual (looper.getLoopLengthMs(), 1920.0);
             looper.stop();
 
             check (counts && fit && named && galloping && cleared && restored && unknown && onBars && kindFor (drums) == Kind::kit && kindFor (guitar) == Kind::strings,
-                   "audition patterns: " + juce::String (total) + " in all, a dozen for basses, chords, stabs and leads, twenty for kits and eight for held sounds, hits and strings, "
+                   "audition patterns: " + torq::String (total) + " in all, a dozen for basses, chords, stabs and leads, twenty for kits and eight for held sounds, hits and strings, "
                    "each named once, in range and inside its round of whole bars; the one chosen plays, is kept by name (and found by the name it had before 0.22.0), and an unknown name falls back to the first");
         }
 
         // Over time: each note starts and ends when it is due, a new phrase ends the one playing, and a key played by hand ends it.
-        std::vector<juce::String> heard;
+        std::vector<torq::String> heard;
         Auditioner player;
-        player.on = [&] (int note, float) { heard.push_back ("on " + juce::String (note)); };
-        player.off = [&] (int note) { heard.push_back ("off " + juce::String (note)); };
+        player.on = [&] (int note, float) { heard.push_back ("on " + torq::String (note)); };
+        player.off = [&] (int note) { heard.push_back ("off " + torq::String (note)); };
         player.start ({ { 60, 0.0, 100.0, 0.8f }, { 64, 100.0, 100.0, 0.8f } });
         const auto atOnce = heard.size() == 1 && heard[0] == "on 60";
         player.advance (99.0);
@@ -339,7 +339,7 @@ void runInstrumentKeysTests()
         // Looping: the phrase goes round, each round two beats at least and a whole number of beats, until it is stopped.
         heard.clear();
         player.start ({ { 60, 0.0, 100.0, 0.8f }, { 64, 300.0, 100.0, 0.8f } }, true);
-        const auto roundLength = juce::exactlyEqual (player.getLoopLengthMs(), 960.0);
+        const auto roundLength = torq::exactlyEqual (player.getLoopLengthMs(), 960.0);
         player.advance (500.0);
         const auto firstRound = heard.size() == 3 && heard[2] == "on 64" && player.isLooping();
         player.advance (460.0);
@@ -349,7 +349,7 @@ void runInstrumentKeysTests()
         player.stop();
         const auto loopStopped = heard.size() == 10 && heard[9] == "off 60" && ! player.isPlaying() && ! player.isLooping();
         player.start ({ { 48, 0.0, 1700.0, 0.8f } }, true);
-        const auto longRound = juce::exactlyEqual (player.getLoopLengthMs(), 1920.0);
+        const auto longRound = torq::exactlyEqual (player.getLoopLengthMs(), 1920.0);
         player.stop();
 
         // On the strip: with Loop on a key played by hand does not end the phrase; Stop does.
@@ -379,11 +379,11 @@ void runInstrumentKeysTests()
         setAuditionLoop (false);
 
         // The session's tempo: an audition plays at it (written at 125 BPM), 125 with no session.
-        const auto noSession = juce::exactlyEqual (auditionSpeed(), 1.0);
+        const auto noSession = torq::exactlyEqual (auditionSpeed(), 1.0);
         sessionTempo = [] { return 250.0; };
-        const auto doubled = juce::exactlyEqual (auditionSpeed(), 2.0);
+        const auto doubled = torq::exactlyEqual (auditionSpeed(), 2.0);
         sessionTempo = [] { return 0.0; };
-        const auto none = juce::exactlyEqual (auditionSpeed(), 1.0);
+        const auto none = torq::exactlyEqual (auditionSpeed(), 1.0);
         sessionTempo = nullptr;
 
         check (noSession && doubled && none, "audition: it plays at the session's tempo (twice as fast at 250 BPM), at 125 BPM with no session");

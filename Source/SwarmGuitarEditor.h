@@ -12,23 +12,23 @@
     converging, glide and drift) and its envelope and filter, dimmed while it plays strings, and
     the strings' own knobs that the swarm doesn't use dimmed while it plays the swarm. Knobs
     throughout, in real units, in Torqwave's theme, light or dark. */
-class SwarmGuitarEditor final : public juce::AudioProcessorEditor,
-                                private juce::Timer
+class SwarmGuitarEditor final : public torq::AudioProcessorEditor,
+                                private torq::Timer
 {
 public:
     explicit SwarmGuitarEditor (BuiltInEffects::SwarmGuitarProcessor&);
     ~SwarmGuitarEditor() override;
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
 
     static constexpr int windowWidth = 900, windowHeight = 690;
 
     /** What the window shows, for the tests: a knob by its name, how many strings are drawn, a
         string's label (0 the lowest), and how many guitars the stereo picture has. */
-    SoundControls::Knob* knob (const juce::String& name);
+    SoundControls::Knob* knob (const torq::String& name);
     int getStringsShown() const;
-    juce::String getStringLabel (int string) const;
+    torq::String getStringLabel (int string) const;
     int getGuitarsShown() const;
 
     /** Reads the instrument again now, as its timer does. */
@@ -67,5 +67,5 @@ private:
     void showSource (bool swarm);
     EffectPresets::Bar presets;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwarmGuitarEditor)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwarmGuitarEditor)
 };

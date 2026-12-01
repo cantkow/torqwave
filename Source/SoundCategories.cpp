@@ -8,19 +8,19 @@ namespace Ucs
         struct Table
         {
             std::vector<Entry> entries;
-            juce::StringArray categoryNames;
-            std::unordered_map<juce::String, size_t> exact, folded, named;
+            torq::StringArray categoryNames;
+            std::unordered_map<torq::String, size_t> exact, folded, named;
 
             Table()
             {
-                const auto text = juce::String::fromUTF8 (BinaryData::ucs_v8_2_1_tsv, BinaryData::ucs_v8_2_1_tsvSize);
+                const auto text = torq::String::fromUTF8 (BinaryData::ucs_v8_2_1_tsv, BinaryData::ucs_v8_2_1_tsvSize);
 
-                for (const auto& line : juce::StringArray::fromLines (text))
+                for (const auto& line : torq::StringArray::fromLines (text))
                 {
                     if (line.isEmpty() || line.startsWithChar ('#'))
                         continue;
 
-                    juce::StringArray fields;   // every field, empty ones too
+                    torq::StringArray fields;   // every field, empty ones too
 
                     for (auto rest = line;; )
                     {
@@ -38,7 +38,7 @@ namespace Ucs
 
                     Entry e { fields[0], fields[1], fields[2], fields[3], fields[4], {} };
 
-                    for (auto synonym : juce::StringArray::fromTokens (fields[5], ",", {}))
+                    for (auto synonym : torq::StringArray::fromTokens (fields[5], ",", {}))
                         if ((synonym = synonym.trim()).isNotEmpty())
                             e.synonyms.add (synonym);
 
@@ -58,7 +58,7 @@ namespace Ucs
             return t;
         }
 
-        const Entry* at (const std::unordered_map<juce::String, size_t>& map, const juce::String& key)
+        const Entry* at (const std::unordered_map<torq::String, size_t>& map, const torq::String& key)
         {
             const auto it = map.find (key);
             return it != map.end() ? &table().entries[it->second] : nullptr;
@@ -66,9 +66,9 @@ namespace Ucs
     }
 
     const std::vector<Entry>& list()                { return table().entries; }
-    juce::StringArray categories()                  { return table().categoryNames; }
+    torq::StringArray categories()                  { return table().categoryNames; }
 
-    std::vector<const Entry*> subCategoriesOf (const juce::String& category)
+    std::vector<const Entry*> subCategoriesOf (const torq::String& category)
     {
         std::vector<const Entry*> found;
 
@@ -79,7 +79,7 @@ namespace Ucs
         return found;
     }
 
-    const Entry* byCatId (const juce::String& id)
+    const Entry* byCatId (const torq::String& id)
     {
         const auto trimmed = id.trim();
 
@@ -89,28 +89,28 @@ namespace Ucs
         return at (table().folded, trimmed.toLowerCase());
     }
 
-    const Entry* byNames (const juce::String& category, const juce::String& subCategory)
+    const Entry* byNames (const torq::String& category, const torq::String& subCategory)
     {
         return at (table().named, (category.trim() + "\t" + subCategory.trim()).toLowerCase());
     }
 
-    const Entry* fromName (const juce::String& name)
+    const Entry* fromName (const torq::String& name)
     {
         const auto underscore = name.indexOfChar ('_');
         return underscore > 0 ? at (table().exact, name.substring (0, underscore)) : nullptr;
     }
 
-    const Entry* fromIXml (const juce::String& xml)
+    const Entry* fromIXml (const torq::String& xml)
     {
-        const auto doc = juce::parseXML (xml);
+        const auto doc = torq::parseXML (xml);
 
         if (doc == nullptr)
             return nullptr;
 
-        const auto textOf = [] (const juce::XmlElement* parent, const char* tag)
+        const auto textOf = [] (const torq::XmlElement* parent, const char* tag)
         {
             const auto* child = parent != nullptr ? parent->getChildByName (tag) : nullptr;
-            return child != nullptr ? child->getAllSubText().trim() : juce::String();
+            return child != nullptr ? child->getAllSubText().trim() : torq::String();
         };
 
         const auto* user = doc->getChildByName ("USER");

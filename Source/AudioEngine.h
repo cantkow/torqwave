@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Scrubber.h"
 #include "AudioDocument.h"
 #include "AudioFileIO.h"
@@ -12,21 +12,21 @@
 
 //==============================================================================
 /** Reads the document's current snapshot for playback. Picks up edits on the fly. */
-class DocumentSource final : public juce::PositionableAudioSource
+class DocumentSource final : public torq::PositionableAudioSource
 {
 public:
     explicit DocumentSource (AudioDocument& doc) : document (doc) {}
 
     /** Frames from this one onwards play as silence (-1 = play to the end). */
-    void setStopFrame (juce::int64 frame)                     { stopFrame = frame; }
+    void setStopFrame (torq::int64 frame)                     { stopFrame = frame; }
 
     /** Plays [start, end) over and over once it gets there (end <= start: no loop). */
-    void setLoop (juce::int64 start, juce::int64 end)         { loopStart = start; loopEnd = end; }
-    std::pair<juce::int64, juce::int64> getLoop() const noexcept { return { loopStart.load(), loopEnd.load() }; }
+    void setLoop (torq::int64 start, torq::int64 end)         { loopStart = start; loopEnd = end; }
+    std::pair<torq::int64, torq::int64> getLoop() const noexcept { return { loopStart.load(), loopEnd.load() }; }
 
     /** Frames of silence played on past the end, so effects after the player with latency empty
         out (DocumentPlayerProcessor::setOutputLatency). */
-    void setTail (juce::int64 frames)                         { tail = frames; }
+    void setTail (torq::int64 frames)                         { tail = frames; }
 
     /** A file with more than two channels: -1 folds 5.1 down to the first two channels (others play
         their first two); otherwise its channels after the first two go to the buffer's channels from
@@ -40,63 +40,63 @@ public:
 
     void prepareToPlay (int blockSize, double) override;
     void releaseResources() override                          {}
-    void getNextAudioBlock (const juce::AudioSourceChannelInfo&) override;
+    void getNextAudioBlock (const torq::AudioSourceChannelInfo&) override;
 
-    void setNextReadPosition (juce::int64 frame) override    { position = frame; }
-    juce::int64 getNextReadPosition() const override         { return position; }
-    juce::int64 getTotalLength() const override;
+    void setNextReadPosition (torq::int64 frame) override    { position = frame; }
+    torq::int64 getNextReadPosition() const override         { return position; }
+    torq::int64 getTotalLength() const override;
     bool isLooping() const override                           { return false; }
 
 private:
     AudioDocument& document;
     AudioDocument::Snapshot snapshot;      // audio thread's own reference
-    juce::uint32 snapshotVersion = 0;
-    juce::SpinLock standInLock;
+    torq::uint32 snapshotVersion = 0;
+    torq::SpinLock standInLock;
     AudioDocument::Snapshot standIn;       // guarded by the lock
-    std::vector<AudioDocument::Snapshot> pendingStandInRelease;   // message thread: retired snapshots held until audio thread drops them
-    std::atomic<juce::uint32> standInVersion { 0 };
+    std::atomic<torq::uint32> standInVersion { 0 };
     std::atomic<bool> standInSet { false };
-    juce::uint32 takenStandIn = 0;         // audio thread: the stand-in version taken
+    torq::uint32 takenStandIn = 0;         // audio thread: the stand-in version taken
     AudioDocument::Snapshot heldStandIn;   // audio thread's own reference to it
     AudioDocument::Snapshot played;        // audio thread: what this block plays
-    std::atomic<juce::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
+    std::atomic<torq::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
     std::atomic<int> separateFirst { -1 };
-    juce::AudioBuffer<float> wide;         // a file past stereo is read through this
+    torq::AudioBuffer<float> wide;         // a file past stereo is read through this
 
-    void readRun (juce::AudioBuffer<float>&, int destStart, juce::int64 start, int numFrames);
-    void readWide (juce::AudioBuffer<float>&, int destStart, juce::int64 start, int numFrames);
+    void readRun (torq::AudioBuffer<float>&, int destStart, torq::int64 start, int numFrames);
+    void readWide (torq::AudioBuffer<float>&, int destStart, torq::int64 start, int numFrames);
 };
 
 //==============================================================================
 /** Mixes the session for playback, through each track's effects. Picks up edits on the fly. */
-class SessionSource final : public juce::PositionableAudioSource
+class SessionSource final : public torq::PositionableAudioSource
 {
 public:
     static constexpr int scrubChunk = 4096;   // frames of the mix rendered at a time for scrubbing
     static constexpr int scrubWarmUp = 4096;  // frames run through the effects before a window scrubbed backwards or jumped to
 
-    SessionSource (Session& s, SessionMixer::Inserts& i) : session (s), inserts (i) {}
+    SessionSource (Session& s, SessionMixer::Inserts& i, MidiIn::PreviewLoop* preview = nullptr)
+        : session (s), inserts (i), previewMidi (preview) {}
 
     /** Frames from this one onwards play as silence (-1 = play to the end). */
-    void setStopFrame (juce::int64 frame)                     { stopFrame = frame; }
+    void setStopFrame (torq::int64 frame)                     { stopFrame = frame; }
 
     /** Plays [start, end) over and over once it gets there (end <= start: no loop). */
-    void setLoop (juce::int64 start, juce::int64 end)         { loopStart = start; loopEnd = end; }
+    void setLoop (torq::int64 start, torq::int64 end)         { loopStart = start; loopEnd = end; }
 
     /** Frames of silence played on past the end (see DocumentSource::setTail). */
-    void setTail (juce::int64 frames)                         { tail = frames; }
+    void setTail (torq::int64 frames)                         { tail = frames; }
 
     /** Input monitoring, on the audio thread before each block: this cycle's input, its channels
         going to the tracks the layout says (none: off). It is kept in order, so however the
         transport's resampler splits its reads, the input plays through as one stream. */
-    void feedLive (const SessionMixer::Live& layout, const juce::AudioBuffer<float>& input, int numFrames);
+    void feedLive (const SessionMixer::Live& layout, const torq::AudioBuffer<float>& input, int numFrames);
 
     /** While stopped: the live input alone (the clips silent) through the session at the cursor. */
-    void renderLive (const juce::AudioSourceChannelInfo&);
+    void renderLive (const torq::AudioSourceChannelInfo&);
 
     /** While stopped, with no live input: the clips silent through the session at the cursor, so
         an instrument played live sounds. */
-    void renderIdle (const juce::AudioSourceChannelInfo&);
+    void renderIdle (const torq::AudioSourceChannelInfo&);
 
     /** Scrubbing the stopped session: adds the scrubber's sound of the mix to the first two channels
         of the buffer's first numFrames. The mix is the clips through their tracks' volume, pan,
@@ -111,7 +111,7 @@ public:
         shorter than that (filters, short look-ahead) sound as when played, longer ones (reverb
         tails, slow release) only with what that much of the mix leaves in them. Playing after
         scrubbing starts them afresh. Audio thread. */
-    void scrub (Scrubber&, double deviceRate, juce::AudioBuffer<float>&, int numFrames, bool effects = true);
+    void scrub (Scrubber&, double deviceRate, torq::AudioBuffer<float>&, int numFrames, bool effects = true);
 
     /** Plays the session to MIDI out as it mixes (each run of frames that plays), or null. */
     void setMidiOut (MidiOut::Player* p)                      { midiOut = p; }
@@ -127,57 +127,60 @@ public:
     void setSurroundChannel (int first)                       { surroundChannel = first; }
 
     /** The loop set by setLoop (start, end; end <= start: none). */
-    std::pair<juce::int64, juce::int64> getLoop() const noexcept { return { loopStart.load(), loopEnd.load() }; }
+    std::pair<torq::int64, torq::int64> getLoop() const noexcept { return { loopStart.load(), loopEnd.load() }; }
 
     /** Counts the blocks the transport has asked for (audio thread). */
     int getBlocksRead() const noexcept                         { return blocksRead; }
 
     void prepareToPlay (int blockSize, double) override;
     void releaseResources() override                          {}
-    void getNextAudioBlock (const juce::AudioSourceChannelInfo&) override;
+    void getNextAudioBlock (const torq::AudioSourceChannelInfo&) override;
 
-    void setNextReadPosition (juce::int64 frame) override    { position = frame; }
-    juce::int64 getNextReadPosition() const override         { return position; }
+    void setNextReadPosition (torq::int64 frame) override    { position = frame; }
+    torq::int64 getNextReadPosition() const override         { return position; }
     /** The session's length, or the stop frame when that is later (recording past the end). */
-    juce::int64 getTotalLength() const override              { return juce::jmax (session.getState()->getLength(), stopFrame.load()) + tail.load(); }
+    torq::int64 getTotalLength() const override              { return torq::jmax (session.getState()->getLength(), stopFrame.load()) + tail.load(); }
     bool isLooping() const override                           { return false; }
 
 private:
     Session& session;
     SessionMixer::Inserts& inserts;
+    MidiIn::PreviewLoop* previewMidi = nullptr;
+    torq::MidiBuffer previewBlock;
     Session::State state;                  // audio thread's own reference
-    std::atomic<MidiOut::Player*> midiOut { nullptr };
-    juce::uint32 stateVersion = 0;
+    MidiOut::Player* midiOut = nullptr;
+    torq::uint32 stateVersion = 0;
     SessionMixer::Buffers buffers, scrubBuffers;
-    juce::AudioBuffer<float> scrubMix;          // the mix with effects rendered for scrubbing: frames [scrubFrom, scrubTo)
-    juce::int64 scrubFrom = 0, scrubTo = -1;    // scrubTo < scrubFrom: none, the effects to be primed
+    torq::AudioBuffer<float> scrubMix;          // the mix with effects rendered for scrubbing: frames [scrubFrom, scrubTo)
+    torq::int64 scrubFrom = 0, scrubTo = -1;    // scrubTo < scrubFrom: none, the effects to be primed
     const SessionState* scrubState = nullptr;   // the state it was rendered from
-    juce::int64 nextFrame = -1;            // where the last block ended; anything else is a jump
+    torq::int64 nextFrame = -1;            // where the last block ended; anything else is a jump
     int chainEntry = -1;                   // the arrangement chain's entry playing (audio thread), or -1
     bool chainDone = false;                // played past the chain's last entry, until a jump
-    std::atomic<juce::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
+    std::atomic<torq::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
     std::atomic<int> surroundChannel { -1 };
 
     // Input monitoring (audio thread): a FIFO of input frames, and a block taken from it.
     SessionMixer::Live live;
     int liveRead = 0, liveCount = 0, blocksRead = 0;
-    juce::AudioBuffer<float> liveRing, liveBlock;
+    torq::AudioBuffer<float> liveRing, liveBlock;
 
     void refreshState();
-    bool playChain (const juce::AudioSourceChannelInfo&);
+    void preparePreviewMidi (int numFrames);
+    bool playChain (const torq::AudioSourceChannelInfo&);
     const SessionMixer::Live* takeLive (int numFrames, bool clips);
-    void renderRun (juce::int64 start, const juce::AudioSourceChannelInfo&, int destStart, int numFrames);
+    void renderRun (torq::int64 start, const torq::AudioSourceChannelInfo&, int destStart, int numFrames);
 };
 
 //==============================================================================
 /** Plays the document, or the multitrack session, as the source node of the processing graph. */
 class MidiLearn;
 
-class DocumentPlayerProcessor final : public juce::AudioProcessor
+class DocumentPlayerProcessor final : public torq::AudioProcessor
 {
 public:
     /** The live MIDI the session's instruments hear (the engine's); without one, its own, idle. */
-    DocumentPlayerProcessor (AudioDocument&, Session&, SessionMixer::Inserts&, MidiIn::Live* = nullptr);
+    DocumentPlayerProcessor (AudioDocument&, Session&, SessionMixer::Inserts&, MidiIn::Live* = nullptr, MidiIn::PreviewLoop* = nullptr);
     ~DocumentPlayerProcessor() override;
 
     enum class Mode { document, session };
@@ -198,16 +201,16 @@ public:
     double getSourceRate() const noexcept         { return sourceRate; }
 
     /** Plays from start; stops by itself at stopFrame (-1 = the end). */
-    void play (juce::int64 startFrame, juce::int64 stopFrame);
+    void play (torq::int64 startFrame, torq::int64 stopFrame);
 
     /** Moves where the play stops by itself (-1 = the end) while it goes on: a loop that follows
         a selection moves the stop to the selection's new end, so the sound carries on past the old one. */
-    void setStopFrame (juce::int64 frame)         { stopAt = frame; source.setStopFrame (frame); sessionSource.setStopFrame (frame); }
+    void setStopFrame (torq::int64 frame)         { stopAt = frame; source.setStopFrame (frame); sessionSource.setStopFrame (frame); }
 
     /** Plays [start, end) of the document or session over and over once it gets there, until
         clearLoop() or the mode changes. The played frame keeps counting on through each pass, so
         frame f of pass k (from 0) is played frame f + k * (end - start). */
-    void setLoop (juce::int64 start, juce::int64 end);
+    void setLoop (torq::int64 start, torq::int64 end);
 
     /** Panic: every instrument gets an off for each note it was given, then All Notes Off and All
         Sound Off, the next time it runs (as when playback stops), so a note left sounding by an
@@ -220,12 +223,12 @@ public:
     void clearLoop()                                       { setLoop (0, 0); }
     void pause()                                  { transport.stop(); }
     bool isPlaying() const                        { return transport.isPlaying(); }
-    juce::int64 getPositionFrames() const;
-    void setPositionFrames (juce::int64);
-    juce::int64 getStopFrame() const noexcept     { return stopAt; }
+    torq::int64 getPositionFrames() const;
+    void setPositionFrames (torq::int64);
+    torq::int64 getStopFrame() const noexcept     { return stopAt; }
 
     /** Where the last play() started. */
-    juce::int64 getStartFrame() const noexcept    { return startedAt; }
+    torq::int64 getStartFrame() const noexcept    { return startedAt; }
 
     /** How late the sound leaves after the player, in device frames: the latency of the effects it
         plays through (the preview and the rack), set by the engine as the graph reports it. The
@@ -236,17 +239,17 @@ public:
 
     /** How long the device holds the sound before it is heard, in device frames (set by the engine
         when the device starts). Only the playhead allows for it: the tail doesn't need to. */
-    void setDeviceLatency (int deviceFrames)      { deviceLatency = juce::jmax (0, deviceFrames); }
+    void setDeviceLatency (int deviceFrames)      { deviceLatency = torq::jmax (0, deviceFrames); }
 
     /** Plays the session to MIDI out, or null; its messages leave when the audio they go with is
         heard: after the rack's latency and the device's output latency (device frames). */
     void setMidiOut (MidiOut::Player* p)          { midiOut = p; sessionSource.setMidiOut (p); }
-    void setMidiOutDelay (int deviceFrames)       { midiOutDelay = juce::jmax (0, deviceFrames); }
+    void setMidiOutDelay (int deviceFrames)       { midiOutDelay = torq::jmax (0, deviceFrames); }
 
     /** The document or session frame sounding now: the frames played since play() began (round the
         loop, like the played frame) less the output latency; the start itself while the effects
         are still filling. What the playhead and the transport's time show. */
-    juce::int64 getHeardFrame() const;
+    torq::int64 getHeardFrame() const;
 
     /** The metronome: while the session plays, a click on each beat of its tempo (accented on the
         first beat of each bar) goes out on the player's second output, Click (channels 2 and 3),
@@ -255,12 +258,12 @@ public:
     bool isMetronomeOn() const noexcept           { return metronome.load(); }
 
     /** A count-in: clicks before this session frame even with the metronome off (-1: none). */
-    void setCountIn (juce::int64 endFrame)        { countInEnd = endFrame; }
+    void setCountIn (torq::int64 endFrame)        { countInEnd = endFrame; }
 
     /** Auditioning a file before it is opened: plays it once from its start, as it is (at its own
         rate, converted to the device's), on the second output with the click, so it skips the
         effects rack and leaves the document or session where it was. nullptr stops it. */
-    void audition (std::unique_ptr<juce::AudioFormatReader>);
+    void audition (std::unique_ptr<torq::AudioFormatReader>);
     bool isAuditioning() const                    { return auditioner.isPlaying(); }
 
     /** Scrubbing the document, or the session (SessionSource::scrub), while it is stopped (see
@@ -274,7 +277,7 @@ public:
         callback numbers its (active) inputs. */
     struct MonitoredTrack
     {
-        juce::uint32 trackId = 0;
+        torq::uint32 trackId = 0;
         int firstInput = 0, numInputs = 0;
     };
 
@@ -291,30 +294,30 @@ public:
         advances it by each block it plays, so a recorder running later in the same device cycle can
         tell which frames went out (the resampler reads a few frames ahead of the source position).
         Counts device frames, which are document frames only when the two rates match. */
-    const std::atomic<juce::int64>& getPlayedFrame() const noexcept { return playedFrame; }
+    const std::atomic<torq::int64>& getPlayedFrame() const noexcept { return playedFrame; }
 
     //==============================================================================
-    const juce::String getName() const override   { return "Document Player"; }
+    const torq::String getName() const override   { return "Document Player"; }
     void prepareToPlay (double sampleRate, int blockSize) override;
     void releaseResources() override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     double getTailLengthSeconds() const override  { return 0.0; }
     bool acceptsMidi() const override             { return false; }
     bool producesMidi() const override            { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override               { return false; }
     int getNumPrograms() override                 { return 1; }
     int getCurrentProgram() override              { return 0; }
     void setCurrentProgram (int) override         {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
 private:
     double modeRate() const;
-    juce::int64 latencyFrames() const;   // the output latency in the source's frames
+    torq::int64 latencyFrames() const;   // the output latency in the source's frames
     void updateTail();
 
     AudioDocument& document;
@@ -322,10 +325,11 @@ private:
     SessionMixer::Inserts& inserts;
     MidiIn::Live ownLive;                  // before liveMidi, which may refer to it
     MidiIn::Live& liveMidi;
+    MidiIn::PreviewLoop* previewMidi = nullptr;
     DocumentSource source { document };
     SessionSource sessionSource;
-    std::atomic<Mode> mode { Mode::document };
-    juce::MidiBuffer liveBlock;            // this block's live MIDI
+    Mode mode = Mode::document;
+    torq::MidiBuffer liveBlock;            // this block's live MIDI
     bool wasPlaying = false;               // the audio thread's: the transport played the last block
 
 public:
@@ -335,41 +339,41 @@ public:
     static constexpr int clickChannel = firstInterfaceChannel + SessionTrack::maxDeviceOutputs;
 
 private:
-    juce::AudioTransportSource transport;
-    juce::int64 stopAt = -1, startedAt = 0;
-    std::atomic<int> separateOutputs { -1 };   // see setSeparateOutputs
-    std::atomic<double> sourceRate { 0.0 };
-    std::atomic<juce::int64> playedFrame { 0 }, playStart { 0 };   // playStart: where play() or a seek began
+    torq::AudioTransportSource transport;
+    torq::int64 stopAt = -1, startedAt = 0;
+    int separateOutputs = -1;   // see setSeparateOutputs
+    double sourceRate = 0.0;
+    std::atomic<torq::int64> playedFrame { 0 }, playStart { 0 };   // playStart: where play() or a seek began
     std::atomic<bool> silenceAsked { false };  // silenceInstruments(): acted on at the audio thread's next block
     std::atomic<bool> loopChanged { false };   // the loop was changed while playing: the played frame is counted afresh from where the source is
     void countFromSource();
     std::atomic<int> outputLatency { 0 }, deviceLatency { 0 }, midiOutDelay { 0 };
-    std::atomic<MidiOut::Player*> midiOut { nullptr };
-    juce::TimeSliceThread auditionThread { "Audition" };
-    std::unique_ptr<juce::AudioFormatReaderSource> auditionSource;   // before the transport playing it
-    juce::AudioTransportSource auditioner;
-    juce::AudioBuffer<float> auditionBuffer;
+    MidiOut::Player* midiOut = nullptr;
+    torq::TimeSliceThread auditionThread { "Audition" };
+    std::unique_ptr<torq::AudioFormatReaderSource> auditionSource;   // before the transport playing it
+    torq::AudioTransportSource auditioner;
+    torq::AudioBuffer<float> auditionBuffer;
     SessionMixer::Levels levels;
     Scrubber scrubber;
     AudioDocument::Snapshot scrubSnapshot;     // audio thread's own reference
-    juce::uint32 scrubVersion = 0;
+    torq::uint32 scrubVersion = 0;
     std::atomic<bool> metronome { false };
-    std::atomic<juce::int64> countInEnd { -1 };
+    std::atomic<torq::int64> countInEnd { -1 };
     Session::State clickState;                 // audio thread's own reference, for the tempo
-    juce::uint32 clickVersion = 0;
-    void addClicks (juce::AudioBuffer<float>&, juce::int64 firstFrame, int numFrames);
+    torq::uint32 clickVersion = 0;
+    void addClicks (torq::AudioBuffer<float>&, torq::int64 firstFrame, int numFrames);
 
-    juce::SpinLock monitoredLock;
+    torq::SpinLock monitoredLock;
     std::array<MonitoredTrack, SessionMixer::Live::maxTracks> monitored;   // guarded by the lock
     int numMonitored = 0;
     std::array<MonitoredTrack, SessionMixer::Live::maxTracks> monitorTracks;   // audio thread's copy
     int numMonitorTracks = 0;
-    juce::AudioBuffer<float> monitorInput;     // audio thread: this cycle's input, two channels a track
+    torq::AudioBuffer<float> monitorInput;     // audio thread: this cycle's input, two channels a track
     SessionMixer::Live monitorLayout;
     int monitorFrames = 0;
     double deviceRate = 0.0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DocumentPlayerProcessor)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DocumentPlayerProcessor)
 };
 
 //==============================================================================
@@ -378,48 +382,48 @@ private:
 
     All public methods must be called on the message thread.
 */
-class AudioEngine final : public juce::ChangeBroadcaster,
-                          private juce::ChangeListener,
-                          private juce::AudioProcessorListener,
-                          private juce::MidiInputCallback
+class AudioEngine final : public torq::ChangeBroadcaster,
+                          private torq::ChangeListener,
+                          private torq::AudioProcessorListener,
+                          private torq::MidiInputCallback
 {
 public:
     AudioEngine();
     ~AudioEngine() override;
 
     /** Opens the audio device, restoring the saved setup when there is one that names a device. */
-    juce::String openDevice (const juce::XmlElement* savedState);
+    torq::String openDevice (const torq::XmlElement* savedState);
 
     /** A saved device setup, or null when it names no device, as one saved while none was open
         does: restoring that would open nothing, where no setup opens the default device. */
-    static const juce::XmlElement* namingADevice (const juce::XmlElement* savedState);
+    static const torq::XmlElement* namingADevice (const torq::XmlElement* savedState);
     bool isDeviceOpen() const noexcept            { return deviceOpen; }
 
     /** Asks the audio system for the output device a saved setup names (or the default one), with
         a device object of its own and from whatever thread calls it: the calls that wait when the
         system's audio service doesn't answer, made where waiting holds nothing up, so openDevice
         afterwards doesn't wait. Returns the device's name, or "" when there is none. */
-    static juce::String probeDevice (const juce::XmlElement* savedState);
+    static torq::String probeDevice (const torq::XmlElement* savedState);
 
-    juce::AudioDeviceManager deviceManager;
-    juce::AudioFormatManager formatManager;
-    juce::AudioPluginFormatManager pluginFormatManager;
-    juce::KnownPluginList knownPlugins;
+    torq::AudioDeviceManager deviceManager;
+    torq::AudioFormatManager formatManager;
+    torq::AudioPluginFormatManager pluginFormatManager;
+    torq::KnownPluginList knownPlugins;
 
     AudioDocument document;
     Session session;
     DocumentPlayerProcessor& getPlayer()          { return *player; }
 
     /** Loads a file into the document. Returns an error message, or empty on success. */
-    juce::String openFile (const juce::File& file);
+    torq::String openFile (const torq::File& file);
 
     /** Takes a file already read (by openFile, or on another thread) into the document. Returns
         its error, or empty on success. */
-    juce::String adoptFile (const juce::File& file, AudioFileIO::Loaded);
+    torq::String adoptFile (const torq::File& file, AudioFileIO::Loaded);
 
     /** A new, unsaved file of `frames` frames of silence takes the document's place: `channels`
         channels at `sampleRate`, to be saved at `bitDepth` (16, 24 or 32 for float). */
-    void newDocument (int channels, double sampleRate, int bitDepth, juce::int64 frames);
+    void newDocument (int channels, double sampleRate, int bitDepth, torq::int64 frames);
 
     /** Brings another document into the editor in place of the open one, which goes into
         `other` (switching between open files). Playback pauses. */
@@ -427,7 +431,7 @@ public:
 
     /** Plays a file once from its start without opening it (see DocumentPlayerProcessor::audition).
         Returns false, with nothing playing, when it can't be read; an empty File stops it. */
-    bool auditionFile (const juce::File&);
+    bool auditionFile (const torq::File&);
 
     //==============================================================================
     /** Output routing: the rack's stereo output goes to device output channels
@@ -437,7 +441,7 @@ public:
 
     /** The interface outputs a session's tracks and buses play out of, and a 5.1 master's C, LFE,
         Ls and Rs from surroundFrom on (when not -1). */
-    static juce::BigInteger deviceOutputsOf (const SessionState&, int surroundFrom = -1);
+    static torq::BigInteger deviceOutputsOf (const SessionState&, int surroundFrom = -1);
 
     /** A file with more than two channels: false folds 5.1 down to the output pair (other files play
         their first two channels there); true plays the first two on the pair and the rest on the
@@ -456,18 +460,18 @@ public:
     /** True when this device output (from 0) is fed by the last of the rack's copies for its pair,
         or by the last slot when that slot links the channels itself. */
     bool playsThroughRack (int deviceChannel) const;
-    juce::StringArray getDeviceOutputChannelNames() const;
+    torq::StringArray getDeviceOutputChannelNames() const;
 
     //==============================================================================
     /** Recording input: numChannels (1 or 2) device inputs from firstChannel (absolute index),
         or none when numChannels is 0. Turns those inputs on (and only those); macOS asks for
         microphone access the first time. Returns an error message, or empty on success. */
-    juce::String setInput (int firstChannel, int numChannels);
+    torq::String setInput (int firstChannel, int numChannels);
     int getInputFirstChannel() const              { return inputFirstChannel; }
     int getInputNumChannels() const               { return inputNumChannels; }
 
     /** The input channel names of the device in use, even before any input is on. */
-    juce::StringArray getDeviceInputChannelNames() const;
+    torq::StringArray getDeviceInputChannelNames() const;
 
     Recorder& getRecorder()                       { return *recorder; }
 
@@ -475,7 +479,7 @@ public:
         the recording input gets a recorder of its own, run after the player like the first, and
         its channels are turned on too. Call while not recording; does nothing when they are the
         same as before. Returns an error message, or empty on success. */
-    juce::String setTrackInputs (const std::vector<TrackInput>&);
+    torq::String setTrackInputs (const std::vector<TrackInput>&);
 
     /** The recorder for a track's input: the first one for the default input (or its channels),
         else one made by setTrackInputs; nullptr when there is none. */
@@ -492,13 +496,13 @@ public:
 
     /** The newest frames of what went to the outputs (stereo, up to 16,384 frames), oldest first,
         for the analysis panels. */
-    void copyRecentOutput (juce::AudioBuffer<float>& dest) const;
+    void copyRecentOutput (torq::AudioBuffer<float>& dest) const;
 
     /** The device's sample rate, or 0 with no device open. */
     double getOutputSampleRate() const;
 
     /** Input monitoring: these tracks play what comes in on their inputs (none: off). */
-    void setMonitoredTracks (const std::vector<std::pair<juce::uint32, TrackInput>>&);
+    void setMonitoredTracks (const std::vector<std::pair<torq::uint32, TrackInput>>&);
 
     /** Frames from a document frame leaving the player to the same moment arriving back at the
         recorder: device output and input latency (each including a buffer) plus the rack's latency. */
@@ -514,21 +518,21 @@ public:
 
     //==============================================================================
     int getNumRackSlots() const                   { return (int) rack.size(); }
-    juce::AudioPluginInstance* getRackPlugin (int index) const;
+    torq::AudioPluginInstance* getRackPlugin (int index) const;
     bool isRackSlotBypassed (int index) const;
     void setRackSlotBypassed (int index, bool shouldBeBypassed);
     void moveRackSlot (int fromIndex, int toIndex);
 
     /** Called before a plug-in is removed so its editor window can be closed first. */
-    std::function<void (juce::AudioProcessor*)> onPluginAboutToBeRemoved;
+    std::function<void (torq::AudioProcessor*)> onPluginAboutToBeRemoved;
 
     /** Called with the names of effects (a 5.1 track's, or the rack's) that couldn't be opened again
         for the channels past L and R (which then play silence through them). */
-    std::function<void (const juce::StringArray&)> onEffectsNotCopied;
+    std::function<void (const torq::StringArray&)> onEffectsNotCopied;
 
     /** Gives the copies of this effect (a 5.1 track's, or the rack's for the channels past L and R)
         its whole state again (after its window closes). */
-    void refreshEffectCopies (const juce::AudioProcessor&);
+    void refreshEffectCopies (const torq::AudioProcessor&);
 
     /** The rack's copies for the channels played to their own outputs past L and R (Play Surround to
         Separate Outputs): one per slot for each further pair (two for 5.1). */
@@ -538,17 +542,17 @@ public:
         compressor and limiter, their main bus widened); they have no copies. */
     int getNumRackSlotsLinking() const;
 
-    using AddCallback = std::function<void (const juce::String& error)>;
-    void addPlugin (const juce::PluginDescription& description, AddCallback onDone);
+    using AddCallback = std::function<void (const torq::String& error)>;
+    void addPlugin (const torq::PluginDescription& description, AddCallback onDone);
 
     /** Makes a plug-in instance for use outside the rack (an instrument on the bench), its buses
         enabled, calling back on the message thread with it or an error. Asynchronous, as AUv3 needs. */
-    void createPlugin (const juce::PluginDescription&, double rate,
-                       std::function<void (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& error)>);
+    void createPlugin (const torq::PluginDescription&, double rate,
+                       std::function<void (std::unique_ptr<torq::AudioPluginInstance>, const torq::String& error)>);
     void removeRackSlot (int index);
     void clearRack();
 
-    std::unique_ptr<juce::XmlElement> createRackXml() const;
+    std::unique_ptr<torq::XmlElement> createRackXml() const;
 
     /** Whether the rack's effects play after the player: in the editor, yes; for a session, no,
         since its master track's effects take their place. */
@@ -557,39 +561,42 @@ public:
 
     /** Previewing an effect: the player goes through this one before the rack, until it is
         replaced or cleared (nullptr). It is prepared at the device's rate. Not saved with the rack. */
-    void setPreviewEffect (std::unique_ptr<juce::AudioPluginInstance>);
-    juce::AudioPluginInstance* getPreviewEffect() const;
+    void setPreviewEffect (std::unique_ptr<torq::AudioPluginInstance>);
+    torq::AudioPluginInstance* getPreviewEffect() const;
 
     /** The preview effect left out (the audio plays as it is) or put back. */
     void setPreviewBypassed (bool);
     bool isPreviewBypassed() const;
-    void loadRackXml (const juce::XmlElement& xml, AddCallback onDone);
+    void loadRackXml (const torq::XmlElement& xml, AddCallback onDone);
 
     //==============================================================================
     /** Each session track's effects. Read them here; change them through the methods below. */
     const TrackEffects& getTrackEffects() const   { return trackEffects; }
     TrackEffects& getTrackEffects() noexcept      { return trackEffects; }
-    juce::AudioPluginFormatManager& getPluginFormats() noexcept { return pluginFormatManager; }
+    torq::AudioPluginFormatManager& getPluginFormats() noexcept { return pluginFormatManager; }
 
     /** MIDI played live (the MIDI inputs the audio settings turn on, and the on-screen keyboard),
         heard by the instrument of the track set on it, and recorded by it. */
     MidiIn::Live& getLiveMidi() noexcept       { return liveMidi; }
 
+    /** Live looping MIDI feed for Sequence Library preview through the selected track's instrument. */
+    MidiIn::PreviewLoop& getPreviewMidi() noexcept { return previewMidi; }
+
     /** Turns on every MIDI input there is, unless the saved device state names any (then those). */
-    void enableMidiInputs (const juce::XmlElement* savedState);
+    void enableMidiInputs (const torq::XmlElement* savedState);
 
     /** Creates the plug-in at the session's rate and adds it to the end of the track's chain. */
-    void addTrackPlugin (juce::uint32 trackId, const juce::PluginDescription&, AddCallback onDone);
+    void addTrackPlugin (torq::uint32 trackId, const torq::PluginDescription&, AddCallback onDone);
 
     /** Gives the track's instrument a saved state (an instrument preset); false when it has none. */
-    bool setInstrumentState (juce::uint32 trackId, const juce::MemoryBlock& state);
+    bool setInstrumentState (torq::uint32 trackId, const torq::MemoryBlock& state);
 
     /** Changes a track's instrument in place (message thread) and keeps its copies in step: false when
         the track has none or `change` didn't change it. */
-    bool changeInstrument (juce::uint32 trackId, const std::function<bool (juce::AudioPluginInstance&)>& change);
-    void removeTrackPlugin (juce::uint32 trackId, int slot);
-    void setTrackPluginBypassed (juce::uint32 trackId, int slot, bool);
-    void moveTrackPlugin (juce::uint32 trackId, int from, int to);
+    bool changeInstrument (torq::uint32 trackId, const std::function<bool (torq::AudioPluginInstance&)>& change);
+    void removeTrackPlugin (torq::uint32 trackId, int slot);
+    void setTrackPluginBypassed (torq::uint32 trackId, int slot, bool);
+    void moveTrackPlugin (torq::uint32 trackId, int from, int to);
 
     /** Removes every track's effects (for a new session). */
     void clearTrackEffects();
@@ -597,26 +604,26 @@ public:
     /** Hears the track effects' parameters moved in their windows (TrackEffects::onParameterTouched),
         and holds one off its envelope while it is touched. */
     void setTrackEffectsListener (std::function<void (const TrackEffects::ParameterTouch&)> listener) { trackEffects.onParameterTouched = std::move (listener); }
-    void setTrackEffectTouched (juce::uint32 trackId, juce::uint32 slotId, const juce::String& parameterId, bool touched)
+    void setTrackEffectTouched (torq::uint32 trackId, torq::uint32 slotId, const torq::String& parameterId, bool touched)
     {
         trackEffects.setTouched (trackId, slotId, parameterId, touched);
     }
 
     /** MIDI out: the port (a device identifier) that gets MIDI clock and transport, or empty for none. */
-    void setMidiClockPort (const juce::String& identifier);
-    juce::String getMidiClockPort() const         { return midiPlayer.getClockPort(); }
+    void setMidiClockPort (const torq::String& identifier);
+    torq::String getMidiClockPort() const         { return midiPlayer.getClockPort(); }
 
     /** MIDI learn: offered each message from the MIDI inputs first; what it takes doesn't reach the instruments (null: none). */
     void setMidiLearn (MidiLearn* l)              { midiLearn = l; }
 
     /** A MIDI input whose messages don't play the instruments (a control surface's), by identifier; empty for none. */
-    void setControlSurfaceInput (const juce::String& identifier);
+    void setControlSurfaceInput (const torq::String& identifier);
 
     /** Told the names of MIDI output ports that could not be opened (message thread). */
-    std::function<void (const juce::StringArray&)> onMidiPortsFailed;
+    std::function<void (const torq::StringArray&)> onMidiPortsFailed;
 
     /** Restores track effects from session file EFFECTS elements, by track id, one after another. */
-    void loadTrackEffects (std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> effects, AddCallback onDone);
+    void loadTrackEffects (std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> effects, AddCallback onDone);
 
     /** True from a loadTrackEffects until its plug-ins are all in (or the load was given up):
         until then the tracks' chains are not yet what the session holds. */
@@ -625,7 +632,7 @@ public:
     /** The same into other track effects (a Sequencer's own), made at this rate. The loading
         stops (without calling back) when the engine goes, or when *intoAlive turns false, which
         their owner sets before they go. */
-    void loadEffectsInto (TrackEffects&, double rate, std::map<juce::uint32, std::shared_ptr<juce::XmlElement>> effects, AddCallback onDone,
+    void loadEffectsInto (TrackEffects&, double rate, std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> effects, AddCallback onDone,
                           std::shared_ptr<const bool> intoAlive = nullptr);
 
     /** A channel-strip preset (TrackTemplate::apply) onto a track: its settings, sends and output
@@ -633,44 +640,45 @@ public:
         outside the undo steps as every change of effects is. Calls back once the effects are in,
         with what couldn't be loaded and the buses not found (empty when all went). False, with
         nothing done, when the preset can't apply to the track. */
-    bool applyChannelStrip (juce::uint32 trackId, const juce::XmlElement& strip, AddCallback onDone);
+    bool applyChannelStrip (torq::uint32 trackId, const torq::XmlElement& strip, AddCallback onDone);
 
     /** Turns on the interface outputs and inputs the hardware inserts use, on the tracks and in
         the rack (called when effects are added or loaded and when an insert's pairs change). */
     void updateInsertChannels();
 
 private:
-    using Node = juce::AudioProcessorGraph::Node;
+    using Node = torq::AudioProcessorGraph::Node;
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
-    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
-    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
-    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
+    void handleIncomingMidiMessage (torq::MidiInput*, const torq::MidiMessage&) override;
+    void audioProcessorParameterChanged (torq::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (torq::AudioProcessor*, const ChangeDetails&) override;
     void rebuildConnections();
     bool turnOnOutputPair();                // true when the pair was off and is now asked for
-    juce::String deviceSignature() const;   // the device in use, its rate, block size and channels
-    juce::String lastDeviceSignature;       // as of the last change handled
-    std::map<juce::uint32, int> wideTracks; // the 5.1 and 7.1 tracks (and their channels) the track effects were last told of
+    torq::String deviceSignature() const;   // the device in use, its rate, block size and channels
+    torq::String lastDeviceSignature;       // as of the last change handled
+    std::map<torq::uint32, int> wideTracks; // the 5.1 and 7.1 tracks (and their channels) the track effects were last told of
 
     void updateWideTracks();
     void updateMidiOut();
-    void addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr<juce::XmlElement>>> slots,
-                            size_t next, juce::StringArray errors, AddCallback onDone);
+    void addPluginsFromXml (std::shared_ptr<std::vector<std::unique_ptr<torq::XmlElement>>> slots,
+                            size_t next, torq::StringArray errors, AddCallback onDone);
     double currentSampleRate() const;
-    juce::String inputDeviceNameFor (const juce::AudioDeviceManager::AudioDeviceSetup&) const;
+    torq::String inputDeviceNameFor (const torq::AudioDeviceManager::AudioDeviceSetup&) const;
     int currentBlockSize() const;
 
     TrackEffects trackEffects;   // before the graph: the player in it uses them
     MidiIn::Live liveMidi;    // likewise
+    MidiIn::PreviewLoop previewMidi;   // likewise
     MidiOut::Sender midiSender;                   // likewise
     MidiOut::Player midiPlayer { midiSender };
-    juce::StringArray midiPortsUsed;              // the ports last opened
+    torq::StringArray midiPortsUsed;              // the ports last opened
     std::atomic<MidiLearn*> midiLearn { nullptr };
-    juce::SpinLock surfaceInputLock;
-    juce::String surfaceInput;                     // under the lock
-    std::set<juce::uint32> midiSources;           // the tracks whose plug-ins' MIDI another plays, as last told
-    juce::AudioProcessorGraph graph;
-    juce::AudioProcessorPlayer graphPlayer;
+    torq::SpinLock surfaceInputLock;
+    torq::String surfaceInput;                     // under the lock
+    std::set<torq::uint32> midiSources;           // the tracks whose plug-ins' MIDI another plays, as last told
+    torq::AudioProcessorGraph graph;
+    torq::AudioProcessorPlayer graphPlayer;
     DocumentPlayerProcessor* player = nullptr;
     Node::Ptr playerNode, outputNode, meterNode, previewNode;
     class MasterMeter;
@@ -682,23 +690,23 @@ private:
     int extraChannels() const;
     void updateRackCopies();
     int outputPairFirstChannel = 0;
-    juce::BigInteger usedDeviceOutputs;   // the interface outputs the session's tracks, or the file's extra channels, play out of
+    torq::BigInteger usedDeviceOutputs;   // the interface outputs the session's tracks, or the file's extra channels, play out of
     bool surroundOutputs = false;
     int inputFirstChannel = 0, inputNumChannels = 0;
     std::unique_ptr<Recorder> recorder;
     std::vector<std::pair<TrackInput, std::unique_ptr<Recorder>>> extraRecorders;
     std::vector<TrackInput> requestedInputs;   // the last setTrackInputs, and the recording input then
     TrackInput requestedMain;
-    juce::BigInteger appliedInputs;            // the device's inputs on after they were last set
+    torq::BigInteger appliedInputs;            // the device's inputs on after they were last set
     bool trackInputsCurrent = false;
     bool deviceOpen = false;
-    juce::String applyInputChannels();
+    torq::String applyInputChannels();
     class MonitorTap;
     std::unique_ptr<MonitorTap> monitorTap;
-    std::unique_ptr<juce::AudioIODeviceCallback> insertCycle;   // the graph player inside the hardware inserts' cycle
-    juce::BigInteger insertOutputs, insertInputs;              // the pairs the hardware inserts use, as last turned on
+    std::unique_ptr<torq::AudioIODeviceCallback> insertCycle;   // the graph player inside the hardware inserts' cycle
+    torq::BigInteger insertOutputs, insertInputs;              // the pairs the hardware inserts use, as last turned on
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     std::shared_ptr<int> trackEffectsLoading = std::make_shared<int> (0);   // shared with each load under way
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };

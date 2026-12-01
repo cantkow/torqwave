@@ -15,10 +15,10 @@ SessionOverview::~SessionOverview()
 double SessionOverview::getTotalFrames() const
 {
     const auto s = engine.session.getState();
-    return juce::jmax ((double) s->getLength(), s->sampleRate * 60.0, view.getVisibleFrames().getEnd());
+    return torq::jmax ((double) s->getLength(), s->sampleRate * 60.0, view.getVisibleFrames().getEnd());
 }
 
-void SessionOverview::paintContent (juce::Graphics& g)
+void SessionOverview::paintContent (torq::Graphics& g)
 {
     const auto s = engine.session.getState();
     std::vector<int> shown;
@@ -28,7 +28,7 @@ void SessionOverview::paintContent (juce::Graphics& g)
             shown.push_back (t);
 
     // One band per shown track, at most four pixels each, filling the strip when there are many.
-    const auto band = shown.empty() ? 0.0f : juce::jmin (4.0f, (float) (getHeight() - 4) / (float) shown.size());
+    const auto band = shown.empty() ? 0.0f : torq::jmin (4.0f, (float) (getHeight() - 4) / (float) shown.size());
 
     for (size_t row = 0; row < shown.size(); ++row)
     {
@@ -39,12 +39,12 @@ void SessionOverview::paintContent (juce::Graphics& g)
         {
             g.setColour (c.muted ? Theme::faintText : TrackColours::of (c, track, t));
             const auto x0 = xFor ((double) c.position), x1 = xFor ((double) c.getEnd());
-            g.fillRect (juce::Rectangle<float> (x0, 2.0f + band * (float) row, juce::jmax (1.0f, x1 - x0), juce::jmax (1.0f, band - 1.0f)));
+            g.fillRect (torq::Rectangle<float> (x0, 2.0f + band * (float) row, torq::jmax (1.0f, x1 - x0), torq::jmax (1.0f, band - 1.0f)));
         }
     }
 }
 
-void SessionOverview::changeListenerCallback (juce::ChangeBroadcaster*)
+void SessionOverview::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     repaint();
 }

@@ -3,16 +3,16 @@
 
 namespace
 {
-    void set (juce::var& object, const juce::Identifier& name, const juce::var& value)
+    void set (torq::var& object, const torq::Identifier& name, const torq::var& value)
     {
         if (auto* o = object.getDynamicObject())
             o->setProperty (name, value);
     }
 
-    juce::var newObject()    { return juce::var (new juce::DynamicObject()); }
+    torq::var newObject()    { return torq::var (new torq::DynamicObject()); }
 }
 
-PluginCatalogue::PluginCatalogue (juce::File storeFile, const juce::var& knowledge)
+PluginCatalogue::PluginCatalogue (torq::File storeFile, const torq::var& knowledge)
     : file (std::move (storeFile))
 {
     load();
@@ -20,7 +20,7 @@ PluginCatalogue::PluginCatalogue (juce::File storeFile, const juce::var& knowled
     if (auto* list = knowledge["plugins"].getDynamicObject())
         for (auto& p : list->getProperties())
             if (const auto text = p.value["about"].toString().trim(); text.isNotEmpty())
-                shipped[p.name.toString()] = { text, p.value["written"].toString(), {}, juce::Time::fromISO8601 (p.value["reviewed"].toString()), true };
+                shipped[p.name.toString()] = { text, p.value["written"].toString(), {}, torq::Time::fromISO8601 (p.value["reviewed"].toString()), true };
 }
 
 PluginCatalogue::~PluginCatalogue()
@@ -28,14 +28,14 @@ PluginCatalogue::~PluginCatalogue()
     saveIfNeeded();
 }
 
-juce::File PluginCatalogue::defaultFile()
+torq::File PluginCatalogue::defaultFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                .getChildFile ("Torqwave").getChildFile ("Plug-in Catalogue.json");
 }
 
 //==============================================================================
-juce::var PluginCatalogue::parameterFacts (juce::AudioProcessorParameter& p, bool currentValue)
+torq::var PluginCatalogue::parameterFacts (torq::AudioProcessorParameter& p, bool currentValue)
 {
     auto entry = newObject();
     set (entry, "name", p.getName (100));
@@ -48,7 +48,7 @@ juce::var PluginCatalogue::parameterFacts (juce::AudioProcessorParameter& p, boo
 
     if (const auto choices = p.getAllValueStrings(); ! choices.isEmpty() && choices.size() <= 64)
     {
-        juce::Array<juce::var> c;
+        torq::Array<torq::var> c;
 
         for (auto& s : choices)
             c.add (s);
@@ -67,14 +67,14 @@ juce::var PluginCatalogue::parameterFacts (juce::AudioProcessorParameter& p, boo
     return entry;
 }
 
-int PluginCatalogue::parameterLimit (const juce::PluginDescription& d)
+int PluginCatalogue::parameterLimit (const torq::PluginDescription& d)
 {
     return d.pluginFormatName == BuiltInEffects::formatName ? std::numeric_limits<int>::max() : maxParameters;
 }
 
-juce::var PluginCatalogue::factsOf (juce::AudioPluginInstance& plugin)
+torq::var PluginCatalogue::factsOf (torq::AudioPluginInstance& plugin)
 {
-    juce::Array<juce::var> list;
+    torq::Array<torq::var> list;
     const auto& parameters = plugin.getParameters();
     const auto limit = parameterLimit (plugin.getPluginDescription());
 
@@ -90,10 +90,10 @@ juce::var PluginCatalogue::factsOf (juce::AudioPluginInstance& plugin)
     set (result, "latency", plugin.getLatencySamples());
 
     // Its presets, as the host sees them; a plug-in with one unnamed program has none to list.
-    juce::Array<juce::var> programs;
+    torq::Array<torq::var> programs;
     const auto programCount = plugin.getNumPrograms();
 
-    for (int i = 0; i < juce::jmin (programCount, maxPrograms); ++i)
+    for (int i = 0; i < torq::jmin (programCount, maxPrograms); ++i)
         if (const auto name = plugin.getProgramName (i).trim(); name.isNotEmpty())
             programs.add (name);
 
@@ -107,17 +107,17 @@ juce::var PluginCatalogue::factsOf (juce::AudioPluginInstance& plugin)
 }
 
 //==============================================================================
-juce::String PluginCatalogue::factsKey (const juce::PluginDescription& d)
+torq::String PluginCatalogue::factsKey (const torq::PluginDescription& d)
 {
     return d.createIdentifierString();
 }
 
-juce::String PluginCatalogue::understandingKey (const juce::PluginDescription& d)
+torq::String PluginCatalogue::understandingKey (const torq::PluginDescription& d)
 {
     return (d.manufacturerName.trim() + "|" + d.name.trim()).toLowerCase();
 }
 
-void PluginCatalogue::setFacts (const juce::PluginDescription& d, const juce::var& known)
+void PluginCatalogue::setFacts (const torq::PluginDescription& d, const torq::var& known)
 {
     auto entry = newObject();
     set (entry, "name", d.name);
@@ -125,7 +125,7 @@ void PluginCatalogue::setFacts (const juce::PluginDescription& d, const juce::va
     set (entry, "format", d.pluginFormatName);
     set (entry, "category", d.category);
     set (entry, "version", d.version);
-    set (entry, "read", juce::Time::getCurrentTime().toISO8601 (true));
+    set (entry, "read", torq::Time::getCurrentTime().toISO8601 (true));
     set (entry, "factsVersion", factsVersion);
 
     if (auto* from = known.getDynamicObject())
@@ -133,38 +133,38 @@ void PluginCatalogue::setFacts (const juce::PluginDescription& d, const juce::va
             set (entry, p.name, p.value);
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         facts[factsKey (d)] = entry;
     }
 
     changed();
 }
 
-void PluginCatalogue::setFactsFailed (const juce::PluginDescription& d, const juce::String& reason)
+void PluginCatalogue::setFactsFailed (const torq::PluginDescription& d, const torq::String& reason)
 {
     auto failed = newObject();
     set (failed, "error", reason);
     setFacts (d, failed);
 }
 
-bool PluginCatalogue::hasCurrentFacts (const juce::PluginDescription& d) const
+bool PluginCatalogue::hasCurrentFacts (const torq::PluginDescription& d) const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     const auto f = facts.find (factsKey (d));
     return f != facts.end() && f->second["version"].toString() == d.version && (int) f->second["factsVersion"] >= factsVersion;
 }
 
-juce::var PluginCatalogue::getFacts (const juce::PluginDescription& d) const
+torq::var PluginCatalogue::getFacts (const torq::PluginDescription& d) const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     const auto f = facts.find (factsKey (d));
-    return f != facts.end() ? f->second : juce::var();
+    return f != facts.end() ? f->second : torq::var();
 }
 
 //==============================================================================
-std::optional<PluginCatalogue::Understanding> PluginCatalogue::getUnderstanding (const juce::PluginDescription& d) const
+std::optional<PluginCatalogue::Understanding> PluginCatalogue::getUnderstanding (const torq::PluginDescription& d) const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     const auto key = understandingKey (d);
 
     if (const auto u = understandings.find (key); u != understandings.end())
@@ -176,10 +176,10 @@ std::optional<PluginCatalogue::Understanding> PluginCatalogue::getUnderstanding 
     return std::nullopt;
 }
 
-void PluginCatalogue::setUnderstanding (const juce::PluginDescription& d, Understanding u)
+void PluginCatalogue::setUnderstanding (const torq::PluginDescription& d, Understanding u)
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         if (u.text.trim().isEmpty())
             understandings.erase (understandingKey (d));
@@ -190,7 +190,7 @@ void PluginCatalogue::setUnderstanding (const juce::PluginDescription& d, Unders
     changed();
 }
 
-juce::String PluginCatalogue::summaryOf (const juce::PluginDescription& d) const
+torq::String PluginCatalogue::summaryOf (const torq::PluginDescription& d) const
 {
     const auto u = getUnderstanding (d);
 
@@ -200,22 +200,22 @@ juce::String PluginCatalogue::summaryOf (const juce::PluginDescription& d) const
     // The first sentence: up to a full stop followed by a space or the end, within 300 characters.
     const auto text = u->text.trim().replaceCharacters ("\r\n", "  ");
 
-    for (int i = 0; i < juce::jmin (text.length(), 300); ++i)
+    for (int i = 0; i < torq::jmin (text.length(), 300); ++i)
         if (text[i] == '.' && (i + 1 == text.length() || text[i + 1] == ' '))
             return text.substring (0, i + 1);
 
     return text.length() <= 300 ? text : text.substring (0, 300).trimEnd() + "...";
 }
 
-bool PluginCatalogue::needsUnderstanding (const juce::PluginDescription& d) const
+bool PluginCatalogue::needsUnderstanding (const torq::PluginDescription& d) const
 {
     return ! getUnderstanding (d).has_value();
 }
 
-void PluginCatalogue::forget (const juce::PluginDescription& d)
+void PluginCatalogue::forget (const torq::PluginDescription& d)
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         understandings.erase (understandingKey (d));
 
         for (auto f = facts.begin(); f != facts.end();)
@@ -232,20 +232,20 @@ void PluginCatalogue::forget (const juce::PluginDescription& d)
 
 int PluginCatalogue::getNumFacts() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     return (int) std::count_if (facts.begin(), facts.end(), [] (auto& f) { return ! f.second.hasProperty ("error"); });
 }
 
 int PluginCatalogue::getNumUnderstood() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     return (int) understandings.size();
 }
 
 //==============================================================================
 void PluginCatalogue::load()
 {
-    const auto parsed = juce::JSON::parse (file);
+    const auto parsed = torq::JSON::parse (file);
 
     if (auto* f = parsed["facts"].getDynamicObject())
         for (auto& p : f->getProperties())
@@ -254,7 +254,7 @@ void PluginCatalogue::load()
     if (auto* u = parsed["understanding"].getDynamicObject())
         for (auto& p : u->getProperties())
             understandings[p.name.toString()] = { p.value["text"].toString(), p.value["model"].toString(), p.value["version"].toString(),
-                                                  juce::Time::fromISO8601 (p.value["when"].toString()) };
+                                                  torq::Time::fromISO8601 (p.value["when"].toString()) };
 }
 
 bool PluginCatalogue::saveIfNeeded()
@@ -263,7 +263,7 @@ bool PluginCatalogue::saveIfNeeded()
     auto factsObject = newObject(), understandingObject = newObject();
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         if (! dirty)
             return true;
@@ -289,12 +289,12 @@ bool PluginCatalogue::saveIfNeeded()
     set (root, "understanding", understandingObject);
 
     file.getParentDirectory().createDirectory();
-    juce::TemporaryFile temp (file);
+    torq::TemporaryFile temp (file);
 
-    if (temp.getFile().replaceWithText (juce::JSON::toString (root, true)) && temp.overwriteTargetFileWithTemporary())
+    if (temp.getFile().replaceWithText (torq::JSON::toString (root, true)) && temp.overwriteTargetFileWithTemporary())
         return true;
 
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     dirty = true;   // tried again next time
     return false;
 }
@@ -302,7 +302,7 @@ bool PluginCatalogue::saveIfNeeded()
 void PluginCatalogue::changed()
 {
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         dirty = true;
     }
 

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Reverb.h"
 #include "TestUtils.h"
 #include "ReverbTests.h"
@@ -9,17 +9,17 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** The reverb of an impulse at frame 0 in seconds of stereo silence, the whole file processed. */
-    juce::AudioBuffer<float> impulseResponse (const RoomReverb::Settings& s, double seconds)
+    torq::AudioBuffer<float> impulseResponse (const RoomReverb::Settings& s, double seconds)
     {
-        juce::AudioBuffer<float> b (2, (int) (seconds * rate));
+        torq::AudioBuffer<float> b (2, (int) (seconds * rate));
         b.clear();
         b.setSample (0, 0, 1.0f);
         b.setSample (1, 0, 1.0f);
@@ -28,7 +28,7 @@ namespace
     }
 
     /** The level in dB of both channels over 50 ms from `at` seconds. */
-    double levelDb (const juce::AudioBuffer<float>& b, double at)
+    double levelDb (const torq::AudioBuffer<float>& b, double at)
     {
         const auto from = (int) (at * rate), n = (int) (0.05 * rate);
         double sum = 0.0;
@@ -112,14 +112,14 @@ void runReverbTests()
     }
 
     // Mix and width: no mix is the input bit for bit; no width makes the reverb the same on both sides.
-    juce::Random r (17);
-    juce::AudioBuffer<float> noise (2, 48000);
+    torq::Random r (17);
+    torq::AudioBuffer<float> noise (2, 48000);
 
     for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < noise.getNumSamples(); ++i)
             noise.setSample (ch, i, r.nextFloat() - 0.5f);
 
-    const auto noiseSnap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (noise));
+    const auto noiseSnap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (noise));
     {
         RoomReverb::Settings dry;
         dry.mixPercent = 0.0;
@@ -134,9 +134,9 @@ void runReverbTests()
 
         for (int i = 0; i < 48000; ++i)
         {
-            unchanged = unchanged && juce::exactlyEqual (same.getSample (0, i), noise.getSample (0, i)) && juce::exactlyEqual (same.getSample (1, i), noise.getSample (1, i));
-            together = together && juce::exactlyEqual (narrow.getSample (0, i), narrow.getSample (1, i));
-            apart = apart || ! juce::exactlyEqual (wide.getSample (0, i), wide.getSample (1, i));
+            unchanged = unchanged && torq::exactlyEqual (same.getSample (0, i), noise.getSample (0, i)) && torq::exactlyEqual (same.getSample (1, i), noise.getSample (1, i));
+            together = together && torq::exactlyEqual (narrow.getSample (0, i), narrow.getSample (1, i));
+            apart = apart || ! torq::exactlyEqual (wide.getSample (0, i), wide.getSample (1, i));
         }
 
         // Twenty seconds of decay on noise stays bounded.
@@ -164,9 +164,9 @@ void runReverbTests()
             for (int i = 12000; i < 48000; ++i)
             {
                 if (i < tailEnd)
-                    before = before || ! juce::exactlyEqual (out.getSample (ch, i), noise.getSample (ch, i));
+                    before = before || ! torq::exactlyEqual (out.getSample (ch, i), noise.getSample (ch, i));
                 else
-                    after = after && juce::exactlyEqual (out.getSample (ch, i), noise.getSample (ch, i));
+                    after = after && torq::exactlyEqual (out.getSample (ch, i), noise.getSample (ch, i));
             }
 
         RoomReverb::Settings bad;

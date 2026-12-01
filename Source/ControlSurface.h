@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Session.h"
 
 class AudioEngine;
@@ -23,28 +23,28 @@ namespace Mackie
     float dbOfPosition (float position) noexcept;
 
     /** A fader moved to a position (strip 0 to 7, or master): a pitch bend on its channel, 14 bits. */
-    juce::MidiMessage fader (int strip, float position);
+    torq::MidiMessage fader (int strip, float position);
 
     /** A fader the device moved: its strip and position, or nothing for another message. */
-    std::optional<std::pair<int, float>> faderMoved (const juce::MidiMessage&);
+    std::optional<std::pair<int, float>> faderMoved (const torq::MidiMessage&);
 
     /** A button's LED, lit or dark. */
-    juce::MidiMessage led (int note, bool on);
+    torq::MidiMessage led (int note, bool on);
 
     /** A button the device pressed or let go: its note and whether pressed, or nothing. */
-    std::optional<std::pair<int, bool>> button (const juce::MidiMessage&);
+    std::optional<std::pair<int, bool>> button (const torq::MidiMessage&);
 
     /** A V-pot turned: its strip and the ticks (positive clockwise), or nothing. */
-    std::optional<std::pair<int, int>> vpotTurned (const juce::MidiMessage&);
+    std::optional<std::pair<int, int>> vpotTurned (const torq::MidiMessage&);
 
     /** A V-pot's LED ring showing a pan (-1 left to +1 right) as a dot, with the centre LED lit at centre. */
-    juce::MidiMessage vpotRing (int strip, float pan);
+    torq::MidiMessage vpotRing (int strip, float pan);
 
     /** Text for the scribble strips: from a place (0 to 55 the top line, 56 to 111 the bottom one), ASCII only. */
-    juce::MidiMessage scribble (int place, const juce::String& text);
+    torq::MidiMessage scribble (int place, const torq::String& text);
 
     /** A strip's text, cut or padded to stripChars, ASCII only. */
-    juce::String stripText (const juce::String&);
+    torq::String stripText (const torq::String&);
 }
 
 /** A control moved from outside the app (a control surface, a MIDI-learned knob): as the
@@ -53,11 +53,11 @@ namespace Mackie
     else changes the setting (with the track's group) as an undo step merged while it moves. */
 namespace ExternalControl
 {
-    void move (AudioEngine&, MultitrackView* writer, juce::uint32 trackId, AutomationParameter, float value);
-    void release (MultitrackView* writer, juce::uint32 trackId, AutomationParameter);
+    void move (AudioEngine&, MultitrackView* writer, torq::uint32 trackId, AutomationParameter, float value);
+    void release (MultitrackView* writer, torq::uint32 trackId, AutomationParameter);
 
     /** Mute or solo turned on or off, as an undo step (with the track's group). */
-    void setSwitch (AudioEngine&, juce::uint32 trackId, bool solo, bool on);
+    void setSwitch (AudioEngine&, torq::uint32 trackId, bool solo, bool on);
 }
 
 //==============================================================================
@@ -66,9 +66,9 @@ namespace ExternalControl
     record arm, the transport, the scribble strips (each track's name, and its volume or pan as
     it moves), and motorised faders that follow automation as it plays. Messages from the device
     are handled on the message thread; what it shows is sent as it changes, 25 times a second. */
-class ControlSurface final : public juce::MidiInputCallback,
-                             private juce::AsyncUpdater,
-                             private juce::Timer
+class ControlSurface final : public torq::MidiInputCallback,
+                             private torq::AsyncUpdater,
+                             private torq::Timer
 {
 public:
     enum class Transport { play, stop, record, rewind, forward };
@@ -78,21 +78,21 @@ public:
 
     /** The app's hands: the transport, selecting and arming a track. */
     std::function<void (Transport)> onTransport;
-    std::function<void (juce::uint32 trackId)> onSelect;
-    std::function<juce::uint32()> selectedTrack;
-    std::function<bool (juce::uint32 trackId)> isArmed;
-    std::function<void (juce::uint32 trackId, bool armed)> setArmed;
+    std::function<void (torq::uint32 trackId)> onSelect;
+    std::function<torq::uint32()> selectedTrack;
+    std::function<bool (torq::uint32 trackId)> isArmed;
+    std::function<void (torq::uint32 trackId, bool armed)> setArmed;
 
     /** Opens the device's ports by identifier (empty: closes them). Returns an error, or empty. */
-    juce::String open (const juce::String& inputId, const juce::String& outputId);
+    torq::String open (const torq::String& inputId, const torq::String& outputId);
 
     /** Uses ports already open (a test's virtual ones): the input must call this surface. */
-    void use (std::unique_ptr<juce::MidiInput>, std::unique_ptr<juce::MidiOutput>);
+    void use (std::unique_ptr<torq::MidiInput>, std::unique_ptr<torq::MidiOutput>);
     void close();
     bool isOpen() const noexcept                       { return output != nullptr || input != nullptr; }
 
     /** A message from the device, on the message thread. */
-    void handle (const juce::MidiMessage&);
+    void handle (const torq::MidiMessage&);
 
     /** Sends what the device should show now, where it changed (all of it with `everything`). */
     void refresh (bool everything = false);
@@ -101,27 +101,27 @@ public:
     int getBankStart() const noexcept                  { return bankStart; }
 
     /** The track or bus on a strip (0 to 7), or 0. */
-    juce::uint32 trackOn (int strip) const;
+    torq::uint32 trackOn (int strip) const;
 
-    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
+    void handleIncomingMidiMessage (torq::MidiInput*, const torq::MidiMessage&) override;
 
 private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
-    void send (const juce::MidiMessage&);
+    void send (const torq::MidiMessage&);
     void moveBank (int by);
 
     AudioEngine& engine;
     std::function<MultitrackView*()> writer;
-    std::unique_ptr<juce::MidiInput> input;
-    std::unique_ptr<juce::MidiOutput> output;
+    std::unique_ptr<torq::MidiInput> input;
+    std::unique_ptr<torq::MidiOutput> output;
 
-    juce::CriticalSection incomingLock;
-    std::vector<juce::MidiMessage> incoming;           // from the device's thread, for the message thread
+    torq::CriticalSection incomingLock;
+    std::vector<torq::MidiMessage> incoming;           // from the device's thread, for the message thread
 
     int bankStart = 0;
     std::array<bool, Mackie::strips> touched {};       // faders held: not moved by the app
-    std::array<juce::uint32, Mackie::strips> panTurned {};   // the track whose pan a V-pot moved, until it rests
+    std::array<torq::uint32, Mackie::strips> panTurned {};   // the track whose pan a V-pot moved, until it rests
     std::array<double, Mackie::strips> panTurnedAt {};
 
     // What the device was last sent, so only changes go.
@@ -130,7 +130,7 @@ private:
         std::array<int, Mackie::strips> fader;
         std::array<int, Mackie::strips> ring;
         std::array<int, 128> leds;
-        juce::String top, bottom;
+        torq::String top, bottom;
     };
 
     Shown shown;
@@ -143,8 +143,8 @@ private:
     learned an undo step). CCs that are bound, or being learned, don't reach the instruments.
     A volume or pan moved by a knob writes automation as the mixer's controls do; its pass ends
     half a second after the knob last moved. */
-class MidiLearn final : private juce::AsyncUpdater,
-                        private juce::Timer
+class MidiLearn final : private torq::AsyncUpdater,
+                        private torq::Timer
 {
 public:
     MidiLearn (AudioEngine&, std::function<MultitrackView*()> automationWriter);
@@ -162,7 +162,7 @@ public:
     std::optional<MidiBinding::Target> getLearning() const;
 
     /** Any thread: a message from a MIDI input. True when it was taken (a bound CC, or the one learned). */
-    bool offer (const juce::MidiMessage&);
+    bool offer (const torq::MidiMessage&);
 
     /** Message thread: acts on a CC as if it had come in (the queue's, and tests'). */
     void handle (int channel, int controller, int value);
@@ -176,10 +176,10 @@ private:
 
     AudioEngine& engine;
     std::function<MultitrackView*()> writer;
-    mutable juce::SpinLock lock;
+    mutable torq::SpinLock lock;
     std::optional<MidiBinding::Target> learning;       // under the lock
     std::vector<MidiBinding> bound;                    // under the lock: the session's, as last seen
-    juce::uint32 boundVersion = 0;                     // the session version they are from (message thread)
+    torq::uint32 boundVersion = 0;                     // the session version they are from (message thread)
     std::vector<std::array<int, 3>> queued;            // under the lock: channel, controller, value
-    std::map<std::pair<juce::uint32, int>, double> moving;   // message thread: a track's volume (0) or pan (1), and when it last moved
+    std::map<std::pair<torq::uint32, int>, double> moving;   // message thread: a track's volume (0) or pan (1), and when it last moved
 };

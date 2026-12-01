@@ -10,9 +10,9 @@
     names sort ignoring case with numbers in order, and points count as ending where they start.
     Below the table a line counts the markers and regions (and how many the search shows), with
     Rename and Delete buttons for the highlighted row. */
-class MarkerTable final : public juce::Component,
-                         private juce::TableListBoxModel,
-                         private juce::ChangeListener
+class MarkerTable final : public torq::Component,
+                         private torq::TableListBoxModel,
+                         private torq::ChangeListener
 {
 public:
     /** Each is called with the marker's index in the session's markers. */
@@ -27,7 +27,7 @@ public:
     enum Column { name = 1, start, end, length };
 
     int getNumRows() override                          { return (int) shownMarkers.size(); }
-    juce::String getText (int row, int column) const;
+    torq::String getText (int row, int column) const;
 
     /** The index in the session's markers of the marker a row shows, or -1. */
     int getMarkerIndex (int row) const;
@@ -36,10 +36,10 @@ public:
     void chooseRow (int row);
 
     /** Types into the search box, as the keyboard does. */
-    void setSearch (const juce::String&);
+    void setSearch (const torq::String&);
 
     /** "3 markers, 2 regions", with "(2 shown)" while the search hides some. */
-    juce::String getSummary() const                     { return summary.getText(); }
+    torq::String getSummary() const                     { return summary.getText(); }
 
     /** Highlights a row (or none, with -1), as the keyboard does. */
     void highlightRow (int row);
@@ -54,13 +54,13 @@ public:
     void resized() override;
 
 private:
-    void paintRowBackground (juce::Graphics&, int row, int width, int height, bool selected) override;
-    void paintCell (juce::Graphics&, int row, int column, int width, int height, bool selected) override;
-    void cellClicked (int row, int column, const juce::MouseEvent&) override;
-    void cellDoubleClicked (int row, int column, const juce::MouseEvent&) override;
+    void paintRowBackground (torq::Graphics&, int row, int width, int height, bool selected) override;
+    void paintCell (torq::Graphics&, int row, int column, int width, int height, bool selected) override;
+    void cellClicked (int row, int column, const torq::MouseEvent&) override;
+    void cellDoubleClicked (int row, int column, const torq::MouseEvent&) override;
     void deleteKeyPressed (int lastRowSelected) override;
     void returnKeyPressed (int lastRowSelected) override;
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
     void sortOrderChanged (int column, bool forwards) override;
     void selectedRowsChanged (int lastRowSelected) override;
     void updateSummary();
@@ -71,10 +71,10 @@ private:
     std::vector<int> shownMarkers;   // indices in the session's markers, one per row
     int sortColumn = 0;              // 0: the session's order, which is time order
     bool sortForwards = true;
-    juce::TextEditor search;
-    juce::TableListBox table { {}, this };
-    juce::Label summary;
-    juce::TextButton rename { "Rename" }, remove { "Delete" };
+    torq::TextEditor search;
+    torq::TableListBox table { {}, this };
+    torq::Label summary;
+    torq::TextButton rename { "Rename" }, remove { "Delete" };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MarkerTable)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MarkerTable)
 };

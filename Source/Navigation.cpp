@@ -2,9 +2,9 @@
 
 namespace Navigation
 {
-    std::optional<juce::int64> nextEdge (const std::vector<juce::int64>& stops, juce::int64 from, bool forwards)
+    std::optional<torq::int64> nextEdge (const std::vector<torq::int64>& stops, torq::int64 from, bool forwards)
     {
-        std::optional<juce::int64> best;
+        std::optional<torq::int64> best;
 
         for (auto s : stops)
         {
@@ -16,9 +16,9 @@ namespace Navigation
         return best;
     }
 
-    std::vector<juce::int64> fileEdges (juce::int64 length, juce::Range<juce::int64> selection)
+    std::vector<torq::int64> fileEdges (torq::int64 length, torq::Range<torq::int64> selection)
     {
-        std::vector<juce::int64> stops { 0, length };
+        std::vector<torq::int64> stops { 0, length };
 
         if (! selection.isEmpty())
             stops.insert (stops.end(), { selection.getStart(), selection.getEnd() });
@@ -26,9 +26,9 @@ namespace Navigation
         return stops;
     }
 
-    std::vector<juce::int64> sessionEdges (const SessionState& state, juce::Range<juce::int64> timeSelection)
+    std::vector<torq::int64> sessionEdges (const SessionState& state, torq::Range<torq::int64> timeSelection)
     {
-        std::vector<juce::int64> stops { 0, state.getLength() };
+        std::vector<torq::int64> stops { 0, state.getLength() };
 
         for (auto& track : state.tracks)
             if (state.isShown (track))

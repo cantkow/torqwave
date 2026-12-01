@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SequenceLibraryView.h"
 #include "../Source/SequencerView.h"
 #include "../Source/Loudness.h"
@@ -19,29 +19,29 @@ namespace
 
     struct Found
     {
-        juce::File file;
-        std::unique_ptr<juce::XmlElement> xml;
+        torq::File file;
+        std::unique_ptr<torq::XmlElement> xml;
     };
 
     /** Every preset file under a folder, read. */
-    std::vector<Found> readAll (const juce::File& folder)
+    std::vector<Found> readAll (const torq::File& folder)
     {
         std::vector<Found> all;
 
-        for (const auto& f : juce::RangedDirectoryIterator (folder, true, "*.tqseq;*.tqkit", juce::File::findFiles))
-            all.push_back ({ f.getFile(), juce::XmlDocument::parse (f.getFile()) });
+        for (const auto& f : torq::RangedDirectoryIterator (folder, true, "*.tqseq;*.tqkit", torq::File::findFiles))
+            all.push_back ({ f.getFile(), torq::XmlDocument::parse (f.getFile()) });
 
         std::sort (all.begin(), all.end(), [] (auto& a, auto& b) { return a.file.getFullPathName() < b.file.getFullPathName(); });
         return all;
     }
 
     /** The sequences in a file: itself, or a kit's parts. */
-    std::vector<const juce::XmlElement*> sequencesOf (const juce::XmlElement& xml)
+    std::vector<const torq::XmlElement*> sequencesOf (const torq::XmlElement& xml)
     {
         if (xml.hasTagName ("TORQWAVE_SEQUENCE"))
             return { &xml };
 
-        std::vector<const juce::XmlElement*> parts;
+        std::vector<const torq::XmlElement*> parts;
 
         for (auto* e : xml.getChildWithTagNameIterator ("TORQWAVE_SEQUENCE"))
             parts.push_back (e);
@@ -55,7 +55,7 @@ namespace
     }
 
     /** The rules every preset keeps (docs/plans/PLAN-0.19.3.md, step 6). What breaks one goes into `problems`. */
-    void checkRules (const SequenceFile::Sequence& q, const juce::XmlElement& xml, juce::StringArray& problems)
+    void checkRules (const SequenceFile::Sequence& q, const torq::XmlElement& xml, torq::StringArray& problems)
     {
         const auto drums = playsOnDrums (q);
         const auto chromatic = q.tags.contains ("Chromatic");
@@ -68,10 +68,10 @@ namespace
         if (q.tags.contains ("Harmonic minor"))
             scale.insert (8);
 
-        const auto say = [&] (const juce::String& what) { problems.add (q.name + ": " + what); };
+        const auto say = [&] (const torq::String& what) { problems.add (q.name + ": " + what); };
         const auto bars = q.bars();
 
-        if (! (juce::exactlyEqual (bars, 1.0) || juce::exactlyEqual (bars, 2.0) || juce::exactlyEqual (bars, 4.0) || juce::exactlyEqual (bars, 8.0)))
+        if (! (torq::exactlyEqual (bars, 1.0) || torq::exactlyEqual (bars, 2.0) || torq::exactlyEqual (bars, 4.0) || torq::exactlyEqual (bars, 8.0)))
             say ("its length is not 1, 2, 4 or 8 bars");
 
         if (q.notes.empty())
@@ -89,16 +89,16 @@ namespace
         for (auto& n : q.notes)
         {
             if (n.start % (SequenceFile::ticksPerBeat / 4) != 0)
-                say ("a note off the 16th grid at " + juce::String (n.start));
+                say ("a note off the 16th grid at " + torq::String (n.start));
 
             if (n.start + n.length > q.length + 20 || n.length <= 0 || n.pitch < 0 || n.pitch > 127 || n.velocity <= 0.0f || n.velocity > 1.0f)
-                say ("a note out of range at " + juce::String (n.start));
+                say ("a note out of range at " + torq::String (n.start));
 
             if (drums && mapped.count (n.pitch) == 0)
-                say ("a drum note not on the map: " + juce::String (n.pitch));
+                say ("a drum note not on the map: " + torq::String (n.pitch));
 
             if (! drums && ! chromatic && scale.count (n.pitch % 12) == 0)
-                say ("a note outside the key: " + juce::String (n.pitch));
+                say ("a note outside the key: " + torq::String (n.pitch));
         }
 
         // Bass lines are mono; a slide overlaps the next note by exactly 20 ticks.
@@ -109,7 +109,7 @@ namespace
 
             for (size_t i = 1; i < notes.size(); ++i)
                 if (const auto overlap = notes[i - 1].start + notes[i - 1].length - notes[i].start; overlap > 0 && overlap != 20)
-                    say ("not mono at " + juce::String (notes[i].start));
+                    say ("not mono at " + torq::String (notes[i].start));
         }
     }
 
@@ -126,10 +126,10 @@ namespace
         double seconds = 0.0;
     };
 
-    Click worstClick (const juce::AudioBuffer<float>& b, double rate, float floor, const std::vector<int>& starts = {})
+    Click worstClick (const torq::AudioBuffer<float>& b, double rate, float floor, const std::vector<int>& starts = {})
     {
         Click worst;
-        const auto size = juce::jmax (1, (int) (rate / 1000.0));
+        const auto size = torq::jmax (1, (int) (rate / 1000.0));
         const auto blocks = b.getNumSamples() / size;
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
@@ -150,7 +150,7 @@ namespace
                 const auto i = where[(size_t) at];
 
                 if (largest[(size_t) at] < floor || i < 2 || i + 1 >= b.getNumSamples()
-                    || largest[(size_t) at] < 3.0f * juce::jmax (std::abs (x[i - 1] - x[i - 2]), std::abs (x[i + 1] - x[i])))
+                    || largest[(size_t) at] < 3.0f * torq::jmax (std::abs (x[i - 1] - x[i - 2]), std::abs (x[i + 1] - x[i])))
                     continue;
 
                 if (std::any_of (starts.begin(), starts.end(), [&] (int start) { return i >= start && i < start + (int) (0.003 * rate); }))
@@ -158,11 +158,11 @@ namespace
 
                 auto around = 0.0f;
 
-                for (int other = juce::jmax (0, at - 31); other < juce::jmin (blocks, at + 32); ++other)
+                for (int other = torq::jmax (0, at - 31); other < torq::jmin (blocks, at + 32); ++other)
                     if (std::abs (other - at) > 1)
-                        around = juce::jmax (around, largest[(size_t) other]);
+                        around = torq::jmax (around, largest[(size_t) other]);
 
-                if (const auto ratio = largest[(size_t) at] / juce::jmax (around, 1.0e-6f); ratio > worst.ratio)
+                if (const auto ratio = largest[(size_t) at] / torq::jmax (around, 1.0e-6f); ratio > worst.ratio)
                     worst = { ratio, largest[(size_t) at], (double) where[(size_t) at] / rate };
             }
         }
@@ -171,11 +171,11 @@ namespace
     }
 
     /** The instrument settings a voice carries, loaded into a fresh Torqwave Synth. */
-    std::unique_ptr<BuiltInEffects::BasicSynthProcessor> synthFrom (const juce::XmlElement& voice)
+    std::unique_ptr<BuiltInEffects::BasicSynthProcessor> synthFrom (const torq::XmlElement& voice)
     {
         auto* slot = voice.getChildByName ("EFFECTS") != nullptr ? voice.getChildByName ("EFFECTS")->getChildByName ("SLOT") : nullptr;
         auto* state = slot != nullptr ? slot->getChildByName ("STATE") : nullptr;
-        juce::MemoryBlock block;
+        torq::MemoryBlock block;
 
         if (state == nullptr || ! block.fromBase64Encoding (state->getAllSubText()))
             return nullptr;
@@ -189,7 +189,7 @@ namespace
 void runPresetTests (AudioEngine& engine)
 {
     const auto before = SequenceLibrary::factoryFolder();
-    const auto base = juce::File::createTempFile ("presets");
+    const auto base = torq::File::createTempFile ("presets");
     const auto presets = base.getChildFile ("Factory Presets").getChildFile ("set");
     const auto mine = base.getChildFile ("Mine");
     SequenceLibrary::setFactoryFolder (presets);
@@ -210,13 +210,13 @@ void runPresetTests (AudioEngine& engine)
 
     check (unpackError.isEmpty() && again.isEmpty() && sequences >= 1000 && kits >= 100 && readOnly && ! older.exists()
                && presets.getChildFile (".complete").getLastModificationTime() == stampBefore,
-           "presets: the app's presets unpack into a folder of their own (" + juce::String (sequences) + " sequences, " + juce::String (kits)
+           "presets: the app's presets unpack into a folder of their own (" + torq::String (sequences) + " sequences, " + torq::String (kits)
                + " kits), read-only, replacing an earlier set, and only once");
 
     // The rules every preset keeps.
     {
-        juce::StringArray problems, names;
-        std::map<juce::String, int> perRole;
+        torq::StringArray problems, names;
+        std::map<torq::String, int> perRole;
         int checked = 0;
 
         for (auto& f : all)
@@ -231,7 +231,7 @@ void runPresetTests (AudioEngine& engine)
             {
                 ++perRole[f.xml->getStringAttribute ("role")];
 
-                if (f.file.getParentDirectory().getRelativePathFrom (presets) != f.xml->getStringAttribute ("role") + "/" + f.xml->getStringAttribute ("subRole"))
+                if (f.file.getParentDirectory().getRelativePathFrom (presets).replaceCharacter ('\\', '/') != f.xml->getStringAttribute ("role") + "/" + f.xml->getStringAttribute ("subRole"))
                     problems.add (f.file.getFileName() + ": not in its role's and sub-role's folder");
             }
 
@@ -251,7 +251,7 @@ void runPresetTests (AudioEngine& engine)
             // A kit's parts agree on the key and the tempo.
             if (f.xml->hasTagName ("TORQWAVE_KIT"))
             {
-                std::set<juce::String> tempos;
+                std::set<torq::String> tempos;
                 const auto kitKey = NoteTools::parseKey (f.xml->getStringAttribute ("key"));
 
                 for (auto* x : sequencesOf (*f.xml))
@@ -275,18 +275,18 @@ void runPresetTests (AudioEngine& engine)
         });
 
         check (problems.isEmpty() && unique.size() == names.size() && everyRole,
-               "presets: every role has at least 20 (Drums " + juce::String (perRole["Drums"]) + ", Bass " + juce::String (perRole["Bass"]) + "); the "
-                   + juce::String (checked) + " sequences in them are on the 16th grid in 1, 2, 4 or 8 bars, drums on the General MIDI map, bass mono but for "
+               "presets: every role has at least 20 (Drums " + torq::String (perRole["Drums"]) + ", Bass " + torq::String (perRole["Bass"]) + "); the "
+                   + torq::String (checked) + " sequences in them are on the 16th grid in 1, 2, 4 or 8 bars, drums on the General MIDI map, bass mono but for "
                    "20-tick slides, the rest in A minor (or the Phrygian, harmonic minor or chromatic notes they are tagged with), each with a description and "
                    "a style, in its role's folder; names are unique; each kit's six parts share its key and tempo"
-                   + (problems.isEmpty() ? juce::String() : " (" + problems.joinIntoString ("; ").substring (0, 600) + ")"));
+                   + (problems.isEmpty() ? torq::String() : " (" + problems.joinIntoString ("; ").substring (0, 600) + ")"));
     }
 
     // A session holds a factory preset's notes, not the preset: one dropped into a session and saved is
     // written out note by note and names no preset file, so a preset that changes or goes later leaves
     // every saved session as it was.
     {
-        juce::String error;
+        torq::String error;
         const auto file = presets.getChildFile ("SFX/Risers/Tunnel Riser.tqseq");
         const auto q = SequenceFile::load (file, error);
         SessionState session;
@@ -297,7 +297,7 @@ void runPresetTests (AudioEngine& engine)
         const auto target = base.getChildFile ("pin.tqsession");
         const auto saveError = SessionFile::save (session, target);
         const auto text = target.loadFileAsString();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         const auto back = SessionFile::load (target, formats);
         size_t notes = 0;
 
@@ -308,7 +308,7 @@ void runPresetTests (AudioEngine& engine)
 
         check (q.has_value() && placed.clipId != 0 && saveError.isEmpty() && ! text.contains (".tqseq") && ! text.contains ("Factory Presets")
                    && ! text.contains (presets.getFullPathName()) && notes == q->notes.size() && notes > 0,
-               "presets: a factory preset dropped into a session is saved as its " + juce::String ((int) notes) + " notes, and the session file names no preset");
+               "presets: a factory preset dropped into a session is saved as its " + torq::String ((int) notes) + " notes, and the session file names no preset");
     }
 
     // Sameness (docs/plans/PLAN-SEQUENCE-LIBRARY.md). One measure, what a preset plays, against the others
@@ -318,7 +318,7 @@ void runPresetTests (AudioEngine& engine)
     // is still allowed are what it stood at when the test was written; they only go down, to none with
     // the same notes and no shape in more than three styles.
     {
-        struct One { juce::String name, category, style, notes, shape; bool rises = false; int highest = 0; juce::int64 shortest = 0; };
+        struct One { torq::String name, category, style, notes, shape; bool rises = false; int highest = 0; torq::int64 shortest = 0; };
         std::vector<One> ones;
 
         for (auto& f : all)
@@ -331,24 +331,24 @@ void runPresetTests (AudioEngine& engine)
                     // A bar played twice is that bar: what a preset plays is taken over the shortest stretch of
                     // whole bars that it repeats.
                     {
-                        const auto bar = (juce::int64) q->beatsPerBar * SequenceFile::ticksPerBeat;
+                        const auto bar = (torq::int64) q->beatsPerBar * SequenceFile::ticksPerBeat;
                         const auto bars = bar > 0 ? q->length / bar : 0;
 
-                        for (auto period : { (juce::int64) 1, (juce::int64) 2, (juce::int64) 4 })
+                        for (auto period : { (torq::int64) 1, (torq::int64) 2, (torq::int64) 4 })
                         {
                             if (period >= bars || bars % period != 0)
                                 continue;
 
-                            std::vector<std::pair<juce::int64, int>> first;
+                            std::vector<std::pair<torq::int64, int>> first;
                             auto repeats = true;
 
                             for (auto& n : played)
                                 if (n.start < period * bar)
                                     first.emplace_back (n.start, n.pitch);
 
-                            for (juce::int64 k = 1; k < bars / period && repeats; ++k)
+                            for (torq::int64 k = 1; k < bars / period && repeats; ++k)
                             {
-                                std::vector<std::pair<juce::int64, int>> again;
+                                std::vector<std::pair<torq::int64, int>> again;
 
                                 for (auto& n : played)
                                     if (n.start >= k * period * bar && n.start < (k + 1) * period * bar)
@@ -371,14 +371,14 @@ void runPresetTests (AudioEngine& engine)
 
                     for (auto& n : played)
                     {
-                        one.notes << n.pitch << "@" << juce::String (n.start) << " ";
-                        one.highest = juce::jmax (one.highest, n.pitch);
-                        one.shortest = one.shortest == 0 ? n.length : juce::jmin (one.shortest, n.length);
+                        one.notes << n.pitch << "@" << torq::String (n.start) << " ";
+                        one.highest = torq::jmax (one.highest, n.pitch);
+                        one.shortest = one.shortest == 0 ? n.length : torq::jmin (one.shortest, n.length);
 
                         if (drums)
-                            one.shape << n.pitch << "@" << juce::String (n.start) << " ";
+                            one.shape << n.pitch << "@" << torq::String (n.start) << " ";
                         else
-                            one.shape << juce::String (n.start) << (last < 0 || n.pitch == last ? "=" : n.pitch > last ? "+" : "-") << " ";
+                            one.shape << torq::String (n.start) << (last < 0 || n.pitch == last ? "=" : n.pitch > last ? "+" : "-") << " ";
 
                         last = n.pitch;
                     }
@@ -410,8 +410,8 @@ void runPresetTests (AudioEngine& engine)
                     ones.push_back (std::move (one));
                 }
 
-        std::map<juce::String, int> withNotes;
-        std::map<juce::String, std::set<juce::String>> stylesOfShape;
+        std::map<torq::String, int> withNotes;
+        std::map<torq::String, std::set<torq::String>> stylesOfShape;
 
         for (auto& o : ones)
         {
@@ -420,8 +420,8 @@ void runPresetTests (AudioEngine& engine)
         }
 
         struct Stand { int sameNotes = 0, widest = 0, presets = 0; };
-        std::map<juce::String, Stand> stands;
-        std::map<juce::String, std::pair<int, int>> ownOfStyle;   // a style's presets of a shape no other style has, and all of them
+        std::map<torq::String, Stand> stands;
+        std::map<torq::String, std::pair<int, int>> ownOfStyle;   // a style's presets of a shape no other style has, and all of them
         int sameNotes = 0;
 
         for (auto& o : ones)
@@ -430,20 +430,20 @@ void runPresetTests (AudioEngine& engine)
             const auto styles = (int) stylesOfShape[o.category + "|" + o.shape].size();
             ++stand.presets;
             stand.sameNotes +=  withNotes[o.category + "|" + o.notes] > 1 ? 1 : 0;
-            stand.widest = juce::jmax (stand.widest, styles);
+            stand.widest = torq::jmax (stand.widest, styles);
             sameNotes +=  withNotes[o.category + "|" + o.notes] > 1 ? 1 : 0;
             ownOfStyle[o.style].first += styles == 1 ? 1 : 0;
             ++ownOfStyle[o.style].second;
         }
 
         // What each category may still have: presets with another's notes, and the styles its widest shape is in.
-        const std::map<juce::String, std::pair<int, int>> allowed {
+        const std::map<torq::String, std::pair<int, int>> allowed {
 
         };
         const int stylesUnderHalfAllowed = 0;
-        juce::StringArray over, table, flat;
+        torq::StringArray over, table, flat;
 
-        juce::StringArray high, brief;
+        torq::StringArray high, brief;
 
         for (auto& o : ones)
         {
@@ -457,9 +457,9 @@ void runPresetTests (AudioEngine& engine)
                 brief.add (o.name);
         }
 
-        check (brief.isEmpty(), "presets: a drone holds: none of its notes lasts under two bars" + (brief.isEmpty() ? juce::String() : " (" + brief.joinIntoString (", ") + ")"));
+        check (brief.isEmpty(), "presets: a drone holds: none of its notes lasts under two bars" + (brief.isEmpty() ? torq::String() : " (" + brief.joinIntoString (", ") + ")"));
 
-        check (high.isEmpty(), "presets: every sub stays in the sub register, at or under A2" + (high.isEmpty() ? juce::String() : " (" + high.joinIntoString (", ") + ")"));
+        check (high.isEmpty(), "presets: every sub stays in the sub register, at or under A2" + (high.isEmpty() ? torq::String() : " (" + high.joinIntoString (", ") + ")"));
 
         int stylesUnderHalf = 0;
 
@@ -467,38 +467,38 @@ void runPresetTests (AudioEngine& engine)
         {
             const auto found = allowed.find (category);
             const auto may = found != allowed.end() ? found->second : std::pair<int, int> { 0, 3 };
-            table.add ("{ \"" + category + "\", { " + juce::String (stand.sameNotes) + ", " + juce::String (stand.widest) + " } },");
+            table.add ("{ \"" + category + "\", { " + torq::String (stand.sameNotes) + ", " + torq::String (stand.widest) + " } },");
 
-            if (stand.sameNotes > may.first || stand.widest > juce::jmax (3, may.second))
-                over.add (category + ": " + juce::String (stand.sameNotes) + " of " + juce::String (stand.presets) + " with another's notes (" + juce::String (may.first)
-                              + " allowed), a shape in " + juce::String (stand.widest) + " styles (" + juce::String (juce::jmax (3, may.second)) + " allowed)");
+            if (stand.sameNotes > may.first || stand.widest > torq::jmax (3, may.second))
+                over.add (category + ": " + torq::String (stand.sameNotes) + " of " + torq::String (stand.presets) + " with another's notes (" + torq::String (may.first)
+                              + " allowed), a shape in " + torq::String (stand.widest) + " styles (" + torq::String (torq::jmax (3, may.second)) + " allowed)");
         }
 
         for (auto& [style, own] : ownOfStyle)
             stylesUnderHalf += 2 * own.first < own.second ? 1 : 0;
 
-        if (juce::SystemStats::getEnvironmentVariable ("TORQWAVE_SAMENESS_TABLE", {}).isNotEmpty())
+        if (torq::SystemStats::getEnvironmentVariable ("TORQWAVE_SAMENESS_TABLE", {}).isNotEmpty())
             std::cout << table.joinIntoString ("\n") << "\nstyles under half: " << stylesUnderHalf << std::endl;
 
         check (flat.isEmpty(), "presets: every riser rises, in its pitch, its level, how often it strikes, or its filter, level or bend lane"
-                                   + (flat.isEmpty() ? juce::String() : " (" + flat.joinIntoString (", ") + ")"));
+                                   + (flat.isEmpty() ? torq::String() : " (" + flat.joinIntoString (", ") + ")"));
         check (over.isEmpty() && stylesUnderHalf <= stylesUnderHalfAllowed,
-               "presets: no category has more presets playing another's notes, or a shape in more styles, than it is allowed (" + juce::String (sameNotes) + " of "
-                   + juce::String ((int) ones.size()) + " play another's notes; the aim is none, and no shape in more than three styles); " + juce::String (stylesUnderHalf)
-                   + " of " + juce::String ((int) ownOfStyle.size()) + " styles have under half their presets in shapes of their own (" + juce::String (stylesUnderHalfAllowed)
-                   + " allowed; the aim is none)" + (over.isEmpty() ? juce::String() : " (" + over.joinIntoString ("; ").substring (0, 600) + ")"));
+               "presets: no category has more presets playing another's notes, or a shape in more styles, than it is allowed (" + torq::String (sameNotes) + " of "
+                   + torq::String ((int) ones.size()) + " play another's notes; the aim is none, and no shape in more than three styles); " + torq::String (stylesUnderHalf)
+                   + " of " + torq::String ((int) ownOfStyle.size()) + " styles have under half their presets in shapes of their own (" + torq::String (stylesUnderHalfAllowed)
+                   + " allowed; the aim is none)" + (over.isEmpty() ? torq::String() : " (" + over.joinIntoString ("; ").substring (0, 600) + ")"));
     }
 
     // Running the script again writes the same files.
     {
-        const juce::File source (TORQWAVE_SOURCE_DIR);
-        juce::ChildProcess python;
-        const auto started = python.start (juce::StringArray { "python3", source.getChildFile ("Scripts/make_presets.py").getFullPathName(), "--check" });
-        const auto said = started ? python.readAllProcessOutput().trim() : juce::String();
+        const torq::File source (TORQWAVE_SOURCE_DIR);
+        torq::ChildProcess python;
+        const auto started = python.start (torq::StringArray { "python3", source.getChildFile ("Scripts/make_presets.py").getFullPathName(), "--check" });
+        const auto said = started ? python.readAllProcessOutput().trim() : torq::String();
 
         // The list of patches and kits the script picks voices from is the instruments' own.
         {
-            juce::String now;
+            torq::String now;
 
             for (auto& patch : WaveSynth::factoryPatches())
                 now << "patch|" << patch.category << "|" << patch.name << "\n";
@@ -520,24 +520,24 @@ void runPresetTests (AudioEngine& engine)
     // A voice names a factory patch or kit, and the instrument loads it as it is now: an acid line on one of
     // the synth's Acid patches, a drum groove on one of Basic Drums' kits, channel 10.
     {
-        juce::String error;
+        torq::String error;
         const auto acid = SequenceFile::load (presets.getChildFile ("Bass/Arp Bass/Squelch Root Jumper.tqseq"), error);
         const auto synth = acid.has_value() && acid->voice != nullptr ? synthFrom (*acid->voice) : nullptr;
         const auto groove = SequenceFile::load (presets.getChildFile ("Drums/Full Grooves/Peak Hour Driver.tqseq"), error);
-        const auto patch = synth != nullptr ? synth->getPatchName() : juce::String();
-        juce::String category;
+        const auto patch = synth != nullptr ? synth->getPatchName() : torq::String();
+        torq::String category;
 
         for (auto& p : WaveSynth::factoryPatches())
             if (p.name == patch)
                 category = p.category;
 
-        juce::String kit;
+        torq::String kit;
 
         if (groove.has_value() && groove->voice != nullptr)
             if (auto* slot = groove->voice->getChildByName ("EFFECTS") != nullptr ? groove->voice->getChildByName ("EFFECTS")->getChildByName ("SLOT") : nullptr)
                 if (auto* state = slot->getChildByName ("STATE"))
                 {
-                    juce::MemoryBlock block;
+                    torq::MemoryBlock block;
                     block.fromBase64Encoding (state->getAllSubText());
                     BuiltInEffects::BasicDrumsProcessor drums;
                     drums.setStateInformation (block.getData(), (int) block.getSize());
@@ -554,27 +554,27 @@ void runPresetTests (AudioEngine& engine)
     // Every preset sounds on its own voice, neither silent nor clipping: its notes at its written tempo,
     // through its instrument at the settings it carries.
     {
-        juce::StringArray problems;
+        torq::StringArray problems;
         float loudest = 0.0f, quietest = 1.0f;
-        juce::String loudestName, quietestName;
-        juce::StringArray loudKits;
+        torq::String loudestName, quietestName;
+        torq::StringArray loudKits;
         float loudestKit = 0.0f;
-        juce::String loudestKitName;
-        juce::StringArray clicks;
+        torq::String loudestKitName;
+        torq::StringArray clicks;
         Click worstOfAll;
-        juce::String worstName;
+        torq::String worstName;
 
         for (auto& f : all)
         {
             // A kit's parts added up as they start together, each at its track gain.
-            juce::AudioBuffer<float> together;
+            torq::AudioBuffer<float> together;
 
-            for (auto* x : f.xml != nullptr ? sequencesOf (*f.xml) : std::vector<const juce::XmlElement*> {})
+            for (auto* x : f.xml != nullptr ? sequencesOf (*f.xml) : std::vector<const torq::XmlElement*> {})
             {
                 const auto q = SequenceFile::fromXml (*x);
                 auto* slot = q.has_value() && q->voice != nullptr && q->voice->getChildByName ("EFFECTS") != nullptr
                                  ? q->voice->getChildByName ("EFFECTS")->getChildByName ("SLOT") : nullptr;
-                juce::PluginDescription description;
+                torq::PluginDescription description;
 
                 if (slot == nullptr || slot->getChildByName ("PLUGIN") == nullptr || ! description.loadFromXml (*slot->getChildByName ("PLUGIN")))
                 {
@@ -582,7 +582,7 @@ void runPresetTests (AudioEngine& engine)
                     continue;
                 }
 
-                juce::MemoryBlock state;
+                torq::MemoryBlock state;
 
                 if (auto* s = slot->getChildByName ("STATE"))
                     state.fromBase64Encoding (s->getAllSubText());
@@ -591,7 +591,7 @@ void runPresetTests (AudioEngine& engine)
                 {
                     const auto label = q->voice->getStringAttribute ("name");
                     const auto named = label.fromFirstOccurrenceOf (": ", false, false);
-                    const auto text = state.getSize() > 8 ? juce::String::fromUTF8 ((const char*) state.getData() + 8, (int) state.getSize() - 8) : juce::String();
+                    const auto text = state.getSize() > 8 ? torq::String::fromUTF8 ((const char*) state.getData() + 8, (int) state.getSize() - 8) : torq::String();
                     auto known = false;
 
                     if (label.startsWith ("Basic Drums: "))
@@ -611,10 +611,10 @@ void runPresetTests (AudioEngine& engine)
                 for (auto& n : q->notes)
                     phrase.notes.push_back ({ n.pitch, (double) n.start * secondsPerTick, (double) n.length * secondsPerTick, n.velocity });
 
-                juce::AudioBuffer<float> out;
+                torq::AudioBuffer<float> out;
                 const auto error = Instrument::render (engine.pluginFormatManager, description, state, phrase, 48000.0, 2, out);
                 auto peak = out.getMagnitude (0, 0, out.getNumSamples());
-                const auto gain = juce::Decibels::decibelsToGain ((float) q->voice->getDoubleAttribute ("gainDb"));
+                const auto gain = torq::Decibels::decibelsToGain ((float) q->voice->getDoubleAttribute ("gainDb"));
 
                 // A preset with a filter, level or bend lane plays louder or quieter than its notes alone:
                 // its peak is taken as it plays, by how far the lanes move the peak of the pass that loops.
@@ -622,7 +622,7 @@ void runPresetTests (AudioEngine& engine)
                 {
                     auto bare = *q;
                     bare.lanes.clear();
-                    juce::AudioBuffer<float> with, without;
+                    torq::AudioBuffer<float> with, without;
 
                     if (SequencePreview::render (*q, q->writtenTempo, q->beatsPerBar, 48000.0, engine.pluginFormatManager, with).isEmpty()
                           && SequencePreview::render (bare, q->writtenTempo, q->beatsPerBar, 48000.0, engine.pluginFormatManager, without).isEmpty()
@@ -636,34 +636,34 @@ void runPresetTests (AudioEngine& engine)
                 // written for the script is the peak that would put its loudest three seconds at -17 LUFS (-15
                 // where nothing in it is above A2: a low sound reads louder on a meter than it is heard),
                 // never past a peak of -4 dB.
-                auto levelDb = juce::Decibels::gainToDecibels (peak, -200.0f);
+                auto levelDb = torq::Decibels::gainToDecibels (peak, -200.0f);
 
                 if (error.isEmpty() && q->role == "Pads")
                 {
-                    juce::AudioBuffer<float> played;
+                    torq::AudioBuffer<float> played;
 
                     if (SequencePreview::render (*q, q->writtenTempo, q->beatsPerBar, 48000.0, engine.pluginFormatManager, played).isEmpty()
                           && played.getMagnitude (0, played.getNumSamples()) > 1.0e-6f)
                     {
                         const auto trackDb = q->voice->getDoubleAttribute ("gainDb");   // the preview plays the track's gain: taken off again
-                        const auto playedPeak = juce::Decibels::gainToDecibels (played.getMagnitude (0, played.getNumSamples()), -200.0f) - trackDb;
+                        const auto playedPeak = torq::Decibels::gainToDecibels (played.getMagnitude (0, played.getNumSamples()), -200.0f) - trackDb;
                         const auto loudness = Loudness::measure (played, 48000.0).maxShortTerm - trackDb;
                         const auto low = std::all_of (q->notes.begin(), q->notes.end(), [] (const auto& n) { return n.pitch <= 45; });
 
                         if (std::isfinite (loudness))
-                            levelDb = (float) juce::jmax (playedPeak - 5.0, loudness + (-9.0 - (low ? -15.0 : -17.0)));
+                            levelDb = (float) torq::jmax (playedPeak - 5.0, loudness + (-9.0 - (low ? -15.0 : -17.0)));
                     }
                 }
 
                 // For Scripts/make_presets.py --calibrate: each preset's peak without its track gain.
-                if (const auto levels = juce::SystemStats::getEnvironmentVariable ("TQ_PRESET_LEVELS", {}); levels.isNotEmpty() && error.isEmpty())
-                    juce::File (levels).appendText (q->name + "|" + juce::String (levelDb, 2) + "\n");
+                if (const auto levels = torq::SystemStats::getEnvironmentVariable ("TQ_PRESET_LEVELS", {}); levels.isNotEmpty() && error.isEmpty())
+                    torq::File (levels).appendText (q->name + "|" + torq::String (levelDb, 2) + "\n");
 
                 // A part in a kit sits 6 dB lower than it does alone, since six play together.
                 const auto least = f.file.hasFileExtension (SequenceFile::kitExtension) ? -30.0f : -24.0f;
 
-                if (error.isNotEmpty() || peak * gain < juce::Decibels::decibelsToGain (least) || peak * gain > juce::Decibels::decibelsToGain (-1.0f))
-                    problems.add (q->name + ": " + (error.isNotEmpty() ? error : "peak " + juce::String (juce::Decibels::gainToDecibels (peak * gain), 1) + " dB"));
+                if (error.isNotEmpty() || peak * gain < torq::Decibels::decibelsToGain (least) || peak * gain > torq::Decibels::decibelsToGain (-1.0f))
+                    problems.add (q->name + ": " + (error.isNotEmpty() ? error : "peak " + torq::String (torq::Decibels::gainToDecibels (peak * gain), 1) + " dB"));
 
                 // No clicks: no jump in one sample standing alone, four times anything in the 30 ms either side.
                 if (error.isEmpty())
@@ -675,14 +675,14 @@ void runPresetTests (AudioEngine& engine)
                         for (auto& n : phrase.notes)
                             hits.push_back ((int) std::floor (n.start * 48000.0));
 
-                    const auto click = worstClick (out, 48000.0, 0.03f / juce::jmax (gain, 1.0e-6f), hits);
+                    const auto click = worstClick (out, 48000.0, 0.03f / torq::jmax (gain, 1.0e-6f), hits);
 
                     if (click.ratio > worstOfAll.ratio)
                         worstOfAll = click, worstName = q->name;
 
                     if (click.ratio > 4.0f)
-                        clicks.add (q->name + " (" + q->voice->getStringAttribute ("name") + ") " + juce::String (click.step * gain, 3) + " at " + juce::String (click.seconds, 3)
-                                        + " s, " + juce::String (click.ratio, 1) + " times its surroundings");
+                        clicks.add (q->name + " (" + q->voice->getStringAttribute ("name") + ") " + torq::String (click.step * gain, 3) + " at " + torq::String (click.seconds, 3)
+                                        + " s, " + torq::String (click.ratio, 1) + " times its surroundings");
                 }
 
                 if (peak * gain > loudest)
@@ -697,7 +697,7 @@ void runPresetTests (AudioEngine& engine)
                         together.setSize (2, out.getNumSamples(), true, true, false);
 
                     for (int ch = 0; ch < 2; ++ch)
-                        together.addFrom (ch, 0, out, juce::jmin (ch, out.getNumChannels() - 1), 0, out.getNumSamples(), gain);
+                        together.addFrom (ch, 0, out, torq::jmin (ch, out.getNumChannels() - 1), 0, out.getNumSamples(), gain);
                 }
             }
 
@@ -708,29 +708,29 @@ void runPresetTests (AudioEngine& engine)
                 if (kitPeak > loudestKit)
                     loudestKit = kitPeak, loudestKitName = f.file.getFileNameWithoutExtension();
 
-                if (kitPeak > juce::Decibels::decibelsToGain (-1.0f))
-                    loudKits.add (f.file.getFileNameWithoutExtension() + " " + juce::String (juce::Decibels::gainToDecibels (kitPeak), 1) + " dB");
+                if (kitPeak > torq::Decibels::decibelsToGain (-1.0f))
+                    loudKits.add (f.file.getFileNameWithoutExtension() + " " + torq::String (torq::Decibels::gainToDecibels (kitPeak), 1) + " dB");
             }
         }
 
         check (problems.isEmpty(),
                "presets: every one names a factory patch or kit and sounds on it (its notes at its tempo), peaking between -24 and -1 dB, a kit's parts 6 dB lower (the loudest " + loudestName + " at "
-                   + juce::String (juce::Decibels::gainToDecibels (loudest), 1) + " dB, the quietest " + quietestName + " at "
-                   + juce::String (juce::Decibels::gainToDecibels (quietest), 1) + " dB)"
-                   + (problems.isEmpty() ? juce::String() : " (" + problems.joinIntoString ("; ").substring (0, 800) + ")"));
+                   + torq::String (torq::Decibels::gainToDecibels (loudest), 1) + " dB, the quietest " + quietestName + " at "
+                   + torq::String (torq::Decibels::gainToDecibels (quietest), 1) + " dB)"
+                   + (problems.isEmpty() ? torq::String() : " (" + problems.joinIntoString ("; ").substring (0, 800) + ")"));
 
         check (loudKits.isEmpty(),
                "presets: a kit's parts played together stay under the master's top, peaking below -1 dB (the loudest, " + loudestKitName + ", at "
-                   + juce::String (juce::Decibels::gainToDecibels (loudestKit), 1) + " dB)"
-                   + (loudKits.isEmpty() ? juce::String() : " (" + juce::String (loudKits.size()) + ": " + loudKits.joinIntoString ("; ").substring (0, 600) + ")"));
+                   + torq::String (torq::Decibels::gainToDecibels (loudestKit), 1) + " dB)"
+                   + (loudKits.isEmpty() ? torq::String() : " (" + torq::String (loudKits.size()) + ": " + loudKits.joinIntoString ("; ").substring (0, 600) + ")"));
 
-        if (const auto list = juce::SystemStats::getEnvironmentVariable ("TQ_PRESET_CLICKS", {}); list.isNotEmpty())
-            juce::File (list).replaceWithText (clicks.joinIntoString ("\n") + "\n");
+        if (const auto list = torq::SystemStats::getEnvironmentVariable ("TQ_PRESET_CLICKS", {}); list.isNotEmpty())
+            torq::File (list).replaceWithText (clicks.joinIntoString ("\n") + "\n");
 
         check (clicks.isEmpty(),
                "presets: none clicks on its voice: no jump in one sample of 0.03 or more (three times the steps beside it) stands alone, four times the largest step in the 30 ms either side, a drum hit's first 3 ms left out (the nearest, "
-                   + worstName + ", " + juce::String (worstOfAll.ratio, 1) + " times)"
-                   + (clicks.isEmpty() ? juce::String() : " (" + juce::String (clicks.size()) + ": " + clicks.joinIntoString ("; ").substring (0, 800) + ")"));
+                   + worstName + ", " + torq::String (worstOfAll.ratio, 1) + " times)"
+                   + (clicks.isEmpty() ? torq::String() : " (" + torq::String (clicks.size()) + ": " + clicks.joinIntoString ("; ").substring (0, 800) + ")"));
     }
 
     // In the library, under Presets above the user's own; the user's folder untouched.
@@ -741,7 +741,7 @@ void runPresetTests (AudioEngine& engine)
         const auto shownPresets = std::count_if (shown.begin(), shown.end(), [] (auto& f) { return SequenceLibrary::isFactory (f); });
         int ownFiles = 0;
 
-        for (const auto& f : juce::RangedDirectoryIterator (mine, true, "*.tqseq;*.tqkit", juce::File::findFiles))
+        for (const auto& f : torq::RangedDirectoryIterator (mine, true, "*.tqseq;*.tqkit", torq::File::findFiles))
             ownFiles += f.getFile().exists() ? 1 : 0;
 
         check (folders[0] == "Presets" && folders[1] == "Presets > Drums" && folders[2] == "Presets > Drums > Full Grooves"
@@ -774,7 +774,7 @@ void runPresetTests (AudioEngine& engine)
         // Renamed in 0.22.0: a rating made under a preset's old path follows it to its new one, and a
         // filter by a style's old name still finds its factory presets.
         {
-            auto ratings = juce::XmlDocument::parse (SequenceLibrary::factoryRatingsFile());
+            auto ratings = torq::XmlDocument::parse (SequenceLibrary::factoryRatingsFile());
             auto* old = ratings->createNewChildElement ("PRESET");
             old->setAttribute ("path", "Kits/EBM Kit.tqkit");
             old->setAttribute ("rating", 5);
@@ -799,11 +799,11 @@ void runPresetTests (AudioEngine& engine)
 
         check (kit != renamed.end() && kit->rating == 5 && byNew > 40 && byOld == byNew && byOldGenre == machine,
                "presets renamed: a rating saved under Kits/EBM Kit.tqkit shows on Machine Pulse Kit; the style Industrial/EBM finds the "
-                   + juce::String (byOld) + " Machine Pulse presets, and the genre Industrial the " + juce::String (byOldGenre) + " of Machine");
+                   + torq::String (byOld) + " Machine Pulse presets, and the genre Industrial the " + torq::String (byOldGenre) + " of Machine");
         SequenceLibrary::setRating (presets.getChildFile ("Kits/Machine Pulse Kit.tqkit"), 0);
 
         // Copy to My Library: the user's copy in the same role and sub-role, with its notes.
-        juce::String error;
+        torq::String error;
         const auto bass = presets.getChildFile ("Bass/Synth Bass/Iron Body Bass.tqseq");
         view.copyToLibrary ({ bass });
         const auto copy = mine.getChildFile ("Bass/Synth Bass/Iron Body Bass.tqseq");
@@ -825,22 +825,22 @@ void runPresetTests (AudioEngine& engine)
         const auto newCopy = target == mine.getChildFile ("Melody/Hooks/Alarm Line.tqseq") && ! target.exists() && view.getDocument().isDirty()
                              && view.getDocument().get().name == "Alarm Line";
         const auto saved = view.save();
-        juce::String error;
+        torq::String error;
         const auto back = SequenceFile::load (target, error);
         const auto original = SequenceFile::load (lead, error);
-        juce::Array<juce::File> files;
+        torq::Array<torq::File> files;
         const auto menu = SequencerView::presetsMenu (files);
         check (newCopy && saved.isEmpty() && back.has_value() && original.has_value() && back->notes == original->notes && lead.loadFileAsString() == text
                    && ! view.getDocument().isDirty() && files.size() == sequences && menu.getNumItems() == 7,
                "presets: Edit in Sequencer opens a preset as a new copy, not yet saved, that Save writes to the user's Melody > Hooks with its notes, the preset untouched; "
-               "the Presets button lists all " + juce::String (files.size()) + " by their seven roles");
+               "the Presets button lists all " + torq::String (files.size()) + " by their seven roles");
         target.deleteFile();
 
         // Opened while it had no room (as at start-up, from the Finder), then laid out, and opened
         // after a sequence pitched far above it: each time all its notes are in view.
-        const auto inView = [] (SequencerView& v, const juce::File& f)
+        const auto inView = [] (SequencerView& v, const torq::File& f)
         {
-            juce::String e;
+            torq::String e;
             const auto q = SequenceFile::load (f, e);
 
             if (! q.has_value())
@@ -851,8 +851,8 @@ void runPresetTests (AudioEngine& engine)
 
             for (auto& n : q->notes)
             {
-                lowest = juce::jmin (lowest, n.pitch);
-                highest = juce::jmax (highest, n.pitch);
+                lowest = torq::jmin (lowest, n.pitch);
+                highest = torq::jmax (highest, n.pitch);
             }
 
             return lowest >= low && highest <= high;
@@ -863,7 +863,7 @@ void runPresetTests (AudioEngine& engine)
         fresh.openFile (bass);
         fresh.setSize (1200, 700);
         const auto bassLow = fresh.getEditor().getLowPitch();
-        const juce::TemporaryFile users (".tqseq");   // the user's own, so it opens unchanged and the next opens without asking to save
+        const torq::TemporaryFile users (".tqseq");   // the user's own, so it opens unchanged and the next opens without asking to save
         lead.copyFileTo (users.getFile());
         SequencerView laidOut (engine);
         laidOut.setSize (1200, 700);
@@ -872,12 +872,12 @@ void runPresetTests (AudioEngine& engine)
         laidOut.openFile (bass);
         check (leadShown && inView (laidOut, bass) && inView (fresh, bass) && laidOut.getDocument().get().name == "Squelch Slide Rider",
                "presets: a sequence opened before the Sequencer is laid out, and one opened after another far above it, show their notes "
-               "(the bass from " + juce::MidiMessage::getMidiNoteName (bassLow, true, true, 4) + ")");
+               "(the bass from " + torq::MidiMessage::getMidiNoteName (bassLow, true, true, 4) + ")");
     }
 
     // Dropped: on an instrument track the notes play on its instrument; on empty space a new track plays the preview voice.
     {
-        juce::String error;
+        torq::String error;
         const auto q = SequenceFile::load (presets.getChildFile ("Bass/Arp Bass/Squelch Slide Rider.tqseq"), error);
         SessionState s;
         s.sampleRate = 48000.0;
@@ -897,12 +897,12 @@ void runPresetTests (AudioEngine& engine)
     base.deleteRecursively();
 }
 
-void saveSequencerGuidePicture (AudioEngine& engine, const juce::File& folder)
+void saveSequencerGuidePicture (AudioEngine& engine, const torq::File& folder)
 {
     folder.createDirectory();
     Theme::apply (Theme::make ("Dark", "Blue"));
     const auto before = SequenceLibrary::factoryFolder();
-    const auto base = juce::File::createTempFile ("guidepresets");
+    const auto base = torq::File::createTempFile ("guidepresets");
     const auto presets = base.getChildFile ("Factory Presets").getChildFile ("set");
     SequenceLibrary::setFactoryFolder (presets);
     SequenceLibrary::setChosenFolder (base.getChildFile ("Mine"));
@@ -910,7 +910,7 @@ void saveSequencerGuidePicture (AudioEngine& engine, const juce::File& folder)
 
     // The Sequencer workspace's two panes: the library grouped by style and searched, and a
     // groove from what it found open in the Sequencer.
-    juce::Component workspace;
+    torq::Component workspace;
     SequenceLibraryView library (base.getChildFile ("Mine"));
     SequencerView sequencer (engine);
     workspace.addAndMakeVisible (library);
@@ -926,13 +926,13 @@ void saveSequencerGuidePicture (AudioEngine& engine, const juce::File& folder)
 
     // Basic Drums loads in the background: given up to five seconds to show its name.
     for (int i = 0; i < 50; ++i)
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (100);
 
     const auto image = workspace.createComponentSnapshot (workspace.getLocalBounds(), true, 1.0f);
     auto file = folder.getChildFile ("guide-presets.png");
     file.deleteFile();
-    juce::FileOutputStream out (file);
-    juce::PNGImageFormat().writeImageToStream (image, out);
+    torq::FileOutputStream out (file);
+    torq::PNGImageFormat().writeImageToStream (image, out);
     std::cout << file.getFullPathName() << " " << image.getWidth() << " x " << image.getHeight() << std::endl;
 
     SequenceLibrary::setFactoryFolder (before);

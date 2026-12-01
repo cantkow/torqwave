@@ -132,18 +132,18 @@ namespace
         return kit;
     }
 
-    void writeSineWav (const juce::File& file, double hz = 220.0, int frames = 4800)
+    void writeSineWav (const torq::File& file, double hz = 220.0, int frames = 4800)
     {
         file.getParentDirectory().createDirectory();
-        juce::WavAudioFormat wav;
+        torq::WavAudioFormat wav;
         if (auto out = file.createOutputStream())
         {
-            std::unique_ptr<juce::OutputStream> os (out.release());
-            if (auto writer = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16)))
+            std::unique_ptr<torq::OutputStream> os (out.release());
+            if (auto writer = wav.createWriterFor (os, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16)))
             {
-                juce::AudioBuffer<float> buf (1, frames);
+                torq::AudioBuffer<float> buf (1, frames);
                 for (int i = 0; i < frames; ++i)
-                    buf.setSample (0, i, 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * (float) hz * (float) i / 48000.0f));
+                    buf.setSample (0, i, 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * (float) hz * (float) i / 48000.0f));
                 writer->writeFromAudioSampleBuffer (buf, 0, frames);
             }
         }
@@ -160,7 +160,7 @@ void runMaschineKitTests()
     MaschineKit::Kit parsed;
     const auto err = MaschineKit::read (bytes.getData(), bytes.getSize(), parsed);
     check (err.isEmpty() && parsed.isGroup && parsed.sounds.size() >= 4,
-           "maschine kit: synthetic .mxgrp writes and parses back cleanly (" + juce::String ((int) parsed.sounds.size()) + " sounds)");
+           "maschine kit: synthetic .mxgrp writes and parses back cleanly (" + torq::String ((int) parsed.sounds.size()) + " sounds)");
 
     if (parsed.sounds.size() >= 4)
     {
@@ -201,7 +201,7 @@ void runMaschineKitTests()
             MaschineKit::read (bytes.getData(), cut, trunc);
             ++crashed;
         }
-        check (crashed > 10, "maschine kit: " + juce::String (crashed) + " truncated slices parsed/rejected without crashing");
+        check (crashed > 10, "maschine kit: " + torq::String (crashed) + " truncated slices parsed/rejected without crashing");
 
         check (! MaschineKit::isSafeRelativePath ("../escape.wav")
                    && ! MaschineKit::isSafeRelativePath ("/etc/passwd")
@@ -212,7 +212,7 @@ void runMaschineKitTests()
 
     // 3. End-to-end clean-room plan + BasicDrumsProcessor apply + audio render verification
     {
-        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-maschine-test");
+        const auto tmp = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-maschine-test");
         tmp.deleteRecursively();
         const auto kitFile = tmp.getChildFile ("Groups/Kits/Synthetic Industrial.mxgrp");
         writeSineWav (tmp.getChildFile ("Samples/Drums/Snare Soft.wav"), 280.0);
@@ -253,28 +253,28 @@ void runMaschineKitTests()
                "maschine import: Closed/Open Hi-Hats auto-choke in group 1 and Group Compressor maps to Kit Glue");
 
         // Render a kick + snare hit and confirm non-silent, finite audio!
-        juce::AudioBuffer<float> audio (2, 1024);
+        torq::AudioBuffer<float> audio (2, 1024);
         audio.clear();
-        juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 110), 0);
-        midi.addEvent (juce::MidiMessage::noteOn (10, 38, (juce::uint8) 100), 128);
+        torq::MidiBuffer midi;
+        midi.addEvent (torq::MidiMessage::noteOn (10, 36, (torq::uint8) 110), 0);
+        midi.addEvent (torq::MidiMessage::noteOn (10, 38, (torq::uint8) 100), 128);
         drums.processBlock (audio, midi);
         const float peak = audio.getMagnitude (0, 1024);
         check (std::isfinite (peak) && peak > 0.02f,
                "maschine import: imported kit (clean-room synth kick + layered sample snare + pad FX) renders clean audio (peak "
-                   + juce::String (peak, 3) + ")");
+                   + torq::String (peak, 3) + ")");
 
         tmp.deleteRecursively();
     }
 }
 
-int runMaschineKitFiles (const juce::StringArray& files)
+int runMaschineKitFiles (const torq::StringArray& files)
 {
     int ok = 0, failed = 0, totalPads = 0, totalSamples = 0, totalMissing = 0, totalSynthPads = 0, totalFx = 0, totalPatterns = 0, totalPatNotes = 0;
 
     for (auto& path : files)
     {
-        const juce::File f (path);
+        const torq::File f (path);
         MaschineKit::Kit kit;
         const auto err = MaschineKit::read (f, kit);
 

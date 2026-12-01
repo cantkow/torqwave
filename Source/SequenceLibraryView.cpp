@@ -7,53 +7,53 @@
 
 namespace
 {
-    const juce::String dragPrefix { "tqseq:" };
+    const torq::String dragPrefix { "tqseq:" };
 
-    juce::String detailsOf (const SequenceLibrary::Entry& e)
+    torq::String detailsOf (const SequenceLibrary::Entry& e)
     {
-        juce::StringArray parts;
+        torq::StringArray parts;
         const auto bars = e.bars;
 
         if (e.isKit)
-            parts.add ("kit of " + juce::String (e.parts) + (e.parts == 1 ? " part" : " parts"));
+            parts.add ("kit of " + torq::String (e.parts) + (e.parts == 1 ? " part" : " parts"));
 
         if (bars > 0.0)
-            parts.add (juce::exactlyEqual (bars, std::round (bars)) ? juce::String ((int) bars) + (juce::exactlyEqual (bars, 1.0) ? " bar" : " bars")
-                                                                    : juce::String (bars, 2) + " bars");
+            parts.add (torq::exactlyEqual (bars, std::round (bars)) ? torq::String ((int) bars) + (torq::exactlyEqual (bars, 1.0) ? " bar" : " bars")
+                                                                    : torq::String (bars, 2) + " bars");
 
         if (e.key.isNotEmpty())
             parts.add (e.key);
 
         if (e.energy > 0)
-            parts.add ("energy " + juce::String (e.energy));
+            parts.add ("energy " + torq::String (e.energy));
 
         if (! e.hasInstrument)
             parts.add ("no instrument");
 
         if (e.rating > 0)
-            parts.add (juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x98\x85"), e.rating));
+            parts.add (torq::String::repeatedString (torq::String::fromUTF8 ("\xe2\x98\x85"), e.rating));
 
         if (e.favourite)
-            parts.add (juce::String::fromUTF8 ("\xe2\x99\xa5"));
+            parts.add (torq::String::fromUTF8 ("\xe2\x99\xa5"));
 
         return parts.joinIntoString (" · ");
     }
 }
 
 //==============================================================================
-class SequenceLibraryView::SequenceItem final : public juce::TreeViewItem
+class SequenceLibraryView::SequenceItem final : public torq::TreeViewItem
 {
 public:
     SequenceItem (SequenceLibraryView& v, SequenceLibrary::Entry e) : view (v), entry (std::move (e)) {}
 
     bool mightContainSubItems() override              { return false; }
-    juce::String getUniqueName() const override       { return entry.file.getFileName(); }
+    torq::String getUniqueName() const override       { return entry.file.getFileName(); }
     int getItemHeight() const override                { return entry.description.isNotEmpty() ? 36 : 22; }
-    juce::var getDragSourceDescription() override     { return dragDescriptionFor (entry.file); }
+    torq::var getDragSourceDescription() override     { return dragDescriptionFor (entry.file); }
 
-    juce::String getTooltip() override
+    torq::String getTooltip() override
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
 
         if (entry.style.isNotEmpty())
             lines.add (SequenceFile::styleName (entry.style));
@@ -67,32 +67,32 @@ public:
         return lines.joinIntoString ("\n");
     }
 
-    void paintItem (juce::Graphics& g, int width, int height) override
+    void paintItem (torq::Graphics& g, int width, int height) override
     {
         if (isSelected())
             g.fillAll (Theme::selection);
 
-        auto r = juce::Rectangle<int> (0, 0, width, height).reduced (4, 0);
+        auto r = torq::Rectangle<int> (0, 0, width, height).reduced (4, 0);
 
         // The description, a line under the rest.
         if (entry.description.isNotEmpty())
         {
             g.setColour (Theme::dimText);
-            g.setFont (juce::FontOptions (11.5f));
-            g.drawText (entry.description, r.removeFromBottom (height - 20).withTrimmedBottom (3), juce::Justification::topLeft, true);
+            g.setFont (torq::FontOptions (11.5f));
+            g.drawText (entry.description, r.removeFromBottom (height - 20).withTrimmedBottom (3), torq::Justification::topLeft, true);
         }
 
         const auto details = detailsOf (entry);
-        g.setFont (juce::FontOptions (12.0f));
-        const auto detailWidth = juce::jmin (r.getWidth() / 2, juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), details) + 8);
+        g.setFont (torq::FontOptions (12.0f));
+        const auto detailWidth = torq::jmin (r.getWidth() / 2, torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), details) + 8);
         g.setColour (Theme::dimText);
-        g.drawText (details, r.removeFromRight (detailWidth), juce::Justification::centredRight, true);
+        g.drawText (details, r.removeFromRight (detailWidth), torq::Justification::centredRight, true);
         g.setColour (isSelected() ? Theme::textStrong : Theme::text);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText ((view.isPlaying (entry.file) ? juce::String::fromUTF8 ("\xe2\x96\xb6 ") : juce::String()) + entry.name, r, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (13.0f));
+        g.drawText ((view.isPlaying (entry.file) ? torq::String::fromUTF8 ("\xe2\x96\xb6 ") : torq::String()) + entry.name, r, torq::Justification::centredLeft, true);
     }
 
-    void itemDoubleClicked (const juce::MouseEvent&) override
+    void itemDoubleClicked (const torq::MouseEvent&) override
     {
         if (view.onUse != nullptr)
             view.onUse (entry.file);
@@ -104,7 +104,7 @@ public:
             view.selected (entry.file);
     }
 
-    void itemClicked (const juce::MouseEvent& e) override
+    void itemClicked (const torq::MouseEvent& e) override
     {
         if (! e.mods.isPopupMenu())
         {
@@ -114,16 +114,16 @@ public:
 
         // A right-click on a selected one keeps the selection, so Make Kit can take them all.
         const auto selection = view.selectedFiles();
-        juce::Array<juce::File> sequences;
+        torq::Array<torq::File> sequences;
 
         for (auto& f : selection)
             if (f.hasFileExtension (SequenceFile::extension))
                 sequences.add (f);
 
-        juce::PopupMenu menu, rating;
+        torq::PopupMenu menu, rating;
 
         for (int stars = 0; stars <= 5; ++stars)
-            rating.addItem (20 + stars, stars == 0 ? juce::String ("No Rating") : juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x98\x85"), stars),
+            rating.addItem (20 + stars, stars == 0 ? torq::String ("No Rating") : torq::String::repeatedString (torq::String::fromUTF8 ("\xe2\x98\x85"), stars),
                             true, entry.rating == stars);
 
         menu.addItem (9, "Similar");
@@ -145,15 +145,15 @@ public:
         menu.addItem (3, "Move to Trash", ! entry.factory);
         const auto file = entry.file;
         const auto favourite = entry.favourite;
-        juce::Component::SafePointer<SequenceLibraryView> safe (&view);
+        torq::Component::SafePointer<SequenceLibraryView> safe (&view);
 
-        menu.showMenuAsync (juce::PopupMenu::Options(), [safe, file, favourite, selection, sequences] (int result)
+        menu.showMenuAsync (torq::PopupMenu::Options(), [safe, file, favourite, selection, sequences] (int result)
         {
             if (safe == nullptr)
                 return;
 
-            const auto onSelection = selection.contains (file) ? selection : juce::Array<juce::File> { file };
-            juce::String error;
+            const auto onSelection = selection.contains (file) ? selection : torq::Array<torq::File> { file };
+            torq::String error;
 
             if (result == 4 && safe->onEdit != nullptr)
                 safe->onEdit (file);
@@ -185,25 +185,25 @@ public:
                 safe->refresh();
             else if (result == 2)
             {
-                auto* box = new juce::AlertWindow (file.hasFileExtension (SequenceFile::kitExtension) ? "Rename Kit" : "Rename Sequence", {},
-                                                   juce::MessageBoxIconType::NoIcon, safe.getComponent());
+                auto* box = new torq::AlertWindow (file.hasFileExtension (SequenceFile::kitExtension) ? "Rename Kit" : "Rename Sequence", {},
+                                                   torq::MessageBoxIconType::NoIcon, safe.getComponent());
                 box->addTextEditor ("name", file.getFileNameWithoutExtension(), "Name");
-                box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-                box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, file, box] (int chosen)
+                box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+                box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+                box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, file, box] (int chosen)
                 {
                     if (chosen != 1 || safe == nullptr || box->getTextEditorContents ("name").trim().isEmpty())
                         return;
 
-                    juce::String renameError;
+                    torq::String renameError;
                     const auto renamed = SequenceLibrary::rename (file, box->getTextEditorContents ("name"), renameError);
 
                     if (renameError.isNotEmpty())
-                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Rename", renameError);
+                        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Rename", renameError);
 
                     safe->refresh();
 
-                    if (renamed != juce::File())
+                    if (renamed != torq::File())
                         safe->select (renamed);
                 }), true);
             }
@@ -211,7 +211,7 @@ public:
             if (result == 7 || (result >= 20 && result <= 25))
             {
                 if (error.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, result == 7 ? "Favourite" : "Rating", error);
+                    torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, result == 7 ? "Favourite" : "Rating", error);
 
                 safe->refresh();
             }
@@ -226,23 +226,23 @@ private:
 };
 
 //==============================================================================
-class SequenceLibraryView::FolderItem final : public juce::TreeViewItem
+class SequenceLibraryView::FolderItem final : public torq::TreeViewItem
 {
 public:
-    FolderItem (SequenceLibraryView& v, juce::String n) : view (v), name (std::move (n)) {}
+    FolderItem (SequenceLibraryView& v, torq::String n) : view (v), name (std::move (n)) {}
 
     bool mightContainSubItems() override              { return true; }
-    juce::String getUniqueName() const override       { return name; }
+    torq::String getUniqueName() const override       { return name; }
     int getItemHeight() const override                { return 22; }
 
-    void paintItem (juce::Graphics& g, int width, int height) override
+    void paintItem (torq::Graphics& g, int width, int height) override
     {
         g.setColour (Theme::textStrong);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (name + (count > 0 ? "  (" + juce::String (count) + ")" : juce::String()), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (13.0f, torq::Font::bold));
+        g.drawText (name + (count > 0 ? "  (" + torq::String (count) + ")" : torq::String()), 4, 0, width - 8, height, torq::Justification::centredLeft, true);
     }
 
-    void itemClicked (const juce::MouseEvent& e) override
+    void itemClicked (const torq::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu())
         {
@@ -255,48 +255,48 @@ public:
 
     // Sequences dragged here from the panel move here (with Option, a copy); .tqseq files from the
     // Finder are copied here.
-    bool isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails& details) override
+    bool isInterestedInDragSource (const torq::DragAndDropTarget::SourceDetails& details) override
     {
         return view.groupedByRole() && ! path().isEmpty() && ! isFactoryPath (path()) && fileOfDrag (details.description).existsAsFile();
     }
 
-    void itemDropped (const juce::DragAndDropTarget::SourceDetails& details, int) override
+    void itemDropped (const torq::DragAndDropTarget::SourceDetails& details, int) override
     {
         view.dropInto (path(), { fileOfDrag (details.description).getFullPathName() },
-                       juce::ModifierKeys::currentModifiers.isAltDown());
+                       torq::ModifierKeys::currentModifiers.isAltDown());
     }
 
-    bool isInterestedInFileDrag (const juce::StringArray& files) override
+    bool isInterestedInFileDrag (const torq::StringArray& files) override
     {
         return view.groupedByRole() && ! path().isEmpty() && ! isFactoryPath (path()) && std::any_of (files.begin(), files.end(), [] (auto& f)
         {
-            return SequenceFile::isSequenceOrKit (juce::File (f)) || juce::File (f).hasFileExtension (SequenceLibrary::packExtension);
+            return SequenceFile::isSequenceOrKit (torq::File (f)) || torq::File (f).hasFileExtension (SequenceLibrary::packExtension);
         });
     }
 
     // A pack dropped here opens into the library, each sequence by its own role.
-    void filesDropped (const juce::StringArray& files, int) override
+    void filesDropped (const torq::StringArray& files, int) override
     {
         for (auto& f : files)
-            if (juce::File (f).hasFileExtension (SequenceLibrary::packExtension))
-                view.openPack (juce::File (f));
+            if (torq::File (f).hasFileExtension (SequenceLibrary::packExtension))
+                view.openPack (torq::File (f));
 
         view.dropInto (path(), files, true);
     }
 
     /** The folders from the library down to this one (empty for the library itself). */
-    juce::StringArray path() const
+    torq::StringArray path() const
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
-        for (const juce::TreeViewItem* item = this; item != nullptr && item->getParentItem() != nullptr; item = item->getParentItem())
+        for (const torq::TreeViewItem* item = this; item != nullptr && item->getParentItem() != nullptr; item = item->getParentItem())
             names.insert (0, item->getUniqueName());
 
         return names;
     }
 
     /** The child folder with this name, made when missing. */
-    FolderItem& folder (const juce::String& child)
+    FolderItem& folder (const torq::String& child)
     {
         for (int i = 0; i < getNumSubItems(); ++i)
             if (auto* f = dynamic_cast<FolderItem*> (getSubItem (i)); f != nullptr && f->name == child)
@@ -308,32 +308,32 @@ public:
     }
 
     SequenceLibraryView& view;
-    const juce::String name;
+    const torq::String name;
     int count = 0;   // sequences in it and below
 };
 
 //==============================================================================
-class SequenceLibraryView::SearchItem final : public juce::TreeViewItem
+class SequenceLibraryView::SearchItem final : public torq::TreeViewItem
 {
 public:
-    SearchItem (SequenceLibraryView& v, juce::String n, juce::String d, int c) : view (v), name (std::move (n)), described (std::move (d)), count (c) {}
+    SearchItem (SequenceLibraryView& v, torq::String n, torq::String d, int c) : view (v), name (std::move (n)), described (std::move (d)), count (c) {}
 
     bool mightContainSubItems() override              { return false; }
-    juce::String getUniqueName() const override       { return "search:" + name; }
+    torq::String getUniqueName() const override       { return "search:" + name; }
     int getItemHeight() const override                { return 22; }
-    juce::String getTooltip() override                { return described; }
+    torq::String getTooltip() override                { return described; }
 
-    void paintItem (juce::Graphics& g, int width, int height) override
+    void paintItem (torq::Graphics& g, int width, int height) override
     {
         if (isSelected())
             g.fillAll (Theme::selection);
 
         g.setColour (isSelected() ? Theme::textStrong : Theme::text);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText (name + "  (" + juce::String (count) + ")", 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (13.0f));
+        g.drawText (name + "  (" + torq::String (count) + ")", 4, 0, width - 8, height, torq::Justification::centredLeft, true);
     }
 
-    void itemClicked (const juce::MouseEvent& e) override
+    void itemClicked (const torq::MouseEvent& e) override
     {
         if (! e.mods.isPopupMenu())
         {
@@ -341,14 +341,14 @@ public:
             return;
         }
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem (1, "Show");
         menu.addItem (2, "Save the Filters as They Are Now Here");
         menu.addItem (3, "Remove");
-        juce::Component::SafePointer<SequenceLibraryView> safe (&view);
+        torq::Component::SafePointer<SequenceLibraryView> safe (&view);
         const auto searchName = name;
 
-        menu.showMenuAsync (juce::PopupMenu::Options(), [safe, searchName] (int result)
+        menu.showMenuAsync (torq::PopupMenu::Options(), [safe, searchName] (int result)
         {
             if (safe == nullptr)
                 return;
@@ -360,36 +360,36 @@ public:
             else if (result == 3)
             {
                 if (const auto error = SequenceLibrary::removeSearch (searchName); error.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Saved Searches", error);
+                    torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Saved Searches", error);
 
                 safe->rebuild();
             }
         });
     }
 
-    const juce::String& getName() const noexcept { return name; }
+    const torq::String& getName() const noexcept { return name; }
 
 private:
     SequenceLibraryView& view;
-    const juce::String name, described;
+    const torq::String name, described;
     const int count;
 };
 
-class SequenceLibraryView::SearchesItem final : public juce::TreeViewItem
+class SequenceLibraryView::SearchesItem final : public torq::TreeViewItem
 {
 public:
     bool mightContainSubItems() override              { return true; }
-    juce::String getUniqueName() const override       { return "Saved Searches"; }
+    torq::String getUniqueName() const override       { return "Saved Searches"; }
     int getItemHeight() const override                { return 22; }
 
-    void paintItem (juce::Graphics& g, int width, int height) override
+    void paintItem (torq::Graphics& g, int width, int height) override
     {
         g.setColour (Theme::textStrong);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText ("Saved Searches", 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (13.0f, torq::Font::bold));
+        g.drawText ("Saved Searches", 4, 0, width - 8, height, torq::Justification::centredLeft, true);
     }
 
-    void itemClicked (const juce::MouseEvent& e) override
+    void itemClicked (const torq::MouseEvent& e) override
     {
         if (! e.mods.isPopupMenu())
             setOpen (! isOpen());
@@ -397,7 +397,7 @@ public:
 };
 
 //==============================================================================
-SequenceLibraryView::SequenceLibraryView (juce::File folder) : library (std::move (folder))
+SequenceLibraryView::SequenceLibraryView (torq::File folder) : library (std::move (folder))
 {
     library.makeFolders();
 
@@ -415,19 +415,19 @@ SequenceLibraryView::SequenceLibraryView (juce::File folder) : library (std::mov
 
     addAndMakeVisible (sortBox);
     sortBox.addItemList (SequenceLibrary::sortNames(), 1);
-    sortBox.setSelectedItemIndex (0, juce::dontSendNotification);
+    sortBox.setSelectedItemIndex (0, torq::dontSendNotification);
     sortBox.setTooltip ("The order in each folder: by name, by length (fewest bars first), by rating (highest first), the newest first, "
                         "by tempo (slowest first), by key (from C) or by energy (lowest first)");
-    sortBox.onChange = [this] { setSort ((SequenceLibrary::Sort) juce::jmax (0, sortBox.getSelectedItemIndex())); };
+    sortBox.onChange = [this] { setSort ((SequenceLibrary::Sort) torq::jmax (0, sortBox.getSelectedItemIndex())); };
 
     addAndMakeVisible (groupBox);
 
     for (int i = 0; i < SequenceLibrary::groupNames().size(); ++i)
         groupBox.addItem ("By " + SequenceLibrary::groupNames()[i], i + 1);
 
-    groupBox.setSelectedItemIndex (0, juce::dontSendNotification);
+    groupBox.setSelectedItemIndex (0, torq::dontSendNotification);
     groupBox.setTooltip ("How the folders are made: by role (the library's own folders), or by style, key or energy, each then by role");
-    groupBox.onChange = [this] { setGroup ((SequenceLibrary::Group) juce::jmax (0, groupBox.getSelectedItemIndex())); };
+    groupBox.onChange = [this] { setGroup ((SequenceLibrary::Group) torq::jmax (0, groupBox.getSelectedItemIndex())); };
 
     addAndMakeVisible (filtersButton);
     filtersButton.setTooltip ("Narrow the list by style, energy, bars, key and character, show the presets or your own, and save or show searches");
@@ -448,7 +448,7 @@ SequenceLibraryView::SequenceLibraryView (juce::File folder) : library (std::mov
     importButton.onClick = [this] { showImportMenu(); };
 
     addAndMakeVisible (playOnButton);
-    playOnButton.setTooltip ("What a click plays a sequence on: its own voice (the built-in ones for presets), the selected track's instrument, or a plug-in you choose for each role");
+    playOnButton.setTooltip ("What a click plays a sequence on: the selected track's live instrument and current patch (falling back to preset sounds when no instrument track is selected), each sequence's own preset voice, or a plug-in chosen for each role");
     playOnButton.onClick = [this] { showPlayOnMenu(); };
 
     addAndMakeVisible (stopButton);
@@ -460,11 +460,11 @@ SequenceLibraryView::SequenceLibraryView (juce::File folder) : library (std::mov
     tree.setMultiSelectEnabled (true);
     tree.setRootItemVisible (false);
     tree.setDefaultOpenness (false);
-    Theme::follow (tree, juce::TreeView::backgroundColourId, Theme::surface);
+    Theme::follow (tree, torq::TreeView::backgroundColourId, Theme::surface);
 
     addAndMakeVisible (summary);
-    Theme::follow (summary, juce::Label::textColourId, Theme::dimText);
-    summary.setFont (juce::FontOptions (12.0f));
+    Theme::follow (summary, torq::Label::textColourId, Theme::dimText);
+    summary.setFont (torq::FontOptions (12.0f));
 
     refresh();
 }
@@ -488,18 +488,18 @@ void SequenceLibraryView::setPreview (SequencePreview* p)
     previewChanged();
 }
 
-bool SequenceLibraryView::isPlaying (const juce::File& file) const
+bool SequenceLibraryView::isPlaying (const torq::File& file) const
 {
     return preview != nullptr && preview->getState() != SequencePreview::State::stopped && preview->getFile() == file;
 }
 
-void SequenceLibraryView::clicked (const juce::File& file)
+void SequenceLibraryView::clicked (const torq::File& file)
 {
     if (preview == nullptr)
         return;
 
     // The click that selected it has already started it.
-    if (std::exchange (startedBySelecting, juce::File()) == file)
+    if (std::exchange (startedBySelecting, torq::File()) == file)
         return;
 
     // A second click on the one playing stops it.
@@ -509,7 +509,7 @@ void SequenceLibraryView::clicked (const juce::File& file)
         preview->play (file);
 }
 
-void SequenceLibraryView::selected (const juce::File& file)
+void SequenceLibraryView::selected (const torq::File& file)
 {
     // Moving through the list while one plays plays each in turn.
     if (preview != nullptr && preview->getState() != SequencePreview::State::stopped && preview->getFile() != file)
@@ -534,9 +534,9 @@ void SequenceLibraryView::showPlayOnMenu()
 {
     using Kind = SequencePreview::PlayOn::Kind;
     const auto on = preview != nullptr ? preview->getPlayOn() : SequencePreview::PlayOn {};
-    const auto instruments = getInstruments != nullptr ? getInstruments() : juce::Array<juce::PluginDescription> {};
-    juce::PopupMenu menu, perRole;
-    juce::StringArray roleNames;
+    const auto instruments = getInstruments != nullptr ? getInstruments() : torq::Array<torq::PluginDescription> {};
+    torq::PopupMenu menu, perRole;
+    torq::StringArray roleNames;
 
     for (auto& role : SequenceLibrary::roles())
         if (role.name != "Kits" && role.name != "Inbox")
@@ -545,25 +545,25 @@ void SequenceLibraryView::showPlayOnMenu()
     // Each role: its own voice (1000 + 100 * role), or an instrument (+ 1 + its index).
     for (int r = 0; r < roleNames.size(); ++r)
     {
-        juce::PopupMenu choices;
+        torq::PopupMenu choices;
         const auto chosen = on.forRole.find (roleNames[r]);
         choices.addItem (1000 + 100 * r, "Its Own Voice", true, chosen == on.forRole.end());
 
         for (int i = 0; i < instruments.size() && i < 99; ++i)
             choices.addItem (1001 + 100 * r + i, Instrument::title (instruments[i]), true, chosen != on.forRole.end() && chosen->second.isDuplicateOf (instruments[i]));
 
-        perRole.addSubMenu (roleNames[r] + (chosen != on.forRole.end() ? ": " + chosen->second.name : juce::String()), choices);
+        perRole.addSubMenu (roleNames[r] + (chosen != on.forRole.end() ? ": " + chosen->second.name : torq::String()), choices);
     }
 
     menu.addSectionHeader ("Preview On");
+    menu.addItem (2, "The Selected Track's Instrument (Preset Fallback)", true, on.kind == Kind::selectedTrack);
     menu.addItem (1, "Each One's Own Voice", true, on.kind == Kind::own);
-    menu.addItem (2, "The Selected Track's Instrument", true, on.kind == Kind::selectedTrack);
     menu.addItem (3, "A Plug-in for Each Role", true, on.kind == Kind::perRole);
     menu.addSubMenu ("Choose the Plug-ins", perRole);
 
-    juce::Component::SafePointer<SequenceLibraryView> safe (this);
+    torq::Component::SafePointer<SequenceLibraryView> safe (this);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (playOnButton), [safe, on, instruments, roleNames] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (playOnButton), [safe, on, instruments, roleNames] (int result)
     {
         if (safe == nullptr || result == 0)
             return;
@@ -591,43 +591,43 @@ void SequenceLibraryView::showPlayOnMenu()
 
 void SequenceLibraryView::previewChanged()
 {
-    const auto said = preview != nullptr ? preview->describe() : juce::String();
-    summary.setText (said.isNotEmpty() ? said : countText, juce::dontSendNotification);
+    const auto said = preview != nullptr ? preview->describe() : torq::String();
+    summary.setText (said.isNotEmpty() ? said : countText, torq::dontSendNotification);
     stopButton.setEnabled (preview != nullptr && preview->getState() != SequencePreview::State::stopped);
 
     using Kind = SequencePreview::PlayOn::Kind;
-    const auto kind = preview != nullptr ? preview->getPlayOn().kind : Kind::own;
+    const auto kind = preview != nullptr ? preview->getPlayOn().kind : Kind::selectedTrack;
     playOnButton.setButtonText (kind == Kind::selectedTrack ? "On: Selected Track" : kind == Kind::perRole ? "On: Role Plug-ins" : "On: Own Voice");
     tree.repaint();
 }
 
-juce::var SequenceLibraryView::dragDescriptionFor (const juce::File& file)
+torq::var SequenceLibraryView::dragDescriptionFor (const torq::File& file)
 {
     return dragPrefix + file.getFullPathName();
 }
 
-juce::File SequenceLibraryView::fileOfDrag (const juce::var& description)
+torq::File SequenceLibraryView::fileOfDrag (const torq::var& description)
 {
     const auto text = description.toString();
-    return text.startsWith (dragPrefix) ? juce::File (text.substring (dragPrefix.length())) : juce::File();
+    return text.startsWith (dragPrefix) ? torq::File (text.substring (dragPrefix.length())) : torq::File();
 }
 
 void SequenceLibraryView::setSort (SequenceLibrary::Sort s)
 {
     sortBy = s;
-    sortBox.setSelectedItemIndex ((int) s, juce::dontSendNotification);
+    sortBox.setSelectedItemIndex ((int) s, torq::dontSendNotification);
     rebuild();
 }
 
 void SequenceLibraryView::setFavouritesOnly (bool on)
 {
-    favouritesButton.setToggleState (on, juce::dontSendNotification);
+    favouritesButton.setToggleState (on, torq::dontSendNotification);
     rebuild();
 }
 
 void SequenceLibraryView::setFitsSession (bool on)
 {
-    fitsButton.setToggleState (on, juce::dontSendNotification);
+    fitsButton.setToggleState (on, torq::dontSendNotification);
     rebuild();
 }
 
@@ -637,7 +637,7 @@ void SequenceLibraryView::setGroup (SequenceLibrary::Group g)
         openness.reset();
 
     groupBy = g;
-    groupBox.setSelectedItemIndex ((int) g, juce::dontSendNotification);
+    groupBox.setSelectedItemIndex ((int) g, torq::dontSendNotification);
     rebuild();
 }
 
@@ -656,12 +656,12 @@ void SequenceLibraryView::setFilters (const SequenceLibrary::Filters& f)
     picked.search = {};
     picked.favourites = picked.fitsSession = false;
     search.setText (f.search, false);
-    favouritesButton.setToggleState (f.favourites, juce::dontSendNotification);
-    fitsButton.setToggleState (f.fitsSession, juce::dontSendNotification);
+    favouritesButton.setToggleState (f.favourites, torq::dontSendNotification);
+    fitsButton.setToggleState (f.fitsSession, torq::dontSendNotification);
     rebuild();
 }
 
-void SequenceLibraryView::showSimilar (const juce::File& file)
+void SequenceLibraryView::showSimilar (const torq::File& file)
 {
     const auto entry = std::find_if (entries.begin(), entries.end(), [&file] (auto& e) { return e.file == file; });
 
@@ -672,15 +672,15 @@ void SequenceLibraryView::showSimilar (const juce::File& file)
     select (file);
 }
 
-void SequenceLibraryView::saveSearch (const juce::String& name)
+void SequenceLibraryView::saveSearch (const torq::String& name)
 {
     if (const auto error = SequenceLibrary::saveSearch (name, getFilters()); error.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save Search", error);
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Save Search", error);
 
     rebuild();
 }
 
-void SequenceLibraryView::applySearch (const juce::String& name)
+void SequenceLibraryView::applySearch (const torq::String& name)
 {
     for (auto& [saved, filters] : SequenceLibrary::savedSearches())
         if (saved == name)
@@ -690,9 +690,9 @@ void SequenceLibraryView::applySearch (const juce::String& name)
         }
 }
 
-juce::StringArray SequenceLibraryView::shownSearches() const
+torq::StringArray SequenceLibraryView::shownSearches() const
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
     if (root != nullptr)
         for (int i = 0; i < root->getNumSubItems(); ++i)
@@ -704,7 +704,7 @@ juce::StringArray SequenceLibraryView::shownSearches() const
     return names;
 }
 
-void SequenceLibraryView::askForProperties (const juce::File& file)
+void SequenceLibraryView::askForProperties (const torq::File& file)
 {
     const auto entry = std::find_if (entries.begin(), entries.end(), [&file] (auto& e) { return e.file == file; });
 
@@ -716,12 +716,12 @@ void SequenceLibraryView::askForProperties (const juce::File& file)
     options.intro = entry->name;
     options.isKit = entry->isKit;
     options.styles = SequenceLibrary::stylesIn (entries);
-    juce::Component::SafePointer<SequenceLibraryView> safe (this);
+    torq::Component::SafePointer<SequenceLibraryView> safe (this);
 
     SequencePropertiesDialog::show (this, options, SequenceLibrary::propertiesOf (*entry), [safe, file] (const SequencePropertiesDialog::Result& r)
     {
         if (const auto error = SequenceLibrary::setProperties (file, r.properties); error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Properties", error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Properties", error);
 
         if (safe != nullptr)
             safe->refresh();
@@ -730,16 +730,16 @@ void SequenceLibraryView::askForProperties (const juce::File& file)
 
 void SequenceLibraryView::showFiltersMenu()
 {
-    juce::PopupMenu menu, styles, energies, bars, keys, character, show, searches;
+    torq::PopupMenu menu, styles, energies, bars, keys, character, show, searches;
     const auto styleList = SequenceLibrary::stylesIn (entries);
     const auto keyList = SequenceLibrary::keysIn (entries);
-    juce::StringArray genres;
+    torq::StringArray genres;
 
     for (auto& s : styleList)
         genres.addIfNotAlreadyThere (SequenceFile::splitStyle (s).first);
 
     // Styles: 1000 any; 1001 on, each genre's whole, then its styles.
-    juce::StringArray styleIds;
+    torq::StringArray styleIds;
     styles.addItem (1000, "Any Style", true, picked.style.isEmpty());
 
     for (auto& genre : genres)
@@ -759,12 +759,12 @@ void SequenceLibraryView::showFiltersMenu()
     energies.addItem (200, "Any Energy", true, picked.energy == 0);
 
     for (int e = 1; e <= 5; ++e)
-        energies.addItem (200 + e, juce::String (e) + (e == 1 ? " (intro tool)" : e == 5 ? " (peak)" : ""), true, picked.energy == e);
+        energies.addItem (200 + e, torq::String (e) + (e == 1 ? " (intro tool)" : e == 5 ? " (peak)" : ""), true, picked.energy == e);
 
     bars.addItem (300, "Any Length", true, picked.bars == 0);
 
     for (int b : { 1, 2, 4, 8 })
-        bars.addItem (300 + b, juce::String (b) + (b == 1 ? " bar" : " bars"), true, picked.bars == b);
+        bars.addItem (300 + b, torq::String (b) + (b == 1 ? " bar" : " bars"), true, picked.bars == b);
 
     keys.addItem (2000, "Any Key", true, picked.key.isEmpty());
 
@@ -789,7 +789,7 @@ void SequenceLibraryView::showFiltersMenu()
     for (size_t i = 0; i < saved.size(); ++i)
         searches.addItem (3000 + (int) i, saved[i].first);
 
-    const auto ticked = [] (const juce::String& name, bool on) { return on ? name + juce::String::fromUTF8 (" \xe2\x80\xa2") : name; };
+    const auto ticked = [] (const torq::String& name, bool on) { return on ? name + torq::String::fromUTF8 (" \xe2\x80\xa2") : name; };
     menu.addSubMenu (ticked ("Style", picked.style.isNotEmpty()), styles, ! styleList.isEmpty());
     menu.addSubMenu (ticked ("Energy", picked.energy > 0), energies);
     menu.addSubMenu (ticked ("Bars", picked.bars > 0), bars);
@@ -801,7 +801,7 @@ void SequenceLibraryView::showFiltersMenu()
         menu.addItem (610, "Only " + picked.role, true, true);
 
     if (picked.nearEnergy > 0)
-        menu.addItem (611, "Nearest Energy " + juce::String (picked.nearEnergy) + " First", true, true);
+        menu.addItem (611, "Nearest Energy " + torq::String (picked.nearEnergy) + " First", true, true);
 
     menu.addSeparator();
     menu.addItem (600, "Save Search...", ! getFilters().isEmpty());
@@ -810,9 +810,9 @@ void SequenceLibraryView::showFiltersMenu()
     menu.addSeparator();
     menu.addItem (602, "Transpose Drops to the Session's Key", true, SequenceLibrary::transposesDrops());
 
-    juce::Component::SafePointer<SequenceLibraryView> safe (this);
+    torq::Component::SafePointer<SequenceLibraryView> safe (this);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (filtersButton), [safe, styleIds, keyList, saved] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (filtersButton), [safe, styleIds, keyList, saved] (int result)
     {
         if (safe == nullptr || result == 0)
             return;
@@ -821,13 +821,13 @@ void SequenceLibraryView::showFiltersMenu()
         const auto& pairList = SequenceFile::characterPairs();
 
         if (result >= 1000 && result <= 1000 + styleIds.size())
-            c.style = result == 1000 ? juce::String() : styleIds[result - 1001];
+            c.style = result == 1000 ? torq::String() : styleIds[result - 1001];
         else if (result >= 200 && result <= 205)
             c.energy = result - 200;
         else if (result >= 300 && result <= 308)
             c.bars = result - 300;
         else if (result >= 2000 && result <= 2000 + keyList.size())
-            c.key = result == 2000 ? juce::String() : keyList[result - 2001];
+            c.key = result == 2000 ? torq::String() : keyList[result - 2001];
         else if (result >= 400 && result < 400 + (int) pairList.size() * 2)
         {
             // A pole, ticked or not; its opposite goes.
@@ -867,12 +867,12 @@ void SequenceLibraryView::showFiltersMenu()
         }
         else if (result == 600)
         {
-            auto* box = new juce::AlertWindow ("Save Search", "Saves these filters by name, shown under Saved Searches above the folders:\n" + safe->getFilters().describe(),
-                                               juce::MessageBoxIconType::NoIcon, safe.getComponent());
-            box->addTextEditor ("name", safe->picked.style.isNotEmpty() ? SequenceFile::styleName (safe->picked.style) : juce::String(), "Name");
-            box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-            box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, box] (int chosenButton)
+            auto* box = new torq::AlertWindow ("Save Search", "Saves these filters by name, shown under Saved Searches above the folders:\n" + safe->getFilters().describe(),
+                                               torq::MessageBoxIconType::NoIcon, safe.getComponent());
+            box->addTextEditor ("name", safe->picked.style.isNotEmpty() ? SequenceFile::styleName (safe->picked.style) : torq::String(), "Name");
+            box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+            box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box] (int chosenButton)
             {
                 if (chosenButton == 1 && safe != nullptr)
                     safe->saveSearch (box->getTextEditorContents ("name"));
@@ -884,7 +884,7 @@ void SequenceLibraryView::showFiltersMenu()
     });
 }
 
-void SequenceLibraryView::setFolder (const juce::File& folder)
+void SequenceLibraryView::setFolder (const torq::File& folder)
 {
     if (folder == library.getFolder())
         return;
@@ -899,9 +899,9 @@ void SequenceLibraryView::setFolder (const juce::File& folder)
     refresh();
 }
 
-juce::Array<juce::File> SequenceLibraryView::selectedFiles() const
+torq::Array<torq::File> SequenceLibraryView::selectedFiles() const
 {
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
 
     for (int i = 0; i < tree.getNumSelectedItems(); ++i)
         if (auto* s = dynamic_cast<SequenceItem*> (tree.getSelectedItem (i)))
@@ -912,7 +912,7 @@ juce::Array<juce::File> SequenceLibraryView::selectedFiles() const
 
 void SequenceLibraryView::rateSelected (int rating)
 {
-    juce::String error;
+    torq::String error;
 
     for (auto& f : selectedFiles())
         if (error.isEmpty())
@@ -921,17 +921,17 @@ void SequenceLibraryView::rateSelected (int rating)
     refresh();
 
     if (error.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Rating", error);
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Rating", error);
 }
 
 void SequenceLibraryView::toggleFavouriteSelected()
 {
     const auto files = selectedFiles();
-    const auto all = std::all_of (files.begin(), files.end(), [this] (const juce::File& f)
+    const auto all = std::all_of (files.begin(), files.end(), [this] (const torq::File& f)
     {
         return std::any_of (entries.begin(), entries.end(), [&f] (auto& e) { return e.file == f && e.favourite; });
     });
-    juce::String error;
+    torq::String error;
 
     for (auto& f : files)
         if (error.isEmpty())
@@ -940,10 +940,10 @@ void SequenceLibraryView::toggleFavouriteSelected()
     refresh();
 
     if (error.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Favourite", error);
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Favourite", error);
 }
 
-bool SequenceLibraryView::keyPressed (const juce::KeyPress& key)
+bool SequenceLibraryView::keyPressed (const torq::KeyPress& key)
 {
     if (selectedFiles().isEmpty() || key.getModifiers().isAnyModifierKeyDown())
         return false;
@@ -965,7 +965,7 @@ bool SequenceLibraryView::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-bool SequenceLibraryView::shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails& details, juce::StringArray& files, bool& canMoveFiles)
+bool SequenceLibraryView::shouldDropFilesWhenDraggedExternally (const torq::DragAndDropTarget::SourceDetails& details, torq::StringArray& files, bool& canMoveFiles)
 {
     const auto file = fileOfDrag (details.description);
 
@@ -977,13 +977,13 @@ bool SequenceLibraryView::shouldDropFilesWhenDraggedExternally (const juce::Drag
     return true;
 }
 
-juce::int64 SequenceLibraryView::folderStamp() const
+torq::int64 SequenceLibraryView::folderStamp() const
 {
-    juce::int64 latest = 0, count = 0;
+    torq::int64 latest = 0, count = 0;
 
-    for (const auto& found : juce::RangedDirectoryIterator (library.getFolder(), true, "*", juce::File::findFilesAndDirectories))
+    for (const auto& found : torq::RangedDirectoryIterator (library.getFolder(), true, "*", torq::File::findFilesAndDirectories))
     {
-        latest = juce::jmax (latest, found.getModificationTime().toMilliseconds());
+        latest = torq::jmax (latest, found.getModificationTime().toMilliseconds());
         ++count;
     }
 
@@ -1006,7 +1006,7 @@ void SequenceLibraryView::refresh()
     rebuild();
 }
 
-void SequenceLibraryView::setSearch (const juce::String& text)
+void SequenceLibraryView::setSearch (const torq::String& text)
 {
     search.setText (text, false);
     rebuild();
@@ -1025,7 +1025,7 @@ void SequenceLibraryView::rebuild()
     const auto filters = getFilters();
     const auto fits = filters.fitsSession;
     const auto narrowed = ! filters.isEmpty();
-    shownKey = getSessionKey != nullptr ? getSessionKey().trim() : juce::String();
+    shownKey = getSessionKey != nullptr ? getSessionKey().trim() : torq::String();
 
     const auto passes = [&] (const SequenceLibrary::Entry& e)
     {
@@ -1048,7 +1048,7 @@ void SequenceLibraryView::rebuild()
     // Grouped by style, key or energy: those groups in order, each with its roles in their order.
     if (! groupedByRole())
     {
-        std::vector<std::pair<juce::String, int>> groups;   // the group, and its place
+        std::vector<std::pair<torq::String, int>> groups;   // the group, and its place
 
         for (auto& e : entries)
         {
@@ -1073,7 +1073,7 @@ void SequenceLibraryView::rebuild()
 
         for (auto& [group, place] : groups)
             for (auto& role : SequenceLibrary::roles())
-                if (std::any_of (entries.begin(), entries.end(), [&] (auto& e) { return passes (e) && SequenceLibrary::groupPath (e, groupBy) == juce::StringArray { group, role.name }; }))
+                if (std::any_of (entries.begin(), entries.end(), [&] (auto& e) { return passes (e) && SequenceLibrary::groupPath (e, groupBy) == torq::StringArray { group, role.name }; }))
                     root->folder (group).folder (role.name);
     }
 
@@ -1083,7 +1083,7 @@ void SequenceLibraryView::rebuild()
         auto& presets = root->folder (SequenceLibrary::factoryName);
 
         for (auto& role : SequenceLibrary::roles())
-            for (auto& sub : juce::StringArray (role.subRoles).isEmpty() ? juce::StringArray { "" } : role.subRoles)
+            for (auto& sub : torq::StringArray (role.subRoles).isEmpty() ? torq::StringArray { "" } : role.subRoles)
                 for (auto& e : entries)
                     if (e.factory && passes (e) && e.path[1] == role.name && (sub.isEmpty() || e.path[2] == sub))
                     {
@@ -1098,7 +1098,7 @@ void SequenceLibraryView::rebuild()
 
     // Every folder, empty ones too: the roles and their sub-roles in their order, then the user's
     // own below them. A search or filter shows the roles and the folders holding what it finds.
-    for (auto& path : narrowed || ! groupedByRole() ? std::vector<juce::StringArray> {} : folderPaths)
+    for (auto& path : narrowed || ! groupedByRole() ? std::vector<torq::StringArray> {} : folderPaths)
     {
         auto* at = root.get();
 
@@ -1115,7 +1115,7 @@ void SequenceLibraryView::rebuild()
 
     // In the order of the folders they show in; each keeps its own entry (its own path).
     std::vector<SequenceLibrary::Entry> ordered;
-    std::map<juce::String, const SequenceLibrary::Entry*> byFile;
+    std::map<torq::String, const SequenceLibrary::Entry*> byFile;
 
     for (auto& e : entries)
         if (passes (e))
@@ -1151,7 +1151,7 @@ void SequenceLibraryView::rebuild()
     // With a search or filter, every folder holding a match is open.
     if (narrowed || (! groupedByRole() && openness == nullptr))
     {
-        std::function<void (juce::TreeViewItem&)> openAll = [&] (juce::TreeViewItem& item)
+        std::function<void (torq::TreeViewItem&)> openAll = [&] (torq::TreeViewItem& item)
         {
             item.setOpen (true);
 
@@ -1163,14 +1163,14 @@ void SequenceLibraryView::rebuild()
     }
 
     // What was selected stays selected (a rating or a rescan doesn't lose it).
-    std::function<void (juce::TreeViewItem&)> reselect = [&] (juce::TreeViewItem& item)
+    std::function<void (torq::TreeViewItem&)> reselect = [&] (torq::TreeViewItem& item)
     {
         for (int i = 0; i < item.getNumSubItems(); ++i)
         {
             auto* sub = item.getSubItem (i);
 
             if (auto* s = dynamic_cast<SequenceItem*> (sub); s != nullptr && wasSelected.contains (s->getEntry().file))
-                sub->setSelected (true, false, juce::dontSendNotification);
+                sub->setSelected (true, false, torq::dontSendNotification);
 
             reselect (*sub);
         }
@@ -1178,8 +1178,8 @@ void SequenceLibraryView::rebuild()
 
     reselect (*root);
 
-    const auto noun = [] (int n) { return juce::String (n) + (n == 1 ? " sequence" : " sequences"); };
-    countText = ! narrowed ? noun (shown) : juce::String (shown) + " of " + juce::String ((int) entries.size()) + " match";
+    const auto noun = [] (int n) { return torq::String (n) + (n == 1 ? " sequence" : " sequences"); };
+    countText = ! narrowed ? noun (shown) : torq::String (shown) + " of " + torq::String ((int) entries.size()) + " match";
 
     if (fits && ! NoteTools::parseKey (shownKey).has_value())
         countText << " (the session has no key)";
@@ -1189,16 +1189,16 @@ void SequenceLibraryView::rebuild()
     if (! picked.isEmpty())
         countText << ": " << picked.describe();
 
-    filtersButton.setButtonText (picked.isEmpty() ? "Filters" : juce::String::fromUTF8 ("Filters \xe2\x80\xa2"));
+    filtersButton.setButtonText (picked.isEmpty() ? "Filters" : torq::String::fromUTF8 ("Filters \xe2\x80\xa2"));
 
     previewChanged();
 }
 
-juce::StringArray SequenceLibraryView::shownFolders() const
+torq::StringArray SequenceLibraryView::shownFolders() const
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
-    std::function<void (const juce::TreeViewItem&)> walk = [&] (const juce::TreeViewItem& item)
+    std::function<void (const torq::TreeViewItem&)> walk = [&] (const torq::TreeViewItem& item)
     {
         for (int i = 0; i < item.getNumSubItems(); ++i)
             if (auto* f = dynamic_cast<const FolderItem*> (item.getSubItem (i)))
@@ -1214,11 +1214,11 @@ juce::StringArray SequenceLibraryView::shownFolders() const
     return names;
 }
 
-std::vector<juce::File> SequenceLibraryView::shownFiles() const
+std::vector<torq::File> SequenceLibraryView::shownFiles() const
 {
-    std::vector<juce::File> files;
+    std::vector<torq::File> files;
 
-    std::function<void (juce::TreeViewItem*)> walk = [&] (juce::TreeViewItem* item)
+    std::function<void (torq::TreeViewItem*)> walk = [&] (torq::TreeViewItem* item)
     {
         if (auto* s = dynamic_cast<SequenceItem*> (item))
             files.push_back (s->getEntry().file);
@@ -1257,7 +1257,7 @@ void SequenceLibraryView::visibilityChanged()
     }
 }
 
-void SequenceLibraryView::paint (juce::Graphics& g)
+void SequenceLibraryView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
 }
@@ -1296,7 +1296,7 @@ void SequenceLibraryView::resized()
     tree.setBounds (r);
 }
 
-juce::String SequenceLibraryView::selectedFolder() const
+torq::String SequenceLibraryView::selectedFolder() const
 {
     auto* item = tree.getSelectedItem (0);
 
@@ -1309,12 +1309,12 @@ juce::String SequenceLibraryView::selectedFolder() const
     return {};
 }
 
-bool SequenceLibraryView::isFactoryPath (const juce::StringArray& path)
+bool SequenceLibraryView::isFactoryPath (const torq::StringArray& path)
 {
     return path[0] == SequenceLibrary::factoryName;
 }
 
-juce::StringArray SequenceLibraryView::ownPathFor (const juce::StringArray& path)
+torq::StringArray SequenceLibraryView::ownPathFor (const torq::StringArray& path)
 {
     if (! isFactoryPath (path))
         return path;
@@ -1324,10 +1324,10 @@ juce::StringArray SequenceLibraryView::ownPathFor (const juce::StringArray& path
     return own;
 }
 
-void SequenceLibraryView::copyToLibrary (const juce::Array<juce::File>& files)
+void SequenceLibraryView::copyToLibrary (const torq::Array<torq::File>& files)
 {
-    juce::StringArray errors;
-    juce::File first;
+    torq::StringArray errors;
+    torq::File first;
 
     for (auto& file : files)
     {
@@ -1336,25 +1336,25 @@ void SequenceLibraryView::copyToLibrary (const juce::Array<juce::File>& files)
         if (entry == entries.end())
             continue;
 
-        juce::String error;
+        torq::String error;
         const auto copied = library.moveInto (file, ownPathFor (entry->path), true, error);
 
         if (error.isNotEmpty())
             errors.add (file.getFileName() + ": " + error);
-        else if (first == juce::File())
+        else if (first == torq::File())
             first = copied;
     }
 
     refresh();
 
-    if (first != juce::File())
+    if (first != torq::File())
         select (first);
 
     if (! errors.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Copy to My Library", errors.joinIntoString ("\n"));
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Copy to My Library", errors.joinIntoString ("\n"));
 }
 
-void SequenceLibraryView::folderMenu (const juce::StringArray& path)
+void SequenceLibraryView::folderMenu (const torq::StringArray& path)
 {
     if (path.isEmpty())
         return;
@@ -1362,18 +1362,18 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
     // Presets' folders: new sequences and copies go to the user's folder of the same role.
     if (isFactoryPath (path))
     {
-        juce::Array<juce::File> presets;
+        torq::Array<torq::File> presets;
 
         for (auto& e : entries)
             if (e.factory && e.path.joinIntoString ("/").startsWith (path.joinIntoString ("/")) && ! e.isKit)
                 presets.add (e.file);
 
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem (1, "New Sequence Here...", onNew != nullptr && path.size() > 1);
         menu.addItem (2, "Copy to My Library", ! presets.isEmpty());
         menu.addItem (3, "Save as Kit...", ! presets.isEmpty() && presets.size() <= 16);
-        const juce::Component::SafePointer<SequenceLibraryView> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options(), [safe, path, presets] (int result)
+        const torq::Component::SafePointer<SequenceLibraryView> safe (this);
+        menu.showMenuAsync (torq::PopupMenu::Options(), [safe, path, presets] (int result)
         {
             if (safe == nullptr)
                 return;
@@ -1391,7 +1391,7 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
 
     const auto fixed = SequenceLibrary::isFixed (path);
     const auto dir = library.folderAt (path);
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto sequences = library.sequencesIn (path);
     menu.addItem (1, "New Sequence Here...", onNew != nullptr);
     menu.addItem (2, "New Folder...");
@@ -1404,8 +1404,8 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
     menu.addItem (4, "Rename...", ! fixed);
     menu.addItem (5, "Move to Trash", ! fixed);
 
-    const juce::Component::SafePointer<SequenceLibraryView> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, path, dir, sequences] (int result)
+    const torq::Component::SafePointer<SequenceLibraryView> safe (this);
+    menu.showMenuAsync (torq::PopupMenu::Options(), [safe, path, dir, sequences] (int result)
     {
         if (safe == nullptr || result == 0)
             return;
@@ -1433,23 +1433,23 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
         else
         {
             const auto renaming = result == 4;
-            auto* box = new juce::AlertWindow (renaming ? "Rename Folder" : "New Folder",
-                                               renaming ? juce::String() : "In " + SequenceLibrary::nameOf (path) + ".",
-                                               juce::MessageBoxIconType::NoIcon, safe.getComponent());
-            box->addTextEditor ("name", renaming ? path[path.size() - 1] : juce::String ("New Folder"), "Name");
-            box->addButton (renaming ? "Rename" : "Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
-            box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, path, dir, box, renaming] (int chosen)
+            auto* box = new torq::AlertWindow (renaming ? "Rename Folder" : "New Folder",
+                                               renaming ? torq::String() : "In " + SequenceLibrary::nameOf (path) + ".",
+                                               torq::MessageBoxIconType::NoIcon, safe.getComponent());
+            box->addTextEditor ("name", renaming ? path[path.size() - 1] : torq::String ("New Folder"), "Name");
+            box->addButton (renaming ? "Rename" : "Make", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+            box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, path, dir, box, renaming] (int chosen)
             {
                 if (chosen != 1 || safe == nullptr)
                     return;
 
                 const auto name = box->getTextEditorContents ("name").trim();
-                juce::String error;
+                torq::String error;
 
                 if (renaming)
                 {
-                    const auto legal = juce::File::createLegalFileName (name);
+                    const auto legal = torq::File::createLegalFileName (name);
                     const auto target = dir.getSiblingFile (legal);
 
                     if (legal.isEmpty())
@@ -1465,7 +1465,7 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
                 }
 
                 if (error.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, renaming ? "Rename Folder" : "New Folder", error);
+                    torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, renaming ? "Rename Folder" : "New Folder", error);
 
                 safe->refresh();
             }), true);
@@ -1473,14 +1473,14 @@ void SequenceLibraryView::folderMenu (const juce::StringArray& path)
     });
 }
 
-void SequenceLibraryView::dropInto (const juce::StringArray& path, const juce::StringArray& files, bool copy)
+void SequenceLibraryView::dropInto (const torq::StringArray& path, const torq::StringArray& files, bool copy)
 {
-    juce::StringArray errors;
-    juce::File first;
+    torq::StringArray errors;
+    torq::File first;
 
     for (auto& f : files)
     {
-        const juce::File file (f);
+        const torq::File file (f);
 
         if (! SequenceFile::isSequenceOrKit (file))
             continue;
@@ -1491,27 +1491,27 @@ void SequenceLibraryView::dropInto (const juce::StringArray& path, const juce::S
         if (preview != nullptr && preview->getFile() == file && ! copy && inLibrary)
             preview->stop();
 
-        juce::String error;
+        torq::String error;
         const auto moved = library.moveInto (file, path, copy || ! inLibrary, error);
 
         if (error.isNotEmpty())
             errors.add (file.getFileName() + ": " + error);
-        else if (first == juce::File())
+        else if (first == torq::File())
             first = moved;
     }
 
     refresh();
 
-    if (first != juce::File())
+    if (first != torq::File())
         select (first);
 
     if (! errors.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, copy ? "Copy Sequence" : "Move Sequence", errors.joinIntoString ("\n"));
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, copy ? "Copy Sequence" : "Move Sequence", errors.joinIntoString ("\n"));
 }
 
-void SequenceLibraryView::select (const juce::File& file)
+void SequenceLibraryView::select (const torq::File& file)
 {
-    std::function<bool (juce::TreeViewItem&)> find = [&] (juce::TreeViewItem& item)
+    std::function<bool (torq::TreeViewItem&)> find = [&] (torq::TreeViewItem& item)
     {
         for (int i = 0; i < item.getNumSubItems(); ++i)
         {
@@ -1522,7 +1522,7 @@ void SequenceLibraryView::select (const juce::File& file)
                 for (auto* p = sub->getParentItem(); p != nullptr; p = p->getParentItem())
                     p->setOpen (true);
 
-                sub->setSelected (true, true, juce::dontSendNotification);
+                sub->setSelected (true, true, torq::dontSendNotification);
                 tree.scrollToKeepItemVisible (sub);
                 return true;
             }
@@ -1538,48 +1538,48 @@ void SequenceLibraryView::select (const juce::File& file)
         find (*root);
 }
 
-void SequenceLibraryView::askToMakeKit (const juce::Array<juce::File>& sequences, const juce::String& suggestedName)
+void SequenceLibraryView::askToMakeKit (const torq::Array<torq::File>& sequences, const torq::String& suggestedName)
 {
     if (sequences.isEmpty())
         return;
 
-    auto* box = new juce::AlertWindow ("Make Kit", "Saves the " + juce::String (sequences.size()) + (sequences.size() == 1 ? " sequence" : " sequences")
+    auto* box = new torq::AlertWindow ("Make Kit", "Saves the " + torq::String (sequences.size()) + (sequences.size() == 1 ? " sequence" : " sequences")
                                                        + " as a kit in Kits: one file holding every part with its voice. Dropped into a session, "
                                                          "it makes a track for each part under a folder track named for the kit.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", suggestedName, "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<SequenceLibraryView> (this), box, sequences] (int chosen)
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<SequenceLibraryView> (this), box, sequences] (int chosen)
     {
         if (chosen != 1 || safe == nullptr)
             return;
 
-        juce::String error;
+        torq::String error;
         const auto kit = safe->library.saveKit (box->getTextEditorContents ("name"), sequences, error);
         safe->refresh();
 
         if (error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Make Kit", error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Make Kit", error);
         else
             safe->select (kit);
     }), true);
 }
 
-void SequenceLibraryView::askToExportMidi (const juce::File& file)
+void SequenceLibraryView::askToExportMidi (const torq::File& file)
 {
-    const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (file.getFileNameWithoutExtension() + ".mid");
-    chooser = std::make_unique<juce::FileChooser> ("Export MIDI File", start, "*.mid");
-    const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting;
+    const auto start = torq::File::getSpecialLocation (torq::File::userDocumentsDirectory).getChildFile (file.getFileNameWithoutExtension() + ".mid");
+    chooser = std::make_unique<torq::FileChooser> ("Export MIDI File", start, "*.mid");
+    const auto flags = torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::warnAboutOverwriting;
 
-    chooser->launchAsync (flags, [file] (const juce::FileChooser& fc)
+    chooser->launchAsync (flags, [file] (const torq::FileChooser& fc)
     {
         const auto target = fc.getResult();
 
-        if (target == juce::File())
+        if (target == torq::File())
             return;
 
-        juce::String error;
+        torq::String error;
         std::vector<SequenceFile::Sequence> parts;
 
         if (file.hasFileExtension (SequenceKit::extension))
@@ -1596,16 +1596,16 @@ void SequenceLibraryView::askToExportMidi (const juce::File& file)
             error = SequenceMidi::exportFile (parts, target.withFileExtension (".mid"));
 
         if (error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export MIDI File", error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Export MIDI File", error);
     });
 }
 
-void SequenceLibraryView::askToImportMidi (const juce::String& folder)
+void SequenceLibraryView::askToImportMidi (const torq::String& folder)
 {
-    chooser = std::make_unique<juce::FileChooser> ("Import MIDI Files", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.mid;*.midi");
-    const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems;
+    chooser = std::make_unique<torq::FileChooser> ("Import MIDI Files", torq::File::getSpecialLocation (torq::File::userHomeDirectory), "*.mid;*.midi");
+    const auto flags = torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::canSelectMultipleItems;
 
-    chooser->launchAsync (flags, [safe = juce::Component::SafePointer<SequenceLibraryView> (this), folder] (const juce::FileChooser& fc)
+    chooser->launchAsync (flags, [safe = torq::Component::SafePointer<SequenceLibraryView> (this), folder] (const torq::FileChooser& fc)
     {
         const auto files = fc.getResults();
 
@@ -1615,40 +1615,40 @@ void SequenceLibraryView::askToImportMidi (const juce::String& folder)
         auto& self = *safe;
         self.library.makeFolders();
         const auto folders = self.library.folderNames();
-        const auto instruments = self.getInstruments != nullptr ? self.getInstruments() : juce::Array<juce::PluginDescription>();
-        juce::StringArray voices { "None: play on the instrument of the track it is dropped on" };
+        const auto instruments = self.getInstruments != nullptr ? self.getInstruments() : torq::Array<torq::PluginDescription>();
+        torq::StringArray voices { "None: play on the instrument of the track it is dropped on" };
 
         for (auto& d : instruments)
             voices.add (Instrument::title (d));
 
-        auto* box = new juce::AlertWindow ("Import MIDI Files",
-                                           "Each track with notes in " + (files.size() == 1 ? files[0].getFileName() : juce::String (files.size()) + " files")
+        auto* box = new torq::AlertWindow ("Import MIDI Files",
+                                           "Each track with notes in " + (files.size() == 1 ? files[0].getFileName() : torq::String (files.size()) + " files")
                                                + " becomes a sequence, with the file's tempo, time signature and key, as long as whole bars.",
-                                           juce::MessageBoxIconType::NoIcon, safe.getComponent());
+                                           torq::MessageBoxIconType::NoIcon, safe.getComponent());
         box->addComboBox ("folder", folders, "Folder");
-        box->getComboBoxComponent ("folder")->setSelectedItemIndex (juce::jmax (0, folders.indexOf (folder)));
+        box->getComboBoxComponent ("folder")->setSelectedItemIndex (torq::jmax (0, folders.indexOf (folder)));
         box->addComboBox ("voice", voices, "Instrument");
         box->getComboBoxComponent ("voice")->setSelectedItemIndex (0);
-        box->addButton ("Import", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, box, files, folders, instruments] (int chosen)
+        box->addButton ("Import", 1, torq::KeyPress (torq::KeyPress::returnKey));
+        box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+        box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box, files, folders, instruments] (int chosen)
         {
             if (chosen != 1 || safe == nullptr)
                 return;
 
             const auto path = SequenceLibrary::pathOf (folders[box->getComboBoxComponent ("folder")->getSelectedItemIndex()]);
             const auto voiceIndex = box->getComboBoxComponent ("voice")->getSelectedItemIndex() - 1;
-            std::shared_ptr<const juce::XmlElement> voice;
+            std::shared_ptr<const torq::XmlElement> voice;
 
-            if (juce::isPositiveAndBelow (voiceIndex, instruments.size()))
+            if (torq::isPositiveAndBelow (voiceIndex, instruments.size()))
                 voice = SequenceFile::voiceFor (instruments[voiceIndex]);
 
-            juce::Array<juce::File> fileArray;
+            torq::Array<torq::File> fileArray;
 
             for (auto& f : files)
                 fileArray.add (f);
 
-            juce::StringArray errors;
+            torq::StringArray errors;
             const auto made = safe->library.importMidi (fileArray, path, voice, errors);
             safe->refresh();
 
@@ -1656,25 +1656,25 @@ void SequenceLibraryView::askToImportMidi (const juce::String& folder)
                 safe->select (made[0]);
 
             if (! errors.isEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import MIDI Files",
-                                                        "Imported " + juce::String (made.size()) + (made.size() == 1 ? " sequence." : " sequences.")
+                torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Import MIDI Files",
+                                                        "Imported " + torq::String (made.size()) + (made.size() == 1 ? " sequence." : " sequences.")
                                                             + "\n\n" + errors.joinIntoString ("\n"));
         }), true);
     });
 }
 
-void SequenceLibraryView::askToSavePack (const juce::StringArray& path)
+void SequenceLibraryView::askToSavePack (const torq::StringArray& path)
 {
-    const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                           .getChildFile (juce::File::createLegalFileName (path.joinIntoString (" ")) + SequenceLibrary::packExtension);
-    chooser = std::make_unique<juce::FileChooser> ("Save as Pack", start, juce::String ("*") + SequenceLibrary::packExtension);
-    const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting;
+    const auto start = torq::File::getSpecialLocation (torq::File::userDocumentsDirectory)
+                           .getChildFile (torq::File::createLegalFileName (path.joinIntoString (" ")) + SequenceLibrary::packExtension);
+    chooser = std::make_unique<torq::FileChooser> ("Save as Pack", start, torq::String ("*") + SequenceLibrary::packExtension);
+    const auto flags = torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::warnAboutOverwriting;
 
-    chooser->launchAsync (flags, [safe = juce::Component::SafePointer<SequenceLibraryView> (this), path] (const juce::FileChooser& fc)
+    chooser->launchAsync (flags, [safe = torq::Component::SafePointer<SequenceLibraryView> (this), path] (const torq::FileChooser& fc)
     {
         const auto target = fc.getResult();
 
-        if (safe == nullptr || target == juce::File())
+        if (safe == nullptr || target == torq::File())
             return;
 
         int count = 0;
@@ -1682,48 +1682,48 @@ void SequenceLibraryView::askToSavePack (const juce::StringArray& path)
         const auto pack = target.withFileExtension (SequenceLibrary::packExtension);
 
         if (const auto error = safe->library.savePack (path, pack, count); error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save as Pack", error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Save as Pack", error);
         else
-            safe->summary.setText ("Packed " + juce::String (count) + (count == 1 ? " file" : " files") + " into " + pack.getFileName() + ".", juce::dontSendNotification);
+            safe->summary.setText ("Packed " + torq::String (count) + (count == 1 ? " file" : " files") + " into " + pack.getFileName() + ".", torq::dontSendNotification);
     });
 }
 
 void SequenceLibraryView::askToOpenPack()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open Pack", juce::File::getSpecialLocation (juce::File::userHomeDirectory),
-                                                   juce::String ("*") + SequenceLibrary::packExtension + ";*.zip");
-    const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    chooser = std::make_unique<torq::FileChooser> ("Open Pack", torq::File::getSpecialLocation (torq::File::userHomeDirectory),
+                                                   torq::String ("*") + SequenceLibrary::packExtension + ";*.zip");
+    const auto flags = torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles;
 
-    chooser->launchAsync (flags, [safe = juce::Component::SafePointer<SequenceLibraryView> (this)] (const juce::FileChooser& fc)
+    chooser->launchAsync (flags, [safe = torq::Component::SafePointer<SequenceLibraryView> (this)] (const torq::FileChooser& fc)
     {
-        if (safe != nullptr && fc.getResult() != juce::File())
+        if (safe != nullptr && fc.getResult() != torq::File())
             safe->openPack (fc.getResult());
     });
 }
 
-void SequenceLibraryView::openPack (const juce::File& pack)
+void SequenceLibraryView::openPack (const torq::File& pack)
 {
-    juce::StringArray errors;
+    torq::StringArray errors;
     const auto made = library.openPack (pack, errors);
     refresh();
 
     if (! made.isEmpty())
         select (made[0]);
 
-    const auto said = "Opened " + juce::String (made.size()) + (made.size() == 1 ? " file" : " files") + " from " + pack.getFileName() + " into the library.";
+    const auto said = "Opened " + torq::String (made.size()) + (made.size() == 1 ? " file" : " files") + " from " + pack.getFileName() + " into the library.";
 
     if (! errors.isEmpty() || made.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Open Pack", said + (errors.isEmpty() ? juce::String() : "\n\n" + errors.joinIntoString ("\n")));
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Open Pack", said + (errors.isEmpty() ? torq::String() : "\n\n" + errors.joinIntoString ("\n")));
     else
-        summary.setText (said, juce::dontSendNotification);
+        summary.setText (said, torq::dontSendNotification);
 }
 
 void SequenceLibraryView::showImportMenu()
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem (1, "MIDI Files...");
     menu.addItem (2, "Pack...");
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (importButton), [safe = juce::Component::SafePointer<SequenceLibraryView> (this)] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (importButton), [safe = torq::Component::SafePointer<SequenceLibraryView> (this)] (int result)
     {
         if (safe == nullptr)
             return;
@@ -1736,19 +1736,19 @@ void SequenceLibraryView::showImportMenu()
 }
 
 //==============================================================================
-SequenceLibraryView::FolderSetting::FolderSetting (std::function<void (const juce::File&)> onChange) : changed (std::move (onChange))
+SequenceLibraryView::FolderSetting::FolderSetting (std::function<void (const torq::File&)> onChange) : changed (std::move (onChange))
 {
     addAndMakeVisible (where);
     where.setMinimumHorizontalScale (0.6f);
-    Theme::follow (where, juce::Label::textColourId, Theme::text);
+    Theme::follow (where, torq::Label::textColourId, Theme::text);
 
     addAndMakeVisible (choose);
     choose.setTooltip ("Choose the folder the Sequence Library keeps its sequences and kits in");
     choose.onClick = [this]
     {
-        chooser = std::make_unique<juce::FileChooser> ("Sequence Library Folder", SequenceLibrary::defaultFolder());
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [safe = juce::Component::SafePointer<FolderSetting> (this)] (const juce::FileChooser& fc)
+        chooser = std::make_unique<torq::FileChooser> ("Sequence Library Folder", SequenceLibrary::defaultFolder());
+        chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                              [safe = torq::Component::SafePointer<FolderSetting> (this)] (const torq::FileChooser& fc)
         {
             if (safe != nullptr && fc.getResult().isDirectory())
             {
@@ -1772,7 +1772,7 @@ SequenceLibraryView::FolderSetting::FolderSetting (std::function<void (const juc
 void SequenceLibraryView::FolderSetting::show()
 {
     const auto folder = SequenceLibrary::defaultFolder();
-    where.setText (folder.getFullPathName(), juce::dontSendNotification);
+    where.setText (folder.getFullPathName(), torq::dontSendNotification);
     where.setTooltip (folder.getFullPathName());
     standard.setEnabled (folder != SequenceLibrary::standardFolder());
 }

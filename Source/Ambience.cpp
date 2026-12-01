@@ -1,4 +1,5 @@
 #include "Ambience.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace Ambience
@@ -12,26 +13,26 @@ namespace
         std::vector<float> w ((size_t) size);
 
         for (int i = 0; i < size; ++i)
-            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / size));
+            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / size));
 
         return w;
     }
 }
 
-std::optional<Print> capture (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate)
+std::optional<Print> capture (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (sampleRate <= 0.0 || end - start < size)
         return std::nullopt;
 
     const auto channels = s.getNumChannels();
     Print print { sampleRate, std::vector<std::vector<float>> ((size_t) channels, std::vector<float> ((size_t) bins, 0.0f)) };
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size));
     const auto window = rootHann();
-    juce::AudioBuffer<float> block (channels, size);
+    torq::AudioBuffer<float> block (channels, size);
     auto frames = 0;
 
     for (auto pos = start; pos + size <= end; pos += hop, ++frames)
@@ -63,12 +64,12 @@ bool isValid (const Settings& s)
     return s.levelDb >= -24.0f && s.levelDb <= 12.0f;
 }
 
-AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Print& print, const Settings& settings)
+AudioDocument::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Print& print, const Settings& settings)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
-    if (! isValid (settings) || ! juce::exactlyEqual (print.sampleRate, sampleRate) || print.power.empty() || start == end || end - start > std::numeric_limits<int>::max() / 4)
+    if (! isValid (settings) || ! torq::exactlyEqual (print.sampleRate, sampleRate) || print.power.empty() || start == end || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
 
     const auto channels = s.getNumChannels();
@@ -76,12 +77,12 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     const auto window = rootHann();
     const auto level = std::pow (10.0, settings.levelDb / 20.0);
     const auto padded = frames + 2 * size;
-    juce::AudioBuffer<float> in (channels, padded), tone (channels, padded);
+    torq::AudioBuffer<float> in (channels, padded), tone (channels, padded);
     in.clear();
     tone.clear();
     s.read (in, size, start, frames);
 
-    juce::dsp::FFT fft (fftOrder);
+    tq::Fft fft (fftOrder);
     std::vector<float> data ((size_t) (2 * size)), existing ((size_t) (2 * size));
     std::vector<double> ownPower ((size_t) bins), ownSmoothed ((size_t) bins);
     const auto steps = (padded - size) / hop + 1;
@@ -90,7 +91,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     {
         // A print with another channel count: its channels averaged.
         const auto& p = (int) print.power.size() == channels ? print.power[(size_t) ch] : print.power[0];
-        juce::Random random (0x2a7 + ch);
+        torq::Random random (0x2a7 + ch);
 
         for (int step = 0; step < steps; ++step)
         {
@@ -114,7 +115,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
                     auto sum = 0.0;
                     auto n = 0;
 
-                    for (int j = juce::jmax (0, k - 8); j <= juce::jmin (bins - 1, k + 8); ++j)
+                    for (int j = torq::jmax (0, k - 8); j <= torq::jmin (bins - 1, k + 8); ++j)
                     {
                         sum += ownPower[(size_t) j];
                         ++n;
@@ -131,10 +132,10 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
                 auto wanted = (double) p[(size_t) k] * level * level;
 
                 if (settings.fillOnlyTheQuiet)
-                    wanted = juce::jmax (0.0, wanted - ownSmoothed[(size_t) k]);
+                    wanted = torq::jmax (0.0, wanted - ownSmoothed[(size_t) k]);
 
                 const auto magnitude = std::sqrt (wanted);
-                const auto phase = random.nextDouble() * juce::MathConstants<double>::twoPi;
+                const auto phase = random.nextDouble() * torq::MathConstants<double>::twoPi;
                 data[(size_t) (2 * k)] = (float) (magnitude * std::cos (phase));
                 data[(size_t) (2 * k + 1)] = (float) (magnitude * std::sin (phase));
             }
@@ -149,14 +150,14 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
         }
     }
 
-    return AudioEdits::processRange (s, start, end, [&tone, frames] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&tone, frames] (torq::AudioBuffer<float>& b)
     {
         // Added, eased in and out over a frame at the edges.
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             for (int i = 0; i < frames; ++i)
             {
-                const auto edge = juce::jmin (i, frames - 1 - i);
-                const auto weight = (float) juce::jlimit (0.0, 1.0, (double) edge / size);
+                const auto edge = torq::jmin (i, frames - 1 - i);
+                const auto weight = (float) torq::jlimit (0.0, 1.0, (double) edge / size);
                 b.addSample (ch, i, tone.getSample (ch, size + i) * weight);
             }
     });

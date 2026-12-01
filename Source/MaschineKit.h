@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Reading a Native Instruments Maschine 2/3 Group kit file (.mxgrp) or Sound file (.mxsnd)
     the user owns, so Basic Drums can load its pads, sample zones, clean-room mapped drum synth
@@ -64,9 +64,9 @@ namespace MaschineKit
     /** A sample reference inside a Sampler or AudioModule slot. */
     struct Zone
     {
-        juce::String relativePath;     // e.g. "Samples/Drums/Kick/Kick VirtualLife.wav"
-        juce::String basePath;         // library path stored by the kit author (optional hint)
-        juce::String bankName;         // expansion / library display name
+        torq::String relativePath;     // e.g. "Samples/Drums/Kick/Kick VirtualLife.wav"
+        torq::String basePath;         // library path stored by the kit author (optional hint)
+        torq::String bankName;         // expansion / library display name
         int startFrame = 0;
         int endFrame = 0;
         int totalFrames = 0;
@@ -82,7 +82,7 @@ namespace MaschineKit
     struct Module
     {
         ModuleKind kind = ModuleKind::unknown;
-        juce::String typeName;         // e.g. "Sampler", "Kick", "EQ", "Saturator"
+        torq::String typeName;         // e.g. "Sampler", "Kick", "EQ", "Saturator"
         bool active = true;
         std::vector<int> intParams;
         std::vector<float> floatParams;
@@ -99,7 +99,7 @@ namespace MaschineKit
     struct Sound
     {
         int index = 0;                 // 0..15 in a Maschine Group
-        juce::String name;
+        torq::String name;
         float level = 0.75f;           // Maschine 0..1 gain scale (0.75 = 0 dB)
         float pan = 0.0f;              // -1 (left) to +1 (right)
         std::vector<Module> modules;   // Slot 0 (instrument) followed by insert FX slots
@@ -118,7 +118,7 @@ namespace MaschineKit
     /** A pattern embedded inside a Maschine Group (.mxgrp). */
     struct Pattern
     {
-        juce::String name;
+        torq::String name;
         double lengthBeats = 16.0;     // e.g. 16.0 = 4 bars
         double bpm = 0.0;              // optional tempo hint parsed from pattern name (e.g. "2-126 Bpm")
         std::vector<PatternNote> notes;
@@ -126,7 +126,7 @@ namespace MaschineKit
 
     struct Kit
     {
-        juce::String name;             // from metadata or file name
+        torq::String name;             // from metadata or file name
         bool isGroup = true;           // true for .mxgrp, false for .mxsnd
         std::vector<Sound> sounds;     // up to 16 pads for a group, 1 for a sound
         std::vector<Module> groupFx;   // group-level insert FX (after pad 16)
@@ -135,29 +135,29 @@ namespace MaschineKit
 
     /** Builds a standard Type-0 MIDI file (960 PPQN) for a Pattern, mapping each soundIndex
         through `soundToNote` (falling back to 36 + soundIndex). */
-    juce::MidiFile buildMidiFile (const Pattern&, const std::map<int, int>& soundToNote, double fallbackBpm = 120.0);
+    torq::MidiFile buildMidiFile (const Pattern&, const std::map<int, int>& soundToNote, double fallbackBpm = 120.0);
 
     /** Writes a Pattern to a standard .mid file on disk. Returns an error message or empty on success. */
-    juce::String exportPatternToMidi (const Pattern&, const std::map<int, int>& soundToNote, const juce::File& outFile, double fallbackBpm = 120.0);
+    torq::String exportPatternToMidi (const Pattern&, const std::map<int, int>& soundToNote, const torq::File& outFile, double fallbackBpm = 120.0);
 
     /** Reads a .mxgrp or .mxsnd from memory. Returns an error message to show, or empty on success. */
-    juce::String read (const void* data, size_t size, Kit&);
+    torq::String read (const void* data, size_t size, Kit&);
 
     /** Reads a .mxgrp or .mxsnd file from disk. Returns an error message, or empty on success. */
-    juce::String read (const juce::File&, Kit&);
+    torq::String read (const torq::File&, Kit&);
 
     /** Resolves a Zone's sample path safely without copying files.
         Walks up from kitFile's folder (matching standard NI Expansion / Library layouts),
         then checks basePath + relativePath if present, then searches under `library` if given.
-        Returns an empty juce::File if invalid (e.g. path traversal) or not found. */
-    juce::File resolve (const Zone&, const juce::File& kitFile, const juce::File& library = {});
+        Returns an empty torq::File if invalid (e.g. path traversal) or not found. */
+    torq::File resolve (const Zone&, const torq::File& kitFile, const torq::File& library = {});
 
     /** Returns true if a relative path has only safe path components (no "..", no root/drive prefix). */
-    bool isSafeRelativePath (const juce::String& relativePath);
+    bool isSafeRelativePath (const torq::String& relativePath);
 
     /** Human-readable name for a ModuleKind (for import reports). */
-    juce::String kindName (ModuleKind);
+    torq::String kindName (ModuleKind);
 
     /** Builds a valid minimal .mxgrp or .mxsnd binary container in memory for round-trip and fuzz tests. */
-    juce::MemoryBlock write (const Kit&);
+    torq::MemoryBlock write (const Kit&);
 }

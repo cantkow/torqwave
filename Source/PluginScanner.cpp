@@ -1,4 +1,4 @@
-// Before JUCE's headers, whose juce::Point would clash with the Mac's own Point.
+// Before JUCE's headers, whose torq::Point would clash with the Mac's own Point.
 #if defined (__APPLE__)
  #include <CoreFoundation/CoreFoundation.h>
 #elif defined (_WIN32)
@@ -66,7 +66,7 @@ namespace
 
     /** True when the bundle's executable has code for the processor this copy of Torqwave runs on
         (the app is universal: Apple silicon runs its arm64 half, an Intel Mac its x86_64 half). */
-    bool hasCodeForThisMac (const juce::File& bundleFile)
+    bool hasCodeForThisMac (const torq::File& bundleFile)
     {
         const auto path = bundleFile.getFullPathName();
         const Owned<CFURLRef> url (CFURLCreateFromFileSystemRepresentation (nullptr, (const UInt8*) path.toRawUTF8(),
@@ -81,7 +81,7 @@ namespace
         if (archs.ref == nullptr)
             return true;
 
-       #if JUCE_ARM
+       #if TORQ_ARM
         const SInt32 wanted = kCFBundleExecutableArchitectureARM64;
        #else
         const SInt32 wanted = kCFBundleExecutableArchitectureX86_64;
@@ -99,33 +99,33 @@ namespace
     }
 
     /** A Core Foundation string as a JUCE one (empty when it isn't a string). */
-    juce::String toString (CFTypeRef value)
+    torq::String toString (CFTypeRef value)
     {
         if (value == nullptr || CFGetTypeID (value) != CFStringGetTypeID())
             return {};
 
         char text[256] = {};
         CFStringGetCString ((CFStringRef) value, text, (CFIndex) sizeof (text), kCFStringEncodingUTF8);
-        return juce::String::fromUTF8 (text);
+        return torq::String::fromUTF8 (text);
     }
 
     /** The bundle a plug-in comes from: the file itself, or for an Audio Unit
         ("AudioUnit:Effects/aufx,dely,appl") the installed component that registers it. */
-    juce::File bundleFor (const juce::String& formatName, const juce::String& identifier)
+    torq::File bundleFor (const torq::String& formatName, const torq::String& identifier)
     {
         if (formatName != "AudioUnit")
-            return juce::File::isAbsolutePath (identifier) ? juce::File (identifier) : juce::File();
+            return torq::File::isAbsolutePath (identifier) ? torq::File (identifier) : torq::File();
 
-        const auto codes = juce::StringArray::fromTokens (identifier.fromLastOccurrenceOf ("/", false, false), ",", {});
+        const auto codes = torq::StringArray::fromTokens (identifier.fromLastOccurrenceOf ("/", false, false), ",", {});
 
         if (codes.size() != 3)
             return {};
 
-        const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+        const auto home = torq::File::getSpecialLocation (torq::File::userHomeDirectory);
 
-        for (auto& dir : { juce::File ("/Library/Audio/Plug-Ins/Components"), home.getChildFile ("Library/Audio/Plug-Ins/Components") })
+        for (auto& dir : { torq::File ("/Library/Audio/Plug-Ins/Components"), home.getChildFile ("Library/Audio/Plug-Ins/Components") })
         {
-            for (auto& component : dir.findChildFiles (juce::File::findDirectories, false, "*.component"))
+            for (auto& component : dir.findChildFiles (torq::File::findDirectories, false, "*.component"))
             {
                 const auto path = component.getFullPathName();
                 const Owned<CFURLRef> url (CFURLCreateFromFileSystemRepresentation (nullptr, (const UInt8*) path.toRawUTF8(),
@@ -149,7 +149,7 @@ namespace
                         continue;
 
                     // Codes are four characters, padded with spaces ("UVI ").
-                    const auto matches = [&] (CFStringRef key, const juce::String& code)
+                    const auto matches = [&] (CFStringRef key, const torq::String& code)
                     {
                         return toString (CFDictionaryGetValue (entry, key)).paddedRight (' ', 4) == code.paddedRight (' ', 4);
                     };
@@ -165,7 +165,7 @@ namespace
    #else
     /** True when the plug-in's code is for this processor: on Windows, an x64 DLL (a .vst3 file,
         or in a bundle folder the one under Contents/x86_64-win). A 32-bit plug-in can't load here. */
-    bool hasCodeForThisMac (const juce::File& bundleFile)
+    bool hasCodeForThisMac (const torq::File& bundleFile)
     {
        #if defined (_WIN32)
         auto binary = bundleFile;
@@ -179,41 +179,41 @@ namespace
                 return ! contents.getChildFile ("x86-win").isDirectory();
         }
 
-        juce::FileInputStream in (binary);
+        torq::FileInputStream in (binary);
 
         if (! in.openedOk() || in.readShort() != 0x5a4d)   // "MZ"
             return true;
 
         in.setPosition (0x3c);
-        const auto peOffset = (juce::int64) (juce::uint32) in.readInt();
+        const auto peOffset = (torq::int64) (torq::uint32) in.readInt();
         in.setPosition (peOffset);
 
         if (in.readInt() != 0x00004550)                    // the PE signature
             return true;
 
-        return (juce::uint16) in.readShort() == 0x8664;    // IMAGE_FILE_MACHINE_AMD64
+        return (torq::uint16) in.readShort() == 0x8664;    // IMAGE_FILE_MACHINE_AMD64
        #else
-        juce::ignoreUnused (bundleFile);
+        torq::ignoreUnused (bundleFile);
         return true;
        #endif
     }
 
     /** The plug-in file itself (Audio Units are Mac only). */
-    juce::File bundleFor (const juce::String& formatName, const juce::String& identifier)
+    torq::File bundleFor (const torq::String& formatName, const torq::String& identifier)
     {
         if (formatName == "AudioUnit")
             return {};
 
-        return juce::File::isAbsolutePath (identifier) ? juce::File (identifier) : juce::File();
+        return torq::File::isAbsolutePath (identifier) ? torq::File (identifier) : torq::File();
     }
    #endif
 
     /** Why a plug-in with no code for this machine can't load. */
-    juce::String noCodeReason()
+    torq::String noCodeReason()
     {
        #if defined (_WIN32)
         return "it has no 64-bit code (it is built only for 32-bit Windows)";
-       #elif JUCE_ARM
+       #elif TORQ_ARM
         return "it has no code for Apple silicon (it is built only for Intel Macs)";
        #else
         return "it has no code for Intel Macs (it is built only for Apple silicon)";
@@ -224,17 +224,17 @@ namespace
 //==============================================================================
 ScannerWorker::ScannerWorker()
 {
-    juce::addDefaultFormatsToManager (formatManager);
+    torq::addDefaultFormatsToManager (formatManager);
     formatManager.addFormat (ClapHost::createFormat());
 }
 
-bool ScannerWorker::initialiseFromCommandLine (const juce::String& commandLine, const juce::String& uid)
+bool ScannerWorker::initialiseFromCommandLine (const torq::String& commandLine, const torq::String& uid)
 {
     if (! ChildProcessWorker::initialiseFromCommandLine (commandLine, uid))
         return false;
 
-   #if JUCE_MAC
-    juce::Process::setDockIconVisible (false);
+   #if TORQ_MAC
+    torq::Process::setDockIconVisible (false);
    #endif
 
    #if defined (_WIN32)
@@ -251,27 +251,27 @@ bool ScannerWorker::initialiseFromCommandLine (const juce::String& commandLine, 
     return true;
 }
 
-juce::String ScannerWorker::check (juce::AudioPluginFormat& format, const juce::PluginDescription& description)
+torq::String ScannerWorker::check (torq::AudioPluginFormat& format, const torq::PluginDescription& description)
 {
-    juce::String error;
+    torq::String error;
     auto instance = format.createInstanceFromDescription (description, checkRate, checkBlock, error);
 
     if (instance == nullptr)
-        return error.isNotEmpty() ? error : juce::String ("it could not be created");
+        return error.isNotEmpty() ? error : torq::String ("it could not be created");
 
     return check (*instance);
 }
 
-juce::String ScannerWorker::check (juce::AudioPluginInstance& instance)
+torq::String ScannerWorker::check (torq::AudioPluginInstance& instance)
 {
     instance.enableAllBuses();
     const auto inputs = instance.getTotalNumInputChannels();
     const auto outputs = instance.getTotalNumOutputChannels();
     instance.prepareToPlay (checkRate, checkBlock);
 
-    juce::AudioBuffer<float> buffer (juce::jmax (1, inputs, outputs), checkBlock);
-    juce::MidiBuffer midi;
-    juce::Random random (1);
+    torq::AudioBuffer<float> buffer (torq::jmax (1, inputs, outputs), checkBlock);
+    torq::MidiBuffer midi;
+    torq::Random random (1);
 
     for (int block = 0; block < checkBlocks; ++block)
     {
@@ -284,9 +284,9 @@ juce::String ScannerWorker::check (juce::AudioPluginInstance& instance)
         midi.clear();
 
         if (block == 0)
-            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.8f), 0);
         else if (block == checkBlocks / 2)
-            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+            midi.addEvent (torq::MidiMessage::noteOff (1, 60), 0);
 
         instance.processBlock (buffer, midi);
 
@@ -296,7 +296,7 @@ juce::String ScannerWorker::check (juce::AudioPluginInstance& instance)
                     return "it played invalid samples (not a number, or infinite)";
     }
 
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
     instance.getStateInformation (state);
 
     if (! state.isEmpty())
@@ -306,7 +306,7 @@ juce::String ScannerWorker::check (juce::AudioPluginInstance& instance)
     return {};
 }
 
-void ScannerWorker::handleMessageFromCoordinator (const juce::MemoryBlock& message)
+void ScannerWorker::handleMessageFromCoordinator (const torq::MemoryBlock& message)
 {
     if (message.isEmpty())
         return;
@@ -323,7 +323,7 @@ void ScannerWorker::handleMessageFromCoordinator (const juce::MemoryBlock& messa
 void ScannerWorker::handleConnectionMade()
 {
     // Sent before any request is answered: the coordinator ends this process by its id.
-    juce::XmlElement hello ("WORKER");
+    torq::XmlElement hello ("WORKER");
     hello.setAttribute ("pid", thisProcessId());
     reply (hello);
 }
@@ -340,7 +340,7 @@ void ScannerWorker::handleAsyncUpdate()
 {
     for (;;)
     {
-        juce::MemoryBlock request;
+        torq::MemoryBlock request;
 
         {
             const std::lock_guard<std::mutex> lock (mutex);
@@ -352,12 +352,12 @@ void ScannerWorker::handleAsyncUpdate()
             pending.pop();
         }
 
-        juce::MemoryInputStream in (request, false);
+        torq::MemoryInputStream in (request, false);
         const auto formatName = in.readString();
         const auto identifier = in.readString();
 
         // A third part, a plug-in's description, asks for its facts instead of a scan.
-        const auto wanted = in.isExhausted() ? nullptr : juce::parseXML (in.readString());
+        const auto wanted = in.isExhausted() ? nullptr : torq::parseXML (in.readString());
         bool handled = false;
 
         for (auto* format : formatManager.getFormats())
@@ -366,7 +366,7 @@ void ScannerWorker::handleAsyncUpdate()
                 continue;
 
             handled = true;
-            juce::PluginDescription description;
+            torq::PluginDescription description;
 
             if (wanted != nullptr && description.loadFromXml (*wanted))
                 describe (*format, description);
@@ -378,20 +378,20 @@ void ScannerWorker::handleAsyncUpdate()
 
         if (! handled)
         {
-            juce::XmlElement xml (wanted != nullptr ? "FACTS" : "LIST");
+            torq::XmlElement xml (wanted != nullptr ? "FACTS" : "LIST");
             xml.setAttribute ("reason", "this build can't open " + formatName + " plug-ins");
             reply (xml);
         }
     }
 }
 
-void ScannerWorker::reply (const juce::XmlElement& xml)
+void ScannerWorker::reply (const torq::XmlElement& xml)
 {
     const auto text = xml.toString();
     sendMessageToCoordinator ({ text.toRawUTF8(), text.getNumBytesAsUTF8() });
 }
 
-juce::String ScannerWorker::missingCodeReason (const juce::String& formatName, const juce::String& identifier)
+torq::String ScannerWorker::missingCodeReason (const torq::String& formatName, const torq::String& identifier)
 {
     if (const auto bundle = bundleFor (formatName, identifier); bundle.exists() && ! hasCodeForThisMac (bundle))
         return noCodeReason();
@@ -399,10 +399,10 @@ juce::String ScannerWorker::missingCodeReason (const juce::String& formatName, c
     return {};
 }
 
-juce::XmlElement ScannerWorker::scan (juce::AudioPluginFormat& format, const juce::String& identifier)
+torq::XmlElement ScannerWorker::scan (torq::AudioPluginFormat& format, const torq::String& identifier)
 {
-    juce::XmlElement xml ("LIST");
-    juce::OwnedArray<juce::PluginDescription> found;
+    torq::XmlElement xml ("LIST");
+    torq::OwnedArray<torq::PluginDescription> found;
     format.findAllTypesForFile (found, identifier);
 
     if (found.isEmpty())
@@ -426,7 +426,7 @@ juce::XmlElement ScannerWorker::scan (juce::AudioPluginFormat& format, const juc
     return xml;
 }
 
-void ScannerWorker::scanAudioUnit (juce::AudioPluginFormat& format, const juce::String& identifier)
+void ScannerWorker::scanAudioUnit (torq::AudioPluginFormat& format, const torq::String& identifier)
 {
     // Many Audio Units can only be created while the message thread is free, so each one is
     // created the way a host does it, asynchronously, and checked when it arrives. One
@@ -436,20 +436,20 @@ void ScannerWorker::scanAudioUnit (juce::AudioPluginFormat& format, const juce::
         waitingForAudioUnit = true;
     }
 
-    juce::PluginDescription wanted;
+    torq::PluginDescription wanted;
     wanted.fileOrIdentifier = identifier;
     wanted.pluginFormatName = format.getName();
 
     format.createPluginInstanceAsync (wanted, checkRate, checkBlock,
-                                      [this, identifier, formatName = format.getName()] (std::unique_ptr<juce::AudioPluginInstance> instance,
-                                                                                        const juce::String& error)
+                                      [this, identifier, formatName = format.getName()] (std::unique_ptr<torq::AudioPluginInstance> instance,
+                                                                                        const torq::String& error)
     {
-        juce::XmlElement xml ("LIST");
+        torq::XmlElement xml ("LIST");
 
         if (instance == nullptr)
         {
             const auto missing = missingCodeReason (formatName, identifier);
-            xml.setAttribute ("reason", missing.isNotEmpty() ? missing : error.isNotEmpty() ? error : juce::String ("it could not be created"));
+            xml.setAttribute ("reason", missing.isNotEmpty() ? missing : error.isNotEmpty() ? error : torq::String ("it could not be created"));
         }
         else
         {
@@ -479,7 +479,7 @@ void ScannerWorker::scanAudioUnit (juce::AudioPluginFormat& format, const juce::
     });
 }
 
-void ScannerWorker::describe (juce::AudioPluginFormat& format, const juce::PluginDescription& description)
+void ScannerWorker::describe (torq::AudioPluginFormat& format, const torq::PluginDescription& description)
 {
     // Created the way a host does it, asynchronously, as Audio Units need; requests wait.
     {
@@ -489,18 +489,18 @@ void ScannerWorker::describe (juce::AudioPluginFormat& format, const juce::Plugi
 
     format.createPluginInstanceAsync (description, checkRate, checkBlock,
                                       [this, formatName = format.getName(), identifier = description.fileOrIdentifier]
-                                      (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+                                      (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
     {
-        juce::XmlElement xml ("FACTS");
+        torq::XmlElement xml ("FACTS");
 
         if (instance == nullptr)
         {
             const auto missing = missingCodeReason (formatName, identifier);
-            xml.setAttribute ("reason", missing.isNotEmpty() ? missing : error.isNotEmpty() ? error : juce::String ("it could not be created"));
+            xml.setAttribute ("reason", missing.isNotEmpty() ? missing : error.isNotEmpty() ? error : torq::String ("it could not be created"));
         }
         else
         {
-            xml.addTextElement (juce::JSON::toString (PluginCatalogue::factsOf (*instance), true));
+            xml.addTextElement (torq::JSON::toString (PluginCatalogue::factsOf (*instance), true));
         }
 
         instance = nullptr;
@@ -516,10 +516,10 @@ void ScannerWorker::describe (juce::AudioPluginFormat& format, const juce::Plugi
 }
 
 //==============================================================================
-class OutOfProcessScanner::Coordinator final : private juce::ChildProcessCoordinator
+class OutOfProcessScanner::Coordinator final : private torq::ChildProcessCoordinator
 {
 public:
-    explicit Coordinator (const juce::File& executable)
+    explicit Coordinator (const torq::File& executable)
     {
         launched = launchWorkerProcess (executable, scannerProcessUID, 0, 0);
     }
@@ -549,9 +549,9 @@ public:
     enum class Result { ok, failed, cancelled };
 
     /** On failure, reason says why; problems lists types found but not working. */
-    Result scan (const juce::String& formatName, const juce::String& identifier, int timeout,
-                 juce::OwnedArray<juce::PluginDescription>& results, juce::StringArray& problems,
-                 juce::String& reason, const std::function<bool()>& shouldExit)
+    Result scan (const torq::String& formatName, const torq::String& identifier, int timeout,
+                 torq::OwnedArray<torq::PluginDescription>& results, torq::StringArray& problems,
+                 torq::String& reason, const std::function<bool()>& shouldExit)
     {
         if (! launched)
         {
@@ -574,7 +574,7 @@ public:
                     continue;
                 }
 
-                auto description = std::make_unique<juce::PluginDescription>();
+                auto description = std::make_unique<torq::PluginDescription>();
 
                 if (description->loadFromXml (*item))
                     results.add (description.release());
@@ -585,7 +585,7 @@ public:
         {
             reason = ! problems.isEmpty() ? problems.joinIntoString ("; ")
                    : reply != nullptr && reply->hasAttribute ("reason") ? reply->getStringAttribute ("reason")
-                   : juce::String ("no plug-in was found in it");
+                   : torq::String ("no plug-in was found in it");
             return Result::failed;
         }
 
@@ -593,7 +593,7 @@ public:
     }
 
     /** A plug-in's facts, read by the worker; void with the reason on failure. */
-    Result describe (const juce::PluginDescription& d, int timeout, juce::var& facts, juce::String& reason, const std::function<bool()>& shouldExit)
+    Result describe (const torq::PluginDescription& d, int timeout, torq::var& facts, torq::String& reason, const std::function<bool()>& shouldExit)
     {
         if (! launched)
         {
@@ -619,7 +619,7 @@ public:
             return Result::failed;
         }
 
-        facts = juce::JSON::parse (reply->getAllSubText());
+        facts = torq::JSON::parse (reply->getAllSubText());
 
         if (! facts.isObject())
         {
@@ -632,8 +632,8 @@ public:
 
 private:
     /** Sends a request and waits for its reply, the worker's end or the timeout. */
-    Result ask (const juce::StringArray& parts, int timeout, juce::String& reason, const std::function<bool()>& shouldExit,
-                const juce::String& doing, const juce::String& whileDoing)
+    Result ask (const torq::StringArray& parts, int timeout, torq::String& reason, const std::function<bool()>& shouldExit,
+                const torq::String& doing, const torq::String& whileDoing)
     {
         {
             const std::lock_guard<std::mutex> lock (mutex);
@@ -641,9 +641,9 @@ private:
             gotReply = false;
         }
 
-        juce::MemoryBlock request;
+        torq::MemoryBlock request;
         {
-            juce::MemoryOutputStream out (request, false);
+            torq::MemoryOutputStream out (request, false);
 
             for (auto& part : parts)
                 out.writeString (part);
@@ -655,7 +655,7 @@ private:
             return Result::failed;
         }
 
-        const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) timeout;
+        const auto deadline = torq::Time::getMillisecondCounter() + (torq::uint32) timeout;
         std::unique_lock<std::mutex> lock (mutex);
 
         while (! gotReply && ! connectionLost)
@@ -663,9 +663,9 @@ private:
             if (shouldExit())
                 return Result::cancelled;
 
-            if (juce::Time::getMillisecondCounter() > deadline)
+            if (torq::Time::getMillisecondCounter() > deadline)
             {
-                reason = "it took longer than " + (timeout % 1000 == 0 ? juce::String (timeout / 1000) : juce::String (timeout / 1000.0, 1))
+                reason = "it took longer than " + (timeout % 1000 == 0 ? torq::String (timeout / 1000) : torq::String (timeout / 1000.0, 1))
                          + " s to " + doing;
                 return Result::failed;
             }
@@ -682,9 +682,9 @@ private:
         return Result::ok;
     }
 
-    void handleMessageFromWorker (const juce::MemoryBlock& message) override
+    void handleMessageFromWorker (const torq::MemoryBlock& message) override
     {
-        auto xml = juce::parseXML (message.toString());
+        auto xml = torq::parseXML (message.toString());
 
         if (xml != nullptr && xml->hasTagName ("WORKER"))
         {
@@ -709,23 +709,23 @@ private:
     std::atomic<int> workerPid { 0 };
     std::mutex mutex;
     std::condition_variable condition;
-    std::unique_ptr<juce::XmlElement> reply;
+    std::unique_ptr<torq::XmlElement> reply;
     bool gotReply = false;
     bool connectionLost = false;
 };
 
 //==============================================================================
-OutOfProcessScanner::OutOfProcessScanner (const juce::File& executable, int timeout)
-    : workerExecutable (executable == juce::File() ? juce::File::getSpecialLocation (juce::File::currentExecutableFile) : executable),
+OutOfProcessScanner::OutOfProcessScanner (const torq::File& executable, int timeout)
+    : workerExecutable (executable == torq::File() ? torq::File::getSpecialLocation (torq::File::currentExecutableFile) : executable),
       timeoutMs (timeout)
 {
 }
 
 OutOfProcessScanner::~OutOfProcessScanner() = default;
 
-bool OutOfProcessScanner::findPluginTypesFor (juce::AudioPluginFormat& format,
-                                              juce::OwnedArray<juce::PluginDescription>& result,
-                                              const juce::String& fileOrIdentifier)
+bool OutOfProcessScanner::findPluginTypesFor (torq::AudioPluginFormat& format,
+                                              torq::OwnedArray<torq::PluginDescription>& result,
+                                              const torq::String& fileOrIdentifier)
 {
     Coordinator* coordinator = nullptr;
 
@@ -739,8 +739,8 @@ bool OutOfProcessScanner::findPluginTypesFor (juce::AudioPluginFormat& format,
         coordinator = mine.get();
     }
 
-    juce::StringArray problems;
-    juce::String reason;
+    torq::StringArray problems;
+    torq::String reason;
     const auto outcome = coordinator->scan (format.getName(), fileOrIdentifier, timeoutMs, result, problems, reason,
                                             [this] { return shouldExit(); });
 
@@ -756,7 +756,7 @@ bool OutOfProcessScanner::findPluginTypesFor (juce::AudioPluginFormat& format,
         if (outcome == Coordinator::Result::cancelled)
             return true;
 
-        juce::Logger::writeToLog ("Plug-in not working (" + format.getName() + "): " + fileOrIdentifier + ": " + reason);
+        torq::Logger::writeToLog ("Plug-in not working (" + format.getName() + "): " + fileOrIdentifier + ": " + reason);
         ++notWorking;
         return false;
     }
@@ -764,7 +764,7 @@ bool OutOfProcessScanner::findPluginTypesFor (juce::AudioPluginFormat& format,
     ++working;
 
     for (auto& problem : problems)
-        juce::Logger::writeToLog ("Plug-in type not working (" + format.getName() + "): " + fileOrIdentifier + ": " + problem);
+        torq::Logger::writeToLog ("Plug-in type not working (" + format.getName() + "): " + fileOrIdentifier + ": " + problem);
 
     return true;
 }
@@ -776,20 +776,20 @@ void OutOfProcessScanner::scanFinished()
 }
 
 //==============================================================================
-OutOfProcessScanner::Describer::Describer (const juce::File& executable, int timeout)
-    : workerExecutable (executable == juce::File() ? juce::File::getSpecialLocation (juce::File::currentExecutableFile) : executable),
+OutOfProcessScanner::Describer::Describer (const torq::File& executable, int timeout)
+    : workerExecutable (executable == torq::File() ? torq::File::getSpecialLocation (torq::File::currentExecutableFile) : executable),
       timeoutMs (timeout)
 {
 }
 
 OutOfProcessScanner::Describer::~Describer() = default;
 
-juce::var OutOfProcessScanner::Describer::describe (const juce::PluginDescription& d, juce::String& reason, const std::function<bool()>& shouldExit)
+torq::var OutOfProcessScanner::Describer::describe (const torq::PluginDescription& d, torq::String& reason, const std::function<bool()>& shouldExit)
 {
     if (coordinator == nullptr)
         coordinator = std::make_unique<Coordinator> (workerExecutable);
 
-    juce::var facts;
+    torq::var facts;
     const auto outcome = coordinator->describe (d, timeoutMs, facts, reason, shouldExit);
 
     // After a crash, a hang or a cancel, a fresh worker for the next one, so a late reply can't
@@ -804,7 +804,7 @@ juce::var OutOfProcessScanner::Describer::describe (const juce::PluginDescriptio
 }
 
 //==============================================================================
-class PluginScan::Job final : public juce::ThreadPoolJob
+class PluginScan::Job final : public torq::ThreadPoolJob
 {
 public:
     explicit Job (PluginScan& s) : ThreadPoolJob ("Plug-in scan"), scan (s) {}
@@ -817,7 +817,7 @@ public:
         {
             auto& format = *scan.scannedFormats[f];
             auto& formatScanner = scan.formatScanners[f];
-            juce::String name;
+            torq::String name;
 
             while (! shouldExit())
             {
@@ -840,8 +840,8 @@ private:
     PluginScan& scan;
 };
 
-PluginScan::PluginScan (juce::AudioPluginFormatManager& formats, juce::KnownPluginList& l, bool retryNotWorking,
-                        const juce::File& workerExecutable)
+PluginScan::PluginScan (torq::AudioPluginFormatManager& formats, torq::KnownPluginList& l, bool retryNotWorking,
+                        const torq::File& workerExecutable)
     : list (l)
 {
     auto custom = std::make_unique<OutOfProcessScanner> (workerExecutable);
@@ -859,8 +859,8 @@ PluginScan::PluginScan (juce::AudioPluginFormatManager& formats, juce::KnownPlug
             continue;
 
         scannedFormats.push_back (format);
-        formatScanners.push_back (std::make_unique<juce::PluginDirectoryScanner> (list, *format, format->getDefaultLocationsToSearch(),
-                                                                                 true, juce::File(), true));
+        formatScanners.push_back (std::make_unique<torq::PluginDirectoryScanner> (list, *format, format->getDefaultLocationsToSearch(),
+                                                                                 true, torq::File(), true));
     }
 
     for (int i = 0; i < numThreads; ++i)
@@ -882,12 +882,12 @@ double PluginScan::getProgress() const
     double total = 0.0;
 
     for (auto& s : formatScanners)
-        total += juce::jlimit (0.0, 1.0, (double) s->getProgress());
+        total += torq::jlimit (0.0, 1.0, (double) s->getProgress());
 
     return total / (double) formatScanners.size();
 }
 
-juce::String PluginScan::getCurrentName() const
+torq::String PluginScan::getCurrentName() const
 {
     const std::lock_guard<std::mutex> lock (nameLock);
     return currentName;

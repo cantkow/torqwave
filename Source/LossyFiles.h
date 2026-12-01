@@ -19,11 +19,11 @@ namespace LossyFiles
     };
 
     /** The bit rates offered, in kbps, highest first. */
-    const juce::Array<int>& bitRates();
+    const torq::Array<int>& bitRates();
 
     /** True for the file types written here (.mp3 and .m4a). */
-    bool isLossy (const juce::File&);
-    Kind kindFor (const juce::File&);
+    bool isLossy (const torq::File&);
+    Kind kindFor (const torq::File&);
 
     /** The sample rate a file is written at: the audio's own rate when the formats hold it (8, 11.025,
         12, 16, 22.05, 24, 32, 44.1 and 48 kHz); above 48 kHz, 44.1 kHz for the 44.1 kHz family and 48 kHz
@@ -34,6 +34,6 @@ namespace LossyFiles
         progress (if given) is called between blocks with the fraction done, and stops the writing by
         returning false. The info's tags go in as ID3v2 (MP3) or iTunes-style tags (.m4a). Returns an
         error message, or empty on success. */
-    juce::String write (const AudioSnapshot&, double sampleRate, const juce::File& target, const Settings&,
+    torq::String write (const AudioSnapshot&, double sampleRate, const torq::File& target, const Settings&,
                         const std::function<bool (float)>& progress = {}, const FileInfo& info = {});
 }

@@ -94,7 +94,7 @@ namespace Multiband
         std::vector<std::array<std::vector<double>, 3>> parts;   // [channel][band][frame]
         std::vector<const float*> sames;
         Equalizer::LinearPhase lows, highs;                       // the impulses, in linear phase
-        juce::AudioBuffer<float> lowWork, highWork, sameWork;
+        torq::AudioBuffer<float> lowWork, highWork, sameWork;
         int delayPos = 0;
     };
 
@@ -104,23 +104,23 @@ namespace Multiband
         latency is taken off, so the result lands where the audio was; nothing rings past the
         range's end. Nullptr for an empty range. */
     template <typename Core>
-    AudioEdits::Snapshot runPrimed (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, Core& core)
+    AudioEdits::Snapshot runPrimed (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, Core& core)
     {
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        end = juce::jlimit (start, s.getNumFrames(), end);
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        end = torq::jlimit (start, s.getNumFrames(), end);
 
         if (start == end || end - start > std::numeric_limits<int>::max() / 4)
             return nullptr;
 
         const auto latency = core.getLatency();
-        const auto reach = latency > 0 ? juce::jmax ((juce::int64) std::ceil (sampleRate), (juce::int64) Equalizer::LinearPhase::taps)
-                                       : (juce::int64) std::ceil (sampleRate);
-        const auto prime = (int) juce::jmin (start, reach);
+        const auto reach = latency > 0 ? torq::jmax ((torq::int64) std::ceil (sampleRate), (torq::int64) Equalizer::LinearPhase::taps)
+                                       : (torq::int64) std::ceil (sampleRate);
+        const auto prime = (int) torq::jmin (start, reach);
 
-        return AudioEdits::processRange (s, start - prime, end, [&core, prime, latency] (juce::AudioBuffer<float>& b)
+        return AudioEdits::processRange (s, start - prime, end, [&core, prime, latency] (torq::AudioBuffer<float>& b)
         {
             const auto channels = b.getNumChannels(), frames = b.getNumSamples();
-            juce::AudioBuffer<float> work (channels, frames + latency);
+            torq::AudioBuffer<float> work (channels, frames + latency);
             work.clear();
 
             for (int ch = 0; ch < channels; ++ch)
@@ -183,12 +183,12 @@ namespace Multiband
     };
 
     /** Compresses [start, end) in three bands (as runPrimed). Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot compress (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Compressor&);
+    AudioEdits::Snapshot compress (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Compressor&);
 
     /** The settings on one panel: the crossovers, the output and the linear-phase switch along the top, then a column a band
         (its frequencies named over it) with a row each for threshold, ratio, attack, release and
         makeup. Each slider covers the setting's whole range; onChange is called as one moves. */
-    class Panel final : public juce::Component
+    class Panel final : public torq::Component
     {
     public:
         Panel();
@@ -201,19 +201,19 @@ namespace Multiband
 
         std::function<void()> onChange;
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
-        juce::Slider* make (juce::NormalisableRange<double>, double interval, const juce::String& suffix);
+        torq::Slider* make (torq::NormalisableRange<double>, double interval, const torq::String& suffix);
 
-        juce::OwnedArray<juce::Slider> sliders;   // low and high crossover, output, then each band's five
-        juce::OwnedArray<juce::Label> labels;
-        juce::Slider* lowCrossover = nullptr;
-        juce::Slider* highCrossover = nullptr;
-        juce::Slider* output = nullptr;
-        juce::ToggleButton linearPhase { "Linear phase" };
-        std::array<std::array<juce::Slider*, 5>, 3> bands {};
+        torq::OwnedArray<torq::Slider> sliders;   // low and high crossover, output, then each band's five
+        torq::OwnedArray<torq::Label> labels;
+        torq::Slider* lowCrossover = nullptr;
+        torq::Slider* highCrossover = nullptr;
+        torq::Slider* output = nullptr;
+        torq::ToggleButton linearPhase { "Linear phase" };
+        std::array<std::array<torq::Slider*, 5>, 3> bands {};
         std::optional<std::array<double, 3>> reductionDb;   // shown once set
     };
 
@@ -262,7 +262,7 @@ namespace Multiband
     };
 
     /** De-esses [start, end) (as runPrimed). Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot deEss (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const DeEsser&);
+    AudioEdits::Snapshot deEss (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const DeEsser&);
 
     //==============================================================================
     /** The stereo width of each of three bands: 0 % makes the band mono (its side taken out), 100 %
@@ -308,5 +308,5 @@ namespace Multiband
     };
 
     /** Sets the bands' widths over [start, end) (as runPrimed). Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot widen (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Width&);
+    AudioEdits::Snapshot widen (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Width&);
 }

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/DrumMachine.h"
@@ -16,11 +16,11 @@ namespace
 
     AudioDocument::Snapshot tone (int frames, double hz, float level)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
-                b.setSample (ch, i, level * (float) std::sin (juce::MathConstants<double>::twoPi * hz * (i + 7 * ch) / 48000.0));
+                b.setSample (ch, i, level * (float) std::sin (torq::MathConstants<double>::twoPi * hz * (i + 7 * ch) / 48000.0));
 
         return AudioEdits::fromBuffer (std::move (b));
     }
@@ -30,7 +30,7 @@ namespace
         if (a.getNumChannels() != b.getNumChannels() || a.getNumFrames() != b.getNumFrames())
             return false;
 
-        juce::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
+        torq::AudioBuffer<float> x (a.getNumChannels(), (int) a.getNumFrames()), y (b.getNumChannels(), (int) b.getNumFrames());
         a.read (x, 0, 0, x.getNumSamples());
         b.read (y, 0, 0, y.getNumSamples());
 
@@ -43,23 +43,23 @@ namespace
 
     bool samePlace (const FilePlace& a, const FilePlace& b)
     {
-        return a.selection == b.selection && a.cursor == b.cursor && juce::exactlyEqual (a.viewStart, b.viewStart)
-            && juce::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.band == b.band;
+        return a.selection == b.selection && a.cursor == b.cursor && torq::exactlyEqual (a.viewStart, b.viewStart)
+            && torq::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.band == b.band;
     }
 
     bool samePlace (const SessionPlace& a, const SessionPlace& b)
     {
-        return a.cursor == b.cursor && a.selection == b.selection && juce::exactlyEqual (a.viewStart, b.viewStart)
-            && juce::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.scrollY == b.scrollY && a.selectedTrack == b.selectedTrack;
+        return a.cursor == b.cursor && a.selection == b.selection && torq::exactlyEqual (a.viewStart, b.viewStart)
+            && torq::exactlyEqual (a.framesPerPixel, b.framesPerPixel) && a.scrollY == b.scrollY && a.selectedTrack == b.selectedTrack;
     }
 
     /** Every file under a folder with its size and time, to see that nothing was written there. */
-    juce::String listing (const juce::File& folder)
+    torq::String listing (const torq::File& folder)
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
 
-        for (auto& f : folder.findChildFiles (juce::File::findFiles, true))
-            lines.add (f.getRelativePathFrom (folder) + " " + juce::String (f.getSize()) + " " + juce::String (f.getLastModificationTime().toMilliseconds()));
+        for (auto& f : folder.findChildFiles (torq::File::findFiles, true))
+            lines.add (f.getRelativePathFrom (folder) + " " + torq::String (f.getSize()) + " " + torq::String (f.getLastModificationTime().toMilliseconds()));
 
         lines.sort (false);
         return lines.joinIntoString ("\n");
@@ -73,10 +73,10 @@ namespace
 
     void testSetting()
     {
-        juce::PropertySet settings;
-        settings.setValue ("lastFile", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Last Take.wav").getFullPathName());
+        torq::PropertySet settings;
+        settings.setValue ("lastFile", torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("Last Take.wav").getFullPathName());
         settings.setValue (Home::startKey, 2);
-        check (Home::startWith (settings) == Home::Start::leftOff && Home::fileToReopen (settings, "lastFile") == juce::File(),
+        check (Home::startWith (settings) == Home::Start::leftOff && Home::fileToReopen (settings, "lastFile") == torq::File(),
                "left off: the third Start choice is kept as 2, and the last file is not reopened by itself with it");
         settings.setValue (Home::startKey, 7);
         check (Home::startWith (settings) == Home::Start::homeScreen, "left off: a Start value that means nothing starts on the home screen");
@@ -84,7 +84,7 @@ namespace
 
     /** Quits with three saved files (one with changes not saved), a file never saved and a saved
         session open, the second file and the session in front; starts again and finds it all back. */
-    void testQuitAndStart (const juce::File& work)
+    void testQuitAndStart (const torq::File& work)
     {
         const auto user = work.getChildFile ("User"), data = work.getChildFile ("Data/Left Off");
         user.createDirectory();
@@ -96,7 +96,7 @@ namespace
         const FilePlace placeB { { 300, 300 }, 4321, 250.0, 3.0, {}, {} };
         const FilePlace placeC { { 10, 20 }, 15, 1.0, 0.5, {}, {} };
         SessionPlace sessionPlace;
-        juce::String before;
+        torq::String before;
 
         {
             AudioEngine engine;
@@ -140,8 +140,8 @@ namespace
             size (view);
             view.setPlace ({ 123456, { 48000, 72000 }, 40000.0, 96.0, 60, 2 });
             sessionPlace = view.getPlace();
-            const auto placed = sessionPlace.cursor == 123456 && sessionPlace.selection == juce::Range<juce::int64> (48000, 72000)
-                             && juce::exactlyEqual (sessionPlace.viewStart, 40000.0) && juce::exactlyEqual (sessionPlace.framesPerPixel, 96.0)
+            const auto placed = sessionPlace.cursor == 123456 && sessionPlace.selection == torq::Range<torq::int64> (48000, 72000)
+                             && torq::exactlyEqual (sessionPlace.viewStart, 40000.0) && torq::exactlyEqual (sessionPlace.framesPerPixel, 96.0)
                              && sessionPlace.scrollY == 60 && sessionPlace.selectedTrack == 2;
             check (saved.isEmpty() && files.size() == 4 && unsaved.size() == 2 && placed,
                    "left off: three saved files (one with unsaved changes), a file never saved and a saved session are open, the session's view placed");
@@ -151,7 +151,7 @@ namespace
             Resume::Keeper keeper (data);
             const auto state = Resume::gather (files, placeB, engine, true, sessionPlace, project);
             const auto error = keeper.note (state);
-            check (error.isEmpty() && Resume::isKept (data) && data.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 1
+            check (error.isEmpty() && Resume::isKept (data) && data.getNumberOfChildFiles (torq::File::findFilesAndDirectories) == 1
                        && listing (user) == before && state.open.files.size() == 3,
                    "left off: quitting writes one note in the app's data folder, with the three files that are on disk, and nothing in the user's folder");
         }
@@ -172,7 +172,7 @@ namespace
                "left off: the file that was shown is shown, and each file has its selection, cursor, zoom and scroll");
         check (onDisk != nullptr && identical (*engine.document.getSnapshot(), *onDisk) && ! engine.document.isDirty() && files.unsaved().isEmpty(),
                "left off: a file whose changes were not saved at quit comes back as it is on disk, with nothing to save");
-        check (files.documentAt (0).getVideo() == video && files.documentAt (2).getVideo() == juce::File(),
+        check (files.documentAt (0).getVideo() == video && files.documentAt (2).getVideo() == torq::File(),
                "left off: a file's video is attached again");
         check (loaded.state.open.multitrack && loaded.state.open.session == sessionFile && loaded.state.project == project,
                "left off: the session's file, its being in front and the project are kept");
@@ -191,12 +191,12 @@ namespace
 
         // A place with no zoom kept moves the cursor and leaves the view alone; a track that isn't there is not selected.
         view.setPlace ({ 500, {}, 0.0, 0.0, 0, 99 });
-        check (view.getCursor() == 500 && juce::exactlyEqual (view.getPlace().framesPerPixel, 96.0) && view.getSelectedTrack() == 2,
+        check (view.getCursor() == 500 && torq::exactlyEqual (view.getPlace().framesPerPixel, 96.0) && view.getSelectedTrack() == 2,
                "left off: a session place without a zoom leaves the zoom, and a track that is no longer there is not selected");
     }
 
     /** What was open is partly gone, changed or unreadable at the next start. */
-    void testMissingAndChanged (const juce::File& work)
+    void testMissingAndChanged (const torq::File& work)
     {
         const auto user = work.getChildFile ("User 2"), data = work.getChildFile ("Data 2/Left Off");
         user.createDirectory();
@@ -251,12 +251,12 @@ namespace
         check (loaded.missing.size() == 5 && said.contains (b.getFullPathName()) && said.contains (d.getFullPathName())
                    && said.contains (sessionFile.getFullPathName()) && said.contains (project.getFullPathName()) && said.contains ("Three.wav: "),
                "left off: what could not be reopened is named: the moved and deleted files, the unreadable one with why, the session and the project");
-        check (loaded.state.open.session == juce::File() && loaded.state.project == juce::File() && loaded.state.open.multitrack,
+        check (loaded.state.open.session == torq::File() && loaded.state.project == torq::File() && loaded.state.open.multitrack,
                "left off: a session and a project that are gone are left out, the view that was in front kept");
 
         // What couldn't be reopened waits in the note, each with its place, and is tried again.
         const auto& waiting = loaded.state.waiting;
-        const auto waitingFor = [&waiting] (const juce::File& f)
+        const auto waitingFor = [&waiting] (const torq::File& f)
         {
             return std::any_of (waiting.files.begin(), waiting.files.end(), [&f] (auto& w) { return w.file == f; });
         };
@@ -290,7 +290,7 @@ namespace
         check (nextFiles.size() == 2 && nextFiles.documentAt (0).getFile() == a && nextFiles.documentAt (1).getFile() == b
                    && next.document.getFile() == a && again.state.open.session == sessionFile,
                "left off: at the next start what is back is reopened after the others, and the session with it");
-        check (again.state.waiting.files.size() == 2 && again.state.waiting.session == juce::File() && again.state.waiting.project == project
+        check (again.state.waiting.files.size() == 2 && again.state.waiting.session == torq::File() && again.state.waiting.project == project
                    && again.missing.size() == 3 && saidAgain.contains (d.getFullPathName()) && saidAgain.contains ("Three.wav: ")
                    && saidAgain.contains (project.getFullPathName()) && ! saidAgain.contains (b.getFullPathName()),
                "left off: what is still away goes on waiting and is named again; what came back is not");
@@ -303,8 +303,8 @@ namespace
         w.session = sessionFile;
         w.project = project;
         const auto merged = Resume::gather (nextFiles, {}, next, false, {}, a.getSiblingFile ("Other.tqproject"), w);
-        check (merged.waiting.files.size() == 1 && merged.waiting.files[0].file == d && merged.waiting.session == juce::File()
-                   && merged.waiting.project == juce::File(),
+        check (merged.waiting.files.size() == 1 && merged.waiting.files[0].file == d && merged.waiting.session == torq::File()
+                   && merged.waiting.project == torq::File(),
                "left off: a waiting file that is open again stops waiting, and an open session and project replace waiting ones");
 
         // Forgotten (an empty waiting list), with everything closed: nothing is left to come back to.
@@ -326,7 +326,7 @@ namespace
     }
 
     /** What the note leaves out, and when it is written. */
-    void testKeeping (const juce::File& work)
+    void testKeeping (const torq::File& work)
     {
         const auto user = work.getChildFile ("User 3"), data = work.getChildFile ("Data 3/Left Off");
         user.createDirectory();
@@ -402,7 +402,7 @@ namespace
                "left off: a restore that didn't finish can be told at the next start, and the note is still there to try again");
     }
 
-    juce::PluginDescription builtInInstrument (const juce::String& name)
+    torq::PluginDescription builtInInstrument (const torq::String& name)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.isInstrument && d.name == name)
@@ -411,7 +411,7 @@ namespace
         return {};
     }
 
-    float value01 (const juce::AudioProcessorParameter& p)   { return p.getValue(); }
+    float value01 (const torq::AudioProcessorParameter& p)   { return p.getValue(); }
 
     /** Lets what is waiting for the message thread run (an edit told of, a plug-in made). */
     void pump()
@@ -420,7 +420,7 @@ namespace
     }
 
     /** Adds an instrument track playing a built-in instrument, as Add Instrument Track does, and waits for it. */
-    juce::uint32 addInstrumentTrack (AudioEngine& engine, const juce::String& instrument)
+    torq::uint32 addInstrumentTrack (AudioEngine& engine, const torq::String& instrument)
     {
         auto next = *engine.session.getState();
         auto& track = next.addInstrumentTrack();
@@ -428,13 +428,13 @@ namespace
         const auto id = track.id;
         engine.session.apply (std::move (next), "Add Instrument Track");
         auto done = false;
-        engine.addTrackPlugin (id, builtInInstrument (instrument), [&] (const juce::String&) { done = true; });
+        engine.addTrackPlugin (id, builtInInstrument (instrument), [&] (const torq::String&) { done = true; });
         runUntil ([&] { return done; }, 10000);
         return id;
     }
 
     /** Opens a session file as the main window does: the state, then its tracks' effects. */
-    bool openSession (AudioEngine& engine, const juce::File& file, const juce::File& as, bool unsaved)
+    bool openSession (AudioEngine& engine, const torq::File& file, const torq::File& as, bool unsaved)
     {
         auto loaded = SessionFile::load (file, engine.formatManager);
 
@@ -449,7 +449,7 @@ namespace
             engine.session.markUnsaved();
 
         auto done = false;
-        engine.loadTrackEffects (std::move (loaded.effects), [&] (const juce::String&) { done = true; });
+        engine.loadTrackEffects (std::move (loaded.effects), [&] (const torq::String&) { done = true; });
         const auto loading = engine.isLoadingTrackEffects();
         runUntil ([&] { return done; }, 10000);
         pump();
@@ -458,15 +458,15 @@ namespace
 
     Resume::SessionWriter writerFor (AudioEngine& engine)
     {
-        return [&engine] (const juce::File& target)
+        return [&engine] (const torq::File& target)
         {
-            return SessionFile::save (*engine.session.getState(), target, [&engine] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); });
+            return SessionFile::save (*engine.session.getState(), target, [&engine] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); });
         };
     }
 
     /** Whether a session counts as changed (so quitting asks, and its changes are kept) after
         each thing done to an instrument on one of its tracks. */
-    void testInstrumentEdits (const juce::File& work)
+    void testInstrumentEdits (const torq::File& work)
     {
         const auto user = work.getChildFile ("User 5");
         user.createDirectory();
@@ -486,7 +486,7 @@ namespace
         const auto clean = ! engine.session.isDirty();
         const auto drumsId = addInstrumentTrack (engine, "Basic Drums");
         auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (engine.getTrackEffects().getInstrument (drumsId));
-        check (clean && drums != nullptr && engine.session.isDirty() && engine.session.getFile() == juce::File(),
+        check (clean && drums != nullptr && engine.session.isDirty() && engine.session.getFile() == torq::File(),
                "unsaved session: a new session is not changed; with only an instrument track added, never saved, it is (quitting asks)");
 
         if (drums == nullptr)
@@ -519,7 +519,7 @@ namespace
         const auto samplerId = addInstrumentTrack (engine, "Torqwave Sampler");
         auto* sampler = dynamic_cast<BuiltInEffects::SamplerProcessor*> (engine.getTrackEffects().getInstrument (samplerId));
         const auto savedFourth = sampler != nullptr && save();
-        juce::String error;
+        torq::String error;
         const auto sample = Sampler::sharedSample (hit, error);
         const auto added = sampler != nullptr && sample != nullptr && sampler->addSample (sample, hit).isEmpty();
         pump();
@@ -540,7 +540,7 @@ namespace
     /** Quits with a session never saved (an audio clip, an instrument with its settings and notes,
         a tempo), starts again and has it back, still to be saved; and the same for a saved
         session's unsaved changes. */
-    void testUnsavedSession (const juce::File& work)
+    void testUnsavedSession (const torq::File& work)
     {
         const auto user = work.getChildFile ("User 6"), data = work.getChildFile ("Data 6/Left Off");
         user.createDirectory();
@@ -553,7 +553,7 @@ namespace
         notes.length = 96000;
         notes.notes = { { 36, 0, 6000, 0.9f, 1.0f }, { 38, 24000, 6000, 0.7f, 1.0f }, { 42, 36000, 3000, 0.5f, 0.5f } };
         float tuneLeft = 0.0f;
-        juce::String userBefore;
+        torq::String userBefore;
 
         {
             AudioEngine engine;
@@ -590,11 +590,11 @@ namespace
             Resume::Keeper keeper (data);
             const auto state = Resume::gather (files, {}, engine, true, place, {});
             const auto error = keeper.note (state, writerFor (engine), true);
-            check (nothing.isEmpty() && ! nothing.sessionCopy && state.sessionCopy && ! state.isEmpty() && state.open.session == juce::File()
+            check (nothing.isEmpty() && ! nothing.sessionCopy && state.sessionCopy && ! state.isEmpty() && state.open.session == torq::File()
                        && error.isEmpty() && note.existsAsFile() && copy.existsAsFile(),
                    "unsaved session: a session never saved, with work in it, is kept beside the note at quit");
-            check (data.findChildFiles (juce::File::findFiles, true).size() == 2 && copy.getSize() < 200000 && listing (user) == userBefore,
-                   "unsaved session: what is kept is the note and the session's file alone (" + juce::String (copy.getSize())
+            check (data.findChildFiles (torq::File::findFiles, true).size() == 2 && copy.getSize() < 200000 && listing (user) == userBefore,
+                   "unsaved session: what is kept is the note and the session's file alone (" + torq::String (copy.getSize())
                        + " bytes: no audio), and nothing is written beside the user's files");
 
             // Not written again while nothing has changed; again when something has.
@@ -610,14 +610,14 @@ namespace
         {
             AudioEngine engine;
             auto loaded = Resume::load (data);
-            const auto found = loaded.found && loaded.state.sessionCopy && loaded.state.open.session == juce::File() && loaded.missing.isEmpty()
+            const auto found = loaded.found && loaded.state.sessionCopy && loaded.state.open.session == torq::File() && loaded.missing.isEmpty()
                             && loaded.state.waiting.isEmpty() && loaded.state.open.multitrack && samePlace (loaded.state.sessionPlace, place);
             const auto opened = found && openSession (engine, copy, loaded.state.open.session, true);
             const auto state = engine.session.getState();
             const auto shape = state->tracks.size() == 3 && state->tracks[0].clips.size() == 1 && state->tracks[0].clips[0].source == a
                             && state->tracks[0].clips[0].position == 12000 && state->tracks[1].isInstrument && state->tracks[1].noteClips.size() == 1
-                            && state->tracks[2].isMaster && juce::exactlyEqual (state->tempo, 97.0);
-            check (opened && shape && engine.session.isDirty() && engine.session.getFile() == juce::File(),
+                            && state->tracks[2].isMaster && torq::exactlyEqual (state->tempo, 97.0);
+            check (opened && shape && engine.session.isDirty() && engine.session.getFile() == torq::File(),
                    "unsaved session: at the next start it is back (its audio clip, its instrument track, its tempo), with no file and still to be saved");
 
             if (! (opened && shape))
@@ -627,7 +627,7 @@ namespace
             auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (engine.getTrackEffects().getInstrument (state->tracks[1].id));
             check (back.name == notes.name && back.position == notes.position && back.length == notes.length && back.notes == notes.notes
                        && drums != nullptr && drums->getKitName() == DrumMachine::kits()[3].name
-                       && juce::exactlyEqual (value01 (*drums->parameterOf (DrumMachine::Sound::snare, "tune")), tuneLeft),
+                       && torq::exactlyEqual (value01 (*drums->parameterOf (DrumMachine::Sound::snare, "tune")), tuneLeft),
                    "unsaved session: its notes are the same, and its instrument has the kit and the knob as they were left");
 
             // Saved now: the next note names the file, and the copy goes.
@@ -651,8 +651,8 @@ namespace
             sessionFile.moveFileTo (user.getChildFile ("Moved.tqsession"));
             const auto away = Resume::load (data);
             const auto inCopy = SessionFile::load (copy, engine.formatManager);
-            check (kept && juce::exactlyEqual (onDisk.state.tempo, 97.0) && away.state.sessionCopy && away.state.open.session == sessionFile
-                       && away.missing.isEmpty() && away.state.waiting.isEmpty() && juce::exactlyEqual (inCopy.state.tempo, 141.0),
+            check (kept && torq::exactlyEqual (onDisk.state.tempo, 97.0) && away.state.sessionCopy && away.state.open.session == sessionFile
+                       && away.missing.isEmpty() && away.state.waiting.isEmpty() && torq::exactlyEqual (inCopy.state.tempo, 141.0),
                    "unsaved session: a saved session's unsaved changes are kept the same way, its file left as saved, and come back under its name even with the file gone");
 
             // The copy gone: said; the session's own file is opened when it is there, and waits when it is not.
@@ -660,7 +660,7 @@ namespace
             const auto bothGone = Resume::load (data);
             user.getChildFile ("Moved.tqsession").moveFileTo (sessionFile);
             const auto fileOnly = Resume::load (data);
-            check (! bothGone.state.sessionCopy && bothGone.state.open.session == juce::File() && bothGone.state.waiting.session == sessionFile
+            check (! bothGone.state.sessionCopy && bothGone.state.open.session == torq::File() && bothGone.state.waiting.session == sessionFile
                        && bothGone.missing.size() == 1 && ! fileOnly.state.sessionCopy && fileOnly.state.open.session == sessionFile
                        && fileOnly.state.waiting.isEmpty() && fileOnly.missing.size() == 1,
                    "unsaved session: with the copy gone that is said, and the session's own file is opened as saved, or waits if it is gone too");
@@ -668,7 +668,7 @@ namespace
             // A session that was waiting gives way to one with unsaved work, and not to a new empty one.
             Resume::Waiting waiting;
             waiting.session = user.getChildFile ("Away.tqsession");
-            const auto givesWay = Resume::gather (files, {}, engine, true, place, {}, waiting).waiting.session == juce::File();
+            const auto givesWay = Resume::gather (files, {}, engine, true, place, {}, waiting).waiting.session == torq::File();
             engine.clearTrackEffects();
             engine.session.reset (SessionState::newEmpty (48000.0), {});
             engine.session.ensureMaster();
@@ -685,25 +685,25 @@ namespace
     }
 
     /** The files are read once each, in order, by the loader given, and reading can be stopped. */
-    void testLoading (const juce::File& work)
+    void testLoading (const torq::File& work)
     {
         const auto user = work.getChildFile ("User 4"), data = work.getChildFile ("Data 4/Left Off");
         user.createDirectory();
-        juce::Array<juce::File> made;
+        torq::Array<torq::File> made;
         Resume::State state;
         AudioEngine engine;
 
         for (int i = 0; i < 5; ++i)
         {
-            made.add (user.getChildFile ("File " + juce::String (i + 1) + ".wav"));
+            made.add (user.getChildFile ("File " + torq::String (i + 1) + ".wav"));
             AudioFileIO::save (*tone (2400 * (i + 1), 440.0, 0.25f), 48000.0, made.getLast(), 16, engine.formatManager);
             state.open.files.push_back ({ made.getLast(), {}, {}, nullptr });
         }
 
         state.open.active = 3;
         Resume::write (state, data);
-        juce::StringArray asked;
-        const auto loader = [&asked] (const juce::File& f) { asked.add (f.getFileName()); return BackgroundLoad::readIfThere (f); };
+        torq::StringArray asked;
+        const auto loader = [&asked] (const torq::File& f) { asked.add (f.getFileName()); return BackgroundLoad::readIfThere (f); };
         auto all = Resume::load (data, loader);
         OpenFiles files (engine);
         Resume::restoreFiles (all, files, engine);
@@ -724,8 +724,8 @@ namespace
 
 void runResumeTests()
 {
-    const auto work = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                          .getChildFile ("torqwave-resume-test-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
+    const auto work = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                          .getChildFile ("torqwave-resume-test-" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt64()));
     work.deleteRecursively();
     work.createDirectory();
 
@@ -740,7 +740,7 @@ void runResumeTests()
     work.deleteRecursively();
 }
 
-bool makeResumeDemo (const juce::File& folder, bool unsavedSession)
+bool makeResumeDemo (const torq::File& folder, bool unsavedSession)
 {
     const auto user = folder.getChildFile ("Files");
     user.createDirectory();
@@ -757,8 +757,8 @@ bool makeResumeDemo (const juce::File& folder, bool unsavedSession)
     SessionEdits::addClip (session, 0, a, AudioFileIO::load (a, engine.formatManager).snapshot, 48000);
     SessionEdits::addClip (session, 1, b, AudioFileIO::load (b, engine.formatManager).snapshot, 480000);
     SessionEdits::addClip (session, 2, c, AudioFileIO::load (c, engine.formatManager).snapshot, 240000);
-    const auto error = unsavedSession ? juce::String() : SessionFile::save (session, sessionFile);
-    engine.session.reset (std::move (session), unsavedSession ? juce::File() : sessionFile);
+    const auto error = unsavedSession ? torq::String() : SessionFile::save (session, sessionFile);
+    engine.session.reset (std::move (session), unsavedSession ? torq::File() : sessionFile);
 
     if (unsavedSession)
     {

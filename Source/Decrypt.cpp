@@ -1,4 +1,5 @@
 #include "Decrypt.h"
+#include <tq/Fft.h>
 #include "WaveTables.h"
 #include <set>
 
@@ -13,7 +14,7 @@ namespace
     constexpr float floorDb = -70.0f, loudnessFloorDb = -60.0f;
     constexpr float maskedDb = 40.0f;   // a band this far under its frame's loudest (in either sound) is masked: unheard
 
-    juce::uint32 mix (juce::uint32 x) noexcept
+    torq::uint32 mix (torq::uint32 x) noexcept
     {
         x ^= x >> 16; x *= 0x7feb352du;
         x ^= x >> 15; x *= 0x846ca68bu;
@@ -21,7 +22,7 @@ namespace
         return x;
     }
 
-    float toDb (double power, double floor = 1.0e-20)    { return (float) (10.0 * std::log10 (juce::jmax (floor, power))); }
+    float toDb (double power, double floor = 1.0e-20)    { return (float) (10.0 * std::log10 (torq::jmax (floor, power))); }
 
     /** The triangular mel filters for one FFT size: for each band, the first bin and the weights from it. */
     struct MelBank
@@ -51,15 +52,15 @@ namespace
                     const auto to = toHz (low + (high - low) * (b + 2) / (Measures::bands + 1));
                     auto& bank = made[(size_t) s];
                     // At least the one bin nearest its middle, so a narrow low band at a small size is not empty.
-                    const auto firstBin = juce::jmin ((int) std::ceil (from / binHz), (int) std::lround (middle / binHz));
-                    const auto lastBin = juce::jmax ((int) std::floor (to / binHz), (int) std::lround (middle / binHz));
+                    const auto firstBin = torq::jmin ((int) std::ceil (from / binHz), (int) std::lround (middle / binHz));
+                    const auto lastBin = torq::jmax ((int) std::floor (to / binHz), (int) std::lround (middle / binHz));
                     bank.first[(size_t) b] = firstBin;
 
                     for (int k = firstBin; k <= lastBin && k < size / 2; ++k)
                     {
                         const auto hz = k * binHz;
-                        const auto w = hz <= middle ? (hz - from) / juce::jmax (1.0e-9, middle - from) : (to - hz) / juce::jmax (1.0e-9, to - middle);
-                        bank.weights[(size_t) b].push_back ((float) juce::jlimit (0.0, 1.0, w));
+                        const auto w = hz <= middle ? (hz - from) / torq::jmax (1.0e-9, middle - from) : (to - hz) / torq::jmax (1.0e-9, to - middle);
+                        bank.weights[(size_t) b].push_back ((float) torq::jlimit (0.0, 1.0, w));
                     }
 
                     if (std::all_of (bank.weights[(size_t) b].begin(), bank.weights[(size_t) b].end(), [] (float w) { return w <= 0.0f; }) && ! bank.weights[(size_t) b].empty())
@@ -74,22 +75,22 @@ namespace
     }
 
     /** A render's channels as one, its peak at 1 (silence left as it is). */
-    std::vector<float> monoOf (const juce::AudioBuffer<float>& audio)
+    std::vector<float> monoOf (const torq::AudioBuffer<float>& audio)
     {
         const auto n = audio.getNumSamples();
         std::vector<float> mono ((size_t) n, 0.0f);
         const auto channels = audio.getNumChannels();
 
         for (int ch = 0; ch < channels; ++ch)
-            juce::FloatVectorOperations::addWithMultiply (mono.data(), audio.getReadPointer (ch), 1.0f / (float) channels, n);
+            torq::FloatVectorOperations::addWithMultiply (mono.data(), audio.getReadPointer (ch), 1.0f / (float) channels, n);
 
         float peak = 0.0f;
 
         for (auto x : mono)
-            peak = juce::jmax (peak, std::abs (x));
+            peak = torq::jmax (peak, std::abs (x));
 
         if (peak > 1.0e-6f)
-            juce::FloatVectorOperations::multiply (mono.data(), 1.0f / peak, n);
+            torq::FloatVectorOperations::multiply (mono.data(), 1.0f / peak, n);
 
         return mono;
     }
@@ -100,7 +101,7 @@ namespace
     {
         for (int s = 1; s <= WaveSynth::numSlots; ++s)
         {
-            const auto n = juce::String (s);
+            const auto n = torq::String (s);
             const auto src = v.find ("mod" + n + "Source");
             const auto dst = v.find ("mod" + n + "Destination");
 
@@ -143,7 +144,7 @@ namespace
 
         for (int s = 1; s <= WaveSynth::numSlots && slot == 0; ++s)
         {
-            const auto n = juce::String (s);
+            const auto n = torq::String (s);
             if ((int) v["mod" + n + "Source"] == 0 || (int) v["mod" + n + "Destination"] == 0)
                 slot = s;
         }
@@ -154,12 +155,12 @@ namespace
             return p;
         }
 
-        const auto e = "env" + juce::String (envelope);
+        const auto e = "env" + torq::String (envelope);
         v[e + "Attack"] = 0.0;
-        v[e + "Decay"] = juce::jlimit (10.0, 10000.0, seconds * 1000.0);
+        v[e + "Decay"] = torq::jlimit (10.0, 10000.0, seconds * 1000.0);
         v[e + "Sustain"] = 0.0;
-        v[e + "Release"] = juce::jlimit (10.0, 10000.0, seconds * 1000.0);
-        const auto n = juce::String (slot);
+        v[e + "Release"] = torq::jlimit (10.0, 10000.0, seconds * 1000.0);
+        const auto n = torq::String (slot);
         v["mod" + n + "Source"] = WaveSynth::env1 + envelope - 1;
         v["mod" + n + "Destination"] = destination;
         v["mod" + n + "Amount"] = -100.0;
@@ -187,7 +188,7 @@ namespace
         s.pitchHz = t.pitchHz;
         s.note = t.note;
         s.chord = t.chord;
-        s.held = juce::jmin (t.held, length);
+        s.held = torq::jmin (t.held, length);
         s.measures = measure (s.audio.getReadPointer (0), length);
         return s;
     }
@@ -197,13 +198,13 @@ namespace
 Measures measure (const float* mono, int length)
 {
     Measures m;
-    m.frames = juce::jmax (1, length / Measures::hop);
+    m.frames = torq::jmax (1, length / Measures::hop);
     const auto frames = m.frames;
 
     for (int s = 0; s < Measures::sizes; ++s)
     {
         const auto order = 9 + s, size = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<float> work ((size_t) size * 2), window ((size_t) size);
         const auto& bank = melBank (s);
         auto& mel = m.mel[(size_t) s];
@@ -211,7 +212,7 @@ Measures measure (const float* mono, int length)
         auto loudest = -1000.0f;
 
         for (int i = 0; i < size; ++i)
-            window[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
+            window[(size_t) i] = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) size);
 
         for (int f = 0; f < frames; ++f)
         {
@@ -237,12 +238,12 @@ Measures measure (const float* mono, int length)
 
                 const auto db = toDb (energy);
                 mel[(size_t) (f * Measures::bands + b)] = db;
-                loudest = juce::jmax (loudest, db);
+                loudest = torq::jmax (loudest, db);
             }
         }
 
         for (auto& db : mel)
-            db = juce::jmax (floorDb, db - loudest);
+            db = torq::jmax (floorDb, db - loudest);
     }
 
     // Loudness and brightness, a frame each.
@@ -253,13 +254,13 @@ Measures measure (const float* mono, int length)
     for (int f = 0; f < frames; ++f)
     {
         double sum = 0.0;
-        const auto from = f * Measures::hop, to = juce::jmin (length, from + Measures::hop);
+        const auto from = f * Measures::hop, to = torq::jmin (length, from + Measures::hop);
 
         for (int i = from; i < to; ++i)
             sum += (double) mono[i] * mono[i];
 
-        m.loudness[(size_t) f] = toDb (sum / juce::jmax (1, to - from));
-        loudest = juce::jmax (loudest, m.loudness[(size_t) f]);
+        m.loudness[(size_t) f] = toDb (sum / torq::jmax (1, to - from));
+        loudest = torq::jmax (loudest, m.loudness[(size_t) f]);
 
         double weight = 0.0, total = 0.0;
 
@@ -274,7 +275,7 @@ Measures measure (const float* mono, int length)
     }
 
     for (auto& db : m.loudness)
-        db = juce::jmax (loudnessFloorDb, db - loudest);
+        db = torq::jmax (loudnessFloorDb, db - loudest);
 
     return m;
 }
@@ -282,7 +283,7 @@ Measures measure (const float* mono, int length)
 Distance distance (const Measures& t, const Measures& c)
 {
     Distance d;
-    const auto frames = juce::jmax (t.frames, c.frames);
+    const auto frames = torq::jmax (t.frames, c.frames);
 
     // Each frame counts as much as the louder of the two is loud in it.
     const auto loud = [] (const Measures& m, int f) { return f < m.frames ? m.loudness[(size_t) f] : loudnessFloorDb; };
@@ -292,7 +293,7 @@ Distance distance (const Measures& t, const Measures& c)
 
     for (int f = 0; f < frames; ++f)
     {
-        weight[(size_t) f] = std::pow (10.0, juce::jmax (loud (t, f), loud (c, f)) / 20.0);
+        weight[(size_t) f] = std::pow (10.0, torq::jmax (loud (t, f), loud (c, f)) / 20.0);
         weights += weight[(size_t) f];
     }
 
@@ -313,7 +314,7 @@ Distance distance (const Measures& t, const Measures& c)
         {
             double sum = 0.0;
             for (int i = 0; i < Measures::bands; ++i)
-                sum += std::abs (juce::jmax (floor, a[(size_t) i]) - juce::jmax (floor, b[(size_t) i]));
+                sum += std::abs (torq::jmax (floor, a[(size_t) i]) - torq::jmax (floor, b[(size_t) i]));
             return sum / Measures::bands;
         };
         std::array<float, Measures::bands> tb {}, cb {};
@@ -328,7 +329,7 @@ Distance distance (const Measures& t, const Measures& c)
 
             bandsOf (t, f, tb);
             bandsOf (c, f, cb);
-            const auto here = apart (tb, cb, juce::jmax (top (tb), top (cb)) - maskedDb);
+            const auto here = apart (tb, cb, torq::jmax (top (tb), top (cb)) - maskedDb);
             tone += weight[(size_t) f] * here;
             movement += weight[(size_t) f] * flux / Measures::bands;
         }
@@ -341,7 +342,7 @@ Distance distance (const Measures& t, const Measures& c)
         brightness += weight[(size_t) f] * std::abs (bt - bc) * 100.0;   // a band's width is 2.5 % of the range: about 2.5 dB a band
     }
 
-    const auto norm = juce::jmax (1.0e-9, weights);
+    const auto norm = torq::jmax (1.0e-9, weights);
     d.tone = (float) (tone / Measures::sizes / norm);
     d.movement = (float) (movement / Measures::sizes / norm);
     d.brightness = (float) (brightness / norm);
@@ -352,7 +353,7 @@ Distance distance (const Measures& t, const Measures& c)
 
 float lockOf (float distanceDb)
 {
-    return juce::jlimit (0.0f, 100.0f, 100.0f * (1.0f - distanceDb / 12.0f));
+    return torq::jlimit (0.0f, 100.0f, 100.0f * (1.0f - distanceDb / 12.0f));
 }
 
 //==============================================================================
@@ -366,14 +367,14 @@ std::vector<int> findChord (const float* mono, int length)
     if (length < (int) (0.25 * rate))
         return {};
 
-    juce::dsp::FFT fft (order);
-    juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+    tq::Fft fft (order);
+    tq::Window window ((size_t) size, tq::WindowMethod::hann);
     std::vector<float> work ((size_t) size * 2), power ((size_t) size / 2, 0.0f);
 
     for (int at = 0; at == 0 || at + size <= length; at += size / 4)
     {
         std::fill (work.begin(), work.end(), 0.0f);
-        std::copy (mono + at, mono + juce::jmin (length, at + size), work.begin());
+        std::copy (mono + at, mono + torq::jmin (length, at + size), work.begin());
         window.multiplyWithWindowingTable (work.data(), (size_t) size);
         fft.performFrequencyOnlyForwardTransform (work.data());
 
@@ -385,8 +386,8 @@ std::vector<int> findChord (const float* mono, int length)
 
     const auto energy = [&] (double fromHz, double toHz)
     {
-        const auto a = juce::jlimit (1, size / 2 - 1, (int) std::lround (fromHz / hzPerBin));
-        const auto b = juce::jlimit (a, size / 2 - 1, (int) std::lround (toHz / hzPerBin));
+        const auto a = torq::jlimit (1, size / 2 - 1, (int) std::lround (fromHz / hzPerBin));
+        const auto b = torq::jlimit (a, size / 2 - 1, (int) std::lround (toHz / hzPerBin));
         auto sum = 0.0;
 
         for (int i = a; i <= b; ++i)
@@ -402,7 +403,7 @@ std::vector<int> findChord (const float* mono, int length)
     auto strongest = 0.0;
 
     for (int i = (int) (100.0 / hzPerBin); i < (int) (5000.0 / hzPerBin); ++i)
-        strongest = juce::jmax (strongest, (double) power[(size_t) i]);
+        strongest = torq::jmax (strongest, (double) power[(size_t) i]);
 
     if (strongest <= 0.0)
         return {};
@@ -415,7 +416,7 @@ std::vector<int> findChord (const float* mono, int length)
         auto top = 0.0;
 
         for (int i = (int) std::floor (hz * cents (-20.0) / hzPerBin); i <= (int) std::ceil (hz * cents (20.0) / hzPerBin); ++i)
-            top = juce::jmax (top, (double) power[(size_t) juce::jlimit (1, size / 2 - 1, i)]);
+            top = torq::jmax (top, (double) power[(size_t) torq::jlimit (1, size / 2 - 1, i)]);
 
         const auto beside = 0.5 * (energy (hz * cents (-50.0), hz * cents (-30.0)) + energy (hz * cents (30.0), hz * cents (50.0)));
         return top >= beside * 3.16 && top >= strongest * 0.001 ? std::sqrt (top) : 0.0;
@@ -500,7 +501,7 @@ std::vector<int> findChord (const float* mono, int length)
                     if (std::abs (1200.0 * std::log2 (hzOf (key) * k / hz)) < 25.0)
                     {
                         auto& a = left[(size_t) (key - lowest)][(size_t) k - 1];
-                        a = key == best ? 0.0 : juce::jmax (0.0, a * (1.0 - share));
+                        a = key == best ? 0.0 : torq::jmax (0.0, a * (1.0 - share));
                     }
         }
     }
@@ -510,7 +511,7 @@ std::vector<int> findChord (const float* mono, int length)
 }
 
 //==============================================================================
-Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
+Target prepare (const torq::AudioBuffer<float>& clip, double sampleRate)
 {
     Target t;
     const auto channels = clip.getNumChannels(), length = clip.getNumSamples();
@@ -525,13 +526,13 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
     std::vector<float> mono ((size_t) length, 0.0f);
 
     for (int ch = 0; ch < channels; ++ch)
-        juce::FloatVectorOperations::addWithMultiply (mono.data(), clip.getReadPointer (ch), 1.0f / (float) channels, length);
+        torq::FloatVectorOperations::addWithMultiply (mono.data(), clip.getReadPointer (ch), 1.0f / (float) channels, length);
 
     if (std::abs (sampleRate - rate) > 0.5)
     {
         const auto ratio = sampleRate / rate;
         std::vector<float> resampled ((size_t) (length / ratio));
-        juce::LagrangeInterpolator interpolator;
+        torq::LagrangeInterpolator interpolator;
         interpolator.process (ratio, mono.data(), resampled.data(), (int) resampled.size());
         mono = std::move (resampled);
     }
@@ -539,7 +540,7 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
     float peak = 0.0f;
 
     for (auto x : mono)
-        peak = juce::jmax (peak, std::abs (x));
+        peak = torq::jmax (peak, std::abs (x));
 
     if (peak < 1.0e-4f)
     {
@@ -557,9 +558,9 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
     while (end > start && std::abs (mono[(size_t) end - 1]) < peak * 0.001f)
         --end;
 
-    start = juce::jmax (0, start - 96);
+    start = torq::jmax (0, start - 96);
     const auto fadesInside = end + 480 < n && end + 480 <= start + (int) (longest * rate);   // silent before the clip (and the four seconds) end
-    end = juce::jmin (n, end + 480, start + (int) (longest * rate));
+    end = torq::jmin (n, end + 480, start + (int) (longest * rate));
 
     if (end - start < (int) (0.1 * rate))
     {
@@ -573,9 +574,9 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
     const auto samples = t.audio.getNumSamples();
 
     // Its pitch, from its first half second after the attack.
-    const auto from = juce::jmin (samples - 1, (int) (0.02 * rate));
-    t.pitchHz = WaveTables::findPitch (x + from, juce::jmin (samples - from, (int) (0.5 * rate)), rate);
-    t.note = t.pitchHz > 0.0 ? juce::jlimit (12, 108, (int) std::lround (69.0 + 12.0 * std::log2 (t.pitchHz / 440.0))) : 60;
+    const auto from = torq::jmin (samples - 1, (int) (0.02 * rate));
+    t.pitchHz = WaveTables::findPitch (x + from, torq::jmin (samples - from, (int) (0.5 * rate)), rate);
+    t.note = t.pitchHz > 0.0 ? torq::jlimit (12, 108, (int) std::lround (69.0 + 12.0 * std::log2 (t.pitchHz / 440.0))) : 60;
 
 
     // Several notes at once: keys of three or more different names found in it (one note's own
@@ -613,8 +614,8 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
     std::vector<float> smooth ((size_t) frames, -100.0f);
 
     for (int f = 0; f < frames; ++f)
-        for (int k = juce::jmax (0, f - 4); k <= juce::jmin (frames - 1, f + 4); ++k)
-            smooth[(size_t) f] = juce::jmax (smooth[(size_t) f], t.measures.loudness[(size_t) k]);
+        for (int k = torq::jmax (0, f - 4); k <= torq::jmin (frames - 1, f + 4); ++k)
+            smooth[(size_t) f] = torq::jmax (smooth[(size_t) f], t.measures.loudness[(size_t) k]);
 
     auto holds = false;
     const auto loudest = (int) (std::max_element (smooth.begin(), smooth.end()) - smooth.begin());
@@ -630,7 +631,7 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
             holds = *low > -24.0f && *high - *low < 3.0f;
         }
 
-        lowest = juce::jmin (lowest, now);
+        lowest = torq::jmin (lowest, now);
         holds = holds || (lowest > -40.0f && now > lowest + 3.0f);
 
         if (f >= 40 && f - 15 >= loudest && f + 8 < frames && now > -20.0f)
@@ -658,32 +659,32 @@ Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate)
         if (t.measures.loudness[(size_t) f] >= -12.0f)
             last = f;
 
-    t.held = juce::jlimit (Measures::hop * 5, samples, (last + 1) * Measures::hop);
+    t.held = torq::jlimit (Measures::hop * 5, samples, (last + 1) * Measures::hop);
     return t;
 }
 
 namespace
 {
     /** A patch played on the target's key, held for as long as the target's is, at a velocity. */
-    juce::AudioBuffer<float> play (Synth& synth, const Patch& patch, const Target& target, float velocity)
+    torq::AudioBuffer<float> play (Synth& synth, const Patch& patch, const Target& target, float velocity)
     {
         SignalConsole::apply (synth, patch);
         synth.prepareToPlay (rate, block);
         const auto length = target.audio.getNumSamples();
-        juce::AudioBuffer<float> out (2, length), part (2, block);
+        torq::AudioBuffer<float> out (2, length), part (2, block);
 
         for (int at = 0; at < length; at += block)
         {
-            const auto count = juce::jmin (block, length - at);
-            juce::MidiBuffer midi;
+            const auto count = torq::jmin (block, length - at);
+            torq::MidiBuffer midi;
 
             for (auto key : target.chord.empty() ? std::vector<int> { target.note } : target.chord)
             {
                 if (at == 0)
-                    midi.addEvent (juce::MidiMessage::noteOn (1, key, velocity), 0);
+                    midi.addEvent (torq::MidiMessage::noteOn (1, key, velocity), 0);
 
                 if (target.held >= at && target.held < at + count)
-                    midi.addEvent (juce::MidiMessage::noteOff (1, key), target.held - at);
+                    midi.addEvent (torq::MidiMessage::noteOff (1, key), target.held - at);
             }
 
             part.setSize (2, count, false, false, true);
@@ -697,13 +698,13 @@ namespace
         return out;
     }
 
-    float peakDb (const juce::AudioBuffer<float>& audio)
+    float peakDb (const torq::AudioBuffer<float>& audio)
     {
-        return juce::Decibels::gainToDecibels (audio.getMagnitude (0, audio.getNumSamples()), -100.0f);
+        return torq::Decibels::gainToDecibels (audio.getMagnitude (0, audio.getNumSamples()), -100.0f);
     }
 }
 
-juce::AudioBuffer<float> render (Synth& synth, const Patch& patch, const Target& target)
+torq::AudioBuffer<float> render (Synth& synth, const Patch& patch, const Target& target)
 {
     auto dry = patch;
 
@@ -723,7 +724,7 @@ Levelled levelForKeys (const Patch& patch, const Target& target)
     player.setPlayConfigDetails (0, 2, rate, block);
     player.setNonRealtime (true);
     const auto* knob = player.parameter ("ampLevel");
-    const auto range = knob != nullptr ? knob->getNormalisableRange() : juce::NormalisableRange<float> (-40.0f, 6.0f);
+    const auto range = knob != nullptr ? knob->getNormalisableRange() : torq::NormalisableRange<float> (-40.0f, 6.0f);
     const auto velocity = 100.0f / 127.0f;
 
     Levelled l;
@@ -736,7 +737,7 @@ Levelled levelForKeys (const Patch& patch, const Target& target)
 
     for (int move = 0; move < 6 && std::abs (l.afterDb - auditionDb) > 0.25f && l.afterDb > -99.0f; ++move)
     {
-        const auto next = juce::jlimit (range.start, range.end, level + (auditionDb - l.afterDb) / perDb);
+        const auto next = torq::jlimit (range.start, range.end, level + (auditionDb - l.afterDb) / perDb);
 
         if (std::abs (next - level) < 0.01f)
             break;   // the knob is at the end of its range
@@ -745,7 +746,7 @@ Levelled levelForKeys (const Patch& patch, const Target& target)
         l.patch.values["ampLevel"] = next;
         l.afterDb = peakDb (play (player, l.patch, target, velocity));
         l.patch.values["ampLevel"] = SignalConsole::capture (player).values["ampLevel"];   // as the knob holds it, so the patch reads back the same
-        perDb = juce::jlimit (0.2f, 2.0f, (l.afterDb - was) / (next - level));
+        perDb = torq::jlimit (0.2f, 2.0f, (l.afterDb - was) / (next - level));
         level = next;
     }
 
@@ -753,7 +754,7 @@ Levelled levelForKeys (const Patch& patch, const Target& target)
     return l;
 }
 
-Measures measureRender (const juce::AudioBuffer<float>& audio)
+Measures measureRender (const torq::AudioBuffer<float>& audio)
 {
     const auto mono = monoOf (audio);
     return measure (mono.data(), (int) mono.size());
@@ -762,13 +763,13 @@ Measures measureRender (const juce::AudioBuffer<float>& audio)
 //==============================================================================
 namespace
 {
-    juce::CriticalSection& makerLock()      { static juce::CriticalSection l; return l; }
+    torq::CriticalSection& makerLock()      { static torq::CriticalSection l; return l; }
     AdvisorMaker& maker()                   { static AdvisorMaker m; return m; }
 }
 
 void setAdvisorMaker (AdvisorMaker m)
 {
-    const juce::ScopedLock sl (makerLock());
+    const torq::ScopedLock sl (makerLock());
     maker() = std::move (m);
 }
 
@@ -776,7 +777,7 @@ std::shared_ptr<Advisor> makeAdvisor()
 {
     AdvisorMaker m;
     {
-        const juce::ScopedLock sl (makerLock());
+        const torq::ScopedLock sl (makerLock());
         m = maker();
     }
 
@@ -784,15 +785,15 @@ std::shared_ptr<Advisor> makeAdvisor()
 }
 
 //==============================================================================
-juce::String noteName (int note)
+torq::String noteName (int note)
 {
-    static const juce::StringArray names { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    return names[((note % 12) + 12) % 12] + juce::String (note / 12 - 1);
+    static const torq::StringArray names { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return names[((note % 12) + 12) % 12] + torq::String (note / 12 - 1);
 }
 
-juce::String chordName (const Target& t)
+torq::String chordName (const Target& t)
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto key : t.chord)
         names.add (noteName (key));
@@ -827,33 +828,33 @@ namespace
     }
 }
 
-juce::String describe (const Target& t)
+torq::String describe (const Target& t)
 {
     const auto& m = t.measures;
     const auto [peak, fall] = shapeOf (m);
     const auto brightness = meanOf (m.brightness);
-    juce::String s;
+    torq::String s;
     s << (! t.chord.empty() ? "a chord (" + chordName (t) + ")"
-          : t.pitchHz > 0.0 ? noteName (t.note) + " (" + juce::String (t.pitchHz, 1) + " Hz)" : juce::String ("no clear pitch (matched at C4)"))
-      << ", " << juce::String (t.audio.getNumSamples() / rate, 2) << " s"
+          : t.pitchHz > 0.0 ? noteName (t.note) + " (" + torq::String (t.pitchHz, 1) + " Hz)" : torq::String ("no clear pitch (matched at C4)"))
+      << ", " << torq::String (t.audio.getNumSamples() / rate, 2) << " s"
       << ", loudest at " << peak * 10 << " ms"
-      << ", " << (fall >= m.frames ? juce::String ("held to the end") : "20 dB down by " + juce::String (fall * 10) + " ms")
+      << ", " << (fall >= m.frames ? torq::String ("held to the end") : "20 dB down by " + torq::String (fall * 10) + " ms")
       << ", " << (brightness < 0.25f ? "dark" : brightness < 0.45f ? "warm" : brightness < 0.6f ? "bright" : "very bright")
-      << " (spectral weight at " << juce::roundToInt (brightness * 100.0f) << " % of 40 Hz to 16 kHz on a mel scale)";
+      << " (spectral weight at " << torq::roundToInt (brightness * 100.0f) << " % of 40 Hz to 16 kHz on a mel scale)";
     return s;
 }
 
-juce::String describeDifference (const Measures& t, const Measures& c)
+torq::String describeDifference (const Measures& t, const Measures& c)
 {
-    static const juce::StringArray bandNames { "lows", "low mids", "high mids", "highs" };
-    static const juce::StringArray sectionNames { "attack", "body", "tail" };
+    static const torq::StringArray bandNames { "lows", "low mids", "high mids", "highs" };
+    static const torq::StringArray sectionNames { "attack", "body", "tail" };
     const auto [peak, fall] = shapeOf (t);
-    const auto sectionOf = [attackEnd = juce::jmax (peak, 5), tailStart = fall] (int f) { return f <= attackEnd ? 0 : f < tailStart ? 1 : 2; };
+    const auto sectionOf = [attackEnd = torq::jmax (peak, 5), tailStart = fall] (int f) { return f <= attackEnd ? 0 : f < tailStart ? 1 : 2; };
 
     struct Cell { double sum = 0.0; int count = 0; };
     std::array<std::array<Cell, 4>, 3> cells {};
     std::array<Cell, 3> loud {};
-    const auto frames = juce::jmax (t.frames, c.frames);
+    const auto frames = torq::jmax (t.frames, c.frames);
 
     for (int f = 0; f < frames; ++f)
     {
@@ -880,7 +881,7 @@ juce::String describeDifference (const Measures& t, const Measures& c)
         }
     }
 
-    struct Line { float db; juce::String text; };
+    struct Line { float db; torq::String text; };
     std::vector<Line> lines;
 
     for (int s = 0; s < 3; ++s)
@@ -888,30 +889,30 @@ juce::String describeDifference (const Measures& t, const Measures& c)
         if (loud[(size_t) s].count > 0)
         {
             const auto db = (float) (loud[(size_t) s].sum / loud[(size_t) s].count);
-            lines.push_back ({ std::abs (db) * 1.5f, "loudness in the " + sectionNames[s] + ": the candidate is " + juce::String (std::abs (db), 1) + " dB " + (db > 0 ? "louder" : "quieter") });
+            lines.push_back ({ std::abs (db) * 1.5f, "loudness in the " + sectionNames[s] + ": the candidate is " + torq::String (std::abs (db), 1) + " dB " + (db > 0 ? "louder" : "quieter") });
         }
 
         for (int b = 0; b < 4; ++b)
             if (const auto& cell = cells[(size_t) s][(size_t) b]; cell.count > 0)
             {
                 const auto db = (float) (cell.sum / cell.count);
-                lines.push_back ({ std::abs (db), bandNames[b] + " in the " + sectionNames[s] + ": the candidate is " + juce::String (std::abs (db), 1) + " dB " + (db > 0 ? "stronger" : "weaker") });
+                lines.push_back ({ std::abs (db), bandNames[b] + " in the " + sectionNames[s] + ": the candidate is " + torq::String (std::abs (db), 1) + " dB " + (db > 0 ? "stronger" : "weaker") });
             }
     }
 
     std::stable_sort (lines.begin(), lines.end(), [] (const Line& a, const Line& b) { return a.db > b.db; });
-    juce::StringArray out;
+    torq::StringArray out;
 
     for (size_t i = 0; i < lines.size() && i < 5; ++i)
         if (lines[i].db >= 1.5f)
             out.add (lines[i].text);
 
-    return out.isEmpty() ? juce::String ("no part differs by more than 1.5 dB") : out.joinIntoString ("; ");
+    return out.isEmpty() ? torq::String ("no part differs by more than 1.5 dB") : out.joinIntoString ("; ");
 }
 
-juce::String describeSettings (Synth& synth, const Patch& patch)
+torq::String describeSettings (Synth& synth, const Patch& patch)
 {
-    juce::StringArray lines;
+    torq::StringArray lines;
 
     for (auto& [id, value] : patch.values)
     {
@@ -927,20 +928,20 @@ juce::String describeSettings (Synth& synth, const Patch& patch)
             continue;
 
         lines.add (id + " (" + p->getName (64) + "): " + (p->getText (normal, 64) + " " + p->getLabel()).trim()
-                   + (dynamic_cast<juce::AudioParameterChoice*> (p) != nullptr ? " [" + juce::String ((int) std::lround (value)) + "]" : juce::String()));
+                   + (dynamic_cast<torq::AudioParameterChoice*> (p) != nullptr ? " [" + torq::String ((int) std::lround (value)) + "]" : torq::String()));
     }
 
     lines.add ("The choices, by index: ");
 
     for (auto* id : { "osc1Table", "osc1Warp", "filter1Type", "noiseType", "subShape", "subOctave" })
-        if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (synth.parameter (id)))
+        if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (synth.parameter (id)))
         {
-            juce::StringArray choices;
+            torq::StringArray choices;
 
             for (int i = 0; i < c->choices.size(); ++i)
-                choices.add (juce::String (i) + " " + c->choices[i]);
+                choices.add (torq::String (i) + " " + c->choices[i]);
 
-            lines.add (juce::String (id) + (juce::String (id).startsWith ("osc1") ? " (and osc2, osc3)" : juce::String (id).startsWith ("filter1") ? " (and filter2)" : juce::String())
+            lines.add (torq::String (id) + (torq::String (id).startsWith ("osc1") ? " (and osc2, osc3)" : torq::String (id).startsWith ("filter1") ? " (and filter2)" : torq::String())
                        + ": " + choices.joinIntoString (", "));
         }
 
@@ -948,10 +949,10 @@ juce::String describeSettings (Synth& synth, const Patch& patch)
 }
 
 //==============================================================================
-class Search::Runner final : public juce::Thread
+class Search::Runner final : public torq::Thread
 {
 public:
-    explicit Runner (Search& s) : juce::Thread ("Torqwave Synth decrypt"), search (s)    {}
+    explicit Runner (Search& s) : torq::Thread ("Torqwave Synth decrypt"), search (s)    {}
     ~Runner() override                                                                 { stopThread (-1); }
 
     void run() override
@@ -976,7 +977,7 @@ public:
     explicit Helper (std::shared_ptr<Advisor> a) : state (std::make_shared<State>())
     {
         state->advisor = std::move (a);
-        juce::Thread::launch (juce::Thread::Priority::low, [s = state] { run (*s); });
+        torq::Thread::launch (torq::Thread::Priority::low, [s = state] { run (*s); });
     }
 
     ~Helper()
@@ -989,22 +990,22 @@ public:
     /** Asks, unless a call is already out: false then. */
     bool ask (bool forStart, Advisor::Brief brief)
     {
-        const juce::ScopedLock sl (state->lock);
+        const torq::ScopedLock sl (state->lock);
 
         if (state->busy)
             return false;
 
         // The clip is the search's: the call may outlast the search, so it gets a copy.
-        std::shared_ptr<const juce::AudioBuffer<float>> clip;
+        std::shared_ptr<const torq::AudioBuffer<float>> clip;
 
         if (brief.clip != nullptr)
         {
-            clip = std::make_shared<const juce::AudioBuffer<float>> (*brief.clip);
+            clip = std::make_shared<const torq::AudioBuffer<float>> (*brief.clip);
             brief.clip = clip.get();
         }
 
         state->busy = true;
-        state->job = { forStart, std::move (brief), std::move (clip), juce::Time::getMillisecondCounterHiRes(), ++state->generation };
+        state->job = { forStart, std::move (brief), std::move (clip), torq::Time::getMillisecondCounterHiRes(), ++state->generation };
         state->wake.signal();
         return true;
     }
@@ -1014,8 +1015,8 @@ public:
     {
         bool late;
         {
-            const juce::ScopedLock sl (state->lock);
-            late = state->busy && juce::Time::getMillisecondCounterHiRes() - state->job.askedAt > state->advisor->timeLimitMs;
+            const torq::ScopedLock sl (state->lock);
+            late = state->busy && torq::Time::getMillisecondCounterHiRes() - state->job.askedAt > state->advisor->timeLimitMs;
 
             if (late)
                 ++state->generation;   // its answer, if it comes, is for nobody
@@ -1028,20 +1029,20 @@ public:
     /** True while a call is out (an expired one until its advisor has given up). */
     bool isBusy()
     {
-        const juce::ScopedLock sl (state->lock);
+        const torq::ScopedLock sl (state->lock);
         return state->busy;
     }
 
     std::optional<Advisor::Start> takeStart()
     {
-        const juce::ScopedLock sl (state->lock);
+        const torq::ScopedLock sl (state->lock);
         return std::exchange (state->startAnswer, std::nullopt);
     }
 
     /** Changes proposed, with the lock of the candidate they were proposed for. */
     std::optional<std::pair<std::vector<Advisor::Change>, float>> takeStructure()
     {
-        const juce::ScopedLock sl (state->lock);
+        const torq::ScopedLock sl (state->lock);
         return std::exchange (state->structureAnswer, std::nullopt);
     }
 
@@ -1050,21 +1051,21 @@ private:
     {
         bool forStart = false;
         Advisor::Brief brief;
-        std::shared_ptr<const juce::AudioBuffer<float>> clip;   // what brief.clip points at
+        std::shared_ptr<const torq::AudioBuffer<float>> clip;   // what brief.clip points at
         double askedAt = 0.0;
-        juce::uint32 generation = 0;
+        torq::uint32 generation = 0;
         bool taken = false;
     };
 
     struct State
     {
         std::shared_ptr<Advisor> advisor;
-        juce::CriticalSection lock;
-        juce::WaitableEvent wake;
+        torq::CriticalSection lock;
+        torq::WaitableEvent wake;
         std::atomic<bool> leave { false };
         Job job;
         bool busy = false;
-        juce::uint32 generation = 0;
+        torq::uint32 generation = 0;
         std::optional<Advisor::Start> startAnswer;
         std::optional<std::pair<std::vector<Advisor::Change>, float>> structureAnswer;
     };
@@ -1076,7 +1077,7 @@ private:
             s.wake.wait (100);
             Job now;
             {
-                const juce::ScopedLock sl (s.lock);
+                const torq::ScopedLock sl (s.lock);
 
                 if (! s.busy || s.job.taken)
                     continue;
@@ -1093,9 +1094,9 @@ private:
             else
                 changes = s.advisor->structure (now.brief);
 
-            const juce::ScopedLock sl (s.lock);
+            const torq::ScopedLock sl (s.lock);
 
-            if (now.generation == s.generation && juce::Time::getMillisecondCounterHiRes() - now.askedAt <= s.advisor->timeLimitMs)
+            if (now.generation == s.generation && torq::Time::getMillisecondCounterHiRes() - now.askedAt <= s.advisor->timeLimitMs)
             {
                 if (now.forStart)
                     s.startAnswer = std::move (start);
@@ -1113,11 +1114,11 @@ private:
 namespace
 {
     /** Renders and scores its share of a round's candidates, on a synth of its own. */
-    class Worker final : public juce::Thread
+    class Worker final : public torq::Thread
     {
     public:
         Worker (std::vector<Candidate>& j, std::atomic<size_t>& n, const Target& t, std::atomic<int>& r, const std::function<bool()>& stop, bool keep)
-            : juce::Thread ("Torqwave Synth decrypt worker"), jobs (j), next (n), target (t), rendered (r), shouldStop (stop), keepMeasures (keep)
+            : torq::Thread ("Torqwave Synth decrypt worker"), jobs (j), next (n), target (t), rendered (r), shouldStop (stop), keepMeasures (keep)
         {
         }
 
@@ -1165,7 +1166,7 @@ namespace
         std::iota (order.begin(), order.end(), size_t { 0 });
         std::stable_sort (order.begin(), order.end(), [&all] (size_t a, size_t b) { return all[a].distance.total < all[b].distance.total; });
         std::vector<Candidate> best;
-        std::set<juce::uint32> seen;
+        std::set<torq::uint32> seen;
 
         for (auto i : order)
         {
@@ -1223,10 +1224,10 @@ namespace
                 continue;
 
             const auto range = p->getNormalisableRange();
-            auto v = juce::jlimit ((double) range.start, (double) range.end, value);
+            auto v = torq::jlimit ((double) range.start, (double) range.end, value);
 
             // A table can be Sampled only where there is one.
-            if (id.endsWith ("Table") && (int) std::lround (v) == sampledIndex() && patch.tables[(size_t) juce::jlimit (0, 2, id.substring (3, 4).getIntValue() - 1)] == nullptr)
+            if (id.endsWith ("Table") && (int) std::lround (v) == sampledIndex() && patch.tables[(size_t) torq::jlimit (0, 2, id.substring (3, 4).getIntValue() - 1)] == nullptr)
                 continue;
 
             patch.values[id] = v;
@@ -1259,9 +1260,9 @@ void Search::start()
 
     stopping = false;
     notify = true;
-    started = juce::Time::getMillisecondCounterHiRes();
+    started = torq::Time::getMillisecondCounterHiRes();
     runner = std::make_unique<Runner> (*this);
-    runner->startThread (juce::Thread::Priority::low);
+    runner->startThread (torq::Thread::Priority::low);
 }
 
 void Search::stop()
@@ -1279,7 +1280,7 @@ bool Search::isRunning() const
 
 Progress Search::getProgress() const
 {
-    const juce::ScopedLock sl (lock);
+    const torq::ScopedLock sl (lock);
     auto p = progress;
     p.rendered = rendered.load();
     return p;
@@ -1290,7 +1291,7 @@ Progress Search::runNow (std::function<bool()> stopWhen)
     if (target.problem.isEmpty())
     {
         stopping = false;
-        started = juce::Time::getMillisecondCounterHiRes();
+        started = torq::Time::getMillisecondCounterHiRes();
         run ([this, &stopWhen] { return stopping.load() || (stopWhen != nullptr && stopWhen()); });
     }
 
@@ -1300,13 +1301,13 @@ Progress Search::runNow (std::function<bool()> stopWhen)
 std::vector<Candidate> Search::score (std::vector<Candidate> jobs, const Target& against, const std::function<bool()>& shouldStop, bool keepMeasures)
 {
     std::atomic<size_t> next { 0 };
-    const auto count = options.threads > 0 ? options.threads : juce::jmax (1, juce::SystemStats::getNumCpus() / 2);
+    const auto count = options.threads > 0 ? options.threads : torq::jmax (1, torq::SystemStats::getNumCpus() / 2);
     std::vector<std::unique_ptr<Worker>> workers;
 
     for (int i = 0; i < count; ++i)
     {
         workers.push_back (std::make_unique<Worker> (jobs, next, against, rendered, shouldStop, keepMeasures));
-        workers.back()->startThread (juce::Thread::Priority::low);
+        workers.back()->startThread (torq::Thread::Priority::low);
     }
 
     for (auto& w : workers)
@@ -1430,7 +1431,7 @@ std::vector<Candidate> Search::shownOf (const std::vector<Candidate>& working) c
     return shown;
 }
 
-void Search::publish (std::vector<Candidate> merged, int round, const juce::String& stage, bool finished, bool stopped, Synth& synth, bool noCloser)
+void Search::publish (std::vector<Candidate> merged, int round, const torq::String& stage, bool finished, bool stopped, Synth& synth, bool noCloser)
 {
     // What is shown: the nearest, and others that sound different from it and from each other. Their
     // signatures, for drawing (each rendered again: eight renders at most).
@@ -1462,22 +1463,22 @@ void Search::publish (std::vector<Candidate> merged, int round, const juce::Stri
                 {
                     const auto it = c.patch.values.find (id);
                     const auto x = p->convertTo0to1 ((float) (it != c.patch.values.end() ? it->second : value));
-                    low = juce::jmin (low, x);
-                    high = juce::jmax (high, x);
+                    low = torq::jmin (low, x);
+                    high = torq::jmax (high, x);
                 }
 
                 spread += high - low;
                 ++count;
             }
 
-            settled[(size_t) part] = count > 0 ? (float) juce::jlimit (0.0, 1.0, 1.0 - 3.0 * spread / count) : 1.0f;
+            settled[(size_t) part] = count > 0 ? (float) torq::jlimit (0.0, 1.0, 1.0 - 3.0 * spread / count) : 1.0f;
         }
 
     if (! shown.empty() && ! stopped)
         growChain (shown.front(), finished, synth);
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
         progress.chain = chain;
         progress.best = std::move (shown);
         progress.round = round;
@@ -1487,11 +1488,11 @@ void Search::publish (std::vector<Candidate> merged, int round, const juce::Stri
         progress.noCloser = noCloser;
         progress.settled = settled;
         progress.model = modelLog;
-        progress.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        progress.seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
     }
 
     if (notify)
-        juce::MessageManager::callAsync ([this, weak = std::weak_ptr<std::atomic<bool>> (alive)]
+        torq::MessageManager::callAsync ([this, weak = std::weak_ptr<std::atomic<bool>> (alive)]
         {
             if (const auto a = weak.lock(); a != nullptr && a->load() && onChange != nullptr)
                 onChange();
@@ -1520,7 +1521,7 @@ void Search::run (const std::function<bool()>& shouldStop)
     const auto startsFrom = [&] (const Advisor::Start& s, const std::vector<Candidate>& have)
     {
         std::vector<Candidate> added;
-        std::set<juce::String> taken;
+        std::set<torq::String> taken;
 
         for (auto& c : have)
             taken.insert (c.from);
@@ -1537,7 +1538,7 @@ void Search::run (const std::function<bool()>& shouldStop)
             }
         }
 
-        juce::StringArray held;
+        torq::StringArray held;
 
         for (int part = 0; part < SignalConsole::effects; ++part)
             if (s.firewall[(size_t) part])
@@ -1547,9 +1548,9 @@ void Search::run (const std::function<bool()>& shouldStop)
             }
 
         modelFirewall[SignalConsole::effects] = true;
-        modelLog.add ("start: " + juce::String ((int) added.size()) + " patches added"
-                      + (held.isEmpty() ? juce::String() : ", holding " + held.joinIntoString (" and "))
-                      + (s.heard.isNotEmpty() ? "; heard: " + s.heard : juce::String()));
+        modelLog.add ("start: " + torq::String ((int) added.size()) + " patches added"
+                      + (held.isEmpty() ? torq::String() : ", holding " + held.joinIntoString (" and "))
+                      + (s.heard.isNotEmpty() ? "; heard: " + s.heard : torq::String()));
         return added;
     };
 
@@ -1564,7 +1565,7 @@ void Search::run (const std::function<bool()>& shouldStop)
             Candidate c;
             c.patch = patch;
             const auto at = (int) pool.size();
-            c.from = at < options.resumeFrom.size() && options.resumeFrom[at].isNotEmpty() ? options.resumeFrom[at] : juce::String ("the last search");
+            c.from = at < options.resumeFrom.size() && options.resumeFrom[at].isNotEmpty() ? options.resumeFrom[at] : torq::String ("the last search");
             pool.push_back (std::move (c));
         }
     }
@@ -1739,7 +1740,7 @@ void Search::run (const std::function<bool()>& shouldStop)
     // Each proposal is scored with a few variations of its own (a change of structure rarely lands
     // with its knobs right), and joins the candidates only if the best of them beats the best so far:
     // a proposal that doesn't come closer changes nothing.
-    const auto tryProposals = [&] (std::vector<Candidate> proposed, std::vector<Candidate>& next, juce::uint32 seed)
+    const auto tryProposals = [&] (std::vector<Candidate> proposed, std::vector<Candidate>& next, torq::uint32 seed)
     {
         const auto lockBefore = best.empty() ? 0.0f : best.front().lock;
 
@@ -1747,7 +1748,7 @@ void Search::run (const std::function<bool()>& shouldStop)
         {
             std::vector<Candidate> family { proposed[i] };
 
-            for (auto& v : SignalConsole::variations (proposed[i].patch, *synth, 0.3f, mix (seed + (juce::uint32) i * 0x27d4eb2du), firewall, perParent))
+            for (auto& v : SignalConsole::variations (proposed[i].patch, *synth, 0.3f, mix (seed + (torq::uint32) i * 0x27d4eb2du), firewall, perParent))
             {
                 Candidate c;
                 c.patch = std::move (v);
@@ -1763,12 +1764,12 @@ void Search::run (const std::function<bool()>& shouldStop)
             auto top = 0.0f;
 
             for (auto& c : family)
-                top = juce::jmax (top, c.lock);
+                top = torq::jmax (top, c.lock);
 
             const auto kept = top > lockBefore;
             modelLog.add ("tried " + proposed[i].from.fromFirstOccurrenceOf ("model: ", false, false).quoted() + ": "
-                          + (kept ? "kept, lock " + juce::String (lockBefore, 0) + " to " + juce::String (top, 0) + " %"
-                                  : "dropped, lock " + juce::String (top, 0) + " % against " + juce::String (lockBefore, 0) + " %"));
+                          + (kept ? "kept, lock " + torq::String (lockBefore, 0) + " to " + torq::String (top, 0) + " %"
+                                  : "dropped, lock " + torq::String (top, 0) + " % against " + torq::String (lockBefore, 0) + " %"));
 
             if (kept)
                 next.insert (next.end(), std::make_move_iterator (family.begin()), std::make_move_iterator (family.end()));
@@ -1793,7 +1794,7 @@ void Search::run (const std::function<bool()>& shouldStop)
         // Carried on, the steps are smaller from the first: it is refining, not looking for somewhere to start.
         const auto widest = resumed ? 0.25f : 0.45f, finest = resumed ? 0.06f : 0.15f;
         // Past its set rounds the steps go round the last quarter of the schedule again: fine, then finer.
-        const auto place = round <= options.rounds ? (float) (round - 1) / (float) juce::jmax (1, options.rounds - 1)
+        const auto place = round <= options.rounds ? (float) (round - 1) / (float) torq::jmax (1, options.rounds - 1)
                                                    : 0.75f + 0.25f * (float) ((round - options.rounds - 1) % 4) / 3.0f;
         const auto reach = widest * std::pow (finest / widest, place);
         const auto lockBeforeRound = best.empty() ? 0.0f : best.front().lock;
@@ -1802,7 +1803,7 @@ void Search::run (const std::function<bool()>& shouldStop)
 
         for (size_t p = 0; p < (size_t) parents && p < best.size(); ++p)
         {
-            const auto seed = mix (options.seed * 0x9e3779b9u + (juce::uint32) round * 0x85ebca6bu + (juce::uint32) p * 0xc2b2ae35u);
+            const auto seed = mix (options.seed * 0x9e3779b9u + (torq::uint32) round * 0x85ebca6bu + (torq::uint32) p * 0xc2b2ae35u);
 
             for (auto& v : SignalConsole::variations (best[p].patch, *synth, reach, seed, firewall, perParent))
             {
@@ -1816,7 +1817,7 @@ void Search::run (const std::function<bool()>& shouldStop)
             // (three layers, sixteen modulation routes, step patterns) is rarely improved by moving all
             // of a part at once.
             if (p < 2)
-                for (auto& v : SignalConsole::fewMoves (best[p].patch, *synth, juce::jmin (1.0f, reach * 1.5f), seed ^ 0x46455721u, firewall, perParent))
+                for (auto& v : SignalConsole::fewMoves (best[p].patch, *synth, torq::jmin (1.0f, reach * 1.5f), seed ^ 0x46455721u, firewall, perParent))
                 {
                     Candidate c;
                     c.patch = std::move (v);
@@ -1843,7 +1844,7 @@ void Search::run (const std::function<bool()>& shouldStop)
 
             for (size_t o = 1; o < others.size() && o <= (size_t) otherLines; ++o)
             {
-                const auto seed = mix (options.seed * 0x2545f491u + (juce::uint32) round * 0x85ebca6bu + (juce::uint32) o * 0x9e3779b9u);
+                const auto seed = mix (options.seed * 0x2545f491u + (torq::uint32) round * 0x85ebca6bu + (torq::uint32) o * 0x9e3779b9u);
 
                 for (auto& v : SignalConsole::variations (others[o].patch, *synth, reach, seed, firewall, perOtherLine))
                 {
@@ -1881,7 +1882,7 @@ void Search::run (const std::function<bool()>& shouldStop)
             break;
 
         std::copy (std::make_move_iterator (fresh.begin()), std::make_move_iterator (fresh.end()), next.begin() + (std::ptrdiff_t) best.size());
-        tryProposals (proposed, next, mix (options.seed + (juce::uint32) round * 0x165667b1u));
+        tryProposals (proposed, next, mix (options.seed + (torq::uint32) round * 0x165667b1u));
 
         if (shouldStop())
             break;
@@ -1895,24 +1896,24 @@ void Search::run (const std::function<bool()>& shouldStop)
         if (helper != nullptr)
             helper->ask (! startAnswered, briefFor (best, round, *synth));
 
-        publish (best, round, options.untilSettled ? "Round " + juce::String (round) + (quietRounds > 0 ? ", no closer for " + juce::String (quietRounds) : juce::String())
-                                                   : "Round " + juce::String (round) + " of " + juce::String (options.rounds), false, false, *synth);
+        publish (best, round, options.untilSettled ? "Round " + torq::String (round) + (quietRounds > 0 ? ", no closer for " + torq::String (quietRounds) : torq::String())
+                                                   : "Round " + torq::String (round) + " of " + torq::String (options.rounds), false, false, *synth);
     }
 
     // A model answers in seconds, the search in about as long: when the rounds are done, up to three
     // more of its answers are waited for (no longer than its time limit in all) and tried on the best.
     if (helper != nullptr && ! shouldStop())
     {
-        const auto until = juce::Time::getMillisecondCounterHiRes() + options.advisor->timeLimitMs;
+        const auto until = torq::Time::getMillisecondCounterHiRes() + options.advisor->timeLimitMs;
 
-        for (int answer = 0; answer < 3 && ! shouldStop() && juce::Time::getMillisecondCounterHiRes() < until; ++answer)
+        for (int answer = 0; answer < 3 && ! shouldStop() && torq::Time::getMillisecondCounterHiRes() < until; ++answer)
         {
             publish (best, lastRound, "Waiting for the model", false, false, *synth);
 
-            while (! shouldStop() && helper->isBusy() && juce::Time::getMillisecondCounterHiRes() < until)
+            while (! shouldStop() && helper->isBusy() && torq::Time::getMillisecondCounterHiRes() < until)
             {
                 helper->expire();
-                juce::Thread::sleep (20);
+                torq::Thread::sleep (20);
             }
 
             if (shouldStop() || helper->isBusy())
@@ -1923,7 +1924,7 @@ void Search::run (const std::function<bool()>& shouldStop)
             if (! proposed.empty())
             {
                 std::vector<Candidate> next = best;
-                tryProposals (proposed, next, mix (options.seed + (juce::uint32) (lastRound + 1 + answer) * 0x165667b1u));
+                tryProposals (proposed, next, mix (options.seed + (torq::uint32) (lastRound + 1 + answer) * 0x165667b1u));
 
                 if (shouldStop())
                     break;
@@ -1938,6 +1939,6 @@ void Search::run (const std::function<bool()>& shouldStop)
 
     helper.reset();
     const auto settledNow = noCloser && ! shouldStop();
-    publish (best, lastRound, shouldStop() ? "Stopped" : settledNow ? "No closer found after " + juce::String (lastRound) + " rounds" : "Done", true, shouldStop(), *synth, settledNow);
+    publish (best, lastRound, shouldStop() ? "Stopped" : settledNow ? "No closer found after " + torq::String (lastRound) + " rounds" : "Done", true, shouldStop(), *synth, settledNow);
 }
 }

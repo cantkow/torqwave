@@ -23,7 +23,7 @@ void Crossover::set (double frequency, double sampleRate)
 {
     // Second-order Butterworth low- and high-passes by the bilinear transform, prewarped.
     rateSet = sampleRate;
-    const auto w = juce::MathConstants<double>::twoPi * frequency / sampleRate;
+    const auto w = torq::MathConstants<double>::twoPi * frequency / sampleRate;
     const auto cosW = std::cos (w), alpha = std::sin (w) / (2.0 * butterworthQ), a0 = 1.0 + alpha;
     const auto setTo = [&] (Biquad& f, bool low)
     {
@@ -66,7 +66,7 @@ double Crossover::lowLevelAt (double hz) const noexcept
 {
     // The two low-passes are the same filter, so the level is one biquad's squared.
     const auto& f = lows[0];
-    const auto z = std::polar (1.0, -juce::MathConstants<double>::twoPi * hz / rateSet);
+    const auto z = std::polar (1.0, -torq::MathConstants<double>::twoPi * hz / rateSet);
     const auto one = std::abs ((f.b0 + f.b1 * z + f.b2 * z * z) / (1.0 + f.a1 * z + f.a2 * z * z));
     return one * one;
 }
@@ -75,7 +75,7 @@ double Crossover::lowLevelAt (double hz) const noexcept
 void Split::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    channels.assign ((size_t) juce::jmax (0, numChannels), {});
+    channels.assign ((size_t) torq::jmax (0, numChannels), {});
     parts.assign (channels.size(), {});
     sames.assign (channels.size(), nullptr);
 
@@ -115,7 +115,7 @@ void Split::reset() noexcept
 
 void Split::set (double lowCrossover, std::optional<double> highCrossover, bool linearPhase)
 {
-    const auto changed = ! built || ! juce::exactlyEqual (lowCrossover, low) || highCrossover != high || linearPhase != linear;
+    const auto changed = ! built || ! torq::exactlyEqual (lowCrossover, low) || highCrossover != high || linearPhase != linear;
     low = lowCrossover;
     high = highCrossover;
     linear = linearPhase;
@@ -143,7 +143,7 @@ void Split::set (double lowCrossover, std::optional<double> highCrossover, bool 
     // above the high crossover (what its low-pass leaves).
     const auto n = (int) channels.size();
     const auto& model = channels[0];
-    const auto decibels = [] (double level) { return 20.0 * std::log10 (juce::jmax (1.0e-12, level)); };
+    const auto decibels = [] (double level) { return 20.0 * std::log10 (torq::jmax (1.0e-12, level)); };
     lows.prepare ([&model, decibels] (double hz) { return decibels (model.first.lowLevelAt (hz)); }, rate, n);
 
     if (high)
@@ -152,8 +152,8 @@ void Split::set (double lowCrossover, std::optional<double> highCrossover, bool 
 
 void Split::run (const float* const* in, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, (int) channels.size());
-    numFrames = juce::jmin (numFrames, chunk);
+    const auto n = torq::jmin (numChannels, (int) channels.size());
+    numFrames = torq::jmin (numFrames, chunk);
 
     if (! linear)
     {
@@ -251,9 +251,9 @@ bool isValid (const Compressor& c, double sampleRate)
 
 Compressor spaced (Compressor c, double sampleRate)
 {
-    const auto top = juce::jmin (20000.0, 0.45 * sampleRate);
-    c.lowCrossover = juce::jlimit (20.0, top / 2.0, c.lowCrossover);
-    c.highCrossover = juce::jlimit (2.0 * c.lowCrossover, top, c.highCrossover);
+    const auto top = torq::jmin (20000.0, 0.45 * sampleRate);
+    c.lowCrossover = torq::jlimit (20.0, top / 2.0, c.lowCrossover);
+    c.highCrossover = torq::jlimit (2.0 * c.lowCrossover, top, c.highCrossover);
     return c;
 }
 
@@ -288,17 +288,17 @@ void CompressorCore::set (const Compressor& c)
 
 void CompressorCore::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, split.getNumChannels());
+    const auto n = torq::jmin (numChannels, split.getNumChannels());
 
     for (int done = 0; done < numFrames && n > 0;)
     {
-        const auto frames = juce::jmin (Split::chunk, numFrames - done);
+        const auto frames = torq::jmin (Split::chunk, numFrames - done);
         std::array<const float*, 64> in {};
 
-        for (int ch = 0; ch < juce::jmin (n, 64); ++ch)
+        for (int ch = 0; ch < torq::jmin (n, 64); ++ch)
             in[(size_t) ch] = channels[ch] + done;
 
-        split.run (in.data(), juce::jmin (n, 64), frames);
+        split.run (in.data(), torq::jmin (n, 64), frames);
 
         for (int i = 0; i < frames; ++i)
         {
@@ -306,7 +306,7 @@ void CompressorCore::process (float* const* channels, int numChannels, int numFr
 
             for (int ch = 0; ch < n; ++ch)
                 for (size_t b = 0; b < 3; ++b)
-                    loudest[b] = juce::jmax (loudest[b], std::abs (split.band (ch, (int) b)[i]));
+                    loudest[b] = torq::jmax (loudest[b], std::abs (split.band (ch, (int) b)[i]));
 
             std::array<double, 3> factors {};
 
@@ -324,7 +324,7 @@ void CompressorCore::process (float* const* channels, int numChannels, int numFr
     }
 }
 
-AudioEdits::Snapshot compress (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Compressor& c)
+AudioEdits::Snapshot compress (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Compressor& c)
 {
     if (! isValid (c, sampleRate))
         return nullptr;
@@ -338,17 +338,17 @@ AudioEdits::Snapshot compress (const AudioSnapshot& s, juce::int64 start, juce::
 //==============================================================================
 namespace
 {
-    juce::String hertz (double hz)    { return hz >= 1000.0 ? juce::String (hz / 1000.0, hz < 10000.0 ? 2 : 1) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz"; }
+    torq::String hertz (double hz)    { return hz >= 1000.0 ? torq::String (hz / 1000.0, hz < 10000.0 ? 2 : 1) + " kHz" : torq::String (torq::roundToInt (hz)) + " Hz"; }
 
     const std::array<const char*, 5> rowNames { "Threshold", "Ratio", "Attack", "Release", "Makeup" };
 }
 
-juce::Slider* Panel::make (juce::NormalisableRange<double> range, double interval, const juce::String& suffix)
+torq::Slider* Panel::make (torq::NormalisableRange<double> range, double interval, const torq::String& suffix)
 {
     range.interval = interval;
-    auto* s = sliders.add (new juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
+    auto* s = sliders.add (new torq::Slider (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight));
     s->setNormalisableRange (range);
-    s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 72, 20);
+    s->setTextBoxStyle (torq::Slider::TextBoxRight, false, 72, 20);
     s->setTextValueSuffix (suffix);
     s->onValueChange = [this]
     {
@@ -378,13 +378,13 @@ Panel::Panel()
 
     for (auto* text : { "Low crossover", "High crossover", "Output" })
     {
-        auto* l = labels.add (new juce::Label ({}, text));
-        l->setFont (juce::FontOptions (12.0f));
+        auto* l = labels.add (new torq::Label ({}, text));
+        l->setFont (torq::FontOptions (12.0f));
         addAndMakeVisible (l);
     }
 
     linearPhase.setTooltip ("The band split as symmetric impulses: the same band levels with no phase turned, so the bands add back to the sound exactly "
-                            "as it was and its peaks are held; " + juce::String (Split::linearLatency) + " frames late when played live (181 ms at 48 kHz)");
+                            "as it was and its peaks are held; " + torq::String (Split::linearLatency) + " frames late when played live (181 ms at 48 kHz)");
     linearPhase.onClick = [this]
     {
         if (onChange != nullptr)
@@ -394,9 +394,9 @@ Panel::Panel()
 
     for (auto* text : rowNames)
     {
-        auto* l = labels.add (new juce::Label ({}, text));
-        l->setFont (juce::FontOptions (12.0f));
-        l->setJustificationType (juce::Justification::centredRight);
+        auto* l = labels.add (new torq::Label ({}, text));
+        l->setFont (torq::FontOptions (12.0f));
+        l->setJustificationType (torq::Justification::centredRight);
         addAndMakeVisible (l);
     }
 
@@ -421,11 +421,11 @@ Compressor Panel::getSettings() const
 
 void Panel::setSettings (const Compressor& c)
 {
-    const auto set = [] (juce::Slider* s, double v) { s->setValue (v, juce::dontSendNotification); };
+    const auto set = [] (torq::Slider* s, double v) { s->setValue (v, torq::dontSendNotification); };
     set (lowCrossover, c.lowCrossover);
     set (highCrossover, c.highCrossover);
     set (output, c.outputDb);
-    linearPhase.setToggleState (c.linearPhase, juce::dontSendNotification);
+    linearPhase.setToggleState (c.linearPhase, torq::dontSendNotification);
 
     for (size_t b = 0; b < 3; ++b)
     {
@@ -454,7 +454,7 @@ void Panel::setReductionDb (const std::array<double, 3>& db)
     }
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paint (torq::Graphics& g)
 {
     // Over each column, the band's name and the frequencies it covers.
     auto r = getLocalBounds().reduced (6);
@@ -463,32 +463,32 @@ void Panel::paint (juce::Graphics& g)
     header.removeFromLeft (80);
     const auto width = header.getWidth() / 3;
     const auto low = lowCrossover->getValue(), high = highCrossover->getValue();
-    const std::array<juce::String, 3> names { "Low", "Mid", "High" };
-    const std::array<juce::String, 3> spans { "below " + hertz (low), hertz (low) + " to " + hertz (high), "above " + hertz (high) };
+    const std::array<torq::String, 3> names { "Low", "Mid", "High" };
+    const std::array<torq::String, 3> spans { "below " + hertz (low), hertz (low) + " to " + hertz (high), "above " + hertz (high) };
 
     for (size_t b = 0; b < 3; ++b)
     {
         auto column = header.removeFromLeft (width).reduced (4, 0);
         g.setColour (Theme::text);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (names[b], column.removeFromTop (17), juce::Justification::centred);
+        g.setFont (torq::FontOptions (13.0f, torq::Font::bold));
+        g.drawText (names[b], column.removeFromTop (17), torq::Justification::centred);
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (11.0f));
+        g.setFont (torq::FontOptions (11.0f));
 
         if (! reductionDb)
         {
-            g.drawText (spans[b], column, juce::Justification::centred);
+            g.drawText (spans[b], column, torq::Justification::centred);
             continue;
         }
 
         // The span and the reduction, and under them a bar growing from the right as the band is turned down (24 dB full).
         auto text = column.removeFromTop (12);
-        g.drawText (spans[b] + ",  " + juce::String ((*reductionDb)[b], 1) + " dB", text, juce::Justification::centred);
-        auto bar = column.withSizeKeepingCentre (juce::jmin (120, column.getWidth()), 4);
+        g.drawText (spans[b] + ",  " + torq::String ((*reductionDb)[b], 1) + " dB", text, torq::Justification::centred);
+        auto bar = column.withSizeKeepingCentre (torq::jmin (120, column.getWidth()), 4);
         g.setColour (Theme::inset);
         g.fillRect (bar);
         g.setColour (Theme::meterHigh);
-        g.fillRect (bar.removeFromRight (juce::roundToInt (bar.getWidth() * juce::jlimit (0.0, 1.0, -(*reductionDb)[b] / 24.0))));
+        g.fillRect (bar.removeFromRight (torq::roundToInt (bar.getWidth() * torq::jlimit (0.0, 1.0, -(*reductionDb)[b] / 24.0))));
     }
 }
 
@@ -511,7 +511,7 @@ void Panel::resized()
 
     r.removeFromTop (8);
     r.removeFromTop (34);   // the bands' names, painted
-    const auto rowHeight = juce::jmin (32, r.getHeight() / 5);
+    const auto rowHeight = torq::jmin (32, r.getHeight() / 5);
 
     for (size_t row = 0; row < 5; ++row)
     {
@@ -560,11 +560,11 @@ void DeEsserCore::setListening (bool on) noexcept
 
 void DeEsserCore::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, juce::jmin (64, split.getNumChannels()));
+    const auto n = torq::jmin (numChannels, torq::jmin (64, split.getNumChannels()));
 
     for (int done = 0; done < numFrames && n > 0;)
     {
-        const auto frames = juce::jmin (Split::chunk, numFrames - done);
+        const auto frames = torq::jmin (Split::chunk, numFrames - done);
         std::array<const float*, 64> in {};
 
         for (int ch = 0; ch < n; ++ch)
@@ -577,11 +577,11 @@ void DeEsserCore::process (float* const* channels, int numChannels, int numFrame
             double level = 0.0;
 
             for (int ch = 0; ch < n; ++ch)
-                level = juce::jmax (level, std::abs (split.band (ch, 1)[i]));
+                level = torq::jmax (level, std::abs (split.band (ch, 1)[i]));
 
             // Down by however far the band is over the threshold, up to the reduction.
             const auto overDb = level > 0.0 ? 20.0 * std::log10 (level) - settings.thresholdDb : -1.0;
-            const auto target = -juce::jlimit (0.0, settings.maxReductionDb, overDb);
+            const auto target = -torq::jlimit (0.0, settings.maxReductionDb, overDb);
             const auto coefficient = target < gainDb ? attack : release;
             gainDb = target + coefficient * (gainDb - target);
             const auto factor = std::pow (10.0, gainDb / 20.0);
@@ -599,7 +599,7 @@ void DeEsserCore::process (float* const* channels, int numChannels, int numFrame
     }
 }
 
-AudioEdits::Snapshot deEss (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const DeEsser& d)
+AudioEdits::Snapshot deEss (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const DeEsser& d)
 {
     if (! isValid (d, sampleRate))
         return nullptr;
@@ -613,7 +613,7 @@ AudioEdits::Snapshot deEss (const AudioSnapshot& s, juce::int64 start, juce::int
 //==============================================================================
 bool isValid (const Width& w, double sampleRate)
 {
-    const auto top = juce::jmin (20000.0, 0.45 * sampleRate);
+    const auto top = torq::jmin (20000.0, 0.45 * sampleRate);
 
     if (sampleRate <= 0.0 || w.lowCrossover < 20.0 || w.highCrossover > top || w.highCrossover < 2.0 * w.lowCrossover)
         return false;
@@ -627,16 +627,16 @@ bool isValid (const Width& w, double sampleRate)
 
 Width spaced (Width w, double sampleRate)
 {
-    const auto top = juce::jmin (20000.0, 0.45 * sampleRate);
-    w.lowCrossover = juce::jlimit (20.0, top / 2.0, w.lowCrossover);
-    w.highCrossover = juce::jlimit (2.0 * w.lowCrossover, top, w.highCrossover);
+    const auto top = torq::jmin (20000.0, 0.45 * sampleRate);
+    w.lowCrossover = torq::jlimit (20.0, top / 2.0, w.lowCrossover);
+    w.highCrossover = torq::jlimit (2.0 * w.lowCrossover, top, w.highCrossover);
     return w;
 }
 
 void WidthCore::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmin (64, numChannels);
+    channelsPrepared = torq::jmin (64, numChannels);
     split.prepare (channelsPrepared, rate);
     set (settings);
     reset();
@@ -658,7 +658,7 @@ void WidthCore::set (const Width& w)
 
 void WidthCore::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, channelsPrepared);
+    const auto n = torq::jmin (numChannels, channelsPrepared);
 
     // In minimum phase a mono sound, and the channels past the first pair, pass as they are; in
     // linear phase they go through the split too, so they come out late with the pair, bit for bit.
@@ -669,7 +669,7 @@ void WidthCore::process (float* const* channels, int numChannels, int numFrames)
 
     for (int done = 0; done < numFrames;)
     {
-        const auto frames = juce::jmin (Split::chunk, numFrames - done);
+        const auto frames = torq::jmin (Split::chunk, numFrames - done);
         std::array<const float*, 64> in {};
 
         for (int ch = 0; ch < worked; ++ch)
@@ -697,13 +697,13 @@ void WidthCore::process (float* const* channels, int numChannels, int numFrames)
         }
 
         for (int ch = n >= 2 ? 2 : 0; ch < worked; ++ch)
-            juce::FloatVectorOperations::copy (channels[ch] + done, split.same (ch), frames);
+            torq::FloatVectorOperations::copy (channels[ch] + done, split.same (ch), frames);
 
         done += frames;
     }
 }
 
-AudioEdits::Snapshot widen (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Width& w)
+AudioEdits::Snapshot widen (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Width& w)
 {
     if (! isValid (w, sampleRate))
         return nullptr;

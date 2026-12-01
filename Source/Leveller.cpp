@@ -16,7 +16,7 @@ namespace
 
     int stepFor (double sampleRate)
     {
-        return juce::jmax (1, (int) std::lround (stepSeconds * sampleRate));
+        return torq::jmax (1, (int) std::lround (stepSeconds * sampleRate));
     }
 
     /** Each value replaced by the mean of those within `span` of it (fewer at the ends). */
@@ -30,7 +30,7 @@ namespace
 
         for (int i = 0; i < n; ++i)
         {
-            const auto lo = juce::jmax (0, i - span), hi = juce::jmin (n - 1, i + span);
+            const auto lo = torq::jmax (0, i - span), hi = torq::jmin (n - 1, i + span);
             out[(size_t) i] = (sums[(size_t) hi + 1] - sums[(size_t) lo]) / (hi - lo + 1);
         }
 
@@ -38,7 +38,7 @@ namespace
     }
 
     /** The gain in dB of each step from start, and so how far it may go. */
-    std::optional<std::vector<float>> stepGains (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double rate,
+    std::optional<std::vector<float>> stepGains (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double rate,
                                                  const Settings& s, const std::function<bool (float)>& progress)
     {
         const auto step = stepFor (rate);
@@ -47,7 +47,7 @@ namespace
         // Powers from the reach and half a block before the range to the same after it, so every
         // block looked at is whole; peaks of the range's own steps.
         const auto before = reach + windowSteps / 2 - 1, after = reach + windowSteps / 2;
-        const auto powers = Loudness::stepPowers (snapshot, start - (juce::int64) before * step, start + (juce::int64) (count + after) * step,
+        const auto powers = Loudness::stepPowers (snapshot, start - (torq::int64) before * step, start + (torq::int64) (count + after) * step,
                                                   rate, step, [&] (float p) { return progress == nullptr || progress (p * 0.8f); });
 
         if (! powers.has_value())
@@ -55,16 +55,16 @@ namespace
 
         const auto channels = snapshot.getNumChannels();
         std::vector<double> peak ((size_t) count, 0.0);
-        juce::AudioBuffer<float> buffer (channels, step);
+        torq::AudioBuffer<float> buffer (channels, step);
 
         for (int k = 0; k < count; ++k)
         {
-            const auto from = start + (juce::int64) k * step;
-            const auto n = (int) juce::jmin ((juce::int64) step, end - from);
+            const auto from = start + (torq::int64) k * step;
+            const auto n = (int) torq::jmin ((torq::int64) step, end - from);
             snapshot.read (buffer, 0, from, n);
 
             for (int ch = 0; ch < channels; ++ch)
-                peak[(size_t) k] = juce::jmax (peak[(size_t) k], (double) buffer.getMagnitude (ch, 0, n));
+                peak[(size_t) k] = torq::jmax (peak[(size_t) k], (double) buffer.getMagnitude (ch, 0, n));
         }
 
         // The power of the 400 ms block centred on each step, from `reach` steps before the range
@@ -93,8 +93,8 @@ namespace
         {
             auto loudest = 0.0;
 
-            for (int j = juce::jmax (0, b - (windowSteps - 1)); j <= juce::jmin (blocks - 1, b + windowSteps - 1); ++j)
-                loudest = juce::jmax (loudest, block[(size_t) j]);
+            for (int j = torq::jmax (0, b - (windowSteps - 1)); j <= torq::jmin (blocks - 1, b + windowSteps - 1); ++j)
+                loudest = torq::jmax (loudest, block[(size_t) j]);
 
             counts[(size_t) b] = block[(size_t) b] >= silence && block[(size_t) b] >= relativeGate * loudest;
         }
@@ -126,7 +126,7 @@ namespace
 
             const auto lufs = -0.691 + 10.0 * std::log10 (kept / m);
             speech[(size_t) k] = any = true;
-            wanted[(size_t) k] = juce::jlimit ((double) -s.maxCutDb, (double) s.maxBoostDb, (double) s.targetLufs - lufs);
+            wanted[(size_t) k] = torq::jlimit ((double) -s.maxCutDb, (double) s.maxBoostDb, (double) s.targetLufs - lufs);
         }
 
         if (! any)
@@ -166,10 +166,10 @@ namespace
         const auto slope = (double) s.speedDbPerSecond * stepSeconds;
 
         for (int k = 1; k < count; ++k)
-            wanted[(size_t) k] = juce::jmin (wanted[(size_t) k], wanted[(size_t) k - 1] + slope);
+            wanted[(size_t) k] = torq::jmin (wanted[(size_t) k], wanted[(size_t) k - 1] + slope);
 
         for (int k = count - 2; k >= 0; --k)
-            wanted[(size_t) k] = juce::jmin (wanted[(size_t) k], wanted[(size_t) k + 1] + slope);
+            wanted[(size_t) k] = torq::jmin (wanted[(size_t) k], wanted[(size_t) k + 1] + slope);
 
         // The ceiling: a step's gain, and its neighbours' (the gain between two steps' centres is
         // between theirs), must not take its peak above it. That limit is then taken over twice
@@ -180,8 +180,8 @@ namespace
         {
             auto p = peak[(size_t) k];
 
-            if (k > 0) p = juce::jmax (p, peak[(size_t) k - 1]);
-            if (k + 1 < count) p = juce::jmax (p, peak[(size_t) k + 1]);
+            if (k > 0) p = torq::jmax (p, peak[(size_t) k - 1]);
+            if (k + 1 < count) p = torq::jmax (p, peak[(size_t) k + 1]);
 
             // A hundredth of a dB under, so rounding can't take a peak over.
             limit[(size_t) k] = p > 0.0 ? (double) Settings::ceilingDb - 0.01 - 20.0 * std::log10 (p) : HUGE_VAL;
@@ -191,17 +191,17 @@ namespace
         {
             auto least = HUGE_VAL;
 
-            for (int j = juce::jmax (0, k - 2 * smoothSteps); j <= juce::jmin (count - 1, k + 2 * smoothSteps); ++j)
-                least = juce::jmin (least, limit[(size_t) j]);
+            for (int j = torq::jmax (0, k - 2 * smoothSteps); j <= torq::jmin (count - 1, k + 2 * smoothSteps); ++j)
+                least = torq::jmin (least, limit[(size_t) j]);
 
-            wanted[(size_t) k] = juce::jmin (wanted[(size_t) k], least);
+            wanted[(size_t) k] = torq::jmin (wanted[(size_t) k], least);
         }
 
         const auto smooth = averaged (averaged (wanted, smoothSteps), smoothSteps);
         std::vector<float> out ((size_t) count);
 
         for (int k = 0; k < count; ++k)
-            out[(size_t) k] = (float) juce::jmin (smooth[(size_t) k], limit[(size_t) k]);
+            out[(size_t) k] = (float) torq::jmin (smooth[(size_t) k], limit[(size_t) k]);
 
         return out;
     }
@@ -215,11 +215,11 @@ bool isValid (const Settings& s)
            && s.speedDbPerSecond >= 1.0f && s.speedDbPerSecond <= 30.0f;
 }
 
-std::optional<std::vector<float>> gains (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+std::optional<std::vector<float>> gains (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                                          Settings settings, const std::function<bool (float)>& progress)
 {
-    start = juce::jlimit ((juce::int64) 0, snapshot.getNumFrames(), start);
-    end = juce::jlimit (start, snapshot.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, snapshot.getNumFrames(), start);
+    end = torq::jlimit (start, snapshot.getNumFrames(), end);
 
     if (end <= start || sampleRate <= 0.0 || ! isValid (settings))
         return std::vector<float>();
@@ -227,11 +227,11 @@ std::optional<std::vector<float>> gains (const AudioSnapshot& snapshot, juce::in
     return stepGains (snapshot, start, end, sampleRate, settings, progress);
 }
 
-AudioDocument::Snapshot level (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+AudioDocument::Snapshot level (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                                Settings settings, const std::function<bool (float)>& progress)
 {
-    start = juce::jlimit ((juce::int64) 0, snapshot.getNumFrames(), start);
-    end = juce::jlimit (start, snapshot.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, snapshot.getNumFrames(), start);
+    end = torq::jlimit (start, snapshot.getNumFrames(), end);
     const auto channels = snapshot.getNumChannels();
 
     if (end <= start || channels == 0 || sampleRate <= 0.0 || ! isValid (settings))
@@ -252,13 +252,13 @@ AudioDocument::Snapshot level (const AudioSnapshot& snapshot, juce::int64 start,
         g[(size_t) k] = std::pow (10.0f, (*dbs)[(size_t) k] / 20.0f);
 
     const auto length = end - start;
-    const auto edge = (double) juce::jmax ((juce::int64) 1, juce::jmin ((juce::int64) std::lround (edgeSeconds * sampleRate), length / 2));
+    const auto edge = (double) torq::jmax ((torq::int64) 1, torq::jmin ((torq::int64) std::lround (edgeSeconds * sampleRate), length / 2));
     std::vector<AudioSnapshot::Segment> segments;
 
-    for (juce::int64 pos = 0; pos < length; pos += outputBlockFrames)
+    for (torq::int64 pos = 0; pos < length; pos += outputBlockFrames)
     {
-        const auto n = (int) juce::jmin ((juce::int64) outputBlockFrames, length - pos);
-        juce::AudioBuffer<float> block (channels, n);
+        const auto n = (int) torq::jmin ((torq::int64) outputBlockFrames, length - pos);
+        torq::AudioBuffer<float> block (channels, n);
         snapshot.read (block, 0, start + pos, n);
 
         for (int i = 0; i < n; ++i)
@@ -275,8 +275,8 @@ AudioDocument::Snapshot level (const AudioSnapshot& snapshot, juce::int64 start,
             else
                 gain = g[(size_t) k] + (g[(size_t) k + 1] - g[(size_t) k]) * (float) (x - k);
 
-            const auto ease = juce::jmin (1.0, ((double) at + 0.5) / edge, ((double) (length - at) - 0.5) / edge);
-            gain = 1.0f + (gain - 1.0f) * (float) juce::jlimit (0.0, 1.0, ease);
+            const auto ease = torq::jmin (1.0, ((double) at + 0.5) / edge, ((double) (length - at) - 0.5) / edge);
+            gain = 1.0f + (gain - 1.0f) * (float) torq::jlimit (0.0, 1.0, ease);
 
             for (int ch = 0; ch < channels; ++ch)
                 block.getWritePointer (ch)[i] *= gain;

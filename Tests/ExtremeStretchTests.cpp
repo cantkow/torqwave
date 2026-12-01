@@ -1,4 +1,5 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
+#include <tq/Fft.h>
 #include "../Source/ExtremeStretch.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,23 +11,23 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int channel, int start, int count)
+    double rmsDb (const torq::AudioBuffer<float>& b, int channel, int start, int count)
     {
         double sum = 0.0;
 
         for (int i = start; i < start + count; ++i)
             sum += (double) b.getSample (channel, i) * b.getSample (channel, i);
 
-        return juce::Decibels::gainToDecibels (std::sqrt (sum / juce::jmax (1, count)), -200.0);
+        return torq::Decibels::gainToDecibels (std::sqrt (sum / torq::jmax (1, count)), -200.0);
     }
 
     /** The share of the power within `halfWidthHz` of `hz` in part of a channel, in dB against
         all of it, read in windows of 4096 samples (so a tone whose phase jumps from window to
         window of a stretch still counts as the tone). */
-    double bandShareDb (const juce::AudioBuffer<float>& b, int channel, int start, int count, double hz, double halfWidthHz = 30.0)
+    double bandShareDb (const torq::AudioBuffer<float>& b, int channel, int start, int count, double hz, double halfWidthHz = 30.0)
     {
         constexpr int n = 4096;
-        juce::dsp::FFT fft (12);
+        tq::Fft fft (12);
         std::vector<float> frame ((size_t) n * 2);
         double band = 0.0, all = 0.0;
         const auto binHz = rate / n;
@@ -36,7 +37,7 @@ namespace
             std::fill (frame.begin(), frame.end(), 0.0f);
 
             for (int i = 0; i < n; ++i)
-                frame[(size_t) i] = b.getSample (channel, at + i) * (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / n));
+                frame[(size_t) i] = b.getSample (channel, at + i) * (float) (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / n));
 
             fft.performFrequencyOnlyForwardTransform (frame.data(), true);
 
@@ -50,10 +51,10 @@ namespace
             }
         }
 
-        return juce::Decibels::gainToDecibels (std::sqrt (band / juce::jmax (1.0e-30, all)), -200.0);
+        return torq::Decibels::gainToDecibels (std::sqrt (band / torq::jmax (1.0e-30, all)), -200.0);
     }
 
-    juce::String r (double v, int decimals = 2)   { return juce::String (v, decimals); }
+    torq::String r (double v, int decimals = 2)   { return torq::String (v, decimals); }
 }
 
 void runExtremeStretchTests()
@@ -64,12 +65,12 @@ void runExtremeStretchTests()
     // right channel the same. Stretched eight times: eight seconds, at the same level, the two
     // tones at the same levels against each other, both channels alike, and the same every time.
     {
-        juce::AudioBuffer<float> tones (2, 48000);
+        torq::AudioBuffer<float> tones (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
-            const auto x = 0.25 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate)
-                           + 0.0625 * std::sin (juce::MathConstants<double>::twoPi * 3000.0 * i / rate);
+            const auto x = 0.25 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate)
+                           + 0.0625 * std::sin (torq::MathConstants<double>::twoPi * 3000.0 * i / rate);
             tones.setSample (0, i, (float) x);
             tones.setSample (1, i, (float) x);
         }
@@ -77,7 +78,7 @@ void runExtremeStretchTests()
         const ExtremeStretch::Settings eight { 8.0, 0.25 };
         const auto out = ExtremeStretch::stretch (tones, eight, rate);
         const auto again = ExtremeStretch::stretch (tones, eight, rate);
-        check (out.getNumChannels() == 2 && out.getNumSamples() == 8 * 48000, "extreme stretch: 8 times longer (" + juce::String (out.getNumSamples()) + " samples)");
+        check (out.getNumChannels() == 2 && out.getNumSamples() == 8 * 48000, "extreme stretch: 8 times longer (" + torq::String (out.getNumSamples()) + " samples)");
 
         const auto inLevel = rmsDb (tones, 0, 0, 48000);
         const auto outLevel = rmsDb (out, 0, 48000, 6 * 48000);   // the middle six seconds
@@ -93,8 +94,8 @@ void runExtremeStretchTests()
 
         for (int i = 0; i < out.getNumSamples() && alike && same; ++i)
         {
-            alike = juce::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
-            same = juce::exactlyEqual (out.getSample (0, i), again.getSample (0, i));
+            alike = torq::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
+            same = torq::exactlyEqual (out.getSample (0, i), again.getSample (0, i));
         }
 
         check (alike && same, "extreme stretch: channels alike come out alike, and a stretch repeats bit for bit");
@@ -114,8 +115,8 @@ void runExtremeStretchTests()
 
     // A factor of 1 keeps the length; a stop gives nothing; an empty input gives an empty output.
     {
-        juce::AudioBuffer<float> noise (1, 24000);
-        juce::Random rnd (3);
+        torq::AudioBuffer<float> noise (1, 24000);
+        torq::Random rnd (3);
 
         for (int i = 0; i < 24000; ++i)
             noise.setSample (0, i, rnd.nextFloat() * 0.5f - 0.25f);
@@ -128,13 +129,13 @@ void runExtremeStretchTests()
         double worst = 0.0;
 
         for (int at = 24000; at + 2400 <= 168000; at += 2400)
-            worst = juce::jmax (worst, std::abs (rmsDb (eight, 0, at, 2400) - level));
+            worst = torq::jmax (worst, std::abs (rmsDb (eight, 0, at, 2400) - level));
 
         check (eight.getNumSamples() == 192000 && worst < 2.5, "extreme stretch: noise stretched 8 times holds its level, every 50 ms of the middle within 2.5 dB of the whole (worst " + r (worst) + " dB)");
 
         const auto one = ExtremeStretch::stretch (noise, { 1.0, 0.1 }, rate);
         const auto stopped = ExtremeStretch::stretch (noise, { 8.0, 0.1 }, rate, [] (float p) { return p < 0.5f; });
-        const juce::AudioBuffer<float> empty (2, 0);
+        const torq::AudioBuffer<float> empty (2, 0);
         const auto nothing = ExtremeStretch::stretch (empty, { 8.0, 0.1 }, rate);
         check (one.getNumSamples() == 24000 && std::abs (rmsDb (one, 0, 2400, 19200) - rmsDb (noise, 0, 2400, 19200)) < 1.0
                    && stopped.getNumSamples() == 0 && nothing.getNumSamples() == 0 && nothing.getNumChannels() == 2,
@@ -145,32 +146,32 @@ void runExtremeStretchTests()
     // seconds, the audio before and after bit for bit where it was (the joins blended), and
     // nothing of the range's noise before its start.
     {
-        juce::AudioBuffer<float> file (1, 3 * 48000);
+        torq::AudioBuffer<float> file (1, 3 * 48000);
         file.clear();
-        juce::Random rnd (4);
+        torq::Random rnd (4);
 
         for (int i = 0; i < 48000; ++i)
             file.setSample (0, 48000 + i, rnd.nextFloat() * 0.5f - 0.25f);
 
         for (int i = 0; i < 3 * 48000; ++i)
-            file.addSample (0, i, 0.1f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / rate));
+            file.addSample (0, i, 0.1f * (float) std::sin (torq::MathConstants<double>::twoPi * 220.0 * i / rate));
 
-        auto snapshot = AudioEdits::fromBuffer (juce::AudioBuffer<float> (file));
+        auto snapshot = AudioEdits::fromBuffer (torq::AudioBuffer<float> (file));
         const auto out = ExtremeStretch::stretchRange (*snapshot, 48000, 2 * 48000, { 4.0, 0.1 }, rate);
         check (out != nullptr && out->getNumFrames() == 6 * 48000, "extreme stretch of a range: a second stretched four times makes the file six seconds");
 
         if (out != nullptr && out->getNumFrames() == 6 * 48000)
         {
-            juce::AudioBuffer<float> result (1, 6 * 48000);
+            torq::AudioBuffer<float> result (1, 6 * 48000);
             out->read (result, 0, 0, 6 * 48000);
             const auto join = (int) std::llround (0.005 * rate);
             bool before = true, after = true;
 
             for (int i = 0; i < 48000 - join; ++i)
-                before = before && juce::exactlyEqual (result.getSample (0, i), file.getSample (0, i));
+                before = before && torq::exactlyEqual (result.getSample (0, i), file.getSample (0, i));
 
             for (int i = 2 * 48000 + join; i < 3 * 48000; ++i)
-                after = after && juce::exactlyEqual (result.getSample (0, 3 * 48000 + i), file.getSample (0, i));
+                after = after && torq::exactlyEqual (result.getSample (0, 3 * 48000 + i), file.getSample (0, i));
 
             const auto middle = rmsDb (result, 0, 2 * 48000, 2 * 48000), middleIn = rmsDb (file, 0, 48000, 48000);
             check (before && after && std::abs (middle - middleIn) < 1.0,

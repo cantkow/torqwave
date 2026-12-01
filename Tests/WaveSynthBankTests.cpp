@@ -1,4 +1,5 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
+#include <tq/Fft.h>
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
 #include "../Source/WaveSynthEditor.h"
@@ -25,9 +26,9 @@ namespace
 
     //==========================================================================
     /** The note a category's patches are played at to be measured: about where each is used. */
-    int noteFor (const juce::String& category)
+    int noteFor (const torq::String& category)
     {
-        static const std::map<juce::String, int> notes {
+        static const std::map<torq::String, int> notes {
             { "Sub", 33 }, { "Bass", 36 }, { "Reese", 36 }, { "Acid", 36 }, { "Drone", 36 }, { "Impact", 36 }, { "Cinematic", 36 },
             { "Guitar", 40 }, { "Brass", 55 }, { "Lead", 60 }, { "Pluck", 60 }, { "Keys", 60 }, { "Organ", 60 }, { "Strings", 60 },
             { "FX", 60 }, { "Perc", 60 }, { "Chip", 60 }, { "Bell", 72 }, { "Game", 72 } };
@@ -38,11 +39,11 @@ namespace
     struct Event
     {
         int frame;
-        juce::MidiMessage message;
+        torq::MidiMessage message;
     };
 
     /** Plays events through the synth from silence; offs before ons at a frame. */
-    juce::AudioBuffer<float> play (Synth& s, std::vector<Event> events, int length, int blockSize = 512)
+    torq::AudioBuffer<float> play (Synth& s, std::vector<Event> events, int length, int blockSize = 512)
     {
         s.setPlayConfigDetails (0, 2, rate, blockSize);
         s.setNonRealtime (true);
@@ -51,17 +52,17 @@ namespace
         {
             return a.frame < b.frame || (a.frame == b.frame && a.message.isNoteOff() && ! b.message.isNoteOff());
         });
-        juce::AudioBuffer<float> out (2, length), b (2, blockSize);
+        torq::AudioBuffer<float> out (2, length), b (2, blockSize);
         size_t next = 0;
 
         for (int at = 0; at < length; at += blockSize)
         {
-            const auto n = juce::jmin (blockSize, length - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (blockSize, length - at);
+            torq::MidiBuffer midi;
 
             while (next < events.size() && events[next].frame < at + n)
             {
-                midi.addEvent (events[next].message, juce::jmax (0, events[next].frame - at));
+                midi.addEvent (events[next].message, torq::jmax (0, events[next].frame - at));
                 ++next;
             }
 
@@ -84,8 +85,8 @@ namespace
 
         for (auto n : notes)
         {
-            e.push_back ({ 0, juce::MidiMessage::noteOn (1, n, velocity) });
-            e.push_back ({ frames (seconds), juce::MidiMessage::noteOff (1, n) });
+            e.push_back ({ 0, torq::MidiMessage::noteOn (1, n, velocity) });
+            e.push_back ({ frames (seconds), torq::MidiMessage::noteOff (1, n) });
         }
 
         return e;
@@ -100,33 +101,33 @@ namespace
         s.BuiltInEffects::BuiltInEffect::setPresetValues (p.values);
     }
 
-    float peakDb (const juce::AudioBuffer<float>& b)
+    float peakDb (const torq::AudioBuffer<float>& b)
     {
-        return juce::Decibels::gainToDecibels (juce::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples())), -100.0f);
+        return torq::Decibels::gainToDecibels (torq::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples())), -100.0f);
     }
 
     //==========================================================================
     /** The phrase a patch is checked for clicks over: its note struck, struck again twice while it
         rings, and released; seventeen notes 10 ms apart, so the last takes the first one's voice, and
         one more; all released; a note released 1.3 ms into its attack. */
-    juce::AudioBuffer<float> clickPhrase (Synth& s, int note)
+    torq::AudioBuffer<float> clickPhrase (Synth& s, int note)
     {
         std::vector<Event> e;
-        e.push_back ({ frames (0.0), juce::MidiMessage::noteOn (1, note, 1.0f) });
-        e.push_back ({ frames (0.25), juce::MidiMessage::noteOn (1, note, 1.0f) });
-        e.push_back ({ frames (0.5), juce::MidiMessage::noteOn (1, note, 0.6f) });
-        e.push_back ({ frames (0.75), juce::MidiMessage::noteOff (1, note) });
+        e.push_back ({ frames (0.0), torq::MidiMessage::noteOn (1, note, 1.0f) });
+        e.push_back ({ frames (0.25), torq::MidiMessage::noteOn (1, note, 1.0f) });
+        e.push_back ({ frames (0.5), torq::MidiMessage::noteOn (1, note, 0.6f) });
+        e.push_back ({ frames (0.75), torq::MidiMessage::noteOff (1, note) });
 
         for (int i = 0; i < 17; ++i)
-            e.push_back ({ frames (0.85 + 0.01 * i), juce::MidiMessage::noteOn (1, note - 6 + i, 0.9f) });
+            e.push_back ({ frames (0.85 + 0.01 * i), torq::MidiMessage::noteOn (1, note - 6 + i, 0.9f) });
 
-        e.push_back ({ frames (1.1), juce::MidiMessage::noteOn (1, note - 7, 1.0f) });
+        e.push_back ({ frames (1.1), torq::MidiMessage::noteOn (1, note - 7, 1.0f) });
 
         for (int i = -7; i < 11; ++i)
-            e.push_back ({ frames (1.3), juce::MidiMessage::noteOff (1, note + i) });
+            e.push_back ({ frames (1.3), torq::MidiMessage::noteOff (1, note + i) });
 
-        e.push_back ({ frames (1.7), juce::MidiMessage::noteOn (1, note, 1.0f) });
-        e.push_back ({ frames (1.7013), juce::MidiMessage::noteOff (1, note) });
+        e.push_back ({ frames (1.7), torq::MidiMessage::noteOn (1, note, 1.0f) });
+        e.push_back ({ frames (1.7013), torq::MidiMessage::noteOff (1, note) });
         return play (s, e, frames (2.2));
     }
 
@@ -153,19 +154,19 @@ namespace
         if (reference <= 0.0 || power <= 0.0)
             return lowest;
 
-        return juce::jlimit (lowest, 0.0f, (float) (10.0 * std::log10 (power / reference)));
+        return torq::jlimit (lowest, 0.0f, (float) (10.0 * std::log10 (power / reference)));
     }
 
     /** The power in each band between two times (both channels), and in the side signal. */
-    void bandPowers (const juce::AudioBuffer<float>& b, double from, double to, std::array<double, numBands>& bands, double& total, double* sidePower = nullptr, double* midPower = nullptr)
+    void bandPowers (const torq::AudioBuffer<float>& b, double from, double to, std::array<double, numBands>& bands, double& total, double* sidePower = nullptr, double* midPower = nullptr)
     {
         constexpr int order = 12, size = 1 << order;
-        thread_local juce::dsp::FFT fft (order);
+        thread_local tq::Fft fft (order);
         static const auto window = []
         {
             std::vector<float> w ((size_t) size);
             for (int i = 0; i < size; ++i)
-                w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
+                w[(size_t) i] = 0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) size);
             return w;
         }();
         static const auto bandOf = []
@@ -177,7 +178,7 @@ namespace
                 const auto hz = bin * rate / size;
                 const auto at = std::log (hz / 25.0) / std::log (18000.0 / 25.0) * numBands;
                 // The lowest bands are narrower than a bin: a bin under 25 Hz counts in the first.
-                of[(size_t) bin] = hz > 18000.0 ? -1 : juce::jlimit (0, numBands - 1, (int) std::floor (at));
+                of[(size_t) bin] = hz > 18000.0 ? -1 : torq::jlimit (0, numBands - 1, (int) std::floor (at));
             }
             return of;
         }();
@@ -187,7 +188,7 @@ namespace
         if (sidePower != nullptr) *sidePower = 0.0;
         if (midPower != nullptr) *midPower = 0.0;
         std::vector<float> work ((size_t) size * 2);
-        const auto first = frames (from), last = juce::jmin (frames (to), b.getNumSamples());
+        const auto first = frames (from), last = torq::jmin (frames (to), b.getNumSamples());
 
         for (int start = first; start < last; start += size / 2)
             for (int ch = 0; ch < 2; ++ch)
@@ -217,10 +218,10 @@ namespace
             }
     }
 
-    double meanPower (const juce::AudioBuffer<float>& b, int from, int to)
+    double meanPower (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
-        to = juce::jmin (to, b.getNumSamples());
+        to = torq::jmin (to, b.getNumSamples());
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = from; i < to; ++i)
@@ -230,7 +231,7 @@ namespace
     }
 
     /** The features of a note rendered with featureHold and featureLength. */
-    Features featuresOf (const juce::AudioBuffer<float>& b)
+    Features featuresOf (const torq::AudioBuffer<float>& b)
     {
         Features f {};
         size_t at = 0;
@@ -243,7 +244,7 @@ namespace
         for (int i = 0; i < numStretches; ++i)
         {
             level[(size_t) i] = meanPower (b, frames (bounds[i]), frames (bounds[i + 1]));
-            loudest = juce::jmax (loudest, level[(size_t) i]);
+            loudest = torq::jmax (loudest, level[(size_t) i]);
         }
 
         for (auto l : level)
@@ -283,7 +284,7 @@ namespace
 
                 for (size_t i = 0; i < env.size(); ++i)
                 {
-                    const auto w = juce::MathConstants<double>::twoPi * hz * (double) i * hop / rate;
+                    const auto w = torq::MathConstants<double>::twoPi * hz * (double) i * hop / rate;
                     re += (env[i] - mean) * std::cos (w);
                     im += (env[i] - mean) * std::sin (w);
                 }
@@ -319,14 +320,14 @@ namespace
             }
         }
 
-        return (float) (sum / juce::jmax (weight, leastWeight));
+        return (float) (sum / torq::jmax (weight, leastWeight));
     }
 
     //==========================================================================
     /** What a macro changes: the sound's power in each eighth of a second, and in each band of its mid
         and of its side over the whole of a held note. The measure is the largest difference in dB between
         the macro at 0 and at 100, among the numbers within 60 dB of the largest of their kind. */
-    std::vector<double> macroProfile (const juce::AudioBuffer<float>& b)
+    std::vector<double> macroProfile (const torq::AudioBuffer<float>& b)
     {
         std::vector<double> v;
         constexpr int stretch = 6000;
@@ -336,7 +337,7 @@ namespace
 
         for (auto sign : { 1.0f, -1.0f })
         {
-            juce::AudioBuffer<float> one (2, b.getNumSamples());
+            torq::AudioBuffer<float> one (2, b.getNumSamples());
 
             for (int i = 0; i < b.getNumSamples(); ++i)
             {
@@ -359,7 +360,7 @@ namespace
         const auto with = [&] (float value)
         {
             load (s, p);
-            auto* parameter = s.parameter ("macro" + juce::String (macro + 1));
+            auto* parameter = s.parameter ("macro" + torq::String (macro + 1));
             parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
             return macroProfile (play (s, held ({ note }, 1.0, 0.8f), frames (1.5)));
         };
@@ -373,13 +374,13 @@ namespace
             double largest = 0.0;
 
             for (auto i = from; i < to; ++i)
-                largest = juce::jmax (largest, low[i], high[i]);
+                largest = torq::jmax (largest, low[i], high[i]);
 
             const auto floor = largest * 1.0e-6;
 
             for (auto i = from; i < to; ++i)
                 if (low[i] > floor || high[i] > floor)
-                    most = juce::jmax (most, (float) std::abs (10.0 * std::log10 (juce::jmax (floor, low[i]) / juce::jmax (floor, high[i]))));
+                    most = torq::jmax (most, (float) std::abs (10.0 * std::log10 (torq::jmax (floor, low[i]) / torq::jmax (floor, high[i]))));
         }
 
         return most;
@@ -392,11 +393,11 @@ namespace
 
         for (int slot = 1; slot <= WaveSynth::numSlots; ++slot)
         {
-            const auto m = "mod" + juce::String (slot);
+            const auto m = "mod" + torq::String (slot);
             const auto value = [&] (const char* field) { const auto v = p.values.find (m + field); return v != p.values.end() ? v->second : 0.0; };
             const auto source = (int) value ("Source");
 
-            if (source >= WaveSynth::macro1 && source <= WaveSynth::macro4 && (int) value ("Destination") > 0 && ! juce::exactlyEqual (value ("Amount"), 0.0))
+            if (source >= WaveSynth::macro1 && source <= WaveSynth::macro4 && (int) value ("Destination") > 0 && ! torq::exactlyEqual (value ("Amount"), 0.0))
                 routed[(size_t) (source - WaveSynth::macro1)] = true;
         }
 
@@ -408,9 +409,9 @@ namespace
     }
 
     //==========================================================================
-    juce::uint64 fnv (juce::uint64 h, const void* data, size_t size)
+    torq::uint64 fnv (torq::uint64 h, const void* data, size_t size)
     {
-        const auto* bytes = static_cast<const juce::uint8*> (data);
+        const auto* bytes = static_cast<const torq::uint8*> (data);
 
         for (size_t i = 0; i < size; ++i)
             h = (h ^ bytes[i]) * 1099511628211ull;
@@ -420,17 +421,17 @@ namespace
 
     /** A patch's settings as one number: each setting's ID and value (as the float the synth takes,
         byte for byte, low byte first) and the macros' names. The same on every machine. */
-    juce::String settingsHash (const WaveSynth::Patch& p)
+    torq::String settingsHash (const WaveSynth::Patch& p)
     {
         auto h = 14695981039346656037ull;
 
         for (auto& [id, value] : p.values)
         {
             h = fnv (h, id.toRawUTF8(), id.getNumBytesAsUTF8());
-            juce::uint32 bits;
+            torq::uint32 bits;
             const auto f = (float) value;
             std::memcpy (&bits, &f, sizeof (bits));
-            const juce::uint8 bytes[4] = { (juce::uint8) bits, (juce::uint8) (bits >> 8), (juce::uint8) (bits >> 16), (juce::uint8) (bits >> 24) };
+            const torq::uint8 bytes[4] = { (torq::uint8) bits, (torq::uint8) (bits >> 8), (torq::uint8) (bits >> 16), (torq::uint8) (bits >> 24) };
             h = fnv (h, bytes, 4);
         }
 
@@ -440,12 +441,12 @@ namespace
             h = fnv (h, "|", 1);
         }
 
-        return juce::String::toHexString ((juce::int64) h).paddedLeft ('0', 16);
+        return torq::String::toHexString ((torq::int64) h).paddedLeft ('0', 16);
     }
 
-    juce::String settingsList()
+    torq::String settingsList()
     {
-        juce::String list;
+        torq::String list;
 
         for (auto& p : WaveSynth::factoryPatches())
             list << p.category << "|" << p.name << "|" << settingsHash (p) << "\n";
@@ -459,7 +460,7 @@ namespace
     bool slowToArrive (const WaveSynth::Patch& p)
     {
         for (int e = 1; e <= WaveSynth::numEnvelopes; ++e)
-            if (const auto attack = p.values.find ("env" + juce::String (e) + "Attack"); attack != p.values.end() && attack->second > 1500.0)
+            if (const auto attack = p.values.find ("env" + torq::String (e) + "Attack"); attack != p.values.end() && attack->second > 1500.0)
                 return true;
 
         return false;
@@ -471,7 +472,7 @@ namespace
         ClickCheck::Click click;
         std::array<float, WaveSynth::numMacros> macros {};
         Features features {};
-        juce::uint64 chordHash = 0;
+        torq::uint64 chordHash = 0;
     };
 
     /** A patch's measurements. Each is made on a synth of its own, new for the purpose, so nothing
@@ -528,13 +529,13 @@ namespace
     }
 
     /** Patches from a file of lines "name|category|macro;macro;macro;macro|id=value;id=value...". */
-    std::vector<WaveSynth::Patch> patchesFrom (const juce::File& file)
+    std::vector<WaveSynth::Patch> patchesFrom (const torq::File& file)
     {
         std::vector<WaveSynth::Patch> all;
 
-        for (auto& line : juce::StringArray::fromLines (file.loadFileAsString()))
+        for (auto& line : torq::StringArray::fromLines (file.loadFileAsString()))
         {
-            const auto parts = juce::StringArray::fromTokens (line, "|", "");
+            const auto parts = torq::StringArray::fromTokens (line, "|", "");
 
             if (parts.size() < 4)
                 continue;
@@ -542,12 +543,12 @@ namespace
             WaveSynth::Patch p;
             p.name = parts[0];
             p.category = parts[1];
-            const auto macros = juce::StringArray::fromTokens (parts[2], ";", "");
+            const auto macros = torq::StringArray::fromTokens (parts[2], ";", "");
 
             for (int i = 0; i < WaveSynth::numMacros && i < macros.size(); ++i)
                 p.macroNames[(size_t) i] = macros[i];
 
-            for (auto& setting : juce::StringArray::fromTokens (parts[3], ";", ""))
+            for (auto& setting : torq::StringArray::fromTokens (parts[3], ";", ""))
                 p.values[setting.upToFirstOccurrenceOf ("=", false, false)] = (double) setting.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
 
             all.push_back (std::move (p));
@@ -558,9 +559,9 @@ namespace
 }
 
 //==============================================================================
-bool runPatchTool (const juce::StringArray& args, int& result)
+bool runPatchTool (const torq::StringArray& args, int& result)
 {
-    const auto valueOf = [&] (const char* flag) { const auto i = args.indexOf (flag); return i >= 0 ? args[i + 1] : juce::String(); };
+    const auto valueOf = [&] (const char* flag) { const auto i = args.indexOf (flag); return i >= 0 ? args[i + 1] : torq::String(); };
 
     if (args.contains ("--patch-settings"))
     {
@@ -573,12 +574,12 @@ bool runPatchTool (const juce::StringArray& args, int& result)
     {
         // Each line: name|category|chord dB|chord hash|note dB|click ratio|click step|click seconds|macro changes|features|long chord dB.
         const auto file = valueOf ("--patches");
-        const auto patches = file.isNotEmpty() ? patchesFrom (juce::File::getCurrentWorkingDirectory().getChildFile (file)) : WaveSynth::factoryPatches();
+        const auto patches = file.isNotEmpty() ? patchesFrom (torq::File::getCurrentWorkingDirectory().getChildFile (file)) : WaveSynth::factoryPatches();
         const auto part = valueOf ("--part");
         const auto k = part.isNotEmpty() ? part.upToFirstOccurrenceOf ("/", false, false).getIntValue() : 0;
-        const auto n = part.isNotEmpty() ? juce::jmax (1, part.fromFirstOccurrenceOf ("/", false, false).getIntValue()) : 1;
+        const auto n = part.isNotEmpty() ? torq::jmax (1, part.fromFirstOccurrenceOf ("/", false, false).getIntValue()) : 1;
         const auto wavs = valueOf ("--wav");   // a folder for each patch's held note as a WAV file, to look at
-        juce::String text;
+        torq::String text;
 
         for (size_t i = 0; i < patches.size(); ++i)
         {
@@ -593,31 +594,31 @@ bool runPatchTool (const juce::StringArray& args, int& result)
                 Synth synth;
                 load (synth, p);
                 const auto heldNote = play (synth, held ({ noteFor (p.category) }, featureHold, 0.8f), frames (featureLength));
-                const auto wav = juce::File::getCurrentWorkingDirectory().getChildFile (wavs).getChildFile (juce::File::createLegalFileName (p.name.replaceCharacter ('/', '-')) + ".wav");
+                const auto wav = torq::File::getCurrentWorkingDirectory().getChildFile (wavs).getChildFile (torq::File::createLegalFileName (p.name.replaceCharacter ('/', '-')) + ".wav");
                 wav.deleteFile();
-                std::unique_ptr<juce::OutputStream> stream = wav.createOutputStream();
-                const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
+                std::unique_ptr<torq::OutputStream> stream = wav.createOutputStream();
+                const auto options = torq::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24);
 
                 if (stream != nullptr)
-                    if (auto writer = juce::WavAudioFormat().createWriterFor (stream, options))
+                    if (auto writer = torq::WavAudioFormat().createWriterFor (stream, options))
                         writer->writeFromAudioSampleBuffer (heldNote, 0, heldNote.getNumSamples());
             }
 
-            text << p.name << "|" << p.category << "|" << juce::String (m.chordDb, 2) << "|" << juce::String::toHexString ((juce::int64) m.chordHash)
-                 << "|" << juce::String (m.noteDb, 2) << "|" << juce::String (m.click.ratio, 2) << "|" << juce::String (m.click.step, 4) << "|" << juce::String (m.click.seconds, 3) << "|";
+            text << p.name << "|" << p.category << "|" << torq::String (m.chordDb, 2) << "|" << torq::String::toHexString ((torq::int64) m.chordHash)
+                 << "|" << torq::String (m.noteDb, 2) << "|" << torq::String (m.click.ratio, 2) << "|" << torq::String (m.click.step, 4) << "|" << torq::String (m.click.seconds, 3) << "|";
 
             for (auto c : m.macros)
-                text << juce::String (c, 2) << " ";
+                text << torq::String (c, 2) << " ";
 
             text << "|";
 
             for (auto f : m.features)
-                text << juce::String (f, 2) << " ";
+                text << torq::String (f, 2) << " ";
 
-            text << "|" << juce::String (m.longDb, 2) << "\n";
+            text << "|" << torq::String (m.longDb, 2) << "\n";
         }
 
-        result = juce::File::getCurrentWorkingDirectory().getChildFile (out).replaceWithText (text) ? 0 : 1;
+        result = torq::File::getCurrentWorkingDirectory().getChildFile (out).replaceWithText (text) ? 0 : 1;
         return true;
     }
 
@@ -627,13 +628,13 @@ bool runPatchTool (const juce::StringArray& args, int& result)
 void runWaveSynthBankTests()
 {
     const auto& all = WaveSynth::factoryPatches();
-    const juce::File source (TORQWAVE_SOURCE_DIR);
+    const torq::File source (TORQWAVE_SOURCE_DIR);
 
     // Which patches are the second bank's.
     const auto secondSize = WaveSynthPatchBuilder::secondBankNames().size();
     std::vector<bool> second (all.size(), false);
     {
-        const std::set<juce::String> names (WaveSynthPatchBuilder::secondBankNames().begin(), WaveSynthPatchBuilder::secondBankNames().end());
+        const std::set<torq::String> names (WaveSynthPatchBuilder::secondBankNames().begin(), WaveSynthPatchBuilder::secondBankNames().end());
 
         for (size_t i = 0; i < all.size(); ++i)
             second[i] = names.count (all[i].name) > 0;
@@ -646,9 +647,9 @@ void runWaveSynthBankTests()
 
     // The second bank: how many, named apart from every other patch whatever the case, each with four macros that go somewhere.
     {
-        std::set<juce::String> lower;
-        std::map<juce::String, int> perCategory;
-        juce::StringArray unrouted;
+        std::set<torq::String> lower;
+        std::map<torq::String, int> perCategory;
+        torq::StringArray unrouted;
         int found = 0;
 
         for (size_t i = 0; i < all.size(); ++i)
@@ -666,16 +667,16 @@ void runWaveSynthBankTests()
             }
         }
 
-        juce::StringArray counts;
+        torq::StringArray counts;
 
         for (auto& c : WaveSynth::patchCategories())
             if (perCategory.count (c) > 0)
-                counts.add (c + " " + juce::String (perCategory[c]));
+                counts.add (c + " " + torq::String (perCategory[c]));
 
         check (found == secondSize && found >= 1450 && found <= 1600 && lower.size() == all.size() && unrouted.isEmpty(),
-               "synth bank: the second bank adds " + juce::String (found) + " patches (1,450 to 1,600) to make " + juce::String ((int) all.size())
+               "synth bank: the second bank adds " + torq::String (found) + " patches (1,450 to 1,600) to make " + torq::String ((int) all.size())
                    + ", no two names alike whatever the case, each with four named macros routed to something (" + counts.joinIntoString (", ") + ")"
-                   + (unrouted.isEmpty() ? juce::String() : " (not routed: " + unrouted.joinIntoString ("; ").substring (0, 400) + ")"));
+                   + (unrouted.isEmpty() ? torq::String() : " (not routed: " + unrouted.joinIntoString ("; ").substring (0, 400) + ")"));
     }
 
     // The browser's menu holds every patch once, and no page of it is longer than a screen.
@@ -686,11 +687,11 @@ void runWaveSynthBankTests()
         for (auto& c : WaveSynth::patchCategories())
         {
             const auto pages = WaveSynthEditor::menuPages (c);
-            mostPages = juce::jmax (mostPages, (int) pages.size());
+            mostPages = torq::jmax (mostPages, (int) pages.size());
 
             for (auto& page : pages)
             {
-                longest = juce::jmax (longest, (int) page.patches.size());
+                longest = torq::jmax (longest, (int) page.patches.size());
 
                 for (auto i : page.patches)
                     ++seen[(size_t) i];
@@ -698,8 +699,8 @@ void runWaveSynthBankTests()
         }
 
         check (std::all_of (seen.begin(), seen.end(), [] (int n) { return n == 1; }) && longest <= WaveSynthEditor::mostInAPage && mostPages <= 12,
-               "synth bank: the patch menu lists every patch once, by category, no page longer than " + juce::String (WaveSynthEditor::mostInAPage)
-                   + " (the longest " + juce::String (longest) + ", the most pages in a category " + juce::String (mostPages) + ")");
+               "synth bank: the patch menu lists every patch once, by category, no page longer than " + torq::String (WaveSynthEditor::mostInAPage)
+                   + " (the longest " + torq::String (longest) + ", the most pages in a category " + torq::String (mostPages) + ")");
     }
 
     // Every patch's note is rendered once for its features; the second bank's are also played through
@@ -720,9 +721,9 @@ void runWaveSynthBankTests()
             t.join();
     }
 
-    juce::StringArray silent, clicking, deaf, overs;
+    torq::StringArray silent, clicking, deaf, overs;
     auto quietest = 0.0f, worstRatio = 0.0f, leastMacro = 1000.0f, loudestLong = -100.0f;
-    juce::String quietestName, worstClickName, leastMacroName, loudestLongName;
+    torq::String quietestName, worstClickName, leastMacroName, loudestLongName;
     int slow = 0;
 
     for (size_t i = 0; i < all.size(); ++i)
@@ -736,7 +737,7 @@ void runWaveSynthBankTests()
         if (m.click.ratio > worstRatio) { worstRatio = m.click.ratio; worstClickName = all[i].name; }
 
         if (m.noteDb < silentDb || ! std::isfinite (m.noteDb))
-            silent.add (all[i].name + " " + juce::String (m.noteDb, 1));
+            silent.add (all[i].name + " " + torq::String (m.noteDb, 1));
 
         if (slowToArrive (all[i]))
         {
@@ -745,24 +746,24 @@ void runWaveSynthBankTests()
             if (m.longDb > loudestLong) { loudestLong = m.longDb; loudestLongName = all[i].name; }
 
             if (m.longDb > -1.0f)
-                overs.add (all[i].name + " " + juce::String (m.longDb, 1));
+                overs.add (all[i].name + " " + torq::String (m.longDb, 1));
         }
 
         if (m.click.ratio > clickRatio)
-            clicking.add (all[i].name + " " + juce::String (m.click.step, 3) + " at " + juce::String (m.click.seconds, 3) + " s, " + juce::String (m.click.ratio, 1) + " times");
+            clicking.add (all[i].name + " " + torq::String (m.click.step, 3) + " at " + torq::String (m.click.seconds, 3) + " s, " + torq::String (m.click.ratio, 1) + " times");
 
         for (int k = 0; k < WaveSynth::numMacros; ++k)
         {
             if (m.macros[(size_t) k] < leastMacro) { leastMacro = m.macros[(size_t) k]; leastMacroName = all[i].name + "'s " + all[i].macroNames[(size_t) k]; }
 
             if (m.macros[(size_t) k] < macroDb)
-                deaf.add (all[i].name + "'s " + all[i].macroNames[(size_t) k] + " " + juce::String (m.macros[(size_t) k], 2));
+                deaf.add (all[i].name + "'s " + all[i].macroNames[(size_t) k] + " " + torq::String (m.macros[(size_t) k], 2));
         }
     }
 
     // Four first-bank patches that failed these measures: Concrete Debris clicked, and three bells were near silent up at C6.
     {
-        juce::StringArray still;
+        torq::StringArray still;
         auto seen = 0;
 
         for (size_t i = 0; i < all.size(); ++i)
@@ -774,21 +775,21 @@ void runWaveSynthBankTests()
                 ++seen;
 
                 if (measured[i].click.ratio > clickRatio || measured[i].noteDb < silentDb)
-                    still.add (name + " " + juce::String (measured[i].noteDb, 1) + " dB, click " + juce::String (measured[i].click.ratio, 1));
+                    still.add (name + " " + torq::String (measured[i].noteDb, 1) + " dB, click " + torq::String (measured[i].click.ratio, 1));
             }
         }
 
         check (seen == 4 && still.isEmpty(), "synth bank: Concrete Debris no longer clicks on the click phrase, and Rotten Chime, Toxic Chime and Oily Gong sound in the bells' register (above "
-                                                 + juce::String (silentDb, 0) + " dB)" + (still.isEmpty() ? juce::String() : " (" + still.joinIntoString ("; ") + ")"));
+                                                 + torq::String (silentDb, 0) + " dB)" + (still.isEmpty() ? torq::String() : " (" + still.joinIntoString ("; ") + ")"));
     }
 
     // The hand-made patches of three layers (every oscillator on, a level envelope on at least one): each sounds in
     // its register and passes the click phrase, as the second bank's patches must.
     {
-        juce::StringArray failing;
+        torq::StringArray failing;
         auto layered = 0;
         auto worst = 0.0f;
-        juce::String worstName;
+        torq::String worstName;
 
         for (size_t i = 0; i < all.size(); ++i)
         {
@@ -800,32 +801,32 @@ void runWaveSynthBankTests()
             if (measured[i].click.ratio > worst) { worst = measured[i].click.ratio; worstName = all[i].name; }
 
             if (measured[i].click.ratio > clickRatio || measured[i].noteDb < silentDb)
-                failing.add (all[i].name + " " + juce::String (measured[i].noteDb, 1) + " dB, click " + juce::String (measured[i].click.ratio, 1));
+                failing.add (all[i].name + " " + torq::String (measured[i].noteDb, 1) + " dB, click " + torq::String (measured[i].click.ratio, 1));
         }
 
-        check (layered >= 41 && failing.isEmpty(), "synth bank: each of the " + juce::String (layered) + " hand-made patches of three layers (all three oscillators, with level envelopes) sounds in its register and passes the click phrase ("
-                                                       + (worstName.isEmpty() ? juce::String ("none jumps") : "the nearest " + worstName + ", " + juce::String (worst, 1) + " times") + ")" + (failing.isEmpty() ? juce::String() : " (" + failing.joinIntoString ("; ").substring (0, 600) + ")"));
+        check (layered >= 41 && failing.isEmpty(), "synth bank: each of the " + torq::String (layered) + " hand-made patches of three layers (all three oscillators, with level envelopes) sounds in its register and passes the click phrase ("
+                                                       + (worstName.isEmpty() ? torq::String ("none jumps") : "the nearest " + worstName + ", " + torq::String (worst, 1) + " times") + ")" + (failing.isEmpty() ? torq::String() : " (" + failing.joinIntoString ("; ").substring (0, 600) + ")"));
     }
 
-    const auto listed = [] (const juce::StringArray& names) { return names.isEmpty() ? juce::String() : " (" + juce::String (names.size()) + ": " + names.joinIntoString ("; ").substring (0, 600) + ")"; };
+    const auto listed = [] (const torq::StringArray& names) { return names.isEmpty() ? torq::String() : " (" + torq::String (names.size()) + ": " + names.joinIntoString ("; ").substring (0, 600) + ")"; };
 
     check (silent.isEmpty(), "synth bank: each of the second bank's patches sounds in its category's register: a note held two seconds peaks above "
-                                 + juce::String (silentDb, 0) + " dB (the quietest " + quietestName + " at " + juce::String (quietest, 1) + " dB)" + listed (silent));
+                                 + torq::String (silentDb, 0) + " dB (the quietest " + quietestName + " at " + torq::String (quietest, 1) + " dB)" + listed (silent));
 
     check (clicking.isEmpty(), "synth bank: none of the second bank's patches clicks when its note is struck again while it rings, released, taken for another note "
-                                   "or released in its attack: no jump in one sample of " + juce::String (clickFloor) + " or more stands alone, " + juce::String (clickRatio, 0)
-                                   + " times the largest step in the 30 ms either side (the nearest " + worstClickName + ", " + juce::String (worstRatio, 1) + " times)" + listed (clicking));
+                                   "or released in its attack: no jump in one sample of " + torq::String (clickFloor) + " or more stands alone, " + torq::String (clickRatio, 0)
+                                   + " times the largest step in the 30 ms either side (the nearest " + worstClickName + ", " + torq::String (worstRatio, 1) + " times)" + listed (clicking));
 
     check (deaf.isEmpty(), "synth bank: each macro of the second bank's patches is heard: from 0 to 100 it moves the level of some eighth of a second, or some band of the mid or the side, by "
-                               + juce::String (macroDb, 0) + " dB or more (the least " + leastMacroName + ", " + juce::String (leastMacro, 1) + " dB)" + listed (deaf));
+                               + torq::String (macroDb, 0) + " dB or more (the least " + leastMacroName + ", " + torq::String (leastMacro, 1) + " dB)" + listed (deaf));
 
-    check (overs.isEmpty(), "synth bank: the second bank's " + juce::String (slow) + " patches with an envelope that takes more than 1.5 s to rise stay under -1 dB with their chord held ten seconds (the loudest "
-                                + loudestLongName + " at " + juce::String (loudestLong, 1) + " dB)" + listed (overs));
+    check (overs.isEmpty(), "synth bank: the second bank's " + torq::String (slow) + " patches with an envelope that takes more than 1.5 s to rise stay under -1 dB with their chord held ten seconds (the loudest "
+                                + loudestLongName + " at " + torq::String (loudestLong, 1) + " dB)" + listed (overs));
 
     // The same at any block size: the first second-bank patch of each category, a note held half a second.
     {
-        juce::StringArray differing;
-        juce::String last;
+        torq::StringArray differing;
+        torq::String last;
         int tried = 0;
 
         for (size_t i = 0; i < all.size(); ++i)
@@ -837,7 +838,7 @@ void runWaveSynthBankTests()
 
             last = p.category;
             ++tried;
-            std::vector<juce::AudioBuffer<float>> renders;
+            std::vector<torq::AudioBuffer<float>> renders;
 
             for (auto blockSize : { 512, 64, 37 })
             {
@@ -852,15 +853,15 @@ void runWaveSynthBankTests()
                         differing.addIfNotAlreadyThere (p.name);
         }
 
-        check (differing.isEmpty() && tried >= 20, "synth bank: the first second-bank patch of each of " + juce::String (tried)
+        check (differing.isEmpty() && tried >= 20, "synth bank: the first second-bank patch of each of " + torq::String (tried)
                                                        + " categories renders bit for bit the same in blocks of 512, 64 and 37 samples" + listed (differing));
     }
 
     // No near-copies: every second-bank patch against every other patch of its category.
     {
-        juce::StringArray copies;
+        torq::StringArray copies;
         auto nearest = 1000.0f;
-        juce::String nearestPair;
+        torq::String nearestPair;
 
         for (size_t i = 0; i < all.size(); ++i)
             for (size_t j = i + 1; j < all.size() && all[j].category == all[i].category; ++j)
@@ -873,11 +874,11 @@ void runWaveSynthBankTests()
                 if (d < nearest) { nearest = d; nearestPair = all[i].name + " and " + all[j].name; }
 
                 if (d < nearCopy)
-                    copies.add (all[i].name + " and " + all[j].name + " " + juce::String (d, 2));
+                    copies.add (all[i].name + " and " + all[j].name + " " + torq::String (d, 2));
             }
 
         check (copies.isEmpty(), "synth bank: no patch of the second bank is a near-copy of another in its category, the first bank's and the hand-made ones included: "
-                                     "a held note's level over time, spectrum at four times, movement and width (" + juce::String (numFeatures) + " numbers in dB, those silent in both left out) differ by "
-                                     + juce::String (nearCopy, 1) + " dB or more on average (the nearest " + nearestPair + ", " + juce::String (nearest, 2) + " dB)" + listed (copies));
+                                     "a held note's level over time, spectrum at four times, movement and width (" + torq::String (numFeatures) + " numbers in dB, those silent in both left out) differ by "
+                                     + torq::String (nearCopy, 1) + " dB or more on average (the nearest " + nearestPair + ", " + torq::String (nearest, 2) + " dB)" + listed (copies));
     }
 }

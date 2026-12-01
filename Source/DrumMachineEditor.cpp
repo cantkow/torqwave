@@ -11,19 +11,19 @@ namespace
     constexpr int windowWidth = 1100, windowHeight = 720;
     constexpr double pictureRate = 32000.0;   // the picture's hit is rendered at this rate: plenty to draw, quick to make
 
-    juce::String notesOf (Sound s)
+    torq::String notesOf (Sound s)
     {
-        juce::StringArray notes;
+        torq::StringArray notes;
 
         for (int n = DrumMachine::firstNote; n <= DrumMachine::lastNote; ++n)
             if (DrumMachine::soundFor (n) == s)
-                notes.add (juce::String (n));
+                notes.add (torq::String (n));
 
         return notes.joinIntoString (" \xc2\xb7 ");
     }
 
     /** What chokes a sound, for the line under its knobs. */
-    juce::String chokesOf (Sound s)
+    torq::String chokesOf (Sound s)
     {
         if (s == Sound::closedHat || s == Sound::pedalHat || s == Sound::openHat)
             return "Hats choke each other";
@@ -38,22 +38,22 @@ namespace
     }
 
     // Middle C is C4, as on the keys under the window and everywhere else in Torqwave.
-    juce::String noteName (int note)   { return juce::MidiMessage::getMidiNoteName (note, true, true, 4); }
+    torq::String noteName (int note)   { return torq::MidiMessage::getMidiNoteName (note, true, true, 4); }
 
     constexpr const char* soundFileTypes = "wav;wave;bwf;aif;aiff;aifc;flac;ogg;opus;mp3;m4a;caf";
 
-    juce::String panText (float v)
+    torq::String panText (float v)
     {
-        const auto r = juce::roundToInt (v);
-        return r == 0 ? juce::String ("C") : (r < 0 ? "L " : "R ") + juce::String (std::abs (r));
+        const auto r = torq::roundToInt (v);
+        return r == 0 ? torq::String ("C") : (r < 0 ? "L " : "R ") + torq::String (std::abs (r));
     }
 }
 
 //==============================================================================
 /** A pad: its name and notes on a card in its colour (a sound's family's, a user pad's own), lit as
     it plays. A user pad with no samples is drawn fainter. */
-class DrumMachineEditor::Pad final : public juce::Component,
-                                    public juce::SettableTooltipClient
+class DrumMachineEditor::Pad final : public torq::Component,
+                                    public torq::SettableTooltipClient
 {
 public:
     Pad (int p, std::function<void (int)> clicked, std::function<void (int)> menu)
@@ -63,7 +63,7 @@ public:
         setTooltip ("Click to play it, at the velocity the keys below play at (C and V change it)");
     }
 
-    void describe (const juce::String& newName, const juce::String& newNotes, juce::Colour c, bool isEmpty)
+    void describe (const torq::String& newName, const torq::String& newNotes, torq::Colour c, bool isEmpty)
     {
         if (newName == name && newNotes == notes && c == colour && isEmpty == empty)
             return;
@@ -77,7 +77,7 @@ public:
         repaint();
     }
 
-    juce::String getText() const   { return name + " / " + notes; }
+    torq::String getText() const   { return name + " / " + notes; }
 
     void setSelected (bool s)
     {
@@ -91,7 +91,7 @@ public:
     /** Lights it at a hit's velocity; the light falls away over about a third of a second. */
     void hit (float velocity)
     {
-        glow = juce::jmax (glow, 0.35f + 0.65f * velocity);
+        glow = torq::jmax (glow, 0.35f + 0.65f * velocity);
         repaint();
     }
 
@@ -125,7 +125,7 @@ public:
         }
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto light = Theme::current().light;
         auto r = getLocalBounds().toFloat().reduced (2.0f);
@@ -141,15 +141,15 @@ public:
         const auto base = Theme::raised.interpolatedWith (colour, light ? 0.10f : 0.14f);
         const auto top = (over ? base.brighter (light ? 0.04f : 0.12f) : base).brighter (light ? 0.02f : 0.05f);
         const auto bottom = base.darker (light ? 0.06f : 0.25f);
-        g.setColour (juce::Colours::black.withAlpha (light ? 0.10f : 0.35f));
+        g.setColour (torq::Colours::black.withAlpha (light ? 0.10f : 0.35f));
         g.fillRoundedRectangle (r.translated (0.0f, down ? 0.5f : 1.5f), corner);
-        g.setGradientFill (juce::ColourGradient (down ? bottom : top, 0.0f, r.getY(), down ? top : bottom, 0.0f, r.getBottom(), false));
+        g.setGradientFill (torq::ColourGradient (down ? bottom : top, 0.0f, r.getY(), down ? top : bottom, 0.0f, r.getBottom(), false));
         g.fillRoundedRectangle (r, corner);
 
         // The light: a glow from the bottom in its colour, as bright as the hit was hard.
         if (glow > 0.0f)
         {
-            g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.75f * glow), r.getCentreX(), r.getBottom(),
+            g.setGradientFill (torq::ColourGradient (colour.withAlpha (0.75f * glow), r.getCentreX(), r.getBottom(),
                                                      colour.withAlpha (0.08f * glow), r.getCentreX(), r.getY(), false));
             g.fillRoundedRectangle (r, corner);
             g.setColour (colour.withAlpha (0.9f * glow));
@@ -176,11 +176,11 @@ public:
         auto text = r.reduced (6.0f, 4.0f);
         text.removeFromTop (7.0f);
         g.setColour (selected || glow > 0.3f ? Theme::textStrong : Theme::text);
-        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
-        g.drawFittedText (name, text.removeFromTop (text.getHeight() * 0.64f).toNearestInt(), juce::Justification::bottomLeft, 2, 0.8f);
+        g.setFont (torq::FontOptions (11.5f, torq::Font::bold));
+        g.drawFittedText (name, text.removeFromTop (text.getHeight() * 0.64f).toNearestInt(), torq::Justification::bottomLeft, 2, 0.8f);
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (9.5f));
-        g.drawText (notes, text, juce::Justification::bottomLeft);
+        g.setFont (torq::FontOptions (9.5f));
+        g.drawText (notes, text, torq::Justification::bottomLeft);
 
         // A pad that plays samples: three bars of a waveform in its corner.
         if (sampled)
@@ -204,7 +204,7 @@ public:
         }
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const torq::MouseEvent& e) override
     {
         repaint();
 
@@ -217,12 +217,12 @@ public:
         onClick (pad);
     }
 
-    void mouseUp (const juce::MouseEvent&) override   { repaint(); }
+    void mouseUp (const torq::MouseEvent&) override   { repaint(); }
 
 private:
     int pad;
-    juce::String name, notes;
-    juce::Colour colour;
+    torq::String name, notes;
+    torq::Colour colour;
     std::function<void (int)> onClick;
     std::function<void (int)> onMenu;
     bool selected = false, sampled = false, dropping = false, empty = false;
@@ -232,10 +232,10 @@ private:
 //==============================================================================
 /** One hit of the selected sound: its waveform, its level in dB falling to -60 dB, where its decay
     setting ends, and a line sweeping across as it plays. */
-class DrumMachineEditor::Picture final : public juce::Component
+class DrumMachineEditor::Picture final : public torq::Component
 {
 public:
-    void set (const juce::AudioBuffer<float>& hit, double sampleRate, float decayMs, juce::Colour c)
+    void set (const torq::AudioBuffer<float>& hit, double sampleRate, float decayMs, torq::Colour c)
     {
         colour = c;
         decaySeconds = decayMs * 0.001;
@@ -247,15 +247,15 @@ public:
         while (last > 0 && std::abs (mid (last)) < 3.0e-5f)
             --last;
 
-        seconds = juce::jmax (0.02, (last + 1) / sampleRate * 1.04);
-        const auto shown = juce::jmin (hit.getNumSamples(), (int) std::ceil (seconds * sampleRate));
+        seconds = torq::jmax (0.02, (last + 1) / sampleRate * 1.04);
+        const auto shown = torq::jmin (hit.getNumSamples(), (int) std::ceil (seconds * sampleRate));
         peak = 0.0f;
         samples.resize ((size_t) shown);
 
         for (int i = 0; i < shown; ++i)
         {
             samples[(size_t) i] = mid (i);
-            peak = juce::jmax (peak, std::abs (samples[(size_t) i]));
+            peak = torq::jmax (peak, std::abs (samples[(size_t) i]));
         }
 
         lows.clear();   // made again for the width it is drawn at
@@ -273,11 +273,11 @@ public:
 
         for (int i = 0; i < shown; ++i)
         {
-            const auto col = (size_t) juce::jmin (columns - 1, (int) ((double) i / shown * columns));
+            const auto col = (size_t) torq::jmin (columns - 1, (int) ((double) i / shown * columns));
             const auto v = samples[(size_t) i];
-            lows[col] = reached[col] ? juce::jmin (lows[col], v) : v;
-            highs[col] = reached[col] ? juce::jmax (highs[col], v) : v;
-            levels[col] = juce::jmax (levels[col], std::abs (v));
+            lows[col] = reached[col] ? torq::jmin (lows[col], v) : v;
+            highs[col] = reached[col] ? torq::jmax (highs[col], v) : v;
+            levels[col] = torq::jmax (levels[col], std::abs (v));
             reached[col] = true;
         }
 
@@ -293,12 +293,12 @@ public:
         // The level as a peak meter would hold it: each column the loudest of the next 20 ms, so a
         // low sound's single cycles don't ripple the line; then evened out over the same 20 ms, so
         // the line falls as a curve and not in steps.
-        const auto hold = juce::jmax (1, (int) std::ceil (0.02 / seconds * columns));
+        const auto hold = torq::jmax (1, (int) std::ceil (0.02 / seconds * columns));
         auto held = levels;
 
         for (int col = 0; col < columns; ++col)
             for (int k = 1; k < hold && col + k < columns; ++k)
-                held[(size_t) col] = juce::jmax (held[(size_t) col], levels[(size_t) (col + k)]);
+                held[(size_t) col] = torq::jmax (held[(size_t) col], levels[(size_t) (col + k)]);
 
         std::vector<double> sums ((size_t) columns + 1, 0.0);
 
@@ -307,7 +307,7 @@ public:
 
         for (int col = 0; col < columns; ++col)
         {
-            const auto from = juce::jmax (0, col - hold / 2), to = juce::jmin (columns, col + hold / 2 + 1);
+            const auto from = torq::jmax (0, col - hold / 2), to = torq::jmin (columns, col + hold / 2 + 1);
             levels[(size_t) col] = (float) ((sums[(size_t) to] - sums[(size_t) from]) / (double) (to - from));
         }
     }
@@ -317,16 +317,16 @@ public:
     /** A hit just played: sweep across it. */
     void sweep()
     {
-        sweepStart = juce::Time::getMillisecondCounterHiRes();
+        sweepStart = torq::Time::getMillisecondCounterHiRes();
         repaint();
     }
 
     bool isSweeping() const
     {
-        return sweepStart > 0.0 && (juce::Time::getMillisecondCounterHiRes() - sweepStart) * 0.001 < seconds + 0.05;
+        return sweepStart > 0.0 && (torq::Time::getMillisecondCounterHiRes() - sweepStart) * 0.001 < seconds + 0.05;
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
         SoundControls::drawDisplayWell (g, area, 8, 4);
@@ -337,7 +337,7 @@ public:
         auto plot = area.reduced (6.0f, 8.0f);
         plot.removeFromBottom (14.0f);   // the time scale
 
-        if (const auto columns = juce::jmax (2, (int) std::ceil (plot.getWidth() * juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor())));
+        if (const auto columns = torq::jmax (2, (int) std::ceil (plot.getWidth() * torq::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor())));
             columns != (int) lows.size())
             build (columns);
 
@@ -345,7 +345,7 @@ public:
         const auto xOf = [&plot, n] (int col) { return plot.getX() + plot.getWidth() * (float) col / (float) (n - 1); };
 
         // The waveform, around the middle, scaled to its own peak.
-        juce::Path wave;
+        torq::Path wave;
         const auto centre = plot.getCentreY(), half = plot.getHeight() * 0.46f;
         wave.startNewSubPath (xOf (0), centre - highs[0] / peak * half);
 
@@ -359,14 +359,14 @@ public:
         g.setColour (colour.withAlpha (0.45f));
         g.fillPath (wave);
         g.setColour (colour.withAlpha (0.85f));
-        g.strokePath (wave, juce::PathStrokeType (0.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (wave, torq::PathStrokeType (0.6f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 
         // Its level in dB from its peak (the top) to 60 dB down (the bottom).
-        juce::Path fall;
+        torq::Path fall;
 
         for (int c = 0; c < n; ++c)
         {
-            const auto db = juce::jlimit (-60.0f, 0.0f, juce::Decibels::gainToDecibels (levels[(size_t) c] / peak, -60.0f));
+            const auto db = torq::jlimit (-60.0f, 0.0f, torq::Decibels::gainToDecibels (levels[(size_t) c] / peak, -60.0f));
             const auto y = plot.getY() + plot.getHeight() * (-db / 60.0f);
 
             if (c == 0)
@@ -381,18 +381,18 @@ public:
         if (decaySeconds < seconds)
         {
             const auto x = plot.getX() + plot.getWidth() * (float) (decaySeconds / seconds);
-            juce::Path dash;
+            torq::Path dash;
             const float lengths[] { 3.0f, 3.0f };
-            juce::Path line;
+            torq::Path line;
             line.startNewSubPath (x, plot.getY());
             line.lineTo (x, plot.getBottom());
-            juce::PathStrokeType (1.0f).createDashedStroke (dash, line, lengths, 2);
+            torq::PathStrokeType (1.0f).createDashedStroke (dash, line, lengths, 2);
             g.setColour (Theme::dimText.withAlpha (0.8f));
             g.fillPath (dash);
         }
 
         // The scale: a few round times along the bottom, the peak in a corner.
-        g.setFont (juce::FontOptions (10.0f));
+        g.setFont (torq::FontOptions (10.0f));
         g.setColour (Theme::dimText);
         const auto step = niceStep (seconds / 5.0);
 
@@ -400,20 +400,20 @@ public:
         {
             const auto x = plot.getX() + plot.getWidth() * (float) (t / seconds);
             g.fillRect (x, plot.getBottom() + 2.0f, 1.0f, 3.0f);
-            const auto text = t == 0.0 ? juce::String ("0") : t < 1.0 ? juce::String (juce::roundToInt (t * 1000.0)) + " ms" : juce::String (t, step < 1.0 ? 1 : 0) + " s";
-            g.drawText (text, juce::Rectangle<float> (x - 30.0f, plot.getBottom() + 4.0f, 60.0f, 12.0f), t == 0.0 ? juce::Justification::centredLeft : juce::Justification::centred);
+            const auto text = t == 0.0 ? torq::String ("0") : t < 1.0 ? torq::String (torq::roundToInt (t * 1000.0)) + " ms" : torq::String (t, step < 1.0 ? 1 : 0) + " s";
+            g.drawText (text, torq::Rectangle<float> (x - 30.0f, plot.getBottom() + 4.0f, 60.0f, 12.0f), t == 0.0 ? torq::Justification::centredLeft : torq::Justification::centred);
         }
 
-        g.drawText ("peak " + juce::String (juce::Decibels::gainToDecibels (peak), 1) + " dB",
-                    area.reduced (8.0f, 6.0f).removeFromTop (12.0f), juce::Justification::topRight);
+        g.drawText ("peak " + torq::String (torq::Decibels::gainToDecibels (peak), 1) + " dB",
+                    area.reduced (8.0f, 6.0f).removeFromTop (12.0f), torq::Justification::topRight);
 
         // The sweep.
         if (isSweeping())
         {
-            const auto t = (juce::Time::getMillisecondCounterHiRes() - sweepStart) * 0.001;
-            const auto x = plot.getX() + plot.getWidth() * (float) juce::jmin (1.0, t / seconds);
-            g.setGradientFill (juce::ColourGradient (Theme::accent.withAlpha (0.0f), x - 24.0f, 0.0f, Theme::accent.withAlpha (0.25f), x, 0.0f, false));
-            g.fillRect (juce::Rectangle<float> (x - 24.0f, plot.getY(), 24.0f, plot.getHeight()));
+            const auto t = (torq::Time::getMillisecondCounterHiRes() - sweepStart) * 0.001;
+            const auto x = plot.getX() + plot.getWidth() * (float) torq::jmin (1.0, t / seconds);
+            g.setGradientFill (torq::ColourGradient (Theme::accent.withAlpha (0.0f), x - 24.0f, 0.0f, Theme::accent.withAlpha (0.25f), x, 0.0f, false));
+            g.fillRect (torq::Rectangle<float> (x - 24.0f, plot.getY(), 24.0f, plot.getHeight()));
             g.setColour (Theme::accent);
             g.fillRect (x, plot.getY(), 1.5f, plot.getHeight());
         }
@@ -430,15 +430,15 @@ private:
     }
 
     std::vector<float> samples, lows, highs, levels;
-    juce::Colour colour;
+    torq::Colour colour;
     double seconds = 0.0, decaySeconds = 0.0, sweepStart = 0.0;
     float peak = 0.0f;
 };
 
 //==============================================================================
 /** How far the glue turns the kit down: a short bar filling from the right, 12 dB full. */
-class DrumMachineEditor::GlueMeter final : public juce::Component,
-                                           public juce::SettableTooltipClient
+class DrumMachineEditor::GlueMeter final : public torq::Component,
+                                           public torq::SettableTooltipClient
 {
 public:
     void setDb (float db)
@@ -450,23 +450,23 @@ public:
         }
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
         auto bar = r.removeFromBottom (6.0f);
         g.setColour (Theme::inset);
         g.fillRoundedRectangle (bar, 3.0f);
-        const auto share = juce::jlimit (0.0f, 1.0f, -shown / 12.0f);
+        const auto share = torq::jlimit (0.0f, 1.0f, -shown / 12.0f);
 
         if (share > 0.0f)
         {
             g.setColour (Theme::meterMid);
-            g.fillRoundedRectangle (bar.removeFromRight (juce::jmax (6.0f, bar.getWidth() * share)), 3.0f);
+            g.fillRoundedRectangle (bar.removeFromRight (torq::jmax (6.0f, bar.getWidth() * share)), 3.0f);
         }
 
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (10.0f));
-        g.drawText ("GR " + juce::String (juce::jmin (0.0f, shown), 1) + " dB", r, juce::Justification::centredLeft);
+        g.setFont (torq::FontOptions (10.0f));
+        g.drawText ("GR " + torq::String (torq::jmin (0.0f, shown), 1) + " dB", r, torq::Justification::centredLeft);
     }
 
 private:
@@ -479,7 +479,7 @@ private:
     click on either gives the row every velocity again. The buttons along the top add sounds,
     remove the selected row, move it up or down (round robin goes in this order), and spread the
     rows evenly across the velocities, the first the softest. The wheel scrolls. */
-class DrumMachineEditor::Layers final : public juce::Component
+class DrumMachineEditor::Layers final : public torq::Component
 {
 public:
     Layers (BuiltInEffects::BasicDrumsProcessor& d, std::function<void()> addSounds) : drums (d)
@@ -502,7 +502,7 @@ public:
         spread.onClick = [this] { press ("spread"); };
     }
 
-    void show (int p, juce::Colour c)
+    void show (int p, torq::Colour c)
     {
         if (p != pad)
             forgetHit();
@@ -521,8 +521,8 @@ public:
         light = 1.0f;
 
         // The row that played is brought into view.
-        if (juce::isPositiveAndBelow (row, (int) rows.size()))
-            scroll = juce::jlimit (juce::jmax (0, row - visibleRows() + 1), row, scroll);
+        if (torq::isPositiveAndBelow (row, (int) rows.size()))
+            scroll = torq::jlimit (torq::jmax (0, row - visibleRows() + 1), row, scroll);
 
         repaint();
     }
@@ -547,18 +547,18 @@ public:
     int getLitRow() const noexcept        { return hitRow; }
 
     /** The header's words about the last hit: "hit 52: layer 2", "hit 20: no layer", or nothing before one. */
-    juce::String hitText() const
+    torq::String hitText() const
     {
         if (hitVelocity <= 0)
             return {};
 
-        return "hit " + juce::String (hitVelocity) + (hitRow >= 0 ? ": layer " + juce::String (hitRow + 1) : juce::String (": no layer"));
+        return "hit " + torq::String (hitVelocity) + (hitRow >= 0 ? ": layer " + torq::String (hitRow + 1) : torq::String (": no layer"));
     }
 
     void reload()
     {
         rows = drums.getLayers (pad);
-        selectedRow = rows.empty() ? -1 : juce::jlimit (0, (int) rows.size() - 1, selectedRow);
+        selectedRow = rows.empty() ? -1 : torq::jlimit (0, (int) rows.size() - 1, selectedRow);
         shapes.clear();
 
         // Each sample's shape: the lowest and highest of its two channels' mean in each of 72 columns.
@@ -579,10 +579,10 @@ public:
                 for (int i = 0; i < n; ++i)
                 {
                     const auto v = 0.5f * (a[i] + b[i]);
-                    auto& [low, high] = shape[(size_t) juce::jmin (columns - 1, (int) ((juce::int64) i * columns / n))];
-                    low = juce::jmin (low, v);
-                    high = juce::jmax (high, v);
-                    peak = juce::jmax (peak, std::abs (v));
+                    auto& [low, high] = shape[(size_t) torq::jmin (columns - 1, (int) ((torq::int64) i * columns / n))];
+                    low = torq::jmin (low, v);
+                    high = torq::jmax (high, v);
+                    peak = torq::jmax (peak, std::abs (v));
                 }
 
                 for (auto& [low, high] : shape)
@@ -600,29 +600,29 @@ public:
         up.setEnabled (selectedRow > 0);
         down.setEnabled (any && selectedRow < (int) rows.size() - 1);
         spread.setEnabled (rows.size() > 1);
-        scroll = juce::jlimit (0, juce::jmax (0, (int) rows.size() - visibleRows()), scroll);
+        scroll = torq::jlimit (0, torq::jmax (0, (int) rows.size() - visibleRows()), scroll);
         repaint();
     }
 
     int getNumRows() const noexcept       { return (int) rows.size(); }
 
-    juce::String rowText (int row) const
+    torq::String rowText (int row) const
     {
-        if (! juce::isPositiveAndBelow (row, (int) rows.size()))
+        if (! torq::isPositiveAndBelow (row, (int) rows.size()))
             return {};
 
         const auto& l = rows[(size_t) row];
-        return nameOfLayer (l) + "  " + juce::String (l.lowVelocity) + "-" + juce::String (l.highVelocity);
+        return nameOfLayer (l) + "  " + torq::String (l.lowVelocity) + "-" + torq::String (l.highVelocity);
     }
 
     void select (int row)
     {
-        selectedRow = rows.empty() ? -1 : juce::jlimit (0, (int) rows.size() - 1, row);
+        selectedRow = rows.empty() ? -1 : torq::jlimit (0, (int) rows.size() - 1, row);
         reload();
     }
 
     /** What a button does, by name: "remove", "up", "down", "spread". */
-    void press (const juce::String& which)
+    void press (const torq::String& which)
     {
         auto next = rows;
         const auto at = selectedRow;
@@ -631,7 +631,7 @@ public:
         if (which == "remove" || which == "up" || which == "down")
             hitRow = -1;
 
-        if (which == "remove" && juce::isPositiveAndBelow (at, (int) next.size()))
+        if (which == "remove" && torq::isPositiveAndBelow (at, (int) next.size()))
         {
             next.erase (next.begin() + at);
         }
@@ -677,7 +677,7 @@ public:
         add.setBounds (top.removeFromRight (48).reduced (1, 1));
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
         g.setColour (Theme::inset);
@@ -687,16 +687,16 @@ public:
 
         auto header = getLocalBounds().reduced (8, 2).removeFromTop (headerHeight);
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        g.drawText ("LAYERS", header.removeFromLeft (50), juce::Justification::centredLeft);
-        g.setFont (juce::FontOptions (10.5f));
-        g.drawText (juce::String ((int) rows.size()) + " of " + juce::String (DrumMachine::maxLayers), header.removeFromLeft (48), juce::Justification::centredLeft);
+        g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+        g.drawText ("LAYERS", header.removeFromLeft (50), torq::Justification::centredLeft);
+        g.setFont (torq::FontOptions (10.5f));
+        g.drawText (torq::String ((int) rows.size()) + " of " + torq::String (DrumMachine::maxLayers), header.removeFromLeft (48), torq::Justification::centredLeft);
 
         // The last hit: its velocity and the layer it played, so a layer that does not sound can be told from a velocity that missed it.
         if (const auto hit = hitText(); hit.isNotEmpty())
         {
             g.setColour (hitRow >= 0 ? Theme::accentLight.interpolatedWith (Theme::textStrong, light * 0.6f) : Theme::warn);
-            g.drawText (hit, header.withRight (add.getX() - 4), juce::Justification::centredLeft);
+            g.drawText (hit, header.withRight (add.getX() - 4), torq::Justification::centredLeft);
         }
 
         auto list = listBounds();
@@ -704,8 +704,8 @@ public:
         if (rows.empty())
         {
             g.setColour (Theme::dimText);
-            g.setFont (juce::FontOptions (11.5f));
-            g.drawText ("Drop sounds here or on the pad: each becomes a layer", list, juce::Justification::centred);
+            g.setFont (torq::FontOptions (11.5f));
+            g.drawText ("Drop sounds here or on the pad: each becomes a layer", list, torq::Justification::centred);
             return;
         }
 
@@ -734,9 +734,9 @@ public:
                 g.drawRoundedRectangle (row.toFloat().reduced (1.5f, 1.0f), 3.0f, 1.0f);
             }
 
-            g.setFont (juce::FontOptions (10.5f));
+            g.setFont (torq::FontOptions (10.5f));
             g.setColour (Theme::dimText);
-            g.drawText (juce::String (i + 1), row.removeFromLeft (22), juce::Justification::centred);
+            g.drawText (torq::String (i + 1), row.removeFromLeft (22), torq::Justification::centred);
 
             // Its waveform.
             auto wave = row.removeFromLeft (waveWidth).reduced (0, 3).toFloat();
@@ -753,7 +753,7 @@ public:
                 for (size_t c = 0; c < shape.size(); ++c)
                 {
                     const auto top = mid - shape[c].second * half, bottom = mid - shape[c].first * half;
-                    g.fillRect (wave.getX() + w * (float) c, top, juce::jmax (1.0f, w), juce::jmax (1.0f, bottom - top));
+                    g.fillRect (wave.getX() + w * (float) c, top, torq::jmax (1.0f, w), torq::jmax (1.0f, bottom - top));
                 }
             }
 
@@ -765,21 +765,21 @@ public:
                 g.setColour (Theme::base.withAlpha (0.7f));
                 g.fillRoundedRectangle (cell.toFloat().reduced (1.0f, 3.0f), 3.0f);
                 g.setColour (Theme::accentLight);
-                g.drawText (juce::String (value), cell, juce::Justification::centred);
+                g.drawText (torq::String (value), cell, torq::Justification::centred);
             }
 
             g.setColour (Theme::dimText);
-            g.drawText ("-", dash, juce::Justification::centred);
+            g.drawText ("-", dash, torq::Justification::centred);
             row.removeFromRight (6);
             g.setColour (l.sample == nullptr ? Theme::warn : (i == selectedRow ? Theme::textStrong : Theme::text));
-            g.setFont (juce::FontOptions (11.5f));
-            g.drawText (nameOfLayer (l) + (l.sample == nullptr ? " (missing)" : ""), row, juce::Justification::centredLeft);
+            g.setFont (torq::FontOptions (11.5f));
+            g.drawText (nameOfLayer (l) + (l.sample == nullptr ? " (missing)" : ""), row, torq::Justification::centredLeft);
         }
 
         g.restoreState();
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const torq::MouseEvent& e) override
     {
         dragging = 0;
         const auto row = rowAt (e.getPosition());
@@ -800,19 +800,19 @@ public:
         reload();
     }
 
-    void mouseDrag (const juce::MouseEvent& e) override
+    void mouseDrag (const torq::MouseEvent& e) override
     {
-        if (dragging == 0 || ! juce::isPositiveAndBelow (selectedRow, (int) rows.size()))
+        if (dragging == 0 || ! torq::isPositiveAndBelow (selectedRow, (int) rows.size()))
             return;
 
         auto next = rows;
         auto& l = next[(size_t) selectedRow];
-        const auto value = juce::jlimit (1, 127, dragFrom - e.getDistanceFromDragStartY() / 2);
+        const auto value = torq::jlimit (1, 127, dragFrom - e.getDistanceFromDragStartY() / 2);
 
         if (dragging == 1)
-            l.lowVelocity = juce::jmin (value, l.highVelocity);
+            l.lowVelocity = torq::jmin (value, l.highVelocity);
         else
-            l.highVelocity = juce::jmax (value, l.lowVelocity);
+            l.highVelocity = torq::jmax (value, l.lowVelocity);
 
         if (l.lowVelocity == rows[(size_t) selectedRow].lowVelocity && l.highVelocity == rows[(size_t) selectedRow].highVelocity)
             return;
@@ -821,7 +821,7 @@ public:
         reload();
     }
 
-    void mouseDoubleClick (const juce::MouseEvent& e) override
+    void mouseDoubleClick (const torq::MouseEvent& e) override
     {
         const auto row = rowAt (e.getPosition());
 
@@ -835,31 +835,45 @@ public:
         reload();
     }
 
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
     {
-        const auto most = juce::jmax (0, (int) rows.size() - visibleRows());
-        const auto next = juce::jlimit (0, most, scroll - (wheel.deltaY > 0.0f ? 1 : wheel.deltaY < 0.0f ? -1 : 0));
-
-        if (next != scroll)
+        const auto most = torq::jmax (0, (int) rows.size() - visibleRows());
+        if (most <= 0 || std::abs (wheel.deltaY) <= 1.0e-6f)
         {
-            scroll = next;
-            repaint();
+            Component::mouseWheelMove (e, wheel);
+            return;
+        }
+        wheelAccumY -= wheel.deltaY * 6.0f;
+        const auto step = (int) wheelAccumY;
+        if (step != 0)
+        {
+            wheelAccumY -= (float) step;
+            const auto next = torq::jlimit (0, most, scroll + step);
+            if (next != scroll)
+            {
+                scroll = next;
+                repaint();
+            }
+            else
+            {
+                wheelAccumY = 0.0f;
+            }
         }
     }
 
 private:
     static constexpr int headerHeight = 22, rowHeight = 22, waveWidth = 84, velocityWidth = 34;
 
-    static juce::String nameOfLayer (const DrumMachine::Layer& l)
+    static torq::String nameOfLayer (const DrumMachine::Layer& l)
     {
-        return l.file != juce::File() ? l.file.getFileNameWithoutExtension() : l.sample != nullptr ? l.sample->name : juce::String ("Sample");
+        return l.file != torq::File() ? l.file.getFileNameWithoutExtension() : l.sample != nullptr ? l.sample->name : torq::String ("Sample");
     }
 
-    juce::Rectangle<int> listBounds() const         { return getLocalBounds().reduced (4, 2).withTrimmedTop (headerHeight + 2); }
-    int visibleRows() const                         { return juce::jmax (1, listBounds().getHeight() / rowHeight); }
-    juce::Rectangle<int> rowBounds (int row) const  { const auto list = listBounds(); return { list.getX(), list.getY() + (row - scroll) * rowHeight, list.getWidth(), rowHeight }; }
+    torq::Rectangle<int> listBounds() const         { return getLocalBounds().reduced (4, 2).withTrimmedTop (headerHeight + 2); }
+    int visibleRows() const                         { return torq::jmax (1, listBounds().getHeight() / rowHeight); }
+    torq::Rectangle<int> rowBounds (int row) const  { const auto list = listBounds(); return { list.getX(), list.getY() + (row - scroll) * rowHeight, list.getWidth(), rowHeight }; }
 
-    int rowAt (juce::Point<int> p) const
+    int rowAt (torq::Point<int> p) const
     {
         const auto list = listBounds();
 
@@ -872,11 +886,12 @@ private:
 
     BuiltInEffects::BasicDrumsProcessor& drums;
     int pad = 0;
-    juce::Colour colour;
+    torq::Colour colour;
     std::vector<DrumMachine::Layer> rows;
     std::vector<std::vector<std::pair<float, float>>> shapes;
-    juce::TextButton add { "Add..." }, remove { "-" }, up { juce::String::fromUTF8 ("\xe2\x96\xb2") }, down { juce::String::fromUTF8 ("\xe2\x96\xbc") }, spread { "Spread" };
+    torq::TextButton add { "Add..." }, remove { "-" }, up { torq::String::fromUTF8 ("\xe2\x96\xb2") }, down { torq::String::fromUTF8 ("\xe2\x96\xbc") }, spread { "Spread" };
     int selectedRow = -1, scroll = 0, dragging = 0, dragFrom = 0;
+    float wheelAccumY = 0.0f;
     int hitVelocity = 0, hitRow = -1;
     float light = 0.0f;
 };
@@ -987,44 +1002,19 @@ DrumMachineEditor::DrumMachineEditor (BuiltInEffects::BasicDrumsProcessor& p)
     };
     soundPanel.addAndMakeVisible (type);
 
-    juce::StringArray kitNames;
+    torq::StringArray kitNames;
 
     for (auto& kit : DrumMachine::kits())
         kitNames.add (kit.name);
 
     kits.setChoices (kitNames);
-    if (const auto fi = DrumMachine::kitIndex (drums.getKitName()); fi >= 0)
-        kits.setIndex (fi, false);
-    else if (drums.getKitName().isNotEmpty())
-        kits.setDisplayText (drums.getKitName());
+    kits.setIndex (torq::jmax (0, DrumMachine::kitIndex (drums.getKitName())), false);
     kits.onChange = [this] (int i)
     {
-        browseGroup = BrowseGroup::factory;
-        browseIndex = -1;
-        currentMaschineFile = juce::File();
-        currentMaschineHasPattern = false;
         drums.applyKit (DrumMachine::kits()[(size_t) i]);
         showSelected();
     };
-    kits.onShowMenu = [this] { showKitsMenu(); };
-    kits.onStep = [this] (int by) -> bool
-    {
-        if (browseGroup == BrowseGroup::factory)
-            return false;
-        const bool isMaschine = (browseGroup == BrowseGroup::maschine);
-        const auto list = (isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery()).kits();
-        if (list.empty())
-        {
-            browseGroup = BrowseGroup::factory;
-            browseIndex = -1;
-            return false;
-        }
-        const int n = (int) list.size();
-        const int next = ((browseIndex < 0 ? 0 : browseIndex) + by + n) % n;
-        loadImportedLibraryKit (isMaschine, next);
-        return true;
-    };
-    kits.setTooltip ("Factory kits, Maschine Imported, and Battery 4 Imported kits (arrows step through the active group)");
+    kits.setTooltip ("The factory kits: every sound's settings, its effects, and the bus and space at once");
     kitPanel.addAndMakeVisible (kits);
     kitPanel.addAndMakeVisible (presets);
 
@@ -1050,7 +1040,7 @@ DrumMachineEditor::DrumMachineEditor (BuiltInEffects::BasicDrumsProcessor& p)
     delayTime.attach (drums.delayTimeParameter());
     delayTime.setTooltip ("The delay's time in beats of the song's tempo; each echo goes left, then right");
 
-    for (juce::Component* c : { (juce::Component*) &reverbSize, (juce::Component*) &delayTime, (juce::Component*) &feedback })
+    for (torq::Component* c : { (torq::Component*) &reverbSize, (torq::Component*) &delayTime, (torq::Component*) &feedback })
         spacePanel.addAndMakeVisible (*c);
 
     setSize (windowWidth, windowHeight);
@@ -1075,21 +1065,21 @@ const std::array<Sound, (size_t) DrumMachine::numSounds>& DrumMachineEditor::pad
     return order;
 }
 
-juce::Colour DrumMachineEditor::colourOf (Sound s)
+torq::Colour DrumMachineEditor::colourOf (Sound s)
 {
     // Like the track colours, the same in every theme: they mean the family.
     switch (s)
     {
-        case Sound::kick:                                                     return juce::Colour (0xffe8604c);
-        case Sound::snare: case Sound::clap: case Sound::rim:                 return juce::Colour (0xffe9a23b);
-        case Sound::closedHat: case Sound::pedalHat: case Sound::openHat:     return juce::Colour (0xff2fb8a6);
-        case Sound::lowTom: case Sound::midTom: case Sound::highTom:          return juce::Colour (0xffa678e0);
+        case Sound::kick:                                                     return torq::Colour (0xffe8604c);
+        case Sound::snare: case Sound::clap: case Sound::rim:                 return torq::Colour (0xffe9a23b);
+        case Sound::closedHat: case Sound::pedalHat: case Sound::openHat:     return torq::Colour (0xff2fb8a6);
+        case Sound::lowTom: case Sound::midTom: case Sound::highTom:          return torq::Colour (0xffa678e0);
         case Sound::crash: case Sound::ride: case Sound::rideBell:
-        case Sound::china: case Sound::splash:                                return juce::Colour (0xff4f9be8);
+        case Sound::china: case Sound::splash:                                return torq::Colour (0xff4f9be8);
         case Sound::cowbell: case Sound::tambourine: case Sound::shaker: case Sound::vibraslap:
         case Sound::bongo: case Sound::muteConga: case Sound::openConga: case Sound::timbale:
         case Sound::agogo: case Sound::whistle: case Sound::guiro: case Sound::claves:
-        case Sound::woodBlock: case Sound::cuica: case Sound::triangle:       return juce::Colour (0xff7cc35a);
+        case Sound::woodBlock: case Sound::cuica: case Sound::triangle:       return torq::Colour (0xff7cc35a);
         case Sound::count:                                                    break;
     }
 
@@ -1101,7 +1091,7 @@ int DrumMachineEditor::padAtPlace (size_t place) const
     return place < padOrder().size() ? (int) padOrder()[place] : (int) place;
 }
 
-juce::Colour DrumMachineEditor::colourOfPad (int pad) const
+torq::Colour DrumMachineEditor::colourOfPad (int pad) const
 {
     // The colour given to it (a sound's pad shows its own only while it plays samples); else its
     // family's, or for a user pad a quiet slate.
@@ -1110,7 +1100,7 @@ juce::Colour DrumMachineEditor::colourOfPad (int pad) const
     if (! own.isTransparent())
         return own;
 
-    return pad < DrumMachine::numSounds ? colourOf ((Sound) pad) : juce::Colour (0xff8f9bb3);
+    return pad < DrumMachine::numSounds ? colourOf ((Sound) pad) : torq::Colour (0xff8f9bb3);
 }
 
 void DrumMachineEditor::describePads()
@@ -1122,12 +1112,12 @@ void DrumMachineEditor::describePads()
         const auto pad = padAtPlace (place);
         const auto user = pad >= DrumMachine::numSounds;
         const auto note = drums.getPadNote (pad);
-        pads[place]->describe (drums.getPadName (pad), user ? juce::String (note) + " " + noteName (note) : notesOf ((Sound) pad), colourOfPad (pad),
+        pads[place]->describe (drums.getPadName (pad), user ? torq::String (note) + " " + noteName (note) : notesOf ((Sound) pad), colourOfPad (pad),
                                user && drums.getSource (pad) == 0 && (held == nullptr || held->pads[(size_t) pad].empty()));
     }
 }
 
-juce::String DrumMachineEditor::getPadText (int pad) const
+torq::String DrumMachineEditor::getPadText (int pad) const
 {
     for (size_t place = 0; place < pads.size(); ++place)
         if (padAtPlace (place) == pad)
@@ -1142,7 +1132,7 @@ void DrumMachineEditor::clickPad (int pad)
     selectPad (pad);
 }
 
-juce::Rectangle<int> DrumMachineEditor::padBounds (int pad) const
+torq::Rectangle<int> DrumMachineEditor::padBounds (int pad) const
 {
     for (size_t place = 0; place < pads.size(); ++place)
         if (padAtPlace (place) == pad)
@@ -1153,7 +1143,7 @@ juce::Rectangle<int> DrumMachineEditor::padBounds (int pad) const
 
 void DrumMachineEditor::selectPad (int pad)
 {
-    selectedPad = juce::jlimit (0, DrumMachine::numPads - 1, pad);
+    selectedPad = torq::jlimit (0, DrumMachine::numPads - 1, pad);
 
     if (selectedPad < DrumMachine::numSounds)
         selected = (Sound) selectedPad;
@@ -1202,8 +1192,8 @@ void DrumMachineEditor::showSelected()
     // for a Sample its layers and its own three controls.
     {
         // In its menu the sources come under their families.
-        std::vector<std::pair<int, juce::String>> sections;
-        juce::String family;
+        std::vector<std::pair<int, torq::String>> sections;
+        torq::String family;
 
         for (int s = 1; s <= DrumMachine::numSources; ++s)
             if (const auto& info = DrumMachine::sourceInfo (s); family != info.family)
@@ -1290,7 +1280,7 @@ void DrumMachineEditor::refreshPicture (bool force)
     hasPicture = true;
 
     // As long as its decay says, or for a sample that plays whole, as long as its longest layer.
-    auto guess = juce::jlimit (0.05, 6.5, settingsOf (now).decay * 0.00125 + 0.06);
+    auto guess = torq::jlimit (0.05, 6.5, settingsOf (now).decay * 0.00125 + 0.06);
 
     if (drums.playsSamples (selectedPad))
     {
@@ -1298,9 +1288,9 @@ void DrumMachineEditor::refreshPicture (bool force)
 
         for (auto& l : drums.getLayers (selectedPad))
             if (l.sample != nullptr)
-                longest = juce::jmax (longest, (double) l.sample->getNumFrames() / l.sample->rate);
+                longest = torq::jmax (longest, (double) l.sample->getNumFrames() / l.sample->rate);
 
-        guess = juce::jmin (guess, longest * 4.0 + 0.1);
+        guess = torq::jmin (guess, longest * 4.0 + 0.1);
     }
 
     const auto hit = DrumMachine::Engine::renderPad (now, selectedPad, pictureRate, guess, drums.getSamples());
@@ -1309,12 +1299,12 @@ void DrumMachineEditor::refreshPicture (bool force)
     effects->soundChanged (pictureSeconds);
 }
 
-juce::String DrumMachineEditor::getKitText() const
+torq::String DrumMachineEditor::getKitText() const
 {
     return drums.getKitName() + (drums.kitModified() ? " (edited)" : "");
 }
 
-juce::String DrumMachineEditor::getTypeText() const
+torq::String DrumMachineEditor::getTypeText() const
 {
     return type.getText();
 }
@@ -1332,10 +1322,10 @@ int DrumMachineEditor::typeIndexNow() const
     return selectedPad >= DrumMachine::numSounds ? 0 : drums.typeParameter (selected)->getIndex();
 }
 
-juce::StringArray DrumMachineEditor::typeChoices() const
+torq::StringArray DrumMachineEditor::typeChoices() const
 {
     // The pad's own choices (a sound's types; for a user pad, Sample), then the sources.
-    auto choices = selectedPad >= DrumMachine::numSounds ? juce::StringArray { "Sample" } : DrumMachine::typeNamesFor (selected);
+    auto choices = selectedPad >= DrumMachine::numSounds ? torq::StringArray { "Sample" } : DrumMachine::typeNamesFor (selected);
 
     for (int s = 1; s <= DrumMachine::numSources; ++s)
         choices.add (DrumMachine::sourceInfo (s).name);
@@ -1343,7 +1333,7 @@ juce::StringArray DrumMachineEditor::typeChoices() const
     return choices;
 }
 
-bool DrumMachineEditor::chooseType (const juce::String& name)
+bool DrumMachineEditor::chooseType (const torq::String& name)
 {
     const auto index = typeChoices().indexOf (name);
 
@@ -1355,17 +1345,17 @@ bool DrumMachineEditor::chooseType (const juce::String& name)
 }
 
 int DrumMachineEditor::getNumLayersShown() const            { return layers->getNumRows(); }
-juce::String DrumMachineEditor::getLayerText (int row) const { return layers->rowText (row); }
+torq::String DrumMachineEditor::getLayerText (int row) const { return layers->rowText (row); }
 bool DrumMachineEditor::showsLayers() const                 { return layers->isVisible(); }
 void DrumMachineEditor::selectLayer (int row)               { layers->select (row); }
-void DrumMachineEditor::pressLayerButton (const juce::String& which)    { layers->press (which); }
+void DrumMachineEditor::pressLayerButton (const torq::String& which)    { layers->press (which); }
 int DrumMachineEditor::getLitLayer() const                  { return layers->getLitRow(); }
-juce::String DrumMachineEditor::getHitText() const          { return layers->hitText(); }
+torq::String DrumMachineEditor::getHitText() const          { return layers->hitText(); }
 
-void DrumMachineEditor::say (const juce::String& text)
+void DrumMachineEditor::say (const torq::String& text)
 {
     message = text;
-    messageUntil = juce::Time::getMillisecondCounterHiRes() + 9000.0;
+    messageUntil = torq::Time::getMillisecondCounterHiRes() + 9000.0;
     repaint();
 }
 
@@ -1382,7 +1372,7 @@ void DrumMachineEditor::markSampledPads()
 }
 
 //==============================================================================
-std::optional<int> DrumMachineEditor::padAt (juce::Point<int> p) const
+std::optional<int> DrumMachineEditor::padAt (torq::Point<int> p) const
 {
     for (size_t place = 0; place < pads.size(); ++place)
         if ((pads[place]->getBounds() + padPanel.getPosition()).contains (p))
@@ -1407,7 +1397,7 @@ void DrumMachineEditor::setDropTarget (std::optional<int> s)
     repaint();
 }
 
-void DrumMachineEditor::changeUserPad (int pad, const juce::String& what, int value)
+void DrumMachineEditor::changeUserPad (int pad, const torq::String& what, int value)
 {
     const auto user = pad >= DrumMachine::numSounds;
 
@@ -1422,27 +1412,27 @@ void DrumMachineEditor::changeUserPad (int pad, const juce::String& what, int va
     else if (what == "note" && user)
         drums.setPadNote (pad, value);
     else if (what == "colour")
-        drums.setPadColour (pad, value == 0 ? juce::Colour() : juce::Colour ((juce::uint32) value));
+        drums.setPadColour (pad, value == 0 ? torq::Colour() : torq::Colour ((torq::uint32) value));
     else if (what == "choke")
         drums.setChoke (pad, value);
 
     showSelected();
 }
 
-juce::String DrumMachineEditor::getChokeText() const
+torq::String DrumMachineEditor::getChokeText() const
 {
     // The group built in that a sound is in, then the user's group with who else is in it.
     const auto user = selectedPad >= DrumMachine::numSounds;
     const auto group = drums.getChoke (selectedPad);
-    juce::String builtIn;
+    torq::String builtIn;
 
     if (! user && (selected == Sound::closedHat || selected == Sound::pedalHat || selected == Sound::openHat || selected == Sound::triangle || selected == Sound::cuica))
         builtIn = chokesOf (selected);
 
     if (group == 0)
-        return builtIn.isNotEmpty() ? builtIn : user ? juce::String ("Plays with whatever else is on its note; a hit struck again fades the last") : chokesOf (selected);
+        return builtIn.isNotEmpty() ? builtIn : user ? torq::String ("Plays with whatever else is on its note; a hit struck again fades the last") : chokesOf (selected);
 
-    juce::StringArray others;
+    torq::StringArray others;
 
     for (int pad = 0; pad < DrumMachine::numPads; ++pad)
         if (pad != selectedPad && drums.getChoke (pad) == group)
@@ -1453,11 +1443,11 @@ juce::String DrumMachineEditor::getChokeText() const
     if (more > 0)
     {
         others.removeRange (2, more);
-        others.add (juce::String (more) + " more");
+        others.add (torq::String (more) + " more");
     }
 
-    return (builtIn.isNotEmpty() ? builtIn + "; " : juce::String()) + "Choke group " + juce::String (group)
-         + (others.isEmpty() ? juce::String (", alone in it") : " with " + others.joinIntoString (", "));
+    return (builtIn.isNotEmpty() ? builtIn + "; " : torq::String()) + "Choke group " + torq::String (group)
+         + (others.isEmpty() ? torq::String (", alone in it") : " with " + others.joinIntoString (", "));
 }
 
 void DrumMachineEditor::showPadMenu (int pad)
@@ -1466,33 +1456,33 @@ void DrumMachineEditor::showPadMenu (int pad)
 
     // A sound's pad is renamed and coloured while it plays samples (its note is its own); any pad can be in a choke group.
     const auto named = user || drums.playsSamples (pad) || drums.getSource (pad) > 0;
-    juce::PopupMenu chokeMenu;
+    torq::PopupMenu chokeMenu;
     const auto group = drums.getChoke (pad);
     chokeMenu.addItem (3000, "None", true, group == 0);
 
     for (int g = 1; g <= DrumMachine::numChokeGroups; ++g)
     {
-        juce::StringArray in;
+        torq::StringArray in;
 
         for (int other = 0; other < DrumMachine::numPads; ++other)
             if (other != pad && drums.getChoke (other) == g)
                 in.add (drums.getPadName (other));
 
-        chokeMenu.addItem (3000 + g, "Group " + juce::String (g) + (in.isEmpty() ? juce::String() : "   with " + in.joinIntoString (", ")), true, group == g);
+        chokeMenu.addItem (3000 + g, "Group " + torq::String (g) + (in.isEmpty() ? torq::String() : "   with " + in.joinIntoString (", ")), true, group == g);
     }
 
     // The notes by octave, each with the sound or pads already on it; and a few colours.
-    juce::PopupMenu notes;
+    torq::PopupMenu notes;
     const auto now = drums.getPadNote (pad);
 
     for (int octave = 0; octave < 11; ++octave)
     {
-        juce::PopupMenu sub;
+        torq::PopupMenu sub;
         auto holdsNow = false;
 
-        for (int note = octave * 12; note < juce::jmin (128, octave * 12 + 12); ++note)
+        for (int note = octave * 12; note < torq::jmin (128, octave * 12 + 12); ++note)
         {
-            juce::StringArray on;
+            torq::StringArray on;
 
             if (const auto sound = DrumMachine::soundFor (note))
                 on.add (DrumMachine::nameOf (*sound));
@@ -1501,31 +1491,31 @@ void DrumMachineEditor::showPadMenu (int pad)
                 if (other != pad && drums.getPadNote (other) == note && ! drums.getLayers (other).empty())
                     on.add (drums.getPadName (other));
 
-            sub.addItem (1000 + note, juce::String (note) + "  " + noteName (note) + (on.isEmpty() ? juce::String() : "   with " + on.joinIntoString (", ")), true, note == now);
+            sub.addItem (1000 + note, torq::String (note) + "  " + noteName (note) + (on.isEmpty() ? torq::String() : "   with " + on.joinIntoString (", ")), true, note == now);
             holdsNow = holdsNow || note == now;
         }
 
-        notes.addSubMenu (noteName (octave * 12) + " to " + noteName (juce::jmin (127, octave * 12 + 11)), sub, true, nullptr, holdsNow);
+        notes.addSubMenu (noteName (octave * 12) + " to " + noteName (torq::jmin (127, octave * 12 + 11)), sub, true, nullptr, holdsNow);
     }
 
-    static const std::pair<const char*, juce::uint32> colours[] { { "Red", 0xffe8604c }, { "Orange", 0xffe9a23b }, { "Yellow", 0xffd9c545 }, { "Green", 0xff7cc35a },
+    static const std::pair<const char*, torq::uint32> colours[] { { "Red", 0xffe8604c }, { "Orange", 0xffe9a23b }, { "Yellow", 0xffd9c545 }, { "Green", 0xff7cc35a },
                                                                   { "Teal", 0xff2fb8a6 }, { "Blue", 0xff4f9be8 }, { "Purple", 0xffa678e0 }, { "Pink", 0xffe07ab0 } };
-    juce::PopupMenu colourMenu;
+    torq::PopupMenu colourMenu;
     const auto own = drums.getPadColour (pad);
     colourMenu.addItem (2000, "None", true, own.isTransparent());
 
     for (int i = 0; i < (int) std::size (colours); ++i)
-        colourMenu.addItem (2001 + i, colours[i].first, true, own == juce::Colour (colours[i].second));
+        colourMenu.addItem (2001 + i, colours[i].first, true, own == torq::Colour (colours[i].second));
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addSectionHeader (drums.getPadName (pad));
     menu.addItem (1, "Rename...", named);
 
     if (user)
-        menu.addSubMenu ("Note (" + juce::String (now) + " " + noteName (now) + ")", notes);
+        menu.addSubMenu ("Note (" + torq::String (now) + " " + noteName (now) + ")", notes);
 
     menu.addSubMenu ("Colour", colourMenu, named);
-    menu.addSubMenu (group == 0 ? juce::String ("Choke Group") : "Choke Group (" + juce::String (group) + ")", chokeMenu);
+    menu.addSubMenu (group == 0 ? torq::String ("Choke Group") : "Choke Group (" + torq::String (group) + ")", chokeMenu);
     menu.addSeparator();
 
     if (user)
@@ -1535,19 +1525,19 @@ void DrumMachineEditor::showPadMenu (int pad)
     else
         menu.addItem (2, "A name and a colour of its own: set its type to Sample", false);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (padBounds (pad) + getScreenPosition()),
-                        [safe = juce::Component::SafePointer<DrumMachineEditor> (this), pad] (int chosen)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetScreenArea (padBounds (pad) + getScreenPosition()),
+                        [safe = torq::Component::SafePointer<DrumMachineEditor> (this), pad] (int chosen)
     {
         if (safe == nullptr || chosen == 0)
             return;
 
         if (chosen == 1)
         {
-            auto* box = new juce::AlertWindow ("Rename " + safe->drums.getPadName (pad), {}, juce::MessageBoxIconType::NoIcon, safe.getComponent());
+            auto* box = new torq::AlertWindow ("Rename " + safe->drums.getPadName (pad), {}, torq::MessageBoxIconType::NoIcon, safe.getComponent());
             box->addTextEditor ("name", safe->drums.getPadName (pad));
-            box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-            box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, box, pad] (int result)
+            box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+            box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box, pad] (int result)
             {
                 if (safe != nullptr && result == 1)
                 {
@@ -1567,7 +1557,7 @@ void DrumMachineEditor::showPadMenu (int pad)
     });
 }
 
-bool DrumMachineEditor::addFiles (int s, const juce::Array<juce::File>& sounds)
+bool DrumMachineEditor::addFiles (int s, const torq::Array<torq::File>& sounds)
 {
     const auto before = drums.getLayers (s).size();
     const auto error = drums.addFiles (s, sounds);
@@ -1579,23 +1569,23 @@ bool DrumMachineEditor::addFiles (int s, const juce::Array<juce::File>& sounds)
     return drums.getLayers (s).size() > before;
 }
 
-bool DrumMachineEditor::isInterestedInFileDrag (const juce::StringArray& dragged)
+bool DrumMachineEditor::isInterestedInFileDrag (const torq::StringArray& dragged)
 {
     for (auto& f : dragged)
-        if (juce::File (f).hasFileExtension (soundFileTypes) || DrumKitImport::isBatteryKit (juce::File (f))
-            || DrumKitImport::isMaschineKit (juce::File (f)) || DrumKitImport::isMpcKit (juce::File (f)) || juce::File (f).isDirectory())
+        if (torq::File (f).hasFileExtension (soundFileTypes) || DrumKitImport::isBatteryKit (torq::File (f))
+            || DrumKitImport::isMaschineKit (torq::File (f)) || DrumKitImport::isMpcKit (torq::File (f)) || torq::File (f).isDirectory())
             return true;
 
     return false;
 }
 
-void DrumMachineEditor::fileDragMove (const juce::StringArray&, int x, int y)      { setDropTarget (padAt ({ x, y })); }
-void DrumMachineEditor::fileDragExit (const juce::StringArray&)                    { setDropTarget ({}); }
+void DrumMachineEditor::fileDragMove (const torq::StringArray&, int x, int y)      { setDropTarget (padAt ({ x, y })); }
+void DrumMachineEditor::fileDragExit (const torq::StringArray&)                    { setDropTarget ({}); }
 
-void DrumMachineEditor::filesDropped (const juce::StringArray& dropped, int x, int y)
+void DrumMachineEditor::filesDropped (const torq::StringArray& dropped, int x, int y)
 {
     // A Battery, Maschine, MPC kit, or folder of sounds dropped anywhere on the window is imported, in place of the kit here.
-    if (const juce::File one (dropped[0]); dropped.size() == 1 && (DrumKitImport::isBatteryKit (one) || DrumKitImport::isMaschineKit (one) || DrumKitImport::isMpcKit (one) || one.isDirectory()))
+    if (const torq::File one (dropped[0]); dropped.size() == 1 && (DrumKitImport::isBatteryKit (one) || DrumKitImport::isMaschineKit (one) || DrumKitImport::isMpcKit (one) || one.isDirectory()))
     {
         setDropTarget ({});
         importKit (one, one.isDirectory(), DrumKitImport::isMaschineKit (one), DrumKitImport::isMpcKit (one));
@@ -1611,11 +1601,11 @@ void DrumMachineEditor::filesDropped (const juce::StringArray& dropped, int x, i
         return;
     }
 
-    juce::Array<juce::File> sounds;
+    torq::Array<torq::File> sounds;
 
     for (auto& f : dropped)
-        if (juce::File (f).hasFileExtension (soundFileTypes))
-            sounds.add (juce::File (f));
+        if (torq::File (f).hasFileExtension (soundFileTypes))
+            sounds.add (torq::File (f));
 
     addFiles (*to, sounds);
 }
@@ -1643,12 +1633,12 @@ void DrumMachineEditor::itemDropped (const SourceDetails& details)
     // A saved file as it stands is sampled where it is; anything else is written to the Samples folder first.
     auto file = sound->file;
 
-    if (file == juce::File())
+    if (file == torq::File())
     {
-        juce::String error;
+        torq::String error;
         file = Sampler::writeSample (sound->audio, sound->sampleRate, sound->name, sound->markers, error);
 
-        if (file == juce::File())
+        if (file == torq::File())
         {
             say (error);
             return;
@@ -1660,18 +1650,18 @@ void DrumMachineEditor::itemDropped (const SourceDetails& details)
 
 void DrumMachineEditor::chooseSamples()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose sounds for " + drums.getPadName (selectedPad), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [safe = juce::Component::SafePointer<DrumMachineEditor> (this), to = selectedPad] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Choose sounds for " + drums.getPadName (selectedPad), torq::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [safe = torq::Component::SafePointer<DrumMachineEditor> (this), to = selectedPad] (const torq::FileChooser& c)
                           {
                               if (safe != nullptr && ! c.getResults().isEmpty())
                                   safe->addFiles (to, c.getResults());
                           });
 }
 
-void DrumMachineEditor::importKit (const juce::File& from, bool folder, bool maschine, bool mpc)
+void DrumMachineEditor::importKit (const torq::File& from, bool folder, bool maschine, bool mpc)
 {
-    const auto done = [safe = juce::Component::SafePointer<DrumMachineEditor> (this)] (const juce::String& said)
+    const auto done = [safe = torq::Component::SafePointer<DrumMachineEditor> (this)] (const torq::String& said)
     {
         if (safe != nullptr)
         {
@@ -1690,339 +1680,59 @@ void DrumMachineEditor::importKit (const juce::File& from, bool folder, bool mas
         DrumKitImport::importBatteryKit (*this, drums, chooser, done, from);
 }
 
-void DrumMachineEditor::loadImportedLibraryKit (bool isMaschine, int index)
-{
-    auto& lib = isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery();
-    const auto list = lib.kits();
-    if (! juce::isPositiveAndBelow (index, (int) list.size()))
-        return;
-
-    const auto& entry = list[(size_t) index];
-    const auto kind = isMaschine ? DrumKitImport::LibraryKind::maschine : DrumKitImport::LibraryKind::battery;
-    const juce::File file (entry.path);
-
-    juce::String status;
-    bool hasPattern = false;
-    const auto err = DrumKitImport::loadImportedKitNow (drums, kind, file, status, hasPattern);
-    if (err.isNotEmpty())
-    {
-        say (err);
-        return;
-    }
-
-    browseGroup = isMaschine ? BrowseGroup::maschine : BrowseGroup::battery;
-    browseIndex = index;
-    currentMaschineFile = isMaschine ? file : juce::File();
-    currentMaschineHasPattern = isMaschine && hasPattern;
-    kits.setDisplayText (entry.name);
-    showSelected();
-    say (status);
-}
-
-void DrumMachineEditor::askImportAllLibraryKits (bool isMaschine, bool pickCustomFolder)
-{
-    const auto kind = isMaschine ? DrumKitImport::LibraryKind::maschine : DrumKitImport::LibraryKind::battery;
-    const juce::String label = isMaschine ? "Maschine" : "Battery 4";
-    const juce::String groupName = isMaschine ? "Maschine Imported" : "Battery 4 Imported";
-
-    const auto runScan = [safe = juce::Component::SafePointer<DrumMachineEditor> (this), isMaschine, label, groupName]
-                         (juce::Array<juce::File> folders, bool merge)
-    {
-        if (folders.isEmpty()) return;
-        if (safe != nullptr)
-            safe->say ("Scanning local " + label + " kits...");
-
-        juce::Thread::launch ([safe, isMaschine, label, groupName, folders, merge]()
-        {
-            auto& lib = isMaschine ? DrumKitImport::ImportedLibrary::maschine() : DrumKitImport::ImportedLibrary::battery();
-            const int total = lib.importFolders (folders, merge);
-            const auto list = lib.kits();
-            std::set<juce::String> banks;
-            for (const auto& k : list) banks.insert (k.bank);
-
-            juce::MessageManager::callAsync ([safe, total, numBanks = (int) banks.size(), label, groupName]()
-            {
-                const auto msg = total > 0
-                    ? "Indexed " + juce::String (total) + " " + label + " kit" + (total == 1 ? "" : "s")
-                        + " across " + juce::String (numBanks) + " expansion" + (numBanks == 1 ? "" : "s")
-                        + " into \"" + groupName + "\".\n\nKits and samples stay in place on your drive and load on demand."
-                    : "No " + label + " kit files were found in the selected folder.";
-                if (safe != nullptr)
-                    safe->say (total > 0 ? ("Indexed " + juce::String (total) + " " + label + " kits into " + groupName + ".")
-                                         : ("No " + label + " kits found."));
-                juce::AlertWindow::showMessageBoxAsync (total > 0 ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
-                                                        groupName, msg);
-            });
-        });
-    };
-
-    if (! pickCustomFolder)
-    {
-        const auto detected = DrumKitImport::defaultLocalLibraryFolders (kind);
-        if (! detected.isEmpty())
-        {
-            runScan (detected, false);
-            return;
-        }
-    }
-
-    const auto startDir = juce::File ("/Users/Shared").isDirectory()
-                        ? juce::File ("/Users/Shared")
-                        : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Select " + label + " Kits Folder", startDir);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [runScan, pickCustomFolder] (const juce::FileChooser& c)
-    {
-        const auto dir = c.getResult();
-        if (dir.isDirectory())
-            runScan ({ dir }, pickCustomFolder);
-    });
-}
-
-void DrumMachineEditor::showKitsMenu()
-{
-    constexpr int maschineIds = 1000000, batteryIds = 2000000;
-    constexpr int importAllMaschineId = 3000001, addMaschineFolderId = 3000002, clearMaschineId = 3000003;
-    constexpr int importAllBatteryId  = 3000004, addBatteryFolderId  = 3000005, clearBatteryId  = 3000006;
-
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("Factory Kits");
-    const auto& factory = DrumMachine::kits();
-    for (int i = 0; i < (int) factory.size(); ++i)
-        menu.addItem (i + 1, factory[(size_t) i].name, true, browseGroup == BrowseGroup::factory && i == kits.getIndex());
-
-    auto buildLibrarySubMenu = [&] (const std::vector<DrumKitImport::IndexedKit>& list, int idBase, BrowseGroup group,
-                                    int importAllId, int addFolderId, int clearId,
-                                    const juce::String& label, bool& outTicked)
-    {
-        juce::PopupMenu sub;
-        outTicked = false;
-        if (list.empty())
-        {
-            sub.addItem (-1, "None yet: click Import All " + label + " Kits...", false);
-        }
-        else
-        {
-            auto addPaged = [&] (juce::PopupMenu& target, const std::vector<int>& indices, bool& holdsCur)
-            {
-                constexpr int pageSize = 30;
-                if ((int) indices.size() <= pageSize)
-                {
-                    for (int idx : indices)
-                    {
-                        const bool isCur = (browseGroup == group && idx == browseIndex);
-                        holdsCur = holdsCur || isCur;
-                        target.addItem (idBase + 1 + idx, list[(size_t) idx].name, true, isCur);
-                    }
-                    return;
-                }
-                for (size_t p = 0; p < indices.size(); p += pageSize)
-                {
-                    const size_t end = std::min (indices.size(), p + pageSize);
-                    juce::PopupMenu pageMenu;
-                    bool pageCur = false;
-                    for (size_t k = p; k < end; ++k)
-                    {
-                        const int idx = indices[k];
-                        const bool isCur = (browseGroup == group && idx == browseIndex);
-                        pageCur = pageCur || isCur;
-                        pageMenu.addItem (idBase + 1 + idx, list[(size_t) idx].name, true, isCur);
-                    }
-                    holdsCur = holdsCur || pageCur;
-                    const auto first = list[(size_t) indices[p]].name.substring (0, 3).toUpperCase();
-                    const auto last  = list[(size_t) indices[end - 1]].name.substring (0, 3).toUpperCase();
-                    target.addSubMenu (first + " - " + last + " (" + juce::String ((int) (end - p)) + ")", pageMenu, true, nullptr, pageCur);
-                }
-            };
-
-            for (size_t bf = 0; bf < list.size();)
-            {
-                const auto& bankName = list[bf].bank;
-                size_t bt = bf;
-                while (bt < list.size() && list[bt].bank == bankName) ++bt;
-
-                // Count categories within this bank
-                int catCount = 0;
-                for (size_t i = bf; i < bt;)
-                {
-                    ++catCount;
-                    const auto& c = list[i].category;
-                    while (i < bt && list[i].category == c) ++i;
-                }
-
-                juce::PopupMenu bankMenu;
-                bool bankCur = false;
-                if (catCount == 1)
-                {
-                    std::vector<int> allInBank;
-                    allInBank.reserve (bt - bf);
-                    for (size_t i = bf; i < bt; ++i) allInBank.push_back ((int) i);
-                    addPaged (bankMenu, allInBank, bankCur);
-                }
-                else
-                {
-                    for (size_t cf = bf; cf < bt;)
-                    {
-                        const auto& catName = list[cf].category;
-                        std::vector<int> catIndices;
-                        while (cf < bt && list[cf].category == catName)
-                            catIndices.push_back ((int) cf++);
-
-                        juce::PopupMenu catMenu;
-                        bool catCur = false;
-                        addPaged (catMenu, catIndices, catCur);
-                        bankCur = bankCur || catCur;
-                        bankMenu.addSubMenu (catName + " (" + juce::String ((int) catIndices.size()) + ")", catMenu, true, nullptr, catCur);
-                    }
-                }
-                outTicked = outTicked || bankCur;
-                sub.addSubMenu (bankName + " (" + juce::String ((int) (bt - bf)) + ")", bankMenu, true, nullptr, bankCur);
-                bf = bt;
-            }
-        }
-        sub.addSeparator();
-        sub.addItem (importAllId, list.empty() ? ("Import All " + label + " Kits...") : ("Rescan All " + label + " Kits..."));
-        sub.addItem (addFolderId, "Add " + label + " Folder...");
-        if (! list.empty())
-            sub.addItem (clearId, "Clear " + label + " Imported");
-        return sub;
-    };
-
-    const auto maschineKits = DrumKitImport::ImportedLibrary::maschine().kits();
-    const auto batteryKits  = DrumKitImport::ImportedLibrary::battery().kits();
-
-    menu.addSeparator();
-    bool maschineTicked = false, batteryTicked = false;
-    const auto mSub = buildLibrarySubMenu (maschineKits, maschineIds, BrowseGroup::maschine,
-                                           importAllMaschineId, addMaschineFolderId, clearMaschineId, "Maschine", maschineTicked);
-    const auto bSub = buildLibrarySubMenu (batteryKits, batteryIds, BrowseGroup::battery,
-                                           importAllBatteryId, addBatteryFolderId, clearBatteryId, "Battery 4", batteryTicked);
-
-    menu.addSubMenu (maschineKits.empty() ? "Maschine Imported" : "Maschine Imported (" + juce::String ((int) maschineKits.size()) + ")",
-                     mSub, true, nullptr, maschineTicked);
-    menu.addSubMenu (batteryKits.empty() ? "Battery 4 Imported" : "Battery 4 Imported (" + juce::String ((int) batteryKits.size()) + ")",
-                     bSub, true, nullptr, batteryTicked);
-
-    menu.addSeparator();
-    menu.addItem (importAllMaschineId, "Import All Maschine Kits...");
-    menu.addItem (importAllBatteryId,  "Import All Battery 4 Kits...");
-
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (kits).withMinimumWidth (kits.getWidth()),
-                        [safe = juce::Component::SafePointer<DrumMachineEditor> (this)] (int chosen)
-    {
-        if (safe == nullptr || chosen <= 0)
-            return;
-        auto& self = *safe;
-        if (chosen == importAllMaschineId) { self.askImportAllLibraryKits (true, false); return; }
-        if (chosen == addMaschineFolderId) { self.askImportAllLibraryKits (true, true); return; }
-        if (chosen == clearMaschineId)
-        {
-            DrumKitImport::ImportedLibrary::maschine().clear();
-            if (self.browseGroup == BrowseGroup::maschine) { self.browseGroup = BrowseGroup::factory; self.browseIndex = -1; }
-            self.say ("Cleared Maschine Imported kit index.");
-            return;
-        }
-        if (chosen == importAllBatteryId)  { self.askImportAllLibraryKits (false, false); return; }
-        if (chosen == addBatteryFolderId)  { self.askImportAllLibraryKits (false, true); return; }
-        if (chosen == clearBatteryId)
-        {
-            DrumKitImport::ImportedLibrary::battery().clear();
-            if (self.browseGroup == BrowseGroup::battery) { self.browseGroup = BrowseGroup::factory; self.browseIndex = -1; }
-            self.say ("Cleared Battery 4 Imported kit index.");
-            return;
-        }
-        if (chosen > batteryIds)  { self.loadImportedLibraryKit (false, chosen - batteryIds - 1); return; }
-        if (chosen > maschineIds) { self.loadImportedLibraryKit (true, chosen - maschineIds - 1); return; }
-        self.kits.setIndex (chosen - 1, true);
-    });
-}
-
 void DrumMachineEditor::showFilesMenu()
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem (1, "Open Kit File...");
     menu.addItem (2, "Save Kit with Samples...");
-    menu.addSeparator();
-    menu.addItem (10, "Import All Maschine Kits...");
-    menu.addItem (11, "Import All Battery 4 Kits...");
     menu.addSeparator();
     menu.addItem (4, "Import Battery Kit...");
     menu.addItem (6, "Import Maschine Kit...");
     menu.addItem (7, "Import MPC Kit...");
     menu.addItem (5, "Import Folder of Sounds...");
     menu.addSeparator();
-    if (currentMaschineFile.existsAsFile() && currentMaschineHasPattern)
-    {
-        menu.addItem (12, "Drop Current Kit Pattern on Track", drums.onDropPattern != nullptr);
-        menu.addItem (13, "Export Current Kit Pattern to MIDI...");
-        menu.addSeparator();
-    }
     menu.addItem (9, "Drop Maschine Pattern on Track...", drums.onDropPattern != nullptr);
     menu.addItem (8, "Export Maschine Pattern to MIDI...");
     menu.addSeparator();
     menu.addItem (3, "Find Missing Samples...", ! drums.getMissing().isEmpty());
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (files), [safe = juce::Component::SafePointer<DrumMachineEditor> (this)] (int chosen)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (files), [safe = torq::Component::SafePointer<DrumMachineEditor> (this)] (int chosen)
     {
         if (safe == nullptr || chosen == 0)
             return;
 
         auto& self = *safe;
-        using Flags = juce::FileBrowserComponent;
+        using Flags = torq::FileBrowserComponent;
 
         if (chosen == 1)
         {
-            self.chooser = std::make_unique<juce::FileChooser> ("Open a Basic Drums kit", juce::File(), juce::String ("*") + BuiltInEffects::BasicDrumsProcessor::kitFileExtension);
-            self.chooser->launchAsync (Flags::openMode | Flags::canSelectFiles, [safe] (const juce::FileChooser& c)
+            self.chooser = std::make_unique<torq::FileChooser> ("Open a Basic Drums kit", torq::File(), torq::String ("*") + BuiltInEffects::BasicDrumsProcessor::kitFileExtension);
+            self.chooser->launchAsync (Flags::openMode | Flags::canSelectFiles, [safe] (const torq::FileChooser& c)
             {
-                if (safe == nullptr || c.getResult() == juce::File())
+                if (safe == nullptr || c.getResult() == torq::File())
                     return;
 
                 const auto error = safe->drums.loadKitFile (c.getResult());
                 safe->showSelected();
                 const auto missing = safe->drums.getMissing();
                 safe->say (error.isNotEmpty() ? error : missing.isEmpty() ? "Opened " + c.getResult().getFileNameWithoutExtension() + "."
-                                                                           : juce::String (missing.size()) + " of its samples could not be found: " + missing[0]);
+                                                                           : torq::String (missing.size()) + " of its samples could not be found: " + missing[0]);
             });
         }
         else if (chosen == 2)
         {
-            self.chooser = std::make_unique<juce::FileChooser> ("Save the kit and its samples into a new folder", juce::File(), juce::String());
-            self.chooser->launchAsync (Flags::saveMode | Flags::canSelectFiles | Flags::warnAboutOverwriting, [safe] (const juce::FileChooser& c)
+            self.chooser = std::make_unique<torq::FileChooser> ("Save the kit and its samples into a new folder", torq::File(), torq::String());
+            self.chooser->launchAsync (Flags::saveMode | Flags::canSelectFiles | Flags::warnAboutOverwriting, [safe] (const torq::FileChooser& c)
             {
-                if (safe == nullptr || c.getResult() == juce::File())
+                if (safe == nullptr || c.getResult() == torq::File())
                     return;
 
-                juce::StringArray missing;
+                torq::StringArray missing;
                 const auto folder = c.getResult().withFileExtension ({});
                 const auto error = safe->drums.saveKitWithSamples (folder, missing);
                 safe->say (error.isNotEmpty() ? error : missing.isEmpty() ? "Saved " + folder.getFileName() + " with its samples."
-                                                                           : "Saved " + folder.getFileName() + ", without " + juce::String (missing.size()) + " samples that are not where the kit says.");
+                                                                           : "Saved " + folder.getFileName() + ", without " + torq::String (missing.size()) + " samples that are not where the kit says.");
             });
-        }
-        else if (chosen == 10)
-        {
-            self.askImportAllLibraryKits (true, false);
-        }
-        else if (chosen == 11)
-        {
-            self.askImportAllLibraryKits (false, false);
-        }
-        else if (chosen == 12 && self.currentMaschineFile.existsAsFile())
-        {
-            DrumKitImport::dropMaschinePattern (self, self.drums, self.chooser, [safe] (const juce::String& said)
-            {
-                if (safe != nullptr)
-                    safe->say (said);
-            }, self.currentMaschineFile);
-        }
-        else if (chosen == 13 && self.currentMaschineFile.existsAsFile())
-        {
-            DrumKitImport::exportMaschineMidi (self, self.chooser, [safe] (const juce::String& said)
-            {
-                if (safe != nullptr)
-                    safe->say (said);
-            }, self.currentMaschineFile);
         }
         else if (chosen == 4 || chosen == 5 || chosen == 6 || chosen == 7)
         {
@@ -2030,7 +1740,7 @@ void DrumMachineEditor::showFilesMenu()
         }
         else if (chosen == 8)
         {
-            DrumKitImport::exportMaschineMidi (self, self.chooser, [safe] (const juce::String& said)
+            DrumKitImport::exportMaschineMidi (self, self.chooser, [safe] (const torq::String& said)
             {
                 if (safe != nullptr)
                     safe->say (said);
@@ -2038,7 +1748,7 @@ void DrumMachineEditor::showFilesMenu()
         }
         else if (chosen == 9)
         {
-            DrumKitImport::dropMaschinePattern (self, self.drums, self.chooser, [safe] (const juce::String& said)
+            DrumKitImport::dropMaschinePattern (self, self.drums, self.chooser, [safe] (const torq::String& said)
             {
                 if (safe != nullptr)
                     safe->say (said);
@@ -2046,21 +1756,21 @@ void DrumMachineEditor::showFilesMenu()
         }
         else if (chosen == 3)
         {
-            self.chooser = std::make_unique<juce::FileChooser> ("Find a missing sample, or the folder they are in", juce::File(), "*");
-            self.chooser->launchAsync (Flags::openMode | Flags::canSelectFiles | Flags::canSelectDirectories, [safe] (const juce::FileChooser& c)
+            self.chooser = std::make_unique<torq::FileChooser> ("Find a missing sample, or the folder they are in", torq::File(), "*");
+            self.chooser->launchAsync (Flags::openMode | Flags::canSelectFiles | Flags::canSelectDirectories, [safe] (const torq::FileChooser& c)
             {
-                if (safe == nullptr || c.getResult() == juce::File())
+                if (safe == nullptr || c.getResult() == torq::File())
                     return;
 
                 const auto found = safe->drums.locate (c.getResult());
                 safe->showSelected();
-                safe->say (found == 0 ? juce::String ("None of the missing samples are there.") : juce::String (found) + (found == 1 ? " layer has" : " layers have") + " its sample back.");
+                safe->say (found == 0 ? torq::String ("None of the missing samples are there.") : torq::String (found) + (found == 1 ? " layer has" : " layers have") + " its sample back.");
             });
         }
     });
 }
 
-juce::String DrumMachineEditor::getKnobText (const juce::String& what) const
+torq::String DrumMachineEditor::getKnobText (const torq::String& what) const
 {
     for (auto* k : const_cast<DrumMachineEditor*> (this)->soundKnobs())
         if (k->getLabel().equalsIgnoreCase (what))
@@ -2094,7 +1804,7 @@ void DrumMachineEditor::showHits()
                 picture->sweep();
 
                 if (shownSample)
-                        layers->played (juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f)), engine.lastLayerOfPad (pad));
+                        layers->played (torq::jlimit (1, 127, torq::roundToInt (velocity * 127.0f)), engine.lastLayerOfPad (pad));
             }
         }
         else
@@ -2127,7 +1837,7 @@ void DrumMachineEditor::timerCallback()
 
     markSampledPads();
 
-    if (message.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() > messageUntil)
+    if (message.isNotEmpty() && torq::Time::getMillisecondCounterHiRes() > messageUntil)
     {
         message.clear();
         repaint();
@@ -2144,19 +1854,8 @@ void DrumMachineEditor::timerCallback()
 
     refreshPicture (false);
 
-    if (const auto index = DrumMachine::kitIndex (drums.getKitName()); index >= 0)
-    {
-        if (browseGroup != BrowseGroup::factory || index != kits.getIndex())
-        {
-            browseGroup = BrowseGroup::factory;
-            browseIndex = -1;
-            kits.setIndex (index, false);
-        }
-    }
-    else if (drums.getKitName().isNotEmpty() && kits.getText() != drums.getKitName())
-    {
-        kits.setDisplayText (drums.getKitName());
-    }
+    if (const auto index = DrumMachine::kitIndex (drums.getKitName()); index >= 0 && index != kits.getIndex())
+        kits.setIndex (index, false);
 
     if (const auto modified = drums.kitModified(); modified != shownModified)
     {
@@ -2168,7 +1867,7 @@ void DrumMachineEditor::timerCallback()
     glueMeter->setDb (drums.getEngine().getReductionDb());
 }
 
-void DrumMachineEditor::paint (juce::Graphics& g)
+void DrumMachineEditor::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 
@@ -2176,9 +1875,9 @@ void DrumMachineEditor::paint (juce::Graphics& g)
     if (shownModified)
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (11.0f, juce::Font::italic));
+        g.setFont (torq::FontOptions (11.0f, torq::Font::italic));
         g.drawText ("edited", kits.getBounds().translated (kitPanel.getX(), kitPanel.getY()).withX (kitPanel.getX() + kits.getRight() + 6).withWidth (50),
-                    juce::Justification::centredLeft);
+                    torq::Justification::centredLeft);
     }
 }
 
@@ -2198,7 +1897,7 @@ void DrumMachineEditor::resized()
         auto c = kitPanel.getContentBounds();
         auto first = c.removeFromTop (c.getHeight() / 2).withSizeKeepingCentre (c.getWidth(), 28);
         files.setBounds (first.removeFromRight (54).reduced (0, 2));
-        kits.setBounds (first.removeFromLeft (juce::jmin (260, first.getWidth() - 64)));
+        kits.setBounds (first.removeFromLeft (torq::jmin (260, first.getWidth() - 64)));
         presets.setBounds (c.withSizeKeepingCentre (c.getWidth(), 28));
     }
     {
@@ -2273,9 +1972,9 @@ void DrumMachineEditor::resized()
         c.removeFromTop (8);
         // Each knob with its value in a readout under it, in real units.
         const auto knobs = soundKnobs();
-        const auto place = [this, &knobs] (size_t i, juce::Rectangle<int> cell, int inset)
+        const auto place = [this, &knobs] (size_t i, torq::Rectangle<int> cell, int inset)
         {
-            readouts[i].setBounds (cell.removeFromBottom (20).withSizeKeepingCentre (juce::jmin (76, cell.getWidth() - 2), 18));
+            readouts[i].setBounds (cell.removeFromBottom (20).withSizeKeepingCentre (torq::jmin (76, cell.getWidth() - 2), 18));
             knobs[i]->setBounds (cell.reduced (inset, 0));
         };
 
@@ -2307,31 +2006,31 @@ void DrumMachineEditor::resized()
     }
 }
 
-void DrumMachineEditor::paintOverChildren (juce::Graphics& g)
+void DrumMachineEditor::paintOverChildren (torq::Graphics& g)
 {
     // Under the knobs: the sound's notes and what chokes it.
     auto line = soundPanel.getBounds().reduced (16, 8).removeFromBottom (16);
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (torq::FontOptions (11.0f));
     const auto missing = drums.getMissing();
 
     if (message.isNotEmpty())
     {
         g.setColour (Theme::accentLight);
-        g.drawText (message, line, juce::Justification::centredLeft);
+        g.drawText (message, line, torq::Justification::centredLeft);
     }
     else if (! missing.isEmpty())
     {
         g.setColour (Theme::warn);
-        g.drawText (juce::String (missing.size()) + (missing.size() == 1 ? " sample is" : " samples are") + " missing: Files > Find Missing Samples", line, juce::Justification::centredLeft);
+        g.drawText (torq::String (missing.size()) + (missing.size() == 1 ? " sample is" : " samples are") + " missing: Files > Find Missing Samples", line, torq::Justification::centredLeft);
     }
     else
     {
         if (selectedPad < DrumMachine::numSounds)
-            g.drawText ("Notes " + notesOf (selected) + "    " + getChokeText(), line, juce::Justification::centredLeft);
+            g.drawText ("Notes " + notesOf (selected) + "    " + getChokeText(), line, torq::Justification::centredLeft);
         else
-            g.drawText ("Note " + juce::String (drums.getPadNote (selectedPad)) + " " + noteName (drums.getPadNote (selectedPad))
-                            + "    " + getChokeText(), line, juce::Justification::centredLeft);
+            g.drawText ("Note " + torq::String (drums.getPadNote (selectedPad)) + " " + noteName (drums.getPadNote (selectedPad))
+                            + "    " + getChokeText(), line, torq::Justification::centredLeft);
     }
 
     // A drag over the selected sound's panel: its edge lit, as a pad's is.

@@ -6,13 +6,13 @@ namespace
 {
     constexpr int formatVersion = 1;
 
-    juce::File noteIn (const juce::File& folder)   { return folder.getChildFile ("Left Off.xml"); }
-    juce::File copyBeingWritten (const juce::File& folder)   { return folder.getChildFile ("Session Being Written.tqsession"); }
-    juce::File markIn (const juce::File& folder)   { return folder.getChildFile ("Reopening"); }
+    torq::File noteIn (const torq::File& folder)   { return folder.getChildFile ("Left Off.xml"); }
+    torq::File copyBeingWritten (const torq::File& folder)   { return folder.getChildFile ("Session Being Written.tqsession"); }
+    torq::File markIn (const torq::File& folder)   { return folder.getChildFile ("Reopening"); }
 
-    juce::String int64Text (juce::int64 v)         { return juce::String (v); }
+    torq::String int64Text (torq::int64 v)         { return torq::String (v); }
 
-    void writePlace (juce::XmlElement& place, const SessionPlace& p)
+    void writePlace (torq::XmlElement& place, const SessionPlace& p)
     {
         place.setAttribute ("cursor", int64Text (p.cursor));
         place.setAttribute ("selectionStart", int64Text (p.selection.getStart()));
@@ -23,7 +23,7 @@ namespace
         place.setAttribute ("selectedTrack", p.selectedTrack);
     }
 
-    SessionPlace readPlace (const juce::XmlElement* place)
+    SessionPlace readPlace (const torq::XmlElement* place)
     {
         SessionPlace p;
 
@@ -31,34 +31,34 @@ namespace
             return p;
 
         const auto start = place->getStringAttribute ("selectionStart").getLargeIntValue();
-        p.cursor = juce::jmax ((juce::int64) 0, place->getStringAttribute ("cursor").getLargeIntValue());
-        p.selection = { start, juce::jmax (start, place->getStringAttribute ("selectionEnd").getLargeIntValue()) };
-        p.viewStart = juce::jmax (0.0, place->getDoubleAttribute ("viewStart"));
-        p.framesPerPixel = juce::jmax (0.0, place->getDoubleAttribute ("framesPerPixel"));
-        p.scrollY = juce::jmax (0, place->getIntAttribute ("scrollY"));
+        p.cursor = torq::jmax ((torq::int64) 0, place->getStringAttribute ("cursor").getLargeIntValue());
+        p.selection = { start, torq::jmax (start, place->getStringAttribute ("selectionEnd").getLargeIntValue()) };
+        p.viewStart = torq::jmax (0.0, place->getDoubleAttribute ("viewStart"));
+        p.framesPerPixel = torq::jmax (0.0, place->getDoubleAttribute ("framesPerPixel"));
+        p.scrollY = torq::jmax (0, place->getIntAttribute ("scrollY"));
         p.selectedTrack = place->getIntAttribute ("selectedTrack", -1);
         return p;
     }
 
     /** A project named in the note: the file when it is there; otherwise it is said, and given to keep. */
-    juce::File readProject (const juce::XmlElement& e, juce::StringArray& missing, juce::File& waiting)
+    torq::File readProject (const torq::XmlElement& e, torq::StringArray& missing, torq::File& waiting)
     {
         const auto path = e.getStringAttribute ("project");
 
-        if (! juce::File::isAbsolutePath (path))
+        if (! torq::File::isAbsolutePath (path))
             return {};
 
-        if (juce::File (path).existsAsFile())
-            return juce::File (path);
+        if (torq::File (path).existsAsFile())
+            return torq::File (path);
 
         missing.add (path);
-        waiting = juce::File (path);
+        waiting = torq::File (path);
         return {};
     }
 
-    std::unique_ptr<juce::XmlElement> parse (const juce::File& folder)
+    std::unique_ptr<torq::XmlElement> parse (const torq::File& folder)
     {
-        auto xml = juce::XmlDocument::parse (noteIn (folder));
+        auto xml = torq::XmlDocument::parse (noteIn (folder));
 
         if (xml == nullptr || ! xml->hasTagName ("TORQWAVE_LEFT_OFF") || xml->getIntAttribute ("version", 0) > formatVersion)
             return nullptr;
@@ -68,7 +68,7 @@ namespace
 }
 
 State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioEngine& engine, bool multitrack,
-              const SessionPlace& sessionPlace, const juce::File& project, const Waiting& waiting)
+              const SessionPlace& sessionPlace, const torq::File& project, const Waiting& waiting)
 {
     State s;
     s.open.multitrack = multitrack;
@@ -82,7 +82,7 @@ State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioE
     {
         const auto& doc = files.documentAt (i);
 
-        if (doc.getFile() == juce::File() || files.linkAt (i) != nullptr)
+        if (doc.getFile() == torq::File() || files.linkAt (i) != nullptr)
             continue;
 
         if (i == files.getActiveIndex())
@@ -91,27 +91,27 @@ State gather (const OpenFiles& files, const FilePlace& activePlace, const AudioE
         s.open.files.push_back ({ doc.getFile(), doc.getVideo(), i == files.getActiveIndex() ? activePlace : files.placeAt (i), nullptr });
     }
 
-    s.open.active = juce::jlimit (0, juce::jmax (0, (int) s.open.files.size() - 1), s.open.active);
+    s.open.active = torq::jlimit (0, torq::jmax (0, (int) s.open.files.size() - 1), s.open.active);
 
     for (auto& f : waiting.files)
         if (files.indexOf (f.file) < 0)
             s.waiting.files.push_back (f);
 
-    if (s.open.session == juce::File() && ! s.sessionCopy)
+    if (s.open.session == torq::File() && ! s.sessionCopy)
     {
         s.waiting.session = waiting.session;
         s.waiting.sessionPlace = waiting.sessionPlace;
     }
 
-    if (project == juce::File())
+    if (project == torq::File())
         s.waiting.project = waiting.project;
 
     return s;
 }
 
-std::unique_ptr<juce::XmlElement> toXml (const State& state)
+std::unique_ptr<torq::XmlElement> toXml (const State& state)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_LEFT_OFF");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_LEFT_OFF");
     xml->setAttribute ("version", formatVersion);
     xml->setAttribute ("project", state.project.getFullPathName());
 
@@ -121,7 +121,7 @@ std::unique_ptr<juce::XmlElement> toXml (const State& state)
         // The session is in its copy. Its own file is only where it would be saved, so it is
         // named apart from the files to open, which have to be there.
         auto open = state.open;
-        open.session = juce::File();
+        open.session = torq::File();
         xml->setAttribute ("sessionCopy", true);
         xml->setAttribute ("sessionFile", state.open.session.getFullPathName());
         xml->addChildElement (Project::toXml (open, {}).release());
@@ -147,32 +147,32 @@ std::unique_ptr<juce::XmlElement> toXml (const State& state)
     return xml;
 }
 
-juce::File sessionCopy (const juce::File& folder)
+torq::File sessionCopy (const torq::File& folder)
 {
     return folder.getChildFile ("Unsaved Session.tqsession");
 }
 
-bool isKept (const juce::File& folder)
+bool isKept (const torq::File& folder)
 {
     return parse (folder) != nullptr;
 }
 
-juce::String write (const State& state, const juce::File& folder)
+torq::String write (const State& state, const torq::File& folder)
 {
     if (! folder.createDirectory())
         return "Couldn't make " + folder.getFullPathName() + ".";
 
-    return toXml (state)->writeTo (noteIn (folder)) ? juce::String() : "Couldn't write " + noteIn (folder).getFullPathName() + ".";
+    return toXml (state)->writeTo (noteIn (folder)) ? torq::String() : "Couldn't write " + noteIn (folder).getFullPathName() + ".";
 }
 
-void clear (const juce::File& folder)
+void clear (const torq::File& folder)
 {
     noteIn (folder).deleteFile();
     sessionCopy (folder).deleteFile();
     copyBeingWritten (folder).deleteFile();
 }
 
-Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, const std::function<bool()>& keepGoing)
+Loaded load (const torq::File& folder, const BackgroundLoad::Loader& loader, const std::function<bool()>& keepGoing)
 {
     Loaded out;
     const auto xml = parse (folder);
@@ -197,7 +197,7 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
     if (xml->getBoolAttribute ("sessionCopy"))
     {
         const auto path = xml->getStringAttribute ("sessionFile");
-        const auto own = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+        const auto own = torq::File::isAbsolutePath (path) ? torq::File (path) : torq::File();
 
         if (sessionCopy (folder).existsAsFile())
         {
@@ -209,7 +209,7 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
             out.missing.add ("The changes to " + own.getFileName() + " that were not saved (their copy is no longer there; it was opened as last saved)");
             state.open.session = own;
         }
-        else if (own != juce::File())
+        else if (own != torq::File())
         {
             out.missing.add (own.getFullPathName());
             state.waiting.session = own;
@@ -224,7 +224,7 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
     state.project = readProject (*xml, out.missing, state.waiting.project);
 
     // A session that is waiting keeps the place noted for it.
-    if (state.waiting.session != juce::File())
+    if (state.waiting.session != torq::File())
         state.waiting.sessionPlace = state.sessionPlace;
 
     // What was waiting: back, it is opened after the others; still away, it goes on waiting.
@@ -241,16 +241,16 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
             for (auto& f : read.missingFiles)
                 state.waiting.files.push_back (f);
 
-            if (state.open.session == juce::File() && state.waiting.session == juce::File() && ! state.sessionCopy)
+            if (state.open.session == torq::File() && state.waiting.session == torq::File() && ! state.sessionCopy)
             {
                 const auto place = readPlace (waiting->getChildByName ("SESSION_PLACE"));
 
-                if (read.state.session != juce::File())
+                if (read.state.session != torq::File())
                 {
                     state.open.session = read.state.session;
                     state.sessionPlace = place;
                 }
-                else if (read.missingSession != juce::File())
+                else if (read.missingSession != torq::File())
                 {
                     state.waiting.session = read.missingSession;
                     state.waiting.sessionPlace = place;
@@ -258,7 +258,7 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
             }
         }
 
-        if (state.project == juce::File() && state.waiting.project == juce::File())
+        if (state.project == torq::File() && state.waiting.project == torq::File())
             state.project = readProject (*waiting, out.missing, state.waiting.project);
     }
 
@@ -278,7 +278,7 @@ Loaded load (const juce::File& folder, const BackgroundLoad::Loader& loader, con
 
         if (loaded.snapshot == nullptr)
         {
-            out.missing.add (f.file.getFileName() + ": " + (loaded.error.isNotEmpty() ? loaded.error : juce::String ("It is no longer there.")));
+            out.missing.add (f.file.getFileName() + ": " + (loaded.error.isNotEmpty() ? loaded.error : torq::String ("It is no longer there.")));
             state.waiting.files.push_back (f);
             continue;
         }
@@ -304,11 +304,11 @@ FilePlace restoreFiles (Loaded& loaded, OpenFiles& files, AudioEngine& engine)
 }
 
 //==============================================================================
-Keeper::Keeper (juce::File f) : folder (std::move (f))
+Keeper::Keeper (torq::File f) : folder (std::move (f))
 {
 }
 
-juce::String Keeper::note (const State& state, const SessionWriter& writeSession, bool sessionChanged)
+torq::String Keeper::note (const State& state, const SessionWriter& writeSession, bool sessionChanged)
 {
     if (state.isEmpty())
     {
@@ -372,18 +372,18 @@ juce::String Keeper::note (const State& state, const SessionWriter& writeSession
 }
 
 //==============================================================================
-void markStarted (const juce::File& folder)
+void markStarted (const torq::File& folder)
 {
     folder.createDirectory();
     markIn (folder).replaceWithText ("Torqwave was reopening what was open.");
 }
 
-void markFinished (const juce::File& folder)
+void markFinished (const torq::File& folder)
 {
     markIn (folder).deleteFile();
 }
 
-bool wasInterrupted (const juce::File& folder)
+bool wasInterrupted (const torq::File& folder)
 {
     return markIn (folder).existsAsFile();
 }

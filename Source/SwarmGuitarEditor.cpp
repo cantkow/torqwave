@@ -14,12 +14,12 @@ namespace
         return 0.0f;
     }
 
-    juce::String noteName (int note)
+    torq::String noteName (int note)
     {
-        return juce::MidiMessage::getMidiNoteName (juce::jlimit (0, 127, note), true, true, 4);
+        return torq::MidiMessage::getMidiNoteName (torq::jlimit (0, 127, note), true, true, 4);
     }
 
-    juce::String place (int semitones)
+    torq::String place (int semitones)
     {
         switch (semitones)
         {
@@ -28,21 +28,21 @@ namespace
             case -12:   return "oct down";
             case 7:     return "fifth";
             case -5:    return "fifth down";
-            default:    return (semitones > 0 ? "+" : "") + juce::String (semitones) + " st";
+            default:    return (semitones > 0 ? "+" : "") + torq::String (semitones) + " st";
         }
     }
 }
 
 //==============================================================================
 /** The guitar: its strings from the lowest at the bottom, the nut on the left and the bridge on the right. */
-class SwarmGuitarEditor::Strings final : public juce::Component
+class SwarmGuitarEditor::Strings final : public torq::Component
 {
 public:
     explicit Strings (SwarmGuitarProcessor& g) : guitar (g) {}
 
-    int shown() const       { return juce::jlimit (1, SwarmGuitarProcessor::maxStrings, juce::roundToInt (plain (guitar, "strings"))); }
+    int shown() const       { return torq::jlimit (1, SwarmGuitarProcessor::maxStrings, torq::roundToInt (plain (guitar, "strings"))); }
 
-    juce::String label (int string) const
+    torq::String label (int string) const
     {
         const auto offset = SwarmGuitarProcessor::octaveOf (guitar.tuningParameter()->getIndex(), string, shown());
         const auto note = guitar.getLastNote();
@@ -62,14 +62,14 @@ public:
         for (int i = 0; i < SwarmGuitarProcessor::maxStrings; ++i)
         {
             // How hard it rings, on a scale the eye reads: quick up, slow down.
-            const auto now = fixed >= 0.0f ? fixed : juce::jlimit (0.0f, 1.0f, std::sqrt (guitar.getStringLevel (i) * 1.5f));
+            const auto now = fixed >= 0.0f ? fixed : torq::jlimit (0.0f, 1.0f, std::sqrt (guitar.getStringLevel (i) * 1.5f));
             auto& shownLevel = levels[(size_t) i];
-            shownLevel = juce::jmax (now, shownLevel * 0.9f);
+            shownLevel = torq::jmax (now, shownLevel * 0.9f);
             moving = moving || shownLevel > 0.004f;
             phases[(size_t) i] += 0.55f + 0.09f * (float) i;
         }
 
-        const auto state = juce::String (shown()) + label (0) + label (shown() - 1) + juce::String (plain (guitar, "pick"), 1) + juce::String (plain (guitar, "detune"), 1);
+        const auto state = torq::String (shown()) + label (0) + label (shown() - 1) + torq::String (plain (guitar, "pick"), 1) + torq::String (plain (guitar, "detune"), 1);
 
         if (moving || state != last)
         {
@@ -78,7 +78,7 @@ public:
         }
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto all = getLocalBounds().toFloat();
         SoundControls::drawDisplayWell (g, all, 0, 0);
@@ -100,7 +100,7 @@ public:
         g.setColour (Theme::accentLight.withAlpha (0.55f));
         const float dashes[] = { 3.0f, 3.0f };
         g.drawDashedLine ({ pickX, area.getY(), pickX, area.getBottom() }, dashes, 2, 1.0f);
-        juce::Path tip;
+        torq::Path tip;
         tip.addTriangle (pickX - 5.0f, area.getY() - 5.0f, pickX + 5.0f, area.getY() - 5.0f, pickX, area.getY() + 3.0f);
         g.fillPath (tip);
 
@@ -110,20 +110,20 @@ public:
             const auto y = area.getBottom() - gap * ((float) i + 0.5f);
             const auto offset = SwarmGuitarProcessor::octaveOf (tuningIndex, i, n);
             const auto swing01 = levels[(size_t) i];
-            const auto reach = swing01 * juce::jmin (gap * 0.46f, 15.0f);
+            const auto reach = swing01 * torq::jmin (gap * 0.46f, 15.0f);
             const auto thickness = offset < 0 ? 2.2f : offset > 0 ? 1.0f : 1.5f;
             const auto colour = offset < 0 ? Theme::accent : offset > 0 ? Theme::accentLight : Theme::accent.interpolatedWith (Theme::accentLight, 0.5f);
 
             // The room it swings in, then where it is now.
-            juce::Path swing, line;
+            torq::Path swing, line;
             constexpr int points = 48;
 
             for (int p = 0; p <= points; ++p)
             {
                 const auto t = (float) p / (float) points;
                 const auto x = area.getX() + area.getWidth() * t;
-                const auto shape = std::sin (juce::MathConstants<float>::pi * t);
-                const auto second = 0.35f * std::sin (juce::MathConstants<float>::twoPi * t);
+                const auto shape = std::sin (torq::MathConstants<float>::pi * t);
+                const auto second = 0.35f * std::sin (torq::MathConstants<float>::twoPi * t);
                 const auto now = reach * (shape * std::cos (phases[(size_t) i]) + second * std::cos (phases[(size_t) i] * 1.73f));
 
                 if (p == 0)
@@ -141,7 +141,7 @@ public:
             for (int p = points; p >= 0; --p)
             {
                 const auto t = (float) p / (float) points;
-                swing.lineTo (area.getX() + area.getWidth() * t, y + reach * std::sin (juce::MathConstants<float>::pi * t));
+                swing.lineTo (area.getX() + area.getWidth() * t, y + reach * std::sin (torq::MathConstants<float>::pi * t));
             }
 
             swing.closeSubPath();
@@ -153,19 +153,19 @@ public:
             }
 
             g.setColour (colour.withAlpha (0.25f + 0.2f * swing01));
-            g.strokePath (line, juce::PathStrokeType (thickness + 3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (line, torq::PathStrokeType (thickness + 3.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
             g.setColour (colour.interpolatedWith (Theme::textStrong, 0.25f * swing01));
-            g.strokePath (line, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (line, torq::PathStrokeType (thickness, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 
-            const auto row = juce::Rectangle<float> (0.0f, y - 8.0f, 10.0f, 16.0f);
-            g.setFont (juce::FontOptions (juce::jmin (12.0f, gap * 0.8f), juce::Font::bold));
+            const auto row = torq::Rectangle<float> (0.0f, y - 8.0f, 10.0f, 16.0f);
+            g.setFont (torq::FontOptions (torq::jmin (12.0f, gap * 0.8f), torq::Font::bold));
             g.setColour (swing01 > 0.05f ? Theme::textStrong : Theme::text);
-            g.drawText (label (i), row.withX (names.getX()).withWidth (names.getWidth()), juce::Justification::centredLeft);
+            g.drawText (label (i), row.withX (names.getX()).withWidth (names.getWidth()), torq::Justification::centredLeft);
 
-            g.setFont (juce::FontOptions (juce::jmin (11.0f, gap * 0.75f)));
+            g.setFont (torq::FontOptions (torq::jmin (11.0f, gap * 0.75f)));
             g.setColour (Theme::dimText);
             g.drawText (SoundControls::formatValue (SwarmGuitarProcessor::centsOf (0, i, amount), "ct"), row.withX (cents.getX()).withWidth (cents.getWidth()),
-                        juce::Justification::centredRight);
+                        torq::Justification::centredRight);
         }
     }
 
@@ -173,19 +173,19 @@ private:
     SwarmGuitarProcessor& guitar;
     std::array<float, SwarmGuitarProcessor::maxStrings> levels {}, phases {};
     float fixed = -1.0f;
-    juce::String last;
+    torq::String last;
 };
 
 //==============================================================================
 /** What the amp does to a signal: out against in, at the Drive it is set to. */
-class SwarmGuitarEditor::AmpCurve final : public juce::Component
+class SwarmGuitarEditor::AmpCurve final : public torq::Component
 {
 public:
     explicit AmpCurve (SwarmGuitarProcessor& g) : guitar (g) {}
 
     void advance()
     {
-        const auto state = juce::String (guitar.ampParameter()->getIndex()) + juce::String (plain (guitar, "drive"), 1) + juce::String (plain (guitar, "tone"), 0);
+        const auto state = torq::String (guitar.ampParameter()->getIndex()) + torq::String (plain (guitar, "drive"), 1) + torq::String (plain (guitar, "tone"), 0);
 
         if (state != last)
         {
@@ -194,7 +194,7 @@ public:
         }
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto all = getLocalBounds().toFloat();
         SoundControls::drawDisplayWell (g, all, 4, 2);
@@ -203,7 +203,7 @@ public:
         const auto d = plain (guitar, "drive") * 0.01f;
 
         // The same stages the instrument runs, without their filters; in on a scale that shows quiet signals too.
-        const auto first = kind == 0 ? juce::Decibels::decibelsToGain (12.0f + 42.0f * d) : juce::Decibels::decibelsToGain (30.0f * d);
+        const auto first = kind == 0 ? torq::Decibels::decibelsToGain (12.0f + 42.0f * d) : torq::Decibels::decibelsToGain (30.0f * d);
         const auto second = 2.0f + 4.0f * d;
 
         const auto shaped = [&] (float x)
@@ -220,14 +220,14 @@ public:
             return y;
         };
 
-        juce::Path path;
+        torq::Path path;
         constexpr int points = 120;
 
         for (int p = 0; p <= points; ++p)
         {
             const auto t = 2.0f * (float) p / (float) points - 1.0f;
             const auto x = (t < 0.0f ? -1.0f : 1.0f) * std::pow (std::abs (t), 2.5f);   // quiet signals in the middle, spread out
-            const auto point = juce::Point<float> (area.getCentreX() + t * area.getWidth() * 0.5f, area.getCentreY() - shaped (x) * area.getHeight() * 0.46f);
+            const auto point = torq::Point<float> (area.getCentreX() + t * area.getWidth() * 0.5f, area.getCentreY() - shaped (x) * area.getHeight() * 0.46f);
 
             if (p == 0)
                 path.startNewSubPath (point);
@@ -240,21 +240,21 @@ public:
 
 private:
     SwarmGuitarProcessor& guitar;
-    juce::String last;
+    torq::String last;
 };
 
 //==============================================================================
 /** Where the guitars sit, left to right. */
-class SwarmGuitarEditor::Field final : public juce::Component
+class SwarmGuitarEditor::Field final : public torq::Component
 {
 public:
     explicit Field (SwarmGuitarProcessor& g) : guitar (g) {}
 
-    int shown() const       { return juce::jlimit (1, SwarmGuitarProcessor::maxLayers, juce::roundToInt (plain (guitar, "layers"))); }
+    int shown() const       { return torq::jlimit (1, SwarmGuitarProcessor::maxLayers, torq::roundToInt (plain (guitar, "layers"))); }
 
     void advance()
     {
-        const auto state = juce::String (shown()) + juce::String (plain (guitar, "width"), 0);
+        const auto state = torq::String (shown()) + torq::String (plain (guitar, "width"), 0);
 
         if (state != last)
         {
@@ -263,7 +263,7 @@ public:
         }
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         const auto all = getLocalBounds().toFloat();
         SoundControls::drawDisplayWell (g, all, 0, 0);
@@ -272,9 +272,9 @@ public:
         const auto widthNow = plain (guitar, "width") * 0.01f;
 
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText ("L", all.withWidth (22.0f), juce::Justification::centred);
-        g.drawText ("R", all.withLeft (all.getRight() - 22.0f), juce::Justification::centred);
+        g.setFont (torq::FontOptions (11.0f, torq::Font::bold));
+        g.drawText ("L", all.withWidth (22.0f), torq::Justification::centred);
+        g.drawText ("R", all.withLeft (all.getRight() - 22.0f), torq::Justification::centred);
         g.setColour (Theme::line);
         g.fillRect (area.getX(), area.getCentreY() - 0.5f, area.getWidth(), 1.0f);
         g.fillRect (area.getCentreX() - 0.5f, area.getY() + 4.0f, 1.0f, area.getHeight() - 8.0f);
@@ -292,7 +292,7 @@ public:
 
 private:
     SwarmGuitarProcessor& guitar;
-    juce::String last;
+    torq::String last;
 };
 
 //==============================================================================
@@ -313,7 +313,7 @@ SwarmGuitarEditor::SwarmGuitarEditor (SwarmGuitarProcessor& p)
     ampPanel.addAndMakeVisible (*curve);
     layersPanel.addAndMakeVisible (*field);
 
-    const auto attach = [this] (Knob& k, SoundControls::Panel& panel, const char* id, const juce::String& tip)
+    const auto attach = [this] (Knob& k, SoundControls::Panel& panel, const char* id, const torq::String& tip)
     {
         k.attach (guitar.parameterFor (id));
         k.setTooltip (tip);
@@ -345,10 +345,10 @@ SwarmGuitarEditor::SwarmGuitarEditor (SwarmGuitarProcessor& p)
     attach (resonance, envelopePanel, "resonance", "How much the low-pass rings at its cutoff");
     attach (filterEnv, envelopePanel, "filterEnv", "How far the envelope opens the low-pass on each note, and on each Strum Rate pulse");
 
-    const auto whole = [] (float v) { return juce::String (juce::roundToInt (v)); };
+    const auto whole = [] (float v) { return torq::String (torq::roundToInt (v)); };
     count.setFormatter (whole);
     layers.setFormatter (whole);
-    strumRate.setFormatter ([] (float v) { return v < 0.05f ? juce::String ("Once") : juce::String (v, 1) + " /s"; });
+    strumRate.setFormatter ([] (float v) { return v < 0.05f ? torq::String ("Once") : torq::String (v, 1) + " /s"; });
 
     tuning.attach (guitar.tuningParameter());
     tuning.setTooltip ("Unison: every string on the note. Low Octave: the lowest third an octave down. Three Octaves: the top string an octave up as well. Fifths: root, fifth and octave");
@@ -378,7 +378,7 @@ SwarmGuitarEditor::~SwarmGuitarEditor()
     stopTimer();
 }
 
-Knob* SwarmGuitarEditor::knob (const juce::String& name)
+Knob* SwarmGuitarEditor::knob (const torq::String& name)
 {
     for (auto* k : allKnobs())
         if (k->getLabel() == name)
@@ -419,7 +419,7 @@ void SwarmGuitarEditor::showSource (bool swarm)
 }
 
 int SwarmGuitarEditor::getStringsShown() const                        { return strings->shown(); }
-juce::String SwarmGuitarEditor::getStringLabel (int string) const     { return strings->label (string); }
+torq::String SwarmGuitarEditor::getStringLabel (int string) const     { return strings->label (string); }
 int SwarmGuitarEditor::getGuitarsShown() const                        { return field->shown(); }
 void SwarmGuitarEditor::showRinging (float amount)                    { strings->fix (amount); strings->advance(); }
 
@@ -443,7 +443,7 @@ void SwarmGuitarEditor::timerCallback()
     field->advance();
 }
 
-void SwarmGuitarEditor::paint (juce::Graphics& g)
+void SwarmGuitarEditor::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 
@@ -451,11 +451,11 @@ void SwarmGuitarEditor::paint (juce::Graphics& g)
     g.setColour (Theme::brandOrange());
     g.fillRoundedRectangle ((float) top.getX(), (float) top.getY() + 7.0f, 3.0f, 16.0f, 1.5f);
     g.setColour (Theme::textStrong);
-    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    g.drawText ("STRINGSWARM", top.withTrimmedLeft (10), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    g.drawText ("STRINGSWARM", top.withTrimmedLeft (10), torq::Justification::centredLeft);
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("every string on one note", top.withTrimmedLeft (140), juce::Justification::centredLeft);
+    g.setFont (torq::FontOptions (12.0f));
+    g.drawText ("every string on one note", top.withTrimmedLeft (140), torq::Justification::centredLeft);
 }
 
 void SwarmGuitarEditor::resized()
@@ -463,7 +463,7 @@ void SwarmGuitarEditor::resized()
     auto r = getLocalBounds().reduced (12);
 
     auto top = r.removeFromTop (30);
-    presets.setBounds (top.removeFromRight (juce::jmax (360, top.getWidth() - 300)));   // all but the title and its line
+    presets.setBounds (top.removeFromRight (torq::jmax (360, top.getWidth() - 300)));   // all but the title and its line
     r.removeFromTop (8);
 
     auto upper = r.removeFromTop (300);

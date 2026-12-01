@@ -116,6 +116,8 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 .chips{{position:absolute;left:68px;right:68px;display:flex;flex-wrap:wrap;gap:12px}}
 .chip{{font-weight:700;font-size:25px;padding:14px 22px;border-radius:14px;background:rgba(19,27,42,.82);border:1.5px solid rgba(255,255,255,.12);color:#e6edf7}}
 .chip b{{color:var(--a);font-weight:800}}
+.chip.warn{{background:rgba(46,34,14,.92);border-color:#d99b26;color:#fde68a}}
+.chip.warn b{{color:#f4ca53}}
 .cards{{position:absolute;left:68px;right:68px;display:grid;grid-template-columns:1fr 1fr;gap:16px}}
 .card{{background:linear-gradient(180deg,rgba(23,32,49,.92),rgba(14,20,32,.92));border:1.5px solid #243248;border-radius:18px;padding:22px 24px;position:relative;overflow:hidden}}
 .card:before{{content:"";position:absolute;left:20px;top:0;width:72px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--a),var(--a2,#ff9c59))}}
@@ -137,96 +139,96 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 1: Flagship Cover -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} OUT NOW</div></div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · TORQCORE</div></div>
  <h1 style="top:154px;--hs:114px">Edit it.<br>Design it.<br><em>Produce it.</em></h1>
- <div class="sub" style="top:520px">An audio editor and a full DAW in <b>one free open-source app</b>. Zero telemetry, zero tracking, no account, no subscription.</div>
+ <div class="sub" style="top:520px">Audio editor, spectral repair &amp; full DAW on <b>TorqCore</b>: clean-room, zero-JUCE C++20. Zero telemetry, no account.</div>
  <div class="chips" style="top:644px">
-  <div class="chip"><b>{plugin_count}</b> built-in FX &amp; instruments</div>
-  <div class="chip"><b>{yes_now}/{total}</b> matrix ({escape(diff_str)})</div>
-  <div class="chip"><b>Zero</b> telemetry &amp; tracking</div>
+  <div class="chip"><b>0</b> JUCE modules (51.4k LOC)</div>
+  <div class="chip"><b>954</b> working plug-ins</div>
+  <div class="chip warn"><b>Heads up:</b> very, very raw</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:824px;width:1420px;transform:perspective(2200px) rotateY(-12deg) rotateX(5deg)">
  <div class="fade"></div>
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Open Your Libraries (Maschine, MPC, SF2, SFZ) -->
+<!-- Slide 2: TorqCore Zero-JUCE Rewrite -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.24);--g2:rgba(255,138,61,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">OPEN LIBRARIES</div></div>
- <h1 style="top:150px;--hs:92px">Bring your <em>kits</em><br>&amp; soundbanks.</h1>
- <div class="sub" style="top:368px">Clean-room import for NI Maschine, Akai MPC, SoundFont 2, SFZ &amp; Battery 4 — samples stay in place.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ZERO-JUCE ENGINE</div></div>
+ <h1 style="top:150px;--hs:92px">Built on <em>TorqCore</em>.<br>Zero JUCE.</h1>
+ <div class="sub" style="top:368px">51,388 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
  <div class="cards" style="top:492px">
-  <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
+  <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c2_t)}</h3><p>{escape(c2_b)}</p></div>
  </div>
- <img class="shot" src="{rel_shots}/guide-drums.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>21,425/21,425 LOCAL NI FILES VERIFIED</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>0 JUCE SYMBOLS ACROSS 331K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: 4 New Live Creative FX (36 Plug-ins) -->
+<!-- Slide 3: 1,050-Plug-in Library Audit & Four Hosts -->
 <section class="slide" style="--a:#34e8a8;--a2:#4ea8ff;--g1:rgba(52,232,168,.26);--g2:rgba(78,168,255,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">{plugin_count} BUILT-IN PLUG-INS</div></div>
- <h1 style="top:150px;--hs:94px">4 new <em>live FX</em><br>in the rack.</h1>
- <div class="sub" style="top:372px">{escape(c3_b)}.</div>
- <div class="chips" style="top:518px">
-  <div class="chip"><b>Hilbert SSB</b> Frequency Shifter</div>
-  <div class="chip"><b>Granular</b> Shimmer Delay</div>
-  <div class="chip"><b>24-Band</b> Vocoder (Chord / SC)</div>
-  <div class="chip"><b>STFT</b> Spectral Freeze &amp; Blur</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">1,050-PLUG-IN AUDIT</div></div>
+ <h1 style="top:150px;--hs:92px">Four <em>plug-in hosts</em>,<br>954 working.</h1>
+ <div class="sub" style="top:372px">Clean-room VST3, AudioUnit, LV2 &amp; CLAP 1.2 audited across 1,050 installed plug-ins (96.3% Apple Silicon, 0 VST3/CLAP crashes).</div>
+ <div class="chips" style="top:524px">
+  <div class="chip"><b>VST3</b> 422 working · 0 crashes</div>
+  <div class="chip"><b>AudioUnit</b> 520 working</div>
+  <div class="chip"><b>CLAP 1.2</b> 12/12 · native GUIs</div>
+  <div class="chip"><b>81 / 83</b> flagship native GUIs</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-rack.png" style="left:68px;top:742px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-rack.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>{plugin_count} BUILT-IN AUDIO, MIDI &amp; INSTRUMENTS</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>OUT-OF-PROCESS PLUG-IN SCANNING</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Grand-Staff Notation & MusicXML + One-Click Instrument UX -->
+<!-- Slide 4: Live Track Audition, Video & Design G1 -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">NOTATION + WORKFLOW</div></div>
- <h1 style="top:150px;--hs:92px"><em>Grand-Staff</em> Score<br>&amp; 1-Click UX.</h1>
- <div class="sub" style="top:368px">{escape(c4_b)}. Plus a redesigned 1-click Instrument Track layout and clean Window menu.</div>
- <div class="chips" style="top:518px">
-  <div class="chip"><b>Window &gt; Score</b> (Option-S)</div>
-  <div class="chip"><b>MusicXML 3.1</b> export</div>
-  <div class="chip"><b>1-Click</b> instrument window</div>
-  <div class="chip"><b>Option-I</b> from anywhere</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DESIGN G1 + VIDEO</div></div>
+ <h1 style="top:150px;--hs:92px"><em>Live audition</em>,<br>Retina &amp; 29/29 video.</h1>
+ <div class="sub" style="top:368px">Sequence Library plays live through your selected track &amp; patch, plus Retina 2D vectors (0 missing glyphs) and 15 video formats.</div>
+ <div class="chips" style="top:524px">
+  <div class="chip"><b>On: Selected Track</b> live audition</div>
+  <div class="chip"><b>29 / 29</b> multi-codec video checks</div>
+  <div class="chip"><b>0</b> missing UI glyphs</div>
+  <div class="chip"><b>Score / Notation</b> + MusicXML 3.1</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-score.png" style="left:68px;top:742px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-score.png" style="left:68px;top:748px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>SCORE / NOTATION · PIANO ROLL · DRUM GRID</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>4K · PRORES · HEVC · 5.1 · MKV/OPUS</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 5: Torqwave Synth -->
+<!-- Slide 5: Four Built-In Instruments + 36 Plug-ins -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">TORQWAVE SYNTH</div></div>
- <h1 style="top:150px;--hs:96px">9 Oscillators.<br><em>4 LFOs. 24 Slots.</em></h1>
- <div class="sub" style="top:372px">16-node Curve LFOs, built-in Arpeggiator, 4-scene Evolve morphing, and Decrypt patch matching.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">4 BUILT-IN INSTRUMENTS</div></div>
+ <h1 style="top:150px;--hs:94px">478-Param Synth.<br><em>64-Pad Drums.</em></h1>
+ <div class="sub" style="top:372px">Torqwave Synth with Decrypt, Basic Drums (Maschine/MPC/Battery 4), Torqwave Sampler (SFZ/SF2) &amp; StringSwarm.</div>
  <div class="chips" style="top:520px">
   <div class="chip"><b>3,685</b> factory + Complex patches</div>
-  <div class="chip"><b>Decrypt</b> audio-to-patch engine</div>
-  <div class="chip"><b>100%</b> bit-identical on prior patches</div>
-  <div class="chip"><b>CLAP 1.2</b> + VST3 + AU + LV2</div>
+  <div class="chip"><b>100%</b> bit-identical DSP</div>
+  <div class="chip"><b>{plugin_count}</b> built-in FX &amp; instruments</div>
+  <div class="chip"><b>1,024</b> unique sequences</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:736px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-drums.png" style="left:68px;top:736px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>BUILT-IN WAVETABLE SYNTH</span><div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
+ <div class="foot"><span>BUILT-IN SYNTH · SAMPLER · DRUMS · SWARM</span><div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 6: Matrix + Verified Checks -->
-<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(52,232,168,.16);--glow:rgba(255,92,31,.24)">
+<!-- Slide 6: Matrix + Honest Rawness Warning -->
+<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(244,202,83,.18);--glow:rgba(255,92,31,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">COMPARISON MATRIX</div></div>
- <h1 style="top:148px;--hs:96px"><em>{yes_now} of {total}</em> rows.<br>Open &amp; honest.</h1>
- <div class="sub" style="top:368px">Documented against 15 editors and DAWs — listing every gap as plainly as what ships.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HONEST &amp; VERY RAW</div></div>
+ <h1 style="top:148px;--hs:94px"><em>{yes_now} of {total}</em> rows.<br>Very, very raw.</h1>
+ <div class="sub" style="top:368px">JUCE is 100% gone, so expect rough edges and bugs. We will fix issues in TorqCore as we come across them.</div>
  <img class="chart" src="{rel_gfx}/5-where-torqwave-stands.png" style="top:520px">
  <div class="chips" style="top:1094px">
-  <div class="chip"><b>{checks_count:,}</b> automated checks</div>
-  <div class="chip"><b>Apple Silicon</b> + Intel Rosetta</div>
-  <div class="chip"><b>Headless CI</b> Win &amp; Linux</div>
+  <div class="chip"><b>3,136+</b> automated checks</div>
+  <div class="chip"><b>Apple Silicon</b> + Rosetta</div>
+  <div class="chip warn"><b>Report bugs</b> on GitHub</div>
  </div>
  <div class="foot"><span>MEASURED AGAINST 15 ALTERNATIVES</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div></div>
 </section>
@@ -234,13 +236,13 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 7: CTA Closer -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.30);--g2:rgba(255,138,61,.20);--glow:rgba(255,92,31,.26)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)}</div></div>
- <h1 style="top:174px;--hs:108px"><em>Zero telemetry.</em><br>Open source.<br>No account.</h1>
- <div class="sub" style="top:556px">Spectral audio editor, multitrack DAW, 9-osc wavetable synth, SF2/SFZ/MPC sampler and 64-pad Maschine-ready drum machine — 100% offline-first.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · EARLY TORQCORE</div></div>
+ <h1 style="top:174px;--hs:108px"><em>Zero JUCE.</em><br>Zero telemetry.<br>Open source.</h1>
+ <div class="sub" style="top:556px">First release on our clean-room TorqCore engine. Expect it to be <b>very, very raw</b> while we polish rough edges together.</div>
  <div class="list" style="top:730px">
   <div class="list-row"><span>→</span>Zero telemetry, zero tracking, no phone-home</div>
   <div class="list-row"><span>→</span>macOS (Universal), Windows &amp; Linux · AGPL-3.0</div>
-  <div class="list-row"><span>→</span>Hear 1,243 built-in clips before downloading</div>
+  <div class="list-row"><span>→</span>Found a TorqCore bug? Report it on GitHub Issues</div>
  </div>
  <div class="urlbox" style="top:1084px">bobclawblaw.github.io/torqwave</div>
  <div class="foot"><span>LINK IN BIO</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div></div>
@@ -310,7 +312,7 @@ def write_default_announcement(ver, defs, snap, path):
 
 Marketing kit for **Torqwave {ver}** (`v{ver}`), generated by `Scripts/release_kit.py`.
 
-- **X.com graphics (`x/`):** drag `01`–`04` into the main post (up to 4 images per post) and `05`–`08` into an optional reply.
+- **X.com graphics (`x/`):** drag `01`-`04` into the main post (up to 4 images per post) and `05`-`08` into an optional reply.
 - **Instagram carousel (`instagram/`):** drag `slide-1.png` through `slide-7.png` (1080×1350) in order.
 
 ## X.com Long Post (paste straight into X)
@@ -318,7 +320,7 @@ Marketing kit for **Torqwave {ver}** (`v{ver}`), generated by `Scripts/release_k
 ```long
 Torqwave {ver} is out.
 
-Torqwave is a free, open-source audio editor and DAW in one program for macOS, Windows and Linux — spectral editing, repair and mastering alongside multitrack sessions, instruments, a sequencer, automation, surround and video. Zero telemetry, zero tracking, no account, no subscription — 100% offline-first.
+Torqwave is a free, open-source audio editor and DAW in one program for macOS, Windows and Linux  -  spectral editing, repair and mastering alongside multitrack sessions, instruments, a sequencer, automation, surround and video. Zero telemetry, zero tracking, no account, no subscription  -  100% offline-first.
 
 {ver} lifts Torqwave from {yes_prev} to {yes_now} of {total} rows in our documented comparison against 15 editors and DAWs (+{new_str}) and grows the built-in plug-in suite from 22 to 32.
 
@@ -326,23 +328,23 @@ HERE IS EVERYTHING NEW IN {ver}
 
 SIX NEW LIVE CREATIVE FX
 Real-time built-in effects for tracks, buses and the Effects Rack:
-• Delay — Stereo, Ping-Pong and Tape modes with tempo sync, feedback HP/LP filters, tape wow/drive and input-triggered wet ducking.
-• Distortion — Tape, Tube, Soft Clip, Hard Clip, Wavefold and Bitcrush/Downsample with 4x oversampling (latency-compensated) plus pre-HPF / post-LPF tone shaping.
-• Auto-Filter — LP12/24, BP, HP, Notch and Comb driven by a tempo-synced LFO (with stereo phase), audio envelope follower and sidechain key.
-• Volume Shaper — tempo-synced sidechain pumping and gating (Club Pump, Tight Duck, Deep Duck, Trance Gate, Half-Time, Saw and custom 8-step curve) with a low-band split crossover.
-• Noise Gate — hysteresis, hold, floor range, sidechain filtering/key and linked surround channels.
-• Tremolo & Auto-Pan — tempo-synced across 6 shapes with 0–180° stereo phase spread.
+• Delay  -  Stereo, Ping-Pong and Tape modes with tempo sync, feedback HP/LP filters, tape wow/drive and input-triggered wet ducking.
+• Distortion  -  Tape, Tube, Soft Clip, Hard Clip, Wavefold and Bitcrush/Downsample with 4x oversampling (latency-compensated) plus pre-HPF / post-LPF tone shaping.
+• Auto-Filter  -  LP12/24, BP, HP, Notch and Comb driven by a tempo-synced LFO (with stereo phase), audio envelope follower and sidechain key.
+• Volume Shaper  -  tempo-synced sidechain pumping and gating (Club Pump, Tight Duck, Deep Duck, Trance Gate, Half-Time, Saw and custom 8-step curve) with a low-band split crossover.
+• Noise Gate  -  hysteresis, hold, floor range, sidechain filtering/key and linked surround channels.
+• Tremolo & Auto-Pan  -  tempo-synced across 6 shapes with 0-180° stereo phase spread.
 
 FOUR LIVE MIDI FX & PIANO ROLL UPGRADES
-• Live MIDI FX chain — MIDI Arpeggiator, Chord Trigger (triads/7ths/9ths/sus/diatonic + inversions + strum), Scale Lock (snap/filter/transpose, stuck-note safe) and Note Echo, running directly ahead of any instrument on the same track.
-• Piano Roll Ratchets (1x–8x rhythmic subdivisions) and Micro-Timing offsets per note, saved in sessions.
-• Built-in Groove & Swing templates (MPC 54%–66%, 16th Shuffle, Push, Laid-Back, plus extracted audio grooves).
+• Live MIDI FX chain  -  MIDI Arpeggiator, Chord Trigger (triads/7ths/9ths/sus/diatonic + inversions + strum), Scale Lock (snap/filter/transpose, stuck-note safe) and Note Echo, running directly ahead of any instrument on the same track.
+• Piano Roll Ratchets (1x-8x rhythmic subdivisions) and Micro-Timing offsets per note, saved in sessions.
+• Built-in Groove & Swing templates (MPC 54%-66%, 16th Shuffle, Push, Laid-Back, plus extracted audio grooves).
 • Cross-track Ghost Notes showing overlapping notes from other instrument tracks behind your active clip.
 
 TORQWAVE SYNTH UPGRADES (100% BIT-IDENTICAL ON OLD PATCHES)
 • LFOs 3 & 4, 24 modulation slots and Slot Depth as a modulation destination.
 • 16-node smooth Catmull-Rom MSEG "Curve" LFO shape you can edit directly in the LFO display.
-• Built-in tempo-synced Arpeggiator (Up, Down, Up-Down, Down-Up, As Played, Random, 1–4 octaves, gate, swing).
+• Built-in tempo-synced Arpeggiator (Up, Down, Up-Down, Down-Up, As Played, Random, 1-4 octaves, gate, swing).
 • 4-Scene continuous "Evolve" morphing with state persistence.
 • Optional 9-oscillator Complex matching in Decrypt.
 • Plus 58 new hand-crafted 9-oscillator musical club patches in Complex (116 Complex patches + 3,569 factory patches total).
@@ -350,15 +352,15 @@ TORQWAVE SYNTH UPGRADES (100% BIT-IDENTICAL ON OLD PATCHES)
 
 AUDIO TO MIDI (PURE DSP)
 Right-click any audio clip in a session:
-• Convert to MIDI (Melody) — YIN pitch tracking with RMS velocity and optional scale quantization.
-• Convert to MIDI (Drums) — 3-band transient classification into Kick (36), Snare (38), Closed Hat (42) and Open Hat (46), plus groove offset extraction.
+• Convert to MIDI (Melody)  -  YIN pitch tracking with RMS velocity and optional scale quantization.
+• Convert to MIDI (Drums)  -  3-band transient classification into Kick (36), Snare (38), Closed Hat (42) and Open Hat (46), plus groove offset extraction.
 
 SAMPLER & BASIC DRUMS DEPTH
-• Torqwave Sampler now imports standard SFZ multisamples, cycles per-zone Round-Robin groups (1–16), and supports Signalsmith Stretch tempo-synced Warp playback.
-• Basic Drums adds 8 stereo Aux output buses for per-pad multi-out routing (Main + Aux 1–8), saved with your kit and session.
+• Torqwave Sampler now imports standard SFZ multisamples, cycles per-zone Round-Robin groups (1-16), and supports Signalsmith Stretch tempo-synced Warp playback.
+• Basic Drums adds 8 stereo Aux output buses for per-pad multi-out routing (Main + Aux 1-8), saved with your kit and session.
 
 TRACK MODULATORS, CLAP 1.2 & HEADLESS CI
-• Track-Level Modulators — attach tempo-synced/free LFOs and audio envelope followers to any session track to modulate any automatable parameter on any plug-in.
+• Track-Level Modulators  -  attach tempo-synced/free LFOs and audio envelope followers to any session track to modulate any automatable parameter on any plug-in.
 • Native CLAP 1.2 plug-in hosting across macOS, Windows and Linux (scanned out of process alongside VST3, Audio Units and LV2).
 • Automated headless test suite (TorqwaveTests --headless) now running in CI on Windows and Linux, alongside 2,782 passing checks on Apple Silicon and Intel (Rosetta).
 
@@ -375,7 +377,7 @@ Download: https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}
 
 ## X.com Short Thread (verified <= 280 chars per post)
 
-**Post 1 — attach `x/01-release-hero.png` & `x/02-release-by-the-numbers.png`:**
+**Post 1  -  attach `x/01-release-hero.png` & `x/02-release-by-the-numbers.png`:**
 
 ```text
 Torqwave {ver} is out: free, open-source audio editor + DAW for macOS, Windows & Linux.
@@ -385,7 +387,7 @@ New: 6 Live Creative FX, 4 MIDI FX, Audio to MIDI, CLAP 1.2, Synth Arp + 4 scene
 https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}
 ```
 
-**Post 2 — attach `x/03-where-torqwave-stands.png`:**
+**Post 2  -  attach `x/03-where-torqwave-stands.png`:**
 
 ```text
 In our feature comparison against 15 editors and DAWs (read from each product's own docs), {ver} moves Torqwave from {yes_prev} to {yes_now} of {total} rows with native CLAP 1.2 hosting and Audio to MIDI (melody via YIN + 3-band drum extraction).
@@ -393,7 +395,7 @@ In our feature comparison against 15 editors and DAWs (read from each product's 
 Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
 ```
 
-**Post 3 — attach `x/04-against-the-daws-1.png` & `x/05-against-the-daws-2.png`:**
+**Post 3  -  attach `x/04-against-the-daws-1.png` & `x/05-against-the-daws-2.png`:**
 
 ```text
 Built-in plug-ins grow from 22 to 32:
@@ -403,7 +405,7 @@ Built-in plug-ins grow from 22 to 32:
 Plus Piano Roll ratchets, micro-timing, grooves & ghost notes.
 ```
 
-**Post 4 — attach `x/06-against-the-editors.png` & `x/07-synth.png`:**
+**Post 4  -  attach `x/06-against-the-editors.png` & `x/07-synth.png`:**
 
 ```text
 Torqwave Synth keeps 100% sample-for-sample identity on all 3,627 prior patches while adding LFOs 3-4, 24 mod slots, Slot Depth modulation, 16-node Curve LFOs, a built-in Arp, 4-scene Evolve morphing & Complex Decrypt.
@@ -432,7 +434,7 @@ New in {ver}:
 • Torqwave Sampler SFZ import, round-robin groups & tempo Warp + Basic Drums 8-bus multi-out
 • Track-level Modulators & native CLAP 1.2 hosting ({yes_now} of {total} matrix rows)
 
-Zero telemetry. Zero tracking. No account. No subscription. Hear 1,243 built-in clips at bobclawblaw.github.io/torqwave — link in bio.
+Zero telemetry. Zero tracking. No account. No subscription. Hear 1,243 built-in clips at bobclawblaw.github.io/torqwave  -  link in bio.
 
 #torqwave #daw #audioeditor #musicproduction #sounddesign #synth #wavetablesynth #opensource #zerotelemetry #privacy #clap #vst3 #electronicmusic #producer
 ```
@@ -512,12 +514,12 @@ def update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, txt_files):
     channels.setdefault("x", {
         "posted": False,
         "url": None,
-        "notes": "Optional — drag files from x/ into X.com composer and paste x/post-long.txt (or x/post-thread.txt).",
+        "notes": "Optional: drag files from x/ into X.com composer and paste x/post-long.txt (or x/post-thread.txt).",
     })
     channels.setdefault("instagram", {
         "posted": False,
         "url": None,
-        "notes": "Optional — drag slide-1.png..slide-7.png from instagram/ and paste instagram/caption.txt.",
+        "notes": "Optional: drag slide-1.png..slide-7.png from instagram/ and paste instagram/caption.txt.",
     })
 
     manifest = {

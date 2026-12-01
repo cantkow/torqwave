@@ -8,23 +8,23 @@
 namespace
 {
     // The theme's colours, read as they are when painting.
-    const juce::Colour& background = Theme::canvas;
-    const juce::Colour& stripColour = Theme::surface;
-    const juce::Colour& busColour = Theme::base;
-    const juce::Colour& folderColour = Theme::raised;
+    const torq::Colour& background = Theme::canvas;
+    const torq::Colour& stripColour = Theme::surface;
+    const torq::Colour& busColour = Theme::base;
+    const torq::Colour& folderColour = Theme::raised;
 
     /** How far up a meter a level (gain) reaches: -60 dB at the bottom, +6 dB at the top. */
     float meterProportion (float gain)
     {
-        const auto db = juce::Decibels::gainToDecibels (gain, -60.0f);
-        return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
+        const auto db = torq::Decibels::gainToDecibels (gain, -60.0f);
+        return torq::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
     }
 }
 
 //==============================================================================
 /** Two bars, left and right, holding each peak and letting it fall back. */
-class MixerView::Meter final : public juce::Component,
-                                public juce::SettableTooltipClient
+class MixerView::Meter final : public torq::Component,
+                                public torq::SettableTooltipClient
 {
 public:
     void push (float left, float right)
@@ -39,9 +39,9 @@ public:
         // Falls by about 4 dB a tick at 30 a second: from full scale to silence in half a second.
         constexpr float fall = 0.63f;
 
-        for (int ch = 0; ch < juce::jmin (count, channels); ++ch)
+        for (int ch = 0; ch < torq::jmin (count, channels); ++ch)
         {
-            shown[ch] = juce::jmax (peaks[ch], shown[ch] * fall);
+            shown[ch] = torq::jmax (peaks[ch], shown[ch] * fall);
             clipped = clipped || peaks[ch] > 1.0f;
         }
 
@@ -62,9 +62,9 @@ public:
     }
 
     int getChannels() const noexcept                { return channels; }
-    float getShown (int channel) const              { return shown[juce::jlimit (0, channels - 1, channel)]; }
+    float getShown (int channel) const              { return shown[torq::jlimit (0, channels - 1, channel)]; }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         g.fillAll (Theme::inset);
         const auto named = channels > 2;
@@ -76,16 +76,16 @@ public:
         {
             const auto x = (float) (1 + ch * (barWidth + 1));
             const auto level = (float) height * meterProportion (shown[ch]);
-            g.setGradientFill (juce::ColourGradient (Theme::meterLow, 0.0f, (float) height,
+            g.setGradientFill (torq::ColourGradient (Theme::meterLow, 0.0f, (float) height,
                                                      Theme::meterMid, 0.0f, (float) height * 0.1f, false));
-            g.fillRect (juce::Rectangle<float> (x, (float) height - level, (float) barWidth, level));
+            g.fillRect (torq::Rectangle<float> (x, (float) height - level, (float) barWidth, level));
 
             if (named)
             {
                 g.setColour (Theme::dimText);
                 g.setFont (9.0f);
                 g.drawText (Surround::channelName (channels, ch),
-                            juce::Rectangle<float> (x - 2.0f, (float) height, (float) barWidth + 4.0f, (float) labels), juce::Justification::centred, false);
+                            torq::Rectangle<float> (x - 2.0f, (float) height, (float) barWidth + 4.0f, (float) labels), torq::Justification::centred, false);
             }
         }
 
@@ -95,7 +95,7 @@ public:
         g.fillRect (0.0f, zero - (clipped ? 2.0f : 0.5f), (float) getWidth(), clipped ? 3.0f : 1.0f);
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const torq::MouseEvent&) override
     {
         clipped = false;
         repaint();
@@ -108,30 +108,31 @@ private:
 };
 
 //==============================================================================
-class MixerView::Strip final : public juce::Component
+class MixerView::Strip final : public torq::Component
 {
 public:
     /** A track's or bus's strip, or the master's (id 0). */
-    Strip (MixerView& v, juce::uint32 id) : trackId (id), view (v)
+    Strip (MixerView& v, torq::uint32 id) : trackId (id), view (v)
     {
-        name.setJustificationType (juce::Justification::centred);
-        name.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        name.setJustificationType (torq::Justification::centred);
+        name.setFont (torq::FontOptions (13.0f, torq::Font::bold));
         name.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (name);
         addAndMakeVisible (meter);
         addAndMakeVisible (readout);
-        readout.setJustificationType (juce::Justification::centred);
-        readout.setFont (juce::FontOptions (11.0f));
+        readout.setJustificationType (torq::Justification::centred);
+        readout.setFont (torq::FontOptions (11.0f));
 
         if (trackId == 0)
         {
-            name.setText ("Master", juce::dontSendNotification);
+            name.setText ("Master", torq::dontSendNotification);
             meter.setTooltip ("What goes to the outputs, after the effects rack");
             return;
         }
 
-        fader.setSliderStyle (juce::Slider::LinearVertical);
-        fader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+        fader.setSliderStyle (torq::Slider::LinearVertical);
+        fader.setScrollWheelEnabled (false);
+        fader.setTextBoxStyle (torq::Slider::NoTextBox, true, 0, 0);
         fader.setRange (-60.0, 12.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
         fader.setDoubleClickReturnValue (true, 0.0);
@@ -142,20 +143,20 @@ public:
         {
             if (auto* e = readout.getCurrentTextEditor())
             {
-                e->setText (juce::String (fader.getValue(), 1), false);
+                e->setText (torq::String (fader.getValue(), 1), false);
                 e->selectAll();
-                e->setJustification (juce::Justification::centred);
+                e->setJustification (torq::Justification::centred);
             }
         };
         readout.onTextChange = [this]
         {
             if (const auto typed = parseVolume (readout.getText()); typed.has_value() && fader.isEnabled())
             {
-                fader.setValue (*typed, juce::dontSendNotification);
+                fader.setValue (*typed, torq::dontSendNotification);
                 edit ("Track Volume", false, [volume = *typed] (SessionTrack& t) { t.gainDb = volume; });
             }
 
-            readout.setText (juce::String (fader.getValue(), 1) + " dB", juce::dontSendNotification);
+            readout.setText (torq::String (fader.getValue(), 1) + " dB", torq::dontSendNotification);
         };
 
         // While its track writes automation and the session plays, the fader and pan write their
@@ -163,20 +164,21 @@ public:
         fader.onValueChange = [this]
         {
             const auto db = (float) fader.getValue();
-            readout.setText (juce::String (db, 1) + " dB", juce::dontSendNotification);
+            readout.setText (torq::String (db, 1) + " dB", torq::dontSendNotification);
 
             if (! record ({ AutomationParameter::volume }, { db }))
                 edit ("Track Volume", true, [db] (SessionTrack& t) { t.gainDb = db; });
         };
         fader.onDragEnd = [this] { finishRecording (AutomationParameter::volume); };
 
-        pan.setSliderStyle (juce::Slider::LinearBar);
+        pan.setSliderStyle (torq::Slider::LinearBar);
+        pan.setScrollWheelEnabled (false);
         pan.setRange (-100.0, 100.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
-        Theme::follow (pan, juce::Slider::trackColourId, Theme::lineStrong);
+        Theme::follow (pan, torq::Slider::trackColourId, Theme::lineStrong);
         pan.textFromValueFunction = [] (double value)
         {
-            return value == 0.0 ? juce::String ("C") : juce::String (std::abs ((int) value)) + (value < 0.0 ? " L" : " R");
+            return value == 0.0 ? torq::String ("C") : torq::String (std::abs ((int) value)) + (value < 0.0 ? " L" : " R");
         };
         pan.onValueChange = [this]
         {
@@ -198,14 +200,15 @@ public:
 
         for (auto* s : { &width, &lfe })
         {
-            s->setSliderStyle (juce::Slider::LinearBar);
-            Theme::follow (*s, juce::Slider::trackColourId, Theme::lineStrong);
+            s->setSliderStyle (torq::Slider::LinearBar);
+            s->setScrollWheelEnabled (false);
+            Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
         }
 
         width.setRange (0.0, 100.0, 1.0);
         width.setDoubleClickReturnValue (true, 100.0);
         width.setTooltip ("Surround width: how far apart its left and right channels play (0: together, as mono)");
-        width.textFromValueFunction = [] (double value) { return "W " + juce::String ((int) value) + "%"; };
+        width.textFromValueFunction = [] (double value) { return "W " + torq::String ((int) value) + "%"; };
         width.onValueChange = [this]
         {
             const auto w = (float) width.getValue() / 100.0f;
@@ -221,13 +224,13 @@ public:
         lfe.setTooltip ("How much also goes to the LFE (far left: none)");
         lfe.textFromValueFunction = [] (double value)
         {
-            return value < -60.0 ? juce::String ("LFE off") : "LFE " + juce::String ((int) value) + " dB";
+            return value < -60.0 ? torq::String ("LFE off") : "LFE " + torq::String ((int) value) + " dB";
         };
         lfe.onValueChange = [this]
         {
             const auto db = lfe.getValue() < -60.0 ? SurroundPan::lfeOff : (float) lfe.getValue();
 
-            if (! record ({ AutomationParameter::lfe }, { juce::jmax (-60.0f, db) }))
+            if (! record ({ AutomationParameter::lfe }, { torq::jmax (-60.0f, db) }))
                 edit ("LFE Level", true, [db] (SessionTrack& t) { t.surroundPan.lfeDb = db; });
         };
         lfe.onDragEnd = [this] { finishRecording (AutomationParameter::lfe); };
@@ -235,18 +238,18 @@ public:
         width.updateText();
         lfe.updateText();
 
-        for (auto* c : std::initializer_list<juce::Component*> { &surroundPad, &width, &lfe })
+        for (auto* c : std::initializer_list<torq::Component*> { &surroundPad, &width, &lfe })
             addChildComponent (c);
 
         for (auto* b : { &mute, &solo })
         {
             b->setClickingTogglesState (true);
-            Theme::follow (*b, juce::TextButton::buttonOnColourId, b == &mute ? Theme::danger : Theme::warn);
+            Theme::follow (*b, torq::TextButton::buttonOnColourId, b == &mute ? Theme::danger : Theme::warn);
         }
 
         polarity.setClickingTogglesState (true);
-        Theme::follow (polarity, juce::TextButton::buttonOnColourId, Theme::warn);
-        polarity.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        Theme::follow (polarity, torq::TextButton::buttonOnColourId, Theme::warn);
+        polarity.setColour (torq::TextButton::textColourOnId, torq::Colours::black);
         polarity.setTooltip ("Invert polarity: turn the track's output upside down, after its effects");
         polarity.onClick = [this]
         {
@@ -260,7 +263,7 @@ public:
         solo.onClick = [this] { const auto on = solo.getToggleState(); edit (on ? "Solo" : "Unsolo", false, [on] (SessionTrack& t) { t.solo = on; }); };
 
         instrumentButton.setTooltip ("Click to open this track's instrument window; right-click to swap");
-        Theme::follow (instrumentButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+        Theme::follow (instrumentButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
         instrumentButton.onClick = [this]
         {
             if (view.engine.getTrackEffects().getInstrument (trackId) != nullptr && view.onOpenInstrument != nullptr)
@@ -271,12 +274,12 @@ public:
         instrumentButton.addMouseListener (this, false);
         addChildComponent (instrumentButton);
 
-        for (auto* c : std::initializer_list<juce::Component*> { &fader, &pan, &mute, &polarity, &solo })
+        for (auto* c : std::initializer_list<torq::Component*> { &fader, &pan, &mute, &polarity, &solo })
             addAndMakeVisible (c);
     }
 
     /** Shows the track as it is; the frame is where an automated volume or pan is read. */
-    void update (const SessionTrack& t, int index, juce::int64 frame)
+    void update (const SessionTrack& t, int index, torq::int64 frame)
     {
         isBus = t.isBus;
 
@@ -298,8 +301,8 @@ public:
         instrumentButton.setVisible (showInst);
         if (showInst)
         {
-            instrumentButton.setButtonText (instPlugin != nullptr ? instPlugin->getName() : juce::String ("+ Inst"));
-            instrumentButton.setToggleState (instPlugin != nullptr, juce::dontSendNotification);
+            instrumentButton.setButtonText (instPlugin != nullptr ? instPlugin->getName() : torq::String ("+ Inst"));
+            instrumentButton.setToggleState (instPlugin != nullptr, torq::dontSendNotification);
             instrumentButton.setTooltip (instPlugin != nullptr
                                              ? "Open " + instPlugin->getName() + " window (right-click to swap)"
                                              : "Choose an instrument for this track");
@@ -308,10 +311,10 @@ public:
             resized();
 
         colour = TrackColours::of (t, index);
-        name.setText (t.name, juce::dontSendNotification);
-        mute.setToggleState (t.mute, juce::dontSendNotification);
-        solo.setToggleState (t.solo, juce::dontSendNotification);
-        polarity.setToggleState (t.invertPolarity, juce::dontSendNotification);
+        name.setText (t.name, torq::dontSendNotification);
+        mute.setToggleState (t.mute, torq::dontSendNotification);
+        solo.setToggleState (t.solo, torq::dontSendNotification);
+        polarity.setToggleState (t.invertPolarity, torq::dontSendNotification);
         solo.setTooltip (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks");
         soloSafe = t.soloSafe;
 
@@ -321,33 +324,33 @@ public:
         fader.setEnabled (! volumeAutomated || writes);
         readout.setEditable (false, trackId != 0 && ! volumeAutomated, false);
         pan.setEnabled (! panAutomated || writes);
-        const juce::String writeTip = writes ? "; move it while playing to write automation (" + automationModeName (t.automationMode) + ")" : "";
-        fader.setTooltip ((t.isFolder ? juce::String ("Folder volume: added to the volume of each track and bus in it")
-                                    : t.isVca ? juce::String ("VCA volume: added to the volume of each track and bus that has joined it")
-                                    : volumeAutomated ? juce::String ("Volume follows its envelope") : juce::String ("Volume")) + writeTip);
-        pan.setTooltip ((panAutomated ? juce::String ("Pan follows its envelope") : juce::String ("Pan")) + writeTip);
+        const torq::String writeTip = writes ? "; move it while playing to write automation (" + automationModeName (t.automationMode) + ")" : "";
+        fader.setTooltip ((t.isFolder ? torq::String ("Folder volume: added to the volume of each track and bus in it")
+                                    : t.isVca ? torq::String ("VCA volume: added to the volume of each track and bus that has joined it")
+                                    : volumeAutomated ? torq::String ("Volume follows its envelope") : torq::String ("Volume")) + writeTip);
+        pan.setTooltip ((panAutomated ? torq::String ("Pan follows its envelope") : torq::String ("Pan")) + writeTip);
 
         const auto db = t.valueAt (AutomationParameter::volume, frame);
 
         if (! fader.isMouseButtonDown())
-            fader.setValue (db, juce::dontSendNotification);
+            fader.setValue (db, torq::dontSendNotification);
 
         if (! pan.isMouseButtonDown())
-            pan.setValue (std::round (t.valueAt (AutomationParameter::pan, frame) * 100.0f), juce::dontSendNotification);
+            pan.setValue (std::round (t.valueAt (AutomationParameter::pan, frame) * 100.0f), torq::dontSendNotification);
 
         if (! readout.isBeingEdited())
-            readout.setText (juce::String (db, 1) + " dB", juce::dontSendNotification);
+            readout.setText (torq::String (db, 1) + " dB", torq::dontSendNotification);
 
         // The surround controls, in a surround master; a 5.1 or 7.1 track has neither them nor a pan.
         const auto showSurround = view.engine.session.getState()->surround && ! isFolder && ! t.isWide();
         pan.setEnabled ((! panAutomated || writes) && ! t.isWide());
 
         if (t.isWide())
-            pan.setTooltip (juce::String (t.sevenOne ? "A 7.1" : "A 5.1") + " track plays its channels to their own speakers: it has no pan");
+            pan.setTooltip (torq::String (t.sevenOne ? "A 7.1" : "A 5.1") + " track plays its channels to their own speakers: it has no pan");
 
         if (surroundPad.isVisible() != showSurround)
         {
-            for (auto* c : std::initializer_list<juce::Component*> { &surroundPad, &width, &lfe })
+            for (auto* c : std::initializer_list<torq::Component*> { &surroundPad, &width, &lfe })
                 c->setVisible (showSurround);
 
             resized();
@@ -378,15 +381,15 @@ public:
             surroundPad.setPan (now);
 
         if (! width.isMouseButtonDown())
-            width.setValue (std::round (now.width * 100.0f), juce::dontSendNotification);
+            width.setValue (std::round (now.width * 100.0f), torq::dontSendNotification);
 
         if (! lfe.isMouseButtonDown())
-            lfe.setValue (now.lfeDb > SurroundPan::lfeOff ? std::round (now.lfeDb) : -61.0, juce::dontSendNotification);
+            lfe.setValue (now.lfeDb > SurroundPan::lfeOff ? std::round (now.lfeDb) : -61.0, torq::dontSendNotification);
 
         repaint();
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         g.fillAll (trackId == 0 ? Theme::hover : isBus ? busColour : isFolder ? folderColour : stripColour);
 
@@ -408,9 +411,9 @@ public:
     }
 
     /** Right-click: solo safe and the colour. */
-    juce::PopupMenu createMenu()
+    torq::PopupMenu createMenu()
     {
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         const auto* t = view.engine.session.getState()->findTrack (trackId);
 
         if (t == nullptr)
@@ -421,14 +424,14 @@ public:
             edit (safe ? "Not Solo Safe" : "Solo Safe", false, [safe] (SessionTrack& track) { track.soloSafe = ! safe; });
         });
 
-        juce::PopupMenu colours;
+        torq::PopupMenu colours;
         colours.addItem ("Automatic", true, t->colour < 0, [this] { edit ("Track Colour", false, [] (SessionTrack& track) { track.colour = -1; }); });
 
         for (int c = 0; c < (int) TrackColours::palette.size(); ++c)
         {
-            juce::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
+            torq::PopupMenu::Item item (TrackColours::palette[(size_t) c].name);
             item.setTicked (t->colour == c);
-            item.setColour (juce::Colour (TrackColours::palette[(size_t) c].argb));
+            item.setColour (torq::Colour (TrackColours::palette[(size_t) c].argb));
             item.setAction ([this, c] { edit ("Track Colour", false, [c] (SessionTrack& track) { track.colour = c; }); });
             colours.addItem (std::move (item));
         }
@@ -443,7 +446,7 @@ public:
         return menu;
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const torq::MouseEvent& e) override
     {
         if (e.eventComponent == &instrumentButton && e.mods.isPopupMenu())
         {
@@ -452,7 +455,7 @@ public:
             return;
         }
         if (trackId != 0 && e.mods.isPopupMenu())
-            createMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            createMenu().showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     void resized() override
@@ -472,7 +475,7 @@ public:
 
         if (trackId == 0)
         {
-            meter.setBounds (r.withSizeKeepingCentre (meter.getChannels() == 6 ? juce::jmin (r.getWidth(), 6 * 15 + 7) : 24, r.getHeight()));
+            meter.setBounds (r.withSizeKeepingCentre (meter.getChannels() == 6 ? torq::jmin (r.getWidth(), 6 * 15 + 7) : 24, r.getHeight()));
             return;
         }
 
@@ -503,7 +506,7 @@ public:
             r.removeFromBottom (2);
             width.setBounds (r.removeFromBottom (18));
             r.removeFromBottom (4);
-            const auto side = juce::jmin (r.getWidth(), r.getHeight());
+            const auto side = torq::jmin (r.getWidth(), r.getHeight());
             surroundPad.setBounds (r.withSizeKeepingCentre (side, side).withY (r.getY()));
             return;
         }
@@ -513,13 +516,13 @@ public:
         fader.setBounds (r);
     }
 
-    const juce::uint32 trackId;
+    const torq::uint32 trackId;
     Meter meter;
-    juce::Slider fader, pan;
+    torq::Slider fader, pan;
     SurroundPad surroundPad;
-    juce::Slider width, lfe;
-    juce::TextButton instrumentButton { "+ Inst" }, mute { "M" }, solo { "S" }, polarity { juce::String (juce::CharPointer_UTF8 ("\xc3\x98")) };
-    juce::Label readout;
+    torq::Slider width, lfe;
+    torq::TextButton instrumentButton { "+ Inst" }, mute { "M" }, solo { "S" }, polarity { torq::String (torq::CharPointer_UTF8 ("\xc3\x98")) };
+    torq::Label readout;
 
 private:
     /** A surround control moved: while automation is written and the session plays, it records
@@ -556,7 +559,7 @@ private:
             view.writer->releaseAutomationPass (trackId, p);
     }
 
-    void edit (const juce::String& description, bool merge, const std::function<void (SessionTrack&)>& change)
+    void edit (const torq::String& description, bool merge, const std::function<void (SessionTrack&)>& change)
     {
         auto next = *view.engine.session.getState();
 
@@ -575,8 +578,8 @@ private:
     }
 
     MixerView& view;
-    juce::Colour colour;
-    juce::Label name;
+    torq::Colour colour;
+    torq::Label name;
     bool isBus = false, isFolder = false, soloSafe = false;
 };
 
@@ -584,13 +587,13 @@ private:
 namespace
 {
     /** A scene's button: a click recalls it, a right-click shows its menu. */
-    class SceneButton final : public juce::TextButton
+    class SceneButton final : public torq::TextButton
     {
     public:
         using TextButton::TextButton;
         std::function<void()> onRightClick;
 
-        void mouseDown (const juce::MouseEvent& e) override
+        void mouseDown (const torq::MouseEvent& e) override
         {
             if (e.mods.isPopupMenu() && onRightClick != nullptr)
                 onRightClick();
@@ -602,7 +605,7 @@ namespace
 
 MixerView::MixerView (AudioEngine& e) : engine (e)
 {
-    storeScene = std::make_unique<juce::TextButton> ("Store Scene");
+    storeScene = std::make_unique<torq::TextButton> ("Store Scene");
     storeScene->setTooltip ("Keep the mix as it is now (every volume, pan, mute, solo, polarity and send) as a scene to recall with one click");
     storeScene->onClick = [this]
     {
@@ -630,7 +633,7 @@ MixerView::~MixerView()
     engine.session.removeChangeListener (this);
 }
 
-void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
+void MixerView::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     rebuild();
 }
@@ -638,7 +641,7 @@ void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
 void MixerView::rebuild()
 {
     const auto state = engine.session.getState();
-    std::vector<std::pair<juce::uint32, bool>> tracks;
+    std::vector<std::pair<torq::uint32, bool>> tracks;
 
     // A strip for each track, bus and folder, in their order: strip i is track i.
     for (auto& t : state->tracks)
@@ -678,7 +681,7 @@ void MixerView::rebuild()
     }
 }
 
-MixerView::Strip* MixerView::findStrip (juce::uint32 trackId) const
+MixerView::Strip* MixerView::findStrip (torq::uint32 trackId) const
 {
     for (auto& s : strips)
         if (s->trackId == trackId)
@@ -687,10 +690,10 @@ MixerView::Strip* MixerView::findStrip (juce::uint32 trackId) const
     return nullptr;
 }
 
-juce::Slider* MixerView::findFader (juce::uint32 trackId) const   { auto* s = findStrip (trackId); return s != nullptr ? &s->fader : nullptr; }
-juce::Label* MixerView::findReadout (juce::uint32 trackId) const  { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->readout : nullptr; }
+torq::Slider* MixerView::findFader (torq::uint32 trackId) const   { auto* s = findStrip (trackId); return s != nullptr ? &s->fader : nullptr; }
+torq::Label* MixerView::findReadout (torq::uint32 trackId) const  { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->readout : nullptr; }
 
-std::optional<float> MixerView::parseVolume (const juce::String& text)
+std::optional<float> MixerView::parseVolume (const torq::String& text)
 {
     auto t = text.trim();
 
@@ -713,22 +716,22 @@ std::optional<float> MixerView::parseVolume (const juce::String& text)
     return (float) value;
 }
 
-juce::Slider* MixerView::findPan (juce::uint32 trackId) const     { auto* s = findStrip (trackId); return s != nullptr ? &s->pan : nullptr; }
-SurroundPad* MixerView::findSurroundPad (juce::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->surroundPad : nullptr; }
-juce::Slider* MixerView::findSurroundWidth (juce::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->width : nullptr; }
-juce::Slider* MixerView::findLfe (juce::uint32 trackId) const     { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->lfe : nullptr; }
-juce::Button* MixerView::findMute (juce::uint32 trackId) const    { auto* s = findStrip (trackId); return s != nullptr ? &s->mute : nullptr; }
-juce::Button* MixerView::findPolarity (juce::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr ? &s->polarity : nullptr; }
+torq::Slider* MixerView::findPan (torq::uint32 trackId) const     { auto* s = findStrip (trackId); return s != nullptr ? &s->pan : nullptr; }
+SurroundPad* MixerView::findSurroundPad (torq::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->surroundPad : nullptr; }
+torq::Slider* MixerView::findSurroundWidth (torq::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->width : nullptr; }
+torq::Slider* MixerView::findLfe (torq::uint32 trackId) const     { auto* s = findStrip (trackId); return s != nullptr && trackId != 0 ? &s->lfe : nullptr; }
+torq::Button* MixerView::findMute (torq::uint32 trackId) const    { auto* s = findStrip (trackId); return s != nullptr ? &s->mute : nullptr; }
+torq::Button* MixerView::findPolarity (torq::uint32 trackId) const { auto* s = findStrip (trackId); return s != nullptr ? &s->polarity : nullptr; }
 
-juce::PopupMenu MixerView::getStripMenu (juce::uint32 trackId) const
+torq::PopupMenu MixerView::getStripMenu (torq::uint32 trackId) const
 {
     auto* s = findStrip (trackId);
-    return s != nullptr ? s->createMenu() : juce::PopupMenu();
+    return s != nullptr ? s->createMenu() : torq::PopupMenu();
 }
 
-juce::Button* MixerView::findSolo (juce::uint32 trackId) const    { auto* s = findStrip (trackId); return s != nullptr ? &s->solo : nullptr; }
+torq::Button* MixerView::findSolo (torq::uint32 trackId) const    { auto* s = findStrip (trackId); return s != nullptr ? &s->solo : nullptr; }
 
-float MixerView::getShownLevel (juce::uint32 trackId, int channel) const
+float MixerView::getShownLevel (torq::uint32 trackId, int channel) const
 {
     if (trackId == 0)
         return master->meter.getShown (channel);
@@ -784,20 +787,26 @@ void MixerView::updateMeters()
     }
 }
 
-void MixerView::paint (juce::Graphics& g)
+void MixerView::paint (torq::Graphics& g)
 {
     g.fillAll (background);
 
     if (strips.empty())
     {
         g.setColour (Theme::dimText);
-        g.drawText ("No tracks yet", getLocalBounds().withTrimmedRight (stripWidth + 12), juce::Justification::centred);
+        g.drawText ("No tracks yet", getLocalBounds().withTrimmedRight (stripWidth + 12), torq::Justification::centred);
     }
+}
+
+void MixerView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
+{
+    if (e.eventComponent != &viewport)
+        viewport.mouseWheelMove (e.getEventRelativeTo (&viewport), wheel);
 }
 
 void MixerView::rebuildScenes (const SessionState& state)
 {
-    std::vector<std::pair<juce::uint32, juce::String>> scenes;
+    std::vector<std::pair<torq::uint32, torq::String>> scenes;
 
     for (auto& scene : state.scenes)
         scenes.emplace_back (scene.id, scene.name);
@@ -821,7 +830,7 @@ void MixerView::rebuildScenes (const SessionState& state)
         };
         button->onRightClick = [this, sceneId = id, b = button.get()]
         {
-            getSceneMenu (sceneId).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (b));
+            getSceneMenu (sceneId).showMenuAsync (torq::PopupMenu::Options().withTargetComponent (b));
         };
         sceneList.addAndMakeVisible (*button);
         sceneButtons.emplace_back (id, std::move (button));
@@ -830,7 +839,7 @@ void MixerView::rebuildScenes (const SessionState& state)
     resized();
 }
 
-juce::Button* MixerView::findSceneButton (juce::uint32 sceneId) const
+torq::Button* MixerView::findSceneButton (torq::uint32 sceneId) const
 {
     for (auto& [id, button] : sceneButtons)
         if (id == sceneId)
@@ -839,9 +848,9 @@ juce::Button* MixerView::findSceneButton (juce::uint32 sceneId) const
     return nullptr;
 }
 
-juce::PopupMenu MixerView::getSceneMenu (juce::uint32 sceneId)
+torq::PopupMenu MixerView::getSceneMenu (torq::uint32 sceneId)
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const auto* scene = engine.session.getState()->findScene (sceneId);
 
     if (scene == nullptr)
@@ -857,12 +866,12 @@ juce::PopupMenu MixerView::getSceneMenu (juce::uint32 sceneId)
 
     menu.addItem ("Rename Scene...", [this, sceneId, name = scene->name]
     {
-        auto* box = new juce::AlertWindow ("Rename Scene", "A new name for " + name + ":", juce::MessageBoxIconType::NoIcon);
+        auto* box = new torq::AlertWindow ("Rename Scene", "A new name for " + name + ":", torq::MessageBoxIconType::NoIcon);
         box->addTextEditor ("name", name);
-        box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        juce::Component::SafePointer<MixerView> safe (this);
-        box->enterModalState (true, juce::ModalCallbackFunction::create ([safe, box, sceneId] (int result)
+        box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+        box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+        torq::Component::SafePointer<MixerView> safe (this);
+        box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box, sceneId] (int result)
         {
             if (result == 1 && safe != nullptr)
                 safe->renameScene (sceneId, box->getTextEditorContents ("name"));
@@ -880,7 +889,7 @@ juce::PopupMenu MixerView::getSceneMenu (juce::uint32 sceneId)
     return menu;
 }
 
-bool MixerView::renameScene (juce::uint32 sceneId, const juce::String& name)
+bool MixerView::renameScene (torq::uint32 sceneId, const torq::String& name)
 {
     auto next = *engine.session.getState();
 
@@ -891,13 +900,13 @@ bool MixerView::renameScene (juce::uint32 sceneId, const juce::String& name)
     return true;
 }
 
-bool MixerView::saveChannelStrip (juce::uint32 trackId, const juce::String& name)
+bool MixerView::saveChannelStrip (torq::uint32 trackId, const torq::String& name)
 {
     const auto xml = TrackTemplate::create (*engine.session.getState(), trackId, engine.getTrackEffects().createXml (trackId));
     return xml != nullptr && channelStrips->save (name, *xml);
 }
 
-void MixerView::addChannelStripItems (juce::PopupMenu& menu, AudioEngine& engine, ChannelStrips::Store& store, juce::uint32 trackId)
+void MixerView::addChannelStripItems (torq::PopupMenu& menu, AudioEngine& engine, ChannelStrips::Store& store, torq::uint32 trackId)
 {
     const auto* t = engine.session.getState()->findTrack (trackId);
 
@@ -906,7 +915,7 @@ void MixerView::addChannelStripItems (juce::PopupMenu& menu, AudioEngine& engine
 
     menu.addItem ("Save Channel Strip...", [&engine, &store, trackId] { askToSaveChannelStrip (engine, store, trackId); });
 
-    juce::PopupMenu apply;
+    torq::PopupMenu apply;
 
     for (auto& name : store.getNames())
     {
@@ -915,7 +924,7 @@ void MixerView::addChannelStripItems (juce::PopupMenu& menu, AudioEngine& engine
             if (const auto xml = store.load (name))
                 applyChannelStrip (engine, trackId, *xml, name);
             else
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Apply Channel Strip", "Couldn't read " + name + ".");
+                torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Apply Channel Strip", "Couldn't read " + name + ".");
         });
     }
 
@@ -924,17 +933,17 @@ void MixerView::addChannelStripItems (juce::PopupMenu& menu, AudioEngine& engine
 
     apply.addItem ("Other File...", [&engine, trackId]
     {
-        auto chooser = std::make_shared<juce::FileChooser> ("Apply a channel strip or track template",
-                                                            juce::File::getSpecialLocation (juce::File::userMusicDirectory),
-                                                            juce::String ("*") + TrackTemplate::extension);
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [&engine, trackId, chooser] (const juce::FileChooser& fc)
+        auto chooser = std::make_shared<torq::FileChooser> ("Apply a channel strip or track template",
+                                                            torq::File::getSpecialLocation (torq::File::userMusicDirectory),
+                                                            torq::String ("*") + TrackTemplate::extension);
+        chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles, [&engine, trackId, chooser] (const torq::FileChooser& fc)
         {
-            if (const auto file = fc.getResult(); file != juce::File())
+            if (const auto file = fc.getResult(); file != torq::File())
             {
-                if (const auto xml = juce::XmlDocument::parse (file))
+                if (const auto xml = torq::XmlDocument::parse (file))
                     applyChannelStrip (engine, trackId, *xml, file.getFileNameWithoutExtension());
                 else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Apply Channel Strip", file.getFileName() + " is not a channel strip.");
+                    torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Apply Channel Strip", file.getFileName() + " is not a channel strip.");
             }
         });
     });
@@ -942,7 +951,7 @@ void MixerView::addChannelStripItems (juce::PopupMenu& menu, AudioEngine& engine
     menu.addSubMenu ("Apply Channel Strip", apply);
 }
 
-void MixerView::askToSaveChannelStrip (AudioEngine& engine, ChannelStrips::Store& store, juce::uint32 trackId)
+void MixerView::askToSaveChannelStrip (AudioEngine& engine, ChannelStrips::Store& store, torq::uint32 trackId)
 {
     const auto* t = engine.session.getState()->findTrack (trackId);
 
@@ -950,14 +959,14 @@ void MixerView::askToSaveChannelStrip (AudioEngine& engine, ChannelStrips::Store
         return;
 
     const auto saved = store.getNames();
-    auto* box = new juce::AlertWindow ("Save Channel Strip",
+    auto* box = new torq::AlertWindow ("Save Channel Strip",
                                        "Save " + t->name + "'s effects, sends, volume, pan and output as a preset to apply to any track. "
-                                       + (saved.isEmpty() ? juce::String() : "The same name as a saved one replaces it."),
-                                       juce::MessageBoxIconType::NoIcon);
+                                       + (saved.isEmpty() ? torq::String() : "The same name as a saved one replaces it."),
+                                       torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("name", t->name, "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([&engine, &store, box, trackId] (int result)
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([&engine, &store, box, trackId] (int result)
     {
         if (result != 1)
             return;
@@ -966,25 +975,25 @@ void MixerView::askToSaveChannelStrip (AudioEngine& engine, ChannelStrips::Store
         const auto xml = TrackTemplate::create (*engine.session.getState(), trackId, engine.getTrackEffects().createXml (trackId));
 
         if (name.isEmpty() || xml == nullptr || ! store.save (name, *xml))
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save Channel Strip",
-                                                    name.isEmpty() ? juce::String ("The preset needs a name.")
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Save Channel Strip",
+                                                    name.isEmpty() ? torq::String ("The preset needs a name.")
                                                                    : "Couldn't write the preset into " + store.getFolder().getFullPathName() + ".");
     }), true);
 }
 
-void MixerView::applyChannelStrip (AudioEngine& engine, juce::uint32 trackId, const juce::XmlElement& xml, const juce::String& presetName)
+void MixerView::applyChannelStrip (AudioEngine& engine, torq::uint32 trackId, const torq::XmlElement& xml, const torq::String& presetName)
 {
-    const auto applied = engine.applyChannelStrip (trackId, xml, [&engine, presetName] (const juce::String& problems)
+    const auto applied = engine.applyChannelStrip (trackId, xml, [&engine, presetName] (const torq::String& problems)
     {
         engine.session.sendChangeMessage();   // the strips and headers show the effects
 
         if (problems.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Apply Channel Strip",
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Apply Channel Strip",
                                                     "Some of " + presetName + " could not be applied:\n\n" + problems);
     });
 
     if (! applied)
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Apply Channel Strip",
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Apply Channel Strip",
                                                 presetName + " is not a channel strip, or can't go on that track.");
 }
 
@@ -997,7 +1006,7 @@ void MixerView::resized()
     sceneViewport.setBounds (column);
 
     const auto listWidth = column.getWidth() - (sceneButtons.size() * (sceneButtonHeight + 3) > (size_t) column.getHeight() ? sceneViewport.getScrollBarThickness() : 0);
-    sceneList.setSize (juce::jmax (0, listWidth), (int) sceneButtons.size() * (sceneButtonHeight + 3));
+    sceneList.setSize (torq::jmax (0, listWidth), (int) sceneButtons.size() * (sceneButtonHeight + 3));
 
     for (size_t i = 0; i < sceneButtons.size(); ++i)
         sceneButtons[i].second->setBounds (0, (int) i * (sceneButtonHeight + 3), sceneList.getWidth(), sceneButtonHeight);
@@ -1005,7 +1014,7 @@ void MixerView::resized()
     master->setBounds (r.removeFromRight ((shownChannels > 2 ? surroundStripWidth : stripWidth) + 12));
     viewport.setBounds (r);
     const auto each = shownChannels > 2 ? surroundStripWidth : stripWidth;
-    content.setSize (juce::jmax (r.getWidth(), (int) strips.size() * each), juce::jmax (0, r.getHeight() - viewport.getScrollBarThickness()));
+    content.setSize (torq::jmax (r.getWidth(), (int) strips.size() * each), torq::jmax (0, r.getHeight() - viewport.getScrollBarThickness()));
 
     for (size_t i = 0; i < strips.size(); ++i)
         strips[i]->setBounds ((int) i * each, 0, each, content.getHeight());

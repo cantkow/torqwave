@@ -1,10 +1,11 @@
 #include "DrumPadEffects.h"
+#include <complex>
 
 namespace DrumMachine
 {
 namespace
 {
-    constexpr double pi = juce::MathConstants<double>::pi;
+    constexpr double pi = torq::MathConstants<double>::pi;
 
     // In the order of Fx.
     constexpr FxInfo infos[numFx]
@@ -44,7 +45,7 @@ namespace
 
     /** The power the envelope's fall is raised to: 1 a straight line; more, it falls fast and
         lingers; less, it stays up and drops at the end. */
-    double envelopePower (float curve)   { return std::exp2 (2.5 * juce::jlimit (-1.0, 1.0, (double) curve * 0.01)); }
+    double envelopePower (float curve)   { return std::exp2 (2.5 * torq::jlimit (-1.0, 1.0, (double) curve * 0.01)); }
 
     //==============================================================================
     // The saturator's curves, each given the signal already driven.
@@ -59,8 +60,8 @@ namespace
         {
             case 0:   return tape (x);
             case 1:   return tube (x);
-            case 2:   return juce::jlimit (-1.0f, 1.0f, x);
-            default:  return std::sin (juce::MathConstants<float>::halfPi * x);
+            case 2:   return torq::jlimit (-1.0f, 1.0f, x);
+            default:  return std::sin (torq::MathConstants<float>::halfPi * x);
         }
     }
 
@@ -72,7 +73,7 @@ namespace
         if (curve <= 1)
         {
             drive = 0.25f * std::exp2 (6.0f * amount);
-            norm = curve == 0 ? 1.0f / tape (drive) : 1.0f / juce::jmax (std::abs (tube (drive)), std::abs (tube (-drive)));
+            norm = curve == 0 ? 1.0f / tape (drive) : 1.0f / torq::jmax (std::abs (tube (drive)), std::abs (tube (-drive)));
         }
         else
         {
@@ -84,14 +85,14 @@ namespace
     //==============================================================================
     struct Coefficients { double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0; };
 
-    double limitedHz (double hz, double rate)   { return juce::jlimit (10.0, rate * 0.45, hz); }
+    double limitedHz (double hz, double rate)   { return torq::jlimit (10.0, rate * 0.45, hz); }
 
     /** The Audio EQ Cookbook's peaking band, its width in octaves between its half-gain points. */
     Coefficients bell (double hz, double gainDb, double octaves, double rate)
     {
         const auto A = std::pow (10.0, gainDb / 40.0);
         const auto w = 2.0 * pi * limitedHz (hz, rate) / rate;
-        const auto alpha = std::sin (w) * std::sinh (std::log (2.0) * 0.5 * juce::jlimit (0.1, 4.0, octaves) * w / std::sin (w));
+        const auto alpha = std::sin (w) * std::sinh (std::log (2.0) * 0.5 * torq::jlimit (0.1, 4.0, octaves) * w / std::sin (w));
         const auto a0 = 1.0 + alpha / A;
         return { (1.0 + alpha * A) / a0, -2.0 * std::cos (w) / a0, (1.0 - alpha * A) / a0, -2.0 * std::cos (w) / a0, (1.0 - alpha / A) / a0 };
     }
@@ -116,16 +117,16 @@ namespace
     {
         int n = 0;
 
-        if (! juce::exactlyEqual (fx[eqLowGain], 0.0f))
+        if (! torq::exactlyEqual (fx[eqLowGain], 0.0f))
             into[(size_t) n++] = shelf (false, fx[eqLowFreq], fx[eqLowGain], rate);
 
-        if (! juce::exactlyEqual (fx[eqBell1Gain], 0.0f))
+        if (! torq::exactlyEqual (fx[eqBell1Gain], 0.0f))
             into[(size_t) n++] = bell (fx[eqBell1Freq], fx[eqBell1Gain], fx[eqBell1Width], rate);
 
-        if (! juce::exactlyEqual (fx[eqBell2Gain], 0.0f))
+        if (! torq::exactlyEqual (fx[eqBell2Gain], 0.0f))
             into[(size_t) n++] = bell (fx[eqBell2Freq], fx[eqBell2Gain], fx[eqBell2Width], rate);
 
-        if (! juce::exactlyEqual (fx[eqHighGain], 0.0f))
+        if (! torq::exactlyEqual (fx[eqHighGain], 0.0f))
             into[(size_t) n++] = shelf (true, fx[eqHighFreq], fx[eqHighGain], rate);
 
         return n;
@@ -150,11 +151,11 @@ namespace
 //==============================================================================
 const FxInfo& fxInfo (int fx)
 {
-    return infos[juce::jlimit (0, (int) numFx - 1, fx)];
+    return infos[torq::jlimit (0, (int) numFx - 1, fx)];
 }
 
-juce::StringArray saturationNames()   { return { "Tape", "Tube", "Clip", "Fold" }; }
-juce::StringArray effectNames()       { return { "Envelope", "Transient", "Saturate", "EQ", "Compressor" }; }
+torq::StringArray saturationNames()   { return { "Tape", "Tube", "Clip", "Fold" }; }
+torq::StringArray effectNames()       { return { "Envelope", "Transient", "Saturate", "EQ", "Compressor" }; }
 
 PadEffects::PadEffects()
 {
@@ -172,7 +173,7 @@ void PadEffects::limit()
     for (int i = 0; i < numFx; ++i)
     {
         auto& v = values[(size_t) i];
-        v = juce::jlimit (infos[i].low, infos[i].high, v);
+        v = torq::jlimit (infos[i].low, infos[i].high, v);
 
         if (isSwitch (i))
             v = v >= 0.5f ? 1.0f : 0.0f;
@@ -184,7 +185,7 @@ void PadEffects::limit()
 bool PadEffects::operator== (const PadEffects& o) const noexcept
 {
     for (size_t i = 0; i < values.size(); ++i)
-        if (! juce::exactlyEqual (values[i], o.values[i]))
+        if (! torq::exactlyEqual (values[i], o.values[i]))
             return false;
 
     return true;
@@ -198,7 +199,7 @@ double envelopeSeconds (const PadEffects& fx)
 
 float envelopeGain (const PadEffects& fx, double seconds)
 {
-    const auto a = fx[envAttack] * 0.001, h = fx[envHold] * 0.001, d = juce::jmax (0.001, fx[envDecay] * 0.001);
+    const auto a = fx[envAttack] * 0.001, h = fx[envHold] * 0.001, d = torq::jmax (0.001, fx[envDecay] * 0.001);
 
     if (seconds < 0.0)
         return 0.0f;
@@ -215,11 +216,11 @@ float envelopeGain (const PadEffects& fx, double seconds)
 
 float saturated (const PadEffects& fx, float in)
 {
-    const auto curve = juce::jlimit (0, 3, juce::roundToInt (fx[satType]));
+    const auto curve = torq::jlimit (0, 3, torq::roundToInt (fx[satType]));
     float drive, norm;
-    saturationSet (curve, juce::jlimit (0.0f, 1.0f, fx[satAmount] * 0.01f), drive, norm);
+    saturationSet (curve, torq::jlimit (0.0f, 1.0f, fx[satAmount] * 0.01f), drive, norm);
     const auto wet = shaped (curve, drive * in) * norm;
-    const auto mix = juce::jlimit (0.0f, 1.0f, fx[satMix] * 0.01f);
+    const auto mix = torq::jlimit (0.0f, 1.0f, fx[satMix] * 0.01f);
     return mix >= 1.0f ? wet : in + mix * (wet - in);
 }
 
@@ -227,14 +228,14 @@ float eqGainDb (const PadEffects& fx, double hz, double sampleRate)
 {
     std::array<Coefficients, 4> bands;
     const auto n = eqBands (fx, sampleRate, bands);
-    const auto w = 2.0 * pi * juce::jlimit (1.0, sampleRate * 0.499, hz) / sampleRate;
+    const auto w = 2.0 * pi * torq::jlimit (1.0, sampleRate * 0.499, hz) / sampleRate;
     const std::complex<double> z1 = std::polar (1.0, -w), z2 = std::polar (1.0, -2.0 * w);
     auto db = 0.0;
 
     for (int i = 0; i < n; ++i)
     {
         const auto& c = bands[(size_t) i];
-        db += 20.0 * std::log10 (juce::jmax (1.0e-9, std::abs ((c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2))));
+        db += 20.0 * std::log10 (torq::jmax (1.0e-9, std::abs ((c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2))));
     }
 
     return (float) db;
@@ -242,7 +243,7 @@ float eqGainDb (const PadEffects& fx, double hz, double sampleRate)
 
 float compressedDb (const PadEffects& fx, float inDb)
 {
-    const auto slope = 1.0f / juce::jmax (1.0f, fx[compRatio]) - 1.0f;
+    const auto slope = 1.0f / torq::jmax (1.0f, fx[compRatio]) - 1.0f;
     return inDb + compressorReduction (inDb - fx[compThreshold], slope) + fx[compGain];
 }
 
@@ -254,19 +255,19 @@ bool HitEffects::start (const PadEffects& fx, double rate)
     if (! fx.anyOn())
         return false;
 
-    const auto coefficient = [rate] (double seconds) { return (float) (1.0 - std::exp (-1.0 / (juce::jmax (1.0e-5, seconds) * rate))); };
+    const auto coefficient = [rate] (double seconds) { return (float) (1.0 - std::exp (-1.0 / (torq::jmax (1.0e-5, seconds) * rate))); };
 
     if (fx.on (envOn))
     {
         env = true;
         envA = fx[envAttack] * 0.001 * rate;
         envH = fx[envHold] * 0.001 * rate;
-        envD = juce::jmax (1.0, fx[envDecay] * 0.001 * rate);
+        envD = torq::jmax (1.0, fx[envDecay] * 0.001 * rate);
         envPower = envelopePower (fx[envCurve]);
-        envelopeLength = juce::jmax ((juce::int64) 2, (juce::int64) std::ceil (envA + envH + envD));
+        envelopeLength = torq::jmax ((torq::int64) 2, (torq::int64) std::ceil (envA + envH + envD));
     }
 
-    if (fx.on (transOn) && ! (juce::exactlyEqual (fx[transAttack], 0.0f) && juce::exactlyEqual (fx[transSustain], 0.0f)))
+    if (fx.on (transOn) && ! (torq::exactlyEqual (fx[transAttack], 0.0f) && torq::exactlyEqual (fx[transSustain], 0.0f)))
     {
         // At the most 12 dB either way from each, reached when the followers are three octaves apart.
         trans = true;
@@ -274,16 +275,16 @@ bool HitEffects::start (const PadEffects& fx, double rate)
         tSlowK = coefficient (0.020);
         tFallK = coefficient (0.040);
         tHeldK = coefficient (0.300);
-        tAttack = juce::jlimit (-1.0f, 1.0f, fx[transAttack] * 0.01f) * (2.0f / 3.0f);
-        tSustain = juce::jlimit (-1.0f, 1.0f, fx[transSustain] * 0.01f) * (2.0f / 3.0f);
+        tAttack = torq::jlimit (-1.0f, 1.0f, fx[transAttack] * 0.01f) * (2.0f / 3.0f);
+        tSustain = torq::jlimit (-1.0f, 1.0f, fx[transSustain] * 0.01f) * (2.0f / 3.0f);
     }
 
     if (fx.on (satOn) && fx[satMix] > 0.0f)
     {
         sat = true;
-        satCurve = juce::jlimit (0, 3, juce::roundToInt (fx[satType]));
-        saturationSet (satCurve, juce::jlimit (0.0f, 1.0f, fx[satAmount] * 0.01f), satDrive, satNorm);
-        satWet = juce::jlimit (0.0f, 1.0f, fx[satMix] * 0.01f);
+        satCurve = torq::jlimit (0, 3, torq::roundToInt (fx[satType]));
+        saturationSet (satCurve, torq::jlimit (0.0f, 1.0f, fx[satAmount] * 0.01f), satDrive, satNorm);
+        satWet = torq::jlimit (0.0f, 1.0f, fx[satMix] * 0.01f);
         dcK = coefficient (1.0 / (2.0 * pi * 12.0));   // Tube's curve is lopsided: what it adds below 12 Hz is taken off
     }
 
@@ -307,14 +308,14 @@ bool HitEffects::start (const PadEffects& fx, double rate)
         cAttack = coefficient (fx[compAttack] * 0.001);
         cRelease = coefficient (fx[compRelease] * 0.001);
         cThreshold = fx[compThreshold];
-        cSlope = 1.0f / juce::jmax (1.0f, fx[compRatio]) - 1.0f;
-        cMakeUp = juce::Decibels::decibelsToGain (fx[compGain]);
+        cSlope = 1.0f / torq::jmax (1.0f, fx[compRatio]) - 1.0f;
+        cMakeUp = torq::Decibels::decibelsToGain (fx[compGain]);
     }
 
     return env || trans || sat || eq || comp;
 }
 
-void HitEffects::run (float& l, float& r, juce::int64 age) noexcept
+void HitEffects::run (float& l, float& r, torq::int64 age) noexcept
 {
     if (env)
     {
@@ -326,7 +327,7 @@ void HitEffects::run (float& l, float& r, juce::int64 age) noexcept
         else if (t >= envA + envH)
         {
             const auto x = (t - envA - envH) / envD;
-            g = x >= 1.0 ? 0.0f : juce::exactlyEqual (envPower, 1.0) ? (float) (1.0 - x) : (float) std::pow (1.0 - x, envPower);
+            g = x >= 1.0 ? 0.0f : torq::exactlyEqual (envPower, 1.0) ? (float) (1.0 - x) : (float) std::pow (1.0 - x, envPower);
         }
 
         l *= g;
@@ -339,12 +340,12 @@ void HitEffects::run (float& l, float& r, juce::int64 age) noexcept
         // apart only while a hit begins; and one that holds on after it, so those two are apart
         // only while it dies away. Each difference, in octaves, moves the gain.
         constexpr auto floor = 1.0e-4f;
-        const auto level = juce::jmax (std::abs (l), std::abs (r));
+        const auto level = torq::jmax (std::abs (l), std::abs (r));
         tFast += (level > tFast ? tFastK : tFallK) * (level - tFast);
         tSlow = tFast > tSlow ? tSlow + tSlowK * (tFast - tSlow) : tFast;
-        tHeld = juce::jmax (tFast, tHeld + tHeldK * (tFast - tHeld));
-        const auto rising = juce::jmin (3.0f, std::log2 ((tFast + floor) / (tSlow + floor)));
-        const auto falling = juce::jmin (3.0f, std::log2 ((tHeld + floor) / (tFast + floor)));
+        tHeld = torq::jmax (tFast, tHeld + tHeldK * (tFast - tHeld));
+        const auto rising = torq::jmin (3.0f, std::log2 ((tFast + floor) / (tSlow + floor)));
+        const auto falling = torq::jmin (3.0f, std::log2 ((tHeld + floor) / (tFast + floor)));
         const auto g = std::exp2 (tAttack * rising + tSustain * falling);
         l *= g;
         r *= g;
@@ -393,12 +394,12 @@ void HitEffects::run (float& l, float& r, juce::int64 age) noexcept
     {
         // Both sides turned down together, by the louder. Its level is its peaks', let go over the
         // release; how far that says to turn it down is come to over the attack.
-        const auto level = juce::jmax (std::abs (l), std::abs (r));
+        const auto level = torq::jmax (std::abs (l), std::abs (r));
         cPeak = level > cPeak ? level : cPeak + cRelease * (level - cPeak);
-        const auto wanted = compressorReduction (juce::Decibels::gainToDecibels (cPeak, -120.0f) - cThreshold, cSlope);
+        const auto wanted = compressorReduction (torq::Decibels::gainToDecibels (cPeak, -120.0f) - cThreshold, cSlope);
         cReduction = wanted < cReduction ? cReduction + cAttack * (wanted - cReduction) : wanted;
-        reductionDb = juce::jmin (reductionDb, cReduction);
-        const auto g = juce::Decibels::decibelsToGain (cReduction) * cMakeUp;
+        reductionDb = torq::jmin (reductionDb, cReduction);
+        const auto g = torq::Decibels::decibelsToGain (cReduction) * cMakeUp;
         l *= g;
         r *= g;
     }

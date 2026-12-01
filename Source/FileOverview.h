@@ -7,7 +7,7 @@
     peaks laid over each other), the cursor or playhead, and a frame around the part the editor
     shows: the same strip as the session's (TimeViewStrip), to scroll and zoom a long file. */
 class FileOverview final : public TimeViewStrip,
-                           private juce::ChangeListener
+                           private torq::ChangeListener
 {
 public:
     FileOverview (AudioEngine&, WaveformView&);
@@ -23,21 +23,21 @@ public:
     void lookAndFeelChanged() override                      { peaksValid = false; repaint(); }
 
 private:
-    juce::Range<double> getShownFrames() const override    { return view.getVisibleFrames(); }
-    void showFrames (juce::Range<double> r) override        { view.showFrames (r); }
+    torq::Range<double> getShownFrames() const override    { return view.getVisibleFrames(); }
+    void showFrames (torq::Range<double> r) override        { view.showFrames (r); }
     void showAll() override                                 { view.zoomToFit(); }
     double getCursorFrame() const override;
     bool isMoving() const override                          { return engine.getPlayer().isPlaying(); }
-    void paintContent (juce::Graphics&) override;
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void paintContent (torq::Graphics&) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
 
     AudioEngine& engine;
     WaveformView& view;
-    juce::Image peaks;          // the file's peaks at the strip's size, drawn again when the file changes
+    torq::Image peaks;          // the file's peaks at the strip's size, drawn again when the file changes
     bool peaksValid = false;
-    juce::uint32 peaksVersion = 0;
+    torq::uint32 peaksVersion = 0;
     int peaksResetCount = -1;
     bool hadAudio = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FileOverview)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FileOverview)
 };

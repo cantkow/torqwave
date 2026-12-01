@@ -1,4 +1,5 @@
 #include "PhaseCorrection.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace PhaseCorrection
@@ -16,7 +17,7 @@ namespace
         std::vector<float> k ((size_t) (2 * halfTaps), 0.0f);
 
         // On a sample: that sample, exactly.
-        if (juce::exactlyEqual (frac, 0.0))
+        if (torq::exactlyEqual (frac, 0.0))
         {
             k[(size_t) (halfTaps - 1)] = 1.0f;
             return k;
@@ -27,10 +28,10 @@ namespace
         for (int j = -halfTaps + 1; j <= halfTaps; ++j)
         {
             const auto t = (double) j - frac;
-            const auto sinc = std::abs (t) < 1.0e-12 ? 1.0 : std::sin (juce::MathConstants<double>::pi * t) / (juce::MathConstants<double>::pi * t);
+            const auto sinc = std::abs (t) < 1.0e-12 ? 1.0 : std::sin (torq::MathConstants<double>::pi * t) / (torq::MathConstants<double>::pi * t);
             const auto w = std::abs (t) >= halfTaps ? 0.0
-                                                    : 0.42 + 0.5 * std::cos (juce::MathConstants<double>::pi * t / halfTaps)
-                                                          + 0.08 * std::cos (juce::MathConstants<double>::twoPi * t / halfTaps);
+                                                    : 0.42 + 0.5 * std::cos (torq::MathConstants<double>::pi * t / halfTaps)
+                                                          + 0.08 * std::cos (torq::MathConstants<double>::twoPi * t / halfTaps);
             k[(size_t) (j + halfTaps - 1)] = (float) (sinc * w);
             sum += sinc * w;
         }
@@ -43,19 +44,19 @@ namespace
     }
 }
 
-std::optional<Finding> measure (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, double mostMs,
+std::optional<Finding> measure (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, double mostMs,
                                 const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (snapshot.getNumChannels() != 2 || sampleRate <= 0.0 || ! std::isfinite (mostMs) || mostMs < shortestMs || mostMs > longestMs)
         return {};
 
-    const auto maxLag = juce::jmax (1, (int) std::ceil (mostMs / 1000.0 * sampleRate));
+    const auto maxLag = torq::jmax (1, (int) std::ceil (mostMs / 1000.0 * sampleRate));
 
-    if (end - start < juce::jmax ((juce::int64) 1024, (juce::int64) 4 * maxLag))
+    if (end - start < torq::jmax ((torq::int64) 1024, (torq::int64) 4 * maxLag))
         return {};
 
     // Blocks of the left channel, each against the right over the block and maxLag either side,
@@ -66,17 +67,17 @@ std::optional<Finding> measure (const AudioSnapshot& snapshot, juce::int64 start
         ++order;
 
     const auto block = 1 << order, size = 2 * block, bins = size / 2 + 1;
-    juce::dsp::FFT fft (order + 1);
+    tq::Fft fft (order + 1);
     std::vector<float> x ((size_t) size * 2), y ((size_t) size * 2);
     std::vector<double> cross ((size_t) bins * 2, 0.0);   // the cross-spectrum, summed: conj (L) R
-    juce::AudioBuffer<float> left (2, block), right (2, block + 2 * maxLag);
+    torq::AudioBuffer<float> left (2, block), right (2, block + 2 * maxLag);
     double leftPower = 0.0, rightPower = 0.0;
     const auto blocks = (end - start + block - 1) / block;
-    juce::int64 done = 0;
+    torq::int64 done = 0;
 
     for (auto pos = start; pos < end; pos += block, ++done)
     {
-        const auto n = (int) juce::jmin ((juce::int64) block, end - pos);
+        const auto n = (int) torq::jmin ((torq::int64) block, end - pos);
         snapshot.read (left, 0, pos, n);
         snapshot.read (right, 0, pos - maxLag, n + 2 * maxLag);
         std::fill (x.begin(), x.end(), 0.0f);
@@ -114,11 +115,11 @@ std::optional<Finding> measure (const AudioSnapshot& snapshot, juce::int64 start
     // so lag 0 is at maxLag), from the cross-spectrum: exact between whole frames too.
     const auto correlationAt = [&] (double at)
     {
-        auto sum = cross[0] + cross[(size_t) (2 * (bins - 1))] * std::cos (juce::MathConstants<double>::pi * at);
+        auto sum = cross[0] + cross[(size_t) (2 * (bins - 1))] * std::cos (torq::MathConstants<double>::pi * at);
 
         for (int k = 1; k < bins - 1; ++k)
         {
-            const auto w = juce::MathConstants<double>::twoPi * k * at / size;
+            const auto w = torq::MathConstants<double>::twoPi * k * at / size;
             sum += 2.0 * (cross[(size_t) (2 * k)] * std::cos (w) - cross[(size_t) (2 * k + 1)] * std::sin (w));
         }
 
@@ -172,11 +173,11 @@ std::optional<Finding> measure (const AudioSnapshot& snapshot, juce::int64 start
     return Finding { at - maxLag, correlationAt (at) };
 }
 
-AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, double offset, bool turnOver)
+AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, double offset, bool turnOver)
 {
     const auto length = snapshot.getNumFrames();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (end <= start || snapshot.getNumChannels() != 2 || sampleRate <= 0.0 || ! std::isfinite (offset))
         return nullptr;
@@ -184,25 +185,25 @@ AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 star
     // The left channel is read half the offset back, the right half of it on.
     const double shifts[2] = { -0.5 * offset, 0.5 * offset };
     std::vector<float> kernels[2];
-    juce::int64 whole[2];
+    torq::int64 whole[2];
 
     for (int ch = 0; ch < 2; ++ch)
     {
-        whole[ch] = (juce::int64) std::floor (shifts[ch]);
+        whole[ch] = (torq::int64) std::floor (shifts[ch]);
         kernels[ch] = kernelFor (shifts[ch] - (double) whole[ch]);
     }
 
-    const auto margin = (juce::int64) std::ceil (std::abs (0.5 * offset)) + halfTaps + 1;
-    const auto ease = juce::jmax ((juce::int64) 1, juce::jmin ((juce::int64) std::lround (easeSeconds * sampleRate), (end - start) / 2));
+    const auto margin = (torq::int64) std::ceil (std::abs (0.5 * offset)) + halfTaps + 1;
+    const auto ease = torq::jmax ((torq::int64) 1, torq::jmin ((torq::int64) std::lround (easeSeconds * sampleRate), (end - start) / 2));
     const auto easeIn = start > 0, easeOut = end < length;
     std::vector<AudioSnapshot::Segment> segments;
-    juce::AudioBuffer<float> source (2, outputBlockFrames + (int) (2 * margin));
+    torq::AudioBuffer<float> source (2, outputBlockFrames + (int) (2 * margin));
 
     for (auto from = start; from < end; from += outputBlockFrames)
     {
-        const auto n = (int) juce::jmin ((juce::int64) outputBlockFrames, end - from);
+        const auto n = (int) torq::jmin ((torq::int64) outputBlockFrames, end - from);
         snapshot.read (source, 0, from - margin, n + (int) (2 * margin));
-        juce::AudioBuffer<float> out (2, n);
+        torq::AudioBuffer<float> out (2, n);
 
         for (int ch = 0; ch < 2; ++ch)
         {
@@ -214,7 +215,7 @@ AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 star
             for (int i = 0; i < n; ++i)
             {
                 // Frame from + i of the output reads from + i + shift of the input.
-                const auto base = (juce::int64) i + margin + whole[ch] - halfTaps + 1;
+                const auto base = (torq::int64) i + margin + whole[ch] - halfTaps + 1;
                 double v = 0.0;
 
                 for (int j = 0; j < 2 * halfTaps; ++j)

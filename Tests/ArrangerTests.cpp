@@ -1,6 +1,6 @@
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/TrackEffects.h"
@@ -13,12 +13,12 @@ namespace
     using TestUtils::check;
 
     constexpr double rate = 48000.0;
-    constexpr juce::int64 bar120 = 96000, bar100 = 115200;   // a 4/4 bar at 120 and at 100 beats a minute
+    constexpr torq::int64 bar120 = 96000, bar100 = 115200;   // a 4/4 bar at 120 and at 100 beats a minute
 
-    AudioDocument::Snapshot level (juce::int64 frames, float value)
+    AudioDocument::Snapshot level (torq::int64 frames, float value)
     {
-        juce::AudioBuffer<float> b (1, (int) frames);
-        juce::FloatVectorOperations::fill (b.getWritePointer (0), value, (int) frames);
+        torq::AudioBuffer<float> b (1, (int) frames);
+        torq::FloatVectorOperations::fill (b.getWritePointer (0), value, (int) frames);
         return AudioEdits::fromBuffer (std::move (b));
     }
 
@@ -27,8 +27,8 @@ namespace
     struct Song
     {
         SessionState s;
-        juce::uint32 intro = 0, verse = 0, chorus = 0;
-        juce::uint32 introClip = 0, verseClip = 0, chorusClip = 0;
+        torq::uint32 intro = 0, verse = 0, chorus = 0;
+        torq::uint32 introClip = 0, verseClip = 0, chorusClip = 0;
 
         Song()
         {
@@ -48,29 +48,29 @@ namespace
             s.markers.push_back ({ 4 * bar120 + 2000, 0, "Hook" });
         }
 
-        juce::int64 clipStart (juce::uint32 id) const
+        torq::int64 clipStart (torq::uint32 id) const
         {
             const auto w = s.findClip (id);
             return w.has_value() ? s.tracks[(size_t) w->first].clips[(size_t) w->second].position : -1;
         }
 
-        juce::String order() const
+        torq::String order() const
         {
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (auto& sec : s.sections)
-                names.add (sec.name + "@" + juce::String (sec.start));
+                names.add (sec.name + "@" + torq::String (sec.start));
 
             return names.joinIntoString (" ");
         }
 
-        juce::String tempo() const
+        torq::String tempo() const
         {
-            juce::StringArray changes;
-            changes.add (juce::String (s.tempo, 0));
+            torq::StringArray changes;
+            changes.add (torq::String (s.tempo, 0));
 
             for (auto& c : s.tempoChanges)
-                changes.add (juce::String (c.bar) + ":" + juce::String (c.tempo, 0));
+                changes.add (torq::String (c.bar) + ":" + torq::String (c.tempo, 0));
 
             return changes.joinIntoString (" ");
         }
@@ -111,9 +111,9 @@ namespace
                "arranger: the clips in it move with it, the others with the time");
         check (song.tempo() == "120 2:100 4:120 6:100" && s.tempoMap().barFrame (4) == 2 * bar120 + 2 * bar100,
                "arranger: its tempo change comes with it, and the bars after play at the tempo they had (" + song.tempo() + ")");
-        const auto volume = [&s] (juce::int64 f) { return s.tracks[0].valueAt (AutomationParameter::volume, f); };
-        check (juce::approximatelyEqual (volume (2 * bar120 + 1000), -6.0f) && juce::approximatelyEqual (volume (2 * bar120 + 5000), 0.0f)
-                   && juce::approximatelyEqual (volume (2 * bar120 + 2 * bar100 + 1000), 0.0f)
+        const auto volume = [&s] (torq::int64 f) { return s.tracks[0].valueAt (AutomationParameter::volume, f); };
+        check (torq::approximatelyEqual (volume (2 * bar120 + 1000), -6.0f) && torq::approximatelyEqual (volume (2 * bar120 + 5000), 0.0f)
+                   && torq::approximatelyEqual (volume (2 * bar120 + 2 * bar100 + 1000), 0.0f)
                    && s.markers.size() == 1 && s.markers[0].start == 2 * bar120 + 2000,
                "arranger: its envelope points and markers come with it");
 
@@ -178,7 +178,7 @@ namespace
             check (moved.arrangement == s.arrangement && moved.playArrangement, "arranger: a moved section keeps its place in the chain");
 
             SessionEdits::deleteSection (moved, song.chorus);
-            check (moved.arrangement == std::vector<juce::uint32> { song.intro, song.verse } && moved.playArrangement,
+            check (moved.arrangement == std::vector<torq::uint32> { song.intro, song.verse } && moved.playArrangement,
                    "arranger: a deleted section leaves the chain");
 
             SessionEdits::deleteTime (moved, 0, moved.getLength());
@@ -191,13 +191,13 @@ namespace
                "arranger: flattened, the session plays the chain's sections in order (" + song.order() + ")");
         check (song.tempo() == "120 2:100 6:120 8:100", "arranger: each section brings its tempo (" + song.tempo() + ")");
 
-        std::vector<juce::int64> starts;
+        std::vector<torq::int64> starts;
 
         for (auto& c : s.tracks[0].clips)
             starts.push_back (c.position);
 
         std::sort (starts.begin(), starts.end());
-        check (starts == std::vector<juce::int64> { 0, 192000, 422400, 652800 }, "arranger: and their clips");
+        check (starts == std::vector<torq::int64> { 0, 192000, 422400, 652800 }, "arranger: and their clips");
     }
 
     void testChainPlayback()
@@ -210,7 +210,7 @@ namespace
         SessionEdits::addClip (s, 0, {}, level (1000, 0.2f), 1000);
         const auto a = SessionEdits::addSection (s, 0, 1000, "A"), b = SessionEdits::addSection (s, 1000, 2000, "B");
 
-        const auto play = [] (const SessionState& state, juce::int64 from, int frames)
+        const auto play = [] (const SessionState& state, torq::int64 from, int frames)
         {
             TrackEffects none;
             none.prepare (rate);
@@ -220,11 +220,11 @@ namespace
             constexpr int block = 256;
             source.prepareToPlay (block, rate);
             source.setNextReadPosition (from);
-            juce::AudioBuffer<float> out (2, frames);
+            torq::AudioBuffer<float> out (2, frames);
             out.clear();
 
             for (int done = 0; done < frames; done += block)
-                source.getNextAudioBlock ({ &out, done, juce::jmin (block, frames - done) });
+                source.getNextAudioBlock ({ &out, done, torq::jmin (block, frames - done) });
 
             return out;
         };
@@ -262,7 +262,7 @@ namespace
         check (same2, "arranger: starting inside a section, the chain plays on from its entry");
     }
 
-    void testFile (juce::AudioFormatManager& formats)
+    void testFile (torq::AudioFormatManager& formats)
     {
         Song song;
         SessionEdits::setArrangement (song.s, { song.verse, song.intro, song.verse });
@@ -270,7 +270,7 @@ namespace
         SessionEdits::setSectionColour (song.s, song.chorus, 3);
         song.s.tracks[0].clips.clear();   // no audio files to save
 
-        const auto file = juce::File::createTempFile ("tqsession");
+        const auto file = torq::File::createTempFile ("tqsession");
         const auto error = SessionFile::save (song.s, file);
         const auto loaded = SessionFile::load (file, formats);
         const auto& got = loaded.state;
@@ -286,7 +286,7 @@ namespace
     }
 }
 
-void runArrangerTests (juce::AudioFormatManager& formats)
+void runArrangerTests (torq::AudioFormatManager& formats)
 {
     testSections();
     testMove();

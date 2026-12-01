@@ -1,22 +1,22 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 namespace TestPlugins
 {
 /** Delays its input by a known latency, which it reports, and scales it. */
-class DelayPlugin final : public juce::AudioPluginInstance
+class DelayPlugin final : public torq::AudioPluginInstance
 {
 public:
     DelayPlugin (int latencyFrames, float g)
-        : AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                                .withOutput ("Out", juce::AudioChannelSet::stereo(), true)),
+        : AudioPluginInstance (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                                .withOutput ("Out", torq::AudioChannelSet::stereo(), true)),
           latency (latencyFrames), gain (g)
     {
         setLatencySamples (latency);
     }
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Delay";
         d.pluginFormatName = "Test";
@@ -24,11 +24,11 @@ public:
         d.numInputChannels = d.numOutputChannels = 2;
     }
 
-    const juce::String getName() const override  { return "Test Delay"; }
+    const torq::String getName() const override  { return "Test Delay"; }
 
     void prepareToPlay (double, int) override
     {
-        line.setSize (2, juce::jmax (1, latency));
+        line.setSize (2, torq::jmax (1, latency));
         line.clear();
         write = 0;
         ++prepared;
@@ -37,9 +37,9 @@ public:
     void releaseResources() override             {}
     void reset() override                        { line.clear(); write = 0; }
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer&) override
     {
-        maxSeen = juce::jmax (maxSeen, b.getNumSamples());
+        maxSeen = torq::jmax (maxSeen, b.getNumSamples());
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -65,15 +65,15 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return false; }
     bool producesMidi() const override           { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
 
-    void getStateInformation (juce::MemoryBlock& m) override { m.append (&gain, sizeof (gain)); }
+    void getStateInformation (torq::MemoryBlock& m) override { m.append (&gain, sizeof (gain)); }
     void setStateInformation (const void* data, int size) override
     {
         if (size == (int) sizeof (gain))
@@ -85,7 +85,7 @@ public:
     int prepared = 0, maxSeen = 0;
 
 private:
-    juce::AudioBuffer<float> line;
+    torq::AudioBuffer<float> line;
     int write = 0;
 };
 
@@ -93,11 +93,11 @@ private:
     full-scale sample out, `latency` frames after the note (as a plug-in with that latency would),
     and every note it is given is kept with the frame it came at. All Notes Off and All Sound Off
     are counted, and drop the clicks still to come. */
-class ClickInstrument final : public juce::AudioPluginInstance
+class ClickInstrument final : public torq::AudioPluginInstance
 {
 public:
     explicit ClickInstrument (int latencyFrames)
-        : AudioPluginInstance (BusesProperties().withOutput ("Out", juce::AudioChannelSet::mono(), true)),
+        : AudioPluginInstance (BusesProperties().withOutput ("Out", torq::AudioChannelSet::mono(), true)),
           latency (latencyFrames)
     {
         setLatencySamples (latency);
@@ -105,10 +105,10 @@ public:
 
     bool isBusesLayoutSupported (const BusesLayout& layout) const override
     {
-        return layout.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
+        return layout.getMainOutputChannelSet() == torq::AudioChannelSet::mono();
     }
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Click";
         d.pluginFormatName = "Test";
@@ -118,7 +118,7 @@ public:
         d.numOutputChannels = 1;
     }
 
-    const juce::String getName() const override  { return "Test Click"; }
+    const torq::String getName() const override  { return "Test Click"; }
 
     void prepareToPlay (double r, int) override
     {
@@ -131,7 +131,7 @@ public:
     void releaseResources() override             { ++released; }
     void reset() override                        { pending.clear(); }
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& midi) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer& midi) override
     {
         b.clear();
         wasNonRealtime = isNonRealtime();
@@ -176,18 +176,18 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return true; }
     bool producesMidi() const override           { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override { if (onSaveState != nullptr) onSaveState(); }
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override { if (onSaveState != nullptr) onSaveState(); }
     void setStateInformation (const void*, int) override {}
 
     std::function<void()> onSaveState;                      // called as its state is saved (a slow save, in a test)
-    std::vector<std::pair<int, juce::int64>> notes, offs;   // (pitch, frame) of each note-on and note-off
+    std::vector<std::pair<int, torq::int64>> notes, offs;   // (pitch, frame) of each note-on and note-off
     int prepared = 0, released = 0;
     int allOff = 0;                                         // All Notes Off or All Sound Off messages (each drops the clicks pending)
     double preparedRate = 0.0;
@@ -195,18 +195,18 @@ public:
 
 private:
     const int latency;
-    juce::int64 frame = 0;
+    torq::int64 frame = 0;
     std::vector<int> pending;
 };
 
 /** A MIDI plug-in, as a chord or arpeggiator plug-in is: silent, it puts out each note it is
     given and one a fifth above it, at the same frame. */
-class ChordInstrument final : public juce::AudioPluginInstance
+class ChordInstrument final : public torq::AudioPluginInstance
 {
 public:
-    ChordInstrument() : AudioPluginInstance (BusesProperties().withOutput ("Out", juce::AudioChannelSet::stereo(), true)) {}
+    ChordInstrument() : AudioPluginInstance (BusesProperties().withOutput ("Out", torq::AudioChannelSet::stereo(), true)) {}
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Chord";
         d.pluginFormatName = "Test";
@@ -216,14 +216,14 @@ public:
         d.numOutputChannels = 2;
     }
 
-    const juce::String getName() const override  { return "Test Chord"; }
+    const torq::String getName() const override  { return "Test Chord"; }
     void prepareToPlay (double, int) override    {}
     void releaseResources() override             {}
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& midi) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer& midi) override
     {
         b.clear();
-        juce::MidiBuffer out;
+        torq::MidiBuffer out;
 
         for (const auto meta : midi)
         {
@@ -244,26 +244,26 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return true; }
     bool producesMidi() const override           { return true; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 };
 
 /** Has a sidechain input (stereo, or mono when asked) and adds it to its input, both delayed by
     its latency: out[n] = in[n - latency] + key[n - latency], so a key out of line shows. */
-class SidechainPlugin final : public juce::AudioPluginInstance
+class SidechainPlugin final : public torq::AudioPluginInstance
 {
 public:
     explicit SidechainPlugin (int latencyFrames, bool monoKey = false)
-        : AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                                .withOutput ("Out", juce::AudioChannelSet::stereo(), true)
-                                                .withInput ("Sidechain", monoKey ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo(), true)),
+        : AudioPluginInstance (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                                .withOutput ("Out", torq::AudioChannelSet::stereo(), true)
+                                                .withInput ("Sidechain", monoKey ? torq::AudioChannelSet::mono() : torq::AudioChannelSet::stereo(), true)),
           latency (latencyFrames)
     {
         setLatencySamples (latency);
@@ -271,10 +271,10 @@ public:
 
     bool isBusesLayoutSupported (const BusesLayout& layout) const override
     {
-        return layout.getMainInputChannelSet() == juce::AudioChannelSet::stereo() && layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+        return layout.getMainInputChannelSet() == torq::AudioChannelSet::stereo() && layout.getMainOutputChannelSet() == torq::AudioChannelSet::stereo();
     }
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Sidechain";
         d.pluginFormatName = "Test";
@@ -282,11 +282,11 @@ public:
         d.numInputChannels = d.numOutputChannels = 2;
     }
 
-    const juce::String getName() const override  { return "Test Sidechain"; }
+    const torq::String getName() const override  { return "Test Sidechain"; }
 
     void prepareToPlay (double, int) override
     {
-        line.setSize (2, juce::jmax (1, latency));
+        line.setSize (2, torq::jmax (1, latency));
         line.clear();
         write = 0;
     }
@@ -294,7 +294,7 @@ public:
     void releaseResources() override             {}
     void reset() override                        { line.clear(); write = 0; }
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer&) override
     {
         const auto first = getChannelIndexInProcessBlockBuffer (true, 1, 0);
         const auto keys = getChannelCountOfBus (true, 1);
@@ -303,7 +303,7 @@ public:
         {
             for (int ch = 0; ch < 2; ++ch)
             {
-                const auto in = b.getSample (ch, i) + (keys > 0 ? b.getSample (first + juce::jmin (ch, keys - 1), i) : 0.0f);
+                const auto in = b.getSample (ch, i) + (keys > 0 ? b.getSample (first + torq::jmin (ch, keys - 1), i) : 0.0f);
 
                 if (latency == 0)
                 {
@@ -323,28 +323,28 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return false; }
     bool producesMidi() const override           { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
     const int latency;
 
 private:
-    juce::AudioBuffer<float> line;
+    torq::AudioBuffer<float> line;
     int write = 0;
 };
 
 /** Scales its input by twice its one parameter ("gain", 0 to 1), read at the start of each block. */
-class GainPlugin final : public juce::AudioPluginInstance
+class GainPlugin final : public torq::AudioPluginInstance
 {
 public:
-    struct Gain final : public juce::HostedAudioProcessorParameter
+    struct Gain final : public torq::HostedAudioProcessorParameter
     {
         float value = 0.5f;
         float getValue() const override                         { return value; }
@@ -358,24 +358,24 @@ public:
         }
 
         float getDefaultValue() const override                  { return 0.5f; }
-        juce::String getName (int) const override               { return "Gain"; }
-        juce::String getLabel() const override                  { return {}; }
-        float getValueForText (const juce::String& t) const override { return t.getFloatValue(); }
-        juce::String getParameterID() const override            { return "gain"; }
+        torq::String getName (int) const override               { return "Gain"; }
+        torq::String getLabel() const override                  { return {}; }
+        float getValueForText (const torq::String& t) const override { return t.getFloatValue(); }
+        torq::String getParameterID() const override            { return "gain"; }
         int changes = 0;
         bool echo = false;
     };
 
     GainPlugin()
-        : AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                                .withOutput ("Out", juce::AudioChannelSet::stereo(), true))
+        : AudioPluginInstance (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                                .withOutput ("Out", torq::AudioChannelSet::stereo(), true))
     {
         auto p = std::make_unique<Gain>();
         gain = p.get();
         addHostedParameter (std::move (p));
     }
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Gain";
         d.pluginFormatName = "Test";
@@ -383,11 +383,11 @@ public:
         d.numInputChannels = d.numOutputChannels = 2;
     }
 
-    const juce::String getName() const override  { return "Test Gain"; }
+    const torq::String getName() const override  { return "Test Gain"; }
     void prepareToPlay (double, int) override    {}
     void releaseResources() override             {}
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer&) override
     {
         const auto g = 2.0f * gain->value;
 
@@ -399,30 +399,30 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return false; }
     bool producesMidi() const override           { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
     Gain* gain = nullptr;
 };
 /** A stereo effect that swaps the left and right channels: what a track's pan does after it
     shows whether the pan comes before or after the effects. */
-class SwapPlugin final : public juce::AudioPluginInstance
+class SwapPlugin final : public torq::AudioPluginInstance
 {
 public:
     SwapPlugin()
-        : AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
-                                                .withOutput ("Out", juce::AudioChannelSet::stereo(), true))
+        : AudioPluginInstance (BusesProperties().withInput ("In", torq::AudioChannelSet::stereo(), true)
+                                                .withOutput ("Out", torq::AudioChannelSet::stereo(), true))
     {
     }
 
-    void fillInPluginDescription (juce::PluginDescription& d) const override
+    void fillInPluginDescription (torq::PluginDescription& d) const override
     {
         d.name = "Test Swap";
         d.pluginFormatName = "Test";
@@ -430,11 +430,11 @@ public:
         d.numInputChannels = d.numOutputChannels = 2;
     }
 
-    const juce::String getName() const override  { return "Test Swap"; }
+    const torq::String getName() const override  { return "Test Swap"; }
     void prepareToPlay (double, int) override    {}
     void releaseResources() override             {}
 
-    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+    void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer&) override
     {
         if (b.getNumChannels() < 2)
             return;
@@ -450,14 +450,14 @@ public:
     double getTailLengthSeconds() const override { return 0.0; }
     bool acceptsMidi() const override            { return false; }
     bool producesMidi() const override           { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    torq::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override              { return false; }
     int getNumPrograms() override                { return 1; }
     int getCurrentProgram() override             { return 0; }
     void setCurrentProgram (int) override        {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
+    const torq::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const torq::String&) override {}
+    void getStateInformation (torq::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 };
 }

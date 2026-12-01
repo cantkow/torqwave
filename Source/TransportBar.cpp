@@ -4,19 +4,19 @@
 
 namespace TransportBar
 {
-juce::String tooltipFor (juce::ApplicationCommandManager& commands, int id)
+torq::String tooltipFor (torq::ApplicationCommandManager& commands, int id)
 {
     const auto* info = commands.getCommandForID (id);
 
     if (info == nullptr)
         return {};
 
-    juce::StringArray keys;
+    torq::StringArray keys;
 
     for (auto& k : commands.getKeyMappings()->getKeyPressesAssignedToCommand (id))
         keys.add (k.getTextDescriptionWithIcons());
 
-    return info->shortName + (keys.isEmpty() ? juce::String() : " (" + keys.joinIntoString (", ") + ")");
+    return info->shortName + (keys.isEmpty() ? torq::String() : " (" + keys.joinIntoString (", ") + ")");
 }
 
 //==============================================================================
@@ -24,9 +24,9 @@ namespace Icons
 {
     namespace
     {
-        juce::Path triangle (float left, float right, bool pointsRight)
+        torq::Path triangle (float left, float right, bool pointsRight)
         {
-            juce::Path p;
+            torq::Path p;
 
             if (pointsRight)
                 p.addTriangle (left, 0.15f, left, 0.85f, right, 0.5f);
@@ -37,73 +37,73 @@ namespace Icons
         }
 
         /** A magnifier: its lens and handle, with the sign (or frame) drawn by the caller. */
-        juce::Path magnifier()
+        torq::Path magnifier()
         {
-            juce::Path p;
+            torq::Path p;
             p.addEllipse (0.08f, 0.08f, 0.6f, 0.6f);
-            juce::Path inner;
+            torq::Path inner;
             inner.addEllipse (0.17f, 0.17f, 0.42f, 0.42f);
             p.addPath (inner);
             p.setUsingNonZeroWinding (false);
-            juce::Path handle;
+            torq::Path handle;
             handle.addRoundedRectangle (-0.06f, 0.0f, 0.12f, 0.36f, 0.05f);
-            p.addPath (handle, juce::AffineTransform::rotation (-juce::MathConstants<float>::pi / 4.0f).translated (0.62f, 0.62f));
+            p.addPath (handle, torq::AffineTransform::rotation (-torq::MathConstants<float>::pi / 4.0f).translated (0.62f, 0.62f));
             return p;
         }
     }
 
-    juce::Path goToStart()
+    torq::Path goToStart()
     {
         auto p = triangle (0.3f, 0.85f, false);
         p.addRectangle (0.15f, 0.15f, 0.12f, 0.7f);
         return p;
     }
 
-    juce::Path goToEnd()
+    torq::Path goToEnd()
     {
         auto p = triangle (0.15f, 0.7f, true);
         p.addRectangle (0.73f, 0.15f, 0.12f, 0.7f);
         return p;
     }
 
-    juce::Path play()                { return triangle (0.22f, 0.88f, true); }
+    torq::Path play()                { return triangle (0.22f, 0.88f, true); }
 
-    juce::Path pause()
+    torq::Path pause()
     {
-        juce::Path p;
+        torq::Path p;
         p.addRectangle (0.2f, 0.15f, 0.2f, 0.7f);
         p.addRectangle (0.6f, 0.15f, 0.2f, 0.7f);
         return p;
     }
 
-    juce::Path stop()
+    torq::Path stop()
     {
-        juce::Path p;
+        torq::Path p;
         p.addRectangle (0.2f, 0.2f, 0.6f, 0.6f);
         return p;
     }
 
-    juce::Path record()
+    torq::Path record()
     {
-        juce::Path p;
+        torq::Path p;
         p.addEllipse (0.18f, 0.18f, 0.64f, 0.64f);
         return p;
     }
 
-    juce::Path loop()
+    torq::Path loop()
     {
         // Two arcs chasing each other round, each ending in an arrowhead.
-        juce::Path arcs;
+        torq::Path arcs;
         arcs.addCentredArc (0.5f, 0.5f, 0.32f, 0.32f, 0.0f, 0.35f, 2.8f, true);
         arcs.addCentredArc (0.5f, 0.5f, 0.32f, 0.32f, 0.0f, 3.5f, 5.95f, true);
-        juce::Path p;
-        juce::PathStrokeType (0.11f).createStrokedPath (p, arcs);
+        torq::Path p;
+        torq::PathStrokeType (0.11f).createStrokedPath (p, arcs);
         p.addTriangle (0.62f, 0.66f, 0.92f, 0.62f, 0.78f, 0.9f);
         p.addTriangle (0.38f, 0.34f, 0.08f, 0.38f, 0.22f, 0.1f);
         return p;
     }
 
-    juce::Path zoomIn()
+    torq::Path zoomIn()
     {
         auto p = magnifier();
         p.addRectangle (0.24f, 0.345f, 0.28f, 0.07f);
@@ -111,17 +111,17 @@ namespace Icons
         return p;
     }
 
-    juce::Path zoomOut()
+    torq::Path zoomOut()
     {
         auto p = magnifier();
         p.addRectangle (0.24f, 0.345f, 0.28f, 0.07f);
         return p;
     }
 
-    juce::Path zoomSelection()
+    torq::Path zoomSelection()
     {
         // A span between two bars, arrows out to them.
-        juce::Path p;
+        torq::Path p;
         p.addRectangle (0.08f, 0.15f, 0.08f, 0.7f);
         p.addRectangle (0.84f, 0.15f, 0.08f, 0.7f);
         p.addRectangle (0.3f, 0.46f, 0.4f, 0.08f);
@@ -130,17 +130,17 @@ namespace Icons
         return p;
     }
 
-    juce::Path zoomFit()
+    torq::Path zoomFit()
     {
         // Four corners of a frame, for "everything".
-        juce::Path p;
+        torq::Path p;
         const float t = 0.08f, l = 0.28f;
 
         for (auto [x, y, dx, dy] : { std::tuple { 0.12f, 0.15f, 1.0f, 1.0f }, std::tuple { 0.88f, 0.15f, -1.0f, 1.0f },
                                      std::tuple { 0.12f, 0.85f, 1.0f, -1.0f }, std::tuple { 0.88f, 0.85f, -1.0f, -1.0f } })
         {
-            p.addRectangle (juce::Rectangle<float> (juce::Point<float> (x, y), juce::Point<float> (x + dx * l, y + dy * t)));
-            p.addRectangle (juce::Rectangle<float> (juce::Point<float> (x, y), juce::Point<float> (x + dx * t, y + dy * l)));
+            p.addRectangle (torq::Rectangle<float> (torq::Point<float> (x, y), torq::Point<float> (x + dx * l, y + dy * t)));
+            p.addRectangle (torq::Rectangle<float> (torq::Point<float> (x, y), torq::Point<float> (x + dx * t, y + dy * l)));
         }
 
         return p;
@@ -148,18 +148,18 @@ namespace Icons
 }
 
 //==============================================================================
-IconButton::IconButton (const juce::String& name, juce::Path i, juce::Colour on)
+IconButton::IconButton (const torq::String& name, torq::Path i, torq::Colour on)
     : Button (name), onColour (on), icon (std::move (i))
 {
 }
 
-void IconButton::setIcon (juce::Path p)
+void IconButton::setIcon (torq::Path p)
 {
     icon = std::move (p);
     repaint();
 }
 
-void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+void IconButton::paintButton (torq::Graphics& g, bool highlighted, bool down)
 {
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     const auto on = getToggleState();
@@ -177,26 +177,26 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     g.setColour (Theme::lineStrong);
     g.drawRoundedRectangle (r, 5.0f, 1.0f);
 
-    const auto side = juce::jmin (r.getWidth(), r.getHeight()) * 0.52f;
+    const auto side = torq::jmin (r.getWidth(), r.getHeight()) * 0.52f;
     const auto square = r.withSizeKeepingCentre (side, side);
     // White on the coloured fill of a button that is on; otherwise the theme's text.
-    auto colour = on ? juce::Colours::white : tintedWhenOff ? onColour : Theme::text;
+    auto colour = on ? torq::Colours::white : tintedWhenOff ? onColour : Theme::text;
 
     if (! isEnabled())
         colour = colour.withAlpha (0.35f);
 
     g.setColour (colour);
-    g.fillPath (icon, juce::AffineTransform::scale (square.getWidth(), square.getHeight()).translated (square.getX(), square.getY()));
+    g.fillPath (icon, torq::AffineTransform::scale (square.getWidth(), square.getHeight()).translated (square.getX(), square.getY()));
 }
 
 //==============================================================================
-Bar::Bar (juce::ApplicationCommandManager& c, Commands commandIds) : commands (c), ids (commandIds)
+Bar::Bar (torq::ApplicationCommandManager& c, Commands commandIds) : commands (c), ids (commandIds)
 {
-    const auto plain = juce::Colours::transparentBlack;
-    const auto add = [this] (juce::OwnedArray<IconButton>& group, int id, juce::Path icon, juce::Colour on)
+    const auto plain = torq::Colours::transparentBlack;
+    const auto add = [this] (torq::OwnedArray<IconButton>& group, int id, torq::Path icon, torq::Colour on)
     {
         auto* b = group.add (new IconButton (commands.getNameOfCommand (id), std::move (icon), on));
-        b->setComponentID (juce::String (id));
+        b->setComponentID (torq::String (id));
         b->onClick = [this, id] { commands.invokeDirectly (id, true); };
         addAndMakeVisible (b);
     };
@@ -229,7 +229,7 @@ IconButton& Bar::getButton (int id)
 {
     for (auto* group : { &transport, &zoom })
         for (auto* b : *group)
-            if (b->getComponentID() == juce::String (id))
+            if (b->getComponentID() == torq::String (id))
                 return *b;
 
     jassertfalse;
@@ -243,18 +243,18 @@ void Bar::refreshTooltips()
             b->setTooltip (tooltipFor (commands, b->getComponentID().getIntValue()));
 }
 
-void Bar::update (bool playing, bool recording, bool looping, const juce::String& time)
+void Bar::update (bool playing, bool recording, bool looping, const torq::String& time)
 {
     auto& play = getButton (ids.playPause);
 
     if (play.getToggleState() != playing)
     {
         play.setIcon (playing ? Icons::pause() : Icons::play());
-        play.setToggleState (playing, juce::dontSendNotification);
+        play.setToggleState (playing, torq::dontSendNotification);
     }
 
-    getButton (ids.record).setToggleState (recording, juce::dontSendNotification);
-    getButton (ids.loop).setToggleState (looping, juce::dontSendNotification);
+    getButton (ids.record).setToggleState (recording, torq::dontSendNotification);
+    getButton (ids.loop).setToggleState (looping, torq::dontSendNotification);
 
     // Each button as usable as its menu item is now.
     for (auto* group : { &transport, &zoom })
@@ -262,9 +262,9 @@ void Bar::update (bool playing, bool recording, bool looping, const juce::String
         for (auto* b : *group)
         {
             const auto id = b->getComponentID().getIntValue();
-            juce::ApplicationCommandInfo info (id);
+            torq::ApplicationCommandInfo info (id);
             const auto* target = commands.getTargetForCommand (id, info);
-            b->setEnabled (target != nullptr && (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0);
+            b->setEnabled (target != nullptr && (info.flags & torq::ApplicationCommandInfo::isDisabled) == 0);
         }
     }
 
@@ -281,7 +281,7 @@ int Bar::getIdealWidth() const
     return (transport.size() + zoom.size()) * (height + 4) + 8 + timeWidth + 12;
 }
 
-void Bar::paint (juce::Graphics& g)
+void Bar::paint (torq::Graphics& g)
 {
     // The time, large, in a panel of its own; red while recording.
     const auto r = timeArea.toFloat();
@@ -289,9 +289,9 @@ void Bar::paint (juce::Graphics& g)
     g.fillRoundedRectangle (r, 5.0f);
     g.setColour (showingRecording ? Theme::danger : Theme::lineStrong);
     g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-    g.setColour (showingRecording ? juce::Colour (0xffff7a7e) : Theme::accentLight);
-    g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), r.getHeight() * 0.62f, juce::Font::plain));
-    g.drawText (timeText, timeArea.reduced (8, 0), juce::Justification::centred, false);
+    g.setColour (showingRecording ? torq::Colour (0xffff7a7e) : Theme::accentLight);
+    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), r.getHeight() * 0.62f, torq::Font::plain));
+    g.drawText (timeText, timeArea.reduced (8, 0), torq::Justification::centred, false);
 }
 
 void Bar::resized()
@@ -320,19 +320,19 @@ void Bar::resized()
 SelectionPanel::SelectionPanel()
 {
     set ({}, {}, 0.0);
-    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setMouseCursor (torq::MouseCursor::PointingHandCursor);
     setTooltip ("Click to set the selection by its times");
 }
 
-juce::String SelectionPanel::format (juce::int64 frames, double rate)
+torq::String SelectionPanel::format (torq::int64 frames, double rate)
 {
     return TimeFormat::format (frames, rate);
 }
 
-void SelectionPanel::set (juce::Range<juce::int64> selection, juce::Range<juce::int64> view, double rate, const TimeFormat::Timecode& timecode)
+void SelectionPanel::set (torq::Range<torq::int64> selection, torq::Range<torq::int64> view, double rate, const TimeFormat::Timecode& timecode)
 {
-    std::array<std::array<juce::String, 3>, 2> next;
-    const std::array<juce::Range<juce::int64>, 2> ranges { selection, view };
+    std::array<std::array<torq::String, 3>, 2> next;
+    const std::array<torq::Range<torq::int64>, 2> ranges { selection, view };
 
     for (size_t row = 0; row < 2; ++row)
     {
@@ -349,7 +349,7 @@ void SelectionPanel::set (juce::Range<juce::int64> selection, juce::Range<juce::
     }
 }
 
-void SelectionPanel::paint (juce::Graphics& g)
+void SelectionPanel::paint (torq::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     g.setColour (Theme::raised);
@@ -360,30 +360,30 @@ void SelectionPanel::paint (juce::Graphics& g)
     auto header = area.removeFromTop (rowHeight);
     const auto labelWidth = 70;
     const auto columnWidth = (area.getWidth() - labelWidth) / 3;
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (torq::FontOptions (11.0f));
     g.setColour (Theme::dimText);
     header.removeFromLeft (labelWidth);
 
     for (auto name : { "Start", "End", "Duration" })
-        g.drawText (name, header.removeFromLeft (columnWidth), juce::Justification::centredRight, false);
+        g.drawText (name, header.removeFromLeft (columnWidth), torq::Justification::centredRight, false);
 
     const char* rowNames[] = { "Selection", "View" };
 
     for (int row = 0; row < 2; ++row)
     {
         auto line = area.removeFromTop (rowHeight);
-        g.setFont (juce::FontOptions (12.0f));
+        g.setFont (torq::FontOptions (12.0f));
         g.setColour (Theme::text);
-        g.drawText (rowNames[row], line.removeFromLeft (labelWidth), juce::Justification::centredLeft, false);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
+        g.drawText (rowNames[row], line.removeFromLeft (labelWidth), torq::Justification::centredLeft, false);
+        g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 12.0f, torq::Font::plain));
         g.setColour (row == 0 ? Theme::accentLight : Theme::text);
 
         for (size_t column = 0; column < 3; ++column)
-            g.drawText (cells[(size_t) row][column], line.removeFromLeft (columnWidth), juce::Justification::centredRight, false);
+            g.drawText (cells[(size_t) row][column], line.removeFromLeft (columnWidth), torq::Justification::centredRight, false);
     }
 }
 
-void SelectionPanel::mouseUp (const juce::MouseEvent& e)
+void SelectionPanel::mouseUp (const torq::MouseEvent& e)
 {
     if (onClick != nullptr && getLocalBounds().contains (e.getPosition()))
         onClick();

@@ -22,8 +22,8 @@
 
     Linear Phase, under the drawing, asks for the bands as one symmetric impulse (Equalizer::LinearPhase):
     the same curve with no phase turned, at a delay. */
-class ParametricEq final : public juce::Component,
-                           private juce::Timer
+class ParametricEq final : public torq::Component,
+                           private torq::Timer
 {
 public:
     static constexpr int numBands = 5;
@@ -64,68 +64,68 @@ public:
 
     /** Fills the buffer (2 channels, Analysis::fftSize frames) with the newest output; returns the
         sample rate, 0 if none. Unset: no spectrum. */
-    std::function<double (juce::AudioBuffer<float>&)> readOutput;
+    std::function<double (torq::AudioBuffer<float>&)> readOutput;
 
     /** The spectrum drawn behind the curve (dB by bin, as Analysis::spectrumDb), as from readOutput. */
     void takeSpectrum (const std::vector<float>& spectrumDb, double spectrumRate);
     const std::vector<float>& getSpectrum() const noexcept   { return spectrum.levels; }
 
     /** Each band's colour, the same in every theme. */
-    static juce::Colour bandColour (int index);
+    static torq::Colour bandColour (int index);
 
     /** The band picked out (its handle ringed, its row marked): the one last pressed; -1 for none. */
     int getSelectedBand() const noexcept             { return selected; }
 
     // The drawing's scales: frequency across on a log scale, gain up, inside the curve's area.
-    juce::Rectangle<float> getCurveArea() const;
+    torq::Rectangle<float> getCurveArea() const;
     float xForFrequency (double frequency) const;
     double frequencyForX (float x) const;
     float yForDb (double db) const;
     double dbForY (float y) const;
 
     /** Where band index's point is drawn: at its frequency, on the curve. */
-    juce::Point<float> pointFor (int index) const;
+    torq::Point<float> pointFor (int index) const;
 
     /** The band switched on whose point is nearest, within grabRadius pixels; -1 for none. */
-    int bandAt (juce::Point<float>) const;
+    int bandAt (torq::Point<float>) const;
 
     /** The band switched off whose ring (at its frequency, on the 0 dB line) is nearest, within
         grabRadius pixels; -1 for none. */
-    int offBandAt (juce::Point<float>) const;
+    int offBandAt (torq::Point<float>) const;
     static constexpr float grabRadius = 10.0f;
 
     struct Row
     {
-        juce::ToggleButton on;
-        juce::ComboBox type, channel;
-        juce::Slider frequency, gain, q;
+        torq::ToggleButton on;
+        torq::ComboBox type, channel;
+        torq::Slider frequency, gain, q;
     };
 
     Row& getRow (int index)                          { return *rows[(size_t) index]; }
 
-    void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void paint (torq::Graphics&) override;
+    void mouseMove (const torq::MouseEvent&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
     void resized() override;
 
 private:
     void readRow (int index);
     void timerCallback() override;
-    juce::Path responsePath (int band) const;   // one band's response, or (-1) all of them together
-    void paintReadout (juce::Graphics&, int band) const;
+    torq::Path responsePath (int band) const;   // one band's response, or (-1) all of them together
+    void paintReadout (torq::Graphics&, int band) const;
 
     Settings settings;
     double sampleRate;
     std::array<std::unique_ptr<Row>, numBands> rows;
-    juce::ToggleButton linearPhase { "Linear phase" };
+    torq::ToggleButton linearPhase { "Linear phase" };
     int dragging = -1, hovered = -1, selected = -1;
     EqDrawing::HeldSpectrum spectrum;
-    juce::AudioBuffer<float> recent;
+    torq::AudioBuffer<float> recent;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEq)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEq)
 };

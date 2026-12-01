@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Writes a sound's UCS category and tags into its WAV file, where other apps read them: the
     iXML chunk's USER block (CATID, CATEGORY, SUBCATEGORY, CATEGORYFULL and KEYWORDS, the tags
@@ -22,20 +22,20 @@ namespace SoundMetadata
 {
     struct Fields
     {
-        juce::String catId;             // a UCS CatID; empty leaves the file's category alone
-        juce::StringArray tags;         // empty leaves the file's keywords alone
+        torq::String catId;             // a UCS CatID; empty leaves the file's category alone
+        torq::StringArray tags;         // empty leaves the file's keywords alone
     };
 
     /** Empty when written; otherwise why not. */
-    juce::String write (const juce::File& wav, const Fields&);
+    torq::String write (const torq::File& wav, const Fields&);
 
     /** The chunks of a RIFF WAVE file, in order: their ids and where their contents are. Empty
         for anything else (and for a file whose chunks run past its end). */
     struct Chunk
     {
-        juce::String id;
-        juce::int64 start = 0, size = 0;
+        torq::String id;
+        torq::int64 start = 0, size = 0;
     };
 
-    std::vector<Chunk> chunksOf (const juce::File&);
+    std::vector<Chunk> chunksOf (const torq::File&);
 }

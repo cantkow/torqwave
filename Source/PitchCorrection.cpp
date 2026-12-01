@@ -1,4 +1,5 @@
 #include "PitchCorrection.h"
+#include <tq/Fft.h>
 #include "AudioEdits.h"
 
 namespace PitchCorrection
@@ -15,16 +16,16 @@ namespace
     constexpr double hopsPerSecond = 1.0 / hopSeconds;
 
     /** The channels' mix over [from, from + n). */
-    std::vector<float> mixOf (const AudioSnapshot& s, juce::int64 from, int n)
+    std::vector<float> mixOf (const AudioSnapshot& s, torq::int64 from, int n)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), n);
+        torq::AudioBuffer<float> b (s.getNumChannels(), n);
         s.read (b, 0, from, n);
         std::vector<float> mix ((size_t) n, 0.0f);
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
-            juce::FloatVectorOperations::add (mix.data(), b.getReadPointer (ch), n);
+            torq::FloatVectorOperations::add (mix.data(), b.getReadPointer (ch), n);
 
-        juce::FloatVectorOperations::multiply (mix.data(), 1.0f / (float) juce::jmax (1, b.getNumChannels()), n);
+        torq::FloatVectorOperations::multiply (mix.data(), 1.0f / (float) torq::jmax (1, b.getNumChannels()), n);
         return mix;
     }
 }
@@ -44,18 +45,18 @@ bool inScale (int note, const Settings& s)
     return s.scale == Scale::chromatic || (s.scale == Scale::major ? major[step] : minor[step]);
 }
 
-Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+Track detect (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
 {
     Track track;
-    start = juce::jlimit ((juce::int64) 0, snapshot.getNumFrames(), start);
-    end = juce::jlimit (start, snapshot.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, snapshot.getNumFrames(), start);
+    end = torq::jlimit (start, snapshot.getNumFrames(), end);
 
     if (end <= start || sampleRate <= 0.0 || snapshot.getNumChannels() == 0)
         return track;
 
     track.first = start;
-    track.hop = juce::jmax (1, (int) std::lround (hopSeconds * sampleRate));
-    const auto minLag = juce::jmax (2, (int) std::floor (sampleRate / highestHz));
+    track.hop = torq::jmax (1, (int) std::lround (hopSeconds * sampleRate));
+    const auto minLag = torq::jmax (2, (int) std::floor (sampleRate / highestHz));
     const auto maxLag = (int) std::ceil (sampleRate / lowestHz);
     const auto window = maxLag, span = window + maxLag + 2;
     int order = 1;
@@ -64,7 +65,7 @@ Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
         ++order;
 
     const auto size = 1 << order;
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     std::vector<float> a ((size_t) size * 2), b ((size_t) size * 2);
 
     // The FFT pair's own scale, measured.
@@ -87,7 +88,7 @@ Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
         if (progress != nullptr && (f & 255) == 0 && ! progress ((float) f / (float) frames))
             return {};
 
-        const auto* s = mix.data() + (start + (juce::int64) f * track.hop - span / 2 - from);
+        const auto* s = mix.data() + (start + (torq::int64) f * track.hop - span / 2 - from);
 
         energy[0] = 0.0;
 
@@ -123,7 +124,7 @@ Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
 
         for (int tau = 1; tau <= maxLag + 1; ++tau)
         {
-            const auto d = juce::jmax (0.0, e0 + (energy[(size_t) (tau + window)] - energy[(size_t) tau]) - 2.0 * scale * a[(size_t) tau]);
+            const auto d = torq::jmax (0.0, e0 + (energy[(size_t) (tau + window)] - energy[(size_t) tau]) - 2.0 * scale * a[(size_t) tau]);
             running += d;
             cmnd[(size_t) tau] = running > 0.0 ? d * tau / running : 1.0;
         }
@@ -141,7 +142,7 @@ Track detect (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end,
 
         const auto x0 = cmnd[(size_t) (tau - 1)], x1 = cmnd[(size_t) tau], x2 = cmnd[(size_t) (tau + 1)];
         const auto bend = x0 - 2.0 * x1 + x2;
-        const auto period = tau + (bend > 0.0 ? juce::jlimit (-0.5, 0.5, 0.5 * (x0 - x2) / bend) : 0.0);
+        const auto period = tau + (bend > 0.0 ? torq::jlimit (-0.5, 0.5, 0.5 * (x0 - x2) / bend) : 0.0);
         track.hz[(size_t) f] = (float) (sampleRate / period);
     }
 
@@ -166,7 +167,7 @@ namespace
 {
     /** Moves the pitch over [start, end) by the shift given for each frame of the track (in cents;
         frames without a pitch, and frames outside the range, are left), by PSOLA. */
-    AudioDocument::Snapshot render (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, const Track& track,
+    AudioDocument::Snapshot render (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, const Track& track,
                                     std::vector<double> shift, const std::function<bool (float)>& progress, const TimeMap& times = {})
     {
         const auto length = snapshot.getNumFrames();
@@ -176,27 +177,27 @@ namespace
         if (end <= start || channels == 0 || frames == 0 || (int) shift.size() != frames)
             return nullptr;
 
-        const auto workStart = track.first, workEnd = juce::jmin (length, track.first + (juce::int64) frames * track.hop);
+        const auto workStart = track.first, workEnd = torq::jmin (length, track.first + (torq::int64) frames * track.hop);
 
         for (int f = 0; f < frames; ++f)
         {
-            const auto at = track.first + (juce::int64) f * track.hop;
+            const auto at = track.first + (torq::int64) f * track.hop;
 
             if (at < start || at >= end || track.hz[(size_t) f] <= 0.0f)
                 shift[(size_t) f] = 0.0;
         }
 
         // The audio, with room for the grains either side.
-        const auto unvoiced = juce::jmax (1, (int) std::lround (sampleRate / 200.0));   // marks 5 ms apart where there is no pitch
-        const auto pad = (juce::int64) std::ceil (sampleRate / PitchCorrection::lowestHz) * 2 + 2;
+        const auto unvoiced = torq::jmax (1, (int) std::lround (sampleRate / 200.0));   // marks 5 ms apart where there is no pitch
+        const auto pad = (torq::int64) std::ceil (sampleRate / PitchCorrection::lowestHz) * 2 + 2;
         const auto bufferStart = workStart - pad;
         const auto bufferFrames = (int) (workEnd - workStart + 2 * pad);
-        juce::AudioBuffer<float> in (channels, bufferFrames), sum (channels, bufferFrames);
+        torq::AudioBuffer<float> in (channels, bufferFrames), sum (channels, bufferFrames);
         snapshot.read (in, 0, bufferStart, bufferFrames);
         sum.clear();
         std::vector<float> weights ((size_t) bufferFrames, 0.0f);
 
-        const auto frameAt = [&] (double t) { return juce::jlimit (0, frames - 1, (int) std::lround ((t - (double) track.first) / track.hop)); };
+        const auto frameAt = [&] (double t) { return torq::jlimit (0, frames - 1, (int) std::lround ((t - (double) track.first) / track.hop)); };
 
         // Analysis marks. Where there is a pitch, a period apart from the loudest frame of the
         // channels' mix in the note's first period, so every grain is cut around the same point of
@@ -206,7 +207,7 @@ namespace
         std::vector<float> mix ((size_t) bufferFrames, 0.0f);
 
         for (int ch = 0; ch < channels; ++ch)
-            juce::FloatVectorOperations::add (mix.data(), in.getReadPointer (ch), bufferFrames);
+            torq::FloatVectorOperations::add (mix.data(), in.getReadPointer (ch), bufferFrames);
 
         const auto loudestIn = [&] (double from, double to)
         {
@@ -237,7 +238,7 @@ namespace
             if (! wasVoiced)
                 t = loudestIn (t, t + period);
 
-            marks.push_back ({ t, juce::jmax (2, (int) std::lround (period)), true });
+            marks.push_back ({ t, torq::jmax (2, (int) std::lround (period)), true });
             t += period;
             wasVoiced = true;
         }
@@ -290,7 +291,7 @@ namespace
             for (auto to = (int) std::ceil (centre - m.period); to < centre + m.period; ++to)
             {
                 const auto u = (double) to - centre;
-                const auto w = (float) (0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * u / m.period));
+                const auto w = (float) (0.5 + 0.5 * std::cos (torq::MathConstants<double>::pi * u / m.period));
 
                 if (to < 0 || to >= bufferFrames)
                     continue;
@@ -314,8 +315,8 @@ namespace
         // between them stay silent, as between the pulses of a lower voice, rather than letting
         // the audio as it was through.
         const auto n = (int) (end - start);
-        juce::AudioBuffer<float> out (channels, n);
-        const auto ease = juce::jmax ((juce::int64) 1, juce::jmin ((juce::int64) std::lround (easeSeconds * sampleRate), (end - start) / 2));
+        torq::AudioBuffer<float> out (channels, n);
+        const auto ease = torq::jmax ((torq::int64) 1, torq::jmin ((torq::int64) std::lround (easeSeconds * sampleRate), (end - start) / 2));
 
         for (int i = 0; i < n; ++i)
         {
@@ -333,30 +334,30 @@ namespace
             for (int ch = 0; ch < channels; ++ch)
             {
                 const auto was = in.getSample (ch, at);
-                const auto now = lowered ? sum.getSample (ch, at) / juce::jmax (0.5f, w) : (w > 0.25f ? sum.getSample (ch, at) / w : was);
+                const auto now = lowered ? sum.getSample (ch, at) / torq::jmax (0.5f, w) : (w > 0.25f ? sum.getSample (ch, at) / w : was);
                 out.setSample (ch, i, was + (now - was) * mixIn);
             }
         }
 
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (out)), 0, (juce::int64) n } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (out)), 0, (torq::int64) n } };
         const AudioClip clip { channels, sampleRate, std::move (segments) };
         return AudioEdits::replaceWithClip (snapshot, start, end, clip);
     }
 }
 
-AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, Settings settings,
+AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, Settings settings,
                                  const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
     const auto channels = snapshot.getNumChannels();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (end <= start || channels == 0 || sampleRate <= 0.0 || ! isValid (settings))
         return nullptr;
 
-    const auto context = (juce::int64) std::lround (contextSeconds * sampleRate);
-    const auto workStart = juce::jmax ((juce::int64) 0, start - context), workEnd = juce::jmin (length, end + context);
+    const auto context = (torq::int64) std::lround (contextSeconds * sampleRate);
+    const auto workStart = torq::jmax ((torq::int64) 0, start - context), workEnd = torq::jmin (length, end + context);
     const auto track = detect (snapshot, workStart, workEnd, sampleRate, [&] (float p) { return progress == nullptr || progress (0.5f * p); });
 
     if (track.hz.empty())
@@ -394,7 +395,7 @@ AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 star
             target = best;
         }
 
-        const auto at = track.first + (juce::int64) f * track.hop;
+        const auto at = track.first + (torq::int64) f * track.hop;
         const auto wanted = at >= start && at < end ? (target - note) * 100.0 * settings.strengthPercent / 100.0 : 0.0;
         smoothed = keep * smoothed + (1.0 - keep) * wanted;
         shift[(size_t) f] = smoothed;
@@ -403,23 +404,23 @@ AudioDocument::Snapshot correct (const AudioSnapshot& snapshot, juce::int64 star
     return render (snapshot, start, end, sampleRate, track, std::move (shift), [&] (float p) { return progress == nullptr || progress (0.5f + 0.5f * p); });
 }
 
-Track analyse (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+Track analyse (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (end <= start || sampleRate <= 0.0)
         return {};
 
-    const auto context = (juce::int64) std::lround (contextSeconds * sampleRate);
-    return detect (snapshot, juce::jmax ((juce::int64) 0, start - context), juce::jmin (length, end + context), sampleRate, progress);
+    const auto context = (torq::int64) std::lround (contextSeconds * sampleRate);
+    return detect (snapshot, torq::jmax ((torq::int64) 0, start - context), torq::jmin (length, end + context), sampleRate, progress);
 }
 
 std::vector<Note> findNotes (const Track& track)
 {
     const auto frames = (int) track.hz.size();
-    const auto steady = juce::jmax (1, (int) std::lround (0.02 * hopsPerSecond));   // 20 ms of frames
+    const auto steady = torq::jmax (1, (int) std::lround (0.02 * hopsPerSecond));   // 20 ms of frames
     std::vector<Note> notes;
 
     const auto midiAt = [&] (int f) { return 69.0 + 12.0 * std::log2 ((double) track.hz[(size_t) f] / 440.0); };
@@ -444,7 +445,7 @@ std::vector<Note> findNotes (const Track& track)
         {
             std::vector<double> around;
 
-            for (int h = juce::jmax (f, g - 2); h <= juce::jmin (runEnd - 1, g + 2); ++h)
+            for (int h = torq::jmax (f, g - 2); h <= torq::jmin (runEnd - 1, g + 2); ++h)
                 around.push_back (midiAt (h));
 
             std::nth_element (around.begin(), around.begin() + (long) around.size() / 2, around.end());
@@ -489,7 +490,7 @@ double pitchOf (const Track& track, int first, int end)
 {
     std::vector<double> pitches;
 
-    for (int g = juce::jmax (0, first); g < juce::jmin ((int) track.hz.size(), end); ++g)
+    for (int g = torq::jmax (0, first); g < torq::jmin ((int) track.hz.size(), end); ++g)
         if (track.hz[(size_t) g] > 0.0f)
             pitches.push_back (69.0 + 12.0 * std::log2 ((double) track.hz[(size_t) g] / 440.0));
 
@@ -502,7 +503,7 @@ double pitchOf (const Track& track, int first, int end)
 
 std::vector<Note> splitNote (const Track& track, std::vector<Note> notes, int index, int at)
 {
-    if (! juce::isPositiveAndBelow (index, (int) notes.size()))
+    if (! torq::isPositiveAndBelow (index, (int) notes.size()))
         return notes;
 
     const auto whole = notes[(size_t) index];
@@ -557,7 +558,7 @@ std::vector<double> shiftsFor (const Track& track, const std::vector<Note>& note
     std::vector<bool> inNote ((size_t) frames, false);
 
     for (auto& n : notes)
-        for (int f = juce::jmax (0, n.first); f < juce::jmin (frames, n.end); ++f)
+        for (int f = torq::jmax (0, n.first); f < torq::jmin (frames, n.end); ++f)
         {
             each[(size_t) f] = n.shiftCents;
             inNote[(size_t) f] = true;
@@ -574,7 +575,7 @@ std::vector<double> shiftsFor (const Track& track, const std::vector<Note>& note
         double sum = 0.0;
         auto count = 0;
 
-        for (int g = juce::jmax (0, f - 2); g <= juce::jmin (frames - 1, f + 2); ++g)
+        for (int g = torq::jmax (0, f - 2); g <= torq::jmin (frames - 1, f + 2); ++g)
             if (inNote[(size_t) g])
             {
                 sum += each[(size_t) g];
@@ -587,21 +588,21 @@ std::vector<double> shiftsFor (const Track& track, const std::vector<Note>& note
     return out;
 }
 
-AudioDocument::Snapshot shiftBy (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, const Track& track,
+AudioDocument::Snapshot shiftBy (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, const Track& track,
                                  std::vector<double> shiftCents, const std::function<bool (float)>& progress)
 {
     return render (snapshot, start, end, sampleRate, track, std::move (shiftCents), progress);
 }
 
-AudioDocument::Snapshot moveNotes (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate, const Track& track,
+AudioDocument::Snapshot moveNotes (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate, const Track& track,
                                    const std::vector<Note>& notes, const std::function<bool (float)>& progress)
 {
     const auto length = snapshot.getNumFrames();
-    start = juce::jlimit ((juce::int64) 0, length, start);
-    end = juce::jlimit (start, length, end);
+    start = torq::jlimit ((torq::int64) 0, length, start);
+    end = torq::jlimit (start, length, end);
 
     if (end <= start || sampleRate <= 0.0 || track.hz.empty() || track.first > start
-        || track.first + (juce::int64) track.hz.size() * track.hop < end)
+        || track.first + (torq::int64) track.hz.size() * track.hop < end)
         return nullptr;
 
     const auto times = timeMapFor (track, start, end, notes);
@@ -642,7 +643,7 @@ double TimeMap::toInput (double outputFrame) const noexcept
     return a.first + (outputFrame - a.second) * (b.first - a.first) / (b.second - a.second);
 }
 
-std::optional<TimeMap> timeMapFor (const Track& track, juce::int64 start, juce::int64 end, const std::vector<Note>& notes)
+std::optional<TimeMap> timeMapFor (const Track& track, torq::int64 start, torq::int64 end, const std::vector<Note>& notes)
 {
     if (track.hop <= 0 || std::all_of (notes.begin(), notes.end(), [] (const Note& n) { return n.moveFrames == 0; }))
         return TimeMap {};
@@ -659,8 +660,8 @@ std::optional<TimeMap> timeMapFor (const Track& track, juce::int64 start, juce::
     // ending at its end, not moved), else two places for one moment.
     const auto add = [&] (double in, double out)
     {
-        if (! map.knots.empty() && juce::exactlyEqual (map.knots.back().first, in))
-            clash = clash || ! juce::exactlyEqual (map.knots.back().second, out);
+        if (! map.knots.empty() && torq::exactlyEqual (map.knots.back().first, in))
+            clash = clash || ! torq::exactlyEqual (map.knots.back().second, out);
         else
             map.knots.push_back ({ in, out });
     };

@@ -2,7 +2,7 @@
 
 namespace SamplerTrack
 {
-std::optional<Sound> soundOf (const SessionState& s, juce::uint32 clipId, juce::String& error)
+std::optional<Sound> soundOf (const SessionState& s, torq::uint32 clipId, torq::String& error)
 {
     const auto where = s.findClip (clipId);
 
@@ -14,9 +14,9 @@ std::optional<Sound> soundOf (const SessionState& s, juce::uint32 clipId, juce::
 
     const auto& clip = s.tracks[(size_t) where->first].clips[(size_t) where->second];
 
-    if (clip.source == juce::File())
+    if (clip.source == torq::File())
     {
-        error = (clip.name.isNotEmpty() ? clip.name : juce::String ("The clip")) + " has no file to sample.";
+        error = (clip.name.isNotEmpty() ? clip.name : torq::String ("The clip")) + " has no file to sample.";
         return std::nullopt;
     }
 
@@ -27,25 +27,25 @@ std::optional<Sound> soundOf (const SessionState& s, juce::uint32 clipId, juce::
 
     // The clip's frames are the session's; the sampler reads the file at its own rate.
     const auto ratio = s.sampleRate > 0.0 ? sample->rate / s.sampleRate : 1.0;
-    const auto frames = (juce::int64) sample->getNumFrames();
-    const auto start = juce::jlimit ((juce::int64) 0, frames, (juce::int64) std::llround ((double) clip.offset * ratio));
-    const auto end = juce::jlimit (start, frames, (juce::int64) std::llround ((double) (clip.offset + clip.length) * ratio));
+    const auto frames = (torq::int64) sample->getNumFrames();
+    const auto start = torq::jlimit ((torq::int64) 0, frames, (torq::int64) std::llround ((double) clip.offset * ratio));
+    const auto end = torq::jlimit (start, frames, (torq::int64) std::llround ((double) (clip.offset + clip.length) * ratio));
 
     if (end <= start)
     {
-        error = (clip.name.isNotEmpty() ? clip.name : juce::String ("The clip")) + " plays nothing of its file.";
+        error = (clip.name.isNotEmpty() ? clip.name : torq::String ("The clip")) + " plays nothing of its file.";
         return std::nullopt;
     }
 
     return Sound { clip.source, { start, end }, clip.name.isNotEmpty() ? clip.name : clip.source.getFileNameWithoutExtension() };
 }
 
-std::optional<Sound> written (const juce::AudioBuffer<float>& audio, double rate, const juce::String& name, const Markers& markers, juce::String& error,
-                              const juce::File& folder)
+std::optional<Sound> written (const torq::AudioBuffer<float>& audio, double rate, const torq::String& name, const Markers& markers, torq::String& error,
+                              const torq::File& folder)
 {
     const auto file = Sampler::writeSample (audio, rate, name, markers, error, folder);
 
-    if (file == juce::File())
+    if (file == torq::File())
         return std::nullopt;
 
     return Sound { file, {}, name };
@@ -60,8 +60,8 @@ Made make (const Sound& sound, bool slices)
     if (sample == nullptr)
         return made;
 
-    const auto frames = (juce::int64) sample->getNumFrames();
-    const auto part = sound.part.isEmpty() ? juce::Range<juce::int64> (0, frames) : sound.part.getIntersectionWith ({ 0, frames });
+    const auto frames = (torq::int64) sample->getNumFrames();
+    const auto part = sound.part.isEmpty() ? torq::Range<torq::int64> (0, frames) : sound.part.getIntersectionWith ({ 0, frames });
     const auto whole = part.getStart() == 0 && part.getEnd() == frames;
     made.seconds = (double) part.getLength() / sample->rate;
 
@@ -125,17 +125,17 @@ Made make (const Sound& sound, bool slices)
         sampler.setZones ({ z });
     }
 
-    made.effects = std::make_shared<juce::XmlElement> ("EFFECTS");
+    made.effects = std::make_shared<torq::XmlElement> ("EFFECTS");
     auto* slot = made.effects->createNewChildElement ("SLOT");
     slot->setAttribute ("bypassed", false);
     slot->addChildElement (sampler.getPluginDescription().createXml().release());
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
     sampler.getStateInformation (state);
     slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
     return made;
 }
 
-Placed place (SessionState& s, const Made& made, juce::int64 position, juce::uint32 from)
+Placed place (SessionState& s, const Made& made, torq::int64 position, torq::uint32 from)
 {
     Placed placed;
 
@@ -154,12 +154,12 @@ Placed place (SessionState& s, const Made& made, juce::int64 position, juce::uin
 
     NoteClip clip;
     clip.name = made.name;
-    clip.position = juce::jmax ((juce::int64) 0, position);
-    clip.length = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (made.seconds * s.sampleRate));
+    clip.position = torq::jmax ((torq::int64) 0, position);
+    clip.length = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (made.seconds * s.sampleRate));
 
     for (auto& note : made.notes)
-        clip.notes.push_back ({ note.pitch, (juce::int64) std::llround (note.start * s.sampleRate),
-                                juce::jmax ((juce::int64) 1, (juce::int64) std::llround (note.hold * s.sampleRate)), note.velocity, 1.0f });
+        clip.notes.push_back ({ note.pitch, (torq::int64) std::llround (note.start * s.sampleRate),
+                                torq::jmax ((torq::int64) 1, (torq::int64) std::llround (note.hold * s.sampleRate)), note.velocity, 1.0f });
 
     placed.clipId = SessionEdits::addNoteClip (s, placed.trackId, std::move (clip));
 

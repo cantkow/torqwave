@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/TransientShaper.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -10,30 +10,30 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    juce::AudioBuffer<float> applied (const juce::AudioBuffer<float>& in, const TransientShaper::Settings& s)
+    torq::AudioBuffer<float> applied (const torq::AudioBuffer<float>& in, const TransientShaper::Settings& s)
     {
-        return readAll (*TransientShaper::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
+        return readAll (*TransientShaper::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
     }
 
     /** A second of hits: a 100 Hz tone at -14 dB with, every 125 ms, a 3 kHz hit at -2 dB that dies
         away over 60 ms (a 40 ms time constant); with crossovers at 200 Hz and 2 kHz, the tone has
         the low band and the hits the high, with nothing in the middle. */
-    juce::AudioBuffer<float> hits()
+    torq::AudioBuffer<float> hits()
     {
-        juce::AudioBuffer<float> b (2, 48000);
+        torq::AudioBuffer<float> b (2, 48000);
 
         for (int i = 0; i < 48000; ++i)
         {
-            const auto tone = 0.2 * std::sin (juce::MathConstants<double>::twoPi * 100.0 * i / rate);
+            const auto tone = 0.2 * std::sin (torq::MathConstants<double>::twoPi * 100.0 * i / rate);
             const auto since = i % 6000;
-            const auto burst = since < 2880 ? 0.8 * std::exp (-since / 1920.0) * std::sin (juce::MathConstants<double>::twoPi * 3000.0 * i / rate) : 0.0;
+            const auto burst = since < 2880 ? 0.8 * std::exp (-since / 1920.0) * std::sin (torq::MathConstants<double>::twoPi * 3000.0 * i / rate) : 0.0;
             b.setSample (0, i, (float) (tone + burst));
             b.setSample (1, i, (float) (tone + burst));
         }
@@ -41,7 +41,7 @@ namespace
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
@@ -52,7 +52,7 @@ namespace
     }
 
     /** Averaged over hits 1 to 7: the RMS of [offset, offset + length) frames after each hit's start. */
-    double afterHits (const juce::AudioBuffer<float>& b, int offset, int length)
+    double afterHits (const torq::AudioBuffer<float>& b, int offset, int length)
     {
         auto sum = 0.0;
 
@@ -63,13 +63,13 @@ namespace
     }
 
     /** A frequency's amplitude in channel 0 over [from, from + length). */
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -101,7 +101,7 @@ void runTransientShaperTests()
 
         const auto plain = applied (in, flat), punched = applied (in, attack), held = applied (in, sustain), highs = applied (in, highOnly);
         const auto firstPlain = afterHits (plain, 0, 48), firstPunched = afterHits (punched, 0, 48);              // the first ms of each hit
-        const auto tailOf = [] (const juce::AudioBuffer<float>& b)                                               // the hit's 3 kHz, 30 to 60 ms after it
+        const auto tailOf = [] (const torq::AudioBuffer<float>& b)                                               // the hit's 3 kHz, 30 to 60 ms after it
         {
             auto sum = 0.0;
 
@@ -110,7 +110,7 @@ void runTransientShaperTests()
 
             return sum / 7.0;
         };
-        const auto toneOf = [] (const juce::AudioBuffer<float>& b)                                               // the 100 Hz tone, 90 to 120 ms after
+        const auto toneOf = [] (const torq::AudioBuffer<float>& b)                                               // the 100 Hz tone, 90 to 120 ms after
         {
             auto sum = 0.0;
 
@@ -149,14 +149,14 @@ void runTransientShaperTests()
         live.setSettings (s);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (in);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> played (in);
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < 48000; ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], 48000 - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], 48000 - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -166,9 +166,9 @@ void runTransientShaperTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i), offline.getSample (ch, i));
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         live.getStateInformation (state);
         BuiltInEffects::TransientShaperProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -188,7 +188,7 @@ void runTransientShaperTests()
         tooMuch.bands[0].attackDb = 15.0;
         auto close = s;
         close.highCrossover = 200.0;
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto refused = TransientShaper::apply (*snap, 0, 48000, rate, tooMuch) == nullptr && TransientShaper::apply (*snap, 0, 48000, rate, close) == nullptr
                              && TransientShaper::apply (*snap, 100, 100, rate, s) == nullptr;
 
@@ -202,7 +202,7 @@ void runTransientShaperTests()
     // split's latency, which it reports.
     {
         const auto in = hits();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         TransientShaper::Settings idle;
         idle.lowCrossover = 150.0;
         idle.highCrossover = 2500.0;
@@ -213,7 +213,7 @@ void runTransientShaperTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                worst = juce::jmax (worst, std::abs (held.getSample (ch, i) - in.getSample (ch, i)));
+                worst = torq::jmax (worst, std::abs (held.getSample (ch, i) - in.getSample (ch, i)));
 
         const auto peakIn = in.getMagnitude (0, 48000), peakTurned = turned.getMagnitude (0, 48000), peakHeld = held.getMagnitude (0, 48000);
         std::cout << "      idle shaper: peaks in " << peakIn << ", minimum phase " << peakTurned << ", linear phase " << peakHeld << " (off by at most " << worst << ")" << std::endl;
@@ -229,19 +229,19 @@ void runTransientShaperTests()
         live.setSettings (s);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (2, 48000 + latency);
+        torq::AudioBuffer<float> played (2, 48000 + latency);
         played.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             played.copyFrom (ch, 0, in, ch, 0, 48000);
 
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -251,11 +251,11 @@ void runTransientShaperTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
 
         check (worst < 1.0e-5f && peakTurned > peakIn && same && live.getLatencySamples() == latency,
                "built-in transient shaper in linear phase: at zero everywhere the hits come back within 1e-5 (the minimum-phase split lifts their "
                "peak); played in blocks of 1, 7, 512 and 3,000 frames it gives the offline samples bit for bit, late by the "
-               + juce::String (latency) + " frames it reports");
+               + torq::String (latency) + " frames it reports");
     }
 }

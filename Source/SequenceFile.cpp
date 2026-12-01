@@ -7,13 +7,13 @@ namespace SequenceFile
 {
 namespace
 {
-    juce::int64 ticksOf (double beats)
+    torq::int64 ticksOf (double beats)
     {
-        return (juce::int64) std::llround (beats * (double) ticksPerBeat);
+        return (torq::int64) std::llround (beats * (double) ticksPerBeat);
     }
 }
 
-std::unique_ptr<juce::XmlElement> voiceOf (const SessionState& s, juce::uint32 trackId, std::unique_ptr<juce::XmlElement> effects)
+std::unique_ptr<torq::XmlElement> voiceOf (const SessionState& s, torq::uint32 trackId, std::unique_ptr<torq::XmlElement> effects)
 {
     auto xml = TrackTemplate::create (s, trackId, std::move (effects));
 
@@ -31,7 +31,7 @@ std::unique_ptr<juce::XmlElement> voiceOf (const SessionState& s, juce::uint32 t
     return xml;
 }
 
-std::optional<Sequence> fromClip (const SessionState& s, juce::uint32 clipId, std::unique_ptr<juce::XmlElement> effects)
+std::optional<Sequence> fromClip (const SessionState& s, torq::uint32 clipId, std::unique_ptr<torq::XmlElement> effects)
 {
     const auto where = s.findNoteClip (clipId);
 
@@ -43,7 +43,7 @@ std::optional<Sequence> fromClip (const SessionState& s, juce::uint32 clipId, st
     const auto map = s.tempoMap();
     const auto origin = clip.getOrigin();
     const auto originBeat = map.beatPosition (origin);
-    const auto tickAt = [&] (juce::int64 timelineFrame) { return ticksOf (map.beatPosition (origin + timelineFrame) - originBeat); };
+    const auto tickAt = [&] (torq::int64 timelineFrame) { return ticksOf (map.beatPosition (origin + timelineFrame) - originBeat); };
 
     Sequence q;
     q.name = clip.name.isNotEmpty() ? clip.name : track.name;
@@ -57,7 +57,7 @@ std::optional<Sequence> fromClip (const SessionState& s, juce::uint32 clipId, st
     for (auto& n : clip.notes)
     {
         const auto start = tickAt (n.start);
-        q.notes.push_back ({ n.pitch, start, juce::jmax ((juce::int64) 1, tickAt (n.start + n.length) - start), n.velocity, n.probability });
+        q.notes.push_back ({ n.pitch, start, torq::jmax ((torq::int64) 1, tickAt (n.start + n.length) - start), n.velocity, n.probability });
     }
 
     for (auto& lane : clip.lanes)
@@ -71,31 +71,31 @@ std::optional<Sequence> fromClip (const SessionState& s, juce::uint32 clipId, st
     }
 
     if (auto voice = voiceOf (s, track.id, std::move (effects)))
-        q.voice = std::shared_ptr<const juce::XmlElement> (voice.release());
+        q.voice = std::shared_ptr<const torq::XmlElement> (voice.release());
 
     return q;
 }
 
-NoteClip toClip (const Sequence& q, const SessionState& s, juce::int64 position)
+NoteClip toClip (const Sequence& q, const SessionState& s, torq::int64 position)
 {
     const auto map = s.tempoMap();
     const auto startBeat = map.beatPosition (position);
     const auto originBeat = startBeat - (double) q.offset / ticksPerBeat;
     const auto origin = map.frameAtBeatPosition (originBeat);
-    const auto frameOf = [&] (juce::int64 tick) { return map.frameAtBeatPosition (originBeat + (double) tick / ticksPerBeat) - origin; };
+    const auto frameOf = [&] (torq::int64 tick) { return map.frameAtBeatPosition (originBeat + (double) tick / ticksPerBeat) - origin; };
 
     NoteClip c;
     c.name = q.name;
     c.channel = q.channel;
     c.position = position;
     c.offset = position - origin;
-    c.length = juce::jmax ((juce::int64) 1, map.frameAtBeatPosition (startBeat + (double) q.length / ticksPerBeat) - position);
+    c.length = torq::jmax ((torq::int64) 1, map.frameAtBeatPosition (startBeat + (double) q.length / ticksPerBeat) - position);
     c.loopLength = q.loopLength > 0 ? frameOf (q.loopLength) : 0;
 
     for (auto& n : q.notes)
     {
         const auto start = frameOf (n.start);
-        c.notes.push_back ({ n.pitch, start, juce::jmax ((juce::int64) 1, frameOf (n.start + n.length) - start), n.velocity, n.probability });
+        c.notes.push_back ({ n.pitch, start, torq::jmax ((torq::int64) 1, frameOf (n.start + n.length) - start), n.velocity, n.probability });
     }
 
     for (auto& l : q.lanes)
@@ -113,9 +113,9 @@ NoteClip toClip (const Sequence& q, const SessionState& s, juce::int64 position)
     return c;
 }
 
-std::unique_ptr<juce::XmlElement> voiceFor (const juce::PluginDescription& d)
+std::unique_ptr<torq::XmlElement> voiceFor (const torq::PluginDescription& d)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TRACKTEMPLATE");
+    auto xml = std::make_unique<torq::XmlElement> ("TRACKTEMPLATE");
     xml->setAttribute ("name", d.name);
     xml->setAttribute ("bus", false);
     xml->setAttribute ("instrument", true);
@@ -130,7 +130,7 @@ std::unique_ptr<juce::XmlElement> voiceFor (const juce::PluginDescription& d)
     return xml;
 }
 
-juce::String instrumentOf (const Sequence& q)
+torq::String instrumentOf (const Sequence& q)
 {
     if (q.voice == nullptr)
         return {};
@@ -140,7 +140,7 @@ juce::String instrumentOf (const Sequence& q)
             if (auto* plugin = slot->getChildByName ("PLUGIN"); plugin != nullptr && plugin->getBoolAttribute ("isInstrument"))
             {
                 // A built-in instrument by the name it has now (Basic Synth is Torqwave Synth since 0.20.0).
-                if (juce::PluginDescription d; d.loadFromXml (*plugin))
+                if (torq::PluginDescription d; d.loadFromXml (*plugin))
                     for (auto& builtIn : BuiltInEffects::getDescriptions())
                         if (builtIn.fileOrIdentifier == d.fileOrIdentifier && builtIn.pluginFormatName == d.pluginFormatName)
                             return builtIn.name;
@@ -151,9 +151,9 @@ juce::String instrumentOf (const Sequence& q)
     return {};
 }
 
-std::unique_ptr<juce::XmlElement> toXml (const Sequence& q)
+std::unique_ptr<torq::XmlElement> toXml (const Sequence& q)
 {
-    auto xml = std::make_unique<juce::XmlElement> ("TORQWAVE_SEQUENCE");
+    auto xml = std::make_unique<torq::XmlElement> ("TORQWAVE_SEQUENCE");
     xml->setAttribute ("version", 1);
     xml->setAttribute ("name", q.name);
     xml->setAttribute ("role", q.role);
@@ -178,7 +178,7 @@ std::unique_ptr<juce::XmlElement> toXml (const Sequence& q)
         xml->setAttribute ("favourite", true);
 
     if (q.added > 0)
-        xml->setAttribute ("added", juce::String (q.added));
+        xml->setAttribute ("added", torq::String (q.added));
 
     if (q.variationOf.isNotEmpty())
         xml->setAttribute ("variationOf", q.variationOf);
@@ -187,9 +187,9 @@ std::unique_ptr<juce::XmlElement> toXml (const Sequence& q)
     xml->setAttribute ("writtenTempo", q.writtenTempo);
     xml->setAttribute ("beatsPerBar", q.beatsPerBar);
     xml->setAttribute ("channel", q.channel);
-    xml->setAttribute ("offset", juce::String (q.offset));
-    xml->setAttribute ("length", juce::String (q.length));
-    xml->setAttribute ("loopLength", juce::String (q.loopLength));
+    xml->setAttribute ("offset", torq::String (q.offset));
+    xml->setAttribute ("length", torq::String (q.length));
+    xml->setAttribute ("loopLength", torq::String (q.loopLength));
 
     auto* notes = xml->createNewChildElement ("NOTES");
 
@@ -197,12 +197,12 @@ std::unique_ptr<juce::XmlElement> toXml (const Sequence& q)
     {
         auto* e = notes->createNewChildElement ("N");
         e->setAttribute ("p", n.pitch);
-        e->setAttribute ("s", juce::String (n.start));
-        e->setAttribute ("l", juce::String (n.length));
-        e->setAttribute ("v", juce::String (n.velocity, 6));
+        e->setAttribute ("s", torq::String (n.start));
+        e->setAttribute ("l", torq::String (n.length));
+        e->setAttribute ("v", torq::String (n.velocity, 6));
 
         if (n.probability < 1.0f)
-            e->setAttribute ("pr", juce::String (n.probability, 6));
+            e->setAttribute ("pr", torq::String (n.probability, 6));
     }
 
     for (auto& l : q.lanes)
@@ -213,28 +213,28 @@ std::unique_ptr<juce::XmlElement> toXml (const Sequence& q)
         for (auto& p : l.points)
         {
             auto* e = lane->createNewChildElement ("P");
-            e->setAttribute ("t", juce::String (p.tick));
-            e->setAttribute ("v", juce::String (p.value, 6));
+            e->setAttribute ("t", torq::String (p.tick));
+            e->setAttribute ("v", torq::String (p.value, 6));
         }
     }
 
     if (q.voice != nullptr)
-        xml->createNewChildElement ("VOICE")->addChildElement (new juce::XmlElement (*q.voice));
+        xml->createNewChildElement ("VOICE")->addChildElement (new torq::XmlElement (*q.voice));
 
     return xml;
 }
 
-std::optional<Sequence> fromXml (const juce::XmlElement& xml)
+std::optional<Sequence> fromXml (const torq::XmlElement& xml)
 {
     if (! xml.hasTagName ("TORQWAVE_SEQUENCE"))
         return std::nullopt;
 
     // Written at another resolution, ticks are brought to ours.
-    const auto theirs = juce::jmax (1, xml.getIntAttribute ("ticksPerBeat", ticksPerBeat));
-    const auto tick = [theirs] (const juce::String& text)
+    const auto theirs = torq::jmax (1, xml.getIntAttribute ("ticksPerBeat", ticksPerBeat));
+    const auto tick = [theirs] (const torq::String& text)
     {
         const auto t = text.getLargeIntValue();
-        return theirs == ticksPerBeat ? t : (juce::int64) std::llround ((double) t * ticksPerBeat / theirs);
+        return theirs == ticksPerBeat ? t : (torq::int64) std::llround ((double) t * ticksPerBeat / theirs);
     };
 
     Sequence q;
@@ -247,51 +247,51 @@ std::optional<Sequence> fromXml (const juce::XmlElement& xml)
     q.tags.removeEmptyStrings();
     q.note = xml.getStringAttribute ("note");
     q.style = xml.getStringAttribute ("style").trim();
-    q.energy = juce::jlimit (0, 5, xml.getIntAttribute ("energy"));
+    q.energy = torq::jlimit (0, 5, xml.getIntAttribute ("energy"));
     q.character.addTokens (xml.getStringAttribute ("character"), ",", {});
     q.character.trim();
     q.character.removeEmptyStrings();
     q.variationOf = xml.getStringAttribute ("variationOf");
-    q.rating = juce::jlimit (0, 5, xml.getIntAttribute ("rating"));
+    q.rating = torq::jlimit (0, 5, xml.getIntAttribute ("rating"));
     q.favourite = xml.getBoolAttribute ("favourite");
-    q.added = juce::jmax ((juce::int64) 0, xml.getStringAttribute ("added").getLargeIntValue());
+    q.added = torq::jmax ((torq::int64) 0, xml.getStringAttribute ("added").getLargeIntValue());
     q.writtenTempo = xml.getDoubleAttribute ("writtenTempo", 120.0);
-    q.beatsPerBar = juce::jlimit (1, 32, xml.getIntAttribute ("beatsPerBar", 4));
-    q.channel = juce::jlimit (1, 16, xml.getIntAttribute ("channel", 1));
-    q.offset = juce::jmax ((juce::int64) 0, tick (xml.getStringAttribute ("offset")));
-    q.length = juce::jmax ((juce::int64) 0, tick (xml.getStringAttribute ("length")));
-    q.loopLength = juce::jmax ((juce::int64) 0, tick (xml.getStringAttribute ("loopLength")));
+    q.beatsPerBar = torq::jlimit (1, 32, xml.getIntAttribute ("beatsPerBar", 4));
+    q.channel = torq::jlimit (1, 16, xml.getIntAttribute ("channel", 1));
+    q.offset = torq::jmax ((torq::int64) 0, tick (xml.getStringAttribute ("offset")));
+    q.length = torq::jmax ((torq::int64) 0, tick (xml.getStringAttribute ("length")));
+    q.loopLength = torq::jmax ((torq::int64) 0, tick (xml.getStringAttribute ("loopLength")));
 
     if (auto* notes = xml.getChildByName ("NOTES"))
         for (auto* e : notes->getChildWithTagNameIterator ("N"))
-            q.notes.push_back ({ juce::jlimit (0, 127, e->getIntAttribute ("p", 60)), juce::jmax ((juce::int64) 0, tick (e->getStringAttribute ("s"))),
-                                 juce::jmax ((juce::int64) 1, tick (e->getStringAttribute ("l"))),
-                                 juce::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("v", 0.8)),
-                                 juce::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("pr", 1.0)) });
+            q.notes.push_back ({ torq::jlimit (0, 127, e->getIntAttribute ("p", 60)), torq::jmax ((torq::int64) 0, tick (e->getStringAttribute ("s"))),
+                                 torq::jmax ((torq::int64) 1, tick (e->getStringAttribute ("l"))),
+                                 torq::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("v", 0.8)),
+                                 torq::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("pr", 1.0)) });
 
     for (auto* laneXml : xml.getChildWithTagNameIterator ("LANE"))
     {
-        Lane l { juce::jlimit (0, ControllerLane::pitchBend, laneXml->getIntAttribute ("controller", 1)), {} };
+        Lane l { torq::jlimit (0, ControllerLane::pitchBend, laneXml->getIntAttribute ("controller", 1)), {} };
 
         for (auto* e : laneXml->getChildWithTagNameIterator ("P"))
-            l.points.push_back ({ juce::jmax ((juce::int64) 0, tick (e->getStringAttribute ("t"))), juce::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("v")) });
+            l.points.push_back ({ torq::jmax ((torq::int64) 0, tick (e->getStringAttribute ("t"))), torq::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("v")) });
 
         q.lanes.push_back (std::move (l));
     }
 
     if (auto* voice = xml.getChildByName ("VOICE"))
         if (auto* t = voice->getChildByName ("TRACKTEMPLATE"))
-            q.voice = std::make_shared<const juce::XmlElement> (*t);
+            q.voice = std::make_shared<const torq::XmlElement> (*t);
 
     return q;
 }
 
-juce::String writeXml (const juce::XmlElement& xml, const juce::File& file)
+torq::String writeXml (const torq::XmlElement& xml, const torq::File& file)
 {
     if (! file.getParentDirectory().createDirectory())
         return "Couldn't make the folder " + file.getParentDirectory().getFullPathName() + ".";
 
-    juce::TemporaryFile temp (file);
+    torq::TemporaryFile temp (file);
 
     if (! xml.writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
         return "Couldn't write " + file.getFullPathName() + ".";
@@ -299,20 +299,20 @@ juce::String writeXml (const juce::XmlElement& xml, const juce::File& file)
     return {};
 }
 
-juce::String save (const Sequence& q, const juce::File& file)
+torq::String save (const Sequence& q, const torq::File& file)
 {
     auto xml = toXml (q);
 
     // A new file (a new sequence, a duplicate, a variation) is added now; one rewritten keeps its time.
     if (q.added <= 0 || ! file.existsAsFile())
-        xml->setAttribute ("added", juce::String (juce::Time::currentTimeMillis()));
+        xml->setAttribute ("added", torq::String (torq::Time::currentTimeMillis()));
 
     return writeXml (*xml, file);
 }
 
-std::optional<Sequence> load (const juce::File& file, juce::String& error)
+std::optional<Sequence> load (const torq::File& file, torq::String& error)
 {
-    const auto xml = juce::XmlDocument::parse (file);
+    const auto xml = torq::XmlDocument::parse (file);
     auto q = xml != nullptr ? fromXml (*xml) : std::nullopt;
 
     if (! q.has_value())
@@ -323,12 +323,12 @@ std::optional<Sequence> load (const juce::File& file, juce::String& error)
     return q;
 }
 
-Placed place (SessionState& s, const Sequence& q, int trackIndex, juce::int64 position, bool onTrack)
+Placed place (SessionState& s, const Sequence& q, int trackIndex, torq::int64 position, bool onTrack)
 {
     Placed placed;
-    position = juce::jmax ((juce::int64) 0, position);
+    position = torq::jmax ((torq::int64) 0, position);
 
-    if (onTrack && juce::isPositiveAndBelow (trackIndex, (int) s.tracks.size()) && s.tracks[(size_t) trackIndex].isInstrument)
+    if (onTrack && torq::isPositiveAndBelow (trackIndex, (int) s.tracks.size()) && s.tracks[(size_t) trackIndex].isInstrument)
     {
         placed.trackId = s.tracks[(size_t) trackIndex].id;
     }
@@ -366,7 +366,7 @@ Placed place (SessionState& s, const Sequence& q, int trackIndex, juce::int64 po
     return placed;
 }
 
-Placed blank (SessionState& s, const juce::String& name, int bars, juce::int64 position)
+Placed blank (SessionState& s, const torq::String& name, int bars, torq::int64 position)
 {
     Placed placed;
     auto& track = s.addInstrumentTrack();
@@ -375,38 +375,38 @@ Placed blank (SessionState& s, const juce::String& name, int bars, juce::int64 p
 
     const auto session = s;   // the map refers to its tempo changes
     const auto map = session.tempoMap();
-    const auto bar = map.barAt (juce::jmax ((juce::int64) 0, position));
+    const auto bar = map.barAt (torq::jmax ((torq::int64) 0, position));
 
     NoteClip clip;
     clip.name = name;
     clip.position = map.barFrame (bar);
-    clip.length = map.barFrame (bar + juce::jmax (1, bars)) - clip.position;
+    clip.length = map.barFrame (bar + torq::jmax (1, bars)) - clip.position;
     placed.clipId = SessionEdits::addNoteClip (s, placed.trackId, std::move (clip));
     return placed;
 }
 
-const std::vector<std::pair<juce::String, juce::String>>& characterPairs()
+const std::vector<std::pair<torq::String, torq::String>>& characterPairs()
 {
-    static const std::vector<std::pair<juce::String, juce::String>> pairs {
+    static const std::vector<std::pair<torq::String, torq::String>> pairs {
         { "Dark", "Bright" }, { "Sparse", "Dense" }, { "Straight", "Swung" }, { "Clean", "Distorted" }
     };
 
     return pairs;
 }
 
-std::pair<juce::String, juce::String> splitStyle (const juce::String& style)
+std::pair<torq::String, torq::String> splitStyle (const torq::String& style)
 {
     const auto at = style.indexOfChar ('/');
-    return at < 0 ? std::pair { juce::String(), style.trim() } : std::pair { style.substring (0, at).trim(), style.substring (at + 1).trim() };
+    return at < 0 ? std::pair { torq::String(), style.trim() } : std::pair { style.substring (0, at).trim(), style.substring (at + 1).trim() };
 }
 
-juce::String styleName (const juce::String& style)
+torq::String styleName (const torq::String& style)
 {
     const auto [genre, name] = splitStyle (style);
-    return genre.isEmpty() ? name : genre + juce::String::fromUTF8 (" \xe2\x80\xba ") + name;
+    return genre.isEmpty() ? name : genre + torq::String::fromUTF8 (" \xe2\x80\xba ") + name;
 }
 
-Sequence transposedTo (const Sequence& q, const juce::String& sessionKey)
+Sequence transposedTo (const Sequence& q, const torq::String& sessionKey)
 {
     const auto own = NoteTools::parseKey (q.key);
     const auto session = NoteTools::parseKey (sessionKey);
@@ -425,7 +425,7 @@ Sequence transposedTo (const Sequence& q, const juce::String& sessionKey)
     auto moved = q;
 
     for (auto& n : moved.notes)
-        n.pitch = juce::jlimit (0, 127, n.pitch + shift);
+        n.pitch = torq::jlimit (0, 127, n.pitch + shift);
 
     auto key = *own;
     key.root = session->root;

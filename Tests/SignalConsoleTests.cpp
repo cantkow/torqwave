@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SignalConsole.h"
 #include "../Source/SignalConsoleView.h"
 #include "../Source/DecryptView.h"
@@ -12,16 +12,16 @@ namespace
     using TestUtils::check;
     using namespace SignalConsole;
 
-    Patch factory (Synth& synth, const juce::String& name)
+    Patch factory (Synth& synth, const torq::String& name)
     {
         synth.loadPatch (name);
         return capture (synth);
     }
 
-    bool sameValues (const Patch& a, const Patch& b, const std::function<bool (const juce::String&)>& only = {})
+    bool sameValues (const Patch& a, const Patch& b, const std::function<bool (const torq::String&)>& only = {})
     {
         for (auto& [id, value] : a.values)
-            if ((only == nullptr || only (id)) && ! juce::exactlyEqual (value, b.values.at (id)))
+            if ((only == nullptr || only (id)) && ! torq::exactlyEqual (value, b.values.at (id)))
                 return false;
 
         return a.tables == b.tables;
@@ -52,19 +52,19 @@ namespace
             different = different || ! sameValues (first[i].patch, other[i].patch);
             moved = moved && ! sameValues (first[i].patch, held) && first[i].address != heldNode.address && ! first[i].changes.empty();
             ++perPart[(size_t) first[i].part];
-            nearest = juce::jmin (nearest, first[i].distance);
-            furthest = juce::jmax (furthest, first[i].distance);
-            const auto off = std::abs (juce::Decibels::gainToDecibels (first[i].signature.peak / heldNode.signature.peak));
-            worstLevel = juce::jmax (worstLevel, off);
+            nearest = torq::jmin (nearest, first[i].distance);
+            furthest = torq::jmax (furthest, first[i].distance);
+            const auto off = std::abs (torq::Decibels::gainToDecibels (first[i].signature.peak / heldNode.signature.peak));
+            worstLevel = torq::jmax (worstLevel, off);
             levelled = levelled && off < 1.5f;
         }
 
         check (same && different && moved,
                "console: the same node, Reach and seed give the same twelve nodes (settings, addresses and parts), another seed gives others, and each of the twelve differs from the node held");
-        check (levelled && juce::approximatelyEqual (furthest, 0.5f) && std::abs (nearest - 0.15f) < 0.001f && *std::min_element (perPart.begin(), perPart.end()) >= 1,
-               "console: at Reach 0.5 the twelve lie from " + juce::String (nearest, 2) + " to " + juce::String (furthest, 2) + " away, in every part (" + juce::String (perPart[0]) + " oscillators, "
-                   + juce::String (perPart[1]) + " filter, " + juce::String (perPart[2]) + " envelopes, " + juce::String (perPart[3]) + " modulation, " + juce::String (perPart[4])
-                   + " effects), each levelled to the node held (the furthest off " + juce::String (worstLevel, 2) + " dB)");
+        check (levelled && torq::approximatelyEqual (furthest, 0.5f) && std::abs (nearest - 0.15f) < 0.001f && *std::min_element (perPart.begin(), perPart.end()) >= 1,
+               "console: at Reach 0.5 the twelve lie from " + torq::String (nearest, 2) + " to " + torq::String (furthest, 2) + " away, in every part (" + torq::String (perPart[0]) + " oscillators, "
+                   + torq::String (perPart[1]) + " filter, " + torq::String (perPart[2]) + " envelopes, " + torq::String (perPart[3]) + " modulation, " + torq::String (perPart[4])
+                   + " effects), each levelled to the node held (the furthest off " + torq::String (worstLevel, 2) + " dB)");
 
         // A firewall: that part's settings are the node held's in every node, and no node lands in it.
         auto held2 = true, elsewhere = true;
@@ -76,7 +76,7 @@ namespace
 
             for (auto& n : nodesAround (held, settings, renderer))
             {
-                held2 = held2 && sameValues (n.patch, held, [part] (const juce::String& id) { return partOf (id) == part; });
+                held2 = held2 && sameValues (n.patch, held, [part] (const torq::String& id) { return partOf (id) == part; });
                 elsewhere = elsewhere && n.part != part;
             }
         }
@@ -89,7 +89,7 @@ namespace
         auto all = true;
 
         for (auto& n : nodesAround (held, settings, renderer))
-            all = all && sameValues (n.patch, held) && n.address == heldNode.address && juce::exactlyEqual (n.distance, 0.0f);
+            all = all && sameValues (n.patch, held) && n.address == heldNode.address && torq::exactlyEqual (n.distance, 0.0f);
 
         check (all, "console: at Reach 0 every node is the node held");
 
@@ -98,7 +98,7 @@ namespace
         auto kept = true;
 
         for (auto& n : nodesAround (held, settings, renderer))
-            kept = kept && sameValues (n.patch, held, [] (const juce::String& id) { return partOf (id) < 0 && id != "ampLevel"; });
+            kept = kept && sameValues (n.patch, held, [] (const torq::String& id) { return partOf (id) < 0 && id != "ampLevel"; });
 
         check (kept && partOf ("ampLevel") < 0 && partOf ("glideTime") < 0 && partOf ("macro2") < 0 && partOf ("osc2EnvDecay") == envelopes && partOf ("fxReverbMix") == effects,
                "console: at full Reach no node moves the pan, velocity, voice mode, glide, bend or the macros (the amp's level is set by levelling alone)");
@@ -122,8 +122,8 @@ namespace
             nearer = nearer && apart (line[i].patch, *settings.bridge) < apart (line[i - 1].patch, *settings.bridge) && line[i].distance > line[i - 1].distance;
 
         check (nearer && apart (line.front().patch, held) < apart (line.back().patch, held),
-               "console: bridged to a second patch, each of the twelve is a step nearer to it than the one before (from " + juce::String (apart (line.front().patch, *settings.bridge), 1)
-                   + " to " + juce::String (apart (line.back().patch, *settings.bridge), 1) + " of the settings' ranges away)");
+               "console: bridged to a second patch, each of the twelve is a step nearer to it than the one before (from " + torq::String (apart (line.front().patch, *settings.bridge), 1)
+                   + " to " + torq::String (apart (line.back().patch, *settings.bridge), 1) + " of the settings' ranges away)");
 
         // Addresses: the same for the same settings, another when one changes; four hex digits.
         auto changed = held;
@@ -143,16 +143,16 @@ namespace
         settings.reach = 0.7f;
         int nodes = 0, silent = 0, clipped = 0, same = 0;
         float quietest = 1.0f, loudest = 0.0f, furthestUnder = 0.0f;
-        juce::String quietestName;
-        juce::StringArray sameNames, clippedNames;
-        const auto started = juce::Time::getMillisecondCounterHiRes();
+        torq::String quietestName;
+        torq::StringArray sameNames, clippedNames;
+        const auto started = torq::Time::getMillisecondCounterHiRes();
 
         for (int k = 0; k < 50; ++k)
         {
             const auto index = 1 + k * ((int) all.size() - 1) / 50;
             synth.loadPatch (index);
             const auto held = capture (synth);
-            settings.seed = (juce::uint32) (k + 1);
+            settings.seed = (torq::uint32) (k + 1);
             const auto heldPeak = renderer.measure (held).peak;
 
             for (auto& n : nodesAround (held, settings, renderer))
@@ -162,32 +162,32 @@ namespace
                 // Silent: under -40 dB and over 3 dB under the node held (a slow riser is under -40 dB itself in its first second,
                 // and the amp's level only goes up to +6 dB).
                 if (peak < 0.01f && peak < heldPeak * 0.708f) ++silent;
-                if (heldPeak > 0.0f) furthestUnder = juce::jmin (furthestUnder, juce::Decibels::gainToDecibels (peak / heldPeak));
-                if (peak > 1.0f) { ++clipped; clippedNames.addIfNotAlreadyThere (all[(size_t) index].name + " " + juce::String (juce::Decibels::gainToDecibels (peak), 1) + " dB"); }
+                if (heldPeak > 0.0f) furthestUnder = torq::jmin (furthestUnder, torq::Decibels::gainToDecibels (peak / heldPeak));
+                if (peak > 1.0f) { ++clipped; clippedNames.addIfNotAlreadyThere (all[(size_t) index].name + " " + torq::String (torq::Decibels::gainToDecibels (peak), 1) + " dB"); }
                 if (n.changes.empty()) { ++same; sameNames.addIfNotAlreadyThere (all[(size_t) index].name); }
                 if (peak < quietest) { quietest = peak; quietestName = all[(size_t) index].name; }
-                loudest = juce::jmax (loudest, peak);
+                loudest = torq::jmax (loudest, peak);
             }
         }
 
-        const auto seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        const auto seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
         check (nodes == 600 && silent == 0 && clipped == 0 && same == 0,
-               "console: all 600 nodes round 50 factory patches at Reach 0.7 sound (the quietest peaks at " + juce::String (juce::Decibels::gainToDecibels (quietest), 1) + " dB, round "
-                   + quietestName + "; the furthest under the node it lies round, " + juce::String (-furthestUnder, 1) + " dB, where the amp's level stops at +6 dB) and none clips (the loudest at " + juce::String (juce::Decibels::gainToDecibels (loudest), 1)
-                   + " dB); " + (same == 0 ? juce::String ("every one differs") : juce::String (same) + " do not differ") + " from the node held"
-                   + (silent > 0 ? ", " + juce::String (silent) + " silent" : juce::String()) + (clipped > 0 ? ", " + juce::String (clipped) + " clipped (round " + clippedNames.joinIntoString (", ") + ")" : juce::String())
-                   + (sameNames.isEmpty() ? juce::String() : " (round " + sameNames.joinIntoString (", ") + ")") + "; a patch's twelve take about " + juce::String (juce::roundToInt (seconds / 50.0 * 1000.0 * 0.5)) + " ms to make");
+               "console: all 600 nodes round 50 factory patches at Reach 0.7 sound (the quietest peaks at " + torq::String (torq::Decibels::gainToDecibels (quietest), 1) + " dB, round "
+                   + quietestName + "; the furthest under the node it lies round, " + torq::String (-furthestUnder, 1) + " dB, where the amp's level stops at +6 dB) and none clips (the loudest at " + torq::String (torq::Decibels::gainToDecibels (loudest), 1)
+                   + " dB); " + (same == 0 ? torq::String ("every one differs") : torq::String (same) + " do not differ") + " from the node held"
+                   + (silent > 0 ? ", " + torq::String (silent) + " silent" : torq::String()) + (clipped > 0 ? ", " + torq::String (clipped) + " clipped (round " + clippedNames.joinIntoString (", ") + ")" : torq::String())
+                   + (sameNames.isEmpty() ? torq::String() : " (round " + sameNames.joinIntoString (", ") + ")") + "; a patch's twelve take about " + torq::String (torq::roundToInt (seconds / 50.0 * 1000.0 * 0.5)) + " ms to make");
     }
 
-    juce::AudioBuffer<float> run (Synth& synth, int samples, int note = -1)
+    torq::AudioBuffer<float> run (Synth& synth, int samples, int note = -1)
     {
-        juce::AudioBuffer<float> out (2, samples), block (2, 512);
+        torq::AudioBuffer<float> out (2, samples), block (2, 512);
 
         for (int at = 0; at < samples; at += 512)
         {
-            const auto n = juce::jmin (512, samples - at);
-            juce::MidiBuffer midi;
-            if (at == 0 && note >= 0) midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
+            const auto n = torq::jmin (512, samples - at);
+            torq::MidiBuffer midi;
+            if (at == 0 && note >= 0) midi.addEvent (torq::MidiMessage::noteOn (1, note, 0.8f), 0);
             block.setSize (2, n, false, false, true);
             block.clear();
             synth.processBlock (block, midi);
@@ -217,7 +217,7 @@ namespace
         const auto untouched = addressOf (capture (synth)) == startAddress;
         check (console.getNodes().size() == numNodes && console.getRoute().size() == 1 && before.getMagnitude (0, 4800) == 0.0f && heard.getMagnitude (0, 24000) > 0.01f
                    && heard.getMagnitude (0, 43200, 4800) < heard.getMagnitude (0, 24000) && untouched,
-               "console: hearing a node plays it for a moment through the synth's output (peaking at " + juce::String (juce::Decibels::gainToDecibels (heard.getMagnitude (0, 24000)), 1)
+               "console: hearing a node plays it for a moment through the synth's output (peaking at " + torq::String (torq::Decibels::gainToDecibels (heard.getMagnitude (0, 24000)), 1)
                    + " dB) and leaves the patch held as it was");
 
         // A jump makes the node the synth's patch and the node held, and adds it to the route.
@@ -245,7 +245,7 @@ namespace
         auto exact = back.values.size() == start.values.size();
 
         for (auto& [id, value] : start.values)
-            exact = exact && juce::exactlyEqual (value, back.values.at (id));
+            exact = exact && torq::exactlyEqual (value, back.values.at (id));
 
         console.goTo (2);
         check (exact && console.getRoute().size() == 4 && addressOf (back) == startAddress && console.getRoutePosition() == 2 && addressOf (capture (synth)) == console.getRoute()[2].address,
@@ -266,7 +266,7 @@ namespace
         console.scanNow();
         auto walled = true;
         const auto heldNow = console.getHeld().patch;
-        std::vector<juce::uint32> addresses;
+        std::vector<torq::uint32> addresses;
 
         for (auto& n : console.getNodes())
         {
@@ -275,7 +275,7 @@ namespace
 
             for (auto& [id, value] : n.patch.values)
                 if (partOf (id) == filter)
-                    walled = walled && juce::exactlyEqual (value, heldNow.values.at (id));
+                    walled = walled && torq::exactlyEqual (value, heldNow.values.at (id));
         }
 
         console.rescan();
@@ -290,7 +290,7 @@ namespace
     }
 
     /** Whether a component and everything it sits in, up to the window, is set to show. */
-    bool shows (const juce::Component* c)
+    bool shows (const torq::Component* c)
     {
         for (; c != nullptr; c = c->getParentComponent())
             if (! c->isVisible())
@@ -306,7 +306,7 @@ namespace
         synth.setPlayConfigDetails (0, 2, 48000.0, 512);
         synth.prepareToPlay (48000.0, 512);
         synth.loadPatch ("Abyss Reese");
-        std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
         auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
 
         if (window == nullptr || window->getConsoleView() == nullptr)
@@ -325,7 +325,7 @@ namespace
 
         for (auto scale : { 0.7f, 1.0f, 1.6f })
         {
-            window->setSize (juce::roundToInt (WaveSynthEditor::designWidth * scale), juce::roundToInt (WaveSynthEditor::designHeight * scale));
+            window->setSize (torq::roundToInt (WaveSynthEditor::designWidth * scale), torq::roundToInt (WaveSynthEditor::designHeight * scale));
             const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
             drawn = drawn && image.getWidth() == window->getWidth() * 2;
         }
@@ -339,26 +339,26 @@ namespace
         for (int i = 0; i < numNodes; ++i)
         {
             const auto p = view.nodeCentre (i), c = view.nodeCentre (-1);
-            auto angle = std::atan2 (p.y - c.y, p.x - c.x) + juce::MathConstants<float>::halfPi;   // 0 at twelve o'clock, clockwise
-            while (angle < -juce::MathConstants<float>::pi / (float) numParts) angle += juce::MathConstants<float>::twoPi;
-            const auto sector = (int) ((angle + juce::MathConstants<float>::pi / (float) numParts) / (juce::MathConstants<float>::twoPi / (float) numParts)) % numParts;
+            auto angle = std::atan2 (p.y - c.y, p.x - c.x) + torq::MathConstants<float>::halfPi;   // 0 at twelve o'clock, clockwise
+            while (angle < -torq::MathConstants<float>::pi / (float) numParts) angle += torq::MathConstants<float>::twoPi;
+            const auto sector = (int) ((angle + torq::MathConstants<float>::pi / (float) numParts) / (torq::MathConstants<float>::twoPi / (float) numParts)) % numParts;
             placed = placed && sector == console.getNodes()[(size_t) i].part && view.getLocalBounds().toFloat().contains (p);
 
             for (int j = i + 1; j < numNodes; ++j)
-                closest = juce::jmin (closest, p.getDistanceFrom (view.nodeCentre (j)));
+                closest = torq::jmin (closest, p.getDistanceFrom (view.nodeCentre (j)));
         }
 
         // A click on a node selects and hears it; the panel's Jump jumps; a click on the route goes back; a firewall chip closes a sector.
-        const auto click = [&view] (juce::Point<float> at, int clicks = 1)
+        const auto click = [&view] (torq::Point<float> at, int clicks = 1)
         {
-            const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), clicks, false);
+            const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &view, &view, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), clicks, false);
             if (clicks == 2) view.mouseDoubleClick (event); else view.mouseDown (event);
         };
         const auto first = console.getHeld().address;
         click (view.nodeCentre (4));
         const auto selected = view.shownNode() == 4;
         const auto target = console.getNodes()[4].address;
-        juce::ignoreUnused (target);
+        torq::ignoreUnused (target);
         (void) window->createComponentSnapshot (window->getLocalBounds(), true, 1.0f);   // the panel lays out its chips as it draws
         click (view.jumpBounds().getCentre());
         console.scanNow();
@@ -378,7 +378,7 @@ namespace
 
         check (shown && drawn && placed && closest > 20.0f,
                "console: the Trace view takes the knobs' place and draws at 70 %, 100 % and 160 %; each of the twelve nodes is drawn in its part's sector, the nearest two "
-                   + juce::String (juce::roundToInt (closest)) + " points apart");
+                   + torq::String (torq::roundToInt (closest)) + " points apart");
         check (selected && jumped && twice && wentBack && closed && ! view.isMoving(),
                "console: a click on a node shows it in the panel, Jump and a double-click jump (the route grows to three), a click on the route's first entry goes back to it, and a firewall chip closes its sector; with motion off nothing moves");
 
@@ -391,7 +391,7 @@ namespace
         check (one.address == same.address && one.signature.band == same.signature.band && darker.address != one.address && darker.signature.band != one.signature.band
                    && darker.signature.brightness < one.signature.brightness,
                "console: a node's signature and address are the same for the same settings and change when a setting does (the filter closed to 300 Hz: brightness "
-                   + juce::String (one.signature.brightness, 2) + " to " + juce::String (darker.signature.brightness, 2) + ")");
+                   + torq::String (one.signature.brightness, 2) + " to " + torq::String (darker.signature.brightness, 2) + ")");
         window->showView (0);
         check (! shows (&view) && shows (window->knobFor ("filter1Cutoff")) && ! shows (window->knobFor ("osc1EnvAttack")), "console: Knobs brings the synth's controls back, each page showing what it showed");
 
@@ -411,14 +411,14 @@ void runSignalConsoleTests()
     testView();
 }
 
-void saveSignalConsoleWindow (const juce::File& folder)
+void saveSignalConsoleWindow (const torq::File& folder)
 {
     folder.createDirectory();
     Synth synth;
     synth.setPlayConfigDetails (0, 2, 48000.0, 512);
     synth.prepareToPlay (48000.0, 512);
     synth.loadPatch ("Abyss Reese");
-    std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+    std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
     auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
 
     if (window == nullptr || window->getConsoleView() == nullptr)
@@ -440,10 +440,10 @@ void saveSignalConsoleWindow (const juce::File& folder)
     {
         Theme::apply (Theme::make (theme, "Blue"));
         const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
-        auto file = folder.getChildFile (juce::String ("console-") + theme + ".png");
+        auto file = folder.getChildFile (torq::String ("console-") + theme + ".png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << std::endl;
     }
 }

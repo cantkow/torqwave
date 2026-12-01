@@ -7486,13 +7486,13 @@ namespace WaveSynthPatchBuilder
             .mod (macro3, "fxReverbMix", 35).macro (4, "Detune").mod (macro4, "osc1UnisonDetune", 25);
     }
 
-    const juce::StringArray& secondBankNames()
+    const torq::StringArray& secondBankNames()
     {
         static const auto names = []
         {
             std::vector<Builder> b;
             addBank2 (b);
-            juce::StringArray n;
+            torq::StringArray n;
 
             for (auto& p : b)
                 n.add (p.patch.name);

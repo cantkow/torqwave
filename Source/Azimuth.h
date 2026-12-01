@@ -27,18 +27,18 @@ namespace Azimuth
     {
         std::vector<double> offsetFrames;   // the right channel's lateness, a reading a second from the range's start plus one second
         int hopFrames = 0;                  // frames between readings
-        juce::int64 firstCentre = 0;        // the first reading's centre
+        torq::int64 firstCentre = 0;        // the first reading's centre
         bool anyClear = false;              // whether any window read clearly
     };
 
     /** The offset over [start, end) as it drifts. Empty readings for audio that isn't two channels
         or a range under two seconds; anyClear false where no window read clearly (the readings are
         then all 0). */
-    Drift measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    Drift measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                    const std::function<bool (float)>& progress = {});
 
     /** Takes the drifting offset out over [start, end). nullptr for audio that isn't two channels,
         a range under two seconds, no clear reading, settings that aren't valid, or when cancelled. */
-    AudioDocument::Snapshot correct (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    AudioDocument::Snapshot correct (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                                      const std::function<bool (float)>& progress = {});
 }

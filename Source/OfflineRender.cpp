@@ -12,8 +12,8 @@ namespace
 
     struct Slot
     {
-        std::unique_ptr<juce::AudioPluginInstance> plugin;
-        juce::String name;
+        std::unique_ptr<torq::AudioPluginInstance> plugin;
+        torq::String name;
     };
 }
 
@@ -21,7 +21,7 @@ namespace
 {
     /** Runs `audio` (one or two channels) through one plug-in in place, lined up for its latency.
         progress gets 0..1 through it. */
-    juce::String runThrough (Slot& slot, double sampleRate, juce::AudioBuffer<float>& audio, const std::function<bool (float)>& progress)
+    torq::String runThrough (Slot& slot, double sampleRate, torq::AudioBuffer<float>& audio, const std::function<bool (float)>& progress)
     {
         auto& plugin = *slot.plugin;
         plugin.enableAllBuses();
@@ -34,7 +34,7 @@ namespace
         const auto ins  = plugin.getTotalNumInputChannels();
         const auto mainIns = plugin.getBusCount (true) > 0 ? plugin.getChannelCountOfBus (true, 0) : 0;   // a sidechain input stays silent
         const auto outs = plugin.getTotalNumOutputChannels();
-        const auto latency = juce::jmax (0, plugin.getLatencySamples());
+        const auto latency = torq::jmax (0, plugin.getLatencySamples());
 
         if (outs == 0)
         {
@@ -44,21 +44,21 @@ namespace
 
         // Feed the audio followed by `latency` frames of silence, and drop the first `latency`
         // output frames, so the result is time-aligned with the input.
-        juce::AudioBuffer<float> work (juce::jmax (ins, outs), blockSize);
-        juce::AudioBuffer<float> result (docChannels, numFrames);
-        juce::MidiBuffer midi;
-        const auto totalIn = (juce::int64) numFrames + latency;
+        torq::AudioBuffer<float> work (torq::jmax (ins, outs), blockSize);
+        torq::AudioBuffer<float> result (docChannels, numFrames);
+        torq::MidiBuffer midi;
+        const auto totalIn = (torq::int64) numFrames + latency;
 
-        for (juce::int64 pos = 0; pos < totalIn; pos += blockSize)
+        for (torq::int64 pos = 0; pos < totalIn; pos += blockSize)
         {
-            const auto count = (int) juce::jmin ((juce::int64) blockSize, totalIn - pos);
+            const auto count = (int) torq::jmin ((torq::int64) blockSize, totalIn - pos);
             work.clear();
 
             // Input: the audio's channels mapped onto the plug-in's inputs.
             if (mainIns > 0 && pos < numFrames)
             {
-                const auto available = (int) juce::jmin ((juce::int64) count, (juce::int64) numFrames - pos);
-                juce::AudioBuffer<float> chunk (docChannels, available);
+                const auto available = (int) torq::jmin ((torq::int64) count, (torq::int64) numFrames - pos);
+                torq::AudioBuffer<float> chunk (docChannels, available);
 
                 for (int ch = 0; ch < docChannels; ++ch)
                     chunk.copyFrom (ch, 0, audio, ch, (int) pos, available);
@@ -69,19 +69,19 @@ namespace
                     work.copyFrom (ch, 0, fitted, ch, 0, available);
             }
 
-            juce::AudioBuffer<float> view (work.getArrayOfWritePointers(), work.getNumChannels(), count);
+            torq::AudioBuffer<float> view (work.getArrayOfWritePointers(), work.getNumChannels(), count);
             midi.clear();
             plugin.processBlock (view, midi);
 
             // Output: the plug-in's outputs mapped back to the audio's channels, skipping latency.
             const auto outStart = pos - latency;
-            const auto skip = (int) juce::jmax ((juce::int64) 0, -outStart);
-            const auto writeFrom = juce::jmax ((juce::int64) 0, outStart);
-            const auto toWrite = (int) juce::jmin ((juce::int64) count - skip, (juce::int64) numFrames - writeFrom);
+            const auto skip = (int) torq::jmax ((torq::int64) 0, -outStart);
+            const auto writeFrom = torq::jmax ((torq::int64) 0, outStart);
+            const auto toWrite = (int) torq::jmin ((torq::int64) count - skip, (torq::int64) numFrames - writeFrom);
 
             if (toWrite > 0)
             {
-                juce::AudioBuffer<float> produced (outs, toWrite);
+                torq::AudioBuffer<float> produced (outs, toWrite);
 
                 for (int ch = 0; ch < outs; ++ch)
                     produced.copyFrom (ch, 0, work, ch, skip, toWrite);
@@ -107,7 +107,7 @@ namespace
     /** Runs all of `audio`'s channels through a built-in effect that links them (as the rack plays
         them through it), in place and lined up for its latency. False, with nothing done, when the
         effect can't link them; error says why it stopped otherwise. */
-    bool runLinked (Slot& slot, double sampleRate, juce::AudioBuffer<float>& audio, const std::function<bool (float)>& progress, juce::String& error)
+    bool runLinked (Slot& slot, double sampleRate, torq::AudioBuffer<float>& audio, const std::function<bool (float)>& progress, torq::String& error)
     {
         auto* effect = dynamic_cast<BuiltInEffects::BuiltInEffect*> (slot.plugin.get());
 
@@ -121,20 +121,20 @@ namespace
 
         const auto channels = audio.getNumChannels();
         const auto numFrames = audio.getNumSamples();
-        const auto latency = juce::jmax (0, effect->getLatencySamples());
-        const auto totalIn = (juce::int64) numFrames + latency;
-        juce::AudioBuffer<float> work (channels, blockSize), result (channels, numFrames);
+        const auto latency = torq::jmax (0, effect->getLatencySamples());
+        const auto totalIn = (torq::int64) numFrames + latency;
+        torq::AudioBuffer<float> work (channels, blockSize), result (channels, numFrames);
 
-        for (juce::int64 pos = 0; pos < totalIn; pos += blockSize)
+        for (torq::int64 pos = 0; pos < totalIn; pos += blockSize)
         {
-            const auto count = (int) juce::jmin ((juce::int64) blockSize, totalIn - pos);
+            const auto count = (int) torq::jmin ((torq::int64) blockSize, totalIn - pos);
             work.clear();
 
             if (pos < numFrames)
                 for (int ch = 0; ch < channels; ++ch)
-                    work.copyFrom (ch, 0, audio, ch, (int) pos, (int) juce::jmin ((juce::int64) count, (juce::int64) numFrames - pos));
+                    work.copyFrom (ch, 0, audio, ch, (int) pos, (int) torq::jmin ((torq::int64) count, (torq::int64) numFrames - pos));
 
-            juce::AudioBuffer<float> view (work.getArrayOfWritePointers(), channels, count);
+            torq::AudioBuffer<float> view (work.getArrayOfWritePointers(), channels, count);
 
             if (! effect->processLinked (view))
             {
@@ -143,9 +143,9 @@ namespace
             }
 
             const auto outStart = pos - latency;
-            const auto skip = (int) juce::jmax ((juce::int64) 0, -outStart);
-            const auto writeFrom = juce::jmax ((juce::int64) 0, outStart);
-            const auto toWrite = (int) juce::jmin ((juce::int64) count - skip, (juce::int64) numFrames - writeFrom);
+            const auto skip = (int) torq::jmax ((torq::int64) 0, -outStart);
+            const auto writeFrom = torq::jmax ((torq::int64) 0, outStart);
+            const auto toWrite = (int) torq::jmin ((torq::int64) count - skip, (torq::int64) numFrames - writeFrom);
 
             for (int ch = 0; toWrite > 0 && ch < channels; ++ch)
                 result.copyFrom (ch, (int) writeFrom, work, ch, skip, toWrite);
@@ -164,22 +164,22 @@ namespace
     }
 }
 
-juce::String processThroughRack (const juce::XmlElement& rackXml,
-                                 juce::AudioPluginFormatManager& formats,
+torq::String processThroughRack (const torq::XmlElement& rackXml,
+                                 torq::AudioPluginFormatManager& formats,
                                  double sampleRate,
-                                 juce::AudioBuffer<float>& audio,
+                                 torq::AudioBuffer<float>& audio,
                                  const std::function<bool (float)>& progress)
 {
     std::vector<Slot> slots;
 
     // Some plug-ins must be destroyed on the message thread, so hand them over when we're done.
-    const juce::ScopeGuard destroyOnMessageThread { [&slots]
+    const torq::ScopeGuard destroyOnMessageThread { [&slots]
     {
         auto doomed = std::make_shared<std::vector<Slot>> (std::move (slots));
-        juce::MessageManager::callAsync ([doomed] { doomed->clear(); });
+        torq::MessageManager::callAsync ([doomed] { doomed->clear(); });
     } };
 
-    std::vector<const juce::XmlElement*> wanted;
+    std::vector<const torq::XmlElement*> wanted;
 
     for (auto* slotXml : rackXml.getChildWithTagNameIterator ("SLOT"))
         if (! slotXml->getBoolAttribute ("bypassed"))
@@ -190,12 +190,12 @@ juce::String processThroughRack (const juce::XmlElement& rackXml,
     // effect that links channels (the compressor, the limiter) takes them all at once.
     const auto docChannels = audio.getNumChannels();
     const auto numFrames = audio.getNumSamples();
-    const auto groups = juce::jmax (1, (docChannels + 1) / 2);
+    const auto groups = torq::jmax (1, (docChannels + 1) / 2);
     slots.reserve (wanted.size() * (size_t) groups);   // create hands out pointers into it
 
-    const auto create = [&] (const juce::XmlElement& slotXml, juce::String& error) -> Slot*
+    const auto create = [&] (const torq::XmlElement& slotXml, torq::String& error) -> Slot*
     {
-        juce::PluginDescription description;
+        torq::PluginDescription description;
 
         if (auto* d = slotXml.getChildByName ("PLUGIN"); d == nullptr || ! description.loadFromXml (*d))
         {
@@ -209,13 +209,13 @@ juce::String processThroughRack (const juce::XmlElement& rackXml,
 
         if (plugin == nullptr)
         {
-            error = description.name + ": " + (error.isNotEmpty() ? error : juce::String ("could not be created."));
+            error = description.name + ": " + (error.isNotEmpty() ? error : torq::String ("could not be created."));
             return nullptr;
         }
 
         if (auto* stateXml = slotXml.getChildByName ("STATE"))
         {
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
 
             if (state.fromBase64Encoding (stateXml->getAllSubText()))
                 plugin->setStateInformation (state.getData(), (int) state.getSize());
@@ -228,7 +228,7 @@ juce::String processThroughRack (const juce::XmlElement& rackXml,
     for (size_t index = 0; index < wanted.size(); ++index)
     {
         const auto step = (float) index, steps = (float) wanted.size();
-        juce::String error;
+        torq::String error;
         auto* first = create (*wanted[index], error);
 
         if (first == nullptr)
@@ -248,12 +248,12 @@ juce::String processThroughRack (const juce::XmlElement& rackXml,
                 continue;
         }
 
-        juce::AudioBuffer<float> result (docChannels, numFrames);
+        torq::AudioBuffer<float> result (docChannels, numFrames);
 
         for (int group = 0; group < groups; ++group)
         {
-            const auto from = 2 * group, count = juce::jmin (2, docChannels - from);
-            juce::AudioBuffer<float> part (count, numFrames);
+            const auto from = 2 * group, count = torq::jmin (2, docChannels - from);
+            torq::AudioBuffer<float> part (count, numFrames);
 
             for (int ch = 0; ch < count; ++ch)
                 part.copyFrom (ch, 0, audio, from + ch, 0, numFrames);
@@ -280,16 +280,16 @@ juce::String processThroughRack (const juce::XmlElement& rackXml,
     return {};
 }
 
-juce::String loadTrackEffects (const std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>& effects,
-                               juce::AudioPluginFormatManager& formats,
+torq::String loadTrackEffects (const std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>& effects,
+                               torq::AudioPluginFormatManager& formats,
                                double sampleRate,
                                TrackEffects& into)
 {
-    juce::StringArray errors;
+    torq::StringArray errors;
     into.prepare (sampleRate);
-    into.makeCopy = [&formats, sampleRate] (const juce::PluginDescription& d)
+    into.makeCopy = [&formats, sampleRate] (const torq::PluginDescription& d)
     {
-        juce::String error;
+        torq::String error;
         auto copy = formats.createPluginInstance (d, sampleRate, TrackEffects::maxBlock, error);
 
         if (copy != nullptr)
@@ -305,7 +305,7 @@ juce::String loadTrackEffects (const std::map<juce::uint32, std::unique_ptr<juce
 
         for (auto* slotXml : xml->getChildWithTagNameIterator ("SLOT"))
         {
-            juce::PluginDescription description;
+            torq::PluginDescription description;
 
             if (auto* d = slotXml->getChildByName ("PLUGIN"); d == nullptr || ! description.loadFromXml (*d))
             {
@@ -315,24 +315,24 @@ juce::String loadTrackEffects (const std::map<juce::uint32, std::unique_ptr<juce
 
             PreviousName::upgrade (description);
 
-            juce::String error;
+            torq::String error;
             auto plugin = formats.createPluginInstance (description, sampleRate, TrackEffects::maxBlock, error);
 
             if (plugin == nullptr)
             {
-                errors.add (description.name + ": " + (error.isNotEmpty() ? error : juce::String ("could not be created.")));
+                errors.add (description.name + ": " + (error.isNotEmpty() ? error : torq::String ("could not be created.")));
                 continue;
             }
 
             // State after preparing, as the live chains are restored.
             auto* instance = plugin.get();
             instance->setNonRealtime (true);
-            into.add (trackId, std::move (plugin), (juce::uint32) slotXml->getIntAttribute ("id"));
+            into.add (trackId, std::move (plugin), (torq::uint32) slotXml->getIntAttribute ("id"));
             into.setBypassed (trackId, into.getNumSlots (trackId) - 1, slotXml->getBoolAttribute ("bypassed"));
 
             if (auto* stateXml = slotXml->getChildByName ("STATE"))
             {
-                juce::MemoryBlock state;
+                torq::MemoryBlock state;
 
                 if (state.fromBase64Encoding (stateXml->getAllSubText()))
                     instance->setStateInformation (state.getData(), (int) state.getSize());
@@ -345,7 +345,7 @@ juce::String loadTrackEffects (const std::map<juce::uint32, std::unique_ptr<juce
     return errors.joinIntoString ("\n");
 }
 
-bool mixSession (const SessionState& state, juce::Range<juce::int64> range, juce::AudioBuffer<float>& dest,
+bool mixSession (const SessionState& state, torq::Range<torq::int64> range, torq::AudioBuffer<float>& dest,
                  SessionMixer::Inserts* inserts, const std::function<bool (float)>& progress)
 {
     const auto total = (int) range.getLength();
@@ -364,7 +364,7 @@ bool mixSession (const SessionState& state, juce::Range<juce::int64> range, juce
 
     for (int done = 0; done < total; done += blockSize)
     {
-        const auto count = juce::jmin (blockSize, total - done);
+        const auto count = torq::jmin (blockSize, total - done);
         SessionMixer::render (state, range.getStart() + done, dest, done, count, buffers, inserts);
 
         if (progress != nullptr && ! progress ((float) (done + count) / (float) total))

@@ -27,7 +27,7 @@ void addVcas (const SessionState& s, SessionState& alone, bool unmute)
 }
 }
 
-SessionState isolate (const SessionState& s, juce::uint32 trackId)
+SessionState isolate (const SessionState& s, torq::uint32 trackId)
 {
     auto alone = s;
     alone.tracks.clear();
@@ -47,7 +47,7 @@ SessionState isolate (const SessionState& s, juce::uint32 trackId)
     return alone;
 }
 
-juce::uint32 land (SessionState& s, juce::uint32 trackId, const juce::File& file, AudioDocument::Snapshot audio, juce::int64 position)
+torq::uint32 land (SessionState& s, torq::uint32 trackId, const torq::File& file, AudioDocument::Snapshot audio, torq::int64 position)
 {
     const auto source = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
@@ -90,7 +90,7 @@ juce::uint32 land (SessionState& s, juce::uint32 trackId, const juce::File& file
     return id;
 }
 
-SessionState isolateFolder (const SessionState& s, juce::uint32 folderId)
+SessionState isolateFolder (const SessionState& s, torq::uint32 folderId)
 {
     auto alone = s;
     alone.tracks.clear();
@@ -116,9 +116,9 @@ SessionState isolateFolder (const SessionState& s, juce::uint32 folderId)
     return alone;
 }
 
-std::vector<juce::uint32> stemFolders (const SessionState& s)
+std::vector<torq::uint32> stemFolders (const SessionState& s)
 {
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& f : s.tracks)
         if (f.isFolder && std::any_of (s.tracks.begin(), s.tracks.end(), [&f] (auto& t) { return t.folderId == f.id && t.hasClips(); }))
@@ -127,9 +127,9 @@ std::vector<juce::uint32> stemFolders (const SessionState& s)
     return ids;
 }
 
-std::vector<juce::uint32> stemTracks (const SessionState& s)
+std::vector<torq::uint32> stemTracks (const SessionState& s)
 {
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto& t : s.tracks)
         if (! t.isBus && t.hasClips())
@@ -138,25 +138,25 @@ std::vector<juce::uint32> stemTracks (const SessionState& s)
     return ids;
 }
 
-juce::String stemFileName (const juce::String& sessionName, int number, const juce::String& trackName)
+torq::String stemFileName (const torq::String& sessionName, int number, const torq::String& trackName)
 {
-    return juce::File::createLegalFileName (sessionName + " - " + juce::String (number).paddedLeft ('0', 2) + " " + trackName) + ".wav";
+    return torq::File::createLegalFileName (sessionName + " - " + torq::String (number).paddedLeft ('0', 2) + " " + trackName) + ".wav";
 }
 
-std::vector<std::pair<juce::Range<juce::int64>, juce::File>> regionFiles (const SessionState& s, const juce::String& sessionName,
-                                                                           const juce::File& folder)
+std::vector<std::pair<torq::Range<torq::int64>, torq::File>> regionFiles (const SessionState& s, const torq::String& sessionName,
+                                                                           const torq::File& folder)
 {
     return regionFiles (s.markers, sessionName, folder);
 }
 
-std::vector<std::pair<juce::Range<juce::int64>, juce::File>> regionFiles (const Markers& markers, const juce::String& name,
-                                                                           const juce::File& folder)
+std::vector<std::pair<torq::Range<torq::int64>, torq::File>> regionFiles (const Markers& markers, const torq::String& name,
+                                                                           const torq::File& folder)
 {
-    std::vector<std::pair<juce::Range<juce::int64>, juce::File>> files;
+    std::vector<std::pair<torq::Range<torq::int64>, torq::File>> files;
 
     for (auto& m : markers)
         if (m.isRegion())
-            files.emplace_back (juce::Range<juce::int64> (m.start, m.getEnd()),
+            files.emplace_back (torq::Range<torq::int64> (m.start, m.getEnd()),
                                 folder.getChildFile (stemFileName (name, (int) files.size() + 1, m.name)));
 
     return files;

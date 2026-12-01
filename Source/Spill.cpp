@@ -11,7 +11,7 @@ namespace
     constexpr int fftOrder = 12, fftSize = 1 << fftOrder;
 
     /** Each block's RMS level in dB of a buffer's channels, in blocks of `block` frames. */
-    std::vector<float> levelsOf (const juce::AudioBuffer<float>& b, int block)
+    std::vector<float> levelsOf (const torq::AudioBuffer<float>& b, int block)
     {
         const auto blocks = b.getNumSamples() / block;
         std::vector<float> out ((size_t) blocks);
@@ -27,7 +27,7 @@ namespace
                     sum += v * v;
                 }
 
-            out[(size_t) i] = (float) (10.0 * std::log10 (juce::jmax (1.0e-20, sum / (block * b.getNumChannels()))));
+            out[(size_t) i] = (float) (10.0 * std::log10 (torq::jmax (1.0e-20, sum / (block * b.getNumChannels()))));
         }
 
         return out;
@@ -36,18 +36,18 @@ namespace
     /** The value at a share of the sorted window round i, over reach blocks either side. */
     float percentileAround (const std::vector<float>& v, int i, int reach, double share)
     {
-        const auto from = juce::jmax (0, i - reach), to = juce::jmin ((int) v.size() - 1, i + reach);
+        const auto from = torq::jmax (0, i - reach), to = torq::jmin ((int) v.size() - 1, i + reach);
         std::vector<float> window (v.begin() + from, v.begin() + to + 1);
         std::sort (window.begin(), window.end());
-        return window[(size_t) juce::jlimit (0, (int) window.size() - 1, (int) std::floor (share * (double) (window.size() - 1)))];
+        return window[(size_t) torq::jlimit (0, (int) window.size() - 1, (int) std::floor (share * (double) (window.size() - 1)))];
     }
 
     float maxAround (const std::vector<float>& v, int i, int reach)
     {
         auto m = -200.0f;
 
-        for (int j = juce::jmax (0, i - reach); j <= juce::jmin ((int) v.size() - 1, i + reach); ++j)
-            m = juce::jmax (m, v[(size_t) j]);
+        for (int j = torq::jmax (0, i - reach); j <= torq::jmin ((int) v.size() - 1, i + reach); ++j)
+            m = torq::jmax (m, v[(size_t) j]);
 
         return m;
     }
@@ -56,8 +56,8 @@ namespace
     {
         auto m = 200.0f;
 
-        for (int j = juce::jmax (0, i - reach); j <= juce::jmin ((int) v.size() - 1, i + reach); ++j)
-            m = juce::jmin (m, v[(size_t) j]);
+        for (int j = torq::jmax (0, i - reach); j <= torq::jmin ((int) v.size() - 1, i + reach); ++j)
+            m = torq::jmin (m, v[(size_t) j]);
 
         return m;
     }
@@ -73,10 +73,10 @@ namespace
         const auto perBlock = (float) (depthDb / rampBlocks);
 
         for (int i = 0; i < (int) db.size(); ++i)
-            for (int j = juce::jmax (0, i - rampBlocks); j <= juce::jmin ((int) db.size() - 1, i + rampBlocks); ++j)
+            for (int j = torq::jmax (0, i - rampBlocks); j <= torq::jmin ((int) db.size() - 1, i + rampBlocks); ++j)
             {
                 const auto deepest = db[(size_t) j] - (float) std::abs (i - j) * perBlock;   // gains are 0 or less
-                out[(size_t) i] = juce::jmax (out[(size_t) i], deepest);
+                out[(size_t) i] = torq::jmax (out[(size_t) i], deepest);
             }
 
         db = out;
@@ -90,20 +90,20 @@ bool isValid (const Settings& s, double sampleRate)
         && s.bleedThresholdDb >= 6.0 && s.bleedThresholdDb <= 40.0;
 }
 
-Analysis analyse (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+Analysis analyse (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     Analysis a;
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
-    if (! isValid (settings, sampleRate) || end - start < (juce::int64) (0.1 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
+    if (! isValid (settings, sampleRate) || end - start < (torq::int64) (0.1 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
         return a;
 
-    const auto block = juce::jmax (1, (int) std::lround (blockSeconds * sampleRate));
+    const auto block = torq::jmax (1, (int) std::lround (blockSeconds * sampleRate));
     const auto frames = (int) (end - start);
     const auto channels = s.getNumChannels();
     a.blocks = frames / block;
-    juce::AudioBuffer<float> whole (channels, frames), lows (channels, frames), highs (channels, frames);
+    torq::AudioBuffer<float> whole (channels, frames), lows (channels, frames), highs (channels, frames);
     s.read (whole, 0, start, frames);
 
     // The lows below the wind corner and the highs above 1 kHz, each channel through its own split.
@@ -141,7 +141,7 @@ Analysis analyse (const AudioSnapshot& s, juce::int64 start, juce::int64 end, do
 
     const auto nearVoiced = [&voiced, &a] (int i, int reach)
     {
-        for (int j = juce::jmax (0, i - reach); j <= juce::jmin (a.blocks - 1, i + reach); ++j)
+        for (int j = torq::jmax (0, i - reach); j <= torq::jmin (a.blocks - 1, i + reach); ++j)
             if (voiced[(size_t) j])
                 return true;
 
@@ -207,13 +207,13 @@ Analysis analyse (const AudioSnapshot& s, juce::int64 start, juce::int64 end, do
     return a;
 }
 
-AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings,
+AudioDocument::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings,
                                const std::function<bool (float)>& progress)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
-    if (! isValid (settings, sampleRate) || end - start < (juce::int64) (0.1 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
+    if (! isValid (settings, sampleRate) || end - start < (torq::int64) (0.1 * sampleRate) || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
 
     if (progress && ! progress (0.0f))
@@ -224,9 +224,9 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
     if (a.blocks == 0 || (progress && ! progress (0.5f)))
         return nullptr;
 
-    const auto block = juce::jmax (1, (int) std::lround (blockSeconds * sampleRate));
+    const auto block = torq::jmax (1, (int) std::lround (blockSeconds * sampleRate));
 
-    return AudioEdits::processRange (s, start, end, [&a, &settings, sampleRate, block] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, end, [&a, &settings, sampleRate, block] (torq::AudioBuffer<float>& b)
     {
         // The three bands again, each block's gains on them, the bands added back.
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
@@ -238,7 +238,7 @@ AudioDocument::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::
 
             for (int i = 0; i < b.getNumSamples(); ++i)
             {
-                const auto blockIndex = juce::jmin (a.blocks - 1, i / block);
+                const auto blockIndex = torq::jmin (a.blocks - 1, i / block);
                 const auto wind = std::pow (10.0, a.windDb[(size_t) blockIndex] / 20.0), rustle = std::pow (10.0, a.rustleDb[(size_t) blockIndex] / 20.0),
                            bleed = std::pow (10.0, a.bleedDb[(size_t) blockIndex] / 20.0);
                 double l = 0.0, rest = 0.0, mid = 0.0, h = 0.0;

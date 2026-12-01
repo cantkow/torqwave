@@ -100,7 +100,7 @@ namespace DynamicEq
     /** Runs the dynamic EQ over [start, end), primed on up to a second of the audio before (kept as it
         was), so the range starts as it would in a longer pass. Nullptr for settings that aren't valid
         or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 
     //==============================================================================
     /** The settings over a drawing. Each band switched on has a numbered handle at its frequency and
@@ -117,8 +117,8 @@ namespace DynamicEq
 
         With readOutput set, the spectrum of what is playing is drawn behind; with readLive set, the
         bands' gains and levels as they play. */
-    class Panel final : public juce::Component,
-                        private juce::Timer
+    class Panel final : public torq::Component,
+                        private torq::Timer
     {
     public:
         Panel (const Settings&, double sampleRate);
@@ -134,7 +134,7 @@ namespace DynamicEq
             std::array<double, numBands> levelDb { -150.0, -150.0, -150.0, -150.0, -150.0 };
         };
 
-        std::function<double (juce::AudioBuffer<float>&)> readOutput;
+        std::function<double (torq::AudioBuffer<float>&)> readOutput;
         std::function<Readings()> readLive;
         void setReadings (const Readings&);
         const Readings& getReadings() const noexcept      { return readings; }
@@ -143,57 +143,57 @@ namespace DynamicEq
         void selectBand (int);
 
         // The drawing's scales.
-        juce::Rectangle<float> getCurveArea() const;
-        juce::Rectangle<float> getMeterArea() const;
+        torq::Rectangle<float> getCurveArea() const;
+        torq::Rectangle<float> getMeterArea() const;
         float xForFrequency (double) const;
         double frequencyForX (float) const;
         float yForDb (double) const;
         double dbForY (float) const;
         float yForLevel (double levelDb) const;           // on the meter, -80 to 0 dB
         double levelForY (float) const;
-        juce::Point<float> pointFor (int band) const;     // its handle
-        int bandAt (juce::Point<float>) const;            // a handle within grabRadius, -1 for none
-        int offBandAt (juce::Point<float>) const;         // a ring within grabRadius, -1 for none
+        torq::Point<float> pointFor (int band) const;     // its handle
+        int bandAt (torq::Point<float>) const;            // a handle within grabRadius, -1 for none
+        int offBandAt (torq::Point<float>) const;         // a ring within grabRadius, -1 for none
         static constexpr float grabRadius = 10.0f;
 
         struct Controls
         {
-            std::array<juce::TextButton, numBands> tabs;
-            juce::ToggleButton on { "On" };
-            juce::ComboBox shape, mode, channel;
-            juce::Slider frequency, q, gain, threshold, ratio, attack, release, output;
+            std::array<torq::TextButton, numBands> tabs;
+            torq::ToggleButton on { "On" };
+            torq::ComboBox shape, mode, channel;
+            torq::Slider frequency, q, gain, threshold, ratio, attack, release, output;
         };
 
         Controls& getControls() noexcept                  { return controls; }
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
-        void mouseMove (const juce::MouseEvent&) override;
-        void mouseExit (const juce::MouseEvent&) override;
-        void mouseDown (const juce::MouseEvent&) override;
-        void mouseDrag (const juce::MouseEvent&) override;
-        void mouseUp (const juce::MouseEvent&) override;
-        void mouseDoubleClick (const juce::MouseEvent&) override;
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        void mouseMove (const torq::MouseEvent&) override;
+        void mouseExit (const torq::MouseEvent&) override;
+        void mouseDown (const torq::MouseEvent&) override;
+        void mouseDrag (const torq::MouseEvent&) override;
+        void mouseUp (const torq::MouseEvent&) override;
+        void mouseDoubleClick (const torq::MouseEvent&) override;
+        void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
     private:
         void timerCallback() override;
         void showSelected();       // the controls from the picked band
         void readControls();       // the picked band from the controls
         void changed();
-        juce::Path responsePath (int band, bool now) const;   // a band (or -1, all) at most or now
-        juce::String describe (int band) const;
+        torq::Path responsePath (int band, bool now) const;   // a band (or -1, all) at most or now
+        torq::String describe (int band) const;
 
         Settings settings;
         double sampleRate;
         Readings readings;
         Controls controls;
-        juce::OwnedArray<juce::Label> labels;
+        torq::OwnedArray<torq::Label> labels;
         int selected = 0, hovered = -1, dragging = -1;
         bool draggingThreshold = false, showing = false;
         EqDrawing::HeldSpectrum spectrum;
-        juce::AudioBuffer<float> recent;
+        torq::AudioBuffer<float> recent;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)
     };
 }

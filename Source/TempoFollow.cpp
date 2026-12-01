@@ -36,7 +36,7 @@ namespace
     {
         const auto map = s.tempoMap();
         const auto anchorFrame = map.frameAtBeatPosition (anchor);
-        return frameOf (c.tempoFollow, map.beatPosition (anchorFrame + (juce::int64) std::llround (stretched)) - anchor, s.sampleRate);
+        return frameOf (c.tempoFollow, map.beatPosition (anchorFrame + (torq::int64) std::llround (stretched)) - anchor, s.sampleRate);
     }
 
     double toStretched (const Metronome::TempoMap& map, const SessionClip& c, double anchor, double original, double rate)
@@ -115,18 +115,18 @@ void place (const SessionState& s, SessionClip& c, const Span& span, double star
     const auto rate = s.sampleRate;
     const auto anchor = startBeat - beatOf (c.tempoFollow, span.start, rate);
     const auto anchorFrame = map.frameAtBeatPosition (anchor);
-    c.position = juce::jmax ((juce::int64) 0, map.frameAtBeatPosition (startBeat));
+    c.position = torq::jmax ((torq::int64) 0, map.frameAtBeatPosition (startBeat));
     c.offset = c.position - anchorFrame;
-    const auto end = anchorFrame + (juce::int64) std::llround (toStretched (map, c, anchor, span.end, rate));
-    c.length = juce::jmax ((juce::int64) 1, end - c.position);
-    c.fadeIn = juce::jmin (c.fadeIn, c.length);
-    c.fadeOut = juce::jmin (c.fadeOut, c.length - c.fadeIn);
+    const auto end = anchorFrame + (torq::int64) std::llround (toStretched (map, c, anchor, span.end, rate));
+    c.length = torq::jmax ((torq::int64) 1, end - c.position);
+    c.fadeIn = torq::jmin (c.fadeIn, c.length);
+    c.fadeOut = torq::jmin (c.fadeOut, c.length - c.fadeIn);
 
     for (size_t i = 0; i < c.gainEnvelope.points.size() && i < span.gainFrames.size(); ++i)
-        c.gainEnvelope.points[i].frame = (juce::int64) std::llround (toStretched (map, c, anchor, span.gainFrames[i], rate));
+        c.gainEnvelope.points[i].frame = (torq::int64) std::llround (toStretched (map, c, anchor, span.gainFrames[i], rate));
 }
 
-juce::String key (const SessionState& s, const SessionClip& c)
+torq::String key (const SessionState& s, const SessionClip& c)
 {
     if (! c.tempoFollow.follows())
         return {};
@@ -135,12 +135,12 @@ juce::String key (const SessionState& s, const SessionClip& c)
     // as beats from the anchor. Where the clip sits otherwise doesn't change what it plays.
     const auto anchor = anchorBeat (s, c);
     const auto last = anchor + lastBeat (s, c);
-    juce::String k;
-    k << juce::String::toHexString ((juce::pointer_sized_int) c.tempoFollow.original.get()) << " " << juce::String (c.tempoFollow.bpm, 6)
-      << " @" << juce::String (s.sampleRate, 1) << " w";
+    torq::String k;
+    k << torq::String::toHexString ((torq::pointer_sized_int) c.tempoFollow.original.get()) << " " << torq::String (c.tempoFollow.bpm, 6)
+      << " @" << torq::String (s.sampleRate, 1) << " w";
 
     for (auto& w : c.tempoFollow.warps)
-        k << " " << w.frame << ":" << juce::String (w.beat, 6);
+        k << " " << w.frame << ":" << torq::String (w.beat, 6);
 
     k << " t";
     const auto segments = tempoSegments (s);
@@ -150,7 +150,7 @@ juce::String key (const SessionState& s, const SessionClip& c)
         const auto next = i + 1 < segments.size() ? segments[i + 1].first : std::numeric_limits<double>::max();
 
         if (next > anchor && segments[i].first < last)
-            k << " " << juce::String (juce::jmax (0.0, segments[i].first - anchor), 6) << "=" << juce::String (segments[i].second, 6);
+            k << " " << torq::String (torq::jmax (0.0, segments[i].first - anchor), 6) << "=" << torq::String (segments[i].second, 6);
     }
 
     return k;
@@ -201,7 +201,7 @@ AudioDocument::Snapshot render (const SessionState& s, const SessionClip& c, con
 
     points.back().in = (double) length;
 
-    juce::AudioBuffer<float> in (original.getNumChannels(), (int) length);
+    torq::AudioBuffer<float> in (original.getNumChannels(), (int) length);
     original.read (in, 0, 0, (int) length);
     auto out = TimeStretch::stretchAlong (in, points, rate, progress);
 
@@ -229,7 +229,7 @@ bool renderAll (SessionState& s, const std::function<bool (float)>& progress)
     return true;
 }
 
-std::optional<double> tempoFromName (const juce::String& name)
+std::optional<double> tempoFromName (const torq::String& name)
 {
     // A number of two or three digits standing alone, "bpm" after it or not; with "bpm" first.
     const auto lower = name.toLowerCase();
@@ -237,7 +237,7 @@ std::optional<double> tempoFromName (const juce::String& name)
 
     for (int i = 0; i < lower.length();)
     {
-        if (! juce::CharacterFunctions::isDigit (lower[i]))
+        if (! torq::CharacterFunctions::isDigit (lower[i]))
         {
             ++i;
             continue;
@@ -245,13 +245,13 @@ std::optional<double> tempoFromName (const juce::String& name)
 
         auto end = i;
 
-        while (end < lower.length() && (juce::CharacterFunctions::isDigit (lower[end]) || lower[end] == '.'))
+        while (end < lower.length() && (torq::CharacterFunctions::isDigit (lower[end]) || lower[end] == '.'))
             ++end;
 
-        const auto before = i > 0 ? lower[i - 1] : (juce::juce_wchar) ' ';
+        const auto before = i > 0 ? lower[i - 1] : (torq::torq_wchar) ' ';
         const auto after = lower.substring (end).trimStart();
         const auto value = lower.substring (i, end).getDoubleValue();
-        const auto alone = ! juce::CharacterFunctions::isLetter (before) && (end >= lower.length() || ! juce::CharacterFunctions::isLetter (lower[end]));
+        const auto alone = ! torq::CharacterFunctions::isLetter (before) && (end >= lower.length() || ! torq::CharacterFunctions::isLetter (lower[end]));
         i = end;
 
         if (value < 40.0 || value > 300.0)
@@ -267,18 +267,18 @@ std::optional<double> tempoFromName (const juce::String& name)
     return plain;
 }
 
-std::vector<juce::int64> transients (const AudioSnapshot& audio, juce::int64 from, juce::int64 to, double rate)
+std::vector<torq::int64> transients (const AudioSnapshot& audio, torq::int64 from, torq::int64 to, double rate)
 {
-    from = juce::jmax ((juce::int64) 0, from);
-    to = juce::jmin (audio.getNumFrames(), to);
+    from = torq::jmax ((torq::int64) 0, from);
+    to = torq::jmin (audio.getNumFrames(), to);
 
     if (to - from < 64 || to - from > std::numeric_limits<int>::max())
         return {};
 
     // Mono: the first two channels together.
-    juce::AudioBuffer<float> part (juce::jmin (2, audio.getNumChannels()), (int) (to - from));
+    torq::AudioBuffer<float> part (torq::jmin (2, audio.getNumChannels()), (int) (to - from));
     audio.read (part, 0, from, part.getNumSamples());
-    juce::AudioBuffer<float> mono (1, part.getNumSamples());
+    torq::AudioBuffer<float> mono (1, part.getNumSamples());
     mono.copyFrom (0, 0, part, 0, 0, part.getNumSamples());
 
     if (part.getNumChannels() > 1)
@@ -287,7 +287,7 @@ std::vector<juce::int64> transients (const AudioSnapshot& audio, juce::int64 fro
         mono.applyGain (0.5f);
     }
 
-    std::vector<juce::int64> found;
+    std::vector<torq::int64> found;
 
     for (const auto at : PhaseVocoder::onsets (mono, 0, mono.getNumSamples(), rate))
         found.push_back (from + at);
@@ -295,7 +295,7 @@ std::vector<juce::int64> transients (const AudioSnapshot& audio, juce::int64 fro
     return found;
 }
 
-std::optional<double> detectTempo (const AudioSnapshot& audio, juce::int64 from, juce::int64 to, double rate)
+std::optional<double> detectTempo (const AudioSnapshot& audio, torq::int64 from, torq::int64 to, double rate)
 {
     const auto attacks = transients (audio, from, to, rate);
 
@@ -315,10 +315,10 @@ std::optional<double> detectTempo (const AudioSnapshot& audio, juce::int64 from,
         for (const auto a : attacks)
         {
             // Attacks on eighths count too, half as much.
-            const auto phase = juce::MathConstants<double>::twoPi * (double) (a - attacks.front()) / half;
+            const auto phase = torq::MathConstants<double>::twoPi * (double) (a - attacks.front()) / half;
             sumC += std::cos (phase);
             sumS += std::sin (phase);
-            const auto onBeat = juce::MathConstants<double>::twoPi * (double) (a - attacks.front()) / beat;
+            const auto onBeat = torq::MathConstants<double>::twoPi * (double) (a - attacks.front()) / beat;
             sumC += std::cos (onBeat);
             sumS += std::sin (onBeat);
         }
@@ -340,10 +340,10 @@ std::optional<double> detectTempo (const AudioSnapshot& audio, juce::int64 from,
 }
 
 //==============================================================================
-Renderer::Renderer (Session& s) : juce::Thread ("Tempo follow"), session (s)
+Renderer::Renderer (Session& s) : torq::Thread ("Tempo follow"), session (s)
 {
     session.addChangeListener (this);
-    startThread (juce::Thread::Priority::low);
+    startThread (torq::Thread::Priority::low);
     look();
 }
 
@@ -381,7 +381,7 @@ bool Renderer::isUpToDate() const
     return true;
 }
 
-void Renderer::changeListenerCallback (juce::ChangeBroadcaster*)
+void Renderer::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     look();
 }
@@ -391,7 +391,7 @@ void Renderer::look()
     const auto state = session.getState();
     std::optional<SessionState> next;
     std::vector<Job> wanting;
-    std::set<juce::String> keys;
+    std::set<torq::String> keys;
 
     for (size_t t = 0; t < state->tracks.size(); ++t)
         for (size_t i = 0; i < state->tracks[t].clips.size(); ++i)
@@ -421,7 +421,7 @@ void Renderer::look()
         }
 
     {
-        const juce::ScopedLock sl (lock);
+        const torq::ScopedLock sl (lock);
 
         // The one being stretched goes on if it is still wanted.
         wanting.erase (std::remove_if (wanting.begin(), wanting.end(), [this] (auto& j) { return j.key == working; }), wanting.end());
@@ -471,7 +471,7 @@ void Renderer::run()
             Job job;
 
             {
-                const juce::ScopedLock sl (lock);
+                const torq::ScopedLock sl (lock);
 
                 if (jobs.empty())
                 {
@@ -494,7 +494,7 @@ void Renderer::run()
             // Stops when no clip wants this any more.
             auto audio = render (*job.state, clip, [this, &job] (float)
             {
-                const juce::ScopedLock sl (lock);
+                const torq::ScopedLock sl (lock);
                 return ! threadShouldExit() && wanted.count (job.key) > 0;
             });
 
@@ -504,7 +504,7 @@ void Renderer::run()
             if (audio == nullptr)
                 continue;
 
-            juce::MessageManager::callAsync ([safe = juce::WeakReference<Renderer> (this), k = job.key, audio]
+            torq::MessageManager::callAsync ([safe = torq::WeakReference<Renderer> (this), k = job.key, audio]
             {
                 if (auto* r = safe.get())
                 {

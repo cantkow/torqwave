@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/NoteEditor.h"
 #include "../Source/MidiInput.h"
 #include "../Source/Session.h"
@@ -12,23 +12,23 @@ namespace
     using TestUtils::check;
 
     constexpr double rate = 48000.0;
-    constexpr juce::int64 beat = 24000;   // 120 bpm at 48 kHz
+    constexpr torq::int64 beat = 24000;   // 120 bpm at 48 kHz
 
-    juce::MouseEvent eventAt (juce::Component& c, juce::Point<float> at, juce::Point<float> down, bool dragged = false,
-                              juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+    torq::MouseEvent eventAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, bool dragged = false,
+                              torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods,
-                                 juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                                 juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, mods,
+                                 torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                                 torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
     }
 
     /** A piano roll showing a one-bar clip as a drum grid, and the steps it hands back. */
     struct Rig
     {
         NoteEditor::Shown shown;
-        std::vector<std::pair<NoteClip, juce::String>> applied;
-        std::vector<std::pair<std::vector<DrumSound>, juce::String>> maps;
+        std::vector<std::pair<NoteClip, torq::String>> applied;
+        std::vector<std::pair<std::vector<DrumSound>, torq::String>> maps;
         NoteEditor editor;
 
         Rig()
@@ -41,13 +41,13 @@ namespace
             shown.trackName = "Drums";
             shown.drums = true;
             editor.readClip = [this] { return std::optional<NoteEditor::Shown> (shown); };
-            editor.apply = [this] (const NoteClip& c, const juce::String& d)
+            editor.apply = [this] (const NoteClip& c, const torq::String& d)
             {
                 shown.clip = c;
                 applied.emplace_back (c, d);
             };
             editor.showDrums = [this] (bool drums) { shown.drums = drums; };
-            editor.applyDrumMap = [this] (const std::vector<DrumSound>& map, const juce::String& d)
+            editor.applyDrumMap = [this] (const std::vector<DrumSound>& map, const torq::String& d)
             {
                 shown.drumMap = map.empty() ? DrumSound::generalMidi() : map;
                 maps.emplace_back (map, d);
@@ -67,15 +67,15 @@ namespace
             return -1;
         }
 
-        juce::Point<float> cell (int pitch, int step) const   { return editor.cellBounds (rowOf (pitch), step).getCentre(); }
+        torq::Point<float> cell (int pitch, int step) const   { return editor.cellBounds (rowOf (pitch), step).getCentre(); }
 
-        void click (juce::Point<float> p, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+        void click (torq::Point<float> p, torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
         {
             editor.mouseDown (eventAt (editor, p, p, false, mods));
             editor.mouseUp (eventAt (editor, p, p, false, mods));
         }
 
-        void drag (juce::Point<float> from, juce::Point<float> to)
+        void drag (torq::Point<float> from, torq::Point<float> to)
         {
             editor.mouseDown (eventAt (editor, from, from));
             editor.mouseDrag (eventAt (editor, (from + to) / 2.0f, from, true));
@@ -90,7 +90,7 @@ namespace
             return notes;
         }
 
-        juce::String last() const   { return applied.empty() ? juce::String() : applied.back().second; }
+        torq::String last() const   { return applied.empty() ? torq::String() : applied.back().second; }
     };
 
     void testGrid()
@@ -134,7 +134,7 @@ namespace
         // A click on a set step takes it away; Option-click too; a drag sets its velocity.
         rig.click (rig.cell (36, 8));
         const auto afterClick = rig.shown.clip.notes.size();
-        rig.click (rig.cell (38, 12), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier));
+        rig.click (rig.cell (38, 12), torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::altModifier));
         const auto afterOption = rig.shown.clip.notes.size();
         const auto from = rig.cell (42, 2);
         rig.drag (from, from.translated (0.0f, -20.0f));
@@ -189,10 +189,10 @@ namespace
         auto& e = rig.editor;
         e.setSwing (0.66);
         const auto pair = 2 * 6000;   // two 1/16 steps
-        const auto second = (juce::int64) std::llround (0.66 * pair);
-        check (juce::exactlyEqual (e.getSwing(), 0.66) && e.lineFrame (0) == 0 && e.lineFrame (1) == second && e.lineFrame (2) == pair
+        const auto second = (torq::int64) std::llround (0.66 * pair);
+        check (torq::exactlyEqual (e.getSwing(), 0.66) && e.lineFrame (0) == 0 && e.lineFrame (1) == second && e.lineFrame (2) == pair
                    && e.lineFrame (3) == pair + second && e.lineFrame (4) == beat,
-               "swing: at 66 %, each pair's second 1/16 line moves to 66 % of the pair (" + juce::String (second) + " frames), the first stays");
+               "swing: at 66 %, each pair's second 1/16 line moves to 66 % of the pair (" + torq::String (second) + " frames), the first stays");
 
         rig.click (rig.cell (42, 1));
         rig.click (rig.cell (42, 3));
@@ -205,7 +205,7 @@ namespace
         e.refresh();
         rig.shown.clip.notes.clear();
         e.refresh();
-        const auto at = [&] (juce::int64 frame) { return juce::Point<float> (e.noteBounds ({ 60, frame, 1, 1.0f }).getX() + 1.0f, e.noteBounds ({ 60, frame, 1, 1.0f }).getCentreY()); };
+        const auto at = [&] (torq::int64 frame) { return torq::Point<float> (e.noteBounds ({ 60, frame, 1, 1.0f }).getX() + 1.0f, e.noteBounds ({ 60, frame, 1, 1.0f }).getCentreY()); };
         rig.click (at (second + 1000));
         rig.click (at (second - 1000));
         const auto snapped = rig.sorted();
@@ -243,7 +243,7 @@ namespace
                "quantize: swing moves the off-beat to its swung line, strength 50 % moves halfway, and lengths puts the ends on lines too (one step at least)");
     }
 
-    void testChannelsAndFile (juce::AudioFormatManager& formats)
+    void testChannelsAndFile (torq::AudioFormatManager& formats)
     {
         Rig rig;
         rig.editor.setChannel (10);
@@ -255,7 +255,7 @@ namespace
         c.notes = { { 36, 0, 1000, 1.0f } };
         c.lanes.push_back ({ 7, {} });
         c.lanes[0].envelope.add (0, 0.5f);
-        juce::MidiBuffer out;
+        torq::MidiBuffer out;
         c.addMidi (0, (int) beat, out);
         auto allOnTen = ! out.isEmpty();
 
@@ -277,7 +277,7 @@ namespace
         auto& plain = s.addTrack();
         plain.isInstrument = true;
 
-        const auto file = juce::File::createTempFile ("tqsession");
+        const auto file = torq::File::createTempFile ("tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, formats);
         const auto& got = loaded.state;
@@ -320,7 +320,7 @@ namespace
 
             // Each from where it was: the snare to 40 and the electric snare from 40 to 39, the clap from 39 to 38, none twice.
             const auto toKit = there.size() == 5 && there[0].pitch == 60 && there[1].pitch == 40 && there[2].pitch == 42 && there[3].pitch == 38 && there[4].pitch == 39
-                                   && there[1].start == beat && juce::exactlyEqual (there[1].velocity, 0.8f);
+                                   && there[1].start == beat && torq::exactlyEqual (there[1].velocity, 0.8f);
             rig.editor.refresh();
             const auto back = rig.editor.remapNotes (false);
             rig.editor.refresh();
@@ -342,9 +342,9 @@ namespace
         // Learn: the next note from a MIDI input becomes the sound's key, and the sound stands for the General MIDI note it had.
         {
             Rig rig;
-            juce::uint32 count = 5;
+            torq::uint32 count = 5;
             int last = 12;
-            rig.editor.readNoteIn = [&] { return std::pair<juce::uint32, int> { count, last }; };
+            rig.editor.readNoteIn = [&] { return std::pair<torq::uint32, int> { count, last }; };
             rig.editor.startLearning (rig.rowOf (38));
             const auto waiting = rig.editor.isLearning() && rig.maps.empty();
             const auto took = rig.editor.learn (47);
@@ -357,8 +357,8 @@ namespace
 
         // Saved by name, and kept with what each sound stands for.
         {
-            juce::TemporaryFile temp;
-            const auto folder = temp.getFile().getSiblingFile ("tq-drum-maps-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+            torq::TemporaryFile temp;
+            const auto folder = temp.getFile().getSiblingFile ("tq-drum-maps-" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt()));
             DrumMaps::Store store (folder);
             const auto none = store.names().isEmpty() && store.load ("Battery: Dark Kit").empty();
             const auto saved = store.save ("Battery: Dark Kit", kitMap()).isEmpty() && store.save ("  ", kitMap()).isNotEmpty();
@@ -366,7 +366,7 @@ namespace
             const auto same = store.load ("Battery: Dark Kit") == kitMap();
             const auto removed = store.remove ("Battery: Dark Kit") && store.names().isEmpty() && ! store.remove ("Battery: Dark Kit");
             folder.deleteRecursively();
-            check (none && saved && names == juce::StringArray { "Battery - Dark Kit" } && same && removed,
+            check (none && saved && names == torq::StringArray { "Battery - Dark Kit" } && same && removed,
                    "drum remap: a map saved as \"Battery: Dark Kit\" is listed (as Battery - Dark Kit), comes back the same with what each sound stands for, and can be deleted; a map needs a name");
         }
 
@@ -388,9 +388,9 @@ namespace
             bass.role = "Bass";
             bass.channel = 1;
 
-            const auto pitches = [&] (juce::uint32 clipId)
+            const auto pitches = [&] (torq::uint32 clipId)
             {
-                juce::Array<int> found;
+                torq::Array<int> found;
 
                 if (const auto where = s.findNoteClip (clipId))
                     for (auto& n : s.tracks[(size_t) where->first].noteClips[(size_t) where->second].notes)
@@ -403,7 +403,7 @@ namespace
             const auto onKit = pitches (SequenceFile::place (s, drums, 0, 0, true).clipId);
             const auto bassOnKit = pitches (SequenceFile::place (s, bass, 0, 4 * beat, true).clipId);
             const auto onNew = pitches (SequenceFile::place (s, drums, -1, 0, false).clipId);
-            check (onKit == juce::Array<int> { 40, 42, 60 } && bassOnKit == juce::Array<int> { 36, 38, 42 } && onNew == juce::Array<int> { 36, 38, 42 },
+            check (onKit == torq::Array<int> { 40, 42, 60 } && bassOnKit == torq::Array<int> { 36, 38, 42 } && onNew == torq::Array<int> { 36, 38, 42 },
                    "drum remap: a drum preset dropped on a track with a kit's map lands on the kit's keys (36, 38, 42 as 60, 40, 42); a bass part there, and the drums on a track of their own, keep their notes");
         }
     }
@@ -413,9 +413,9 @@ namespace
         // Played while stopped: kept with the device's clock, captured from the cursor at the session's rate.
         MidiIn::Live live;
         live.prepare (44100.0);
-        const auto block = [&] (std::initializer_list<std::pair<int, juce::MidiMessage>> events, juce::int64 sessionFrame)
+        const auto block = [&] (std::initializer_list<std::pair<int, torq::MidiMessage>> events, torq::int64 sessionFrame)
         {
-            juce::MidiBuffer b;
+            torq::MidiBuffer b;
 
             for (auto& [at, m] : events)
                 b.addEvent (m, at);
@@ -423,16 +423,16 @@ namespace
             live.rememberBlock (b, 441, sessionFrame);
         };
 
-        block ({ { 100, juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100) } }, -1);
+        block ({ { 100, torq::MidiMessage::noteOn (1, 36, (torq::uint8) 100) } }, -1);
         block ({}, -1);
-        block ({ { 100, juce::MidiMessage::noteOff (1, 36) }, { 100, juce::MidiMessage::noteOn (1, 38, (juce::uint8) 64) } }, -1);
-        block ({ { 341, juce::MidiMessage::noteOff (1, 38) } }, -1);
+        block ({ { 100, torq::MidiMessage::noteOff (1, 36) }, { 100, torq::MidiMessage::noteOn (1, 38, (torq::uint8) 64) } }, -1);
+        block ({ { 341, torq::MidiMessage::noteOff (1, 38) } }, -1);
         const auto recent = live.takeRecent();
         const auto clip = MidiIn::clipOfRecent (recent, 96000, rate);
         const auto again = live.takeRecent();
         auto notes = clip.notes;
         std::sort (notes.begin(), notes.end(), [] (const ClipNote& a, const ClipNote& b) { return a.start < b.start; });
-        const auto toSession = [] (juce::int64 deviceFrames) { return (juce::int64) std::llround ((double) deviceFrames * rate / 44100.0); };
+        const auto toSession = [] (torq::int64 deviceFrames) { return (torq::int64) std::llround ((double) deviceFrames * rate / 44100.0); };
         check (! recent.whilePlaying && clip.name == "Captured" && clip.position == 96000 && notes.size() == 2
                    && notes[0].pitch == 36 && notes[0].start == 0 && notes[0].length == toSession (882)
                    && notes[1].pitch == 38 && notes[1].start == toSession (882) && notes[1].length == toSession (1323 + 341 - 100) - toSession (882)
@@ -440,8 +440,8 @@ namespace
                "capture: notes played while stopped come back from the cursor at their times, brought to the session's rate, and are then forgotten");
 
         // Played while the session played: at their session frames.
-        block ({ { 10, juce::MidiMessage::noteOn (1, 42, (juce::uint8) 90) } }, 48000);
-        block ({ { 20, juce::MidiMessage::noteOff (1, 42) } }, 48441);
+        block ({ { 10, torq::MidiMessage::noteOn (1, 42, (torq::uint8) 90) } }, 48000);
+        block ({ { 20, torq::MidiMessage::noteOff (1, 42) } }, 48441);
         const auto playing = live.takeRecent();
         const auto onTime = MidiIn::clipOfRecent (playing, 0, rate);
         check (playing.whilePlaying && onTime.notes.size() == 1 && onTime.getOrigin() + onTime.notes[0].start == 48010 && onTime.notes[0].length == 451,
@@ -449,7 +449,7 @@ namespace
     }
 }
 
-void runDrumGridTests (juce::AudioFormatManager& formats)
+void runDrumGridTests (torq::AudioFormatManager& formats)
 {
     std::cout << "Drum grid, swing, channels and Capture MIDI:" << std::endl;
     testGrid();

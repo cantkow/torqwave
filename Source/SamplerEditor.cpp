@@ -8,17 +8,17 @@ using SoundControls::Knob;
 
 namespace
 {
-    const juce::NormalisableRange<float> rootRange { 0.0f, 127.0f, 1.0f }, tuneRange { -100.0f, 100.0f }, zoneLevelRange { -48.0f, 12.0f },
+    const torq::NormalisableRange<float> rootRange { 0.0f, 127.0f, 1.0f }, tuneRange { -100.0f, 100.0f }, zoneLevelRange { -48.0f, 12.0f },
                                          zonePanRange { -100.0f, 100.0f }, crossfadeRange { 0.0f, 500.0f, 0.0f, 0.4f }, sensitivityRange { 0.0f, 100.0f };
 
     constexpr int blockFrames = 256;        // the waveform's peaks are kept for every so many frames
     constexpr int keysHeight = 20;          // the strip of keys under the zones
     constexpr int padColumns = 16;
-    constexpr juce::int64 shortestPart = 16, shortestLoop = 4;
+    constexpr torq::int64 shortestPart = 16, shortestLoop = 4;
 
-    void put (Knob& knob, const juce::NormalisableRange<float>& range, float plain)
+    void put (Knob& knob, const torq::NormalisableRange<float>& range, float plain)
     {
-        knob.setNormalised (range.convertTo0to1 (range.snapToLegalValue (juce::jlimit (range.start, range.end, plain))));
+        knob.setNormalised (range.convertTo0to1 (range.snapToLegalValue (torq::jlimit (range.start, range.end, plain))));
     }
 
     bool isBlack (int key)
@@ -27,10 +27,10 @@ namespace
         return in == 1 || in == 3 || in == 6 || in == 8 || in == 10;
     }
 
-    juce::String lengthText (const Sampler::Sample& sample)
+    torq::String lengthText (const Sampler::Sample& sample)
     {
         const auto seconds = (double) sample.getNumFrames() / sample.rate;
-        return seconds < 10.0 ? juce::String (seconds, 2) + " s" : juce::String (seconds, 1) + " s";
+        return seconds < 10.0 ? torq::String (seconds, 2) + " s" : torq::String (seconds, 1) + " s";
     }
 }
 
@@ -40,11 +40,11 @@ SamplerEditor::Wave::Wave (SamplerEditor& e) : editor (e)
     setWantsKeyboardFocus (false);
 }
 
-void SamplerEditor::Wave::setView (juce::Range<double> frames)
+void SamplerEditor::Wave::setView (torq::Range<double> frames)
 {
     const auto all = shown != nullptr ? (double) shown->getNumFrames() : 1.0;
-    const auto length = juce::jlimit (juce::jmin (16.0, all), all, frames.getLength());
-    const auto start = juce::jlimit (0.0, all - length, frames.getStart());
+    const auto length = torq::jlimit (torq::jmin (16.0, all), all, frames.getLength());
+    const auto start = torq::jlimit (0.0, all - length, frames.getStart());
     view = { start, start + length };
     repaint();
 }
@@ -55,14 +55,14 @@ void SamplerEditor::Wave::showAll()
     repaint();
 }
 
-float SamplerEditor::Wave::xOf (juce::int64 frame) const
+float SamplerEditor::Wave::xOf (torq::int64 frame) const
 {
     return view.getLength() > 0.0 ? (float) (((double) frame - view.getStart()) / view.getLength() * (double) getWidth()) : 0.0f;
 }
 
-juce::int64 SamplerEditor::Wave::frameAt (float x) const
+torq::int64 SamplerEditor::Wave::frameAt (float x) const
 {
-    return (juce::int64) std::llround (view.getStart() + (double) x / juce::jmax (1.0, (double) getWidth()) * view.getLength());
+    return (torq::int64) std::llround (view.getStart() + (double) x / torq::jmax (1.0, (double) getWidth()) * view.getLength());
 }
 
 void SamplerEditor::Wave::setSample (const Sampler::SamplePtr& sample)
@@ -87,9 +87,9 @@ void SamplerEditor::Wave::setSample (const Sampler::SamplePtr& sample)
 
             for (int c = 0; c < channels; ++c)
             {
-                const auto range = juce::FloatVectorOperations::findMinAndMax (sample->audio.getReadPointer (c, at), juce::jmin (blockFrames, frames - at));
-                low = juce::jmin (low, range.getStart());
-                high = juce::jmax (high, range.getEnd());
+                const auto range = torq::FloatVectorOperations::findMinAndMax (sample->audio.getReadPointer (c, at), torq::jmin (blockFrames, frames - at));
+                low = torq::jmin (low, range.getStart());
+                high = torq::jmax (high, range.getEnd());
             }
 
             lows[(size_t) (at / blockFrames)] = low;
@@ -100,14 +100,14 @@ void SamplerEditor::Wave::setSample (const Sampler::SamplePtr& sample)
     showAll();
 }
 
-SamplerEditor::Wave::Handle SamplerEditor::Wave::handleAt (juce::Point<float> p, int& cut) const
+SamplerEditor::Wave::Handle SamplerEditor::Wave::handleAt (torq::Point<float> p, int& cut) const
 {
     cut = 0;
     const auto& zones = editor.getZones();
     const auto selected = editor.getSelected();
-    const auto near = [&] (juce::int64 frame, float within = 5.0f)     { return std::abs (p.x - xOf (frame)) <= within; };
+    const auto near = [&] (torq::int64 frame, float within = 5.0f)     { return std::abs (p.x - xOf (frame)) <= within; };
 
-    if (shown == nullptr || ! juce::isPositiveAndBelow (selected, (int) zones.size()))
+    if (shown == nullptr || ! torq::isPositiveAndBelow (selected, (int) zones.size()))
         return Handle::none;
 
     if (editor.showsSlices())
@@ -130,7 +130,7 @@ SamplerEditor::Wave::Handle SamplerEditor::Wave::handleAt (juce::Point<float> p,
         const auto loopEnd = z.loopEnd < 0 ? span.getEnd() : z.loopEnd;
 
         // The crossfade's handle sits along the top, as far before the loop's end as the fade is long.
-        if (z.loop == 1 && p.y < 16.0f && near (loopEnd - (juce::int64) std::llround (z.crossfade * 0.001 * shown->rate), 6.0f))
+        if (z.loop == 1 && p.y < 16.0f && near (loopEnd - (torq::int64) std::llround (z.crossfade * 0.001 * shown->rate), 6.0f))
             return Handle::crossfade;
 
         if (near (z.loopStart))
@@ -149,12 +149,12 @@ SamplerEditor::Wave::Handle SamplerEditor::Wave::handleAt (juce::Point<float> p,
     return Handle::none;
 }
 
-void SamplerEditor::Wave::dragTo (Handle handle, int cut, juce::int64 frame)
+void SamplerEditor::Wave::dragTo (Handle handle, int cut, torq::int64 frame)
 {
     if (shown == nullptr || handle == Handle::none)
         return;
 
-    const auto frames = (juce::int64) shown->getNumFrames();
+    const auto frames = (torq::int64) shown->getNumFrames();
     const auto rate = shown->rate;
 
     if (handle == Handle::cut)
@@ -166,7 +166,7 @@ void SamplerEditor::Wave::dragTo (Handle handle, int cut, juce::int64 frame)
 
         auto& before = zones[(size_t) (cut - 1)];
         auto& after = zones[(size_t) cut];
-        const auto at = juce::jlimit (before.span().getStart() + shortestPart, after.span().getEnd() - shortestPart, frame);
+        const auto at = torq::jlimit (before.span().getStart() + shortestPart, after.span().getEnd() - shortestPart, frame);
         before.end = after.start = at;
         editor.setZones (std::move (zones));
         return;
@@ -179,18 +179,18 @@ void SamplerEditor::Wave::dragTo (Handle handle, int cut, juce::int64 frame)
 
         switch (handle)
         {
-            case Handle::start:         z.start = juce::jlimit ((juce::int64) 0, span.getEnd() - shortestPart, frame); break;
-            case Handle::end:           z.end = juce::jlimit (span.getStart() + shortestPart, frames, frame); break;
-            case Handle::loopStart:     z.loopStart = juce::jlimit (span.getStart(), loopEnd - shortestLoop, frame); break;
-            case Handle::loopEnd:       z.loopEnd = juce::jlimit (z.loopStart + shortestLoop, span.getEnd(), frame); break;
-            case Handle::crossfade:     z.crossfade = juce::jlimit (0.0f, crossfadeRange.end, (float) ((double) (loopEnd - frame) * 1000.0 / rate)); break;
+            case Handle::start:         z.start = torq::jlimit ((torq::int64) 0, span.getEnd() - shortestPart, frame); break;
+            case Handle::end:           z.end = torq::jlimit (span.getStart() + shortestPart, frames, frame); break;
+            case Handle::loopStart:     z.loopStart = torq::jlimit (span.getStart(), loopEnd - shortestLoop, frame); break;
+            case Handle::loopEnd:       z.loopEnd = torq::jlimit (z.loopStart + shortestLoop, span.getEnd(), frame); break;
+            case Handle::crossfade:     z.crossfade = torq::jlimit (0.0f, crossfadeRange.end, (float) ((double) (loopEnd - frame) * 1000.0 / rate)); break;
             case Handle::none:
             case Handle::cut:           break;
         }
     });
 }
 
-bool SamplerEditor::Wave::addCut (juce::int64 frame)
+bool SamplerEditor::Wave::addCut (torq::int64 frame)
 {
     auto zones = editor.getZones();
 
@@ -217,7 +217,7 @@ bool SamplerEditor::Wave::addCut (juce::int64 frame)
             zones[k].root = zones[k].lowKey = zones[k].highKey = Sampler::firstSliceKey + (int) k;
 
             if (zones[k].name.startsWith ("Slice ") || k == i + 1)
-                zones[k].name = "Slice " + juce::String (k + 1);
+                zones[k].name = "Slice " + torq::String (k + 1);
         }
 
         editor.setZones (std::move (zones));
@@ -242,10 +242,10 @@ bool SamplerEditor::Wave::removeCut (int cut)
         zones[k].root = zones[k].lowKey = zones[k].highKey = Sampler::firstSliceKey + (int) k;
 
         if (zones[k].name.startsWith ("Slice "))
-            zones[k].name = "Slice " + juce::String (k + 1);
+            zones[k].name = "Slice " + torq::String (k + 1);
     }
 
-    editor.select (juce::jmin (editor.getSelected(), (int) zones.size() - 1));
+    editor.select (torq::jmin (editor.getSelected(), (int) zones.size() - 1));
     editor.setZones (std::move (zones));
     return true;
 }
@@ -255,66 +255,66 @@ void SamplerEditor::Wave::zoom (double by, float aroundX)
     if (shown == nullptr)
         return;
 
-    const auto at = view.getStart() + (double) aroundX / juce::jmax (1.0, (double) getWidth()) * view.getLength();
+    const auto at = view.getStart() + (double) aroundX / torq::jmax (1.0, (double) getWidth()) * view.getLength();
     const auto length = view.getLength() * by;
-    const auto share = (double) aroundX / juce::jmax (1.0, (double) getWidth());
+    const auto share = (double) aroundX / torq::jmax (1.0, (double) getWidth());
     setView ({ at - share * length, at - share * length + length });
 }
 
-void SamplerEditor::Wave::paint (juce::Graphics& g)
+void SamplerEditor::Wave::paint (torq::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat();
     SoundControls::drawDisplayWell (g, area, 8, 2);
 
     const auto& zones = editor.getZones();
     const auto selected = editor.getSelected();
-    const auto sample = juce::isPositiveAndBelow (selected, (int) zones.size()) ? zones[(size_t) selected].sample : nullptr;
+    const auto sample = torq::isPositiveAndBelow (selected, (int) zones.size()) ? zones[(size_t) selected].sample : nullptr;
     setSample (sample);
 
     if (shown == nullptr)
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (14.0f));
-        const auto missing = juce::isPositiveAndBelow (selected, (int) zones.size()) && zones[(size_t) selected].file != juce::File();
+        g.setFont (torq::FontOptions (14.0f));
+        const auto missing = torq::isPositiveAndBelow (selected, (int) zones.size()) && zones[(size_t) selected].file != torq::File();
         g.drawText (missing ? zones[(size_t) selected].file.getFileName() + " is missing. Click Locate... to find it."
-                            : juce::String ("Drop a sound here, or double-click to choose a file"),
-                    area, juce::Justification::centred);
+                            : torq::String ("Drop a sound here, or double-click to choose a file"),
+                    area, torq::Justification::centred);
         return;
     }
 
     // The waveform: its lowest and highest in each pixel.
     const auto frames = shown->getNumFrames();
     const auto middle = area.getCentreY(), half = area.getHeight() * 0.46f;
-    const auto perPixel = view.getLength() / juce::jmax (1.0, (double) getWidth());
-    juce::Path shape;
+    const auto perPixel = view.getLength() / torq::jmax (1.0, (double) getWidth());
+    torq::Path shape;
     std::vector<float> tops ((size_t) getWidth()), bottoms ((size_t) getWidth());
 
     for (int x = 0; x < getWidth(); ++x)
     {
-        const auto from = juce::jlimit (0, frames - 1, (int) (view.getStart() + x * perPixel));
-        const auto to = juce::jlimit (from + 1, frames, (int) std::ceil (view.getStart() + (x + 1) * perPixel));
+        const auto from = torq::jlimit (0, frames - 1, (int) (view.getStart() + x * perPixel));
+        const auto to = torq::jlimit (from + 1, frames, (int) std::ceil (view.getStart() + (x + 1) * perPixel));
         auto low = 1.0e9f, high = -1.0e9f;
 
         if (perPixel >= 2.0 * blockFrames)
         {
             for (int b = from / blockFrames; b <= (to - 1) / blockFrames && b < (int) lows.size(); ++b)
             {
-                low = juce::jmin (low, lows[(size_t) b]);
-                high = juce::jmax (high, highs[(size_t) b]);
+                low = torq::jmin (low, lows[(size_t) b]);
+                high = torq::jmax (high, highs[(size_t) b]);
             }
         }
         else
         {
             for (int c = 0; c < shown->audio.getNumChannels(); ++c)
             {
-                const auto range = juce::FloatVectorOperations::findMinAndMax (shown->audio.getReadPointer (c, from), to - from);
-                low = juce::jmin (low, range.getStart());
-                high = juce::jmax (high, range.getEnd());
+                const auto range = torq::FloatVectorOperations::findMinAndMax (shown->audio.getReadPointer (c, from), to - from);
+                low = torq::jmin (low, range.getStart());
+                high = torq::jmax (high, range.getEnd());
             }
         }
 
-        tops[(size_t) x] = middle - juce::jlimit (-1.0f, 1.0f, high) * half;
-        bottoms[(size_t) x] = middle - juce::jlimit (-1.0f, 1.0f, low) * half;
+        tops[(size_t) x] = middle - torq::jlimit (-1.0f, 1.0f, high) * half;
+        bottoms[(size_t) x] = middle - torq::jlimit (-1.0f, 1.0f, low) * half;
     }
 
     if (! tops.empty())
@@ -325,12 +325,12 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
             shape.lineTo ((float) x, tops[x]);
 
         for (size_t x = bottoms.size(); x-- > 0;)
-            shape.lineTo ((float) x, juce::jmax (bottoms[x], tops[x] + 1.0f));
+            shape.lineTo ((float) x, torq::jmax (bottoms[x], tops[x] + 1.0f));
 
         shape.closeSubPath();
     }
 
-    const auto line = [&] (juce::int64 frame, juce::Colour colour, float thickness = 1.5f)
+    const auto line = [&] (torq::int64 frame, torq::Colour colour, float thickness = 1.5f)
     {
         g.setColour (colour);
         g.fillRect (xOf (frame) - thickness * 0.5f, area.getY(), thickness, area.getHeight());
@@ -342,14 +342,14 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
         g.fillPath (shape);
 
         // The selected slice lit, a cut between each slice and the next, and each slice's number.
-        if (juce::isPositiveAndBelow (selected, (int) zones.size()))
+        if (torq::isPositiveAndBelow (selected, (int) zones.size()))
         {
             const auto span = zones[(size_t) selected].span();
             g.setColour (Theme::accent.withAlpha (0.18f));
-            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xOf (span.getStart()), area.getY(), xOf (span.getEnd()), area.getBottom()));
+            g.fillRect (torq::Rectangle<float>::leftTopRightBottom (xOf (span.getStart()), area.getY(), xOf (span.getEnd()), area.getBottom()));
         }
 
-        g.setFont (juce::FontOptions (10.0f));
+        g.setFont (torq::FontOptions (10.0f));
 
         for (size_t i = 0; i < zones.size(); ++i)
         {
@@ -359,7 +359,7 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
                 line (start, Theme::accentLight, 1.0f);
 
             g.setColour (Theme::dimText);
-            g.drawText (juce::String (i + 1), juce::Rectangle<float> (xOf (start) + 3.0f, area.getY() + 2.0f, 30.0f, 12.0f), juce::Justification::centredLeft);
+            g.drawText (torq::String (i + 1), torq::Rectangle<float> (xOf (start) + 3.0f, area.getY() + 2.0f, 30.0f, 12.0f), torq::Justification::centredLeft);
         }
     }
     else
@@ -371,8 +371,8 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
         g.setColour (Theme::waveform.withAlpha (0.35f));
         g.fillPath (shape);
         {
-            const juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (juce::Rectangle<float>::leftTopRightBottom (xOf (span.getStart()), area.getY(), xOf (span.getEnd()), area.getBottom()).toNearestInt());
+            const torq::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (torq::Rectangle<float>::leftTopRightBottom (xOf (span.getStart()), area.getY(), xOf (span.getEnd()), area.getBottom()).toNearestInt());
             g.setColour (Theme::waveform);
             g.fillPath (shape);
         }
@@ -380,14 +380,14 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
         if (z.loop != 0 && ! z.oneShot)
         {
             const auto loopEnd = z.loopEnd < 0 ? span.getEnd() : z.loopEnd;
-            const auto fade = (juce::int64) std::llround (z.crossfade * 0.001 * shown->rate);
+            const auto fade = (torq::int64) std::llround (z.crossfade * 0.001 * shown->rate);
             g.setColour (Theme::accent.withAlpha (0.16f));
-            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xOf (z.loopStart), area.getY(), xOf (loopEnd), area.getBottom()));
+            g.fillRect (torq::Rectangle<float>::leftTopRightBottom (xOf (z.loopStart), area.getY(), xOf (loopEnd), area.getBottom()));
 
             if (z.loop == 1)
             {
                 // The crossfade: a wedge rising to the loop's end, and its handle along the top.
-                juce::Path wedge;
+                torq::Path wedge;
                 wedge.addTriangle (xOf (loopEnd - fade), area.getBottom(), xOf (loopEnd), area.getBottom(), xOf (loopEnd), area.getY());
                 g.setColour (Theme::accentLight.withAlpha (0.22f));
                 g.fillPath (wedge);
@@ -397,23 +397,26 @@ void SamplerEditor::Wave::paint (juce::Graphics& g)
 
             line (z.loopStart, Theme::accentLight);
             line (loopEnd, Theme::accentLight);
-            g.setFont (juce::FontOptions (10.0f));
+            g.setFont (torq::FontOptions (10.0f));
             g.setColour (Theme::accentLight);
-            g.drawText (z.loop == 2 ? "LOOP <>" : "LOOP", juce::Rectangle<float> (xOf (z.loopStart) + 4.0f, area.getBottom() - 14.0f, 60.0f, 12.0f), juce::Justification::centredLeft);
+            g.drawText (z.loop == 2 ? "LOOP <>" : "LOOP", torq::Rectangle<float> (xOf (z.loopStart) + 4.0f, area.getBottom() - 14.0f, 60.0f, 12.0f), torq::Justification::centredLeft);
         }
 
         line (span.getStart(), Theme::textStrong);
         line (span.getEnd(), Theme::textStrong);
     }
 
-    // Where each voice is playing.
+    // Where each voice is playing: draw a bright playhead with a soft glow so it is unmistakable.
     for (const auto frame : playingFrames())
-        line (frame, Theme::cursor, 1.0f);
+    {
+        line (frame, Theme::cursor.withAlpha (0.28f), 6.0f);
+        line (frame, Theme::cursor, 2.0f);
+    }
 }
 
-std::vector<juce::int64> SamplerEditor::Wave::playingFrames() const
+std::vector<torq::int64> SamplerEditor::Wave::playingFrames() const
 {
-    std::vector<juce::int64> frames;
+    std::vector<torq::int64> frames;
     const auto& zones = editor.getZones();
     const auto selected = editor.getSelected();
 
@@ -429,20 +432,20 @@ std::vector<juce::int64> SamplerEditor::Wave::playingFrames() const
             if (zones[i].id == id && zones[i].sample == shown && (editor.showsSlices() || (int) i == selected))
             {
                 const auto span = zones[i].span();
-                frames.push_back (zones[i].reverse ? span.getEnd() - 1 - (juce::int64) position : span.getStart() + (juce::int64) position);
+                frames.push_back (zones[i].reverse ? span.getEnd() - 1 - (torq::int64) position : span.getStart() + (torq::int64) position);
             }
     }
 
     return frames;
 }
 
-void SamplerEditor::Wave::mouseMove (const juce::MouseEvent& e)
+void SamplerEditor::Wave::mouseMove (const torq::MouseEvent& e)
 {
     int cut = 0;
-    setMouseCursor (handleAt (e.position, cut) != Handle::none ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (handleAt (e.position, cut) != Handle::none ? torq::MouseCursor::LeftRightResizeCursor : torq::MouseCursor::NormalCursor);
 }
 
-void SamplerEditor::Wave::mouseDown (const juce::MouseEvent& e)
+void SamplerEditor::Wave::mouseDown (const torq::MouseEvent& e)
 {
     dragging = handleAt (e.position, draggingCut);
 
@@ -468,18 +471,18 @@ void SamplerEditor::Wave::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void SamplerEditor::Wave::mouseDrag (const juce::MouseEvent& e)
+void SamplerEditor::Wave::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragging != Handle::none)
         dragTo (dragging, draggingCut, frameAt (e.position.x));
 }
 
-void SamplerEditor::Wave::mouseUp (const juce::MouseEvent&)
+void SamplerEditor::Wave::mouseUp (const torq::MouseEvent&)
 {
     dragging = Handle::none;
 }
 
-void SamplerEditor::Wave::mouseDoubleClick (const juce::MouseEvent& e)
+void SamplerEditor::Wave::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (shown == nullptr)
         editor.chooseFile();
@@ -487,7 +490,7 @@ void SamplerEditor::Wave::mouseDoubleClick (const juce::MouseEvent& e)
         addCut (frameAt (e.position.x));
 }
 
-void SamplerEditor::Wave::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+void SamplerEditor::Wave::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& details)
 {
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {
@@ -499,62 +502,62 @@ void SamplerEditor::Wave::mouseWheelMove (const juce::MouseEvent& e, const juce:
     setView (view - (double) by * view.getLength() * 0.5);
 }
 
-void SamplerEditor::Wave::mouseMagnify (const juce::MouseEvent& e, float scale)
+void SamplerEditor::Wave::mouseMagnify (const torq::MouseEvent& e, float scale)
 {
-    zoom (1.0 / juce::jmax (0.1, (double) scale), e.position.x);
+    zoom (1.0 / torq::jmax (0.1, (double) scale), e.position.x);
 }
 
 //==============================================================================
 SamplerEditor::KeyMap::KeyMap (SamplerEditor& e) : editor (e) {}
 
-juce::Rectangle<float> SamplerEditor::KeyMap::keysArea() const
+torq::Rectangle<float> SamplerEditor::KeyMap::keysArea() const
 {
     return getLocalBounds().toFloat().removeFromBottom ((float) keysHeight);
 }
 
-juce::Rectangle<float> SamplerEditor::KeyMap::zonesArea() const
+torq::Rectangle<float> SamplerEditor::KeyMap::zonesArea() const
 {
     return getLocalBounds().toFloat().withTrimmedBottom ((float) keysHeight + 2.0f);
 }
 
 int SamplerEditor::KeyMap::keyAt (float x) const
 {
-    return juce::jlimit (0, 127, (int) (x / ((float) getWidth() / 128.0f)));
+    return torq::jlimit (0, 127, (int) (x / ((float) getWidth() / 128.0f)));
 }
 
 int SamplerEditor::KeyMap::velocityAt (float y) const
 {
     const auto area = zonesArea();
-    return juce::jlimit (1, 127, 127 - (int) ((y - area.getY()) / (area.getHeight() / 127.0f)));
+    return torq::jlimit (1, 127, 127 - (int) ((y - area.getY()) / (area.getHeight() / 127.0f)));
 }
 
-juce::Rectangle<float> SamplerEditor::KeyMap::zoneBounds (int zone) const
+torq::Rectangle<float> SamplerEditor::KeyMap::zoneBounds (int zone) const
 {
     const auto& zones = editor.getZones();
 
-    if (! juce::isPositiveAndBelow (zone, (int) zones.size()))
+    if (! torq::isPositiveAndBelow (zone, (int) zones.size()))
         return {};
 
     const auto& z = zones[(size_t) zone];
     const auto area = zonesArea();
     const auto key = (float) getWidth() / 128.0f, step = area.getHeight() / 127.0f;
-    return juce::Rectangle<float>::leftTopRightBottom ((float) z.lowKey * key, area.getY() + (float) (127 - z.highVelocity) * step,
+    return torq::Rectangle<float>::leftTopRightBottom ((float) z.lowKey * key, area.getY() + (float) (127 - z.highVelocity) * step,
                                                        (float) (z.highKey + 1) * key, area.getY() + (float) (128 - z.lowVelocity) * step);
 }
 
-juce::Rectangle<float> SamplerEditor::KeyMap::padBounds (int slice) const
+torq::Rectangle<float> SamplerEditor::KeyMap::padBounds (int slice) const
 {
     const auto count = (int) editor.getZones().size();
 
-    if (! juce::isPositiveAndBelow (slice, count))
+    if (! torq::isPositiveAndBelow (slice, count))
         return {};
 
-    const auto rows = juce::jmax (1, (count + padColumns - 1) / padColumns);
+    const auto rows = torq::jmax (1, (count + padColumns - 1) / padColumns);
     const auto w = (float) getWidth() / (float) padColumns, h = (float) getHeight() / (float) rows;
-    return juce::Rectangle<float> ((float) (slice % padColumns) * w, (float) (slice / padColumns) * h, w, h).reduced (1.5f);
+    return torq::Rectangle<float> ((float) (slice % padColumns) * w, (float) (slice / padColumns) * h, w, h).reduced (1.5f);
 }
 
-int SamplerEditor::KeyMap::zoneAt (juce::Point<float> p) const
+int SamplerEditor::KeyMap::zoneAt (torq::Point<float> p) const
 {
     const auto count = (int) editor.getZones().size();
 
@@ -581,17 +584,17 @@ void SamplerEditor::KeyMap::dragEdge (int zone, Edge edge, int value)
 {
     auto zones = editor.getZones();
 
-    if (! juce::isPositiveAndBelow (zone, (int) zones.size()))
+    if (! torq::isPositiveAndBelow (zone, (int) zones.size()))
         return;
 
     auto& z = zones[(size_t) zone];
 
     switch (edge)
     {
-        case Edge::low:     z.lowKey = juce::jlimit (0, z.highKey, value); break;
-        case Edge::high:    z.highKey = juce::jlimit (z.lowKey, 127, value); break;
-        case Edge::top:     z.highVelocity = juce::jlimit (z.lowVelocity, 127, value); break;
-        case Edge::bottom:  z.lowVelocity = juce::jlimit (1, z.highVelocity, value); break;
+        case Edge::low:     z.lowKey = torq::jlimit (0, z.highKey, value); break;
+        case Edge::high:    z.highKey = torq::jlimit (z.lowKey, 127, value); break;
+        case Edge::top:     z.highVelocity = torq::jlimit (z.lowVelocity, 127, value); break;
+        case Edge::bottom:  z.lowVelocity = torq::jlimit (1, z.highVelocity, value); break;
         case Edge::none:    return;
     }
 
@@ -602,7 +605,7 @@ bool SamplerEditor::KeyMap::isLit (int slice) const
 {
     const auto& zones = editor.getZones();
 
-    if (! juce::isPositiveAndBelow (slice, (int) zones.size()))
+    if (! torq::isPositiveAndBelow (slice, (int) zones.size()))
         return false;
 
     for (auto& reading : editor.getSampler().getEngine().getReadings())
@@ -612,11 +615,11 @@ bool SamplerEditor::KeyMap::isLit (int slice) const
     return false;
 }
 
-void SamplerEditor::KeyMap::paint (juce::Graphics& g)
+void SamplerEditor::KeyMap::paint (torq::Graphics& g)
 {
     const auto& zones = editor.getZones();
     const auto selected = editor.getSelected();
-    g.setFont (juce::FontOptions (10.0f));
+    g.setFont (torq::FontOptions (10.0f));
 
     if (editor.showsSlices())
     {
@@ -629,8 +632,8 @@ void SamplerEditor::KeyMap::paint (juce::Graphics& g)
             g.setColour (i == selected ? Theme::accentLight : Theme::line);
             g.drawRoundedRectangle (pad, 3.0f, 1.0f);
             g.setColour (lit || i == selected ? Theme::textStrong : Theme::text);
-            g.drawFittedText (zones[(size_t) i].name.isNotEmpty() ? zones[(size_t) i].name : juce::String (i + 1), pad.reduced (3.0f, 1.0f).toNearestInt(),
-                              juce::Justification::centred, 2, 0.8f);
+            g.drawFittedText (zones[(size_t) i].name.isNotEmpty() ? zones[(size_t) i].name : torq::String (i + 1), pad.reduced (3.0f, 1.0f).toNearestInt(),
+                              torq::Justification::centred, 2, 0.8f);
         }
 
         return;
@@ -644,14 +647,14 @@ void SamplerEditor::KeyMap::paint (juce::Graphics& g)
 
     for (int k = 0; k < 128; ++k)
     {
-        const auto r = juce::Rectangle<float> ((float) k * key, keys.getY(), key, keys.getHeight());
+        const auto r = torq::Rectangle<float> ((float) k * key, keys.getY(), key, keys.getHeight());
         g.setColour (isBlack (k) ? Theme::inset : Theme::text.withAlpha (0.85f));
         g.fillRect (r.reduced (0.5f, 0.0f));
 
         if (k % 12 == 0)
         {
             g.setColour (Theme::dimText);
-            g.drawText ("C" + juce::String (k / 12 - 1), juce::Rectangle<float> (r.getX() + 1.0f, zonesArea().getBottom() - 11.0f, 30.0f, 10.0f), juce::Justification::centredLeft);
+            g.drawText ("C" + torq::String (k / 12 - 1), torq::Rectangle<float> (r.getX() + 1.0f, zonesArea().getBottom() - 11.0f, 30.0f, 10.0f), torq::Justification::centredLeft);
         }
     }
 
@@ -659,18 +662,20 @@ void SamplerEditor::KeyMap::paint (juce::Graphics& g)
     {
         const auto r = zoneBounds (i);
         const auto missing = zones[(size_t) i].sample == nullptr;
-        g.setColour ((missing ? Theme::danger : Theme::accent).withAlpha (i == selected ? 0.55f : 0.25f));
+        const auto lit = isLit (i);
+        const auto baseCol = missing ? Theme::danger : (lit ? Theme::accentLight : Theme::accent);
+        g.setColour (baseCol.withAlpha (lit ? 0.65f : i == selected ? 0.55f : 0.25f));
         g.fillRect (r);
-        g.setColour (i == selected ? Theme::accentLight : Theme::accent.withAlpha (0.7f));
-        g.drawRect (r, i == selected ? 1.5f : 1.0f);
+        g.setColour (lit || i == selected ? Theme::accentLight : Theme::accent.withAlpha (0.7f));
+        g.drawRect (r, (lit || i == selected) ? 1.5f : 1.0f);
 
         // Its root, on the keys.
-        g.setColour (i == selected ? Theme::accentLight : Theme::accent);
+        g.setColour (lit || i == selected ? Theme::accentLight : Theme::accent);
         g.fillEllipse (((float) zones[(size_t) i].root + 0.5f) * key - 3.0f, keys.getCentreY() - 3.0f, 6.0f, 6.0f);
     }
 }
 
-void SamplerEditor::KeyMap::mouseDown (const juce::MouseEvent& e)
+void SamplerEditor::KeyMap::mouseDown (const torq::MouseEvent& e)
 {
     dragging = Edge::none;
     draggingZone = -1;
@@ -682,7 +687,7 @@ void SamplerEditor::KeyMap::mouseDown (const juce::MouseEvent& e)
             editor.select (pad);
             const auto bounds = padBounds (pad);
             playing = editor.getZones()[(size_t) pad].lowKey;
-            editor.getSampler().play (playing, juce::jlimit (0.2f, 1.0f, 1.0f - (e.position.y - bounds.getY()) / bounds.getHeight() * 0.8f));
+            editor.getSampler().play (playing, torq::jlimit (0.2f, 1.0f, 1.0f - (e.position.y - bounds.getY()) / bounds.getHeight() * 0.8f));
         }
 
         return;
@@ -691,6 +696,15 @@ void SamplerEditor::KeyMap::mouseDown (const juce::MouseEvent& e)
     if (keysArea().contains (e.position))
     {
         playing = keyAt (e.position.x);
+        for (int i = 0; i < (int) editor.getZones().size(); ++i)
+        {
+            const auto& z = editor.getZones()[(size_t) i];
+            if (playing >= z.lowKey && playing <= z.highKey)
+            {
+                editor.select (i);
+                break;
+            }
+        }
         editor.getSampler().play (playing, 0.8f);
         return;
     }
@@ -707,7 +721,7 @@ void SamplerEditor::KeyMap::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void SamplerEditor::KeyMap::mouseDrag (const juce::MouseEvent& e)
+void SamplerEditor::KeyMap::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragging == Edge::low || dragging == Edge::high)
         dragEdge (draggingZone, dragging, keyAt (e.position.x));
@@ -715,7 +729,7 @@ void SamplerEditor::KeyMap::mouseDrag (const juce::MouseEvent& e)
         dragEdge (draggingZone, dragging, velocityAt (e.position.y));
 }
 
-void SamplerEditor::KeyMap::mouseUp (const juce::MouseEvent&)
+void SamplerEditor::KeyMap::mouseUp (const torq::MouseEvent&)
 {
     if (playing >= 0)
         editor.getSampler().stop (playing);
@@ -741,7 +755,7 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
     wavePanel.addAndMakeVisible (*wave);
     keysPanel.addAndMakeVisible (*keyMap);
 
-    const auto attach = [this] (Knob& k, SoundControls::Panel& panel, const char* id, const juce::String& tip)
+    const auto attach = [this] (Knob& k, SoundControls::Panel& panel, const char* id, const torq::String& tip)
     {
         k.attach (sampler.parameter (id));
         k.setTooltip (tip);
@@ -776,16 +790,16 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
     attach (glide, voicePanel, "glide", "Each note slides from the last over about this time; at 0 it doesn't");
     attach (wheel, voicePanel, "wheel", "The vibrato the mod wheel adds at its top");
 
-    const auto whole = [] (float v) { return juce::String (juce::roundToInt (v)); };
-    transpose.setFormatter ([] (float v) { return (v > 0.0f ? "+" : "") + juce::String (juce::roundToInt (v)) + " st"; });
+    const auto whole = [] (float v) { return torq::String (torq::roundToInt (v)); };
+    transpose.setFormatter ([] (float v) { return (v > 0.0f ? "+" : "") + torq::String (torq::roundToInt (v)) + " st"; });
     bendRange.setFormatter ([whole] (float v) { return whole (v) + " st"; });
 
     for (auto* k : { &pan, &fine, &transpose, &filterEnv, &lfoFilter })
         k->setBipolar (true);
 
-    const auto choice = [this] (SoundControls::StepSelector& s, SoundControls::Panel& panel, const char* id, const juce::String& tip)
+    const auto choice = [this] (SoundControls::StepSelector& s, SoundControls::Panel& panel, const char* id, const torq::String& tip)
     {
-        s.attach (dynamic_cast<juce::AudioParameterChoice*> (sampler.parameter (id)));
+        s.attach (dynamic_cast<torq::AudioParameterChoice*> (sampler.parameter (id)));
         s.setTooltip (tip);
         panel.addAndMakeVisible (s);
     };
@@ -796,7 +810,7 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
     choice (voices, voicePanel, "voices", "Poly: up to 32 notes at once. Mono: one, each new note taking over from the last");
 
     // The selected zone's settings: they are the zone's, not hosted parameters.
-    const auto zoneKnob = [this] (Knob& k, const juce::NormalisableRange<float>& range, float start, const juce::String& unit, const juce::String& tip,
+    const auto zoneKnob = [this] (Knob& k, const torq::NormalisableRange<float>& range, float start, const torq::String& unit, const torq::String& tip,
                                   std::function<void (Sampler::Zone&, float)> set)
     {
         k.link().setStandalone (range, start, unit);
@@ -809,13 +823,13 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
         };
     };
 
-    zoneKnob (root, rootRange, 60.0f, {}, "The key that plays the sample at its own pitch", [] (Sampler::Zone& z, float v) { z.root = juce::roundToInt (v); });
+    zoneKnob (root, rootRange, 60.0f, {}, "The key that plays the sample at its own pitch", [] (Sampler::Zone& z, float v) { z.root = torq::roundToInt (v); });
     zoneKnob (tune, tuneRange, 0.0f, "ct", "The zone's tuning, in cents", [] (Sampler::Zone& z, float v) { z.tune = v; });
     zoneKnob (zoneLevel, zoneLevelRange, 0.0f, "dB", "The zone's level", [] (Sampler::Zone& z, float v) { z.level = v; });
     zoneKnob (zonePan, zonePanRange, 0.0f, {}, "The zone's place, left or right", [] (Sampler::Zone& z, float v) { z.pan = v; });
     zoneKnob (crossfade, crossfadeRange, 0.0f, "ms", "How much of a forward loop's end is crossfaded into what comes before its start",
               [] (Sampler::Zone& z, float v) { z.crossfade = v; });
-    root.setFormatter ([] (float v) { return Instrument::pitchName (juce::roundToInt (v)); });
+    root.setFormatter ([] (float v) { return Instrument::pitchName (torq::roundToInt (v)); });
     tune.setBipolar (true);
     zonePan.setBipolar (true);
 
@@ -832,7 +846,7 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
         }
     };
 
-    const auto toggle = [this] (SoundControls::LedToggle& t, const juce::String& tip, std::function<void (Sampler::Zone&, bool)> set)
+    const auto toggle = [this] (SoundControls::LedToggle& t, const torq::String& tip, std::function<void (Sampler::Zone&, bool)> set)
     {
         t.setTooltip (tip);
         zonePanel.addAndMakeVisible (t);
@@ -945,9 +959,9 @@ SamplerEditor::SamplerEditor (SamplerProcessor& p)
     wavePanel.addAndMakeVisible (open);
     wavePanel.addChildComponent (sf2PresetButton);
     wavePanel.addChildComponent (locateButton);
-    statusLine.setJustificationType (juce::Justification::centredRight);
-    statusLine.setFont (juce::FontOptions (12.0f));
-    statusLine.setColour (juce::Label::textColourId, Theme::dimText);
+    statusLine.setJustificationType (torq::Justification::centredRight);
+    statusLine.setFont (torq::FontOptions (12.0f));
+    statusLine.setColour (torq::Label::textColourId, Theme::dimText);
     statusLine.setInterceptsMouseClicks (false, false);
     wavePanel.addAndMakeVisible (statusLine);
 
@@ -972,7 +986,7 @@ std::vector<Knob*> SamplerEditor::allKnobs()
              &lfoRate, &lfoFade, &lfoPitch, &lfoFilter, &lfoLevel, &lfoPan, &level, &pan, &transpose, &fine, &bendRange, &glide, &wheel };
 }
 
-Knob* SamplerEditor::knob (const juce::String& name)
+Knob* SamplerEditor::knob (const torq::String& name)
 {
     for (auto* k : allKnobs())
         if (k->getLabel() == name)
@@ -983,7 +997,7 @@ Knob* SamplerEditor::knob (const juce::String& name)
 
 void SamplerEditor::select (int zone)
 {
-    const auto next = zoneList.empty() ? -1 : juce::jlimit (0, (int) zoneList.size() - 1, zone);
+    const auto next = zoneList.empty() ? -1 : torq::jlimit (0, (int) zoneList.size() - 1, zone);
 
     if (next != selectedZone)
     {
@@ -1000,7 +1014,7 @@ void SamplerEditor::setZones (std::vector<Sampler::Zone> changed)
 
 void SamplerEditor::changeSelected (const std::function<void (Sampler::Zone&)>& change)
 {
-    if (! juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
+    if (! torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
         return;
 
     auto changed = zoneList;
@@ -1012,20 +1026,20 @@ void SamplerEditor::readZones()
 {
     zoneList = sampler.getZones();
     seenVersion = sampler.getZonesVersion();
-    selectedZone = zoneList.empty() ? -1 : juce::jlimit (0, (int) zoneList.size() - 1, selectedZone);
+    selectedZone = zoneList.empty() ? -1 : torq::jlimit (0, (int) zoneList.size() - 1, selectedZone);
     showZone();
 }
 
 void SamplerEditor::showZone()
 {
-    const juce::ScopedValueSetter<bool> setting (showing, true);
+    const torq::ScopedValueSetter<bool> setting (showing, true);
     const auto how = sampler.getSlicing();
-    const auto has = juce::isPositiveAndBelow (selectedZone, (int) zoneList.size());
+    const auto has = torq::isPositiveAndBelow (selectedZone, (int) zoneList.size());
     const auto slices = how.on;
 
     mode.setIndex (slices ? 1 : 0, false);
     sliceSource.setIndex ((int) how.source, false);
-    sliceParts.setIndex (juce::jlimit (0, 5, (int) std::lround (std::log2 (juce::jmax (2, how.parts))) - 1), false);
+    sliceParts.setIndex (torq::jlimit (0, 5, (int) std::lround (std::log2 (torq::jmax (2, how.parts))) - 1), false);
     cutEachOther.setOn (how.cutEachOther, false);
     put (sensitivity, sensitivityRange, how.sensitivity);
     keysPanel.setTitle (slices ? "Slices" : "Keys");
@@ -1043,17 +1057,17 @@ void SamplerEditor::showZone()
         oneShot.setOn (z.oneShot, false);
         loopInRelease.setOn (z.loopInRelease, false);
         loopMode.setIndex (z.loop, false);
-        choke.setIndex (juce::jlimit (0, 8, z.choke), false);
+        choke.setIndex (torq::jlimit (0, 8, z.choke), false);
 
         if (z.sample != nullptr)
         {
-            status = z.sample->name + "  |  " + juce::String (z.sample->rate / 1000.0, 1) + " kHz " + (z.sample->audio.getNumChannels() > 1 ? "stereo" : "mono")
-                     + "  |  " + lengthText (*z.sample) + (slices ? "  |  slice " + juce::String (selectedZone + 1) + " of " + juce::String (zoneList.size()) + " on " + Instrument::pitchName (z.lowKey)
+            status = z.sample->name + "  |  " + torq::String (z.sample->rate / 1000.0, 1) + " kHz " + (z.sample->audio.getNumChannels() > 1 ? "stereo" : "mono")
+                     + "  |  " + lengthText (*z.sample) + (slices ? "  |  slice " + torq::String (selectedZone + 1) + " of " + torq::String (zoneList.size()) + " on " + Instrument::pitchName (z.lowKey)
                                                                  : "  |  root " + Instrument::pitchName (z.root));
         }
         else
         {
-            status = z.file != juce::File() ? z.file.getFileName() + " is missing" : juce::String ("No sample in this zone");
+            status = z.file != torq::File() ? z.file.getFileName() + " is missing" : torq::String ("No sample in this zone");
         }
     }
     else
@@ -1063,12 +1077,12 @@ void SamplerEditor::showZone()
 
     // What the mode and the zone leave nothing to do with is dimmed and takes no clicks.
     const auto loops = has && zoneList[(size_t) selectedZone].loop != 0 && ! zoneList[(size_t) selectedZone].oneShot;
-    const auto missing = has && zoneList[(size_t) selectedZone].sample == nullptr && zoneList[(size_t) selectedZone].file != juce::File();
+    const auto missing = has && zoneList[(size_t) selectedZone].sample == nullptr && zoneList[(size_t) selectedZone].file != torq::File();
 
-    for (auto* c : std::initializer_list<juce::Component*> { &root, &tune, &zoneLevel, &zonePan, &reverse, &oneShot, &choke, &removeButton })
+    for (auto* c : std::initializer_list<torq::Component*> { &root, &tune, &zoneLevel, &zonePan, &reverse, &oneShot, &choke, &removeButton })
         c->setEnabled (has);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &loopMode, &loopButton })
+    for (auto* c : std::initializer_list<torq::Component*> { &loopMode, &loopButton })
         c->setEnabled (has && ! slices && ! zoneList[(size_t) selectedZone].oneShot);
 
     crossfade.setEnabled (loops && zoneList[(size_t) selectedZone].loop == 1);
@@ -1085,25 +1099,25 @@ void SamplerEditor::showZone()
     for (auto* k : allKnobs())
         k->setAlpha (k->isEnabled() ? 1.0f : 0.4f);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &oneShot, &loopInRelease, &loopMode, &choke })
+    for (auto* c : std::initializer_list<torq::Component*> { &reverse, &oneShot, &loopInRelease, &loopMode, &choke })
         c->setAlpha (c->isEnabled() ? 1.0f : 0.4f);
 
-    statusLine.setText (status, juce::dontSendNotification);
+    statusLine.setText (status, torq::dontSendNotification);
     wave->setSample (has ? zoneList[(size_t) selectedZone].sample : nullptr);
     wave->repaint();
     keyMap->repaint();
     repaint();
 }
 
-void SamplerEditor::say (const juce::String& message)
+void SamplerEditor::say (const torq::String& message)
 {
     status = message;
-    statusLine.setText (status, juce::dontSendNotification);
+    statusLine.setText (status, torq::dontSendNotification);
 }
 
 bool SamplerEditor::loadSf2Preset (int presetIndex)
 {
-    if (! sf2BankFile.existsAsFile() || ! juce::isPositiveAndBelow (presetIndex, (int) sf2Presets.size()))
+    if (! sf2BankFile.existsAsFile() || ! torq::isPositiveAndBelow (presetIndex, (int) sf2Presets.size()))
         return false;
 
     const auto err = sampler.loadSf2 (sf2BankFile, presetIndex);
@@ -1115,11 +1129,11 @@ bool SamplerEditor::loadSf2Preset (int presetIndex)
 
     sf2PresetIndex = presetIndex;
     const auto& p = sf2Presets[(size_t) presetIndex];
-    sf2PresetButton.setButtonText (p.name.isNotEmpty() ? p.name : ("Preset " + juce::String (presetIndex + 1)));
+    sf2PresetButton.setButtonText (p.name.isNotEmpty() ? p.name : ("Preset " + torq::String (presetIndex + 1)));
     readZones();
     select (0);
     wave->showAll();
-    say ("Loaded " + p.name + " (" + juce::String ((int) zoneList.size()) + " zones) from " + sf2BankFile.getFileName() + ".");
+    say ("Loaded " + p.name + " (" + torq::String ((int) zoneList.size()) + " zones) from " + sf2BankFile.getFileName() + ".");
     return true;
 }
 
@@ -1128,44 +1142,44 @@ void SamplerEditor::showSf2Presets()
     if (sf2Presets.empty() || ! sf2BankFile.existsAsFile())
         return;
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     const bool groupByBank = sf2Presets.size() > 30;
 
     if (groupByBank)
     {
-        std::map<int, juce::PopupMenu> banks;
+        std::map<int, torq::PopupMenu> banks;
         for (int i = 0; i < (int) sf2Presets.size(); ++i)
         {
             const auto& p = sf2Presets[(size_t) i];
-            const auto label = juce::String (p.program).paddedLeft ('0', 3) + "  " + p.name;
+            const auto label = torq::String (p.program).paddedLeft ('0', 3) + "  " + p.name;
             banks[p.bank].addItem (i + 1, label, true, i == sf2PresetIndex);
         }
         for (auto& [bankNum, sub] : banks)
-            menu.addSubMenu ("Bank " + juce::String (bankNum).paddedLeft ('0', 3), sub);
+            menu.addSubMenu ("Bank " + torq::String (bankNum).paddedLeft ('0', 3), sub);
     }
     else
     {
         for (int i = 0; i < (int) sf2Presets.size(); ++i)
         {
             const auto& p = sf2Presets[(size_t) i];
-            const auto label = juce::String (p.bank).paddedLeft ('0', 3) + ":" + juce::String (p.program).paddedLeft ('0', 3) + "  " + p.name;
+            const auto label = torq::String (p.bank).paddedLeft ('0', 3) + ":" + torq::String (p.program).paddedLeft ('0', 3) + "  " + p.name;
             menu.addItem (i + 1, label, true, i == sf2PresetIndex);
         }
     }
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (sf2PresetButton),
-                        [safe = juce::Component::SafePointer<SamplerEditor> (this)] (int chosen)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (sf2PresetButton),
+                        [safe = torq::Component::SafePointer<SamplerEditor> (this)] (int chosen)
     {
         if (safe != nullptr && chosen > 0)
             safe->loadSf2Preset (chosen - 1);
     });
 }
 
-bool SamplerEditor::loadFile (const juce::File& file, int atKey)
+bool SamplerEditor::loadFile (const torq::File& file, int atKey)
 {
     if (file.hasFileExtension ("sf2"))
     {
-        juce::String listErr;
+        torq::String listErr;
         auto listed = Sf2Import::listPresets (file, listErr);
         const auto err = sampler.loadSf2 (file, 0);
         if (err.isNotEmpty())
@@ -1185,12 +1199,12 @@ bool SamplerEditor::loadFile (const juce::File& file, int atKey)
         readZones();
         select (0);
         wave->showAll();
-        say ("Loaded " + file.getFileName() + " (" + juce::String ((int) zoneList.size()) + " zones"
-             + (multi ? ", " + juce::String ((int) sf2Presets.size()) + " presets" : "") + ").");
+        say ("Loaded " + file.getFileName() + " (" + torq::String ((int) zoneList.size()) + " zones"
+             + (multi ? ", " + torq::String ((int) sf2Presets.size()) + " presets" : "") + ").");
         return true;
     }
 
-    sf2BankFile = juce::File();
+    sf2BankFile = torq::File();
     sf2Presets.clear();
     sf2PresetButton.setVisible (false);
     resized();
@@ -1208,11 +1222,11 @@ bool SamplerEditor::loadFile (const juce::File& file, int atKey)
         readZones();
         select (0);
         wave->showAll();
-        say ("Loaded " + file.getFileName() + " (" + juce::String ((int) zoneList.size()) + " zones).");
+        say ("Loaded " + file.getFileName() + " (" + torq::String ((int) zoneList.size()) + " zones).");
         return true;
     }
 
-    juce::String error;
+    torq::String error;
     const auto sample = Sampler::sharedSample (file, error);
 
     if (sample == nullptr)
@@ -1222,7 +1236,7 @@ bool SamplerEditor::loadFile (const juce::File& file, int atKey)
     }
 
     // On the key map a sound becomes a new zone; anywhere else it is the selected zone's sample.
-    const auto replace = atKey < 0 && juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? zoneList[(size_t) selectedZone].id : 0;
+    const auto replace = atKey < 0 && torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? zoneList[(size_t) selectedZone].id : 0;
     error = sampler.addSample (sample, file, replace, atKey);
 
     if (error.isNotEmpty())
@@ -1240,32 +1254,32 @@ bool SamplerEditor::loadFile (const juce::File& file, int atKey)
     return true;
 }
 
-bool SamplerEditor::isInterestedInFileDrag (const juce::StringArray& files)
+bool SamplerEditor::isInterestedInFileDrag (const torq::StringArray& files)
 {
     for (auto& f : files)
-        if (juce::File (f).hasFileExtension ("wav;wave;bwf;aif;aiff;aifc;flac;ogg;opus;mp3;m4a;caf;sfz;sf2;xpm"))
+        if (torq::File (f).hasFileExtension ("wav;wave;bwf;aif;aiff;aifc;flac;ogg;opus;mp3;m4a;caf;sfz;sf2;xpm"))
             return true;
 
     return false;
 }
 
-void SamplerEditor::filesDropped (const juce::StringArray& files, int x, int y)
+void SamplerEditor::filesDropped (const torq::StringArray& files, int x, int y)
 {
-    if (files.size() == 1 && juce::File (files[0]).hasFileExtension ("sfz;sf2;xpm"))
+    if (files.size() == 1 && torq::File (files[0]).hasFileExtension ("sfz;sf2;xpm"))
     {
-        loadFile (juce::File (files[0]));
+        loadFile (torq::File (files[0]));
         return;
     }
 
     // On the key map (playing keys, not slices) a sound lands as a new zone at the key under it.
-    const auto onKeys = keyMap->getScreenBounds().contains (localPointToGlobal (juce::Point<int> (x, y))) && ! showsSlices();
-    const auto key = onKeys ? keyMap->keyAt ((float) (localPointToGlobal (juce::Point<int> (x, y)).x - keyMap->getScreenX())) : -1;
+    const auto onKeys = keyMap->getScreenBounds().contains (localPointToGlobal (torq::Point<int> (x, y))) && ! showsSlices();
+    const auto key = onKeys ? keyMap->keyAt ((float) (localPointToGlobal (torq::Point<int> (x, y)).x - keyMap->getScreenX())) : -1;
 
-    juce::Array<juce::File> sounds;
+    torq::Array<torq::File> sounds;
 
     for (auto& f : files)
-        if (juce::File (f).hasFileExtension ("wav;wave;bwf;aif;aiff;aifc;flac;ogg;opus;mp3;m4a;caf"))
-            sounds.add (juce::File (f));
+        if (torq::File (f).hasFileExtension ("wav;wave;bwf;aif;aiff;aifc;flac;ogg;opus;mp3;m4a;caf"))
+            sounds.add (torq::File (f));
 
     if (sounds.size() == 1)
         loadFile (sounds[0], key);
@@ -1273,10 +1287,10 @@ void SamplerEditor::filesDropped (const juce::StringArray& files, int x, int y)
         loadFiles (sounds, key);
 }
 
-bool SamplerEditor::loadFiles (const juce::Array<juce::File>& files, int atKey)
+bool SamplerEditor::loadFiles (const torq::Array<torq::File>& files, int atKey)
 {
-    std::vector<std::pair<Sampler::SamplePtr, juce::File>> sounds;
-    juce::String error;
+    std::vector<std::pair<Sampler::SamplePtr, torq::File>> sounds;
+    torq::String error;
 
     for (auto& f : files)
         if (auto sample = Sampler::sharedSample (f, error))
@@ -1316,12 +1330,12 @@ void SamplerEditor::itemDropped (const SourceDetails& details)
     // A saved file as it stands is sampled where it is; anything else is written to the Samples folder first.
     auto file = sound->file;
 
-    if (file == juce::File())
+    if (file == torq::File())
     {
-        juce::String error;
+        torq::String error;
         file = Sampler::writeSample (sound->audio, sound->sampleRate, sound->name, sound->markers, error);
 
-        if (file == juce::File())
+        if (file == torq::File())
         {
             say (error);
             return;
@@ -1333,26 +1347,26 @@ void SamplerEditor::itemDropped (const SourceDetails& details)
 
 void SamplerEditor::chooseFile()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose a sound, SFZ, SF2 or MPC keygroup", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf;*.sfz;*.sf2;*.xpm");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::Component::SafePointer<SamplerEditor> (this)] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Choose a sound, SFZ, SF2 or MPC keygroup", torq::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf;*.sfz;*.sf2;*.xpm");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::Component::SafePointer<SamplerEditor> (this)] (const torq::FileChooser& c)
                           {
-                              if (safe != nullptr && c.getResult() != juce::File())
+                              if (safe != nullptr && c.getResult() != torq::File())
                                   safe->loadFile (c.getResult());
                           });
 }
 
 void SamplerEditor::locate()
 {
-    if (! juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
+    if (! torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
         return;
 
     const auto wanted = zoneList[(size_t) selectedZone].file;
-    chooser = std::make_unique<juce::FileChooser> ("Find " + wanted.getFileName(), wanted.getParentDirectory(), "*" + wanted.getFileExtension());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::Component::SafePointer<SamplerEditor> (this)] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Find " + wanted.getFileName(), wanted.getParentDirectory(), "*" + wanted.getFileExtension());
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::Component::SafePointer<SamplerEditor> (this)] (const torq::FileChooser& c)
                           {
-                              if (safe != nullptr && c.getResult() != juce::File())
+                              if (safe != nullptr && c.getResult() != torq::File())
                               {
                                   const auto found = safe->sampler.locate (c.getResult());
                                   safe->readZones();
@@ -1377,7 +1391,7 @@ void SamplerEditor::findPitch()
         z.tune = pitch.tune;
     });
 
-    if (juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()) && zoneList[(size_t) selectedZone].sample != nullptr
+    if (torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()) && zoneList[(size_t) selectedZone].sample != nullptr
         && ! Sampler::findPitch (*zoneList[(size_t) selectedZone].sample, zoneList[(size_t) selectedZone].span()).found)
     {
         say ("No clear pitch was found: the root is C4. Set it with the Root knob.");
@@ -1414,7 +1428,7 @@ void SamplerEditor::findLoop()
 
 void SamplerEditor::removeZone()
 {
-    if (! juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
+    if (! torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()))
         return;
 
     auto changed = zoneList;
@@ -1448,8 +1462,8 @@ void SamplerEditor::setSlices (bool on)
         return;
 
     how.on = on;
-    const auto sample = ! zoneList.empty() ? zoneList[juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? (size_t) selectedZone : 0].sample : nullptr;
-    const auto file = ! zoneList.empty() ? zoneList[juce::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? (size_t) selectedZone : 0].file : juce::File();
+    const auto sample = ! zoneList.empty() ? zoneList[torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? (size_t) selectedZone : 0].sample : nullptr;
+    const auto file = ! zoneList.empty() ? zoneList[torq::isPositiveAndBelow (selectedZone, (int) zoneList.size()) ? (size_t) selectedZone : 0].file : torq::File();
     sampler.setSlicing (how);
 
     if (sample != nullptr)
@@ -1480,6 +1494,44 @@ void SamplerEditor::timerCallback()
     if (sampler.getZonesVersion() != seenVersion)
         readZones();
 
+    // Auto-follow the sounding zone in multisample mode so the waveform playhead is always visible
+    // for the key being played (without fighting manual drags on the waveform or keymap).
+    if (! showsSlices() && ! zoneList.empty()
+        && ! (wave && wave->isMouseButtonDown()) && ! (keyMap && keyMap->isMouseButtonDown()))
+    {
+        const torq::uint32 selectedId = torq::isPositiveAndBelow (selectedZone, (int) zoneList.size())
+                                            ? zoneList[(size_t) selectedZone].id : 0u;
+        bool selectedSounding = false;
+        torq::uint32 activeZoneId = 0u;
+
+        for (const auto& reading : sampler.getEngine().getReadings())
+        {
+            if (reading.position.load (std::memory_order_relaxed) < 0.0f)
+                continue;
+            const auto zid = reading.zone.load (std::memory_order_relaxed);
+            if (zid == 0u) continue;
+            if (zid == selectedId) selectedSounding = true;
+            if (activeZoneId == 0u) activeZoneId = zid;
+        }
+
+        if (activeZoneId == 0u)
+        {
+            lastFollowedZoneId = 0u;
+        }
+        else if (! selectedSounding && activeZoneId != lastFollowedZoneId)
+        {
+            for (int i = 0; i < (int) zoneList.size(); ++i)
+            {
+                if (zoneList[(size_t) i].id == activeZoneId)
+                {
+                    lastFollowedZoneId = activeZoneId;
+                    select (i);
+                    break;
+                }
+            }
+        }
+    }
+
     for (auto* k : allKnobs())
         if (k->link().get() != nullptr)
             k->refresh();
@@ -1492,7 +1544,7 @@ void SamplerEditor::timerCallback()
     keyMap->repaint();
 }
 
-void SamplerEditor::paint (juce::Graphics& g)
+void SamplerEditor::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 
@@ -1500,10 +1552,10 @@ void SamplerEditor::paint (juce::Graphics& g)
     const auto brandCol = Theme::brandOrange();
     g.setColour (brandCol);
     g.fillRoundedRectangle ((float) top.getX(), (float) top.getY() + 7.0f, 3.0f, 16.0f, 1.5f);
-    const auto titleFont = juce::Font (juce::FontOptions (15.0f, juce::Font::bold));
+    const auto titleFont = torq::Font (torq::FontOptions (15.0f, torq::Font::bold));
     const float baseY = (float) top.getCentreY() + 5.0f;
     float x = (float) top.getX() + 10.0f;
-    juce::GlyphArrangement gTorq, gWave, gRest;
+    torq::GlyphArrangement gTorq, gWave, gRest;
     gTorq.addLineOfText (titleFont, "TORQ", x, baseY);
     const float torqW = gTorq.getBoundingBox (0, -1, true).getWidth();
     gWave.addLineOfText (titleFont, "WAVE", x + torqW + 1.5f, baseY);
@@ -1517,7 +1569,7 @@ void SamplerEditor::paint (juce::Graphics& g)
     gRest.draw (g);
 
     // The status keeps to the theme's colour when the theme changes.
-    statusLine.setColour (juce::Label::textColourId, Theme::dimText);
+    statusLine.setColour (torq::Label::textColourId, Theme::dimText);
 }
 
 void SamplerEditor::resized()
@@ -1526,7 +1578,7 @@ void SamplerEditor::resized()
 
     auto top = r.removeFromTop (30);
     mode.setBounds (top.withTrimmedLeft (176).removeFromLeft (120).reduced (0, 2));
-    presets.setBounds (top.removeFromRight (juce::jmax (360, top.getWidth() - 310)));
+    presets.setBounds (top.removeFromRight (torq::jmax (360, top.getWidth() - 310)));
     r.removeFromTop (8);
 
     wavePanel.setBounds (r.removeFromTop (200));
@@ -1589,9 +1641,9 @@ void SamplerEditor::resized()
         sensitivity.setBounds (c.removeFromLeft (w));
     }
 
-    const auto row = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> parts)
+    const auto row = [] (torq::Rectangle<int> area, std::initializer_list<torq::Component*> parts)
     {
-        const auto each = area.getWidth() / juce::jmax (1, (int) parts.size());
+        const auto each = area.getWidth() / torq::jmax (1, (int) parts.size());
 
         for (auto* p : parts)
             p->setBounds (area.removeFromLeft (each));
@@ -1622,7 +1674,7 @@ void SamplerEditor::resized()
 }
 
 //==============================================================================
-juce::AudioProcessorEditor* SamplerProcessor::createEditor()
+torq::AudioProcessorEditor* SamplerProcessor::createEditor()
 {
     return new SamplerEditor (*this);
 }

@@ -23,7 +23,7 @@ namespace Equalizer
     enum class Channel { all, mid, side, left, right };
 
     /** The channels' names in menu order: Stereo, Mid, Side, Left, Right. */
-    const juce::StringArray& channelNames();
+    const torq::StringArray& channelNames();
 
     struct Band
     {
@@ -124,17 +124,17 @@ namespace Equalizer
         std::vector<std::vector<float>> delays;
         std::vector<float*> pointers;
         int delayPos = 0, channelsPrepared = 0;
-        juce::AudioBuffer<float> swapped, junk;
+        torq::AudioBuffer<float> swapped, junk;
     };
 
     /** Runs the bands in linear phase over [start, end): the result lands where the audio was (the
         engine's delay taken off), with the impulse fed from up to taps frames of the audio before
         the range (kept as it was) and nothing rings past the range's end. Nullptr as apply. */
-    AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<Band>&);
+    AudioEdits::Snapshot applyLinearPhase (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<Band>&);
 
     /** Runs the bands, in order, over [start, end), each on the channels it works on. The filters first run over up
         to a second of the audio before the range, so the range starts as it would in a longer
         pass; that audio is kept as it was. Nothing rings past the range's end. Nullptr for no
         bands, a band that isn't valid or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<Band>&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<Band>&);
 }

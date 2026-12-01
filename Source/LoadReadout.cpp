@@ -18,10 +18,10 @@ void LoadReadout::refresh()
         baseline = 0;
 
     lastCount = reading.dropouts;
-    shownDropouts = juce::jmax (0, reading.dropouts - baseline);
+    shownDropouts = torq::jmax (0, reading.dropouts - baseline);
 
-    const auto percent = juce::roundToInt (juce::jlimit (0.0, 1.0, reading.load) * 100.0);
-    const auto next = "Load " + juce::String (percent) + "%  |  " + juce::String (shownDropouts) + (shownDropouts == 1 ? " dropout" : " dropouts");
+    const auto percent = torq::roundToInt (torq::jlimit (0.0, 1.0, reading.load) * 100.0);
+    const auto next = "Load " + torq::String (percent) + "%  |  " + torq::String (shownDropouts) + (shownDropouts == 1 ? " dropout" : " dropouts");
     const auto nextWarning = reading.load > 0.8 || shownDropouts > 0;
 
     if (next != text || nextWarning != warning)
@@ -38,14 +38,14 @@ void LoadReadout::resetDropouts()
     refresh();
 }
 
-void LoadReadout::paint (juce::Graphics& g)
+void LoadReadout::paint (torq::Graphics& g)
 {
     g.setColour (warning ? Theme::danger : Theme::dimText);
     g.setFont (14.0f);
-    g.drawText (text, getLocalBounds().reduced (4, 0), juce::Justification::centredRight, true);
+    g.drawText (text, getLocalBounds().reduced (4, 0), torq::Justification::centredRight, true);
 }
 
-void LoadReadout::mouseDown (const juce::MouseEvent&)
+void LoadReadout::mouseDown (const torq::MouseEvent&)
 {
     resetDropouts();
 }

@@ -60,7 +60,7 @@ namespace Decrypt
     /** A clip made ready to be matched. */
     struct Target
     {
-        juce::AudioBuffer<float> audio;     // one channel at 48 kHz, from just before the note starts, its peak at -6 dB
+        torq::AudioBuffer<float> audio;     // one channel at 48 kHz, from just before the note starts, its peak at -6 dB
         double pitchHz = 0.0;               // 0: none found, matched at middle C
         int note = 60;                      // the key it is rendered on, the nearest to its pitch
         std::vector<int> chord;             // the keys it is rendered on when it is several notes at once, lowest first; empty for one note
@@ -68,7 +68,7 @@ namespace Decrypt
         bool decays = false;                // it dies away by itself: matched with the key held, and silence after it
         Measures measures;
         SignalConsole::Signature signature;
-        juce::String problem;               // why it can't be matched; empty when it can
+        torq::String problem;               // why it can't be matched; empty when it can
     };
 
     /** The keys of a sound of several notes at once (one channel at 48 kHz), lowest first: each key's
@@ -78,10 +78,10 @@ namespace Decrypt
     std::vector<int> findChord (const float* mono, int length);
 
     /** A clip (any channels and rate) made a target. */
-    Target prepare (const juce::AudioBuffer<float>& clip, double sampleRate);
+    Target prepare (const torq::AudioBuffer<float>& clip, double sampleRate);
 
     /** A patch played as a target is: its effects off, the target's key held for as long, as long. */
-    juce::AudioBuffer<float> render (Synth&, const Patch&, const Target&);
+    torq::AudioBuffer<float> render (Synth&, const Patch&, const Target&);
 
     /** How loud the window auditions a candidate: its peak at -6 dB, as the target is levelled. */
     constexpr float auditionDb = -6.0f;
@@ -101,24 +101,24 @@ namespace Decrypt
     Levelled levelForKeys (const Patch&, const Target&);
 
     /** A render measured as the search measures it: its channels as one, at its peak. */
-    Measures measureRender (const juce::AudioBuffer<float>&);
+    Measures measureRender (const torq::AudioBuffer<float>&);
 
     /** A key's name, "A1". */
-    juce::String noteName (int note);
+    torq::String noteName (int note);
 
     /** A chord target's keys, "C#4 E4 B4"; empty for one note. */
-    juce::String chordName (const Target&);
+    torq::String chordName (const Target&);
 
     /** What a target is, in a line: "A1 (55.0 Hz), 1.82 s, attack 12 ms, ...". */
-    juce::String describe (const Target&);
+    torq::String describe (const Target&);
 
     /** Where a candidate differs from the target, by band (lows, low mids, high mids, highs) and by
         part of the note (attack, body, tail): the largest few, in dB. */
-    juce::String describeDifference (const Measures& target, const Measures& candidate);
+    torq::String describeDifference (const Measures& target, const Measures& candidate);
 
     /** A patch's settings that are not at their defaults, as the synth reads them, the effects left
         out; and the choices its tables, filters and shapes can take. */
-    juce::String describeSettings (Synth& rangesFrom, const Patch&);
+    torq::String describeSettings (Synth& rangesFrom, const Patch&);
 
     //==========================================================================
     struct Candidate
@@ -126,8 +126,8 @@ namespace Decrypt
         Patch patch;
         Distance distance { 1000.0f };      // not scored yet (or silent): as far as can be
         float lock = 0.0f;
-        juce::String from;                  // what it grew from: a factory patch's name, or "model: ..."
-        juce::uint32 address = 0;
+        torq::String from;                  // what it grew from: a factory patch's name, or "model: ..."
+        torq::uint32 address = 0;
         SignalConsole::Signature signature; // of its render
         std::shared_ptr<const Measures> measures;   // its sound as scored, for hearing it against another candidate's
     };
@@ -146,34 +146,34 @@ namespace Decrypt
             that hears, and only when the user has allowed it). */
         struct Brief
         {
-            juce::String target, best, difference, words;
+            torq::String target, best, difference, words;
             int round = 0;
             float lock = 0.0f;
-            const juce::AudioBuffer<float>* clip = nullptr;   // 48 kHz, one channel; start() only
+            const torq::AudioBuffer<float>* clip = nullptr;   // 48 kHz, one channel; start() only
         };
 
         /** Where to start: factory categories and patches to add to the starting set, and parts to
             firewall (keep as the start has them) in the variations. */
         struct Start
         {
-            juce::StringArray categories, patches;
+            torq::StringArray categories, patches;
             std::array<bool, SignalConsole::numParts> firewall {};
-            juce::String heard;   // what a model that hears said the clip is, when it was sent
+            torq::String heard;   // what a model that hears said the clip is, when it was sent
         };
 
         /** A change of structure to try on the best candidate: settings by ID, as plain values (a
             choice's index, 1 or 0 for a switch). */
         struct Change
         {
-            juce::String what;
+            torq::String what;
             EffectPresets::Values values;
         };
 
         /** What to call a patch it found, offered to the user to keep or refuse. */
         struct Name
         {
-            juce::String name, category, description;
-            std::array<juce::String, WaveSynth::numMacros> macros;
+            torq::String name, category, description;
+            std::array<torq::String, WaveSynth::numMacros> macros;
         };
 
         virtual Start start (const Brief&)                          { return {}; }
@@ -195,9 +195,9 @@ namespace Decrypt
 
     struct Options
     {
-        juce::uint32 seed = 1;
+        torq::uint32 seed = 1;
         bool factoryTablesOnly = false;     // never give oscillator 1 the clip's own Sampled table
-        juce::StringArray leaveOut;         // factory patches not to start from (tests)
+        torq::StringArray leaveOut;         // factory patches not to start from (tests)
         int rounds = 16;
         /** Rounds go on past `rounds` for as long as they come closer: the search ends when `patience`
             rounds in a row have raised the best lock by less than a tenth of a point (0.012 dB), or at
@@ -205,14 +205,14 @@ namespace Decrypt
         bool untilSettled = false;
         int patience = 6, maxRounds = 64;
         int threads = 0;                    // 0: about half the cores
-        juce::String words;                 // what the user said it is ("a reese"), for the advisor
+        torq::String words;                 // what the user said it is ("a reese"), for the advisor
         std::shared_ptr<Advisor> advisor;   // none: the search alone
         /** A search carried on: these patches (an earlier search's best) are where it starts, in place
             of the factory patches, and its rounds take smaller steps. Empty: a search from the start. */
         std::vector<Patch> resume;
         /** What each of those grew from (Candidate::from), in the same order, so that the lines the
             last search kept apart stay apart; where there is none, "the last search". */
-        juce::StringArray resumeFrom;
+        torq::StringArray resumeFrom;
         /** Also include the nine-oscillator Complex patches in the initial search pool (keeping
             oscillators 4 to 9 on Complex candidates). */
         bool includeComplex = false;
@@ -260,13 +260,13 @@ namespace Decrypt
         int rendered = 0, round = 0, rounds = 0;
         double seconds = 0.0;
         bool finished = false, stopped = false;
-        juce::String stage;                 // "Factory patches", "Round 3 of 12", "Done"
+        torq::String stage;                 // "Factory patches", "Round 3 of 12", "Done"
         bool noCloser = false;              // it ended because no round came closer (untilSettled), not at a set last round
         /** How far each part has settled, 0 to 1: how closely the twelve nearest (the search's own, not those shown) agree on its settings
             (1 when they all have the same). The effects are off while matching: always 0. */
         std::array<float, SignalConsole::numParts> settled {};
         /** What the advisor proposed and what came of it, oldest first. Empty without one. */
-        juce::StringArray model;
+        torq::StringArray model;
     };
 
     /** A search, on threads of its own. Started on the message thread; onChange is called there as
@@ -295,18 +295,18 @@ namespace Decrypt
         class Helper;
         void run (const std::function<bool()>& shouldStop);
         std::vector<Candidate> score (std::vector<Candidate> jobs, const Target&, const std::function<bool()>& shouldStop, bool keepMeasures = true);
-        void publish (std::vector<Candidate> merged, int round, const juce::String& stage, bool finished, bool stopped, Synth&, bool noCloser = false);
+        void publish (std::vector<Candidate> merged, int round, const torq::String& stage, bool finished, bool stopped, Synth&, bool noCloser = false);
         void growChain (const Candidate& best, bool last, Synth&);
         Advisor::Brief briefFor (const std::vector<Candidate>& best, int round, Synth&) const;
 
         const Target target;
         const Options options;
         std::shared_ptr<const WaveTables::Sampled> clipTable;
-        mutable juce::CriticalSection lock;
+        mutable torq::CriticalSection lock;
         Progress progress;
-        juce::StringArray modelLog;         // the search thread's; copied into progress
+        torq::StringArray modelLog;         // the search thread's; copied into progress
         std::vector<Link> chain;            // the search thread's; copied into progress
-        std::map<juce::String, Candidate> lines;   // the search thread's: the nearest of each line, by what it grew from
+        std::map<torq::String, Candidate> lines;   // the search thread's: the nearest of each line, by what it grew from
         void noteLines (const std::vector<Candidate>& scored, const Candidate* nearest);
         std::vector<Candidate> shownOf (const std::vector<Candidate>& working) const;
         std::vector<Measures> linkMeasures; // each link's sound, for the next to be heard against
@@ -317,6 +317,6 @@ namespace Decrypt
         std::unique_ptr<Runner> runner;
         std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Search)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Search)
     };
 }

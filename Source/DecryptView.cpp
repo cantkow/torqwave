@@ -7,8 +7,8 @@
 
 namespace SoundDrops
 {
-    std::function<bool (const juce::var&)> isSound;
-    std::function<std::optional<Sound> (const juce::var&, double)> soundOf;
+    std::function<bool (const torq::var&)> isSound;
+    std::function<std::optional<Sound> (const torq::var&, double)> soundOf;
 }
 
 using namespace SignalConsoleDrawing;
@@ -17,23 +17,23 @@ using namespace Decrypt;
 namespace
 {
 
-    const juce::StringArray& sectorLabels()
+    const torq::StringArray& sectorLabels()
     {
-        static const juce::StringArray n { "OSCILLATORS", "FILTER", "ENVELOPES", "MODULATION", "EFFECTS" };
+        static const torq::StringArray n { "OSCILLATORS", "FILTER", "ENVELOPES", "MODULATION", "EFFECTS" };
         return n;
     }
 
     /** The signal's colour, the theme's second colour beside the accent. */
-    juce::Colour signal()       { return Theme::warn; }
+    torq::Colour signal()       { return Theme::warn; }
 
     /** How far out a lock is drawn, as a share of the scope's radius: 75 % on the inner ring (a third),
         25 % on the outer. */
-    float reachOf (float lock)  { return juce::jlimit (0.2f, 1.04f, (100.0f - lock) / 75.0f); }
+    float reachOf (float lock)  { return torq::jlimit (0.2f, 1.04f, (100.0f - lock) / 75.0f); }
 
-    juce::String timeText (double seconds)
+    torq::String timeText (double seconds)
     {
-        const auto s = juce::roundToInt (seconds);
-        return juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2);
+        const auto s = torq::roundToInt (seconds);
+        return torq::String (s / 60) + ":" + torq::String (s % 60).paddedLeft ('0', 2);
     }
 
     /** The part a candidate's settings differ from the best's in most (by their share of each
@@ -133,12 +133,12 @@ bool DecryptView::saveName (bool replace)
     facts.category = category;
     facts.source = clipName;
     facts.lock = takenLock;
-    facts.taken = juce::Time::getCurrentTime();
+    facts.taken = torq::Time::getCurrentTime();
 
     if (const auto why = replace ? store.whyNot (name, name) : store.whyNot (name); why.isNotEmpty() || ! store.save (synth, name, replace, facts))
     {
         replacing = false;
-        namingNote = why.isNotEmpty() ? why : juce::String ("It couldn't be written to the presets folder.");
+        namingNote = why.isNotEmpty() ? why : torq::String ("It couldn't be written to the presets folder.");
         layout();
         repaint();
         return false;
@@ -180,18 +180,18 @@ DecryptView::~DecryptView()
         stop();
 }
 
-bool DecryptView::isInterestedInFileDrag (const juce::StringArray& files)
+bool DecryptView::isInterestedInFileDrag (const torq::StringArray& files)
 {
-    return files.size() == 1 && juce::File (files[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;m4a;caf");
+    return files.size() == 1 && torq::File (files[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;m4a;caf");
 }
 
-void DecryptView::fileDragEnter (const juce::StringArray&, int, int)    { dragOver = true; repaint(); }
-void DecryptView::fileDragExit (const juce::StringArray&)               { dragOver = false; repaint(); }
+void DecryptView::fileDragEnter (const torq::StringArray&, int, int)    { dragOver = true; repaint(); }
+void DecryptView::fileDragExit (const torq::StringArray&)               { dragOver = false; repaint(); }
 
-void DecryptView::filesDropped (const juce::StringArray& files, int, int)
+void DecryptView::filesDropped (const torq::StringArray& files, int, int)
 {
     dragOver = false;
-    decryptFile (juce::File (files[0]));
+    decryptFile (torq::File (files[0]));
 }
 
 bool DecryptView::isInterestedInDragSource (const SourceDetails& d)   { return SoundDrops::accepts (d.description); }
@@ -211,11 +211,11 @@ void DecryptView::itemDropped (const SourceDetails& d)
     repaint();
 }
 
-bool DecryptView::decryptFile (const juce::File& file)
+bool DecryptView::decryptFile (const torq::File& file)
 {
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     formats.registerBasicFormats();
-    const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    const std::unique_ptr<torq::AudioFormatReader> reader (formats.createReaderFor (file));
 
     if (reader == nullptr || reader->lengthInSamples <= 0)
     {
@@ -225,13 +225,13 @@ bool DecryptView::decryptFile (const juce::File& file)
     }
 
     // Up to ten seconds: the note is found in it, and four seconds of it from there are matched.
-    const auto length = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
-    juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
+    const auto length = (int) torq::jmin (reader->lengthInSamples, (torq::int64) (reader->sampleRate * 10.0));
+    torq::AudioBuffer<float> audio ((int) torq::jmin (2u, reader->numChannels), length);
     reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
     return decrypt (audio, reader->sampleRate, file.getFileNameWithoutExtension());
 }
 
-bool DecryptView::decrypt (const juce::AudioBuffer<float>& audio, double sampleRate, const juce::String& name)
+bool DecryptView::decrypt (const torq::AudioBuffer<float>& audio, double sampleRate, const torq::String& name)
 {
     auto target = prepare (audio, sampleRate);
 
@@ -261,7 +261,7 @@ bool DecryptView::decrypt (const juce::AudioBuffer<float>& audio, double sampleR
     if (plays > 0)
     {
         // A sound played cuts the one before: silence cuts the last sound's audition.
-        juce::AudioBuffer<float> silence (1, 64);
+        torq::AudioBuffer<float> silence (1, 64);
         silence.clear();
         synth.getConsole().play (silence, rate);
     }
@@ -287,7 +287,7 @@ bool DecryptView::again()
 
     // From the one chosen, if one was: taken, or on the keys. Otherwise from all those shown.
     std::vector<SignalConsole::Patch> from;
-    juce::StringArray grewFrom;     // what each grew from: the lines the last pass kept apart stay apart
+    torq::StringArray grewFrom;     // what each grew from: the lines the last pass kept apart stay apart
     std::optional<Link> picked;
 
     if (chosen.has_value())
@@ -296,7 +296,7 @@ bool DecryptView::again()
         grewFrom.add (chosen->from);
         picked = chosen;
     }
-    else if (juce::isPositiveAndBelow (onKeys, (int) progress.best.size()))
+    else if (torq::isPositiveAndBelow (onKeys, (int) progress.best.size()))
     {
         from.push_back (progress.best[(size_t) onKeys].patch);
         grewFrom.add (progress.best[(size_t) onKeys].from);
@@ -326,7 +326,7 @@ bool DecryptView::again()
     return true;
 }
 
-void DecryptView::begin (Decrypt::Target target, std::vector<SignalConsole::Patch> resume, juce::StringArray resumeFrom)
+void DecryptView::begin (Decrypt::Target target, std::vector<SignalConsole::Patch> resume, torq::StringArray resumeFrom)
 {
     problem = {};
     ended = {};
@@ -363,7 +363,7 @@ void DecryptView::begin (Decrypt::Target target, std::vector<SignalConsole::Patc
     options.factoryTablesOnly = tablesOnly;
     options.words = words.getText().trim();
     options.advisor = makeAdvisor();
-    options.seed = (SignalConsole::addressOf (before) + (juce::uint32) (passes - 1) * 0x9e3779b9u) | 1u;   // other variations each pass
+    options.seed = (SignalConsole::addressOf (before) + (torq::uint32) (passes - 1) * 0x9e3779b9u) | 1u;   // other variations each pass
     options.resume = std::move (resume);
     options.resumeFrom = std::move (resumeFrom);
 
@@ -409,7 +409,7 @@ void DecryptView::take()
         return;
 
     // A link gone back to is on the keys already: Take keeps it.
-    if (juce::isPositiveAndBelow (keysLink, (int) chain.size()) && ! restored)
+    if (torq::isPositiveAndBelow (keysLink, (int) chain.size()) && ! restored)
     {
         search->stop();
         restored = true;
@@ -446,15 +446,15 @@ void DecryptView::take()
             namer->cancel();
 
         namer = advisor;
-        juce::Timer::callAfterDelay (30000, [late = std::weak_ptr<Advisor> (advisor)] { if (auto a = late.lock()) a->cancel(); });
-        juce::Thread::launch (juce::Thread::Priority::low, [advisor, brief, address = c->address, weak = std::weak_ptr<std::atomic<bool>> (alive), safe = juce::Component::SafePointer<DecryptView> (this)]
+        torq::Timer::callAfterDelay (30000, [late = std::weak_ptr<Advisor> (advisor)] { if (auto a = late.lock()) a->cancel(); });
+        torq::Thread::launch (torq::Thread::Priority::low, [advisor, brief, address = c->address, weak = std::weak_ptr<std::atomic<bool>> (alive), safe = torq::Component::SafePointer<DecryptView> (this)]
         {
             auto name = advisor->name (brief);
 
             if (name.name.trim().isEmpty())
                 return;
 
-            juce::MessageManager::callAsync ([name, address, weak, safe]
+            torq::MessageManager::callAsync ([name, address, weak, safe]
             {
                 if (const auto a = weak.lock(); a != nullptr && a->load() && safe != nullptr && safe->offerFor == address)
                 {
@@ -496,7 +496,7 @@ void DecryptView::useOfferedName (bool use)
     repaint();
 }
 
-void DecryptView::finish (const juce::String& how)
+void DecryptView::finish (const torq::String& how)
 {
     ended = how;
     stopTimer();
@@ -509,10 +509,10 @@ const Candidate* DecryptView::shown() const
 {
     const auto& best = progress.best;
 
-    if (juce::isPositiveAndBelow (hovered, (int) best.size()))
+    if (torq::isPositiveAndBelow (hovered, (int) best.size()))
         return &best[(size_t) hovered];
 
-    if (juce::isPositiveAndBelow (onKeys, (int) best.size()))
+    if (torq::isPositiveAndBelow (onKeys, (int) best.size()))
         return &best[(size_t) onKeys];
 
     return best.empty() ? nullptr : &best.front();
@@ -534,7 +534,7 @@ void DecryptView::hear (int candidate)
         return;
     }
 
-    if (juce::isPositiveAndBelow (candidate, (int) progress.best.size()))
+    if (torq::isPositiveAndBelow (candidate, (int) progress.best.size()))
         hearPatch (progress.best[(size_t) candidate].patch);
 }
 
@@ -576,12 +576,12 @@ void DecryptView::setMoved (size_t index)
     }
 
     for (int part = 0; part < SignalConsole::effects; ++part)
-        link.moved[(size_t) part] = count[(size_t) part] > 0 ? juce::jlimit (0.0f, 1.0f, 6.0f * sum[(size_t) part] / (float) count[(size_t) part]) : 0.0f;
+        link.moved[(size_t) part] = count[(size_t) part] > 0 ? torq::jlimit (0.0f, 1.0f, 6.0f * sum[(size_t) part] / (float) count[(size_t) part]) : 0.0f;
 }
 
-juce::String DecryptView::stepChange (int index) const
+torq::String DecryptView::stepChange (int index) const
 {
-    if (! juce::isPositiveAndBelow (index, (int) chain.size()))
+    if (! torq::isPositiveAndBelow (index, (int) chain.size()))
         return {};
 
     const auto& link = chain[(size_t) index];
@@ -595,12 +595,12 @@ juce::String DecryptView::stepChange (int index) const
     std::sort (order.begin(), order.end(), [&link] (int a, int b) { return link.moved[(size_t) a] > link.moved[(size_t) b]; });
     const auto name = [] (int part) { return SignalConsole::partNames()[part].toLowerCase(); };
     const auto most = link.moved[(size_t) order[0]], next = link.moved[(size_t) order[1]];
-    const auto since = "from step " + juce::String (index) + ": ";
+    const auto since = "from step " + torq::String (index) + ": ";
 
     if (most < 0.005f)
         return since + "almost nothing moved";
 
-    return since + name (order[0]) + (next >= most * 0.5f ? " and " + name (order[1]) : juce::String()) + " moved most";
+    return since + name (order[0]) + (next >= most * 0.5f ? " and " + name (order[1]) : torq::String()) + " moved most";
 }
 
 void DecryptView::addTestLinks (int count)
@@ -665,7 +665,7 @@ void DecryptView::growChain()
 
 void DecryptView::hearLink (int index)
 {
-    if (! juce::isPositiveAndBelow (index, (int) chain.size()))
+    if (! torq::isPositiveAndBelow (index, (int) chain.size()))
         return;
 
     heardLink = index;
@@ -673,7 +673,7 @@ void DecryptView::hearLink (int index)
     repaint();
 }
 
-int DecryptView::linkAt (juce::Point<float> p) const
+int DecryptView::linkAt (torq::Point<float> p) const
 {
     for (int i = (int) chain.size(); --i >= 0;)
         if (chain[(size_t) i].at.contains (p))
@@ -738,13 +738,13 @@ void DecryptView::ChainPlayer::timerCallback()
 
     ++next;
     // Each for as long as the note, and a breath.
-    startTimer (juce::roundToInt (1000.0 * (double) view.search->getTarget().audio.getNumSamples() / rate) + 350);
+    startTimer (torq::roundToInt (1000.0 * (double) view.search->getTarget().audio.getNumSamples() / rate) + 350);
     view.repaint();
 }
 
 void DecryptView::goBackTo (int index)
 {
-    if (search == nullptr || ! juce::isPositiveAndBelow (index, (int) chain.size()))
+    if (search == nullptr || ! torq::isPositiveAndBelow (index, (int) chain.size()))
         return;
 
     chainPlayer.stopTimer();
@@ -761,19 +761,19 @@ void DecryptView::goBackTo (int index)
     selectedLink = index;
     restored = false;
     onKeys = -1;
-    finish ("STEP " + juce::String (index + 1));
+    finish ("STEP " + torq::String (index + 1));
 }
 
-void DecryptView::putOnKeys (const SignalConsole::Patch& patch, const juce::String& name)
+void DecryptView::putOnKeys (const SignalConsole::Patch& patch, const torq::String& name)
 {
     // As loud on the keys as it was heard here: the search matched it at its peak, not at its level.
     auto levelled = levelForKeys (patch, search->getTarget());
     levelled.patch.name = name;
     SignalConsole::apply (synth, levelled.patch);
     keysDb = levelled.afterDb;
-    levelNote = levelled.ranOut ? "on the keys " + juce::String (std::abs (levelled.afterDb - auditionDb), 1) + " dB "
+    levelNote = levelled.ranOut ? "on the keys " + torq::String (std::abs (levelled.afterDb - auditionDb), 1) + " dB "
                                       + (levelled.afterDb < auditionDb ? "quieter" : "louder") + " than heard: Amp Level at its end"
-                                : juce::String();
+                                : torq::String();
     repaint();
 }
 
@@ -786,19 +786,19 @@ void DecryptView::hearPatch (const SignalConsole::Patch& heard)
     renders.removeAllJobs (false, 0);
     // A copy of the target: Again or a new clip replaces the search while a render may still run.
     // The newest audition is the one heard: an older one still being rendered when it is asked for is dropped.
-    renders.addJob ([patch = heard, target = std::make_shared<const Target> (search->getTarget()), safe = juce::Component::SafePointer<DecryptView> (this),
+    renders.addJob ([patch = heard, target = std::make_shared<const Target> (search->getTarget()), safe = torq::Component::SafePointer<DecryptView> (this),
                      weak = std::weak_ptr<std::atomic<bool>> (alive), of = soundCount, asked = ++auditions]
     {
         Synth player;
         player.setPlayConfigDetails (0, 2, rate, 512);
         player.setNonRealtime (true);
-        auto audio = std::make_shared<juce::AudioBuffer<float>> (render (player, patch, *target));
+        auto audio = std::make_shared<torq::AudioBuffer<float>> (render (player, patch, *target));
         const auto peak = audio->getMagnitude (0, audio->getNumSamples());
 
         if (peak > 1.0e-6f)
             audio->applyGain (0.5f / peak);   // as loud as the signal is played
 
-        juce::MessageManager::callAsync ([audio, safe, weak, of, asked]
+        torq::MessageManager::callAsync ([audio, safe, weak, of, asked]
         {
             if (const auto a = weak.lock(); a != nullptr && a->load() && safe != nullptr && safe->soundCount == of && safe->auditions == asked)   // not after another sound, or a newer audition
             {
@@ -837,7 +837,7 @@ void DecryptView::timerCallback()
     if (drifting)
         layout();
 
-    if (! search->isRunning() && ! drifting && juce::exactlyEqual (shownLock, target))
+    if (! search->isRunning() && ! drifting && torq::exactlyEqual (shownLock, target))
         stopTimer();
 
     repaint();
@@ -849,12 +849,12 @@ void DecryptView::resized()
     strip = b.removeFromBottom (60.0f).reduced (8.0f, 5.0f);   // the chain, across the page
     panel = b.withTrimmedLeft (b.getWidth() - 320.0f).reduced (4.0f, 8.0f);
     const auto scope = b.withTrimmedRight (328.0f);
-    radius = juce::jmin ((scope.getWidth() - 110.0f) * 0.5f, (scope.getHeight() - 54.0f - 64.0f - 24.0f) * 0.5f);
+    radius = torq::jmin ((scope.getWidth() - 110.0f) * 0.5f, (scope.getHeight() - 54.0f - 64.0f - 24.0f) * 0.5f);
     centre = { scope.getCentreX(), 58.0f + radius };
     const auto y = b.getBottom() - 30.0f;
     chooseChip = { scope.getX() + 24.0f, y - 12.0f, 150.0f, 24.0f };
     tablesChip = { chooseChip.getRight() + 10.0f, y - 12.0f, 230.0f, 24.0f };
-    words.setBounds (juce::Rectangle<float> (tablesChip.getRight() + 12.0f, y - 12.0f, juce::jmax (80.0f, scope.getRight() - tablesChip.getRight() - 36.0f), 24.0f).toNearestInt());
+    words.setBounds (torq::Rectangle<float> (tablesChip.getRight() + 12.0f, y - 12.0f, torq::jmax (80.0f, scope.getRight() - tablesChip.getRight() - 36.0f), 24.0f).toNearestInt());
     words.setVisible (makeAdvisor() != nullptr);
     layout();
 }
@@ -896,18 +896,18 @@ void DecryptView::layout()
         const auto s = sectorOf[i];
         const auto count = inSector[(size_t) s], n = placed[(size_t) s]++;
         const auto angle = sectorMiddle (s) + (((float) n + 0.5f) / (float) count - 0.5f) * 0.8f * tau / (float) SignalConsole::numParts;
-        const auto r = juce::jmax (radius * shownRadius[i], 52.0f * k + 20.0f * k);
+        const auto r = torq::jmax (radius * shownRadius[i], 52.0f * k + 20.0f * k);
 
         // Each has room of its own for its signature and the lock under it: one that would lie over another already
         // placed (or over the signal in the middle) steps round its ring, a little further each way, and only if the
         // ring is full there, out to the next.
-        const auto at = [&] (float a, float out) { return centre + juce::Point<float> (std::cos (a), std::sin (a)) * (r + out); };
-        const auto free = [&] (juce::Point<float> p)
+        const auto at = [&] (float a, float out) { return centre + torq::Point<float> (std::cos (a), std::sin (a)) * (r + out); };
+        const auto free = [&] (torq::Point<float> p)
         {
             const auto room = roomOf (p);
             return room.getCentre().getDistanceFrom (centre) <= radius * 1.08f
-                   && ! room.intersects (juce::Rectangle<float> (92.0f * k, 92.0f * k).withCentre (centre))
-                   && std::none_of (places.begin(), places.begin() + (std::ptrdiff_t) i, [&] (juce::Point<float> other) { return roomOf (other).intersects (room); });
+                   && ! room.intersects (torq::Rectangle<float> (92.0f * k, 92.0f * k).withCentre (centre))
+                   && std::none_of (places.begin(), places.begin() + (std::ptrdiff_t) i, [&] (torq::Point<float> other) { return roomOf (other).intersects (room); });
         };
 
         places[i] = at (angle, 0.0f);
@@ -932,31 +932,31 @@ void DecryptView::layout()
     {
         const auto inner = strip.reduced (12.0f, 9.0f);
         const auto n = (int) chain.size();
-        playChip = n == 0 ? juce::Rectangle<float>() : juce::Rectangle<float> (inner.getX() + 58.0f, inner.getCentreY() - 12.0f, 46.0f, 24.0f);
-        signalTile = n == 0 ? juce::Rectangle<float>() : juce::Rectangle<float> (playChip.getRight() + 10.0f, inner.getY(), 60.0f, inner.getHeight());
+        playChip = n == 0 ? torq::Rectangle<float>() : torq::Rectangle<float> (inner.getX() + 58.0f, inner.getCentreY() - 12.0f, 46.0f, 24.0f);
+        signalTile = n == 0 ? torq::Rectangle<float>() : torq::Rectangle<float> (playChip.getRight() + 10.0f, inner.getY(), 60.0f, inner.getHeight());
         const auto area = inner.withLeft (signalTile.getRight() + 8.0f);
         const auto gap = 4.0f, narrowest = 24.0f;
-        const auto width = n > 0 ? juce::jlimit (narrowest, 64.0f, (area.getWidth() - gap * (float) (n - 1)) / (float) n) : 0.0f;
-        const auto total = (float) n * width + gap * (float) juce::jmax (0, n - 1);
-        stripScroll = juce::jlimit (0.0f, juce::jmax (0.0f, total - area.getWidth()), stripScroll);
+        const auto width = n > 0 ? torq::jlimit (narrowest, 64.0f, (area.getWidth() - gap * (float) (n - 1)) / (float) n) : 0.0f;
+        const auto total = (float) n * width + gap * (float) torq::jmax (0, n - 1);
+        stripScroll = torq::jlimit (0.0f, torq::jmax (0.0f, total - area.getWidth()), stripScroll);
 
         for (int i = 0; i < n; ++i)
         {
-            const juce::Rectangle<float> tile (area.getX() + (float) i * (width + gap) - stripScroll, area.getY(), width, area.getHeight());
-            chain[(size_t) i].at = tile.getX() >= area.getX() - 0.5f && tile.getRight() <= area.getRight() + 0.5f ? tile : juce::Rectangle<float>();
+            const torq::Rectangle<float> tile (area.getX() + (float) i * (width + gap) - stripScroll, area.getY(), width, area.getHeight());
+            chain[(size_t) i].at = tile.getX() >= area.getX() - 0.5f && tile.getRight() <= area.getRight() + 0.5f ? tile : torq::Rectangle<float>();
         }
 
         // The same links as a path on the scope: each as far out as its lock, a step round from the one before.
-        const auto step = juce::jmin (tau / 16.0f, tau * 0.7f / (float) juce::jmax (1, n - 1));
+        const auto step = torq::jmin (tau / 16.0f, tau * 0.7f / (float) torq::jmax (1, n - 1));
 
         for (int i = 0; i < n; ++i)
         {
             const auto angle = tau * 0.39f + (float) i * step;
-            auto r = juce::jmax (radius * reachOf (chain[(size_t) i].lock), 72.0f * k);
-            const auto at = [&] { return centre + juce::Point<float> (std::cos (angle), std::sin (angle)) * r; };
+            auto r = torq::jmax (radius * reachOf (chain[(size_t) i].lock), 72.0f * k);
+            const auto at = [&] { return centre + torq::Point<float> (std::cos (angle), std::sin (angle)) * r; };
 
             // Never on a candidate or its lock (both sit on the inner ring from 85 % up): a node there steps outward, to a place of its own.
-            for (int tries = 0; tries < 10 && std::any_of (places.begin(), places.end(), [&] (juce::Point<float> place) { return roomOf (place).expanded (10.0f * k).contains (at()); }); ++tries)
+            for (int tries = 0; tries < 10 && std::any_of (places.begin(), places.end(), [&] (torq::Point<float> place) { return roomOf (place).expanded (10.0f * k).contains (at()); }); ++tries)
                 r += 12.0f * k;
 
             chain[(size_t) i].node = at();
@@ -979,17 +979,17 @@ void DecryptView::layout()
     againChip = { takeChip.getRight() + 8.0f, stopChip.getY(), 72.0f, 26.0f };
 }
 
-juce::Rectangle<float> DecryptView::roomOf (juce::Point<float> place) const
+torq::Rectangle<float> DecryptView::roomOf (torq::Point<float> place) const
 {
     // A candidate's signature (its spokes reach a little past its ring) and the lock printed under it.
     const auto nodeRadius = 15.0f * radius / 236.0f;
-    const auto half = juce::jmax (nodeRadius + 4.0f, 18.0f);
+    const auto half = torq::jmax (nodeRadius + 4.0f, 18.0f);
     return { place.x - half, place.y - nodeRadius - 4.0f, half * 2.0f, nodeRadius * 2.0f + 4.0f + 20.0f };
 }
 
-std::vector<juce::Rectangle<float>> DecryptView::candidateRooms() const
+std::vector<torq::Rectangle<float>> DecryptView::candidateRooms() const
 {
-    std::vector<juce::Rectangle<float>> rooms;
+    std::vector<torq::Rectangle<float>> rooms;
 
     for (auto p : places)
         rooms.push_back (roomOf (p));
@@ -997,12 +997,12 @@ std::vector<juce::Rectangle<float>> DecryptView::candidateRooms() const
     return rooms;
 }
 
-juce::Point<float> DecryptView::candidateCentre (int index) const
+torq::Point<float> DecryptView::candidateCentre (int index) const
 {
-    return juce::isPositiveAndBelow (index, (int) places.size()) ? places[(size_t) index] : centre;
+    return torq::isPositiveAndBelow (index, (int) places.size()) ? places[(size_t) index] : centre;
 }
 
-int DecryptView::candidateAt (juce::Point<float> p) const
+int DecryptView::candidateAt (torq::Point<float> p) const
 {
     const auto k = radius / 236.0f;
     auto nearest = -2;
@@ -1022,7 +1022,7 @@ int DecryptView::candidateAt (juce::Point<float> p) const
     return p.getDistanceFrom (centre) < 46.0f * k ? -1 : -2;
 }
 
-void DecryptView::mouseMove (const juce::MouseEvent& e)
+void DecryptView::mouseMove (const torq::MouseEvent& e)
 {
     const auto now = candidateAt (e.position);
 
@@ -1033,13 +1033,13 @@ void DecryptView::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void DecryptView::mouseExit (const juce::MouseEvent&)
+void DecryptView::mouseExit (const torq::MouseEvent&)
 {
     hovered = -2;
     repaint();
 }
 
-void DecryptView::mouseDown (const juce::MouseEvent& e)
+void DecryptView::mouseDown (const torq::MouseEvent& e)
 {
     const auto p = e.position;
 
@@ -1048,9 +1048,9 @@ void DecryptView::mouseDown (const juce::MouseEvent& e)
 
     if (chooseChip.contains (p))
     {
-        chooser = std::make_unique<juce::FileChooser> ("Choose one note to decrypt", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf");
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [safe = juce::Component::SafePointer<DecryptView> (this)] (const juce::FileChooser& c)
+        chooser = std::make_unique<torq::FileChooser> ("Choose one note to decrypt", torq::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.caf");
+        chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                              [safe = torq::Component::SafePointer<DecryptView> (this)] (const torq::FileChooser& c)
                               {
                                   if (safe != nullptr && c.getResult().existsAsFile())
                                       safe->decryptFile (c.getResult());
@@ -1080,7 +1080,7 @@ void DecryptView::mouseDown (const juce::MouseEvent& e)
     if (naming && categoryChip.contains (p))
     {
         // The category it is saved under: none, or one of the synth's own.
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         menu.addItem (1, "No category", true, category.isEmpty());
         menu.addSeparator();
         const auto& all = WaveSynth::patchCategories();
@@ -1088,11 +1088,11 @@ void DecryptView::mouseDown (const juce::MouseEvent& e)
         for (int i = 0; i < all.size(); ++i)
             menu.addItem (2 + i, all[i], true, all[i] == category);
 
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (categoryChip.toNearestInt())),
-                            [safe = juce::Component::SafePointer<DecryptView> (this)] (int chosenItem)
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (categoryChip.toNearestInt())),
+                            [safe = torq::Component::SafePointer<DecryptView> (this)] (int chosenItem)
                             {
                                 if (safe != nullptr && chosenItem > 0)
-                                    safe->chooseCategory (chosenItem == 1 ? juce::String() : WaveSynth::patchCategories()[chosenItem - 2]);
+                                    safe->chooseCategory (chosenItem == 1 ? torq::String() : WaveSynth::patchCategories()[chosenItem - 2]);
                             });
         return;
     }
@@ -1163,7 +1163,7 @@ void DecryptView::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void DecryptView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void DecryptView::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     if (! strip.contains (e.position))
     {
@@ -1176,7 +1176,7 @@ void DecryptView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     repaint();
 }
 
-void DecryptView::mouseDoubleClick (const juce::MouseEvent& e)
+void DecryptView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (const auto link = linkAt (e.position); link >= 0)
     {
@@ -1187,7 +1187,7 @@ void DecryptView::mouseDoubleClick (const juce::MouseEvent& e)
     const auto at = candidateAt (e.position);
 
     // On the keys: the synth plays the candidate until Stop gives the patch back or Take keeps it.
-    if (search != nullptr && ! restored && juce::isPositiveAndBelow (at, (int) progress.best.size()))
+    if (search != nullptr && ! restored && torq::isPositiveAndBelow (at, (int) progress.best.size()))
     {
         putOnKeys (progress.best[(size_t) at].patch, "Node " + SignalConsole::addressText (progress.best[(size_t) at].address));
         onKeys = at;
@@ -1195,14 +1195,14 @@ void DecryptView::mouseDoubleClick (const juce::MouseEvent& e)
     }
 }
 
-juce::String DecryptView::getTooltip()
+torq::String DecryptView::getTooltip()
 {
     const auto p = getMouseXYRelative().toFloat();
 
     if (chooseChip.contains (p))   return "Choose a recording of one note to decrypt";
     if (tablesChip.contains (p))   return "Tables only from the factory: the patch is made of the synth's own waves, never given the clip's own sampled table";
     if (const auto link = linkAt (p); link >= 0)
-        return "Step " + juce::String (link + 1) + " of " + juce::String ((int) chain.size()) + ", lock " + juce::String (juce::roundToInt (chain[(size_t) link].lock))
+        return "Step " + torq::String (link + 1) + " of " + torq::String ((int) chain.size()) + ", lock " + torq::String (torq::roundToInt (chain[(size_t) link].lock))
                + " %" + (chain[(size_t) link].picked ? ", picked to go on from" : "")
                + ": click to hear it and see what changed, double-click to go back to it (it goes on the keys, and Again goes on from it)";
 
@@ -1225,7 +1225,7 @@ juce::String DecryptView::getTooltip()
 }
 
 //==============================================================================
-void DecryptView::paint (juce::Graphics& g)
+void DecryptView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base.darker (0.25f));
     g.setColour (Theme::overlay.withAlpha (0.06f));
@@ -1235,12 +1235,12 @@ void DecryptView::paint (juce::Graphics& g)
             g.fillRect (x, y, 1.5f, 1.5f);
 
     // What Decrypt is for, in a line.
-    text (g, "DECRYPT", 24.0f, 20.0f, 12.0f, signal(), juce::Justification::centredLeft, true);
+    text (g, "DECRYPT", 24.0f, 20.0f, 12.0f, signal(), torq::Justification::centredLeft, true);
     // Up to the panel: the shared text helper's box is 400 wide, which cut the sentence off.
     g.setColour (Theme::dimText);
     g.setFont (mono (12.0f));
     g.drawText ("finds a Torqwave Synth patch that plays like a recording of one note. Drop the note on the scope.",
-                juce::Rectangle<float> (92.0f, 11.0f, juce::jmax (0.0f, panel.getX() - 92.0f - 12.0f), 18.0f), juce::Justification::centredLeft, true);
+                torq::Rectangle<float> (92.0f, 11.0f, torq::jmax (0.0f, panel.getX() - 92.0f - 12.0f), 18.0f), torq::Justification::centredLeft, true);
 
     drawScope (g);
     drawPath (g);
@@ -1249,7 +1249,7 @@ void DecryptView::paint (juce::Graphics& g)
     drawStrip (g);
 }
 
-void DecryptView::drawScope (juce::Graphics& g)
+void DecryptView::drawScope (torq::Graphics& g)
 {
     const auto k = radius / 236.0f;
     const auto& best = progress.best;
@@ -1261,7 +1261,7 @@ void DecryptView::drawScope (juce::Graphics& g)
         const auto r = radius * reachOf (lock);
         g.setColour (Theme::line);
         g.drawEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 1.0f);
-        text (g, juce::String ((int) lock) + "%", centre.x + 6.0f, centre.y - r - 9.0f, 11.0f, Theme::dimText);
+        text (g, torq::String ((int) lock) + "%", centre.x + 6.0f, centre.y - r - 9.0f, 11.0f, Theme::dimText);
     }
 
     g.setColour (Theme::lineStrong);
@@ -1277,14 +1277,14 @@ void DecryptView::drawScope (juce::Graphics& g)
         const auto middle = sectorMiddle (part);
         const auto off = part == SignalConsole::effects;
         text (g, sectorLabels()[part], centre.x + std::cos (middle) * (radius + 26.0f), centre.y + std::sin (middle) * (radius + 19.0f), 11.5f,
-              off ? Theme::faintText : Theme::dimText, juce::Justification::centred, true);
+              off ? Theme::faintText : Theme::dimText, torq::Justification::centred, true);
     }
 
     // The sweep, while it searches.
     if (running || search == nullptr)
     {
         const auto at = motion && running ? sweep : -tau * 0.25f;
-        juce::Path wedge;
+        torq::Path wedge;
         wedge.addPieSegment (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, at - 0.5f + tau * 0.25f, at + tau * 0.25f, 0.0f);
         g.setColour (signal().withAlpha (0.07f));
         g.fillPath (wedge);
@@ -1295,18 +1295,18 @@ void DecryptView::drawScope (juce::Graphics& g)
     if (search == nullptr)
     {
         // Nothing to crack yet: a place to drop it.
-        juce::Path ring, dashed;
+        torq::Path ring, dashed;
         const auto r = 46.0f * k;
         ring.addEllipse (centre.x - r, centre.y - r, r * 2.0f, r * 2.0f);
         const float dashes[] = { 4.0f, 5.0f };
-        juce::PathStrokeType (1.5f).createDashedStroke (dashed, ring, dashes, 2);
+        torq::PathStrokeType (1.5f).createDashedStroke (dashed, ring, dashes, 2);
         g.setColour ((dragOver ? signal() : Theme::lineStrong).withAlpha (dragOver ? 1.0f : 0.8f));
         g.fillPath (dashed);
-        text (g, dragOver ? "RELEASE TO DECRYPT" : "DROP ONE NOTE", centre.x, centre.y, 12.0f, dragOver ? signal() : Theme::dimText, juce::Justification::centred, true);
-        text (g, "held or plucked, up to 4 s", centre.x, centre.y + r + 16.0f, 11.0f, Theme::faintText, juce::Justification::centred);
+        text (g, dragOver ? "RELEASE TO DECRYPT" : "DROP ONE NOTE", centre.x, centre.y, 12.0f, dragOver ? signal() : Theme::dimText, torq::Justification::centred, true);
+        text (g, "held or plucked, up to 4 s", centre.x, centre.y + r + 16.0f, 11.0f, Theme::faintText, torq::Justification::centred);
 
         if (problem.isNotEmpty())
-            text (g, problem, centre.x, centre.y + r + 36.0f, 11.5f, Theme::danger, juce::Justification::centred);
+            text (g, problem, centre.x, centre.y + r + 36.0f, 11.5f, Theme::danger, torq::Justification::centred);
 
         return;
     }
@@ -1319,12 +1319,12 @@ void DecryptView::drawScope (juce::Graphics& g)
     for (size_t i = 0; i < best.size() && i < places.size(); ++i)
     {
         const auto p = places[i];
-        const auto toward = (centre - p) / juce::jmax (1.0f, p.getDistanceFrom (centre));
-        juce::Path link, dashed;
+        const auto toward = (centre - p) / torq::jmax (1.0f, p.getDistanceFrom (centre));
+        torq::Path link, dashed;
         link.startNewSubPath (p + toward * (nodeRadius + 4.0f));
         link.lineTo (p + toward * (nodeRadius + 34.0f * k));
         const float dashes[] = { 2.0f, 5.0f };
-        juce::PathStrokeType (1.0f).createDashedStroke (dashed, link, dashes, 2);
+        torq::PathStrokeType (1.0f).createDashedStroke (dashed, link, dashes, 2);
         g.setColour (signal().withAlpha (0.35f));
         g.fillPath (dashed);
 
@@ -1338,10 +1338,10 @@ void DecryptView::drawScope (juce::Graphics& g)
         }
 
         if ((int) i == onKeys)
-            text (g, "ON KEYS", p.x, p.y - nodeRadius - 12.0f, 9.5f, Theme::accent, juce::Justification::centred, true);
+            text (g, "ON KEYS", p.x, p.y - nodeRadius - 12.0f, 9.5f, Theme::accent, torq::Justification::centred, true);
 
         if (i < labels.size() && ! labels[i].isEmpty())
-            text (g, juce::String (juce::roundToInt (best[i].lock)) + "%", p.x, labels[i].getCentreY(), 11.0f, on ? Theme::textStrong : Theme::dimText, juce::Justification::centred, on);
+            text (g, torq::String (torq::roundToInt (best[i].lock)) + "%", p.x, labels[i].getCentreY(), 11.0f, on ? Theme::textStrong : Theme::dimText, torq::Justification::centred, on);
     }
 
     // The signal in the middle, the candidate shown laid over it, and the bands where they agree lit.
@@ -1352,7 +1352,7 @@ void DecryptView::drawScope (juce::Graphics& g)
     if (show != nullptr)
     {
         drawSignature (g, centre, r, show->signature, Theme::accent, 0.7f, false);
-        juce::Path agree;
+        torq::Path agree;
 
         for (int b = 0; b < SignalConsole::Signature::bands * 2; ++b)
         {
@@ -1369,19 +1369,19 @@ void DecryptView::drawScope (juce::Graphics& g)
         }
 
         g.setColour (Theme::good);
-        g.strokePath (agree, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (agree, torq::PathStrokeType (2.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     }
 
     // Another sound over the page: it will take this one's place. And why one was refused.
-    const auto notice = [this, &g] (const juce::String& said, juce::Colour colour)
+    const auto notice = [this, &g] (const torq::String& said, torq::Colour colour)
     {
-        const auto w = juce::GlyphArrangement::getStringWidth (mono (12.0f, true), said) + 28.0f;
-        const auto box = juce::Rectangle<float> (w, 28.0f).withCentre ({ centre.x, centre.y - radius * 0.62f });
+        const auto w = torq::GlyphArrangement::getStringWidth (mono (12.0f, true), said) + 28.0f;
+        const auto box = torq::Rectangle<float> (w, 28.0f).withCentre ({ centre.x, centre.y - radius * 0.62f });
         g.setColour (Theme::base.darker (0.4f).withAlpha (0.92f));
         g.fillRoundedRectangle (box, 6.0f);
         g.setColour (colour);
         g.drawRoundedRectangle (box, 6.0f, 1.2f);
-        text (g, said, box.getCentreX(), box.getCentreY(), 12.0f, colour, juce::Justification::centred, true);
+        text (g, said, box.getCentreX(), box.getCentreY(), 12.0f, colour, torq::Justification::centred, true);
     };
 
     if (dragOver)
@@ -1396,13 +1396,13 @@ void DecryptView::drawScope (juce::Graphics& g)
 
 namespace
 {
-    float widthOf (const juce::String& s, float size, bool bold = false)
+    float widthOf (const torq::String& s, float size, bool bold = false)
     {
-        return juce::GlyphArrangement::getStringWidth (mono (size, bold), s);
+        return torq::GlyphArrangement::getStringWidth (mono (size, bold), s);
     }
 
     /** A line shortened to the room it has, ".." where it was cut. */
-    juce::String fitted (const juce::String& s, float size, bool bold, float room)
+    torq::String fitted (const torq::String& s, float size, bool bold, float room)
     {
         if (widthOf (s, size, bold) <= room)
             return s;
@@ -1412,7 +1412,7 @@ namespace
         while (cut.isNotEmpty() && widthOf (cut.trimEnd() + "..", size, bold) > room)
             cut = cut.dropLastCharacters (1);
 
-        return cut.isEmpty() ? juce::String() : cut.trimEnd() + "..";
+        return cut.isEmpty() ? torq::String() : cut.trimEnd() + "..";
     }
 }
 
@@ -1424,18 +1424,18 @@ DecryptView::TopLine DecryptView::topLine() const
         return t;
 
     const auto x = panel.getX() + 16.0f, right = panel.getRight() - 16.0f, y = panel.getY() + 22.0f;
-    t.heading = search->isRunning() ? juce::String ("DECRYPTING") : ended.isNotEmpty() ? ended : juce::String ("LOCKED");
+    t.heading = search->isRunning() ? torq::String ("DECRYPTING") : ended.isNotEmpty() ? ended : torq::String ("LOCKED");
     t.status = progress.stage + "  " + timeText (progress.seconds);
-    const auto headingWidth = widthOf (t.heading, 12.0f, true), statusWidth = juce::jmin (widthOf (t.status, 11.0f), right - x);
+    const auto headingWidth = widthOf (t.heading, 12.0f, true), statusWidth = torq::jmin (widthOf (t.status, 11.0f), right - x);
     t.headingAt = { x, y - 9.0f, headingWidth, 18.0f };
     const auto beside = x + headingWidth + 12.0f + statusWidth <= right;
     t.statusAt = { right - statusWidth, (beside ? y : y + 18.0f) - 8.5f, statusWidth, 17.0f };
     return t;
 }
 
-juce::String DecryptView::chainHint() const
+torq::String DecryptView::chainHint() const
 {
-    return juce::String ((int) chain.size()) + (chain.size() == 1 ? " step" : " steps") + ": click to hear, double-click to return";
+    return torq::String ((int) chain.size()) + (chain.size() == 1 ? " step" : " steps") + ": click to hear, double-click to return";
 }
 
 float DecryptView::chainHintWidth() const
@@ -1443,11 +1443,11 @@ float DecryptView::chainHintWidth() const
     return widthOf (chainHint(), 10.0f);
 }
 
-std::vector<juce::Rectangle<float>> DecryptView::lockLabels() const
+std::vector<torq::Rectangle<float>> DecryptView::lockLabels() const
 {
     const auto& best = progress.best;
-    const auto count = juce::jmin (best.size(), places.size());
-    std::vector<juce::Rectangle<float>> labels (count);
+    const auto count = torq::jmin (best.size(), places.size());
+    std::vector<torq::Rectangle<float>> labels (count);
     const auto nodeRadius = 15.0f * radius / 236.0f;
     const auto* show = shown();
 
@@ -1459,20 +1459,20 @@ std::vector<juce::Rectangle<float>> DecryptView::lockLabels() const
         if (&best[i] == show)
             order.push_back (i);
 
-    if (juce::isPositiveAndBelow (hovered, (int) count) && &best[(size_t) hovered] != show)
+    if (torq::isPositiveAndBelow (hovered, (int) count) && &best[(size_t) hovered] != show)
         order.push_back ((size_t) hovered);
 
     for (size_t i = 0; i < count; ++i)
         if (std::find (order.begin(), order.end(), i) == order.end())
             order.push_back (i);
 
-    std::vector<juce::Rectangle<float>> placed;
+    std::vector<torq::Rectangle<float>> placed;
 
     for (auto i : order)
     {
-        const auto label = juce::String (juce::roundToInt (best[i].lock)) + "%";
+        const auto label = torq::String (torq::roundToInt (best[i].lock)) + "%";
         const auto w = widthOf (label, 11.0f, true) + 4.0f;
-        const auto at = juce::Rectangle<float> (w, 15.0f).withCentre (places[i] + juce::Point<float> (0.0f, nodeRadius + 12.0f));
+        const auto at = torq::Rectangle<float> (w, 15.0f).withCentre (places[i] + torq::Point<float> (0.0f, nodeRadius + 12.0f));
         const auto meets = std::any_of (placed.begin(), placed.end(), [&at] (auto& r) { return r.intersects (at); });
 
         if (! meets)
@@ -1485,7 +1485,7 @@ std::vector<juce::Rectangle<float>> DecryptView::lockLabels() const
     return labels;
 }
 
-void DecryptView::drawPath (juce::Graphics& g)
+void DecryptView::drawPath (torq::Graphics& g)
 {
     // The chain on the scope: a numbered path from the first rough match in to the nearest, drawn over
     // the candidates so a pile of them never hides it.
@@ -1494,7 +1494,7 @@ void DecryptView::drawPath (juce::Graphics& g)
 
     const auto k = radius / 236.0f;
     const auto n = (int) chain.size();
-    juce::Path path;
+    torq::Path path;
 
     for (int i = 0; i < n; ++i)
     {
@@ -1503,13 +1503,13 @@ void DecryptView::drawPath (juce::Graphics& g)
     }
 
     g.setColour (Theme::base.darker (0.25f).withAlpha (0.85f));
-    g.strokePath (path, juce::PathStrokeType (4.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (path, torq::PathStrokeType (4.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
     g.setColour (signal().withAlpha (0.8f));
-    g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (path, torq::PathStrokeType (1.5f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 
     // The nodes no wider than the path leaves room for.
     const auto spacing = n > 1 ? chain[0].node.getDistanceFrom (chain[1].node) : 100.0f;
-    const auto r = juce::jlimit (5.0f * k, 9.0f * k, spacing * 0.45f);
+    const auto r = torq::jlimit (5.0f * k, 9.0f * k, spacing * 0.45f);
 
     for (int i = 0; i < n; ++i)
     {
@@ -1519,18 +1519,18 @@ void DecryptView::drawPath (juce::Graphics& g)
         g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
         g.setColour (keyed ? Theme::good : shown ? Theme::textStrong : signal());
         g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, shown || keyed ? 2.0f : 1.2f);
-        text (g, juce::String (i + 1), p.x, p.y, juce::jmin (9.5f, r * 1.25f), heard || shown ? Theme::textStrong : Theme::text, juce::Justification::centred, true);
+        text (g, torq::String (i + 1), p.x, p.y, torq::jmin (9.5f, r * 1.25f), heard || shown ? Theme::textStrong : Theme::text, torq::Justification::centred, true);
     }
 }
 
-void DecryptView::drawStrip (juce::Graphics& g)
+void DecryptView::drawStrip (torq::Graphics& g)
 {
     g.setColour (Theme::inset);
     g.fillRoundedRectangle (strip, 8.0f);
     g.setColour (Theme::line);
     g.drawRoundedRectangle (strip, 8.0f, 1.0f);
     const auto x = strip.getX() + 12.0f, y = strip.getCentreY();
-    text (g, "CHAIN", x, y, 11.0f, chain.empty() ? Theme::faintText : signal(), juce::Justification::centredLeft, true);
+    text (g, "CHAIN", x, y, 11.0f, chain.empty() ? Theme::faintText : signal(), torq::Justification::centredLeft, true);
 
     if (chain.empty())
     {
@@ -1542,7 +1542,7 @@ void DecryptView::drawStrip (juce::Graphics& g)
     const auto playing = chainPlayer.isTimerRunning();
     drawChip (g, playChip, playing ? "Stop" : "Play", Theme::accent, playing, Theme::text);
 
-    const auto tile = [&g] (juce::Rectangle<float> at, const juce::String& top, const juce::String& main, float fill, bool heard, bool keyed, bool shown, bool dashed)
+    const auto tile = [&g] (torq::Rectangle<float> at, const torq::String& top, const torq::String& main, float fill, bool heard, bool keyed, bool shown, bool dashed)
     {
         g.setColour (heard ? Theme::accent.withAlpha (0.35f) : Theme::base.darker (0.35f));
         g.fillRoundedRectangle (at, 4.0f);
@@ -1557,17 +1557,17 @@ void DecryptView::drawStrip (juce::Graphics& g)
 
         if (dashed && ! keyed && ! shown)
         {
-            juce::Path box, dashes;
+            torq::Path box, dashes;
             box.addRoundedRectangle (at.reduced (0.5f), 4.0f);
             const float pattern[] = { 3.0f, 3.0f };
-            juce::PathStrokeType (1.0f).createDashedStroke (dashes, box, pattern, 2);
+            torq::PathStrokeType (1.0f).createDashedStroke (dashes, box, pattern, 2);
             g.fillPath (dashes);
         }
         else
             g.drawRoundedRectangle (at.reduced (0.5f), 4.0f, keyed || shown ? 1.8f : 1.0f);
 
-        text (g, top, at.getCentreX(), at.getY() + 9.0f, 8.5f, keyed ? Theme::good : Theme::dimText, juce::Justification::centred);
-        text (g, main, at.getCentreX(), at.getY() + 21.0f, at.getWidth() < 34.0f ? 9.5f : 11.0f, heard || shown ? Theme::textStrong : Theme::text, juce::Justification::centred, true);
+        text (g, top, at.getCentreX(), at.getY() + 9.0f, 8.5f, keyed ? Theme::good : Theme::dimText, torq::Justification::centred);
+        text (g, main, at.getCentreX(), at.getY() + 21.0f, at.getWidth() < 34.0f ? 9.5f : 11.0f, heard || shown ? Theme::textStrong : Theme::text, torq::Justification::centred, true);
     };
 
     tile (signalTile, "the", "SIGNAL", 0.0f, heardLink == -1, false, false, false);
@@ -1579,16 +1579,16 @@ void DecryptView::drawStrip (juce::Graphics& g)
         if (link.at.isEmpty())
             continue;
 
-        const auto lock = juce::String (juce::roundToInt (link.lock));
-        tile (link.at, i == keysLink && link.at.getWidth() >= 40.0f ? juce::String (i + 1) + " keys" : juce::String (i + 1),
+        const auto lock = torq::String (torq::roundToInt (link.lock));
+        tile (link.at, i == keysLink && link.at.getWidth() >= 40.0f ? torq::String (i + 1) + " keys" : torq::String (i + 1),
               link.at.getWidth() < 34.0f ? lock : lock + "%", link.lock / 100.0f, i == heardLink, i == keysLink, i == selectedLink, link.picked);
     }
 }
 
-void DecryptView::drawControls (juce::Graphics& g)
+void DecryptView::drawControls (torq::Graphics& g)
 {
     drawChip (g, chooseChip, "Decrypt a Sound...", Theme::lineStrong, false, Theme::text);
-    drawChip (g, tablesChip, juce::String (tablesOnly ? "[x]" : "[ ]") + " Tables only from the factory", tablesOnly ? Theme::accent : Theme::lineStrong, tablesOnly,
+    drawChip (g, tablesChip, torq::String (tablesOnly ? "[x]" : "[ ]") + " Tables only from the factory", tablesOnly ? Theme::accent : Theme::lineStrong, tablesOnly,
               tablesOnly ? Theme::textStrong : Theme::dimText);
 }
 
@@ -1602,7 +1602,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
     const auto x = panel.getX() + 16.0f, right = panel.getRight() - 16.0f, width = right - x, bottom = panel.getBottom();
 
     // A line of text, shortened to the room it has (to the panel's edge, unless told less) and measured.
-    const auto put = [&plan, x, right] (const char* what, const juce::String& s, float at, float y, float size, juce::Colour colour,
+    const auto put = [&plan, x, right] (const char* what, const torq::String& s, float at, float y, float size, torq::Colour colour,
                                         bool rightAligned = false, bool bold = false, float room = -1.0f)
     {
         const auto shown = fitted (s, size, bold, room >= 0.0f ? room : rightAligned ? at - x : right - at);
@@ -1614,7 +1614,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
         plan.texts.push_back ({ what, shown, { rightAligned ? at - w : at, y - h * 0.5f, w, h }, size, colour, bold, rightAligned });
     };
 
-    const auto box = [&plan] (const char* what, juce::Rectangle<float> at)
+    const auto box = [&plan] (const char* what, torq::Rectangle<float> at)
     {
         plan.boxes.push_back ({ what, at });
         return at;
@@ -1622,7 +1622,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
 
     const auto running = search->isRunning();
     const auto* c = shown();
-    const auto* link = juce::isPositiveAndBelow (selectedLink, (int) chain.size()) ? &chain[(size_t) selectedLink] : nullptr;
+    const auto* link = torq::isPositiveAndBelow (selectedLink, (int) chain.size()) ? &chain[(size_t) selectedLink] : nullptr;
 
     // From the bottom up, what must be there: the buttons, the chain's hint, then Take's name (or the signal's line).
     // Each has a row of its own; what is left above is the room the figures have.
@@ -1650,7 +1650,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
     // What the model offers as a name, its category after it and never cut off.
     const auto offered = [this] (float room)
     {
-        const auto tail = offer.category.isNotEmpty() ? " (" + offer.category + ")" : juce::String();
+        const auto tail = offer.category.isNotEmpty() ? " (" + offer.category + ")" : torq::String();
         return fitted ("model: " + offer.name.trim().quoted(), 10.5f, false, room - widthOf (tail, 10.5f)) + tail;
     };
 
@@ -1694,9 +1694,9 @@ DecryptView::PanelPlan DecryptView::planPanel() const
         }
 
         const auto& t = search->getTarget();
-        put ("signal", "signal  " + (! t.chord.empty() ? "chord " + chordName (t) : t.pitchHz > 0.0 ? noteName (t.note) : juce::String ("no pitch")) + "  "
-                       + juce::String (t.audio.getNumSamples() / rate - (t.decays ? silenceAfter : 0.0), 2) + " s  dry" + (t.decays ? "  dies away" : "")
-                       + (clipName.isNotEmpty() ? "  " + clipName : juce::String()), x, floor - 8.0f, 10.5f, Theme::dimText);
+        put ("signal", "signal  " + (! t.chord.empty() ? "chord " + chordName (t) : t.pitchHz > 0.0 ? noteName (t.note) : torq::String ("no pitch")) + "  "
+                       + torq::String (t.audio.getNumSamples() / rate - (t.decays ? silenceAfter : 0.0), 2) + " s  dry" + (t.decays ? "  dies away" : "")
+                       + (clipName.isNotEmpty() ? "  " + clipName : torq::String()), x, floor - 8.0f, 10.5f, Theme::dimText);
         floor -= 16.0f;
     }
 
@@ -1710,7 +1710,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
     const auto hasPass = ! progress.best.empty() && passFromDb >= 0.0f;
     auto advice = hasPass && ! running && progress.noCloser;
     const auto note = levelNote.isNotEmpty() && (link != nullptr || c != nullptr);
-    auto tried = juce::jmin (3, progress.model.size());
+    auto tried = torq::jmin (3, progress.model.size());
     auto pitch = 32.0f;
 
     const auto needed = [&]
@@ -1735,9 +1735,9 @@ DecryptView::PanelPlan DecryptView::planPanel() const
     {
         const auto& best = progress.best.front();
         const auto gained = passFromDb - best.distance.total;
-        put ("pass", (passes > 1 ? "pass " + juce::String (passes) + "  " : juce::String ("this pass  "))
-                     + juce::String (passFromDb, 2) + " to " + juce::String (best.distance.total, 2) + " dB"
-                     + (gained >= 0.005f ? ", " + juce::String (gained, 2) + " nearer" : juce::String (", no nearer yet")),
+        put ("pass", (passes > 1 ? "pass " + torq::String (passes) + "  " : torq::String ("this pass  "))
+                     + torq::String (passFromDb, 2) + " to " + torq::String (best.distance.total, 2) + " dB"
+                     + (gained >= 0.005f ? ", " + torq::String (gained, 2) + " nearer" : torq::String (", no nearer yet")),
              x, y + 7.5f, 10.5f, running ? Theme::accentLight : Theme::dimText);
         y += 15.0f;
 
@@ -1759,12 +1759,12 @@ DecryptView::PanelPlan DecryptView::planPanel() const
         plan.figure = box ("signature", { x, y + 6.0f, 68.0f, 68.0f });
         const auto lock = link != nullptr ? link->lock : c == &progress.best.front() ? shownLock : c->lock;
         const auto distance = link != nullptr ? link->distance : c->distance;
-        put ("lock", juce::String (juce::roundToInt (lock)) + "%", x + 80.0f, y + 26.0f, 30.0f, Theme::textStrong, false, true);
-        put ("lock line", link != nullptr ? "lock   step " + juce::String (selectedLink + 1) + " of " + juce::String ((int) chain.size())
+        put ("lock", torq::String (torq::roundToInt (lock)) + "%", x + 80.0f, y + 26.0f, 30.0f, Theme::textStrong, false, true);
+        put ("lock line", link != nullptr ? "lock   step " + torq::String (selectedLink + 1) + " of " + torq::String ((int) chain.size())
                                                 + (selectedLink == keysLink ? "   on the keys" : link->picked ? "   picked" : "")
                                           : "lock   node " + SignalConsole::addressText (c->address), x + 80.0f, y + 52.0f, 11.0f, Theme::dimText);
         put ("from", "from " + (link != nullptr ? link->from : c->from), x + 80.0f, y + 68.0f, 10.5f, Theme::faintText);
-        put ("apart", "tone " + juce::String (distance.tone, 1) + " dB   loudness " + juce::String (distance.loudness, 1) + " dB apart", x, y + 96.0f, 10.5f, Theme::dimText);
+        put ("apart", "tone " + torq::String (distance.tone, 1) + " dB   loudness " + torq::String (distance.loudness, 1) + " dB apart", x, y + 96.0f, 10.5f, Theme::dimText);
 
         if (link != nullptr)
             put ("step change", stepChange (selectedLink), x, y + 114.0f, 10.5f, Theme::accentLight);
@@ -1793,7 +1793,7 @@ DecryptView::PanelPlan DecryptView::planPanel() const
         put (partTexts[part], SignalConsole::partNames()[part].toLowerCase() + (off ? " (off while matching)" : ""), x, y + 8.0f, 11.5f, off ? Theme::faintText : Theme::text);
 
         if (! off)
-            put (amountTexts[part], (link != nullptr ? "moved " : "") + juce::String (juce::roundToInt (plan.amounts[(size_t) part] * 100.0f)) + "%", right, y + 8.0f, 10.5f, Theme::dimText, true);
+            put (amountTexts[part], (link != nullptr ? "moved " : "") + torq::String (torq::roundToInt (plan.amounts[(size_t) part] * 100.0f)) + "%", right, y + 8.0f, 10.5f, Theme::dimText, true);
 
         plan.bars[(size_t) part] = box (barNames[part], { x, y + 18.0f, width, 4.0f });
         y += part + 1 < SignalConsole::numParts ? pitch : 24.0f;
@@ -1833,13 +1833,13 @@ DecryptView::PanelPlan DecryptView::planPanel() const
     return plan;
 }
 
-std::vector<std::pair<juce::String, juce::Rectangle<float>>> DecryptView::panelBlocks() const
+std::vector<std::pair<torq::String, torq::Rectangle<float>>> DecryptView::panelBlocks() const
 {
-    std::vector<std::pair<juce::String, juce::Rectangle<float>>> blocks;
+    std::vector<std::pair<torq::String, torq::Rectangle<float>>> blocks;
     const auto plan = planPanel();
 
     for (auto& t : plan.texts)
-        blocks.push_back ({ juce::String (t.what) + " \"" + t.text + "\"", t.at });
+        blocks.push_back ({ torq::String (t.what) + " \"" + t.text + "\"", t.at });
 
     for (auto& [what, at] : plan.boxes)
         blocks.push_back ({ what, at });
@@ -1847,7 +1847,7 @@ std::vector<std::pair<juce::String, juce::Rectangle<float>>> DecryptView::panelB
     return blocks;
 }
 
-void DecryptView::setTestModel (const juce::StringArray& tried, const Decrypt::Advisor::Name& name)
+void DecryptView::setTestModel (const torq::StringArray& tried, const Decrypt::Advisor::Name& name)
 {
     progress.model = tried;
     offer = name;
@@ -1855,7 +1855,7 @@ void DecryptView::setTestModel (const juce::StringArray& tried, const Decrypt::A
     repaint();
 }
 
-void DecryptView::drawPanel (juce::Graphics& g)
+void DecryptView::drawPanel (torq::Graphics& g)
 {
     g.setColour (Theme::inset);
     g.fillRoundedRectangle (panel, 8.0f);
@@ -1866,9 +1866,9 @@ void DecryptView::drawPanel (juce::Graphics& g)
     {
         const auto x = panel.getX() + 16.0f;
         auto y = panel.getY() + 22.0f;
-        text (g, "DECRYPT", x, y, 12.0f, signal(), juce::Justification::centredLeft, true);
+        text (g, "DECRYPT", x, y, 12.0f, signal(), torq::Justification::centredLeft, true);
         y += 30.0f;
-        const juce::StringArray lines {
+        const torq::StringArray lines {
             "Drop a recording of one note,",
             "held or plucked, up to 4 s.",
             "",
@@ -1906,7 +1906,7 @@ void DecryptView::drawPanel (juce::Graphics& g)
 
     for (auto& t : plan.texts)
         text (g, t.text, t.rightAligned ? t.at.getRight() : t.at.getX(), t.at.getCentreY(), t.size, t.colour,
-              t.rightAligned ? juce::Justification::centredRight : juce::Justification::centredLeft, t.bold);
+              t.rightAligned ? torq::Justification::centredRight : torq::Justification::centredLeft, t.bold);
 
     if (plan.signature != nullptr)
         drawSignature (g, plan.figure.getCentre(), 34.0f, *plan.signature, Theme::accent, 1.0f, true);
@@ -1925,7 +1925,7 @@ void DecryptView::drawPanel (juce::Graphics& g)
     {
         drawChip (g, plan.save, replacing ? "Replace" : "Save", Theme::good, true, Theme::textStrong);
         drawChip (g, plan.later, replacing ? "Keep Typing" : "Not Now", Theme::lineStrong, false, Theme::dimText);
-        drawChip (g, plan.category, category.isEmpty() ? juce::String ("no category") : category, Theme::accent, false, category.isEmpty() ? Theme::dimText : Theme::text);
+        drawChip (g, plan.category, category.isEmpty() ? torq::String ("no category") : category, Theme::accent, false, category.isEmpty() ? Theme::dimText : Theme::text);
     }
 
     if (! plan.use.isEmpty())
@@ -1938,8 +1938,8 @@ void DecryptView::drawPanel (juce::Graphics& g)
     {
         const auto* c = shown();
         drawChip (g, plan.stop, "Stop", Theme::lineStrong, false, Theme::text);
-        const auto taking = juce::isPositiveAndBelow (keysLink, (int) chain.size()) ? chain[(size_t) keysLink].lock : c != nullptr ? c->lock : -1.0f;
-        drawChip (g, plan.take, taking >= 0.0f ? "Take " + juce::String (juce::roundToInt (taking)) + "%" : juce::String ("Take"), Theme::good, true, Theme::textStrong);
+        const auto taking = torq::isPositiveAndBelow (keysLink, (int) chain.size()) ? chain[(size_t) keysLink].lock : c != nullptr ? c->lock : -1.0f;
+        drawChip (g, plan.take, taking >= 0.0f ? "Take " + torq::String (torq::roundToInt (taking)) + "%" : torq::String ("Take"), Theme::good, true, Theme::textStrong);
     }
 
     if (canGoAgain())

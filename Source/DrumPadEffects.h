@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** The effects each of Basic Drums' pads has for itself, beside its filter, crusher and sends: a
     volume envelope, a transient shaper, a saturator, a four-band EQ and a compressor, in that
@@ -35,12 +35,12 @@ namespace DrumMachine
     const FxInfo& fxInfo (int fx);
 
     /** The saturator's curves ("Tape", "Tube", "Clip", "Fold"). */
-    juce::StringArray saturationNames();
+    torq::StringArray saturationNames();
 
     /** The five effects, in the order a hit goes through them, each with its switch. */
     constexpr int numEffects = 5;
     constexpr std::array<Fx, numEffects> effectSwitches { envOn, transOn, satOn, eqOn, compOn };
-    juce::StringArray effectNames();
+    torq::StringArray effectNames();
 
     struct PadEffects
     {
@@ -85,10 +85,10 @@ namespace DrumMachine
         bool start (const PadEffects&, double sampleRate);
 
         /** A sample through the effects that are on, in order. age counts the hit's samples from 0. */
-        void run (float& l, float& r, juce::int64 age) noexcept;
+        void run (float& l, float& r, torq::int64 age) noexcept;
 
         /** The envelope's length in samples; 0 when it is off (the hit's own length stands). */
-        juce::int64 envelopeLength = 0;
+        torq::int64 envelopeLength = 0;
 
         /** The furthest the compressor has turned this hit down so far, in dB (0 or less). */
         float reductionDb = 0.0f;

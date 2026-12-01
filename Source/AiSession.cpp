@@ -6,44 +6,44 @@
 
 namespace
 {
-    juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
+    torq::var object (std::initializer_list<std::pair<const char*, torq::var>> properties)
     {
-        auto* o = new juce::DynamicObject();
+        auto* o = new torq::DynamicObject();
 
         for (auto& [name, value] : properties)
             o->setProperty (name, value);
 
-        return juce::var (o);
+        return torq::var (o);
     }
 
-    juce::var refused (const juce::String& error)    { return object ({ { "ok", false }, { "error", error } }); }
+    torq::var refused (const torq::String& error)    { return object ({ { "ok", false }, { "error", error } }); }
 
     double round3 (double v)                          { return std::round (v * 1000.0) / 1000.0; }
     double round1 (double v)                          { return std::round (v * 10.0) / 10.0; }
 
     /** A factory sequence's or kit's path as the tools name it: its folders and file from the presets' folder, "Drums/Kick/Thump.tqseq". */
-    juce::String pathOf (const SequenceLibrary::Entry& e)
+    torq::String pathOf (const SequenceLibrary::Entry& e)
     {
         return e.path.joinIntoString ("/") + (e.path.isEmpty() ? "" : "/") + e.file.getFileName();
     }
 
     /** The instrument a chain to load starts with (a track's EFFECTS), named as SequenceFile::instrumentOf names a voice's; empty with none. */
-    juce::String instrumentIn (const std::shared_ptr<juce::XmlElement>& effects)
+    torq::String instrumentIn (const std::shared_ptr<torq::XmlElement>& effects)
     {
         if (effects == nullptr)
             return {};
 
         SequenceFile::Sequence q;
-        auto voice = std::make_shared<juce::XmlElement> ("TRACKTEMPLATE");
-        voice->addChildElement (new juce::XmlElement (*effects));
+        auto voice = std::make_shared<torq::XmlElement> ("TRACKTEMPLATE");
+        voice->addChildElement (new torq::XmlElement (*effects));
         q.voice = voice;
         return SequenceFile::instrumentOf (q);
     }
 
-    juce::String barsText (double bars)
+    torq::String barsText (double bars)
     {
-        const auto whole = juce::approximatelyEqual (bars, std::round (bars));
-        return (whole ? juce::String ((int) std::round (bars)) : juce::String (bars, 2)) + (juce::approximatelyEqual (bars, 1.0) ? " bar" : " bars");
+        const auto whole = torq::approximatelyEqual (bars, std::round (bars));
+        return (whole ? torq::String ((int) std::round (bars)) : torq::String (bars, 2)) + (torq::approximatelyEqual (bars, 1.0) ? " bar" : " bars");
     }
 
     // Shared pieces of the tools' parameter schemas.
@@ -52,7 +52,8 @@ namespace
     const char* sectionParam = R"("section": { "description": "The section's name from get_session." })";
     const char* effectParam = R"("effect": { "description": "The plug-in in the track's chain: its number among the effects from get_session (from 1), its name, or \"instrument\" for an instrument track's instrument." })";
 
-    const char* toolsJson = R"JSON([
+    // Split into two literals to stay well below MSVC's 16,380-byte string literal limit (C2026).
+    const char* toolsJsonPart1 = R"JSON([
   { "name": "get_session", "description": "The session: its length, tempo, markers and regions, and every track, bus and folder in order with its number, kind, folder, volume, pan, mute, solo, output, sends and how many clips it holds and over what time. Call this first.",
     "parameters": { "type": "object", "properties": {} } },
   { "name": "list_clips", "description": "A track's clips: each one's id, name, start and end in seconds, gain, fades and whether it is muted.",
@@ -125,6 +126,8 @@ namespace
                     "tables_only": { "type": "boolean", "description": "true: only the synth's own waves (never a table sampled from the clip). Leave out for either." } }, "required": ["clip", "track"] } },
   { "name": "table_from_clip", "description": "Give one oscillator of the Torqwave Synth an instrument track plays a Sampled wavetable made from an audio clip (up to 30 s of it): the clip's tone at steps through it, so the oscillator's Position plays through the sound from start to end. The rest of the patch stays as it is. Made once the plan is applied.",
     "parameters": { "type": "object", "properties": { CLIP, TRACK, "oscillator": { "type": "integer", "description": "1 to 9." } }, "required": ["clip", "track", "oscillator"] } },
+)JSON";
+    const char* toolsJsonPart2 = R"JSON(
   { "name": "sampler_from_clip", "description": "Make an audio clip the sound of a new instrument track playing Torqwave Sampler, the sampler built in. Across the keys (the default): the clip's part of its file plays at every key, its pitch found so the key it was recorded at plays it as it is. With slices: the clip is cut at its hits (or at the markers its file has there), each slice goes on its own key from C2 (36) up, a note clip that plays the slices as the sound was is put where the audio clip is, and the audio clip is muted, so the session sounds the same and every hit is a note to move with the note tools. It samples the file as recorded, without the clip's gain, fades or effects. The sampler is loaded once the plan is applied.",
     "parameters": { "type": "object", "properties": { CLIP, "slices": { "type": "boolean", "description": "true: cut it into slices on keys, with the notes that play them. Leave out to play it across the keys." } }, "required": ["clip"] } },
   { "name": "set_sampler", "description": "Change the Torqwave Sampler an instrument track already plays: a zone's keys, root, part, loop and switches, or how it plays (zones across the keys, or slices). Give only what should change. Times are seconds from the start of the sample. Made once the plan is applied, outside its undo step. get_session says what a sampler holds.",
@@ -198,8 +201,8 @@ namespace
 
 namespace Ai
 {
-    SessionTools::SessionTools (SessionState s, juce::String name, juce::StringArray& planSteps,
-                                std::map<juce::uint32, juce::PluginDescription> trackInstruments, FindInstrument find, PresetsOf presets,
+    SessionTools::SessionTools (SessionState s, torq::String name, torq::StringArray& planSteps,
+                                std::map<torq::uint32, torq::PluginDescription> trackInstruments, FindInstrument find, PresetsOf presets,
                                 Chains trackChains, FindInstrument findEffectPlugin)
         : state (std::move (s)), sessionName (std::move (name)), steps (planSteps),
           instruments (std::move (trackInstruments)), findInstrument (std::move (find)), presetsOf (std::move (presets)),
@@ -240,7 +243,7 @@ namespace Ai
         return kept;
     }
 
-    const SessionTools::VoiceLoad* SessionTools::voiceOf (juce::uint32 trackId) const
+    const SessionTools::VoiceLoad* SessionTools::voiceOf (torq::uint32 trackId) const
     {
         for (auto& v : voices)
             if (v.trackId == trackId)
@@ -280,7 +283,7 @@ namespace Ai
         return kept;
     }
 
-    std::vector<SessionTools::PlannedSlot>& SessionTools::chainOf (juce::uint32 trackId)
+    std::vector<SessionTools::PlannedSlot>& SessionTools::chainOf (torq::uint32 trackId)
     {
         if (const auto p = planned.find (trackId); p != planned.end())
             return p->second;
@@ -288,7 +291,7 @@ namespace Ai
         return planned[trackId] = viewOf (trackId);
     }
 
-    std::vector<SessionTools::PlannedSlot> SessionTools::viewOf (juce::uint32 trackId) const
+    std::vector<SessionTools::PlannedSlot> SessionTools::viewOf (torq::uint32 trackId) const
     {
         if (const auto p = planned.find (trackId); p != planned.end())
             return p->second;
@@ -312,7 +315,7 @@ namespace Ai
         return chain;
     }
 
-    std::optional<size_t> SessionTools::effectOf (juce::uint32 trackId, const juce::var& which, juce::String& error) const
+    std::optional<size_t> SessionTools::effectOf (torq::uint32 trackId, const torq::var& which, torq::String& error) const
     {
         const auto chain = viewOf (trackId);
         const auto text = which.toString().trim();
@@ -334,7 +337,7 @@ namespace Ai
             if (! chain.empty() && chain.front().instrument)
                 return (size_t) 0;
 
-            error = t.name.quoted() + " has no instrument loaded" + (t.isInstrument ? juce::String (" yet: one chosen in this plan is set once it is there") : juce::String());
+            error = t.name.quoted() + " has no instrument loaded" + (t.isInstrument ? torq::String (" yet: one chosen in this plan is set once it is there") : torq::String());
             return std::nullopt;
         }
 
@@ -342,10 +345,10 @@ namespace Ai
         {
             const auto n = text.getIntValue();
 
-            if (text.isNotEmpty() && juce::isPositiveAndNotGreaterThan (n, (int) effects.size()))
+            if (text.isNotEmpty() && torq::isPositiveAndNotGreaterThan (n, (int) effects.size()))
                 return effects[(size_t) n - 1];
 
-            error = t.name.quoted() + " has " + (effects.empty() ? juce::String ("no effects") : juce::String ((int) effects.size()) + " effect" + (effects.size() == 1 ? "" : "s"))
+            error = t.name.quoted() + " has " + (effects.empty() ? torq::String ("no effects") : torq::String ((int) effects.size()) + " effect" + (effects.size() == 1 ? "" : "s"))
                     + ": there is no effect " + text;
             return std::nullopt;
         }
@@ -360,11 +363,11 @@ namespace Ai
             return named.front();
 
         error = named.empty() ? t.name.quoted() + " has no effect called " + text.quoted()
-                              : t.name.quoted() + " has " + juce::String ((int) named.size()) + " called " + text.quoted() + ": say which by its number";
+                              : t.name.quoted() + " has " + torq::String ((int) named.size()) + " called " + text.quoted() + ": say which by its number";
         return std::nullopt;
     }
 
-    const SessionTools::Parameter* SessionTools::parameterOf (const Effect& e, const juce::String& which, juce::String& error)
+    const SessionTools::Parameter* SessionTools::parameterOf (const Effect& e, const torq::String& which, torq::String& error)
     {
         const auto wanted = which.trim();
 
@@ -382,15 +385,15 @@ namespace Ai
         if (count == 1)
             return found;
 
-        error = count > 1 ? e.plugin.name + " has " + juce::String (count) + " parameters called " + wanted.quoted() + ": give its id from list_effect_parameters"
+        error = count > 1 ? e.plugin.name + " has " + torq::String (count) + " parameters called " + wanted.quoted() + ": give its id from list_effect_parameters"
                           : e.plugin.name + " has no parameter called " + wanted.quoted() + " (list_effect_parameters lists them)";
         return nullptr;
     }
 
-    juce::String SessionTools::chainRefusal (const SessionTrack& t) const
+    torq::String SessionTools::chainRefusal (const SessionTrack& t) const
     {
         if (t.isControl())
-            return juce::String (t.isFolder ? "a folder" : "a VCA fader") + " has no effects: they go on its tracks or a bus";
+            return torq::String (t.isFolder ? "a folder" : "a VCA fader") + " has no effects: they go on its tracks or a bus";
 
         if (t.isFrozen())
             return t.name.quoted() + " is frozen: its effects can't change until it is unfrozen (freeze_track with freeze false)";
@@ -401,12 +404,12 @@ namespace Ai
         return {};
     }
 
-    juce::Array<juce::var> SessionTools::toolDefinitions()
+    torq::Array<torq::var> SessionTools::toolDefinitions()
     {
-        const auto text = juce::String (toolsJson).replace ("TRACK", trackParam).replace ("CLIP", clipParam).replace ("SECTION", sectionParam).replace ("FXREF", effectParam);
-        juce::Array<juce::var> tools;
+        const auto text = (torq::String (toolsJsonPart1) + toolsJsonPart2).replace ("TRACK", trackParam).replace ("CLIP", clipParam).replace ("SECTION", sectionParam).replace ("FXREF", effectParam);
+        torq::Array<torq::var> tools;
 
-        const auto parsed = juce::JSON::parse (text);
+        const auto parsed = torq::JSON::parse (text);
 
         if (auto* list = parsed.getArray())
             for (auto& t : *list)
@@ -416,7 +419,7 @@ namespace Ai
         return tools;
     }
 
-    juce::String SessionTools::instructions()
+    torq::String SessionTools::instructions()
     {
         return "You are working on a multitrack session: tracks of audio clips, instrument tracks of note clips, buses that tracks send to "
                "or play into, and folders that gather tracks. Times are seconds from the session's start. Tracks are named by their "
@@ -451,9 +454,9 @@ namespace Ai
                "something else.";
     }
 
-    std::optional<juce::var> SessionTools::run (const juce::String& tool, const juce::var& args)
+    std::optional<torq::var> SessionTools::run (const torq::String& tool, const torq::var& args)
     {
-        juce::var result;
+        torq::var result;
 
         if      (tool == "get_session")    result = getSession();
         else if (tool == "list_clips")     result = listClips (args);
@@ -508,12 +511,12 @@ namespace Ai
     }
 
     //==============================================================================
-    juce::String SessionTools::seconds (juce::int64 frame) const
+    torq::String SessionTools::seconds (torq::int64 frame) const
     {
-        return juce::String ((double) frame / state.sampleRate, 3);
+        return torq::String ((double) frame / state.sampleRate, 3);
     }
 
-    std::optional<juce::int64> SessionTools::frameOf (const juce::var& v) const
+    std::optional<torq::int64> SessionTools::frameOf (const torq::var& v) const
     {
         if (! (v.isDouble() || v.isInt() || v.isInt64()))
             return std::nullopt;
@@ -523,21 +526,21 @@ namespace Ai
         if (! std::isfinite (s) || s < 0.0 || s > 24.0 * 3600.0)
             return std::nullopt;
 
-        return (juce::int64) std::llround (s * state.sampleRate);
+        return (torq::int64) std::llround (s * state.sampleRate);
     }
 
-    juce::String SessionTools::kindOf (const SessionTrack& t) const
+    torq::String SessionTools::kindOf (const SessionTrack& t) const
     {
         return t.isFolder ? "folder" : t.isVca ? "vca" : t.isMaster ? "master" : t.isBus ? "bus" : t.isInstrument ? "instrument" : "audio";
     }
 
-    juce::String SessionTools::nameOf (juce::uint32 trackId) const
+    torq::String SessionTools::nameOf (torq::uint32 trackId) const
     {
         const auto* t = state.findTrack (trackId);
-        return t != nullptr ? t->name : juce::String();
+        return t != nullptr ? t->name : torq::String();
     }
 
-    std::optional<int> SessionTools::trackOf (const juce::var& which, juce::String& error) const
+    std::optional<int> SessionTools::trackOf (const torq::var& which, torq::String& error) const
     {
         const auto count = (int) state.tracks.size();
 
@@ -545,10 +548,10 @@ namespace Ai
         {
             const auto n = (int) which;
 
-            if (n >= 1 && n <= count && juce::exactlyEqual ((double) n, (double) which))
+            if (n >= 1 && n <= count && torq::exactlyEqual ((double) n, (double) which))
                 return n - 1;
 
-            error = "no track number " + which.toString() + "; get_session lists " + juce::String (count);
+            error = "no track number " + which.toString() + "; get_session lists " + torq::String (count);
             return std::nullopt;
         }
 
@@ -561,11 +564,11 @@ namespace Ai
             if (state.tracks[(size_t) i].name.trim().equalsIgnoreCase (name))
                 return i;
 
-        error = name.isEmpty() ? juce::String ("no track given") : "no track named " + name.quoted() + "; get_session lists them";
+        error = name.isEmpty() ? torq::String ("no track given") : "no track named " + name.quoted() + "; get_session lists them";
         return std::nullopt;
     }
 
-    juce::var SessionTools::done (const juce::String& step)
+    torq::var SessionTools::done (const torq::String& step)
     {
         steps.add (step);
         edited = true;
@@ -573,9 +576,9 @@ namespace Ai
     }
 
     //==============================================================================
-    juce::var SessionTools::getSession()
+    torq::var SessionTools::getSession()
     {
-        juce::Array<juce::var> tracks;
+        torq::Array<torq::var> tracks;
 
         for (size_t i = 0; i < state.tracks.size(); ++i)
         {
@@ -598,14 +601,14 @@ namespace Ai
             o->setProperty ("solo", t.solo);
 
             if (! t.isControl())
-                o->setProperty ("output", t.outputBusId != 0 ? nameOf (t.outputBusId) : juce::String ("mix"));
+                o->setProperty ("output", t.outputBusId != 0 ? nameOf (t.outputBusId) : torq::String ("mix"));
 
             if (t.automationMode != AutomationMode::read)
                 o->setProperty ("automation_mode", automationModeName (t.automationMode).toLowerCase());
 
             if (! t.sends.empty())
             {
-                juce::Array<juce::var> sends;
+                torq::Array<torq::var> sends;
 
                 for (auto& s : t.sends)
                     sends.add (object ({ { "bus", nameOf (s.busId) }, { "level", round1 (s.gainDb) }, { "pre_fader", s.preFader } }));
@@ -621,10 +624,10 @@ namespace Ai
 
                 if (clipCount > 0)
                 {
-                    auto first = std::numeric_limits<juce::int64>::max(), last = (juce::int64) 0;
+                    auto first = std::numeric_limits<torq::int64>::max(), last = (torq::int64) 0;
 
-                    for (auto& c : t.clips)     { first = juce::jmin (first, c.position); last = juce::jmax (last, c.getEnd()); }
-                    for (auto& c : t.noteClips) { first = juce::jmin (first, c.position); last = juce::jmax (last, c.getEnd()); }
+                    for (auto& c : t.clips)     { first = torq::jmin (first, c.position); last = torq::jmax (last, c.getEnd()); }
+                    for (auto& c : t.noteClips) { first = torq::jmin (first, c.position); last = torq::jmax (last, c.getEnd()); }
 
                     o->setProperty ("from", seconds (first).getDoubleValue());
                     o->setProperty ("to", seconds (last).getDoubleValue());
@@ -636,10 +639,10 @@ namespace Ai
                 const auto pending = std::find_if (loads.rbegin(), loads.rend(), [&t] (const InstrumentLoad& l) { return l.trackId == t.id; });
                 const auto current = instruments.find (t.id);
                 const auto* voice = voiceOf (t.id);
-                o->setProperty ("instrument", voice != nullptr ? juce::var ((voice->instrument.isNotEmpty() ? voice->instrument : juce::String ("its sequence's effects")) + " (when the plan is applied)")
-                                              : pending != loads.rend() ? juce::var (pending->plugin.name + (pending->preset.isNotEmpty() ? ", preset " + pending->preset.quoted() : juce::String())
+                o->setProperty ("instrument", voice != nullptr ? torq::var ((voice->instrument.isNotEmpty() ? voice->instrument : torq::String ("its sequence's effects")) + " (when the plan is applied)")
+                                              : pending != loads.rend() ? torq::var (pending->plugin.name + (pending->preset.isNotEmpty() ? ", preset " + pending->preset.quoted() : torq::String())
                                                                                   + " (when the plan is applied)")
-                                              : current != instruments.end() ? juce::var (current->second.name) : juce::var ("none"));
+                                              : current != instruments.end() ? torq::var (current->second.name) : torq::var ("none"));
             }
 
             // What a Torqwave Sampler on the track holds, as the session started.
@@ -654,27 +657,27 @@ namespace Ai
 
             {
                 // As the plan leaves it: numbered from 1, as the effect tools name them.
-                juce::StringArray chain;
+                torq::StringArray chain;
 
                 for (auto& slot : viewOf (t.id))
                     if (! slot.instrument)
-                        chain.add (juce::String (chain.size() + 1) + ". " + slot.plugin.name + (slot.bypassed ? " (off)" : "")
+                        chain.add (torq::String (chain.size() + 1) + ". " + slot.plugin.name + (slot.bypassed ? " (off)" : "")
                                    + (slot.slotId == 0 ? " (when the plan is applied)" : ""));
 
                 if (! chain.isEmpty())
                     o->setProperty ("effects", chain.joinIntoString (", "));
             }
 
-            juce::StringArray automated;
+            torq::StringArray automated;
 
             for (const auto& [name, e] : { std::pair<const char*, const Envelope*> { "volume", &t.volumeEnvelope }, { "pan", &t.panEnvelope } })
                 if (! e->isEmpty())
-                    automated.add (juce::String (name) + " (" + juce::String ((int) e->points.size()) + " points, "
+                    automated.add (torq::String (name) + " (" + torq::String ((int) e->points.size()) + " points, "
                                    + seconds (e->points.front().frame) + " to " + seconds (e->points.back().frame) + " s)");
 
             for (auto& e : t.effectEnvelopes)
             {
-                juce::String what = "a parameter of a plug-in no longer on the track";
+                torq::String what = "a parameter of a plug-in no longer on the track";
 
                 if (const auto c = chains.find (t.id); c != chains.end())
                     for (auto& slot : c->second)
@@ -687,7 +690,7 @@ namespace Ai
                                     what = slot.plugin.name + "'s " + p.name.quoted();
                         }
 
-                automated.add (what + " (" + juce::String ((int) e.envelope.points.size()) + " points)");
+                automated.add (what + " (" + torq::String ((int) e.envelope.points.size()) + " points)");
             }
 
             if (t.hasSurroundAutomation())
@@ -699,7 +702,7 @@ namespace Ai
             tracks.add (entry);
         }
 
-        juce::Array<juce::var> markers;
+        torq::Array<torq::var> markers;
 
         for (auto& m : state.markers)
         {
@@ -711,7 +714,7 @@ namespace Ai
             markers.add (entry);
         }
 
-        juce::Array<juce::var> sections, changes;
+        torq::Array<torq::var> sections, changes;
         const auto map = state.tempoMap();
 
         for (auto& sec : state.sections)
@@ -722,7 +725,7 @@ namespace Ai
             changes.add (object ({ { "bar", (int) c.bar + 1 }, { "time", seconds (map.barFrame (c.bar)).getDoubleValue() }, { "tempo", c.tempo },
                                    { "beats_per_bar", c.beatsPerBar } }));
 
-        juce::StringArray chain;
+        torq::StringArray chain;
 
         for (auto id : state.arrangement)
             if (const auto* sec = state.findSection (id))
@@ -744,7 +747,7 @@ namespace Ai
         if (! chain.isEmpty())
             result.getDynamicObject()->setProperty ("arrangement", chain.joinIntoString (", ") + (state.playArrangement ? " (playback follows it)" : ""));
 
-        juce::StringArray scenes;
+        torq::StringArray scenes;
 
         for (auto& scene : state.scenes)
             scenes.add (scene.name);
@@ -755,43 +758,43 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::listClips (const juce::var& a)
+    torq::var SessionTools::listClips (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
             return refused (error);
 
         const auto& t = state.tracks[(size_t) *index];
-        juce::Array<juce::var> clips;
+        torq::Array<torq::var> clips;
 
         for (auto& c : t.clips)
             clips.add (object ({ { "id", (int) c.id }, { "name", c.name }, { "start", seconds (c.position).getDoubleValue() },
                                  { "end", seconds (c.getEnd()).getDoubleValue() }, { "gain", round1 (c.gainDb) },
                                  { "fade_in", seconds (c.fadeIn).getDoubleValue() }, { "fade_out", seconds (c.fadeOut).getDoubleValue() },
                                  { "muted", c.muted }, { "locked", c.locked }, { "takes", (int) c.takes.size() },
-                                 { "effects", c.effects.isOn() ? juce::var (ClipEffects::describe (c.effects)) : juce::var() },
-                                 { "playing", c.takes.size() < 2 ? juce::var() : c.comp.empty() ? juce::var ("take " + juce::String (c.activeTake + 1)) : juce::var ("a comp") } }));
+                                 { "effects", c.effects.isOn() ? torq::var (ClipEffects::describe (c.effects)) : torq::var() },
+                                 { "playing", c.takes.size() < 2 ? torq::var() : c.comp.empty() ? torq::var ("take " + torq::String (c.activeTake + 1)) : torq::var ("a comp") } }));
 
         for (auto& c : t.noteClips)
             clips.add (object ({ { "id", (int) c.id }, { "name", c.name }, { "notes", (int) c.notes.size() },
                                  { "start", seconds (c.position).getDoubleValue() }, { "end", seconds (c.getEnd()).getDoubleValue() },
-                                 { "loop_length", c.loopLength > 0 ? juce::var (seconds (c.loopLength).getDoubleValue()) : juce::var() },
+                                 { "loop_length", c.loopLength > 0 ? torq::var (seconds (c.loopLength).getDoubleValue()) : torq::var() },
                                  { "muted", c.muted } }));
 
         return object ({ { "track", t.name }, { "clips", clips } });
     }
 
     //==============================================================================
-    juce::var SessionTools::addTrack (const juce::var& a)
+    torq::var SessionTools::addTrack (const torq::var& a)
     {
         const auto kind = a["kind"].toString();
         int after = (int) state.tracks.size() - 1;
 
         if (! a["after"].isVoid() && a["after"].toString().isNotEmpty())
         {
-            juce::String error;
+            torq::String error;
             const auto index = trackOf (a["after"], error);
 
             if (! index)
@@ -817,15 +820,15 @@ namespace Ai
         if (at < (int) state.tracks.size() - 1)
             SessionEdits::moveTrack (state, (int) state.tracks.size() - 1, at);
 
-        auto result = done ("Add " + (kind == "audio" ? juce::String ("track") : kind == "instrument" ? juce::String ("instrument track") : kind) + " " + name.quoted()
-                            + (at < (int) state.tracks.size() - 1 ? " after " + state.tracks[(size_t) after].name.quoted() : juce::String()));
+        auto result = done ("Add " + (kind == "audio" ? torq::String ("track") : kind == "instrument" ? torq::String ("instrument track") : kind) + " " + name.quoted()
+                            + (at < (int) state.tracks.size() - 1 ? " after " + state.tracks[(size_t) after].name.quoted() : torq::String()));
         result.getDynamicObject()->setProperty ("number", at + 1);
         return result;
     }
 
-    juce::var SessionTools::setTrack (const juce::var& a)
+    torq::var SessionTools::setTrack (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -833,7 +836,7 @@ namespace Ai
 
         auto& t = state.tracks[(size_t) *index];
         const auto before = t;
-        juce::StringArray what;
+        torq::StringArray what;
 
         if (const auto name = a["name"].toString().trim(); a.hasProperty ("name") && name.isNotEmpty() && name != t.name)
         {
@@ -849,7 +852,7 @@ namespace Ai
                 return refused ("volume must be -60 to +12 dB");
 
             t.gainDb = (float) v;
-            what.add ("volume " + juce::String (v, 1) + " dB");
+            what.add ("volume " + torq::String (v, 1) + " dB");
         }
 
         if (a.hasProperty ("pan"))
@@ -863,7 +866,7 @@ namespace Ai
                 return refused ("pan must be -1 (left) to +1 (right)");
 
             t.pan = (float) p;
-            what.add ("pan " + juce::String (p, 2));
+            what.add ("pan " + torq::String (p, 2));
         }
 
         if (a.hasProperty ("mute"))
@@ -885,9 +888,9 @@ namespace Ai
         return done ("Set " + before.name.quoted() + ": " + what.joinIntoString (", "));
     }
 
-    juce::var SessionTools::removeTrack (const juce::var& a)
+    torq::var SessionTools::removeTrack (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -899,12 +902,12 @@ namespace Ai
         if (! SessionEdits::removeTrack (state, *index))
             return refused ("it couldn't be removed");
 
-        return done ("Remove " + (kind == "audio" || kind == "instrument" ? juce::String ("track") : kind) + " " + name.quoted());
+        return done ("Remove " + (kind == "audio" || kind == "instrument" ? torq::String ("track") : kind) + " " + name.quoted());
     }
 
-    juce::var SessionTools::moveTrack (const juce::var& a)
+    torq::var SessionTools::moveTrack (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -913,19 +916,19 @@ namespace Ai
         const auto to = (int) a["to"];
 
         if (to < 1 || to > (int) state.tracks.size())
-            return refused ("to must be 1 to " + juce::String ((int) state.tracks.size()));
+            return refused ("to must be 1 to " + torq::String ((int) state.tracks.size()));
 
         const auto name = state.tracks[(size_t) *index].name;
 
         if (to - 1 == *index || ! SessionEdits::moveTrack (state, *index, to - 1))
             return refused ("it is there already, or can't go there");
 
-        return done ("Move " + name.quoted() + " to number " + juce::String (to));
+        return done ("Move " + name.quoted() + " to number " + torq::String (to));
     }
 
-    juce::var SessionTools::setFolder (const juce::var& a)
+    torq::var SessionTools::setFolder (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -934,8 +937,8 @@ namespace Ai
         const auto& t = state.tracks[(size_t) *index];
         const auto name = t.name;
         const auto trackId = t.id;
-        juce::uint32 folderId = 0;
-        juce::String folderName;
+        torq::uint32 folderId = 0;
+        torq::String folderName;
 
         if (! a["folder"].toString().trim().equalsIgnoreCase ("none"))
         {
@@ -957,9 +960,9 @@ namespace Ai
         return done (folderId != 0 ? "Put " + name.quoted() + " in folder " + folderName.quoted() : "Take " + name.quoted() + " out of its folder");
     }
 
-    juce::var SessionTools::setOutput (const juce::var& a)
+    torq::var SessionTools::setOutput (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -967,8 +970,8 @@ namespace Ai
 
         const auto name = state.tracks[(size_t) *index].name;
         const auto trackId = state.tracks[(size_t) *index].id;
-        juce::uint32 busId = 0;
-        juce::String busName ("the mix");
+        torq::uint32 busId = 0;
+        torq::String busName ("the mix");
 
         if (! a["bus"].toString().trim().equalsIgnoreCase ("mix"))
         {
@@ -990,9 +993,9 @@ namespace Ai
         return done ("Play " + name.quoted() + " into " + busName);
     }
 
-    juce::var SessionTools::setSend (const juce::var& a)
+    torq::var SessionTools::setSend (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1028,13 +1031,13 @@ namespace Ai
         if (! SessionEdits::setSend (state, trackId, send))
             return refused ("refused: a folder has no sends, a bus can't send into itself or into a bus that feeds it, or it is so already");
 
-        return done ("Send " + name.quoted() + " to " + busName.quoted() + " at " + juce::String (send.gainDb, 1) + " dB" + (send.preFader ? ", before its volume" : ""));
+        return done ("Send " + name.quoted() + " to " + busName.quoted() + " at " + torq::String (send.gainDb, 1) + " dB" + (send.preFader ? ", before its volume" : ""));
     }
 
     //==============================================================================
-    juce::var SessionTools::moveClip (const juce::var& a)
+    torq::var SessionTools::moveClip (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
@@ -1057,7 +1060,7 @@ namespace Ai
 
         if (a.hasProperty ("track"))
         {
-            juce::String error;
+            torq::String error;
             const auto t = trackOf (a["track"], error);
 
             if (! t)
@@ -1077,9 +1080,9 @@ namespace Ai
         return done ("Move clip " + name.quoted() + " to " + seconds (position) + " s on " + trackName.quoted());
     }
 
-    juce::var SessionTools::trimClip (const juce::var& a)
+    torq::var SessionTools::trimClip (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
@@ -1113,9 +1116,9 @@ namespace Ai
         return done ("Trim clip " + name.quoted() + " to " + seconds (now.position) + " s to " + seconds (now.getEnd()) + " s");
     }
 
-    juce::var SessionTools::splitClip (const juce::var& a)
+    torq::var SessionTools::splitClip (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
         const auto at = frameOf (a["at"]);
 
@@ -1133,9 +1136,9 @@ namespace Ai
         return done ("Split clip " + name.quoted() + " at " + seconds (*at) + " s");
     }
 
-    juce::var SessionTools::setClipEffects (const juce::var& a)
+    torq::var SessionTools::setClipEffects (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
@@ -1145,7 +1148,7 @@ namespace Ai
         const auto name = clip.name;
         auto semitones = clip.effects.semitones;
         auto chain = clip.effects.chain;
-        juce::StringArray what;
+        torq::StringArray what;
 
         if (a.hasProperty ("pitch"))
         {
@@ -1155,8 +1158,8 @@ namespace Ai
             if (! std::isfinite (semitones) || std::abs (semitones) > SessionClip::Effects::maxSemitones)
                 return refused ("pitch must be from -12 to +12 semitones");
 
-            what.add (juce::exactlyEqual (semitones, 0.0) ? juce::String ("no pitch shift")
-                                                          : "pitch " + juce::String (semitones > 0.0 ? "+" : "") + juce::String (round3 (semitones)) + " semitones");
+            what.add (torq::exactlyEqual (semitones, 0.0) ? torq::String ("no pitch shift")
+                                                          : "pitch " + torq::String (semitones > 0.0 ? "+" : "") + torq::String (round3 (semitones)) + " semitones");
         }
 
         if ((bool) a["clear"])
@@ -1170,7 +1173,7 @@ namespace Ai
             if (findEffect == nullptr)
                 return refused ("no plug-ins are known here");
 
-            juce::String error;
+            torq::String error;
             const auto plugin = findEffect (a["add"].toString().trim(), error);
 
             if (! plugin)
@@ -1192,9 +1195,9 @@ namespace Ai
         return done ("Clip effects on " + name.quoted() + ": " + what.joinIntoString (", "));
     }
 
-    juce::var SessionTools::compTakes (const juce::var& a)
+    torq::var SessionTools::compTakes (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
@@ -1204,15 +1207,15 @@ namespace Ai
         const auto name = clip.name;
         const auto take = (int) a["take"] - 1;
 
-        if (! juce::isPositiveAndBelow (take, (int) clip.takes.size()))
-            return refused (clip.takes.size() < 2 ? "the clip has no takes" : "take must be from 1 to " + juce::String ((int) clip.takes.size()));
+        if (! torq::isPositiveAndBelow (take, (int) clip.takes.size()))
+            return refused (clip.takes.size() < 2 ? "the clip has no takes" : "take must be from 1 to " + torq::String ((int) clip.takes.size()));
 
         if (! a.hasProperty ("start") && ! a.hasProperty ("end"))
         {
             if (! SessionEdits::playTakeThroughout (state, clipId, take))
                 return refused ("the clip is locked, or plays that take throughout already");
 
-            return done ("Play take " + juce::String (take + 1) + " throughout clip " + name.quoted());
+            return done ("Play take " + torq::String (take + 1) + " throughout clip " + name.quoted());
         }
 
         auto start = clip.position, end = clip.getEnd();
@@ -1237,11 +1240,11 @@ namespace Ai
         if (! SessionEdits::compTake (state, clipId, take, start, end))
             return refused ("the range must be inside the clip, and the clip not locked or playing that take there already");
 
-        return done ("Comp take " + juce::String (take + 1) + " of clip " + name.quoted() + " from " + seconds (juce::jmax (start, clip.position))
-                     + " s to " + seconds (juce::jmin (end, clip.getEnd())) + " s");
+        return done ("Comp take " + torq::String (take + 1) + " of clip " + name.quoted() + " from " + seconds (torq::jmax (start, clip.position))
+                     + " s to " + seconds (torq::jmin (end, clip.getEnd())) + " s");
     }
 
-    std::optional<juce::uint32> SessionTools::sectionOf (const juce::var& which, juce::String& error) const
+    std::optional<torq::uint32> SessionTools::sectionOf (const torq::var& which, torq::String& error) const
     {
         const auto name = which.toString().trim();
 
@@ -1249,16 +1252,16 @@ namespace Ai
             if (sec.name.equalsIgnoreCase (name))
                 return sec.id;
 
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& sec : state.sections)
             names.add (sec.name);
 
-        error = "no section named " + name.quoted() + (names.isEmpty() ? juce::String (" (there are none)") : " (there are " + names.joinIntoString (", ") + ")");
+        error = "no section named " + name.quoted() + (names.isEmpty() ? torq::String (" (there are none)") : " (there are " + names.joinIntoString (", ") + ")");
         return std::nullopt;
     }
 
-    juce::var SessionTools::addSection (const juce::var& a)
+    torq::var SessionTools::addSection (const torq::var& a)
     {
         const auto start = frameOf (a["start"]), end = frameOf (a["end"]);
 
@@ -1273,9 +1276,9 @@ namespace Ai
         return done ("Add section " + name.quoted() + " from " + seconds (*start) + " s to " + seconds (*end) + " s");
     }
 
-    juce::var SessionTools::moveSection (const juce::var& a)
+    torq::var SessionTools::moveSection (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto id = sectionOf (a["section"], error);
         const auto to = frameOf (a["to"]);
 
@@ -1294,9 +1297,9 @@ namespace Ai
         return done ((copy ? "Copy section " : "Move section ") + name.quoted() + " to " + seconds (*to) + " s");
     }
 
-    juce::var SessionTools::deleteSection (const juce::var& a)
+    torq::var SessionTools::deleteSection (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto id = sectionOf (a["section"], error);
 
         if (! id)
@@ -1307,9 +1310,9 @@ namespace Ai
         return done ("Delete section " + name.quoted() + " and its time");
     }
 
-    juce::var SessionTools::changeSectionBars (const juce::var& a)
+    torq::var SessionTools::changeSectionBars (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto id = sectionOf (a["section"], error);
         const auto bars = (int) a["bars"];
         const auto atStart = a["at"].toString() == "start";
@@ -1333,7 +1336,7 @@ namespace Ai
                 return refused ("no bars could go in there");
 
             SessionEdits::resizeSection (state, *id, sec.start, sec.getEnd() + added);
-            return done ("Add " + juce::String (bars) + " bars at the " + (atStart ? "start" : "end") + " of section " + sec.name.quoted());
+            return done ("Add " + torq::String (bars) + " bars at the " + (atStart ? "start" : "end") + " of section " + sec.name.quoted());
         }
 
         // Fewer: whole bars from the start or back from the end, inside the section.
@@ -1345,18 +1348,18 @@ namespace Ai
             return refused ("the section has fewer bars than that");
 
         SessionEdits::deleteTime (state, from, to);
-        return done ("Take " + juce::String (-bars) + " bars from the " + (atStart ? "start" : "end") + " of section " + sec.name.quoted());
+        return done ("Take " + torq::String (-bars) + " bars from the " + (atStart ? "start" : "end") + " of section " + sec.name.quoted());
     }
 
-    juce::var SessionTools::setArrangement (const juce::var& a)
+    torq::var SessionTools::setArrangement (const torq::var& a)
     {
-        std::vector<juce::uint32> chain;
+        std::vector<torq::uint32> chain;
 
         if (const auto* names = a["sections"].getArray())
         {
             for (auto& name : *names)
             {
-                juce::String error;
+                torq::String error;
                 const auto id = sectionOf (name, error);
 
                 if (! id)
@@ -1372,16 +1375,16 @@ namespace Ai
         if (! chainChanged && ! playChanged)
             return refused ("the arrangement is so already");
 
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto id : chain)
             names.add (state.findSection (id)->name);
 
-        return done (chain.empty() ? juce::String ("Clear the arrangement chain")
+        return done (chain.empty() ? torq::String ("Clear the arrangement chain")
                                    : "Set the arrangement chain to " + names.joinIntoString (", ") + ((bool) a["play"] ? ", and play it" : ""));
     }
 
-    std::optional<juce::uint32> SessionTools::sceneNamed (const juce::String& name) const
+    std::optional<torq::uint32> SessionTools::sceneNamed (const torq::String& name) const
     {
         for (auto& scene : state.scenes)
             if (scene.name.trim().equalsIgnoreCase (name.trim()))
@@ -1390,7 +1393,7 @@ namespace Ai
         return std::nullopt;
     }
 
-    juce::var SessionTools::storeScene (const juce::var& a)
+    torq::var SessionTools::storeScene (const torq::var& a)
     {
         const auto name = a["name"].toString().trim();
 
@@ -1409,19 +1412,19 @@ namespace Ai
         return done ("Store the mix as the scene " + name.quoted());
     }
 
-    juce::var SessionTools::recallScene (const juce::var& a)
+    torq::var SessionTools::recallScene (const torq::var& a)
     {
         const auto name = a["name"].toString().trim();
         const auto id = sceneNamed (name);
 
         if (! id)
         {
-            juce::StringArray names;
+            torq::StringArray names;
 
             for (auto& scene : state.scenes)
                 names.add (scene.name);
 
-            return refused ("no mixer scene named " + name.quoted() + (names.isEmpty() ? juce::String ("; the session has none")
+            return refused ("no mixer scene named " + name.quoted() + (names.isEmpty() ? torq::String ("; the session has none")
                                                                                         : "; there are " + names.joinIntoString (", ")));
         }
 
@@ -1431,16 +1434,16 @@ namespace Ai
         return done ("Recall the mixer scene " + name.quoted());
     }
 
-    juce::var SessionTools::setClip (const juce::var& a)
+    torq::var SessionTools::setClip (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
             return refused ("no audio clip with id " + a["clip"].toString());
 
         const auto clip = state.tracks[(size_t) where->first].clips[(size_t) where->second];
-        juce::StringArray what;
+        torq::StringArray what;
 
         if (a.hasProperty ("gain"))
         {
@@ -1449,10 +1452,10 @@ namespace Ai
             if (! std::isfinite (g) || g < SessionClip::minGainDb || g > SessionClip::maxGainDb)
                 return refused ("gain must be -60 to +24 dB");
 
-            if (! SessionEdits::setClipGain (state, clipId, (float) g) && ! juce::exactlyEqual ((float) g, clip.gainDb))
+            if (! SessionEdits::setClipGain (state, clipId, (float) g) && ! torq::exactlyEqual ((float) g, clip.gainDb))
                 return refused ("the gain couldn't be set (the clip may be locked)");
 
-            what.add ("gain " + juce::String (g, 1) + " dB");
+            what.add ("gain " + torq::String (g, 1) + " dB");
         }
 
         if (a.hasProperty ("fade_in") || a.hasProperty ("fade_out"))
@@ -1498,9 +1501,9 @@ namespace Ai
         return done ("Set clip " + clip.name.quoted() + ": " + what.joinIntoString (", "));
     }
 
-    juce::var SessionTools::removeClip (const juce::var& a)
+    torq::var SessionTools::removeClip (const torq::var& a)
     {
-        const auto clipId = (juce::uint32) (int) a["clip"];
+        const auto clipId = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (clipId);
 
         if (! where)
@@ -1515,7 +1518,7 @@ namespace Ai
     }
 
     //==============================================================================
-    juce::var SessionTools::addMarker (const juce::var& a)
+    torq::var SessionTools::addMarker (const torq::var& a)
     {
         const auto start = frameOf (a["start"]);
 
@@ -1537,15 +1540,15 @@ namespace Ai
         }
 
         if (m.name.isEmpty())
-            m.name = m.isRegion() ? "Region " + juce::String ((int) state.markers.size() + 1) : "Marker " + juce::String ((int) state.markers.size() + 1);
+            m.name = m.isRegion() ? "Region " + torq::String ((int) state.markers.size() + 1) : "Marker " + torq::String ((int) state.markers.size() + 1);
 
         state.markers.push_back (m);
         MarkerEdits::sort (state.markers);
-        return done ("Add " + juce::String (m.isRegion() ? "region " : "marker ") + m.name.quoted() + " at " + seconds (m.start) + " s"
-                     + (m.isRegion() ? " to " + seconds (m.getEnd()) + " s" : juce::String()));
+        return done ("Add " + torq::String (m.isRegion() ? "region " : "marker ") + m.name.quoted() + " at " + seconds (m.start) + " s"
+                     + (m.isRegion() ? " to " + seconds (m.getEnd()) + " s" : torq::String()));
     }
 
-    juce::var SessionTools::setTempo (const juce::var& a)
+    torq::var SessionTools::setTempo (const torq::var& a)
     {
         const auto bpm = (double) a["bpm"];
         const auto beats = a.hasProperty ("beats_per_bar") ? (int) a["beats_per_bar"] : state.beatsPerBar;
@@ -1556,14 +1559,14 @@ namespace Ai
         if (! SessionEdits::setTempo (state, bpm, beats))
             return refused ("the tempo is so already");
 
-        return done ("Set the tempo to " + juce::String (bpm, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, "
-                     + juce::String (beats) + " beats a bar");
+        return done ("Set the tempo to " + torq::String (bpm, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm, "
+                     + torq::String (beats) + " beats a bar");
     }
 
-    juce::var SessionTools::fitTempoToHits (const juce::var& a)
+    torq::var SessionTools::fitTempoToHits (const torq::var& a)
     {
-        std::vector<juce::int64> hits;
-        juce::StringArray names;
+        std::vector<torq::int64> hits;
+        torq::StringArray names;
 
         if (const auto* wanted = a["markers"].getArray())
         {
@@ -1595,16 +1598,16 @@ namespace Ai
         std::vector<size_t> order (hits.size());
         std::iota (order.begin(), order.end(), (size_t) 0);
         std::sort (order.begin(), order.end(), [&hits] (size_t x, size_t y) { return hits[x] < hits[y]; });
-        std::vector<juce::int64> sorted;
+        std::vector<torq::int64> sorted;
 
         for (auto i : order)
             sorted.push_back (hits[i]);
 
         const auto landOnText = a["land_on"].toString();
         const auto landOn = landOnText == "bars" ? Picture::LandOn::bars : landOnText == "bar_lines" ? Picture::LandOn::barLines : Picture::LandOn::beats;
-        const auto low = a.hasProperty ("min_bpm") ? (double) a["min_bpm"] : juce::jmax (20.0, std::floor (state.tempo * 0.8));
-        const auto high = a.hasProperty ("max_bpm") ? (double) a["max_bpm"] : juce::jmin (400.0, std::ceil (state.tempo * 1.25));
-        const auto frame = (juce::int64) std::llround (state.sampleRate / (state.timecode.isSet() ? TimeFormat::framesPerSecond (state.timecode.rate) : 25.0));
+        const auto low = a.hasProperty ("min_bpm") ? (double) a["min_bpm"] : torq::jmax (20.0, std::floor (state.tempo * 0.8));
+        const auto high = a.hasProperty ("max_bpm") ? (double) a["max_bpm"] : torq::jmin (400.0, std::ceil (state.tempo * 1.25));
+        const auto frame = (torq::int64) std::llround (state.sampleRate / (state.timecode.isSet() ? TimeFormat::framesPerSecond (state.timecode.rate) : 25.0));
         const auto fit = Picture::fitTempo (sorted, state.sampleRate, state.beatsPerBar, landOn, low, high, frame);
 
         if (! std::isfinite (low) || ! std::isfinite (high) || ! fit.isValid())
@@ -1613,23 +1616,23 @@ namespace Ai
         if (! SessionEdits::applyTempoFit (state, fit))
             return refused ("the tempo is so already");
 
-        juce::Array<juce::var> landed;
+        torq::Array<torq::var> landed;
 
         for (size_t i = 0; i < order.size(); ++i)
             landed.add (object ({ { "marker", names[(int) order[i]] }, { "off_ms", round1 (1000.0 * (double) fit.misses[i] / state.sampleRate) } }));
 
-        auto result = done ("Fit the tempo to " + juce::String ((int) hits.size()) + (hits.size() == 1 ? " hit" : " hits") + ": "
-                            + juce::String (fit.tempo, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm"
-                            + (fit.changes.empty() ? juce::String() : " from the start, with " + juce::String ((int) fit.changes.size()) + " tempo changes"));
+        auto result = done ("Fit the tempo to " + torq::String ((int) hits.size()) + (hits.size() == 1 ? " hit" : " hits") + ": "
+                            + torq::String (fit.tempo, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " bpm"
+                            + (fit.changes.empty() ? torq::String() : " from the start, with " + torq::String ((int) fit.changes.size()) + " tempo changes"));
         result.getDynamicObject()->setProperty ("tempo", round3 (fit.tempo));
         result.getDynamicObject()->setProperty ("within_a_frame", fit.within);
         result.getDynamicObject()->setProperty ("hits", landed);
         return result;
     }
 
-    juce::var SessionTools::setAutomation (const juce::var& a)
+    torq::var SessionTools::setAutomation (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1639,7 +1642,7 @@ namespace Ai
         const auto which = a["parameter"].toString().trim();
         const auto onEffect = ! a["effect"].isVoid() && a["effect"].toString().isNotEmpty();
         AutomationTarget target;
-        juce::String what;
+        torq::String what;
 
         if (onEffect)
         {
@@ -1670,7 +1673,7 @@ namespace Ai
                 return refused ("parameter must be volume or pan, or give effect with one of its parameters");
 
             if (t.isFolder || (t.isVca && which == "pan"))
-                return refused (juce::String (t.isFolder ? "a folder" : "a VCA fader") + " has no " + which + " to automate");
+                return refused (torq::String (t.isFolder ? "a folder" : "a VCA fader") + " has no " + which + " to automate");
 
             target = which == "volume" ? AutomationParameter::volume : AutomationParameter::pan;
             what = which;
@@ -1711,12 +1714,12 @@ namespace Ai
 
         const auto count = (int) points->size();
         return done (count == 0 ? "Remove the " + what + " automation on " + t.name.quoted()
-                                : "Automate the " + what + " on " + t.name.quoted() + " with " + juce::String (count) + " point" + (count == 1 ? "" : "s"));
+                                : "Automate the " + what + " on " + t.name.quoted() + " with " + torq::String (count) + " point" + (count == 1 ? "" : "s"));
     }
 
-    juce::var SessionTools::addTrackEffect (const juce::var& a)
+    torq::var SessionTools::addTrackEffect (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1747,8 +1750,8 @@ namespace Ai
         {
             const auto position = (int) a["position"];
 
-            if (! juce::isPositiveAndNotGreaterThan (position, count + 1))
-                return refused ("position must be 1 to " + juce::String (count + 1));
+            if (! torq::isPositiveAndNotGreaterThan (position, count + 1))
+                return refused ("position must be 1 to " + torq::String (count + 1));
 
             at = first + position - 1;
         }
@@ -1757,12 +1760,12 @@ namespace Ai
         slot.plugin = *plugin;
         chain.insert (chain.begin() + at, slot);
         return done ("Add " + plugin->name + " to the effects on " + t.name.quoted()
-                     + (at == (int) chain.size() - 1 ? juce::String() : ", as effect " + juce::String (at - first + 1)) + " (when the plan is applied)");
+                     + (at == (int) chain.size() - 1 ? torq::String() : ", as effect " + torq::String (at - first + 1)) + " (when the plan is applied)");
     }
 
-    juce::var SessionTools::removeTrackEffect (const juce::var& a)
+    torq::var SessionTools::removeTrackEffect (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1789,7 +1792,7 @@ namespace Ai
         // Its automation goes with it, rather than staying behind unused.
         if (removed.slotId != 0)
         {
-            std::vector<juce::String> automated;
+            std::vector<torq::String> automated;
 
             for (auto& e : t.effectEnvelopes)
                 if (e.slotId == removed.slotId)
@@ -1799,12 +1802,12 @@ namespace Ai
                 SessionEdits::setEnvelope (state, t.id, AutomationTarget::effect (removed.slotId, id), {});
         }
 
-        return done ("Take " + removed.plugin.name + " off " + t.name.quoted() + (removed.slotId == 0 ? juce::String() : " (when the plan is applied)"));
+        return done ("Take " + removed.plugin.name + " off " + t.name.quoted() + (removed.slotId == 0 ? torq::String() : " (when the plan is applied)"));
     }
 
-    juce::var SessionTools::moveTrackEffect (const juce::var& a)
+    torq::var SessionTools::moveTrackEffect (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1829,23 +1832,23 @@ namespace Ai
         const auto count = (int) chain.size() - first;
         const auto to = a["to"].isVoid() ? 0 : (int) a["to"];
 
-        if (! juce::isPositiveAndNotGreaterThan (to, count))
-            return refused ("to must be 1 to " + juce::String (count));
+        if (! torq::isPositiveAndNotGreaterThan (to, count))
+            return refused ("to must be 1 to " + torq::String (count));
 
         const auto at = (size_t) (first + to - 1);
 
         if (at == *slot)
-            return refused (chain[*slot].plugin.name + " is effect " + juce::String (to) + " already");
+            return refused (chain[*slot].plugin.name + " is effect " + torq::String (to) + " already");
 
         auto moving = chain[*slot];
         chain.erase (chain.begin() + (std::ptrdiff_t) *slot);
         chain.insert (chain.begin() + (std::ptrdiff_t) at, moving);
-        return done ("Move " + moving.plugin.name + " to effect " + juce::String (to) + " on " + t.name.quoted() + " (when the plan is applied)");
+        return done ("Move " + moving.plugin.name + " to effect " + torq::String (to) + " on " + t.name.quoted() + " (when the plan is applied)");
     }
 
-    juce::var SessionTools::listEffectParameters (const juce::var& a)
+    torq::var SessionTools::listEffectParameters (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1868,7 +1871,7 @@ namespace Ai
 
         const auto find = a["find"].toString().trim();
         constexpr int most = 150;
-        juce::Array<juce::var> list;
+        torq::Array<torq::var> list;
         int matching = 0;
 
         for (auto& p : s.was->parameters)
@@ -1879,7 +1882,7 @@ namespace Ai
             if (++matching > most)
                 continue;
 
-            auto* o = new juce::DynamicObject();
+            auto* o = new torq::DynamicObject();
             o->setProperty ("id", p.id);
             o->setProperty ("name", p.name);
             o->setProperty ("value", round3 (p.value));
@@ -1892,22 +1895,22 @@ namespace Ai
             // What the plan sets it to, if anything.
             for (auto& setting : s.settings)
                 if (setting.parameterId == p.id)
-                    o->setProperty ("planned", setting.value ? juce::var (round3 (*setting.value)) : juce::var (setting.text));
+                    o->setProperty ("planned", setting.value ? torq::var (round3 (*setting.value)) : torq::var (setting.text));
 
-            list.add (juce::var (o));
+            list.add (torq::var (o));
         }
 
         auto result = object ({ { "plugin", s.plugin.name }, { "bypassed", s.bypassed }, { "parameters", list } });
 
         if (matching > most)
-            result.getDynamicObject()->setProperty ("note", "the first " + juce::String (most) + " of " + juce::String (matching) + "; narrow with find");
+            result.getDynamicObject()->setProperty ("note", "the first " + torq::String (most) + " of " + torq::String (matching) + "; narrow with find");
 
         return result;
     }
 
-    juce::var SessionTools::setTrackEffect (const juce::var& a)
+    torq::var SessionTools::setTrackEffect (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -1925,7 +1928,7 @@ namespace Ai
 
         // Checked whole before anything changes, so a refused call leaves the plan as it was.
         auto changed = viewOf (t.id)[*slot];
-        juce::StringArray what;
+        torq::StringArray what;
 
         if (! a["bypass"].isVoid())
         {
@@ -1965,7 +1968,7 @@ namespace Ai
                         return refused (p->name.quoted() + ": a value is 0 to 1 (or give text, as it reads)");
 
                     setting.value = (float) v;
-                    what.add (p->name.quoted() + " to " + juce::String (round3 (v)));
+                    what.add (p->name.quoted() + " to " + torq::String (round3 (v)));
                 }
                 else if (text.isNotEmpty())
                 {
@@ -2005,9 +2008,9 @@ namespace Ai
         return done ("Set " + changed.plugin.name + " on " + t.name.quoted() + ": " + what.joinIntoString (", ") + " (when the plan is applied)");
     }
 
-    juce::var SessionTools::freezeTrack (const juce::var& a)
+    torq::var SessionTools::freezeTrack (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -2039,7 +2042,7 @@ namespace Ai
         }
 
         if (t.isFrozen() || queued != renders.end())
-            return refused (t.name.quoted() + " is frozen already" + juce::String (queued != renders.end() ? " in this plan" : ""));
+            return refused (t.name.quoted() + " is frozen already" + torq::String (queued != renders.end() ? " in this plan" : ""));
 
         if (t.clipsEnd() == 0)
             return refused (t.name.quoted() + " has no clips to freeze");
@@ -2048,9 +2051,9 @@ namespace Ai
         return done ("Freeze " + t.name.quoted() + " (rendered once the plan is applied)");
     }
 
-    juce::var SessionTools::bounceTrack (const juce::var& a)
+    torq::var SessionTools::bounceTrack (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -2061,12 +2064,12 @@ namespace Ai
         if (t.isBus || t.isControl())
             return refused ("only a track can be bounced, not a bus, folder or VCA fader");
 
-        juce::Range<juce::int64> range;
+        torq::Range<torq::int64> range;
 
         if (! a["start"].isVoid() || ! a["end"].isVoid())
         {
-            const auto start = a["start"].isVoid() ? std::optional<juce::int64> (0) : frameOf (a["start"]);
-            const auto end = a["end"].isVoid() ? std::optional<juce::int64> (t.clipsEnd()) : frameOf (a["end"]);
+            const auto start = a["start"].isVoid() ? std::optional<torq::int64> (0) : frameOf (a["start"]);
+            const auto end = a["end"].isVoid() ? std::optional<torq::int64> (t.clipsEnd()) : frameOf (a["end"]);
 
             if (! start || ! end || *end <= *start)
                 return refused ("start and end are seconds, start before end");
@@ -2079,14 +2082,14 @@ namespace Ai
         }
 
         renders.push_back ({ t.id, false, range });
-        return done ("Bounce " + t.name.quoted() + (range.isEmpty() ? juce::String() : " from " + seconds (range.getStart()) + " to " + seconds (range.getEnd()) + " s")
+        return done ("Bounce " + t.name.quoted() + (range.isEmpty() ? torq::String() : " from " + seconds (range.getStart()) + " to " + seconds (range.getEnd()) + " s")
                      + " onto a new track (rendered once the plan is applied)");
     }
 
     //==============================================================================
-    juce::var SessionTools::addNoteClip (const juce::var& a)
+    torq::var SessionTools::addNoteClip (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -2130,10 +2133,10 @@ namespace Ai
             const auto& pitch = n["pitch"];
             const auto noteStart = frameOf (n["start"]), noteLength = frameOf (n["length"]);
             const auto velocity = n["velocity"].isVoid() ? 100.0 : (double) n["velocity"];
-            const auto which = "note " + juce::String (i + 1) + ": ";
+            const auto which = "note " + torq::String (i + 1) + ": ";
 
             if (! (pitch.isInt() || pitch.isInt64() || pitch.isDouble()) || (int) pitch < 0 || (int) pitch > 127
-                || ! juce::exactlyEqual ((double) (int) pitch, (double) pitch))
+                || ! torq::exactlyEqual ((double) (int) pitch, (double) pitch))
                 return refused (which + "pitch is a whole number from 0 to 127");
 
             if (! noteStart || ! noteLength || *noteLength <= 0)
@@ -2156,13 +2159,13 @@ namespace Ai
             return refused ("the clip couldn't be added to " + t.name.quoted());
 
         auto result = done ("Add a note clip to " + t.name.quoted() + ", " + seconds (*start) + " s to " + seconds (*start + *length) + " s, "
-                            + juce::String (count) + (count == 1 ? " note" : " notes")
-                            + (! a["loop_length"].isVoid() ? ", repeating every " + seconds (frameOf (a["loop_length"]).value_or (0)) + " s" : juce::String()));
+                            + torq::String (count) + (count == 1 ? " note" : " notes")
+                            + (! a["loop_length"].isVoid() ? ", repeating every " + seconds (frameOf (a["loop_length"]).value_or (0)) + " s" : torq::String()));
         result.getDynamicObject()->setProperty ("clip", (int) id);
         return result;
     }
 
-    std::optional<juce::PluginDescription> SessionTools::instrumentOf (juce::uint32 trackId) const
+    std::optional<torq::PluginDescription> SessionTools::instrumentOf (torq::uint32 trackId) const
     {
         for (auto l = loads.rbegin(); l != loads.rend(); ++l)
             if (l->trackId == trackId)
@@ -2174,14 +2177,14 @@ namespace Ai
         return std::nullopt;
     }
 
-    juce::StringArray SessionTools::presetsFor (const juce::PluginDescription& d) const
+    torq::StringArray SessionTools::presetsFor (const torq::PluginDescription& d) const
     {
-        return presetsOf != nullptr ? presetsOf (d) : juce::StringArray();
+        return presetsOf != nullptr ? presetsOf (d) : torq::StringArray();
     }
 
-    juce::var SessionTools::setInstrument (const juce::var& a)
+    torq::var SessionTools::setInstrument (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -2200,7 +2203,7 @@ namespace Ai
         const auto playing = instrumentOf (t.id);
         const auto current = instruments.find (t.id);
         const auto alreadyLoaded = current != instruments.end();
-        std::optional<juce::PluginDescription> plugin;
+        std::optional<torq::PluginDescription> plugin;
 
         if (wanted.isEmpty())
         {
@@ -2229,7 +2232,7 @@ namespace Ai
         if (alreadyLoaded && preset.isEmpty())
             return refused (t.name.quoted() + " already plays " + plugin->name + "; give a preset to change its sound");
 
-        juce::String presetName;
+        torq::String presetName;
         auto factory = false;
 
         if (preset.isNotEmpty())
@@ -2263,7 +2266,7 @@ namespace Ai
 
             if (presetName.isEmpty())
                 return refused (plugin->name + " has no saved preset called " + preset.quoted() + "; "
-                                + (saved.isEmpty() ? juce::String ("none are saved for it (the user saves them with Save Instrument Preset)")
+                                + (saved.isEmpty() ? torq::String ("none are saved for it (the user saves them with Save Instrument Preset)")
                                                    : "its presets are " + saved.joinIntoString (", ")));
         }
 
@@ -2274,9 +2277,9 @@ namespace Ai
 
         loads.erase (std::remove_if (loads.begin(), loads.end(), [&t] (const InstrumentLoad& l) { return l.trackId == t.id; }), loads.end());
 
-        const auto kind = factory ? juce::String ("factory sound ") : juce::String ("preset ");
+        const auto kind = factory ? torq::String ("factory sound ") : torq::String ("preset ");
         const auto step = alreadyLoaded ? "Load the " + kind + presetName.quoted() + " in " + plugin->name + " on " + t.name.quoted()
-                                        : "Load " + plugin->name + (presetName.isNotEmpty() ? " with the " + kind + presetName.quoted() : juce::String())
+                                        : "Load " + plugin->name + (presetName.isNotEmpty() ? " with the " + kind + presetName.quoted() : torq::String())
                                               + " on " + t.name.quoted();
         loads.push_back ({ t.id, *plugin, presetName, factory, alreadyLoaded, step });
         steps.add (step);
@@ -2284,9 +2287,9 @@ namespace Ai
     }
 
     //==============================================================================
-    const SessionClip* SessionTools::audioClipOf (const juce::var& which, juce::AudioBuffer<float>& audio, double seconds, juce::String& error) const
+    const SessionClip* SessionTools::audioClipOf (const torq::var& which, torq::AudioBuffer<float>& audio, double seconds, torq::String& error) const
     {
-        const auto where = state.findClip ((juce::uint32) (int) which);
+        const auto where = state.findClip ((torq::uint32) (int) which);
 
         if (! where)
         {
@@ -2302,14 +2305,14 @@ namespace Ai
             return nullptr;
         }
 
-        const auto frames = (int) juce::jmin (clip.length, (juce::int64) (seconds * state.sampleRate));
-        audio.setSize (juce::jmax (1, clip.audio->getNumChannels()), frames);
+        const auto frames = (int) torq::jmin (clip.length, (torq::int64) (seconds * state.sampleRate));
+        audio.setSize (torq::jmax (1, clip.audio->getNumChannels()), frames);
         clip.audio->read (audio, 0, clip.offset, frames);
-        audio.applyGain (juce::Decibels::decibelsToGain (clip.gainDb));
+        audio.applyGain (torq::Decibels::decibelsToGain (clip.gainDb));
         return &clip;
     }
 
-    const SessionTrack* SessionTools::synthTrackOf (const juce::var& which, juce::String& error) const
+    const SessionTrack* SessionTools::synthTrackOf (const torq::var& which, torq::String& error) const
     {
         const auto index = trackOf (which, error);
 
@@ -2318,7 +2321,7 @@ namespace Ai
 
         const auto& t = state.tracks[(size_t) *index];
         const auto playing = instruments.find (t.id);
-        const auto isSynth = [] (const juce::PluginDescription& d) { return d.fileOrIdentifier == BuiltInEffects::basicSynthId && d.pluginFormatName == BuiltInEffects::formatName; };
+        const auto isSynth = [] (const torq::PluginDescription& d) { return d.fileOrIdentifier == BuiltInEffects::basicSynthId && d.pluginFormatName == BuiltInEffects::formatName; };
 
         for (auto& l : loads)
             if (l.trackId == t.id && ! l.onlyPreset)
@@ -2329,7 +2332,7 @@ namespace Ai
 
         if (! t.takesNoteClips() || playing == instruments.end() || ! isSynth (playing->second))
         {
-            error = t.name.quoted() + " doesn't play Torqwave Synth" + (playing != instruments.end() ? " (it plays " + playing->second.name + ")" : juce::String())
+            error = t.name.quoted() + " doesn't play Torqwave Synth" + (playing != instruments.end() ? " (it plays " + playing->second.name + ")" : torq::String())
                     + "; set_instrument with Torqwave Synth gives a track one, in a request of its own";
             return nullptr;
         }
@@ -2337,15 +2340,15 @@ namespace Ai
         return &t;
     }
 
-    juce::var SessionTools::decryptClip (const juce::var& a)
+    torq::var SessionTools::decryptClip (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto* t = synthTrackOf (a["track"], error);
 
         if (t == nullptr)
             return refused (error);
 
-        juce::AudioBuffer<float> audio;
+        torq::AudioBuffer<float> audio;
         const auto* clip = audioClipOf (a["clip"], audio, 10.0, error);
 
         if (clip == nullptr)
@@ -2357,7 +2360,7 @@ namespace Ai
             return refused ("clip " + clip->name.quoted() + " can't be decrypted: " + target.problem);
 
         const auto note = ! target.chord.empty() ? "a chord, " + Decrypt::chordName (target) + " (matched played as that chord: play it the same way)"
-                         : target.pitchHz > 0.0 ? Decrypt::noteName (target.note) : juce::String ("no clear pitch (matched at C4)");
+                         : target.pitchHz > 0.0 ? Decrypt::noteName (target.note) : torq::String ("no clear pitch (matched at C4)");
         Decrypt::Options options;
         options.factoryTablesOnly = (bool) a["tables_only"];
         options.words = a["words"].toString().trim();
@@ -2382,12 +2385,12 @@ namespace Ai
 
         synthChanges.erase (std::remove_if (synthChanges.begin(), synthChanges.end(), [t] (const SynthChange& c) { return c.trackId == t->id; }), synthChanges.end());
 
-        const auto lock = juce::String (best.lock, 0);
+        const auto lock = torq::String (best.lock, 0);
         const auto step = "Give " + t->name.quoted() + "'s Torqwave Synth the patch Decrypt found for clip " + clip->name.quoted() + ": " + patch->name
                           + ", lock " + lock + " %, grown from " + from
-                          + (levelled.ranOut ? " (" + juce::String (std::abs (levelled.afterDb - Decrypt::auditionDb), 1) + " dB "
+                          + (levelled.ranOut ? " (" + torq::String (std::abs (levelled.afterDb - Decrypt::auditionDb), 1) + " dB "
                                                    + (levelled.afterDb < Decrypt::auditionDb ? "quieter" : "louder") + " than the clip: Amp Level at its end)"
-                                             : juce::String());
+                                             : torq::String());
         synthChanges.push_back ({ t->id, patch, -1, nullptr, step, {} });
         steps.add (step);
         auto result = object ({ { "ok", true }, { "step", step }, { "lock", (int) std::lround (best.lock) }, { "patch", patch->name }, { "grown_from", from },
@@ -2399,9 +2402,9 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::tableFromClip (const juce::var& a)
+    torq::var SessionTools::tableFromClip (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto* t = synthTrackOf (a["track"], error);
 
         if (t == nullptr)
@@ -2412,7 +2415,7 @@ namespace Ai
         if (oscillator < 1 || oscillator > WaveSynth::numOscillators)
             return refused ("oscillator must be 1 to 9");
 
-        juce::AudioBuffer<float> audio;
+        torq::AudioBuffer<float> audio;
         const auto* clip = audioClipOf (a["clip"], audio, 30.0, error);
 
         if (clip == nullptr)
@@ -2435,14 +2438,14 @@ namespace Ai
         synthChanges.erase (std::remove_if (synthChanges.begin(), synthChanges.end(), [t, oscillator] (const SynthChange& c) { return c.trackId == t->id && c.oscillator == oscillator - 1; }),
                             synthChanges.end());
 
-        const auto step = "Give oscillator " + juce::String (oscillator) + " of " + t->name.quoted() + "'s Torqwave Synth a Sampled table made from clip "
-                          + clip->name.quoted() + " (" + juce::String (table->frames) + " frames)";
+        const auto step = "Give oscillator " + torq::String (oscillator) + " of " + t->name.quoted() + "'s Torqwave Synth a Sampled table made from clip "
+                          + clip->name.quoted() + " (" + torq::String (table->frames) + " frames)";
         synthChanges.push_back ({ t->id, nullptr, oscillator - 1, std::move (table), step, {} });
         steps.add (step);
         return object ({ { "ok", true }, { "step", step } });
     }
 
-    const SessionTrack* SessionTools::samplerTrackOf (const juce::var& which, juce::String& error, int& zones) const
+    const SessionTrack* SessionTools::samplerTrackOf (const torq::var& which, torq::String& error, int& zones) const
     {
         const auto index = trackOf (which, error);
 
@@ -2468,7 +2471,7 @@ namespace Ai
 
         if (! t.takesNoteClips() || playing == instruments.end() || playing->second.fileOrIdentifier != BuiltInEffects::samplerId || playing->second.pluginFormatName != BuiltInEffects::formatName)
         {
-            error = t.name.quoted() + " doesn't play Torqwave Sampler" + (playing != instruments.end() ? " (it plays " + playing->second.name + ")" : juce::String())
+            error = t.name.quoted() + " doesn't play Torqwave Sampler" + (playing != instruments.end() ? " (it plays " + playing->second.name + ")" : torq::String())
                     + "; sampler_from_clip makes a sampler track from a clip";
             return nullptr;
         }
@@ -2481,9 +2484,9 @@ namespace Ai
         return &t;
     }
 
-    juce::var SessionTools::samplerFromClip (const juce::var& a)
+    torq::var SessionTools::samplerFromClip (const torq::var& a)
     {
-        const auto id = (juce::uint32) (int) a["clip"];
+        const auto id = (torq::uint32) (int) a["clip"];
         const auto where = state.findClip (id);
 
         if (! where)
@@ -2491,7 +2494,7 @@ namespace Ai
 
         const auto& clip = state.tracks[(size_t) where->first].clips[(size_t) where->second];
         const auto slices = (bool) a["slices"];
-        juce::String error;
+        torq::String error;
         const auto sound = SamplerTrack::soundOf (state, id, error);
 
         if (! sound)
@@ -2511,7 +2514,7 @@ namespace Ai
 
         state = std::move (next);
         voices.push_back ({ placed.trackId, made.effects, "Torqwave Sampler" });
-        const auto step = slices ? "Slice clip " + sound->name.quoted() + " onto a new Torqwave Sampler track: " + juce::String (made.notes.size()) + " slices on keys from C2, the notes that play them where the clip is, and the clip muted"
+        const auto step = slices ? "Slice clip " + sound->name.quoted() + " onto a new Torqwave Sampler track: " + torq::String (made.notes.size()) + " slices on keys from C2, the notes that play them where the clip is, and the clip muted"
                                  : "Make clip " + sound->name.quoted() + " the sound of a new Torqwave Sampler track, across the keys";
         auto result = done (step);
         auto* o = result.getDynamicObject();
@@ -2530,9 +2533,9 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::setSampler (const juce::var& a)
+    torq::var SessionTools::setSampler (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         int zones = 0;
         const auto* t = samplerTrackOf (a["track"], error, zones);
 
@@ -2544,7 +2547,7 @@ namespace Ai
         const auto cutsAgain = mode.isNotEmpty() || sliceAt.isNotEmpty() || ! a["parts"].isVoid() || ! a["sensitivity"].isVoid();
 
         if (zone < 1 || (zones > 0 && ! cutsAgain && zone > zones))
-            return refused (t->name.quoted() + "'s sampler has " + juce::String (zones) + (zones == 1 ? " zone" : " zones") + ": zone must be from 1 to " + juce::String (juce::jmax (1, zones)));
+            return refused (t->name.quoted() + "'s sampler has " + torq::String (zones) + (zones == 1 ? " zone" : " zones") + ": zone must be from 1 to " + torq::String (torq::jmax (1, zones)));
 
         if (zones == 0 && chains.find (t->id) != chains.end())
             return refused (t->name.quoted() + "'s sampler has no sample yet: sampler_from_clip makes a sampler from a clip");
@@ -2552,7 +2555,7 @@ namespace Ai
         if (mode.isNotEmpty() && mode != "keys" && mode != "slices")
             return refused ("mode is keys or slices");
 
-        static const juce::StringArray sources { "markers", "regions", "hits", "equal_parts" }, loops { "off", "forward", "back_and_forth" };
+        static const torq::StringArray sources { "markers", "regions", "hits", "equal_parts" }, loops { "off", "forward", "back_and_forth" };
 
         if (sliceAt.isNotEmpty() && ! sources.contains (sliceAt))
             return refused ("slice_at is hits, markers, regions or equal_parts");
@@ -2569,7 +2572,7 @@ namespace Ai
                 *into = Instrument::parsePitch (a[name].toString());
 
                 if (! into->has_value())
-                    return refused (juce::String (name) + " must be a note name (C3, F#2) or a number from 0 to 127");
+                    return refused (torq::String (name) + " must be a note name (C3, F#2) or a number from 0 to 127");
             }
 
         const auto number = [&a] (const char* name) -> std::optional<double>
@@ -2588,32 +2591,32 @@ namespace Ai
         const auto oneShot = flag ("one_shot"), reverse = flag ("reverse");
         const auto findPitch = (bool) a["find_pitch"], findLoop = (bool) a["find_loop"];
 
-        juce::StringArray what;
+        torq::StringArray what;
 
-        if (mode == "slices" || (mode.isEmpty() && cutsAgain))  what.add ("cut into slices" + (sliceAt.isNotEmpty() ? " at " + sliceAt.replace ("_", " ") : juce::String()));
+        if (mode == "slices" || (mode.isEmpty() && cutsAgain))  what.add ("cut into slices" + (sliceAt.isNotEmpty() ? " at " + sliceAt.replace ("_", " ") : torq::String()));
         if (mode == "keys")                                     what.add ("one zone across the keys again");
         if (root)                                               what.add ("root " + Instrument::pitchName (*root));
-        if (tune)                                               what.add ("tuned " + juce::String (*tune, 1) + " cents");
-        if (lowKey || highKey)                                  what.add ("keys " + (lowKey ? Instrument::pitchName (*lowKey) : juce::String ("as they are")) + " to " + (highKey ? Instrument::pitchName (*highKey) : juce::String ("as they are")));
+        if (tune)                                               what.add ("tuned " + torq::String (*tune, 1) + " cents");
+        if (lowKey || highKey)                                  what.add ("keys " + (lowKey ? Instrument::pitchName (*lowKey) : torq::String ("as they are")) + " to " + (highKey ? Instrument::pitchName (*highKey) : torq::String ("as they are")));
         if (lowVelocity || highVelocity)                        what.add ("its velocities");
         if (start || end)                                       what.add ("the part played");
         if (findPitch)                                          what.add ("its pitch found");
         if (findLoop)                                           what.add ("a loop found");
         if (loop.isNotEmpty())                                  what.add (loop == "off" ? "no loop" : loop == "forward" ? "looped" : "looped back and forth");
         if (loopStart || loopEnd)                               what.add ("the loop's ends");
-        if (crossfade)                                          what.add ("a " + juce::String (*crossfade, 0) + " ms crossfade");
+        if (crossfade)                                          what.add ("a " + torq::String (*crossfade, 0) + " ms crossfade");
         if (oneShot)                                            what.add (*oneShot ? "one-shot" : "held");
         if (reverse)                                            what.add (*reverse ? "reversed" : "forwards");
 
         if (what.isEmpty())
             return refused ("nothing to change: give at least one setting");
 
-        const auto step = "Set " + t->name.quoted() + "'s Torqwave Sampler" + (cutsAgain ? juce::String() : ", zone " + juce::String (zone)) + ": " + what.joinIntoString (", ");
+        const auto step = "Set " + t->name.quoted() + "'s Torqwave Sampler" + (cutsAgain ? torq::String() : ", zone " + torq::String (zone)) + ": " + what.joinIntoString (", ");
 
         SynthChange change;
         change.trackId = t->id;
         change.step = step;
-        change.apply = [=] (juce::AudioPluginInstance& plugin)
+        change.apply = [=] (torq::AudioPluginInstance& plugin)
         {
             auto* sampler = dynamic_cast<BuiltInEffects::SamplerProcessor*> (&plugin);
 
@@ -2646,10 +2649,10 @@ namespace Ai
                         how.source = (Sampler::SliceSource) sources.indexOf (sliceAt);
 
                     if (parts)
-                        how.parts = juce::jlimit (2, Sampler::maxSlices, (int) *parts);
+                        how.parts = torq::jlimit (2, Sampler::maxSlices, (int) *parts);
 
                     if (sensitivity)
-                        how.sensitivity = (float) juce::jlimit (0.0, 100.0, *sensitivity);
+                        how.sensitivity = (float) torq::jlimit (0.0, 100.0, *sensitivity);
 
                     if (! sampler->slice (sample, file, {}, how))
                         return false;
@@ -2663,15 +2666,15 @@ namespace Ai
 
             auto& z = all[(size_t) (zone - 1)];
             const auto rate = z.sample != nullptr ? z.sample->rate : 48000.0;
-            const auto frames = [rate] (double seconds)      { return (juce::int64) std::llround (seconds * rate); };
+            const auto frames = [rate] (double seconds)      { return (torq::int64) std::llround (seconds * rate); };
 
             if (root)           z.root = *root;
-            if (tune)           z.tune = (float) juce::jlimit (-100.0, 100.0, *tune);
+            if (tune)           z.tune = (float) torq::jlimit (-100.0, 100.0, *tune);
             if (lowKey)         z.lowKey = *lowKey;
             if (highKey)        z.highKey = *highKey;
-            if (lowVelocity)    z.lowVelocity = juce::jlimit (1, 127, (int) *lowVelocity);
-            if (highVelocity)   z.highVelocity = juce::jlimit (1, 127, (int) *highVelocity);
-            if (start)          z.start = juce::jmax ((juce::int64) 0, frames (*start));
+            if (lowVelocity)    z.lowVelocity = torq::jlimit (1, 127, (int) *lowVelocity);
+            if (highVelocity)   z.highVelocity = torq::jlimit (1, 127, (int) *highVelocity);
+            if (start)          z.start = torq::jmax ((torq::int64) 0, frames (*start));
             if (end)            z.end = frames (*end);
             if (oneShot)        z.oneShot = *oneShot;
             if (reverse)        z.reverse = *reverse;
@@ -2711,9 +2714,9 @@ namespace Ai
                     z.oneShot = false;
             }
 
-            if (loopStart)      z.loopStart = juce::jmax ((juce::int64) 0, frames (*loopStart));
+            if (loopStart)      z.loopStart = torq::jmax ((torq::int64) 0, frames (*loopStart));
             if (loopEnd)        z.loopEnd = frames (*loopEnd);
-            if (crossfade)      z.crossfade = (float) juce::jlimit (0.0, 500.0, *crossfade);
+            if (crossfade)      z.crossfade = (float) torq::jlimit (0.0, 500.0, *crossfade);
 
             sampler->setZones (std::move (all));
             return true;
@@ -2724,10 +2727,10 @@ namespace Ai
         return object ({ { "ok", true }, { "step", step } });
     }
 
-    juce::var SessionTools::listInstrumentPresets (const juce::var& a)
+    torq::var SessionTools::listInstrumentPresets (const torq::var& a)
     {
-        juce::String error;
-        std::optional<juce::PluginDescription> plugin;
+        torq::String error;
+        std::optional<torq::PluginDescription> plugin;
 
         if (a["plugin"].toString().trim().isNotEmpty())
         {
@@ -2747,9 +2750,9 @@ namespace Ai
         }
 
         if (! plugin)
-            return refused (error.isNotEmpty() ? error : juce::String ("give a plugin or a track"));
+            return refused (error.isNotEmpty() ? error : torq::String ("give a plugin or a track"));
 
-        juce::Array<juce::var> names;
+        torq::Array<torq::var> names;
 
         for (auto& n : presetsFor (*plugin))
             names.add (n);
@@ -2758,11 +2761,11 @@ namespace Ai
 
         if (sounds.empty())
             return object ({ { "ok", true }, { "plugin", plugin->name }, { "presets", names },
-                             { "note", names.isEmpty() ? juce::var ("None are saved for it. The user can load a sound in the instrument and save it with Save Instrument Preset.")
-                                                       : juce::var() } });
+                             { "note", names.isEmpty() ? torq::var ("None are saved for it. The user can load a sound in the instrument and save it with Save Instrument Preset.")
+                                                       : torq::var() } });
 
         // The factory sounds: their categories with how many each holds, and those the call narrows to.
-        juce::StringArray categories;
+        torq::StringArray categories;
         std::vector<int> counts;
 
         for (auto& sound : sounds)
@@ -2788,14 +2791,14 @@ namespace Ai
             const auto at = categories.indexOf (category, true);
 
             if (at < 0)
-                return refused (plugin->name + (categories.isEmpty() ? juce::String ("'s factory sounds have no categories; leave category out")
+                return refused (plugin->name + (categories.isEmpty() ? torq::String ("'s factory sounds have no categories; leave category out")
                                                                        : " has no category " + category.quoted() + "; its categories are " + categories.joinIntoString (", ")));
 
             category = categories[at];
         }
 
         constexpr int most = 60;
-        juce::Array<juce::var> factory;
+        torq::Array<torq::var> factory;
         int matching = 0;
 
         for (auto& sound : sounds)
@@ -2806,7 +2809,7 @@ namespace Ai
             if (++matching > most)
                 continue;
 
-            auto* o = new juce::DynamicObject();
+            auto* o = new torq::DynamicObject();
             o->setProperty ("name", sound.name);
 
             if (sound.category.isNotEmpty())
@@ -2815,7 +2818,7 @@ namespace Ai
             if (sound.about.isNotEmpty())
                 o->setProperty ("about", sound.about);
 
-            factory.add (juce::var (o));
+            factory.add (torq::var (o));
         }
 
         auto result = object ({ { "ok", true }, { "plugin", plugin->name }, { "presets", names }, { "factory", factory },
@@ -2824,10 +2827,10 @@ namespace Ai
 
         if (! categories.isEmpty())
         {
-            juce::Array<juce::var> listed;
+            torq::Array<torq::var> listed;
 
             for (int i = 0; i < categories.size(); ++i)
-                listed.add (categories[i] + " (" + juce::String (counts[(size_t) i]) + ")");
+                listed.add (categories[i] + " (" + torq::String (counts[(size_t) i]) + ")");
 
             o->setProperty ("categories", listed);
         }
@@ -2835,7 +2838,7 @@ namespace Ai
         if (matching > most)
         {
             o->setProperty ("more", matching - most);
-            o->setProperty ("note", "the first " + juce::String (most) + " of " + juce::String (matching) + "; narrow with category or search");
+            o->setProperty ("note", "the first " + torq::String (most) + " of " + torq::String (matching) + "; narrow with category or search");
         }
         else if (matching == 0)
         {
@@ -2845,7 +2848,7 @@ namespace Ai
         return result;
     }
 
-    std::vector<FactorySound> SessionTools::factorySoundsOf (const juce::PluginDescription& d) const
+    std::vector<FactorySound> SessionTools::factorySoundsOf (const torq::PluginDescription& d) const
     {
         return library.factorySounds != nullptr ? library.factorySounds (d) : std::vector<FactorySound>();
     }
@@ -2859,14 +2862,14 @@ namespace Ai
         return *factoryPresets;
     }
 
-    const SequenceLibrary::Entry* SessionTools::presetOf (const juce::String& which, bool kit, juce::String& error)
+    const SequenceLibrary::Entry* SessionTools::presetOf (const torq::String& which, bool kit, torq::String& error)
     {
         const auto& all = sequencePresets();
         const auto kindName = kit ? "kit" : "sequence";
 
         if (which.isEmpty())
         {
-            error = juce::String ("give the ") + kindName + "'s name or path from find_sequence_presets";
+            error = torq::String ("give the ") + kindName + "'s name or path from find_sequence_presets";
             return nullptr;
         }
 
@@ -2896,34 +2899,34 @@ namespace Ai
 
         if (found.size() > 1)
         {
-            juce::StringArray paths;
+            torq::StringArray paths;
 
             for (auto* e : found)
                 if (paths.size() < 8)
                     paths.add (pathOf (*e));
 
-            error = juce::String ((int) found.size()) + " factory " + kindName + "s are called " + which.quoted() + ": give one's path (" + paths.joinIntoString (", ") + ")";
+            error = torq::String ((int) found.size()) + " factory " + kindName + "s are called " + which.quoted() + ": give one's path (" + paths.joinIntoString (", ") + ")";
             return nullptr;
         }
 
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& e : all)
             if (e.isKit == kit)
                 names.add (e.name);
 
-        error = names.isEmpty() ? juce::String ("no factory ") + kindName + "s are known here"
-                                : juce::String ("no factory ") + kindName + " is called " + which.quoted() + "; the nearest are "
+        error = names.isEmpty() ? torq::String ("no factory ") + kindName + "s are known here"
+                                : torq::String ("no factory ") + kindName + " is called " + which.quoted() + "; the nearest are "
                                       + nearestNames (names, which).joinIntoString (", ") + " (find_sequence_presets finds others)";
         return nullptr;
     }
 
-    std::optional<juce::int64> SessionTools::barFrameOf (const juce::var& bar, juce::String& error) const
+    std::optional<torq::int64> SessionTools::barFrameOf (const torq::var& bar, torq::String& error) const
     {
         if (bar.isVoid())
             return state.tempoMap().barFrame (0);
 
-        if (! (bar.isInt() || bar.isInt64() || bar.isDouble()) || ! juce::exactlyEqual ((double) (int) bar, (double) bar) || (int) bar < 1 || (int) bar > 10000)
+        if (! (bar.isInt() || bar.isInt64() || bar.isDouble()) || ! torq::exactlyEqual ((double) (int) bar, (double) bar) || (int) bar < 1 || (int) bar > 10000)
         {
             error = "bar is a whole number from 1 (the session's first bar) to 10000";
             return std::nullopt;
@@ -2932,7 +2935,7 @@ namespace Ai
         return state.tempoMap().barFrame ((int) bar - 1);
     }
 
-    juce::var SessionTools::findSequencePresets (const juce::var& a)
+    torq::var SessionTools::findSequencePresets (const torq::var& a)
     {
         const auto& all = sequencePresets();
 
@@ -2940,7 +2943,7 @@ namespace Ai
             return refused ("no factory sequences are known here");
 
         const auto styles = SequenceLibrary::stylesIn (all);
-        juce::StringArray roles, genres;
+        torq::StringArray roles, genres;
 
         for (auto& e : all)
             if (! e.path.isEmpty())
@@ -2963,7 +2966,7 @@ namespace Ai
             f.role = roles[at];
         }
 
-        if (const auto style = a["style"].toString().trim().replace (juce::String::fromUTF8 (" \xe2\x80\xba "), "/"); style.isNotEmpty())
+        if (const auto style = a["style"].toString().trim().replace (torq::String::fromUTF8 (" \xe2\x80\xba "), "/"); style.isNotEmpty())
         {
             if (const auto at = styles.indexOf (style, true); at >= 0)
                 f.style = styles[at];
@@ -2977,7 +2980,7 @@ namespace Ai
         {
             const auto& energy = a["energy"];
 
-            if (! (energy.isInt() || energy.isInt64() || energy.isDouble()) || (int) energy < 1 || (int) energy > 5 || ! juce::exactlyEqual ((double) (int) energy, (double) energy))
+            if (! (energy.isInt() || energy.isInt64() || energy.isDouble()) || (int) energy < 1 || (int) energy > 5 || ! torq::exactlyEqual ((double) (int) energy, (double) energy))
                 return refused ("energy is a whole number from 1 (an intro tool) to 5 (peak)");
 
             f.energy = (int) energy;
@@ -2985,7 +2988,7 @@ namespace Ai
 
         if (! a["character"].isVoid())
         {
-            juce::StringArray poles, wanted;
+            torq::StringArray poles, wanted;
 
             for (auto& pair : SequenceFile::characterPairs())
             {
@@ -3014,7 +3017,7 @@ namespace Ai
         }
 
         constexpr int most = 40;
-        juce::Array<juce::var> list;
+        torq::Array<torq::var> list;
         int matching = 0;
 
         for (auto& e : all)
@@ -3025,7 +3028,7 @@ namespace Ai
             if (++matching > most)
                 continue;
 
-            auto* o = new juce::DynamicObject();
+            auto* o = new torq::DynamicObject();
             o->setProperty ("name", e.name);
             o->setProperty ("path", pathOf (e));
             o->setProperty ("kind", e.isKit ? "kit" : "sequence");
@@ -3059,7 +3062,7 @@ namespace Ai
             if (e.description.isNotEmpty())
                 o->setProperty ("about", e.description);
 
-            list.add (juce::var (o));
+            list.add (torq::var (o));
         }
 
         auto result = object ({ { "ok", true }, { "presets", list }, { "matching", matching }, { "total", (int) all.size() } });
@@ -3074,7 +3077,7 @@ namespace Ai
         if (matching > most)
         {
             o->setProperty ("more", matching - most);
-            o->setProperty ("note", "the first " + juce::String (most) + " of " + juce::String (matching) + "; narrow with role, style, energy, character or search");
+            o->setProperty ("note", "the first " + torq::String (most) + " of " + torq::String (matching) + "; narrow with role, style, energy, character or search");
         }
         else if (matching == 0)
         {
@@ -3084,9 +3087,9 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::addSequencePreset (const juce::var& a)
+    torq::var SessionTools::addSequencePreset (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto* entry = presetOf (a["preset"].toString().trim(), false, error);
 
         if (entry == nullptr)
@@ -3135,19 +3138,19 @@ namespace Ai
         const auto bar = a["bar"].isVoid() ? 1 : (int) a["bar"];
         const auto where = state.findNoteClip (placed.clipId);
         const auto notes = where ? (int) state.tracks[(size_t) where->first].noteClips[(size_t) where->second].notes.size() : 0;
-        const auto size = " (" + barsText (q->bars()) + ", " + juce::String (notes) + (notes == 1 ? " note)" : " notes)");
+        const auto size = " (" + barsText (q->bars()) + ", " + torq::String (notes) + (notes == 1 ? " note)" : " notes)");
         const auto instrument = instrumentIn (placed.effects);
-        juce::String step;
+        torq::String step;
 
         if (trackIndex >= 0)
         {
-            step = "Add the sequence " + q->name.quoted() + " to " + nameOf (placed.trackId).quoted() + " at bar " + juce::String (bar) + size
+            step = "Add the sequence " + q->name.quoted() + " to " + nameOf (placed.trackId).quoted() + " at bar " + torq::String (bar) + size
                  + (remapped ? ", its drums on the keys of the track's drum map" : "");
         }
         else
         {
-            step = "Add the sequence " + q->name.quoted() + " at bar " + juce::String (bar) + " on a new track" + size
-                 + (placed.effects != nullptr ? ", playing " + (instrument.isNotEmpty() ? instrument : juce::String ("through its effects")) : juce::String (", with no instrument yet"));
+            step = "Add the sequence " + q->name.quoted() + " at bar " + torq::String (bar) + " on a new track" + size
+                 + (placed.effects != nullptr ? ", playing " + (instrument.isNotEmpty() ? instrument : torq::String ("through its effects")) : torq::String (", with no instrument yet"));
 
             if (placed.effects != nullptr)
                 voices.push_back ({ placed.trackId, placed.effects, instrument });
@@ -3164,9 +3167,9 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::addKit (const juce::var& a)
+    torq::var SessionTools::addKit (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto* entry = presetOf (a["kit"].toString().trim(), true, error);
 
         if (entry == nullptr)
@@ -3193,8 +3196,8 @@ namespace Ai
             return refused (kit->name.quoted() + " has no parts to add");
 
         state = std::move (next);
-        juce::Array<juce::var> tracks;
-        juce::StringArray names;
+        torq::Array<torq::var> tracks;
+        torq::StringArray names;
 
         for (auto& part : placed.parts)
         {
@@ -3206,21 +3209,21 @@ namespace Ai
 
             names.add (nameOf (part.trackId));
             tracks.add (object ({ { "track", where ? where->first + 1 : 0 }, { "name", nameOf (part.trackId) }, { "clip", (int) part.clipId },
-                                  { "instrument", instrument.isNotEmpty() ? juce::var (instrument) : juce::var() } }));
+                                  { "instrument", instrument.isNotEmpty() ? torq::var (instrument) : torq::var() } }));
         }
 
         const auto count = (int) placed.parts.size();
-        auto result = done ("Add the kit " + kit->name.quoted() + " at bar " + juce::String (a["bar"].isVoid() ? 1 : (int) a["bar"]) + ": a folder with "
-                            + juce::String (count) + (count == 1 ? " track (" : " tracks (") + names.joinIntoString (", ") + "), " + barsText (kit->bars()));
+        auto result = done ("Add the kit " + kit->name.quoted() + " at bar " + torq::String (a["bar"].isVoid() ? 1 : (int) a["bar"]) + ": a folder with "
+                            + torq::String (count) + (count == 1 ? " track (" : " tracks (") + names.joinIntoString (", ") + "), " + barsText (kit->bars()));
         result.getDynamicObject()->setProperty ("tracks", tracks);
         return result;
     }
 
     //==============================================================================
-    juce::var SessionTools::listDrumMaps (const juce::var& a)
+    torq::var SessionTools::listDrumMaps (const torq::var& a)
     {
-        const auto names = library.drumMapNames != nullptr ? library.drumMapNames() : juce::StringArray();
-        juce::Array<juce::var> maps;
+        const auto names = library.drumMapNames != nullptr ? library.drumMapNames() : torq::StringArray();
+        torq::Array<torq::var> maps;
         std::vector<std::vector<DrumSound>> loaded;
 
         for (auto& name : names)
@@ -3239,7 +3242,7 @@ namespace Ai
 
         if (! a["track"].isVoid() && a["track"].toString().trim().isNotEmpty())
         {
-            juce::String error;
+            torq::String error;
             const auto index = trackOf (a["track"], error);
 
             if (! index)
@@ -3258,11 +3261,11 @@ namespace Ai
                     if (loaded[i] == t.drumMap)
                         o->setProperty ("track_map", names[(int) i]);
 
-                juce::Array<juce::var> sounds;
+                torq::Array<torq::var> sounds;
 
                 for (auto& d : t.drumMap)
                     if (sounds.size() < 128)
-                        sounds.add (juce::String (d.pitch) + " " + d.name + (d.standsFor >= 0 && d.standsFor != d.pitch ? " (stands for " + juce::String (d.standsFor) + ")" : juce::String()));
+                        sounds.add (torq::String (d.pitch) + " " + d.name + (d.standsFor >= 0 && d.standsFor != d.pitch ? " (stands for " + torq::String (d.standsFor) + ")" : torq::String()));
 
                 o->setProperty ("track_sounds", sounds);
             }
@@ -3271,9 +3274,9 @@ namespace Ai
         return result;
     }
 
-    juce::var SessionTools::setDrumMap (const juce::var& a)
+    torq::var SessionTools::setDrumMap (const torq::var& a)
     {
-        juce::String error;
+        torq::String error;
         const auto index = trackOf (a["track"], error);
 
         if (! index)
@@ -3285,7 +3288,7 @@ namespace Ai
             return refused (t.name.quoted() + " is not an instrument track: a drum map goes on one");
 
         const auto wanted = a["map"].toString().trim();
-        const auto names = library.drumMapNames != nullptr ? library.drumMapNames() : juce::StringArray();
+        const auto names = library.drumMapNames != nullptr ? library.drumMapNames() : torq::StringArray();
         const auto at = names.indexOf (wanted, true);
 
         if (at < 0 && wanted.equalsIgnoreCase ("General MIDI"))
@@ -3298,7 +3301,7 @@ namespace Ai
         }
 
         if (at < 0)
-            return refused (wanted.isEmpty() ? juce::String ("give the map's name from list_drum_maps")
+            return refused (wanted.isEmpty() ? torq::String ("give the map's name from list_drum_maps")
                                 : names.isEmpty() ? "no drum map is called " + wanted.quoted() + ": none are saved (the user saves a kit's map from the piano roll's drum grid, Save Map As)"
                                                   : "no drum map is called " + wanted.quoted() + "; the nearest are " + nearestNames (names, wanted).joinIntoString (", "));
 
@@ -3316,28 +3319,28 @@ namespace Ai
         for (auto& clip : t.noteClips)
             toMove += (int) std::count_if (clip.notes.begin(), clip.notes.end(), [&map] (const ClipNote& n) { return DrumSound::toKit (map, n.pitch) != n.pitch; });
 
-        auto result = done ("Give " + t.name.quoted() + " the drum map " + names[at].quoted() + " (" + juce::String ((int) map.size()) + (map.size() == 1 ? " sound)" : " sounds)"));
+        auto result = done ("Give " + t.name.quoted() + " the drum map " + names[at].quoted() + " (" + torq::String ((int) map.size()) + (map.size() == 1 ? " sound)" : " sounds)"));
         auto* o = result.getDynamicObject();
         o->setProperty ("remaps", DrumSound::remaps (map));
 
         if (toMove > 0)
-            o->setProperty ("note", juce::String (toMove) + (toMove == 1 ? " note" : " notes") + " on the track " + (toMove == 1 ? "is" : "are")
+            o->setProperty ("note", torq::String (toMove) + (toMove == 1 ? " note" : " notes") + " on the track " + (toMove == 1 ? "is" : "are")
                                         + " on General MIDI keys the map moves: remap_clip_notes with to \"map\" moves a clip's notes to the kit's keys");
 
         return result;
     }
 
-    juce::var SessionTools::remapClipNotes (const juce::var& a)
+    torq::var SessionTools::remapClipNotes (const torq::var& a)
     {
         const auto& id = a["clip"];
 
         if (! (id.isInt() || id.isInt64() || id.isDouble()) || (double) id < 1.0)
             return refused ("clip is a note clip's id from list_clips");
 
-        const auto where = state.findNoteClip ((juce::uint32) (juce::int64) id);
+        const auto where = state.findNoteClip ((torq::uint32) (torq::int64) id);
 
         if (! where)
-            return refused (state.findClip ((juce::uint32) (juce::int64) id).has_value() ? juce::String ("that is an audio clip: only a note clip's notes can be remapped")
+            return refused (state.findClip ((torq::uint32) (torq::int64) id).has_value() ? torq::String ("that is an audio clip: only a note clip's notes can be remapped")
                                                                                           : "no clip has the id " + id.toString() + "; list_clips gives them");
 
         const auto to = a["to"].toString().trim();
@@ -3357,13 +3360,13 @@ namespace Ai
         const auto moving = (int) std::count_if (clip.notes.begin(), clip.notes.end(), [&] (const ClipNote& n) { return target (n.pitch) != n.pitch; });
 
         if (moving == 0)
-            return refused (juce::String ("none of the clip's notes would move: they are ") + (toKit ? "not on General MIDI keys the map moves" : "not on keys of the map that stand for other General MIDI notes"));
+            return refused (torq::String ("none of the clip's notes would move: they are ") + (toKit ? "not on General MIDI keys the map moves" : "not on keys of the map that stand for other General MIDI notes"));
 
         for (auto& n : clip.notes)
             n.pitch = target (n.pitch);
 
         const auto merged = clip.mergeDuplicateNotes();
-        auto result = done ("Remap " + juce::String (moving) + (moving == 1 ? " note" : " notes") + " of the clip " + clip.name.quoted() + " on " + t.name.quoted()
+        auto result = done ("Remap " + torq::String (moving) + (moving == 1 ? " note" : " notes") + " of the clip " + clip.name.quoted() + " on " + t.name.quoted()
                             + (toKit ? " to the keys of its drum map" : " to General MIDI's keys"));
         auto* o = result.getDynamicObject();
         o->setProperty ("moved", moving);

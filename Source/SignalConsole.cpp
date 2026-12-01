@@ -3,13 +3,14 @@
  #define Point CarbonDummyPointName
  #define Component CarbonDummyCompName
  #include <CoreFoundation/CoreFoundation.h>
+#include <tq/Fft.h>
  #undef Point
  #undef Component
 #endif
 
 #include "SignalConsole.h"
 
-#if JUCE_WINDOWS
+#if TORQ_WINDOWS
  #include <windows.h>
 #endif
 
@@ -22,31 +23,31 @@ namespace
 
     //==========================================================================
     // Numbers that are the same every time: a hash of the seed, the node, the setting and a counter.
-    juce::uint32 mix (juce::uint32 x) noexcept
+    torq::uint32 mix (torq::uint32 x) noexcept
     {
         x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
         return x;
     }
 
-    juce::uint32 hashOf (const juce::String& s) noexcept
+    torq::uint32 hashOf (const torq::String& s) noexcept
     {
-        juce::uint32 h = 2166136261u;
+        torq::uint32 h = 2166136261u;
 
         for (auto c : s)
-            h = (h ^ (juce::uint32) c) * 16777619u;
+            h = (h ^ (torq::uint32) c) * 16777619u;
 
         return h;
     }
 
     /** 0 to 1. */
-    float uniform (juce::uint32 seed, int node, juce::uint32 what, int counter) noexcept
+    float uniform (torq::uint32 seed, int node, torq::uint32 what, int counter) noexcept
     {
-        const auto h = mix (mix (seed * 0x9e3779b9u + (juce::uint32) node * 0x85ebca6bu) ^ mix (what + (juce::uint32) counter * 0xc2b2ae35u));
+        const auto h = mix (mix (seed * 0x9e3779b9u + (torq::uint32) node * 0x85ebca6bu) ^ mix (what + (torq::uint32) counter * 0xc2b2ae35u));
         return (float) (h >> 8) * (1.0f / 16777216.0f);
     }
 
     /** About a bell curve round 0, one wide: three throws added. */
-    float bell (juce::uint32 seed, int node, juce::uint32 what) noexcept
+    float bell (torq::uint32 seed, int node, torq::uint32 what) noexcept
     {
         return (uniform (seed, node, what, 1) + uniform (seed, node, what, 2) + uniform (seed, node, what, 3)) * 2.0f - 3.0f;
     }
@@ -61,19 +62,19 @@ namespace
         float amount = 0.0f;   // a slide's width as a share of its range at full reach; the others' chance at full reach
     };
 
-    double valueOf (const EffectPresets::Values& v, const juce::String& id, double otherwise = 0.0)
+    double valueOf (const EffectPresets::Values& v, const torq::String& id, double otherwise = 0.0)
     {
         const auto found = v.find (id);
         return found != v.end() ? found->second : otherwise;
     }
 
-    bool isOn (const EffectPresets::Values& v, const juce::String& id)   { return valueOf (v, id) > 0.5; }
+    bool isOn (const EffectPresets::Values& v, const torq::String& id)   { return valueOf (v, id) > 0.5; }
 
     /** Whether a slot routes this source somewhere. */
     bool sourceUsed (const EffectPresets::Values& v, int source)
     {
         for (int s = 1; s <= WaveSynth::numSlots; ++s)
-            if ((int) valueOf (v, "mod" + juce::String (s) + "Source") == source && (int) valueOf (v, "mod" + juce::String (s) + "Destination") > 0)
+            if ((int) valueOf (v, "mod" + torq::String (s) + "Source") == source && (int) valueOf (v, "mod" + torq::String (s) + "Destination") > 0)
                 return true;
 
         return false;
@@ -81,7 +82,7 @@ namespace
 
     /** How a setting moves in this patch: nothing that can't be heard moves (an oscillator that is
         off, a filter that is off, an effect that is off, an envelope or LFO nothing uses). */
-    Rule ruleFor (const juce::String& id, const EffectPresets::Values& v)
+    Rule ruleFor (const torq::String& id, const EffectPresets::Values& v)
     {
         const auto ends = [&id] (const char* suffix) { return id.endsWith (suffix); };
 
@@ -164,7 +165,7 @@ namespace
                 if (id.startsWith (effect))
                 {
                     if (ends ("On"))                                  return { Kind::flip, 0.12f };
-                    if (! isOn (v, juce::String (effect) + "On"))     return {};
+                    if (! isOn (v, torq::String (effect) + "On"))     return {};
                     if (ends ("Type") || ends ("Division"))           return { Kind::choose, 0.15f };
                     if (ends ("PingPong"))                            return {};
                     return { Kind::slide, ends ("Tone") ? 0.2f : 0.25f };
@@ -174,25 +175,25 @@ namespace
         return {};
     }
 
-    juce::String deltaText (juce::RangedAudioParameter& p, double from, double to)
+    torq::String deltaText (torq::RangedAudioParameter& p, double from, double to)
     {
-        if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (&p))
-            return c->choices[juce::jlimit (0, c->choices.size() - 1, (int) std::lround (to))];
+        if (auto* c = dynamic_cast<torq::AudioParameterChoice*> (&p))
+            return c->choices[torq::jlimit (0, c->choices.size() - 1, (int) std::lround (to))];
 
-        if (dynamic_cast<juce::AudioParameterBool*> (&p) != nullptr)
+        if (dynamic_cast<torq::AudioParameterBool*> (&p) != nullptr)
             return to > 0.5 ? "on" : "off";
 
         const auto delta = to - from, size = std::abs (delta);
         const auto unit = p.getLabel().trimCharactersAtStart ("+");
-        const auto number = size >= 10000.0 ? juce::String (size / 1000.0, 1) + " k" : size >= 100.0 ? juce::String (juce::roundToInt (size)) + " "
-                                                                                       : size >= 10.0 ? juce::String (size, 1) + " " : juce::String (size, 2) + " ";
+        const auto number = size >= 10000.0 ? torq::String (size / 1000.0, 1) + " k" : size >= 100.0 ? torq::String (torq::roundToInt (size)) + " "
+                                                                                       : size >= 10.0 ? torq::String (size, 1) + " " : torq::String (size, 2) + " ";
         return (delta < 0.0 ? "-" : "+") + (number + unit).trim();
     }
 
     /** One setting moved in a node. */
     struct Moved
     {
-        juce::String id;
+        torq::String id;
         double from = 0.0, to = 0.0;
         float share = 0.0f;   // of its range (a choice or switch counts as a third)
         int part = 0;
@@ -215,7 +216,7 @@ namespace
     }
 
     /** A setting that can move, with its rule, part and parameter (for its range). */
-    struct Movable { juce::String id; Rule rule; int part; juce::RangedAudioParameter* parameter; };
+    struct Movable { torq::String id; Rule rule; int part; torq::RangedAudioParameter* parameter; };
 
     /** The settings of a patch that can move, by part, leaving out firewalled parts. */
     std::array<std::vector<Movable>, numParts> movableIn (const Patch& held, Synth& synth, const std::array<bool, numParts>& firewall)
@@ -224,7 +225,7 @@ namespace
 
         for (auto& [id, value] : held.values)
         {
-            juce::ignoreUnused (value);
+            torq::ignoreUnused (value);
             const auto part = partOf (id);
 
             if (part < 0 || firewall[(size_t) part])
@@ -241,7 +242,7 @@ namespace
     /** Node i's moves from the patch held, at `scale` of the full reach: mostly one part (the next one in
         turn), half the nodes a little of a second. Written into `patch`; what moved is returned. */
     std::vector<Moved> moveSettings (Patch& patch, const Patch& held, const std::array<std::vector<Movable>, numParts>& movable,
-                                     const std::vector<int>& open, int firstPart, int i, int attempt, juce::uint32 seed, float scale)
+                                     const std::vector<int>& open, int firstPart, int i, int attempt, torq::uint32 seed, float scale)
     {
         std::vector<Moved> moved;
 
@@ -272,7 +273,7 @@ namespace
                 if (m.rule.kind == Kind::slide)
                 {
                     const auto was = m.parameter->convertTo0to1 ((float) from);
-                    const auto now = juce::jlimit (0.0f, 1.0f, was + amount * m.rule.amount * 1.6f * bell (seed, i, what));
+                    const auto now = torq::jlimit (0.0f, 1.0f, was + amount * m.rule.amount * 1.6f * bell (seed, i, what));
                     to = m.parameter->convertFrom0to1 (now);
                     share = std::abs (now - was);
                 }
@@ -288,12 +289,12 @@ namespace
                         const auto pitch = m.id.endsWith ("Pitch");
                         const auto by = pitch ? (uniform (seed, i, what, 5) < 0.5f ? 12.0 : 7.0) : (uniform (seed, i, what, 5) < 0.6f ? 1.0 : 2.0);
                         const auto range = m.parameter->getNormalisableRange();
-                        to = juce::jlimit ((double) range.start, (double) range.end, from + (uniform (seed, i, what, 6) < 0.5f ? -by : by));
+                        to = torq::jlimit ((double) range.start, (double) range.end, from + (uniform (seed, i, what, 6) < 0.5f ? -by : by));
                     }
-                    else if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (m.parameter))
+                    else if (auto* choice = dynamic_cast<torq::AudioParameterChoice*> (m.parameter))
                     {
                         // Another of its choices: a filter never to Off, a table never to Sampled without one.
-                        juce::Array<int> others;
+                        torq::Array<int> others;
 
                         for (int c = 0; c < choice->choices.size(); ++c)
                             if (c != (int) from && ! (m.id.endsWith ("Type") && m.id.startsWith ("filter") && c == 0)
@@ -301,11 +302,11 @@ namespace
                                 others.add (c);
 
                         if (! others.isEmpty())
-                            to = others[juce::jmin (others.size() - 1, (int) (uniform (seed, i, what, 5) * (float) others.size()))];
+                            to = others[torq::jmin (others.size() - 1, (int) (uniform (seed, i, what, 5) * (float) others.size()))];
                     }
                 }
 
-                if (! juce::exactlyEqual (to, from))
+                if (! torq::exactlyEqual (to, from))
                 {
                     patch.values[m.id] = to;
                     moved.push_back ({ m.id, from, to, share, m.part });
@@ -329,13 +330,13 @@ namespace
         for (int pass = 0; pass < 2 && heldPeak > 0.0f; ++pass)
         {
             // Where the held one peaks; a patch that is nearly silent in its first second (a slow riser) is taken up to -30 dB.
-            const auto wanted = juce::jlimit (0.0316f, 0.89f, heldPeak);
+            const auto wanted = torq::jlimit (0.0316f, 0.89f, heldPeak);
 
-            if (std::abs (juce::Decibels::gainToDecibels (measured.peak / wanted)) < 0.3f)
+            if (std::abs (torq::Decibels::gainToDecibels (measured.peak / wanted)) < 0.3f)
                 break;
 
             auto& level = node.patch.values["ampLevel"];
-            level = juce::jlimit (-40.0, 6.0, level + (double) juce::Decibels::gainToDecibels (wanted / measured.peak));
+            level = torq::jlimit (-40.0, 6.0, level + (double) torq::Decibels::gainToDecibels (wanted / measured.peak));
             measured = renderer.measure (node.patch);
         }
 
@@ -343,20 +344,20 @@ namespace
         node.address = addressOf (node.patch);
         // A node the amp's level can't bring within 6 dB of the one held (a slower swell, its level already at +6 dB) is drawn
         // again, and so is one that still clips (a drive after the amp that doesn't answer in proportion, as on Cinder Circuit).
-        return measured.peak >= 0.5f * juce::jlimit (0.0316f, 0.89f, heldPeak) && measured.peak <= 1.0f;
+        return measured.peak >= 0.5f * torq::jlimit (0.0316f, 0.89f, heldPeak) && measured.peak <= 1.0f;
     }
 }
 
 //==============================================================================
-const juce::StringArray& partNames()
+const torq::StringArray& partNames()
 {
-    static const juce::StringArray n { "Oscillators", "Filter", "Envelopes", "Modulation", "Effects" };
+    static const torq::StringArray n { "Oscillators", "Filter", "Envelopes", "Modulation", "Effects" };
     return n;
 }
 
-int partOf (const juce::String& id)
+int partOf (const torq::String& id)
 {
-    static const juce::StringArray never { "ampLevel", "ampPan", "ampVelocity", "voiceMode", "glideMode", "glideTime", "bendRange" };
+    static const torq::StringArray never { "ampLevel", "ampPan", "ampVelocity", "voiceMode", "glideMode", "glideTime", "bendRange" };
 
     // Oscillators 4 to 9 and FM From are outside the search (Decrypt's and Trace's move 1 to 3 alone).
     if (never.contains (id) || id.startsWith ("macro") || WaveSynth::isAddedWithNine (id))   return -1;
@@ -398,10 +399,10 @@ void apply (Synth& synth, const Patch& p)
         synth.setPatchName (p.name);
 }
 
-juce::uint32 addressOf (const Patch& p)
+torq::uint32 addressOf (const Patch& p)
 {
-    juce::uint32 h = 2166136261u;
-    const auto add = [&h] (juce::uint32 x) { h = (h ^ x) * 16777619u; };
+    torq::uint32 h = 2166136261u;
+    const auto add = [&h] (torq::uint32 x) { h = (h ^ x) * 16777619u; };
 
     // The settings in the order of their IDs, each to a thousandth. Oscillators 4 to 9 count only while on,
     // and FM From only when it isn't Before, so a patch that doesn't use them keeps the address it had.
@@ -410,20 +411,20 @@ juce::uint32 addressOf (const Patch& p)
         if (WaveSynth::isAddedWithNine (id))
         {
             const auto o = WaveSynth::oscillatorOf (id);
-            const auto on = p.values.find ("osc" + juce::String (o) + "On");
+            const auto on = p.values.find ("osc" + torq::String (o) + "On");
 
             if (id.endsWith ("FmFrom") ? value == 0.0 : (on == p.values.end() || on->second == 0.0))
                 continue;
         }
 
         add (hashOf (id));
-        add ((juce::uint32) (juce::int32) std::llround (value * 1000.0));
+        add ((torq::uint32) (torq::int32) std::llround (value * 1000.0));
     }
 
     for (auto& t : p.tables)
         if (t != nullptr)
         {
-            add ((juce::uint32) t->frames);
+            add ((torq::uint32) t->frames);
 
             for (auto s : t->strengths)
                 add (s);
@@ -432,9 +433,9 @@ juce::uint32 addressOf (const Patch& p)
     return mix (h);
 }
 
-juce::String addressText (juce::uint32 address)
+torq::String addressText (torq::uint32 address)
 {
-    return juce::String::toHexString ((int) ((address ^ (address >> 16)) & 0xffffu)).paddedLeft ('0', 4).toUpperCase();
+    return torq::String::toHexString ((int) ((address ^ (address >> 16)) & 0xffffu)).paddedLeft ('0', 4).toUpperCase();
 }
 
 //==============================================================================
@@ -446,22 +447,22 @@ Renderer::Renderer() : scratch (std::make_unique<Synth>())
 
 Renderer::~Renderer() = default;
 
-juce::AudioBuffer<float> Renderer::render (const Patch& patch)
+torq::AudioBuffer<float> Renderer::render (const Patch& patch)
 {
     apply (*scratch, patch);
     scratch->prepareToPlay (renderRate, renderBlock);
-    juce::AudioBuffer<float> out (2, renderLength), block (2, renderBlock);
+    torq::AudioBuffer<float> out (2, renderLength), block (2, renderBlock);
 
     for (int at = 0; at < renderLength; at += renderBlock)
     {
-        const auto n = juce::jmin (renderBlock, renderLength - at);
-        juce::MidiBuffer midi;
+        const auto n = torq::jmin (renderBlock, renderLength - at);
+        torq::MidiBuffer midi;
 
         if (at == 0)
-            midi.addEvent (juce::MidiMessage::noteOn (1, renderNote, 0.8f), 0);
+            midi.addEvent (torq::MidiMessage::noteOn (1, renderNote, 0.8f), 0);
 
         if (renderHeld >= at && renderHeld < at + n)
-            midi.addEvent (juce::MidiMessage::noteOff (1, renderNote), renderHeld - at);
+            midi.addEvent (torq::MidiMessage::noteOff (1, renderNote), renderHeld - at);
 
         block.setSize (2, n, false, false, true);
         block.clear();
@@ -479,7 +480,7 @@ Signature Renderer::measure (const Patch& patch)
     return measure (render (patch), renderRate);
 }
 
-Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampleRate)
+Signature Renderer::measure (const torq::AudioBuffer<float>& audio, double sampleRate)
 {
     Signature s;
     const auto length = audio.getNumSamples();
@@ -489,17 +490,17 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
 
     const auto* left = audio.getReadPointer (0);
     const auto* right = audio.getReadPointer (audio.getNumChannels() > 1 ? 1 : 0);
-    s.peak = juce::jmax (audio.getMagnitude (0, 0, length), audio.getNumChannels() > 1 ? audio.getMagnitude (1, 0, length) : 0.0f);
+    s.peak = torq::jmax (audio.getMagnitude (0, 0, length), audio.getNumChannels() > 1 ? audio.getMagnitude (1, 0, length) : 0.0f);
 
     // Its spectrum: the power in each bin, added up over windows half a window apart.
     constexpr int order = 11, size = 1 << order;
-    juce::dsp::FFT fft (order);
+    tq::Fft fft (order);
     std::vector<float> work ((size_t) size * 2), power ((size_t) size / 2, 0.0f);
 
     for (int start = 0; start + size <= length; start += size / 2)
     {
         for (int i = 0; i < size; ++i)
-            work[(size_t) i] = 0.5f * (left[start + i] + right[start + i]) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size));
+            work[(size_t) i] = 0.5f * (left[start + i] + right[start + i]) * (0.5f - 0.5f * std::cos (torq::MathConstants<float>::twoPi * (float) i / (float) size));
 
         std::fill (work.begin() + size, work.end(), 0.0f);
         fft.performFrequencyOnlyForwardTransform (work.data());
@@ -512,7 +513,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
     const auto binWidth = sampleRate / size;
     const auto powerAt = [&] (double hz)
     {
-        const auto x = juce::jlimit (0.0, (double) (size / 2 - 2), hz / binWidth);
+        const auto x = torq::jlimit (0.0, (double) (size / 2 - 2), hz / binWidth);
         const auto i = (int) x;
         return (double) power[(size_t) i] + (x - i) * ((double) power[(size_t) i + 1] - (double) power[(size_t) i]);
     };
@@ -525,7 +526,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
     {
         const auto from = lowest * std::pow (highest / lowest, (double) b / Signature::bands), to = lowest * std::pow (highest / lowest, (double) (b + 1) / Signature::bands);
         band[(size_t) b] = powerAt (std::sqrt (from * to)) * (to - from) / binWidth;
-        most = juce::jmax (most, band[(size_t) b]);
+        most = torq::jmax (most, band[(size_t) b]);
         total += band[(size_t) b];
         weighted += band[(size_t) b] * ((double) b + 0.5) / Signature::bands;
     }
@@ -534,7 +535,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
         return s;
 
     for (int b = 0; b < Signature::bands; ++b)
-        s.band[(size_t) b] = (float) juce::jlimit (0.0, 1.0, (10.0 * std::log10 (juce::jmax (1.0e-30, band[(size_t) b] / most)) + 48.0) / 48.0);
+        s.band[(size_t) b] = (float) torq::jlimit (0.0, 1.0, (10.0 * std::log10 (torq::jmax (1.0e-30, band[(size_t) b] / most)) + 48.0) / 48.0);
 
     s.brightness = (float) (weighted / total);
 
@@ -549,7 +550,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
         ++count;
     }
 
-    s.noisiness = count > 0 && sum > 0.0 ? (float) juce::jlimit (0.0, 1.0, std::exp (logs / count) / (sum / count)) : 0.0f;
+    s.noisiness = count > 0 && sum > 0.0 ? (float) torq::jlimit (0.0, 1.0, std::exp (logs / count) / (sum / count)) : 0.0f;
 
     // How wide: the difference of the sides against their sum.
     double side = 0.0, middle = 0.0;
@@ -560,7 +561,7 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
         middle += (double) (left[i] + right[i]) * (left[i] + right[i]);
     }
 
-    s.width = middle > 0.0 ? (float) juce::jlimit (0.0, 1.0, std::sqrt (side / middle)) : 0.0f;
+    s.width = middle > 0.0 ? (float) torq::jlimit (0.0, 1.0, std::sqrt (side / middle)) : 0.0f;
 
     // Its loudness through the second.
     auto loudest = 0.0f;
@@ -568,8 +569,8 @@ Signature Renderer::measure (const juce::AudioBuffer<float>& audio, double sampl
     for (int k = 0; k < Signature::steps; ++k)
     {
         const auto from = k * length / Signature::steps, to = (k + 1) * length / Signature::steps;
-        s.loudness[(size_t) k] = juce::jmax (audio.getRMSLevel (0, from, to - from), audio.getNumChannels() > 1 ? audio.getRMSLevel (1, from, to - from) : 0.0f);
-        loudest = juce::jmax (loudest, s.loudness[(size_t) k]);
+        s.loudness[(size_t) k] = torq::jmax (audio.getRMSLevel (0, from, to - from), audio.getNumChannels() > 1 ? audio.getRMSLevel (1, from, to - from) : 0.0f);
+        loudest = torq::jmax (loudest, s.loudness[(size_t) k]);
     }
 
     if (loudest > 0.0f)
@@ -593,7 +594,7 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
 {
     const auto heldNode = nodeOf (held, renderer);
     auto& synth = renderer.synth();   // holds the held patch now: its parameters give the ranges
-    const auto reach = juce::jlimit (0.0f, 1.0f, settings.reach);
+    const auto reach = torq::jlimit (0.0f, 1.0f, settings.reach);
     std::vector<Node> nodes;
 
     // The settings that can move, by part.
@@ -622,12 +623,12 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
                 const auto other = settings.bridge->values.find (id);
                 auto* p = synth.parameter (id);
 
-                if (part < 0 || settings.firewall[(size_t) part] || p == nullptr || other == settings.bridge->values.end() || juce::exactlyEqual (other->second, from))
+                if (part < 0 || settings.firewall[(size_t) part] || p == nullptr || other == settings.bridge->values.end() || torq::exactlyEqual (other->second, from))
                     continue;
 
                 double to;
 
-                if (dynamic_cast<juce::AudioParameterFloat*> (p) != nullptr && p->getNumSteps() > 1000)
+                if (dynamic_cast<torq::AudioParameterFloat*> (p) != nullptr && p->getNumSteps() > 1000)
                 {
                     const auto a = p->convertTo0to1 ((float) from), b = p->convertTo0to1 ((float) other->second);
                     to = p->convertFrom0to1 (a + (b - a) * t);
@@ -635,7 +636,7 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
                 else
                     to = t >= 0.5f ? other->second : from;   // a choice, a switch or a stepped setting changes over half way
 
-                if (! juce::exactlyEqual (to, from))
+                if (! torq::exactlyEqual (to, from))
                 {
                     node.patch.values[id] = to;
                     moved.push_back ({ id, from, to, std::abs (p->convertTo0to1 ((float) to) - p->convertTo0to1 ((float) from)), part });
@@ -665,7 +666,7 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
     std::array<int, numNodes> rank {};
     std::iota (rank.begin(), rank.end(), 0);
     std::stable_sort (rank.begin(), rank.end(), [&] (int a, int b) { return uniform (settings.seed, a, 0x52414e4bu, 0) < uniform (settings.seed, b, 0x52414e4bu, 0); });
-    const auto firstPart = open.empty() ? 0 : (int) (mix (settings.seed) % (juce::uint32) open.size());
+    const auto firstPart = open.empty() ? 0 : (int) (mix (settings.seed) % (torq::uint32) open.size());
 
     for (int i = 0; i < numNodes; ++i)
     {
@@ -679,7 +680,7 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
             node = {};
             node.patch = held;
             node.distance = scale;
-            const auto seed = settings.seed + (juce::uint32) attempt * 0x51ed270bu;
+            const auto seed = settings.seed + (torq::uint32) attempt * 0x51ed270bu;
             const auto moved = moveSettings (node.patch, held, movable, open, firstPart, i, attempt, seed, scale);
 
             finish (node, moved, synth);
@@ -710,7 +711,7 @@ std::vector<Node> nodesAround (const Patch& held, const Settings& settings, Rend
     return nodes;
 }
 
-std::vector<Patch> variations (const Patch& held, Synth& rangesFrom, float reach, juce::uint32 seed, const std::array<bool, numParts>& firewall, int count)
+std::vector<Patch> variations (const Patch& held, Synth& rangesFrom, float reach, torq::uint32 seed, const std::array<bool, numParts>& firewall, int count)
 {
     const auto movable = movableIn (held, rangesFrom, firewall);
     std::vector<int> open;
@@ -725,11 +726,11 @@ std::vector<Patch> variations (const Patch& held, Synth& rangesFrom, float reach
         return made;
 
     // As nodesAround moves its twelve, without rendering them: from a third of reach to all of it, each part in turn.
-    const auto firstPart = (int) (mix (seed) % (juce::uint32) open.size());
+    const auto firstPart = (int) (mix (seed) % (torq::uint32) open.size());
 
     for (int i = 0; i < count; ++i)
     {
-        const auto scale = juce::jlimit (0.0f, 1.0f, reach) * (0.3f + 0.7f * (float) i / (float) juce::jmax (1, count - 1));
+        const auto scale = torq::jlimit (0.0f, 1.0f, reach) * (0.3f + 0.7f * (float) i / (float) torq::jmax (1, count - 1));
         auto patch = held;
 
         if (! moveSettings (patch, held, movable, open, firstPart, i, 0, seed, scale).empty())
@@ -743,12 +744,12 @@ std::vector<Patch> sweeps (const Patch& held, Synth& rangesFrom, const std::arra
 {
     // The settings a sweep can take, the ones that shape the sound most first: the filters (an off
     // one too, so a high-pass can come in), levels, the amp's envelope, tables and pitches; then the rest.
-    static const juce::StringArray firstOnes { "Type", "Cutoff", "Level", "Volume", "Table", "Position", "Pitch", "Resonance", "Attack", "Decay", "Sustain", "Release" };
-    std::vector<std::pair<int, juce::String>> order;
+    static const torq::StringArray firstOnes { "Type", "Cutoff", "Level", "Volume", "Table", "Position", "Pitch", "Resonance", "Attack", "Decay", "Sustain", "Release" };
+    std::vector<std::pair<int, torq::String>> order;
 
     for (auto& [id, value] : held.values)
     {
-        juce::ignoreUnused (value);
+        torq::ignoreUnused (value);
         const auto part = partOf (id);
 
         if (part < 0 || firewall[(size_t) part] || rangesFrom.parameter (id) == nullptr)
@@ -789,19 +790,19 @@ std::vector<Patch> sweeps (const Patch& held, Synth& rangesFrom, const std::arra
         const auto range = p->getNormalisableRange();
         std::vector<double> to;
 
-        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (p))
+        if (auto* choice = dynamic_cast<torq::AudioParameterChoice*> (p))
         {
             for (int c = 0; c < choice->choices.size(); ++c)
                 if (c != (int) std::lround (from) && ! (id.endsWith ("Table") && c == (int) WaveTables::Table::sampled
-                                                        && held.tables[(size_t) juce::jlimit (0, 2, id.substring (3, 4).getIntValue() - 1)] == nullptr))
+                                                        && held.tables[(size_t) torq::jlimit (0, 2, id.substring (3, 4).getIntValue() - 1)] == nullptr))
                     to.push_back (c);
         }
-        else if (dynamic_cast<juce::AudioParameterBool*> (p) != nullptr)
+        else if (dynamic_cast<torq::AudioParameterBool*> (p) != nullptr)
             to.push_back (from > 0.5 ? 0.0 : 1.0);
         else if (id.endsWith ("Pitch"))
         {
             for (auto by : { -24.0, -12.0, -7.0, -5.0, 5.0, 7.0, 12.0, 24.0 })
-                to.push_back (juce::jlimit ((double) range.start, (double) range.end, from + by));
+                to.push_back (torq::jlimit ((double) range.start, (double) range.end, from + by));
         }
         else if (id.endsWith ("Unison"))
         {
@@ -814,14 +815,14 @@ std::vector<Patch> sweeps (const Patch& held, Synth& rangesFrom, const std::arra
             const auto was = p->convertTo0to1 ((float) from);
 
             for (int i = 0; i < points; ++i)
-                to.push_back (p->convertFrom0to1 ((float) i / (float) juce::jmax (1, points - 1)));
+                to.push_back (p->convertFrom0to1 ((float) i / (float) torq::jmax (1, points - 1)));
 
             for (auto by : { -0.04f, 0.04f })
-                to.push_back (p->convertFrom0to1 (juce::jlimit (0.0f, 1.0f, was + by)));
+                to.push_back (p->convertFrom0to1 (torq::jlimit (0.0f, 1.0f, was + by)));
         }
 
         for (auto value : to)
-            if (! juce::approximatelyEqual (value, from))
+            if (! torq::approximatelyEqual (value, from))
             {
                 auto patch = held;
                 patch.values[id] = value;
@@ -832,7 +833,7 @@ std::vector<Patch> sweeps (const Patch& held, Synth& rangesFrom, const std::arra
     return made;
 }
 
-std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, juce::uint32 seed, const std::array<bool, numParts>& firewall, int count)
+std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, torq::uint32 seed, const std::array<bool, numParts>& firewall, int count)
 {
     const auto movable = movableIn (held, rangesFrom, firewall);
     std::vector<int> open;
@@ -846,7 +847,7 @@ std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, 
     if (open.empty() || count <= 0)
         return made;
 
-    const auto firstPart = (int) (mix (seed) % (juce::uint32) open.size());
+    const auto firstPart = (int) (mix (seed) % (torq::uint32) open.size());
 
     for (int i = 0; i < count; ++i)
     {
@@ -854,17 +855,17 @@ std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, 
         const auto part = open[(size_t) ((firstPart + i) % (int) open.size())];
         const auto& in = movable[(size_t) part];
         std::array<std::vector<Movable>, numParts> chosen;
-        const auto many = juce::jmin ((int) in.size(), 1 + i % 3);
+        const auto many = torq::jmin ((int) in.size(), 1 + i % 3);
 
         for (int k = 0; k < many; ++k)
         {
-            const auto pick = juce::jmin ((int) in.size() - 1, (int) (uniform (seed, i, 0x4645574du, k) * (float) in.size()));
+            const auto pick = torq::jmin ((int) in.size() - 1, (int) (uniform (seed, i, 0x4645574du, k) * (float) in.size()));
             chosen[(size_t) part].push_back (in[(size_t) pick]);
         }
 
         auto patch = held;
 
-        if (! moveSettings (patch, held, chosen, { part }, 0, i, 0, mix (seed + (juce::uint32) i), juce::jlimit (0.0f, 1.0f, reach)).empty())
+        if (! moveSettings (patch, held, chosen, { part }, 0, i, 0, mix (seed + (torq::uint32) i), torq::jlimit (0.0f, 1.0f, reach)).empty())
             made.push_back (std::move (patch));
     }
 
@@ -874,11 +875,11 @@ std::vector<Patch> fewMoves (const Patch& held, Synth& rangesFrom, float reach, 
 //==============================================================================
 bool reduceMotion()
 {
-   #if JUCE_MAC
+   #if TORQ_MAC
     Boolean set = false;
     const auto on = CFPreferencesGetAppBooleanValue (CFSTR ("reduceMotion"), CFSTR ("com.apple.universalaccess"), &set);
     return set && on;
-   #elif JUCE_WINDOWS
+   #elif TORQ_WINDOWS
     BOOL animations = TRUE;
     return SystemParametersInfo (SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) && ! animations;
    #else
@@ -888,10 +889,10 @@ bool reduceMotion()
 
 //==============================================================================
 /** Makes the twelve off the message thread: the newest request only. */
-class Console::Scanner final : public juce::Thread
+class Console::Scanner final : public torq::Thread
 {
 public:
-    explicit Scanner (Console& c) : juce::Thread ("Torqwave Synth console"), console (c)   { startThread (juce::Thread::Priority::low); }
+    explicit Scanner (Console& c) : torq::Thread ("Torqwave Synth console"), console (c)   { startThread (torq::Thread::Priority::low); }
 
     ~Scanner() override
     {
@@ -900,10 +901,10 @@ public:
         stopThread (20000);
     }
 
-    void request (Patch patch, Settings s, juce::uint32 scan)
+    void request (Patch patch, Settings s, torq::uint32 scan)
     {
         {
-            const juce::ScopedLock lock (section);
+            const torq::ScopedLock lock (section);
             job = { std::move (patch), std::move (s), scan };
             waiting = true;
         }
@@ -921,7 +922,7 @@ public:
             Job now;
 
             {
-                const juce::ScopedLock lock (section);
+                const torq::ScopedLock lock (section);
 
                 if (! waiting)
                     continue;
@@ -935,7 +936,7 @@ public:
             if (threadShouldExit())
                 return;
 
-            juce::MessageManager::callAsync ([&c = console, stillThere = console.alive, twelve = std::move (made), scan = now.scan]() mutable
+            torq::MessageManager::callAsync ([&c = console, stillThere = console.alive, twelve = std::move (made), scan = now.scan]() mutable
             {
                 if (stillThere->load())
                     c.install (std::move (twelve), scan);
@@ -944,10 +945,10 @@ public:
     }
 
 private:
-    struct Job { Patch patch; Settings settings; juce::uint32 scan = 0; };
+    struct Job { Patch patch; Settings settings; torq::uint32 scan = 0; };
     Console& console;
-    juce::CriticalSection section;
-    juce::WaitableEvent wake;
+    torq::CriticalSection section;
+    torq::WaitableEvent wake;
     Job job;
     bool waiting = false;
 };
@@ -993,7 +994,7 @@ void Console::startScan()
     scanner->request (held.patch, settings, scanCount);
 }
 
-void Console::install (std::vector<Node> made, juce::uint32 scan)
+void Console::install (std::vector<Node> made, torq::uint32 scan)
 {
     if (scan != scanCount)
         return;   // asked again since: these are for a node or settings that have moved on
@@ -1017,9 +1018,9 @@ void Console::scanNow()
 
 void Console::setReach (float reach)
 {
-    reach = juce::jlimit (0.0f, 1.0f, reach);
+    reach = torq::jlimit (0.0f, 1.0f, reach);
 
-    if (! juce::exactlyEqual (reach, settings.reach))
+    if (! torq::exactlyEqual (reach, settings.reach))
     {
         settings.reach = reach;
         startScan();
@@ -1028,7 +1029,7 @@ void Console::setReach (float reach)
 
 void Console::setFirewall (int part, bool on)
 {
-    if (juce::isPositiveAndBelow (part, (int) numParts) && settings.firewall[(size_t) part] != on)
+    if (torq::isPositiveAndBelow (part, (int) numParts) && settings.firewall[(size_t) part] != on)
     {
         settings.firewall[(size_t) part] = on;
         startScan();
@@ -1049,7 +1050,7 @@ void Console::rescan()
 
 void Console::hear (int node)
 {
-    const auto* which = node < 0 ? &held : juce::isPositiveAndBelow (node, (int) nodes.size()) ? &nodes[(size_t) node] : nullptr;
+    const auto* which = node < 0 ? &held : torq::isPositiveAndBelow (node, (int) nodes.size()) ? &nodes[(size_t) node] : nullptr;
 
     if (which == nullptr)
         return;
@@ -1058,7 +1059,7 @@ void Console::hear (int node)
     strike.store (lastNote.load (std::memory_order_relaxed), std::memory_order_release);
 }
 
-void Console::play (const juce::AudioBuffer<float>& audio, double sampleRate)
+void Console::play (const torq::AudioBuffer<float>& audio, double sampleRate)
 {
     int slot = 0;
 
@@ -1067,14 +1068,14 @@ void Console::play (const juce::AudioBuffer<float>& audio, double sampleRate)
 
     // At the synth's rate, two channels.
     const auto ratio = sampleRate / rate;
-    const auto length = juce::jmax (1, (int) (audio.getNumSamples() / ratio));
+    const auto length = torq::jmax (1, (int) (audio.getNumSamples() / ratio));
     auto& out = sounds[(size_t) slot];
     out.setSize (2, length);
 
     for (int ch = 0; ch < 2; ++ch)
     {
-        juce::LagrangeInterpolator interpolator;
-        interpolator.process (ratio, audio.getReadPointer (juce::jmin (ch, audio.getNumChannels() - 1)), out.getWritePointer (ch), length,
+        torq::LagrangeInterpolator interpolator;
+        interpolator.process (ratio, audio.getReadPointer (torq::jmin (ch, audio.getNumChannels() - 1)), out.getWritePointer (ch), length,
                               audio.getNumSamples(), 0);
     }
 
@@ -1083,7 +1084,7 @@ void Console::play (const juce::AudioBuffer<float>& audio, double sampleRate)
 
 void Console::jump (int node)
 {
-    if (! juce::isPositiveAndBelow (node, (int) nodes.size()))
+    if (! torq::isPositiveAndBelow (node, (int) nodes.size()))
         return;
 
     auto patch = nodes[(size_t) node].patch;
@@ -1100,7 +1101,7 @@ void Console::jump (int node)
 
 void Console::goTo (int routeIndex)
 {
-    if (! juce::isPositiveAndBelow (routeIndex, (int) route.size()) || routeIndex == position)
+    if (! torq::isPositiveAndBelow (routeIndex, (int) route.size()) || routeIndex == position)
         return;
 
     apply (synth, route[(size_t) routeIndex].patch);
@@ -1135,12 +1136,12 @@ void Console::prepare (double sampleRate, int blockSize)
     rate = sampleRate;
     player->setPlayConfigDetails (0, 2, sampleRate, blockSize);
     player->prepareToPlay (sampleRate, blockSize);
-    scratch.setSize (2, juce::jmax (blockSize, 8192), false, true, false);
+    scratch.setSize (2, torq::jmax (blockSize, 8192), false, true, false);
     sounding = -1;
     remaining = tail = 0;
 }
 
-void Console::addAudition (juce::AudioBuffer<float>& out) noexcept
+void Console::addAudition (torq::AudioBuffer<float>& out) noexcept
 {
     const auto n = out.getNumSamples();
 
@@ -1154,12 +1155,12 @@ void Console::addAudition (juce::AudioBuffer<float>& out) noexcept
     if (const auto playing = soundPlaying.load (std::memory_order_relaxed); playing >= 0)
     {
         const auto& sound = sounds[(size_t) playing];
-        const auto count = juce::jmin (n, sound.getNumSamples() - soundAt);
+        const auto count = torq::jmin (n, sound.getNumSamples() - soundAt);
 
         for (int ch = 0; ch < out.getNumChannels() && count > 0; ++ch)
             out.addFrom (ch, 0, sound, ch % 2, soundAt, count);
 
-        soundAt += juce::jmax (0, count);
+        soundAt += torq::jmax (0, count);
 
         if (soundAt >= sound.getNumSamples())
             soundPlaying.store (-1, std::memory_order_release);
@@ -1170,15 +1171,15 @@ void Console::addAudition (juce::AudioBuffer<float>& out) noexcept
     if ((note < 0 && sounding < 0 && tail <= 0) || n > scratch.getNumSamples() || out.getNumChannels() < 1)
         return;
 
-    juce::MidiBuffer midi;
+    torq::MidiBuffer midi;
 
     if (note >= 0)
     {
         // A node struck while another sounds: that one is cut (it fades over 4 ms), this one starts.
         if (sounding >= 0)
-            midi.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            midi.addEvent (torq::MidiMessage::allSoundOff (1), 0);
 
-        midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
+        midi.addEvent (torq::MidiMessage::noteOn (1, note, 0.8f), 0);
         sounding = note;
         remaining = (int) (0.6 * rate);
         tail = (int) (8.0 * rate);
@@ -1188,7 +1189,7 @@ void Console::addAudition (juce::AudioBuffer<float>& out) noexcept
     {
         if (remaining < n)
         {
-            midi.addEvent (juce::MidiMessage::noteOff (1, sounding), juce::jmax (0, remaining));
+            midi.addEvent (torq::MidiMessage::noteOff (1, sounding), torq::jmax (0, remaining));
             sounding = -1;
         }
 
@@ -1197,7 +1198,7 @@ void Console::addAudition (juce::AudioBuffer<float>& out) noexcept
     else
         tail -= n;
 
-    juce::AudioBuffer<float> block (scratch.getArrayOfWritePointers(), 2, n);
+    torq::AudioBuffer<float> block (scratch.getArrayOfWritePointers(), 2, n);
     block.clear();
     player->processBlock (block, midi);
 

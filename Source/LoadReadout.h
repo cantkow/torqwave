@@ -1,13 +1,13 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** The audio callback's load and the dropouts counted since the readout was last clicked, in the
     status line: "Load 12%  |  0 dropouts" (the device's, and blocks a track's plug-ins were silent). It turns red while the load is over 80% or there have
     been dropouts; clicking it starts the count again. */
-class LoadReadout final : public juce::Component,
-                          public juce::SettableTooltipClient,
-                          private juce::Timer
+class LoadReadout final : public torq::Component,
+                          public torq::SettableTooltipClient,
+                          private torq::Timer
 {
 public:
     struct Reading
@@ -22,23 +22,23 @@ public:
     /** Reads again and repaints when the text changes (done 4 times a second). */
     void refresh();
 
-    juce::String getText() const                  { return text; }
+    torq::String getText() const                  { return text; }
     bool isWarning() const noexcept               { return warning; }
     int getDropouts() const noexcept              { return shownDropouts; }
 
     /** Counts dropouts from now (a click does this). */
     void resetDropouts();
 
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
+    void paint (torq::Graphics&) override;
+    void mouseDown (const torq::MouseEvent&) override;
 
 private:
     void timerCallback() override                 { refresh(); }
 
     std::function<Reading()> read;
     int baseline = 0, lastCount = 0, shownDropouts = 0;
-    juce::String text;
+    torq::String text;
     bool warning = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoadReadout)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoadReadout)
 };

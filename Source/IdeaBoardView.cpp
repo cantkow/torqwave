@@ -20,8 +20,8 @@ IdeaBoardView::IdeaBoardView (AudioEngine& e) : engine (e)
     addAndMakeVisible (tempoSlider);
     addAndMakeVisible (title);
     addAndMakeVisible (where);
-    title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    where.setJustificationType (juce::Justification::centredRight);
+    title.setFont (torq::FontOptions (15.0f, torq::Font::bold));
+    where.setJustificationType (torq::Justification::centredRight);
 
     newButton.setTooltip ("A new, empty board in the Boards folder");
     openButton.setTooltip ("Opens another board");
@@ -34,7 +34,7 @@ IdeaBoardView::IdeaBoardView (AudioEngine& e) : engine (e)
 
     tempoSlider.setRange (20.0, 400.0, 0.1);
     tempoSlider.setTextValueSuffix (" BPM");
-    tempoSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 80, 24);
+    tempoSlider.setTextBoxStyle (torq::Slider::TextBoxLeft, false, 80, 24);
     tempoSlider.onValueChange = [this]
     {
         board.tempo = tempoSlider.getValue();
@@ -50,12 +50,12 @@ IdeaBoardView::IdeaBoardView (AudioEngine& e) : engine (e)
     openButton.onClick = [this] { showOpenChooser(); };
     addPartButton.onClick = [this]
     {
-        if (board.addPart ("Part " + juce::String (board.parts.size() + 1)))
+        if (board.addPart ("Part " + torq::String (board.parts.size() + 1)))
             changed();
     };
     addSceneButton.onClick = [this]
     {
-        if (board.addScene ("Scene " + juce::String (board.scenes.size() + 1)))
+        if (board.addScene ("Scene " + torq::String (board.scenes.size() + 1)))
             changed();
     };
     stopButton.onClick = [this] { stopAll(); };
@@ -93,15 +93,15 @@ double IdeaBoardView::rate() const
 //==============================================================================
 void IdeaBoardView::openLatest()
 {
-    juce::File latest;
+    torq::File latest;
 
-    for (auto& f : IdeaBoard::defaultFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + IdeaBoard::extension))
-        if (latest == juce::File() || f.getLastModificationTime() > latest.getLastModificationTime())
+    for (auto& f : IdeaBoard::defaultFolder().findChildFiles (torq::File::findFiles, false, torq::String ("*") + IdeaBoard::extension))
+        if (latest == torq::File() || f.getLastModificationTime() > latest.getLastModificationTime())
             latest = f;
 
-    juce::String error;
+    torq::String error;
 
-    if (latest != juce::File())
+    if (latest != torq::File())
         if (const auto b = IdeaBoard::load (latest, SequenceLibrary{}.getFolder(), error))
         {
             openBoard (*b, latest);
@@ -109,10 +109,10 @@ void IdeaBoardView::openLatest()
         }
 
     // A first board, written once something is put on it.
-    openBoard (IdeaBoard(), IdeaBoard::defaultFolder().getChildFile (juce::String ("Board") + IdeaBoard::extension));
+    openBoard (IdeaBoard(), IdeaBoard::defaultFolder().getChildFile (torq::String ("Board") + IdeaBoard::extension));
 }
 
-void IdeaBoardView::openBoard (const IdeaBoard& b, const juce::File& f)
+void IdeaBoardView::openBoard (const IdeaBoard& b, const torq::File& f)
 {
     stopAll();
 
@@ -125,8 +125,8 @@ void IdeaBoardView::openBoard (const IdeaBoard& b, const juce::File& f)
 
     board = b;
     file = f;
-    tempoSlider.setValue (board.tempo, juce::dontSendNotification);
-    sessionTempoButton.setToggleState (board.sessionTempo, juce::dontSendNotification);
+    tempoSlider.setValue (board.tempo, torq::dontSendNotification);
+    sessionTempoButton.setToggleState (board.sessionTempo, torq::dontSendNotification);
     syncTracks();
     refreshPlaying();
     repaint();
@@ -134,7 +134,7 @@ void IdeaBoardView::openBoard (const IdeaBoard& b, const juce::File& f)
 
 void IdeaBoardView::changed()
 {
-    if (file != juce::File())
+    if (file != torq::File())
         board.save (file, SequenceLibrary{}.getFolder());
 
     syncTracks();
@@ -194,7 +194,7 @@ void IdeaBoardView::syncTracks()
         ++it;
         const auto f = board.fileAt (cell.first, cell.second);
 
-        if (f == juce::File() || loadedFrom[cell] != f.getFullPathName() + "|" + juce::String (f.getLastModificationTime().toMilliseconds()))
+        if (f == torq::File() || loadedFrom[cell] != f.getFullPathName() + "|" + torq::String (f.getLastModificationTime().toMilliseconds()))
             removeTrack (cell);
     }
 
@@ -203,14 +203,14 @@ void IdeaBoardView::syncTracks()
         if (trackOf.count (cell) > 0)
             continue;
 
-        juce::String error;
+        torq::String error;
         auto q = SequenceFile::load (f, error);
 
         if (! q.has_value())
             continue;
 
-        juce::uint32 id = 0;
-        std::shared_ptr<juce::XmlElement> effects;
+        torq::uint32 id = 0;
+        std::shared_ptr<torq::XmlElement> effects;
 
         if (q->voice != nullptr)
         {
@@ -224,14 +224,14 @@ void IdeaBoardView::syncTracks()
 
         trackOf[cell] = id;
         sequences[cell] = *q;
-        loadedFrom[cell] = f.getFullPathName() + "|" + juce::String (f.getLastModificationTime().toMilliseconds());
+        loadedFrom[cell] = f.getFullPathName() + "|" + torq::String (f.getLastModificationTime().toMilliseconds());
 
         if (effects != nullptr)
         {
             auto alive = std::make_shared<bool> (true);
             loading[id] = alive;
             engine.loadEffectsInto (player.getEffects(), rate(), { { id, effects } },
-                                    [safe = juce::WeakReference<IdeaBoardView> (this), id] (const juce::String&)
+                                    [safe = torq::WeakReference<IdeaBoardView> (this), id] (const torq::String&)
                                     {
                                         if (auto* self = safe.get())
                                             self->loading.erase (id);
@@ -247,7 +247,7 @@ void IdeaBoardView::refreshPlaying()
 }
 
 //==============================================================================
-void IdeaBoardView::setCell (int part, int scene, const juce::File& sequence)
+void IdeaBoardView::setCell (int part, int scene, const torq::File& sequence)
 {
     board.set (part, scene, sequence);
     changed();
@@ -255,7 +255,7 @@ void IdeaBoardView::setCell (int part, int scene, const juce::File& sequence)
 
 void IdeaBoardView::clickCell (int part, int scene)
 {
-    if (board.fileAt (part, scene) == juce::File())
+    if (board.fileAt (part, scene) == torq::File())
     {
         chooseSequence ({ part, scene });
         return;
@@ -323,44 +323,44 @@ void IdeaBoardView::timerCallback()
         const auto old = base.tempo;
         syncTracks();
 
-        if (! juce::exactlyEqual (old, base.tempo))
+        if (! torq::exactlyEqual (old, base.tempo))
             refreshPlaying();
     }
 
-    const auto shownTempo = juce::String (base.tempo, juce::exactlyEqual (base.tempo, std::round (base.tempo)) ? 0 : 1) + " BPM";
-    title.setText (board.name, juce::dontSendNotification);
+    const auto shownTempo = torq::String (base.tempo, torq::exactlyEqual (base.tempo, std::round (base.tempo)) ? 0 : 1) + " BPM";
+    title.setText (board.name, torq::dontSendNotification);
     where.setText (player.isPlaying() ? Metronome::positionText (base.tempoMap(), position) + "   " + shownTempo : "Stopped   " + shownTempo,
-                   juce::dontSendNotification);
+                   torq::dontSendNotification);
     tempoSlider.setEnabled (! board.sessionTempo && ! player.isPlaying());
     repaint (gridArea());
 }
 
-juce::Rectangle<int> IdeaBoardView::gridArea() const
+torq::Rectangle<int> IdeaBoardView::gridArea() const
 {
     return getLocalBounds().reduced (4).withTrimmedTop (2 * rowHeight + 4);
 }
 
-juce::Rectangle<int> IdeaBoardView::cellBounds (int part, int scene) const
+torq::Rectangle<int> IdeaBoardView::cellBounds (int part, int scene) const
 {
     const auto area = gridArea();
-    const auto scenes = juce::jmax (1, board.scenes.size()), parts = juce::jmax (1, board.parts.size());
+    const auto scenes = torq::jmax (1, board.scenes.size()), parts = torq::jmax (1, board.parts.size());
     const auto w = (area.getWidth() - partWidth) / scenes;
-    const auto h = juce::jmin (64, (area.getHeight() - headerHeight) / parts);
+    const auto h = torq::jmin (64, (area.getHeight() - headerHeight) / parts);
     return { area.getX() + partWidth + scene * w, area.getY() + headerHeight + part * h, w, h };
 }
 
-juce::String IdeaBoardView::lengthText (double bars)
+torq::String IdeaBoardView::lengthText (double bars)
 {
-    const auto whole = juce::exactlyEqual (bars, std::round (bars));
-    return juce::String (bars, whole ? 0 : 2) + (juce::exactlyEqual (bars, 1.0) ? " bar" : " bars");
+    const auto whole = torq::exactlyEqual (bars, std::round (bars));
+    return torq::String (bars, whole ? 0 : 2) + (torq::exactlyEqual (bars, 1.0) ? " bar" : " bars");
 }
 
-IdeaBoard::Cell IdeaBoardView::cellAt (juce::Point<int> p) const
+IdeaBoard::Cell IdeaBoardView::cellAt (torq::Point<int> p) const
 {
     for (int part = -1; part < board.parts.size(); ++part)
         for (int scene = -1; scene < board.scenes.size(); ++scene)
         {
-            auto r = cellBounds (juce::jmax (0, part), juce::jmax (0, scene));
+            auto r = cellBounds (torq::jmax (0, part), torq::jmax (0, scene));
 
             if (part < 0)
                 r = r.withY (gridArea().getY()).withHeight (headerHeight);
@@ -375,7 +375,7 @@ IdeaBoard::Cell IdeaBoardView::cellAt (juce::Point<int> p) const
     return { -2, -2 };
 }
 
-void IdeaBoardView::paint (juce::Graphics& g)
+void IdeaBoardView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
     const auto position = player.getPosition();
@@ -387,7 +387,7 @@ void IdeaBoardView::paint (juce::Graphics& g)
         g.fillRoundedRectangle (r.toFloat(), 3.0f);
         g.setColour (Theme::text);
         g.setFont (12.0f);
-        g.drawText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + board.scenes[k], r.reduced (6, 0), juce::Justification::centredLeft, true);
+        g.drawText (torq::String::fromUTF8 ("\xe2\x96\xb6 ") + board.scenes[k], r.reduced (6, 0), torq::Justification::centredLeft, true);
     }
 
     for (int p = 0; p < board.parts.size(); ++p)
@@ -397,7 +397,7 @@ void IdeaBoardView::paint (juce::Graphics& g)
         g.fillRoundedRectangle (r.toFloat(), 3.0f);
         g.setColour (Theme::text);
         g.setFont (12.0f);
-        g.drawText (board.parts[p], r.reduced (6, 0), juce::Justification::centredLeft, true);
+        g.drawText (board.parts[p], r.reduced (6, 0), torq::Justification::centredLeft, true);
 
         for (int k = 0; k < board.scenes.size(); ++k)
         {
@@ -406,7 +406,7 @@ void IdeaBoardView::paint (juce::Graphics& g)
             const auto state = launcher.stateOf ({ p, k }, position);
             const auto playing = state == IdeaBoardLauncher::State::playing || state == IdeaBoardLauncher::State::stopping;
 
-            g.setColour (f == juce::File() ? Theme::inset : playing ? Theme::accent.withAlpha (state == IdeaBoardLauncher::State::stopping ? 0.45f : 0.8f)
+            g.setColour (f == torq::File() ? Theme::inset : playing ? Theme::accent.withAlpha (state == IdeaBoardLauncher::State::stopping ? 0.45f : 0.8f)
                                                                     : Theme::lane);
             g.fillRoundedRectangle (cell.toFloat(), 3.0f);
 
@@ -416,12 +416,12 @@ void IdeaBoardView::paint (juce::Graphics& g)
                 g.drawRoundedRectangle (cell.toFloat().reduced (1.0f), 3.0f, 2.0f);
             }
 
-            g.setColour (f == juce::File() ? Theme::dimText : playing ? Theme::textStrong : Theme::text);
+            g.setColour (f == torq::File() ? Theme::dimText : playing ? Theme::textStrong : Theme::text);
             g.setFont (12.0f);
             const auto bars = sequences.count ({ p, k }) > 0 ? sequences.at ({ p, k }).bars() : 0.0;
-            const auto text = f == juce::File() ? juce::String ("Drop a sequence")
-                                                : f.getFileNameWithoutExtension() + (bars > 0.0 ? "  " + lengthText (bars) : juce::String());
-            g.drawFittedText (text + (state == IdeaBoardLauncher::State::queued ? "\n(next bar)" : juce::String()), cell.reduced (6, 2), juce::Justification::centredLeft, 2);
+            const auto text = f == torq::File() ? torq::String ("Drop a sequence")
+                                                : f.getFileNameWithoutExtension() + (bars > 0.0 ? "  " + lengthText (bars) : torq::String());
+            g.drawFittedText (text + (state == IdeaBoardLauncher::State::queued ? "\n(next bar)" : torq::String()), cell.reduced (6, 2), torq::Justification::centredLeft, 2);
         }
     }
 }
@@ -429,7 +429,7 @@ void IdeaBoardView::paint (juce::Graphics& g)
 void IdeaBoardView::resized()
 {
     auto area = getLocalBounds().reduced (4);
-    const auto place = [] (juce::Rectangle<int>& row, juce::Component& c, int width) { c.setBounds (row.removeFromLeft (width).reduced (2)); };
+    const auto place = [] (torq::Rectangle<int>& row, torq::Component& c, int width) { c.setBounds (row.removeFromLeft (width).reduced (2)); };
 
     auto top = area.removeFromTop (rowHeight);
     place (top, newButton, 60);
@@ -449,7 +449,7 @@ void IdeaBoardView::resized()
 }
 
 //==============================================================================
-void IdeaBoardView::mouseDown (const juce::MouseEvent& e)
+void IdeaBoardView::mouseDown (const torq::MouseEvent& e)
 {
     const auto [part, scene] = cellAt (e.getPosition());
 
@@ -477,23 +477,23 @@ void IdeaBoardView::mouseDown (const juce::MouseEvent& e)
         clickCell (part, scene);
 }
 
-void IdeaBoardView::mouseDoubleClick (const juce::MouseEvent& e)
+void IdeaBoardView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     const auto cell = cellAt (e.getPosition());
 
-    if (cell.first >= 0 && cell.second >= 0 && board.fileAt (cell.first, cell.second) != juce::File() && onEdit != nullptr)
+    if (cell.first >= 0 && cell.second >= 0 && board.fileAt (cell.first, cell.second) != torq::File() && onEdit != nullptr)
         onEdit (board.fileAt (cell.first, cell.second));
 }
 
 void IdeaBoardView::cellMenu (IdeaBoard::Cell cell)
 {
-    const auto has = board.fileAt (cell.first, cell.second) != juce::File();
-    juce::PopupMenu menu;
+    const auto has = board.fileAt (cell.first, cell.second) != torq::File();
+    torq::PopupMenu menu;
     menu.addItem (1, "Choose Sequence...");
     menu.addItem (2, "Edit in Sequencer", has && onEdit != nullptr);
     menu.addItem (3, "Clear", has);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::WeakReference<IdeaBoardView> (this), cell] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition(), [safe = torq::WeakReference<IdeaBoardView> (this), cell] (int result)
     {
         auto* self = safe.get();
 
@@ -512,12 +512,12 @@ void IdeaBoardView::cellMenu (IdeaBoard::Cell cell)
 void IdeaBoardView::headerMenu (bool scene, int index)
 {
     const auto& names = scene ? board.scenes : board.parts;
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addItem (1, scene ? "Launch" : "Stop");
     menu.addItem (2, "Rename...");
     menu.addItem (3, scene ? "Remove Scene" : "Remove Part", names.size() > 1);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::WeakReference<IdeaBoardView> (this), scene, index] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition(), [safe = torq::WeakReference<IdeaBoardView> (this), scene, index] (int result)
     {
         auto* self = safe.get();
 
@@ -535,11 +535,11 @@ void IdeaBoardView::headerMenu (bool scene, int index)
         else if (result == 2)
         {
             auto& list = scene ? self->board.scenes : self->board.parts;
-            auto* dialog = new juce::AlertWindow (scene ? "Rename Scene" : "Rename Part", {}, juce::MessageBoxIconType::NoIcon, self);
+            auto* dialog = new torq::AlertWindow (scene ? "Rename Scene" : "Rename Part", {}, torq::MessageBoxIconType::NoIcon, self);
             dialog->addTextEditor ("name", list[index], "Name");
-            dialog->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-            dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe, scene, index, dialog] (int chosen)
+            dialog->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+            dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+            dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe, scene, index, dialog] (int chosen)
             {
                 auto* view = safe.get();
                 const auto name = dialog->getTextEditorContents ("name").trim();
@@ -556,22 +556,22 @@ void IdeaBoardView::headerMenu (bool scene, int index)
 
 void IdeaBoardView::chooseSequence (IdeaBoard::Cell cell)
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose a Sequence", SequenceLibrary{}.getFolder(), juce::String ("*") + SequenceFile::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::WeakReference<IdeaBoardView> (this), cell] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Choose a Sequence", SequenceLibrary{}.getFolder(), torq::String ("*") + SequenceFile::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::WeakReference<IdeaBoardView> (this), cell] (const torq::FileChooser& c)
     {
-        if (auto* self = safe.get(); self != nullptr && c.getResult() != juce::File())
+        if (auto* self = safe.get(); self != nullptr && c.getResult() != torq::File())
             self->setCell (cell.first, cell.second, c.getResult());
     });
 }
 
 void IdeaBoardView::askForNewBoard()
 {
-    auto* dialog = new juce::AlertWindow ("New Idea Board", "An empty board, kept in the Boards folder beside the Sequence Library.", juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new torq::AlertWindow ("New Idea Board", "An empty board, kept in the Boards folder beside the Sequence Library.", torq::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor ("name", "Board", "Name");
-    dialog->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::WeakReference<IdeaBoardView> (this), dialog] (int result)
+    dialog->addButton ("Make", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::WeakReference<IdeaBoardView> (this), dialog] (int result)
     {
         auto* self = safe.get();
         const auto name = dialog->getTextEditorContents ("name").trim();
@@ -580,11 +580,11 @@ void IdeaBoardView::askForNewBoard()
             return;
 
         IdeaBoard b;
-        b.name = name.isNotEmpty() ? name : juce::String ("Board");
-        auto target = IdeaBoard::defaultFolder().getChildFile (juce::File::createLegalFileName (b.name) + IdeaBoard::extension);
+        b.name = name.isNotEmpty() ? name : torq::String ("Board");
+        auto target = IdeaBoard::defaultFolder().getChildFile (torq::File::createLegalFileName (b.name) + IdeaBoard::extension);
 
         for (int n = 2; target.exists(); ++n)
-            target = IdeaBoard::defaultFolder().getChildFile (juce::File::createLegalFileName (b.name) + " " + juce::String (n) + IdeaBoard::extension);
+            target = IdeaBoard::defaultFolder().getChildFile (torq::File::createLegalFileName (b.name) + " " + torq::String (n) + IdeaBoard::extension);
 
         self->openBoard (b, target);
         b.save (target, SequenceLibrary{}.getFolder());
@@ -593,21 +593,21 @@ void IdeaBoardView::askForNewBoard()
 
 void IdeaBoardView::showOpenChooser()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open Idea Board", IdeaBoard::defaultFolder(), juce::String ("*") + IdeaBoard::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [safe = juce::WeakReference<IdeaBoardView> (this)] (const juce::FileChooser& c)
+    chooser = std::make_unique<torq::FileChooser> ("Open Idea Board", IdeaBoard::defaultFolder(), torq::String ("*") + IdeaBoard::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [safe = torq::WeakReference<IdeaBoardView> (this)] (const torq::FileChooser& c)
     {
         auto* self = safe.get();
 
-        if (self == nullptr || c.getResult() == juce::File())
+        if (self == nullptr || c.getResult() == torq::File())
             return;
 
-        juce::String error;
+        torq::String error;
 
         if (const auto b = IdeaBoard::load (c.getResult(), SequenceLibrary{}.getFolder(), error))
             self->openBoard (*b, c.getResult());
         else
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Open Idea Board").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Open Idea Board").withMessage (error).withButton ("OK"), nullptr);
     });
 }
 
@@ -626,12 +626,12 @@ void IdeaBoardView::itemDropped (const SourceDetails& details)
         setCell (cell.first, cell.second, SequenceLibraryView::fileOfDrag (details.description));
 }
 
-bool IdeaBoardView::isInterestedInFileDrag (const juce::StringArray& files)
+bool IdeaBoardView::isInterestedInFileDrag (const torq::StringArray& files)
 {
-    return std::any_of (files.begin(), files.end(), [] (const juce::String& f) { return f.endsWithIgnoreCase (SequenceFile::extension); });
+    return std::any_of (files.begin(), files.end(), [] (const torq::String& f) { return f.endsWithIgnoreCase (SequenceFile::extension); });
 }
 
-void IdeaBoardView::filesDropped (const juce::StringArray& files, int x, int y)
+void IdeaBoardView::filesDropped (const torq::StringArray& files, int x, int y)
 {
     const auto cell = cellAt ({ x, y });
 
@@ -643,7 +643,7 @@ void IdeaBoardView::filesDropped (const juce::StringArray& files, int x, int y)
 
     for (auto& f : files)
         if (f.endsWithIgnoreCase (SequenceFile::extension) && scene < board.scenes.size())
-            board.set (cell.first, scene++, juce::File (f));
+            board.set (cell.first, scene++, torq::File (f));
 
     changed();
 }

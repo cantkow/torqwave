@@ -1,6 +1,6 @@
 #include "Session.h"
 
-const MixScene::Strip* MixScene::find (juce::uint32 trackId) const
+const MixScene::Strip* MixScene::find (torq::uint32 trackId) const
 {
     const auto found = std::find_if (strips.begin(), strips.end(), [trackId] (auto& s) { return s.trackId == trackId; });
     return found != strips.end() ? &*found : nullptr;
@@ -11,7 +11,7 @@ MixScene::Strip MixScene::stripOf (const SessionTrack& t)
     return { t.id, t.gainDb, t.pan, t.surroundPan, t.mute, t.solo, t.invertPolarity, t.sends };
 }
 
-const MixScene* SessionState::findScene (juce::uint32 id) const
+const MixScene* SessionState::findScene (torq::uint32 id) const
 {
     const auto found = std::find_if (scenes.begin(), scenes.end(), [id] (auto& sc) { return sc.id == id; });
     return found != scenes.end() ? &*found : nullptr;
@@ -21,7 +21,7 @@ namespace SessionEdits
 {
 namespace
 {
-    MixScene* findScene (SessionState& s, juce::uint32 id)
+    MixScene* findScene (SessionState& s, torq::uint32 id)
     {
         const auto found = std::find_if (s.scenes.begin(), s.scenes.end(), [id] (auto& sc) { return sc.id == id; });
         return found != s.scenes.end() ? &*found : nullptr;
@@ -38,17 +38,17 @@ namespace
     }
 }
 
-juce::uint32 storeScene (SessionState& s, const juce::String& name)
+torq::uint32 storeScene (SessionState& s, const torq::String& name)
 {
     MixScene scene;
     scene.id = s.nextId++;
-    scene.name = name.trim().isNotEmpty() ? name.trim() : "Scene " + juce::String ((int) s.scenes.size() + 1);
+    scene.name = name.trim().isNotEmpty() ? name.trim() : "Scene " + torq::String ((int) s.scenes.size() + 1);
     scene.strips = mixOf (s);
     s.scenes.push_back (std::move (scene));
     return s.scenes.back().id;
 }
 
-bool updateScene (SessionState& s, juce::uint32 id)
+bool updateScene (SessionState& s, torq::uint32 id)
 {
     auto* scene = findScene (s, id);
 
@@ -64,7 +64,7 @@ bool updateScene (SessionState& s, juce::uint32 id)
     return true;
 }
 
-bool recallScene (SessionState& s, juce::uint32 id)
+bool recallScene (SessionState& s, torq::uint32 id)
 {
     const auto* scene = s.findScene (id);
 
@@ -107,7 +107,7 @@ bool recallScene (SessionState& s, juce::uint32 id)
     return changed;
 }
 
-bool renameScene (SessionState& s, juce::uint32 id, const juce::String& name)
+bool renameScene (SessionState& s, torq::uint32 id, const torq::String& name)
 {
     auto* scene = findScene (s, id);
 
@@ -118,7 +118,7 @@ bool renameScene (SessionState& s, juce::uint32 id, const juce::String& name)
     return true;
 }
 
-bool removeScene (SessionState& s, juce::uint32 id)
+bool removeScene (SessionState& s, torq::uint32 id)
 {
     const auto before = s.scenes.size();
     s.scenes.erase (std::remove_if (s.scenes.begin(), s.scenes.end(), [id] (auto& sc) { return sc.id == id; }), s.scenes.end());

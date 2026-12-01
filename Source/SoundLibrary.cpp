@@ -21,33 +21,33 @@ namespace
         ~Statement()                                    { sqlite3_finalize (stmt); }
 
         bool ok() const noexcept                        { return stmt != nullptr; }
-        void bind (int i, juce::int64 v)                { sqlite3_bind_int64 (stmt, i, v); }
+        void bind (int i, torq::int64 v)                { sqlite3_bind_int64 (stmt, i, v); }
         void bind (int i, double v)                     { sqlite3_bind_double (stmt, i, v); }
-        void bind (int i, const juce::String& v)        { sqlite3_bind_text (stmt, i, v.toRawUTF8(), -1, SQLITE_TRANSIENT); }
+        void bind (int i, const torq::String& v)        { sqlite3_bind_text (stmt, i, v.toRawUTF8(), -1, SQLITE_TRANSIENT); }
         void bindNull (int i)                           { sqlite3_bind_null (stmt, i); }
         bool step()                                     { return sqlite3_step (stmt) == SQLITE_ROW; }
         bool run()                                      { const auto r = sqlite3_step (stmt); sqlite3_reset (stmt); return r == SQLITE_DONE; }
         void reset()                                    { sqlite3_reset (stmt); sqlite3_clear_bindings (stmt); }
 
-        juce::int64 integer (int i)                     { return sqlite3_column_int64 (stmt, i); }
+        torq::int64 integer (int i)                     { return sqlite3_column_int64 (stmt, i); }
         double real (int i)                             { return sqlite3_column_double (stmt, i); }
-        juce::String text (int i)
+        torq::String text (int i)
         {
             const auto* t = reinterpret_cast<const char*> (sqlite3_column_text (stmt, i));
-            return t != nullptr ? juce::String::fromUTF8 (t) : juce::String();
+            return t != nullptr ? torq::String::fromUTF8 (t) : torq::String();
         }
 
     private:
         sqlite3_stmt* stmt = nullptr;
-        JUCE_DECLARE_NON_COPYABLE (Statement)
+        TORQ_DECLARE_NON_COPYABLE (Statement)
     };
 
     constexpr int schemaVersion = 4;   // 2 added the categories, 3 ratings, favourites and tags, 4 names matching CatIDs only in their case
 
     /** What FTS5 is asked: each word searched for, as the start of a word, all of them. */
-    juce::String matchFor (const juce::String& text)
+    torq::String matchFor (const torq::String& text)
     {
-        juce::StringArray terms;
+        torq::StringArray terms;
 
         for (auto& word : wordsOf (text))
             terms.add ("\"" + word.toLowerCase() + "\"*");
@@ -55,7 +55,7 @@ namespace
         return terms.joinIntoString (" ");
     }
 
-    juce::String searchable (const juce::String& name, const juce::String& description, const juce::String& catId)
+    torq::String searchable (const torq::String& name, const torq::String& description, const torq::String& catId)
     {
         auto text = wordsOf (name).joinIntoString (" ") + " " + description;
 
@@ -67,17 +67,17 @@ namespace
 
     /** The paths of the sounds inside a folder: from its path and a separator, up to (not including)
         its path and the character after the separator. */
-    std::pair<juce::String, juce::String> pathRange (const juce::File& folder)
+    std::pair<torq::String, torq::String> pathRange (const torq::File& folder)
     {
         const auto base = folder.getFullPathName();
-        const auto separator = juce::File::getSeparatorChar();
-        return { base + juce::String::charToString (separator), base + juce::String::charToString ((juce::juce_wchar) (separator + 1)) };
+        const auto separator = torq::File::getSeparatorChar();
+        return { base + torq::String::charToString (separator), base + torq::String::charToString ((torq::torq_wchar) (separator + 1)) };
     }
 
     /** The WHERE clause for a query's filters (category, rating, favourites, tag, folder), with what it binds. */
-    std::pair<juce::String, juce::StringArray> categoryFilter (const Query& q)
+    std::pair<torq::String, torq::StringArray> categoryFilter (const Query& q)
     {
-        juce::StringArray conditions, values;
+        torq::StringArray conditions, values;
 
         if (q.withoutCategory)
             conditions.add ("s.catId IS NULL");
@@ -88,7 +88,7 @@ namespace
         }
         else if (q.category.isNotEmpty())
         {
-            juce::StringArray marks;
+            torq::StringArray marks;
 
             for (const auto* e : Ucs::subCategoriesOf (q.category))
             {
@@ -96,11 +96,11 @@ namespace
                 marks.add ("?");
             }
 
-            conditions.add (marks.isEmpty() ? juce::String ("0") : "s.catId IN (" + marks.joinIntoString (", ") + ")");
+            conditions.add (marks.isEmpty() ? torq::String ("0") : "s.catId IN (" + marks.joinIntoString (", ") + ")");
         }
 
         if (q.minRating > 0)
-            conditions.add ("s.rating >= " + juce::String (juce::jlimit (1, 5, q.minRating)));
+            conditions.add ("s.rating >= " + torq::String (torq::jlimit (1, 5, q.minRating)));
 
         if (q.favouritesOnly)
             conditions.add ("s.favourite = 1");
@@ -111,7 +111,7 @@ namespace
             values.add (q.tag.trim());
         }
 
-        if (q.within != juce::File())
+        if (q.within != torq::File())
         {
             // Every path that starts with the folder and a separator: the next character after the
             // separator ends the range, which the paths' own index finds without reading the rest.
@@ -123,7 +123,7 @@ namespace
 
         if (! q.formats.isEmpty())
         {
-            juce::StringArray marks;
+            torq::StringArray marks;
 
             for (const auto& format : q.formats)
             {
@@ -146,7 +146,7 @@ namespace
     }
 
     /** A tag as kept: one line, trimmed, at most 64 characters; empty when nothing is left. */
-    juce::String cleanTag (const juce::String& tag)
+    torq::String cleanTag (const torq::String& tag)
     {
         return tag.replaceCharacters ("\t\r\n", "   ").trim().substring (0, 64).trim();
     }
@@ -173,8 +173,8 @@ namespace
     {
         Sound s;
         s.id = st.integer (0);
-        s.file = juce::File (st.text (1));
-        s.folder = juce::File (st.text (2));
+        s.file = torq::File (st.text (1));
+        s.folder = torq::File (st.text (2));
         s.name = st.text (3);
         s.size = st.integer (4);
         s.modified = st.integer (5);
@@ -185,10 +185,10 @@ namespace
         s.format = st.text (10);
         s.description = st.text (11);
         s.catId = st.text (12);
-        s.categoryFrom = (CategoryFrom) juce::jlimit (0, 3, (int) st.integer (13));
-        s.rating = juce::jlimit (0, 5, (int) st.integer (14));
+        s.categoryFrom = (CategoryFrom) torq::jlimit (0, 3, (int) st.integer (13));
+        s.rating = torq::jlimit (0, 5, (int) st.integer (14));
         s.favourite = st.integer (15) != 0;
-        s.tags = juce::StringArray::fromTokens (st.text (16), "\t", {});
+        s.tags = torq::StringArray::fromTokens (st.text (16), "\t", {});
         return s;
     }
 
@@ -199,10 +199,10 @@ namespace
 
 std::vector<FormatChoice> formatChoices()
 {
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     AudioFileIO::registerFormats (formats);
     std::vector<FormatChoice> choices;
-    const auto sample = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    const auto sample = torq::File::getSpecialLocation (torq::File::tempDirectory);
 
     for (int i = 0; i < formats.getNumKnownFormats(); ++i)
     {
@@ -238,11 +238,11 @@ std::vector<FormatChoice> formatChoices()
     return choices;
 }
 
-juce::StringArray wordsOf (const juce::String& name)
+torq::StringArray wordsOf (const torq::String& name)
 {
-    juce::StringArray words;
-    juce::String word;
-    juce::juce_wchar previous = 0;
+    torq::StringArray words;
+    torq::String word;
+    torq::torq_wchar previous = 0;
 
     const auto flush = [&]
     {
@@ -253,9 +253,9 @@ juce::StringArray wordsOf (const juce::String& name)
     };
 
     // Letters past ASCII count as letters whatever the C library's locale makes of them.
-    const auto isWordCharacter = [] (juce::juce_wchar c)
+    const auto isWordCharacter = [] (torq::torq_wchar c)
     {
-        return c > 127 ? ! juce::CharacterFunctions::isWhitespace (c) : juce::CharacterFunctions::isLetterOrDigit (c);
+        return c > 127 ? ! torq::CharacterFunctions::isWhitespace (c) : torq::CharacterFunctions::isLetterOrDigit (c);
     };
 
     for (auto p = name.getCharPointer(); ! p.isEmpty(); ++p)
@@ -272,15 +272,15 @@ juce::StringArray wordsOf (const juce::String& name)
 
         // "doorWood" splits before the W, and so does "DOORWood": a capital after a capital starts a
         // word when a small letter follows it.
-        const auto caseChange = juce::CharacterFunctions::isUpperCase (c)
-                                && (juce::CharacterFunctions::isLowerCase (previous)
-                                    || (juce::CharacterFunctions::isUpperCase (previous) && juce::CharacterFunctions::isLowerCase (next)));
-        const auto kindChange = previous != 0 && juce::CharacterFunctions::isDigit (previous) != juce::CharacterFunctions::isDigit (c);
+        const auto caseChange = torq::CharacterFunctions::isUpperCase (c)
+                                && (torq::CharacterFunctions::isLowerCase (previous)
+                                    || (torq::CharacterFunctions::isUpperCase (previous) && torq::CharacterFunctions::isLowerCase (next)));
+        const auto kindChange = previous != 0 && torq::CharacterFunctions::isDigit (previous) != torq::CharacterFunctions::isDigit (c);
 
         if (caseChange || kindChange)
             flush();
 
-        word += juce::String::charToString (c);
+        word += torq::String::charToString (c);
         previous = c;
     }
 
@@ -288,13 +288,13 @@ juce::StringArray wordsOf (const juce::String& name)
     return words;
 }
 
-Index::Index (const juce::File& database)
+Index::Index (const torq::File& database)
 {
     database.getParentDirectory().createDirectory();
 
     if (sqlite3_open_v2 (database.getFullPathName().toRawUTF8(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) != SQLITE_OK)
     {
-        error = "The Sound Library's index can't be opened: " + juce::String::fromUTF8 (sqlite3_errmsg (db));
+        error = "The Sound Library's index can't be opened: " + torq::String::fromUTF8 (sqlite3_errmsg (db));
         sqlite3_close (db);
         db = nullptr;
         return;
@@ -322,7 +322,7 @@ Index::Index (const juce::File& database)
 
     Statement version (db, "SELECT value FROM meta WHERE key = 'schema'");
 
-    const auto stored = version.step() ? version.text (0) : juce::String();
+    const auto stored = version.step() ? version.text (0) : torq::String();
     version.reset();
 
     // An index from before the categories gets their columns, and its files are read again on
@@ -364,7 +364,7 @@ Index::Index (const juce::File& database)
         if (! exec ("BEGIN"))
             return;
 
-        std::vector<juce::int64> loose;
+        std::vector<torq::int64> loose;
         {
             Statement named (db, "SELECT id, name FROM sounds WHERE fileCatFrom = 1");
 
@@ -401,7 +401,7 @@ Index::Index (const juce::File& database)
     }
 
     Statement set (db, "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema', ?)");
-    set.bind (1, juce::String (schemaVersion));
+    set.bind (1, torq::String (schemaVersion));
     set.run();
     exec ("CREATE INDEX IF NOT EXISTS soundsByCategory ON sounds (catId);"
           "CREATE INDEX IF NOT EXISTS soundsRated ON sounds (rating) WHERE rating > 0;"
@@ -420,12 +420,12 @@ bool Index::exec (const char* sql)
     if (db == nullptr || sqlite3_exec (db, sql, nullptr, nullptr, &message) == SQLITE_OK)
         return db != nullptr;
 
-    error = juce::String::fromUTF8 (message != nullptr ? message : "unknown error");
+    error = torq::String::fromUTF8 (message != nullptr ? message : "unknown error");
     sqlite3_free (message);
     return false;
 }
 
-bool Index::addFolder (const juce::File& folder)
+bool Index::addFolder (const torq::File& folder)
 {
     if (! folder.isDirectory())
     {
@@ -449,7 +449,7 @@ bool Index::addFolder (const juce::File& folder)
     return st.run();
 }
 
-bool Index::removeFolder (const juce::File& folder)
+bool Index::removeFolder (const torq::File& folder)
 {
     Statement st (db, "DELETE FROM folders WHERE path = ?");
     st.bind (1, folder.getFullPathName());
@@ -460,7 +460,7 @@ bool Index::removeFolder (const juce::File& folder)
     exec ("BEGIN");
     Statement ids (db, "SELECT id FROM sounds WHERE folder = ?");
     ids.bind (1, folder.getFullPathName());
-    std::vector<juce::int64> gone;
+    std::vector<torq::int64> gone;
 
     while (ids.step())
         gone.push_back (ids.integer (0));
@@ -471,18 +471,18 @@ bool Index::removeFolder (const juce::File& folder)
     return exec ("COMMIT");
 }
 
-juce::Array<juce::File> Index::getFolders()
+torq::Array<torq::File> Index::getFolders()
 {
-    juce::Array<juce::File> folders;
+    torq::Array<torq::File> folders;
     Statement st (db, "SELECT path FROM folders ORDER BY path");
 
     while (st.step())
-        folders.add (juce::File (st.text (0)));
+        folders.add (torq::File (st.text (0)));
 
     return folders;
 }
 
-bool Index::remove (juce::int64 id)
+bool Index::remove (torq::int64 id)
 {
     Statement words (db, "DELETE FROM words WHERE rowid = ?");
     Statement tags (db, "DELETE FROM tags WHERE sound = ?");
@@ -513,8 +513,8 @@ bool Index::put (Sound& s)
     st.bind (5, s.modified);
     st.bind (6, s.frames);
     st.bind (7, s.sampleRate);
-    st.bind (8, (juce::int64) s.channels);
-    st.bind (9, (juce::int64) s.bitDepth);
+    st.bind (8, (torq::int64) s.channels);
+    st.bind (9, (torq::int64) s.bitDepth);
     st.bind (10, s.format);
     st.bind (11, s.description);
     const auto* entry = s.categoryFrom == CategoryFrom::hand ? nullptr : Ucs::byCatId (s.catId);
@@ -522,12 +522,12 @@ bool Index::put (Sound& s)
     if (entry != nullptr)
     {
         st.bind (12, entry->catId);
-        st.bind (13, (juce::int64) s.categoryFrom);
+        st.bind (13, (torq::int64) s.categoryFrom);
     }
     else
     {
         st.bindNull (12);
-        st.bind (13, (juce::int64) 0);
+        st.bind (13, (torq::int64) 0);
     }
 
     if (! st.step())
@@ -539,7 +539,7 @@ bool Index::put (Sound& s)
     return indexWords (s.id, s.name, s.description, catId);
 }
 
-bool Index::indexWords (juce::int64 id, const juce::String& name, const juce::String& description, const juce::String& catId)
+bool Index::indexWords (torq::int64 id, const torq::String& name, const torq::String& description, const torq::String& catId)
 {
     Statement tags (db, "SELECT tag FROM tags WHERE sound = ?");
     tags.bind (1, id);
@@ -557,7 +557,7 @@ bool Index::indexWords (juce::int64 id, const juce::String& name, const juce::St
     return clear.run() && words.run();
 }
 
-bool Index::indexWords (juce::int64 id)
+bool Index::indexWords (torq::int64 id)
 {
     Statement read (db, "SELECT name, description, catId FROM sounds WHERE id = ?");
     read.bind (1, id);
@@ -570,7 +570,7 @@ bool Index::indexWords (juce::int64 id)
     return indexWords (id, name, description, catId);
 }
 
-bool Index::updateEach (const std::vector<juce::int64>& ids, const char* sql, const juce::var& value, bool rewriteWords)
+bool Index::updateEach (const std::vector<torq::int64>& ids, const char* sql, const torq::var& value, bool rewriteWords)
 {
     if (! exec ("BEGIN"))
         return false;
@@ -586,7 +586,7 @@ bool Index::updateEach (const std::vector<juce::int64>& ids, const char* sql, co
         if (value.isString())
             st.bind (2, value.toString());
         else
-            st.bind (2, (juce::int64) value);
+            st.bind (2, (torq::int64) value);
 
         all = st.run() && all;
 
@@ -597,32 +597,32 @@ bool Index::updateEach (const std::vector<juce::int64>& ids, const char* sql, co
     return exec ("COMMIT") && all;
 }
 
-bool Index::setRating (const std::vector<juce::int64>& ids, int stars)
+bool Index::setRating (const std::vector<torq::int64>& ids, int stars)
 {
-    return updateEach (ids, "UPDATE sounds SET rating = ?2 WHERE id = ?1", juce::jlimit (0, 5, stars), false);
+    return updateEach (ids, "UPDATE sounds SET rating = ?2 WHERE id = ?1", torq::jlimit (0, 5, stars), false);
 }
 
-bool Index::setFavourite (const std::vector<juce::int64>& ids, bool favourite)
+bool Index::setFavourite (const std::vector<torq::int64>& ids, bool favourite)
 {
     return updateEach (ids, "UPDATE sounds SET favourite = ?2 WHERE id = ?1", favourite ? 1 : 0, false);
 }
 
-bool Index::addTag (const std::vector<juce::int64>& ids, const juce::String& tag)
+bool Index::addTag (const std::vector<torq::int64>& ids, const torq::String& tag)
 {
     const auto clean = cleanTag (tag);
     return clean.isNotEmpty()
         && updateEach (ids, "INSERT OR IGNORE INTO tags (sound, tag) SELECT id, ?2 FROM sounds WHERE id = ?1", clean, true);
 }
 
-bool Index::removeTag (const std::vector<juce::int64>& ids, const juce::String& tag)
+bool Index::removeTag (const std::vector<torq::int64>& ids, const torq::String& tag)
 {
     const auto clean = cleanTag (tag);
     return clean.isNotEmpty() && updateEach (ids, "DELETE FROM tags WHERE sound = ?1 AND tag = ?2", clean, true);
 }
 
-std::vector<std::pair<juce::String, juce::int64>> Index::tagCounts()
+std::vector<std::pair<torq::String, torq::int64>> Index::tagCounts()
 {
-    std::vector<std::pair<juce::String, juce::int64>> counts;
+    std::vector<std::pair<torq::String, torq::int64>> counts;
     Statement st (db, "SELECT tag, COUNT(*) FROM tags GROUP BY tag ORDER BY tag COLLATE NOCASE");
 
     while (st.step())
@@ -631,7 +631,7 @@ std::vector<std::pair<juce::String, juce::int64>> Index::tagCounts()
     return counts;
 }
 
-bool Index::setCategory (const std::vector<juce::int64>& ids, const juce::String& catId)
+bool Index::setCategory (const std::vector<torq::int64>& ids, const torq::String& catId)
 {
     const auto* entry = catId.isEmpty() ? nullptr : Ucs::byCatId (catId);
 
@@ -678,26 +678,26 @@ namespace
     /** A sound's header, read through a buffer: the readers ask for a few bytes at a time, and
         unbuffered each ask is a trip to the disk. */
     /** A WAV file's iXML chunk, read from the stream (left anywhere); empty when there is none. */
-    juce::String readIXml (juce::InputStream& in)
+    torq::String readIXml (torq::InputStream& in)
     {
-        if (in.readInt() != (int) juce::ByteOrder::littleEndianInt ("RIFF"))
+        if (in.readInt() != (int) torq::ByteOrder::littleEndianInt ("RIFF"))
             return {};
 
         in.readInt();
 
-        if (in.readInt() != (int) juce::ByteOrder::littleEndianInt ("WAVE"))
+        if (in.readInt() != (int) torq::ByteOrder::littleEndianInt ("WAVE"))
             return {};
 
         while (! in.isExhausted())
         {
             const auto id = in.readInt();
-            const auto size = (juce::int64) (juce::uint32) in.readInt();
+            const auto size = (torq::int64) (torq::uint32) in.readInt();
             const auto start = in.getPosition();
 
-            if (id == (int) juce::ByteOrder::littleEndianInt ("iXML"))
+            if (id == (int) torq::ByteOrder::littleEndianInt ("iXML"))
             {
-                juce::MemoryBlock block;
-                in.readIntoMemoryBlock (block, (ssize_t) juce::jmin (size, (juce::int64) 1 << 20));
+                torq::MemoryBlock block;
+                in.readIntoMemoryBlock (block, (ssize_t) torq::jmin (size, (torq::int64) 1 << 20));
                 return block.toString();
             }
 
@@ -710,11 +710,11 @@ namespace
 
     struct Header
     {
-        std::unique_ptr<juce::AudioFormatReader> reader;
-        juce::String ixml;
+        std::unique_ptr<torq::AudioFormatReader> reader;
+        torq::String ixml;
     };
 
-    Header readHeader (juce::AudioFormatManager& formats, const juce::File& file)
+    Header readHeader (torq::AudioFormatManager& formats, const torq::File& file)
     {
         for (int i = 0; i < formats.getNumKnownFormats(); ++i)
         {
@@ -728,10 +728,10 @@ namespace
             if (in == nullptr)
                 return {};
 
-            auto buffered = std::make_unique<juce::BufferedInputStream> (in.release(), 16384, true);
+            auto buffered = std::make_unique<torq::BufferedInputStream> (in.release(), 16384, true);
             Header h;
 
-            if (dynamic_cast<juce::WavAudioFormat*> (format) != nullptr)
+            if (format->getFormatName().containsIgnoreCase ("WAV"))
             {
                 h.ixml = readIXml (*buffered);
                 buffered->setPosition (0);
@@ -750,8 +750,8 @@ namespace
     /** What a scan learns of a file it has to read. */
     struct ToRead
     {
-        juce::File file, folder;
-        juce::int64 size = 0, modified = 0;
+        torq::File file, folder;
+        torq::int64 size = 0, modified = 0;
         bool known = false;
         std::optional<Sound> sound;
     };
@@ -771,7 +771,7 @@ namespace
         s.channels = (int) reader->numChannels;
         s.bitDepth = (int) reader->bitsPerSample;
         s.format = reader->getFormatName();
-        s.description = reader->metadataValues[juce::WavAudioFormat::bwavDescription];
+        s.description = reader->metadataValues[torq::WavAudioFormat::bwavDescription];
 
         // The category: from a UCS name, else from the iXML.
         if (const auto* e = Ucs::fromName (s.name))
@@ -790,7 +790,7 @@ namespace
 
     /** Reads the files' headers on several threads at once, so the disk has more than one read
         to get on with (the index itself is written on the scanning thread). */
-    void readAll (juce::AudioFormatManager& formats, std::vector<ToRead>& files)
+    void readAll (torq::AudioFormatManager& formats, std::vector<ToRead>& files)
     {
         static constexpr size_t readers = 8;
         std::atomic<size_t> next { 0 };
@@ -812,7 +812,7 @@ namespace
 
         std::vector<std::thread> threads;
 
-        for (size_t t = 1; t < juce::jmin (readers, files.size()); ++t)
+        for (size_t t = 1; t < torq::jmin (readers, files.size()); ++t)
             threads.emplace_back (work);
 
         work();
@@ -822,7 +822,7 @@ namespace
     }
 }
 
-std::optional<Sound> Index::addFile (const juce::File& file, juce::AudioFormatManager& formats)
+std::optional<Sound> Index::addFile (const torq::File& file, torq::AudioFormatManager& formats)
 {
     if (db == nullptr || ! file.existsAsFile())
         return std::nullopt;
@@ -838,7 +838,7 @@ std::optional<Sound> Index::addFile (const juce::File& file, juce::AudioFormatMa
 
     const auto header = readHeader (formats, file);
 
-    if (f.folder == juce::File() || header.reader == nullptr)
+    if (f.folder == torq::File() || header.reader == nullptr)
         return std::nullopt;
 
     auto sound = soundOf (f, header);
@@ -849,7 +849,7 @@ std::optional<Sound> Index::addFile (const juce::File& file, juce::AudioFormatMa
     return sound;
 }
 
-ScanResult Index::scan (juce::AudioFormatManager& formats, const std::function<bool (int)>& progress)
+ScanResult Index::scan (torq::AudioFormatManager& formats, const std::function<bool (int)>& progress)
 {
     ScanResult result;
 
@@ -868,7 +868,7 @@ ScanResult Index::scan (juce::AudioFormatManager& formats, const std::function<b
     int looked = 0;
     std::vector<ToRead> toRead;
 
-    const auto markSeen = [&] (juce::int64 id)
+    const auto markSeen = [&] (torq::int64 id)
     {
         seen.reset();
         seen.bind (1, mark);
@@ -902,7 +902,7 @@ ScanResult Index::scan (juce::AudioFormatManager& formats, const std::function<b
         if (result.stopped)
             break;
 
-        for (const auto& entry : juce::RangedDirectoryIterator (folder, true, wildcard, juce::File::findFiles))
+        for (const auto& entry : torq::RangedDirectoryIterator (folder, true, wildcard, torq::File::findFiles))
         {
             if ((looked++ % 200) == 0)
                 readBatch();
@@ -956,7 +956,7 @@ ScanResult Index::scan (juce::AudioFormatManager& formats, const std::function<b
     {
         Statement gone (db, "SELECT id FROM sounds WHERE seen <> ?");
         gone.bind (1, mark);
-        std::vector<juce::int64> ids;
+        std::vector<torq::int64> ids;
 
         while (gone.step())
             ids.push_back (gone.integer (0));
@@ -979,16 +979,16 @@ std::vector<Sound> Index::find (const Query& q)
     std::vector<Sound> sounds;
     const auto match = matchFor (q.text);
     const auto direction = q.ascending ? " ASC" : " DESC";
-    auto order = juce::String (orderOf (q.sortBy)).replace (", ", juce::String (direction) + ", ") + direction + ", s.id";
+    auto order = torq::String (orderOf (q.sortBy)).replace (", ", torq::String (direction) + ", ") + direction + ", s.id";
     const auto [filter, values] = categoryFilter (q);
     auto conditions = filter;
 
     if (match.isNotEmpty())
-        conditions = "words MATCH ?" + (filter.isEmpty() ? juce::String() : " AND " + filter);
+        conditions = "words MATCH ?" + (filter.isEmpty() ? torq::String() : " AND " + filter);
 
-    const auto sql = "SELECT " + juce::String (soundColumns)
+    const auto sql = "SELECT " + torq::String (soundColumns)
                      + (match.isEmpty() ? " FROM sounds s" : " FROM words w JOIN sounds s ON s.id = w.rowid")
-                     + (conditions.isEmpty() ? juce::String() : " WHERE " + conditions) + " ORDER BY " + order + " LIMIT ? OFFSET ?";
+                     + (conditions.isEmpty() ? torq::String() : " WHERE " + conditions) + " ORDER BY " + order + " LIMIT ? OFFSET ?";
     Statement st (db, sql.toRawUTF8());
     int i = 1;
 
@@ -998,8 +998,8 @@ std::vector<Sound> Index::find (const Query& q)
     for (const auto& v : values)
         st.bind (i++, v);
 
-    st.bind (i++, (juce::int64) juce::jmax (0, q.limit));
-    st.bind (i, (juce::int64) juce::jmax (0, q.offset));
+    st.bind (i++, (torq::int64) torq::jmax (0, q.limit));
+    st.bind (i, (torq::int64) torq::jmax (0, q.offset));
 
     while (st.step())
         sounds.push_back (soundFrom (st));
@@ -1007,7 +1007,7 @@ std::vector<Sound> Index::find (const Query& q)
     return sounds;
 }
 
-juce::int64 Index::count (const Query& q)
+torq::int64 Index::count (const Query& q)
 {
     const auto [filter, values] = categoryFilter (q);
 
@@ -1029,11 +1029,11 @@ juce::int64 Index::count (const Query& q)
     return st.step() ? st.integer (0) : 0;
 }
 
-juce::Array<juce::File> Index::subfoldersOf (const juce::File& folder)
+torq::Array<torq::File> Index::subfoldersOf (const torq::File& folder)
 {
-    juce::Array<juce::File> found;
+    torq::Array<torq::File> found;
     const auto [prefix, end] = pathRange (folder);
-    const auto separator = juce::File::getSeparatorString();
+    const auto separator = torq::File::getSeparatorString();
     auto from = prefix;
     auto past = true;   // the next path is past `from` (after a file), or at least it (after a folder)
 
@@ -1067,7 +1067,7 @@ juce::Array<juce::File> Index::subfoldersOf (const juce::File& folder)
     }
 
     // By name as the Finder lists them, not by the bytes of the path ("Doors" before "Doors-Old").
-    std::sort (found.begin(), found.end(), [] (const juce::File& a, const juce::File& b)
+    std::sort (found.begin(), found.end(), [] (const torq::File& a, const torq::File& b)
     {
         return a.getFileName().compareNatural (b.getFileName()) < 0;
     });
@@ -1075,7 +1075,7 @@ juce::Array<juce::File> Index::subfoldersOf (const juce::File& folder)
     return found;
 }
 
-juce::int64 Index::countWithin (const juce::File& folder)
+torq::int64 Index::countWithin (const torq::File& folder)
 {
     const auto [from, to] = pathRange (folder);
     Statement st (db, "SELECT COUNT(*) FROM sounds WHERE path >= ? AND path < ?");
@@ -1084,9 +1084,9 @@ juce::int64 Index::countWithin (const juce::File& folder)
     return st.step() ? st.integer (0) : 0;
 }
 
-std::map<juce::String, juce::int64> Index::countByCategory (const juce::String& text)
+std::map<torq::String, torq::int64> Index::countByCategory (const torq::String& text)
 {
-    std::map<juce::String, juce::int64> counts;
+    std::map<torq::String, torq::int64> counts;
     const auto match = matchFor (text);
     Statement st (db, match.isEmpty() ? "SELECT catId, COUNT(*) FROM sounds GROUP BY catId"
                                       : "SELECT s.catId, COUNT(*) FROM words w JOIN sounds s ON s.id = w.rowid WHERE words MATCH ? GROUP BY s.catId");
@@ -1100,7 +1100,7 @@ std::map<juce::String, juce::int64> Index::countByCategory (const juce::String& 
     return counts;
 }
 
-juce::int64 Index::count (const juce::String& text)
+torq::int64 Index::count (const torq::String& text)
 {
     const auto match = matchFor (text);
     Statement st (db, match.isEmpty() ? "SELECT COUNT(*) FROM sounds" : "SELECT COUNT(*) FROM words WHERE words MATCH ?");

@@ -22,9 +22,9 @@ namespace Generator
             return 0.0;
         }
 
-        void fade (juce::AudioBuffer<float>& b, double fadeMs, double sampleRate)
+        void fade (torq::AudioBuffer<float>& b, double fadeMs, double sampleRate)
         {
-            const auto n = juce::jmin (b.getNumSamples() / 2, (int) std::round (fadeMs * 0.001 * sampleRate));
+            const auto n = torq::jmin (b.getNumSamples() / 2, (int) std::round (fadeMs * 0.001 * sampleRate));
 
             if (n > 0)
             {
@@ -41,12 +41,12 @@ namespace Generator
                && t.levelDb >= -96.0 && t.levelDb <= 0.0 && t.fadeMs >= 0.0 && t.fadeMs <= 1000.0;
     }
 
-    std::optional<std::pair<double, double>> frequenciesOf (Signalling kind, juce::juce_wchar c)
+    std::optional<std::pair<double, double>> frequenciesOf (Signalling kind, torq::torq_wchar c)
     {
         if (kind == Signalling::dtmf)
         {
-            static const juce::String keys ("123A456B789C*0#D");
-            const auto at = keys.indexOfChar (juce::CharacterFunctions::toUpperCase (c));
+            static const torq::String keys ("123A456B789C*0#D");
+            const auto at = keys.indexOfChar (torq::CharacterFunctions::toUpperCase (c));
 
             if (at < 0)
                 return {};
@@ -55,11 +55,11 @@ namespace Generator
             return std::pair { rows[at / 4], columns[at % 4] };
         }
 
-        static const juce::String keys ("1234567890KS");
+        static const torq::String keys ("1234567890KS");
         static constexpr double pairs[][2] { { 700.0, 900.0 }, { 700.0, 1100.0 }, { 900.0, 1100.0 }, { 700.0, 1300.0 }, { 900.0, 1300.0 },
                                              { 1100.0, 1300.0 }, { 700.0, 1500.0 }, { 900.0, 1500.0 }, { 1100.0, 1500.0 }, { 1300.0, 1500.0 },
                                              { 1100.0, 1700.0 }, { 1500.0, 1700.0 } };
-        const auto at = keys.indexOfChar (juce::CharacterFunctions::toUpperCase (c));
+        const auto at = keys.indexOfChar (torq::CharacterFunctions::toUpperCase (c));
 
         if (at < 0)
             return {};
@@ -91,18 +91,18 @@ namespace Generator
         return tones > 0;
     }
 
-    juce::AudioBuffer<float> toneSequence (const ToneSequence& t, int numChannels, double sampleRate)
+    torq::AudioBuffer<float> toneSequence (const ToneSequence& t, int numChannels, double sampleRate)
     {
         if (! isValid (t, sampleRate))
-            return juce::AudioBuffer<float> (juce::jmax (1, numChannels), 0);
+            return torq::AudioBuffer<float> (torq::jmax (1, numChannels), 0);
 
         const auto tone = (int) std::round (t.toneMs * 0.001 * sampleRate), gap = (int) std::round (t.gapMs * 0.001 * sampleRate);
         const auto count = t.characters.length();
-        juce::AudioBuffer<float> b (juce::jmax (1, numChannels), count * tone + (count - 1) * gap);
+        torq::AudioBuffer<float> b (torq::jmax (1, numChannels), count * tone + (count - 1) * gap);
         b.clear();
 
-        const auto each = 0.5 * juce::Decibels::decibelsToGain (t.levelDb, -200.0);
-        const auto ramp = juce::jmin (tone / 2, (int) std::round (ToneSequence::rampMs * 0.001 * sampleRate));
+        const auto each = 0.5 * torq::Decibels::decibelsToGain (t.levelDb, -200.0);
+        const auto ramp = torq::jmin (tone / 2, (int) std::round (ToneSequence::rampMs * 0.001 * sampleRate));
         auto* out = b.getWritePointer (0);
         auto at = 0;
 
@@ -112,11 +112,11 @@ namespace Generator
             {
                 for (int i = 0; i < tone; ++i)
                 {
-                    const auto edge = juce::jmin (i, tone - 1 - i);
-                    const auto shape = edge >= ramp ? 1.0 : 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (edge + 0.5) / ramp);
+                    const auto edge = torq::jmin (i, tone - 1 - i);
+                    const auto shape = edge >= ramp ? 1.0 : 0.5 - 0.5 * std::cos (torq::MathConstants<double>::pi * (edge + 0.5) / ramp);
                     const auto x = (double) i / sampleRate;
-                    out[at + i] = (float) (each * shape * (std::sin (juce::MathConstants<double>::twoPi * f->first * x)
-                                                           + std::sin (juce::MathConstants<double>::twoPi * f->second * x)));
+                    out[at + i] = (float) (each * shape * (std::sin (torq::MathConstants<double>::twoPi * f->first * x)
+                                                           + std::sin (torq::MathConstants<double>::twoPi * f->second * x)));
                 }
             }
 
@@ -139,28 +139,28 @@ namespace Generator
         return n.levelDb >= -96.0 && n.levelDb <= maxLevelDb (n.colour) && n.fadeMs >= 0.0 && n.fadeMs <= 1000.0;
     }
 
-    juce::AudioBuffer<float> tone (const Tone& t, int numChannels, int frames, double sampleRate)
+    torq::AudioBuffer<float> tone (const Tone& t, int numChannels, int frames, double sampleRate)
     {
-        juce::AudioBuffer<float> b (juce::jmax (1, numChannels), juce::jmax (0, frames));
+        torq::AudioBuffer<float> b (torq::jmax (1, numChannels), torq::jmax (0, frames));
         b.clear();
 
         if (frames <= 0 || ! isValid (t, sampleRate))
             return b;
 
-        const auto gain = juce::Decibels::decibelsToGain (t.levelDb);
+        const auto gain = torq::Decibels::decibelsToGain (t.levelDb);
         const auto octaves = std::log2 (t.endFrequency / t.frequency);
         auto* x = b.getWritePointer (0);
         double phase = 0.0, triangle = -1.0;   // the triangle rises from -1 to 1 while the square is high
 
         for (int i = 0; i < frames; ++i)
         {
-            const auto f = t.frequency * std::exp2 (octaves * i / juce::jmax (1, frames - 1));
+            const auto f = t.frequency * std::exp2 (octaves * i / torq::jmax (1, frames - 1));
             const auto dt = f / sampleRate;
             double v = 0.0;
 
             switch (t.wave)
             {
-                case Wave::sine:     v = std::sin (juce::MathConstants<double>::twoPi * phase); break;
+                case Wave::sine:     v = std::sin (torq::MathConstants<double>::twoPi * phase); break;
                 case Wave::sawtooth: v = 2.0 * phase - 1.0 - polyBlep (phase, dt); break;
                 case Wave::square:
                 case Wave::triangle:
@@ -191,16 +191,16 @@ namespace Generator
         return b;
     }
 
-    juce::AudioBuffer<float> noise (const Noise& n, int numChannels, int frames, double sampleRate)
+    torq::AudioBuffer<float> noise (const Noise& n, int numChannels, int frames, double sampleRate)
     {
-        juce::AudioBuffer<float> b (juce::jmax (1, numChannels), juce::jmax (0, frames));
+        torq::AudioBuffer<float> b (torq::jmax (1, numChannels), torq::jmax (0, frames));
         b.clear();
 
         if (frames <= 0 || ! isValid (n))
             return b;
 
-        juce::Random random (n.seed);
-        const auto target = juce::Decibels::decibelsToGain (n.levelDb);
+        torq::Random random (n.seed);
+        const auto target = torq::Decibels::decibelsToGain (n.levelDb);
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
         {
@@ -245,20 +245,20 @@ namespace Generator
         return b;
     }
 
-    AudioEdits::Snapshot insert (const AudioSnapshot& s, juce::int64 at, const juce::AudioBuffer<float>& audio)
+    AudioEdits::Snapshot insert (const AudioSnapshot& s, torq::int64 at, const torq::AudioBuffer<float>& audio)
     {
         const auto frames = audio.getNumSamples();
 
         if (frames <= 0 || audio.getNumChannels() != s.getNumChannels())
             return nullptr;
 
-        at = juce::jlimit ((juce::int64) 0, s.getNumFrames(), at);
+        at = torq::jlimit ((torq::int64) 0, s.getNumFrames(), at);
         auto widened = AudioEdits::insertSilence (s, at, frames);
 
         if (widened == nullptr)
             return nullptr;
 
-        return AudioEdits::processRange (*widened, at, at + frames, [&audio, frames] (juce::AudioBuffer<float>& b)
+        return AudioEdits::processRange (*widened, at, at + frames, [&audio, frames] (torq::AudioBuffer<float>& b)
         {
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
                 b.copyFrom (ch, 0, audio, ch, 0, frames);

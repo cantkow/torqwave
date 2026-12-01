@@ -1,7 +1,7 @@
 // Steps are compared with their commands' own results, bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Delivery.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioEdits.h"
@@ -57,20 +57,20 @@ namespace
 
     Snapshot music (int channels, int frames, double rate, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
-                b.setSample (ch, i, 0.4f * (float) std::sin (juce::MathConstants<double>::twoPi * (330.0 + 97.0 * ch) * i / rate)
+                b.setSample (ch, i, 0.4f * (float) std::sin (torq::MathConstants<double>::twoPi * (330.0 + 97.0 * ch) * i / rate)
                                         * (0.5f + 0.5f * (float) std::sin (i / 3000.0)) + 0.1f * (r.nextFloat() * 2.0f - 1.0f) + 0.01f);
 
         return AudioEdits::fromBuffer (std::move (b));
     }
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -98,15 +98,15 @@ namespace
         worker.join();
     }
 
-    std::unique_ptr<juce::XmlElement> compressorRack()
+    std::unique_ptr<torq::XmlElement> compressorRack()
     {
         BuiltInEffects::CompressorProcessor c;
         c.setSettings ({ -30.0, 6.0, 3.0, 5.0, 80.0, 4.0 });
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         c.getStateInformation (state);
-        auto rack = std::make_unique<juce::XmlElement> ("TORQWAVE_RACK");
+        auto rack = std::make_unique<torq::XmlElement> ("TORQWAVE_RACK");
         auto* slot = rack->createNewChildElement ("SLOT");
-        juce::PluginDescription d;
+        torq::PluginDescription d;
         c.fillInPluginDescription (d);
         slot->addChildElement (d.createXml().release());
         slot->createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
@@ -119,7 +119,7 @@ void runSequencesTests (AudioEngine& engine)
     const double rate = 48000.0;
     const auto audio = music (2, 48000, rate, 7);
     const auto& s = *audio;
-    const juce::int64 a = 1000, b = 30000;
+    const torq::int64 a = 1000, b = 30000;
     const Markers markers { { 2400, 0, "One", -1 }, { 24000, 4800, "Two", -1 } };
 
     // Every step against what its command calls, on a part of the file.
@@ -160,7 +160,7 @@ void runSequencesTests (AudioEngine& engine)
             { { "normalize", { { "db", -0.5 }, { "apart", 0.0 } }, nullptr }, AudioEdits::normalize (s, a, b, -0.5f) },
             { { "normalize", { { "db", -0.5 }, { "apart", 1.0 } }, nullptr }, AudioEdits::normalizeChannels (s, a, b, -0.5f) },
             { { "matchLoudness", { { "target", -18.0 }, { "ceiling", -1.0 }, { "limit", 0.0 } }, nullptr },
-              AudioEdits::gain (s, a, b, (float) juce::jmin (wanted, -1.0 - measured->truePeak)) },
+              AudioEdits::gain (s, a, b, (float) torq::jmin (wanted, -1.0 - measured->truePeak)) },
             { { "deliverySpec", { { "target", -23.0 }, { "tolerance", 0.5 }, { "ceiling", -1.0 } }, nullptr },
               Delivery::deliver (s, a, b, rate, Delivery::specs()[0]).snapshot },
             { { "invert", {}, nullptr }, AudioEdits::invert (s, a, b) },
@@ -264,7 +264,7 @@ void runSequencesTests (AudioEngine& engine)
               Generator::insert (s, a, Generator::noise ({ Generator::Colour::pink, -30.0, 8.0, 1 }, 2, 12000, rate)) },
         };
 
-        juce::StringArray wrong, covered;
+        torq::StringArray wrong, covered;
 
         for (auto& c : cases)
         {
@@ -272,7 +272,7 @@ void runSequencesTests (AudioEngine& engine)
             covered.addIfNotAlreadyThere (c.step.kind);
 
             if (! r.error.isEmpty() || c.expected == nullptr || ! identical (r.snapshot, c.expected))
-                wrong.add (c.step.kind + (r.error.isNotEmpty() ? " (" + r.error + ")" : juce::String()));
+                wrong.add (c.step.kind + (r.error.isNotEmpty() ? " (" + r.error + ")" : torq::String()));
         }
 
         // The ones left: the flanger shares the chorus's code with its own settings; Make Stereo
@@ -292,7 +292,7 @@ void runSequencesTests (AudioEngine& engine)
             wrong.add ("flanger");
 
         // Phase correction: on a file whose right channel is its left 13 frames late.
-        juce::AudioBuffer<float> pair (2, 48000);
+        torq::AudioBuffer<float> pair (2, 48000);
         const auto source = readAll (*music (1, 48000, rate, 9));
 
         for (int i = 0; i < 48000; ++i)
@@ -310,12 +310,12 @@ void runSequencesTests (AudioEngine& engine)
             wrong.add ("phase");
 
         // Repair Clipping on a clipped copy; the noise gate and Shorten Pauses on a copy with a pause.
-        juce::AudioBuffer<float> hot = readAll (s), gapped = readAll (s);
+        torq::AudioBuffer<float> hot = readAll (s), gapped = readAll (s);
 
         for (int ch = 0; ch < 2; ++ch)
         {
             for (int i = 0; i < hot.getNumSamples(); ++i)
-                hot.setSample (ch, i, juce::jlimit (-0.6f, 0.6f, hot.getSample (ch, i) * 2.0f));
+                hot.setSample (ch, i, torq::jlimit (-0.6f, 0.6f, hot.getSample (ch, i) * 2.0f));
 
             gapped.clear (ch, 10000, 14000);
         }
@@ -326,13 +326,13 @@ void runSequencesTests (AudioEngine& engine)
         const auto shortened = Sequences::apply ({ "shortenPauses", { { "level", -60.0 }, { "length", 0.02 } }, nullptr }, paused, a, b, rate, markers, nullptr);
         // Click repair on a copy with clicks in it; azimuth on three seconds whose right channel
         // is its left a few frames late (it needs two seconds and channels that match).
-        juce::AudioBuffer<float> clicky = readAll (s);
+        torq::AudioBuffer<float> clicky = readAll (s);
 
         for (int at : { 5000, 12000, 21000 })
             for (int ch = 0; ch < 2; ++ch)
                 clicky.setSample (ch, at, 0.95f);
 
-        juce::AudioBuffer<float> tape (2, 144000);
+        torq::AudioBuffer<float> tape (2, 144000);
         const auto tapeSource = readAll (*music (1, 144000, rate, 11));
 
         for (int i = 0; i < 144000; ++i)
@@ -361,11 +361,11 @@ void runSequencesTests (AudioEngine& engine)
         if (! identical (declipped.snapshot, Restoration::declip (*clipped, a, b, rate, { 0.98, true }).audio))
             wrong.add ("declip");
 
-        if (! identical (gated.snapshot, AudioEdits::gateQuiet (*paused, a, b, juce::Decibels::decibelsToGain (-60.0f, -200.0f), 2400, 480)))
+        if (! identical (gated.snapshot, AudioEdits::gateQuiet (*paused, a, b, torq::Decibels::decibelsToGain (-60.0f, -200.0f), 2400, 480)))
             wrong.add ("noiseGate");
 
         {
-            const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (*paused, juce::Decibels::decibelsToGain (-60.0f, -200.0f), 961, std::numeric_limits<size_t>::max()), 960);
+            const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (*paused, torq::Decibels::decibelsToGain (-60.0f, -200.0f), 961, std::numeric_limits<size_t>::max()), 960);
             auto expected = paused;
             auto moved = markers;
 
@@ -380,11 +380,11 @@ void runSequencesTests (AudioEngine& engine)
         }
 
         covered.add ("rack");
-        auto rack = std::shared_ptr<const juce::XmlElement> (compressorRack());
+        auto rack = std::shared_ptr<const torq::XmlElement> (compressorRack());
         Sequences::Result racked;
-        juce::AudioBuffer<float> direct (2, (int) (b - a));
+        torq::AudioBuffer<float> direct (2, (int) (b - a));
         s.read (direct, 0, a, direct.getNumSamples());
-        juce::String error;
+        torq::String error;
         offThread ([&]
         {
             racked = Sequences::apply ({ "rack", {}, rack }, audio, a, b, rate, {}, &engine.pluginFormatManager);
@@ -395,7 +395,7 @@ void runSequencesTests (AudioEngine& engine)
         if (! error.isEmpty() || ! identical (racked.snapshot, AudioEdits::replaceWithClip (s, a, b, clip)))
             wrong.add ("rack" + racked.error);
 
-        juce::StringArray missing;
+        torq::StringArray missing;
 
         for (auto& k : Sequences::kinds())
             if (! covered.contains (k))
@@ -403,15 +403,15 @@ void runSequencesTests (AudioEngine& engine)
 
         check (wrong.isEmpty() && missing.isEmpty() && Sequences::kinds().size() == 74,
                "sequences: each of the 74 steps gives its command's own result bit for bit"
-                   + (wrong.isEmpty() ? juce::String() : " (differs: " + wrong.joinIntoString (", ") + ")")
-                   + (missing.isEmpty() ? juce::String() : " (not tried: " + missing.joinIntoString (", ") + ")"));
+                   + (wrong.isEmpty() ? torq::String() : " (differs: " + wrong.joinIntoString (", ") + ")")
+                   + (missing.isEmpty() ? torq::String() : " (not tried: " + missing.joinIntoString (", ") + ")"));
     }
 
     // Steps with nothing to do leave the audio; ones that can't run say why.
     {
         const auto none = [&] (const Step& step) { const auto r = Sequences::apply (step, audio, a, b, rate, markers, nullptr); return r.snapshot == nullptr && r.error.isEmpty(); };
         const auto refused = [&] (const Step& step, double at) { const auto r = Sequences::apply (step, audio, a, b, at, markers, nullptr); return r.snapshot == nullptr && r.error.isNotEmpty(); };
-        juce::AudioBuffer<float> zeros (2, 4800);
+        torq::AudioBuffer<float> zeros (2, 4800);
         zeros.clear();
         const auto silent = AudioEdits::fromBuffer (std::move (zeros));
         const auto quiet = Sequences::apply ({ "normalize", { { "db", 0.0 }, { "apart", 0.0 } }, nullptr }, silent, 0, 4800, rate, {}, nullptr);
@@ -438,7 +438,7 @@ void runSequencesTests (AudioEngine& engine)
 
         auto step = AudioEdits::gain (s, a, b, 2.0f);
         step = SampleRateConverter::convert (*step, rate, 44100.0);
-        const auto a2 = (juce::int64) std::llround (a * 44100.0 / rate), b2 = (juce::int64) std::llround (b * 44100.0 / rate);
+        const auto a2 = (torq::int64) std::llround (a * 44100.0 / rate), b2 = (torq::int64) std::llround (b * 44100.0 / rate);
         step = Dynamics::compress (*step, a2, b2, 44100.0, { -24.0, 3.0, 6.0, 10.0, 120.0, 0.0 });
         step = AudioEdits::normalize (*step, a2, b2, -1.0f);
 
@@ -462,7 +462,7 @@ void runSequencesTests (AudioEngine& engine)
         const Step wide { "deliverySpec", { { "target", -23.0 }, { "tolerance", 12.0 }, { "ceiling", -1.0 } }, nullptr };
         const auto ran = Sequences::run ({ "Deliver", { r128 } }, audio, a, b, rate, markers, nullptr);
         const auto after = Loudness::measure (*ran.snapshot, a, b, rate);
-        juce::AudioBuffer<float> zeros (2, 4800);
+        torq::AudioBuffer<float> zeros (2, 4800);
         zeros.clear();
         const auto silent = Sequences::apply (r128, AudioEdits::fromBuffer (std::move (zeros)), 0, 4800, rate, {}, nullptr);
         check (r128.name() == "Meet EBU R128" && own.name() == "Meet Delivery spec -20.0 LUFS" && Sequences::problem (r128, rate).isEmpty()
@@ -477,11 +477,11 @@ void runSequencesTests (AudioEngine& engine)
     {
         Sequences::Sequence seq { "Voice / clean", { { "gain", { { "db", -0.1 } }, nullptr },
                                                      { "limiter", { { "gain", 1.0 / 3.0 }, { "ceiling", -1.0 }, { "release", 50.0 }, { "lookahead", 5.0 }, { "peaks", 1.0 } }, nullptr },
-                                                     { "rack", {}, std::shared_ptr<const juce::XmlElement> (compressorRack()) } } };
+                                                     { "rack", {}, std::shared_ptr<const torq::XmlElement> (compressorRack()) } } };
         const auto xml = Sequences::toXml (seq);
         const auto text = xml->toString();
-        const auto back = Sequences::fromXml (*juce::XmlDocument::parse (text));
-        auto unknown = juce::XmlDocument::parse (text);
+        const auto back = Sequences::fromXml (*torq::XmlDocument::parse (text));
+        auto unknown = torq::XmlDocument::parse (text);
         unknown->getChildByName ("STEP")->setAttribute ("kind", "warp");
 
         check (back.has_value() && back->name == seq.name && back->steps.size() == 3 && back->steps[1].values == seq.steps[1].values
@@ -492,7 +492,7 @@ void runSequencesTests (AudioEngine& engine)
                "sequences: saved and loaded, every setting comes back exactly (1/3 too) with the rack's plug-in and state; a step this "
                "version doesn't know refuses the file");
 
-        auto folder = juce::File::createTempFile ("sequences");
+        auto folder = torq::File::createTempFile ("sequences");
         Sequences::Store store (folder);
         Sequences::Sequence other { "another", { { "invert", {}, nullptr } } };
         const auto saved = store.save (seq) && store.save (other);
@@ -526,7 +526,7 @@ void runSequencesTests (AudioEngine& engine)
 
     // A sequence in a batch: the file as the sequence plays it on the whole file.
     {
-        auto dir = juce::File::createTempFile ("seqbatch");
+        auto dir = torq::File::createTempFile ("seqbatch");
         dir.createDirectory();
         const auto source = dir.getChildFile ("Take.wav");
         AudioFileIO::save (*audio, rate, source, 32, engine.formatManager, markers);
@@ -549,7 +549,7 @@ void runSequencesTests (AudioEngine& engine)
 
         settings.sequence = std::make_shared<Sequences::Sequence> (Sequences::Sequence { "Bad", { { "eqBand", { { "type", 0.0 }, { "frequency", 30000.0 }, { "gain", 1.0 }, { "q", 1.0 } }, nullptr } } });
         offThread ([&] { outcome = Batch::process (source, settings, engine.formatManager, nullptr, &engine.pluginFormatManager); });
-        check (outcome.written == juce::File() && outcome.error.startsWith ("The sequence: EQ Band: "),
+        check (outcome.written == torq::File() && outcome.error.startsWith ("The sequence: EQ Band: "),
                "sequences: in a batch, a step that can't run on a file leaves that file unwritten and says why");
         dir.deleteRecursively();
     }

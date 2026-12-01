@@ -9,7 +9,7 @@ namespace
     constexpr double fadeSeconds = 0.020;      // a stolen or cut note's fade, 120 dB down over it
     constexpr float silent = 1.0e-6f;
 
-    juce::uint32 hash (juce::uint32 x) noexcept
+    torq::uint32 hash (torq::uint32 x) noexcept
     {
         x ^= x >> 16;
         x *= 0x7feb352du;
@@ -20,7 +20,7 @@ namespace
     }
 
     /** -1 to 1, the same for the same number. */
-    float scatter (juce::uint32 x) noexcept
+    float scatter (torq::uint32 x) noexcept
     {
         return (float) (hash (x) >> 8) * (2.0f / 16777216.0f) - 1.0f;
     }
@@ -35,19 +35,19 @@ namespace
 
     Coefficients lowPass (double hz, double q, double rate)
     {
-        const auto w = juce::MathConstants<double>::twoPi * juce::jmin (hz, rate * 0.45) / rate, alpha = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + alpha;
+        const auto w = torq::MathConstants<double>::twoPi * torq::jmin (hz, rate * 0.45) / rate, alpha = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + alpha;
         return { (float) ((1.0 - c) * 0.5 / a0), (float) ((1.0 - c) / a0), (float) ((1.0 - c) * 0.5 / a0), (float) (-2.0 * c / a0), (float) ((1.0 - alpha) / a0) };
     }
 
     Coefficients highPass (double hz, double q, double rate)
     {
-        const auto w = juce::MathConstants<double>::twoPi * hz / rate, alpha = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + alpha;
+        const auto w = torq::MathConstants<double>::twoPi * hz / rate, alpha = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + alpha;
         return { (float) ((1.0 + c) * 0.5 / a0), (float) (-(1.0 + c) / a0), (float) ((1.0 + c) * 0.5 / a0), (float) (-2.0 * c / a0), (float) ((1.0 - alpha) / a0) };
     }
 
     Coefficients peak (double hz, double q, double dB, double rate)
     {
-        const auto w = juce::MathConstants<double>::twoPi * juce::jmin (hz, rate * 0.45) / rate, a = std::pow (10.0, dB / 40.0), alpha = std::sin (w) / (2.0 * q),
+        const auto w = torq::MathConstants<double>::twoPi * torq::jmin (hz, rate * 0.45) / rate, a = std::pow (10.0, dB / 40.0), alpha = std::sin (w) / (2.0 * q),
                    c = std::cos (w), a0 = 1.0 + alpha / a;
         return { (float) ((1.0 + alpha * a) / a0), (float) (-2.0 * c / a0), (float) ((1.0 - alpha * a) / a0), (float) (-2.0 * c / a0), (float) ((1.0 - alpha / a) / a0) };
     }
@@ -101,7 +101,7 @@ double SwarmGuitarProcessor::repeatEvery() const
 {
     // Off: Strum Rate's times a second (0, once). Otherwise a note value at the session's tempo.
     static constexpr double beats[] = { 0.0, 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
-    const auto sync = juce::jlimit (0, 6, strumSync->getIndex());
+    const auto sync = torq::jlimit (0, 6, strumSync->getIndex());
 
     if (sync == 0)
         return strumRate->get() > 0.0f ? rate / strumRate->get() : 0.0;
@@ -116,12 +116,12 @@ float SwarmGuitarProcessor::fanOf (int oscillator, int count, float amount)
     return count < 2 ? 0.0f : amount * ((float) oscillator / (float) (count - 1) - 0.5f);
 }
 
-int SwarmGuitarProcessor::stringCount() const    { return juce::jlimit (1, maxStrings, juce::roundToInt (strings->get())); }
-int SwarmGuitarProcessor::layerCount() const     { return juce::jlimit (1, maxLayers, juce::roundToInt (layers->get())); }
+int SwarmGuitarProcessor::stringCount() const    { return torq::jlimit (1, maxStrings, torq::roundToInt (strings->get())); }
+int SwarmGuitarProcessor::layerCount() const     { return torq::jlimit (1, maxLayers, torq::roundToInt (layers->get())); }
 
 int SwarmGuitarProcessor::octaveOf (int tuningIndex, int string, int count)
 {
-    const auto third = juce::jmax (1, count / 3);
+    const auto third = torq::jmax (1, count / 3);
 
     switch (tuningIndex)
     {
@@ -135,18 +135,18 @@ int SwarmGuitarProcessor::octaveOf (int tuningIndex, int string, int count)
 
 float SwarmGuitarProcessor::centsOf (int layer, int string, float amount)
 {
-    return amount * (scatter ((juce::uint32) (layer * 31 + string + 1)) + 0.6f * scatter ((juce::uint32) (1000 + layer)));
+    return amount * (scatter ((torq::uint32) (layer * 31 + string + 1)) + 0.6f * scatter ((torq::uint32) (1000 + layer)));
 }
 
-juce::AudioProcessorEditor* SwarmGuitarProcessor::createEditor()
+torq::AudioProcessorEditor* SwarmGuitarProcessor::createEditor()
 {
     return new SwarmGuitarEditor (*this);
 }
 
-juce::RangedAudioParameter* SwarmGuitarProcessor::parameterFor (const juce::String& id) const
+torq::RangedAudioParameter* SwarmGuitarProcessor::parameterFor (const torq::String& id) const
 {
     for (auto* p : getParameters())
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->paramID == id)
+        if (auto* ranged = dynamic_cast<torq::RangedAudioParameter*> (p); ranged != nullptr && ranged->paramID == id)
             return ranged;
 
     return nullptr;
@@ -155,7 +155,7 @@ juce::RangedAudioParameter* SwarmGuitarProcessor::parameterFor (const juce::Stri
 void SwarmGuitarProcessor::prepareToPlay (double sampleRate, int maximumBlockSize)
 {
     rate = sampleRate;
-    const auto size = juce::nextPowerOfTwo ((int) (rate / lowestHz) + 8);
+    const auto size = torq::nextPowerOfTwo ((int) (rate / lowestHz) + 8);
     mask = size - 1;
 
     for (auto& v : voices)
@@ -165,7 +165,7 @@ void SwarmGuitarProcessor::prepareToPlay (double sampleRate, int maximumBlockSiz
 
     for (auto* all : { &buses, &heard, &heardByVelocity })
         for (auto& b : *all)
-            b.assign ((size_t) juce::jmax (1, maximumBlockSize), 0.0f);
+            b.assign ((size_t) torq::jmax (1, maximumBlockSize), 0.0f);
 
     reset();
 }
@@ -237,7 +237,7 @@ void SwarmGuitarProcessor::tune (Voice& v)
 
             // Each string a little off, each guitar a little off the others, the same every time.
             const auto cents = centsOf (l, n, detune->get());
-            auto hz = 440.0 * std::pow (2.0, ((double) v.note + bend + (double) octaveOf (tuning->getIndex(), juce::jmin (n, count - 1), count) + cents * 0.01 - 69.0) / 12.0);
+            auto hz = 440.0 * std::pow (2.0, ((double) v.note + bend + (double) octaveOf (tuning->getIndex(), torq::jmin (n, count - 1), count) + cents * 0.01 - 69.0) / 12.0);
 
             while (hz < lowestHz)
                 hz *= 2.0;
@@ -246,13 +246,13 @@ void SwarmGuitarProcessor::tune (Voice& v)
                 hz *= 0.5;
 
             // The loop is the delay line and its low-pass, whose delay at the string's pitch comes off the line's.
-            const auto w = juce::MathConstants<double>::twoPi * hz / rate;
+            const auto w = torq::MathConstants<double>::twoPi * hz / rate;
             const auto filterDelay = std::atan2 ((1.0 - c) * std::sin (w), 1.0 - (1.0 - c) * std::cos (w)) / w;
 
             s.hz = hz;
-            s.delay = juce::jmax (1.0, rate / hz - filterDelay);
+            s.delay = torq::jmax (1.0, rate / hz - filterDelay);
             s.coefficient = (float) c;
-            s.loss = (float) std::pow (10.0, -3.0 / (hz * seconds * juce::jmin (1.0, std::sqrt (220.0 / hz))));
+            s.loss = (float) std::pow (10.0, -3.0 / (hz * seconds * torq::jmin (1.0, std::sqrt (220.0 / hz))));
         }
 }
 
@@ -262,20 +262,20 @@ void SwarmGuitarProcessor::strum (Voice& v, int startingIn, bool repeated)
     auto apart = strumTime->get() * 0.001 * rate;
 
     if (repeated && repeatEvery() > 0.0)
-        apart = juce::jmin (apart, 0.5 * repeatEvery() / count);
+        apart = torq::jmin (apart, 0.5 * repeatEvery() / count);
 
     for (int l = 0; l < maxLayers; ++l)
     {
         // Each guitar after the first comes in up to 7 ms late, differently each strum.
-        const auto late = l == 0 ? 0.0 : (0.5 + 0.5 * scatter (v.age * 977u + (juce::uint32) l * 131u + v.strings[(size_t) l][0].plucks)) * 0.007 * rate;
+        const auto late = l == 0 ? 0.0 : (0.5 + 0.5 * scatter (v.age * 977u + (torq::uint32) l * 131u + v.strings[(size_t) l][0].plucks)) * 0.007 * rate;
 
         for (int n = 0; n < count; ++n)
         {
             auto& s = v.strings[(size_t) l][(size_t) n];
             const auto order = v.upstroke ? count - 1 - n : n;
-            const auto key = v.age * 7919u + (juce::uint32) (l * 64 + n) * 104729u + s.plucks * 31u;
+            const auto key = v.age * 7919u + (torq::uint32) (l * 64 + n) * 104729u + s.plucks * 31u;
 
-            s.pluckIn = startingIn + juce::jmax (0, juce::roundToInt (late + apart * (order + 0.15 * scatter (key))));
+            s.pluckIn = startingIn + torq::jmax (0, torq::roundToInt (late + apart * (order + 0.15 * scatter (key))));
             s.pluckLevel = v.velocity * (0.85f + 0.15f * scatter (key + 1));
         }
     }
@@ -420,7 +420,7 @@ void SwarmGuitarProcessor::allOff (bool fade)
         pedal = false;
 }
 
-void SwarmGuitarProcessor::controller (const juce::MidiMessage& m)
+void SwarmGuitarProcessor::controller (const torq::MidiMessage& m)
 {
     if (m.isPitchWheel())
     {
@@ -462,11 +462,11 @@ float SwarmGuitarProcessor::tick (String& s) noexcept
     if (s.pluckIn >= 0 && s.pluckIn-- == 0)
     {
         // A pluck: a period of noise, less itself a little later (where along the string the pick is).
-        s.period = juce::jmax (2, juce::roundToInt (rate / s.hz));
-        s.lag = juce::jlimit (1, s.period - 1, juce::roundToInt (pick->get() * 0.01 * s.period));
+        s.period = torq::jmax (2, torq::roundToInt (rate / s.hz));
+        s.lag = torq::jlimit (1, s.period - 1, torq::roundToInt (pick->get() * 0.01 * s.period));
         s.excite = 0;
         s.exciteLevel = s.pluckLevel;
-        s.exciteCoefficient = juce::jlimit (0.05f, 1.0f, 0.12f + 0.0085f * brightness->get() * (0.4f + 0.6f * s.pluckLevel));
+        s.exciteCoefficient = torq::jlimit (0.05f, 1.0f, 0.12f + 0.0085f * brightness->get() * (0.4f + 0.6f * s.pluckLevel));
         s.seed = hash (s.seed + 0x9e3779b9u * ++s.plucks);
     }
 
@@ -481,8 +481,8 @@ float SwarmGuitarProcessor::tick (String& s) noexcept
     if (s.excite >= 0)
     {
         const auto i = s.excite++;
-        const auto burst = (i < s.period ? scatter (s.seed + (juce::uint32) i) : 0.0f)
-                         - (i >= s.lag && i - s.lag < s.period ? scatter (s.seed + (juce::uint32) (i - s.lag)) : 0.0f);
+        const auto burst = (i < s.period ? scatter (s.seed + (torq::uint32) i) : 0.0f)
+                         - (i >= s.lag && i - s.lag < s.period ? scatter (s.seed + (torq::uint32) (i - s.lag)) : 0.0f);
         s.exciteLowpass += s.exciteCoefficient * (burst - s.exciteLowpass);
         in += s.exciteLowpass * s.exciteLevel;
 
@@ -526,7 +526,7 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
         {
             while (v.strumAt - (double) v.played < (double) count)
             {
-                strum (v, juce::jmax (0, (int) (v.strumAt - (double) v.played)), true);
+                strum (v, torq::jmax (0, (int) (v.strumAt - (double) v.played)), true);
                 v.strumAt += repeatEvery();
             }
         }
@@ -536,7 +536,7 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
         // To the sample: a fading note ends when it is 120 dB down, a ringing one when it has had its time,
         // wherever the blocks fall.
         const auto step = v.dying ? fade : 1.0f;
-        const auto lasts = (juce::int64) (((v.down || v.held) ? 2.0 * sustain->get() : 2.0 * release->get() * 0.001 + 0.05) * rate);
+        const auto lasts = (torq::int64) (((v.down || v.held) ? 2.0 * sustain->get() : 2.0 * release->get() * 0.001 + 0.05) * rate);
         auto mine = count;
         auto ends = false;
 
@@ -551,7 +551,7 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
         }
         else if (v.sinceTouch + count > lasts)
         {
-            mine = (int) juce::jlimit ((juce::int64) 0, (juce::int64) count, lasts - v.sinceTouch);
+            mine = (int) torq::jlimit ((torq::int64) 0, (torq::int64) count, lasts - v.sinceTouch);
             ends = true;
         }
 
@@ -571,13 +571,13 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
                 {
                     const auto y = tick (s) * gain;
                     out[i] += y;
-                    most = juce::jmax (most, std::abs (y));
+                    most = torq::jmax (most, std::abs (y));
                     much[i] += std::abs (y);
                     byVelocity[i] += std::abs (y) * v.velocity;
                     gain *= step;
                 }
 
-                blockPeaks[(size_t) n] = juce::jmax (blockPeaks[(size_t) n], most);
+                blockPeaks[(size_t) n] = torq::jmax (blockPeaks[(size_t) n], most);
             }
         }
 
@@ -604,7 +604,7 @@ void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
         for (int n = 0; n < maxStrings; ++n)
         {
             auto& o = w.oscillators[(size_t) l][(size_t) n];
-            const auto key = (juce::uint32) (l * 64 + n) * 104729u;
+            const auto key = (torq::uint32) (l * 64 + n) * 104729u;
 
             // Each oscillator glides at its own speed, between 0.55 and 1.45 of Glide, the same every time.
             const auto seconds = glideTime->get() * 0.001 * (1.0 + 0.45 * scatter (key + 7u)) / 3.0;
@@ -624,7 +624,7 @@ void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
 
                 // Strum staggers the entries; an oscillator entering late does so at the middle of its ramp, where it is 0.
                 const auto order = n < count ? n : 0;
-                o.startIn = juce::roundToInt (apart * order);
+                o.startIn = torq::roundToInt (apart * order);
 
                 if (o.startIn > 0)
                     o.phase = 0.5;
@@ -673,22 +673,22 @@ void SwarmGuitarProcessor::steerSwarm (Voice& v)
             auto& o = w.oscillators[(size_t) l][(size_t) n];
             o.pitch += (target - o.pitch) * o.glide;
 
-            const auto twoPi = juce::MathConstants<float>::twoPi;
+            const auto twoPi = torq::MathConstants<float>::twoPi;
             const auto cents = fanOf (n, count, amount) + centsOf (l, n, detune->get())
                              + wander * (std::sin (twoPi * o.drift1) + 0.5f * std::sin (twoPi * o.drift2)) / 1.5f;
             auto hz = 440.0 * std::exp2 ((o.pitch + (float) octaveOf (tuningIndex, n, count) + cents * 0.01f - 69.0) / 12.0);
-            hz = juce::jlimit (lowestHz, rate * 0.45, hz);
+            hz = torq::jlimit (lowestHz, rate * 0.45, hz);
             o.step = hz / rate;
 
             // Brightness: a gentle low-pass that follows each oscillator's pitch, from a soft ramp to the full saw.
-            const auto w0 = juce::MathConstants<double>::twoPi * juce::jmin (hz * keyCut, rate * 0.45) / rate;
+            const auto w0 = torq::MathConstants<double>::twoPi * torq::jmin (hz * keyCut, rate * 0.45) / rate;
             o.coefficient = (float) (w0 / (1.0 + w0));
         }
 
     // The filter: Cutoff, opened by its envelope (up to 7 octaves, more for a harder note) and half following the note.
     const auto octaves = filterEnvelope->get() * 0.07f * w.opening * (0.5f + 0.5f * v.velocity) + ((float) v.note - 60.0f) / 24.0f;
-    const auto hz = juce::jlimit (20.0, rate * 0.45, (double) cutoff->get() * std::exp2 ((double) octaves));
-    w.g = (float) std::tan (juce::MathConstants<double>::pi * hz / rate);
+    const auto hz = torq::jlimit (20.0, rate * 0.45, (double) cutoff->get() * std::exp2 ((double) octaves));
+    w.g = (float) std::tan (torq::MathConstants<double>::pi * hz / rate);
     w.k = 2.0f - 1.94f * resonance->get() * 0.01f;
 }
 
@@ -696,7 +696,7 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
 {
     auto& w = v.swarm;
     const auto sounding = v.down || v.held;
-    const auto attackStep = 1.0f / (float) juce::jmax (0.002 * rate, attack->get() * 0.001 * rate);
+    const auto attackStep = 1.0f / (float) torq::jmax (0.002 * rate, attack->get() * 0.001 * rate);
     const auto decayStep = (float) std::pow (10.0, -3.0 / (decay->get() * 0.001 * rate));          // 60 dB over Decay
     const auto releaseStep = (float) std::pow (10.0, -3.0 / (release->get() * 0.001 * rate));      // and over Release
     const auto hold = sustainLevel->get() * 0.01f;
@@ -742,7 +742,7 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
                 w.attacking = false;
             }
 
-            w.opening = juce::jmin (w.opening, 1.0f);
+            w.opening = torq::jmin (w.opening, 1.0f);
         }
         else if (sounding)
         {
@@ -798,7 +798,7 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
 
                 o.lowpass += o.coefficient * (y - o.lowpass);
                 sum += o.lowpass;
-                most[(size_t) n] = juce::jmax (most[(size_t) n], std::abs (o.lowpass) * gain);
+                most[(size_t) n] = torq::jmax (most[(size_t) n], std::abs (o.lowpass) * gain);
             }
 
             // The guitar's resonant low-pass (a state-variable filter, trapezoidal).
@@ -819,7 +819,7 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
     }
 
     for (int n = 0; n < perGuitar; ++n)
-        blockPeaks[(size_t) n] = juce::jmax (blockPeaks[(size_t) n], most[(size_t) n]);
+        blockPeaks[(size_t) n] = torq::jmax (blockPeaks[(size_t) n], most[(size_t) n]);
 
     v.played += count;
     v.sinceTouch += count;
@@ -851,9 +851,8 @@ void SwarmGuitarProcessor::setAmps()
     }
 }
 
-void SwarmGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void SwarmGuitarProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
-    juce::ScopedNoDenormals noDenormals;
     const auto n = buffer.getNumSamples();
     buffer.clear();
 
@@ -889,7 +888,7 @@ void SwarmGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     for (const auto meta : midi)
     {
-        const auto at = juce::jlimit (done, n, meta.samplePosition);
+        const auto at = torq::jlimit (done, n, meta.samplePosition);
         renderStrings (done, at - done);
         done = at;
 
@@ -920,11 +919,11 @@ void SwarmGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const auto guitars = layerCount();
     const auto kind = amp->getIndex();
     const auto d = drive->get() * 0.01;
-    const auto first = kind == 0 ? juce::Decibels::decibelsToGain (12.0 + 42.0 * d) : juce::Decibels::decibelsToGain (30.0 * d);
+    const auto first = kind == 0 ? torq::Decibels::decibelsToGain (12.0 + 42.0 * d) : torq::Decibels::decibelsToGain (30.0 * d);
     const auto second = 2.0 + 4.0 * d;
-    const auto tight = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * (kind == 0 ? 110.0 : 60.0) / rate));
-    const auto between = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * 40.0 / rate));
-    const auto gain = juce::Decibels::decibelsToGain (level->get()) * volume * expression * std::sqrt (2.0f / (float) guitars);
+    const auto tight = (float) (1.0 - std::exp (-torq::MathConstants<double>::twoPi * (kind == 0 ? 110.0 : 60.0) / rate));
+    const auto between = (float) (1.0 - std::exp (-torq::MathConstants<double>::twoPi * 40.0 / rate));
+    const auto gain = torq::Decibels::decibelsToGain (level->get()) * volume * expression * std::sqrt (2.0f / (float) guitars);
     const auto gainFrom = lastGain < 0.0f ? gain : lastGain;
     const auto channels = buffer.getNumChannels();
     const auto sense = kind == 2 ? 0.0f : velocitySense->get() * 0.01f;   // with no amp, velocity already sets the level
@@ -935,7 +934,7 @@ void SwarmGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         auto& a = amps[(size_t) l];
         auto* x = buses[(size_t) l].data();
         const auto place = guitars == 1 ? 0.0f : (2.0f * (float) l / (float) (guitars - 1) - 1.0f) * width->get() * 0.01f;
-        const auto angle = (place + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+        const auto angle = (place + 1.0f) * torq::MathConstants<float>::pi * 0.25f;
         const auto left = std::cos (angle), right = std::sin (angle);
 
         // Velocity after the amp: the guitar's notes' velocities, each weighed by how loud it is (smoothed over

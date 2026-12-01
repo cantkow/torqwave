@@ -5,8 +5,8 @@
     them toward a second patch; addresses and signatures follow the settings. */
 void runSignalConsoleTests();
 
-namespace juce { class File; }
+namespace torq { class File; }
 
 /** Saves pictures of the synth's window showing the Trace view (dark and light, at 2x) into the
     folder. Run with `TorqwaveTests --console-window <folder>`. */
-void saveSignalConsoleWindow (const juce::File& folder);
+void saveSignalConsoleWindow (const torq::File& folder);

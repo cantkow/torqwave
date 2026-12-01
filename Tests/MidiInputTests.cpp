@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/MidiInput.h"
 #include "../Source/TrackEffects.h"
 #include "TestPlugins.h"
@@ -12,7 +12,7 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    std::vector<std::pair<int, int>> onsIn (const juce::MidiBuffer& b)
+    std::vector<std::pair<int, int>> onsIn (const torq::MidiBuffer& b)
     {
         std::vector<std::pair<int, int>> out;
 
@@ -27,19 +27,19 @@ namespace
     {
         MidiIn::Live live;
         live.prepare (rate);
-        const auto now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-        live.addMessage (juce::MidiMessage::noteOn (1, 60, 0.8f).withTimeStamp (now));
-        live.addMessage (juce::MidiMessage::noteOn (1, 64, 0.8f).withTimeStamp (now + 0.001));
-        live.addMessage (juce::MidiMessage::noteOff (1, 60).withTimeStamp (now + 0.002));
+        const auto now = torq::Time::getMillisecondCounterHiRes() * 0.001;
+        live.addMessage (torq::MidiMessage::noteOn (1, 60, 0.8f).withTimeStamp (now));
+        live.addMessage (torq::MidiMessage::noteOn (1, 64, 0.8f).withTimeStamp (now + 0.001));
+        live.addMessage (torq::MidiMessage::noteOff (1, 60).withTimeStamp (now + 0.002));
 
-        juce::MidiBuffer block;
+        torq::MidiBuffer block;
         const auto any = live.takeBlock (block, 4096);
         const auto ons = onsIn (block);
         const auto sounding = live.getSoundingFrames();
-        juce::MidiBuffer empty;
+        torq::MidiBuffer empty;
         const auto none = live.takeBlock (empty, 4096);
         check (any && ons.size() == 2 && ons[0].second == 60 && ons[1].second == 64 && ons[0].first <= ons[1].first && block.getNumEvents() == 3
-                   && sounding == (juce::int64) (MidiIn::Live::tailSeconds * rate) && ! none && empty.isEmpty()
+                   && sounding == (torq::int64) (MidiIn::Live::tailSeconds * rate) && ! none && empty.isEmpty()
                    && live.getSoundingFrames() == sounding - 4096,
                "live MIDI: queued messages come out of the next block in order, then nothing, and the instrument is kept running for the tail");
 
@@ -47,15 +47,15 @@ namespace
         {
             MidiIn::Live routed;
             routed.prepare (rate);
-            juce::MidiBuffer b;
+            torq::MidiBuffer b;
             routed.setTrack (1);
-            routed.addMessage (juce::MidiMessage::noteOn (1, 60, 0.8f));
+            routed.addMessage (torq::MidiMessage::noteOn (1, 60, 0.8f));
             routed.takeBlock (b, 512);
             const auto onTo = routed.getPlayingTrack();
             routed.setTrack (2);
             routed.takeBlock (b, 512);
             const auto heldTo = routed.getPlayingTrack();
-            routed.addMessage (juce::MidiMessage::noteOff (1, 60));
+            routed.addMessage (torq::MidiMessage::noteOff (1, 60));
             routed.takeBlock (b, 512);
             const auto offTo = routed.getPlayingTrack();
             routed.takeBlock (b, 512);
@@ -66,13 +66,13 @@ namespace
 
         // A capture keeps a block's notes at their session frames; a note still held ends at the stop.
         live.startCapture();
-        juce::MidiBuffer played;
-        played.addEvent (juce::MidiMessage::noteOn (1, 60, 0.5f), 3);
-        played.addEvent (juce::MidiMessage::noteOff (1, 60), 100);
-        played.addEvent (juce::MidiMessage::noteOn (1, 64, 1.0f), 150);
-        played.addEvent (juce::MidiMessage::controllerEvent (1, 1, 64), 20);
-        played.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 160);
-        played.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 170);
+        torq::MidiBuffer played;
+        played.addEvent (torq::MidiMessage::noteOn (1, 60, 0.5f), 3);
+        played.addEvent (torq::MidiMessage::noteOff (1, 60), 100);
+        played.addEvent (torq::MidiMessage::noteOn (1, 64, 1.0f), 150);
+        played.addEvent (torq::MidiMessage::controllerEvent (1, 1, 64), 20);
+        played.addEvent (torq::MidiMessage::pitchWheel (1, 16383), 160);
+        played.addEvent (torq::MidiMessage::controllerEvent (1, 1, 127), 170);
         live.captureBlock (played, 1000);
         const auto capture = live.stopCapture (2000);
         const auto& notes = capture.notes;
@@ -92,8 +92,8 @@ namespace
         // Blocks taken while not capturing are not kept; a note-off with nothing held is nothing.
         live.captureBlock (played, 5000);
         live.startCapture();
-        juce::MidiBuffer offOnly;
-        offOnly.addEvent (juce::MidiMessage::noteOff (1, 72), 0);
+        torq::MidiBuffer offOnly;
+        offOnly.addEvent (torq::MidiMessage::noteOff (1, 72), 0);
         live.captureBlock (offOnly, 0);
         const auto nothing = live.stopCapture (100);
         check (nothing.notes.empty() && nothing.controllers.empty(), "live MIDI: nothing is kept outside a capture, nor a note-off with no note on");
@@ -103,23 +103,23 @@ namespace
     {
         // Two tracks: one named, with two notes; one of nothing but a name. At 120 BPM (the
         // default) a quarter note is half a second.
-        juce::MidiFile file;
+        torq::MidiFile file;
         file.setTicksPerQuarterNote (960);
-        juce::MidiMessageSequence lead, empty;
-        lead.addEvent (juce::MidiMessage::textMetaEvent (3, "Lead"), 0.0);
-        lead.addEvent (juce::MidiMessage::noteOn (1, 60, 0.75f), 0.0);
-        lead.addEvent (juce::MidiMessage::noteOff (1, 60), 960.0);
-        lead.addEvent (juce::MidiMessage::noteOn (1, 67, 1.0f), 1920.0);
-        lead.addEvent (juce::MidiMessage::noteOff (1, 67), 2400.0);
-        lead.addEvent (juce::MidiMessage::endOfTrack(), 2400.0);
-        empty.addEvent (juce::MidiMessage::textMetaEvent (3, "Nothing"), 0.0);
-        empty.addEvent (juce::MidiMessage::endOfTrack(), 10.0);
+        torq::MidiMessageSequence lead, empty;
+        lead.addEvent (torq::MidiMessage::textMetaEvent (3, "Lead"), 0.0);
+        lead.addEvent (torq::MidiMessage::noteOn (1, 60, 0.75f), 0.0);
+        lead.addEvent (torq::MidiMessage::noteOff (1, 60), 960.0);
+        lead.addEvent (torq::MidiMessage::noteOn (1, 67, 1.0f), 1920.0);
+        lead.addEvent (torq::MidiMessage::noteOff (1, 67), 2400.0);
+        lead.addEvent (torq::MidiMessage::endOfTrack(), 2400.0);
+        empty.addEvent (torq::MidiMessage::textMetaEvent (3, "Nothing"), 0.0);
+        empty.addEvent (torq::MidiMessage::endOfTrack(), 10.0);
         file.addTrack (lead);
         file.addTrack (empty);
 
-        juce::MemoryOutputStream out;
+        torq::MemoryOutputStream out;
         file.writeTo (out);
-        juce::MemoryInputStream in (out.getData(), out.getDataSize(), false);
+        torq::MemoryInputStream in (out.getData(), out.getDataSize(), false);
         const auto imported = MidiIn::importFile (in, rate);
         const auto* clip = imported.clips.size() == 1 ? &imported.clips[0] : nullptr;
         check (imported.error.isEmpty() && clip != nullptr && clip->name == "Lead" && clip->notes.size() == 2 && clip->length == 60000
@@ -128,14 +128,14 @@ namespace
                    && std::abs (clip->notes[0].velocity - 0.75f) < 0.01f,
                "MIDI files: a file's tracks with notes become note clips named by the track, at the session rate through the tempo (a quarter note 24,000 frames at 120)");
 
-        juce::MemoryInputStream junk ("not midi at all", 14, false);
-        juce::MidiFile nothing;
+        torq::MemoryInputStream junk ("not midi at all", 14, false);
+        torq::MidiFile nothing;
         nothing.addTrack (empty);
-        juce::MemoryOutputStream noNotes;
+        torq::MemoryOutputStream noNotes;
         nothing.writeTo (noNotes);
-        juce::MemoryInputStream noNotesIn (noNotes.getData(), noNotes.getDataSize(), false);
+        torq::MemoryInputStream noNotesIn (noNotes.getData(), noNotes.getDataSize(), false);
         check (MidiIn::importFile (junk, rate).error.isNotEmpty() && MidiIn::importFile (noNotesIn, rate).error.isNotEmpty()
-                   && MidiIn::importFile (juce::File ("/no/such/file.mid"), rate).error.isNotEmpty(),
+                   && MidiIn::importFile (torq::File ("/no/such/file.mid"), rate).error.isNotEmpty(),
                "MIDI files: what isn't one, one with no notes, and a missing file are refused with a reason");
     }
 
@@ -145,7 +145,7 @@ namespace
         live.prepare (rate);
         MidiIn::KeyboardPanel panel (live);
         panel.setSize (600, 100);
-        juce::MidiBuffer block;
+        torq::MidiBuffer block;
         live.takeBlock (block, 1024);   // nothing yet
         const auto quiet = block.isEmpty();
 
@@ -174,13 +174,13 @@ namespace
         SessionTrack track, second;
         track.id = 7;
         second.id = 8;
-        juce::MidiBuffer live;
-        live.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 10);
-        live.addEvent (juce::MidiMessage::noteOn (1, 62, 0.9f), 700);
-        live.addEvent (juce::MidiMessage::noteOff (1, 60), 900);
+        torq::MidiBuffer live;
+        live.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 10);
+        live.addEvent (torq::MidiMessage::noteOn (1, 62, 0.9f), 700);
+        live.addEvent (torq::MidiMessage::noteOff (1, 60), 900);
         effects.setLiveMidi (7, &live);
 
-        juce::AudioBuffer<float> a (2, 512), b (2, 512), c (2, 512);
+        torq::AudioBuffer<float> a (2, 512), b (2, 512), c (2, 512);
         a.clear(); b.clear(); c.clear();
         effects.process (track, 0, a, 512, {});
         effects.process (track, 512, b, 512, {});

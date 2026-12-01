@@ -2,9 +2,9 @@
 
 namespace Maximizer
 {
-const juce::StringArray& characterNames()
+const torq::StringArray& characterNames()
 {
-    static const juce::StringArray names { "Transparent", "Balanced", "Loud" };
+    static const torq::StringArray names { "Transparent", "Balanced", "Loud" };
     return names;
 }
 
@@ -29,20 +29,20 @@ namespace
 {
     int trimLookahead (double sampleRate)
     {
-        return juce::jmax (1, juce::roundToInt (trimLookaheadMs / 1000.0 * sampleRate));
+        return torq::jmax (1, torq::roundToInt (trimLookaheadMs / 1000.0 * sampleRate));
     }
 }
 
 int latencyFrames (Character c, double sampleRate)
 {
-    return Oversampler4::upLatency + SampleRateConverter::PeakDetector::latency() + juce::jmax (1, juce::roundToInt (timingOf (c).lookaheadMs / 1000.0 * sampleRate))
+    return Oversampler4::upLatency + SampleRateConverter::PeakDetector::latency() + torq::jmax (1, torq::roundToInt (timingOf (c).lookaheadMs / 1000.0 * sampleRate))
            + trimLookahead (sampleRate);
 }
 
 void Core::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    channelsPrepared = juce::jmax (1, numChannels);
+    channelsPrepared = torq::jmax (1, numChannels);
     detectors.assign ((size_t) channelsPrepared, {});
     trimDetectors.assign ((size_t) channelsPrepared, {});
     set (settings);
@@ -72,7 +72,7 @@ void Core::set (const Settings& s)
 
 void Core::reset()
 {
-    ahead = juce::jmax (1, juce::roundToInt (timingOf (settings.character).lookaheadMs / 1000.0 * rate));
+    ahead = torq::jmax (1, torq::roundToInt (timingOf (settings.character).lookaheadMs / 1000.0 * rate));
     const auto t = timingOf (settings.character);
     slow.prepare (ahead, Dynamics::smoothingCoefficient (t.slowReleaseMs, rate));
     fast.prepare (ahead, Dynamics::smoothingCoefficient (t.fastReleaseMs, rate));
@@ -100,7 +100,7 @@ void Core::reset()
 
 void Core::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, channelsPrepared);
+    const auto n = torq::jmin (numChannels, channelsPrepared);
     const auto emphasis = settings.emphasisPercent / 100.0;
     const auto length = delay.getNumSamples(), trimLength = trimDelay.getNumSamples();
 
@@ -112,15 +112,15 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
         for (int ch = 0; ch < n; ++ch)
         {
             const double x = channels[ch][i];
-            truePeak = juce::jmax (truePeak, detectors[(size_t) ch].peakTick (x));
-            samplePeak = juce::jmax (samplePeak, std::abs (x));
+            truePeak = torq::jmax (truePeak, detectors[(size_t) ch].peakTick (x));
+            samplePeak = torq::jmax (samplePeak, std::abs (x));
         }
 
         // The attack lift for this frame, from how far the fast envelope stands over the slow one
         // (up to 12 dB counts), kept with the frame until it comes out of the delay.
         envFast = samplePeak > envFast ? samplePeak + fastUp * (envFast - samplePeak) : samplePeak + fastDown * (envFast - samplePeak);
         envSlow = samplePeak > envSlow ? samplePeak + slowUp * (envSlow - samplePeak) : samplePeak + slowDown * (envSlow - samplePeak);
-        const auto overDb = envFast > 1.0e-9 && envSlow > 1.0e-9 ? juce::jlimit (0.0, 12.0, 20.0 * std::log10 (envFast / envSlow)) : 0.0;
+        const auto overDb = envFast > 1.0e-9 && envSlow > 1.0e-9 ? torq::jlimit (0.0, 12.0, 20.0 * std::log10 (envFast / envSlow)) : 0.0;
         const auto lift = std::pow (10.0, emphasis * overDb / 12.0 * 6.0 / 20.0);
 
         // The lift the delayed (detected) frame carries: the one upLatency frames back.
@@ -142,14 +142,14 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
             if (slowGain.has_value() && fastGain.has_value())
             {
                 const auto gain = std::pow (*slowGain, 1.0 - blend) * std::pow (*fastGain, blend);
-                out = juce::jlimit (-top, top, old * emphasisGains[(size_t) delayPos] * input * gain);
+                out = torq::jlimit (-top, top, old * emphasisGains[(size_t) delayPos] * input * gain);
 
                 if (ch == 0)
-                    reductionDb = 20.0 * std::log10 (juce::jmax (1.0e-9, gain));
+                    reductionDb = 20.0 * std::log10 (torq::jmax (1.0e-9, gain));
             }
 
             channels[ch][i] = (float) out;
-            madePeak = juce::jmax (madePeak, trimDetectors[(size_t) ch].tick (channels[ch][i]));
+            madePeak = torq::jmax (madePeak, trimDetectors[(size_t) ch].tick (channels[ch][i]));
         }
 
         emphasisGains[(size_t) delayPos] = lift;
@@ -163,38 +163,38 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
         {
             const auto made = (double) trimDelay.getSample (ch, trimPos);
             trimDelay.setSample (ch, trimPos, channels[ch][i]);
-            channels[ch][i] = (float) (trimGain.has_value() ? juce::jlimit (-top, top, made * *trimGain) : made);
+            channels[ch][i] = (float) (trimGain.has_value() ? torq::jlimit (-top, top, made * *trimGain) : made);
         }
 
         if (trimGain.has_value())
-            reductionDb += 20.0 * std::log10 (juce::jmax (1.0e-9, *trimGain));
+            reductionDb += 20.0 * std::log10 (torq::jmax (1.0e-9, *trimGain));
 
         trimPos = (trimPos + 1) % trimLength;
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     if (! isValid (settings) || sampleRate <= 0.0)
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (start == end || end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
 
-    const auto prime = (int) juce::jmin (start, (juce::int64) std::ceil (sampleRate));
+    const auto prime = (int) torq::jmin (start, (torq::int64) std::ceil (sampleRate));
     const auto latency = latencyFrames (settings.character, sampleRate);
 
-    return AudioEdits::processRange (s, start - prime, end, [&settings, sampleRate, prime, latency] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&settings, sampleRate, prime, latency] (torq::AudioBuffer<float>& b)
     {
         const auto channels = b.getNumChannels(), frames = b.getNumSamples();
         Core core;
         core.prepare (channels, sampleRate);
         core.set (settings);
 
-        juce::AudioBuffer<float> work (channels, frames + latency);
+        torq::AudioBuffer<float> work (channels, frames + latency);
         work.clear();
 
         for (int ch = 0; ch < channels; ++ch)

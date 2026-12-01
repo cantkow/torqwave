@@ -8,13 +8,13 @@
 
 namespace Video
 {
-const juce::StringArray& extensions()
+const torq::StringArray& extensions()
 {
-    static const juce::StringArray list { "mp4", "m4v", "mov", "mkv", "webm", "avi" };
+    static const torq::StringArray list { "mp4", "m4v", "mov", "mkv", "webm", "avi" };
     return list;
 }
 
-bool isVideoFile (const juce::File& f)
+bool isVideoFile (const torq::File& f)
 {
     return extensions().contains (f.getFileExtension().substring (1).toLowerCase());
 }
@@ -25,14 +25,14 @@ SessionPicture sessionPicture (double sessionSeconds, double videoStart)
     return at < 0.0 ? SessionPicture { 0.0, true } : SessionPicture { at, false };
 }
 
-juce::Range<juce::int64> sessionRange (double videoStart, double videoSeconds, double sampleRate)
+torq::Range<torq::int64> sessionRange (double videoStart, double videoSeconds, double sampleRate)
 {
-    const auto start = (juce::int64) std::llround (juce::jmax (0.0, videoStart) * sampleRate);
-    return { start, start + (juce::int64) std::llround (juce::jmax (0.0, videoSeconds) * sampleRate) };
+    const auto start = (torq::int64) std::llround (torq::jmax (0.0, videoStart) * sampleRate);
+    return { start, start + (torq::int64) std::llround (torq::jmax (0.0, videoSeconds) * sampleRate) };
 }
 
-juce::String saveMixInto (const SessionState& state, SessionMixer::Inserts* inserts, const juce::File& ffmpeg, const juce::File& target,
-                          juce::AudioFormatManager& formats, const std::function<bool (float)>& progress)
+torq::String saveMixInto (const SessionState& state, SessionMixer::Inserts* inserts, const torq::File& ffmpeg, const torq::File& target,
+                          torq::AudioFormatManager& formats, const std::function<bool (float)>& progress)
 {
     const auto keepGoing = [&progress] (float p) { return progress == nullptr || progress (p); };
 
@@ -47,13 +47,13 @@ juce::String saveMixInto (const SessionState& state, SessionMixer::Inserts* inse
     if (picture.duration <= 0.0)
         return "The length of " + state.video.getFileName() + " could not be read.";
 
-    juce::AudioBuffer<float> mix;
+    torq::AudioBuffer<float> mix;
 
     if (! OfflineRender::mixSession (state, sessionRange (state.videoStart, picture.duration, state.sampleRate), mix, inserts,
                                      [&keepGoing] (float p) { return keepGoing (p * 0.6f); }))
         return "Stopped.";
 
-    juce::TemporaryFile wav (".wav");
+    torq::TemporaryFile wav (".wav");
 
     if (auto error = AudioFileIO::save (*AudioEdits::fromBuffer (std::move (mix)), state.sampleRate, wav.getFile(), 32, formats); error.isNotEmpty())
         return error;
@@ -64,68 +64,64 @@ juce::String saveMixInto (const SessionState& state, SessionMixer::Inserts* inse
     return Ffmpeg::replaceAudio (ffmpeg, state.video, wav.getFile(), target, [&keepGoing] { return keepGoing (0.6f); });
 }
 
-bool needsPreview (const juce::File& f)
+bool needsPreview (const torq::File& f)
 {
-   #if JUCE_WINDOWS
-    // DirectShow, which plays video on Windows, has no MP4 or QuickTime reader: AVI is tried as it is
-    // (one it can't play falls back to a preview too).
-    return f.hasFileExtension ("mp4;m4v;mov;mkv;webm");
-   #elif JUCE_LINUX
-    juce::ignoreUnused (f);
-    return false;   // FramePlayer decodes every type with ffmpeg
-   #else
+   #if TORQ_MAC
     return f.hasFileExtension ("mkv;webm");
+   #else
+    torq::ignoreUnused (f);
+    return false;   // FramePlayer decodes every type with ffmpeg
    #endif
 }
 
 namespace
 {
-    juce::File& previewFolderSetting()
+    torq::File& previewFolderSetting()
     {
-        static juce::File folder;
+        static torq::File folder;
         return folder;
     }
 }
 
-juce::File previewFolder()
+torq::File previewFolder()
 {
-    if (previewFolderSetting() != juce::File())
+    if (previewFolderSetting() != torq::File())
         return previewFolderSetting();
 
-   #if JUCE_WINDOWS
+   #if TORQ_WINDOWS
     // The local application data folder: a cache, not roamed with the user's settings.
-    if (const auto local = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {}); juce::File::isAbsolutePath (local))
-        return juce::File (local).getChildFile ("Torqwave/Video Previews");
+    if (const auto local = torq::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {}); torq::File::isAbsolutePath (local))
+        return torq::File (local).getChildFile ("Torqwave/Video Previews");
 
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave/Video Previews");
-   #elif JUCE_LINUX
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave/Video Previews");
+   #elif TORQ_LINUX
     // The XDG cache folder.
-    if (const auto cache = juce::SystemStats::getEnvironmentVariable ("XDG_CACHE_HOME", {}); juce::File::isAbsolutePath (cache))
-        return juce::File (cache).getChildFile ("Torqwave/Video Previews");
+    if (const auto cache = torq::SystemStats::getEnvironmentVariable ("XDG_CACHE_HOME", {}); torq::File::isAbsolutePath (cache))
+        return torq::File (cache).getChildFile ("Torqwave/Video Previews");
 
-    return juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".cache/Torqwave/Video Previews");
+    return torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile (".cache/Torqwave/Video Previews");
    #else
-    return juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Caches/Torqwave/Video Previews");
+    return torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile ("Library/Caches/Torqwave/Video Previews");
    #endif
 }
 
-void setPreviewFolder (const juce::File& folder)
+void setPreviewFolder (const torq::File& folder)
 {
     previewFolderSetting() = folder;
 }
 
-juce::File previewFile (const juce::File& video)
+torq::File previewFile (const torq::File& video)
 {
-    const auto key = video.getFullPathName() + "|" + juce::String (video.getSize()) + "|" + juce::String (video.getLastModificationTime().toMilliseconds());
-    return previewFolder().getChildFile (video.getFileNameWithoutExtension() + " " + juce::String::toHexString (key.hashCode64())
+    const auto key = video.getFullPathName() + "|" + torq::String (video.getSize()) + "|" + torq::String (video.getLastModificationTime().toMilliseconds());
+    return previewFolder().getChildFile (video.getFileNameWithoutExtension() + " " + torq::String::toHexString (key.hashCode64())
                                          + Ffmpeg::previewExtension());
 }
 
 Follow Follower::next (double audio, bool audioPlaying, double picture, bool picturePlaying, double duration)
 {
-    const auto end = juce::jmax (0.0, duration);
-    const auto target = juce::jlimit (0.0, end, audio);
-    const auto changed = ! juce::exactlyEqual (audio, lastAudio);
+    const auto end = torq::jmax (0.0, duration);
+    const auto target = torq::jlimit (0.0, end, audio);
+    const auto changed = ! torq::exactlyEqual (audio, lastAudio);
     lastAudio = audio;
     Follow f;
 
@@ -133,7 +129,7 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
     {
         const auto aim = [&]
         {
-            seekedTo = juce::jmin (end, target + lead);
+            seekedTo = torq::jmin (end, target + lead);
             settling = true;
             settleStart = audio;
             return seekedTo;
@@ -157,7 +153,7 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
 
         if (std::abs (drift) > driftAllowed)
         {
-            lead = juce::jlimit (0.0, 0.5, lead - drift);
+            lead = torq::jlimit (0.0, 0.5, lead - drift);
             return { true, aim(), false, false };
         }
 
@@ -178,11 +174,11 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
 
 //==============================================================================
 /** Makes a video's preview with ffmpeg on a thread of its own, then hands it to the panel. */
-class Panel::PreviewMaker final : public juce::Thread
+class Panel::PreviewMaker final : public torq::Thread
 {
 public:
-    PreviewMaker (Panel& p, juce::File ff, juce::File v, juce::File t)
-        : juce::Thread ("Video preview"), panel (&p), ffmpeg (std::move (ff)), video (std::move (v)), target (std::move (t))
+    PreviewMaker (Panel& p, torq::File ff, torq::File v, torq::File t)
+        : torq::Thread ("Video preview"), panel (&p), ffmpeg (std::move (ff)), video (std::move (v)), target (std::move (t))
     {
         startThread();
     }
@@ -194,7 +190,7 @@ public:
         const auto error = Ffmpeg::makePreview (ffmpeg, video, target, [this] { return ! threadShouldExit(); });
 
         if (! threadShouldExit())
-            juce::MessageManager::callAsync ([safe = panel, v = video, t = target, error]
+            torq::MessageManager::callAsync ([safe = panel, v = video, t = target, error]
             {
                 if (safe != nullptr)
                     safe->previewMade (v, t, error);
@@ -202,8 +198,8 @@ public:
     }
 
 private:
-    juce::Component::SafePointer<Panel> panel;
-    juce::File ffmpeg, video, target;
+    torq::Component::SafePointer<Panel> panel;
+    torq::File ffmpeg, video, target;
 };
 
 //==============================================================================
@@ -219,13 +215,13 @@ Panel::~Panel()
     maker.reset();
 }
 
-void Panel::setFile (const juce::File& f)
+void Panel::setFile (const torq::File& f)
 {
     if (f == file)
         return;
 
     file = f;
-    waitingForWindow = juce::File();
+    waitingForWindow = torq::File();
     caption.clear();
     follower.restart();
     ticksWaiting = 0;
@@ -238,7 +234,7 @@ void Panel::setFile (const juce::File& f)
         player.reset();
     }
 
-    if (file == juce::File())
+    if (file == torq::File())
     {
         message = "No video. Open a video file, or attach one to this file with File > Attach Video...";
         repaint();
@@ -258,20 +254,9 @@ void Panel::setFile (const juce::File& f)
         load (file);
 }
 
-void Panel::load (const juce::File& played)
+void Panel::load (const torq::File& played)
 {
-   #if JUCE_WINDOWS
-    // A player made off the screen can't open anything here: it waits for the panel's window.
-    if (getPeer() == nullptr)
-    {
-        waitingForWindow = played;
-        message = "Opening " + file.getFileName() + "...";
-        repaint();
-        return;
-    }
-
-    waitingForWindow = juce::File();
-   #endif
+    waitingForWindow = torq::File();
 
     ticksWaiting = 0;
     follower.restart();
@@ -279,9 +264,9 @@ void Panel::load (const juce::File& played)
     addAndMakeVisible (*player);
     resized();
     // Not from inside the player's own call: failing deletes it.
-    player->onErrorOccurred = [safe = juce::Component::SafePointer<Panel> (this)] (const juce::String& error)
+    player->onErrorOccurred = [safe = torq::Component::SafePointer<Panel> (this)] (const torq::String& error)
     {
-        juce::MessageManager::callAsync ([safe, error] { if (safe != nullptr) safe->failed (error); });
+        torq::MessageManager::callAsync ([safe, error] { if (safe != nullptr) safe->failed (error); });
     };
 
     if (const auto result = player->load (played); result.failed())
@@ -307,7 +292,7 @@ void Panel::startPreview()
 
     const auto ffmpeg = Ffmpeg::find();
 
-    if (ffmpeg == juce::File())
+    if (ffmpeg == torq::File())
     {
         failed ("showing it needs ffmpeg, which isn't installed");
         return;
@@ -318,7 +303,7 @@ void Panel::startPreview()
     maker = std::make_unique<PreviewMaker> (*this, ffmpeg, file, previewFile (file));
 }
 
-void Panel::previewMade (const juce::File& video, const juce::File& preview, const juce::String& error)
+void Panel::previewMade (const torq::File& video, const torq::File& preview, const torq::String& error)
 {
     if (video != file)
         return;   // another video since
@@ -331,7 +316,7 @@ void Panel::previewMade (const juce::File& video, const juce::File& preview, con
         load (preview);
 }
 
-void Panel::failed (const juce::String& why)
+void Panel::failed (const torq::String& why)
 {
     if (player != nullptr)
     {
@@ -340,13 +325,13 @@ void Panel::failed (const juce::String& why)
     }
 
     // The system couldn't play it: a preview made by ffmpeg, if one hasn't been tried.
-    if (! usingPreview && file.existsAsFile() && Ffmpeg::find() != juce::File())
+    if (! usingPreview && file.existsAsFile() && Ffmpeg::find() != torq::File())
     {
         startPreview();
         return;
     }
 
-    message = "The picture of " + file.getFileName() + " can't be shown" + (why.isNotEmpty() ? ": " + why : juce::String (".")) + "\n\n"
+    message = "The picture of " + file.getFileName() + " can't be shown" + (why.isNotEmpty() ? ": " + why : torq::String (".")) + "\n\n"
               "Its sound can still be edited and put back into it.";
     caption.clear();
     repaint();
@@ -366,7 +351,7 @@ void Panel::update()
     if (readVideo != nullptr)
         setFile (readVideo());
 
-    if (waitingForWindow != juce::File() && getPeer() != nullptr)
+    if (waitingForWindow != torq::File() && getPeer() != nullptr)
         load (waitingForWindow);
 
     if (player == nullptr || ! player->isVideoOpen())
@@ -384,7 +369,7 @@ void Panel::update()
     if (message.isNotEmpty())
     {
         const auto size = player->getVideoNativeSize();
-        caption = file.getFileName() + "   " + (usingPreview ? "preview " : "") + juce::String (size.getWidth()) + " x " + juce::String (size.getHeight());
+        caption = file.getFileName() + "   " + (usingPreview ? "preview " : "") + torq::String (size.getWidth()) + " x " + torq::String (size.getHeight());
         message.clear();
         resized();
         repaint();
@@ -435,27 +420,27 @@ void Panel::update()
 
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::canvas);
 
     if (blank && player != nullptr)
     {
-        g.setColour (juce::Colours::black);
+        g.setColour (torq::Colours::black);
         g.fillRect (player->getBounds());
     }
 
     if (message.isNotEmpty())
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawFittedText (message, getLocalBounds().reduced (16), juce::Justification::centred, 6);
+        g.setFont (torq::FontOptions (13.0f));
+        g.drawFittedText (message, getLocalBounds().reduced (16), torq::Justification::centred, 6);
     }
     else if (caption.isNotEmpty())
     {
         g.setColour (Theme::dimText);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText (caption, getLocalBounds().removeFromBottom (20).reduced (8, 0), juce::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (11.0f));
+        g.drawText (caption, getLocalBounds().removeFromBottom (20).reduced (8, 0), torq::Justification::centredLeft, true);
     }
 }
 

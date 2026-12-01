@@ -2,38 +2,38 @@
 
 namespace DrumMaps
 {
-Store::Store (juce::File f) : folder (std::move (f)) {}
+Store::Store (torq::File f) : folder (std::move (f)) {}
 
-juce::String Store::cleaned (const juce::String& name)
+torq::String Store::cleaned (const torq::String& name)
 {
-    return juce::File::createLegalFileName (name.replace (":", " -").replaceCharacters ("/\\", "  ")).trim().substring (0, 80).trim();
+    return torq::File::createLegalFileName (name.replace (":", " -").replaceCharacters ("/\\", "  ")).trim().substring (0, 80).trim();
 }
 
-juce::File Store::fileFor (const juce::String& name) const
+torq::File Store::fileFor (const torq::String& name) const
 {
     return folder.getChildFile (cleaned (name) + extension);
 }
 
-juce::StringArray Store::names() const
+torq::StringArray Store::names() const
 {
-    juce::StringArray found;
+    torq::StringArray found;
 
-    for (auto& f : folder.findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
+    for (auto& f : folder.findChildFiles (torq::File::findFiles, false, torq::String ("*") + extension))
         found.add (f.getFileNameWithoutExtension());
 
     found.sortNatural();
     return found;
 }
 
-std::vector<DrumSound> Store::load (const juce::String& name) const
+std::vector<DrumSound> Store::load (const torq::String& name) const
 {
-    if (const auto xml = juce::XmlDocument::parse (fileFor (name)); xml != nullptr && xml->hasTagName ("DRUMMAP"))
+    if (const auto xml = torq::XmlDocument::parse (fileFor (name)); xml != nullptr && xml->hasTagName ("DRUMMAP"))
         return DrumSound::read (*xml);
 
     return {};
 }
 
-juce::String Store::save (const juce::String& name, const std::vector<DrumSound>& map) const
+torq::String Store::save (const torq::String& name, const std::vector<DrumSound>& map) const
 {
     if (cleaned (name).isEmpty())
         return "The map needs a name.";
@@ -41,12 +41,12 @@ juce::String Store::save (const juce::String& name, const std::vector<DrumSound>
     if (! folder.createDirectory())
         return "Couldn't make the folder " + folder.getFullPathName() + ".";
 
-    juce::XmlElement xml ("DRUMMAP");
+    torq::XmlElement xml ("DRUMMAP");
     xml.setAttribute ("name", cleaned (name));
     DrumSound::write (map, xml);
 
     const auto file = fileFor (name);
-    juce::TemporaryFile temp (file);
+    torq::TemporaryFile temp (file);
 
     if (! xml.writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
         return "Couldn't write " + file.getFullPathName() + ".";
@@ -54,7 +54,7 @@ juce::String Store::save (const juce::String& name, const std::vector<DrumSound>
     return {};
 }
 
-bool Store::remove (const juce::String& name) const
+bool Store::remove (const torq::String& name) const
 {
     const auto file = fileFor (name);
     return file.existsAsFile() && file.deleteFile();
@@ -62,7 +62,7 @@ bool Store::remove (const juce::String& name) const
 
 Store& userStore()
 {
-    static Store store (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Drum Maps"));
+    static Store store (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Drum Maps"));
     return store;
 }
 }

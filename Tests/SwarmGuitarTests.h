@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 class AudioEngine;
 
@@ -8,4 +8,4 @@ class AudioEngine;
 void runSwarmGuitarTests (AudioEngine&);
 
 /** Writes its window, drawn offscreen at twice its size in the dark and light themes, into the folder. */
-void saveSwarmGuitarWindow (const juce::File& folder);
+void saveSwarmGuitarWindow (const torq::File& folder);

@@ -15,7 +15,7 @@ namespace
     constexpr char stepLetters[7]     = { 'C', 'D', 'E', 'F', 'G', 'A', 'B' };
     constexpr int naturalSemis[7]     = { 0, 2, 4, 5, 7, 9, 11 };
 
-    juce::String xmlEscape (const juce::String& s)
+    torq::String xmlEscape (const torq::String& s)
     {
         return s.replace ("&", "&amp;").replace ("<", "&lt;").replace (">", "&gt;").replace ("\"", "&quot;");
     }
@@ -76,7 +76,7 @@ bool prefersFlats (const NoteTools::Scale& key) noexcept
 
 PitchSpelling spell (int midiPitch, bool useFlats) noexcept
 {
-    const int p = juce::jlimit (0, 127, midiPitch);
+    const int p = torq::jlimit (0, 127, midiPitch);
     const int pc = p % 12;
     const int oct = p / 12 - 1; // MIDI 60 = C4 -> oct = 4
     const int dInOct = useFlats ? flatDiatonic[pc] : sharpDiatonic[pc];
@@ -92,7 +92,7 @@ PitchSpelling spell (int midiPitch, bool useFlats) noexcept
 
 int diatonicToMidi (int diatonic, const NoteTools::Scale& key) noexcept
 {
-    const int clamped = juce::jlimit (7, 63, diatonic); // C1 .. C9
+    const int clamped = torq::jlimit (7, 63, diatonic); // C1 .. C9
     const int oct = clamped / 7;
     const int stepIdx = clamped % 7;
     int midi = (oct + 1) * 12 + naturalSemis[stepIdx];
@@ -104,18 +104,18 @@ int diatonicToMidi (int diatonic, const NoteTools::Scale& key) noexcept
 
     if (fifths > 0)
     {
-        for (int i = 0; i < juce::jmin (7, fifths); ++i)
+        for (int i = 0; i < torq::jmin (7, fifths); ++i)
             if (sharpOrder[i] == stepIdx)
                 ++midi;
     }
     else if (fifths < 0)
     {
-        for (int i = 0; i < juce::jmin (7, -fifths); ++i)
+        for (int i = 0; i < torq::jmin (7, -fifths); ++i)
             if (flatOrder[i] == stepIdx)
                 --midi;
     }
 
-    return juce::jlimit (0, 127, midi);
+    return torq::jlimit (0, 127, midi);
 }
 
 DurationKind classifyDuration (double beats) noexcept
@@ -129,11 +129,11 @@ DurationKind classifyDuration (double beats) noexcept
     return DurationKind::sixteenth;
 }
 
-GrandStaff GrandStaff::fit (juce::Rectangle<float> area) noexcept
+GrandStaff GrandStaff::fit (torq::Rectangle<float> area) noexcept
 {
     GrandStaff gs;
     // 4 spaces in treble + 2 spaces gap around middle C + 4 spaces in bass = 10 spaces total + margins (~18 spaces)
-    gs.space = juce::jlimit (6.0f, 14.0f, area.getHeight() / 17.5f);
+    gs.space = torq::jlimit (6.0f, 14.0f, area.getHeight() / 17.5f);
     gs.middleCY = area.getCentreY();
     gs.trebleBottomY = gs.middleCY - gs.space;  // E4 is 2 diatonic steps above C4 -> 1 full staff space
     gs.bassTopY = gs.middleCY + gs.space;       // A3 is 2 diatonic steps below C4 -> 1 full staff space
@@ -149,17 +149,17 @@ float GrandStaff::yForDiatonic (int diatonic) const noexcept
 
 int GrandStaff::diatonicAtY (float y) const noexcept
 {
-    const float halfSpace = juce::jmax (1.0f, space * 0.5f);
-    return juce::jlimit (7, 63, 28 + (int) std::lround ((middleCY - y) / halfSpace));
+    const float halfSpace = torq::jmax (1.0f, space * 0.5f);
+    return torq::jlimit (7, 63, 28 + (int) std::lround ((middleCY - y) / halfSpace));
 }
 
-juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
-                         int beatsPerBar, const NoteTools::Scale& key, const juce::String& title)
+torq::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
+                         int beatsPerBar, const NoteTools::Scale& key, const torq::String& title)
 {
-    const double sr = juce::jmax (1.0, sampleRate);
-    const double beatSec = juce::jmax (0.05, beatSeconds);
+    const double sr = torq::jmax (1.0, sampleRate);
+    const double beatSec = torq::jmax (0.05, beatSeconds);
     const double framesPerSixteenth = (beatSec * sr) / 4.0;
-    const int bpb = juce::jlimit (1, 16, beatsPerBar);
+    const int bpb = torq::jlimit (1, 16, beatsPerBar);
     const int divsPerMeasure = bpb * 4;
     const int fifths = keyFifths (key);
     const bool flats = fifths < 0;
@@ -184,14 +184,14 @@ juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSec
             continue;
 
         QNote q;
-        q.startDiv = juce::jmax (0, (int) std::llround ((double) n.start / framesPerSixteenth));
+        q.startDiv = torq::jmax (0, (int) std::llround ((double) n.start / framesPerSixteenth));
         const double beats = (double) n.length / (beatSec * sr);
         q.kind = classifyDuration (beats);
         q.durDiv = durationDivisions (q.kind);
         q.sp = spell (n.pitch, flats);
         q.staff = n.pitch >= 60 ? 1 : 2;
         q.pitch = n.pitch;
-        maxDiv = juce::jmax (maxDiv, q.startDiv + q.durDiv);
+        maxDiv = torq::jmax (maxDiv, q.startDiv + q.durDiv);
         qnotes.push_back (q);
     }
 
@@ -201,10 +201,10 @@ juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSec
         return a.pitch < b.pitch;
     });
 
-    const int numMeasures = juce::jmax (1, (maxDiv + divsPerMeasure - 1) / divsPerMeasure);
-    const auto safeTitle = xmlEscape (title.isNotEmpty() ? title : (clip.name.isNotEmpty() ? clip.name : juce::String ("Torqwave Score")));
+    const int numMeasures = torq::jmax (1, (maxDiv + divsPerMeasure - 1) / divsPerMeasure);
+    const auto safeTitle = xmlEscape (title.isNotEmpty() ? title : (clip.name.isNotEmpty() ? clip.name : torq::String ("Torqwave Score")));
 
-    juce::String xml;
+    torq::String xml;
     xml.preallocateBytes (4096);
     xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         << "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 3.1 Partwise//EN\" \"http://www.musicxml.org/dtds/partwise.dtd\">\n"
@@ -270,14 +270,14 @@ juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSec
             for (size_t idx = 0; idx < group.size(); ++idx)
             {
                 const auto& q = *group[idx];
-                const int dur = juce::jlimit (1, divsPerMeasure - onset, q.durDiv);
+                const int dur = torq::jlimit (1, divsPerMeasure - onset, q.durDiv);
                 if (idx == 0)
                     advance = dur;
 
                 xml << "      <note>\n";
                 if (idx > 0)
                     xml << "        <chord/>\n";
-                xml << "        <pitch><step>" << juce::String::charToString ((juce::juce_wchar) q.sp.step) << "</step>";
+                xml << "        <pitch><step>" << torq::String::charToString ((torq::torq_wchar) q.sp.step) << "</step>";
                 if (q.sp.accidental != 0)
                     xml << "<alter>" << q.sp.accidental << "</alter>";
                 xml << "<octave>" << q.sp.octave << "</octave></pitch>\n"
@@ -303,9 +303,9 @@ juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSec
     return xml;
 }
 
-juce::String exportMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
-                             int beatsPerBar, const NoteTools::Scale& key, const juce::File& file,
-                             const juce::String& title)
+torq::String exportMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
+                             int beatsPerBar, const NoteTools::Scale& key, const torq::File& file,
+                             const torq::String& title)
 {
     const auto xml = toMusicXml (clip, sampleRate, beatSeconds, beatsPerBar, key, title);
     if (! file.replaceWithText (xml))

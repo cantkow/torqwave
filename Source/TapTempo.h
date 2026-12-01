@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 #include <numeric>
 
@@ -36,7 +36,7 @@ public:
             return {};
 
         const auto mean = std::accumulate (intervals.begin(), intervals.end(), 0.0) / (double) intervals.size();
-        return juce::jlimit (20.0, 400.0, std::round (6000.0 / mean) / 100.0);
+        return torq::jlimit (20.0, 400.0, std::round (6000.0 / mean) / 100.0);
     }
 
     /** The spacings being averaged: 0 after the first tap of a run, then up to maxIntervals. */
@@ -53,7 +53,7 @@ inline bool tapSessionTempo (Session& session, TapTempo& tapper, double seconds)
 {
     const auto tempo = tapper.tap (seconds);
 
-    if (! tempo || juce::exactlyEqual (*tempo, session.getState()->tempo))
+    if (! tempo || torq::exactlyEqual (*tempo, session.getState()->tempo))
         return false;
 
     auto next = *session.getState();

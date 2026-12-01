@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Session.h"
 #include "NoteTools.h"
 
@@ -52,7 +52,7 @@ namespace Notation
         float bassTopY = 0.0f;       // A3 (diatonic 26)
         float middleCY = 0.0f;       // C4 (diatonic 28)
 
-        static GrandStaff fit (juce::Rectangle<float> area) noexcept;
+        static GrandStaff fit (torq::Rectangle<float> area) noexcept;
 
         /** Vertical pixel center for a diatonic step on the grand staff. */
         float yForDiatonic (int diatonic) const noexcept;
@@ -62,11 +62,11 @@ namespace Notation
     };
 
     /** Generates a standard MusicXML 3.1 (score-partwise) document for a NoteClip. */
-    juce::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
-                             int beatsPerBar, const NoteTools::Scale& key, const juce::String& title = {});
+    torq::String toMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
+                             int beatsPerBar, const NoteTools::Scale& key, const torq::String& title = {});
 
     /** Exports a NoteClip to a .musicxml file on disk. Returns an error message or empty string on success. */
-    juce::String exportMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
-                                 int beatsPerBar, const NoteTools::Scale& key, const juce::File& file,
-                                 const juce::String& title = {});
+    torq::String exportMusicXml (const NoteClip& clip, double sampleRate, double beatSeconds,
+                                 int beatsPerBar, const NoteTools::Scale& key, const torq::File& file,
+                                 const torq::String& title = {});
 }

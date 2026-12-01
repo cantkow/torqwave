@@ -7,7 +7,7 @@ namespace
 }
 
 //==============================================================================
-class Recorder::Writer final : public juce::Thread
+class Recorder::Writer final : public torq::Thread
 {
 public:
     explicit Writer (Recorder& r) : Thread ("Torqwave recorder"), owner (r) {}
@@ -26,7 +26,7 @@ private:
 };
 
 //==============================================================================
-Recorder::Recorder (const std::atomic<juce::int64>& position) : playPosition (position) {}
+Recorder::Recorder (const std::atomic<torq::int64>& position) : playPosition (position) {}
 
 Recorder::~Recorder()
 {
@@ -37,19 +37,19 @@ Recorder::~Recorder()
 void Recorder::setInput (int firstChannel, int numChannels)
 {
     jassert (! recording);
-    inputFirst = juce::jmax (0, firstChannel);
-    inputCount = juce::jlimit (1, 2, numChannels);
+    inputFirst = torq::jmax (0, firstChannel);
+    inputCount = torq::jlimit (1, 2, numChannels);
     updateMapping();
 }
 
-void Recorder::configure (double rate, const juce::BigInteger& active)
+void Recorder::configure (double rate, const torq::BigInteger& active)
 {
     sampleRate = rate;
     activeInputs = active;
     updateMapping();
 }
 
-void Recorder::audioDeviceAboutToStart (juce::AudioIODevice* device)
+void Recorder::audioDeviceAboutToStart (torq::AudioIODevice* device)
 {
     configure (device->getCurrentSampleRate(), device->getActiveInputChannels());
 }
@@ -83,7 +83,7 @@ void Recorder::updateMapping()
 
 float Recorder::takePeak (int channel, int reader)
 {
-    return juce::isPositiveAndBelow (channel, 2) && juce::isPositiveAndBelow (reader, peakReaders) ? peaks[reader][channel].exchange (0.0f) : 0.0f;
+    return torq::isPositiveAndBelow (channel, 2) && torq::isPositiveAndBelow (reader, peakReaders) ? peaks[reader][channel].exchange (0.0f) : 0.0f;
 }
 
 //==============================================================================
@@ -110,7 +110,7 @@ bool Recorder::start()
     steadyBlocks = 0;
 
     writer = std::make_unique<Writer> (*this);
-    writer->startThread (juce::Thread::Priority::high);
+    writer->startThread (torq::Thread::Priority::high);
     recording = true;
     return true;
 }
@@ -156,7 +156,7 @@ void Recorder::drain()
         if (available <= 0)
             return;
 
-        const auto count = juce::jmin (available, framesPerBlock - chunkFill);
+        const auto count = torq::jmin (available, framesPerBlock - chunkFill);
         const auto scope = fifo.read (count);
 
         for (int ch = 0; ch < recordChannels; ++ch)
@@ -173,7 +173,7 @@ void Recorder::drain()
         if (chunkFill == framesPerBlock)
         {
             segments.push_back ({ std::make_shared<const AudioBlock> (std::move (chunk)), 0, framesPerBlock });
-            chunk = juce::AudioBuffer<float> (recordChannels, framesPerBlock);
+            chunk = torq::AudioBuffer<float> (recordChannels, framesPerBlock);
             chunkFill = 0;
         }
     }
@@ -182,14 +182,14 @@ void Recorder::drain()
 //==============================================================================
 void Recorder::audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs,
                                                  float* const* outputs, int numOutputs, int numSamples,
-                                                 const juce::AudioIODeviceCallbackContext&)
+                                                 const torq::AudioIODeviceCallbackContext&)
 {
     inCallback = true;
 
     // This callback adds nothing to the output.
     for (int ch = 0; ch < numOutputs; ++ch)
         if (outputs[ch] != nullptr)
-            juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+            torq::FloatVectorOperations::clear (outputs[ch], numSamples);
 
     const auto first = mappedFirst.load();
     const auto count = mappedCount.load();
@@ -198,9 +198,9 @@ void Recorder::audioDeviceIOCallbackWithContext (const float* const* inputs, int
     {
         for (int c = 0; c < count; ++c)
         {
-            const auto level = juce::FloatVectorOperations::findMaximum (inputs[first + c], numSamples);
-            const auto low = juce::FloatVectorOperations::findMinimum (inputs[first + c], numSamples);
-            const auto peak = juce::jmax (level, -low);
+            const auto level = torq::FloatVectorOperations::findMaximum (inputs[first + c], numSamples);
+            const auto low = torq::FloatVectorOperations::findMinimum (inputs[first + c], numSamples);
+            const auto peak = torq::jmax (level, -low);
 
             for (auto& readerPeaks : peaks)
                 if (peak > readerPeaks[c].load())
@@ -226,7 +226,7 @@ void Recorder::audioDeviceIOCallbackWithContext (const float* const* inputs, int
 
             lastPlayPosition = position;
 
-            const auto channels = juce::jmin (count, recordChannels);
+            const auto channels = torq::jmin (count, recordChannels);
             const auto scope = fifo.write (numSamples);
             const auto written = scope.blockSize1 + scope.blockSize2;
 
@@ -250,7 +250,7 @@ void Recorder::audioDeviceIOCallbackWithContext (const float* const* inputs, int
 }
 
 //==============================================================================
-Recorder::Placement Recorder::place (const Take& take, juce::int64 punchIn, juce::int64 punchOut, int roundTripLatency)
+Recorder::Placement Recorder::place (const Take& take, torq::int64 punchIn, torq::int64 punchOut, int roundTripLatency)
 {
     const auto length = take.clip.getNumFrames();
 
@@ -260,13 +260,13 @@ Recorder::Placement Recorder::place (const Take& take, juce::int64 punchIn, juce
                             : punchIn;
 
     Placement p;
-    p.takeStart = juce::jlimit ((juce::int64) 0, length, punchIn - offset);
-    p.takeEnd = punchOut >= 0 ? juce::jlimit (p.takeStart, length, punchOut - offset) : length;
+    p.takeStart = torq::jlimit ((torq::int64) 0, length, punchIn - offset);
+    p.takeEnd = punchOut >= 0 ? torq::jlimit (p.takeStart, length, punchOut - offset) : length;
     p.destStart = p.takeStart + offset;
     return p;
 }
 
-std::vector<Recorder::Placement> Recorder::placeLoop (const Take& take, juce::int64 loopStart, juce::int64 loopEnd, int roundTripLatency)
+std::vector<Recorder::Placement> Recorder::placeLoop (const Take& take, torq::int64 loopStart, torq::int64 loopEnd, int roundTripLatency)
 {
     std::vector<Placement> passes;
     const auto length = loopEnd - loopStart;
@@ -275,7 +275,7 @@ std::vector<Recorder::Placement> Recorder::placeLoop (const Take& take, juce::in
         return passes;
 
     // The played frame counts on through each pass, so pass k is [loopStart, loopEnd) + k * length.
-    for (juce::int64 k = 0;; ++k)
+    for (torq::int64 k = 0;; ++k)
     {
         auto p = place (take, loopStart + k * length, loopEnd + k * length, roundTripLatency);
 

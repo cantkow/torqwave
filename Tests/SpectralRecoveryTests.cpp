@@ -1,4 +1,5 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
+#include <tq/Fft.h>
 #include "../Source/SpectralRecovery.h"
 #include "../Source/MatchEq.h"
 #include "../Source/AudioEdits.h"
@@ -11,19 +12,19 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Four seconds of a rich buzz: 110 Hz with harmonics falling 3 dB an octave up to 20 kHz, with
         a little noise 60 dB down. */
-    juce::AudioBuffer<float> rich()
+    torq::AudioBuffer<float> rich()
     {
-        juce::Random r (23);
-        juce::AudioBuffer<float> b (1, 4 * 48000);
+        torq::Random r (23);
+        torq::AudioBuffer<float> b (1, 4 * 48000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -31,7 +32,7 @@ namespace
             auto v = 0.0005 * (r.nextDouble() * 2.0 - 1.0);
 
             for (int h = 1; h * 110.0 < 20000.0; ++h)
-                v += 0.02 / std::sqrt ((double) h) * std::sin (juce::MathConstants<double>::twoPi * 110.0 * h * t + h);
+                v += 0.02 / std::sqrt ((double) h) * std::sin (torq::MathConstants<double>::twoPi * 110.0 * h * t + h);
 
             b.setSample (0, i, (float) v);
         }
@@ -40,16 +41,16 @@ namespace
     }
 
     /** The audio with everything above hz taken out (an 8,192-point brick wall, overlapped). */
-    juce::AudioBuffer<float> bandLimited (const juce::AudioBuffer<float>& in, double hz)
+    torq::AudioBuffer<float> bandLimited (const torq::AudioBuffer<float>& in, double hz)
     {
         constexpr int n = 8192, hop = n / 4;
-        juce::AudioBuffer<float> out (1, in.getNumSamples());
+        torq::AudioBuffer<float> out (1, in.getNumSamples());
         out.clear();
-        juce::dsp::FFT fft (13);
+        tq::Fft fft (13);
         std::vector<float> data ((size_t) (2 * n)), w ((size_t) n);
 
         for (int i = 0; i < n; ++i)
-            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / n));
+            w[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (torq::MathConstants<double>::twoPi * i / n));
 
         for (int pos = -n + hop; pos < in.getNumSamples(); pos += hop)
         {
@@ -90,9 +91,9 @@ void runSpectralRecoveryTests()
     {
         const auto original = rich();
         const auto cut = bandLimited (original, 6000.0);
-        const auto cutSnap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (cut));
+        const auto cutSnap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (cut));
         const auto found = SpectralRecovery::findCutoff (*cutSnap, 0, cut.getNumSamples(), rate);
-        const auto none = SpectralRecovery::findCutoff (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (original)), 0, original.getNumSamples(), rate);
+        const auto none = SpectralRecovery::findCutoff (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (original)), 0, original.getNumSamples(), rate);
 
         SpectralRecovery::Settings s;
         s.levelDb = 0.0;
@@ -106,19 +107,19 @@ void runSpectralRecoveryTests()
         }
 
         const auto rebuilt = readAll (*recovered);
-        const auto pOriginal = MatchEq::measure (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (original)), 0, original.getNumSamples(), rate);
+        const auto pOriginal = MatchEq::measure (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (original)), 0, original.getNumSamples(), rate);
         const auto pCut = MatchEq::measure (*cutSnap, 0, cut.getNumSamples(), rate);
-        const auto pRebuilt = MatchEq::measure (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (rebuilt)), 0, rebuilt.getNumSamples(), rate);
+        const auto pRebuilt = MatchEq::measure (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (rebuilt)), 0, rebuilt.getNumSamples(), rate);
         auto worstAbove = 0.0, worstBelow = 0.0, missingBefore = -200.0;
 
         for (auto hz : { 7000.0, 8000.0, 9500.0, 11000.0 })
         {
-            worstAbove = juce::jmax (worstAbove, std::abs (levelAt (*pRebuilt, hz) - levelAt (*pOriginal, hz)));
-            missingBefore = juce::jmax (missingBefore, levelAt (*pCut, hz) - levelAt (*pOriginal, hz));
+            worstAbove = torq::jmax (worstAbove, std::abs (levelAt (*pRebuilt, hz) - levelAt (*pOriginal, hz)));
+            missingBefore = torq::jmax (missingBefore, levelAt (*pCut, hz) - levelAt (*pOriginal, hz));
         }
 
         for (auto hz : { 500.0, 1000.0, 2000.0, 4000.0, 5500.0 })
-            worstBelow = juce::jmax (worstBelow, std::abs (levelAt (*pRebuilt, hz) - levelAt (*pCut, hz)));
+            worstBelow = torq::jmax (worstBelow, std::abs (levelAt (*pRebuilt, hz) - levelAt (*pCut, hz)));
 
         SpectralRecovery::Settings bad;
         bad.highestHz = 30000.0;
@@ -127,7 +128,7 @@ void runSpectralRecoveryTests()
 
         std::cout << "      cutoff found at " << found << " Hz (none in the full audio: " << none << "); from 7 to 11 kHz the cut audio was " << missingBefore
                   << " dB under the original, rebuilt it is within " << worstAbove << " dB; below the cutoff moved " << worstBelow << " dB" << std::endl;
-        check (found > 5500.0 && found < 6500.0 && juce::exactlyEqual (none, 0.0) && missingBefore < -40.0 && worstAbove < 6.0 && worstBelow < 0.05 && refused && cancelled,
+        check (found > 5500.0 && found < 6500.0 && torq::exactlyEqual (none, 0.0) && missingBefore < -40.0 && worstAbove < 6.0 && worstBelow < 0.05 && refused && cancelled,
                "spectral recovery: a buzz cut off at 6 kHz has its cutoff found within 500 Hz (and audio reaching the top has none); the band from 7 to "
                "11 kHz, over 40 dB down, comes back within 6 dB of the original's profile; the band below the cutoff moves under 0.05 dB; a top past "
                "half the rate and a range under a window are refused; it can be cancelled");

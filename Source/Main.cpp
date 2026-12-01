@@ -7,24 +7,24 @@
  #include <windows.h>
 #endif
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "MainComponent.h"
 #include "PluginScanner.h"
 #include "AudioFileIO.h"
 #include "Theme.h"
 
-class TorqwaveApplication final : public juce::JUCEApplication
+class TorqwaveApplication final : public torq::TorqApplication
 {
 public:
-    const juce::String getApplicationName() override       { return JUCE_APPLICATION_NAME_STRING; }
-    const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
+    const torq::String getApplicationName() override       { return TORQ_APPLICATION_NAME_STRING; }
+    const torq::String getApplicationVersion() override    { return TORQ_APPLICATION_VERSION_STRING; }
 
     // The plug-in scanner runs as a second copy of this executable. On Windows, where opening a file
     // from Explorer starts the program again, any other second copy hands its command line (the files
     // to open) to the one already running and ends; macOS sends files to the running app itself.
     bool moreThanOneInstanceAllowed() override
     {
-       #if JUCE_WINDOWS
+       #if TORQ_WINDOWS
         if (getCommandLineParameters().contains (scannerProcessUID))
             return true;
 
@@ -35,7 +35,7 @@ public:
        #endif
     }
 
-    void initialise (const juce::String& commandLine) override
+    void initialise (const torq::String& commandLine) override
     {
         auto worker = std::make_unique<ScannerWorker>();
 
@@ -46,18 +46,18 @@ public:
         }
 
         // ~/Library/Logs/Torqwave/Torqwave.log on macOS, %APPDATA%/Torqwave/Torqwave.log on Windows
-        logger.reset (juce::FileLogger::createDefaultAppLogger ("Torqwave", "Torqwave.log",
+        logger.reset (torq::FileLogger::createDefaultAppLogger ("Torqwave", "Torqwave.log",
                                                                getApplicationName() + " " + getApplicationVersion()));
-        juce::Logger::setCurrentLogger (logger.get());
+        torq::Logger::setCurrentLogger (logger.get());
 
         // A crash writes where it happened to the log, under the lines that led up to it, so a
         // report can carry both.
-        juce::SystemStats::setApplicationCrashHandler ([] (void*)
+        torq::SystemStats::setApplicationCrashHandler ([] (void*)
         {
-            juce::Logger::writeToLog ("Crashed. The stack:\n" + juce::SystemStats::getStackBacktrace());
+            torq::Logger::writeToLog ("Crashed. The stack:\n" + torq::SystemStats::getStackBacktrace());
         });
 
-        juce::LookAndFeel::setDefaultLookAndFeel (&theme);
+        torq::LookAndFeel::setDefaultLookAndFeel (&theme);
 
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
         anotherInstanceStarted (commandLine);
@@ -66,8 +66,8 @@ public:
     void shutdown() override
     {
         mainWindow = nullptr;
-        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
-        juce::Logger::setCurrentLogger (nullptr);
+        torq::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        torq::Logger::setCurrentLogger (nullptr);
         scannerWorker = nullptr;
     }
 
@@ -81,14 +81,14 @@ public:
     // Files opened from Finder or the Dock arrive here on macOS, as do any named on the command line
     // (on Windows, files opened from Explorer).
     // Each opens beside the files already open, the last one showing.
-    void anotherInstanceStarted (const juce::String& commandLine) override
+    void anotherInstanceStarted (const torq::String& commandLine) override
     {
         if (mainWindow == nullptr)
             return;
 
         mainWindow->getMainComponent().openDocuments (AudioFileIO::filesIn (commandLine));
 
-       #if JUCE_WINDOWS
+       #if TORQ_WINDOWS
         // Started again from Explorer or the Start menu: this window comes forward, restored if minimised
         // (not at start-up, when it shows once loading is done).
         if (mainWindow->isVisible())
@@ -102,17 +102,17 @@ public:
     }
 
 private:
-    class MainWindow final : public juce::DocumentWindow
+    class MainWindow final : public torq::DocumentWindow
     {
     public:
-        explicit MainWindow (const juce::String& name)
+        explicit MainWindow (const torq::String& name)
             : DocumentWindow (name, Theme::base, DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
             auto* content = new MainComponent();
-            content->onTitleChanged = [this] (const juce::String& title) { setName (title); };
+            content->onTitleChanged = [this] (const torq::String& title) { setName (title); };
             setContentOwned (content, true);
-           #if ! JUCE_MAC
+           #if ! TORQ_MAC
             setMenuBar (content);   // the Mac's menus are at the top of the screen
            #endif
             setResizable (true, true);
@@ -132,14 +132,14 @@ private:
 
         void closeButtonPressed() override
         {
-            juce::JUCEApplication::getInstance()->systemRequestedQuit();
+            torq::TorqApplication::getInstance()->systemRequestedQuit();
         }
     };
 
-    std::unique_ptr<juce::FileLogger> logger;
+    std::unique_ptr<torq::FileLogger> logger;
     Theme::LookAndFeel theme;   // before the window, so it outlives it
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<ScannerWorker> scannerWorker;
 };
 
-START_JUCE_APPLICATION (TorqwaveApplication)
+START_TORQ_APPLICATION (TorqwaveApplication)

@@ -4,7 +4,7 @@
 # a disk image:
 #   dist/Torqwave-<version>.dmg (the app and the licence) and its .sha256
 #
-# Usage: Scripts/package.sh [--juce <JUCE checkout>] [--jobs <n>] [--skip-tests] [--release-kit]
+# Usage: Scripts/package.sh [--jobs <n>] [--skip-tests] [--release-kit]
 #
 # Without a Developer ID the app is signed ad hoc: it runs on any Mac, but Gatekeeper asks the
 # first time it is opened (see README, "Installing").
@@ -19,14 +19,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build-release"
 dist="$root/dist"
-juce=""
 jobs=4
 tests=1
 release_kit=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --juce) juce="$2"; shift 2 ;;
         --jobs) jobs="$2"; shift 2 ;;
         --skip-tests) tests=0; shift ;;
         --release-kit) release_kit=1; shift ;;
@@ -37,9 +35,23 @@ done
 version="$(sed -n 's/^project(Torqwave VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")"
 [ -n "$version" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
 
-echo "== Building Torqwave $version (arm64 and x86_64)"
-cmake -S "$root" -B "$build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" ${juce:+-DTORQWAVE_JUCE_DIR="$juce"}
+generator="Unix Makefiles"
+command -v ninja > /dev/null && generator="Ninja"
+
+launcher_args=()
+if [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] || [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]; then
+    [ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}")
+    [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ] && launcher_args+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}")
+elif [ -z "${TORQWAVE_NO_CCACHE:-}" ] && command -v ccache > /dev/null; then
+    ccache_bin="$(command -v ccache)"
+    launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=${ccache_bin}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_bin}")
+fi
+
+echo "== Building Torqwave $version (arm64 and x86_64, macOS 13.0+)"
+cmake -S "$root" -B "$build" -G "$generator" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+      ${launcher_args[@]+"${launcher_args[@]}"}
 cmake --build "$build" --config Release -j "$jobs"
 
 app="$build/Torqwave_artefacts/Release/Torqwave.app"
@@ -47,11 +59,17 @@ tester="$build/TorqwaveTests_artefacts/Release/TorqwaveTests"
 
 identity="${TORQWAVE_SIGN_IDENTITY:-}"
 echo "== Signing (${identity:-ad hoc})"
+touch "$app"
 codesign --force --deep --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"
 archs="$(lipo -archs "$app/Contents/MacOS/Torqwave")"
 [ "$archs" = "x86_64 arm64" ] || { echo "expected a universal app (x86_64 arm64), got: $archs" >&2; exit 1; }
 echo "$archs"
+for half in arm64 x86_64; do
+    minos="$(otool -arch "$half" -l "$app/Contents/MacOS/Torqwave" | awk '/minos/{print $2; exit}')"
+    [ "$minos" = "13.0" ] || { echo "expected minos 13.0 for $half, got: ${minos:-unknown}" >&2; exit 1; }
+done
+echo "minos: 13.0 (arm64 + x86_64)"
 
 if [ "$tests" = 1 ]; then
     arch -x86_64 /usr/bin/true 2>/dev/null || { echo "the Intel half's tests need Rosetta (softwareupdate --install-rosetta)" >&2; exit 1; }

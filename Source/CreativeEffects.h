@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BuiltInEffects.h"
+#include <tq/Fft.h>
 #include "Oversampling.h"
 
 namespace BuiltInEffects
@@ -16,16 +17,16 @@ namespace BuiltInEffects
     constexpr const char* vocoderId          = "torqwave:vocoder";
     constexpr const char* spectralFreezeId   = "torqwave:spectral-freeze";
 
-    juce::PluginDescription delayDescription();
-    juce::PluginDescription distortionDescription();
-    juce::PluginDescription autoFilterDescription();
-    juce::PluginDescription volumeShaperDescription();
-    juce::PluginDescription noiseGateDescription();
-    juce::PluginDescription tremoloDescription();
-    juce::PluginDescription frequencyShifterDescription();
-    juce::PluginDescription shimmerDelayDescription();
-    juce::PluginDescription vocoderDescription();
-    juce::PluginDescription spectralFreezeDescription();
+    torq::PluginDescription delayDescription();
+    torq::PluginDescription distortionDescription();
+    torq::PluginDescription autoFilterDescription();
+    torq::PluginDescription volumeShaperDescription();
+    torq::PluginDescription noiseGateDescription();
+    torq::PluginDescription tremoloDescription();
+    torq::PluginDescription frequencyShifterDescription();
+    torq::PluginDescription shimmerDelayDescription();
+    torq::PluginDescription vocoderDescription();
+    torq::PluginDescription spectralFreezeDescription();
 
     /** Tempo-synced or free stereo / ping-pong / tape delay with feedback filtering, tape wow/drive,
         and input-triggered ducking of the wet signal. */
@@ -36,16 +37,16 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
 
     private:
-        juce::AudioParameterChoice *mode = nullptr, *division = nullptr;
-        juce::AudioParameterBool* sync = nullptr;
-        juce::AudioParameterFloat *timeMs = nullptr, *offset = nullptr, *feedback = nullptr;
-        juce::AudioParameterFloat *lowCut = nullptr, *highCut = nullptr;
-        juce::AudioParameterFloat *wow = nullptr, *drive = nullptr, *ducking = nullptr;
-        juce::AudioParameterFloat *width = nullptr, *mix = nullptr;
+        torq::AudioParameterChoice *mode = nullptr, *division = nullptr;
+        torq::AudioParameterBool* sync = nullptr;
+        torq::AudioParameterFloat *timeMs = nullptr, *offset = nullptr, *feedback = nullptr;
+        torq::AudioParameterFloat *lowCut = nullptr, *highCut = nullptr;
+        torq::AudioParameterFloat *wow = nullptr, *drive = nullptr, *ducking = nullptr;
+        torq::AudioParameterFloat *width = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         std::array<std::vector<float>, 2> lines;
@@ -55,7 +56,7 @@ namespace BuiltInEffects
         float smoothDelayL = 12000.0f, smoothDelayR = 12000.0f;
         float duckEnv = 0.0f;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
     };
 
     /** Multi-mode distortion, saturation, wavefolder and bitcrusher with optional 4x oversampling,
@@ -67,12 +68,12 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        juce::AudioParameterChoice *mode = nullptr, *oversample = nullptr;
-        juce::AudioParameterFloat *driveDb = nullptr, *bias = nullptr, *bits = nullptr, *downsample = nullptr;
-        juce::AudioParameterFloat *preHp = nullptr, *postLp = nullptr, *outputDb = nullptr, *mix = nullptr;
+        torq::AudioParameterChoice *mode = nullptr, *oversample = nullptr;
+        torq::AudioParameterFloat *driveDb = nullptr, *bias = nullptr, *bits = nullptr, *downsample = nullptr;
+        torq::AudioParameterFloat *preHp = nullptr, *postLp = nullptr, *outputDb = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         std::array<Oversampler4, 2> oversamplers;
@@ -82,7 +83,7 @@ namespace BuiltInEffects
         std::array<float, 2> holdCounter {};
         std::array<float, 2> dcIn {}, dcOut {};
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DistortionProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DistortionProcessor)
     };
 
     /** Resonant state-variable / comb auto-filter driven by a tempo-synced LFO and an audio envelope
@@ -94,7 +95,7 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         struct SvfStage
@@ -103,24 +104,24 @@ namespace BuiltInEffects
             void clear() noexcept { ic1 = ic2 = 0.0f; }
         };
 
-        juce::AudioParameterChoice *filterType = nullptr, *lfoShape = nullptr, *division = nullptr;
-        juce::AudioParameterBool *sync = nullptr, *sidechain = nullptr;
-        juce::AudioParameterFloat *cutoff = nullptr, *resonance = nullptr, *drive = nullptr;
-        juce::AudioParameterFloat *lfoRate = nullptr, *lfoDepth = nullptr, *stereoPhase = nullptr;
-        juce::AudioParameterFloat *envAmount = nullptr, *envAttack = nullptr, *envRelease = nullptr, *mix = nullptr;
+        torq::AudioParameterChoice *filterType = nullptr, *lfoShape = nullptr, *division = nullptr;
+        torq::AudioParameterBool *sync = nullptr, *sidechain = nullptr;
+        torq::AudioParameterFloat *cutoff = nullptr, *resonance = nullptr, *drive = nullptr;
+        torq::AudioParameterFloat *lfoRate = nullptr, *lfoDepth = nullptr, *stereoPhase = nullptr;
+        torq::AudioParameterFloat *envAmount = nullptr, *envAttack = nullptr, *envRelease = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         double lfoPhase = 0.0;
         float envLevel = 0.0f;
         float shValueL = 0.0f, shValueR = 0.0f;
         int lastCycleL = -1, lastCycleR = -1;
-        juce::uint32 rng = 0x51a7f329u;
+        torq::uint32 rng = 0x51a7f329u;
         std::array<SvfStage, 2> stage1 {}, stage2 {};
         std::array<std::vector<float>, 2> combLines;
         std::array<int, 2> combWrite {};
         std::array<float, 2> combDamp {};
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AutoFilterProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AutoFilterProcessor)
     };
 
     /** Tempo-synced rhythmic volume shaper / sidechain pump with preset curves, custom 8-step curve,
@@ -134,23 +135,23 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         float curveGainAt (double phase) const noexcept;
 
-        juce::AudioParameterChoice *shape = nullptr, *division = nullptr;
-        juce::AudioParameterBool* sync = nullptr;
-        juce::AudioParameterFloat *rateHz = nullptr, *depth = nullptr, *smoothMs = nullptr;
-        juce::AudioParameterFloat *phaseOffset = nullptr, *splitHz = nullptr, *mix = nullptr;
-        std::array<juce::AudioParameterFloat*, numSteps> steps {};
+        torq::AudioParameterChoice *shape = nullptr, *division = nullptr;
+        torq::AudioParameterBool* sync = nullptr;
+        torq::AudioParameterFloat *rateHz = nullptr, *depth = nullptr, *smoothMs = nullptr;
+        torq::AudioParameterFloat *phaseOffset = nullptr, *splitHz = nullptr, *mix = nullptr;
+        std::array<torq::AudioParameterFloat*, numSteps> steps {};
 
         double rate = 48000.0;
         double freePhase = 0.0;
         float smoothedGain = 1.0f;
         std::array<float, 2> splitLp {};
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VolumeShaperProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VolumeShaperProcessor)
     };
 
     /** Live noise gate with hysteresis, hold, floor range, sidechain filtering, external key input,
@@ -162,17 +163,17 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         bool linksChannels() const override { return true; }
-        bool processLinked (juce::AudioBuffer<float>&) override;
+        bool processLinked (torq::AudioBuffer<float>&) override;
 
     private:
-        void processInternal (juce::AudioBuffer<float>& main, const juce::AudioBuffer<float>* key);
+        void processInternal (torq::AudioBuffer<float>& main, const torq::AudioBuffer<float>* key);
 
-        juce::AudioParameterFloat *thresholdDb = nullptr, *hysteresisDb = nullptr, *rangeDb = nullptr;
-        juce::AudioParameterFloat *attackMs = nullptr, *holdMs = nullptr, *releaseMs = nullptr;
-        juce::AudioParameterFloat *scHp = nullptr, *scLp = nullptr;
-        juce::AudioParameterBool *sidechain = nullptr, *flip = nullptr;
+        torq::AudioParameterFloat *thresholdDb = nullptr, *hysteresisDb = nullptr, *rangeDb = nullptr;
+        torq::AudioParameterFloat *attackMs = nullptr, *holdMs = nullptr, *releaseMs = nullptr;
+        torq::AudioParameterFloat *scHp = nullptr, *scLp = nullptr;
+        torq::AudioParameterBool *sidechain = nullptr, *flip = nullptr;
 
         double rate = 48000.0;
         bool open = false;
@@ -180,7 +181,7 @@ namespace BuiltInEffects
         float gain = 0.0f;
         float scHpState = 0.0f, scLpState = 0.0f;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NoiseGateProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NoiseGateProcessor)
     };
 
     /** Tempo-synced or free stereo tremolo and auto-panner (stereo phase 0 deg = tremolo, 180 deg = auto-pan). */
@@ -191,21 +192,21 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        juce::AudioParameterChoice *shape = nullptr, *division = nullptr;
-        juce::AudioParameterBool* sync = nullptr;
-        juce::AudioParameterFloat *rateHz = nullptr, *depth = nullptr, *stereoPhase = nullptr, *smooth = nullptr;
+        torq::AudioParameterChoice *shape = nullptr, *division = nullptr;
+        torq::AudioParameterBool* sync = nullptr;
+        torq::AudioParameterFloat *rateHz = nullptr, *depth = nullptr, *stereoPhase = nullptr, *smooth = nullptr;
 
         double rate = 48000.0;
         double phase = 0.0;
         std::array<float, 2> smoothed { 1.0f, 1.0f };
         std::array<float, 2> shVal { 0.5f, 0.5f };
         std::array<int, 2> lastCycle { -1, -1 };
-        juce::uint32 rng = 0x3b71a9c5u;
+        torq::uint32 rng = 0x3b71a9c5u;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TremoloProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TremoloProcessor)
     };
 
     /** Clean-room Bode single-sideband Frequency Shifter using a 12-pole all-pass Hilbert network
@@ -217,7 +218,7 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         struct AllPass
@@ -246,16 +247,16 @@ namespace BuiltInEffects
             }
         };
 
-        juce::AudioParameterChoice* mode = nullptr;
-        juce::AudioParameterFloat *shiftHz = nullptr, *fineHz = nullptr, *feedback = nullptr;
-        juce::AudioParameterFloat *lfoRate = nullptr, *lfoDepth = nullptr, *mix = nullptr;
+        torq::AudioParameterChoice* mode = nullptr;
+        torq::AudioParameterFloat *shiftHz = nullptr, *fineHz = nullptr, *feedback = nullptr;
+        torq::AudioParameterFloat *lfoRate = nullptr, *lfoDepth = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         double oscPhase = 0.0, lfoPhase = 0.0;
         std::array<HilbertChannel, 2> hilbert {};
         std::array<float, 2> fbState {};
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FrequencyShifterProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FrequencyShifterProcessor)
     };
 
     /** Clean-room Granular / Shimmer Feedback Delay with dual Hann-windowed pitch-shifting grains,
@@ -267,15 +268,15 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
 
     private:
-        juce::AudioParameterBool* sync = nullptr;
-        juce::AudioParameterChoice* division = nullptr;
-        juce::AudioParameterFloat *timeMs = nullptr, *pitchSt = nullptr, *grainMs = nullptr;
-        juce::AudioParameterFloat *feedback = nullptr, *dampHz = nullptr, *diffusion = nullptr;
-        juce::AudioParameterFloat *spread = nullptr, *mix = nullptr;
+        torq::AudioParameterBool* sync = nullptr;
+        torq::AudioParameterChoice* division = nullptr;
+        torq::AudioParameterFloat *timeMs = nullptr, *pitchSt = nullptr, *grainMs = nullptr;
+        torq::AudioParameterFloat *feedback = nullptr, *dampHz = nullptr, *diffusion = nullptr;
+        torq::AudioParameterFloat *spread = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         std::array<std::vector<float>, 2> delayLines;
@@ -286,7 +287,7 @@ namespace BuiltInEffects
         std::array<std::array<float, 257>, 2> diffBuf {};
         std::array<int, 2> diffPos {};
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShimmerDelayProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShimmerDelayProcessor)
     };
 
     /** Clean-room 24-band live filterbank Vocoder with internal Saw/Pulse/Noise chord carrier
@@ -301,8 +302,8 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-        bool processLinked (juce::AudioBuffer<float>&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
+        bool processLinked (torq::AudioBuffer<float>&) override;
 
     private:
         struct BandFilter
@@ -335,13 +336,13 @@ namespace BuiltInEffects
             }
         };
 
-        void processInternal (juce::AudioBuffer<float>& main, const juce::AudioBuffer<float>* carrierBus);
+        void processInternal (torq::AudioBuffer<float>& main, const torq::AudioBuffer<float>* carrierBus);
         void updateBands();
 
-        juce::AudioParameterChoice *carrier = nullptr, *chord = nullptr;
-        juce::AudioParameterFloat *pitch = nullptr, *detune = nullptr, *formant = nullptr;
-        juce::AudioParameterFloat *attackMs = nullptr, *releaseMs = nullptr;
-        juce::AudioParameterFloat *sibilance = nullptr, *mix = nullptr;
+        torq::AudioParameterChoice *carrier = nullptr, *chord = nullptr;
+        torq::AudioParameterFloat *pitch = nullptr, *detune = nullptr, *formant = nullptr;
+        torq::AudioParameterFloat *attackMs = nullptr, *releaseMs = nullptr;
+        torq::AudioParameterFloat *sibilance = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
         std::array<float, numBands> bandG {};
@@ -350,9 +351,9 @@ namespace BuiltInEffects
         std::array<std::array<BandFilter, numBands>, 2> carFilters {};
         std::array<double, 6> oscPhase {};
         float hpState = 0.0f;
-        juce::uint32 rng = 0x91e10da5u;
+        torq::uint32 rng = 0x91e10da5u;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VocoderProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VocoderProcessor)
     };
 
     /** Clean-room live STFT Spectral Freeze & Blur processor (2048-pt 4x overlap-add Hann window)
@@ -370,24 +371,24 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
 
     private:
         void processFrame (int ch, bool frozen, float blurCoeff, float shiftRatio, float tiltSlope);
 
-        juce::AudioParameterBool* freeze = nullptr;
-        juce::AudioParameterFloat *blur = nullptr, *shiftSt = nullptr, *tilt = nullptr, *mix = nullptr;
+        torq::AudioParameterBool* freeze = nullptr;
+        torq::AudioParameterFloat *blur = nullptr, *shiftSt = nullptr, *tilt = nullptr, *mix = nullptr;
 
         double rate = 48000.0;
-        juce::dsp::FFT fft { fftOrder };
+        tq::Fft fft { fftOrder };
         std::array<float, fftSize> window {};
         std::array<std::array<float, fftSize>, 2> inRing {}, outRing {}, dryRing {};
         std::array<std::array<float, numBins>, 2> storedMag {}, prevInPhase {}, synthPhase {};
         std::array<std::complex<float>, fftSize> timeBuf {}, freqBuf {}, modBuf {};
         int ringPos = 0, hopCount = 0;
-        juce::uint32 rng = 0x51a7c391u;
+        torq::uint32 rng = 0x51a7c391u;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectralFreezeProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectralFreezeProcessor)
     };
 }

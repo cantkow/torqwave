@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Four times oversampling round a waveshaper: the signal is raised to four times the rate through a
     windowed-sinc low-pass (taps long at the high rate, a Kaiser window, cut at the original Nyquist),

@@ -10,9 +10,9 @@ namespace TimeFormat
 
         std::atomic<Kind> current { Kind::minutesSeconds };
 
-        juce::ChangeBroadcaster& changes()
+        torq::ChangeBroadcaster& changes()
         {
-            static juce::ChangeBroadcaster b;
+            static torq::ChangeBroadcaster b;
             return b;
         }
 
@@ -34,24 +34,24 @@ namespace TimeFormat
         }
 
         /** The real frame of timecode a sample position falls in. */
-        juce::int64 timecodeFrame (juce::int64 samples, double sampleRate, Kind kind)
+        torq::int64 timecodeFrame (torq::int64 samples, double sampleRate, Kind kind)
         {
-            return (juce::int64) std::floor ((double) juce::jmax ((juce::int64) 0, samples) / sampleRate * framesPerSecond (kind) + epsilon);
+            return (torq::int64) std::floor ((double) torq::jmax ((torq::int64) 0, samples) / sampleRate * framesPerSecond (kind) + epsilon);
         }
 
         /** The first sample position in a real frame of timecode. */
-        juce::int64 sampleOfFrame (juce::int64 frame, double sampleRate, Kind kind)
+        torq::int64 sampleOfFrame (torq::int64 frame, double sampleRate, Kind kind)
         {
-            return (juce::int64) std::ceil ((double) frame * sampleRate / framesPerSecond (kind) - epsilon);
+            return (torq::int64) std::ceil ((double) frame * sampleRate / framesPerSecond (kind) - epsilon);
         }
 
-        juce::String twoDigits (juce::int64 v)
+        torq::String twoDigits (torq::int64 v)
         {
-            return juce::String (v).paddedLeft ('0', 2);
+            return torq::String (v).paddedLeft ('0', 2);
         }
 
         /** hh:mm:ss:ff from the counted frames of a kind, hours left out when withHours is false and there are none. */
-        juce::String timecode (juce::int64 counted, Kind kind, bool withHours)
+        torq::String timecode (torq::int64 counted, Kind kind, bool withHours)
         {
             const auto fps = nominalFps (kind);
             const auto hours = counted / (3600 * fps);
@@ -60,13 +60,13 @@ namespace TimeFormat
             return withHours || hours > 0 ? twoDigits (hours) + ":" + rest : rest;
         }
 
-        juce::String minutesSeconds (juce::int64 frames, double sampleRate)
+        torq::String minutesSeconds (torq::int64 frames, double sampleRate)
         {
-            const auto ms = (juce::int64) std::llround ((double) juce::jmax ((juce::int64) 0, frames) / sampleRate * 1000.0);
+            const auto ms = (torq::int64) std::llround ((double) torq::jmax ((torq::int64) 0, frames) / sampleRate * 1000.0);
             const auto minutes = ms / 60000, hours = minutes / 60;
-            const auto rest = juce::String::formatted ("%02d.%03d", (int) ((ms / 1000) % 60), (int) (ms % 1000));
-            return hours > 0 ? juce::String::formatted ("%d:%02d:", (int) hours, (int) (minutes % 60)) + rest
-                             : juce::String ((int) minutes) + ":" + rest;
+            const auto rest = torq::String::formatted ("%02d.%03d", (int) ((ms / 1000) % 60), (int) (ms % 1000));
+            return hours > 0 ? torq::String::formatted ("%d:%02d:", (int) hours, (int) (minutes % 60)) + rest
+                             : torq::String ((int) minutes) + ":" + rest;
         }
 
         int decimalsFor (double secondsPerTick)
@@ -74,7 +74,7 @@ namespace TimeFormat
             return secondsPerTick >= 1.0 ? 0 : secondsPerTick >= 0.1 ? 1 : secondsPerTick >= 0.01 ? 2 : 3;
         }
 
-        std::optional<juce::int64> wholeNumber (const juce::String& part)
+        std::optional<torq::int64> wholeNumber (const torq::String& part)
         {
             const auto t = part.trim();
 
@@ -85,18 +85,18 @@ namespace TimeFormat
         }
     }
 
-    juce::StringArray names()
+    torq::StringArray names()
     {
         return { "Minutes and Seconds", "Decimal Seconds", "Samples", "SMPTE 23.976 fps", "SMPTE 24 fps", "SMPTE 25 fps", "SMPTE 29.97 fps Drop", "SMPTE 29.97 fps", "SMPTE 30 fps" };
     }
 
-    juce::String key (Kind kind)
+    torq::String key (Kind kind)
     {
-        static const juce::StringArray keys { "minutesSeconds", "decimalSeconds", "samples", "smpte23976", "smpte24", "smpte25", "smpte2997drop", "smpte2997", "smpte30" };
-        return keys[juce::jlimit (0, keys.size() - 1, (int) kind)];
+        static const torq::StringArray keys { "minutesSeconds", "decimalSeconds", "samples", "smpte23976", "smpte24", "smpte25", "smpte2997drop", "smpte2997", "smpte30" };
+        return keys[torq::jlimit (0, keys.size() - 1, (int) kind)];
     }
 
-    Kind fromKey (const juce::String& k)
+    Kind fromKey (const torq::String& k)
     {
         for (int i = 0; i < (int) Kind::count; ++i)
             if (key ((Kind) i) == k)
@@ -136,9 +136,9 @@ namespace TimeFormat
         changes().sendChangeMessage();
     }
 
-    juce::ChangeBroadcaster& broadcaster()   { return changes(); }
+    torq::ChangeBroadcaster& broadcaster()   { return changes(); }
 
-    juce::int64 dropFrameCount (juce::int64 frames)
+    torq::int64 dropFrameCount (torq::int64 frames)
     {
         // 17,982 real frames in ten minutes; 18 frames dropped in them, 2 at each minute but the
         // first.
@@ -146,23 +146,23 @@ namespace TimeFormat
         return frames + 18 * tenMinutes + (into >= 2 ? 2 * ((into - 2) / 1798) : 0);
     }
 
-    juce::int64 fromDropFrameCount (juce::int64 counted)
+    torq::int64 fromDropFrameCount (torq::int64 counted)
     {
         const auto minutes = counted / 1800;
         return counted - 2 * (minutes - minutes / 10);
     }
 
-    juce::String format (juce::int64 frames, double sampleRate, Kind kind)
+    torq::String format (torq::int64 frames, double sampleRate, Kind kind)
     {
         if (sampleRate <= 0.0)
             return "-";
 
-        frames = juce::jmax ((juce::int64) 0, frames);
+        frames = torq::jmax ((torq::int64) 0, frames);
 
         switch (kind)
         {
-            case Kind::decimalSeconds: return juce::String ((double) frames / sampleRate, 3);
-            case Kind::samples:        return juce::String (frames);
+            case Kind::decimalSeconds: return torq::String ((double) frames / sampleRate, 3);
+            case Kind::samples:        return torq::String (frames);
             case Kind::minutesSeconds:
             case Kind::count:          return minutesSeconds (frames, sampleRate);
             case Kind::smpte23976:
@@ -177,7 +177,7 @@ namespace TimeFormat
         return timecode (isDropFrame (kind) ? dropFrameCount (frame) : frame, kind, true);
     }
 
-    std::optional<juce::int64> parse (const juce::String& typed, double sampleRate, Kind kind)
+    std::optional<torq::int64> parse (const torq::String& typed, double sampleRate, Kind kind)
     {
         const auto text = typed.trim();
 
@@ -190,7 +190,7 @@ namespace TimeFormat
         if (! isSmpte (kind))
         {
             // Seconds, m:ss or h:mm:ss, with a fraction on the last part.
-            const auto parts = juce::StringArray::fromTokens (text.endsWithIgnoreCase ("s") ? text.dropLastCharacters (1) : text, ":", {});
+            const auto parts = torq::StringArray::fromTokens (text.endsWithIgnoreCase ("s") ? text.dropLastCharacters (1) : text, ":", {});
 
             if (parts.size() < 1 || parts.size() > 3)
                 return std::nullopt;
@@ -208,7 +208,7 @@ namespace TimeFormat
                 total = total * 60.0 + t.getDoubleValue();
             }
 
-            return (juce::int64) std::llround (total * sampleRate);
+            return (torq::int64) std::llround (total * sampleRate);
         }
 
         const auto counted = parseCounted (text, kind);
@@ -221,20 +221,20 @@ namespace TimeFormat
 
     int countedFps (Kind kind)   { return nominalFps (kind); }
 
-    juce::String countedText (juce::int64 counted, Kind kind)
+    torq::String countedText (torq::int64 counted, Kind kind)
     {
-        return isSmpte (kind) ? timecode (juce::jmax ((juce::int64) 0, counted), kind, true) : juce::String();
+        return isSmpte (kind) ? timecode (torq::jmax ((torq::int64) 0, counted), kind, true) : torq::String();
     }
 
-    std::optional<juce::int64> parseCounted (const juce::String& text, Kind kind)
+    std::optional<torq::int64> parseCounted (const torq::String& text, Kind kind)
     {
         // Timecode: hh:mm:ss:ff, or mm:ss:ff; the frames may follow a semicolon.
-        const auto parts = juce::StringArray::fromTokens (text.trim(), ":;", {});
+        const auto parts = torq::StringArray::fromTokens (text.trim(), ":;", {});
 
         if (! isSmpte (kind) || parts.size() < 3 || parts.size() > 4)
             return std::nullopt;
 
-        std::array<juce::int64, 4> values { 0, 0, 0, 0 };   // hours, minutes, seconds, frames
+        std::array<torq::int64, 4> values { 0, 0, 0, 0 };   // hours, minutes, seconds, frames
 
         for (int i = 0; i < parts.size(); ++i)
         {
@@ -286,20 +286,20 @@ namespace TimeFormat
         return candidates.back();
     }
 
-    juce::String rulerLabel (double seconds, double secondsPerTick, double sampleRate, Kind kind)
+    torq::String rulerLabel (double seconds, double secondsPerTick, double sampleRate, Kind kind)
     {
-        seconds = juce::jmax (0.0, seconds);
+        seconds = torq::jmax (0.0, seconds);
 
         switch (kind)
         {
-            case Kind::decimalSeconds: return juce::String (seconds, decimalsFor (secondsPerTick));
-            case Kind::samples:        return juce::String ((juce::int64) std::llround (seconds * sampleRate));
+            case Kind::decimalSeconds: return torq::String (seconds, decimalsFor (secondsPerTick));
+            case Kind::samples:        return torq::String ((torq::int64) std::llround (seconds * sampleRate));
             case Kind::minutesSeconds:
             case Kind::count:
             {
                 const auto mins = (int) (seconds / 60.0);
                 const auto secs = seconds - mins * 60.0;
-                return juce::String (mins) + ":" + (secs < 10.0 ? "0" : "") + juce::String (secs, decimalsFor (secondsPerTick));
+                return torq::String (mins) + ":" + (secs < 10.0 ? "0" : "") + torq::String (secs, decimalsFor (secondsPerTick));
             }
             case Kind::smpte23976:
             case Kind::smpte24:
@@ -309,7 +309,7 @@ namespace TimeFormat
             case Kind::smpte30:        break;
         }
 
-        const auto frame = (juce::int64) std::floor (seconds * framesPerSecond (kind) + epsilon);
+        const auto frame = (torq::int64) std::floor (seconds * framesPerSecond (kind) + epsilon);
         return timecode (isDropFrame (kind) ? dropFrameCount (frame) : frame, kind, false);
     }
 
@@ -317,22 +317,22 @@ namespace TimeFormat
     namespace
     {
         /** Real frames from counted ones, and back, at a kind's rate. */
-        juce::int64 realOf (juce::int64 counted, Kind kind)   { return isDropFrame (kind) ? fromDropFrameCount (counted) : counted; }
-        juce::int64 countedOf (juce::int64 real, Kind kind)   { return isDropFrame (kind) ? dropFrameCount (real) : real; }
+        torq::int64 realOf (torq::int64 counted, Kind kind)   { return isDropFrame (kind) ? fromDropFrameCount (counted) : counted; }
+        torq::int64 countedOf (torq::int64 real, Kind kind)   { return isDropFrame (kind) ? dropFrameCount (real) : real; }
 
         /** The real frames in a day of timecode. */
-        juce::int64 realPerDay (Kind kind)                    { return realOf ((juce::int64) 24 * 3600 * nominalFps (kind), kind); }
+        torq::int64 realPerDay (Kind kind)                    { return realOf ((torq::int64) 24 * 3600 * nominalFps (kind), kind); }
 
         /** The timecode of the real frame `frame` frames on from the start, through midnight. */
-        juce::String fromStart (juce::int64 frame, const Timecode& tc, bool withHours)
+        torq::String fromStart (torq::int64 frame, const Timecode& tc, bool withHours)
         {
             const auto day = realPerDay (tc.rate);
-            const auto real = ((realOf (juce::jmax ((juce::int64) 0, tc.start), tc.rate) + frame) % day + day) % day;
+            const auto real = ((realOf (torq::jmax ((torq::int64) 0, tc.start), tc.rate) + frame) % day + day) % day;
             return timecode (countedOf (real, tc.rate), tc.rate, withHours);
         }
     }
 
-    juce::String format (juce::int64 frames, double sampleRate, const Timecode& tc)
+    torq::String format (torq::int64 frames, double sampleRate, const Timecode& tc)
     {
         if (! tc.isSet())
             return format (frames, sampleRate);
@@ -343,7 +343,7 @@ namespace TimeFormat
         return fromStart (timecodeFrame (frames, sampleRate, tc.rate), tc, true);
     }
 
-    std::optional<juce::int64> parse (const juce::String& text, double sampleRate, const Timecode& tc)
+    std::optional<torq::int64> parse (const torq::String& text, double sampleRate, const Timecode& tc)
     {
         if (! tc.isSet())
             return parse (text, sampleRate);
@@ -354,7 +354,7 @@ namespace TimeFormat
             return std::nullopt;
 
         const auto day = realPerDay (tc.rate);
-        const auto real = ((realOf (*counted, tc.rate) - realOf (juce::jmax ((juce::int64) 0, tc.start), tc.rate)) % day + day) % day;
+        const auto real = ((realOf (*counted, tc.rate) - realOf (torq::jmax ((torq::int64) 0, tc.start), tc.rate)) % day + day) % day;
         return sampleOfFrame (real, sampleRate, tc.rate);
     }
 
@@ -363,12 +363,12 @@ namespace TimeFormat
         return rulerTick (secondsPerPixel, sampleRate, tc.isSet() ? tc.rate : get(), minPixels);
     }
 
-    juce::String rulerLabel (double seconds, double secondsPerTick, double sampleRate, const Timecode& tc)
+    torq::String rulerLabel (double seconds, double secondsPerTick, double sampleRate, const Timecode& tc)
     {
         if (! tc.isSet())
             return rulerLabel (seconds, secondsPerTick, sampleRate);
 
-        return fromStart ((juce::int64) std::floor (juce::jmax (0.0, seconds) * framesPerSecond (tc.rate) + epsilon), tc, false);
+        return fromStart ((torq::int64) std::floor (torq::jmax (0.0, seconds) * framesPerSecond (tc.rate) + epsilon), tc, false);
     }
 
     std::optional<Kind> kindForFrameRate (double fps, bool dropFrame)

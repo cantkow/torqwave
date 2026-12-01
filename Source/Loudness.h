@@ -22,19 +22,19 @@ namespace Loudness
     };
 
     /** Measures frames [start, end) of the snapshot. progress gets 0..1 and returns false to cancel. */
-    std::optional<Result> measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    std::optional<Result> measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                    const std::function<bool (float)>& progress = {});
 
     /** For a buffer (tests). */
-    Result measure (const juce::AudioBuffer<float>&, double sampleRate);
+    Result measure (const torq::AudioBuffer<float>&, double sampleRate);
 
     /** The K-weighted power of frames [start, end) in steps of stepFrames (the last one may be
         shorter), summed over channels with BS.1770's weights: -0.691 + 10 log10 of a mean of
         these is loudness in LUFS. Outside the snapshot counts as silence. progress as above;
         nothing when cancelled. */
-    std::optional<std::vector<double>> stepPowers (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    std::optional<std::vector<double>> stepPowers (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                                    int stepFrames, const std::function<bool (float)>& progress = {});
 
     /** "-23.0 LUFS", or "-inf" when there is nothing above the gate. */
-    juce::String format (double value, const juce::String& unit);
+    torq::String format (double value, const torq::String& unit);
 }

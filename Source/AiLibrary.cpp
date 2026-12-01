@@ -10,21 +10,21 @@ namespace Ai
 {
 namespace
 {
-    bool isBuiltIn (const juce::PluginDescription& d, const char* id)
+    bool isBuiltIn (const torq::PluginDescription& d, const char* id)
     {
         return d.fileOrIdentifier == id && d.pluginFormatName == BuiltInEffects::formatName;
     }
 
-    juce::StringArray wordsOf (const juce::String& text)
+    torq::StringArray wordsOf (const torq::String& text)
     {
-        juce::StringArray words;
+        torq::StringArray words;
         words.addTokens (text.toLowerCase(), " \t,;:/()-_", {});
         words.removeEmptyStrings();
         return words;
     }
 
     /** How many letters must be changed, added or taken out to turn one string into the other. */
-    int editDistance (const juce::String& from, const juce::String& to)
+    int editDistance (const torq::String& from, const torq::String& to)
     {
         const auto a = from.toUTF32(), b = to.toUTF32();
         const auto n = from.length(), m = to.length();
@@ -41,7 +41,7 @@ namespace
             for (int j = 1; j <= m; ++j)
             {
                 const auto above = row[(size_t) j];
-                row[(size_t) j] = juce::jmin (above + 1, row[(size_t) j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                row[(size_t) j] = torq::jmin (above + 1, row[(size_t) j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
                 diagonal = above;
             }
         }
@@ -51,7 +51,7 @@ namespace
 }
 
 //==============================================================================
-std::vector<FactorySound> FactorySounds::of (const juce::PluginDescription& d)
+std::vector<FactorySound> FactorySounds::of (const torq::PluginDescription& d)
 {
     std::vector<FactorySound> sounds;
 
@@ -79,9 +79,9 @@ std::vector<FactorySound> FactorySounds::of (const juce::PluginDescription& d)
     return sounds;
 }
 
-std::optional<juce::MemoryBlock> FactorySounds::stateOf (const juce::PluginDescription& d, const juce::String& name)
+std::optional<torq::MemoryBlock> FactorySounds::stateOf (const torq::PluginDescription& d, const torq::String& name)
 {
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
 
     if (isBuiltIn (d, BuiltInEffects::basicSynthId))
     {
@@ -132,7 +132,7 @@ std::optional<juce::MemoryBlock> FactorySounds::stateOf (const juce::PluginDescr
 }
 
 //==============================================================================
-juce::StringArray nearestNames (const juce::StringArray& names, const juce::String& wanted, int most)
+torq::StringArray nearestNames (const torq::StringArray& names, const torq::String& wanted, int most)
 {
     struct Scored
     {
@@ -161,7 +161,7 @@ juce::StringArray nearestNames (const juce::StringArray& names, const juce::Stri
         return a.shared != b.shared ? a.shared > b.shared : a.distance != b.distance ? a.distance < b.distance : a.index < b.index;
     });
 
-    juce::StringArray nearest;
+    torq::StringArray nearest;
 
     for (auto& s : scored)
         if (nearest.size() < most)
@@ -170,10 +170,10 @@ juce::StringArray nearestNames (const juce::StringArray& names, const juce::Stri
     return nearest;
 }
 
-bool hasWords (const juce::String& text, const juce::String& search)
+bool hasWords (const torq::String& text, const torq::String& search)
 {
     const auto lower = text.toLowerCase();
-    juce::StringArray words;
+    torq::StringArray words;
     words.addTokens (search.toLowerCase(), " ", {});
     words.removeEmptyStrings();
 
@@ -188,11 +188,11 @@ bool hasWords (const juce::String& text, const juce::String& search)
 Library Library::standard()
 {
     Library l;
-    l.factorySounds = [] (const juce::PluginDescription& d) { return FactorySounds::of (d); };
+    l.factorySounds = [] (const torq::PluginDescription& d) { return FactorySounds::of (d); };
     l.sequencePresets = [] { return SequenceLibrary (SequenceLibrary::factoryFolder()).scan(); };
     l.transposeDrops = SequenceLibrary::transposesDrops();
     l.drumMapNames = [] { return DrumMaps::userStore().names(); };
-    l.drumMap = [] (const juce::String& name) { return DrumMaps::userStore().load (name); };
+    l.drumMap = [] (const torq::String& name) { return DrumMaps::userStore().load (name); };
     return l;
 }
 }

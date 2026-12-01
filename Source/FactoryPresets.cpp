@@ -12,7 +12,7 @@ namespace EffectPresets
 {
 namespace
 {
-    using Table = std::map<juce::String, std::vector<Factory>>;
+    using Table = std::map<torq::String, std::vector<Factory>>;
 
     /** A curve given at the ten octave bands (31.5 Hz to 16 kHz), read at any frequency along a
         straight line between them in octaves, flat beyond the ends. */
@@ -63,7 +63,7 @@ namespace
             Values v;
 
             for (size_t i = 0; i < centres.size(); ++i)
-                v["band" + juce::String ((int) i + 1)] = std::round (curveAt (octaves, centres[i]) * 10.0) / 10.0;
+                v["band" + torq::String ((int) i + 1)] = std::round (curveAt (octaves, centres[i]) * 10.0) / 10.0;
 
             out.push_back ({ name, std::move (v) });
         }
@@ -80,7 +80,7 @@ namespace
 
         for (size_t i = 0; i < bands.size(); ++i)
         {
-            const auto n = "band" + juce::String ((int) i + 1);
+            const auto n = "band" + torq::String ((int) i + 1);
             v[n + "On"] = bands[i].on ? 1.0 : 0.0;
             v[n + "Type"] = bands[i].type;
             v[n + "Channel"] = 0.0;
@@ -105,9 +105,9 @@ namespace
         for (size_t b = 0; b < 5; ++b)
         {
             for (size_t i = 0; i < 10; ++i)
-                v["band" + juce::String ((int) b + 1) + names[i]] = b < bands.size() ? bands[b][i] : starts[b][i];
+                v["band" + torq::String ((int) b + 1) + names[i]] = b < bands.size() ? bands[b][i] : starts[b][i];
 
-            v["band" + juce::String ((int) b + 1) + "Channel"] = 0.0;
+            v["band" + torq::String ((int) b + 1) + "Channel"] = 0.0;
         }
 
         return v;
@@ -121,8 +121,8 @@ namespace
 
         for (size_t b = 0; b < 3; ++b)
         {
-            v[names[b] + juce::String ("Attack")] = bands[b][0];
-            v[names[b] + juce::String ("Sustain")] = bands[b][1];
+            v[names[b] + torq::String ("Attack")] = bands[b][0];
+            v[names[b] + torq::String ("Sustain")] = bands[b][1];
         }
 
         return v;
@@ -137,7 +137,7 @@ namespace
 
         for (size_t b = 0; b < 3; ++b)
             for (size_t s = 0; s < 3; ++s)
-                v[names[b] + juce::String (settings[s])] = bands[b][s];
+                v[names[b] + torq::String (settings[s])] = bands[b][s];
 
         return v;
     }
@@ -151,7 +151,7 @@ namespace
 
         for (size_t b = 0; b < 3; ++b)
             for (size_t s = 0; s < 5; ++s)
-                v[juce::String (names[b]) + settings[s]] = bands[b][s];
+                v[torq::String (names[b]) + settings[s]] = bands[b][s];
 
         return v;
     }
@@ -502,16 +502,16 @@ namespace
     }
 }
 
-const std::vector<Factory>& factory (const juce::String& effectKey)
+const std::vector<Factory>& factory (const torq::String& effectKey)
 {
     static const std::vector<Factory> none;
     const auto found = table().find (effectKey);
     return found != table().end() ? found->second : none;
 }
 
-juce::StringArray factoryKeys()
+torq::StringArray factoryKeys()
 {
-    juce::StringArray keys;
+    torq::StringArray keys;
 
     for (auto& [key, presets] : table())
         keys.add (key);

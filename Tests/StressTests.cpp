@@ -1,6 +1,6 @@
 // How many tracks the session's mix keeps up with. Not part of the suite: run it by hand with
 // TorqwaveTests --stress (a few minutes; nothing else heavy on the machine meanwhile).
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/OfflineRender.h"
@@ -15,8 +15,8 @@ namespace
 
     AudioDocument::Snapshot noise (int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (2, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -46,7 +46,7 @@ namespace
         return s;
     }
 
-    juce::PluginDescription builtIn (const char* id)
+    torq::PluginDescription builtIn (const char* id)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == id)
@@ -67,14 +67,14 @@ namespace
             for (auto& t : s.tracks)
                 for (auto* id : { BuiltInEffects::parametricEqId, BuiltInEffects::compressorId })
                 {
-                    juce::String error;
+                    torq::String error;
                     inserts.add (t.id, engine.pluginFormatManager.createPluginInstance (builtIn (id), rate, block, error));
                 }
 
-        juce::AudioBuffer<float> mix;
-        const auto start = juce::Time::getMillisecondCounterHiRes();
-        OfflineRender::mixSession (s, { 0, (juce::int64) seconds * (juce::int64) rate }, mix, &inserts, {});
-        const auto took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0;
+        torq::AudioBuffer<float> mix;
+        const auto start = torq::Time::getMillisecondCounterHiRes();
+        OfflineRender::mixSession (s, { 0, (torq::int64) seconds * (torq::int64) rate }, mix, &inserts, {});
+        const auto took = (torq::Time::getMillisecondCounterHiRes() - start) / 1000.0;
         return took > 0.0 ? seconds / took : 1.0e9;
     }
 }
@@ -95,7 +95,7 @@ void runStressTests (AudioEngine& engine)
         for (int n = 8; n <= 1024; n *= 2)
         {
             const auto x = speed (engine, n, effects, audio);
-            std::cout << "  " << juce::String (n).paddedLeft (' ', 5) << " tracks: " << juce::String (x, 2) << "x" << std::endl;
+            std::cout << "  " << torq::String (n).paddedLeft (' ', 5) << " tracks: " << torq::String (x, 2) << "x" << std::endl;
 
             if (x >= 2.0)
                 lastAbove2 = n;

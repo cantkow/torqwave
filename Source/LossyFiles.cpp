@@ -15,15 +15,15 @@ namespace
     template <typename Consume>
     bool forEachBlock (const AudioSnapshot& snapshot, const std::function<bool (float)>& progress, Consume&& consume)
     {
-        juce::AudioBuffer<float> buffer (snapshot.getNumChannels(), framesPerWrite);
+        torq::AudioBuffer<float> buffer (snapshot.getNumChannels(), framesPerWrite);
         const auto total = snapshot.getNumFrames();
 
-        for (juce::int64 pos = 0; pos < total; pos += framesPerWrite)
+        for (torq::int64 pos = 0; pos < total; pos += framesPerWrite)
         {
             if (progress != nullptr && ! progress ((float) ((double) pos / (double) total)))
                 return false;
 
-            const auto count = (int) juce::jmin ((juce::int64) framesPerWrite, total - pos);
+            const auto count = (int) torq::jmin ((torq::int64) framesPerWrite, total - pos);
             snapshot.read (buffer, 0, pos, count);
 
             if (! consume (buffer, count))
@@ -36,8 +36,8 @@ namespace
     void configureMp3 (lame_global_flags* g, int channels, double sampleRate, const Settings& settings)
     {
         lame_set_num_channels (g, channels);
-        lame_set_in_samplerate (g, juce::roundToInt (sampleRate));
-        lame_set_out_samplerate (g, juce::roundToInt (outputRate (sampleRate)));
+        lame_set_in_samplerate (g, torq::roundToInt (sampleRate));
+        lame_set_out_samplerate (g, torq::roundToInt (outputRate (sampleRate)));
         lame_set_mode (g, channels == 1 ? MONO : JOINT_STEREO);
         lame_set_quality (g, 2);
         lame_set_write_id3tag_automatic (g, 0);
@@ -55,7 +55,7 @@ namespace
         }
     }
 
-    juce::String writeMp3 (const AudioSnapshot& snapshot, double sampleRate, const juce::File& file, const Settings& settings,
+    torq::String writeMp3 (const AudioSnapshot& snapshot, double sampleRate, const torq::File& file, const Settings& settings,
                            const std::function<bool (float)>& progress, const FileInfo& info)
     {
         const auto channels = snapshot.getNumChannels();
@@ -83,7 +83,7 @@ namespace
         if (lame_init_params (g) < 0)
             return "The MP3 encoder refused these settings.";
 
-        juce::FileOutputStream out (file);
+        torq::FileOutputStream out (file);
 
         if (out.failedToOpen() || ! out.truncate().wasOk())
             return "Cannot write to " + file.getParentDirectory().getFullPathName();
@@ -97,7 +97,7 @@ namespace
         std::vector<unsigned char> encoded ((size_t) (framesPerWrite * 5 / 4 + 7200));
         auto failed = false;
 
-        const auto finished = forEachBlock (snapshot, progress, [&] (const juce::AudioBuffer<float>& buffer, int count)
+        const auto finished = forEachBlock (snapshot, progress, [&] (const torq::AudioBuffer<float>& buffer, int count)
         {
             const auto* left = buffer.getReadPointer (0);
             const auto* right = buffer.getReadPointer (channels > 1 ? 1 : 0);
@@ -120,19 +120,19 @@ namespace
         const auto tagBytes = lame_get_lametag_frame (g, lameTag.data(), lameTag.size());
 
         if (tagBytes > 0 && tagBytes <= lameTag.size())
-            if (! out.setPosition ((juce::int64) id3.getSize()) || ! out.write (lameTag.data(), tagBytes))
+            if (! out.setPosition ((torq::int64) id3.getSize()) || ! out.write (lameTag.data(), tagBytes))
                 return "Writing failed (disk full?).";
 
         out.flush();
-        return out.getStatus().wasOk() ? juce::String() : "Writing failed (disk full?).";
+        return out.getStatus().wasOk() ? torq::String() : "Writing failed (disk full?).";
     }
 
-    juce::String writeAac (const AudioSnapshot& snapshot, double sampleRate, const juce::File& file, const Settings& settings,
+    torq::String writeAac (const AudioSnapshot& snapshot, double sampleRate, const torq::File& file, const Settings& settings,
                            const std::function<bool (float)>& progress, const FileInfo& info)
     {
         const auto channels = snapshot.getNumChannels();
         const auto total = snapshot.getNumFrames();
-        juce::int64 pos = 0;
+        torq::int64 pos = 0;
 
         // The file keeps room for the tags and cover, which go in afterwards: the encoder reserves about 197
         // bytes per second asked for, so this asks for about 1.2 times the room they take, 10 s more.
@@ -148,15 +148,15 @@ namespace
             if (progress != nullptr && ! progress ((float) ((double) pos / (double) total)))
                 return -1;
 
-            const auto count = (int) juce::jmin ((juce::int64) maxFrames, total - pos);
-            juce::AudioBuffer<float> view (dest, channels, count);
+            const auto count = (int) torq::jmin ((torq::int64) maxFrames, total - pos);
+            torq::AudioBuffer<float> view (dest, channels, count);
             snapshot.read (view, 0, pos, count);
             pos += count;
             return count;
         });
 
         if (! error.empty())
-            return juce::String::fromUTF8 (error.c_str());
+            return torq::String::fromUTF8 (error.c_str());
 
         return FileInfoIO::addMp4Tags (file, info);
     }
@@ -167,18 +167,18 @@ bool Settings::isValid() const
     return variable ? kind == Kind::mp3 && vbrQuality >= 0 && vbrQuality <= 9 : bitRates().contains (kbps);
 }
 
-const juce::Array<int>& bitRates()
+const torq::Array<int>& bitRates()
 {
-    static const juce::Array<int> rates { 320, 256, 224, 192, 160, 128, 96 };
+    static const torq::Array<int> rates { 320, 256, 224, 192, 160, 128, 96 };
     return rates;
 }
 
-bool isLossy (const juce::File& file)
+bool isLossy (const torq::File& file)
 {
     return file.hasFileExtension ("mp3;m4a");
 }
 
-Kind kindFor (const juce::File& file)
+Kind kindFor (const torq::File& file)
 {
     return file.hasFileExtension ("m4a") ? Kind::aac : Kind::mp3;
 }
@@ -195,20 +195,20 @@ double outputRate (double sampleRate)
     return heldRates.back();
 }
 
-juce::String write (const AudioSnapshot& snapshot, double sampleRate, const juce::File& target, const Settings& settings,
+torq::String write (const AudioSnapshot& snapshot, double sampleRate, const torq::File& target, const Settings& settings,
                     const std::function<bool (float)>& progress, const FileInfo& info)
 {
     if (! settings.isValid())
         return "Those encoding settings aren't offered.";
 
     if (snapshot.getNumChannels() < 1 || snapshot.getNumChannels() > 2)
-        return juce::String (settings.kind == Kind::mp3 ? "MP3" : "AAC") + " files here hold one or two channels; this audio has "
-               + juce::String (snapshot.getNumChannels()) + ".";
+        return torq::String (settings.kind == Kind::mp3 ? "MP3" : "AAC") + " files here hold one or two channels; this audio has "
+               + torq::String (snapshot.getNumChannels()) + ".";
 
     if (sampleRate < heldRates.front())
-        return "The sample rate is too low: " + juce::String (sampleRate) + " Hz.";
+        return "The sample rate is too low: " + torq::String (sampleRate) + " Hz.";
 
-    juce::TemporaryFile temp (target);
+    torq::TemporaryFile temp (target);
     const auto error = settings.kind == Kind::mp3 ? writeMp3 (snapshot, sampleRate, temp.getFile(), settings, progress, info)
                                                   : writeAac (snapshot, sampleRate, temp.getFile(), settings, progress, info);
 

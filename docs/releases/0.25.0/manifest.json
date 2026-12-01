@@ -49,12 +49,12 @@
     "x": {
       "posted": false,
       "url": null,
-      "notes": "Optional — drag files from x/ into X.com composer and paste x/post-long.txt (or x/post-thread.txt)."
+      "notes": "Optional: drag files from x/ into X.com composer and paste x/post-long.txt (or x/post-thread.txt)."
     },
     "instagram": {
       "posted": false,
       "url": null,
-      "notes": "Optional — drag slide-1.png..slide-7.png from instagram/ and paste instagram/caption.txt."
+      "notes": "Optional: drag slide-1.png..slide-7.png from instagram/ and paste instagram/caption.txt."
     }
   }
 }

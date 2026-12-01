@@ -6,8 +6,8 @@
     listener in the middle and the front at the top, the five (or seven) speakers on its edge, and the point
     (with, for a width over 0, where its left and right channels land). Click or drag to move the
     point; double-click to put it back in front. Width and LFE are set by sliders beside it. */
-class SurroundPad final : public juce::Component,
-                          public juce::SettableTooltipClient
+class SurroundPad final : public torq::Component,
+                          public torq::SettableTooltipClient
 {
 public:
     SurroundPad();
@@ -26,21 +26,21 @@ public:
     std::function<void()> onRelease;
 
     /** Where a pan point is in the pad's square, and back (kept inside the room). */
-    static juce::Point<float> toPad (float x, float y, juce::Rectangle<float> square) noexcept;
-    static juce::Point<float> fromPad (juce::Point<float>, juce::Rectangle<float> square) noexcept;
+    static torq::Point<float> toPad (float x, float y, torq::Rectangle<float> square) noexcept;
+    static torq::Point<float> fromPad (torq::Point<float>, torq::Rectangle<float> square) noexcept;
 
     /** The square the room is drawn in. */
-    juce::Rectangle<float> getSquare() const noexcept;
+    torq::Rectangle<float> getSquare() const noexcept;
 
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void paint (torq::Graphics&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
 
 private:
     SurroundPan pan;
     bool sevenOne = false;
 
-    void moveTo (juce::Point<float>, bool dragging);
+    void moveTo (torq::Point<float>, bool dragging);
 };

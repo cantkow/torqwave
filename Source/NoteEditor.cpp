@@ -20,19 +20,19 @@ NoteEditor::NoteEditor()
     setWantsKeyboardFocus (true);
 
     addAndMakeVisible (gridLabel);
-    gridLabel.setText ("Grid", juce::dontSendNotification);
-    Theme::follow (gridLabel, juce::Label::textColourId, Theme::dimText);
+    gridLabel.setText ("Grid", torq::dontSendNotification);
+    Theme::follow (gridLabel, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (gridBox);
 
     for (int i = 0; i < (int) std::size (divisions); ++i)
-        gridBox.addItem (divisions[i] == 1 ? juce::String ("Beat") : "1/" + juce::String (divisions[i]) + " beat", i + 1);
+        gridBox.addItem (divisions[i] == 1 ? torq::String ("Beat") : "1/" + torq::String (divisions[i]) + " beat", i + 1);
 
     gridBox.addItem ("Off", (int) std::size (divisions) + 1);
-    gridBox.setSelectedId (3, juce::dontSendNotification);
+    gridBox.setSelectedId (3, torq::dontSendNotification);
     gridBox.onChange = [this]
     {
         const auto id = gridBox.getSelectedId();
-        gridDivision = juce::isPositiveAndBelow (id - 1, (int) std::size (divisions)) ? divisions[id - 1] : 0;
+        gridDivision = torq::isPositiveAndBelow (id - 1, (int) std::size (divisions)) ? divisions[id - 1] : 0;
         repaint();
     };
 
@@ -40,12 +40,12 @@ NoteEditor::NoteEditor()
     swingBox.setTooltip ("Swing: each pair's second grid line moved later (on a grid of 1/2 or 1/4 beat)");
 
     for (auto percent : swings)
-        swingBox.addItem (percent == 50 ? juce::String ("Straight") : "Swing " + juce::String (percent) + " %", percent);
+        swingBox.addItem (percent == 50 ? torq::String ("Straight") : "Swing " + torq::String (percent) + " %", percent);
 
-    swingBox.setSelectedId (50, juce::dontSendNotification);
+    swingBox.setSelectedId (50, torq::dontSendNotification);
     swingBox.onChange = [this]
     {
-        swing = juce::jlimit (0.5, NoteQuantize::maxSwing, swingBox.getSelectedId() / 100.0);
+        swing = torq::jlimit (0.5, NoteQuantize::maxSwing, swingBox.getSelectedId() / 100.0);
         repaint();
     };
 
@@ -53,9 +53,9 @@ NoteEditor::NoteEditor()
     channelBox.setTooltip ("The MIDI channel the clip's notes and lanes go out on");
 
     for (int c = 1; c <= 16; ++c)
-        channelBox.addItem ("Ch " + juce::String (c), c);
+        channelBox.addItem ("Ch " + torq::String (c), c);
 
-    channelBox.setSelectedId (1, juce::dontSendNotification);
+    channelBox.setSelectedId (1, torq::dontSendNotification);
     channelBox.onChange = [this] { setChannel (channelBox.getSelectedId()); };
 
     addAndMakeVisible (drumsButton);
@@ -87,8 +87,8 @@ NoteEditor::NoteEditor()
     toolsButton.onClick = [this] { showToolsMenu(); };
 
     addAndMakeVisible (laneLabel);
-    laneLabel.setText ("Lane", juce::dontSendNotification);
-    Theme::follow (laneLabel, juce::Label::textColourId, Theme::dimText);
+    laneLabel.setText ("Lane", torq::dontSendNotification);
+    Theme::follow (laneLabel, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (laneBox);
     laneBox.addItem ("None", 1);
 
@@ -101,7 +101,7 @@ NoteEditor::NoteEditor()
         if (c != 1 && c != 2 && c != 7 && c != 10 && c != 11 && c != 64 && c != 71 && c != 74)
             laneBox.addItem (ControllerLane::nameOf (c), c + 2);
 
-    laneBox.setSelectedId (1, juce::dontSendNotification);
+    laneBox.setSelectedId (1, torq::dontSendNotification);
     laneBox.onChange = [this]
     {
         laneController = laneBox.getSelectedId() >= 2 ? laneBox.getSelectedId() - 2 : -1;
@@ -110,20 +110,20 @@ NoteEditor::NoteEditor()
     };
 
     addAndMakeVisible (velocityLabel);
-    velocityLabel.setText ("Velocity", juce::dontSendNotification);
-    Theme::follow (velocityLabel, juce::Label::textColourId, Theme::dimText);
+    velocityLabel.setText ("Velocity", torq::dontSendNotification);
+    Theme::follow (velocityLabel, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (velocitySlider);
-    velocitySlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    velocitySlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 40, 20);
+    velocitySlider.setSliderStyle (torq::Slider::LinearHorizontal);
+    velocitySlider.setTextBoxStyle (torq::Slider::TextBoxRight, false, 40, 20);
     velocitySlider.setRange (1.0, 127.0, 1.0);
-    velocitySlider.setValue (100.0, juce::dontSendNotification);
+    velocitySlider.setValue (100.0, torq::dontSendNotification);
     velocitySlider.onValueChange = [this]
     {
         if (! shown.has_value() || selected.empty())
             return;
 
         for (auto i : selected)
-            if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
                 shown->clip.notes[(size_t) i].velocity = getVelocity();
 
         // Typed, stepped or scrolled: kept at once. Dragged: kept when the drag ends (the clip
@@ -157,8 +157,8 @@ NoteEditor::NoteEditor()
     timeScroll.addListener (this);
 
     addAndMakeVisible (status);
-    status.setFont (juce::Font (juce::FontOptions (12.0f)));
-    Theme::follow (status, juce::Label::textColourId, Theme::dimText);
+    status.setFont (torq::Font (torq::FontOptions (12.0f)));
+    Theme::follow (status, torq::Label::textColourId, Theme::dimText);
 
     refreshControls();
     startTimerHz (30);
@@ -179,7 +179,7 @@ void NoteEditor::sound (int pitch, float velocity)
 
     if (audition != nullptr)
     {
-        audition (pitch, juce::jmax (0.01f, velocity));
+        audition (pitch, torq::jmax (0.01f, velocity));
         heard = pitch;
     }
 }
@@ -195,7 +195,7 @@ void NoteEditor::silence()
 void NoteEditor::timerCallback()
 {
     // The playhead every tick (30 a second), the clip every third.
-    std::optional<juce::int64> now;
+    std::optional<torq::int64> now;
 
     if (readPlayhead != nullptr && shown.has_value())
         if (const auto frame = readPlayhead())
@@ -216,12 +216,12 @@ void NoteEditor::timerCallback()
         refresh();
 }
 
-std::optional<juce::int64> NoteEditor::timelineFrame (const NoteClip& clip, juce::int64 frame)
+std::optional<torq::int64> NoteEditor::timelineFrame (const NoteClip& clip, torq::int64 frame)
 {
     if (frame < clip.position || frame >= clip.getEnd())
         return std::nullopt;
 
-    return (frame - clip.getOrigin()) % juce::jmax ((juce::int64) 1, clip.getPeriod());
+    return (frame - clip.getOrigin()) % torq::jmax ((torq::int64) 1, clip.getPeriod());
 }
 
 void NoteEditor::refresh()
@@ -267,62 +267,62 @@ void NoteEditor::refreshControls()
     scoreButton.setEnabled (on && ! scoreOnly);
     exportMusicXmlButton.setEnabled (on && ! shown->clip.notes.empty());
     toolsButton.setEnabled (on);
-    drumsButton.setToggleState (showingDrums(), juce::dontSendNotification);
-    scoreButton.setToggleState (showingScore(), juce::dontSendNotification);
+    drumsButton.setToggleState (showingDrums(), torq::dontSendNotification);
+    scoreButton.setToggleState (showingScore(), torq::dontSendNotification);
 
     if (on)
-        channelBox.setSelectedId (juce::jlimit (1, 16, shown->clip.channel), juce::dontSendNotification);
+        channelBox.setSelectedId (torq::jlimit (1, 16, shown->clip.channel), torq::dontSendNotification);
 
     if (! on)
     {
         status.setText (scoreOnly
                             ? "Select a note clip in Multitrack (right-click a track -> Add Notes...) to view and edit it in Score / Notation."
                             : "Select a note clip in the multitrack (Add Notes... in a track's menu makes one).",
-                        juce::dontSendNotification);
+                        torq::dontSendNotification);
         return;
     }
 
     const auto& c = shown->clip;
-    juce::String text = shown->trackName + ": " + c.name + ", " + juce::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note" : " notes");
+    torq::String text = shown->trackName + ": " + c.name + ", " + torq::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note" : " notes");
 
     if (c.loopLength > 0 && c.loopLength < c.length)
-        text << ", repeating every " << juce::String ((double) c.loopLength / shown->sampleRate, 2) << " s";
+        text << ", repeating every " << torq::String ((double) c.loopLength / shown->sampleRate, 2) << " s";
 
     if (! selected.empty())
-        text << "; " << juce::String ((int) selected.size()) << " selected";
+        text << "; " << torq::String ((int) selected.size()) << " selected";
 
     if (! shown->hasInstrument)
         text << ". The track has no instrument: right-click its name and choose one under Instrument.";
 
-    status.setText (text, juce::dontSendNotification);
+    status.setText (text, torq::dontSendNotification);
 }
 
 void NoteEditor::setGridDivision (int division)
 {
     const auto found = std::find (std::begin (divisions), std::end (divisions), division);
-    gridBox.setSelectedId (found == std::end (divisions) ? (int) std::size (divisions) + 1 : (int) (found - std::begin (divisions)) + 1, juce::sendNotificationSync);
+    gridBox.setSelectedId (found == std::end (divisions) ? (int) std::size (divisions) + 1 : (int) (found - std::begin (divisions)) + 1, torq::sendNotificationSync);
 }
 
-juce::int64 NoteEditor::gridStepFrames() const noexcept
+torq::int64 NoteEditor::gridStepFrames() const noexcept
 {
     if (! shown.has_value() || gridDivision <= 0)
         return 0;
 
-    return juce::jmax ((juce::int64) 1, (juce::int64) std::llround (shown->beatSeconds * shown->sampleRate / gridDivision));
+    return torq::jmax ((torq::int64) 1, (torq::int64) std::llround (shown->beatSeconds * shown->sampleRate / gridDivision));
 }
 
 void NoteEditor::setVelocity (float velocity)
 {
-    const auto value = juce::jlimit (1.0, 127.0, (double) std::round (velocity * 127.0f));
+    const auto value = torq::jlimit (1.0, 127.0, (double) std::round (velocity * 127.0f));
 
     // The slider keeps a change itself (onValueChange); at its value already, the chosen notes still take it.
-    if (! juce::exactlyEqual (velocitySlider.getValue(), value))
-        velocitySlider.setValue (value, juce::sendNotificationSync);
+    if (! torq::exactlyEqual (velocitySlider.getValue(), value))
+        velocitySlider.setValue (value, torq::sendNotificationSync);
     else if (velocitySlider.onValueChange != nullptr)
         velocitySlider.onValueChange();
 }
 
-juce::int64 NoteEditor::snapped (juce::int64 frame) const
+torq::int64 NoteEditor::snapped (torq::int64 frame) const
 {
     const auto step = gridStepFrames();
 
@@ -340,26 +340,26 @@ juce::int64 NoteEditor::snapped (juce::int64 frame) const
 
 void NoteEditor::setSwing (double s)
 {
-    const auto percent = (int) std::lround (juce::jlimit (0.5, NoteQuantize::maxSwing, s) * 100.0);
+    const auto percent = (int) std::lround (torq::jlimit (0.5, NoteQuantize::maxSwing, s) * 100.0);
     auto best = swings[0];
 
     for (auto p : swings)
         if (std::abs (p - percent) < std::abs (best - percent))
             best = p;
 
-    swingBox.setSelectedId (best, juce::sendNotificationSync);
+    swingBox.setSelectedId (best, torq::sendNotificationSync);
 }
 
-juce::int64 NoteEditor::straightStep() const noexcept
+torq::int64 NoteEditor::straightStep() const noexcept
 {
     if (! shown.has_value())
         return 0;
 
     const auto division = gridDivision > 0 ? gridDivision : 4;
-    return juce::jmax ((juce::int64) 1, (juce::int64) std::llround (shown->beatSeconds * shown->sampleRate / division));
+    return torq::jmax ((torq::int64) 1, (torq::int64) std::llround (shown->beatSeconds * shown->sampleRate / division));
 }
 
-juce::int64 NoteEditor::lineFrame (juce::int64 k) const
+torq::int64 NoteEditor::lineFrame (torq::int64 k) const
 {
     if (! shown.has_value())
         return 0;
@@ -367,13 +367,13 @@ juce::int64 NoteEditor::lineFrame (juce::int64 k) const
     NoteQuantize q;
     q.division = drumDivision();
     q.swing = swing;
-    return (juce::int64) std::llround (q.lineBeat (k) * shown->beatSeconds * shown->sampleRate);
+    return (torq::int64) std::llround (q.lineBeat (k) * shown->beatSeconds * shown->sampleRate);
 }
 
 void NoteEditor::setChannel (int channel)
 {
-    channel = juce::jlimit (1, 16, channel);
-    channelBox.setSelectedId (channel, juce::dontSendNotification);
+    channel = torq::jlimit (1, 16, channel);
+    channelBox.setSelectedId (channel, torq::dontSendNotification);
 
     if (! shown.has_value() || shown->clip.channel == channel)
         return;
@@ -416,7 +416,7 @@ void NoteEditor::setScoreOnlyMode (bool on)
     repaint();
 }
 
-juce::String NoteEditor::exportMusicXml (const juce::File& file) const
+torq::String NoteEditor::exportMusicXml (const torq::File& file) const
 {
     if (! shown.has_value())
         return "No note clip is selected.";
@@ -430,18 +430,18 @@ void NoteEditor::exportMusicXmlDialog()
     if (! shown.has_value())
         return;
 
-    const auto suggested = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    const auto suggested = torq::File::getSpecialLocation (torq::File::userDocumentsDirectory)
                                .getChildFile ((shown->clip.name.isNotEmpty() ? shown->clip.name : "Score") + ".musicxml");
-    exportChooser = std::make_unique<juce::FileChooser> ("Export MusicXML Score", suggested, "*.musicxml;*.xml");
-    exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                                [safe = juce::Component::SafePointer<NoteEditor> (this)] (const juce::FileChooser& c)
+    exportChooser = std::make_unique<torq::FileChooser> ("Export MusicXML Score", suggested, "*.musicxml;*.xml");
+    exportChooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles | torq::FileBrowserComponent::warnAboutOverwriting,
+                                [safe = torq::Component::SafePointer<NoteEditor> (this)] (const torq::FileChooser& c)
     {
-        if (safe == nullptr || c.getResult() == juce::File())
+        if (safe == nullptr || c.getResult() == torq::File())
             return;
 
         const auto out = c.getResult().withFileExtension (".musicxml");
         const auto err = safe->exportMusicXml (out);
-        safe->status.setText (err.isNotEmpty() ? err : ("Exported MusicXML to " + out.getFileName() + "."), juce::dontSendNotification);
+        safe->status.setText (err.isNotEmpty() ? err : ("Exported MusicXML to " + out.getFileName() + "."), torq::dontSendNotification);
     });
 }
 
@@ -478,21 +478,21 @@ int NoteEditor::stepCount() const
     return k;
 }
 
-juce::Rectangle<float> NoteEditor::cellBounds (int row, int step) const
+torq::Rectangle<float> NoteEditor::cellBounds (int row, int step) const
 {
     const auto area = rollArea();
-    const auto x0 = xOf (lineFrame (step)), x1 = xOf (juce::jmin (wholeLength(), lineFrame (step + 1)));
-    return { x0, (float) area.getY() + (float) ((row - firstRow) * drumRowHeight), juce::jmax (2.0f, x1 - x0), (float) drumRowHeight };
+    const auto x0 = xOf (lineFrame (step)), x1 = xOf (torq::jmin (wholeLength(), lineFrame (step + 1)));
+    return { x0, (float) area.getY() + (float) ((row - firstRow) * drumRowHeight), torq::jmax (2.0f, x1 - x0), (float) drumRowHeight };
 }
 
-std::pair<int, int> NoteEditor::cellAt (juce::Point<float> p) const
+std::pair<int, int> NoteEditor::cellAt (torq::Point<float> p) const
 {
     if (! showingDrums() || ! rollArea().toFloat().contains (p))
         return { -1, -1 };
 
     const auto row = firstRow + (int) std::floor ((p.y - (float) rollArea().getY()) / (float) drumRowHeight);
 
-    if (! juce::isPositiveAndBelow (row, (int) drumRows().size()))
+    if (! torq::isPositiveAndBelow (row, (int) drumRows().size()))
         return { -1, -1 };
 
     const auto frame = frameAt (p.x);
@@ -509,7 +509,7 @@ int NoteEditor::noteInCell (int row, int step) const
 {
     const auto rows = drumRows();
 
-    if (! shown.has_value() || ! juce::isPositiveAndBelow (row, (int) rows.size()))
+    if (! shown.has_value() || ! torq::isPositiveAndBelow (row, (int) rows.size()))
         return -1;
 
     const auto from = lineFrame (step), to = lineFrame (step + 1);
@@ -525,7 +525,7 @@ int NoteEditor::noteInCell (int row, int step) const
     return -1;
 }
 
-void NoteEditor::setDrumMap (const std::vector<DrumSound>& map, const juce::String& description)
+void NoteEditor::setDrumMap (const std::vector<DrumSound>& map, const torq::String& description)
 {
     if (! shown.has_value())
         return;
@@ -542,11 +542,11 @@ void NoteEditor::drumMapMenu (int row)
 {
     const auto rows = drumRows();
 
-    if (! shown.has_value() || ! juce::isPositiveAndBelow (row, (int) rows.size()))
+    if (! shown.has_value() || ! torq::isPositiveAndBelow (row, (int) rows.size()))
         return;
 
     const auto inMap = row < (int) shown->drumMap.size();
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     menu.addSectionHeader (rows[(size_t) row].name + " (" + DrumSound::nameIn ({}, rows[(size_t) row].pitch) + ")");
     menu.addItem (1, inMap ? "Edit Sound..." : "Add to the Map...");
     menu.addItem (2, "Add Sound...");
@@ -559,12 +559,12 @@ void NoteEditor::drumMapMenu (int row)
 
     // A kit laid out its own way: the clip's General MIDI notes moved to its keys, or back.
     const auto toKit = notesToRemap (true), back = notesToRemap (false);
-    menu.addItem (7, toKit > 0 ? "Remap Notes to This Map (" + juce::String (toKit) + ")" : juce::String ("Remap Notes to This Map"), toKit > 0);
-    menu.addItem (8, back > 0 ? "Remap Notes to General MIDI (" + juce::String (back) + ")" : juce::String ("Remap Notes to General MIDI"), back > 0);
+    menu.addItem (7, toKit > 0 ? "Remap Notes to This Map (" + torq::String (toKit) + ")" : torq::String ("Remap Notes to This Map"), toKit > 0);
+    menu.addItem (8, back > 0 ? "Remap Notes to General MIDI (" + torq::String (back) + ")" : torq::String ("Remap Notes to General MIDI"), back > 0);
     menu.addSeparator();
 
     const auto saved = drumMaps().names();
-    juce::PopupMenu maps, remove;
+    torq::PopupMenu maps, remove;
 
     for (int i = 0; i < saved.size(); ++i)
     {
@@ -577,8 +577,8 @@ void NoteEditor::drumMapMenu (int row)
     menu.addSubMenu ("Delete a Saved Map", remove, ! saved.isEmpty());
     menu.addItem (6, "General MIDI Map", ! (shown->drumMap == DrumSound::generalMidi()));
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
-                        [safe = juce::Component::SafePointer<NoteEditor> (this), row, inMap, saved] (int choice)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                        [safe = torq::Component::SafePointer<NoteEditor> (this), row, inMap, saved] (int choice)
     {
         if (safe == nullptr || ! safe->shown.has_value())
             return;
@@ -604,7 +604,7 @@ void NoteEditor::drumMapMenu (int row)
             case 1: safe->editDrumSound (row, ! inMap); break;
             case 2: safe->editDrumSound (row, true); break;
             case 3:
-                if (juce::isPositiveAndBelow (row, (int) map.size()))
+                if (torq::isPositiveAndBelow (row, (int) map.size()))
                 {
                     map.erase (map.begin() + row);
                     safe->setDrumMap (map, "Remove Drum Sound");
@@ -612,7 +612,7 @@ void NoteEditor::drumMapMenu (int row)
                 break;
             case 4:
             case 5:
-                if (const auto other = choice == 4 ? row - 1 : row + 1; juce::isPositiveAndBelow (row, (int) map.size()) && juce::isPositiveAndBelow (other, (int) map.size()))
+                if (const auto other = choice == 4 ? row - 1 : row + 1; torq::isPositiveAndBelow (row, (int) map.size()) && torq::isPositiveAndBelow (other, (int) map.size()))
                 {
                     std::swap (map[(size_t) row], map[(size_t) other]);
                     safe->setDrumMap (map, "Move Drum Sound");
@@ -645,19 +645,19 @@ void NoteEditor::saveDrumMapAs()
     if (! shown.has_value())
         return;
 
-    auto* window = new juce::AlertWindow ("Save the Drum Map", "A name for this kit's map, to use on other tracks and in other sessions.", juce::MessageBoxIconType::NoIcon);
+    auto* window = new torq::AlertWindow ("Save the Drum Map", "A name for this kit's map, to use on other tracks and in other sessions.", torq::MessageBoxIconType::NoIcon);
     window->addTextEditor ("name", shown->trackName, "Name");
-    window->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    window->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    window->enterModalState (true, juce::ModalCallbackFunction::create (
-        [safe = juce::Component::SafePointer<NoteEditor> (this), window] (int result)
+    window->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe = torq::Component::SafePointer<NoteEditor> (this), window] (int result)
     {
         if (result != 1 || safe == nullptr || ! safe->shown.has_value())
             return;
 
         if (const auto error = safe->drumMaps().save (window->getTextEditorContents ("name"), safe->shown->drumMap); error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save the Drum Map", error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Save the Drum Map", error);
     }), true);
 }
 
@@ -700,7 +700,7 @@ bool NoteEditor::learn (int pitch)
     learningRow = -1;
     const auto rows = drumRows();
 
-    if (! shown.has_value() || ! juce::isPositiveAndBelow (row, (int) rows.size()) || ! juce::isPositiveAndBelow (pitch, 128))
+    if (! shown.has_value() || ! torq::isPositiveAndBelow (row, (int) rows.size()) || ! torq::isPositiveAndBelow (pitch, 128))
         return false;
 
     auto map = shown->drumMap;
@@ -708,7 +708,7 @@ bool NoteEditor::learn (int pitch)
     if (row >= (int) map.size())
         map.push_back (rows[(size_t) row]);   // a note outside the map joins it
 
-    auto& sound = map[(size_t) juce::jmin (row, (int) map.size() - 1)];
+    auto& sound = map[(size_t) torq::jmin (row, (int) map.size() - 1)];
 
     // A General MIDI sound given another key stands for the note it had, so patterns can follow it there.
     if (sound.standsFor < 0 && sound.pitch != pitch && sound.pitch >= 35 && sound.pitch <= 81)
@@ -723,29 +723,29 @@ void NoteEditor::editDrumSound (int row, bool adding)
 {
     const auto rows = drumRows();
 
-    if (! shown.has_value() || ! juce::isPositiveAndBelow (row, (int) rows.size()))
+    if (! shown.has_value() || ! torq::isPositiveAndBelow (row, (int) rows.size()))
         return;
 
     const auto& was = rows[(size_t) row];
     const auto extra = row >= (int) shown->drumMap.size();   // a note outside the map: added as it is
-    auto* window = new juce::AlertWindow (adding ? "Add a Drum Sound" : "Edit the Drum Sound", "Its name, and the note (0 to 127) it plays.", juce::MessageBoxIconType::NoIcon);
-    window->addTextEditor ("name", adding && ! extra ? juce::String() : was.name, "Name");
-    window->addTextEditor ("note", juce::String (adding && ! extra ? juce::jmin (127, was.pitch + 1) : was.pitch), "Note");
+    auto* window = new torq::AlertWindow (adding ? "Add a Drum Sound" : "Edit the Drum Sound", "Its name, and the note (0 to 127) it plays.", torq::MessageBoxIconType::NoIcon);
+    window->addTextEditor ("name", adding && ! extra ? torq::String() : was.name, "Name");
+    window->addTextEditor ("note", torq::String (adding && ! extra ? torq::jmin (127, was.pitch + 1) : was.pitch), "Note");
 
     // The General MIDI drum it stands for: what Remap Notes moves here.
-    juce::StringArray drums { "Its own note (nothing moved here)" };
+    torq::StringArray drums { "Its own note (nothing moved here)" };
 
     for (auto& d : DrumSound::generalMidi())
-        drums.add (juce::String (d.pitch) + "  " + d.name);
+        drums.add (torq::String (d.pitch) + "  " + d.name);
 
     window->addComboBox ("standsFor", drums, "Stands for");
     const auto stoodFor = adding && ! extra ? -1 : was.standsFor;
     window->getComboBoxComponent ("standsFor")->setSelectedItemIndex (stoodFor >= 35 && stoodFor <= 81 ? stoodFor - 34 : 0);
-    window->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    window->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    window->enterModalState (true, juce::ModalCallbackFunction::create (
-        [safe = juce::Component::SafePointer<NoteEditor> (this), window, row, adding, extra] (int result)
+    window->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe = torq::Component::SafePointer<NoteEditor> (this), window, row, adding, extra] (int result)
     {
         if (result != 1 || safe == nullptr || ! safe->shown.has_value())
             return;
@@ -753,7 +753,7 @@ void NoteEditor::editDrumSound (int row, bool adding)
         const auto name = window->getTextEditorContents ("name").trim();
         const auto pitch = window->getTextEditorContents ("note").trim().getIntValue();
 
-        if (! juce::isPositiveAndBelow (pitch, 128))
+        if (! torq::isPositiveAndBelow (pitch, 128))
             return;
 
         auto map = safe->shown->drumMap;
@@ -761,15 +761,15 @@ void NoteEditor::editDrumSound (int row, bool adding)
         auto standsFor = chosen > 0 ? 34 + chosen : -1;
 
         // A General MIDI sound given another key stands for the note it had, unless told otherwise.
-        if (standsFor < 0 && ! adding && juce::isPositiveAndBelow (row, (int) map.size()) && map[(size_t) row].standsFor < 0
+        if (standsFor < 0 && ! adding && torq::isPositiveAndBelow (row, (int) map.size()) && map[(size_t) row].standsFor < 0
             && map[(size_t) row].pitch != pitch && map[(size_t) row].pitch >= 35 && map[(size_t) row].pitch <= 81)
             standsFor = map[(size_t) row].pitch;
 
         const DrumSound sound { pitch, name.isNotEmpty() ? name : DrumSound::nameIn ({}, pitch), standsFor };
 
         if (adding)
-            map.insert (map.begin() + (extra ? (int) map.size() : juce::jmin (row + 1, (int) map.size())), sound);
-        else if (juce::isPositiveAndBelow (row, (int) map.size()))
+            map.insert (map.begin() + (extra ? (int) map.size() : torq::jmin (row + 1, (int) map.size())), sound);
+        else if (torq::isPositiveAndBelow (row, (int) map.size()))
             map[(size_t) row] = sound;
 
         safe->setDrumMap (map, adding ? "Add Drum Sound" : "Edit Drum Sound");
@@ -777,27 +777,27 @@ void NoteEditor::editDrumSound (int row, bool adding)
 }
 
 //==============================================================================
-juce::Rectangle<int> NoteEditor::rollArea() const
+torq::Rectangle<int> NoteEditor::rollArea() const
 {
     return getLocalBounds().withTrimmedTop (topBar).withTrimmedLeft (leftWidth()).withTrimmedBottom ((laneController >= 0 ? laneHeight : 0) + scrollHeight);
 }
 
-juce::int64 NoteEditor::visibleLength() const noexcept
+torq::int64 NoteEditor::visibleLength() const noexcept
 {
-    return juce::jmax ((juce::int64) 1, (juce::int64) std::llround ((double) wholeLength() / zoom));
+    return torq::jmax ((torq::int64) 1, (torq::int64) std::llround ((double) wholeLength() / zoom));
 }
 
 double NoteEditor::maxZoom() const noexcept
 {
     // Down to a twentieth of a second across the roll.
     const auto shortest = shown.has_value() ? shown->sampleRate * 0.05 : 2400.0;
-    return juce::jmax (1.0, (double) wholeLength() / shortest);
+    return torq::jmax (1.0, (double) wholeLength() / shortest);
 }
 
-void NoteEditor::setView (juce::int64 start, double z)
+void NoteEditor::setView (torq::int64 start, double z)
 {
-    zoom = juce::jlimit (1.0, maxZoom(), z);
-    viewStart = juce::jlimit ((juce::int64) 0, juce::jmax ((juce::int64) 0, wholeLength() - visibleLength()), start);
+    zoom = torq::jlimit (1.0, maxZoom(), z);
+    viewStart = torq::jlimit ((torq::int64) 0, torq::jmax ((torq::int64) 0, wholeLength() - visibleLength()), start);
     updateScroll();
     repaint();
 }
@@ -805,11 +805,11 @@ void NoteEditor::setView (juce::int64 start, double z)
 void NoteEditor::zoomAround (float x, double factor)
 {
     const auto area = rollArea();
-    const auto along = (double) juce::jlimit (0.0f, 1.0f, (x - (float) area.getX()) / (float) juce::jmax (1, area.getWidth() - 1));
+    const auto along = (double) torq::jlimit (0.0f, 1.0f, (x - (float) area.getX()) / (float) torq::jmax (1, area.getWidth() - 1));
     const auto frame = (double) viewStart + along * (double) visibleLength();
-    const auto z = juce::jlimit (1.0, maxZoom(), zoom * factor);
+    const auto z = torq::jlimit (1.0, maxZoom(), zoom * factor);
     const auto visible = (double) wholeLength() / z;
-    setView ((juce::int64) std::llround (frame - along * visible), z);
+    setView ((torq::int64) std::llround (frame - along * visible), z);
 }
 
 void NoteEditor::showPattern()
@@ -829,24 +829,24 @@ void NoteEditor::setRowHeight (int pixels)
 {
     const auto area = rollArea();
     const auto middle = pitchAt ((float) area.getCentreY());
-    rowPixels = juce::jlimit (minRowHeight, maxRowHeight, pixels);
-    const auto rows = juce::jmax (1, rollArea().getHeight() / rowPixels);
-    lowPitch = juce::jlimit (0, juce::jmax (0, 128 - rows), middle - rows / 2);
+    rowPixels = torq::jlimit (minRowHeight, maxRowHeight, pixels);
+    const auto rows = torq::jmax (1, rollArea().getHeight() / rowPixels);
+    lowPitch = torq::jlimit (0, torq::jmax (0, 128 - rows), middle - rows / 2);
     repaint();
 }
 
 void NoteEditor::updateScroll()
 {
-    timeScroll.setRangeLimits (0.0, (double) wholeLength(), juce::dontSendNotification);
-    timeScroll.setCurrentRange ((double) viewStart, (double) visibleLength(), juce::dontSendNotification);
+    timeScroll.setRangeLimits (0.0, (double) wholeLength(), torq::dontSendNotification);
+    timeScroll.setCurrentRange ((double) viewStart, (double) visibleLength(), torq::dontSendNotification);
 }
 
-void NoteEditor::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
+void NoteEditor::scrollBarMoved (torq::ScrollBar*, double newRangeStart)
 {
-    setView ((juce::int64) std::llround (newRangeStart), zoom);
+    setView ((torq::int64) std::llround (newRangeStart), zoom);
 }
 
-juce::Rectangle<int> NoteEditor::laneArea() const
+torq::Rectangle<int> NoteEditor::laneArea() const
 {
     if (laneController < 0)
         return {};
@@ -856,22 +856,22 @@ juce::Rectangle<int> NoteEditor::laneArea() const
 
 void NoteEditor::setLane (int controller)
 {
-    laneBox.setSelectedId (controller >= 0 && controller <= ControllerLane::pitchBend ? controller + 2 : 1, juce::sendNotificationSync);
+    laneBox.setSelectedId (controller >= 0 && controller <= ControllerLane::pitchBend ? controller + 2 : 1, torq::sendNotificationSync);
 }
 
 float NoteEditor::yForLaneValue (float value) const
 {
     const auto area = laneArea().toFloat().reduced (0.0f, 6.0f);
-    return area.getBottom() - juce::jlimit (0.0f, 1.0f, value) * area.getHeight();
+    return area.getBottom() - torq::jlimit (0.0f, 1.0f, value) * area.getHeight();
 }
 
 float NoteEditor::laneValueAt (float y) const
 {
     const auto area = laneArea().toFloat().reduced (0.0f, 6.0f);
-    return area.getHeight() > 0.0f ? juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / area.getHeight()) : 0.0f;
+    return area.getHeight() > 0.0f ? torq::jlimit (0.0f, 1.0f, (area.getBottom() - y) / area.getHeight()) : 0.0f;
 }
 
-int NoteEditor::lanePointAt (juce::Point<float> p) const
+int NoteEditor::lanePointAt (torq::Point<float> p) const
 {
     if (! shown.has_value() || laneController < 0 || ! laneArea().toFloat().contains (p))
         return -1;
@@ -885,7 +885,7 @@ int NoteEditor::lanePointAt (juce::Point<float> p) const
     {
         const auto& point = lane->envelope.points[(size_t) i];
 
-        if (juce::Point<float> (xOf (point.frame), yForLaneValue (point.value)).getDistanceFrom (p) <= 6.0f)
+        if (torq::Point<float> (xOf (point.frame), yForLaneValue (point.value)).getDistanceFrom (p) <= 6.0f)
             return i;
     }
 
@@ -905,36 +905,36 @@ int NoteEditor::pitchAt (float y) const
         return Notation::diatonicToMidi (gs.diatonicAtY (y), getKey());
     }
 
-    return juce::jlimit (0, 127, lowPitch + (int) std::floor (((float) rollArea().getBottom() - y) / (float) rowPixels));
+    return torq::jlimit (0, 127, lowPitch + (int) std::floor (((float) rollArea().getBottom() - y) / (float) rowPixels));
 }
 
-juce::int64 NoteEditor::wholeLength() const noexcept
+torq::int64 NoteEditor::wholeLength() const noexcept
 {
-    return shown.has_value() ? juce::jmax ((juce::int64) 1, shown->clip.offset + shown->clip.length) : (juce::int64) 1;
+    return shown.has_value() ? torq::jmax ((torq::int64) 1, shown->clip.offset + shown->clip.length) : (torq::int64) 1;
 }
 
-juce::int64 NoteEditor::noteEndLimit() const noexcept
+torq::int64 NoteEditor::noteEndLimit() const noexcept
 {
     if (! shown.has_value() || ! shown->holdOver)
         return wholeLength();
 
-    return wholeLength() + juce::jmax ((juce::int64) 1, shown->clip.getPeriod());
+    return wholeLength() + torq::jmax ((torq::int64) 1, shown->clip.getPeriod());
 }
 
-float NoteEditor::xOf (juce::int64 frame) const
+float NoteEditor::xOf (torq::int64 frame) const
 {
     const auto area = rollArea();
     return (float) area.getX() + (float) ((double) (frame - viewStart) * (double) (area.getWidth() - 1) / (double) visibleLength());
 }
 
-juce::int64 NoteEditor::frameAt (float x) const
+torq::int64 NoteEditor::frameAt (float x) const
 {
     const auto area = rollArea();
     const auto length = wholeLength();
-    return juce::jlimit ((juce::int64) 0, length, viewStart + (juce::int64) std::llround ((x - (float) area.getX()) * (double) visibleLength() / (double) juce::jmax (1, area.getWidth() - 1)));
+    return torq::jlimit ((torq::int64) 0, length, viewStart + (torq::int64) std::llround ((x - (float) area.getX()) * (double) visibleLength() / (double) torq::jmax (1, area.getWidth() - 1)));
 }
 
-juce::Rectangle<float> NoteEditor::noteBounds (const ClipNote& n) const
+torq::Rectangle<float> NoteEditor::noteBounds (const ClipNote& n) const
 {
     if (showingScore())
     {
@@ -944,14 +944,14 @@ juce::Rectangle<float> NoteEditor::noteBounds (const ClipNote& n) const
         const float hh = gs.space * 0.95f;
         const float cx = xOf (n.start) + hw * 0.75f;
         const float cy = gs.yForDiatonic (sp.diatonic);
-        return { cx - hw * 0.5f, cy - hh * 0.5f, juce::jmax (hw, xOf (n.start + n.length) - xOf (n.start)), hh };
+        return { cx - hw * 0.5f, cy - hh * 0.5f, torq::jmax (hw, xOf (n.start + n.length) - xOf (n.start)), hh };
     }
 
     const auto x0 = xOf (n.start), x1 = xOf (n.start + n.length);
-    return { x0, yOf (n.pitch) + 1.0f, juce::jmax (3.0f, x1 - x0), (float) rowPixels - 2.0f };
+    return { x0, yOf (n.pitch) + 1.0f, torq::jmax (3.0f, x1 - x0), (float) rowPixels - 2.0f };
 }
 
-int NoteEditor::noteAt (juce::Point<float> p) const
+int NoteEditor::noteAt (torq::Point<float> p) const
 {
     if (! shown.has_value() || ! rollArea().toFloat().contains (p))
         return -1;
@@ -965,7 +965,7 @@ int NoteEditor::noteAt (juce::Point<float> p) const
 
 int NoteEditor::getHighPitch() const
 {
-    return juce::jmin (127, lowPitch + juce::jmax (1, rollArea().getHeight() / rowPixels) - 1);
+    return torq::jmin (127, lowPitch + torq::jmax (1, rollArea().getHeight() / rowPixels) - 1);
 }
 
 void NoteEditor::scrollToNotes()
@@ -973,13 +973,13 @@ void NoteEditor::scrollToNotes()
     if (! shown.has_value())
         return;
 
-    const auto rows = juce::jmax (1, rollArea().getHeight() / rowPixels);
+    const auto rows = torq::jmax (1, rollArea().getHeight() / rowPixels);
     int low = 128, high = -1;
 
     for (auto& n : shown->clip.notes)
     {
-        low = juce::jmin (low, n.pitch);
-        high = juce::jmax (high, n.pitch);
+        low = torq::jmin (low, n.pitch);
+        high = torq::jmax (high, n.pitch);
     }
 
     if (high < 0)
@@ -988,16 +988,16 @@ void NoteEditor::scrollToNotes()
         high = 60;
     }
 
-    lowPitch = juce::jlimit (0, juce::jmax (0, 128 - rows), (low + high) / 2 - rows / 2);
+    lowPitch = torq::jlimit (0, torq::jmax (0, 128 - rows), (low + high) / 2 - rows / 2);
     placedRows = rows;
 }
 
 //==============================================================================
-void NoteEditor::paint (juce::Graphics& g)
+void NoteEditor::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
     const auto area = rollArea();
-    const auto keys = juce::Rectangle<int> (0, area.getY(), keyboardWidth, area.getHeight());
+    const auto keys = torq::Rectangle<int> (0, area.getY(), keyboardWidth, area.getHeight());
     g.setColour (Theme::canvas);
     g.fillRect (area);
 
@@ -1005,7 +1005,7 @@ void NoteEditor::paint (juce::Graphics& g)
     {
         if (showingScore())
         {
-            const auto gutter = juce::Rectangle<int> (0, area.getY(), scoreClefWidth, area.getHeight());
+            const auto gutter = torq::Rectangle<int> (0, area.getY(), scoreClefWidth, area.getHeight());
             g.setColour (Theme::surface);
             g.fillRect (gutter);
             g.setColour (Theme::lineStrong);
@@ -1023,23 +1023,23 @@ void NoteEditor::paint (juce::Graphics& g)
             g.setColour (Theme::dimText.withAlpha (0.75f));
             g.drawVerticalLine ((int) staffLeft, topLineY, botLineY);
 
-            g.setFont (juce::FontOptions (gs.space * 2.1f, juce::Font::bold));
-            g.drawText ("G", juce::Rectangle<float> (10.0f, gs.yForDiatonic (36) - gs.space * 0.8f, 20.0f, gs.space * 3.0f), juce::Justification::centred, false);
-            g.drawText ("F", juce::Rectangle<float> (10.0f, gs.yForDiatonic (26) - gs.space * 0.5f, 20.0f, gs.space * 2.8f), juce::Justification::centred, false);
+            g.setFont (torq::FontOptions (gs.space * 2.1f, torq::Font::bold));
+            g.drawText ("G", torq::Rectangle<float> (10.0f, gs.yForDiatonic (36) - gs.space * 0.8f, 20.0f, gs.space * 3.0f), torq::Justification::centred, false);
+            g.drawText ("F", torq::Rectangle<float> (10.0f, gs.yForDiatonic (26) - gs.space * 0.5f, 20.0f, gs.space * 2.8f), torq::Justification::centred, false);
             g.fillEllipse (27.0f, gs.yForDiatonic (25) - 1.5f, 3.0f, 3.0f);
             g.fillEllipse (27.0f, gs.yForDiatonic (23) - 1.5f, 3.0f, 3.0f);
 
             const float tsX = (float) scoreClefWidth - 20.0f;
-            g.setFont (juce::FontOptions (gs.space * 1.5f, juce::Font::bold));
-            g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (38), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-            g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (34), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-            g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (26), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-            g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (22), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
+            g.setFont (torq::FontOptions (gs.space * 1.5f, torq::Font::bold));
+            g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (38), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+            g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (34), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+            g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (26), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+            g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (22), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
 
             g.setColour (Theme::dimText);
-            g.setFont (juce::FontOptions (13.0f));
+            g.setFont (torq::FontOptions (13.0f));
             g.drawText ("Select a note clip in Multitrack to view and edit it in Grand-Staff Notation",
-                        area.reduced (16), juce::Justification::centred, true);
+                        area.reduced (16), torq::Justification::centred, true);
             g.setColour (Theme::line);
             g.drawRect (area);
             return;
@@ -1070,7 +1070,7 @@ void NoteEditor::paint (juce::Graphics& g)
         if (x >= (float) area.getX() && x <= (float) area.getRight())
         {
             g.setColour (Theme::textStrong);   // as the multitrack view's playhead
-            g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) area.getY(), 1.5f, (float) (bottom - area.getY())));
+            g.fillRect (torq::Rectangle<float> (x - 0.5f, (float) area.getY(), 1.5f, (float) (bottom - area.getY())));
         }
     }
 
@@ -1084,7 +1084,7 @@ void NoteEditor::paint (juce::Graphics& g)
         g.drawRect (strip);
         g.setFont (11.0f);
         g.setColour (Theme::dimText);
-        g.drawText (ControllerLane::nameOf (laneController), strip.reduced (6, 2), juce::Justification::topLeft);
+        g.drawText (ControllerLane::nameOf (laneController), strip.reduced (6, 2), torq::Justification::topLeft);
 
         const auto* lane = c.findLane (laneController);
         const auto rest = laneController == ControllerLane::pitchBend ? 0.5f : 0.0f;
@@ -1097,10 +1097,10 @@ void NoteEditor::paint (juce::Graphics& g)
         }
         else
         {
-            juce::Path line;
+            torq::Path line;
             const auto left = (float) strip.getX(), right = (float) strip.getRight();
 
-            for (auto x = left; ; x = juce::jmin (right, x + 2.0f))
+            for (auto x = left; ; x = torq::jmin (right, x + 2.0f))
             {
                 const auto y = yForLaneValue (lane->envelope.valueAt (frameAt (x)));
 
@@ -1114,22 +1114,22 @@ void NoteEditor::paint (juce::Graphics& g)
             }
 
             g.setColour (Theme::accentLight);
-            g.strokePath (line, juce::PathStrokeType (1.5f));
-            const juce::Graphics::ScopedSaveState onlyShown (g);
+            g.strokePath (line, torq::PathStrokeType (1.5f));
+            const torq::Graphics::ScopedSaveState onlyShown (g);
             g.reduceClipRegion (strip);
 
             for (auto& point : lane->envelope.points)
-                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ xOf (point.frame), yForLaneValue (point.value) }));
+                g.fillEllipse (torq::Rectangle<float> (7.0f, 7.0f).withCentre ({ xOf (point.frame), yForLaneValue (point.value) }));
         }
     }
 }
 
-void NoteEditor::paintBars (juce::Graphics& g, juce::Rectangle<int> area)
+void NoteEditor::paintBars (torq::Graphics& g, torq::Rectangle<int> area)
 {
     // Each bar of the notes' timeline (from its start, in the clip's beats): a bold line and its number.
-    const auto barFrames = shown->beatSeconds * shown->sampleRate * juce::jmax (1, shown->beatsPerBar);
+    const auto barFrames = shown->beatSeconds * shown->sampleRate * torq::jmax (1, shown->beatsPerBar);
 
-    if (barFrames <= 0.0 || xOf ((juce::int64) barFrames) - xOf (0) < 12.0f)
+    if (barFrames <= 0.0 || xOf ((torq::int64) barFrames) - xOf (0) < 12.0f)
         return;
 
     const auto whole = wholeLength();
@@ -1137,7 +1137,7 @@ void NoteEditor::paintBars (juce::Graphics& g, juce::Rectangle<int> area)
 
     for (int bar = 0; ; ++bar)
     {
-        const auto f = (juce::int64) std::llround (bar * barFrames);
+        const auto f = (torq::int64) std::llround (bar * barFrames);
 
         if (f > whole)
             break;
@@ -1148,22 +1148,22 @@ void NoteEditor::paintBars (juce::Graphics& g, juce::Rectangle<int> area)
             break;
 
         g.setColour (Theme::dimText);
-        g.fillRect (juce::Rectangle<float> (x - 1.0f, (float) area.getY(), 2.0f, (float) area.getHeight()));
+        g.fillRect (torq::Rectangle<float> (x - 1.0f, (float) area.getY(), 2.0f, (float) area.getHeight()));
 
         if (f < whole && x >= (float) area.getX() - 30.0f)
         {
-            const auto label = juce::Rectangle<float> (x + 3.0f, (float) area.getY() + 2.0f, 26.0f, 13.0f);
+            const auto label = torq::Rectangle<float> (x + 3.0f, (float) area.getY() + 2.0f, 26.0f, 13.0f);
             g.setColour (Theme::canvas.withAlpha (0.8f));
             g.fillRoundedRectangle (label, 2.0f);
             g.setColour (Theme::text);
-            g.drawText (juce::String (bar + 1), label, juce::Justification::centredLeft, false);
+            g.drawText (torq::String (bar + 1), label, torq::Justification::centredLeft, false);
         }
     }
 }
 
-void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
+void NoteEditor::paintRoll (torq::Graphics& g, torq::Rectangle<int> area)
 {
-    const auto keys = juce::Rectangle<int> (0, area.getY(), keyboardWidth, area.getHeight());
+    const auto keys = torq::Rectangle<int> (0, area.getY(), keyboardWidth, area.getHeight());
     const auto& c = shown->clip;
     const auto rows = area.getHeight() / rowPixels + 1;
 
@@ -1176,7 +1176,7 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
             break;
 
         const auto y = yOf (pitch);
-        const juce::Rectangle<float> r ((float) area.getX(), y, (float) area.getWidth(), (float) rowPixels);
+        const torq::Rectangle<float> r ((float) area.getX(), y, (float) area.getWidth(), (float) rowPixels);
         g.setColour (isBlackKey (pitch) ? Theme::laneAlternate : Theme::lane);
         g.fillRect (r.getIntersection (area.toFloat()));
 
@@ -1193,7 +1193,7 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
         }
 
         // The keyboard: white keys light, black keys dark, each C named.
-        const juce::Rectangle<float> key (0.0f, y, (float) keyboardWidth - 1.0f, (float) rowPixels);
+        const torq::Rectangle<float> key (0.0f, y, (float) keyboardWidth - 1.0f, (float) rowPixels);
         g.setColour (isBlackKey (pitch) ? Theme::inset : Theme::raised);
         g.fillRect (key.getIntersection (keys.toFloat()));
 
@@ -1201,7 +1201,7 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
         {
             g.setColour (Theme::text);
             g.setFont (10.0f);
-            g.drawText (Instrument::pitchName (pitch), key.toNearestInt().withTrimmedLeft (3), juce::Justification::centredLeft);
+            g.drawText (Instrument::pitchName (pitch), key.toNearestInt().withTrimmedLeft (3), torq::Justification::centredLeft);
         }
     }
 
@@ -1209,16 +1209,16 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
     g.drawVerticalLine (keyboardWidth - 1, (float) area.getY(), (float) area.getBottom());
 
     // Past here, only what is in the time shown.
-    const juce::Graphics::ScopedSaveState onlyShown (g);
+    const torq::Graphics::ScopedSaveState onlyShown (g);
     g.reduceClipRegion (area);
 
     // The grid: a line each step, stronger each beat; the repeats of the pattern.
     const auto step = gridStepFrames();
     const auto whole = wholeLength();
-    const auto period = juce::jmax ((juce::int64) 1, c.getPeriod());
+    const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
 
     if (step > 0 && xOf (step) - xOf (0) >= 3.0f)
-        for (juce::int64 k = 0, f = 0; f <= whole; f = lineFrame (++k))
+        for (torq::int64 k = 0, f = 0; f <= whole; f = lineFrame (++k))
         {
             g.setColour (k % gridDivision == 0 ? Theme::lineStrong : Theme::line);
             g.drawVerticalLine ((int) xOf (f), (float) area.getY(), (float) area.getBottom());
@@ -1237,10 +1237,10 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
     g.setColour (Theme::overlay.withAlpha (0.25f));
 
     if (c.offset > 0)
-        g.fillRect (juce::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
+        g.fillRect (torq::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
 
     if (period < whole)
-        g.fillRect (juce::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
+        g.fillRect (torq::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
 
     if (c.offset > 0)
     {
@@ -1275,22 +1275,22 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
         // Held over the loop's end: what sounds into the next pass, faint at the start.
         if (shown->holdOver && n.start < period && n.start + n.length > period)
         {
-            const auto carried = juce::jmin (period, n.start + n.length - period);
+            const auto carried = torq::jmin (period, n.start + n.length - period);
             g.setColour (Theme::accent.withAlpha (0.25f));
-            g.fillRoundedRectangle (juce::Rectangle<float> (xOf (0), r.getY(), xOf (carried) - xOf (0), r.getHeight()).getIntersection (area.toFloat()), 2.0f);
+            g.fillRoundedRectangle (torq::Rectangle<float> (xOf (0), r.getY(), xOf (carried) - xOf (0), r.getHeight()).getIntersection (area.toFloat()), 2.0f);
         }
 
-        g.setColour ((playing ? Theme::accent : Theme::dimText).withAlpha (0.45f + 0.55f * juce::jlimit (0.0f, 1.0f, n.velocity)));
+        g.setColour ((playing ? Theme::accent : Theme::dimText).withAlpha (0.45f + 0.55f * torq::jlimit (0.0f, 1.0f, n.velocity)));
         g.fillRoundedRectangle (r.getIntersection (area.toFloat()), 2.0f);
 
         if ((n.probability < 1.0f || n.ratchets > 1) && r.getWidth() >= 22.0f && r.getHeight() >= 9.0f)
         {
-            juce::String tag;
-            if (n.ratchets > 1) tag += juce::String (n.ratchets) + "x";
-            if (n.probability < 1.0f) tag += (tag.isNotEmpty() ? " " : "") + juce::String (juce::roundToInt (n.probability * 100.0f)) + "%";
+            torq::String tag;
+            if (n.ratchets > 1) tag += torq::String (n.ratchets) + "x";
+            if (n.probability < 1.0f) tag += (tag.isNotEmpty() ? " " : "") + torq::String (torq::roundToInt (n.probability * 100.0f)) + "%";
             g.setColour (Theme::textStrong);
-            g.setFont (juce::jmin (11.0f, r.getHeight() - 1.0f));
-            g.drawText (tag, r.toNearestInt(), juce::Justification::centred, false);
+            g.setFont (torq::jmin (11.0f, r.getHeight() - 1.0f));
+            g.drawText (tag, r.toNearestInt(), torq::Justification::centred, false);
         }
 
         if (selected.count ((int) i) > 0)
@@ -1300,7 +1300,7 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
 
             // Its end's grip: drag it for the length (or Option-left and right).
             if (r.getWidth() >= 8.0f)
-                g.fillRect (juce::Rectangle<float> (r.getRight() - 4.0f, r.getY() + 1.0f, 3.0f, r.getHeight() - 2.0f).getIntersection (area.toFloat()));
+                g.fillRect (torq::Rectangle<float> (r.getRight() - 4.0f, r.getY() + 1.0f, 3.0f, r.getHeight() - 2.0f).getIntersection (area.toFloat()));
         }
     }
 
@@ -1313,7 +1313,7 @@ void NoteEditor::paintRoll (juce::Graphics& g, juce::Rectangle<int> area)
     }
 }
 
-void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
+void NoteEditor::paintScore (torq::Graphics& g, torq::Rectangle<int> area)
 {
     const auto& c = shown->clip;
     const auto gs = Notation::GrandStaff::fit (area.toFloat());
@@ -1322,10 +1322,10 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
     const bool flats = fifths < 0;
     const auto whole = wholeLength();
     const auto period = c.getPeriod();
-    const double beatFramesD = juce::jmax (1.0, shown->beatSeconds * shown->sampleRate);
+    const double beatFramesD = torq::jmax (1.0, shown->beatSeconds * shown->sampleRate);
 
     // Left clef + key signature + time signature gutter
-    const auto gutter = juce::Rectangle<int> (0, area.getY(), scoreClefWidth, area.getHeight());
+    const auto gutter = torq::Rectangle<int> (0, area.getY(), scoreClefWidth, area.getHeight());
     g.setColour (Theme::surface);
     g.fillRect (gutter);
     g.setColour (Theme::lineStrong);
@@ -1349,9 +1349,9 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
 
     // Clef glyphs & labels (G treble, F bass)
     g.setColour (Theme::textStrong);
-    g.setFont (juce::FontOptions (gs.space * 2.1f, juce::Font::bold));
-    g.drawText ("G", juce::Rectangle<float> (10.0f, gs.yForDiatonic (36) - gs.space * 0.8f, 20.0f, gs.space * 3.0f), juce::Justification::centred, false);
-    g.drawText ("F", juce::Rectangle<float> (10.0f, gs.yForDiatonic (26) - gs.space * 0.5f, 20.0f, gs.space * 2.8f), juce::Justification::centred, false);
+    g.setFont (torq::FontOptions (gs.space * 2.1f, torq::Font::bold));
+    g.drawText ("G", torq::Rectangle<float> (10.0f, gs.yForDiatonic (36) - gs.space * 0.8f, 20.0f, gs.space * 3.0f), torq::Justification::centred, false);
+    g.drawText ("F", torq::Rectangle<float> (10.0f, gs.yForDiatonic (26) - gs.space * 0.5f, 20.0f, gs.space * 2.8f), torq::Justification::centred, false);
     // Bass clef dots flanking F3 (diatonic 24)
     g.fillEllipse (27.0f, gs.yForDiatonic (25) - 1.5f, 3.0f, 3.0f);
     g.fillEllipse (27.0f, gs.yForDiatonic (23) - 1.5f, 3.0f, 3.0f);
@@ -1365,33 +1365,33 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
     static constexpr int flatSteps[7]    = { 6, 2, 5, 1, 4, 0, 3 };        // B E A D G C F
     int keyAcc[7] = {};
     if (fifths > 0)
-        for (int i = 0; i < juce::jmin (7, fifths); ++i)
+        for (int i = 0; i < torq::jmin (7, fifths); ++i)
             keyAcc[sharpSteps[i]] = 1;
     else if (fifths < 0)
-        for (int i = 0; i < juce::jmin (7, -fifths); ++i)
+        for (int i = 0; i < torq::jmin (7, -fifths); ++i)
             keyAcc[flatSteps[i]] = -1;
 
-    const int numAcc = juce::jmin (5, std::abs (fifths));
-    g.setFont (juce::FontOptions (gs.space * 1.05f, juce::Font::bold));
+    const int numAcc = torq::jmin (5, std::abs (fifths));
+    g.setFont (torq::FontOptions (gs.space * 1.05f, torq::Font::bold));
     for (int k = 0; k < numAcc; ++k)
     {
         const float ax = 33.0f + (float) k * 8.0f;
-        const juce::String sym = fifths > 0 ? "#" : "b";
-        g.drawText (sym, juce::Rectangle<float> (ax, gs.yForDiatonic (fifths > 0 ? trebleSharpD[k] : trebleFlatD[k]) - gs.space * 0.7f, 14.0f, gs.space * 1.4f), juce::Justification::centred, false);
-        g.drawText (sym, juce::Rectangle<float> (ax, gs.yForDiatonic (fifths > 0 ? bassSharpD[k] : bassFlatD[k]) - gs.space * 0.7f, 14.0f, gs.space * 1.4f), juce::Justification::centred, false);
+        const torq::String sym = fifths > 0 ? "#" : "b";
+        g.drawText (sym, torq::Rectangle<float> (ax, gs.yForDiatonic (fifths > 0 ? trebleSharpD[k] : trebleFlatD[k]) - gs.space * 0.7f, 14.0f, gs.space * 1.4f), torq::Justification::centred, false);
+        g.drawText (sym, torq::Rectangle<float> (ax, gs.yForDiatonic (fifths > 0 ? bassSharpD[k] : bassFlatD[k]) - gs.space * 0.7f, 14.0f, gs.space * 1.4f), torq::Justification::centred, false);
     }
 
     // Time signature
     const float tsX = (float) scoreClefWidth - 20.0f;
-    g.setFont (juce::FontOptions (gs.space * 1.5f, juce::Font::bold));
-    g.drawText (juce::String (shown->beatsPerBar), juce::Rectangle<float> (tsX, gs.yForDiatonic (38), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-    g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (34), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-    g.drawText (juce::String (shown->beatsPerBar), juce::Rectangle<float> (tsX, gs.yForDiatonic (26), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
-    g.drawText ("4", juce::Rectangle<float> (tsX, gs.yForDiatonic (22), 16.0f, gs.space * 2.0f), juce::Justification::centred, false);
+    g.setFont (torq::FontOptions (gs.space * 1.5f, torq::Font::bold));
+    g.drawText (torq::String (shown->beatsPerBar), torq::Rectangle<float> (tsX, gs.yForDiatonic (38), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+    g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (34), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+    g.drawText (torq::String (shown->beatsPerBar), torq::Rectangle<float> (tsX, gs.yForDiatonic (26), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
+    g.drawText ("4", torq::Rectangle<float> (tsX, gs.yForDiatonic (22), 16.0f, gs.space * 2.0f), torq::Justification::centred, false);
 
     // Subtle beat grid + bold barlines + loop lines
     {
-        const juce::Graphics::ScopedSaveState clipScore (g);
+        const torq::Graphics::ScopedSaveState clipScore (g);
         g.reduceClipRegion (area);
 
         if (gridDivision > 0)
@@ -1399,7 +1399,7 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
             const auto step = straightStep();
             if (step > 0 && xOf (step) - xOf (0) >= 8.0f)
             {
-                for (juce::int64 k = 0; ; ++k)
+                for (torq::int64 k = 0; ; ++k)
                 {
                     const auto f = lineFrame (k);
                     if (f > whole) break;
@@ -1479,16 +1479,16 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
                 }
                 else
                 {
-                    g.setFont (juce::FontOptions (gs.space * 1.05f, juce::Font::bold));
+                    g.setFont (torq::FontOptions (gs.space * 1.05f, torq::Font::bold));
                     g.drawText (sp.accidental > 0 ? "#" : "b",
-                                juce::Rectangle<float> (cx - headW * 1.45f, cy - gs.space * 0.7f, headW * 0.92f, gs.space * 1.4f),
-                                juce::Justification::centredRight, false);
+                                torq::Rectangle<float> (cx - headW * 1.45f, cy - gs.space * 0.7f, headW * 0.92f, gs.space * 1.4f),
+                                torq::Justification::centredRight, false);
                 }
             }
 
             // Notehead (hollow for whole/half/dotted-half, filled for quarter/eighth/sixteenth)
             const bool hollow = (kind == Notation::DurationKind::whole || kind == Notation::DurationKind::half || kind == Notation::DurationKind::dottedHalf);
-            const juce::Rectangle<float> headRect (cx - headW * 0.5f, cy - headH * 0.5f, headW, headH);
+            const torq::Rectangle<float> headRect (cx - headW * 0.5f, cy - headH * 0.5f, headW, headH);
             g.setColour (noteCol);
             if (hollow)
             {
@@ -1521,10 +1521,10 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
                 {
                     const float fy = stemUp ? (stemY2 + (float) fl * 4.5f) : (stemY2 - (float) fl * 4.5f);
                     const float dir = stemUp ? 1.0f : -1.0f;
-                    juce::Path flag;
+                    torq::Path flag;
                     flag.startNewSubPath (stemX, fy);
                     flag.quadraticTo (stemX + 6.0f, fy + dir * 3.5f, stemX + 4.5f, fy + dir * 9.0f);
-                    g.strokePath (flag, juce::PathStrokeType (1.5f));
+                    g.strokePath (flag, torq::PathStrokeType (1.5f));
                 }
             }
         }
@@ -1541,19 +1541,19 @@ void NoteEditor::paintScore (juce::Graphics& g, juce::Rectangle<int> area)
         // Wash out offset & post-loop regions
         g.setColour (Theme::overlay.withAlpha (0.25f));
         if (c.offset > 0)
-            g.fillRect (juce::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
+            g.fillRect (torq::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
         if (period < whole)
-            g.fillRect (juce::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
+            g.fillRect (torq::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
     }
 }
 
-void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
+void NoteEditor::paintDrums (torq::Graphics& g, torq::Rectangle<int> area)
 {
     const auto& c = shown->clip;
     const auto rows = drumRows();
     const auto steps = stepCount();
-    const auto names = juce::Rectangle<int> (0, area.getY(), drumNamesWidth, area.getHeight());
-    const auto period = juce::jmax ((juce::int64) 1, c.getPeriod());
+    const auto names = torq::Rectangle<int> (0, area.getY(), drumNamesWidth, area.getHeight());
+    const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
     const auto whole = wholeLength();
     g.setColour (Theme::surface);
     g.fillRect (names);
@@ -1561,7 +1561,7 @@ void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
     // Rows: alternate shades, each sound named down the left (notes outside the map dimmed).
     for (int row = firstRow; row < (int) rows.size(); ++row)
     {
-        const auto r = juce::Rectangle<float> ((float) area.getX(), (float) area.getY() + (float) ((row - firstRow) * drumRowHeight),
+        const auto r = torq::Rectangle<float> ((float) area.getX(), (float) area.getY() + (float) ((row - firstRow) * drumRowHeight),
                                                (float) area.getWidth(), (float) drumRowHeight);
 
         if (r.getY() >= (float) area.getBottom())
@@ -1572,24 +1572,24 @@ void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (Theme::line);
         g.drawHorizontalLine ((int) r.getBottom(), 0.0f, (float) area.getRight());
 
-        const auto name = juce::Rectangle<int> (4, (int) r.getY(), drumNamesWidth - 8, drumRowHeight).getIntersection (names);
+        const auto name = torq::Rectangle<int> (4, (int) r.getY(), drumNamesWidth - 8, drumRowHeight).getIntersection (names);
         g.setFont (11.0f);
         g.setColour (row < (int) shown->drumMap.size() ? Theme::text : Theme::dimText);
-        g.drawText (rows[(size_t) row].name, name, juce::Justification::centredLeft, true);
+        g.drawText (rows[(size_t) row].name, name, torq::Justification::centredLeft, true);
     }
 
     g.setColour (Theme::line);
     g.drawVerticalLine (drumNamesWidth - 1, (float) area.getY(), (float) area.getBottom());
 
     // Past here, only what is in the time shown.
-    const juce::Graphics::ScopedSaveState onlyShown (g);
+    const torq::Graphics::ScopedSaveState onlyShown (g);
     g.reduceClipRegion (area);
 
     // The steps: a line at each, stronger at each beat; the pattern's repeats.
     for (int k = 0; k <= steps; ++k)
     {
         g.setColour (k % drumDivision() == 0 ? Theme::lineStrong : Theme::line);
-        g.drawVerticalLine ((int) xOf (juce::jmin (whole, lineFrame (k))), (float) area.getY(), (float) area.getBottom());
+        g.drawVerticalLine ((int) xOf (torq::jmin (whole, lineFrame (k))), (float) area.getY(), (float) area.getBottom());
     }
 
     paintBars (g, area);
@@ -1617,8 +1617,8 @@ void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
             continue;
 
         const auto playing = n.start < period && n.start >= c.offset && shown->hasInstrument;
-        const auto v = juce::jlimit (0.0f, 1.0f, n.velocity);
-        const auto chance = 0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, n.probability);   // a step that may not play is fainter
+        const auto v = torq::jlimit (0.0f, 1.0f, n.velocity);
+        const auto chance = 0.35f + 0.65f * torq::jlimit (0.0f, 1.0f, n.probability);   // a step that may not play is fainter
         g.setColour ((playing ? Theme::accent : Theme::dimText).withAlpha ((0.25f + 0.35f * v) * chance));
         g.fillRoundedRectangle (cell, 2.0f);
         g.setColour ((playing ? Theme::accent : Theme::dimText).withMultipliedAlpha (chance));
@@ -1628,7 +1628,7 @@ void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
         {
             g.setColour (Theme::textStrong);
             g.setFont (10.0f);
-            g.drawText (juce::String (juce::roundToInt (n.probability * 100.0f)) + "%", cell.toNearestInt(), juce::Justification::centredTop, false);
+            g.drawText (torq::String (torq::roundToInt (n.probability * 100.0f)) + "%", cell.toNearestInt(), torq::Justification::centredTop, false);
         }
 
         if (selected.count ((int) i) > 0)
@@ -1642,10 +1642,10 @@ void NoteEditor::paintDrums (juce::Graphics& g, juce::Rectangle<int> area)
     g.setColour (Theme::overlay.withAlpha (0.25f));
 
     if (c.offset > 0)
-        g.fillRect (juce::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
+        g.fillRect (torq::Rectangle<float> (xOf (0), (float) area.getY(), xOf (c.offset) - xOf (0), (float) area.getHeight()));
 
     if (period < whole)
-        g.fillRect (juce::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
+        g.fillRect (torq::Rectangle<float> (xOf (period), (float) area.getY(), xOf (whole) - xOf (period), (float) area.getHeight()));
 }
 
 void NoteEditor::resized()
@@ -1671,18 +1671,18 @@ void NoteEditor::resized()
     swingBox.setBounds (bar.removeFromLeft (108));
     bar.removeFromLeft (12);
     velocityLabel.setBounds (bar.removeFromLeft (56));
-    velocitySlider.setBounds (bar.removeFromLeft (juce::jmin (160, bar.getWidth())));
+    velocitySlider.setBounds (bar.removeFromLeft (torq::jmin (160, bar.getWidth())));
     bar.removeFromLeft (12);
-    channelBox.setBounds (bar.removeFromLeft (juce::jmin (70, bar.getWidth())));
+    channelBox.setBounds (bar.removeFromLeft (torq::jmin (70, bar.getWidth())));
     bar.removeFromLeft (12);
     laneLabel.setBounds (bar.removeFromLeft (34));
-    laneBox.setBounds (bar.removeFromLeft (juce::jmin (150, juce::jmax (60, bar.getWidth() / 3))));
+    laneBox.setBounds (bar.removeFromLeft (torq::jmin (150, torq::jmax (60, bar.getWidth() / 3))));
     bar.removeFromLeft (12);
-    fitButton.setBounds (bar.removeFromRight (juce::jmin (40, bar.getWidth())));
+    fitButton.setBounds (bar.removeFromRight (torq::jmin (40, bar.getWidth())));
     bar.removeFromRight (2);
-    zoomInButton.setBounds (bar.removeFromRight (juce::jmin (26, bar.getWidth())));
+    zoomInButton.setBounds (bar.removeFromRight (torq::jmin (26, bar.getWidth())));
     bar.removeFromRight (2);
-    zoomOutButton.setBounds (bar.removeFromRight (juce::jmin (26, bar.getWidth())));
+    zoomOutButton.setBounds (bar.removeFromRight (torq::jmin (26, bar.getWidth())));
     bar.removeFromRight (8);
     status.setBounds (bar);
 
@@ -1696,7 +1696,7 @@ void NoteEditor::resized()
 }
 
 //==============================================================================
-void NoteEditor::mouseDown (const juce::MouseEvent& e)
+void NoteEditor::mouseDown (const torq::MouseEvent& e)
 {
     grabKeyboardFocus();
     drag = Drag::none;
@@ -1753,7 +1753,7 @@ void NoteEditor::mouseDown (const juce::MouseEvent& e)
     }
 
     // The keyboard: the key under the mouse sounds.
-    if (const auto roll = rollArea(); ! showingScore() && juce::Rectangle<int> (0, roll.getY(), keyboardWidth, roll.getHeight()).contains (e.getPosition()))
+    if (const auto roll = rollArea(); ! showingScore() && torq::Rectangle<int> (0, roll.getY(), keyboardWidth, roll.getHeight()).contains (e.getPosition()))
     {
         drag = Drag::keys;
         sound (pitchAt (e.position.y), getVelocity());
@@ -1814,7 +1814,7 @@ void NoteEditor::mouseDown (const juce::MouseEvent& e)
         dragFrame = frameAt (p.x);
         dragPitch = pitchAt (p.y);
         sound (n.pitch, n.velocity);
-        velocitySlider.setValue (std::round (n.velocity * 127.0f), juce::dontSendNotification);
+        velocitySlider.setValue (std::round (n.velocity * 127.0f), torq::dontSendNotification);
         refreshControls();
         repaint();
         return;
@@ -1851,19 +1851,19 @@ void NoteEditor::mouseDown (const juce::MouseEvent& e)
     drag = Drag::pending;
 }
 
-void NoteEditor::addNoteAt (juce::Point<float> p)
+void NoteEditor::addNoteAt (torq::Point<float> p)
 {
     const auto step = gridStepFrames();
     ClipNote n;
     n.pitch = scaleLock ? getKey().snap (pitchAt (p.y)) : pitchAt (p.y);
     n.start = snapped (frameAt (p.x));
-    n.length = step > 0 ? step : lastLength > 0 ? lastLength : juce::jmax ((juce::int64) 1, (juce::int64) std::llround (0.25 * shown->sampleRate));
+    n.length = step > 0 ? step : lastLength > 0 ? lastLength : torq::jmax ((torq::int64) 1, (torq::int64) std::llround (0.25 * shown->sampleRate));
     n.velocity = getVelocity();
 
     if (n.start >= wholeLength())
         return;
 
-    n.length = juce::jmin (n.length, wholeLength() - n.start);
+    n.length = torq::jmin (n.length, wholeLength() - n.start);
     shown->clip.notes.push_back (n);
     selected = { (int) shown->clip.notes.size() - 1 };
     dragNote = (int) shown->clip.notes.size() - 1;
@@ -1876,19 +1876,19 @@ void NoteEditor::addNoteAt (juce::Point<float> p)
     base = shown;
 }
 
-bool NoteEditor::onNoteEnd (int note, juce::Point<float> p) const
+bool NoteEditor::onNoteEnd (int note, torq::Point<float> p) const
 {
-    if (! shown.has_value() || ! juce::isPositiveAndBelow (note, (int) shown->clip.notes.size()))
+    if (! shown.has_value() || ! torq::isPositiveAndBelow (note, (int) shown->clip.notes.size()))
         return false;
 
     // The last third of a short note, the last 10 pixels of a long one, and 3 pixels past its end.
     const auto r = noteBounds (shown->clip.notes[(size_t) note]);
-    return p.y >= r.getY() && p.y < r.getBottom() && p.x >= r.getRight() - juce::jlimit (3.0f, 10.0f, r.getWidth() / 3.0f) && p.x <= r.getRight() + 3.0f;
+    return p.y >= r.getY() && p.y < r.getBottom() && p.x >= r.getRight() - torq::jlimit (3.0f, 10.0f, r.getWidth() / 3.0f) && p.x <= r.getRight() + 3.0f;
 }
 
-void NoteEditor::mouseMove (const juce::MouseEvent& e)
+void NoteEditor::mouseMove (const torq::MouseEvent& e)
 {
-    auto cursor = juce::MouseCursor::NormalCursor;
+    auto cursor = torq::MouseCursor::NormalCursor;
 
     if (shown.has_value() && ! showingDrums() && rollArea().contains (e.getPosition()))
     {
@@ -1896,23 +1896,23 @@ void NoteEditor::mouseMove (const juce::MouseEvent& e)
         const auto near = hit >= 0 ? hit : noteAt (e.position.translated (-3.0f, 0.0f));
 
         if (near >= 0 && onNoteEnd (near, e.position))
-            cursor = juce::MouseCursor::LeftRightResizeCursor;
+            cursor = torq::MouseCursor::LeftRightResizeCursor;
     }
 
     setMouseCursor (cursor);
 }
 
-void NoteEditor::drumMouseDown (const juce::MouseEvent& e)
+void NoteEditor::drumMouseDown (const torq::MouseEvent& e)
 {
     const auto roll = rollArea();
     const auto rows = drumRows();
 
     // The names: a click sounds the row's drum, a right-click edits the map.
-    if (juce::Rectangle<int> (0, roll.getY(), drumNamesWidth, roll.getHeight()).contains (e.getPosition()))
+    if (torq::Rectangle<int> (0, roll.getY(), drumNamesWidth, roll.getHeight()).contains (e.getPosition()))
     {
         const auto row = firstRow + (int) std::floor ((e.position.y - (float) roll.getY()) / (float) drumRowHeight);
 
-        if (! juce::isPositiveAndBelow (row, (int) rows.size()))
+        if (! torq::isPositiveAndBelow (row, (int) rows.size()))
             return;
 
         if (e.mods.isPopupMenu())
@@ -1968,7 +1968,7 @@ void NoteEditor::drumMouseDown (const juce::MouseEvent& e)
         ClipNote n;
         n.pitch = rows[(size_t) row].pitch;
         n.start = lineFrame (step);
-        n.length = juce::jmax ((juce::int64) 1, juce::jmin (straightStep(), wholeLength() - n.start));
+        n.length = torq::jmax ((torq::int64) 1, torq::jmin (straightStep(), wholeLength() - n.start));
         n.velocity = getVelocity();
         shown->clip.notes.push_back (n);
         hit = (int) shown->clip.notes.size() - 1;
@@ -1983,20 +1983,20 @@ void NoteEditor::drumMouseDown (const juce::MouseEvent& e)
     base = shown;
     drag = Drag::velocity;
     sound (n.pitch, n.velocity);
-    velocitySlider.setValue (std::round (n.velocity * 127.0f), juce::dontSendNotification);
+    velocitySlider.setValue (std::round (n.velocity * 127.0f), torq::dontSendNotification);
     refreshControls();
     repaint();
 }
 
-void NoteEditor::mouseDrag (const juce::MouseEvent& e)
+void NoteEditor::mouseDrag (const torq::MouseEvent& e)
 {
     if (drag == Drag::keys && showingDrums())
     {
         const auto roll = rollArea();
         const auto rows = drumRows();
-        const auto row = firstRow + (int) std::floor ((juce::jlimit ((float) roll.getY(), (float) roll.getBottom() - 1.0f, e.position.y) - (float) roll.getY()) / (float) drumRowHeight);
+        const auto row = firstRow + (int) std::floor ((torq::jlimit ((float) roll.getY(), (float) roll.getBottom() - 1.0f, e.position.y) - (float) roll.getY()) / (float) drumRowHeight);
 
-        if (juce::isPositiveAndBelow (row, (int) rows.size()))
+        if (torq::isPositiveAndBelow (row, (int) rows.size()))
             sound (rows[(size_t) row].pitch, getVelocity());
 
         return;
@@ -2005,7 +2005,7 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
     if (drag == Drag::keys)
     {
         const auto roll = rollArea();
-        sound (pitchAt (juce::jlimit ((float) roll.getY(), (float) roll.getBottom() - 1.0f, e.position.y)), getVelocity());
+        sound (pitchAt (torq::jlimit ((float) roll.getY(), (float) roll.getBottom() - 1.0f, e.position.y)), getVelocity());
         return;
     }
 
@@ -2026,23 +2026,23 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
     // A drum step's velocity: up louder, down softer, 100 pixels from silent to full.
     if (drag == Drag::velocity)
     {
-        if (! juce::isPositiveAndBelow (dragNote, (int) shown->clip.notes.size()) || ! juce::isPositiveAndBelow (dragNote, (int) base->clip.notes.size()))
+        if (! torq::isPositiveAndBelow (dragNote, (int) shown->clip.notes.size()) || ! torq::isPositiveAndBelow (dragNote, (int) base->clip.notes.size()))
             return;
 
         if (! dragged && std::abs (p.y - dragStart.y) < 3.0f)
             return;
 
         dragged = true;
-        const auto v = juce::jlimit (1.0f / 127.0f, 1.0f, base->clip.notes[(size_t) dragNote].velocity + (dragStart.y - p.y) / 100.0f);
+        const auto v = torq::jlimit (1.0f / 127.0f, 1.0f, base->clip.notes[(size_t) dragNote].velocity + (dragStart.y - p.y) / 100.0f);
         shown->clip.notes[(size_t) dragNote].velocity = v;
-        velocitySlider.setValue (std::round (v * 127.0f), juce::dontSendNotification);
+        velocitySlider.setValue (std::round (v * 127.0f), torq::dontSendNotification);
         repaint();
         return;
     }
 
     if (drag == Drag::loop)
     {
-        shown->clip.loopLength = juce::jlimit ((juce::int64) 1, wholeLength(), snapped (frameAt (p.x)));
+        shown->clip.loopLength = torq::jlimit ((torq::int64) 1, wholeLength(), snapped (frameAt (p.x)));
         dragged = true;
         repaint();
         return;
@@ -2062,7 +2062,7 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
 
     if (drag == Drag::box)
     {
-        box = juce::Rectangle<float>::leftTopRightBottom (juce::jmin (dragStart.x, p.x), juce::jmin (dragStart.y, p.y), juce::jmax (dragStart.x, p.x), juce::jmax (dragStart.y, p.y));
+        box = torq::Rectangle<float>::leftTopRightBottom (torq::jmin (dragStart.x, p.x), torq::jmin (dragStart.y, p.y), torq::jmax (dragStart.x, p.x), torq::jmax (dragStart.y, p.y));
         selected.clear();
 
         for (size_t i = 0; i < shown->clip.notes.size(); ++i)
@@ -2075,7 +2075,7 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
         return;
     }
 
-    if (! juce::isPositiveAndBelow (dragNote, (int) base->clip.notes.size()))
+    if (! torq::isPositiveAndBelow (dragNote, (int) base->clip.notes.size()))
         return;
 
     dragged = true;
@@ -2087,14 +2087,14 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
         // The dragged note's end goes to the mouse (snapped); the other selected notes' lengths change by as much.
         const auto& was = base->clip.notes[(size_t) dragNote];
         const auto limit = noteEndLimit();
-        const auto end = juce::jmax (was.start + 1, juce::jmin (limit, snapped (frameAt (p.x) + (gridStepFrames() > 0 ? gridStepFrames() : 0))));
+        const auto end = torq::jmax (was.start + 1, torq::jmin (limit, snapped (frameAt (p.x) + (gridStepFrames() > 0 ? gridStepFrames() : 0))));
         const auto delta = (end - was.start) - was.length;
 
         for (auto i : selected)
-            if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
             {
                 auto& n = shown->clip.notes[(size_t) i];
-                n.length = juce::jlimit ((juce::int64) 1, juce::jmax ((juce::int64) 1, limit - n.start), n.length + delta);
+                n.length = torq::jlimit ((torq::int64) 1, torq::jmax ((torq::int64) 1, limit - n.start), n.length + delta);
             }
 
         lastLength = shown->clip.notes[(size_t) dragNote].length;
@@ -2106,24 +2106,24 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
 
         // Nothing moves before the clip's start or past its end.
         for (auto i : selected)
-            if (juce::isPositiveAndBelow (i, (int) base->clip.notes.size()))
+            if (torq::isPositiveAndBelow (i, (int) base->clip.notes.size()))
             {
                 const auto& n = base->clip.notes[(size_t) i];
-                frames = juce::jmax (frames, -n.start);
-                frames = juce::jmin (frames, length - 1 - n.start);
+                frames = torq::jmax (frames, -n.start);
+                frames = torq::jmin (frames, length - 1 - n.start);
             }
 
         for (auto i : selected)
-            if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
             {
                 auto& n = shown->clip.notes[(size_t) i];
-                n.pitch = juce::jlimit (0, 127, n.pitch + semitones);
+                n.pitch = torq::jlimit (0, 127, n.pitch + semitones);
 
                 if (scaleLock && semitones != 0)
                     n.pitch = getKey().snap (n.pitch);
 
                 n.start += frames;
-                n.length = juce::jmin (n.length, length - n.start);
+                n.length = torq::jmin (n.length, length - n.start);
             }
 
         const auto& moved = shown->clip.notes[(size_t) dragNote];
@@ -2133,7 +2133,7 @@ void NoteEditor::mouseDrag (const juce::MouseEvent& e)
     repaint();
 }
 
-void NoteEditor::mouseUp (const juce::MouseEvent&)
+void NoteEditor::mouseUp (const torq::MouseEvent&)
 {
     silence();
     const auto was = std::exchange (drag, Drag::none);
@@ -2158,7 +2158,7 @@ void NoteEditor::mouseUp (const juce::MouseEvent&)
     }
 
     // A click on a set drum step (not one this click set) takes it away; a drag set its velocity.
-    if (was == Drag::velocity && shown.has_value() && juce::isPositiveAndBelow (dragNote, (int) shown->clip.notes.size()))
+    if (was == Drag::velocity && shown.has_value() && torq::isPositiveAndBelow (dragNote, (int) shown->clip.notes.size()))
     {
         if (dragged)
             commit ("Note Velocity");
@@ -2183,7 +2183,7 @@ void NoteEditor::mouseUp (const juce::MouseEvent&)
     repaint();
 }
 
-void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void NoteEditor::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     if (e.mods.isCommandDown())
     {
@@ -2195,7 +2195,7 @@ void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 
     if (std::abs (sideways) > 0.0f && (e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY)))
     {
-        setView (viewStart - (juce::int64) std::llround ((double) sideways * (double) visibleLength() * 0.5), zoom);
+        setView (viewStart - (torq::int64) std::llround ((double) sideways * (double) visibleLength() * 0.5), zoom);
         return;
     }
 
@@ -2207,8 +2207,11 @@ void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 
     if (showingDrums())
     {
-        const auto visible = juce::jmax (1, rollArea().getHeight() / drumRowHeight);
-        firstRow = juce::jlimit (0, juce::jmax (0, (int) drumRows().size() - visible), firstRow - (int) std::round (wheel.deltaY * 12.0f));
+        rowScroll += wheel.deltaY * 12.0f;
+        const auto whole = (int) rowScroll;
+        rowScroll -= (float) whole;
+        const auto visible = torq::jmax (1, rollArea().getHeight() / drumRowHeight);
+        firstRow = torq::jlimit (0, torq::jmax (0, (int) drumRows().size() - visible), firstRow - whole);
         repaint();
         return;
     }
@@ -2217,56 +2220,56 @@ void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     rowScroll += wheel.deltaY * 12.0f;
     const auto whole = (int) rowScroll;
     rowScroll -= (float) whole;
-    const auto rows = juce::jmax (1, rollArea().getHeight() / rowPixels);
-    lowPitch = juce::jlimit (0, juce::jmax (0, 128 - rows), lowPitch + whole);
+    const auto rows = torq::jmax (1, rollArea().getHeight() / rowPixels);
+    lowPitch = torq::jlimit (0, torq::jmax (0, 128 - rows), lowPitch + whole);
     repaint();
 }
 
-void NoteEditor::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
+void NoteEditor::mouseMagnify (const torq::MouseEvent& e, float scaleFactor)
 {
     if (scaleFactor > 0.0f)
         zoomAround (e.position.x, (double) scaleFactor);
 }
 
-bool NoteEditor::keyPressed (const juce::KeyPress& key)
+bool NoteEditor::keyPressed (const torq::KeyPress& key)
 {
     if (! shown.has_value())
         return false;
 
-    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+    if (key == torq::KeyPress::deleteKey || key == torq::KeyPress::backspaceKey)
     {
         removeSelected();
         return true;
     }
 
-    if (key == juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0))
+    if (key == torq::KeyPress ('a', torq::ModifierKeys::commandModifier, 0))
     {
         selectAll();
         return true;
     }
 
-    const auto step = gridStepFrames() > 0 ? gridStepFrames() : juce::jmax ((juce::int64) 1, (juce::int64) std::llround (0.05 * shown->sampleRate));
+    const auto step = gridStepFrames() > 0 ? gridStepFrames() : torq::jmax ((torq::int64) 1, (torq::int64) std::llround (0.05 * shown->sampleRate));
     const auto shift = key.getModifiers().isShiftDown();
 
     // Option with left and right: the chosen notes shorter or longer by a grid step (a quarter with Shift).
-    if (key.getModifiers().isAltDown() && (key.getKeyCode() == juce::KeyPress::leftKey || key.getKeyCode() == juce::KeyPress::rightKey))
+    if (key.getModifiers().isAltDown() && (key.getKeyCode() == torq::KeyPress::leftKey || key.getKeyCode() == torq::KeyPress::rightKey))
     {
-        const auto by = shift ? juce::jmax ((juce::int64) 1, step / 4) : step;
-        resizeSelected (key.getKeyCode() == juce::KeyPress::rightKey ? by : -by);
+        const auto by = shift ? torq::jmax ((torq::int64) 1, step / 4) : step;
+        resizeSelected (key.getKeyCode() == torq::KeyPress::rightKey ? by : -by);
         return true;
     }
 
-    if (key.getKeyCode() == juce::KeyPress::upKey)         moveSelected (shift ? 12 : 1, 0);
-    else if (key.getKeyCode() == juce::KeyPress::downKey)  moveSelected (shift ? -12 : -1, 0);
-    else if (key.getKeyCode() == juce::KeyPress::leftKey)  moveSelected (0, shift ? -juce::jmax ((juce::int64) 1, step / 4) : -step);
-    else if (key.getKeyCode() == juce::KeyPress::rightKey) moveSelected (0, shift ? juce::jmax ((juce::int64) 1, step / 4) : step);
+    if (key.getKeyCode() == torq::KeyPress::upKey)         moveSelected (shift ? 12 : 1, 0);
+    else if (key.getKeyCode() == torq::KeyPress::downKey)  moveSelected (shift ? -12 : -1, 0);
+    else if (key.getKeyCode() == torq::KeyPress::leftKey)  moveSelected (0, shift ? -torq::jmax ((torq::int64) 1, step / 4) : -step);
+    else if (key.getKeyCode() == torq::KeyPress::rightKey) moveSelected (0, shift ? torq::jmax ((torq::int64) 1, step / 4) : step);
     else
         return false;
 
     return true;
 }
 
-void NoteEditor::resizeSelected (juce::int64 frames)
+void NoteEditor::resizeSelected (torq::int64 frames)
 {
     if (! shown.has_value() || selected.empty())
         return;
@@ -2274,16 +2277,16 @@ void NoteEditor::resizeSelected (juce::int64 frames)
     const auto limit = noteEndLimit();
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
         {
             auto& n = shown->clip.notes[(size_t) i];
-            n.length = juce::jlimit ((juce::int64) 1, juce::jmax ((juce::int64) 1, limit - n.start), n.length + frames);
+            n.length = torq::jlimit ((torq::int64) 1, torq::jmax ((torq::int64) 1, limit - n.start), n.length + frames);
         }
 
     commit ("Note Length");
 }
 
-void NoteEditor::moveSelected (int semitones, juce::int64 frames)
+void NoteEditor::moveSelected (int semitones, torq::int64 frames)
 {
     if (! shown.has_value() || selected.empty())
         return;
@@ -2291,15 +2294,15 @@ void NoteEditor::moveSelected (int semitones, juce::int64 frames)
     const auto length = wholeLength();
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
         {
             const auto& n = shown->clip.notes[(size_t) i];
-            frames = juce::jmax (frames, -n.start);
-            frames = juce::jmin (frames, length - 1 - n.start);
+            frames = torq::jmax (frames, -n.start);
+            frames = torq::jmin (frames, length - 1 - n.start);
         }
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
         {
             auto& n = shown->clip.notes[(size_t) i];
 
@@ -2307,10 +2310,10 @@ void NoteEditor::moveSelected (int semitones, juce::int64 frames)
             if (scaleLock && std::abs (semitones) == 1)
                 n.pitch = getKey().step (n.pitch, semitones);
             else
-                n.pitch = juce::jlimit (0, 127, n.pitch + semitones);
+                n.pitch = torq::jlimit (0, 127, n.pitch + semitones);
 
             n.start += frames;
-            n.length = juce::jmin (n.length, length - n.start);
+            n.length = torq::jmin (n.length, length - n.start);
         }
 
     commit ("Move Notes");
@@ -2344,19 +2347,19 @@ void NoteEditor::removeSelected()
     const auto count = (int) shown->clip.notes.size() - (int) kept.size();
     shown->clip.notes = std::move (kept);
     selected.clear();
-    commit (count > 1 ? "Remove " + juce::String (count) + " Notes" : juce::String ("Remove Note"));
+    commit (count > 1 ? "Remove " + torq::String (count) + " Notes" : torq::String ("Remove Note"));
 }
 
-void NoteEditor::commit (const juce::String& description)
+void NoteEditor::commit (const torq::String& description)
 {
     // Notes landing on one another (moved, snapped to a key, pasted) are one note: the selection
     // is kept by the notes' places, not their indices.
     if (shown.has_value())
     {
-        std::set<std::pair<int, juce::int64>> chosen;
+        std::set<std::pair<int, torq::int64>> chosen;
 
         for (auto i : selected)
-            if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
                 chosen.insert ({ shown->clip.notes[(size_t) i].pitch, shown->clip.notes[(size_t) i].start });
 
         if (shown->clip.mergeDuplicateNotes() > 0)
@@ -2393,9 +2396,9 @@ std::set<int> NoteEditor::chosenNotes() const
     return all;
 }
 
-juce::int64 NoteEditor::beatFrames() const noexcept
+torq::int64 NoteEditor::beatFrames() const noexcept
 {
-    return shown.has_value() ? juce::jmax ((juce::int64) 1, (juce::int64) std::llround (shown->beatSeconds * shown->sampleRate)) : 1;
+    return shown.has_value() ? torq::jmax ((torq::int64) 1, (torq::int64) std::llround (shown->beatSeconds * shown->sampleRate)) : 1;
 }
 
 NoteTools::Scale NoteEditor::getKey() const
@@ -2430,26 +2433,26 @@ void NoteEditor::setScaleLock (bool on)
     repaint();
 }
 
-juce::String NoteEditor::writeChords (const juce::String& progression, double beatsEach, int octave, bool replace)
+torq::String NoteEditor::writeChords (const torq::String& progression, double beatsEach, int octave, bool replace)
 {
     if (! shown.has_value())
         return "There is no clip.";
 
-    juce::String error;
+    torq::String error;
     const auto chords = NoteTools::parseProgression (progression, getKey(), octave, error);
 
     if (chords.empty())
         return error;
 
     auto& c = shown->clip;
-    const auto each = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (beatsEach * (double) beatFrames()));
+    const auto each = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (beatsEach * (double) beatFrames()));
     auto notes = NoteTools::chordNotes (chords, c.offset, each, getVelocity());
 
     // Nothing past the timeline: the last chords are cut there, or left out.
     notes.erase (std::remove_if (notes.begin(), notes.end(), [&] (const ClipNote& n) { return n.start >= wholeLength(); }), notes.end());
 
     for (auto& n : notes)
-        n.length = juce::jmin (n.length, wholeLength() - n.start);
+        n.length = torq::jmin (n.length, wholeLength() - n.start);
 
     if (replace)
         c.notes.clear();
@@ -2514,8 +2517,8 @@ void NoteEditor::setProbability (float probability)
         return;
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
-            shown->clip.notes[(size_t) i].probability = juce::jlimit (0.0f, 1.0f, probability);
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            shown->clip.notes[(size_t) i].probability = torq::jlimit (0.0f, 1.0f, probability);
 
     commit ("Note Probability");
 }
@@ -2526,8 +2529,8 @@ void NoteEditor::setRatchets (int count)
         return;
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
-            shown->clip.notes[(size_t) i].ratchets = juce::jlimit (1, 8, count);
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+            shown->clip.notes[(size_t) i].ratchets = torq::jlimit (1, 8, count);
 
     commit ("Note Ratchets");
 }
@@ -2538,7 +2541,7 @@ void NoteEditor::setMicroTiming (int offsetFrames)
         return;
 
     for (auto i : selected)
-        if (juce::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
+        if (torq::isPositiveAndBelow (i, (int) shown->clip.notes.size()))
             shown->clip.notes[(size_t) i].microTiming = offsetFrames;
 
     commit ("Note Micro-Timing");
@@ -2559,36 +2562,36 @@ void NoteEditor::noteMenu()
         return;
 
     const auto first = shown->clip.notes[(size_t) *selected.begin()];
-    juce::PopupMenu chance, velocity, ratchets, micro;
+    torq::PopupMenu chance, velocity, ratchets, micro;
     const int percents[] = { 100, 90, 75, 50, 33, 25, 10 };
 
     for (auto p : percents)
-        chance.addItem (1000 + p, juce::String (p) + " %", true, juce::roundToInt (first.probability * 100.0f) == p);
+        chance.addItem (1000 + p, torq::String (p) + " %", true, torq::roundToInt (first.probability * 100.0f) == p);
 
     for (auto v : { 127, 110, 96, 80, 64, 48, 32 })
-        velocity.addItem (2000 + v, juce::String (v), true, juce::roundToInt (first.velocity * 127.0f) == v);
+        velocity.addItem (2000 + v, torq::String (v), true, torq::roundToInt (first.velocity * 127.0f) == v);
 
     for (int r : { 1, 2, 3, 4, 6, 8 })
-        ratchets.addItem (3000 + r, r == 1 ? "Off (1x)" : juce::String (r) + "x Ratchet", true, first.ratchets == r);
+        ratchets.addItem (3000 + r, r == 1 ? "Off (1x)" : torq::String (r) + "x Ratchet", true, first.ratchets == r);
 
     const auto msToFrames = [sr = shown->sampleRate] (int ms) { return (int) std::lround (ms * 0.001 * sr); };
     const int offsetsMs[] = { -20, -10, -5, 0, 5, 10, 20 };
     for (int idx = 0; idx < (int) std::size (offsetsMs); ++idx)
     {
         const auto ms = offsetsMs[idx];
-        const auto label = ms == 0 ? juce::String ("On Grid (0 ms)") : (ms > 0 ? ("+" + juce::String (ms) + " ms (late)") : (juce::String (ms) + " ms (early)"));
+        const auto label = ms == 0 ? torq::String ("On Grid (0 ms)") : (ms > 0 ? ("+" + torq::String (ms) + " ms (late)") : (torq::String (ms) + " ms (early)"));
         micro.addItem (4000 + idx, label, true, std::abs (first.microTiming - msToFrames (ms)) <= 2);
     }
 
-    juce::PopupMenu menu;
-    menu.addSectionHeader (selected.size() == 1 ? juce::String ("Note") : juce::String ((int) selected.size()) + " notes");
+    torq::PopupMenu menu;
+    menu.addSectionHeader (selected.size() == 1 ? torq::String ("Note") : torq::String ((int) selected.size()) + " notes");
     menu.addSubMenu ("Probability", chance);
     menu.addSubMenu ("Ratchets / Flams", ratchets);
     menu.addSubMenu ("Micro-Timing", micro);
     menu.addSubMenu ("Velocity", velocity);
     menu.addItem (3, "Delete");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::Component::SafePointer<NoteEditor> (this), msToFrames] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition(), [safe = torq::Component::SafePointer<NoteEditor> (this), msToFrames] (int result)
     {
         if (safe == nullptr || result == 0)
             return;
@@ -2612,13 +2615,13 @@ void NoteEditor::showToolsMenu()
     if (! shown.has_value())
         return;
 
-    const auto some = selected.empty() ? juce::String ("all the notes") : juce::String ("the selected notes");
-    juce::PopupMenu menu, grooves;
+    const auto some = selected.empty() ? torq::String ("all the notes") : torq::String ("the selected notes");
+    torq::PopupMenu menu, grooves;
     const auto presets = NoteTools::groovePresets();
     for (int g = 0; g < (int) presets.size(); ++g)
         grooves.addItem (100 + g, presets[(size_t) g].name);
 
-    menu.addSectionHeader ("Key: " + getKey().name() + (chosenKey.has_value() || NoteTools::parseKey (shown->key).has_value() ? juce::String() : juce::String (" (guessed)")));
+    menu.addSectionHeader ("Key: " + getKey().name() + (chosenKey.has_value() || NoteTools::parseKey (shown->key).has_value() ? torq::String() : torq::String (" (guessed)")));
     menu.addItem (1, "Chords...");
     menu.addItem (2, "Arpeggiate " + some + "...", ! shown->clip.notes.empty());
     menu.addItem (3, "Humanize " + some + "...", ! shown->clip.notes.empty());
@@ -2631,7 +2634,7 @@ void NoteEditor::showToolsMenu()
     menu.addSeparator();
     menu.addItem (8, "Export MusicXML (.musicxml)...", ! shown->clip.notes.empty());
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (toolsButton), [safe = juce::Component::SafePointer<NoteEditor> (this), presets] (int result)
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (toolsButton), [safe = torq::Component::SafePointer<NoteEditor> (this), presets] (int result)
     {
         if (safe == nullptr)
             return;
@@ -2661,15 +2664,15 @@ void NoteEditor::askForKey()
 {
     const auto key = getKey();
     const auto modes = NoteTools::modes();
-    const juce::StringArray roots { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-    auto* dialog = new juce::AlertWindow ("Key", "The key the writing tools and Scale Lock use.", juce::MessageBoxIconType::NoIcon, this);
+    const torq::StringArray roots { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    auto* dialog = new torq::AlertWindow ("Key", "The key the writing tools and Scale Lock use.", torq::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox ("root", roots, "Root");
     dialog->getComboBoxComponent ("root")->setSelectedItemIndex (key.root);
     dialog->addComboBox ("mode", modes, "Scale");
-    dialog->getComboBoxComponent ("mode")->setSelectedItemIndex (juce::jmax (0, modes.indexOf (key.mode)));
-    dialog->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<NoteEditor> (this), dialog, roots, modes] (int result)
+    dialog->getComboBoxComponent ("mode")->setSelectedItemIndex (torq::jmax (0, modes.indexOf (key.mode)));
+    dialog->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<NoteEditor> (this), dialog, roots, modes] (int result)
     {
         if (result != 1 || safe == nullptr)
             return;
@@ -2683,13 +2686,13 @@ void NoteEditor::askForChords()
 {
     const auto key = getKey();
     const auto minor = key.steps.size() > 2 && key.steps[2] == 3;
-    const juce::StringArray lengths { "1 beat", "2 beats", "A bar", "2 bars" };
-    const juce::StringArray octaves { "2", "3", "4", "5" };
-    auto* dialog = new juce::AlertWindow ("Chords",
+    const torq::StringArray lengths { "1 beat", "2 beats", "A bar", "2 bars" };
+    const torq::StringArray octaves { "2", "3", "4", "5" };
+    auto* dialog = new torq::AlertWindow ("Chords",
                                        "Roman numerals in " + key.name() + " (Key... in the Tools menu changes it): upper case major, lower case minor, "
-                                       + juce::String::fromUTF8 ("with 7, maj7, dim or \xc2\xb0, \xc3\xb8 or m7b5, aug or +, sus2, sus4, and b or # before for a borrowed root (bVII). ")
+                                       + torq::String::fromUTF8 ("with 7, maj7, dim or \xc2\xb0, \xc3\xb8 or m7b5, aug or +, sus2, sus4, and b or # before for a borrowed root (bVII). ")
                                        + "They are written from the clip's start, one after another.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor ("progression", minor ? "i VI III VII" : "I V vi IV", "Chords");
     dialog->addComboBox ("each", lengths, "Each chord");
     dialog->getComboBoxComponent ("each")->setSelectedItemIndex (2);
@@ -2697,33 +2700,33 @@ void NoteEditor::askForChords()
     dialog->getComboBoxComponent ("octave")->setSelectedItemIndex (1);
     dialog->addComboBox ("replace", { "In place of the notes", "Added to the notes" }, "Notes");
     dialog->getComboBoxComponent ("replace")->setSelectedItemIndex (shown.has_value() && ! shown->clip.notes.empty() ? 1 : 0);
-    dialog->addButton ("Write", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    dialog->addButton ("Write", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<NoteEditor> (this), dialog, octaves] (int result)
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<NoteEditor> (this), dialog, octaves] (int result)
     {
         if (result != 1 || safe == nullptr || ! safe->shown.has_value())
             return;
 
         const auto bar = (double) safe->shown->beatsPerBar;
         const double beats[] = { 1.0, 2.0, bar, 2.0 * bar };
-        const auto each = beats[juce::jlimit (0, 3, dialog->getComboBoxComponent ("each")->getSelectedItemIndex())];
+        const auto each = beats[torq::jlimit (0, 3, dialog->getComboBoxComponent ("each")->getSelectedItemIndex())];
         const auto octave = octaves[dialog->getComboBoxComponent ("octave")->getSelectedItemIndex()].getIntValue();
         const auto error = safe->writeChords (dialog->getTextEditorContents ("progression"), each, octave, dialog->getComboBoxComponent ("replace")->getSelectedItemIndex() == 0);
 
         if (error.isNotEmpty())
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Chords").withMessage (error).withButton ("OK"), nullptr);
+            torq::AlertWindow::showAsync (torq::MessageBoxOptions().withIconType (torq::MessageBoxIconType::WarningIcon).withTitle ("Chords").withMessage (error).withButton ("OK"), nullptr);
     }), true);
 }
 
 void NoteEditor::askToArpeggiate()
 {
-    const juce::StringArray rates { "1/2 beat", "1/3 beat", "1/4 beat", "1/6 beat", "1/8 beat" };
-    const juce::StringArray gates { "Short (50 %)", "75 %", "90 %", "Legato (100 %)" };
-    auto* dialog = new juce::AlertWindow ("Arpeggiate",
-                                       "Plays each chord of " + juce::String (selected.empty() ? "the notes" : "the selected notes")
+    const torq::StringArray rates { "1/2 beat", "1/3 beat", "1/4 beat", "1/6 beat", "1/8 beat" };
+    const torq::StringArray gates { "Short (50 %)", "75 %", "90 %", "Legato (100 %)" };
+    auto* dialog = new torq::AlertWindow ("Arpeggiate",
+                                       "Plays each chord of " + torq::String (selected.empty() ? "the notes" : "the selected notes")
                                        + " (notes starting together) as an arpeggio over its length, in place of it.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox ("order", NoteTools::arpOrderNames(), "Order");
     dialog->getComboBoxComponent ("order")->setSelectedItemIndex (0);
     dialog->addComboBox ("octaves", { "1 octave", "2 octaves", "3 octaves", "4 octaves" }, "Range");
@@ -2732,10 +2735,10 @@ void NoteEditor::askToArpeggiate()
     dialog->getComboBoxComponent ("rate")->setSelectedItemIndex (2);
     dialog->addComboBox ("gate", gates, "Note length");
     dialog->getComboBoxComponent ("gate")->setSelectedItemIndex (2);
-    dialog->addButton ("Arpeggiate", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    dialog->addButton ("Arpeggiate", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<NoteEditor> (this), dialog] (int result)
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<NoteEditor> (this), dialog] (int result)
     {
         if (result != 1 || safe == nullptr)
             return;
@@ -2743,30 +2746,30 @@ void NoteEditor::askToArpeggiate()
         const int perBeat[] = { 2, 3, 4, 6, 8 };
         const double gateShares[] = { 0.5, 0.75, 0.9, 1.0 };
         NoteTools::Arp arp;
-        arp.order = (NoteTools::ArpOrder) juce::jlimit (0, 3, dialog->getComboBoxComponent ("order")->getSelectedItemIndex());
+        arp.order = (NoteTools::ArpOrder) torq::jlimit (0, 3, dialog->getComboBoxComponent ("order")->getSelectedItemIndex());
         arp.octaves = dialog->getComboBoxComponent ("octaves")->getSelectedItemIndex() + 1;
-        arp.step = juce::jmax ((juce::int64) 1, safe->beatFrames() / perBeat[juce::jlimit (0, 4, dialog->getComboBoxComponent ("rate")->getSelectedItemIndex())]);
-        arp.gate = gateShares[juce::jlimit (0, 3, dialog->getComboBoxComponent ("gate")->getSelectedItemIndex())];
-        arp.seed = (juce::uint32) juce::Random::getSystemRandom().nextInt();
+        arp.step = torq::jmax ((torq::int64) 1, safe->beatFrames() / perBeat[torq::jlimit (0, 4, dialog->getComboBoxComponent ("rate")->getSelectedItemIndex())]);
+        arp.gate = gateShares[torq::jlimit (0, 3, dialog->getComboBoxComponent ("gate")->getSelectedItemIndex())];
+        arp.seed = (torq::uint32) torq::Random::getSystemRandom().nextInt();
         safe->arpeggiate (arp);
     }), true);
 }
 
 void NoteEditor::askToHumanize()
 {
-    const juce::StringArray timings { "None", "5 ms", "10 ms", "20 ms", "40 ms" };
-    const juce::StringArray velocities { "None", "5 %", "10 %", "20 %", "30 %" };
-    auto* dialog = new juce::AlertWindow ("Humanize", "Moves each of " + juce::String (selected.empty() ? "the notes" : "the selected notes")
+    const torq::StringArray timings { "None", "5 ms", "10 ms", "20 ms", "40 ms" };
+    const torq::StringArray velocities { "None", "5 %", "10 %", "20 %", "30 %" };
+    auto* dialog = new torq::AlertWindow ("Humanize", "Moves each of " + torq::String (selected.empty() ? "the notes" : "the selected notes")
                                        + " and changes its velocity by a random amount, up to these.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox ("timing", timings, "Timing");
     dialog->getComboBoxComponent ("timing")->setSelectedItemIndex (2);
     dialog->addComboBox ("velocity", velocities, "Velocity");
     dialog->getComboBoxComponent ("velocity")->setSelectedItemIndex (2);
-    dialog->addButton ("Humanize", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    dialog->addButton ("Humanize", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    dialog->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    dialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<NoteEditor> (this), dialog] (int result)
+    dialog->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<NoteEditor> (this), dialog] (int result)
     {
         if (result != 1 || safe == nullptr || ! safe->shown.has_value())
             return;
@@ -2774,9 +2777,9 @@ void NoteEditor::askToHumanize()
         const double ms[] = { 0.0, 5.0, 10.0, 20.0, 40.0 };
         const float shares[] = { 0.0f, 0.05f, 0.1f, 0.2f, 0.3f };
         NoteTools::Humanize h;
-        h.timing = (juce::int64) std::llround (ms[juce::jlimit (0, 4, dialog->getComboBoxComponent ("timing")->getSelectedItemIndex())] * 0.001 * safe->shown->sampleRate);
-        h.velocity = shares[juce::jlimit (0, 4, dialog->getComboBoxComponent ("velocity")->getSelectedItemIndex())];
-        h.seed = (juce::uint32) juce::Random::getSystemRandom().nextInt();
+        h.timing = (torq::int64) std::llround (ms[torq::jlimit (0, 4, dialog->getComboBoxComponent ("timing")->getSelectedItemIndex())] * 0.001 * safe->shown->sampleRate);
+        h.velocity = shares[torq::jlimit (0, 4, dialog->getComboBoxComponent ("velocity")->getSelectedItemIndex())];
+        h.seed = (torq::uint32) torq::Random::getSystemRandom().nextInt();
         safe->humanize (h);
     }), true);
 }

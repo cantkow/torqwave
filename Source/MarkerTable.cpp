@@ -11,17 +11,17 @@ MarkerTable::MarkerTable (Session& s, Actions a) : session (s), actions (std::mo
     header.addColumn ("Start", start, 90);
     header.addColumn ("End", end, 90);
     header.addColumn ("Length", length, 90);
-    Theme::follow (table, juce::ListBox::backgroundColourId, Theme::surface);
+    Theme::follow (table, torq::ListBox::backgroundColourId, Theme::surface);
     table.setRowHeight (22);
     addAndMakeVisible (table);
 
     search.setTextToShowWhenEmpty ("Search names", Theme::dimText);
-    Theme::follow (search, juce::TextEditor::backgroundColourId, Theme::inset);
+    Theme::follow (search, torq::TextEditor::backgroundColourId, Theme::inset);
     search.onTextChange = [this] { refilter(); };
     search.onEscapeKey = [this] { setSearch ({}); };
     addAndMakeVisible (search);
 
-    Theme::follow (summary, juce::Label::textColourId, Theme::dimText);
+    Theme::follow (summary, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (summary);
 
     rename.onClick = [this] { returnKeyPressed (table.getSelectedRow()); };
@@ -57,7 +57,7 @@ void MarkerTable::refilter()
     if (sortColumn != 0)
     {
         // Ties keep time order, whichever way the column runs.
-        const auto key = [this, &markers] (int i) -> juce::int64
+        const auto key = [this, &markers] (int i) -> torq::int64
         {
             const auto& m = markers[(size_t) i];
             return sortColumn == start ? m.start : sortColumn == end ? m.getEnd() : m.length;
@@ -90,18 +90,18 @@ void MarkerTable::updateSummary()
     const auto& markers = session.getState()->markers;
     const auto regions = (int) std::count_if (markers.begin(), markers.end(), [] (const Marker& m) { return m.isRegion(); });
     const auto points = (int) markers.size() - regions;
-    const auto count = [] (int n, const char* word) { return juce::String (n) + " " + word + (n == 1 ? "" : "s"); };
+    const auto count = [] (int n, const char* word) { return torq::String (n) + " " + word + (n == 1 ? "" : "s"); };
     auto text = count (points, "marker") + ", " + count (regions, "region");
 
     if ((size_t) getNumRows() < markers.size())
         text << " (" << getNumRows() << " shown)";
 
-    summary.setText (text, juce::dontSendNotification);
+    summary.setText (text, torq::dontSendNotification);
 }
 
 void MarkerTable::highlightRow (int row)
 {
-    if (juce::isPositiveAndBelow (row, getNumRows()))
+    if (torq::isPositiveAndBelow (row, getNumRows()))
         table.selectRow (row);
     else
         table.deselectAllRows();
@@ -130,7 +130,7 @@ void MarkerTable::sortOrderChanged (int column, bool forwards)
     refilter();
 }
 
-void MarkerTable::setSearch (const juce::String& text)
+void MarkerTable::setSearch (const torq::String& text)
 {
     search.setText (text, false);
     refilter();
@@ -139,11 +139,11 @@ void MarkerTable::setSearch (const juce::String& text)
 int MarkerTable::getMarkerIndex (int row) const
 {
     const auto count = (int) session.getState()->markers.size();
-    const auto index = juce::isPositiveAndBelow (row, (int) shownMarkers.size()) ? shownMarkers[(size_t) row] : -1;
-    return juce::isPositiveAndBelow (index, count) ? index : -1;
+    const auto index = torq::isPositiveAndBelow (row, (int) shownMarkers.size()) ? shownMarkers[(size_t) row] : -1;
+    return torq::isPositiveAndBelow (index, count) ? index : -1;
 }
 
-juce::String MarkerTable::getText (int row, int column) const
+torq::String MarkerTable::getText (int row, int column) const
 {
     const auto s = session.getState();
     const auto index = getMarkerIndex (row);
@@ -153,15 +153,15 @@ juce::String MarkerTable::getText (int row, int column) const
 
     const auto& m = s->markers[(size_t) index];
     // Times show the session's timecode when it has one, lengths as timecode from 0.
-    const auto at = [&s] (juce::int64 frames) { return TimeFormat::format (frames, s->sampleRate, s->timecode); };
-    const auto span = [&s] (juce::int64 frames) { return TimeFormat::format (frames, s->sampleRate, s->timecode.withoutStart()); };
+    const auto at = [&s] (torq::int64 frames) { return TimeFormat::format (frames, s->sampleRate, s->timecode); };
+    const auto span = [&s] (torq::int64 frames) { return TimeFormat::format (frames, s->sampleRate, s->timecode.withoutStart()); };
 
     switch (column)
     {
         case name:   return m.name;
         case start:  return at (m.start);
-        case end:    return m.isRegion() ? at (m.getEnd()) : juce::String();
-        case length: return m.isRegion() ? span (m.length) : juce::String();
+        case end:    return m.isRegion() ? at (m.getEnd()) : torq::String();
+        case length: return m.isRegion() ? span (m.length) : torq::String();
         default:     return {};
     }
 }
@@ -177,12 +177,12 @@ void MarkerTable::chooseRow (int row)
     }
 }
 
-void MarkerTable::cellClicked (int row, int, const juce::MouseEvent&)
+void MarkerTable::cellClicked (int row, int, const torq::MouseEvent&)
 {
     chooseRow (row);
 }
 
-void MarkerTable::cellDoubleClicked (int row, int, const juce::MouseEvent&)
+void MarkerTable::cellDoubleClicked (int row, int, const torq::MouseEvent&)
 {
     returnKeyPressed (row);
 }
@@ -199,17 +199,17 @@ void MarkerTable::deleteKeyPressed (int row)
         actions.remove (index);
 }
 
-void MarkerTable::changeListenerCallback (juce::ChangeBroadcaster*)
+void MarkerTable::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     refilter();
 }
 
-void MarkerTable::paintRowBackground (juce::Graphics& g, int, int, int, bool isSelected)
+void MarkerTable::paintRowBackground (torq::Graphics& g, int, int, int, bool isSelected)
 {
     g.fillAll (isSelected ? Theme::selection : Theme::surface);
 }
 
-void MarkerTable::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
+void MarkerTable::paintCell (torq::Graphics& g, int row, int column, int width, int height, bool)
 {
     // The name cell starts with the marker's colour.
     if (column == name)
@@ -223,7 +223,7 @@ void MarkerTable::paintCell (juce::Graphics& g, int row, int column, int width, 
     g.setFont (13.0f);
     const auto left = column == name ? 10 : 6;
     g.drawText (getText (row, column), left, 0, width - left - 6, height,
-                column == name ? juce::Justification::centredLeft : juce::Justification::centredRight, true);
+                column == name ? torq::Justification::centredLeft : torq::Justification::centredRight, true);
 }
 
 void MarkerTable::resized()

@@ -12,8 +12,8 @@ bool isValid (const Settings& s, double sampleRate)
 void Core::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    ahead = juce::jmax (1, (int) std::lround (0.01 * rate));
-    channels.assign ((size_t) juce::jmax (1, numChannels), {});
+    ahead = torq::jmax (1, (int) std::lround (0.01 * rate));
+    channels.assign ((size_t) torq::jmax (1, numChannels), {});
 
     for (auto& ch : channels)
     {
@@ -28,7 +28,7 @@ void Core::prepare (int numChannels, double sampleRate)
     slow = Dynamics::smoothingCoefficient (1000.0, rate);
     slower = Dynamics::smoothingCoefficient (5000.0, rate);
     ramp = Dynamics::smoothingCoefficient (5.0, rate);
-    longest = juce::jmax (1, (int) (0.25 * rate));
+    longest = torq::jmax (1, (int) (0.25 * rate));
     set (settings);
     reset();
 }
@@ -62,7 +62,7 @@ void Core::set (const Settings& s)
 
 void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, (int) channels.size());
+    const auto n = torq::jmin (numChannels, (int) channels.size());
 
     for (int i = 0; i < numFrames; ++i)
     {
@@ -71,8 +71,8 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
         for (int c = 0; c < n; ++c)
         {
             channels[(size_t) c].split.split (data[c][i], lows[(size_t) c], highs[(size_t) c]);
-            lowPeak = juce::jmax (lowPeak, std::abs (lows[(size_t) c]));
-            highPeak = juce::jmax (highPeak, std::abs (highs[(size_t) c]));
+            lowPeak = torq::jmax (lowPeak, std::abs (lows[(size_t) c]));
+            highPeak = torq::jmax (highPeak, std::abs (highs[(size_t) c]));
         }
 
         envLow = lowPeak > envLow ? lowPeak + fastUp * (envLow - lowPeak) : lowPeak + fastDown * (envLow - lowPeak);
@@ -81,7 +81,7 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
         // A plosive: the low band over its typical level by the threshold, the band above not risen
         // with it by as much (within 6 dB of its own typical level, or the low band's rise is at
         // least 6 dB more than the high band's).
-        const auto lowRise = envLow / juce::jmax (1.0e-9, typicalLow), highRise = envHigh / juce::jmax (1.0e-9, typicalHigh);
+        const auto lowRise = envLow / torq::jmax (1.0e-9, typicalLow), highRise = envHigh / torq::jmax (1.0e-9, typicalHigh);
         auto plosive = envLow > 1.0e-4 && lowRise > threshold && lowRise > 2.0 * highRise;
 
         // One lasts at most `longest`; after that, not again until the lows have come back down.
@@ -115,20 +115,20 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     if (! isValid (settings, sampleRate))
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (start == end || end - start > std::numeric_limits<int>::max() / 2)
         return nullptr;
 
-    const auto prime = (int) juce::jmin (start, (juce::int64) std::ceil (sampleRate));
+    const auto prime = (int) torq::jmin (start, (torq::int64) std::ceil (sampleRate));
 
-    return AudioEdits::processRange (s, start - prime, end, [&settings, sampleRate, prime] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&settings, sampleRate, prime] (torq::AudioBuffer<float>& b)
     {
         const auto channels = b.getNumChannels(), frames = b.getNumSamples();
         Core core;
@@ -138,7 +138,7 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
 
         // The audio plus the core's delay of silence after it, through the core; what comes out from
         // the delay on is the range, in place (the primed part kept as it was).
-        juce::AudioBuffer<float> work (channels, frames + latency);
+        torq::AudioBuffer<float> work (channels, frames + latency);
         work.clear();
 
         for (int ch = 0; ch < channels; ++ch)

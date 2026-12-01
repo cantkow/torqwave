@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/SoundLibrary.h"
 #include "../Source/SoundLibraryView.h"
@@ -16,22 +16,22 @@ namespace
     using SoundLibrary::Index;
 
     /** A WAV of `frames` frames of quiet noise, with a BWF description when one is given. */
-    void writeWav (const juce::File& file, int frames, double rate = 48000.0, int channels = 2, int bits = 24, const juce::String& description = {})
+    void writeWav (const torq::File& file, int frames, double rate = 48000.0, int channels = 2, int bits = 24, const torq::String& description = {})
     {
         file.getParentDirectory().createDirectory();
         file.deleteFile();
-        std::unordered_map<juce::String, juce::String> metadata;
+        std::unordered_map<torq::String, torq::String> metadata;
 
         if (description.isNotEmpty())
-            metadata[juce::WavAudioFormat::bwavDescription] = description;
+            metadata[torq::WavAudioFormat::bwavDescription] = description;
 
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> out (file.createOutputStream());
-        auto options = juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (channels).withBitsPerSample (bits)
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> out (file.createOutputStream());
+        auto options = torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (channels).withBitsPerSample (bits)
                            .withMetadataValues (metadata);
         auto writer = wav.createWriterFor (out, options);
-        juce::AudioBuffer<float> b (channels, frames);
-        juce::Random r (frames);
+        torq::AudioBuffer<float> b (channels, frames);
+        torq::Random r (frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -40,9 +40,9 @@ namespace
         writer->writeFromAudioSampleBuffer (b, 0, frames);
     }
 
-    juce::StringArray names (const std::vector<SoundLibrary::Sound>& sounds)
+    torq::StringArray names (const std::vector<SoundLibrary::Sound>& sounds)
     {
-        juce::StringArray out;
+        torq::StringArray out;
 
         for (auto& s : sounds)
             out.add (s.name);
@@ -54,14 +54,14 @@ namespace
     {
         check (SoundLibrary::wordsOf ("DOORWood_Creak Old Barn 02_JD").joinIntoString (" ") == "DOOR Wood Creak Old Barn 02 JD"
                    && SoundLibrary::wordsOf ("footsteps-gravel.v2").joinIntoString (" ") == "footsteps gravel v 2"
-                   && SoundLibrary::wordsOf ("  ").isEmpty() && SoundLibrary::wordsOf (juce::String (juce::CharPointer_UTF8 ("Caf\xc3\xa9 Cr\xc3\xa8me"))).size() == 2
-                   && SoundLibrary::wordsOf (juce::String (juce::CharPointer_UTF8 ("Caf\xc3\xa9")))[0] == juce::String (juce::CharPointer_UTF8 ("Caf\xc3\xa9")),
+                   && SoundLibrary::wordsOf ("  ").isEmpty() && SoundLibrary::wordsOf (torq::String (torq::CharPointer_UTF8 ("Caf\xc3\xa9 Cr\xc3\xa8me"))).size() == 2
+                   && SoundLibrary::wordsOf (torq::String (torq::CharPointer_UTF8 ("Caf\xc3\xa9")))[0] == torq::String (torq::CharPointer_UTF8 ("Caf\xc3\xa9")),
                "sound library: names split into words at anything not a letter or digit, at case changes and between letters and digits");
     }
 
-    void testScan (const juce::File& dir)
+    void testScan (const torq::File& dir)
     {
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
 
         const auto library = dir.getChildFile ("Library");
@@ -70,7 +70,7 @@ namespace
         writeWav (library.getChildFile ("Footsteps/FOLYFeet_Gravel Walk_JD_SFX.wav"), 48000, 44100.0, 2, 24, "Walking on loose gravel");
 
         for (int i = 0; i < 27; ++i)
-            writeWav (library.getChildFile ("Ambience/Room " + juce::String (i + 1) + "/AMBRoom_Tone " + juce::String (i + 1) + ".wav"), 1000 + 100 * i);
+            writeWav (library.getChildFile ("Ambience/Room " + torq::String (i + 1) + "/AMBRoom_Tone " + torq::String (i + 1) + ".wav"), 1000 + 100 * i);
 
         library.getChildFile ("notes.txt").replaceWithText ("not audio");
         library.getChildFile ("Doors/broken.wav").replaceWithText ("RIFF but not really a wave file");
@@ -86,12 +86,12 @@ namespace
         const auto door = index.find ({ "creak" });
         const auto log = database.getSiblingFile (database.getFileName() + "-wal");
         check (log.getSize() == 0 && database.getSize() > 16384,
-               "sound library: after a scan what it wrote is in the index file (" + juce::String (database.getSize()) + " bytes) and SQLite's log is "
-               "empty (" + juce::String (log.getSize()) + " bytes), no read left open to hold it");
+               "sound library: after a scan what it wrote is in the index file (" + torq::String (database.getSize()) + " bytes) and SQLite's log is "
+               "empty (" + torq::String (log.getSize()) + " bytes), no read left open to hold it");
 
         check (index.isOpen() && refusedMissing && added && refusedInside && refusedTwice && first.added == 30 && first.unreadable == 1
                    && first.removed == 0 && ! first.stopped && index.count() == 30 && door.size() == 1
-                   && door[0].name == "DOORWood_Creak Old Barn_JD_SFX" && door[0].frames == 24000 && juce::exactlyEqual (door[0].sampleRate, 48000.0)
+                   && door[0].name == "DOORWood_Creak Old Barn_JD_SFX" && door[0].frames == 24000 && torq::exactlyEqual (door[0].sampleRate, 48000.0)
                    && door[0].channels == 2 && door[0].bitDepth == 24 && door[0].description == "Old barn door creaking slowly"
                    && door[0].format == "WAV file" && door[0].folder == library && std::abs (door[0].seconds() - 0.5) < 1.0e-9,
                "sound library: a scan indexes the 30 audio files in a watched folder and its folders (header, format, length, rate, "
@@ -131,7 +131,7 @@ namespace
         // A rescan reads only what changed: one rewritten, one deleted, one new.
         const auto second = index.scan (formats);
         writeWav (library.getChildFile ("Doors/DOORMetal_Slam Heavy_JD_SFX.wav"), 36000, 96000.0, 1, 16);
-        library.getChildFile ("Doors/DOORMetal_Slam Heavy_JD_SFX.wav").setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (5));
+        library.getChildFile ("Doors/DOORMetal_Slam Heavy_JD_SFX.wav").setLastModificationTime (torq::Time::getCurrentTime() + torq::RelativeTime::seconds (5));
         library.getChildFile ("Ambience/Room 3/AMBRoom_Tone 3.wav").deleteFile();
         writeWav (library.getChildFile ("Doors/DOORGlass_Shatter_JD_SFX.wav"), 5000);
         const auto third = index.scan (formats);
@@ -157,7 +157,7 @@ namespace
                "the folder takes its sounds out, and that is kept when the index is opened again");
     }
 
-    void testLarge (const juce::File& dir)
+    void testLarge (const torq::File& dir)
     {
         // A million sounds with UCS-like names, then how long searches take.
         static const char* categories[] { "DOOR", "FOLY", "AMB", "WATR", "WIND", "VEH", "GUN", "IMPT", "WHSH", "CRWD" };
@@ -165,8 +165,8 @@ namespace
         static const char* actions[] { "Creak", "Slam", "Hit", "Scrape", "Roll", "Drop", "Rattle", "Squeak", "Tap", "Rub" };
         constexpr int total = 1000000, batch = 50000;
         Index index (dir.getChildFile ("large/Sound Library.sqlite"));
-        juce::Random r (7);
-        const auto started = juce::Time::getMillisecondCounterHiRes();
+        torq::Random r (7);
+        const auto started = torq::Time::getMillisecondCounterHiRes();
 
         for (int done = 0; done < total; done += batch)
         {
@@ -176,9 +176,9 @@ namespace
             {
                 auto& s = sounds[(size_t) i];
                 const auto n = done + i;
-                s.name = juce::String (categories[r.nextInt (10)]) + materials[r.nextInt (10)] + "_" + actions[r.nextInt (10)] + " "
-                         + juce::String (n) + "_LIB";
-                s.folder = juce::File ("/Library/SFX");
+                s.name = torq::String (categories[r.nextInt (10)]) + materials[r.nextInt (10)] + "_" + actions[r.nextInt (10)] + " "
+                         + torq::String (n) + "_LIB";
+                s.folder = torq::File ("/Library/SFX");
                 s.file = s.folder.getChildFile (s.name + ".wav");
                 s.frames = 1000 + r.nextInt (1000000);
                 s.sampleRate = 48000.0;
@@ -190,9 +190,9 @@ namespace
             index.putAll (sounds);
         }
 
-        const auto built = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
-        const auto timed = [] (auto&& f) { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); return juce::Time::getMillisecondCounterHiRes() - t; };
-        juce::int64 all = 0, creaks = 0, woodCreaks = 0, one = 0;
+        const auto built = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        const auto timed = [] (auto&& f) { const auto t = torq::Time::getMillisecondCounterHiRes(); f(); return torq::Time::getMillisecondCounterHiRes() - t; };
+        torq::int64 all = 0, creaks = 0, woodCreaks = 0, one = 0;
         std::vector<SoundLibrary::Sound> page, deep, sorted;
         const auto countAll = timed ([&] { all = index.count(); });
         const auto countCreak = timed ([&] { creaks = index.count ("creak"); });
@@ -201,19 +201,19 @@ namespace
         const auto firstPage = timed ([&] { page = index.find ({ "wood creak", SoundLibrary::Column::name, true, 0, 100 }); });
         const auto deepPage = timed ([&] { deep = index.find ({ {}, SoundLibrary::Column::name, true, 500000, 100 }); });
         const auto byLength = timed ([&] { sorted = index.find ({ "creak", SoundLibrary::Column::length, false, 0, 100 }); });
-        const auto ms = [] (double v) { return juce::String (v, 1) + " ms"; };
+        const auto ms = [] (double v) { return torq::String (v, 1) + " ms"; };
 
         check (all == total && creaks > 90000 && creaks < 110000 && woodCreaks > 8000 && woodCreaks < 12000 && one == 1
                    && page.size() == 100 && deep.size() == 100 && sorted.size() == 100,
-               "sound library, " + juce::String (total) + " sounds (built in " + juce::String (built, 1) + " s): counting all " + ms (countAll)
-                   + ", \"creak\" (" + juce::String (creaks) + ") " + ms (countCreak) + ", \"wood creak\" (" + juce::String (woodCreaks) + ") "
+               "sound library, " + torq::String (total) + " sounds (built in " + torq::String (built, 1) + " s): counting all " + ms (countAll)
+                   + ", \"creak\" (" + torq::String (creaks) + ") " + ms (countCreak) + ", \"wood creak\" (" + torq::String (woodCreaks) + ") "
                    + ms (countBoth) + ", one sound by its number " + ms (countOne) + "; the first page of \"wood creak\" by name "
                    + ms (firstPage) + ", page 5001 of everything by name " + ms (deepPage) + ", the longest 100 of \"creak\" " + ms (byLength));
 
         // Rated, favourite and tagged sounds among the million: every 10th rated, every 100th a favourite, every 200th tagged.
-        std::vector<juce::int64> ratedIds, favouriteIds, taggedIds;
+        std::vector<torq::int64> ratedIds, favouriteIds, taggedIds;
 
-        for (juce::int64 id = 1; id <= total; ++id)
+        for (torq::int64 id = 1; id <= total; ++id)
         {
             if (id % 10 == 0)   ratedIds.push_back (id);
             if (id % 100 == 0)  favouriteIds.push_back (id);
@@ -227,7 +227,7 @@ namespace
         kept.tag = "keep";
         keptCreaks.tag = "keep";
         keptCreaks.text = "creak";
-        juce::int64 nRated = 0, nFavourites = 0, nKept = 0, nKeptCreaks = 0;
+        torq::int64 nRated = 0, nFavourites = 0, nKept = 0, nKeptCreaks = 0;
         std::vector<SoundLibrary::Sound> keptPage;
         const auto countRated = timed ([&] { nRated = index.count (fourStars); });
         const auto countFavourites = timed ([&] { nFavourites = index.count (favourites); });
@@ -236,34 +236,34 @@ namespace
         const auto keptFirst = timed ([&] { keptPage = index.find (kept); });
         check (nRated == total / 10 && nFavourites == total / 100 && nKept == total / 200 && nKeptCreaks > 0 && nKeptCreaks < nKept
                    && keptPage.size() == 100,
-               "sound library, " + juce::String (total) + " sounds: rating 100,000, marking 10,000 and tagging 5,000 took " + ms (marking)
+               "sound library, " + torq::String (total) + " sounds: rating 100,000, marking 10,000 and tagging 5,000 took " + ms (marking)
                    + "; counting those rated 4 stars or more " + ms (countRated) + ", the favourites " + ms (countFavourites) + ", the tagged "
                    + ms (countKept) + " (with \"creak\" " + ms (countKeptCreaks) + "), the first page of the tagged " + ms (keptFirst));
     }
 
     /** An AIFF of `frames` frames of silence. */
-    void writeAiff (const juce::File& file, int frames)
+    void writeAiff (const torq::File& file, int frames)
     {
         file.getParentDirectory().createDirectory();
         file.deleteFile();
-        juce::AiffAudioFormat aiff;
-        std::unique_ptr<juce::OutputStream> out (file.createOutputStream());
-        auto writer = aiff.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AiffAudioFormat aiff;
+        std::unique_ptr<torq::OutputStream> out (file.createOutputStream());
+        auto writer = aiff.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
+        torq::AudioBuffer<float> b (2, frames);
         b.clear();
         writer->writeFromAudioSampleBuffer (b, 0, frames);
     }
 
-    void testFormats (const juce::File& dir)
+    void testFormats (const torq::File& dir)
     {
         const auto choices = SoundLibrary::formatChoices();
-        const auto labelOf = [&choices] (const juce::String& name)
+        const auto labelOf = [&choices] (const torq::String& name)
         {
             for (const auto& c : choices)
                 if (c.name == name)
                     return c.label;
 
-            return juce::String();
+            return torq::String();
         };
         auto twice = false;
 
@@ -271,7 +271,7 @@ namespace
             for (size_t j = i + 1; j < choices.size(); ++j)
                 twice = twice || choices[i].name == choices[j].name;
 
-       #if JUCE_MAC
+       #if TORQ_MAC
         check (labelOf ("WAV file") == "WAV" && labelOf ("AIFF file") == "AIFF" && labelOf ("FLAC file") == "FLAC"
                    && labelOf ("CoreAudio supported file") == "Other" && labelOf ("MP3 file").isEmpty() && ! twice,
                "sound library formats: the choices are WAV, AIFF, FLAC and the rest with short labels, CoreAudio's as Other, each once, "
@@ -279,7 +279,7 @@ namespace
        #else
         check (labelOf ("WAV file") == "WAV" && labelOf ("AIFF file") == "AIFF" && labelOf ("FLAC file") == "FLAC"
                    && labelOf ("MP3 file") == "MP3"
-                  #if JUCE_WINDOWS
+                  #if TORQ_WINDOWS
                    && labelOf ("M4A file") == "M4A"
                   #endif
                    && labelOf ("CoreAudio supported file").isEmpty() && ! twice,
@@ -293,13 +293,13 @@ namespace
         writeWav (library.getChildFile ("Owl Hoot.wav"), 1000);
         writeWav (library.getChildFile ("Rain on Roof.wav"), 1200);
         writeAiff (aiffs.getChildFile ("Owl Hoot.aif"), 1000);
-        juce::StringArray every;
+        torq::StringArray every;
 
         for (const auto& c : choices)
             every.add (c.name);
 
         {
-            juce::AudioFormatManager formats;
+            torq::AudioFormatManager formats;
             AudioFileIO::registerFormats (formats);
             Index index (dir.getChildFile ("formats/Index.sqlite"));
             index.addFolder (library);
@@ -331,13 +331,13 @@ namespace
             view.addFolder (library);
             TestUtils::runUntil ([&view] { return ! view.isScanning() && view.getSummary().contains ("Last scan"); }, 20000);
             int told = 0;
-            juce::StringArray lastTold;
-            view.onShownFormatsChanged = [&] (const juce::StringArray& f) { ++told; lastTold = f; };
+            torq::StringArray lastTold;
+            view.onShownFormatsChanged = [&] (const torq::StringArray& f) { ++told; lastTold = f; };
 
-            const auto wavFirst = view.getNumRows() == 2 && view.getShownFormats() == juce::StringArray { "WAV file" }
+            const auto wavFirst = view.getNumRows() == 2 && view.getShownFormats() == torq::StringArray { "WAV file" }
                                   && view.getSummary().startsWith ("2 of 3 sounds match");
             view.toggleFormat ("AIFF file");
-            const auto added = view.getNumRows() == 3 && told == 1 && lastTold == juce::StringArray { "WAV file", "AIFF file" }
+            const auto added = view.getNumRows() == 3 && told == 1 && lastTold == torq::StringArray { "WAV file", "AIFF file" }
                                && view.getSummary().startsWith ("3 sounds in 1 folder");
             view.toggleFormat ("WAV file");
             const auto aiffOnly = view.getNumRows() == 1 && view.getText (0, SoundLibraryView::format) == "AIFF" && told == 2;
@@ -346,23 +346,23 @@ namespace
             view.toggleFormat ({});
             const auto all = view.getNumRows() == 3 && view.getShownFormats() == every && told == 3;
             view.showFormats ({ "AIFF file", "Nothing file" });
-            const auto set = view.getNumRows() == 1 && view.getShownFormats() == juce::StringArray { "AIFF file" } && told == 3;
+            const auto set = view.getNumRows() == 1 && view.getShownFormats() == torq::StringArray { "AIFF file" } && told == 3;
             view.showFormats ({});
-            check (wavFirst && added && aiffOnly && lastStays && all && set && view.getShownFormats() == juce::StringArray { "WAV file" },
+            check (wavFirst && added && aiffOnly && lastStays && all && set && view.getShownFormats() == torq::StringArray { "WAV file" },
                    "sound library window: WAV alone to start with (2 of 3); the menu's toggles add AIFF (reported), leave only the AIFFs, keep "
                    "the last format, and show every format; the app sets a list (a name not offered dropped, no report back), none meaning WAV");
 
             // The AIFF folder left out, with every format shown.
             int foldersTold = 0;
-            view.onFoldersLeftOutChanged = [&] (const juce::Array<juce::File>&) { ++foldersTold; };
+            view.onFoldersLeftOutChanged = [&] (const torq::Array<torq::File>&) { ++foldersTold; };
             view.showFormats (every);
             view.leaveOutFolder (aiffs);
-            const auto leftOut = view.getNumRows() == 2 && view.getFoldersLeftOut() == juce::Array<juce::File> { aiffs } && foldersTold == 1
+            const auto leftOut = view.getNumRows() == 2 && view.getFoldersLeftOut() == torq::Array<torq::File> { aiffs } && foldersTold == 1
                                  && view.getSummary().startsWith ("2 of 3 sounds match");
             view.leaveOutFolder (aiffs);
             view.showFolderAgain (aiffs);
             const auto back = view.getNumRows() == 3 && view.getFoldersLeftOut().isEmpty() && foldersTold == 2;
-            view.setFoldersLeftOut ({ aiffs, aiffs, juce::File() });
+            view.setFoldersLeftOut ({ aiffs, aiffs, torq::File() });
             check (leftOut && back && view.getNumRows() == 2 && view.getFoldersLeftOut().size() == 1 && foldersTold == 2,
                    "sound library window: a folder left out drops its sounds from the list (reported once, a second time ignored), comes back "
                    "with Show Again, and the app's list is taken without repeats or an empty folder and without a report");
@@ -372,13 +372,13 @@ namespace
 
 namespace
 {
-    juce::MouseEvent mouseAt (juce::Component& on, juce::Point<float> at, juce::Point<float> down)
+    torq::MouseEvent mouseAt (torq::Component& on, torq::Point<float> at, torq::Point<float> down)
     {
-        return { juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &on, &on,
-                 juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, at != down };
+        return { torq::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &on, &on,
+                 torq::Time::getCurrentTime(), down, torq::Time::getCurrentTime(), 1, at != down };
     }
 
-    void testView (const juce::File& dir)
+    void testView (const torq::File& dir)
     {
         const auto library = dir.getChildFile ("View Library");
         writeWav (library.getChildFile ("Doors/DOORWood_Creak Old Barn_JD_SFX.wav"), 24000, 48000.0, 2, 24, "Old barn door creaking slowly");
@@ -386,7 +386,7 @@ namespace
         writeWav (library.getChildFile ("Doors/DOORMetal_Latch_JD_SFX.wav"), 12000, 192000.0, 1, 24);
 
         for (int i = 0; i < 7; ++i)
-            writeWav (library.getChildFile ("Rooms/AMBRoom_Tone " + juce::String (i + 1) + ".wav"), 2000 + 9000 * i, 44100.0);
+            writeWav (library.getChildFile ("Rooms/AMBRoom_Tone " + torq::String (i + 1) + ".wav"), 2000 + 9000 * i, 44100.0);
 
         SoundLibraryView view (dir.getChildFile ("view/Index.sqlite"));
         view.setSize (1000, 500);
@@ -401,14 +401,14 @@ namespace
 
         // The folder tree keeps what is open through a rebuild (a scan's end rebuilds it, items and all).
         {
-            juce::TreeView* folders = nullptr;
+            torq::TreeView* folders = nullptr;
 
             for (auto* c : view.getChildren())
-                if (auto* t = dynamic_cast<juce::TreeView*> (c); t != nullptr && t->isVisible())
+                if (auto* t = dynamic_cast<torq::TreeView*> (c); t != nullptr && t->isVisible())
                     folders = t;
 
             auto* item = folders != nullptr && folders->getRootItem() != nullptr ? folders->getRootItem()->getSubItem (1) : nullptr;   // the library, after All Folders
-            const auto itemName = item != nullptr ? item->getUniqueName() : juce::String();
+            const auto itemName = item != nullptr ? item->getUniqueName() : torq::String();
             const auto hadFolder = item != nullptr && itemName == library.getFullPathName() && ! item->isOpen();
 
             if (item != nullptr)
@@ -418,12 +418,12 @@ namespace
             view.rescan();   // the rebuild at its end deletes the items: item is not used past here
             const auto rescanned = TestUtils::runUntil ([&view] { return ! view.isScanning() && view.getSummary().contains ("0 added, 0 updated"); }, 20000);
             auto* after = folders != nullptr && folders->getRootItem() != nullptr ? folders->getRootItem()->getSubItem (1) : nullptr;
-            const juce::String why = juce::String (view.getPane() == SoundLibraryView::Pane::folders ? "folders pane, " : "categories pane, ")
+            const torq::String why = torq::String (view.getPane() == SoundLibraryView::Pane::folders ? "folders pane, " : "categories pane, ")
                                      + (folders != nullptr ? "tree found, " : "no tree, ") + (itemName.isNotEmpty() ? "item " + itemName.quoted() + ", " : "no item, ")
                                      + (hadFolder ? "closed at first, " : "not the library closed, ") + (rescanned ? "rescanned, " : "not rescanned, ")
                                      + (after == nullptr ? "nothing after" : after->isOpen() ? "open after" : "closed after");
             check (view.getPane() == SoundLibraryView::Pane::folders && hadFolder && subFolders > 0 && rescanned && after != nullptr && after->isOpen(),
-                   "sound library window: the folder tree lists the library closed, opens into its " + juce::String (subFolders)
+                   "sound library window: the folder tree lists the library closed, opens into its " + torq::String (subFolders)
                        + " folders, and is still open after the rescan rebuilds it (" + why + ")");
         }
 
@@ -442,7 +442,7 @@ namespace
 
             if (bar != nullptr)
             {
-                const juce::Point<float> at ((float) (300 - bar->getX()), 10.0f);
+                const torq::Point<float> at ((float) (300 - bar->getX()), 10.0f);
                 bar->mouseDrag (mouseAt (*bar, at, { 3.0f, 10.0f }));
                 bar->mouseUp (mouseAt (*bar, at, { 3.0f, 10.0f }));
             }
@@ -472,44 +472,44 @@ namespace
                "description; sorted by length the longest comes first, by rate the slowest (44.1, 96 and 192 kHz written so)");
 
         // Dragging from a selected row carries the selected files out; from another row, nothing.
-        juce::StringArray dragged;
+        torq::StringArray dragged;
         int drags = 0;
-        view.onDragOut = [&] (const juce::StringArray& files) { dragged = files; ++drags; };
-        juce::SparseSet<int> rows;
+        view.onDragOut = [&] (const torq::StringArray& files) { dragged = files; ++drags; };
+        torq::SparseSet<int> rows;
         rows.addRange ({ 0, 3 });
         view.selectRows (rows);
-        juce::Component* list = nullptr;
-        auto& asComponent = static_cast<juce::Component&> (view);
+        torq::Component* list = nullptr;
+        auto& asComponent = static_cast<torq::Component&> (view);
 
         for (auto* c : view.getChildren())
-            if (dynamic_cast<juce::TableListBox*> (c) != nullptr)
+            if (dynamic_cast<torq::TableListBox*> (c) != nullptr)
                 list = c;
 
-        auto& t = *dynamic_cast<juce::TableListBox*> (list);
+        auto& t = *dynamic_cast<torq::TableListBox*> (list);
         const auto rowY = [&t] (int row) { return (float) (t.getHeader().getHeight() + row * t.getRowHeight() + t.getRowHeight() / 2); };
-        const juce::Point<float> onRow1 { 100.0f, rowY (1) }, onRow5 { 100.0f, rowY (5) };
+        const torq::Point<float> onRow1 { 100.0f, rowY (1) }, onRow5 { 100.0f, rowY (5) };
         asComponent.mouseDown (mouseAt (t, onRow1, onRow1));
-        asComponent.mouseDrag (mouseAt (t, onRow1 + juce::Point<float> (3.0f, 0.0f), onRow1));
+        asComponent.mouseDrag (mouseAt (t, onRow1 + torq::Point<float> (3.0f, 0.0f), onRow1));
         const auto notYet = drags == 0;
-        asComponent.mouseDrag (mouseAt (t, onRow1 + juce::Point<float> (40.0f, 30.0f), onRow1));
-        asComponent.mouseDrag (mouseAt (t, onRow1 + juce::Point<float> (80.0f, 60.0f), onRow1));
+        asComponent.mouseDrag (mouseAt (t, onRow1 + torq::Point<float> (40.0f, 30.0f), onRow1));
+        asComponent.mouseDrag (mouseAt (t, onRow1 + torq::Point<float> (80.0f, 60.0f), onRow1));
         const auto once = drags == 1 && dragged.size() == 3 && dragged == view.getSelectedFiles();
         auto exist = true;
 
         for (auto& f : dragged)
-            exist = exist && juce::File (f).existsAsFile() && juce::File (f).isAChildOf (library);
+            exist = exist && torq::File (f).existsAsFile() && torq::File (f).isAChildOf (library);
 
         asComponent.mouseDown (mouseAt (t, onRow5, onRow5));
-        asComponent.mouseDrag (mouseAt (t, onRow5 + juce::Point<float> (40.0f, 30.0f), onRow5));
+        asComponent.mouseDrag (mouseAt (t, onRow5 + torq::Point<float> (40.0f, 30.0f), onRow5));
         check (notYet && once && exist && drags == 1,
                "sound library window: a drag from a selected row carries the 3 selected files out once it has moved 6 pixels (once per "
                "drag); one starting on a row not selected carries nothing");
 
         // Selecting a row shows its sound in the preview; the list changing under it doesn't.
-        juce::SparseSet<int> one;
+        torq::SparseSet<int> one;
         one.addRange ({ 4, 5 });
         view.selectRows (one);
-        const auto chosen = juce::File (view.getSelectedFiles()[0]);
+        const auto chosen = torq::File (view.getSelectedFiles()[0]);
         const auto shown = view.getPreview().getPlayer().getFile() == chosen && view.getPreview().getPlayer().getLength() > 0;
         view.setSearch ("tone");
         const auto kept = view.getPreview().getPlayer().getFile() == chosen;
@@ -531,10 +531,10 @@ namespace
 {
     using Player = SoundLibraryPreview::Player;
 
-    juce::AudioBuffer<float> noise (int channels, int frames, int seed)
+    torq::AudioBuffer<float> noise (int channels, int frames, int seed)
     {
-        juce::AudioBuffer<float> b (channels, frames);
-        juce::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -544,29 +544,29 @@ namespace
     }
 
     /** Writes the buffer as a WAV: 32 bits are float, so it reads back exactly. */
-    void writeBuffer (const juce::File& file, const juce::AudioBuffer<float>& b, double rate, int bits = 32)
+    void writeBuffer (const torq::File& file, const torq::AudioBuffer<float>& b, double rate, int bits = 32)
     {
         file.getParentDirectory().createDirectory();
         file.deleteFile();
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> out (file.createOutputStream());
-        auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (b.getNumChannels())
+        torq::WavAudioFormat wav;
+        std::unique_ptr<torq::OutputStream> out (file.createOutputStream());
+        auto writer = wav.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (b.getNumChannels())
                                                     .withBitsPerSample (bits)
-                                                    .withSampleFormat (bits == 32 ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint
-                                                                                  : juce::AudioFormatWriterOptions::SampleFormat::integral));
+                                                    .withSampleFormat (bits == 32 ? torq::AudioFormatWriterOptions::SampleFormat::floatingPoint
+                                                                                  : torq::AudioFormatWriterOptions::SampleFormat::integral));
         writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
     }
 
-    juce::AudioBuffer<float> readBack (const juce::File& file, double* rate = nullptr, int* bits = nullptr)
+    torq::AudioBuffer<float> readBack (const torq::File& file, double* rate = nullptr, int* bits = nullptr)
     {
-        juce::AudioFormatManager fm;
+        torq::AudioFormatManager fm;
         AudioFileIO::registerFormats (fm);
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+        std::unique_ptr<torq::AudioFormatReader> r (fm.createReaderFor (file));
 
         if (r == nullptr)
             return {};
 
-        juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+        torq::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
         r->read (&b, 0, b.getNumSamples(), 0, true, true);
 
         if (rate != nullptr)
@@ -579,15 +579,15 @@ namespace
     }
 
     /** Pulls frames from the player in device-sized blocks, as a device callback does. */
-    juce::AudioBuffer<float> pull (Player& p, int frames, int block = 512)
+    torq::AudioBuffer<float> pull (Player& p, int frames, int block = 512)
     {
-        juce::AudioBuffer<float> out (2, frames), b (2, block);
+        torq::AudioBuffer<float> out (2, frames), b (2, block);
         out.clear();
 
         for (int done = 0; done < frames; done += block)
         {
-            const auto n = juce::jmin (block, frames - done);
-            p.getNextAudioBlock (juce::AudioSourceChannelInfo (&b, 0, n));
+            const auto n = torq::jmin (block, frames - done);
+            p.getNextAudioBlock (torq::AudioSourceChannelInfo (&b, 0, n));
 
             for (int ch = 0; ch < 2; ++ch)
                 out.copyFrom (ch, done, b, ch, 0, n);
@@ -596,7 +596,7 @@ namespace
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, int aChannel, int aStart, const juce::AudioBuffer<float>& b, int bChannel, int bStart, int frames,
+    bool same (const torq::AudioBuffer<float>& a, int aChannel, int aStart, const torq::AudioBuffer<float>& b, int bChannel, int bStart, int frames,
                float scale = 1.0f, float tolerance = 0.0f)
     {
         for (int i = 0; i < frames; ++i)
@@ -606,7 +606,7 @@ namespace
         return true;
     }
 
-    bool silent (const juce::AudioBuffer<float>& a, int start, int frames)
+    bool silent (const torq::AudioBuffer<float>& a, int start, int frames)
     {
         for (int ch = 0; ch < a.getNumChannels(); ++ch)
             if (a.getMagnitude (ch, start, frames) != 0.0f)
@@ -617,7 +617,7 @@ namespace
 
     // Folders from the index: the folders inside one that hold sounds (not a sibling whose name
     // starts the same), how many sounds are in each, and a query or the view limited to one.
-    void testFolders (const juce::File& dir)
+    void testFolders (const torq::File& dir)
     {
         const auto library = dir.getChildFile ("Folder Library");
         writeWav (library.getChildFile ("Loose One.wav"), 1000);
@@ -632,14 +632,14 @@ namespace
         library.getChildFile ("Doors/Notes.txt").replaceWithText ("not a sound");
 
         SoundLibrary::Index index (dir.getChildFile ("folders/Index.sqlite"));
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         index.addFolder (library);
         index.scan (formats);
 
-        const auto names = [] (const juce::Array<juce::File>& folders)
+        const auto names = [] (const torq::Array<torq::File>& folders)
         {
-            juce::StringArray n;
+            torq::StringArray n;
 
             for (const auto& f : folders)
                 n.add (f.getFileName());
@@ -686,7 +686,7 @@ namespace
                "Rain lists its one; removing the library empties the list");
     }
 
-    void testPlayer (const juce::File& dir)
+    void testPlayer (const torq::File& dir)
     {
         const auto stereo = noise (2, 10000, 1), mono = noise (1, 7000, 2), surround = noise (6, 4000, 3);
         writeBuffer (dir.getChildFile ("preview/stereo.wav"), stereo, 48000.0);
@@ -712,8 +712,8 @@ namespace
         auto loops = p.isPlaying();
 
         for (int i = 0; i < 5000 && loops; ++i)
-            loops = juce::exactlyEqual (looped.getSample (0, i), stereo.getSample (0, 1000 + i % 2000))
-                    && juce::exactlyEqual (looped.getSample (1, i), stereo.getSample (1, 1000 + i % 2000));
+            loops = torq::exactlyEqual (looped.getSample (0, i), stereo.getSample (0, 1000 + i % 2000))
+                    && torq::exactlyEqual (looped.getSample (1, i), stereo.getSample (1, 1000 + i % 2000));
 
         p.setLooping (false);
         p.setRange ({});
@@ -721,7 +721,7 @@ namespace
         p.setGainDb (-6.0f);
         const auto quieter = pull (p, 4096);
         p.setGainDb (0.0f);
-        check (loops && same (quieter, 0, 0, stereo, 0, 0, 4096, juce::Decibels::decibelsToGain (-6.0f), 1.0e-7f),
+        check (loops && same (quieter, 0, 0, stereo, 0, 0, 4096, torq::Decibels::decibelsToGain (-6.0f), 1.0e-7f),
                "sound library preview: a part (frames 1000 to 3000) loops sample for sample, 2.5 times through in 5000 frames; -6 dB of "
                "preview volume plays it at 0.501 of its level");
 
@@ -731,7 +731,7 @@ namespace
         p.load (dir.getChildFile ("preview/surround.wav"));
         p.play();
         const auto folded = pull (p, 4000);
-        juce::AudioBuffer<float> expected (2, 4000);
+        torq::AudioBuffer<float> expected (2, 4000);
         expected.clear();
         Surround::foldDown (surround.getArrayOfReadPointers(), 6, expected.getWritePointer (0), expected.getWritePointer (1), 4000);
         check (monoLoaded && same (both, 0, 0, mono, 0, 0, 7000) && same (both, 1, 0, mono, 0, 0, 7000)
@@ -750,7 +750,7 @@ namespace
         }
 
         check (frames >= 47520 && frames <= 48480 && p.getPosition() == 44100,
-               "sound library preview: a 44.1 kHz second on a 48 kHz device is resampled, playing for " + juce::String (frames)
+               "sound library preview: a 44.1 kHz second on a 48 kHz device is resampled, playing for " + torq::String (frames)
                    + " device frames (48000 +- 480) to its end");
 
         const auto unreadable = dir.getChildFile ("preview/broken.wav");
@@ -759,7 +759,7 @@ namespace
                "sound library preview: a file that can't be read loads nothing and plays silence");
     }
 
-    void testPart (const juce::File& dir)
+    void testPart (const torq::File& dir)
     {
         const auto source = noise (2, 10000, 5);
         const auto sound = dir.getChildFile ("part/Glass Hit.wav");
@@ -778,18 +778,18 @@ namespace
         const auto floatPart = readBack (SoundLibraryPreview::writePart (dir.getChildFile ("part/Float.wav"), { 0, 500 }, parts), nullptr, &floatBits);
 
         check (part.getFileName() == "Glass Hit 0.010-0.036 s.wav" && part.isAChildOf (parts) && got.getNumSamples() == 2500
-                   && got.getNumChannels() == 2 && juce::exactlyEqual (rate, 96000.0) && bits == 24
+                   && got.getNumChannels() == 2 && torq::exactlyEqual (rate, 96000.0) && bits == 24
                    && same (got, 0, 0, asWritten, 0, 1000, 2500) && same (got, 1, 0, asWritten, 1, 1000, 2500)
                    && again == part && part.getLastModificationTime() == when
                    && floatBits == 32 && same (floatPart, 0, 0, source, 0, 0, 500)
-                   && SoundLibraryPreview::writePart (sound, {}, parts) == juce::File()
+                   && SoundLibraryPreview::writePart (sound, {}, parts) == torq::File()
                    && ! parts.getChildFile ("Glass Hit 0.010-0.036 s.partial").exists(),
                "sound library preview: a selected part (frames 1000 to 3500 of a 96 kHz 24-bit sound) is written as a WAV of its own, "
                "named after the sound and its times, at the sound's rate, channels and bits, sample for sample; asked again it gives "
                "the same file unwritten; a float sound's part is float; an empty part writes nothing");
     }
 
-    void testPreviewMouse (const juce::File& dir)
+    void testPreviewMouse (const torq::File& dir)
     {
         const auto source = noise (2, 48000, 6);
         const auto sound = dir.getChildFile ("mouse/Whoosh.wav");
@@ -801,7 +801,7 @@ namespace
         const auto drawn = TestUtils::runUntil ([&preview] { return preview.isWaveformLoaded(); }, 10000);
         auto& player = preview.getPlayer();
         const auto wave = preview.getWaveArea().toFloat();
-        const auto at = [&wave] (float proportion, float y) { return juce::Point<float> (wave.getX() + proportion * wave.getWidth(), y); };
+        const auto at = [&wave] (float proportion, float y) { return torq::Point<float> (wave.getX() + proportion * wave.getWidth(), y); };
         const auto middle = wave.getCentreY();
         const auto stopped = ! player.isPlaying();
 
@@ -811,22 +811,22 @@ namespace
         preview.mouseDrag (mouseAt (preview, at (0.4f, middle), from));
         preview.mouseDrag (mouseAt (preview, to, from));
         preview.mouseUp (mouseAt (preview, to, from));
-        const auto selected = preview.getSelection() == juce::Range<juce::int64> (12000, 24000) && player.getRange() == preview.getSelection();
+        const auto selected = preview.getSelection() == torq::Range<torq::int64> (12000, 24000) && player.getRange() == preview.getSelection();
 
         // Dragging from inside it carries that part out, once, after 6 pixels.
-        juce::StringArray dragged;
+        torq::StringArray dragged;
         int drags = 0;
-        preview.onDragOut = [&] (const juce::StringArray& files) { dragged = files; ++drags; };
+        preview.onDragOut = [&] (const torq::StringArray& files) { dragged = files; ++drags; };
         const auto inside = at (0.4f, middle);
         preview.mouseDown (mouseAt (preview, inside, inside));
-        preview.mouseDrag (mouseAt (preview, inside + juce::Point<float> (3.0f, 0.0f), inside));
+        preview.mouseDrag (mouseAt (preview, inside + torq::Point<float> (3.0f, 0.0f), inside));
         const auto notYet = drags == 0;
-        preview.mouseDrag (mouseAt (preview, inside + juce::Point<float> (40.0f, 30.0f), inside));
-        preview.mouseDrag (mouseAt (preview, inside + juce::Point<float> (80.0f, 60.0f), inside));
-        preview.mouseUp (mouseAt (preview, inside + juce::Point<float> (80.0f, 60.0f), inside));
-        const auto part = dragged.size() == 1 ? readBack (juce::File (dragged[0])) : juce::AudioBuffer<float>();
+        preview.mouseDrag (mouseAt (preview, inside + torq::Point<float> (40.0f, 30.0f), inside));
+        preview.mouseDrag (mouseAt (preview, inside + torq::Point<float> (80.0f, 60.0f), inside));
+        preview.mouseUp (mouseAt (preview, inside + torq::Point<float> (80.0f, 60.0f), inside));
+        const auto part = dragged.size() == 1 ? readBack (torq::File (dragged[0])) : torq::AudioBuffer<float>();
         const auto carried = notYet && drags == 1 && part.getNumSamples() == 12000 && same (part, 0, 0, source, 0, 12000, 12000)
-                             && preview.getSelection() == juce::Range<juce::int64> (12000, 24000);
+                             && preview.getSelection() == torq::Range<torq::int64> (12000, 24000);
         check (drawn && stopped && selected && carried,
                "sound library preview: with Play on Select off a shown sound waits; dragging across a quarter of its waveform selects "
                "frames 12000 to 24000 for the player; dragging from inside the selection carries out, once, a file of just those 12000 "
@@ -856,15 +856,15 @@ namespace
 namespace
 {
     /** A WAV with an iXML chunk of our own, appended after what JUCE writes. */
-    void writeWithIXml (const juce::File& file, int frames, const juce::String& xml)
+    void writeWithIXml (const torq::File& file, int frames, const torq::String& xml)
     {
         writeWav (file, frames, 48000.0, 1, 16);
-        juce::MemoryBlock data;
+        torq::MemoryBlock data;
         file.loadFileAsData (data);
-        juce::MemoryOutputStream out (data, true);
+        torq::MemoryOutputStream out (data, true);
         const auto text = xml.toUTF8();
         const auto size = (int) std::strlen (text);
-        out.writeInt ((int) juce::ByteOrder::littleEndianInt ("iXML"));
+        out.writeInt ((int) torq::ByteOrder::littleEndianInt ("iXML"));
         out.writeInt (size);
         out.write (text, (size_t) size);
 
@@ -872,7 +872,7 @@ namespace
             out.writeByte (0);
 
         out.flush();
-        *reinterpret_cast<juce::uint32*> (static_cast<char*> (data.getData()) + 4) = juce::ByteOrder::swapIfBigEndian ((juce::uint32) (data.getSize() - 8));
+        *reinterpret_cast<torq::uint32*> (static_cast<char*> (data.getData()) + 4) = torq::ByteOrder::swapIfBigEndian ((torq::uint32) (data.getSize() - 8));
         file.replaceWithData (data.getData(), data.getSize());
     }
 
@@ -897,9 +897,9 @@ namespace
                "CATEGORY and SUBCATEGORY; an unknown CatID or a plain name gives none");
     }
 
-    void testCategories (const juce::File& dir)
+    void testCategories (const torq::File& dir)
     {
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         const auto library = dir.getChildFile ("Categorised");
         writeWav (library.getChildFile ("DOORWood_Creak Old Barn_JD_SFX.wav"), 1000);
@@ -909,12 +909,12 @@ namespace
                        "<BWFXML><USER><CATEGORY>AIR</CATEGORY><SUBCATEGORY>BURST</SUBCATEGORY></USER></BWFXML>");
         writeWithIXml (library.getChildFile ("DOORMetl_Slam_JD_SFX.wav"), 1400, "<BWFXML><USER><CATID>AIRBlow</CATID></USER></BWFXML>");
         {
-            std::unordered_map<juce::String, juce::String> aswg { { juce::WavAudioFormat::aswgCatId, "AIRHiss" } };
-            juce::WavAudioFormat wav;
-            std::unique_ptr<juce::OutputStream> out (library.getChildFile ("Tyre Leak.wav").createOutputStream());
-            auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1)
+            std::unordered_map<torq::String, torq::String> aswg { { torq::WavAudioFormat::aswgCatId, "AIRHiss" } };
+            torq::WavAudioFormat wav;
+            std::unique_ptr<torq::OutputStream> out (library.getChildFile ("Tyre Leak.wav").createOutputStream());
+            auto writer = wav.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1)
                                                         .withBitsPerSample (16).withMetadataValues (aswg));
-            juce::AudioBuffer<float> b (1, 1500);
+            torq::AudioBuffer<float> b (1, 1500);
             b.clear();
             writer->writeFromAudioSampleBuffer (b, 0, 1500);
         }
@@ -924,7 +924,7 @@ namespace
         SoundLibrary::Index index (database);
         index.addFolder (library);
         const auto first = index.scan (formats);
-        const auto one = [&index] (const juce::String& words)
+        const auto one = [&index] (const torq::String& words)
         {
             const auto found = index.find ({ words });
             return found.size() == 1 ? found[0] : SoundLibrary::Sound();
@@ -982,7 +982,7 @@ namespace
             sqlite3* raw = nullptr;
             sqlite3_open (old.getFullPathName().toRawUTF8(), &raw);
             const auto creakFile = library.getChildFile ("DOORWood_Creak Old Barn_JD_SFX.wav");
-            const auto sql = juce::String ("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+            const auto sql = torq::String ("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
                                            "CREATE TABLE folders (path TEXT PRIMARY KEY);"
                                            "CREATE TABLE sounds (id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, folder TEXT NOT NULL,"
                                            " name TEXT NOT NULL, size INTEGER, modified INTEGER, frames INTEGER, rate REAL, channels INTEGER, bits INTEGER,"
@@ -992,8 +992,8 @@ namespace
                              + "INSERT INTO folders VALUES ('" + library.getFullPathName().replace ("'", "''") + "');"
                              + "INSERT INTO sounds (path, folder, name, size, modified, frames, rate, channels, bits, format, description) VALUES ('"
                              + creakFile.getFullPathName().replace ("'", "''") + "', '" + library.getFullPathName().replace ("'", "''")
-                             + "', 'DOORWood_Creak Old Barn_JD_SFX', " + juce::String (creakFile.getSize()) + ", "
-                             + juce::String (creakFile.getLastModificationTime().toMilliseconds()) + ", 2000, 48000, 2, 24, 'WAV file', '');"
+                             + "', 'DOORWood_Creak Old Barn_JD_SFX', " + torq::String (creakFile.getSize()) + ", "
+                             + torq::String (creakFile.getLastModificationTime().toMilliseconds()) + ", 2000, 48000, 2, 24, 'WAV file', '');"
                              + "INSERT INTO words (rowid, text) VALUES (1, 'DOOR Wood Creak Old Barn JD SFX');";
             sqlite3_exec (raw, sql.toRawUTF8(), nullptr, nullptr, nullptr);
             sqlite3_close (raw);
@@ -1006,7 +1006,7 @@ namespace
                "reads the files again, giving them their categories");
     }
 
-    void testCategoriesView (const juce::File& dir)
+    void testCategoriesView (const torq::File& dir)
     {
         SoundLibraryView view (dir.getChildFile ("categories view/Index.sqlite"));
         view.setSize (1100, 600);
@@ -1023,7 +1023,7 @@ namespace
         view.setSearch ({});
         view.showCategory ({}, {}, true);
         const auto noneRows = view.getNumRows() == 1 && view.getText (0, SoundLibraryView::category).isEmpty();
-        juce::SparseSet<int> first;
+        torq::SparseSet<int> first;
         first.addRange ({ 0, 1 });
         view.selectRows (first);
         const auto set = view.setCategoryOfSelection ("AIRMisc");
@@ -1038,9 +1038,9 @@ namespace
 
 namespace
 {
-    void testTags (const juce::File& dir)
+    void testTags (const torq::File& dir)
     {
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         const auto library = dir.getChildFile ("Tagged");
         writeWav (library.getChildFile ("Owl Hoot.wav"), 1000);
@@ -1050,14 +1050,14 @@ namespace
         SoundLibrary::Index index (dir.getChildFile ("tags/Index.sqlite"));
         index.addFolder (library);
         index.scan (formats);
-        const auto idOf = [&index] (const juce::String& words) { return index.find ({ words }).front().id; };
+        const auto idOf = [&index] (const torq::String& words) { return index.find ({ words }).front().id; };
         const auto owl = idOf ("owl"), cricket = idOf ("cricket"), rain = idOf ("rain"), car = idOf ("car");
-        const auto one = [&index] (const juce::String& words) { return index.find ({ words }).front(); };
+        const auto one = [&index] (const torq::String& words) { return index.find ({ words }).front(); };
 
         const auto set = index.setRating ({ owl }, 4) && index.setRating ({ cricket }, 2) && index.setRating ({ car }, 9)
                          && index.setFavourite ({ owl, rain }, true) && index.addTag ({ owl, cricket }, "  Night  ")
                          && index.addTag ({ cricket }, "night") && index.addTag ({ rain }, "Exterior")
-                         && index.addTag ({ car }, "Street\tTraffic\nLoud") && index.addTag ({ car }, juce::String::repeatedString ("x", 70));
+                         && index.addTag ({ car }, "Street\tTraffic\nLoud") && index.addTag ({ car }, torq::String::repeatedString ("x", 70));
         const auto refused = ! index.addTag ({ owl }, "   ");
         SoundLibrary::Query rated, favourites, night, favouriteNight;
         rated.minRating = 3;
@@ -1068,9 +1068,9 @@ namespace
         const auto owlNow = one ("owl"), cricketNow = one ("cricket"), carNow = one ("pass");
         const auto counts = index.tagCounts();
         auto byRating = index.find ({ {}, SoundLibrary::Column::rating, false, 0, 10 });
-        check (set && refused && owlNow.rating == 4 && owlNow.favourite && owlNow.tags == juce::StringArray { "Night" }
-                   && cricketNow.tags == juce::StringArray { "Night" } && carNow.rating == 5
-                   && carNow.tags.contains ("Street Traffic Loud") && carNow.tags.contains (juce::String::repeatedString ("x", 64))
+        check (set && refused && owlNow.rating == 4 && owlNow.favourite && owlNow.tags == torq::StringArray { "Night" }
+                   && cricketNow.tags == torq::StringArray { "Night" } && carNow.rating == 5
+                   && carNow.tags.contains ("Street Traffic Loud") && carNow.tags.contains (torq::String::repeatedString ("x", 64))
                    && index.count (rated) == 2 && index.count (favourites) == 2 && index.count (night) == 2 && index.count (favouriteNight) == 1
                    && index.count ("night") == 2 && index.count ("exterior") == 1 && index.count ("traffic") == 1
                    && counts.size() == 4 && counts[0].first == "Exterior" && counts[1].first == "Night" && counts[1].second == 2
@@ -1086,7 +1086,7 @@ namespace
         const auto owlKept = one ("owl");
         index.removeTag ({ cricket }, "NIGHT");
         const auto after = index.tagCounts();
-        check (again.updated == 1 && again.removed == 1 && owlKept.rating == 4 && owlKept.favourite && owlKept.tags == juce::StringArray { "Night" }
+        check (again.updated == 1 && again.removed == 1 && owlKept.rating == 4 && owlKept.favourite && owlKept.tags == torq::StringArray { "Night" }
                    && owlKept.frames == 2000 && index.count ("night") == 1 && one ("cricket").tags.isEmpty() && after.size() == 3
                    && after[0].first == "Night" && after[0].second == 1 && index.count (favourites) == 1,
                "sound library tags: a changed file read again keeps its rating, favourite and tags (and is still found by them); a "
@@ -1155,25 +1155,25 @@ namespace
                "its own; the next scan reads the two again");
     }
 
-    void testTagsView (const juce::File& dir)
+    void testTagsView (const torq::File& dir)
     {
         SoundLibraryView view (dir.getChildFile ("tags view/Index.sqlite"));
         view.setSize (1300, 700);
         view.addFolder (dir.getChildFile ("Tagged"));
         TestUtils::runUntil ([&view] { return ! view.isScanning() && view.getSummary().contains ("Last scan"); }, 20000);
         view.setSort (SoundLibraryView::name, true);
-        juce::SparseSet<int> first;
+        torq::SparseSet<int> first;
         first.addRange ({ 0, 1 });
         view.selectRows (first);
         const auto chosen = view.getSelectedFiles();
         view.setRatingOfSelection (3);
         const auto ratedKept = view.getText (0, SoundLibraryView::rating) == "3" && view.getSelectedFiles() == chosen;
-        auto& asComponent = static_cast<juce::Component&> (view);
-        asComponent.keyPressed (juce::KeyPress ('5', {}, '5'));
+        auto& asComponent = static_cast<torq::Component&> (view);
+        asComponent.keyPressed (torq::KeyPress ('5', {}, '5'));
         const auto keyed = view.getText (0, SoundLibraryView::rating) == "5";
-        asComponent.keyPressed (juce::KeyPress ('f', {}, 'f'));
+        asComponent.keyPressed (torq::KeyPress ('f', {}, 'f'));
         const auto marked = view.getText (0, SoundLibraryView::favourite).isNotEmpty();
-        asComponent.keyPressed (juce::KeyPress ('f', {}, 'f'));
+        asComponent.keyPressed (torq::KeyPress ('f', {}, 'f'));
         const auto unmarked = view.getText (0, SoundLibraryView::favourite).isEmpty();
 
         // The stars and the heart, clicked.
@@ -1189,7 +1189,7 @@ namespace
 
         view.addTagToSelection ("Night");
         const auto tagged = view.getText (0, SoundLibraryView::tags) == "Night"
-                            && view.getTagChoices() == juce::StringArray { "Any Tag", "Night (1)" };
+                            && view.getTagChoices() == torq::StringArray { "Any Tag", "Night (1)" };
         view.showTag ("Night");
         const auto byTag = view.getNumRows() == 1;
         view.showTag ({});
@@ -1202,7 +1202,7 @@ namespace
         view.selectRows (first);
         view.removeTagFromSelection ("night");
         check (tagged && byTag && byStars && byHeart && view.getText (0, SoundLibraryView::tags).isEmpty()
-                   && view.getTagChoices() == juce::StringArray { "Any Tag" } && view.getNumRows() == 3,
+                   && view.getTagChoices() == torq::StringArray { "Any Tag" } && view.getNumRows() == 3,
                "sound library window: a tag added to the selection shows in its row and in the tag filter with its count; the bar shows "
                "only that tag, at least 4 stars, or favourites (1 of 3 each); removing the tag takes it out of the filter");
     }
@@ -1211,12 +1211,12 @@ namespace
 namespace
 {
     /** Appends a chunk to a WAV file and corrects its RIFF size. */
-    void appendChunk (const juce::File& file, const char* id, const juce::MemoryBlock& contents)
+    void appendChunk (const torq::File& file, const char* id, const torq::MemoryBlock& contents)
     {
-        juce::MemoryBlock data;
+        torq::MemoryBlock data;
         file.loadFileAsData (data);
-        juce::MemoryOutputStream out (data, true);
-        out.writeInt ((int) juce::ByteOrder::littleEndianInt (id));
+        torq::MemoryOutputStream out (data, true);
+        out.writeInt ((int) torq::ByteOrder::littleEndianInt (id));
         out.writeInt ((int) contents.getSize());
         out.write (contents.getData(), contents.getSize());
 
@@ -1224,24 +1224,24 @@ namespace
             out.writeByte (0);
 
         out.flush();
-        *reinterpret_cast<juce::uint32*> (static_cast<char*> (data.getData()) + 4) = juce::ByteOrder::swapIfBigEndian ((juce::uint32) (data.getSize() - 8));
+        *reinterpret_cast<torq::uint32*> (static_cast<char*> (data.getData()) + 4) = torq::ByteOrder::swapIfBigEndian ((torq::uint32) (data.getSize() - 8));
         file.replaceWithData (data.getData(), data.getSize());
     }
 
-    juce::MemoryBlock bytesOf (const juce::File& f)
+    torq::MemoryBlock bytesOf (const torq::File& f)
     {
-        juce::MemoryBlock b;
+        torq::MemoryBlock b;
         f.loadFileAsData (b);
         return b;
     }
 
-    juce::MemoryBlock chunkBytes (const juce::File& f, const SoundMetadata::Chunk& c)
+    torq::MemoryBlock chunkBytes (const torq::File& f, const SoundMetadata::Chunk& c)
     {
         const auto all = bytesOf (f);
         return { static_cast<const char*> (all.getData()) + c.start, (size_t) c.size };
     }
 
-    juce::String ixmlOf (const juce::File& f)
+    torq::String ixmlOf (const torq::File& f)
     {
         for (const auto& c : SoundMetadata::chunksOf (f))
             if (c.id == "iXML")
@@ -1251,7 +1251,7 @@ namespace
     }
 
     /** Every chunk but the iXML the same in both files, in the same order (the iXML where it was, or last). */
-    bool keptButIXml (const juce::File& before, const juce::File& after)
+    bool keptButIXml (const torq::File& before, const torq::File& after)
     {
         auto a = SoundMetadata::chunksOf (before), b = SoundMetadata::chunksOf (after);
         const auto drop = [] (std::vector<SoundMetadata::Chunk>& v) { v.erase (std::remove_if (v.begin(), v.end(), [] (auto& c) { return c.id == "iXML"; }), v.end()); };
@@ -1268,21 +1268,21 @@ namespace
         return true;
     }
 
-    bool noTemporaryFiles (const juce::File& folder)
+    bool noTemporaryFiles (const torq::File& folder)
     {
-        return folder.findChildFiles (juce::File::findFiles, false, "*.torqwave-partial", juce::File::FollowSymlinks::no).isEmpty();
+        return folder.findChildFiles (torq::File::findFiles, false, "*.torqwave-partial", torq::File::FollowSymlinks::no).isEmpty();
     }
 
-    void testMetadata (const juce::File& dir)
+    void testMetadata (const torq::File& dir)
     {
         const auto folder = dir.getChildFile ("Write");
         const auto full = folder.getChildFile ("Creaky Old Door.wav");
         writeWav (full, 3001, 48000.0, 2, 24, "An old barn door");
-        appendChunk (full, "smed", juce::MemoryBlock ("odd size", 7));
-        const juce::String oldXml ("<?xml version=\"1.0\"?><BWFXML><IXML_VERSION>1.61</IXML_VERSION><PROJECT>Film</PROJECT>"
+        appendChunk (full, "smed", torq::MemoryBlock ("odd size", 7));
+        const torq::String oldXml ("<?xml version=\"1.0\"?><BWFXML><IXML_VERSION>1.61</IXML_VERSION><PROJECT>Film</PROJECT>"
                                    "<USER><NOTE>keep this</NOTE><CATID>AIRBlow</CATID></USER></BWFXML>");
-        appendChunk (full, "iXML", juce::MemoryBlock (oldXml.toRawUTF8(), oldXml.getNumBytesAsUTF8()));
-        appendChunk (full, "LIST", juce::MemoryBlock ("INFOICMT\x04\0\0\0abc", 16));
+        appendChunk (full, "iXML", torq::MemoryBlock (oldXml.toRawUTF8(), oldXml.getNumBytesAsUTF8()));
+        appendChunk (full, "LIST", torq::MemoryBlock ("INFOICMT\x04\0\0\0abc", 16));
         const auto original = folder.getChildFile ("original.copy");
         full.copyFileTo (original);
         std::filesystem::permissions (full.getFullPathName().toStdString(), std::filesystem::perms (0640));
@@ -1290,19 +1290,19 @@ namespace
         const auto permsBefore = std::filesystem::status (full.getFullPathName().toStdString()).permissions();
 
         const auto written = SoundMetadata::write (full, { "DOORWood", { "Night", "Exterior" } });
-        const auto doc = juce::parseXML (ixmlOf (full));
+        const auto doc = torq::parseXML (ixmlOf (full));
         const auto* user = doc != nullptr ? doc->getChildByName ("USER") : nullptr;
         const auto* aswg = doc != nullptr ? doc->getChildByName ("ASWG") : nullptr;
-        const auto text = [] (const juce::XmlElement* e, const char* tag) { return e != nullptr && e->getChildByName (tag) != nullptr ? e->getChildByName (tag)->getAllSubText() : juce::String(); };
-        juce::StringArray ids;
+        const auto text = [] (const torq::XmlElement* e, const char* tag) { return e != nullptr && e->getChildByName (tag) != nullptr ? e->getChildByName (tag)->getAllSubText() : torq::String(); };
+        torq::StringArray ids;
 
         for (const auto& c : SoundMetadata::chunksOf (full))
             ids.add (c.id);
 
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
-        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (full));
-        const auto riffSize = (juce::int64) juce::ByteOrder::littleEndianInt (static_cast<const char*> (bytesOf (full).getData()) + 4);
+        std::unique_ptr<torq::AudioFormatReader> reader (formats.createReaderFor (full));
+        const auto riffSize = (torq::int64) torq::ByteOrder::littleEndianInt (static_cast<const char*> (bytesOf (full).getData()) + 4);
         check (written.isEmpty() && keptButIXml (original, full) && ids.indexOf ("iXML") == ids.indexOf ("smed") + 1 && ids[ids.size() - 1] == "LIST" && ids.contains ("data")
                    && text (user, "CATID") == "DOORWood" && text (user, "CATEGORY") == "DOORS" && text (user, "SUBCATEGORY") == "WOOD"
                    && text (user, "CATEGORYFULL") == "DOORS-WOOD" && text (user, "KEYWORDS") == "Night, Exterior" && text (user, "NOTE") == "keep this"
@@ -1322,7 +1322,7 @@ namespace
         plain.copyFileTo (plainBefore);
         const auto plainWritten = SoundMetadata::write (plain, { {}, { "Room" } });
         const auto plainChunks = SoundMetadata::chunksOf (plain);
-        const auto plainDoc = juce::parseXML (ixmlOf (plain));
+        const auto plainDoc = torq::parseXML (ixmlOf (plain));
         check (plainWritten.isEmpty() && keptButIXml (plainBefore, plain) && ! plainChunks.empty() && plainChunks.back().id == "iXML"
                    && plainDoc != nullptr && plainDoc->getChildByName ("USER") != nullptr
                    && text (plainDoc->getChildByName ("USER"), "KEYWORDS") == "Room" && text (plainDoc->getChildByName ("USER"), "CATID").isEmpty()
@@ -1331,13 +1331,13 @@ namespace
                "KEYWORDS");
 
         // Refusals leave the file as it was.
-        const auto unchanged = [] (const juce::File& f, const juce::MemoryBlock& before) { return bytesOf (f) == before; };
+        const auto unchanged = [] (const torq::File& f, const torq::MemoryBlock& before) { return bytesOf (f) == before; };
         const auto aiff = folder.getChildFile ("Sound.aiff");
         {
-            juce::AiffAudioFormat format;
-            std::unique_ptr<juce::OutputStream> out (aiff.createOutputStream());
-            auto writer = format.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16));
-            juce::AudioBuffer<float> b (1, 100);
+            torq::AiffAudioFormat format;
+            std::unique_ptr<torq::OutputStream> out (aiff.createOutputStream());
+            auto writer = format.createWriterFor (out, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16));
+            torq::AudioBuffer<float> b (1, 100);
             b.clear();
             writer->writeFromAudioSampleBuffer (b, 0, 100);
         }
@@ -1350,10 +1350,10 @@ namespace
         }
         const auto badXml = folder.getChildFile ("Bad iXML.wav");
         writeWav (badXml, 500);
-        appendChunk (badXml, "iXML", juce::MemoryBlock ("<BWFXML><USER>", 14));
+        appendChunk (badXml, "iXML", torq::MemoryBlock ("<BWFXML><USER>", 14));
         const auto nul = folder.getChildFile ("NUL iXML.wav");
         writeWav (nul, 500);
-        appendChunk (nul, "iXML", juce::MemoryBlock ("<BWFXML><BWF_VERSION>\x01\0</BWF_VERSION><NOTE>after</NOTE></BWFXML>", 64));
+        appendChunk (nul, "iXML", torq::MemoryBlock ("<BWFXML><BWF_VERSION>\x01\0</BWF_VERSION><NOTE>after</NOTE></BWFXML>", 64));
         const auto cut = folder.getChildFile ("Cut.wav");
         writeWav (cut, 5000);
         {
@@ -1392,13 +1392,13 @@ namespace
         view.addFolder (viewFolder);
         TestUtils::runUntil ([&view] { return ! view.isScanning() && view.getSummary().contains ("Last scan"); }, 20000);
         view.setSort (SoundLibraryView::name, true);
-        juce::SparseSet<int> gates;
+        torq::SparseSet<int> gates;
         gates.addRange ({ 0, 2 });
         view.selectRows (gates);
         view.setCategoryOfSelection ("DOORMetl");
         view.selectRows (gates);
         view.addTagToSelection ("Gate");
-        juce::SparseSet<int> all;
+        torq::SparseSet<int> all;
         all.addRange ({ 0, 3 });
         view.selectRows (all);
         const auto before = bytesOf (viewFolder.getChildFile ("Untouched.wav"));
@@ -1409,7 +1409,7 @@ namespace
         SoundLibrary::Index check2 (dir.getChildFile ("write view/Index.sqlite"));
         const auto squeak = check2.find ({ "squeak" });
         check (finished && clang == Ucs::byCatId ("DOORMetl") && unchanged (viewFolder.getChildFile ("Untouched.wav"), before)
-                   && summary.contains ("Wrote 2 files, skipped 1 with no category or tag. Last scan") && squeak.size() == 1 && squeak[0].catId == "DOORMetl" && squeak[0].tags == juce::StringArray { "Gate" } && noTemporaryFiles (viewFolder),
+                   && summary.contains ("Wrote 2 files, skipped 1 with no category or tag. Last scan") && squeak.size() == 1 && squeak[0].catId == "DOORMetl" && squeak[0].tags == torq::StringArray { "Gate" } && noTemporaryFiles (viewFolder),
                "sound library writing: the window writes the selected sounds' categories and tags on its own thread, skips one with "
                "neither (left byte for byte), rescans, and keeps the category and tags (\"" + summary.fromFirstOccurrenceOf ("Wrote", true, false).upToFirstOccurrenceOf (". Last", false, false) + "\")");
     }
@@ -1417,7 +1417,7 @@ namespace
 
 namespace
 {
-    void testInsert (const juce::File& dir)
+    void testInsert (const torq::File& dir)
     {
         SoundLibraryView view (dir.getChildFile ("insert/Index.sqlite"));
         view.setSize (1300, 700);
@@ -1429,16 +1429,16 @@ namespace
         view.setSort (SoundLibraryView::name, true);
 
         const auto nothing = ! view.insertSelection();
-        std::vector<juce::StringArray> inserted;
+        std::vector<torq::StringArray> inserted;
         auto accept = true;
-        view.onInsert = [&] (const juce::StringArray& files) { inserted.push_back (files); return accept; };
+        view.onInsert = [&] (const torq::StringArray& files) { inserted.push_back (files); return accept; };
         const auto noneSelected = ! view.insertSelection() && inserted.empty();
 
-        juce::SparseSet<int> bell;
+        torq::SparseSet<int> bell;
         bell.addRange ({ 0, 1 });
         view.selectRows (bell);
-        const auto byReturn = view.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
-        const auto whole = inserted.size() == 1 && inserted[0] == juce::StringArray { folder.getChildFile ("Bell.wav").getFullPathName() };
+        const auto byReturn = view.keyPressed (torq::KeyPress (torq::KeyPress::returnKey));
+        const auto whole = inserted.size() == 1 && inserted[0] == torq::StringArray { folder.getChildFile ("Bell.wav").getFullPathName() };
         accept = false;
         const auto refused = ! view.insertSelection() && inserted.size() == 2;
         accept = true;
@@ -1451,27 +1451,27 @@ namespace
         view.getPreview().setSelection ({ 1200, 3600 });
         inserted.clear();
         view.insertSelection();
-        std::unique_ptr<juce::AudioFormatReader> part;
+        std::unique_ptr<torq::AudioFormatReader> part;
 
         if (inserted.size() == 1 && inserted[0].size() == 1)
         {
-            juce::WavAudioFormat wav;
-            part.reset (wav.createReaderFor (juce::File (inserted[0][0]).createInputStream().release(), true));
+            torq::WavAudioFormat wav;
+            part.reset (wav.createReaderFor (torq::File (inserted[0][0]).createInputStream().release(), true));
         }
 
         check (part != nullptr && part->lengthInSamples == 2400 && part->numChannels == 2 && part->bitsPerSample == 24
-                   && juce::File (inserted[0][0]).getFileName().startsWith ("Bell ") && ! juce::File (inserted[0][0]).isAChildOf (folder),
+                   && torq::File (inserted[0][0]).getFileName().startsWith ("Bell ") && ! torq::File (inserted[0][0]).isAChildOf (folder),
                "sound library insert: with part of the waveform selected, Return inserts that part (2,400 of 4,800 frames, its "
                "channels and bits kept), written outside the library");
 
         // Several sounds: all of them whole, whatever the preview's selection.
-        juce::SparseSet<int> both;
+        torq::SparseSet<int> both;
         both.addRange ({ 0, 2 });
         view.selectRows (both);
         view.getPreview().setSelection ({ 1200, 3600 });
         inserted.clear();
         view.insertSelection();
-        check (inserted.size() == 1 && inserted[0] == juce::StringArray { folder.getChildFile ("Bell.wav").getFullPathName(),
+        check (inserted.size() == 1 && inserted[0] == torq::StringArray { folder.getChildFile ("Bell.wav").getFullPathName(),
                                                                           folder.getChildFile ("Chime.wav").getFullPathName() },
                "sound library insert: with several sounds selected, Return inserts them all whole, in the list's order");
     }
@@ -1479,7 +1479,7 @@ namespace
 
 void runSoundLibraryTests()
 {
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("SoundLibraryTests", {}, false);
+    const auto dir = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("SoundLibraryTests", {}, false);
     dir.createDirectory();
     testWords();
     testScan (dir);
@@ -1500,16 +1500,16 @@ void runSoundLibraryTests()
     dir.deleteRecursively();
 }
 
-void runSoundLibraryOn (const juce::File& folder)
+void runSoundLibraryOn (const torq::File& folder)
 {
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("SoundLibraryOn", {}, false);
-    juce::AudioFormatManager formats;
+    const auto dir = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("SoundLibraryOn", {}, false);
+    torq::AudioFormatManager formats;
     AudioFileIO::registerFormats (formats);
-    const auto now = [] { return juce::Time::getMillisecondCounterHiRes() / 1000.0; };
+    const auto now = [] { return torq::Time::getMillisecondCounterHiRes() / 1000.0; };
     const auto database = dir.getChildFile ("Index.sqlite");
     SoundLibrary::Index index (database);
     const auto added = index.addFolder (folder);
-    check (index.isOpen() && added, "sound library on " + folder.getFileName() + ": the folder is added" + (added ? juce::String() : " (" + index.getError() + ")"));
+    check (index.isOpen() && added, "sound library on " + folder.getFileName() + ": the folder is added" + (added ? torq::String() : " (" + index.getError() + ")"));
 
     if (! added)
         return;
@@ -1526,7 +1526,7 @@ void runSoundLibraryOn (const juce::File& folder)
             if (now() - said > 30.0)
             {
                 said = now();
-                std::cout << "      scan " << pass << ": " << n << " files looked at, " << juce::roundToInt (said - started) << " s" << std::endl;
+                std::cout << "      scan " << pass << ": " << n << " files looked at, " << torq::roundToInt (said - started) << " s" << std::endl;
             }
 
             return true;
@@ -1539,11 +1539,11 @@ void runSoundLibraryOn (const juce::File& folder)
     const auto indexed = index.count();
     const auto megabytes = (double) (database.getSize() + database.getSiblingFile (database.getFileName() + "-wal").getSize()) / (1024.0 * 1024.0);
     check (indexed == first.added && second.unchanged == first.added && second.added == 0 && second.updated == 0 && second.removed == 0,
-           "sound library on " + folder.getFileName() + ": " + juce::String (first.added) + " sounds indexed in " + juce::String (seconds[0], 1)
-               + " s (" + juce::String (first.unreadable) + " files unreadable), index " + juce::String (megabytes, 1) + " MB; scanned again with "
-               + "nothing changed in " + juce::String (seconds[1], 1) + " s, every sound unchanged and none read again");
+           "sound library on " + folder.getFileName() + ": " + torq::String (first.added) + " sounds indexed in " + torq::String (seconds[0], 1)
+               + " s (" + torq::String (first.unreadable) + " files unreadable), index " + torq::String (megabytes, 1) + " MB; scanned again with "
+               + "nothing changed in " + torq::String (seconds[1], 1) + " s, every sound unchanged and none read again");
 
-    juce::String timings;
+    torq::String timings;
 
     for (auto* q : { "door", "door creak", "explosion", "footsteps gravel", "wind", "glass break" })
     {
@@ -1552,17 +1552,17 @@ void runSoundLibraryOn (const juce::File& folder)
         const auto t1 = now();
         const auto page = index.find ({ q, SoundLibrary::Column::name, true, 0, 100 });
         const auto t2 = now();
-        timings << "\"" << q << "\" " << n << " (" << juce::String ((t1 - t0) * 1000.0, 1) << " ms, first page " << juce::String ((t2 - t1) * 1000.0, 1)
+        timings << "\"" << q << "\" " << n << " (" << torq::String ((t1 - t0) * 1000.0, 1) << " ms, first page " << torq::String ((t2 - t1) * 1000.0, 1)
                 << " ms); ";
     }
 
     const auto t0 = now();
     const auto middle = index.find ({ {}, SoundLibrary::Column::name, true, (int) (indexed / 2), 100 });
-    timings << "a page halfway down by name " << juce::String ((now() - t0) * 1000.0, 1) << " ms";
+    timings << "a page halfway down by name " << torq::String ((now() - t0) * 1000.0, 1) << " ms";
     check (! middle.empty(), "sound library on " + folder.getFileName() + ", searches: " + timings);
 
     // Categories: where they came from, and how fast the list's counts and a category are.
-    std::map<int, juce::int64> from;
+    std::map<int, torq::int64> from;
     {
         sqlite3* raw = nullptr;
         sqlite3_open_v2 (database.getFullPathName().toRawUTF8(), &raw, SQLITE_OPEN_READONLY, nullptr);
@@ -1587,46 +1587,46 @@ void runSoundLibraryOn (const juce::File& folder)
     const auto c3 = now();
     const auto doorsPage = index.find (doors);
     const auto c4 = now();
-    juce::int64 counted = 0;
+    torq::int64 counted = 0;
 
     for (const auto& [id, n] : byCategory)
         counted += n;
 
-    juce::ignoreUnused (byCategoryDoor);
+    torq::ignoreUnused (byCategoryDoor);
     check (from[0] + from[1] + from[2] == indexed && counted == indexed,
-           "sound library on " + folder.getFileName() + ", categories: " + juce::String (from[1]) + " from UCS names, " + juce::String (from[2])
-               + " from iXML, " + juce::String (from[0]) + " none; counting by category " + juce::String ((c1 - c0) * 1000.0, 1) + " ms (for \"door\" "
-               + juce::String ((c2 - c1) * 1000.0, 1) + " ms); DOORS holds " + juce::String (inDoors) + " (counted in "
-               + juce::String ((c3 - c2) * 1000.0, 1) + " ms, first page " + juce::String ((c4 - c3) * 1000.0, 1) + " ms, "
-               + juce::String ((int) doorsPage.size()) + " rows)");
+           "sound library on " + folder.getFileName() + ", categories: " + torq::String (from[1]) + " from UCS names, " + torq::String (from[2])
+               + " from iXML, " + torq::String (from[0]) + " none; counting by category " + torq::String ((c1 - c0) * 1000.0, 1) + " ms (for \"door\" "
+               + torq::String ((c2 - c1) * 1000.0, 1) + " ms); DOORS holds " + torq::String (inDoors) + " (counted in "
+               + torq::String ((c3 - c2) * 1000.0, 1) + " ms, first page " + torq::String ((c4 - c3) * 1000.0, 1) + " ms, "
+               + torq::String ((int) doorsPage.size()) + " rows)");
     dir.deleteRecursively();
 }
 
-void runWriteCheckOn (const juce::File& folder)
+void runWriteCheckOn (const torq::File& folder)
 {
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("WriteCheck", {}, false);
+    const auto dir = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("WriteCheck", {}, false);
     dir.createDirectory();
     int copied = 0, written = 0, kept = 0, read = 0, refused = 0;
-    juce::StringArray refusals;
-    juce::int64 chunks = 0;
+    torq::StringArray refusals;
+    torq::int64 chunks = 0;
 
-    for (const auto& top : folder.findChildFiles (juce::File::findDirectories, false, "*", juce::File::FollowSymlinks::no))
+    for (const auto& top : folder.findChildFiles (torq::File::findDirectories, false, "*", torq::File::FollowSymlinks::no))
     {
         int taken = 0;
 
-        for (const auto& entry : juce::RangedDirectoryIterator (top, true, "*.wav", juce::File::findFiles))
+        for (const auto& entry : torq::RangedDirectoryIterator (top, true, "*.wav", torq::File::findFiles))
         {
             if (taken == 2)
                 break;
 
-            const auto copy = dir.getChildFile (juce::String (copied) + " " + entry.getFile().getFileName());
+            const auto copy = dir.getChildFile (torq::String (copied) + " " + entry.getFile().getFileName());
 
             if (! entry.getFile().copyFileTo (copy))
                 continue;
 
             ++taken;
             ++copied;
-            const auto before = dir.getChildFile (juce::String (copied) + ".original");
+            const auto before = dir.getChildFile (torq::String (copied) + ".original");
             copy.copyFileTo (before);
             const auto why = SoundMetadata::write (copy, { "DOORWood", { "Write Check", "Second Tag" } });
 
@@ -1641,14 +1641,14 @@ void runWriteCheckOn (const juce::File& folder)
             {
                 ++written;
                 const auto same = keptButIXml (before, copy);
-                const auto doc = juce::parseXML (ixmlOf (copy));
+                const auto doc = torq::parseXML (ixmlOf (copy));
                 const auto* user = doc != nullptr ? doc->getChildByName ("USER") : nullptr;
                 const auto* keywords = user != nullptr ? user->getChildByName ("KEYWORDS") : nullptr;
                 kept += same && Ucs::fromIXml (ixmlOf (copy)) == Ucs::byCatId ("DOORWood") && keywords != nullptr
                         && keywords->getAllSubText() == "Write Check, Second Tag" ? 1 : 0;
-                chunks += (juce::int64) SoundMetadata::chunksOf (copy).size();
-                juce::WavAudioFormat wav;
-                std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (copy.createInputStream().release(), true));
+                chunks += (torq::int64) SoundMetadata::chunksOf (copy).size();
+                torq::WavAudioFormat wav;
+                std::unique_ptr<torq::AudioFormatReader> r (wav.createReaderFor (copy.createInputStream().release(), true));
                 read += r != nullptr && r->lengthInSamples > 0 ? 1 : 0;
             }
 
@@ -1658,9 +1658,9 @@ void runWriteCheckOn (const juce::File& folder)
     }
 
     check (copied > 0 && kept == copied && read == written,
-           "writing into real files from " + folder.getFileName() + ": " + juce::String (copied) + " copies, " + juce::String (written)
-               + " written (" + juce::String (chunks) + " chunks in all, every one but the iXML kept byte for byte, the category and tags "
-               "read back, the audio readable), " + juce::String (refused) + " refused and left as they were"
-               + (refusals.isEmpty() ? juce::String() : " (" + refusals.joinIntoString ("; ") + ")"));
+           "writing into real files from " + folder.getFileName() + ": " + torq::String (copied) + " copies, " + torq::String (written)
+               + " written (" + torq::String (chunks) + " chunks in all, every one but the iXML kept byte for byte, the category and tags "
+               "read back, the audio readable), " + torq::String (refused) + " refused and left as they were"
+               + (refusals.isEmpty() ? torq::String() : " (" + refusals.joinIntoString ("; ") + ")"));
     dir.deleteRecursively();
 }

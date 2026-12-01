@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/MultitrackView.h"
@@ -12,9 +12,9 @@ namespace
     using TestUtils::check;
 
     /** A mono file of `frames` frames, every sample `value`, at 48 kHz, as if read from `name`. */
-    void load (AudioEngine& engine, const juce::String& name, juce::int64 frames, float value)
+    void load (AudioEngine& engine, const torq::String& name, torq::int64 frames, float value)
     {
-        juce::AudioBuffer<float> b (1, (int) frames);
+        torq::AudioBuffer<float> b (1, (int) frames);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
             b.setSample (0, i, value);
@@ -23,19 +23,19 @@ namespace
         loaded.snapshot = AudioEdits::fromBuffer (std::move (b));
         loaded.sampleRate = 48000.0;
         loaded.bitDepth = 24;
-        engine.adoptFile (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name), std::move (loaded));
+        engine.adoptFile (torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile (name), std::move (loaded));
     }
 
     float firstSample (const AudioDocument& doc)
     {
-        juce::AudioBuffer<float> b (doc.getNumChannels(), 1);
+        torq::AudioBuffer<float> b (doc.getNumChannels(), 1);
         doc.getSnapshot()->read (b, 0, 0, 1);
         return b.getSample (0, 0);
     }
 
-    juce::File fileNamed (const juce::String& name)
+    torq::File fileNamed (const torq::String& name)
     {
-        return juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name);
+        return torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile (name);
     }
 
     void testSwitching()
@@ -53,7 +53,7 @@ namespace
         FilePlace aPlace { { 100, 200 }, 100, 50.0, 2.0, {}, {} };
 
         files.prepareForAnother (aPlace);
-        const auto emptied = ! doc.hasAudio() && doc.getFile() == juce::File() && ! doc.canUndo();
+        const auto emptied = ! doc.hasAudio() && doc.getFile() == torq::File() && ! doc.canUndo();
         load (engine, "b.wav", 2000, 0.5f);
 
         check (emptied && files.size() == 2 && files.getActiveIndex() == 1 && files.indexOf (fileNamed ("a.wav")) == 0
@@ -62,24 +62,24 @@ namespace
         check (files.documentAt (0).getSnapshot() == aSnapshot && files.documentAt (0).isDirty() && files.documentAt (0).canUndo()
                    && doc.getNumFrames() == 2000 && ! doc.isDirty(),
                "open files: the first is kept aside as it was, its edit and undo step included");
-        check (files.unsaved() == juce::Array<int> { 0 }, "open files: the one with unsaved changes is listed");
+        check (files.unsaved() == torq::Array<int> { 0 }, "open files: the one with unsaved changes is listed");
 
         FilePlace bPlace { { 10, 20 }, 10, 0.0, 1.5, {}, {} };
         const auto back = files.activate (0, bPlace);
-        check (back.has_value() && back->selection == aPlace.selection && juce::exactlyEqual (back->framesPerPixel, 2.0)
+        check (back.has_value() && back->selection == aPlace.selection && torq::exactlyEqual (back->framesPerPixel, 2.0)
                    && doc.getSnapshot() == aSnapshot && doc.getFile() == fileNamed ("a.wav") && doc.isDirty()
-                   && juce::approximatelyEqual (firstSample (doc), juce::Decibels::decibelsToGain (6.0f) * 0.25f),
+                   && torq::approximatelyEqual (firstSample (doc), torq::Decibels::decibelsToGain (6.0f) * 0.25f),
                "open files: switching back brings the first file's audio, edited, into the editor with its place");
 
         doc.undo();
-        check (! doc.isDirty() && juce::exactlyEqual (firstSample (doc), 0.25f) && files.unsaved().isEmpty(),
+        check (! doc.isDirty() && torq::exactlyEqual (firstSample (doc), 0.25f) && files.unsaved().isEmpty(),
                "open files: and its undo history: undoing the edit there leaves it unchanged since it was opened");
 
         check (! files.activate (0, {}).has_value() && ! files.activate (5, {}).has_value(),
                "open files: switching to the file already shown, or one that isn't open, does nothing");
 
         const auto toB = files.activate (1, {});
-        check (toB.has_value() && toB->selection == bPlace.selection && doc.getNumFrames() == 2000 && juce::exactlyEqual (firstSample (doc), 0.5f),
+        check (toB.has_value() && toB->selection == bPlace.selection && doc.getNumFrames() == 2000 && torq::exactlyEqual (firstSample (doc), 0.5f),
                "open files: the second comes back with its own audio and place");
 
         load (engine, "c.wav", 3000, 0.75f);   // as if read into the editor without making room: replaces b
@@ -98,7 +98,7 @@ namespace
                "open files: closing one aside leaves the one shown as it was");
 
         files.close (0);
-        check (files.size() == 1 && ! doc.hasAudio() && doc.getFile() == juce::File(),
+        check (files.size() == 1 && ! doc.hasAudio() && doc.getFile() == torq::File(),
                "open files: closing the last leaves the editor empty");
     }
 
@@ -127,8 +127,8 @@ namespace
 
         settle();   // the change the switch sends must not fit it afterwards
         const auto now = view.getPlace();
-        check (secondFitted && now.selection == kept.selection && juce::exactlyEqual (now.viewStart, kept.viewStart)
-                   && juce::exactlyEqual (now.framesPerPixel, kept.framesPerPixel),
+        check (secondFitted && now.selection == kept.selection && torq::exactlyEqual (now.viewStart, kept.viewStart)
+                   && torq::exactlyEqual (now.framesPerPixel, kept.framesPerPixel),
                "open files: a file opened is fitted to the view; switching back puts the first one's selection and zoom back");
     }
 
@@ -161,12 +161,12 @@ namespace
         view.setSize (1000, 400);
         view.setSnapping (false);
         int droppedRow = -1, droppedTrack = -2;
-        juce::int64 droppedFrame = -1;
-        view.onOpenFileDropped = [&] (int row, int track, juce::int64 frame) { droppedRow = row; droppedTrack = track; droppedFrame = frame; };
-        const juce::DragAndDropTarget::SourceDetails rowDrag (FilesPanel::dragDescription (1), &panel, { MultitrackView::headerWidth + 300, 100 });
-        const juce::DragAndDropTarget::SourceDetails otherDrag ("something else", &panel, { 10, 10 });
+        torq::int64 droppedFrame = -1;
+        view.onOpenFileDropped = [&] (int row, int track, torq::int64 frame) { droppedRow = row; droppedTrack = track; droppedFrame = frame; };
+        const torq::DragAndDropTarget::SourceDetails rowDrag (FilesPanel::dragDescription (1), &panel, { MultitrackView::headerWidth + 300, 100 });
+        const torq::DragAndDropTarget::SourceDetails otherDrag ("something else", &panel, { 10, 10 });
         const auto interested = view.isInterestedInDragSource (rowDrag) && ! view.isInterestedInDragSource (otherDrag)
-                                && FilesPanel::rowOfDrag ("openfile:x") == -1 && FilesPanel::rowOfDrag (juce::var (3)) == -1;
+                                && FilesPanel::rowOfDrag ("openfile:x") == -1 && FilesPanel::rowOfDrag (torq::var (3)) == -1;
         view.itemDropped (otherDrag);
         const auto ignored = droppedRow == -1;
         view.itemDropped (rowDrag);
@@ -178,32 +178,32 @@ namespace
         SessionState s;
         const auto first = files.addToSession (s, 1, 0, 1000);
         const auto& voice = s.tracks[0].clips[0];
-        const auto asEdited = first != 0 && juce::exactlyEqual (s.sampleRate, 48000.0) && voice.name == "voice" && voice.position == 1000
+        const auto asEdited = first != 0 && torq::exactlyEqual (s.sampleRate, 48000.0) && voice.name == "voice" && voice.position == 1000
                               && voice.length == 24000 && voice.audio == engine.document.getSnapshot() && voice.source == fileNamed ("voice.wav");
 
         SessionState other;
         other.sampleRate = 96000.0;
-        SessionEdits::addClip (other, -1, {}, AudioEdits::fromBuffer (juce::AudioBuffer<float> (1, 10)), 0);   // not empty, so the file is converted
+        SessionEdits::addClip (other, -1, {}, AudioEdits::fromBuffer (torq::AudioBuffer<float> (1, 10)), 0);   // not empty, so the file is converted
         files.addToSession (other, 1, -1, 0);
         files.addToSession (other, 0, -1, 0);
-        const auto converted = other.tracks.size() == 3 && juce::exactlyEqual (other.sampleRate, 96000.0) && other.tracks[1].clips[0].length == 48000
+        const auto converted = other.tracks.size() == 3 && torq::exactlyEqual (other.sampleRate, 96000.0) && other.tracks[1].clips[0].length == 48000
                                && other.tracks[2].clips[0].length == 48000 * 75 * 2 && other.tracks[2].clips[0].name == "song";
 
         files.prepareForAnother ({});
         const auto nothing = files.addToSession (s, 2, 0, 0) == 0 && files.addToSession (s, 9, 0, 0) == 0 && s.tracks[0].clips.size() == 1;
-        engine.document.reset (AudioEdits::fromBuffer (juce::AudioBuffer<float> (1, 500)), 48000.0, {}, 24);   // never saved
+        engine.document.reset (AudioEdits::fromBuffer (torq::AudioBuffer<float> (1, 500)), 48000.0, {}, 24);   // never saved
         files.addToSession (s, 2, 0, 0);
-        check (asEdited && converted && nothing && s.tracks[0].clips.size() == 2 && s.tracks[0].clips[1].name == "Untitled" && s.tracks[0].clips[1].source == juce::File(),
+        check (asEdited && converted && nothing && s.tracks[0].clips.size() == 2 && s.tracks[0].clips[1].name == "Untitled" && s.tracks[0].clips[1].source == torq::File(),
                "Files panel: a file added to a session goes in as it is in the editor, named after its file (Untitled for one never saved), converted to the session's rate; an empty file adds nothing");
     }
 }
 
 namespace
 {
-    juce::MouseEvent press (juce::Component& c, juce::Point<int> at, juce::ModifierKeys mods = {})
+    torq::MouseEvent press (torq::Component& c, torq::Point<int> at, torq::ModifierKeys mods = {})
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(), mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at.toFloat(), mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c,
                                  now, at.toFloat(), now, 1, false);
     }
 
@@ -220,7 +220,7 @@ namespace
         load (engine, "Bass.wav", 1000, 0.2f);
         files.prepareForAnother ({});
         load (engine, "A very long file name for the lead vocal take seven.wav", 1000, 0.3f);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
 
         const auto first = tabs.getTabBounds (0), second = tabs.getTabBounds (1), third = tabs.getTabBounds (2);
         check (empty && tabs.hasTabs() && first.getX() == 0 && second.getX() == first.getRight() && third.getX() == second.getRight()
@@ -251,8 +251,8 @@ namespace
         AudioEngine engine;
         WaveformView view (engine);
         view.setBounds (0, 0, 800, 400);
-        juce::Array<juce::File> dropped;
-        view.onFilesDropped = [&] (const juce::Array<juce::File>& f) { dropped = f; };
+        torq::Array<torq::File> dropped;
+        view.onFilesDropped = [&] (const torq::Array<torq::File>& f) { dropped = f; };
         view.filesDropped ({ "/tmp/one.wav", "/tmp/notes.txt", "/tmp/two.aiff", "/tmp/three.flac" }, 10, 10);
         check (dropped.size() == 3 && dropped[0].getFileName() == "one.wav" && dropped[1].getFileName() == "two.aiff"
                    && dropped[2].getFileName() == "three.flac",
@@ -266,7 +266,7 @@ namespace
     {
         // A blank: 200,000 frames of silence from one 65,536-frame block in four segments.
         const auto blank = AudioEdits::blank (2, 200000);
-        juce::AudioBuffer<float> read (2, 200000);
+        torq::AudioBuffer<float> read (2, 200000);
         blank->read (read, 0, 0, 200000);
         const auto& segs = blank->getSegments();
         check (blank->getNumChannels() == 2 && blank->getNumFrames() == 200000 && segs.size() == 4 && segs[0].block == segs[3].block
@@ -284,8 +284,8 @@ namespace
         files.prepareForAnother ({});
         engine.newDocument (2, 44100.0, 16, 441000);
         const auto made = files.size() == 2 && files.getActiveIndex() == 1 && files.nameAt (1) == "Untitled" && doc.hasAudio()
-                          && doc.getNumFrames() == 441000 && doc.getNumChannels() == 2 && juce::exactlyEqual (doc.getSampleRate(), 44100.0)
-                          && doc.getSourceBitDepth() == 16 && doc.getFile() == juce::File() && ! doc.isDirty() && ! doc.canUndo();
+                          && doc.getNumFrames() == 441000 && doc.getNumChannels() == 2 && torq::exactlyEqual (doc.getSampleRate(), 44100.0)
+                          && doc.getSourceBitDepth() == 16 && doc.getFile() == torq::File() && ! doc.isDirty() && ! doc.canUndo();
         files.close (1);
         check (made && files.size() == 1 && files.getActiveIndex() == 0 && doc.getFile() == fileNamed ("a.wav") && doc.getNumFrames() == 1000,
                "new file: a new stereo file of 10 s at 44.1 kHz for 16-bit opens beside a file already open, Untitled and not dirty, and closes back to it");

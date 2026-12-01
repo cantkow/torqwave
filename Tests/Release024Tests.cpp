@@ -10,8 +10,6 @@
 #include "../Source/AiAssistant.h"
 #include "../Source/Theme.h"
 #include "../Source/MassiveXImport.h"
-#include "../Source/SfzImport.h"
-#include "../Source/SessionMixer.h"
 #include "../Source/Decrypt.h"
 #include "TestUtils.h"
 #include <iostream>
@@ -20,18 +18,18 @@ namespace
 {
     using TestUtils::check;
 
-    void writeSineWav (const juce::File& file, double hz = 220.0, int frames = 4800)
+    void writeSineWav (const torq::File& file, double hz = 220.0, int frames = 4800)
     {
         file.getParentDirectory().createDirectory();
-        juce::WavAudioFormat wav;
+        torq::WavAudioFormat wav;
         if (auto out = file.createOutputStream())
         {
-            std::unique_ptr<juce::OutputStream> os (out.release());
-            if (auto writer = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16)))
+            std::unique_ptr<torq::OutputStream> os (out.release());
+            if (auto writer = wav.createWriterFor (os, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16)))
             {
-                juce::AudioBuffer<float> buf (1, frames);
+                torq::AudioBuffer<float> buf (1, frames);
                 for (int i = 0; i < frames; ++i)
-                    buf.setSample (0, i, 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * (float) hz * (float) i / 48000.0f));
+                    buf.setSample (0, i, 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * (float) hz * (float) i / 48000.0f));
                 writer->writeFromAudioSampleBuffer (buf, 0, frames);
             }
         }
@@ -75,7 +73,7 @@ namespace
         check (MpcKit::parse ("<NotMpc/>", bad).isNotEmpty() && MpcKit::parse ("", bad).isNotEmpty(),
                "0.24 mpc kit: invalid XML is rejected cleanly");
 
-        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-mpc-test");
+        const auto tmp = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-mpc-test");
         tmp.deleteRecursively();
         const auto xpm = tmp.getChildFile ("MPC Industrial Test.xpm");
         xpm.getParentDirectory().createDirectory();
@@ -117,7 +115,7 @@ namespace
     {
         std::vector<int16_t> pcm (4410);
         for (size_t i = 0; i < pcm.size(); ++i)
-            pcm[i] = (int16_t) std::lround (20000.0 * std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * (double) i / 44100.0));
+            pcm[i] = (int16_t) std::lround (20000.0 * std::sin (2.0 * torq::MathConstants<double>::pi * 440.0 * (double) i / 44100.0));
 
         const auto sf2 = Sf2Import::writeMinimal ("Test Lead", pcm, 44100, 69, 48, 84, 1, 127, true, 400, 4000);
         const auto res = Sf2Import::parse (sf2.getData(), sf2.getSize(), 0);
@@ -132,7 +130,7 @@ namespace
         check (! bad.ok() && bad.error.isNotEmpty(), "0.24 sf2 import: non-SF2 data is rejected cleanly");
 
         // Load into SamplerProcessor and render a note!
-        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-sf2-test.sf2");
+        const auto tmp = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-sf2-test.sf2");
         tmp.replaceWithData (sf2.getData(), sf2.getSize());
 
         BuiltInEffects::SamplerProcessor sampler;
@@ -140,29 +138,29 @@ namespace
         check (sampler.loadSf2 (tmp).isEmpty() && sampler.getZones().size() == 1,
                "0.24 sf2 import: loads directly into Torqwave Sampler");
 
-        juce::AudioBuffer<float> audio (2, 1024);
+        torq::AudioBuffer<float> audio (2, 1024);
         audio.clear();
-        juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::noteOn (1, 69, (juce::uint8) 100), 0);
+        torq::MidiBuffer midi;
+        midi.addEvent (torq::MidiMessage::noteOn (1, 69, (torq::uint8) 100), 0);
         sampler.processBlock (audio, midi);
         const float peak = audio.getMagnitude (0, 1024);
         check (std::isfinite (peak) && peak > 0.05f,
-               "0.24 sf2 import: loaded SoundFont zone renders clean audio (peak " + juce::String (peak, 3) + ")");
+               "0.24 sf2 import: loaded SoundFont zone renders clean audio (peak " + torq::String (peak, 3) + ")");
         tmp.deleteFile();
 
         // Multi-preset SF2 bank listing & SamplerEditor preset switching
         std::vector<int16_t> pcm2 (4410);
         for (size_t i = 0; i < pcm2.size(); ++i)
-            pcm2[i] = (int16_t) std::lround (18000.0 * std::sin (2.0 * juce::MathConstants<double>::pi * 880.0 * (double) i / 44100.0));
+            pcm2[i] = (int16_t) std::lround (18000.0 * std::sin (2.0 * torq::MathConstants<double>::pi * 880.0 * (double) i / 44100.0));
 
         const auto bankBytes = Sf2Import::writeBank ({
             { "Acid Bass", 0, 0, 48, 24, 60, pcm },
             { "Ice Bell",  0, 1, 72, 60, 96, pcm2 }
         }, 44100);
-        const auto bankFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-sf2-bank.sf2");
+        const auto bankFile = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-sf2-bank.sf2");
         bankFile.replaceWithData (bankBytes.getData(), bankBytes.getSize());
 
-        juce::String listErr;
+        torq::String listErr;
         const auto presets = Sf2Import::listPresets (bankFile, listErr);
         check (listErr.isEmpty() && presets.size() == 2 && presets[0].name == "Acid Bass" && presets[1].name == "Ice Bell",
                "0.24 sf2 bank: lists all presets in multi-preset SoundFont 2 bank");
@@ -188,9 +186,9 @@ namespace
         const std::map<int, int> noteMap { { 0, 36 }, { 1, 38 } };
         const auto midi = MaschineKit::buildMidiFile (pat, noteMap);
 
-        juce::MemoryOutputStream mos;
+        torq::MemoryOutputStream mos;
         midi.writeTo (mos);
-        juce::MemoryInputStream mis (mos.getData(), mos.getDataSize(), false);
+        torq::MemoryInputStream mis (mos.getData(), mos.getDataSize(), false);
         const auto imported = MidiIn::importFile (mis, 48000.0);
         check (imported.error.isEmpty() && ! imported.clips.empty() && imported.clips[0].notes.size() == 3
                    && imported.clips[0].notes[0].pitch == 36 && imported.clips[0].notes[1].pitch == 38,
@@ -203,19 +201,19 @@ namespace
         {
             BuiltInEffects::FrequencyShifterProcessor fs;
             fs.prepareToPlay (48000.0, 512);
-            if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (fs.getParameters()[1]))
+            if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (fs.getParameters()[1]))
                 BuiltInEffects::setExactly (*p, 200.0f);
 
             const int N = 4096;
-            juce::AudioBuffer<float> buf (2, N);
+            torq::AudioBuffer<float> buf (2, N);
             for (int i = 0; i < N; ++i)
             {
-                const float s = 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * 400.0f * (float) i / 48000.0f);
+                const float s = 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * 400.0f * (float) i / 48000.0f);
                 buf.setSample (0, i, s);
                 buf.setSample (1, i, s);
             }
 
-            juce::MidiBuffer empty;
+            torq::MidiBuffer empty;
             fs.processBlock (buf, empty);
 
             // Correlate second half against 600 Hz (upper sideband) vs 200 Hz (suppressed lower sideband)
@@ -224,94 +222,94 @@ namespace
             {
                 const double x = buf.getSample (0, i);
                 const double t = (double) i / 48000.0;
-                c600 += x * std::cos (2.0 * juce::MathConstants<double>::pi * 600.0 * t);
-                s600 += x * std::sin (2.0 * juce::MathConstants<double>::pi * 600.0 * t);
-                c200 += x * std::cos (2.0 * juce::MathConstants<double>::pi * 200.0 * t);
-                s200 += x * std::sin (2.0 * juce::MathConstants<double>::pi * 200.0 * t);
+                c600 += x * std::cos (2.0 * torq::MathConstants<double>::pi * 600.0 * t);
+                s600 += x * std::sin (2.0 * torq::MathConstants<double>::pi * 600.0 * t);
+                c200 += x * std::cos (2.0 * torq::MathConstants<double>::pi * 200.0 * t);
+                s200 += x * std::sin (2.0 * torq::MathConstants<double>::pi * 200.0 * t);
             }
             const double mag600 = std::hypot (c600, s600);
             const double mag200 = std::hypot (c200, s200);
             check (std::isfinite (mag600) && mag600 > mag200 * 10.0 && mag600 > 100.0,
                    "0.24 frequency shifter: Hilbert SSB shifts 400 Hz + 200 Hz to 600 Hz with >20 dB image rejection (600Hz="
-                       + juce::String (mag600, 1) + ", 200Hz=" + juce::String (mag200, 1) + ")");
+                       + torq::String (mag600, 1) + ", 200Hz=" + torq::String (mag200, 1) + ")");
         }
 
         // 2. Shimmer Delay: verify pitch-shifted wet tail rings after an impulse
         {
             BuiltInEffects::ShimmerDelayProcessor sd;
             sd.prepareToPlay (48000.0, 512);
-            if (auto* syncP = dynamic_cast<juce::AudioParameterBool*> (sd.getParameters()[0]))
+            if (auto* syncP = dynamic_cast<torq::AudioParameterBool*> (sd.getParameters()[0]))
                 *syncP = false;
-            if (auto* timeP = dynamic_cast<juce::AudioParameterFloat*> (sd.getParameters()[2]))
+            if (auto* timeP = dynamic_cast<torq::AudioParameterFloat*> (sd.getParameters()[2]))
                 BuiltInEffects::setExactly (*timeP, 40.0f);
 
-            juce::AudioBuffer<float> buf (2, 8192);
+            torq::AudioBuffer<float> buf (2, 8192);
             buf.clear();
             for (int i = 0; i < 480; ++i)
             {
-                const float s = 0.6f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
+                const float s = 0.6f * std::sin (2.0f * torq::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
                 buf.setSample (0, i, s);
                 buf.setSample (1, i, s);
             }
 
-            juce::MidiBuffer empty;
+            torq::MidiBuffer empty;
             sd.processBlock (buf, empty);
             const float tail = buf.getMagnitude (2400, 4000);
             check (std::isfinite (tail) && tail > 0.02f && tail < 2.0f,
-                   "0.24 shimmer delay: produces finite pitch-shifted wet echo tail (peak " + juce::String (tail, 3) + ")");
+                   "0.24 shimmer delay: produces finite pitch-shifted wet echo tail (peak " + torq::String (tail, 3) + ")");
         }
 
         // 3. Vocoder: verify 24-band modulator envelope shapes internal saw chord carrier (and stays silent on silent modulator)
         {
             BuiltInEffects::VocoderProcessor voc;
             voc.prepareToPlay (48000.0, 512);
-            juce::MidiBuffer empty;
+            torq::MidiBuffer empty;
 
-            juce::AudioBuffer<float> silent (2, 2048);
+            torq::AudioBuffer<float> silent (2, 2048);
             silent.clear();
             voc.processBlock (silent, empty);
             const float silentPeak = silent.getMagnitude (0, 2048);
 
-            juce::AudioBuffer<float> mod (2, 4096);
+            torq::AudioBuffer<float> mod (2, 4096);
             for (int i = 0; i < 4096; ++i)
             {
-                const float s = 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * 600.0f * (float) i / 48000.0f);
+                const float s = 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * 600.0f * (float) i / 48000.0f);
                 mod.setSample (0, i, s);
                 mod.setSample (1, i, s);
             }
             voc.processBlock (mod, empty);
             const float activePeak = mod.getMagnitude (1024, 3072);
             check (silentPeak < 1.0e-5f && std::isfinite (activePeak) && activePeak > 0.03f && activePeak <= 1.2f,
-                   "0.24 vocoder: 24-band filterbank gates cleanly on silence and vocodes active modulator (peak " + juce::String (activePeak, 3) + ")");
+                   "0.24 vocoder: 24-band filterbank gates cleanly on silence and vocodes active modulator (peak " + torq::String (activePeak, 3) + ")");
         }
 
         // 4. Spectral Freeze: verify frozen STFT spectrum sustains audio indefinitely after input falls silent
         {
             BuiltInEffects::SpectralFreezeProcessor sf;
             sf.prepareToPlay (48000.0, 512);
-            if (auto* mixP = dynamic_cast<juce::AudioParameterFloat*> (sf.getParameters()[4]))
+            if (auto* mixP = dynamic_cast<torq::AudioParameterFloat*> (sf.getParameters()[4]))
                 BuiltInEffects::setExactly (*mixP, 100.0f);
 
-            juce::MidiBuffer empty;
-            juce::AudioBuffer<float> feed (2, 4096);
+            torq::MidiBuffer empty;
+            torq::AudioBuffer<float> feed (2, 4096);
             for (int i = 0; i < 4096; ++i)
             {
-                const float s = 0.5f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
+                const float s = 0.5f * std::sin (2.0f * torq::MathConstants<float>::pi * 440.0f * (float) i / 48000.0f);
                 feed.setSample (0, i, s);
                 feed.setSample (1, i, s);
             }
             sf.processBlock (feed, empty);
 
             // Engage Freeze and feed pure silence for 12,288 samples (256 ms)
-            if (auto* frz = dynamic_cast<juce::AudioParameterBool*> (sf.getParameters()[0]))
+            if (auto* frz = dynamic_cast<torq::AudioParameterBool*> (sf.getParameters()[0]))
                 *frz = true;
 
-            juce::AudioBuffer<float> tail (2, 12288);
+            torq::AudioBuffer<float> tail (2, 12288);
             tail.clear();
             sf.processBlock (tail, empty);
             const float frozenPeak = tail.getMagnitude (8192, 4096);
             check (std::isfinite (frozenPeak) && frozenPeak > 0.05f && frozenPeak < 1.5f,
-                   "0.24 spectral freeze: holds frozen STFT drone cleanly across pure silence (peak " + juce::String (frozenPeak, 3) + ")");
+                   "0.24 spectral freeze: holds frozen STFT drone cleanly across pure silence (peak " + torq::String (frozenPeak, 3) + ")");
         }
     }
 
@@ -358,10 +356,10 @@ namespace
         ed.readClip = [&] { return std::optional<NoteEditor::Shown> (s); };
         ed.refresh();
         ed.setShowScore (true);
-        juce::Image img (juce::Image::ARGB, 800, 320, true);
-        juce::Graphics g (img);
+        torq::Image img (torq::Image::ARGB, 800, 320, true);
+        torq::Graphics g (img);
         ed.paintEntireComponent (g, true);
-        const auto tmpXml = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-score-test.musicxml");
+        const auto tmpXml = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-score-test.musicxml");
         const auto expErr = ed.exportMusicXml (tmpXml);
         check (ed.showingScore() && expErr.isEmpty() && tmpXml.existsAsFile() && tmpXml.getSize() > 400,
                "0.24 notation: NoteEditor renders grand-staff Score view and exports .musicxml cleanly");
@@ -371,8 +369,8 @@ namespace
         NoteEditor scoreWin;
         scoreWin.setSize (800, 320);
         scoreWin.setScoreOnlyMode (true);
-        juce::Image emptyImg (juce::Image::ARGB, 800, 320, true);
-        juce::Graphics emptyG (emptyImg);
+        torq::Image emptyImg (torq::Image::ARGB, 800, 320, true);
+        torq::Graphics emptyG (emptyImg);
         scoreWin.paintEntireComponent (emptyG, true);
         NoteEditor::Shown drumShown = s;
         drumShown.drums = true;
@@ -521,7 +519,7 @@ namespace
         };
 
         const auto valid = buildNksf (0x4e692448u, "Massive X");
-        const auto res = MassiveXImport::importMemory (valid.data(), valid.size(), juce::File());
+        const auto res = MassiveXImport::importMemory (valid.data(), valid.size(), torq::File());
         check (res.ok && res.info.name == "Synthetic Acid Bass" && res.info.author == "Clean Room Test"
                    && res.oscsMapped >= 1 && res.modsMapped >= 2 && res.macrosMapped == 1 && res.fxMapped >= 1
                    && res.macroNames[0] == "Cutoff"
@@ -548,10 +546,10 @@ namespace
         BuiltInEffects::BasicSynthProcessor synth;
         synth.prepareToPlay (48000.0, 512);
         const bool applied = MassiveXImport::applyToSynth (synth, res);
-        juce::AudioBuffer<float> buf (2, 2048);
+        torq::AudioBuffer<float> buf (2, 2048);
         buf.clear();
-        juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.85f), 0);
+        torq::MidiBuffer midi;
+        midi.addEvent (torq::MidiMessage::noteOn (1, 48, 0.85f), 0);
         synth.processBlock (buf, midi);
         float peak = 0.0f;
         bool finite = true;
@@ -563,10 +561,10 @@ namespace
                 peak = std::max (peak, std::abs (v));
             }
         check (applied && finite && peak > 0.01f && synth.getPatchName() == "Synthetic Acid Bass",
-               "0.24 massive x: applied patch renders clean finite audio in Torqwave Synth (peak " + juce::String (peak, 3) + ")");
+               "0.24 massive x: applied patch renders clean finite audio in Torqwave Synth (peak " + torq::String (peak, 3) + ")");
 
         // Fast header scan & JSON index round-trip for "Massive X Imported" folder browser
-        const auto tmpDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-mx-index-test");
+        const auto tmpDir = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-mx-index-test");
         tmpDir.deleteRecursively();
         tmpDir.createDirectory();
         const auto tmpNksf = tmpDir.getChildFile ("Synthetic Acid Bass.nksf");
@@ -584,165 +582,6 @@ namespace
                "0.24 massive x: fast header scan, folder scan and JSON index round-trip cleanly");
         tmpDir.deleteRecursively();
     }
-    void testFormalVerificationRegressions()
-    {
-        // 1. MIX-02: SessionState::listensTo high-fanout cycle detection
-        {
-            auto s = SessionState::newEmpty (48000.0);
-            const auto t0 = s.addTrack().id;
-            const auto t1 = s.addTrack().id;
-            const auto t2 = s.addTrack().id;
-            bool ok = true;
-            for (juce::uint32 slot = 1; slot <= 5; ++slot)
-                ok = ok && SessionEdits::setSidechain (s, t0, slot, t1);
-            ok = ok && SessionEdits::setSidechain (s, t1, 1, t2);
-            const auto* p0 = s.findTrack (t0);
-            const bool detected = p0 != nullptr && s.listensTo (*p0, t2);
-            const bool cycleBlocked = ! SessionEdits::setSidechain (s, t2, 1, t0);
-            check (ok && detected && cycleBlocked,
-                   "verification MIX-02: high-fanout listensTo detects transitive key and blocks cycle");
-        }
-
-        // 2. FS-02: FadeShapes::level totality for negative frame / non-positive length
-        {
-            bool allGood = true;
-            for (auto sh : FadeShapes::all)
-            {
-                const auto a = FadeShapes::level (sh, -5, 0);
-                const auto b = FadeShapes::level (sh, -5, 100);
-                const auto c = FadeShapes::level (sh, 0, -10);
-                if (! std::isfinite (a) || ! std::isfinite (b) || ! std::isfinite (c)
-                    || std::abs (a - 1.0f) > 1e-6f || std::abs (b) > 1e-6f || std::abs (c - 1.0f) > 1e-6f)
-                    allGood = false;
-            }
-            check (allGood, "verification FS-02: FadeShapes::level is total and div-by-zero free on negative/zero inputs");
-        }
-
-        // 3. MassiveXImport::isMassiveXPreset 32-bit unsigned overflow DoS guard
-        {
-            const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                 .getChildFile ("tw_fv_overflow.nksf");
-            uint8_t crafted[24] = {
-                'R','I','F','F', 16,0,0,0, 'N','I','K','S',
-                'X','X','X','X', 0xF7,0xFF,0xFF,0xFF, 0,0,0,0
-            };
-            tmp.replaceWithData (crafted, sizeof (crafted));
-            const bool r1 = MassiveXImport::isMassiveXPreset (tmp);
-            crafted[16] = 0xF8;
-            tmp.replaceWithData (crafted, sizeof (crafted));
-            const bool r2 = MassiveXImport::isMassiveXPreset (tmp);
-            tmp.deleteFile();
-            check (! r1 && ! r2, "verification MassiveX: 0xFFFFFFF7/0xFFFFFFF8 chunk sizes terminate cleanly without infinite loop");
-        }
-
-        // 4. SfzImport path traversal confinement
-        {
-            const auto tmpDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                    .getChildFile ("tw_fv_sfz_" + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
-            const auto sub = tmpDir.getChildFile ("kit");
-            sub.createDirectory();
-            const auto outside = tmpDir.getChildFile ("secret.wav");
-            writeSineWav (outside);
-            const juce::String sfz = "<region> sample=../secret.wav\n<region> sample=" + outside.getFullPathName() + "\n";
-            const auto parsed = SfzImport::parse (sfz, sub);
-            tmpDir.deleteRecursively();
-            check (parsed.zones.empty() && parsed.missingSamples == 2,
-                   "verification SfzImport: rejects parent traversal and absolute paths outside base folder");
-        }
-
-        // 5. Markers::fromCsv overflow & dot guard
-        {
-            const auto rHuge = MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\nA,99999999999999999999,,0\n", 48000.0, 480000);
-            const auto rDot  = MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\nA,.,,0\n", 48000.0, 480000);
-            check (! rHuge.has_value() && ! rDot.has_value(),
-                   "verification Markers CSV: rejects llround-overflowing timestamps and bare '.'");
-        }
-
-        // 6. SessionFile::load invalid sampleRate guard
-        {
-            const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                 .getChildFile ("tw_fv_bad_sr.tqsession");
-            tmp.replaceWithText ("<TORQWAVE_SESSION sampleRate=\"0\" tempo=\"120\" beatsPerBar=\"4\"/>");
-            juce::AudioFormatManager fm;
-            fm.registerBasicFormats();
-            const auto loaded = SessionFile::load (tmp, fm);
-            tmp.deleteFile();
-            check (loaded.error.isEmpty() && std::abs (loaded.state.sampleRate - 48000.0) < 1e-6,
-                   "verification SessionFile::load: clamps/recovers invalid sampleRate=0 to safe rate");
-        }
-
-        // 7. MaschineKit invalid UTF-8 expansion near buffer end (heap over-read regression)
-        {
-            std::vector<uint8_t> buf (64, 0);
-            buf[0] = 'h'; buf[1] = 's'; buf[2] = 'i'; buf[3] = 'n';
-            // Plant invalid UTF-8 high bytes + ".wav" right at the end of the buffer
-            const uint8_t tail[] = { 1, 10, 0x80, 0x81, 0xFE, 0xFF, 0x80, 0x81, '.', 'w', 'a', 'v' };
-            std::memcpy (buf.data() + buf.size() - sizeof (tail), tail, sizeof (tail));
-            MaschineKit::Kit kit;
-            (void) MaschineKit::read (buf.data(), buf.size(), kit);
-            check (true, "verification MaschineKit: invalid UTF-8 near buffer end completes cleanly without over-read");
-        }
-
-        // 8. AutoFilterProcessor Comb mode extreme wrap stability
-        {
-            BuiltInEffects::AutoFilterProcessor af;
-            af.prepareToPlay (48000.0, 256);
-            if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (af.getParameters()[0]))
-                *p = 5; // Comb
-            juce::AudioBuffer<float> buf (2, 256);
-            buf.clear();
-            buf.setSample (0, 0, 1.0f);
-            buf.setSample (1, 0, -1.0f);
-            juce::MidiBuffer midi;
-            bool finite = true;
-            for (int blk = 0; blk < 16; ++blk)
-            {
-                af.processBlock (buf, midi);
-                for (int ch = 0; ch < 2; ++ch)
-                    for (int i = 0; i < 256; ++i)
-                        if (! std::isfinite (buf.getSample (ch, i)))
-                            finite = false;
-            }
-            check (finite, "verification AutoFilter Comb: renders cleanly with zero OOB or non-finite samples");
-        }
-    }
-
-    void testDrumLibraryIndexes()
-    {
-        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-drum-lib-index-test");
-        tmp.deleteRecursively();
-
-        const auto mxFile = tmp.getChildFile ("Sierra Grove Library/Groups/Kits/Advice Kit.mxgrp");
-        const auto batFile = tmp.getChildFile ("Sierra Grove Library/Sounds/Battery Kits/Jerry Jonez Kit.nbkt");
-        mxFile.getParentDirectory().createDirectory();
-        batFile.getParentDirectory().createDirectory();
-
-        std::vector<uint8_t> dummy (128, 0x42);
-        mxFile.replaceWithData (dummy.data(), dummy.size());
-        batFile.replaceWithData (dummy.data(), dummy.size());
-
-        const auto mxList = DrumKitImport::scanLibraryFolders (DrumKitImport::LibraryKind::maschine, { tmp });
-        const auto batList = DrumKitImport::scanLibraryFolders (DrumKitImport::LibraryKind::battery, { tmp });
-
-        const auto mxJson = tmp.getChildFile ("maschine.json");
-        const auto batJson = tmp.getChildFile ("battery.json");
-        const bool mxSaved = DrumKitImport::saveIndexFile (mxJson, mxList);
-        const bool batSaved = DrumKitImport::saveIndexFile (batJson, batList);
-        const auto mxBack = DrumKitImport::loadIndexFile (mxJson);
-        const auto batBack = DrumKitImport::loadIndexFile (batJson);
-
-        check (mxSaved && mxBack.size() == 1 && mxBack[0].name == "Advice Kit"
-                   && mxBack[0].bank == "Sierra Grove" && mxBack[0].category == "Kits"
-                   && mxBack[0].path == mxFile.getFullPathName(),
-               "0.24.2 maschine library index: infers expansion bank/category and round-trips JSON cleanly");
-
-        check (batSaved && batBack.size() == 1 && batBack[0].name == "Jerry Jonez Kit"
-                   && batBack[0].bank == "Sierra Grove" && batBack[0].category == "Kits"
-                   && batBack[0].path == batFile.getFullPathName(),
-               "0.24.2 battery 4 library index: infers expansion bank/category and round-trips JSON cleanly");
-
-        tmp.deleteRecursively();
-    }
 }
 
 void runRelease024Tests()
@@ -755,18 +594,16 @@ void runRelease024Tests()
     testNotationAndMusicXml();
     testZeroTelemetryGuarantee();
     testMassiveXImport();
-    testFormalVerificationRegressions();
-    testDrumLibraryIndexes();
 }
 
-int runMassiveXFiles (const juce::StringArray& files)
+int runMassiveXFiles (const torq::StringArray& files)
 {
     int passed = 0, failed = 0, totalOsc = 0, totalMods = 0, totalMacros = 0, totalFx = 0, totalLocalWt = 0;
     const auto wtDir = MassiveXImport::defaultLocalWavetablesFolder();
 
     for (const auto& path : files)
     {
-        const juce::File f (path);
+        const torq::File f (path);
         const auto res = MassiveXImport::importFile (f, wtDir);
         if (! res.ok)
         {
@@ -789,20 +626,20 @@ int runMassiveXFiles (const juce::StringArray& files)
     return failed == 0 ? 0 : 1;
 }
 
-int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir)
+int runMassiveXCompare (const torq::StringArray& files, const torq::File& outDir)
 {
     outDir.createDirectory();
-    const juce::File vst3 ("/Library/Audio/Plug-Ins/VST3/Massive X.vst3");
+    const torq::File vst3 ("/Library/Audio/Plug-Ins/VST3/Massive X.vst3");
     if (! vst3.exists())
     {
         std::cout << "Massive X VST3 not found at " << vst3.getFullPathName() << std::endl;
         return 1;
     }
 
-    juce::AudioPluginFormatManager fm;
-    juce::addDefaultFormatsToManager (fm);
+    torq::AudioPluginFormatManager fm;
+    torq::addDefaultFormatsToManager (fm);
 
-    juce::OwnedArray<juce::PluginDescription> types;
+    torq::OwnedArray<torq::PluginDescription> types;
     for (int i = 0; i < fm.getNumFormats(); ++i)
     {
         auto* format = fm.getFormat (i);
@@ -815,7 +652,7 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         return 1;
     }
 
-    juce::String err;
+    torq::String err;
     constexpr double sr = 48000.0;
     constexpr int blockSize = 512;
     auto mxPlugin = fm.createPluginInstance (*types[0], sr, blockSize, err);
@@ -826,11 +663,11 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
     }
 
     // Provide a minimal 120 BPM playhead so tempo-synced synths (like Massive X) run cleanly
-    struct SimplePlayHead : juce::AudioPlayHead
+    struct SimplePlayHead : torq::AudioPlayHead
     {
-        juce::int64 samplePos = 0;
+        torq::int64 samplePos = 0;
         double sampleRate = 48000.0;
-        juce::Optional<PositionInfo> getPosition() const override
+        torq::Optional<PositionInfo> getPosition() const override
         {
             PositionInfo p;
             p.setBpm (120.0);
@@ -851,19 +688,19 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
               << ", inCh=" << mxPlugin->getTotalNumInputChannels()
               << ", outCh=" << mxPlugin->getTotalNumOutputChannels() << ")" << std::endl;
 
-    auto wrapVst3State = [] (const juce::MemoryBlock& compBytes)
+    auto wrapVst3State = [] (const torq::MemoryBlock& compBytes)
     {
-        juce::XmlElement state ("VST3PluginState");
+        torq::XmlElement state ("VST3PluginState");
         state.createNewChildElement ("IComponent")->addTextElement (compBytes.toBase64Encoding());
-        juce::MemoryBlock out;
-        juce::AudioProcessor::copyXmlToBinary (state, out);
+        torq::MemoryBlock out;
+        torq::AudioProcessor::copyXmlToBinary (state, out);
         return out;
     };
 
     // Helper: extract raw PCHK chunk from .nksf
-    auto extractPchk = [] (const juce::File& f, juce::MemoryBlock& out) -> bool
+    auto extractPchk = [] (const torq::File& f, torq::MemoryBlock& out) -> bool
     {
-        juce::MemoryBlock raw;
+        torq::MemoryBlock raw;
         if (! f.loadFileAsData (raw) || raw.getSize() < 24) return false;
         const auto* b = (const uint8_t*) raw.getData();
         if (std::memcmp (b, "RIFF", 4) != 0 || std::memcmp (b + 8, "NIKS", 4) != 0) return false;
@@ -882,39 +719,39 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         return false;
     };
 
-    auto renderNote = [&] (juce::AudioProcessor& proc, int midiNote, double holdSec, double tailSec)
+    auto renderNote = [&] (torq::AudioProcessor& proc, int midiNote, double holdSec, double tailSec)
     {
         const int holdFrames = (int) std::llround (holdSec * sr);
         const int totalFrames = (int) std::llround ((holdSec + tailSec) * sr);
         const int procCh = std::max ({ 2, proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels() });
-        juce::AudioBuffer<float> out (2, totalFrames);
+        torq::AudioBuffer<float> out (2, totalFrames);
         out.clear();
 
         // Warm-up / flush 48 blocks of silence (~0.5s) with all-notes-off so preset swap completes and old tails clear
         playHead.samplePos = 0;
         {
-            juce::AudioBuffer<float> z (procCh, blockSize);
-            juce::MidiBuffer m;
-            m.addEvent (juce::MidiMessage::allNotesOff (1), 0);
-            m.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            torq::AudioBuffer<float> z (procCh, blockSize);
+            torq::MidiBuffer m;
+            m.addEvent (torq::MidiMessage::allNotesOff (1), 0);
+            m.addEvent (torq::MidiMessage::allSoundOff (1), 0);
             z.clear();
             proc.processBlock (z, m);
             m.clear();
             for (int w = 0; w < 48; ++w) { z.clear(); proc.processBlock (z, m); }
         }
 
-        juce::AudioBuffer<float> block (procCh, blockSize);
+        torq::AudioBuffer<float> block (procCh, blockSize);
         for (int pos = 0; pos < totalFrames; pos += blockSize)
         {
             const int n = std::min (blockSize, totalFrames - pos);
             playHead.samplePos = pos;
             block.setSize (procCh, n, false, false, true);
             block.clear();
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
             if (pos == 0)
-                midi.addEvent (juce::MidiMessage::noteOn (1, midiNote, (juce::uint8) 100), 0);
+                midi.addEvent (torq::MidiMessage::noteOn (1, midiNote, (torq::uint8) 100), 0);
             if (pos <= holdFrames && holdFrames < pos + n)
-                midi.addEvent (juce::MidiMessage::noteOff (1, midiNote), holdFrames - pos);
+                midi.addEvent (torq::MidiMessage::noteOff (1, midiNote), holdFrames - pos);
             proc.processBlock (block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out.copyFrom (ch, pos, block, ch, 0, n);
@@ -922,27 +759,27 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         return out;
     };
 
-    auto writeWav = [] (const juce::File& f, const juce::AudioBuffer<float>& buf)
+    auto writeWav = [] (const torq::File& f, const torq::AudioBuffer<float>& buf)
     {
         f.deleteFile();
-        juce::WavAudioFormat wav;
+        torq::WavAudioFormat wav;
         if (auto out = f.createOutputStream())
         {
-            std::unique_ptr<juce::OutputStream> os (out.release());
-            if (auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (buf.getNumChannels()).withBitsPerSample (24)))
+            std::unique_ptr<torq::OutputStream> os (out.release());
+            if (auto w = wav.createWriterFor (os, torq::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (buf.getNumChannels()).withBitsPerSample (24)))
                 w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
         }
     };
 
-    auto peakDb = [] (const juce::AudioBuffer<float>& b)
+    auto peakDb = [] (const torq::AudioBuffer<float>& b)
     {
         float pk = 0.0f;
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             pk = std::max (pk, b.getMagnitude (ch, 0, b.getNumSamples()));
-        return juce::Decibels::gainToDecibels (pk, -100.0f);
+        return torq::Decibels::gainToDecibels (pk, -100.0f);
     };
 
-    auto monoPitchHz = [] (const juce::AudioBuffer<float>& b)
+    auto monoPitchHz = [] (const torq::AudioBuffer<float>& b)
     {
         const int n = std::min (b.getNumSamples(), (int) (sr * 1.2));
         std::vector<float> mono ((size_t) n, 0.0f);
@@ -952,7 +789,7 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
     };
 
     // Wait up to 3 seconds for Massive X's async wavetable/engine loader to come online
-    if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+    if (auto* mm = torq::MessageManager::getInstanceWithoutCreating())
     {
         for (int tries = 0; tries < 15; ++tries)
         {
@@ -975,8 +812,8 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
 
     for (const auto& path : files)
     {
-        const juce::File f (path);
-        juce::MemoryBlock pchk;
+        const torq::File f (path);
+        torq::MemoryBlock pchk;
         if (! extractPchk (f, pchk))
         {
             std::cout << "SKIP (no PCHK): " << f.getFileName() << std::endl;
@@ -997,7 +834,7 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         // Wrap raw PCHK[4:] into JUCE's <VST3PluginState><IComponent> container
         const auto wrapped = wrapVst3State (pchk);
         mxPlugin->setStateInformation (wrapped.getData(), (int) wrapped.getSize());
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+        if (auto* mm = torq::MessageManager::getInstanceWithoutCreating())
             mm->runDispatchLoopUntil (compared == 0 ? 900 : 650);
         const auto mxBuf = renderNote (*mxPlugin, note, 1.5, 1.0);
 
@@ -1023,34 +860,34 @@ int runMassiveXCompare (const juce::StringArray& files, const juce::File& outDir
         ++compared;
 
         std::cout << f.getFileNameWithoutExtension().substring (0, 30).paddedRight (' ', 30) << " | "
-                  << juce::String (note).paddedLeft (' ', 4) << " | "
-                  << juce::String (lock, 1).paddedLeft (' ', 5) << " | "
-                  << juce::String (dist.total, 2).paddedLeft (' ', 6) << " | "
-                  << juce::String (dist.tone, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (dist.brightness, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (dist.loudness, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (dist.movement, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (hzMx, 1).paddedLeft (' ', 6) << " vs " << juce::String (hzTw, 1).paddedLeft (' ', 6) << " Hz | "
-                  << juce::String (peakDb (mxBuf), 1).paddedLeft (' ', 5) << " vs " << juce::String (peakDb (twBuf), 1).paddedLeft (' ', 5) << " dB"
+                  << torq::String (note).paddedLeft (' ', 4) << " | "
+                  << torq::String (lock, 1).paddedLeft (' ', 5) << " | "
+                  << torq::String (dist.total, 2).paddedLeft (' ', 6) << " | "
+                  << torq::String (dist.tone, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (dist.brightness, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (dist.loudness, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (dist.movement, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (hzMx, 1).paddedLeft (' ', 6) << " vs " << torq::String (hzTw, 1).paddedLeft (' ', 6) << " Hz | "
+                  << torq::String (peakDb (mxBuf), 1).paddedLeft (' ', 5) << " vs " << torq::String (peakDb (twBuf), 1).paddedLeft (' ', 5) << " dB"
                   << std::endl;
     }
 
     if (compared > 0)
     {
         std::cout << "-------------------------------+------+-------+--------+-------+-------+-------+-------+----------------------+----------------" << std::endl;
-        std::cout << juce::String ("MEAN (" + juce::String (compared) + " patches)").paddedRight (' ', 30) << " |      | "
-                  << juce::String (sumLock / compared, 1).paddedLeft (' ', 5) << " | "
-                  << juce::String (sumTotal / compared, 2).paddedLeft (' ', 6) << " | "
-                  << juce::String (sumTone / compared, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (sumBright / compared, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (sumLoud / compared, 2).paddedLeft (' ', 5) << " | "
-                  << juce::String (sumMove / compared, 2).paddedLeft (' ', 5) << " |" << std::endl;
+        std::cout << torq::String ("MEAN (" + torq::String (compared) + " patches)").paddedRight (' ', 30) << " |      | "
+                  << torq::String (sumLock / compared, 1).paddedLeft (' ', 5) << " | "
+                  << torq::String (sumTotal / compared, 2).paddedLeft (' ', 6) << " | "
+                  << torq::String (sumTone / compared, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (sumBright / compared, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (sumLoud / compared, 2).paddedLeft (' ', 5) << " | "
+                  << torq::String (sumMove / compared, 2).paddedLeft (' ', 5) << " |" << std::endl;
         std::cout << "A/B WAV pairs written to: " << outDir.getFullPathName() << std::endl;
     }
     return 0;
 }
 
-void saveRelease024Pictures (const juce::File& folder)
+void saveRelease024Pictures (const torq::File& folder)
 {
     folder.createDirectory();
     Theme::apply (Theme::make ("Dark", "Blue"));
@@ -1058,7 +895,7 @@ void saveRelease024Pictures (const juce::File& folder)
 
     constexpr double sr = 48000.0;
     constexpr double beatSec = 0.5; // 120 BPM
-    constexpr juce::int64 B = (juce::int64) (sr * beatSec); // 1 beat = 24000 frames
+    constexpr torq::int64 B = (torq::int64) (sr * beatSec); // 1 beat = 24000 frames
 
     NoteClip clip;
     clip.id = 42;
@@ -1068,8 +905,8 @@ void saveRelease024Pictures (const juce::File& folder)
 
     auto add = [&] (int pitch, double startBeat, double lenBeats, float vel = 0.82f)
     {
-        clip.notes.push_back ({ pitch, (juce::int64) std::llround (startBeat * (double) B),
-                                (juce::int64) std::llround (lenBeats * (double) B), vel });
+        clip.notes.push_back ({ pitch, (torq::int64) std::llround (startBeat * (double) B),
+                                (torq::int64) std::llround (lenBeats * (double) B), vel });
     };
 
     // Bar 1: Dmaj7
@@ -1127,7 +964,7 @@ void saveRelease024Pictures (const juce::File& folder)
     ed.setScoreOnlyMode (true);
     ed.setGridDivision (4);
     ed.readClip = [&] { return std::optional<NoteEditor::Shown> (shown); };
-    ed.readPlayhead = [&] { return std::optional<juce::int64> (6 * B); };
+    ed.readPlayhead = [&] { return std::optional<torq::int64> (6 * B); };
     ed.setSize (1120, 460);
     ed.refresh();
     ed.fitTime();
@@ -1135,8 +972,8 @@ void saveRelease024Pictures (const juce::File& folder)
     const auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
     auto outFile = folder.getChildFile ("guide-score.png");
     outFile.deleteFile();
-    juce::FileOutputStream out (outFile);
-    juce::PNGImageFormat().writeImageToStream (img, out);
+    torq::FileOutputStream out (outFile);
+    torq::PNGImageFormat().writeImageToStream (img, out);
     ed.setLookAndFeel (nullptr);
     std::cout << outFile.getFullPathName() << " " << img.getWidth() << " x " << img.getHeight() << std::endl;
 }

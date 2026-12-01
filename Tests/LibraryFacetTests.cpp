@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SequenceLibraryView.h"
 #include "../Source/SequencePropertiesDialog.h"
 #include "../Source/SequenceKit.h"
@@ -11,8 +11,8 @@ namespace
     using Entry = SequenceLibrary::Entry;
     using Filters = SequenceLibrary::Filters;
 
-    Entry entry (juce::StringArray path, const juce::String& name, const juce::String& style, const juce::String& key, int energy,
-                 juce::StringArray character, double bars, double tempo, int rating, juce::int64 added, bool factory, bool favourite)
+    Entry entry (torq::StringArray path, const torq::String& name, const torq::String& style, const torq::String& key, int energy,
+                 torq::StringArray character, double bars, double tempo, int rating, torq::int64 added, bool factory, bool favourite)
     {
         Entry e;
         e.path = path;
@@ -27,7 +27,7 @@ namespace
         e.added = added;
         e.factory = factory;
         e.favourite = favourite;
-        e.file = juce::File ("/tmp/" + name + ".tqseq");
+        e.file = torq::File ("/tmp/" + name + ".tqseq");
         return e;
     }
 
@@ -40,9 +40,9 @@ namespace
                  entry ({ "Presets", "Lead" }, "Delta", "", "A minor", 0, {}, 8, 140, 0, 0, true, false) };
     }
 
-    juce::String passing (const std::vector<Entry>& set, const Filters& f, const juce::String& sessionKey = {})
+    torq::String passing (const std::vector<Entry>& set, const Filters& f, const torq::String& sessionKey = {})
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& e : set)
             if (SequenceLibrary::passes (e, f, sessionKey))
@@ -51,13 +51,13 @@ namespace
         return names.joinIntoString (",");
     }
 
-    juce::String sorted (std::vector<Entry> set, SequenceLibrary::Sort by, int nearEnergy = 0)
+    torq::String sorted (std::vector<Entry> set, SequenceLibrary::Sort by, int nearEnergy = 0)
     {
         for (auto& e : set)
             e.path = { "Same" };
 
         SequenceLibrary::sort (set, by, nearEnergy);
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto& e : set)
             names.add (e.name);
@@ -138,7 +138,7 @@ void runLibraryFacetTests()
                    && path (0, G::style) == styleOf + " | Bass" && path (2, G::style) == SequenceFile::styleName ("Machine/Pulse") + " | Drums"
                    && path (3, G::style) == "No Style | Lead" && path (1, G::key) == "C minor | Bass" && path (2, G::key) == "No Key | Drums"
                    && path (1, G::energy) == "Energy 5 | Bass" && path (3, G::energy) == "No Energy | Lead"
-                   && styleOf == juce::String::fromUTF8 ("Techno \xe2\x80\xba Dark"),
+                   && styleOf == torq::String::fromUTF8 ("Techno \xe2\x80\xba Dark"),
                "Facets: grouped by role (its folders, Presets as given), style, key or energy, each then by role: " + path (0, G::style));
     }
 
@@ -164,7 +164,7 @@ void runLibraryFacetTests()
                "Facets: a filter set comes back from its XML, says what it narrows to, and Similar is the same role, style and key, nearest energy first");
     }
 
-    const auto base = juce::File::createTempFile ("facets");
+    const auto base = torq::File::createTempFile ("facets");
     const auto before = SequenceLibrary::searchesFile();
     const auto beforeFactory = SequenceLibrary::factoryFolder();
     SequenceLibrary::setSearchesFile (base.getChildFile ("Searches.xml"));
@@ -206,7 +206,7 @@ void runLibraryFacetTests()
         check (read.has_value() && read->style.isEmpty() && read->energy == 0 && read->character.isEmpty()
                    && SequenceFile::toXml (*read)->isEquivalentTo (older.get(), false) && ! older->hasAttribute ("style") && ! older->hasAttribute ("energy")
                    && ! older->hasAttribute ("character") && back.has_value() && back->style == "Machine/Pulse" && back->energy == 3
-                   && back->character == juce::StringArray { "Dark", "Distorted" } && back->note == withFacets.note,
+                   && back->character == torq::StringArray { "Dark", "Distorted" } && back->note == withFacets.note,
                "Facets: an older sequence reads with no style, energy or character and is written back the same; a newer one keeps all of them");
     }
 
@@ -239,7 +239,7 @@ void runLibraryFacetTests()
         SequenceFile::save (q, factoryFile);
         const auto refused = SequenceLibrary::setProperties (factoryFile, p);
 
-        juce::String error;
+        torq::String error;
         const auto loaded = SequenceFile::load (file, error);
         const auto loadedKit = SequenceKit::load (kitFile, error);
         const auto entries = library.scan();
@@ -250,7 +250,7 @@ void runLibraryFacetTests()
                    && loaded->note == p.description && loaded->energy == 4 && loaded->character == p.character && loaded->tags == p.tags
                    && pitches (*loaded) == pitches (q) && loadedKit.has_value() && loadedKit->style == p.style && loadedKit->note == p.description
                    && found != entries.end() && found->style == p.style && found->energy == 4 && found->description == p.description
-                   && found->character == p.character && juce::exactlyEqual (found->tempo, 120.0)
+                   && found->character == p.character && torq::exactlyEqual (found->tempo, 120.0)
                    && foundKit != entries.end() && foundKit->style == p.style && foundKit->energy == 0
                    && SequenceLibrary::propertiesOf (*found).description == p.description,
                "Facets: Sequence Properties writes style, key, description, energy, character and tags into a sequence (its notes as they were), style and description into a kit, the scan reads them, and a preset is refused");
@@ -260,20 +260,20 @@ void runLibraryFacetTests()
         options.styles = { "Techno/Dark", "Machine/Pulse" };
         SequencePropertiesDialog dialog (options, p);
         const auto same = dialog.result().properties;
-        auto* styleBox = dynamic_cast<juce::ComboBox*> (dialog.find ("style"));
-        auto* energyBox = dynamic_cast<juce::ComboBox*> (dialog.find ("energy"));
-        auto* darkBox = dynamic_cast<juce::ComboBox*> (dialog.find ("Dark"));
-        auto* description = dynamic_cast<juce::TextEditor*> (dialog.find ("description"));
-        juce::String changedStyle;
+        auto* styleBox = dynamic_cast<torq::ComboBox*> (dialog.find ("style"));
+        auto* energyBox = dynamic_cast<torq::ComboBox*> (dialog.find ("energy"));
+        auto* darkBox = dynamic_cast<torq::ComboBox*> (dialog.find ("Dark"));
+        auto* description = dynamic_cast<torq::TextEditor*> (dialog.find ("description"));
+        torq::String changedStyle;
         int changedEnergy = -1;
-        juce::StringArray changedCharacter;
-        juce::String changedDescription;
+        torq::StringArray changedCharacter;
+        torq::String changedDescription;
 
         if (styleBox != nullptr && energyBox != nullptr && darkBox != nullptr && description != nullptr)
         {
-            styleBox->setText (SequenceFile::styleName ("Machine/Pulse"), juce::dontSendNotification);
-            energyBox->setSelectedId (1, juce::dontSendNotification);
-            darkBox->setSelectedId (3, juce::dontSendNotification);
+            styleBox->setText (SequenceFile::styleName ("Machine/Pulse"), torq::dontSendNotification);
+            energyBox->setSelectedId (1, torq::dontSendNotification);
+            darkBox->setSelectedId (3, torq::dontSendNotification);
             description->setText ("  Gated  ", false);
             const auto changed = dialog.result().properties;
             changedStyle = changed.style;
@@ -283,7 +283,7 @@ void runLibraryFacetTests()
         }
 
         check (same.style == p.style && same.key == p.key && same.description == p.description && same.energy == p.energy && same.character == p.character
-                   && same.tags == p.tags && changedStyle == "Machine/Pulse" && changedEnergy == 0 && changedCharacter == juce::StringArray { "Bright", "Sparse" }
+                   && same.tags == p.tags && changedStyle == "Machine/Pulse" && changedEnergy == 0 && changedCharacter == torq::StringArray { "Bright", "Sparse" }
                    && changedDescription == "Gated",
                "Facets: the Sequence Properties dialog gives back what it was opened with, and what is changed in it: " + changedStyle + " " + changedCharacter.joinIntoString (","));
 
@@ -326,7 +326,7 @@ void runLibraryFacetTests()
                    && folders.contains (SequenceFile::styleName ("Ambient/Drone") + " > Pads") && ! folders.contains ("Presets")
                    && narrowed.size() == 1 && narrowed[0] == file
                    && similar.size() == 2 && similar[0].getFileName() == "Other.tqseq" && similar[1] == file
-                   && all == 5 && searches == juce::StringArray { "Ambient" } && ambient.size() == 1 && ambient[0].getFileName() == "Wash.tqseq"
+                   && all == 5 && searches == torq::StringArray { "Ambient" } && ambient.size() == 1 && ambient[0].getFileName() == "Wash.tqseq"
                    && applied.style == "Ambient",
                "Facets: the panel groups by style then role, narrows by the Filters menu's choices, shows Similar nearest energy first, and a saved search above the folders shows its sequences: "
                    + folders.joinIntoString (", "));

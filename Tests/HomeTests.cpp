@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/Home.h"
 #include "TestUtils.h"
@@ -9,26 +9,26 @@ namespace
     using TestUtils::check;
 
     /** A WAV of a sine at 0.5 for the first half and 0.25 for the second. */
-    void writeWav (const juce::File& f)
+    void writeWav (const torq::File& f)
     {
-        juce::AudioBuffer<float> b (2, 48000);
+        torq::AudioBuffer<float> b (2, 48000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
             const auto level = i < 24000 ? 0.5f : 0.25f;
-            const auto v = level * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / 48000.0);
+            const auto v = level * (float) std::sin (torq::MathConstants<double>::twoPi * 440.0 * i / 48000.0);
             b.setSample (0, i, v);
             b.setSample (1, i, -v);
         }
 
-        juce::WavAudioFormat wav;
+        torq::WavAudioFormat wav;
         f.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream (f.createOutputStream());
-        auto w = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
+        std::unique_ptr<torq::OutputStream> stream (f.createOutputStream());
+        auto w = wav.createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
         w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
     }
 
-    void testReading (const juce::File& dir)
+    void testReading (const torq::File& dir)
     {
         // A session: a track with two clips (one coloured), a hidden track and a bus, which are left out.
         const auto session = dir.getChildFile ("song.tqsession");
@@ -55,11 +55,11 @@ namespace
         const auto inSession = dir.getChildFile ("a.tqproject"), inEditor = dir.getChildFile ("b.tqproject");
         inSession.replaceWithText (R"(<TORQWAVE_PROJECT version="1" active="0" multitrack="1"><FILES><FILE path="/nowhere/x.wav"/></FILES><SESSION path="" pathRelative="song.tqsession"/></TORQWAVE_PROJECT>)");
         inEditor.replaceWithText (R"(<TORQWAVE_PROJECT version="1" active="1" multitrack="0"><FILES><FILE path="/nowhere/x.wav"/><FILE path="" pathRelative="take.wav"/></FILES><SESSION path="" pathRelative="song.tqsession"/></TORQWAVE_PROJECT>)");
-        check (Home::faceOf (inSession).session == session && Home::faceOf (inEditor).audio == wav && Home::faceOf (inEditor).session == juce::File(),
+        check (Home::faceOf (inSession).session == session && Home::faceOf (inEditor).audio == wav && Home::faceOf (inEditor).session == torq::File(),
                "home: a project shows its session when it was in front, else the file it showed");
 
         // A waveform: the first half's columns reach about 0.5, the second's about 0.25, both signs (the right channel inverted).
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         const auto peaks = Home::Pictures::readWaveform (wav, formats);
         const auto at = [&peaks] (int column) { return std::pair<float, float> (peaks[(size_t) column * 2], peaks[(size_t) column * 2 + 1]); };
@@ -69,7 +69,7 @@ namespace
         check (Home::Pictures::readWaveform (session, formats).empty(), "home: a file that isn't audio has no waveform");
     }
 
-    void testPictures (const juce::File& dir)
+    void testPictures (const torq::File& dir)
     {
         const auto wav = dir.getChildFile ("take.wav"), cache = dir.getChildFile ("cache");
         std::shared_ptr<const std::vector<float>> first, again;
@@ -92,12 +92,12 @@ namespace
             check (a != nullptr && a->lanes.size() == 2, "home pictures: a project in its session gets the session's picture");
         }
 
-        check (cache.getNumberOfChildFiles (juce::File::findFiles) == 1, "home pictures: the waveform is kept on disk");
+        check (cache.getNumberOfChildFiles (torq::File::findFiles) == 1, "home pictures: the waveform is kept on disk");
 
         // Kept: a new instance reads it from the cache. The file is zeroed (same size and time), so
         // read again it would have no waveform at all.
         const auto time = wav.getLastModificationTime();
-        wav.replaceWithData (juce::MemoryBlock ((size_t) wav.getSize(), true).getData(), (size_t) wav.getSize());
+        wav.replaceWithData (torq::MemoryBlock ((size_t) wav.getSize(), true).getData(), (size_t) wav.getSize());
         wav.setLastModificationTime (time);
         {
             Home::Pictures pictures (cache);
@@ -113,20 +113,20 @@ namespace
 
     void testStart()
     {
-        const auto last = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Last Take.wav");
-        juce::PropertySet settings;
+        const auto last = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("Last Take.wav");
+        torq::PropertySet settings;
         settings.setValue ("lastFile", last.getFullPathName());
-        const auto byDefault = Home::startWith (settings) == Home::Start::homeScreen && Home::fileToReopen (settings, "lastFile") == juce::File();
+        const auto byDefault = Home::startWith (settings) == Home::Start::homeScreen && Home::fileToReopen (settings, "lastFile") == torq::File();
 
         settings.setValue (Home::startKey, 1);
         const auto reopens = Home::startWith (settings) == Home::Start::lastFile && Home::fileToReopen (settings, "lastFile") == last;
 
         settings.setValue ("lastFile", "");
-        const auto nothingKept = Home::fileToReopen (settings, "lastFile") == juce::File();
+        const auto nothingKept = Home::fileToReopen (settings, "lastFile") == torq::File();
 
-        settings.setValue (Home::startKey, juce::var (0));
+        settings.setValue (Home::startKey, torq::var (0));
         settings.setValue ("lastFile", last.getFullPathName());
-        const auto backToHome = Home::fileToReopen (settings, "lastFile") == juce::File();
+        const auto backToHome = Home::fileToReopen (settings, "lastFile") == torq::File();
 
         check (byDefault && reopens && nothingKept && backToHome,
                "home: the app starts on the home screen by default, and reopens the last file only when the settings ask for it");
@@ -135,7 +135,7 @@ namespace
 
 void runHomeTests()
 {
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("torqwave-home-test");
+    const auto dir = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("torqwave-home-test");
     dir.deleteRecursively();
     dir.createDirectory();
     testReading (dir);

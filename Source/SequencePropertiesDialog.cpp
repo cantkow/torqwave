@@ -4,23 +4,23 @@
 
 namespace
 {
-    const juce::String noChoice { juce::String::fromUTF8 ("\xe2\x80\x94") };
+    const torq::String noChoice { torq::String::fromUTF8 ("\xe2\x80\x94") };
 
     // "Techno › Dark" or "Techno > Dark" as written back: "Techno/Dark".
-    juce::String styleFrom (const juce::String& shown)
+    torq::String styleFrom (const torq::String& shown)
     {
-        auto s = shown.replace (juce::String::fromUTF8 (" \xe2\x80\xba "), "/").replace (" > ", "/").trim();
-        return s == noChoice ? juce::String() : s;
+        auto s = shown.replace (torq::String::fromUTF8 (" \xe2\x80\xba "), "/").replace (" > ", "/").trim();
+        return s == noChoice ? torq::String() : s;
     }
 
-    juce::StringArray keyChoices()
+    torq::StringArray keyChoices()
     {
         static const char* roots[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-        juce::StringArray keys;
+        torq::StringArray keys;
 
         for (auto* mode : { "minor", "major" })
             for (auto* root : roots)
-                keys.add (juce::String (root) + " " + mode);
+                keys.add (torq::String (root) + " " + mode);
 
         return keys;
     }
@@ -32,9 +32,9 @@ SequencePropertiesDialog::SequencePropertiesDialog (Options o, const SequenceLib
 
     if (options.intro.isNotEmpty())
     {
-        intro.setText (options.intro, juce::dontSendNotification);
-        intro.setJustificationType (juce::Justification::topLeft);
-        intro.setFont (juce::FontOptions (13.0f));
+        intro.setText (options.intro, torq::dontSendNotification);
+        intro.setJustificationType (torq::Justification::topLeft);
+        intro.setFont (torq::FontOptions (13.0f));
         addAndMakeVisible (intro);
     }
 
@@ -43,7 +43,7 @@ SequencePropertiesDialog::SequencePropertiesDialog (Options o, const SequenceLib
         name.setText (options.name, false);
         addRow ("Name", name);
         folder.addItemList (options.folders, 1);
-        folder.setSelectedItemIndex (juce::jmax (0, options.folders.indexOf (options.folder)), juce::dontSendNotification);
+        folder.setSelectedItemIndex (torq::jmax (0, options.folders.indexOf (options.folder)), torq::dontSendNotification);
         addRow ("Folder", folder);
     }
 
@@ -63,14 +63,14 @@ SequencePropertiesDialog::SequencePropertiesDialog (Options o, const SequenceLib
     for (int i = 0; i < styles.size(); ++i)
         style.addItem (SequenceFile::styleName (styles[i]), i + 2);
 
-    style.setText (p.style.isNotEmpty() ? SequenceFile::styleName (p.style) : noChoice, juce::dontSendNotification);
+    style.setText (p.style.isNotEmpty() ? SequenceFile::styleName (p.style) : noChoice, torq::dontSendNotification);
     style.setTooltip ("A genre and a style, such as Floor/Dark Floor or Machine/Machine Pulse: pick one or type your own");
     addRow ("Style", style);
 
     key.setEditableText (true);
     key.addItem (noChoice, 1);
     key.addItemList (keyChoices(), 2);
-    key.setText (p.key.isNotEmpty() ? p.key : noChoice, juce::dontSendNotification);
+    key.setText (p.key.isNotEmpty() ? p.key : noChoice, torq::dontSendNotification);
     key.setTooltip ("Its key, such as A minor or F# phrygian; none for drums");
     addRow ("Key", key);
 
@@ -79,19 +79,19 @@ SequencePropertiesDialog::SequencePropertiesDialog (Options o, const SequenceLib
         energy.addItem (noChoice, 1);
 
         for (int e = 1; e <= 5; ++e)
-            energy.addItem (juce::String (e) + (e == 1 ? " (intro tool)" : e == 5 ? " (peak)" : ""), e + 1);
+            energy.addItem (torq::String (e) + (e == 1 ? " (intro tool)" : e == 5 ? " (peak)" : ""), e + 1);
 
-        energy.setSelectedId (juce::jlimit (0, 5, p.energy) + 1, juce::dontSendNotification);
+        energy.setSelectedId (torq::jlimit (0, 5, p.energy) + 1, torq::dontSendNotification);
         energy.setTooltip ("How much it drives, from 1 (an intro tool) to 5 (peak time)");
         addRow ("Energy", energy);
 
         for (auto& [first, second] : SequenceFile::characterPairs())
         {
-            auto* box = character.add (new juce::ComboBox (first));
+            auto* box = character.add (new torq::ComboBox (first));
             box->addItem (noChoice, 1);
             box->addItem (first, 2);
             box->addItem (second, 3);
-            box->setSelectedId (p.character.contains (first) ? 2 : p.character.contains (second) ? 3 : 1, juce::dontSendNotification);
+            box->setSelectedId (p.character.contains (first) ? 2 : p.character.contains (second) ? 3 : 1, torq::dontSendNotification);
             addRow (first + " or " + second, *box);
         }
     }
@@ -111,22 +111,22 @@ SequencePropertiesDialog::SequencePropertiesDialog (Options o, const SequenceLib
         if (onOk != nullptr)
             onOk (result());
 
-        if (auto* w = findParentComponentOfClass<juce::DialogWindow>())
+        if (auto* w = findParentComponentOfClass<torq::DialogWindow>())
             w->exitModalState (1);
     };
     cancel.onClick = [this]
     {
-        if (auto* w = findParentComponentOfClass<juce::DialogWindow>())
+        if (auto* w = findParentComponentOfClass<torq::DialogWindow>())
             w->exitModalState (0);
     };
 
     setSize (460, (options.intro.isNotEmpty() ? 56 : 0) + (int) rows.size() * 30 + 56);
 }
 
-void SequencePropertiesDialog::addRow (const juce::String& text, juce::Component& editor)
+void SequencePropertiesDialog::addRow (const torq::String& text, torq::Component& editor)
 {
-    auto* label = labels.add (new juce::Label ({}, text));
-    label->setJustificationType (juce::Justification::centredRight);
+    auto* label = labels.add (new torq::Label ({}, text));
+    label->setJustificationType (torq::Justification::centredRight);
     addAndMakeVisible (label);
     addAndMakeVisible (editor);
     rows.push_back (&editor);
@@ -138,9 +138,9 @@ SequencePropertiesDialog::Result SequencePropertiesDialog::result() const
     r.name = name.getText().trim();
     r.folder = options.folders[folder.getSelectedItemIndex()];
     r.properties.style = styleFrom (style.getText());
-    r.properties.key = key.getText().trim() == noChoice ? juce::String() : key.getText().trim();
+    r.properties.key = key.getText().trim() == noChoice ? torq::String() : key.getText().trim();
     r.properties.description = description.getText().trim();
-    r.properties.energy = options.isKit ? 0 : juce::jmax (0, energy.getSelectedId() - 1);
+    r.properties.energy = options.isKit ? 0 : torq::jmax (0, energy.getSelectedId() - 1);
     r.properties.tags.addTokens (tags.getText(), ",", {});
     r.properties.tags.trim();
     r.properties.tags.removeEmptyStrings();
@@ -152,15 +152,15 @@ SequencePropertiesDialog::Result SequencePropertiesDialog::result() const
     return r;
 }
 
-juce::Component* SequencePropertiesDialog::find (const juce::String& what) const
+torq::Component* SequencePropertiesDialog::find (const torq::String& what) const
 {
-    if (what == "name") return const_cast<juce::TextEditor*> (&name);
-    if (what == "folder") return const_cast<juce::ComboBox*> (&folder);
-    if (what == "style") return const_cast<juce::ComboBox*> (&style);
-    if (what == "key") return const_cast<juce::ComboBox*> (&key);
-    if (what == "energy") return const_cast<juce::ComboBox*> (&energy);
-    if (what == "description") return const_cast<juce::TextEditor*> (&description);
-    if (what == "tags") return const_cast<juce::TextEditor*> (&tags);
+    if (what == "name") return const_cast<torq::TextEditor*> (&name);
+    if (what == "folder") return const_cast<torq::ComboBox*> (&folder);
+    if (what == "style") return const_cast<torq::ComboBox*> (&style);
+    if (what == "key") return const_cast<torq::ComboBox*> (&key);
+    if (what == "energy") return const_cast<torq::ComboBox*> (&energy);
+    if (what == "description") return const_cast<torq::TextEditor*> (&description);
+    if (what == "tags") return const_cast<torq::TextEditor*> (&tags);
 
     for (auto* box : character)
         if (box->getName() == what)
@@ -169,13 +169,13 @@ juce::Component* SequencePropertiesDialog::find (const juce::String& what) const
     return nullptr;
 }
 
-void SequencePropertiesDialog::show (juce::Component* parent, Options o, const SequenceLibrary::Properties& p, std::function<void (const Result&)> onOk)
+void SequencePropertiesDialog::show (torq::Component* parent, Options o, const SequenceLibrary::Properties& p, std::function<void (const Result&)> onOk)
 {
     auto title = o.title;
     auto content = std::make_unique<SequencePropertiesDialog> (std::move (o), p);
     content->onOk = std::move (onOk);
 
-    juce::DialogWindow::LaunchOptions launch;
+    torq::DialogWindow::LaunchOptions launch;
     launch.dialogTitle = title;
     launch.content.setOwned (content.release());
     launch.componentToCentreAround = parent;
@@ -186,7 +186,7 @@ void SequencePropertiesDialog::show (juce::Component* parent, Options o, const S
     launch.launchAsync();
 }
 
-void SequencePropertiesDialog::paint (juce::Graphics& g)
+void SequencePropertiesDialog::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
 }

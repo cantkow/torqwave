@@ -1,4 +1,5 @@
 #include "DynamicEq.h"
+#include <complex>
 #include "Dynamics.h"
 #include "Theme.h"
 
@@ -9,20 +10,20 @@ namespace
     constexpr double minHz = EqDrawing::minHz, maxHz = EqDrawing::maxHz;
     constexpr double floorLevelDb = -80.0;   // the meter's bottom, and the threshold's
 
-    bool moves (const Band& b)                { return b.on && ! juce::exactlyEqual (b.gainDb, 0.0); }
+    bool moves (const Band& b)                { return b.on && ! torq::exactlyEqual (b.gainDb, 0.0); }
 
     // The time the level is averaged over: three cycles of a bell's or a high shelf's frequency (from
     // 5 to 50 ms), 50 ms for a low shelf, whose part reaches down to the lowest notes.
     double detectorMs (const Band& b)
     {
-        return b.shape == Shape::lowShelf ? 50.0 : juce::jlimit (5.0, 50.0, 3000.0 / b.frequency);
+        return b.shape == Shape::lowShelf ? 50.0 : torq::jlimit (5.0, 50.0, 3000.0 / b.frequency);
     }
 
-    juce::String hertz (double hz)            { return hz >= 1000.0 ? juce::String (hz / 1000.0, 2) + " kHz" : juce::String (hz, 0) + " Hz"; }
-    juce::String signedDb (double db)         { return (db > 0.0 ? "+" : "") + juce::String (db, 1) + " dB"; }
+    torq::String hertz (double hz)            { return hz >= 1000.0 ? torq::String (hz / 1000.0, 2) + " kHz" : torq::String (hz, 0) + " Hz"; }
+    torq::String signedDb (double db)         { return (db > 0.0 ? "+" : "") + torq::String (db, 1) + " dB"; }
 
-    const juce::StringArray shapeNames { "Bell", "Low Shelf", "High Shelf" };
-    const juce::StringArray modeNames { "Over the threshold", "Under the threshold" };
+    const torq::StringArray shapeNames { "Bell", "Low Shelf", "High Shelf" };
+    const torq::StringArray modeNames { "Over the threshold", "Under the threshold" };
 }
 
 Settings defaultSettings()
@@ -57,7 +58,7 @@ bool isValid (const Settings& s, double sampleRate)
 Settings withinRate (Settings s, double sampleRate)
 {
     for (auto& b : s.bands)
-        b.frequency = juce::jmin (b.frequency, 0.45 * sampleRate);
+        b.frequency = torq::jmin (b.frequency, 0.45 * sampleRate);
 
     return s;
 }
@@ -69,7 +70,7 @@ double staticGainDb (const Band& b, double levelDb)
     if (past <= 0.0 || ! moves (b))
         return 0.0;
 
-    const auto amount = juce::jmin (std::abs (b.gainDb), past * (1.0 - 1.0 / b.ratio));
+    const auto amount = torq::jmin (std::abs (b.gainDb), past * (1.0 - 1.0 / b.ratio));
     return b.gainDb < 0.0 ? -amount : amount;
 }
 
@@ -79,7 +80,7 @@ namespace
 
     Biquad partOf (const Band& b, double sampleRate)
     {
-        const auto w = juce::MathConstants<double>::twoPi * b.frequency / sampleRate;
+        const auto w = torq::MathConstants<double>::twoPi * b.frequency / sampleRate;
 
         if (b.shape == Shape::bell)
         {
@@ -100,7 +101,7 @@ namespace
 double responseDb (const Band& b, double sampleRate, double frequency, double gainDb)
 {
     const auto f = partOf (b, sampleRate);
-    const auto w = juce::MathConstants<double>::twoPi * frequency / sampleRate;
+    const auto w = torq::MathConstants<double>::twoPi * frequency / sampleRate;
     const std::complex<double> z1 = std::polar (1.0, -w), z2 = z1 * z1;
     const auto part = (f.b0 + f.b1 * z1 + f.b2 * z2) / (1.0 + f.a1 * z1 + f.a2 * z2);
     const auto factor = std::pow (10.0, gainDb / 20.0);
@@ -111,7 +112,7 @@ double responseDb (const Band& b, double sampleRate, double frequency, double ga
 void Core::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    states.assign ((size_t) juce::jmax (1, numChannels), {});
+    states.assign ((size_t) torq::jmax (1, numChannels), {});
     parts.assign (states.size(), 0.0);
     set (settings);
 }
@@ -168,8 +169,8 @@ std::array<double, numBands> Core::getLevelDb() const noexcept
 
 void Core::process (float* const* channels, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, (int) states.size());
-    const auto unity = juce::exactlyEqual (output, 1.0);
+    const auto n = torq::jmin (numChannels, (int) states.size());
+    const auto unity = torq::exactlyEqual (output, 1.0);
 
     for (int frame = 0; frame < numFrames; ++frame)
     {
@@ -197,7 +198,7 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
                     for (int ch = 0; ch < n; ++ch)
                     {
                         parts[(size_t) ch] = run (states[(size_t) ch][i], channels[ch][frame]);
-                        loudest = juce::jmax (loudest, parts[(size_t) ch] * parts[(size_t) ch]);
+                        loudest = torq::jmax (loudest, parts[(size_t) ch] * parts[(size_t) ch]);
                     }
                     break;
 
@@ -251,7 +252,7 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
             const auto coefficient = std::abs (target) > std::abs (gainDb[i]) ? attack[i] : release[i];
             gainDb[i] = target + coefficient * (gainDb[i] - target);
 
-            if (juce::exactlyEqual (gainDb[i], 0.0))
+            if (torq::exactlyEqual (gainDb[i], 0.0))
                 continue;
 
             const auto change = std::pow (10.0, gainDb[i] / 20.0) - 1.0;
@@ -266,13 +267,13 @@ void Core::process (float* const* channels, int numChannels, int numFrames) noex
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     if (! isValid (settings, sampleRate))
         return nullptr;
 
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (start == end || end - start > std::numeric_limits<int>::max() / 2)
         return nullptr;
@@ -280,11 +281,11 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
     Core core;
     core.prepare (s.getNumChannels(), sampleRate);
     core.set (settings);
-    const auto prime = (int) juce::jmin (start, (juce::int64) std::ceil (sampleRate));
+    const auto prime = (int) torq::jmin (start, (torq::int64) std::ceil (sampleRate));
 
-    return AudioEdits::processRange (s, start - prime, end, [&core, prime] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&core, prime] (torq::AudioBuffer<float>& b)
     {
-        juce::AudioBuffer<float> before (b.getNumChannels(), prime);
+        torq::AudioBuffer<float> before (b.getNumChannels(), prime);
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
             before.copyFrom (ch, 0, b, ch, 0, prime);
@@ -306,16 +307,16 @@ Panel::Panel (const Settings& initial, double rate)
     : settings (withinRate (initial, rate)), sampleRate (rate)
 {
     auto& c = controls;
-    const auto topHz = juce::jmin (maxHz, 0.45 * sampleRate);
+    const auto topHz = torq::jmin (maxHz, 0.45 * sampleRate);
 
     for (int i = 0; i < numBands; ++i)
     {
         auto& tab = c.tabs[(size_t) i];
-        tab.setButtonText (juce::String (i + 1));
+        tab.setButtonText (torq::String (i + 1));
         tab.setClickingTogglesState (true);
         tab.setRadioGroupId (1);
-        tab.setColour (juce::TextButton::buttonOnColourId, EqDrawing::bandColour (i).withAlpha (0.55f));
-        tab.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < numBands - 1 ? juce::Button::ConnectedOnRight : 0));
+        tab.setColour (torq::TextButton::buttonOnColourId, EqDrawing::bandColour (i).withAlpha (0.55f));
+        tab.setConnectedEdges ((i > 0 ? torq::Button::ConnectedOnLeft : 0) | (i < numBands - 1 ? torq::Button::ConnectedOnRight : 0));
         tab.onClick = [this, i] { if (controls.tabs[(size_t) i].getToggleState()) selectBand (i); };
         addAndMakeVisible (tab);
     }
@@ -324,10 +325,10 @@ Panel::Panel (const Settings& initial, double rate)
     c.mode.addItemList (modeNames, 1);
     c.channel.addItemList (Equalizer::channelNames(), 1);
 
-    const auto setUp = [this] (juce::Slider& s, const juce::String& name, double low, double high, double interval, const juce::String& suffix, double mid)
+    const auto setUp = [this] (torq::Slider& s, const torq::String& name, double low, double high, double interval, const torq::String& suffix, double mid)
     {
-        s.setSliderStyle (juce::Slider::LinearHorizontal);
-        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 72, 20);
+        s.setSliderStyle (torq::Slider::LinearHorizontal);
+        s.setTextBoxStyle (torq::Slider::TextBoxRight, false, 72, 20);
         s.setRange (low, high, interval);
 
         if (mid > 0.0)
@@ -336,8 +337,8 @@ Panel::Panel (const Settings& initial, double rate)
         s.setTextValueSuffix (suffix);
         s.onValueChange = [this] { readControls(); };
         addAndMakeVisible (s);
-        auto* label = labels.add (new juce::Label ({}, name));
-        label->setJustificationType (juce::Justification::centredRight);
+        auto* label = labels.add (new torq::Label ({}, name));
+        label->setJustificationType (torq::Justification::centredRight);
         label->attachToComponent (&s, true);
     };
 
@@ -349,14 +350,14 @@ Panel::Panel (const Settings& initial, double rate)
     setUp (c.attack, "Attack", 0.1, 500.0, 0.1, " ms", 10.0);
     setUp (c.release, "Release", 5.0, 5000.0, 1.0, " ms", 150.0);
     setUp (c.output, "Output", -rangeDb, rangeDb, 0.1, " dB", 0.0);
-    c.output.setValue (settings.outputDb, juce::dontSendNotification);
+    c.output.setValue (settings.outputDb, torq::dontSendNotification);
 
     c.on.onClick = [this] { readControls(); };
     c.shape.onChange = [this] { readControls(); };
     c.mode.onChange = [this] { readControls(); };
     c.channel.onChange = [this] { readControls(); };
 
-    for (juce::Component* comp : { (juce::Component*) &c.on, (juce::Component*) &c.shape, (juce::Component*) &c.mode, (juce::Component*) &c.channel })
+    for (torq::Component* comp : { (torq::Component*) &c.on, (torq::Component*) &c.shape, (torq::Component*) &c.mode, (torq::Component*) &c.channel })
         addAndMakeVisible (comp);
 
     showSelected();
@@ -372,7 +373,7 @@ Panel::~Panel()
 void Panel::setSettings (const Settings& s)
 {
     settings = withinRate (s, sampleRate);
-    controls.output.setValue (settings.outputDb, juce::dontSendNotification);
+    controls.output.setValue (settings.outputDb, torq::dontSendNotification);
     showSelected();
     repaint();
 }
@@ -385,7 +386,7 @@ void Panel::setReadings (const Readings& r)
 
 void Panel::selectBand (int band)
 {
-    selected = juce::jlimit (0, numBands - 1, band);
+    selected = torq::jlimit (0, numBands - 1, band);
     showSelected();
     repaint();
 }
@@ -395,20 +396,20 @@ void Panel::showSelected()
     showing = true;
     const auto& b = settings.bands[(size_t) selected];
     auto& c = controls;
-    c.tabs[(size_t) selected].setToggleState (true, juce::dontSendNotification);
-    c.on.setToggleState (b.on, juce::dontSendNotification);
-    c.on.setColour (juce::ToggleButton::tickColourId, EqDrawing::bandColour (selected));
-    c.shape.setSelectedItemIndex ((int) b.shape, juce::dontSendNotification);
-    c.mode.setSelectedItemIndex ((int) b.mode, juce::dontSendNotification);
-    c.channel.setSelectedItemIndex ((int) b.channel, juce::dontSendNotification);
-    c.frequency.setValue (b.frequency, juce::dontSendNotification);
-    c.q.setValue (b.q, juce::dontSendNotification);
+    c.tabs[(size_t) selected].setToggleState (true, torq::dontSendNotification);
+    c.on.setToggleState (b.on, torq::dontSendNotification);
+    c.on.setColour (torq::ToggleButton::tickColourId, EqDrawing::bandColour (selected));
+    c.shape.setSelectedItemIndex ((int) b.shape, torq::dontSendNotification);
+    c.mode.setSelectedItemIndex ((int) b.mode, torq::dontSendNotification);
+    c.channel.setSelectedItemIndex ((int) b.channel, torq::dontSendNotification);
+    c.frequency.setValue (b.frequency, torq::dontSendNotification);
+    c.q.setValue (b.q, torq::dontSendNotification);
     c.q.setEnabled (b.shape == Shape::bell);
-    c.gain.setValue (b.gainDb, juce::dontSendNotification);
-    c.threshold.setValue (b.thresholdDb, juce::dontSendNotification);
-    c.ratio.setValue (b.ratio, juce::dontSendNotification);
-    c.attack.setValue (b.attackMs, juce::dontSendNotification);
-    c.release.setValue (b.releaseMs, juce::dontSendNotification);
+    c.gain.setValue (b.gainDb, torq::dontSendNotification);
+    c.threshold.setValue (b.thresholdDb, torq::dontSendNotification);
+    c.ratio.setValue (b.ratio, torq::dontSendNotification);
+    c.attack.setValue (b.attackMs, torq::dontSendNotification);
+    c.release.setValue (b.releaseMs, torq::dontSendNotification);
     showing = false;
 }
 
@@ -420,9 +421,9 @@ void Panel::readControls()
     auto& b = settings.bands[(size_t) selected];
     const auto& c = controls;
     b.on = c.on.getToggleState();
-    b.shape = (Shape) juce::jmax (0, c.shape.getSelectedItemIndex());
-    b.mode = (Mode) juce::jmax (0, c.mode.getSelectedItemIndex());
-    b.channel = (Equalizer::Channel) juce::jmax (0, c.channel.getSelectedItemIndex());
+    b.shape = (Shape) torq::jmax (0, c.shape.getSelectedItemIndex());
+    b.mode = (Mode) torq::jmax (0, c.mode.getSelectedItemIndex());
+    b.channel = (Equalizer::Channel) torq::jmax (0, c.channel.getSelectedItemIndex());
     b.frequency = c.frequency.getValue();
     b.q = c.q.getValue();
     b.gainDb = c.gain.getValue();
@@ -461,12 +462,12 @@ void Panel::timerCallback()
 }
 
 //==============================================================================
-juce::Rectangle<float> Panel::getCurveArea() const
+torq::Rectangle<float> Panel::getCurveArea() const
 {
     return getLocalBounds().removeFromTop (300).reduced (8).withTrimmedRight (meterWidth + 6).toFloat();
 }
 
-juce::Rectangle<float> Panel::getMeterArea() const
+torq::Rectangle<float> Panel::getMeterArea() const
 {
     const auto curve = getCurveArea();
     return { curve.getRight() + 6.0f, curve.getY(), (float) meterWidth, curve.getHeight() };
@@ -478,7 +479,7 @@ double Panel::frequencyForX (float x) const       { return EqDrawing::frequencyF
 float Panel::yForDb (double db) const
 {
     const auto area = getCurveArea();
-    return area.getCentreY() - (float) (juce::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f;
+    return area.getCentreY() - (float) (torq::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f;
 }
 
 double Panel::dbForY (float y) const
@@ -490,22 +491,22 @@ double Panel::dbForY (float y) const
 float Panel::yForLevel (double levelDb) const
 {
     const auto area = getMeterArea().reduced (0.0f, 4.0f);
-    return area.getBottom() - area.getHeight() * (float) (juce::jlimit (floorLevelDb, 0.0, levelDb) / floorLevelDb * -1.0 + 1.0);
+    return area.getBottom() - area.getHeight() * (float) (torq::jlimit (floorLevelDb, 0.0, levelDb) / floorLevelDb * -1.0 + 1.0);
 }
 
 double Panel::levelForY (float y) const
 {
     const auto area = getMeterArea().reduced (0.0f, 4.0f);
-    return juce::jlimit (floorLevelDb, 0.0, (double) ((area.getBottom() - y) / area.getHeight()) * -floorLevelDb + floorLevelDb);
+    return torq::jlimit (floorLevelDb, 0.0, (double) ((area.getBottom() - y) / area.getHeight()) * -floorLevelDb + floorLevelDb);
 }
 
-juce::Point<float> Panel::pointFor (int band) const
+torq::Point<float> Panel::pointFor (int band) const
 {
     const auto& b = settings.bands[(size_t) band];
     return { xForFrequency (b.frequency), yForDb (b.gainDb) };
 }
 
-int Panel::bandAt (juce::Point<float> p) const
+int Panel::bandAt (torq::Point<float> p) const
 {
     auto nearest = -1;
     auto best = grabRadius;
@@ -518,26 +519,26 @@ int Panel::bandAt (juce::Point<float> p) const
     return nearest;
 }
 
-int Panel::offBandAt (juce::Point<float> p) const
+int Panel::offBandAt (torq::Point<float> p) const
 {
     auto nearest = -1;
     auto best = grabRadius;
 
     for (int i = 0; i < numBands; ++i)
         if (! settings.bands[(size_t) i].on)
-            if (const auto d = juce::Point<float> (xForFrequency (settings.bands[(size_t) i].frequency), yForDb (0.0)).getDistanceFrom (p); d <= best)
+            if (const auto d = torq::Point<float> (xForFrequency (settings.bands[(size_t) i].frequency), yForDb (0.0)).getDistanceFrom (p); d <= best)
                 best = d, nearest = i;
 
     return nearest;
 }
 
 //==============================================================================
-void Panel::mouseMove (const juce::MouseEvent& e)
+void Panel::mouseMove (const torq::MouseEvent& e)
 {
     const auto on = bandAt (e.position);
     const auto now = on >= 0 ? on : offBandAt (e.position);
     const auto overThreshold = getMeterArea().contains (e.position) && std::abs (e.position.y - yForLevel (settings.bands[(size_t) selected].thresholdDb)) < 6.0f;
-    setMouseCursor (on >= 0 ? juce::MouseCursor::DraggingHandCursor : overThreshold ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (on >= 0 ? torq::MouseCursor::DraggingHandCursor : overThreshold ? torq::MouseCursor::UpDownResizeCursor : torq::MouseCursor::NormalCursor);
 
     if (now != hovered)
     {
@@ -546,7 +547,7 @@ void Panel::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void Panel::mouseExit (const juce::MouseEvent&)
+void Panel::mouseExit (const torq::MouseEvent&)
 {
     if (hovered >= 0)
     {
@@ -555,7 +556,7 @@ void Panel::mouseExit (const juce::MouseEvent&)
     }
 }
 
-void Panel::mouseDown (const juce::MouseEvent& e)
+void Panel::mouseDown (const torq::MouseEvent& e)
 {
     draggingThreshold = getMeterArea().contains (e.position);
 
@@ -571,7 +572,7 @@ void Panel::mouseDown (const juce::MouseEvent& e)
         selectBand (dragging);
 }
 
-void Panel::mouseDrag (const juce::MouseEvent& e)
+void Panel::mouseDrag (const torq::MouseEvent& e)
 {
     if (draggingThreshold)
     {
@@ -585,19 +586,19 @@ void Panel::mouseDrag (const juce::MouseEvent& e)
         return;
 
     auto& b = settings.bands[(size_t) dragging];
-    b.frequency = juce::jlimit (controls.frequency.getMinimum(), controls.frequency.getMaximum(), std::round (frequencyForX (e.position.x) * 10.0) / 10.0);
-    b.gainDb = juce::jlimit (-rangeDb, rangeDb, std::round (dbForY (e.position.y) * 10.0) / 10.0);
+    b.frequency = torq::jlimit (controls.frequency.getMinimum(), controls.frequency.getMaximum(), std::round (frequencyForX (e.position.x) * 10.0) / 10.0);
+    b.gainDb = torq::jlimit (-rangeDb, rangeDb, std::round (dbForY (e.position.y) * 10.0) / 10.0);
     showSelected();
     changed();
 }
 
-void Panel::mouseUp (const juce::MouseEvent&)
+void Panel::mouseUp (const torq::MouseEvent&)
 {
     dragging = -1;
     draggingThreshold = false;
 }
 
-void Panel::mouseDoubleClick (const juce::MouseEvent& e)
+void Panel::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (! getCurveArea().contains (e.position))
         return;
@@ -624,8 +625,8 @@ void Panel::mouseDoubleClick (const juce::MouseEvent& e)
 
         auto& b = settings.bands[(size_t) band];
         b.on = true;
-        b.frequency = juce::jlimit (controls.frequency.getMinimum(), controls.frequency.getMaximum(), std::round (frequencyForX (e.position.x) * 10.0) / 10.0);
-        b.gainDb = juce::jlimit (-rangeDb, rangeDb, std::round (dbForY (e.position.y) * 10.0) / 10.0);
+        b.frequency = torq::jlimit (controls.frequency.getMinimum(), controls.frequency.getMaximum(), std::round (frequencyForX (e.position.x) * 10.0) / 10.0);
+        b.gainDb = torq::jlimit (-rangeDb, rangeDb, std::round (dbForY (e.position.y) * 10.0) / 10.0);
     }
 
     selected = band;
@@ -633,11 +634,11 @@ void Panel::mouseDoubleClick (const juce::MouseEvent& e)
     changed();
 }
 
-void Panel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void Panel::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     const auto band = bandAt (e.position);
 
-    if (band < 0 || juce::exactlyEqual (wheel.deltaY, 0.0f) || settings.bands[(size_t) band].shape != Shape::bell)
+    if (band < 0 || torq::exactlyEqual (wheel.deltaY, 0.0f) || settings.bands[(size_t) band].shape != Shape::bell)
     {
         Component::mouseWheelMove (e, wheel);
         return;
@@ -645,7 +646,7 @@ void Panel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDet
 
     // Up narrows the bell (a higher Q), down widens it, by a tenth a step.
     auto& q = settings.bands[(size_t) band].q;
-    q = juce::jlimit (0.1, 20.0, std::round (q * (wheel.deltaY > 0.0f ? 1.1 : 1.0 / 1.1) * 100.0) / 100.0);
+    q = torq::jlimit (0.1, 20.0, std::round (q * (wheel.deltaY > 0.0f ? 1.1 : 1.0 / 1.1) * 100.0) / 100.0);
 
     if (band == selected)
         showSelected();
@@ -654,11 +655,11 @@ void Panel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDet
 }
 
 //==============================================================================
-juce::Path Panel::responsePath (int band, bool now) const
+torq::Path Panel::responsePath (int band, bool now) const
 {
     const auto area = getCurveArea();
     const auto nyquist = sampleRate / 2.0;
-    juce::Path path;
+    torq::Path path;
     auto started = false;
 
     for (auto x = area.getX(); x <= area.getRight(); x += 1.0f)
@@ -686,7 +687,7 @@ juce::Path Panel::responsePath (int band, bool now) const
     return path;
 }
 
-juce::String Panel::describe (int band) const
+torq::String Panel::describe (int band) const
 {
     const auto& b = settings.bands[(size_t) band];
 
@@ -696,9 +697,9 @@ juce::String Panel::describe (int band) const
     auto text = shapeNames[(int) b.shape] + "  " + hertz (b.frequency);
 
     if (b.shape == Shape::bell)
-        text << "  Q " << juce::String (b.q, 2);
+        text << "  Q " << torq::String (b.q, 2);
 
-    text << "  " << signedDb (b.gainDb) << (b.mode == Mode::over ? " over " : " under ") << juce::String (b.thresholdDb, 1) << " dB";
+    text << "  " << signedDb (b.gainDb) << (b.mode == Mode::over ? " over " : " under ") << torq::String (b.thresholdDb, 1) << " dB";
     text << "  now " << signedDb (readings.gainDb[(size_t) band]);
 
     if (b.channel != Equalizer::Channel::all)
@@ -707,13 +708,13 @@ juce::String Panel::describe (int band) const
     return text;
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paint (torq::Graphics& g)
 {
     const auto area = getCurveArea();
     g.fillAll (Theme::base);
     EqDrawing::paintWell (g, area);
     {
-        juce::Graphics::ScopedSaveState clip (g);
+        torq::Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (area.toNearestInt());
         EqDrawing::paintSpectrum (g, area, spectrum);
     }
@@ -721,7 +722,7 @@ void Panel::paint (juce::Graphics& g)
     EqDrawing::paintGrid (g, area, rangeDb);
 
     {
-        juce::Graphics::ScopedSaveState clip (g);
+        torq::Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (area.toNearestInt());
         const auto zero = yForDb (0.0);
         const float dashes[] { 4.0f, 3.0f };
@@ -736,8 +737,8 @@ void Panel::paint (juce::Graphics& g)
 
             const auto colour = EqDrawing::bandColour (i);
             const auto strong = i == selected || i == hovered;
-            juce::Path most;
-            juce::PathStrokeType (1.0f).createDashedStroke (most, responsePath (i, false), dashes, 2);
+            torq::Path most;
+            torq::PathStrokeType (1.0f).createDashedStroke (most, responsePath (i, false), dashes, 2);
             g.setColour (colour.withAlpha (strong ? 0.8f : 0.45f));
             g.fillPath (most);
 
@@ -750,8 +751,8 @@ void Panel::paint (juce::Graphics& g)
         }
 
         // All of them at most, faint, and now, glowing.
-        juce::Path most;
-        juce::PathStrokeType (1.2f).createDashedStroke (most, responsePath (-1, false), dashes, 2);
+        torq::Path most;
+        torq::PathStrokeType (1.2f).createDashedStroke (most, responsePath (-1, false), dashes, 2);
         g.setColour (Theme::overlay.withAlpha (0.35f));
         g.fillPath (most);
         EqDrawing::paintGlow (g, responsePath (-1, true));
@@ -789,21 +790,21 @@ void Panel::paint (juce::Graphics& g)
     const auto bar = meter.reduced (9.0f, 4.0f);
     const auto top = yForLevel (readings.levelDb[(size_t) selected]);
     const auto lit = bar.withTop (top);
-    g.setGradientFill (juce::ColourGradient (colour, bar.getX(), bar.getY(), colour.withAlpha (0.25f), bar.getX(), bar.getBottom(), false));
+    g.setGradientFill (torq::ColourGradient (colour, bar.getX(), bar.getY(), colour.withAlpha (0.25f), bar.getX(), bar.getBottom(), false));
     g.fillRoundedRectangle (lit, 2.0f);
 
     const auto ty = yForLevel (b.thresholdDb);
     const auto acting = b.mode == Mode::over ? meter.withBottom (ty) : meter.withTop (ty);
     g.setColour (colour.withAlpha (0.10f));
     g.fillRect (acting.reduced (2.0f, 0.0f));
-    g.setColour (juce::Colours::white.withAlpha (0.9f));
-    g.fillRoundedRectangle (juce::Rectangle<float> (meter.getX() + 2.0f, ty - 1.5f, meter.getWidth() - 4.0f, 3.0f), 1.5f);
+    g.setColour (torq::Colours::white.withAlpha (0.9f));
+    g.fillRoundedRectangle (torq::Rectangle<float> (meter.getX() + 2.0f, ty - 1.5f, meter.getWidth() - 4.0f, 3.0f), 1.5f);
 
     g.setColour (Theme::dimText);
-    g.setFont (juce::FontOptions (10.0f));
-    g.drawText (juce::String (b.thresholdDb, 0), juce::Rectangle<float> (meter.getX(), ty + (ty > meter.getBottom() - 18.0f ? -15.0f : 3.0f), meter.getWidth(), 12.0f),
-                juce::Justification::centred);
-    g.drawText (juce::String (selected + 1), meter.withHeight (14.0f).translated (0.0f, 2.0f), juce::Justification::centred);
+    g.setFont (torq::FontOptions (10.0f));
+    g.drawText (torq::String (b.thresholdDb, 0), torq::Rectangle<float> (meter.getX(), ty + (ty > meter.getBottom() - 18.0f ? -15.0f : 3.0f), meter.getWidth(), 12.0f),
+                torq::Justification::centred);
+    g.drawText (torq::String (selected + 1), meter.withHeight (14.0f).translated (0.0f, 2.0f), torq::Justification::centred);
 
     // A strip of the picked band's colour beside its settings.
     const auto settingsArea = getLocalBounds().withTrimmedTop (300).reduced (8, 4).toFloat();

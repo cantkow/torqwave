@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Session.h"
 #include "AiLibrary.h"
 
@@ -38,42 +38,42 @@ namespace Ai
     {
     public:
         /** An instrument plug-in by its id or name, or nothing with the reason in error. */
-        using FindInstrument = std::function<std::optional<juce::PluginDescription> (const juce::String&, juce::String& error)>;
+        using FindInstrument = std::function<std::optional<torq::PluginDescription> (const torq::String&, torq::String& error)>;
 
         /** The presets saved for an instrument (InstrumentPresets). */
-        using PresetsOf = std::function<juce::StringArray (const juce::PluginDescription&)>;
+        using PresetsOf = std::function<torq::StringArray (const torq::PluginDescription&)>;
 
         /** A plug-in's parameter as the plan starts: its ID (TrackEffects::parametersById), its
             name, its value (0 to 1) and how that reads, how its lowest and highest values read,
             and for one with few steps what each step reads (in order, from 0 to 1). */
         struct Parameter
         {
-            juce::String id, name, text, lowest, highest;
+            torq::String id, name, text, lowest, highest;
             float value = 0.0f;
-            juce::StringArray choices;
+            torq::StringArray choices;
         };
 
         /** A plug-in in a track's chain as the plan starts, by its slot's id (TrackEffects). */
         struct Effect
         {
-            juce::uint32 slotId = 0;
-            juce::PluginDescription plugin;
+            torq::uint32 slotId = 0;
+            torq::PluginDescription plugin;
             bool instrument = false, bypassed = false;
             std::vector<Parameter> parameters;
 
             // For Torqwave Sampler: what it holds, in a line (its zones or slices and their files),
             // and how many zones that is.
-            juce::String about;
+            torq::String about;
             int zones = 0;
         };
 
         /** Each track's chain in order, its instrument first, by track id. */
-        using Chains = std::map<juce::uint32, std::vector<Effect>>;
+        using Chains = std::map<torq::uint32, std::vector<Effect>>;
 
         /** steps: the plan, which change tools add their lines to. instruments: the instrument on
             each instrument track that has one, by track id. */
-        SessionTools (SessionState, juce::String sessionName, juce::StringArray& steps,
-                      std::map<juce::uint32, juce::PluginDescription> instruments = {}, FindInstrument findInstrument = nullptr,
+        SessionTools (SessionState, torq::String sessionName, torq::StringArray& steps,
+                      std::map<torq::uint32, torq::PluginDescription> instruments = {}, FindInstrument findInstrument = nullptr,
                       PresetsOf presetsOf = nullptr, Chains chains = {}, FindInstrument findEffect = nullptr);
 
         /** The factory sounds, sequences and kits and the drum maps the tools can reach; without
@@ -81,14 +81,14 @@ namespace Ai
         void setLibrary (Library l)                         { library = std::move (l); }
 
         /** The tools, as entries for the Chat Completions "tools" array. */
-        static juce::Array<juce::var> toolDefinitions();
+        static torq::Array<torq::var> toolDefinitions();
 
         /** What the model is told about sessions, added to the system message. */
-        static juce::String instructions();
+        static torq::String instructions();
 
         /** Runs the tool when it is one of these and returns its result; nothing when it isn't.
             A bad call comes back as {"ok": false, "error": ...} for the model to correct. */
-        std::optional<juce::var> run (const juce::String& tool, const juce::var& args);
+        std::optional<torq::var> run (const torq::String& tool, const torq::var& args);
 
         const SessionState& getState() const noexcept     { return state; }
         bool changed() const noexcept                       { return edited; }
@@ -97,12 +97,12 @@ namespace Ai
             none; or, with onlyPreset, a preset for the instrument the track already plays. */
         struct InstrumentLoad
         {
-            juce::uint32 trackId = 0;
-            juce::PluginDescription plugin;
-            juce::String preset;
+            torq::uint32 trackId = 0;
+            torq::PluginDescription plugin;
+            torq::String preset;
             bool factory = false;       // the preset is one of the instrument's factory sounds (FactorySounds::stateOf), not one saved
             bool onlyPreset = false;
-            juce::String step;          // its line in the plan, taken out again if a later call replaces it
+            torq::String step;          // its line in the plan, taken out again if a later call replaces it
         };
 
         /** The loads the plan makes, for tracks still in it (a track added and then removed in
@@ -114,9 +114,9 @@ namespace Ai
             plan is applied, as a drop loads it. */
         struct VoiceLoad
         {
-            juce::uint32 trackId = 0;
-            std::shared_ptr<juce::XmlElement> effects;
-            juce::String instrument;    // the instrument's name, or empty when the chain has none
+            torq::uint32 trackId = 0;
+            std::shared_ptr<torq::XmlElement> effects;
+            torq::String instrument;    // the instrument's name, or empty when the chain has none
         };
 
         /** The voices the plan loads, for tracks still in it. */
@@ -125,17 +125,17 @@ namespace Ai
         /** A parameter to set: to a value from 0 to 1, or else to the text given, as the plug-in reads it. */
         struct Setting
         {
-            juce::String parameterId;
+            torq::String parameterId;
             std::optional<float> value;
-            juce::String text;
+            torq::String text;
         };
 
         /** A plug-in in a chain as the plan leaves it: one there now by its slot's id, or (slotId 0)
             one to add. */
         struct Slot
         {
-            juce::uint32 slotId = 0;
-            juce::PluginDescription plugin;
+            torq::uint32 slotId = 0;
+            torq::PluginDescription plugin;
             bool instrument = false, bypassed = false;
             std::vector<Setting> settings;
         };
@@ -145,7 +145,7 @@ namespace Ai
             switched on or off and set. */
         struct ChainChange
         {
-            juce::uint32 trackId = 0;
+            torq::uint32 trackId = 0;
             std::vector<Slot> chain;
         };
 
@@ -156,9 +156,9 @@ namespace Ai
             clip's end, when it is empty), once the plan is applied, in the plan's order. */
         struct Render
         {
-            juce::uint32 trackId = 0;
+            torq::uint32 trackId = 0;
             bool freeze = false;
-            juce::Range<juce::int64> range;
+            torq::Range<torq::int64> range;
         };
 
         std::vector<Render> getRenders() const;
@@ -169,15 +169,15 @@ namespace Ai
             (oscillator, from 0, and table). */
         struct SynthChange
         {
-            juce::uint32 trackId = 0;
+            torq::uint32 trackId = 0;
             std::shared_ptr<const SignalConsole::Patch> patch;
             int oscillator = -1;
             std::shared_ptr<const WaveTables::Sampled> table;
-            juce::String step;
+            torq::String step;
 
             // Any other change to the track's instrument (set_sampler's, to a Torqwave Sampler): given
             // the instrument, false when it can't be made. With one, patch and table are not used.
-            std::function<bool (juce::AudioPluginInstance&)> apply;
+            std::function<bool (torq::AudioPluginInstance&)> apply;
         };
 
         /** The synth changes the plan makes, in order, for tracks still in it. */
@@ -187,93 +187,93 @@ namespace Ai
         std::function<bool()> shouldStop;
 
     private:
-        juce::var getSession();
-        juce::var listClips (const juce::var&);
+        torq::var getSession();
+        torq::var listClips (const torq::var&);
 
-        juce::var addTrack (const juce::var&);
-        juce::var setTrack (const juce::var&);
-        juce::var removeTrack (const juce::var&);
-        juce::var moveTrack (const juce::var&);
-        juce::var setFolder (const juce::var&);
-        juce::var setOutput (const juce::var&);
-        juce::var setSend (const juce::var&);
-        juce::var moveClip (const juce::var&);
-        juce::var trimClip (const juce::var&);
-        juce::var splitClip (const juce::var&);
-        juce::var compTakes (const juce::var&);
-        juce::var setClipEffects (const juce::var&);
-        juce::var addSection (const juce::var&);
-        juce::var moveSection (const juce::var&);
-        juce::var deleteSection (const juce::var&);
-        juce::var changeSectionBars (const juce::var&);
-        juce::var setArrangement (const juce::var&);
-        std::optional<juce::uint32> sectionOf (const juce::var& which, juce::String& error) const;
-        juce::var setClip (const juce::var&);
-        juce::var removeClip (const juce::var&);
-        juce::var addMarker (const juce::var&);
-        juce::var setTempo (const juce::var&);
-        juce::var fitTempoToHits (const juce::var&);
-        juce::var setAutomation (const juce::var&);
-        juce::var addNoteClip (const juce::var&);
-        juce::var setInstrument (const juce::var&);
-        juce::var listInstrumentPresets (const juce::var&);
-        juce::var findSequencePresets (const juce::var&);
-        juce::var addSequencePreset (const juce::var&);
-        juce::var addKit (const juce::var&);
-        juce::var listDrumMaps (const juce::var&);
-        juce::var setDrumMap (const juce::var&);
-        juce::var remapClipNotes (const juce::var&);
-        juce::var addTrackEffect (const juce::var&);
-        juce::var removeTrackEffect (const juce::var&);
-        juce::var moveTrackEffect (const juce::var&);
-        juce::var setTrackEffect (const juce::var&);
-        juce::var listEffectParameters (const juce::var&);
-        juce::var freezeTrack (const juce::var&);
-        juce::var decryptClip (const juce::var&);
-        juce::var tableFromClip (const juce::var&);
-        juce::var samplerFromClip (const juce::var&);
-        juce::var setSampler (const juce::var&);
+        torq::var addTrack (const torq::var&);
+        torq::var setTrack (const torq::var&);
+        torq::var removeTrack (const torq::var&);
+        torq::var moveTrack (const torq::var&);
+        torq::var setFolder (const torq::var&);
+        torq::var setOutput (const torq::var&);
+        torq::var setSend (const torq::var&);
+        torq::var moveClip (const torq::var&);
+        torq::var trimClip (const torq::var&);
+        torq::var splitClip (const torq::var&);
+        torq::var compTakes (const torq::var&);
+        torq::var setClipEffects (const torq::var&);
+        torq::var addSection (const torq::var&);
+        torq::var moveSection (const torq::var&);
+        torq::var deleteSection (const torq::var&);
+        torq::var changeSectionBars (const torq::var&);
+        torq::var setArrangement (const torq::var&);
+        std::optional<torq::uint32> sectionOf (const torq::var& which, torq::String& error) const;
+        torq::var setClip (const torq::var&);
+        torq::var removeClip (const torq::var&);
+        torq::var addMarker (const torq::var&);
+        torq::var setTempo (const torq::var&);
+        torq::var fitTempoToHits (const torq::var&);
+        torq::var setAutomation (const torq::var&);
+        torq::var addNoteClip (const torq::var&);
+        torq::var setInstrument (const torq::var&);
+        torq::var listInstrumentPresets (const torq::var&);
+        torq::var findSequencePresets (const torq::var&);
+        torq::var addSequencePreset (const torq::var&);
+        torq::var addKit (const torq::var&);
+        torq::var listDrumMaps (const torq::var&);
+        torq::var setDrumMap (const torq::var&);
+        torq::var remapClipNotes (const torq::var&);
+        torq::var addTrackEffect (const torq::var&);
+        torq::var removeTrackEffect (const torq::var&);
+        torq::var moveTrackEffect (const torq::var&);
+        torq::var setTrackEffect (const torq::var&);
+        torq::var listEffectParameters (const torq::var&);
+        torq::var freezeTrack (const torq::var&);
+        torq::var decryptClip (const torq::var&);
+        torq::var tableFromClip (const torq::var&);
+        torq::var samplerFromClip (const torq::var&);
+        torq::var setSampler (const torq::var&);
 
         /** The instrument track a call names, when it plays Torqwave Sampler already (not one the
             plan loads); sets error otherwise. zones gets how many zones it has (0 when unknown). */
-        const SessionTrack* samplerTrackOf (const juce::var& which, juce::String& error, int& zones) const;
+        const SessionTrack* samplerTrackOf (const torq::var& which, torq::String& error, int& zones) const;
 
         /** The audio clip a call names, its track, and its sound (up to `seconds` from its start, its
             channels at the session's rate); sets error when there is none. */
-        const SessionClip* audioClipOf (const juce::var& which, juce::AudioBuffer<float>& audio, double seconds, juce::String& error) const;
+        const SessionClip* audioClipOf (const torq::var& which, torq::AudioBuffer<float>& audio, double seconds, torq::String& error) const;
 
         /** The instrument track a call names, when it plays Torqwave Synth already (not one the
             plan loads); sets error otherwise. */
-        const SessionTrack* synthTrackOf (const juce::var& which, juce::String& error) const;
-        juce::var bounceTrack (const juce::var&);
+        const SessionTrack* synthTrackOf (const torq::var& which, torq::String& error) const;
+        torq::var bounceTrack (const torq::var&);
 
         /** A track's chain as planned so far: the start's, or the plan's once it has changed it. */
         struct PlannedSlot : Slot
         {
             const Effect* was = nullptr;   // the plug-in as the plan started; null for one added
-            juce::String name() const      { return plugin.name; }
+            torq::String name() const      { return plugin.name; }
         };
 
-        std::vector<PlannedSlot>& chainOf (juce::uint32 trackId);     // to change it
-        std::vector<PlannedSlot> viewOf (juce::uint32 trackId) const; // to look at it
+        std::vector<PlannedSlot>& chainOf (torq::uint32 trackId);     // to change it
+        std::vector<PlannedSlot> viewOf (torq::uint32 trackId) const; // to look at it
 
         /** The plug-in a call names in a track's chain: "instrument", its number among the
             effects (from 1, as get_session lists them) or its name; sets error when there is none. */
-        std::optional<size_t> effectOf (juce::uint32 trackId, const juce::var& which, juce::String& error) const;
+        std::optional<size_t> effectOf (torq::uint32 trackId, const torq::var& which, torq::String& error) const;
 
         /** A parameter of a plug-in there when the plan started, by its name or ID. */
-        static const Parameter* parameterOf (const Effect&, const juce::String& which, juce::String& error);
+        static const Parameter* parameterOf (const Effect&, const torq::String& which, torq::String& error);
 
         /** Refuses a chain change on a folder, VCA or frozen track: the reason, or empty. */
-        juce::String chainRefusal (const SessionTrack&) const;
-        juce::var storeScene (const juce::var&);
-        juce::var recallScene (const juce::var&);
-        std::optional<juce::uint32> sceneNamed (const juce::String&) const;
+        torq::String chainRefusal (const SessionTrack&) const;
+        torq::var storeScene (const torq::var&);
+        torq::var recallScene (const torq::var&);
+        std::optional<torq::uint32> sceneNamed (const torq::String&) const;
 
         /** The instrument a track plays, or will once the plan is applied; nothing for none. */
-        std::optional<juce::PluginDescription> instrumentOf (juce::uint32 trackId) const;
-        juce::StringArray presetsFor (const juce::PluginDescription&) const;
-        std::vector<FactorySound> factorySoundsOf (const juce::PluginDescription&) const;
+        std::optional<torq::PluginDescription> instrumentOf (torq::uint32 trackId) const;
+        torq::StringArray presetsFor (const torq::PluginDescription&) const;
+        std::vector<FactorySound> factorySoundsOf (const torq::PluginDescription&) const;
 
         /** The factory sequences and kits, read once. */
         const std::vector<SequenceLibrary::Entry>& sequencePresets();
@@ -281,27 +281,27 @@ namespace Ai
         /** The factory sequence (or with kit, the kit) a call names by its name or its path from
             find_sequence_presets; sets error, with the nearest names, when there is none or
             several share the name. */
-        const SequenceLibrary::Entry* presetOf (const juce::String& which, bool kit, juce::String& error);
+        const SequenceLibrary::Entry* presetOf (const torq::String& which, bool kit, torq::String& error);
 
         /** A bar's frame from a call's "bar" (from 1; bar 1 when left out), or nothing with the error. */
-        std::optional<juce::int64> barFrameOf (const juce::var& bar, juce::String& error) const;
+        std::optional<torq::int64> barFrameOf (const torq::var& bar, torq::String& error) const;
 
         /** The voice the plan brings for a track, or null. */
-        const VoiceLoad* voiceOf (juce::uint32 trackId) const;
+        const VoiceLoad* voiceOf (torq::uint32 trackId) const;
 
         /** The track a call names by its number (from 1, in get_session's order) or its name;
             sets error when there is none. */
-        std::optional<int> trackOf (const juce::var& which, juce::String& error) const;
-        std::optional<juce::int64> frameOf (const juce::var& seconds) const;
-        juce::String seconds (juce::int64 frame) const;
-        juce::String kindOf (const SessionTrack&) const;
-        juce::String nameOf (juce::uint32 trackId) const;
-        juce::var done (const juce::String& step);
+        std::optional<int> trackOf (const torq::var& which, torq::String& error) const;
+        std::optional<torq::int64> frameOf (const torq::var& seconds) const;
+        torq::String seconds (torq::int64 frame) const;
+        torq::String kindOf (const SessionTrack&) const;
+        torq::String nameOf (torq::uint32 trackId) const;
+        torq::var done (const torq::String& step);
 
         SessionState state;
-        juce::String sessionName;
-        juce::StringArray& steps;
-        std::map<juce::uint32, juce::PluginDescription> instruments;
+        torq::String sessionName;
+        torq::StringArray& steps;
+        std::map<torq::uint32, torq::PluginDescription> instruments;
         FindInstrument findInstrument;
         PresetsOf presetsOf;
         std::vector<InstrumentLoad> loads;
@@ -310,7 +310,7 @@ namespace Ai
         std::vector<VoiceLoad> voices;
         Chains chains;
         FindInstrument findEffect;
-        std::map<juce::uint32, std::vector<PlannedSlot>> planned;   // the chains the plan changes
+        std::map<torq::uint32, std::vector<PlannedSlot>> planned;   // the chains the plan changes
         std::vector<Render> renders;
         std::vector<SynthChange> synthChanges;
         bool edited = false;

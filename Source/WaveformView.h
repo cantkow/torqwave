@@ -16,24 +16,24 @@
     in a spectrogram draws an outline or paints (Shift adds to what is drawn).
     In the marker lane, click a marker to jump to it (a region selects its range), drag to move it,
     double-click to rename, right-click for more. Dropping a file opens it. */
-class WaveformView final : public juce::Component,
-                           public juce::FileDragAndDropTarget,
-                           private juce::ChangeListener,
-                           private juce::ScrollBar::Listener,
-                           private juce::Timer
+class WaveformView final : public torq::Component,
+                           public torq::FileDragAndDropTarget,
+                           private torq::ChangeListener,
+                           private torq::ScrollBar::Listener,
+                           private torq::Timer
 {
 public:
     explicit WaveformView (AudioEngine& engine);
     ~WaveformView() override;
 
-    std::function<void (const juce::Array<juce::File>&)> onFilesDropped;   // every audio file dropped, in order
+    std::function<void (const torq::Array<torq::File>&)> onFilesDropped;   // every audio file dropped, in order
     std::function<void()> onSelectionChanged;
     std::function<void()> onContextMenu;   // a right-click on the audio; the selection stays as it was
 
     /** Where an end of the selection put by the mouse lands (a click, the two ends of a drag, a
         Shift-click's): the nearest zero crossing, say. Not for the drawings. nullptr: where the
         mouse is. */
-    std::function<juce::int64 (juce::int64)> snapSelectionFrame;
+    std::function<torq::int64 (torq::int64)> snapSelectionFrame;
 
     enum class Display { waveform, spectrogram, both };
     void setDisplay (Display);
@@ -46,11 +46,11 @@ public:
     std::function<void (double)> onWaveformShareChanged;   // when a drag of the line ends
 
     /** Where the channels are drawn, under the ruler and the markers. */
-    juce::Rectangle<int> getWaveArea() const;
+    torq::Rectangle<int> getWaveArea() const;
 
     /** The frequency range (Hz) of a box selected in the spectrogram; empty when the selection
         covers all frequencies. */
-    juce::Range<double> getSpectralBand() const         { return band; }
+    torq::Range<double> getSpectralBand() const         { return band; }
 
     /** What a drag in a spectrogram does: the time tool selects time (Option-drag, a box of time
         and frequency), the box tool selects a box of time and frequency (Option-drag, time), the
@@ -85,14 +85,14 @@ public:
     bool canUndoStroke() const;
 
     /** Empty when there is no selection. */
-    juce::Range<juce::int64> getSelection() const       { return selection; }
-    juce::int64 getCursor() const                       { return cursor; }
-    juce::Range<double> getVisibleFrames() const        { return { viewStart, viewStart + framesPerPixel * juce::jmax (1, getWidth()) }; }
+    torq::Range<torq::int64> getSelection() const       { return selection; }
+    torq::int64 getCursor() const                       { return cursor; }
+    torq::Range<double> getVisibleFrames() const        { return { viewStart, viewStart + framesPerPixel * torq::jmax (1, getWidth()) }; }
     /** Makes the view show these frames of the file, from its left edge to its right (as far as
         the zoom's limits and the file's ends allow). */
-    void showFrames (juce::Range<double>);
-    void setSelection (juce::Range<juce::int64>);
-    void setCursor (juce::int64 frame);
+    void showFrames (torq::Range<double>);
+    void setSelection (torq::Range<torq::int64>);
+    void setCursor (torq::int64 frame);
     void selectAll();
 
     /** Where the view is in the file (selection, cursor, zoom, spectral band), to be put back
@@ -101,7 +101,7 @@ public:
 
     /** The fade handles at the top corners of the waveform: drag one sideways to set its fade's
         length and up or down to bend its curve; double-click it to take the fade away. */
-    juce::Rectangle<float> getFadeHandle (bool out) const;
+    torq::Rectangle<float> getFadeHandle (bool out) const;
     FileFades::Fade getFade (bool out) const          { return fades.get (engine.document, out); }
 
     /** Puts a kept place back in the file now open, in place of fitting it to the window as a new
@@ -110,7 +110,7 @@ public:
 
     /** Moves the cursor to a frame and scrolls it into view (a tenth of the way in) when it is
         out of view, keeping the zoom. */
-    void showFrame (juce::int64 frame);
+    void showFrame (torq::int64 frame);
 
     void zoomIn();
     void zoomOut();
@@ -126,26 +126,26 @@ public:
     static constexpr double maxVerticalZoom = 64.0;
 
     /** The level a lane's edges stand for at a vertical zoom, in dBFS (0 at 1x, -6.02 at 2x). */
-    static double edgeLevelDb (double zoom)             { return juce::Decibels::gainToDecibels (1.0 / zoom, -200.0); }
+    static double edgeLevelDb (double zoom)             { return torq::Decibels::gainToDecibels (1.0 / zoom, -200.0); }
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override   { invalidateWaveform(); repaint(); }   // a new theme: draw the audio again in its colours
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-    void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseMove (const torq::MouseEvent&) override;
+    void mouseDoubleClick (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
+    void mouseMagnify (const torq::MouseEvent&, float scaleFactor) override;
 
-    bool isInterestedInFileDrag (const juce::StringArray& files) override;
-    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    bool isInterestedInFileDrag (const torq::StringArray& files) override;
+    void filesDropped (const torq::StringArray& files, int x, int y) override;
 
     /** With no audio open, the view is the home screen: buttons to start, and these files (the
         recent ones) as cards, each opened with a click. */
-    std::function<juce::Array<juce::File>()> getRecentFiles;   // those known to be there, newest first
-    std::function<void (const juce::File&)> onRecentFileClicked;
+    std::function<torq::Array<torq::File>()> getRecentFiles;   // those known to be there, newest first
+    std::function<void (const torq::File&)> onRecentFileClicked;
 
     /** The home screen's buttons, in order. */
     enum class HomeAction { newFile, open, newSession, openProject, guide, continueLeftOff };
@@ -159,63 +159,63 @@ public:
     void setHomePictures (Home::Pictures* p)      { homePictures = p; repaint(); }
 
     /** Where the empty view drew each recent file, for clicks (and the tests). */
-    const std::vector<std::pair<juce::Rectangle<int>, juce::File>>& getRecentLinks() const noexcept  { return recentLinks; }
+    const std::vector<std::pair<torq::Rectangle<int>, torq::File>>& getRecentLinks() const noexcept  { return recentLinks; }
 
 private:
-    void drawEmpty (juce::Graphics&, juce::Rectangle<int> area);
-    std::vector<std::pair<juce::Rectangle<int>, juce::File>> recentLinks;
-    std::vector<std::pair<juce::Rectangle<int>, HomeAction>> homeButtons;
+    void drawEmpty (torq::Graphics&, torq::Rectangle<int> area);
+    std::vector<std::pair<torq::Rectangle<int>, torq::File>> recentLinks;
+    std::vector<std::pair<torq::Rectangle<int>, HomeAction>> homeButtons;
     int hoveredRecent = -1, hoveredButton = -1;
     Home::Pictures* homePictures = nullptr;
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
-    void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
+    void scrollBarMoved (torq::ScrollBar*, double newRangeStart) override;
     void timerCallback() override;
 
-    juce::Rectangle<int> getMarkerLane() const;
+    torq::Rectangle<int> getMarkerLane() const;
 
     /** A channel's waveform and spectrogram areas (either may be empty), relative to the wave area. */
-    struct Lane { juce::Rectangle<int> wave, spectrum; };
+    struct Lane { torq::Rectangle<int> wave, spectrum; };
     Lane getLane (int channel, int numChannels) const;
-    int dividerAt (juce::Point<float>) const;   // the channel whose waveform/spectrogram line is there, or -1
-    void drawFrequencyScale (juce::Graphics&, juce::Rectangle<int> spectrum, double sampleRate);
+    int dividerAt (torq::Point<float>) const;   // the channel whose waveform/spectrogram line is there, or -1
+    void drawFrequencyScale (torq::Graphics&, torq::Rectangle<int> spectrum, double sampleRate);
     const Markers& shownMarkers() const;
-    int markerAt (juce::Point<float>) const;
-    void drawMarkers (juce::Graphics&);
+    int markerAt (torq::Point<float>) const;
+    void drawMarkers (torq::Graphics&);
     void renameMarker (int index);
     void showMarkerMenu (int index);
-    double frameToX (juce::int64 frame) const;
-    juce::int64 xToFrame (float x) const;
-    juce::int64 snapped (juce::int64 frame) const    { return snapSelectionFrame != nullptr ? snapSelectionFrame (frame) : frame; }
+    double frameToX (torq::int64 frame) const;
+    torq::int64 xToFrame (float x) const;
+    torq::int64 snapped (torq::int64 frame) const    { return snapSelectionFrame != nullptr ? snapSelectionFrame (frame) : frame; }
     void setView (double startFrame, double framesPerPixel);
     void zoomAround (float x, double factor);
     void invalidateWaveform();
     void renderWaveform();
-    void drawRuler (juce::Graphics&, juce::Rectangle<int>);
+    void drawRuler (torq::Graphics&, torq::Rectangle<int>);
 
     AudioEngine& engine;
-    juce::ScrollBar scrollBar { false };
+    torq::ScrollBar scrollBar { false };
 
     double viewStart = 0.0;          // first visible frame
     double framesPerPixel = 1.0;
-    juce::Range<juce::int64> selection;
-    juce::int64 cursor = 0;
-    juce::int64 dragAnchor = 0;
+    torq::Range<torq::int64> selection;
+    torq::int64 cursor = 0;
+    torq::int64 dragAnchor = 0;
     Display display = Display::waveform;
-    juce::Range<double> band;
+    torq::Range<double> band;
     SpectralTool tool = SpectralTool::time;
     SpectralEdit::Shape shape;
     float brushRadius = 12.0f, brushStrength = 1.0f;
     int shapeLane = -1;                       // channel whose spectrogram a lasso or brush drag started in
-    juce::uint32 strokeVersion = 0;           // the file's version when the last stroke was drawn
-    juce::Point<float> lastDrawn, brushHover { -1.0f, -1.0f };
-    const juce::MouseCursor lassoPointer;         // the lasso tool's pointer over a spectrogram
-    juce::Point<double> toShapePoint (juce::Point<float>, juce::Rectangle<int> spectrum) const;   // (frame, octave)
-    double octavesPerPixel (juce::Rectangle<int> spectrum) const;
-    void drawAt (juce::Point<float>, juce::Rectangle<int> spectrum);
-    juce::Range<juce::int64> shapeSpan() const;
-    juce::Rectangle<int> spectrumAt (juce::Point<float>, int& channel) const;   // a spectrogram (in view coordinates) under a point
-    void drawShape (juce::Graphics&);   // the drawing, on every channel's spectrogram, and the brush under the mouse
+    torq::uint32 strokeVersion = 0;           // the file's version when the last stroke was drawn
+    torq::Point<float> lastDrawn, brushHover { -1.0f, -1.0f };
+    const torq::MouseCursor lassoPointer;         // the lasso tool's pointer over a spectrogram
+    torq::Point<double> toShapePoint (torq::Point<float>, torq::Rectangle<int> spectrum) const;   // (frame, octave)
+    double octavesPerPixel (torq::Rectangle<int> spectrum) const;
+    void drawAt (torq::Point<float>, torq::Rectangle<int> spectrum);
+    torq::Range<torq::int64> shapeSpan() const;
+    torq::Rectangle<int> spectrumAt (torq::Point<float>, int& channel) const;   // a spectrogram (in view coordinates) under a point
+    void drawShape (torq::Graphics&);   // the drawing, on every channel's spectrogram, and the brush under the mouse
     double bandAnchor = 0.0;
     int bandLane = -1;               // channel whose spectrogram an Option-drag started in
 
@@ -224,13 +224,13 @@ private:
     // on; while one is dragged, which, where, and the box as it was grabbed.
     enum { boxLeft = 1, boxRight = 2, boxTop = 4, boxBottom = 8 };
     static constexpr float grabReach = 6.0f;
-    int boxEdgeAt (juce::Point<float>, int& lane) const;
+    int boxEdgeAt (torq::Point<float>, int& lane) const;
     int boxGrabbed = 0, grabLane = -1;
-    juce::Range<juce::int64> boxTimeAtGrab;
-    juce::Range<double> boxBandAtGrab;
+    torq::Range<torq::int64> boxTimeAtGrab;
+    torq::Range<double> boxBandAtGrab;
     double waveShare = 0.35;
     int dividerChannel = -1;         // channel whose waveform/spectrogram line is being dragged
-    juce::uint32 lastVersion = 0;
+    torq::uint32 lastVersion = 0;
     int lastResetCount = 0;
 
     // A fade handle being dragged (0 the fade in, 1 the fade out), and the fade waiting to be put in.
@@ -239,10 +239,10 @@ private:
     FileFades::Fade fadeAtDragStart, pendingFade;
     bool fadePending = false;
     double lastFadeApplied = 0.0;
-    int fadeHandleAt (juce::Point<float>) const;
-    void dragFade (const juce::MouseEvent&);
+    int fadeHandleAt (torq::Point<float>) const;
+    void dragFade (const torq::MouseEvent&);
     void applyPendingFade();
-    void drawFades (juce::Graphics&, juce::Rectangle<int> area);
+    void drawFades (torq::Graphics&, torq::Rectangle<int> area);
 
     /** The fade as drawn: the one under the mouse while its handle is dragged, ahead of the document. */
     FileFades::Fade shownFade (bool out) const
@@ -256,13 +256,13 @@ private:
     bool panning = false;     // dragging the view along: the hand tool, or the middle button
     float panFromX = 0.0f;
     double panFromView = 0.0;
-    juce::int64 dragGrabOffset = 0;
+    torq::int64 dragGrabOffset = 0;
     Markers dragMarkers;
     bool markerWasMoved = false;
 
-    juce::Image waveformImage;
+    torq::Image waveformImage;
     double verticalZoom = 1.0;
     bool waveformValid = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformView)
 };

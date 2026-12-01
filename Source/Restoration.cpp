@@ -13,7 +13,7 @@ namespace Restoration
 
             Notch (double frequency, double q, double sampleRate)
             {
-                const auto w = juce::MathConstants<double>::twoPi * frequency / sampleRate;
+                const auto w = torq::MathConstants<double>::twoPi * frequency / sampleRate;
                 const auto alpha = std::sin (w) / (2.0 * q);
                 const auto a0 = 1.0 + alpha;
                 b0 = 1.0 / a0;
@@ -49,25 +49,25 @@ namespace Restoration
         return out;
     }
 
-    AudioEdits::Snapshot removeHum (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Hum& h)
+    AudioEdits::Snapshot removeHum (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Hum& h)
     {
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        end = juce::jlimit (start, s.getNumFrames(), end);
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        end = torq::jlimit (start, s.getNumFrames(), end);
 
         if (start == end || ! isValid (h, sampleRate) || end - start > std::numeric_limits<int>::max() / 2)
             return nullptr;
 
         const auto frequencies = humFrequencies (h, sampleRate);
         const auto second = (int) std::ceil (sampleRate);
-        const auto prime = (int) juce::jmin (start, (juce::int64) second);
+        const auto prime = (int) torq::jmin (start, (torq::int64) second);
 
-        return AudioEdits::processRange (s, start - prime, end, [&] (juce::AudioBuffer<float>& b)
+        return AudioEdits::processRange (s, start - prime, end, [&] (torq::AudioBuffer<float>& b)
         {
             const auto n = b.getNumSamples();
             // Where there isn't a second before, the notches settle first on the buffer's opening
             // audio turned about its first frame (2 x[0] - x[i], in reverse): it runs on into the
             // audio with neither a jump nor a kink, as a sine's own past would.
-            const auto mirrored = juce::jmin (second - prime, n - 1);
+            const auto mirrored = torq::jmin (second - prime, n - 1);
 
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
             {
@@ -148,20 +148,20 @@ namespace Restoration
         }
     }
 
-    DeclipResult declip (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Declip& settings)
+    DeclipResult declip (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Declip& settings)
     {
         DeclipResult result;
-        start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-        end = juce::jlimit (start, s.getNumFrames(), end);
+        start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+        end = torq::jlimit (start, s.getNumFrames(), end);
 
         if (start == end || sampleRate <= 0.0 || settings.threshold < 0.5 || settings.threshold > 1.0
             || end - start > std::numeric_limits<int>::max() / 2)
             return result;
 
-        const auto longest = juce::jmax (2, (int) (maxRunSeconds * sampleRate));
+        const auto longest = torq::jmax (2, (int) (maxRunSeconds * sampleRate));
         float clippedLevel = 0.0f, rebuiltPeak = 0.0f;
 
-        auto audio = AudioEdits::processRange (s, start, end, [&] (juce::AudioBuffer<float>& b)
+        auto audio = AudioEdits::processRange (s, start, end, [&] (torq::AudioBuffer<float>& b)
         {
             const auto n = b.getNumSamples();
 
@@ -214,16 +214,16 @@ namespace Restoration
                                 points.emplace_back ((double) (k - i), x[k]);
 
                             const auto c = fitCubic (points);
-                            const auto runLevel = juce::jmin (std::abs (x[i]), std::abs (x[j - 1]));
+                            const auto runLevel = torq::jmin (std::abs (x[i]), std::abs (x[j - 1]));
 
                             for (int k = i; k < j; ++k)
                             {
                                 const auto t = (double) (k - i);
                                 const auto y = (float) (c[0] + t * (c[1] + t * (c[2] + t * c[3])));
-                                x[k] = sign * juce::jmax (y * sign, runLevel);   // never back inside the clipped level
+                                x[k] = sign * torq::jmax (y * sign, runLevel);   // never back inside the clipped level
                             }
 
-                            clippedLevel = juce::jmax (clippedLevel, runLevel);
+                            clippedLevel = torq::jmax (clippedLevel, runLevel);
                             runs.push_back ({ i, j, sign * runLevel });
                             ++result.repaired;
                         }
@@ -244,7 +244,7 @@ namespace Restoration
                     while (last + 1 < runs.size() && runs[last + 1].from - runs[last].to < modelGroupGap && runs[last + 1].to - runs[r].from < modelGroupSpan)
                         ++last;
 
-                    const auto from = juce::jmax (0, runs[r].from - modelContext), to = juce::jmin (n, runs[last].to + modelContext);
+                    const auto from = torq::jmax (0, runs[r].from - modelContext), to = torq::jmin (n, runs[last].to + modelContext);
                     std::vector<int> missing;
                     std::vector<float> beyond;
 
@@ -273,7 +273,7 @@ namespace Restoration
             }
 
             for (int ch = 0; ch < b.getNumChannels(); ++ch)
-                rebuiltPeak = juce::jmax (rebuiltPeak, b.getMagnitude (ch, 0, n));
+                rebuiltPeak = torq::jmax (rebuiltPeak, b.getMagnitude (ch, 0, n));
 
             if (settings.keepPeak && result.repaired > 0 && rebuiltPeak > clippedLevel && clippedLevel > 0.0f)
                 b.applyGain (clippedLevel / rebuiltPeak);

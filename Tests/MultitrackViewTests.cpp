@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/MultitrackView.h"
@@ -17,9 +17,9 @@ namespace
     constexpr double rate = 48000.0;
     constexpr int timelineWidth = 1000;
 
-    AudioDocument::Snapshot silence (juce::int64 frames)
+    AudioDocument::Snapshot silence (torq::int64 frames)
     {
-        juce::AudioBuffer<float> b (1, (int) frames);
+        torq::AudioBuffer<float> b (1, (int) frames);
         b.clear();
         std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (std::move (b)), 0, frames } };
         return std::make_shared<const AudioSnapshot> (1, std::move (segments));
@@ -30,18 +30,18 @@ namespace
     {
         MultitrackView& view;
 
-        juce::MouseEvent event (juce::Point<float> at, juce::Point<float> down, juce::ModifierKeys mods, bool dragged) const
+        torq::MouseEvent event (torq::Point<float> at, torq::Point<float> down, torq::ModifierKeys mods, bool dragged) const
         {
-            const auto now = juce::Time::getCurrentTime();
-            return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure,
-                     juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                     juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
+            const auto now = torq::Time::getCurrentTime();
+            return { torq::Desktop::getInstance().getMainMouseSource(), at, mods, torq::MouseInputSource::defaultPressure,
+                     torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                     torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY,
                      &view, &view, now, down, now, 1, dragged };
         }
 
-        void drag (juce::Point<float> from, juce::Point<float> to, juce::ModifierKeys mods = {}) const
+        void drag (torq::Point<float> from, torq::Point<float> to, torq::ModifierKeys mods = {}) const
         {
-            const auto held = mods.withFlags (juce::ModifierKeys::leftButtonModifier);
+            const auto held = mods.withFlags (torq::ModifierKeys::leftButtonModifier);
             view.mouseDown (event (from, from, held, false));
 
             if (from != to)
@@ -51,9 +51,9 @@ namespace
             settle();
         }
 
-        void click (juce::Point<float> at, juce::ModifierKeys mods = {}) const   { drag (at, at, mods); }
+        void click (torq::Point<float> at, torq::ModifierKeys mods = {}) const   { drag (at, at, mods); }
 
-        juce::MouseCursor cursorAt (juce::Point<float> at, juce::ModifierKeys mods = {}) const
+        torq::MouseCursor cursorAt (torq::Point<float> at, torq::ModifierKeys mods = {}) const
         {
             view.mouseMove (event (at, at, mods, false));
             return view.getMouseCursor();
@@ -62,7 +62,7 @@ namespace
         /** Lets the view hear about the session's changes. */
         static void settle()
         {
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         }
     };
 }
@@ -84,7 +84,7 @@ namespace
         a.notes = { { 60, 0, 24000, 0.8f } };
         const auto aId = SessionEdits::placeNoteClip (s, 0, a, 48000);
         const auto bId = SessionEdits::placeNoteClip (s, 0, a, 144000);
-        const auto cId = SessionEdits::addClip (s, 1, juce::File ("/tmp/c.wav"), silence (48000), 240000);
+        const auto cId = SessionEdits::addClip (s, 1, torq::File ("/tmp/c.wav"), silence (48000), 240000);
         engine.session.reset (s, {});
 
         MultitrackView view (engine);
@@ -93,16 +93,16 @@ namespace
         view.setSnapping (false);
         Mouse mouse { view };
         Mouse::settle();
-        const auto x = [&] (juce::int64 frame)
+        const auto x = [&] (torq::int64 frame)
         {
             const auto visible = view.getVisibleFrames();
             const auto fraction = ((double) frame - visible.getStart()) / visible.getLength();
             return (float) MultitrackView::headerWidth + (float) (fraction * timelineWidth);
         };
         const auto laneY = [] (int track) { return (float) MultitrackView::rulerHeight + (float) (track * MultitrackView::trackHeight) + 60.0f; };
-        const auto shift = juce::ModifierKeys::shiftModifier;
+        const auto shift = torq::ModifierKeys::shiftModifier;
         const auto state = [&] { return engine.session.getState(); };
-        const auto notePos = [&] (juce::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return w ? st->tracks[(size_t) w->first].noteClips[(size_t) w->second].position : (juce::int64) -1; };
+        const auto notePos = [&] (torq::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return w ? st->tracks[(size_t) w->first].noteClips[(size_t) w->second].position : (torq::int64) -1; };
 
         // The instrument track's volume envelope, shown over note clip A: a click on its line adds
         // a point, rather than picking the note clip under it.
@@ -112,7 +112,7 @@ namespace
             auto lineAt = -1.0f;
 
             for (auto y = (float) MultitrackView::rulerHeight; y < (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight); y += 1.0f)
-                if (mouse.cursorAt ({ x (72000), y }) == juce::MouseCursor (juce::MouseCursor::CrosshairCursor))
+                if (mouse.cursorAt ({ x (72000), y }) == torq::MouseCursor (torq::MouseCursor::CrosshairCursor))
                 {
                     lineAt = y + 3.0f;
                     break;
@@ -126,11 +126,11 @@ namespace
             view.showEnvelope (trackId, std::nullopt);
             check (added, "note clips: a click on an instrument track's envelope line over a note clip adds a point to the envelope");
         }
-        const auto noteTrack = [&] (juce::uint32 id) { const auto w = state()->findNoteClip (id); return w ? w->first : -1; };
-        const auto noteMuted = [&] (juce::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return w && st->tracks[(size_t) w->first].noteClips[(size_t) w->second].muted; };
-        const auto clipPos = [&] (juce::uint32 id) { const auto st = state(); const auto w = st->findClip (id); return w ? st->tracks[(size_t) w->first].clips[(size_t) w->second].position : (juce::int64) -1; };
-        const auto clipTrack = [&] (juce::uint32 id) { const auto w = state()->findClip (id); return w ? w->first : -1; };
-        using Ids = std::vector<juce::uint32>;
+        const auto noteTrack = [&] (torq::uint32 id) { const auto w = state()->findNoteClip (id); return w ? w->first : -1; };
+        const auto noteMuted = [&] (torq::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return w && st->tracks[(size_t) w->first].noteClips[(size_t) w->second].muted; };
+        const auto clipPos = [&] (torq::uint32 id) { const auto st = state(); const auto w = st->findClip (id); return w ? st->tracks[(size_t) w->first].clips[(size_t) w->second].position : (torq::int64) -1; };
+        const auto clipTrack = [&] (torq::uint32 id) { const auto w = state()->findClip (id); return w ? w->first : -1; };
+        using Ids = std::vector<torq::uint32>;
 
         // Shift-click adds and removes; an audio clip joins the same selection; a plain click selects one alone.
         mouse.click ({ x (72000), laneY (0) });
@@ -157,7 +157,7 @@ namespace
         Mouse::settle();
         mouse.drag ({ x (72000), laneY (0) }, { x (72000) - 400.0f, laneY (1) });
         check (moved && notePos (aId) == 0 && notePos (bId) == 96000 && clipPos (cId) == 192000 && noteTrack (aId) == 0 && noteTrack (bId) == 0 && clipTrack (cId) == 1,
-               "note clips: dragging a selected note clip moves every selected clip, notes and audio, by the same time (" + juce::String (movedA)
+               "note clips: dragging a selected note clip moves every selected clip, notes and audio, by the same time (" + torq::String (movedA)
                    + "), stopping when the earliest reaches the start, each keeping its track");
         engine.session.undo();
         Mouse::settle();
@@ -167,7 +167,7 @@ namespace
         Mouse::settle();
         const auto nudgedA = notePos (aId) - 48000;
         check (nudgedA > 0 && notePos (bId) - 144000 == nudgedA && clipPos (cId) - 240000 == nudgedA && engine.session.getUndoDescription() == "Nudge Clips",
-               "note clips: nudged, every selected clip moves by the same step (" + juce::String (nudgedA) + ")");
+               "note clips: nudged, every selected clip moves by the same step (" + torq::String (nudgedA) + ")");
         engine.session.undo();
         Mouse::settle();
 
@@ -223,14 +223,14 @@ namespace
         off.addTrack();
         const auto offA = SessionEdits::placeNoteClip (off, 0, a, 50000);
         const auto offB = SessionEdits::placeNoteClip (off, 0, a, 146000);
-        const auto offC = SessionEdits::addClip (off, 1, juce::File ("/tmp/c.wav"), silence (48000), 242000);
+        const auto offC = SessionEdits::addClip (off, 1, torq::File ("/tmp/c.wav"), silence (48000), 242000);
         engine.session.reset (off, {});
         view.setShowBars (true);
         Mouse::settle();
         view.selectAllClips();
         const auto quantized = view.quantizeSelectedClips();
         Mouse::settle();
-        const auto onGrid = [&] (juce::int64 p) { return p >= 0 && view.gridStepFrom (p - 1, true) == p; };
+        const auto onGrid = [&] (torq::int64 p) { return p >= 0 && view.gridStepFrom (p - 1, true) == p; };
         check (quantized == 3 && onGrid (notePos (offA)) && onGrid (notePos (offB)) && onGrid (clipPos (offC))
                    && notePos (offA) != 50000 && notePos (offB) != 146000 && clipPos (offC) != 242000
                    && engine.session.getUndoDescription() == "Quantize 3 Clips",
@@ -253,7 +253,7 @@ namespace
         const auto transposed = view.transposeSelectedNotes (2) == 2 && engine.session.getUndoDescription() == "Transpose Notes";
         const auto velocity = view.setSelectedNotesVelocity (100, 1.0) == 2 && engine.session.getUndoDescription() == "Note Velocity";
         const auto quantizedNotes = view.quantizeSelectedNotes (4) == 2 && engine.session.getUndoDescription() == "Quantize Notes";
-        const auto after = [&] (juce::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return st->tracks[(size_t) w->first].noteClips[(size_t) w->second].notes; };
+        const auto after = [&] (torq::uint32 id) { const auto st = state(); const auto w = st->findNoteClip (id); return st->tracks[(size_t) w->first].noteClips[(size_t) w->second].notes; };
         const auto expected = std::vector<ClipNote> { { 62, 0, 6000, (float) (100.0 / 127.0) }, { 64, 6000, 6000, (float) (100.0 / 127.0) } };
         check (transposed && velocity && quantizedNotes && after (riffA) == expected && after (riffB) == expected,
                "note clips: Transpose Notes, Note Velocity and Quantize Notes work on every selected note clip's notes, each as one undo step");
@@ -269,8 +269,8 @@ namespace
         s.sampleRate = rate;
         s.addTrack();
         s.addInstrumentTrack();
-        const auto c1 = SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/b.wav"), silence (48000), 432000);
+        const auto c1 = SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/b.wav"), silence (48000), 432000);
         NoteClip a;
         a.length = 48000;
         a.notes = { { 60, 0, 24000, 0.8f } };
@@ -285,12 +285,12 @@ namespace
         Mouse mouse { view };
         Mouse::settle();
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto laneY = [] (int track) { return (float) MultitrackView::rulerHeight + (float) (track * MultitrackView::trackHeight) + 60.0f; };
-        const auto tolerance = (juce::int64) framesPerPixel * 2;
-        const auto near = [tolerance] (juce::int64 p, juce::int64 q) { return std::abs (p - q) <= tolerance; };
-        const auto shift = juce::ModifierKeys::shiftModifier;
-        using Ids = std::vector<juce::uint32>;
+        const auto tolerance = (torq::int64) framesPerPixel * 2;
+        const auto near = [tolerance] (torq::int64 p, torq::int64 q) { return std::abs (p - q) <= tolerance; };
+        const auto shift = torq::ModifierKeys::shiftModifier;
+        using Ids = std::vector<torq::uint32>;
 
         // A band from empty lane across both lanes over the first audio clip and the first note
         // clip selects both without a time range; with Shift, a band over the second note clip
@@ -312,7 +312,7 @@ namespace
                             && engine.session.getState()->tracks[0].clips[0].position == 48000 && view.getSelectedNoteClips() == Ids { bId };
         mouse.click ({ x (300000), laneY (0) });
         check (ranged && view.getTimeSelection().isEmpty() && near (view.getCursor(), 300000) && engine.session.getState()->tracks[0].clips[0].position == 48000,
-               "tools: the Range tool's drag selects a time range over the clips (" + juce::String (range.getStart()) + " to " + juce::String (range.getEnd())
+               "tools: the Range tool's drag selects a time range over the clips (" + torq::String (range.getStart()) + " to " + torq::String (range.getEnd())
                    + ") moving nothing, and its click sets the cursor");
 
         // The Mute tool: a click on a clip, audio or notes, mutes it; another lets it be heard again.
@@ -340,8 +340,8 @@ namespace
         s.sampleRate = rate;
         s.addTrack();
         s.addInstrumentTrack();
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/b.wav"), silence (48000), 432000);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/b.wav"), silence (48000), 432000);
         NoteClip a;
         a.length = 48000;
         a.notes = { { 60, 0, 24000, 0.8f } };
@@ -360,11 +360,11 @@ namespace
         Mouse mouse { view };
         Mouse::settle();
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto laneY = [] (int track) { return (float) MultitrackView::rulerHeight + (float) (track * MultitrackView::trackHeight) + 60.0f; };
         const auto state = [&] { return engine.session.getState(); };
-        const auto tolerance = (juce::int64) framesPerPixel * 2;
-        const auto near = [tolerance] (juce::int64 p, juce::int64 q) { return std::abs (p - q) <= tolerance; };
+        const auto tolerance = (torq::int64) framesPerPixel * 2;
+        const auto near = [tolerance] (torq::int64 p, torq::int64 q) { return std::abs (p - q) <= tolerance; };
 
         // Draw: a drag along the instrument lane makes a note clip there, selected; on the audio
         // lane nothing; below the tracks a new instrument track with the clip.
@@ -402,9 +402,9 @@ namespace
         const auto* stretched = bNow.has_value() ? &state()->tracks[(size_t) bNow->first].noteClips[(size_t) bNow->second] : nullptr;
         const auto ratio = stretched != nullptr ? (double) stretched->length / 48000.0 : 0.0;
         const auto scaled = stretched != nullptr && engine.session.getUndoDescription() == "Stretch Notes" && stretched->position == 144000 && near (stretched->length, 72000)
-                            && stretched->notes.size() == 1 && stretched->notes[0].start == (juce::int64) std::llround (12000.0 * ratio)
-                            && stretched->notes[0].length == (juce::int64) std::llround (12000.0 * ratio);
-        check (scaled, "tools: Stretch drags a note clip's end and scales its notes with it (" + juce::String (ratio, 3) + ")");
+                            && stretched->notes.size() == 1 && stretched->notes[0].start == (torq::int64) std::llround (12000.0 * ratio)
+                            && stretched->notes[0].length == (torq::int64) std::llround (12000.0 * ratio);
+        check (scaled, "tools: Stretch drags a note clip's end and scales its notes with it (" + torq::String (ratio, 3) + ")");
 
         // Glue: a click on a note clip joins it with the next one on its track.
         engine.session.reset (s, {});
@@ -422,14 +422,14 @@ namespace
 
         // The toolbar: a button a tool, the one in hand lit, each running its command; the tempo
         // shown (a click runs Tempo...); Bars lit while the ruler counts bars.
-        juce::ApplicationCommandManager commands;
+        torq::ApplicationCommandManager commands;
         TrackTools strip (commands, view, engine, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 });
-        juce::Array<int> ran;
+        torq::Array<int> ran;
         strip.run = [&ran] (int id) { ran.add (id); };
         strip.setSize (900, TrackTools::height);
         view.setTool (Tool::draw);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
-        const auto lit = [&] { juce::String t; for (auto tool : { Tool::select, Tool::draw, Tool::split, Tool::stretch, Tool::glue, Tool::range, Tool::mute }) t << (strip.getToolButton (tool).getToggleState() ? "1" : "0"); return t; };
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        const auto lit = [&] { torq::String t; for (auto tool : { Tool::select, Tool::draw, Tool::split, Tool::stretch, Tool::glue, Tool::range, Tool::mute }) t << (strip.getToolButton (tool).getToggleState() ? "1" : "0"); return t; };
         const auto drawLit = lit();
 
         for (auto tool : { Tool::select, Tool::draw, Tool::split, Tool::stretch, Tool::glue, Tool::range, Tool::mute })
@@ -444,33 +444,33 @@ namespace
         tempoSession.beatsPerBar = 3;
         engine.session.reset (tempoSession, {});
         view.setShowBars (true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
         const auto leftToRight = strip.getToolButton (Tool::select).getX() < strip.getToolButton (Tool::draw).getX()
                                  && strip.getToolButton (Tool::glue).getRight() < strip.getToolButton (Tool::range).getX()
                                  && strip.getToolButton (Tool::range).getRight() < strip.getToolButton (Tool::mute).getX()
                                  && strip.getToolButton (Tool::mute).getRight() < strip.getTempoButton().getX() && strip.getTempoButton().getRight() < strip.getBarsButton().getX();
-        check (drawLit == "0100000" && ran == juce::Array<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } && leftToRight && strip.getTempoButton().getButtonText() == "98.5 bpm, 3/4"
+        check (drawLit == "0100000" && ran == torq::Array<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } && leftToRight && strip.getTempoButton().getButtonText() == "98.5 bpm, 3/4"
                    && strip.getBarsButton().getToggleState() && TrackTools::tempoText (120.0, 4) == "120 bpm, 4/4" && TrackTools::hintFor (Tool::draw).startsWith ("Draw:"),
                "toolbar: a button a tool, left to right, the one in hand lit, each running its command, then the tempo (" + strip.getTempoButton().getButtonText() + ") and Bars, lit while the ruler counts bars");
 
         // The grid box sets the view's grid and says so; the locators show the loop in bars and
         // move it when one is typed (with no loop, the other end a bar away).
-        juce::Array<int> kept;
+        torq::Array<int> kept;
         strip.onGridSize = [&kept] (MultitrackView::GridSize g) { kept.add ((int) g); };
-        strip.getGridBox().setSelectedId ((int) MultitrackView::GridSize::sixteenth + 1, juce::sendNotificationSync);
-        const auto gridSet = view.getGridSize() == MultitrackView::GridSize::sixteenth && kept == juce::Array<int> { (int) MultitrackView::GridSize::sixteenth }
+        strip.getGridBox().setSelectedId ((int) MultitrackView::GridSize::sixteenth + 1, torq::sendNotificationSync);
+        const auto gridSet = view.getGridSize() == MultitrackView::GridSize::sixteenth && kept == torq::Array<int> { (int) MultitrackView::GridSize::sixteenth }
                              && strip.getGridBox().isEnabled();
         const auto tempoState = state();   // kept: the map refers to its tempo changes
         const auto map = tempoState->tempoMap();
         const auto noLoop = strip.getLoopStartField().getText() == "-";
-        strip.getLoopStartField().setText ("3.1.1.0", juce::sendNotificationSync);
-        const auto fromStart = state()->loop == juce::Range<juce::int64> (map.barFrame (2), map.barFrame (3));
-        strip.getLoopEndField().setText (" 5 ", juce::sendNotificationSync);
-        const auto toEnd = state()->loop == juce::Range<juce::int64> (map.barFrame (2), map.barFrame (4));
-        strip.getLoopEndField().setText ("2.1", juce::sendNotificationSync);       // before the start: refused
-        strip.getLoopStartField().setText ("4.9.1.0", juce::sendNotificationSync); // no ninth beat in 3/4: refused
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
-        const auto refused = state()->loop == juce::Range<juce::int64> (map.barFrame (2), map.barFrame (4));
+        strip.getLoopStartField().setText ("3.1.1.0", torq::sendNotificationSync);
+        const auto fromStart = state()->loop == torq::Range<torq::int64> (map.barFrame (2), map.barFrame (3));
+        strip.getLoopEndField().setText (" 5 ", torq::sendNotificationSync);
+        const auto toEnd = state()->loop == torq::Range<torq::int64> (map.barFrame (2), map.barFrame (4));
+        strip.getLoopEndField().setText ("2.1", torq::sendNotificationSync);       // before the start: refused
+        strip.getLoopStartField().setText ("4.9.1.0", torq::sendNotificationSync); // no ninth beat in 3/4: refused
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        const auto refused = state()->loop == torq::Range<torq::int64> (map.barFrame (2), map.barFrame (4));
         const auto shown = strip.getLoopStartField().getText() == "3.1.1.0" && strip.getLoopEndField().getText() == "5.1.1.0";
         const auto sixteenth = map.frameAtBeatPosition (6.25);
         const auto text = Metronome::positionText (map, sixteenth + 1) == "3.1.2.0" && Metronome::positionText (map, 0) == "1.1.1.0"
@@ -500,7 +500,7 @@ namespace
         SessionState s;
         s.sampleRate = r;
         s.addTrack();
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/loop.wav"), silence (480000), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/loop.wav"), silence (480000), 0);
         engine.session.reset (s, {});
         MultitrackView view (engine);
         view.setSize (1200, MultitrackView::rulerHeight + 2 * MultitrackView::trackHeight + 12);
@@ -511,7 +511,7 @@ namespace
         // zoomToFit shows the 10 s and a 5% margin across the lanes.
         const auto lanes = 1200.0 - MultitrackView::headerWidth - 12.0;
         const auto x = [lanes] (double seconds) { return (float) (MultitrackView::headerWidth + seconds / (10.0 * 1.05) * lanes); };
-        const auto onBeat = [] (juce::int64 f) { return f % 24000 == 0; };   // 120 a minute: a beat each 0.5 s
+        const auto onBeat = [] (torq::int64 f) { return f % 24000 == 0; };   // 120 a minute: a beat each 0.5 s
         const float y = 3.0f;
 
         view.setShowBars (true);
@@ -523,7 +523,7 @@ namespace
         const auto drawnOk = drawn == state()->loop && onBeat (drawn.getStart()) && onBeat (drawn.getEnd())
                              && std::abs (drawn.getStart() - 48000) <= 24000 && std::abs (drawn.getEnd() - 144000) <= 24000 && ! engine.session.canUndo();
 
-        const auto edgeCursor = mouse.cursorAt ({ x ((double) drawn.getEnd() / r), y }) == juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        const auto edgeCursor = mouse.cursorAt ({ x ((double) drawn.getEnd() / r), y }) == torq::MouseCursor (torq::MouseCursor::LeftRightResizeCursor);
         mouse.drag ({ x ((double) drawn.getEnd() / r), y }, { x (5.01), y });
         const auto sized = state()->loop.getStart() == drawn.getStart() && onBeat (state()->loop.getEnd()) && std::abs (state()->loop.getEnd() - 240000) <= 24000;
 
@@ -551,16 +551,16 @@ namespace
         SessionEdits::setTempo (next, 90.0, 3);
         engine.session.apply (next, "Tempo");
         view.setTimeSelection ({ 96000, 192000 });
-        const auto fromSelection = view.setLoopFromSelection() && state()->loop == juce::Range<juce::int64> (96000, 192000);
+        const auto fromSelection = view.setLoopFromSelection() && state()->loop == torq::Range<torq::int64> (96000, 192000);
         engine.session.undo();
-        const auto undoKeeps = juce::exactlyEqual (state()->tempo, 120.0) && state()->loop == juce::Range<juce::int64> (96000, 192000) && state()->barsAndBeats;
+        const auto undoKeeps = torq::exactlyEqual (state()->tempo, 120.0) && state()->loop == torq::Range<torq::int64> (96000, 192000) && state()->barsAndBeats;
         engine.session.redo();
-        const auto redoKeeps = juce::exactlyEqual (state()->tempo, 90.0) && state()->loop == juce::Range<juce::int64> (96000, 192000)
+        const auto redoKeeps = torq::exactlyEqual (state()->tempo, 90.0) && state()->loop == torq::Range<torq::int64> (96000, 192000)
                                && engine.session.getHistory().size() == 2;
 
         // Kept in the file.
-        const auto file = juce::File::createTempFile (".tqsession");
-        juce::AudioFormatManager formats;
+        const auto file = torq::File::createTempFile (".tqsession");
+        torq::AudioFormatManager formats;
         formats.registerBasicFormats();
         auto plain = *state();
         plain.tracks.clear();
@@ -571,7 +571,7 @@ namespace
         const auto saveError2 = SessionFile::save (plain, file);
         const auto loadedOff = SessionFile::load (file, formats);
         file.deleteFile();
-        const auto filed = saveError.isEmpty() && saveError2.isEmpty() && loaded.state.loop == juce::Range<juce::int64> (96000, 192000) && loaded.state.barsAndBeats
+        const auto filed = saveError.isEmpty() && saveError2.isEmpty() && loaded.state.loop == torq::Range<torq::int64> (96000, 192000) && loaded.state.barsAndBeats
                            && loadedOff.state.loop.isEmpty() && ! loadedOff.state.barsAndBeats;
 
         view.clearLoop();
@@ -580,7 +580,7 @@ namespace
 
         check (barsKept && drawnOk && edgeCursor && sized && moved && clickKeeps && onSixteenths,
                "loop: Bars and Beats kept with the session, not an undo step; a loop drawn along the top of the ruler snaps to the beats, or with a 1/16 grid to sixteenths ("
-                   + juce::String ((double) drawn.getStart() / r, 2) + " s to " + juce::String ((double) drawn.getEnd() / r, 2)
+                   + torq::String ((double) drawn.getStart() / r, 2) + " s to " + torq::String ((double) drawn.getEnd() / r, 2)
                    + " s), its end dragged, the whole moved, a click beside it changing nothing, none of it an undo step");
         check (fromSelection && undoKeeps && redoKeeps && filed && cleared,
                "loop: set from the time range; an undo and a redo leave the loop and the bars as they are; kept in the session file, and cleared");
@@ -592,14 +592,14 @@ namespace
     void testLaneGrid (AudioEngine& engine)
     {
         const Session fresh;
-        const auto newInBars = SessionState::newEmpty (44100.0).barsAndBeats && juce::exactlyEqual (SessionState::newEmpty (44100.0).sampleRate, 44100.0)
+        const auto newInBars = SessionState::newEmpty (44100.0).barsAndBeats && torq::exactlyEqual (SessionState::newEmpty (44100.0).sampleRate, 44100.0)
                                && fresh.getState()->barsAndBeats && ! SessionState().barsAndBeats;
 
         // An empty track over one with a clip, 10 s at 120 a minute in 4/4, eighths on the grid.
         auto s = SessionState::newEmpty (rate);
         s.addTrack();
         s.addTrack();
-        SessionEdits::addClip (s, 1, juce::File ("/tmp/grid.wav"), silence (480000), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/tmp/grid.wav"), silence (480000), 0);
         engine.session.reset (s, {});
         MultitrackView view (engine);
         view.setSize (MultitrackView::headerWidth + timelineWidth + 12, MultitrackView::rulerHeight + 2 * MultitrackView::trackHeight + 12);
@@ -625,7 +625,7 @@ namespace
         const auto before = Theme::current();
         const auto y = 2 * (MultitrackView::rulerHeight + MultitrackView::trackHeight / 2);
         auto plain = true;
-        juce::String contrasts;
+        torq::String contrasts;
 
         for (const auto* name : { "Dark", "Light", "High Contrast" })
         {
@@ -639,7 +639,7 @@ namespace
             const auto bar = against (MultitrackView::GridLine::bar), beat = against (MultitrackView::GridLine::beat),
                        division = against (MultitrackView::GridLine::division);
             plain = plain && bar >= 1.8 && beat >= 1.3 && division >= 1.1 && bar > beat && beat > division;
-            contrasts << name << " " << juce::String (bar, 2) << "/" << juce::String (beat, 2) << "/" << juce::String (division, 2) << "; ";
+            contrasts << name << " " << torq::String (bar, 2) << "/" << torq::String (beat, 2) << "/" << torq::String (division, 2) << "; ";
         }
 
         Theme::apply (before);
@@ -656,7 +656,7 @@ namespace
 
         check (newInBars, "grid: a new session counts in bars and beats; a state built in code, or a file without the setting, in time");
         check (lines && plain, "grid: the lanes draw bars, beats and the lines between, bars strongest, plainly in each theme (contrast bar/beat/between: " + contrasts + ")");
-        check (ticks && tickContrast >= 1.2, "grid: in time the lanes draw the ruler's ticks (contrast " + juce::String (tickContrast, 2) + ")");
+        check (ticks && tickContrast >= 1.2, "grid: in time the lanes draw the ruler's ticks (contrast " + torq::String (tickContrast, 2) + ")");
     }
 
     void testListWidth (AudioEngine& engine)
@@ -675,7 +675,7 @@ namespace
         Mouse::settle();
         const auto edgeY = (float) (MultitrackView::rulerHeight + 20);
         const auto resizeCursor = mouse.cursorAt ({ (float) MultitrackView::headerWidth + 1.0f, edgeY })
-                                  == juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+                                  == torq::MouseCursor (torq::MouseCursor::LeftRightResizeCursor);
         mouse.drag ({ (float) MultitrackView::headerWidth + 1.0f, edgeY }, { 340.0f, edgeY });
         const auto widened = view.getListWidth() == 340 && reported == 340;
         mouse.drag ({ 341.0f, edgeY }, { 2000.0f, edgeY });
@@ -685,7 +685,7 @@ namespace
 
         check (resizeCursor && widened && widest == MultitrackView::maxListWidth && narrowest == MultitrackView::headerWidth,
                "multitrack: the track list's edge shows a resize pointer and drags the list wider (to 340 px, "
-               "reported at the end), up to " + juce::String (widest) + " px and down to " + juce::String (narrowest));
+               "reported at the end), up to " + torq::String (widest) + " px and down to " + torq::String (narrowest));
     }
     /** Splitting several clips at once: Split Clip cuts every selected clip the cursor crosses,
         Split All Tracks every clip under it on every track (locked ones left whole), and the
@@ -699,8 +699,8 @@ namespace
         initial.sampleRate = rate;
         initial.addTrack();
         initial.addTrack();
-        const auto takes = SessionEdits::recordTakes (initial, 0, juce::File ("/tmp/takes.wav"), silence (288000), 48000, 96000, { 0, 96000, 192000 });
-        const auto plain = SessionEdits::addClip (initial, 1, juce::File ("/tmp/b.wav"), silence (96000), 48000);
+        const auto takes = SessionEdits::recordTakes (initial, 0, torq::File ("/tmp/takes.wav"), silence (288000), 48000, 96000, { 0, 96000, 192000 });
+        const auto plain = SessionEdits::addClip (initial, 1, torq::File ("/tmp/b.wav"), silence (96000), 48000);
         const auto trackId = initial.tracks[0].id;
         engine.session.reset (initial, {});
 
@@ -712,7 +712,7 @@ namespace
         Mouse::settle();
 
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto lane = MultitrackView::trackHeight / 2;
         const auto takeY = [&] (int take) { return (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight + take * lane + lane / 2 + 4); };
         const auto& clip = [&]() -> const SessionClip& { return engine.session.getState()->tracks[0].clips[0]; };
@@ -723,8 +723,8 @@ namespace
 
         mouse.drag ({ x (72000), takeY (0) }, { x (96000), takeY (0) });
         const auto from = clip().takeZeroFrame (72000), to = clip().takeZeroFrame (96000);
-        check (clip().comp.size() == 3 && clip().takeAt ((from + to) / 2) == 0 && clip().takeAt (to + (juce::int64) framesPerPixel) == 2 && std::abs (clip().comp[1].from - from) <= (juce::int64) framesPerPixel
-                   && std::abs (clip().comp[2].from - to) <= (juce::int64) framesPerPixel && engine.session.getUndoDescription() == "Comp Take 1"
+        check (clip().comp.size() == 3 && clip().takeAt ((from + to) / 2) == 0 && clip().takeAt (to + (torq::int64) framesPerPixel) == 2 && std::abs (clip().comp[1].from - from) <= (torq::int64) framesPerPixel
+                   && std::abs (clip().comp[2].from - to) <= (torq::int64) framesPerPixel && engine.session.getUndoDescription() == "Comp Take 1"
                    && view.getSelectedClip() == takes,
                "take lanes: a drag across take 1's lane comps that range of it into the clip, as one step");
 
@@ -742,7 +742,7 @@ namespace
         SessionState initial;
         initial.sampleRate = rate;
         initial.addTrack();
-        SessionEdits::addClip (initial, 0, juce::File ("/tmp/a.wav"), silence (96000), 0);
+        SessionEdits::addClip (initial, 0, torq::File ("/tmp/a.wav"), silence (96000), 0);
         engine.session.reset (initial, {});
 
         MultitrackView view (engine);
@@ -753,9 +753,9 @@ namespace
         Mouse::settle();
 
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto stripY = (float) (MultitrackView::arrangerTop + MultitrackView::arrangerHeight / 2);
-        const auto near = [&] (juce::int64 a, juce::int64 b) { return std::abs (a - b) <= (juce::int64) framesPerPixel; };
+        const auto near = [&] (torq::int64 a, torq::int64 b) { return std::abs (a - b) <= (torq::int64) framesPerPixel; };
         const auto& sections = [&]() -> const std::vector<ArrangerSection>& { return engine.session.getState()->sections; };
 
         mouse.drag ({ x (48000), stripY }, { x (144000), stripY });
@@ -770,7 +770,7 @@ namespace
                "arranger strip: dragging a section moves it; the gap it left closes");
 
         const auto moved = sections()[0].start;
-        mouse.drag ({ x (moved + length / 2), stripY }, { x (moved + length / 2 + length + 4800), stripY }, juce::ModifierKeys::altModifier);
+        mouse.drag ({ x (moved + length / 2), stripY }, { x (moved + length / 2 + length + 4800), stripY }, torq::ModifierKeys::altModifier);
         check (sections().size() == 2 && sections()[0].id == id && sections()[0].start == moved && near (sections()[1].start, moved + length + 4800)
                    && engine.session.getUndoDescription() == "Copy Section",
                "arranger strip: Alt-dragging a section copies it, and it stays");
@@ -793,9 +793,9 @@ namespace
         initial.addTrack();
         initial.addTrack();
         initial.addTrack();
-        SessionEdits::addClip (initial, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-        SessionEdits::addClip (initial, 1, juce::File ("/tmp/b.wav"), silence (96000), 48000);
-        SessionEdits::addClip (initial, 2, juce::File ("/tmp/c.wav"), silence (96000), 48000);
+        SessionEdits::addClip (initial, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+        SessionEdits::addClip (initial, 1, torq::File ("/tmp/b.wav"), silence (96000), 48000);
+        SessionEdits::addClip (initial, 2, torq::File ("/tmp/c.wav"), silence (96000), 48000);
         engine.session.reset (initial, {});
 
         MultitrackView view (engine);
@@ -805,11 +805,11 @@ namespace
         Mouse::settle();
 
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto bodyY = [] (int track) { return (float) (MultitrackView::rulerHeight + track * MultitrackView::trackHeight + 60); };
         const auto starts = [&] (int track)
         {
-            std::vector<juce::int64> v;
+            std::vector<torq::int64> v;
 
             for (const auto& c : engine.session.getState()->tracks[(size_t) track].clips)
                 v.push_back (c.position);
@@ -817,10 +817,10 @@ namespace
             std::sort (v.begin(), v.end());
             return v;
         };
-        const std::vector<juce::int64> whole { 48000 }, cut { 48000, 96000 };
+        const std::vector<torq::int64> whole { 48000 }, cut { 48000, 96000 };
 
         mouse.click ({ x (60000), bodyY (0) });
-        mouse.click ({ x (60000), bodyY (1) }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ x (60000), bodyY (1) }, torq::ModifierKeys::shiftModifier);
         view.setCursor (96000);
         view.splitSelectedClip();
         check (starts (0) == cut && starts (1) == cut && starts (2) == whole && engine.session.getUndoDescription() == "Split Clips",
@@ -842,10 +842,10 @@ namespace
 
         view.setSnapping (false);
         view.setTool (MultitrackView::Tool::split);
-        mouse.click ({ x (120000), bodyY (2) }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ x (120000), bodyY (2) }, torq::ModifierKeys::shiftModifier);
         const auto at = engine.session.getState()->tracks[0].clips.size() == 2 ? starts (0)[1] : -1;
-        check (starts (0).size() == 2 && starts (2).size() == 2 && starts (2)[1] == at && starts (1) == whole && std::abs (at - 120000) <= (juce::int64) framesPerPixel,
-               "split: a Shift-click with the Split tool cuts every track there (at " + juce::String (at) + ")");
+        check (starts (0).size() == 2 && starts (2).size() == 2 && starts (2)[1] == at && starts (1) == whole && std::abs (at - 120000) <= (torq::int64) framesPerPixel,
+               "split: a Shift-click with the Split tool cuts every track there (at " + torq::String (at) + ")");
         view.setTool (MultitrackView::Tool::select);
         view.setSnapping (true);
     }
@@ -861,10 +861,10 @@ namespace
         initial.sampleRate = rate;
         initial.addTrack();
         initial.addTrack();
-        SessionEdits::addClip (initial, 0, juce::File ("/tmp/a.wav"), silence (48000), 0);
-        SessionEdits::addClip (initial, 0, juce::File ("/tmp/b.wav"), silence (48000), 48000);
-        SessionEdits::addClip (initial, 0, juce::File ("/tmp/c.wav"), silence (48000), 144000);
-        SessionEdits::addClip (initial, 1, juce::File ("/tmp/d.wav"), silence (48000), 144000);
+        SessionEdits::addClip (initial, 0, torq::File ("/tmp/a.wav"), silence (48000), 0);
+        SessionEdits::addClip (initial, 0, torq::File ("/tmp/b.wav"), silence (48000), 48000);
+        SessionEdits::addClip (initial, 0, torq::File ("/tmp/c.wav"), silence (48000), 144000);
+        SessionEdits::addClip (initial, 1, torq::File ("/tmp/d.wav"), silence (48000), 144000);
         initial.markers = { { 144000, 0, "Here" } };
         initial.tracks[0].volumeEnvelope.points = { { 168000, -6.0f } };
         engine.session.reset (initial, {});
@@ -876,11 +876,11 @@ namespace
         Mouse::settle();
 
         const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;   // zoomToFit shows at least 10 s
-        const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+        const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
         const auto bodyY = (float) (MultitrackView::rulerHeight + 60);
         const auto starts = [&] (int track)
         {
-            std::vector<juce::int64> v;
+            std::vector<torq::int64> v;
 
             for (const auto& c : engine.session.getState()->tracks[(size_t) track].clips)
                 v.push_back (c.position);
@@ -899,19 +899,19 @@ namespace
         };
 
         deleteB (SessionEdits::Ripple::off);
-        check (starts (0) == std::vector<juce::int64> { 0, 144000 } && starts (1) == std::vector<juce::int64> { 144000 }, "ripple: off, deleting a clip leaves the gap");
+        check (starts (0) == std::vector<torq::int64> { 0, 144000 } && starts (1) == std::vector<torq::int64> { 144000 }, "ripple: off, deleting a clip leaves the gap");
         engine.session.undo();
         Mouse::settle();
 
         deleteB (SessionEdits::Ripple::track);
-        check (starts (0) == std::vector<juce::int64> { 0, 96000 } && starts (1) == std::vector<juce::int64> { 144000 }
+        check (starts (0) == std::vector<torq::int64> { 0, 96000 } && starts (1) == std::vector<torq::int64> { 144000 }
                    && state()->markers[0].start == 144000 && state()->tracks[0].volumeEnvelope.points.back().frame == 120000,
                "ripple: Ripple Track moves the clips and envelope after it on its track back by its length, and nothing else");
         engine.session.undo();
         Mouse::settle();
 
         deleteB (SessionEdits::Ripple::allTracks);
-        check (starts (0) == std::vector<juce::int64> { 0, 96000 } && starts (1) == std::vector<juce::int64> { 96000 } && state()->markers[0].start == 96000,
+        check (starts (0) == std::vector<torq::int64> { 0, 96000 } && starts (1) == std::vector<torq::int64> { 96000 } && state()->markers[0].start == 96000,
                "ripple: Ripple All Tracks takes its time out of the session, other tracks and markers too");
         engine.session.undo();
         Mouse::settle();
@@ -922,7 +922,7 @@ namespace
         engine.session.apply (std::move (covered), "Move Clip");
         Mouse::settle();
         deleteB (SessionEdits::Ripple::allTracks);
-        check (starts (0) == std::vector<juce::int64> { 0, 144000 } && starts (1) == std::vector<juce::int64> { 48000 },
+        check (starts (0) == std::vector<torq::int64> { 0, 144000 } && starts (1) == std::vector<torq::int64> { 48000 },
                "ripple: Ripple All Tracks leaves time another track still plays over");
         engine.session.undo();
         engine.session.undo();
@@ -931,7 +931,7 @@ namespace
         view.setRipple (SessionEdits::Ripple::track);
         mouse.click ({ x (72000), bodyY });
         view.cutSelectedClip();
-        check (starts (0) == std::vector<juce::int64> { 0, 96000 } && engine.session.getUndoDescription() == "Cut Clip", "ripple: cutting a clip ripples too");
+        check (starts (0) == std::vector<torq::int64> { 0, 96000 } && engine.session.getUndoDescription() == "Cut Clip", "ripple: cutting a clip ripples too");
         engine.session.undo();
         Mouse::settle();
 
@@ -951,29 +951,29 @@ namespace
         const auto cut = range();   // where the drag landed, to the pixel
         const auto len = cut.getLength();
         view.setRipple (SessionEdits::Ripple::off);
-        const auto offDeleted = view.deleteRange (false) && starts (0) == std::vector<juce::int64> { 0, 48000, cut.getEnd(), 144000 }
-                             && starts (1) == std::vector<juce::int64> { 144000 } && engine.session.getUndoDescription() == "Delete Range"
+        const auto offDeleted = view.deleteRange (false) && starts (0) == std::vector<torq::int64> { 0, 48000, cut.getEnd(), 144000 }
+                             && starts (1) == std::vector<torq::int64> { 144000 } && engine.session.getUndoDescription() == "Delete Range"
                              && range() == cut;
         engine.session.undo();
         Mouse::settle();
 
         view.setRipple (SessionEdits::Ripple::track);
-        const auto trackDeleted = view.deleteRange (false) && starts (0) == std::vector<juce::int64> { 0, 48000, cut.getStart(), 144000 - len }
-                               && starts (1) == std::vector<juce::int64> { 144000 } && state()->markers[0].start == 144000
+        const auto trackDeleted = view.deleteRange (false) && starts (0) == std::vector<torq::int64> { 0, 48000, cut.getStart(), 144000 - len }
+                               && starts (1) == std::vector<torq::int64> { 144000 } && state()->markers[0].start == 144000
                                && range().isEmpty() && ! view.hasRangeForEdits();
         engine.session.undo();
         Mouse::settle();
 
         drawn = drawRange() && drawn && range() == cut;
         view.setRipple (SessionEdits::Ripple::allTracks);
-        const auto allDeleted = view.deleteRange (false) && starts (0) == std::vector<juce::int64> { 0, 48000, cut.getStart(), 144000 - len }
-                             && starts (1) == std::vector<juce::int64> { 144000 - len } && state()->markers[0].start == 144000 - len;
+        const auto allDeleted = view.deleteRange (false) && starts (0) == std::vector<torq::int64> { 0, 48000, cut.getStart(), 144000 - len }
+                             && starts (1) == std::vector<torq::int64> { 144000 - len } && state()->markers[0].start == 144000 - len;
         engine.session.undo();
         Mouse::settle();
 
         drawn = drawRange() && drawn;
         view.setRipple (SessionEdits::Ripple::track);
-        const auto cutRange = view.deleteRange (true) && starts (0) == std::vector<juce::int64> { 0, 48000, cut.getStart(), 144000 - len }
+        const auto cutRange = view.deleteRange (true) && starts (0) == std::vector<torq::int64> { 0, 48000, cut.getStart(), 144000 - len }
                            && engine.session.getUndoDescription() == "Cut Range" && view.canPaste();
         engine.session.undo();
         Mouse::settle();
@@ -1038,8 +1038,8 @@ void runMultitrackViewTests (AudioEngine& engine)
     SessionState initial;
     initial.sampleRate = rate;
     auto& track = initial.addTrack();
-    SessionEdits::addClip (initial, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-    SessionEdits::addClip (initial, 0, juce::File ("/tmp/b.wav"), silence (48000), 240000);
+    SessionEdits::addClip (initial, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+    SessionEdits::addClip (initial, 0, torq::File ("/tmp/b.wav"), silence (48000), 240000);
     const auto trackId = track.id;
     const auto clipA = initial.tracks[0].clips[0].id, clipB = initial.tracks[0].clips[1].id;
     engine.session.reset (initial, {});
@@ -1052,10 +1052,10 @@ void runMultitrackViewTests (AudioEngine& engine)
 
     // zoomToFit shows 10 s and a 5% margin across the timeline.
     const auto framesPerPixel = rate * 10.0 * 1.05 / timelineWidth;
-    const auto x = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
+    const auto x = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) ((double) frame / framesPerPixel); };
     const auto handleY = (float) MultitrackView::rulerHeight + 3.0f + 8.0f;     // the fade handles, in each clip's title bar
     const auto bodyY = (float) MultitrackView::rulerHeight + 60.0f;
-    const auto clip = [&] (juce::uint32 id) -> const SessionClip&
+    const auto clip = [&] (torq::uint32 id) -> const SessionClip&
     {
         const auto where = engine.session.getState()->findClip (id);
         return engine.session.getState()->tracks[(size_t) where->first].clips[(size_t) where->second];
@@ -1064,28 +1064,28 @@ void runMultitrackViewTests (AudioEngine& engine)
     // Drag A's fade-in handle half way along it: nothing to snap to there.
     mouse.drag ({ x (48000) + 4.0f, handleY }, { x (48000 + 48000), handleY });
     const auto fadeIn = clip (clipA).fadeIn;
-    check (std::abs (fadeIn - 48000) <= (juce::int64) framesPerPixel && engine.session.getUndoDescription() == "Clip Fade In",
-           "view: dragging a clip's fade-in handle sets its fade in (" + juce::String (fadeIn) + " frames, 48000 wanted)");
+    check (std::abs (fadeIn - 48000) <= (torq::int64) framesPerPixel && engine.session.getUndoDescription() == "Clip Fade In",
+           "view: dragging a clip's fade-in handle sets its fade in (" + torq::String (fadeIn) + " frames, 48000 wanted)");
 
     // Drag A's fade-out handle to 3 px past the cursor at 2.5 s: it snaps to the cursor exactly.
     view.setCursor (120000);
     mouse.drag ({ x (144000) - 4.0f, handleY }, { x (120000) + 3.0f, handleY });
     check (clip (clipA).fadeOut == 24000 && clip (clipA).fadeIn == fadeIn,
-           "view: a fade-out handle dragged near the cursor snaps to it (" + juce::String (clip (clipA).fadeOut) + " frames, 24000 wanted)");
+           "view: a fade-out handle dragged near the cursor snaps to it (" + torq::String (clip (clipA).fadeOut) + " frames, 24000 wanted)");
 
     // Move B so that its start comes 3 px after A's end: with snapping it butts up exactly.
-    const auto grab = juce::Point<float> (x (260000), bodyY);
+    const auto grab = torq::Point<float> (x (260000), bodyY);
     const auto offset = x (144000) + 3.0f - x (240000);
     mouse.drag (grab, grab.translated (offset, 0.0f));
     check (clip (clipB).position == 144000 && engine.session.getUndoDescription() == "Move Clip",
-           "view: a clip moved near another's end snaps to it (start " + juce::String (clip (clipB).position) + ", 144000 wanted)");
+           "view: a clip moved near another's end snaps to it (start " + torq::String (clip (clipB).position) + ", 144000 wanted)");
 
     engine.session.undo();
     Mouse::settle();
     view.setSnapping (false);
     mouse.drag (grab, grab.translated (offset, 0.0f));
-    check (clip (clipB).position != 144000 && std::abs (clip (clipB).position - 144000) < 4 * (juce::int64) framesPerPixel,
-           "view: with snapping off it lands where it is dropped (start " + juce::String (clip (clipB).position) + ")");
+    check (clip (clipB).position != 144000 && std::abs (clip (clipB).position - 144000) < 4 * (torq::int64) framesPerPixel,
+           "view: with snapping off it lands where it is dropped (start " + torq::String (clip (clipB).position) + ")");
     view.setSnapping (true);
     engine.session.undo();
     Mouse::settle();
@@ -1093,17 +1093,17 @@ void runMultitrackViewTests (AudioEngine& engine)
     // Option-drag copies B: B stays, the copy lands where it is dropped and is selected, in one
     // undo step. Option pressed during the drag copies too.
     {
-        const auto copyCursor = mouse.cursorAt (grab, juce::ModifierKeys::altModifier) == juce::MouseCursor (juce::MouseCursor::CopyingCursor)
-                             && mouse.cursorAt (grab) == juce::MouseCursor (juce::MouseCursor::DraggingHandCursor);
+        const auto copyCursor = mouse.cursorAt (grab, torq::ModifierKeys::altModifier) == torq::MouseCursor (torq::MouseCursor::CopyingCursor)
+                             && mouse.cursorAt (grab) == torq::MouseCursor (torq::MouseCursor::DraggingHandCursor);
         const auto copyTrack = engine.session.getState()->findClip (clipB)->first;
         const auto clipsOnTrack = [&] { return engine.session.getState()->tracks[(size_t) copyTrack].clips.size(); };
         const auto before = clipsOnTrack();
         const auto to = grab.translated (x (400000) - x (240000), 0.0f);
         view.setSnapping (false);
-        mouse.drag (grab, to, juce::ModifierKeys::altModifier);
+        mouse.drag (grab, to, torq::ModifierKeys::altModifier);
         const auto& copy = engine.session.getState()->tracks[(size_t) copyTrack].clips.back();
         const auto copied = clipsOnTrack() == before + 1 && clip (clipB).position == 240000 && copy.id != clipB
-                         && std::abs (copy.position - 400000) < 4 * (juce::int64) framesPerPixel && copy.length == clip (clipB).length
+                         && std::abs (copy.position - 400000) < 4 * (torq::int64) framesPerPixel && copy.length == clip (clipB).length
                          && view.isClipSelected (copy.id) && ! view.isClipSelected (clipB)
                          && engine.session.getUndoDescription() == "Copy Clip";
         engine.session.undo();
@@ -1111,10 +1111,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto undone = clipsOnTrack() == before && clip (clipB).position == 240000;
 
         // Option pressed only once the drag is under way.
-        const auto held = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto held = torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier);
         view.mouseDown (mouse.event (grab, grab, held, false));
         view.mouseDrag (mouse.event (grab.translated (20.0f, 0.0f), grab, held, true));
-        view.mouseDrag (mouse.event (to, grab, held.withFlags (juce::ModifierKeys::altModifier), true));
+        view.mouseDrag (mouse.event (to, grab, held.withFlags (torq::ModifierKeys::altModifier), true));
         view.mouseUp (mouse.event (to, grab, {}, true));
         Mouse::settle();
         const auto lateOption = clipsOnTrack() == before + 1 && clip (clipB).position == 240000;
@@ -1138,7 +1138,7 @@ void runMultitrackViewTests (AudioEngine& engine)
     mouse.drag (grab, grab.translated (overlapOffset, 0.0f));
     check (clip (clipB).position == 120000 && clip (clipB).fadeIn == 24000 && clip (clipA).fadeOut == 24000
                && clip (clipA).fadeIn == fadeIn && engine.session.getUndoDescription() == "Move Clip",
-           "view: a clip moved over another's end crossfades with it (fade in " + juce::String (clip (clipB).fadeIn) + ", 24000 wanted)");
+           "view: a clip moved over another's end crossfades with it (fade in " + torq::String (clip (clipB).fadeIn) + ", 24000 wanted)");
 
     engine.session.undo();
     Mouse::settle();
@@ -1155,7 +1155,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
     for (auto y = (float) MultitrackView::rulerHeight; y < (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight); y += 1.0f)
     {
-        if (mouse.cursorAt ({ pointX, y }) == juce::MouseCursor (juce::MouseCursor::CrosshairCursor))
+        if (mouse.cursorAt ({ pointX, y }) == torq::MouseCursor (torq::MouseCursor::CrosshairCursor))
         {
             lineY = y + 5.0f;   // the first row within 5 px of the line, so the line is 5 px below
             break;
@@ -1166,24 +1166,24 @@ void runMultitrackViewTests (AudioEngine& engine)
 
     mouse.click ({ pointX, lineY });
     auto points = engine.session.getState()->tracks[0].volumeEnvelope.points;
-    check (points.size() == 1 && points[0].value == 0.0f && std::abs (points[0].frame - 400000) <= (juce::int64) framesPerPixel
+    check (points.size() == 1 && points[0].value == 0.0f && std::abs (points[0].frame - 400000) <= (torq::int64) framesPerPixel
                && engine.session.getUndoDescription() == "Add Envelope Point",
            "view: a click on the line adds a point at the track's volume, where it was clicked");
 
     mouse.drag ({ pointX, lineY }, { pointX, lineY + 25.0f });
     points = engine.session.getState()->tracks[0].volumeEnvelope.points;
     check (points.size() == 1 && points[0].value < -3.0f && engine.session.getUndoDescription() == "Move Envelope Point",
-           "view: dragging the point down lowers it (" + juce::String (points.empty() ? 0.0f : points[0].value, 1) + " dB)");
+           "view: dragging the point down lowers it (" + torq::String (points.empty() ? 0.0f : points[0].value, 1) + " dB)");
 
     const auto pointY = lineY + 25.0f;
-    check (mouse.cursorAt ({ pointX, pointY }) == juce::MouseCursor (juce::MouseCursor::DraggingHandCursor),
+    check (mouse.cursorAt ({ pointX, pointY }) == torq::MouseCursor (torq::MouseCursor::DraggingHandCursor),
            "view: the point shows a hand under the mouse");
 
     // With Option held the pointer says a click deletes: the delete pointer over the point, a plain
     // arrow on the line, where an Option-click does nothing (a near miss adds no point).
-    const auto optionHeld = juce::ModifierKeys (juce::ModifierKeys::altModifier);
+    const auto optionHeld = torq::ModifierKeys (torq::ModifierKeys::altModifier);
     check (mouse.cursorAt ({ pointX, pointY }, optionHeld) == MultitrackView::getDeletePointCursor()
-               && mouse.cursorAt ({ pointX, pointY }) == juce::MouseCursor (juce::MouseCursor::DraggingHandCursor),
+               && mouse.cursorAt ({ pointX, pointY }) == torq::MouseCursor (torq::MouseCursor::DraggingHandCursor),
            "view: with Option held, the pointer over a point is the delete pointer, and the hand again without it");
 
     const auto pointsBefore = engine.session.getState()->tracks[0].volumeEnvelope.points.size();
@@ -1191,13 +1191,13 @@ void runMultitrackViewTests (AudioEngine& engine)
     auto lineAt = -1.0f;
 
     for (auto y = (float) MultitrackView::rulerHeight; y < (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight); y += 1.0f)
-        if (mouse.cursorAt ({ x (100000), y }) == juce::MouseCursor (juce::MouseCursor::CrosshairCursor))
+        if (mouse.cursorAt ({ x (100000), y }) == torq::MouseCursor (torq::MouseCursor::CrosshairCursor))
         {
             lineAt = y + 3.0f;
             break;
         }
 
-    check (lineAt > 0.0f && mouse.cursorAt ({ x (100000), lineAt }, optionHeld) == juce::MouseCursor (juce::MouseCursor::NormalCursor),
+    check (lineAt > 0.0f && mouse.cursorAt ({ x (100000), lineAt }, optionHeld) == torq::MouseCursor (torq::MouseCursor::NormalCursor),
            "view: with Option held, the pointer on the line between points is a plain arrow");
     mouse.click ({ x (100000), lineAt }, optionHeld);
     check (engine.session.getState()->tracks[0].volumeEnvelope.points.size() == pointsBefore && engine.session.getUndoDescription() == undoBefore,
@@ -1210,7 +1210,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         mouse.click ({ x (100000), lineAt });
         const auto addedSelected = volumeCount() == pointsBefore + 1 && view.getNumSelectedPoints() == 1
                                 && engine.session.getUndoDescription() == "Add Envelope Point";
-        mouse.click ({ pointX, pointY }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ pointX, pointY }, torq::ModifierKeys::shiftModifier);
         const auto shiftAdded = view.getNumSelectedPoints() == 2 && volumeCount() == pointsBefore + 1;
         const auto deleted = view.deleteSelectedPoints() && volumeCount() == pointsBefore - 1
                           && engine.session.getUndoDescription() == "Delete 2 Envelope Points" && ! view.hasSelectedPoints();
@@ -1225,7 +1225,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         // are never deleted.
         mouse.click ({ pointX, pointY });
         const auto clickSelects = view.getNumSelectedPoints() == 1 && volumeCount() == pointsBefore;
-        mouse.click ({ pointX, pointY }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ pointX, pointY }, torq::ModifierKeys::shiftModifier);
         const auto shiftRemoves = ! view.hasSelectedPoints();
         mouse.click ({ pointX, pointY });
         view.showEnvelope (trackId, std::nullopt);
@@ -1262,7 +1262,7 @@ void runMultitrackViewTests (AudioEngine& engine)
     };
     const std::vector<AutomationPoint> wanted { { 50000, 0.0f }, { 50000, 0.0f }, { 60000, -12.0f }, { 80000, -12.0f }, { 90000, -3.0f }, { 94800, 0.0f } };
     check (volumePoints() == wanted && engine.session.getUndoDescription() == "Write Volume Automation",
-           "view: a pass of automation is written as the play position moves (" + juce::String ((int) points.size()) + " points, 6 wanted)");
+           "view: a pass of automation is written as the play position moves (" + torq::String ((int) points.size()) + " points, 6 wanted)");
 
     view.startAutomationPass (trackId, AutomationParameter::volume, 120000, -6.0f);
     view.continueAutomationPass (trackId, AutomationParameter::volume, 130000, -6.0f);
@@ -1288,20 +1288,20 @@ void runMultitrackViewTests (AudioEngine& engine)
 
     for (int py = MultitrackView::rulerHeight; py < MultitrackView::rulerHeight + MultitrackView::trackHeight; ++py)
         for (int px = MultitrackView::headerWidth; px < image.getWidth(); ++px)
-            if (image.getPixelAt (px, py) == juce::Colour (0xffff9de0))
+            if (image.getPixelAt (px, py) == torq::Colour (0xffff9de0))
                 ++envelopePixels;
 
-    check (envelopePixels > 50, "view: draws the pan envelope over the lane (" + juce::String (envelopePixels) + " pixels of its colour)");
+    check (envelopePixels > 50, "view: draws the pan envelope over the lane (" + torq::String (envelopePixels) + " pixels of its colour)");
 
     // An effect's parameter: Apple's AUDelay on the track, its first parameter's envelope shown.
     // A click on the line adds a point at the parameter's current value.
-    juce::AudioPluginFormat* au = nullptr;
+    torq::AudioPluginFormat* au = nullptr;
 
     for (auto* f : engine.pluginFormatManager.getFormats())
         if (f->getName() == "AudioUnit")
             au = f;
 
-    juce::OwnedArray<juce::PluginDescription> types;
+    torq::OwnedArray<torq::PluginDescription> types;
 
     if (au != nullptr)
         au->findAllTypesForFile (types, "AudioUnit:Effects/aufx,dely,appl");
@@ -1309,7 +1309,7 @@ void runMultitrackViewTests (AudioEngine& engine)
     if (types.size() == 1)
     {
         auto added = false;
-        engine.addTrackPlugin (trackId, *types[0], [&] (const juce::String&) { added = true; });
+        engine.addTrackPlugin (trackId, *types[0], [&] (const torq::String&) { added = true; });
         TestUtils::runUntil ([&] { return added; }, 30000);
         const auto slotId = engine.getTrackEffects().getSlotId (trackId, 0);
         auto* plugin = engine.getTrackEffects().getPlugin (trackId, 0);
@@ -1324,7 +1324,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
             for (auto y = (float) MultitrackView::rulerHeight; y < (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight); y += 1.0f)
             {
-                if (mouse.cursorAt ({ pointX, y }) == juce::MouseCursor (juce::MouseCursor::CrosshairCursor))
+                if (mouse.cursorAt ({ pointX, y }) == torq::MouseCursor (torq::MouseCursor::CrosshairCursor))
                 {
                     effectLineY = y + 5.0f;
                     break;
@@ -1341,7 +1341,7 @@ void runMultitrackViewTests (AudioEngine& engine)
             auto effectPixels = 0;
             // A level line is antialiased across two rows, blending it with the lane, so count
             // pixels of its yellow-green hue (green over red over blue; the clips are teal).
-            const auto yellowGreen = [] (juce::Colour c)
+            const auto yellowGreen = [] (torq::Colour c)
             {
                 return (int) c.getGreen() > (int) c.getRed() + 20 && (int) c.getRed() > (int) c.getBlue() + 20;
             };
@@ -1351,14 +1351,14 @@ void runMultitrackViewTests (AudioEngine& engine)
                     if (yellowGreen (effectImage.getPixelAt (px, py)))
                         ++effectPixels;
 
-            check (effectPixels > 50, "view: draws the effect parameter's envelope (" + juce::String (effectPixels) + " pixels of its hue)");
+            check (effectPixels > 50, "view: draws the effect parameter's envelope (" + torq::String (effectPixels) + " pixels of its hue)");
 
             // Writing it from the effect's window: grabbed at 0.3 while playing at 10000, turned to
             // 0.6 by 20000, let go. Without playback a grab writes nothing.
             const auto clicked = engine.session.getState()->tracks[0].envelope (target).points;
             using Kind = TrackEffects::ParameterTouch::Kind;
             // No message loop between touches: with the player stopped, the view's timer would end the pass.
-            const auto touch = [&] (Kind kind, float value, std::optional<juce::int64> frame)
+            const auto touch = [&] (Kind kind, float value, std::optional<torq::int64> frame)
             {
                 view.effectParameterTouched ({ kind, trackId, slotId, parameterId, value }, frame);
             };
@@ -1390,7 +1390,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState withTakes;
         withTakes.sampleRate = rate;
         withTakes.addTrack();
-        const auto id = SessionEdits::recordTakes (withTakes, 0, juce::File ("/tmp/takes.wav"), silence (96000), 48000, 24000, { 0, 24000, 48000 });
+        const auto id = SessionEdits::recordTakes (withTakes, 0, torq::File ("/tmp/takes.wav"), silence (96000), 48000, 24000, { 0, 24000, 48000 });
         engine.session.reset (withTakes, {});
         Mouse::settle();
         view.chooseTake (id, 0);
@@ -1415,7 +1415,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.setArmed (three, true);
         view.setArmed (one, true);
         view.setArmed (bus, true);
-        check (view.getArmedTracks() == std::vector<juce::uint32> { one, three } && ! view.isArmed (two) && ! view.isArmed (bus),
+        check (view.getArmedTracks() == std::vector<torq::uint32> { one, three } && ! view.isArmed (two) && ! view.isArmed (bus),
                "view: several tracks can be armed at once, in the session's order; a bus can't");
 
         view.setTrackInput (one, { 2, 2 });
@@ -1427,7 +1427,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionEdits::removeTrack (without, 2);
         engine.session.apply (std::move (without), "Delete Track");
         Mouse::settle();
-        check (view.getArmedTracks() == std::vector<juce::uint32> { one }, "view: a deleted track is no longer armed");
+        check (view.getArmedTracks() == std::vector<torq::uint32> { one }, "view: a deleted track is no longer armed");
 
         view.setArmed (one, false);
     }
@@ -1439,7 +1439,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         timed.sampleRate = rate;
         timed.tempo = 100.0;
         timed.addTrack();
-        SessionEdits::addClip (timed, 0, juce::File ("/tmp/beat.wav"), silence (48000), 48000);
+        SessionEdits::addClip (timed, 0, torq::File ("/tmp/beat.wav"), silence (48000), 48000);
         const auto id = timed.tracks[0].clips[0].id;
         engine.session.reset (timed, {});
         view.setTimeSelection ({});
@@ -1459,8 +1459,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         Mouse::settle();
 
         check (onBeat == 57600 && inSeconds != 57600 && view.isSnapping(),
-               "view: in bars and beats a dragged clip snaps to the beat (" + juce::String (onBeat) + "), not otherwise ("
-                   + juce::String (inSeconds) + ")");
+               "view: in bars and beats a dragged clip snaps to the beat (" + torq::String (onBeat) + "), not otherwise ("
+                   + torq::String (inSeconds) + ")");
     }
 
     // Markers on the session's time: added at the cursor and over the time range, gone to, clicked,
@@ -1469,7 +1469,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState marked;
         marked.sampleRate = rate;
         marked.addTrack();
-        SessionEdits::addClip (marked, 0, juce::File ("/tmp/marked.wav"), silence (96000), 48000);
+        SessionEdits::addClip (marked, 0, torq::File ("/tmp/marked.wav"), silence (96000), 48000);
         const auto id = marked.tracks[0].clips[0].id;
         engine.session.reset (marked, {});
         view.setTimeSelection ({});
@@ -1487,13 +1487,13 @@ void runMultitrackViewTests (AudioEngine& engine)
                "view: Add Marker marks the cursor, or makes a region of the time range, as undo steps");
 
         view.setCursor (0);
-        std::vector<juce::int64> stops;
+        std::vector<torq::int64> stops;
 
         while (view.goToMarker (true))
             stops.push_back (view.getCursor());
 
         view.goToMarker (false);
-        check (stops == std::vector<juce::int64> { 200000, 300000, 360000 } && view.getCursor() == 300000,
+        check (stops == std::vector<torq::int64> { 200000, 300000, 360000 } && view.getCursor() == 300000,
                "view: Next Marker stops at each marker and region edge, Previous Marker goes back");
 
         const auto laneY = (float) MultitrackView::timeRulerHeight + (float) MultitrackView::markerLaneHeight * 0.5f;
@@ -1501,9 +1501,9 @@ void runMultitrackViewTests (AudioEngine& engine)
         mouse.click ({ x (200000) + 2.0f, laneY });
         const auto clickedMarker = view.getCursor();
         mouse.click ({ x (330000), laneY });
-        check (clickedMarker == 200000 && view.getCursor() == 300000 && view.getTimeSelection() == juce::Range<juce::int64> (300000, 360000)
+        check (clickedMarker == 200000 && view.getCursor() == 300000 && view.getTimeSelection() == torq::Range<torq::int64> (300000, 360000)
                    && engine.session.getUndoDescription() == "Add Region 01"
-                   && mouse.cursorAt ({ x (200000), laneY }) == juce::MouseCursor::DraggingHandCursor,
+                   && mouse.cursorAt ({ x (200000), laneY }) == torq::MouseCursor::DraggingHandCursor,
                "view: clicking a marker moves the cursor to it, clicking a region selects it, and neither is an edit");
 
         // Grabbed 2 px right of its flag and dropped 3 px past the clip's end: it snaps to the end.
@@ -1512,11 +1512,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         markers = engine.session.getState()->markers;
         check (markers[0].start == 144000 && markers[0].name == "Marker 01" && markers[1].start == 300000 && view.getCursor() == 144000
                    && engine.session.getUndoDescription() == "Move Marker 01",
-               "view: a dragged marker snaps to a clip's end, as an undo step (" + juce::String (markers[0].start) + ")");
+               "view: a dragged marker snaps to a clip's end, as an undo step (" + torq::String (markers[0].start) + ")");
 
         // A clip moved so its start comes 3 px after the region's start snaps to it; without the
         // markers it lands where it is dropped.
-        const auto clipGrab = juce::Point<float> (x (60000), bodyY);
+        const auto clipGrab = torq::Point<float> (x (60000), bodyY);
         const auto toRegion = x (300000) + 3.0f - x (48000);
         mouse.drag (clipGrab, clipGrab.translated (toRegion, 0.0f));
         const auto onRegion = clip (id).position;
@@ -1528,8 +1528,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         mouse.drag (clipGrab, clipGrab.translated (toRegion, 0.0f));
         const auto withoutMarkers = clip (id).position;
         check (onRegion == 300000 && withoutMarkers != 300000,
-               "view: a clip dragged near a region's start snaps to it (" + juce::String (onRegion) + "), and not without it ("
-                   + juce::String (withoutMarkers) + ")");
+               "view: a clip dragged near a region's start snaps to it (" + torq::String (onRegion) + "), and not without it ("
+                   + torq::String (withoutMarkers) + ")");
         engine.session.undo();
         engine.session.undo();
         Mouse::settle();
@@ -1546,7 +1546,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         // Session files keep them, sorted, at their frames.
         auto saved = *engine.session.getState();
         saved.markers = { { 5000000000, 0, "Late" }, { 300000, 60000, "Chorus" }, { 300000, 0, "Drop" } };
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (saved, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
@@ -1567,11 +1567,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         Mouse::settle();
         const auto lastClipEnd = engine.session.getState()->getLength();
         view.setCursor (50000);
-        const auto middle = view.selectBetweenMarkers() && view.getTimeSelection() == juce::Range<juce::int64> (30000, 60000);
+        const auto middle = view.selectBetweenMarkers() && view.getTimeSelection() == torq::Range<torq::int64> (30000, 60000);
         view.setCursor (100000);
-        const auto toEnd = view.selectBetweenMarkers() && view.getTimeSelection() == juce::Range<juce::int64> (80000, lastClipEnd);
+        const auto toEnd = view.selectBetweenMarkers() && view.getTimeSelection() == torq::Range<torq::int64> (80000, lastClipEnd);
         view.setCursor (10000);
-        const auto fromStart = view.selectBetweenMarkers() && view.getTimeSelection() == juce::Range<juce::int64> (0, 30000);
+        const auto fromStart = view.selectBetweenMarkers() && view.getTimeSelection() == torq::Range<torq::int64> (0, 30000);
         view.setTimeSelection ({});
         view.setCursor (lastClipEnd + 1000);
         const auto pastEnd = ! view.selectBetweenMarkers() && view.getTimeSelection().isEmpty();
@@ -1581,7 +1581,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         // Select Region at Cursor: the chorus from inside it; nothing in the verse, which is a point.
         view.setCursor (70000);
-        const auto inRegion = view.selectRegionAtCursor() && view.getTimeSelection() == juce::Range<juce::int64> (60000, 80000);
+        const auto inRegion = view.selectRegionAtCursor() && view.getTimeSelection() == torq::Range<torq::int64> (60000, 80000);
         view.setTimeSelection ({});
         view.setCursor (40000);
         check (inRegion && ! view.selectRegionAtCursor() && view.getTimeSelection().isEmpty() && engine.session.getUndoDescription() == "Markers",
@@ -1632,7 +1632,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto wasSnapping = view.isSnapping();
         const auto doubleClick = [&] (float atX)
         {
-            const juce::Point<float> at { atX, laneY };
+            const torq::Point<float> at { atX, laneY };
             view.mouseDoubleClick (mouse.event (at, at, {}, false));
             Mouse::settle();
         };
@@ -1648,7 +1648,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         check (plain.size() == 3 && plain[2].name == "Marker 01" && std::abs (plain[2].start - 100000) <= 1000 && ! plain[2].isRegion()
                    && plainStep == "Add Marker 01" && snappedMarkers.size() == 4 && snappedMarkers[3].start == 144000
                    && snappedMarkers[3].name == "Marker 02",
-               "view: double-clicking an empty spot in the marker lane adds a marker there (" + juce::String (plain.size() == 3 ? plain[2].start : -1)
+               "view: double-clicking an empty spot in the marker lane adds a marker there (" + torq::String (plain.size() == 3 ? plain[2].start : -1)
                    + "), snapped to a clip's end with snapping on, as undo steps");
         engine.session.undo();
         engine.session.undo();
@@ -1673,10 +1673,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.setTimeSelection ({});
         Mouse::settle();
         const auto picture = view.createComponentSnapshot (view.getLocalBounds());
-        const auto flagX = juce::roundToInt (x (100000)) + 2;
+        const auto flagX = torq::roundToInt (x (100000)) + 2;
         const auto laneMid = MultitrackView::timeRulerHeight + MultitrackView::markerLaneHeight / 2;
-        const auto drawn = picture.getPixelAt (flagX, laneMid) == juce::Colour (TrackColours::palette[1].argb)
-                           && TrackColours::of (nowMarkers[1]) == juce::Colour (0xff58a6ff) && TrackColours::of (Marker { 1, 0, "p" }) == juce::Colour (0xffff8a3d);
+        const auto drawn = picture.getPixelAt (flagX, laneMid) == torq::Colour (TrackColours::palette[1].argb)
+                           && TrackColours::of (nowMarkers[1]) == torq::Colour (0xff58a6ff) && TrackColours::of (Marker { 1, 0, "p" }) == torq::Colour (0xffff8a3d);
 
         const auto moved = MarkerEdits::afterReplace (nowMarkers, 0, 1000, 0);
         const auto cropped = MarkerEdits::afterCrop (nowMarkers, 150000, 260000);
@@ -1685,7 +1685,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         auto colouredFile = *engine.session.getState();
         colouredFile.markers[1].colour = 7;
-        const auto colourFile = juce::File::createTempFile (".tqsession");
+        const auto colourFile = torq::File::createTempFile (".tqsession");
         const auto colourError = SessionFile::save (colouredFile, colourFile);
         const auto colourLoaded = SessionFile::load (colourFile, engine.formatManager);
         auto text = colourFile.loadFileAsString();
@@ -1705,7 +1705,7 @@ void runMultitrackViewTests (AudioEngine& engine)
     // Clip gain: normalizing to the peak of the part a clip plays, its limits, and Command-dragging.
     {
         // Two channels of a slow sine, with a louder spike outside the part the clip plays.
-        juce::AudioBuffer<float> b (2, 96000);
+        torq::AudioBuffer<float> b (2, 96000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -1714,28 +1714,28 @@ void runMultitrackViewTests (AudioEngine& engine)
         }
 
         b.setSample (0, 100, 0.99f);
-        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (juce::AudioBuffer<float> (b)), 0, 96000 } };
+        std::vector<AudioSnapshot::Segment> segments { { std::make_shared<const AudioBlock> (torq::AudioBuffer<float> (b)), 0, 96000 } };
         auto audio = std::make_shared<const AudioSnapshot> (2, std::move (segments));
 
         SessionState gained;
         gained.sampleRate = rate;
         gained.addTrack();
-        const auto id = SessionEdits::addClip (gained, 0, juce::File ("/tmp/gain.wav"), audio, 48000);
+        const auto id = SessionEdits::addClip (gained, 0, torq::File ("/tmp/gain.wav"), audio, 48000);
         SessionEdits::trimClip (gained, id, 48000 + 1000, 48000 + 96000);
 
         auto peak = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 1000; i < 96000; ++i)
-                peak = juce::jmax (peak, std::abs (b.getSample (ch, i)));
+                peak = torq::jmax (peak, std::abs (b.getSample (ch, i)));
 
         auto normalized = gained;
         const auto changed = SessionEdits::normalizeClip (normalized, id, -1.0f);
         const auto& c = normalized.tracks[0].clips[0];
-        const auto normalGain = -1.0f - juce::Decibels::gainToDecibels (peak, -1000.0f);
-        check (changed && juce::exactlyEqual (c.gainDb, normalGain) && normalGain > 5.9f && normalGain < 6.0f,
+        const auto normalGain = -1.0f - torq::Decibels::gainToDecibels (peak, -1000.0f);
+        check (changed && torq::exactlyEqual (c.gainDb, normalGain) && normalGain > 5.9f && normalGain < 6.0f,
                "clip gain: normalizing sets the gain from the loudest sample the clip plays, not what it leaves out ("
-                   + juce::String (c.gainDb, 3) + " dB)");
+                   + torq::String (c.gainDb, 3) + " dB)");
 
         auto silent = gained;
         silent.tracks[0].clips[0].audio = silence (96000);
@@ -1743,28 +1743,28 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionEdits::setClipGain (limited, id, 40.0f);
         const auto high = limited.tracks[0].clips[0].gainDb;
         SessionEdits::setClipGain (limited, id, -200.0f);
-        check (! SessionEdits::normalizeClip (silent, id, 0.0f) && juce::exactlyEqual (silent.tracks[0].clips[0].gainDb, 0.0f)
-                   && juce::exactlyEqual (high, SessionClip::maxGainDb) && juce::exactlyEqual (limited.tracks[0].clips[0].gainDb, SessionClip::minGainDb)
+        check (! SessionEdits::normalizeClip (silent, id, 0.0f) && torq::exactlyEqual (silent.tracks[0].clips[0].gainDb, 0.0f)
+                   && torq::exactlyEqual (high, SessionClip::maxGainDb) && torq::exactlyEqual (limited.tracks[0].clips[0].gainDb, SessionClip::minGainDb)
                    && ! SessionEdits::setClipGain (limited, 9999, 1.0f),
                "clip gain: a silent clip is left alone, and the gain stays within its limits");
 
         // Command-dragged 20 px up and then 8 px down from where it started: +5 dB, then -2 dB.
         engine.session.reset (gained, {});
         Mouse::settle();
-        const auto at = juce::Point<float> (x (100000), bodyY);
-        mouse.drag (at, at.translated (0.0f, -20.0f), juce::ModifierKeys::commandModifier);
+        const auto at = torq::Point<float> (x (100000), bodyY);
+        mouse.drag (at, at.translated (0.0f, -20.0f), torq::ModifierKeys::commandModifier);
         const auto up = engine.session.getState()->tracks[0].clips[0].gainDb;
         const auto upDescription = engine.session.getUndoDescription();
         const auto upPosition = engine.session.getState()->tracks[0].clips[0].position;
         engine.session.undo();
         Mouse::settle();
-        mouse.drag (at, at.translated (30.0f, 8.0f), juce::ModifierKeys::commandModifier);
+        mouse.drag (at, at.translated (30.0f, 8.0f), torq::ModifierKeys::commandModifier);
         const auto down = engine.session.getState()->tracks[0].clips[0];
-        check (juce::exactlyEqual (up, 5.0f) && upDescription == "Clip Gain" && upPosition == 49000 && juce::exactlyEqual (down.gainDb, -2.0f)
+        check (torq::exactlyEqual (up, 5.0f) && upDescription == "Clip Gain" && upPosition == 49000 && torq::exactlyEqual (down.gainDb, -2.0f)
                    && down.position == 49000
-                   && mouse.cursorAt (at) == juce::MouseCursor::DraggingHandCursor,
+                   && mouse.cursorAt (at) == torq::MouseCursor::DraggingHandCursor,
                "view: Command-dragging a clip up or down changes its gain by 0.25 dB a pixel, without moving it ("
-                   + juce::String (up, 2) + ", " + juce::String (down.gainDb, 2) + ")");
+                   + torq::String (up, 2) + ", " + torq::String (down.gainDb, 2) + ")");
     }
 
     // Copying, pasting and duplicating clips: copies share the audio, keep gain and fades, and
@@ -1774,8 +1774,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         copying.sampleRate = rate;
         copying.addTrack();
         copying.addTrack();
-        const auto a = SessionEdits::addClip (copying, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-        SessionEdits::addClip (copying, 1, juce::File ("/tmp/long.wav"), silence (200000), 0);
+        const auto a = SessionEdits::addClip (copying, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+        SessionEdits::addClip (copying, 1, torq::File ("/tmp/long.wav"), silence (200000), 0);
         SessionEdits::setClipGain (copying, a, 3.0f);
         SessionEdits::setClipFades (copying, a, 1000, 2000);
         engine.session.reset (copying, {});
@@ -1784,7 +1784,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto laneY = [] (int lane) { return (float) (MultitrackView::rulerHeight + lane * MultitrackView::trackHeight) + 60.0f; };
         const auto same = [] (const SessionClip& c, const SessionClip& o)
         {
-            return c.audio == o.audio && c.offset == o.offset && c.length == o.length && juce::exactlyEqual (c.gainDb, o.gainDb)
+            return c.audio == o.audio && c.offset == o.offset && c.length == o.length && torq::exactlyEqual (c.gainDb, o.gainDb)
                 && c.fadeIn == o.fadeIn && c.fadeOut == o.fadeOut && c.name == o.name;
         };
 
@@ -1846,16 +1846,16 @@ void runMultitrackViewTests (AudioEngine& engine)
         several.addTrack();
         several.addTrack();
         several.addTrack();
-        const auto a = SessionEdits::addClip (several, 0, juce::File ("/tmp/a.wav"), silence (48000), 48000);
-        const auto b = SessionEdits::addClip (several, 1, juce::File ("/tmp/b.wav"), silence (48000), 120000);
-        const auto c = SessionEdits::addClip (several, 2, juce::File ("/tmp/c.wav"), silence (48000), 0);
+        const auto a = SessionEdits::addClip (several, 0, torq::File ("/tmp/a.wav"), silence (48000), 48000);
+        const auto b = SessionEdits::addClip (several, 1, torq::File ("/tmp/b.wav"), silence (48000), 120000);
+        const auto c = SessionEdits::addClip (several, 2, torq::File ("/tmp/c.wav"), silence (48000), 0);
         engine.session.reset (several, {});
         view.setTimeSelection ({});
         Mouse::settle();
         const auto laneY = [] (int lane) { return (float) (MultitrackView::rulerHeight + lane * MultitrackView::trackHeight) + 60.0f; };
-        const auto shift = juce::ModifierKeys::shiftModifier;
-        const auto positionOf = [&] (juce::uint32 id) { return clip (id).position; };
-        const auto trackOf = [&] (juce::uint32 id) { return engine.session.getState()->findClip (id)->first; };
+        const auto shift = torq::ModifierKeys::shiftModifier;
+        const auto positionOf = [&] (torq::uint32 id) { return clip (id).position; };
+        const auto trackOf = [&] (torq::uint32 id) { return engine.session.getState()->findClip (id)->first; };
 
         mouse.click ({ x (70000), laneY (0) });
         mouse.click ({ x (140000), laneY (1) }, shift);
@@ -1864,8 +1864,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         mouse.click ({ x (70000), laneY (0) }, shift);
         const auto justB = view.getSelectedClips();
         mouse.click ({ x (70000), laneY (0) }, shift);
-        check (both == std::vector<juce::uint32> { a, b } && primary == b && justB == std::vector<juce::uint32> { b }
-                   && view.getSelectedClips() == std::vector<juce::uint32> { a, b } && ! view.isClipSelected (c),
+        check (both == std::vector<torq::uint32> { a, b } && primary == b && justB == std::vector<torq::uint32> { b }
+                   && view.getSelectedClips() == std::vector<torq::uint32> { a, b } && ! view.isClipSelected (c),
                "selection: Shift-click adds a clip to the selection and takes it out again");
 
         // Dragging one of them moves both by the same time, each on its own track.
@@ -1874,7 +1874,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto movedA = positionOf (a) - 48000, movedB = positionOf (b) - 120000;
         check (movedA > 0 && movedA == movedB && trackOf (a) == 0 && trackOf (b) == 1 && positionOf (c) == 0
                    && engine.session.getUndoDescription() == "Move Clip",
-               "selection: dragging a selected clip moves every selected clip in time by the same amount (" + juce::String (movedA) + ")");
+               "selection: dragging a selected clip moves every selected clip in time by the same amount (" + torq::String (movedA) + ")");
         engine.session.undo();
         Mouse::settle();
 
@@ -1927,8 +1927,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({});
         check (std::abs (shownFrames.getStart() - 93600.0) < 1.0e-6 && std::abs (shownFrames.getEnd() - 194400.0) < 1.0e-6
                    && view.getVisibleFrames() == shownFrames,
-               "view: Zoom to Time Range shows the range with a margin either side (" + juce::String (shownFrames.getStart(), 1) + " to "
-                   + juce::String (shownFrames.getEnd(), 1) + "); an empty range changes nothing");
+               "view: Zoom to Time Range shows the range with a margin either side (" + torq::String (shownFrames.getStart(), 1) + " to "
+                   + torq::String (shownFrames.getEnd(), 1) + "); an empty range changes nothing");
     }
 
     // Moving tracks: the edit, the undo step, and dragging a header by its background.
@@ -1941,7 +1941,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         const auto names = [] (const SessionState& st)
         {
-            juce::StringArray result;
+            torq::StringArray result;
 
             for (auto& t : st.tracks)
                 result.add (t.name);
@@ -1968,10 +1968,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         check (moved == "Four One Two Three" && selected == 0 && names (*engine.session.getState()) == "One Two Three Four",
                "tracks: Move Track is an undo step, and the moved track stays selected");
 
-        // The header's background, below its controls: drag the first track down to the third lane.
-        const auto background = juce::Point<float> (6.0f, (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight) - 3.0f);
+        // The header's background, below its controls (above the 6 px bottom-edge lane height grip):
+        // drag the first track down to the third lane.
+        const auto background = torq::Point<float> (6.0f, (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight) - 10.0f);
         // The view isn't on screen here, so look through the header area's children for it.
-        juce::Component* header = nullptr;
+        torq::Component* header = nullptr;
 
         for (auto* area : view.getChildren())
             for (auto* child : area->getChildren())
@@ -1982,14 +1983,14 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         if (isHeader)
         {
-            const auto event = [&] (juce::Point<float> at, bool dragged)
+            const auto event = [&] (torq::Point<float> at, bool dragged)
             {
-                const auto now = juce::Time::getCurrentTime();
+                const auto now = torq::Time::getCurrentTime();
                 const auto local = header->getLocalPoint (&view, at), pressed = header->getLocalPoint (&view, background);
-                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), local, juce::ModifierKeys::leftButtonModifier,
-                                         juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
-                                         juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
-                                         juce::MouseInputSource::defaultTiltY, header, header, now, pressed, now, 1, dragged);
+                return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), local, torq::ModifierKeys::leftButtonModifier,
+                                         torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                         torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                         torq::MouseInputSource::defaultTiltY, header, header, now, pressed, now, 1, dragged);
             };
             const auto target = background.translated (0.0f, 2.0f * MultitrackView::trackHeight);
             header->mouseDown (event (background, false));
@@ -2009,8 +2010,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         nudged.sampleRate = rate;
         nudged.addTrack();
         nudged.addTrack();
-        const auto a = SessionEdits::addClip (nudged, 0, juce::File ("/tmp/a.wav"), silence (48000), 48000);
-        const auto b = SessionEdits::addClip (nudged, 1, juce::File ("/tmp/b.wav"), silence (48000), 120000);
+        const auto a = SessionEdits::addClip (nudged, 0, torq::File ("/tmp/a.wav"), silence (48000), 48000);
+        const auto b = SessionEdits::addClip (nudged, 1, torq::File ("/tmp/b.wav"), silence (48000), 120000);
         engine.session.reset (nudged, {});
         view.setShowBars (false);
         view.setTimeSelection ({});
@@ -2018,13 +2019,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         Mouse::settle();
         const auto laneY = [] (int lane) { return (float) (MultitrackView::rulerHeight + lane * MultitrackView::trackHeight) + 60.0f; };
 
-        const auto seconds = std::vector<juce::int64> { view.gridStepFrom (100000, true), view.gridStepFrom (100000, false),
+        const auto seconds = std::vector<torq::int64> { view.gridStepFrom (100000, true), view.gridStepFrom (100000, false),
                                                         view.gridStepFrom (96000, false), view.gridStepFrom (96000, true), view.gridStepFrom (0, false) };
         view.setShowBars (true);
-        const auto beats = std::vector<juce::int64> { view.gridStepFrom (30000, true), view.gridStepFrom (30000, false),
+        const auto beats = std::vector<torq::int64> { view.gridStepFrom (30000, true), view.gridStepFrom (30000, false),
                                                       view.gridStepFrom (24000, false), view.gridStepFrom (0, false) };
         view.setShowBars (false);
-        check (seconds == std::vector<juce::int64> { 192000, 96000, 0, 192000, 0 } && beats == std::vector<juce::int64> { 48000, 24000, 0, 0 },
+        check (seconds == std::vector<torq::int64> { 192000, 96000, 0, 192000, 0 } && beats == std::vector<torq::int64> { 48000, 24000, 0, 0 },
                "nudge: grid points either side of a frame, in seconds and in beats, never before 0");
 
         mouse.click ({ x (900000), laneY (0) });
@@ -2033,9 +2034,9 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto cursorNudged = view.getCursor();
 
         mouse.click ({ x (70000), laneY (0) });
-        mouse.click ({ x (140000), laneY (1) }, juce::ModifierKeys::shiftModifier);
-        mouse.click ({ x (70000), laneY (0) }, juce::ModifierKeys::shiftModifier);
-        mouse.click ({ x (70000), laneY (0) }, juce::ModifierKeys::shiftModifier);   // a, clicked last
+        mouse.click ({ x (140000), laneY (1) }, torq::ModifierKeys::shiftModifier);
+        mouse.click ({ x (70000), laneY (0) }, torq::ModifierKeys::shiftModifier);
+        mouse.click ({ x (70000), laneY (0) }, torq::ModifierKeys::shiftModifier);   // a, clicked last
         view.nudge (true);
         view.nudge (true);
         Mouse::settle();
@@ -2046,8 +2047,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.nudge (false);
         view.nudge (false);
         Mouse::settle();
-        check (cursorNudged == 192000 && twice == std::pair<juce::int64, juce::int64> (192000, 264000)
-                   && undone == std::pair<juce::int64, juce::int64> (48000, 120000)
+        check (cursorNudged == 192000 && twice == std::pair<torq::int64, torq::int64> (192000, 264000)
+                   && undone == std::pair<torq::int64, torq::int64> (48000, 120000)
                    && clip (a).position == 0 && clip (b).position == 72000 && engine.session.getUndoDescription() == "Nudge Clips",
                "nudge: the cursor, or the selected clips together, move to the next grid point, and a run of nudges is one undo step");
         engine.session.undo();
@@ -2056,7 +2057,7 @@ void runMultitrackViewTests (AudioEngine& engine)
 
     // Repeating a clip to the end of the time range, and reversing one.
     {
-        juce::AudioBuffer<float> counting (2, 1000);
+        torq::AudioBuffer<float> counting (2, 1000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 1000; ++i)
@@ -2068,20 +2069,20 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState repeated;
         repeated.sampleRate = rate;
         repeated.addTrack();
-        const auto id = SessionEdits::addClip (repeated, 0, juce::File ("/tmp/count.wav"), audio, 10000);
+        const auto id = SessionEdits::addClip (repeated, 0, torq::File ("/tmp/count.wav"), audio, 10000);
         SessionEdits::trimClip (repeated, id, 10100, 10400);   // plays frames 100 to 399
         SessionEdits::setClipFades (repeated, id, 50, 20);
-        SessionEdits::addClip (repeated, 0, juce::File ("/tmp/other.wav"), silence (5000), 10500);
+        SessionEdits::addClip (repeated, 0, torq::File ("/tmp/other.wav"), silence (5000), 10500);
 
         auto filled = repeated;
         const auto copies = SessionEdits::repeatClip (filled, id, 11000);
-        std::vector<std::pair<juce::int64, juce::int64>> spans;
+        std::vector<std::pair<torq::int64, torq::int64>> spans;
 
         for (auto& c : filled.tracks[0].clips)
             spans.emplace_back (c.position, c.getEnd());
 
         std::sort (spans.begin(), spans.end());
-        check (copies == 2 && spans == std::vector<std::pair<juce::int64, juce::int64>> { { 10100, 10400 }, { 10400, 10700 }, { 10700, 11000 }, { 11000, 15500 } }
+        check (copies == 2 && spans == std::vector<std::pair<torq::int64, torq::int64>> { { 10100, 10400 }, { 10400, 10700 }, { 10700, 11000 }, { 11000, 15500 } }
                    && SessionEdits::repeatClip (filled, id, 10300) == 0,
                "repeat: copies end to end up to the range's end, over what was there, the last cut short");
 
@@ -2089,7 +2090,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({ 10000, 11000 });
         Mouse::settle();
         const auto shownFrames = view.getVisibleFrames();
-        const auto zoomedX = [&] (juce::int64 frame)
+        const auto zoomedX = [&] (torq::int64 frame)
         {
             return (float) MultitrackView::headerWidth + (float) (((double) frame - shownFrames.getStart()) / (shownFrames.getLength() / timelineWidth));
         };
@@ -2105,19 +2106,19 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         if (backwards)
         {
-            juce::AudioBuffer<float> got (2, 300);
+            torq::AudioBuffer<float> got (2, 300);
             reversed->read (got, 0, 0, 300);
 
             for (int i = 0; i < 300; ++i)
                 for (int ch = 0; ch < 2; ++ch)
-                    backwards = backwards && juce::exactlyEqual (got.getSample (ch, i), (float) (400 - i) * (ch == 0 ? 0.001f : -0.0005f));
+                    backwards = backwards && torq::exactlyEqual (got.getSample (ch, i), (float) (400 - i) * (ch == 0 ? 0.001f : -0.0005f));
         }
 
         auto flipped = repeated;
-        SessionEdits::reverseClip (flipped, id, juce::File ("/tmp/count Reversed.wav"), reversed);
+        SessionEdits::reverseClip (flipped, id, torq::File ("/tmp/count Reversed.wav"), reversed);
         const auto& r = flipped.tracks[0].clips[0];
         check (backwards && r.position == 10100 && r.offset == 0 && r.length == 300 && r.fadeIn == 20 && r.fadeOut == 50
-                   && r.source == juce::File ("/tmp/count Reversed.wav") && r.audio == reversed,
+                   && r.source == torq::File ("/tmp/count Reversed.wav") && r.audio == reversed,
                "reverse: the part the clip plays, back to front bit for bit, in place, its fades changing ends");
     }
 
@@ -2128,8 +2129,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         tall.sampleRate = rate;
         tall.addTrack();
         tall.addTrack();
-        SessionEdits::addClip (tall, 0, juce::File ("/tmp/top.wav"), silence (96000), 0);
-        const auto lower = SessionEdits::addClip (tall, 1, juce::File ("/tmp/lower.wav"), silence (96000), 0);
+        SessionEdits::addClip (tall, 0, torq::File ("/tmp/top.wav"), silence (96000), 0);
+        const auto lower = SessionEdits::addClip (tall, 1, torq::File ("/tmp/lower.wav"), silence (96000), 0);
         engine.session.reset (tall, {});
         view.setSize (MultitrackView::headerWidth + timelineWidth + 12, MultitrackView::rulerHeight + 3 * 200 + 12);
         view.zoomToRange ({ 0, 96000 });
@@ -2167,7 +2168,7 @@ void runMultitrackViewTests (AudioEngine& engine)
             for (auto* child : area->getChildren())
                 if (child->getNumChildComponents() > 3)
                     for (auto* control : child->getChildren())
-                        if (dynamic_cast<juce::Slider*> (control) != nullptr)
+                        if (dynamic_cast<torq::Slider*> (control) != nullptr)
                             slidersHidden = slidersHidden && control->getBounds().isEmpty();
 
         view.setLaneHeight (MultitrackView::trackHeight);
@@ -2175,7 +2176,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         check (picked && tallHeaders == std::vector<int> { 200, 200 } && highest == MultitrackView::maxLaneHeight
                    && lowest == MultitrackView::minLaneHeight && slidersHidden,
                "lanes: at 200 px a click finds the second lane's clip, headers follow the height, which stays within "
-                   + juce::String (MultitrackView::minLaneHeight) + " to " + juce::String (MultitrackView::maxLaneHeight)
+                   + torq::String (MultitrackView::minLaneHeight) + " to " + torq::String (MultitrackView::maxLaneHeight)
                    + " px, and short headers leave out their sliders");
     }
 
@@ -2185,15 +2186,15 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState locking;
         locking.sampleRate = rate;
         locking.addTrack();
-        const auto fixed = SessionEdits::addClip (locking, 0, juce::File ("/tmp/fixed.wav"), silence (48000), 0);
-        const auto loose = SessionEdits::addClip (locking, 0, juce::File ("/tmp/loose.wav"), silence (36000), 60000);
+        const auto fixed = SessionEdits::addClip (locking, 0, torq::File ("/tmp/fixed.wav"), silence (48000), 0);
+        const auto loose = SessionEdits::addClip (locking, 0, torq::File ("/tmp/loose.wav"), silence (36000), 60000);
         const auto locked = SessionEdits::setClipLocked (locking, fixed, true) && ! SessionEdits::setClipLocked (locking, fixed, true);
 
         auto tried = locking;
         const auto refused = ! SessionEdits::moveClip (tried, fixed, 0, 1000) && ! SessionEdits::trimClip (tried, fixed, 100, 400)
                              && ! SessionEdits::splitClip (tried, fixed, 24000) && ! SessionEdits::setClipGain (tried, fixed, -6.0f)
                              && ! SessionEdits::setClipFades (tried, fixed, 100, 100) && ! SessionEdits::removeClip (tried, fixed)
-                             && ! SessionEdits::reverseClip (tried, fixed, juce::File ("/tmp/fixed Reversed.wav"), silence (48000))
+                             && ! SessionEdits::reverseClip (tried, fixed, torq::File ("/tmp/fixed Reversed.wav"), silence (48000))
                              && ! SessionEdits::crossfade (tried, fixed);
         const auto& kept = tried.tracks[0].clips[0];
         check (locked && refused && kept.position == 0 && kept.length == 48000 && kept.fadeIn == 0 && tried.tracks[0].clips.size() == 2,
@@ -2211,7 +2212,7 @@ void runMultitrackViewTests (AudioEngine& engine)
                "locking: a clip placed over a locked one overlaps it, unlocked; crossfading leaves the locked one's fades alone");
 
         // Saved and loaded, with real audio for the clips to find.
-        const auto folder = juce::File::createTempFile ("locking");
+        const auto folder = torq::File::createTempFile ("locking");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("fixed.wav");
         auto onDisk = locking;
@@ -2231,13 +2232,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({ 0, 96000 });
         Mouse::settle();
         const auto lockFrames = view.getVisibleFrames();
-        const auto lockX = [&] (juce::int64 frame)
+        const auto lockX = [&] (torq::int64 frame)
         {
             return (float) MultitrackView::headerWidth + (float) (((double) frame - lockFrames.getStart()) / (lockFrames.getLength() / timelineWidth));
         };
         const auto positions = [&]
         {
-            std::vector<juce::int64> where;
+            std::vector<torq::int64> where;
 
             for (auto& c : engine.session.getState()->tracks[0].clips)
                 where.push_back (c.position);
@@ -2249,7 +2250,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto steps = engine.session.getUndoDescription();
         mouse.drag ({ lockX (24000), bodyY }, { lockX (30000), bodyY });
         const auto draggedLocked = positions() == before && view.getSelectedClip() == fixed && view.areSelectedClipsLocked();
-        mouse.click ({ lockX (70000), bodyY }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ lockX (70000), bodyY }, torq::ModifierKeys::shiftModifier);
         mouse.drag ({ lockX (70000), bodyY }, { lockX (80000), bodyY });
         view.nudge (true);
         const auto groupStayed = positions() == before && engine.session.getUndoDescription() == steps && ! view.areSelectedClipsLocked();
@@ -2272,12 +2273,12 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState quiet;
         quiet.sampleRate = rate;
         quiet.addTrack();
-        const auto hushed = SessionEdits::addClip (quiet, 0, juce::File ("/tmp/hushed.wav"), silence (48000), 0);
+        const auto hushed = SessionEdits::addClip (quiet, 0, torq::File ("/tmp/hushed.wav"), silence (48000), 0);
         engine.session.reset (quiet, {});
         view.zoomToRange ({ 0, 96000 });
         Mouse::settle();
         const auto muteFrames = view.getVisibleFrames();
-        const auto muteX = [&] (juce::int64 frame)
+        const auto muteX = [&] (torq::int64 frame)
         {
             return (float) MultitrackView::headerWidth + (float) (((double) frame - muteFrames.getStart()) / (muteFrames.getLength() / timelineWidth));
         };
@@ -2290,7 +2291,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         mouse.drag ({ muteX (24000), bodyY }, { muteX (30000), bodyY });
         const auto movedMuted = engine.session.getState()->tracks[0].clips[0].position > 0 && engine.session.getState()->tracks[0].clips[0].muted;
 
-        const auto folder = juce::File::createTempFile ("muting");
+        const auto folder = torq::File::createTempFile ("muting");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("hushed.wav");
         auto onDisk = *engine.session.getState();
@@ -2315,13 +2316,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState painted;
         painted.sampleRate = rate;
         painted.addTrack();
-        const auto first = SessionEdits::addClip (painted, 0, juce::File ("/tmp/first.wav"), silence (24000), 0);
-        const auto second = SessionEdits::addClip (painted, 0, juce::File ("/tmp/second.wav"), silence (24000), 48000);
+        const auto first = SessionEdits::addClip (painted, 0, torq::File ("/tmp/first.wav"), silence (24000), 0);
+        const auto second = SessionEdits::addClip (painted, 0, torq::File ("/tmp/second.wav"), silence (24000), 48000);
         const auto& paintedTrack = painted.tracks[0];
         const auto trackColour = TrackColours::of (paintedTrack.clips[0], paintedTrack, 0) == TrackColours::of (paintedTrack, 0);
         SessionEdits::setClipLocked (painted, first, true);
         const auto own = SessionEdits::setClipColour (painted, first, 3) && ! SessionEdits::setClipColour (painted, first, 3)
-                         && TrackColours::of (painted.tracks[0].clips[0], painted.tracks[0], 0) == juce::Colour (TrackColours::palette[3].argb);
+                         && TrackColours::of (painted.tracks[0].clips[0], painted.tracks[0], 0) == torq::Colour (TrackColours::palette[3].argb);
         auto outside = painted;
         SessionEdits::setClipColour (outside, first, 42);
         check (trackColour && own && outside.tracks[0].clips[0].colour == -1,
@@ -2331,19 +2332,19 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({ 0, 96000 });
         Mouse::settle();
         const auto paintFrames = view.getVisibleFrames();
-        const auto paintX = [&] (juce::int64 frame)
+        const auto paintX = [&] (torq::int64 frame)
         {
             return (float) MultitrackView::headerWidth + (float) (((double) frame - paintFrames.getStart()) / (paintFrames.getLength() / timelineWidth));
         };
 
         mouse.click ({ paintX (12000), bodyY });
-        mouse.click ({ paintX (60000), bodyY }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ paintX (60000), bodyY }, torq::ModifierKeys::shiftModifier);
         view.setSelectedClipsColour (6);
         Mouse::settle();
         const auto both = engine.session.getUndoDescription() == "Clip Colour" && engine.session.getState()->tracks[0].clips[0].colour == 6
                           && engine.session.getState()->tracks[0].clips[1].colour == 6;
 
-        const auto folder = juce::File::createTempFile ("painting");
+        const auto folder = torq::File::createTempFile ("painting");
         folder.createDirectory();
         const auto wav = folder.getChildFile ("painted.wav");
         auto onDisk = *engine.session.getState();
@@ -2368,7 +2369,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         two.sampleRate = rate;
         two.addTrack().name = "Lead";
         two.addTrack().name = "Pad";
-        SessionEdits::addClip (two, 0, juce::File ("/tmp/lead.wav"), silence (4800), 0);
+        SessionEdits::addClip (two, 0, torq::File ("/tmp/lead.wav"), silence (4800), 0);
         engine.session.reset (two, {});
         Mouse::settle();
         mouse.click ({ (float) MultitrackView::headerWidth + 500.0f, bodyY });   // an empty spot in the first lane
@@ -2388,10 +2389,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         for (auto trackName : { "A", "B", "C" })
             three.addTrack().name = trackName;
 
-        std::vector<juce::uint32> clipIds;
+        std::vector<torq::uint32> clipIds;
 
         for (int t = 0; t < 3; ++t)
-            clipIds.push_back (SessionEdits::addClip (three, t, juce::File ("/tmp/hide.wav"), silence (96000), 0));
+            clipIds.push_back (SessionEdits::addClip (three, t, torq::File ("/tmp/hide.wav"), silence (96000), 0));
 
         engine.session.reset (three, {});
         view.zoomToRange ({ 0, 96000 });
@@ -2434,7 +2435,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState bare;
         bare.addTrack().hidden = true;
         bare.addTrack();
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (bare, file);
         const auto loaded = SessionFile::load (file, engine.formatManager);
         file.deleteFile();
@@ -2446,14 +2447,14 @@ void runMultitrackViewTests (AudioEngine& engine)
     {
         SessionState grid;
         grid.sampleRate = rate;
-        std::vector<std::vector<juce::uint32>> ids (3);
+        std::vector<std::vector<torq::uint32>> ids (3);
 
         for (int t = 0; t < 3; ++t)
         {
             grid.addTrack();
 
-            for (juce::int64 at : { 0, 48000, 96000 })
-                ids[(size_t) t].push_back (SessionEdits::addClip (grid, t, juce::File ("/tmp/grid.wav"), silence (24000), at));
+            for (torq::int64 at : { 0, 48000, 96000 })
+                ids[(size_t) t].push_back (SessionEdits::addClip (grid, t, torq::File ("/tmp/grid.wav"), silence (24000), at));
         }
 
         grid.tracks[2].hidden = true;
@@ -2461,7 +2462,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({ 0, 144000 });
         Mouse::settle();
         const auto selection = [&] { auto v = view.getSelectedClips(); std::sort (v.begin(), v.end()); return v; };
-        const auto sorted = [] (std::vector<juce::uint32> v) { std::sort (v.begin(), v.end()); return v; };
+        const auto sorted = [] (std::vector<torq::uint32> v) { std::sort (v.begin(), v.end()); return v; };
 
         view.selectAllClips();
         const auto all = selection() == sorted ({ ids[0][0], ids[0][1], ids[0][2], ids[1][0], ids[1][1], ids[1][2] });
@@ -2490,10 +2491,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         withRegion.markers = { { 20000, 30000, "Bridge" } };
         engine.session.apply (std::move (withRegion), "Region");
         view.setCursor (30000);
-        const auto inRegion = view.selectClipsInRegion() && view.getTimeSelection() == juce::Range<juce::int64> (20000, 50000)
+        const auto inRegion = view.selectClipsInRegion() && view.getTimeSelection() == torq::Range<torq::int64> (20000, 50000)
                               && selection() == sorted ({ ids[0][0], ids[0][1], ids[1][0], ids[1][1] });
         view.setCursor (60000);
-        const auto outside = ! view.selectClipsInRegion() && view.getTimeSelection() == juce::Range<juce::int64> (20000, 50000);
+        const auto outside = ! view.selectClipsInRegion() && view.getTimeSelection() == torq::Range<torq::int64> (20000, 50000);
         check (inRegion && outside, "selecting: the region at the cursor and the clips that play part of it; nothing outside a region");
 
         auto twoRegions = *engine.session.getState();
@@ -2501,10 +2502,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         engine.session.apply (std::move (twoRegions), "Regions");
         view.setTimeSelection ({});
         view.setCursor (0);
-        const auto first = view.selectAdjacentRegion (true) && view.getTimeSelection() == juce::Range<juce::int64> (20000, 50000);
-        const auto second = view.selectAdjacentRegion (true) && view.getTimeSelection() == juce::Range<juce::int64> (90000, 100000);
-        const auto noThird = ! view.selectAdjacentRegion (true) && view.getTimeSelection() == juce::Range<juce::int64> (90000, 100000);
-        const auto back = view.selectAdjacentRegion (false) && view.getTimeSelection() == juce::Range<juce::int64> (20000, 50000);
+        const auto first = view.selectAdjacentRegion (true) && view.getTimeSelection() == torq::Range<torq::int64> (20000, 50000);
+        const auto second = view.selectAdjacentRegion (true) && view.getTimeSelection() == torq::Range<torq::int64> (90000, 100000);
+        const auto noThird = ! view.selectAdjacentRegion (true) && view.getTimeSelection() == torq::Range<torq::int64> (90000, 100000);
+        const auto back = view.selectAdjacentRegion (false) && view.getTimeSelection() == torq::Range<torq::int64> (20000, 50000);
         check (first && second && noThird && back, "selecting: next and previous region from the cursor, then from the selected region");
     }
 
@@ -2514,11 +2515,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         spaced.sampleRate = rate;
         spaced.addTrack();
         spaced.addTrack();
-        const auto upper = SessionEdits::addClip (spaced, 0, juce::File ("/tmp/upper.wav"), silence (8000), 10000);
-        const auto lower = SessionEdits::addClip (spaced, 1, juce::File ("/tmp/lower.wav"), silence (8000), 30000);
+        const auto upper = SessionEdits::addClip (spaced, 0, torq::File ("/tmp/upper.wav"), silence (8000), 10000);
+        const auto lower = SessionEdits::addClip (spaced, 1, torq::File ("/tmp/lower.wav"), silence (8000), 30000);
         engine.session.reset (spaced, {});
         Mouse::settle();
-        const auto at = [&] (juce::uint32 id)
+        const auto at = [&] (torq::uint32 id)
         {
             const auto where = engine.session.getState()->findClip (id);
             return std::pair (where->first, engine.session.getState()->tracks[(size_t) where->first].clips[(size_t) where->second].position);
@@ -2526,8 +2527,8 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         view.selectAllClips();
         view.setCursor (50000);
-        const auto moved = view.moveSelectedClipsToCursor() && at (upper) == std::pair (0, (juce::int64) 50000)
-                           && at (lower) == std::pair (1, (juce::int64) 70000) && engine.session.getUndoDescription() == "Move Clips to Cursor";
+        const auto moved = view.moveSelectedClipsToCursor() && at (upper) == std::pair (0, (torq::int64) 50000)
+                           && at (lower) == std::pair (1, (torq::int64) 70000) && engine.session.getUndoDescription() == "Move Clips to Cursor";
         const auto again = ! view.moveSelectedClipsToCursor();
         Mouse::settle();
         view.setSelectedClipsLocked (true);
@@ -2545,14 +2546,14 @@ void runMultitrackViewTests (AudioEngine& engine)
         spans.addTrack();
         spans.addTrack();
         spans.addTrack();
-        const auto a = SessionEdits::addClip (spans, 0, juce::File ("/tmp/a.wav"), silence (8000), 10000);   // [10000, 18000)
-        const auto b = SessionEdits::addClip (spans, 1, juce::File ("/tmp/b.wav"), silence (8000), 12000);   // [12000, 20000)
-        const auto c = SessionEdits::addClip (spans, 0, juce::File ("/tmp/c.wav"), silence (8000), 30000);   // past the cursor
-        const auto d = SessionEdits::addClip (spans, 2, juce::File ("/tmp/d.wav"), silence (8000), 11000);   // locked
+        const auto a = SessionEdits::addClip (spans, 0, torq::File ("/tmp/a.wav"), silence (8000), 10000);   // [10000, 18000)
+        const auto b = SessionEdits::addClip (spans, 1, torq::File ("/tmp/b.wav"), silence (8000), 12000);   // [12000, 20000)
+        const auto c = SessionEdits::addClip (spans, 0, torq::File ("/tmp/c.wav"), silence (8000), 30000);   // past the cursor
+        const auto d = SessionEdits::addClip (spans, 2, torq::File ("/tmp/d.wav"), silence (8000), 11000);   // locked
         SessionEdits::setClipLocked (spans, d, true);
         engine.session.reset (spans, {});
         Mouse::settle();
-        const auto span = [&] (juce::uint32 id)
+        const auto span = [&] (torq::uint32 id)
         {
             const auto& found = clip (id);
             return std::tuple (found.position, found.getEnd(), found.offset);
@@ -2560,18 +2561,18 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         view.selectAllClips();
         view.setCursor (14000);
-        const auto starts = view.trimSelectedClipsToCursor (true) == 2 && span (a) == std::tuple<juce::int64, juce::int64, juce::int64> (14000, 18000, 4000)
-                            && span (b) == std::tuple<juce::int64, juce::int64, juce::int64> (14000, 20000, 2000)
-                            && span (c) == std::tuple<juce::int64, juce::int64, juce::int64> (30000, 38000, 0)
-                            && span (d) == std::tuple<juce::int64, juce::int64, juce::int64> (11000, 19000, 0)
+        const auto starts = view.trimSelectedClipsToCursor (true) == 2 && span (a) == std::tuple<torq::int64, torq::int64, torq::int64> (14000, 18000, 4000)
+                            && span (b) == std::tuple<torq::int64, torq::int64, torq::int64> (14000, 20000, 2000)
+                            && span (c) == std::tuple<torq::int64, torq::int64, torq::int64> (30000, 38000, 0)
+                            && span (d) == std::tuple<torq::int64, torq::int64, torq::int64> (11000, 19000, 0)
                             && engine.session.getUndoDescription() == "Trim Start of Clips to Cursor";
         engine.session.undo();
         Mouse::settle();
 
         view.selectAllClips();
         view.setCursor (16000);
-        const auto ends = view.trimSelectedClipsToCursor (false) == 2 && span (a) == std::tuple<juce::int64, juce::int64, juce::int64> (10000, 16000, 0)
-                          && span (b) == std::tuple<juce::int64, juce::int64, juce::int64> (12000, 16000, 0)
+        const auto ends = view.trimSelectedClipsToCursor (false) == 2 && span (a) == std::tuple<torq::int64, torq::int64, torq::int64> (10000, 16000, 0)
+                          && span (b) == std::tuple<torq::int64, torq::int64, torq::int64> (12000, 16000, 0)
                           && engine.session.getUndoDescription() == "Trim End of Clips to Cursor";
         engine.session.undo();
         Mouse::settle();
@@ -2597,15 +2598,15 @@ void runMultitrackViewTests (AudioEngine& engine)
         piece.sampleRate = rate;
         piece.addTrack();
         piece.addTrack();
-        SessionEdits::addClip (piece, 0, juce::File ("/tmp/hook.wav"), silence (8000), 10000);   // [10000, 18000)
-        const auto later = SessionEdits::addClip (piece, 1, juce::File ("/tmp/later.wav"), silence (4000), 30000);
+        SessionEdits::addClip (piece, 0, torq::File ("/tmp/hook.wav"), silence (8000), 10000);   // [10000, 18000)
+        const auto later = SessionEdits::addClip (piece, 1, torq::File ("/tmp/later.wav"), silence (4000), 30000);
         piece.markers = { { 12000, 0, "Hook" } };
         engine.session.reset (piece, {});
         Mouse::settle();
         const auto pasteBefore = view.canPasteTime();
         const auto clipStarts = [&] (int lane)
         {
-            std::vector<juce::int64> v;
+            std::vector<torq::int64> v;
 
             for (auto& c : engine.session.getState()->tracks[(size_t) lane].clips)
                 v.push_back (c.position);
@@ -2615,17 +2616,17 @@ void runMultitrackViewTests (AudioEngine& engine)
         };
 
         view.setTimeSelection ({ 8000, 20000 });
-        const auto once = view.duplicateTimeSelection() && clipStarts (0) == std::vector<juce::int64> { 10000, 22000 }
+        const auto once = view.duplicateTimeSelection() && clipStarts (0) == std::vector<torq::int64> { 10000, 22000 }
                           && clip (later).position == 42000 && engine.session.getState()->markers.size() == 2
                           && engine.session.getState()->markers[1].start == 24000 && engine.session.getState()->markers[1].name == "Hook"
-                          && view.getTimeSelection() == juce::Range<juce::int64> (20000, 32000) && view.getCursor() == 20000
+                          && view.getTimeSelection() == torq::Range<torq::int64> (20000, 32000) && view.getCursor() == 20000
                           && engine.session.getUndoDescription() == "Duplicate Time" && view.canPasteTime() == pasteBefore;
-        const auto twice = view.duplicateTimeSelection() && clipStarts (0) == std::vector<juce::int64> { 10000, 22000, 34000 }
+        const auto twice = view.duplicateTimeSelection() && clipStarts (0) == std::vector<torq::int64> { 10000, 22000, 34000 }
                            && clip (later).position == 54000;
         engine.session.undo();
         engine.session.undo();
         view.setTimeSelection ({});
-        const auto without = ! view.duplicateTimeSelection() && clipStarts (0) == std::vector<juce::int64> { 10000 } && clip (later).position == 30000;
+        const auto without = ! view.duplicateTimeSelection() && clipStarts (0) == std::vector<torq::int64> { 10000 } && clip (later).position == 30000;
         check (once && twice && without,
                "duplicate time: the range's clips and markers repeated right after it, what follows moved on, the copy selected for the next; the copied time untouched");
     }
@@ -2651,18 +2652,18 @@ void runMultitrackViewTests (AudioEngine& engine)
             visited.push_back (tall.getSelectedTrack());
 
         // The header at the top of the lanes is now the last track's: clicking it keeps that track.
-        const auto top = juce::Point<int> (40, MultitrackView::rulerHeight + 10);
+        const auto top = torq::Point<int> (40, MultitrackView::rulerHeight + 10);
         auto* header = tall.getComponentAt (top);
         auto headerOk = false;
 
         if (header != nullptr && header != &tall)
         {
             const auto local = header->getLocalPoint (&tall, top).toFloat();
-            const auto now = juce::Time::getCurrentTime();
-            header->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), local, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier),
-                                 juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
-                                 juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
-                                 juce::MouseInputSource::defaultTiltY, header, header, now, local, now, 1, false });
+            const auto now = torq::Time::getCurrentTime();
+            header->mouseDown ({ torq::Desktop::getInstance().getMainMouseSource(), local, torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier),
+                                 torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                 torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                 torq::MouseInputSource::defaultTiltY, header, header, now, local, now, 1, false });
             headerOk = tall.getSelectedTrack() == 5;
         }
 
@@ -2705,8 +2706,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         spread.sampleRate = rate;
         spread.addTrack();
         spread.addTrack();
-        const auto early = SessionEdits::addClip (spread, 0, juce::File ("/tmp/intro.wav"), silence (8000), 10000);
-        SessionEdits::addClip (spread, 1, juce::File ("/tmp/pad.wav"), silence (30000), 14000);   // ends last, at 44000
+        const auto early = SessionEdits::addClip (spread, 0, torq::File ("/tmp/intro.wav"), silence (8000), 10000);
+        SessionEdits::addClip (spread, 1, torq::File ("/tmp/pad.wav"), silence (30000), 14000);   // ends last, at 44000
         spread.markers = { { 5000, 0, "Count" } };
         engine.session.reset (spread, {});
         Mouse::settle();
@@ -2732,22 +2733,22 @@ void runMultitrackViewTests (AudioEngine& engine)
         row.sampleRate = rate;
         row.addTrack();
         row.addTrack();
-        const auto middle = SessionEdits::addClip (row, 0, juce::File ("/tmp/m.wav"), silence (4000), 30000);
-        const auto first = SessionEdits::addClip (row, 0, juce::File ("/tmp/f.wav"), silence (4000), 10000);
-        const auto last = SessionEdits::addClip (row, 0, juce::File ("/tmp/l.wav"), silence (4000), 50000);
-        SessionEdits::addClip (row, 1, juce::File ("/tmp/o.wav"), silence (4000), 20000);
+        const auto middle = SessionEdits::addClip (row, 0, torq::File ("/tmp/m.wav"), silence (4000), 30000);
+        const auto first = SessionEdits::addClip (row, 0, torq::File ("/tmp/f.wav"), silence (4000), 10000);
+        const auto last = SessionEdits::addClip (row, 0, torq::File ("/tmp/l.wav"), silence (4000), 50000);
+        SessionEdits::addClip (row, 1, torq::File ("/tmp/o.wav"), silence (4000), 20000);
         engine.session.reset (row, {});
         Mouse::settle();
 
         view.showClip (first);
-        std::vector<juce::uint32> visited;
+        std::vector<torq::uint32> visited;
 
         while (view.selectAdjacentClip (true))
             visited.push_back (view.getSelectedClip());
 
         const auto back = view.selectAdjacentClip (false) && view.getSelectedClip() == middle && view.getCursor() == 30000
                           && view.getSelectedClips().size() == 1;
-        check (visited == std::vector<juce::uint32> { middle, last } && back,
+        check (visited == std::vector<torq::uint32> { middle, last } && back,
                "next clip: steps along the selected clip's track in time order, stopping at the last; previous steps back, cursor at its start");
 
         // With no clip selected: from the cursor on the selected track.
@@ -2777,16 +2778,16 @@ void runMultitrackViewTests (AudioEngine& engine)
         gappy.addTrack();
         gappy.addTrack();
         // Added out of order: 1000-2000, 5000-6000 (locked), 3000-4000, 8000-9000 overlapping 8500-9500.
-        const auto b = SessionEdits::addClip (gappy, 0, juce::File ("/tmp/b.wav"), silence (1000), 5000);
-        const auto a = SessionEdits::addClip (gappy, 0, juce::File ("/tmp/a.wav"), silence (1000), 1000);
-        const auto c = SessionEdits::addClip (gappy, 0, juce::File ("/tmp/c.wav"), silence (1000), 8000);
-        const auto d = SessionEdits::addClip (gappy, 0, juce::File ("/tmp/d.wav"), silence (1000), 8500);
-        const auto e = SessionEdits::addClip (gappy, 0, juce::File ("/tmp/e.wav"), silence (1000), 3000);
-        const auto other = SessionEdits::addClip (gappy, 1, juce::File ("/tmp/other.wav"), silence (1000), 7000);
+        const auto b = SessionEdits::addClip (gappy, 0, torq::File ("/tmp/b.wav"), silence (1000), 5000);
+        const auto a = SessionEdits::addClip (gappy, 0, torq::File ("/tmp/a.wav"), silence (1000), 1000);
+        const auto c = SessionEdits::addClip (gappy, 0, torq::File ("/tmp/c.wav"), silence (1000), 8000);
+        const auto d = SessionEdits::addClip (gappy, 0, torq::File ("/tmp/d.wav"), silence (1000), 8500);
+        const auto e = SessionEdits::addClip (gappy, 0, torq::File ("/tmp/e.wav"), silence (1000), 3000);
+        const auto other = SessionEdits::addClip (gappy, 1, torq::File ("/tmp/other.wav"), silence (1000), 7000);
         SessionEdits::setClipLocked (gappy, b, true);
         auto closed = gappy;
         const auto moved = SessionEdits::closeGaps (closed, 0);
-        const auto pos = [&closed] (juce::uint32 id)
+        const auto pos = [&closed] (torq::uint32 id)
         {
             const auto where = closed.findClip (id);
             return closed.tracks[(size_t) where->first].clips[(size_t) where->second].position;
@@ -2806,7 +2807,7 @@ void runMultitrackViewTests (AudioEngine& engine)
     // Zero crossings: a square wave changing sign every 50 frames, and a channel that keeps the
     // sum from ever crossing.
     {
-        juce::AudioBuffer<float> square (2, 1000);
+        torq::AudioBuffer<float> square (2, 1000);
 
         for (int i = 0; i < 1000; ++i)
         {
@@ -2862,7 +2863,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState overviewed;
         overviewed.sampleRate = rate;
         overviewed.addTrack();
-        SessionEdits::addClip (overviewed, 0, juce::File ("/tmp/o.wav"), silence (480000), 0);
+        SessionEdits::addClip (overviewed, 0, torq::File ("/tmp/o.wav"), silence (480000), 0);
         engine.session.reset (overviewed, {});
         view.zoomToRange ({ 0, 96000 });
         Mouse::settle();
@@ -2871,16 +2872,16 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto span = view.getVisibleFrames().getLength();
         const auto press = [&] (float px, bool dragged)
         {
-            const auto now = juce::Time::getCurrentTime();
-            const juce::Point<float> at { px, 10.0f };
-            const juce::MouseEvent e { juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier,
-                                       juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
-                                       juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
-                                       juce::MouseInputSource::defaultTiltY, &overview, &overview, now, at, now, 1, dragged };
+            const auto now = torq::Time::getCurrentTime();
+            const torq::Point<float> at { px, 10.0f };
+            const torq::MouseEvent e { torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::leftButtonModifier,
+                                       torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                       torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                       torq::MouseInputSource::defaultTiltY, &overview, &overview, now, at, now, 1, dragged };
             dragged ? overview.mouseDrag (e) : overview.mouseDown (e);
         };
 
-        check (juce::exactlyEqual (overview.getTotalFrames(), rate * 60.0) && overview.frameAt (300.0f) == (juce::int64) (rate * 30.0)
+        check (torq::exactlyEqual (overview.getTotalFrames(), rate * 60.0) && overview.frameAt (300.0f) == (torq::int64) (rate * 30.0)
                    && std::abs (overview.xFor (rate * 15.0) - 150.0f) < 0.001f,
                "overview: a ten-second session spans the one-minute floor across the strip");
         press (300.0f, false);
@@ -2890,7 +2891,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         press (0.0f, true);
         const auto atStart = view.getVisibleFrames();
         check (std::abs (clicked.getStart() - (rate * 30.0 - span / 2.0)) < 1.0 && std::abs (clicked.getLength() - span) < 1.0e-6
-                   && std::abs (dragged.getStart() - (rate * 59.0 - span / 2.0)) < 1.0 && juce::exactlyEqual (atStart.getStart(), 0.0),
+                   && std::abs (dragged.getStart() - (rate * 59.0 - span / 2.0)) < 1.0 && torq::exactlyEqual (atStart.getStart(), 0.0),
                "overview: clicking centres the lanes there, dragging follows, the start stops at zero, the zoom stays");
 
         // The frame's right edge zooms the lanes out, its left edge staying put (TimeViewStrip).
@@ -2903,13 +2904,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.showFrames (atStart);
 
         // A software image: Direct2D's, on Windows, holds what is drawn until the Graphics goes.
-        juce::Image strip (juce::Image::ARGB, 600, SessionOverview::height, true, juce::SoftwareImageType());
-        juce::Graphics g (strip);
+        torq::Image strip (torq::Image::ARGB, 600, SessionOverview::height, true, torq::SoftwareImageType());
+        torq::Graphics g (strip);
         overview.paint (g);
         check (strip.getPixelAt (30, 4) != strip.getPixelAt (300, 4),
                "overview: the clip is drawn where it lies in the session (" + strip.getPixelAt (30, 4).toDisplayString (true) + " on it, "
                    + strip.getPixelAt (300, 4).toDisplayString (true) + " past it; "
-                   + juce::String ((int) engine.session.getState()->tracks.size()) + " tracks)");
+                   + torq::String ((int) engine.session.getState()->tracks.size()) + " tracks)");
     }
 
     {
@@ -2918,8 +2919,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         timed.sampleRate = rate;
         timed.addTrack();
         timed.addTrack();
-        SessionEdits::addClip (timed, 0, juce::File ("/tmp/t1.wav"), silence (96000), 0);
-        SessionEdits::addClip (timed, 1, juce::File ("/tmp/t2.wav"), silence (96000), 48000);
+        SessionEdits::addClip (timed, 0, torq::File ("/tmp/t1.wav"), silence (96000), 0);
+        SessionEdits::addClip (timed, 1, torq::File ("/tmp/t2.wav"), silence (96000), 48000);
         engine.session.reset (timed, {});
         Mouse::settle();
         view.setTimeSelection ({});
@@ -2928,7 +2929,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto inserted = view.insertTimeAtSelection();
         const auto insertStep = engine.session.getUndoDescription();
         const auto insertedLength = engine.session.getState()->getLength();
-        const auto rangeKept = view.getTimeSelection() == juce::Range<juce::int64> (24000, 72000);
+        const auto rangeKept = view.getTimeSelection() == torq::Range<torq::int64> (24000, 72000);
         const auto deleted = view.deleteTimeSelection();
         const auto deleteStep = engine.session.getUndoDescription();
         check (noRange && inserted && insertStep == "Insert Time" && insertedLength == 144000 + 48000 && rangeKept
@@ -2951,7 +2952,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto pasteDone = view.pasteTime();
         check (cutDone && cutStep == "Cut Time" && afterCut == 96000 && view.canPasteTime() && pasteDone
                    && engine.session.getUndoDescription() == "Paste Time" && engine.session.getState()->getLength() == 144000
-                   && view.getTimeSelection() == juce::Range<juce::int64> (0, 48000) && view.getCursor() == 48000,
+                   && view.getTimeSelection() == torq::Range<torq::int64> (0, 48000) && view.getCursor() == 48000,
                "time edits: cut time takes the range out, paste time puts it in at the cursor, selected, with the cursor after it");
 
         // On the beat grid, nudging steps follow a tempo change: 90 a minute in threes from bar 2.
@@ -2961,11 +2962,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         view.zoomToRange ({ 0, 480000 });
         view.setShowBars (true);
         Mouse::settle();
-        const auto steps = std::vector<juce::int64> { view.gridStepFrom (300000, true), view.gridStepFrom (300000, false),
+        const auto steps = std::vector<torq::int64> { view.gridStepFrom (300000, true), view.gridStepFrom (300000, false),
                                                       view.gridStepFrom (288000, false), view.gridStepFrom (192000, false) };
-        juce::Image ruler (juce::Image::ARGB, view.getWidth(), view.getHeight(), true);
+        torq::Image ruler (torq::Image::ARGB, view.getWidth(), view.getHeight(), true);
         {
-            juce::Graphics g (ruler);
+            torq::Graphics g (ruler);
             view.paintEntireComponent (g, false);
         }
         const auto changeX = (int) std::lround ((double) MultitrackView::headerWidth + (192000.0 - view.getVisibleFrames().getStart())
@@ -2977,12 +2978,12 @@ void runMultitrackViewTests (AudioEngine& engine)
 
         // Time with Bars: the time labels join the bar numbers in the ruler, so the ruler holds more
         // ink (pixels nearer the text colour than the surface; antialiasing leaves few exact ones).
-        const auto textPixels = [] (const juce::Image& shot)
+        const auto textPixels = [] (const torq::Image& shot)
         {
             int count = 0;
-            const auto nearer = [] (juce::Colour c, juce::Colour a, juce::Colour b)
+            const auto nearer = [] (torq::Colour c, torq::Colour a, torq::Colour b)
             {
-                const auto d = [c] (juce::Colour o) { return std::abs (c.getRed() - o.getRed()) + std::abs (c.getGreen() - o.getGreen()) + std::abs (c.getBlue() - o.getBlue()); };
+                const auto d = [c] (torq::Colour o) { return std::abs (c.getRed() - o.getRed()) + std::abs (c.getGreen() - o.getGreen()) + std::abs (c.getBlue() - o.getBlue()); };
                 return d (a) < d (b);
             };
 
@@ -2994,29 +2995,29 @@ void runMultitrackViewTests (AudioEngine& engine)
             return count;
         };
         view.setShowTimeWithBars (true);
-        juce::Image both (juce::Image::ARGB, view.getWidth(), view.getHeight(), true);
+        torq::Image both (torq::Image::ARGB, view.getWidth(), view.getHeight(), true);
         {
-            juce::Graphics g (both);
+            torq::Graphics g (both);
             view.paintEntireComponent (g, false);
         }
         const auto timeToo = view.isShowingTimeWithBars() && textPixels (both) > textPixels (ruler);
         view.setShowTimeWithBars (false);
 
         view.setShowBars (false);
-        check (steps == std::vector<juce::int64> { 320000, 288000, 256000, 168000 } && marked && timeToo,
+        check (steps == std::vector<torq::int64> { 320000, 288000, 256000, 168000 } && marked && timeToo,
                "tempo map: nudging steps by the beats either side of a tempo change, the ruler marks the change, and Time with Bars adds the time labels under the bars ("
-                   + juce::String (textPixels (ruler)) + " to " + juce::String (textPixels (both)) + " text pixels)");
+                   + torq::String (textPixels (ruler)) + " to " + torq::String (textPixels (both)) + " text pixels)");
 
         // Quantizing: to the ruler's marks (two seconds apart here), or in bars and beats to the beats.
         SessionState loose;
         loose.sampleRate = rate;
         loose.addTrack();
         loose.addTrack();
-        const auto early = SessionEdits::addClip (loose, 0, juce::File ("/tmp/q1.wav"), silence (10000), 30000);
-        const auto middle = SessionEdits::addClip (loose, 1, juce::File ("/tmp/q2.wav"), silence (10000), 150000);
-        const auto fixed = SessionEdits::addClip (loose, 0, juce::File ("/tmp/q3.wav"), silence (10000), 250000);
+        const auto early = SessionEdits::addClip (loose, 0, torq::File ("/tmp/q1.wav"), silence (10000), 30000);
+        const auto middle = SessionEdits::addClip (loose, 1, torq::File ("/tmp/q2.wav"), silence (10000), 150000);
+        const auto fixed = SessionEdits::addClip (loose, 0, torq::File ("/tmp/q3.wav"), silence (10000), 250000);
         SessionEdits::setClipLocked (loose, fixed, true);
-        const auto startOf = [&] (juce::uint32 id) { return clip (id).position; };
+        const auto startOf = [&] (torq::uint32 id) { return clip (id).position; };
         engine.session.reset (loose, {});
         view.zoomToRange ({ 0, 480000 });
         Mouse::settle();
@@ -3043,8 +3044,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         check (shaped, "fade shapes: set on the selected clips as one undo step, not on a locked one");
 
         // Dropped files land on the grid when snapping is on.
-        juce::int64 droppedAt = -1;
-        view.onFilesDropped = [&droppedAt] (const juce::StringArray&, int, juce::int64 frame) { droppedAt = frame; };
+        torq::int64 droppedAt = -1;
+        view.onFilesDropped = [&droppedAt] (const torq::StringArray&, int, torq::int64 frame) { droppedAt = frame; };
         const auto shownFrames = view.getVisibleFrames();
         const auto dropX = (int) std::lround ((double) MultitrackView::headerWidth + (96000.0 + 900.0 - shownFrames.getStart()) / (shownFrames.getLength() / timelineWidth));
         view.setSnapping (true);
@@ -3064,18 +3065,18 @@ void runMultitrackViewTests (AudioEngine& engine)
         s.sampleRate = rate;
         s.addTrack();
         s.addTrack();
-        const auto a = SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (48000), 0);
-        const auto b = SessionEdits::addClip (s, 0, juce::File ("/tmp/b.wav"), silence (48000), 240000);
-        const auto c = SessionEdits::addClip (s, 1, juce::File ("/tmp/c.wav"), silence (48000), 96000);
+        const auto a = SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (48000), 0);
+        const auto b = SessionEdits::addClip (s, 0, torq::File ("/tmp/b.wav"), silence (48000), 240000);
+        const auto c = SessionEdits::addClip (s, 1, torq::File ("/tmp/c.wav"), silence (48000), 96000);
         engine.session.reset (s, {});
         view.zoomToFit();
         view.setSnapping (false);
         Mouse::settle();
         const auto shown = view.getVisibleFrames();
-        const auto at = [&] (juce::int64 frame) { return (float) ((double) MultitrackView::headerWidth + ((double) frame - shown.getStart()) / (shown.getLength() / timelineWidth)); };
+        const auto at = [&] (torq::int64 frame) { return (float) ((double) MultitrackView::headerWidth + ((double) frame - shown.getStart()) / (shown.getLength() / timelineWidth)); };
 
         mouse.click ({ at (24000), bodyY });
-        mouse.click ({ at (264000), bodyY }, juce::ModifierKeys::shiftModifier);
+        mouse.click ({ at (264000), bodyY }, torq::ModifierKeys::shiftModifier);
         const auto couldGroup = view.canGroupSelectedClips();
         view.groupSelectedClips();
         Mouse::settle();
@@ -3089,11 +3090,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto cleared = view.getSelectedClips().empty();
         mouse.click ({ at (24000), bodyY });
         const auto selected = view.getSelectedClips();
-        const auto wholeGroup = std::set<juce::uint32> (selected.begin(), selected.end()) == std::set<juce::uint32> { a, b, c };
+        const auto wholeGroup = std::set<torq::uint32> (selected.begin(), selected.end()) == std::set<torq::uint32> { a, b, c };
 
         mouse.drag ({ at (24000), bodyY }, { at (24000 + 48000), bodyY });
         Mouse::settle();
-        const auto position = [&] (juce::uint32 id)
+        const auto position = [&] (torq::uint32 id)
         {
             const auto& st = *engine.session.getState();
             const auto where = st.findClip (id);
@@ -3103,7 +3104,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto together = moved > 40000 && moved < 56000 && position (b) == 240000 + moved && position (c) == 96000 + moved
                               && engine.session.getState()->findClip (c)->first == 1;
 
-        mouse.click ({ at (264000 + moved), bodyY }, juce::ModifierKeys::shiftModifier);   // shift-click: the whole group out
+        mouse.click ({ at (264000 + moved), bodyY }, torq::ModifierKeys::shiftModifier);   // shift-click: the whole group out
         const auto deselected = view.getSelectedClips().empty();
         mouse.click ({ at (24000 + moved), bodyY });
         view.ungroupSelectedClips();
@@ -3111,13 +3112,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto ungroupStep = engine.session.getUndoDescription() == "Ungroup Clips";
         mouse.click ({ at (150000 + moved), bodyY });
         mouse.click ({ at (24000 + moved), bodyY });
-        const auto alone = view.getSelectedClips() == std::vector<juce::uint32> { a };
+        const auto alone = view.getSelectedClips() == std::vector<torq::uint32> { a };
         view.setSnapping (true);
 
         check (couldGroup && grouped && cleared && wholeGroup && deselected && ungroupStep && alone,
                "clip groups: grouping as an undo step, a click on one clip selecting its whole group across tracks, shift-click taking it out, and ungrouping");
         check (together, "clip groups: dragging one clip moves its whole group by the same amount, each on its own track (moved "
-                             + juce::String (moved) + " frames)");
+                             + torq::String (moved) + " frames)");
     }
 
     {
@@ -3126,7 +3127,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        const auto a = SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (240000), 48000);
+        const auto a = SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (240000), 48000);
         engine.session.reset (s, {});
 
         // A view of its own, with no track envelopes shown from earlier.
@@ -3137,28 +3138,28 @@ void runMultitrackViewTests (AudioEngine& engine)
         Mouse gainMouse { gainView };
         Mouse::settle();
         const auto shown = gainView.getVisibleFrames();
-        const auto at = [&] (juce::int64 frame) { return (float) ((double) MultitrackView::headerWidth + ((double) frame - shown.getStart()) / (shown.getLength() / timelineWidth)); };
+        const auto at = [&] (torq::int64 frame) { return (float) ((double) MultitrackView::headerWidth + ((double) frame - shown.getStart()) / (shown.getLength() / timelineWidth)); };
         const auto linePoints = [&] { return engine.session.getState()->tracks[0].clips[0].gainEnvelope.points; };
 
         // 0 dB is half way down the body, below the 16-pixel title bar and 4 pixels in.
         const auto top = (float) MultitrackView::rulerHeight + 3.0f + 17.0f + 4.0f, bottom = (float) (MultitrackView::rulerHeight + MultitrackView::trackHeight) - 3.0f - 4.0f;
         const auto zeroY = (top + bottom) / 2.0f;
         gainMouse.click ({ at (96000), zeroY });
-        const auto hiddenDoesNothing = linePoints().empty() && gainView.getSelectedClips() == std::vector<juce::uint32> { a };
+        const auto hiddenDoesNothing = linePoints().empty() && gainView.getSelectedClips() == std::vector<torq::uint32> { a };
 
         gainView.setShowClipGain (true);
         Mouse::settle();
         gainMouse.click ({ at (96000), zeroY });
         const auto added = linePoints().size() == 1 && std::abs (linePoints()[0].frame - 48000) < 600 && std::abs (linePoints()[0].value) < 0.5f
                            && engine.session.getUndoDescription() == "Add Clip Gain Point";
-        const auto pointAt = linePoints().empty() ? (juce::int64) 48000 : linePoints()[0].frame;   // of the clip's audio
+        const auto pointAt = linePoints().empty() ? (torq::int64) 48000 : linePoints()[0].frame;   // of the clip's audio
         gainMouse.drag ({ at (pointAt + 48000), zeroY }, { at (192000), bottom });
         const auto dragged = linePoints().size() == 1 && std::abs (linePoints()[0].frame - 144000) < 600
-                             && juce::exactlyEqual (linePoints()[0].value, SessionClip::minGainDb)
+                             && torq::exactlyEqual (linePoints()[0].value, SessionClip::minGainDb)
                              && engine.session.getUndoDescription() == "Move Clip Gain Point";
-        const auto gainPoint = juce::Point<float> (at ((linePoints().empty() ? (juce::int64) 144000 : linePoints()[0].frame) + 48000), bottom);
-        const auto deletePointer = gainMouse.cursorAt (gainPoint, juce::ModifierKeys::altModifier) == MultitrackView::getDeletePointCursor();
-        gainMouse.click (gainPoint, juce::ModifierKeys::altModifier);
+        const auto gainPoint = torq::Point<float> (at ((linePoints().empty() ? (torq::int64) 144000 : linePoints()[0].frame) + 48000), bottom);
+        const auto deletePointer = gainMouse.cursorAt (gainPoint, torq::ModifierKeys::altModifier) == MultitrackView::getDeletePointCursor();
+        gainMouse.click (gainPoint, torq::ModifierKeys::altModifier);
         const auto removed = linePoints().empty() && engine.session.getUndoDescription() == "Delete Clip Gain Point";
 
         // The point dragged stayed selected as it moved, so Delete removes it.
@@ -3184,10 +3185,10 @@ void runMultitrackViewTests (AudioEngine& engine)
         for (auto trackName : { "A", "B", "C" })
             three.addTrack().name = trackName;
 
-        std::vector<juce::uint32> clipIds;
+        std::vector<torq::uint32> clipIds;
 
         for (int t = 0; t < 3; ++t)
-            clipIds.push_back (SessionEdits::addClip (three, t, juce::File ("/tmp/folder.wav"), silence (96000), 0));
+            clipIds.push_back (SessionEdits::addClip (three, t, torq::File ("/tmp/folder.wav"), silence (96000), 0));
 
         engine.session.reset (three, {});
         MultitrackView folderView (engine);
@@ -3222,11 +3223,11 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto pickedB = folderView.getSelectedClip() == clipIds[1];
 
         // A click on the folder header's triangle collapses it.
-        auto* header = folderView.getComponentAt (juce::Point<int> (14, MultitrackView::rulerHeight + MultitrackView::trackHeight + 18));
-        const auto now = juce::Time::getCurrentTime();
-        const juce::MouseEvent press { juce::Desktop::getInstance().getMainMouseSource(), { 14.0f, 18.0f }, juce::ModifierKeys::leftButtonModifier,
-                                       juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                                       juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, header, header, now, { 14.0f, 18.0f }, now, 1, false };
+        auto* header = folderView.getComponentAt (torq::Point<int> (14, MultitrackView::rulerHeight + MultitrackView::trackHeight + 18));
+        const auto now = torq::Time::getCurrentTime();
+        const torq::MouseEvent press { torq::Desktop::getInstance().getMainMouseSource(), { 14.0f, 18.0f }, torq::ModifierKeys::leftButtonModifier,
+                                       torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                                       torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY, header, header, now, { 14.0f, 18.0f }, now, 1, false };
 
         if (header != nullptr)
             header->mouseDown (press);
@@ -3327,8 +3328,8 @@ void runMultitrackViewTests (AudioEngine& engine)
         levels.raise (1, 0.5f, 0.25f);
         levels.raise (2, 0.9f, 0.9f);
         meterView.updateHeaderMeters();
-        const auto shown = juce::exactlyEqual (meterView.getHeaderLevel (t[1].id, 0), 0.5f) && juce::exactlyEqual (meterView.getHeaderLevel (t[1].id, 1), 0.25f)
-                           && juce::exactlyEqual (meterView.getHeaderLevel (t[0].id, 0), 0.0f) && juce::exactlyEqual (meterView.getHeaderLevel (t[2].id, 0), 0.0f)
+        const auto shown = torq::exactlyEqual (meterView.getHeaderLevel (t[1].id, 0), 0.5f) && torq::exactlyEqual (meterView.getHeaderLevel (t[1].id, 1), 0.25f)
+                           && torq::exactlyEqual (meterView.getHeaderLevel (t[0].id, 0), 0.0f) && torq::exactlyEqual (meterView.getHeaderLevel (t[2].id, 0), 0.0f)
                            && ! meterView.isHeaderShowingInput (t[1].id);
         const auto mixerStill = levels.take (1, 0) == std::pair (0.5f, 0.25f);
         meterView.updateHeaderMeters();
@@ -3374,7 +3375,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         for (int i = 0; i < 45; ++i)
         {
             tick (0.0f, 0.0f);
-            held = held && juce::exactlyEqual (holdView.getHeaderHold (first, 0), 0.5f) && juce::exactlyEqual (holdView.getHeaderHold (first, 1), 0.25f);
+            held = held && torq::exactlyEqual (holdView.getHeaderHold (first, 0), 0.5f) && torq::exactlyEqual (holdView.getHeaderHold (first, 1), 0.25f);
         }
 
         const auto levelThen = holdView.getHeaderLevel (first, 0);
@@ -3382,7 +3383,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto released = holdView.getHeaderHold (first, 0) < 0.5f && holdView.getHeaderHold (first, 0) >= holdView.getHeaderLevel (first, 0)
                               && levelThen < 1.0e-3f;
         tick (0.4f, 0.0f);
-        const auto higher = juce::exactlyEqual (holdView.getHeaderHold (first, 0), 0.4f);
+        const auto higher = torq::exactlyEqual (holdView.getHeaderHold (first, 0), 0.4f);
         check (held && released && higher && ! holdView.hasHeaderClipped (first),
                "header meters: a peak holds for 45 ticks after the bar has fallen, then falls; a new peak above the falling hold takes over");
 
@@ -3395,17 +3396,17 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto stays = holdView.hasHeaderClipped (first) && holdView.getHeaderHold (first, 1) < 1.0e-3f;
 
         // Clicking the meter at the header's right edge puts the light out.
-        const auto meterPoint = juce::Point<int> (MultitrackView::headerWidth - 6, MultitrackView::rulerHeight + 20);
+        const auto meterPoint = torq::Point<int> (MultitrackView::headerWidth - 6, MultitrackView::rulerHeight + 20);
         auto* header = holdView.getComponentAt (meterPoint);
-        const auto local = header != nullptr ? header->getLocalPoint (&holdView, meterPoint).toFloat() : juce::Point<float>();
+        const auto local = header != nullptr ? header->getLocalPoint (&holdView, meterPoint).toFloat() : torq::Point<float>();
 
         if (header != nullptr)
         {
-            const auto now = juce::Time::getCurrentTime();
-            const juce::MouseEvent press { juce::Desktop::getInstance().getMainMouseSource(), local, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier),
-                                           juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
-                                           juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
-                                           juce::MouseInputSource::defaultTiltY, header, header, now, local, now, 1, false };
+            const auto now = torq::Time::getCurrentTime();
+            const torq::MouseEvent press { torq::Desktop::getInstance().getMainMouseSource(), local, torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier),
+                                           torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                           torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                           torq::MouseInputSource::defaultTiltY, header, header, now, local, now, 1, false };
             header->mouseDown (press);
         }
 
@@ -3420,7 +3421,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (48000), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (48000), 0);
         engine.session.reset (s, {});
         view.zoomToFit();
         Mouse::settle();
@@ -3428,13 +3429,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto px = (int) std::lround ((double) MultitrackView::headerWidth + (96000.0 - shown.getStart()) / (shown.getLength() / timelineWidth));
         const auto py = (int) bodyY;
         const auto live = view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f).getPixelAt (px, py);
-        SessionEdits::freezeTrack (s, s.tracks[0].id, juce::File ("/tmp/a Frozen.wav"), silence (144000));
+        SessionEdits::freezeTrack (s, s.tracks[0].id, torq::File ("/tmp/a Frozen.wav"), silence (144000));
         engine.session.apply (s, "Freeze Track");
         Mouse::settle();
         const auto frozen = view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f).getPixelAt (px, py);
         check (frozen.getBlue() > live.getBlue() + 20 && frozen.getBlue() > frozen.getRed(),
-               "freeze: the lane shows an icy wash past the clips, where the frozen audio plays (blue " + juce::String (live.getBlue())
-                   + " to " + juce::String (frozen.getBlue()) + ")");
+               "freeze: the lane shows an icy wash past the clips, where the frozen audio plays (blue " + torq::String (live.getBlue())
+                   + " to " + torq::String (frozen.getBlue()) + ")");
     }
 
     {
@@ -3442,27 +3443,27 @@ void runMultitrackViewTests (AudioEngine& engine)
         SessionState s;
         s.sampleRate = rate;
         s.addTrack();
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/a.wav"), silence (96000), 48000);
-        SessionEdits::addClip (s, 0, juce::File ("/tmp/b.wav"), silence (48000), 432000);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/a.wav"), silence (96000), 48000);
+        SessionEdits::addClip (s, 0, torq::File ("/tmp/b.wav"), silence (48000), 432000);
         const auto id = s.tracks[0].clips[0].id;
         engine.session.reset (s, {});
         view.zoomToFit();
         Mouse::settle();
         const auto shown = view.getVisibleFrames();
         const auto perPixel = shown.getLength() / timelineWidth;
-        const auto at = [&] (juce::int64 frame) { return (float) MultitrackView::headerWidth + (float) (((double) frame - shown.getStart()) / perPixel); };
-        juce::uint32 askedClip = 0;
+        const auto at = [&] (torq::int64 frame) { return (float) MultitrackView::headerWidth + (float) (((double) frame - shown.getStart()) / perPixel); };
+        torq::uint32 askedClip = 0;
         double askedRatio = 0.0;
         bool askedKeepEnd = false;
         int asked = 0;
-        view.onStretchClip = [&] (juce::uint32 clipId, double ratio, bool keepEnd) { askedClip = clipId; askedRatio = ratio; askedKeepEnd = keepEnd; ++asked; };
+        view.onStretchClip = [&] (torq::uint32 clipId, double ratio, bool keepEnd) { askedClip = clipId; askedRatio = ratio; askedKeepEnd = keepEnd; ++asked; };
         const auto wasSnapping = view.isSnapping();
         view.setSnapping (false);
-        const auto option = juce::ModifierKeys (juce::ModifierKeys::altModifier);
+        const auto option = torq::ModifierKeys (torq::ModifierKeys::altModifier);
 
         // While dragging the end to 4 s: an outline there, nothing changed yet.
-        const auto from = juce::Point<float> (at (144000) - 2.0f, bodyY), to = juce::Point<float> (at (192000) - 2.0f, bodyY);
-        const auto held = option.withFlags (juce::ModifierKeys::leftButtonModifier);
+        const auto from = torq::Point<float> (at (144000) - 2.0f, bodyY), to = torq::Point<float> (at (192000) - 2.0f, bodyY);
+        const auto held = option.withFlags (torq::ModifierKeys::leftButtonModifier);
         const auto steps = engine.session.getUndoDescription();
         view.mouseDown (mouse.event (from, from, held, false));
         view.mouseDrag (mouse.event (to, from, held, true));
@@ -3472,17 +3473,17 @@ void runMultitrackViewTests (AudioEngine& engine)
         Mouse::settle();
         const auto endAsked = asked == 1 && askedClip == id && ! askedKeepEnd && std::abs (askedRatio - 1.5) < 2.0 * perPixel / 96000.0;
 
-        check (std::abs (during.getEnd() - 192000) <= (juce::int64) perPixel && during.getStart() == 48000 && unchanged && endAsked
+        check (std::abs (during.getEnd() - 192000) <= (torq::int64) perPixel && during.getStart() == 48000 && unchanged && endAsked
                    && view.getStretchPreview().isEmpty() && engine.session.getUndoDescription() == steps,
-               "stretch by dragging: Option-dragging a clip's end shows where it would end (" + juce::String ((double) during.getEnd() / rate, 3)
-                   + " s) without changing it, and letting go asks to stretch it by " + juce::String (askedRatio, 4) + ", keeping its start");
+               "stretch by dragging: Option-dragging a clip's end shows where it would end (" + torq::String ((double) during.getEnd() / rate, 3)
+                   + " s) without changing it, and letting go asks to stretch it by " + torq::String (askedRatio, 4) + ", keeping its start");
 
         // From the start, back to 0 s (half as long again); past the most it can stretch (twice).
         mouse.drag ({ at (48000) + 2.0f, bodyY }, { at (0) + 2.0f, bodyY }, option);
         const auto startRatio = askedRatio;
         const auto startAsked = asked == 2 && askedKeepEnd && std::abs (startRatio - 1.5) < 2.0 * perPixel / 96000.0;
         mouse.drag ({ at (144000) - 2.0f, bodyY }, { at (480000), bodyY }, option);
-        const auto capped = asked == 3 && juce::exactlyEqual (askedRatio, 2.0);
+        const auto capped = asked == 3 && torq::exactlyEqual (askedRatio, 2.0);
         view.mouseDown (mouse.event (from, from, held, false));
         view.mouseDrag (mouse.event (to, from, held, true));
         view.mouseDrag (mouse.event (from, from, held, true));
@@ -3493,7 +3494,7 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto plainTrims = asked == 3 && engine.session.getUndoDescription() == "Trim Clip";
 
         check (startAsked && capped && sameLengthIgnored && plainTrims,
-               "stretch by dragging: from the start it keeps the end (to 0 s, by " + juce::String (startRatio, 4) + "), it goes no further "
+               "stretch by dragging: from the start it keeps the end (to 0 s, by " + torq::String (startRatio, 4) + "), it goes no further "
                "than twice as long, a drag that ends where it began asks nothing, and without Option an edge still trims");
 
         // Applied from the start: stretched audio, the clip ending where it did.
@@ -3501,13 +3502,13 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto before = next.tracks[0].clips[0];
         const auto end = before.getEnd();
         const auto stretched = SessionEdits::stretchedAudio (before, 1.25, rate);
-        const auto kept = SessionEdits::stretchClip (next, id, juce::File ("/tmp/a Stretched.wav"), stretched, true);
+        const auto kept = SessionEdits::stretchClip (next, id, torq::File ("/tmp/a Stretched.wav"), stretched, true);
         const auto& after = next.tracks[0].clips[0];
         auto tooLong = next;
-        const auto refused = ! SessionEdits::stretchClip (tooLong, id, juce::File(), silence (after.getEnd() + 1), true);
-        check (kept && after.getEnd() == end && after.length == stretched->getNumFrames() && after.length == (juce::int64) std::llround (1.25 * (double) before.length)
+        const auto refused = ! SessionEdits::stretchClip (tooLong, id, torq::File(), silence (after.getEnd() + 1), true);
+        check (kept && after.getEnd() == end && after.length == stretched->getNumFrames() && after.length == (torq::int64) std::llround (1.25 * (double) before.length)
                    && after.position == end - after.length && refused,
-               "stretch by dragging: stretched from the start, the clip ends where it did, " + juce::String ((double) after.length / rate, 3)
+               "stretch by dragging: stretched from the start, the clip ends where it did, " + torq::String ((double) after.length / rate, 3)
                    + " s long; one that would start before 0 is refused");
         view.onStretchClip = nullptr;
         view.setSnapping (wasSnapping);

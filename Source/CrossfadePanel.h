@@ -15,8 +15,8 @@
     both, from the pre-roll before the crossfade to the post-roll after it (of the first crossfade),
     as the clips play on their track: their gain and fades, the track's volume and pan, before
     any effects. */
-class CrossfadePanel final : public juce::Component,
-                             private juce::ChangeListener
+class CrossfadePanel final : public torq::Component,
+                             private torq::ChangeListener
 {
 public:
     CrossfadePanel (AudioEngine&, std::vector<SessionEdits::Crossfade>, EffectPresets::Store& = EffectPresets::userStore());
@@ -51,7 +51,7 @@ public:
 
     /** The sound an audition plays, at the session's rate: the pre-roll, the first crossfade and
         the post-roll, stereo. Empty without a crossfade. */
-    juce::AudioBuffer<float> renderAudition (Side) const;
+    torq::AudioBuffer<float> renderAudition (Side) const;
     bool audition (Side);
     void setPreRollMs (double ms)                   { preRoll.setValue (ms); }
     void setPostRollMs (double ms)                  { postRoll.setValue (ms); }
@@ -60,38 +60,38 @@ public:
         0 dB in gain is steady for a sound crossfading into more of itself, 0 dB in power for two
         different sounds. */
     std::pair<float, float> middleLevelsDb() const;
-    juce::String getSummary() const                 { return summary.getText(); }
+    torq::String getSummary() const                 { return summary.getText(); }
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
 
     static constexpr int width = 680, height = 412;
 
 private:
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
     bool edit (const std::function<bool (SessionState&, const SessionEdits::Crossfade&)>&);
     void refresh();
-    juce::Rectangle<int> curveArea() const;
+    torq::Rectangle<int> curveArea() const;
     std::pair<FadeShape, FadeShape> shapesNow() const;
 
     AudioEngine& engine;
-    std::vector<std::pair<juce::uint32, juce::uint32>> pairs;   // each crossfade's out and in clip
+    std::vector<std::pair<torq::uint32, torq::uint32>> pairs;   // each crossfade's out and in clip
     Session::State before;                                     // the session as the panel opened it
     int openedAt = 0;                                          // its undo position then
     bool changed = false;
     bool refreshing = false;
 
-    juce::Label lengthLabel { {}, "Length (ms)" }, outLabel { {}, "Out side" }, inLabel { {}, "In side" },
+    torq::Label lengthLabel { {}, "Length (ms)" }, outLabel { {}, "Out side" }, inLabel { {}, "In side" },
                 preLabel { {}, "Pre-roll (ms)" }, postLabel { {}, "Post-roll (ms)" }, summary;
-    juce::Slider length { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight },
-                 preRoll { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight },
-                 postRoll { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-    juce::ComboBox outShape, inShape;
-    juce::ToggleButton symmetricButton { "Symmetric" };
-    juce::TextButton equalGainButton { "Equal Gain" }, equalPowerButton { "Equal Power" },
+    torq::Slider length { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight },
+                 preRoll { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight },
+                 postRoll { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight };
+    torq::ComboBox outShape, inShape;
+    torq::ToggleButton symmetricButton { "Symmetric" };
+    torq::TextButton equalGainButton { "Equal Gain" }, equalPowerButton { "Equal Power" },
                      playOutButton { "Play Out" }, playInButton { "Play In" }, playBothButton { "Play Crossfade" },
                      doneButton { "Done" }, cancelButton { "Cancel" };
     EffectPresets::Bar presets;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CrossfadePanel)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CrossfadePanel)
 };

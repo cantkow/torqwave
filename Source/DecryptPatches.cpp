@@ -5,7 +5,7 @@ namespace DecryptedPatches
 {
 namespace
 {
-    const juce::String key = BuiltInEffects::basicSynthId;
+    const torq::String key = BuiltInEffects::basicSynthId;
 
     std::unique_ptr<Store>& sharedOne()
     {
@@ -13,7 +13,7 @@ namespace
         return s;
     }
 
-    bool isFactory (const juce::String& name)
+    bool isFactory (const torq::String& name)
     {
         for (auto& p : WaveSynth::factoryPatches())
             if (p.name.equalsIgnoreCase (name))
@@ -22,13 +22,13 @@ namespace
         return false;
     }
 
-    bool isCategory (const juce::String& name)
+    bool isCategory (const torq::String& name)
     {
         return name.isNotEmpty() && WaveSynth::patchCategories().contains (name);
     }
 
     /** The name as the store has it (it matches ignoring case), or nothing. */
-    juce::String storedAs (const EffectPresets::Store& presets, const juce::String& name)
+    torq::String storedAs (const EffectPresets::Store& presets, const torq::String& name)
     {
         for (auto& n : presets.getNames (key))
             if (n.equalsIgnoreCase (name))
@@ -38,7 +38,7 @@ namespace
     }
 }
 
-Store::Store (EffectPresets::Store& p, juce::File f) : presets (p), list (std::move (f))
+Store::Store (EffectPresets::Store& p, torq::File f) : presets (p), list (std::move (f))
 {
     read();
 }
@@ -51,29 +51,29 @@ Store& Store::shared()
     return *sharedOne();
 }
 
-void Store::use (EffectPresets::Store* p, const juce::File& f)
+void Store::use (EffectPresets::Store* p, const torq::File& f)
 {
     sharedOne() = p != nullptr ? std::make_unique<Store> (*p, f) : nullptr;
 }
 
-juce::File Store::defaultList()
+torq::File Store::defaultList()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Synth Decrypted.xml");
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Synth Decrypted.xml");
 }
 
 void Store::read()
 {
     listed.clear();
 
-    if (const auto xml = juce::parseXML (list); xml != nullptr && xml->hasTagName ("DECRYPTED"))
+    if (const auto xml = torq::parseXML (list); xml != nullptr && xml->hasTagName ("DECRYPTED"))
         for (auto* e : xml->getChildWithTagNameIterator ("PATCH"))
         {
             Entry entry;
             entry.name = storedAs (presets, e->getStringAttribute ("name").trim());
-            entry.category = isCategory (e->getStringAttribute ("category")) ? e->getStringAttribute ("category") : juce::String();
+            entry.category = isCategory (e->getStringAttribute ("category")) ? e->getStringAttribute ("category") : torq::String();
             entry.source = e->getStringAttribute ("source");
             entry.lock = (float) e->getDoubleAttribute ("lock");
-            entry.taken = juce::Time (e->getStringAttribute ("taken").getLargeIntValue());
+            entry.taken = torq::Time (e->getStringAttribute ("taken").getLargeIntValue());
 
             if (entry.name.isNotEmpty() && indexOf (entry.name) < 0)
                 listed.push_back (std::move (entry));
@@ -84,7 +84,7 @@ void Store::read()
 
 void Store::write() const
 {
-    juce::XmlElement xml ("DECRYPTED");
+    torq::XmlElement xml ("DECRYPTED");
 
     for (auto& entry : listed)
     {
@@ -93,14 +93,14 @@ void Store::write() const
         e->setAttribute ("category", entry.category);
         e->setAttribute ("source", entry.source);
         e->setAttribute ("lock", (double) entry.lock);
-        e->setAttribute ("taken", juce::String (entry.taken.toMilliseconds()));
+        e->setAttribute ("taken", torq::String (entry.taken.toMilliseconds()));
     }
 
     list.getParentDirectory().createDirectory();
     xml.writeTo (list);
 }
 
-int Store::indexOf (const juce::String& name) const
+int Store::indexOf (const torq::String& name) const
 {
     for (size_t i = 0; i < listed.size(); ++i)
         if (listed[i].name.equalsIgnoreCase (name))
@@ -122,9 +122,9 @@ std::vector<Entry> Store::entries() const
     return still;
 }
 
-juce::StringArray Store::names() const
+torq::StringArray Store::names() const
 {
-    juce::StringArray all;
+    torq::StringArray all;
 
     for (auto& entry : entries())
         all.add (entry.name);
@@ -132,12 +132,12 @@ juce::StringArray Store::names() const
     return all;
 }
 
-bool Store::contains (const juce::String& name) const
+bool Store::contains (const torq::String& name) const
 {
     return names().contains (name, true);
 }
 
-std::optional<Entry> Store::entry (const juce::String& name) const
+std::optional<Entry> Store::entry (const torq::String& name) const
 {
     for (auto& e : entries())
         if (e.name.equalsIgnoreCase (name))
@@ -163,12 +163,12 @@ std::vector<Entry> Store::inFolderOrder() const
     return ordered;
 }
 
-bool Store::isTaken (const juce::String& name) const
+bool Store::isTaken (const torq::String& name) const
 {
     return storedAs (presets, name.trim()).isNotEmpty();
 }
 
-juce::String Store::whyNot (const juce::String& name, const juce::String& except) const
+torq::String Store::whyNot (const torq::String& name, const torq::String& except) const
 {
     const auto n = name.trim();
 
@@ -184,7 +184,7 @@ juce::String Store::whyNot (const juce::String& name, const juce::String& except
     return {};
 }
 
-bool Store::save (Synth& synth, const juce::String& name, bool replace, Entry facts)
+bool Store::save (Synth& synth, const torq::String& name, bool replace, Entry facts)
 {
     const auto n = name.trim();
 
@@ -208,14 +208,14 @@ bool Store::save (Synth& synth, const juce::String& name, bool replace, Entry fa
         listed.erase (listed.begin() + at);
 
     facts.name = n;
-    facts.category = isCategory (facts.category) ? facts.category : juce::String();
+    facts.category = isCategory (facts.category) ? facts.category : torq::String();
     listed.push_back (std::move (facts));
     std::sort (listed.begin(), listed.end(), [] (const Entry& a, const Entry& b) { return a.name.compareIgnoreCase (b.name) < 0; });
     write();
     return true;
 }
 
-bool Store::load (Synth& synth, const juce::String& name) const
+bool Store::load (Synth& synth, const torq::String& name) const
 {
     const auto stored = storedAs (presets, name);
     const auto values = stored.isNotEmpty() ? presets.load (key, stored) : std::nullopt;
@@ -230,7 +230,7 @@ bool Store::load (Synth& synth, const juce::String& name) const
     return true;
 }
 
-bool Store::rename (const juce::String& from, const juce::String& to)
+bool Store::rename (const torq::String& from, const torq::String& to)
 {
     const auto old = storedAs (presets, from);
     const auto at = indexOf (old);
@@ -266,7 +266,7 @@ bool Store::rename (const juce::String& from, const juce::String& to)
     return true;
 }
 
-int Store::setCategory (const juce::StringArray& names, const juce::String& category)
+int Store::setCategory (const torq::StringArray& names, const torq::String& category)
 {
     if (category.isNotEmpty() && ! isCategory (category))
         return 0;
@@ -286,7 +286,7 @@ int Store::setCategory (const juce::StringArray& names, const juce::String& cate
     return changed;
 }
 
-bool Store::remove (const juce::String& name)
+bool Store::remove (const torq::String& name)
 {
     const auto old = storedAs (presets, name);
     const auto at = indexOf (old);
@@ -300,7 +300,7 @@ bool Store::remove (const juce::String& name)
     return true;
 }
 
-juce::String Store::step (Synth& synth, int by) const
+torq::String Store::step (Synth& synth, int by) const
 {
     const auto all = inFolderOrder();
 
@@ -315,6 +315,6 @@ juce::String Store::step (Synth& synth, int by) const
             at = i;
 
     const auto next = at < 0 ? (by > 0 ? 0 : count - 1) : (((at + by) % count) + count) % count;
-    return load (synth, all[(size_t) next].name) ? all[(size_t) next].name : juce::String();
+    return load (synth, all[(size_t) next].name) ? all[(size_t) next].name : torq::String();
 }
 }

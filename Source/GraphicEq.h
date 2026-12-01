@@ -23,7 +23,7 @@ namespace GraphicEq
 
     /** Runs the bands over [start, end) as Equalizer::apply does. Nullptr for gains that aren't
         valid, all at 0 dB, or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const std::vector<double>& gainsDb);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const std::vector<double>& gainsDb);
 
     /** The bands drawn as bars from the 0 dB line, each in a colour running from warm (low) to
         cool (high), with the response they make together drawn over them and each band's frequency
@@ -32,7 +32,7 @@ namespace GraphicEq
         stroke. Double-clicking a band sets it back to 0 dB; the wheel over one moves it 0.5 dB a
         step (0.1 with Shift). The band under the mouse says its frequency and gain. Flat sets them
         all to 0 dB. onChange is called after each change made here. */
-    class Panel final : public juce::Component
+    class Panel final : public torq::Component
     {
     public:
         explicit Panel (int numBands);
@@ -43,20 +43,20 @@ namespace GraphicEq
         std::function<void()> onChange;
 
         /** The drawing's scales: the bars' area, each band's column centre, and gain up it. */
-        juce::Rectangle<float> getBarArea() const;
+        torq::Rectangle<float> getBarArea() const;
         float xForBand (int band) const;
         int bandAtX (float x) const;                  // the nearest band's column
         float yForGain (double db) const;
         double gainForY (float y) const;              // to 0.1 dB, within maxGainDb
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
-        void mouseMove (const juce::MouseEvent&) override;
-        void mouseExit (const juce::MouseEvent&) override;
-        void mouseDown (const juce::MouseEvent&) override;
-        void mouseDrag (const juce::MouseEvent&) override;
-        void mouseDoubleClick (const juce::MouseEvent&) override;
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        void mouseMove (const torq::MouseEvent&) override;
+        void mouseExit (const torq::MouseEvent&) override;
+        void mouseDown (const torq::MouseEvent&) override;
+        void mouseDrag (const torq::MouseEvent&) override;
+        void mouseDoubleClick (const torq::MouseEvent&) override;
+        void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
 
     private:
         void setBand (int band, double db);
@@ -65,7 +65,7 @@ namespace GraphicEq
 
         std::vector<double> gains;
         int hovered = -1;
-        juce::Point<float> last;                      // where the drag was at its last step
-        juce::TextButton flat { "Flat" };
+        torq::Point<float> last;                      // where the drag was at its last step
+        torq::TextButton flat { "Flat" };
     };
 }

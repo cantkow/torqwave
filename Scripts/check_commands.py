@@ -84,7 +84,7 @@ def leaves(expr):
 
 
 def modifiers(expr):
-    expr = re.sub(r'juce::ModifierKeys::(command|shift|alt|ctrl)Modifier', lambda m: {'command': 'cmd'}.get(m.group(1), m.group(1)), expr)
+    expr = re.sub(r'(?:torq|juce)::ModifierKeys::(command|shift|alt|ctrl)Modifier', lambda m: {'command': 'cmd'}.get(m.group(1), m.group(1)), expr)
     words = set(re.findall(r'\b(cmd|shift|alt|ctrl)\b', expr))
     rest = re.sub(r'\b(cmd|shift|alt|ctrl|0)\b|[|\s()]', '', expr)
     if rest:
@@ -94,7 +94,7 @@ def modifiers(expr):
 
 def key_name(expr):
     expr = expr.strip()
-    m = re.fullmatch(r"'(.)'", expr) or re.fullmatch(r'juce::KeyPress::(\w+)', expr) or re.fullmatch(r'KeyPress::(\w+)', expr)
+    m = re.fullmatch(r"'(.)'", expr) or re.fullmatch(r'(?:torq|juce)::KeyPress::(\w+)', expr) or re.fullmatch(r'KeyPress::(\w+)', expr)
     return m.group(1) if m else None
 
 
@@ -164,7 +164,7 @@ def main():
 
     describe = function_body(text, 'void MainComponent::describeCommand')
     perform = function_body(text, 'bool MainComponent::perform')
-    menus = function_body(text, 'juce::PopupMenu MainComponent::getMenuForIndex')
+    menus = function_body(text, 'torq::PopupMenu MainComponent::getMenuForIndex')
     in_menus = set(ids_in(menus, known))
     in_menus.update(re.findall(r'addCommandItem \(&commands, (cmd[A-Za-z0-9]+)\)', text))
 

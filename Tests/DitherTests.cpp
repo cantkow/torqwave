@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Dither.h"
 #include "../Source/Analysis.h"
 #include "TestUtils.h"
@@ -10,31 +10,31 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    juce::AudioBuffer<float> applied (const juce::AudioBuffer<float>& in, const Dither::Settings& s)
+    torq::AudioBuffer<float> applied (const torq::AudioBuffer<float>& in, const Dither::Settings& s)
     {
-        return readAll (*Dither::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), s));
+        return readAll (*Dither::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), s));
     }
 
     /** A quiet 1 kHz sine, 1.2 LSB at 16 bits, so plain rounding would mangle it. */
-    juce::AudioBuffer<float> quietSine()
+    torq::AudioBuffer<float> quietSine()
     {
-        juce::AudioBuffer<float> b (1, 4 * Analysis::fftSize);
+        torq::AudioBuffer<float> b (1, 4 * Analysis::fftSize);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
-            b.setSample (0, i, (float) (1.2 / 32768.0 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate)));
+            b.setSample (0, i, (float) (1.2 / 32768.0 * std::sin (torq::MathConstants<double>::twoPi * 1000.0 * i / rate)));
 
         return b;
     }
 
     /** The average power spectrum of the audio's windows, in dB by bin. */
-    std::vector<float> spectrumOf (const juce::AudioBuffer<float>& b)
+    std::vector<float> spectrumOf (const torq::AudioBuffer<float>& b)
     {
         std::vector<double> power ((size_t) (Analysis::fftSize / 2 + 1), 0.0);
         auto windows = 0;
@@ -67,7 +67,7 @@ namespace
         for (int k = from; k <= to; ++k)
         {
             sum += std::pow (10.0, spectrum[(size_t) k] / 10.0);
-            peak = juce::jmax (peak, (double) spectrum[(size_t) k]);
+            peak = torq::jmax (peak, (double) spectrum[(size_t) k]);
         }
 
         return loudest ? peak : 10.0 * std::log10 (sum / (to - from + 1));
@@ -90,12 +90,12 @@ void runDitherTests()
         {
             const auto v16 = (double) outLight.getSample (0, i) * 32768.0, v24 = (double) outDeep.getSample (0, i) * 8388608.0;
             multiples = multiples && std::abs (v16 - std::round (v16)) < 1.0e-6 && std::abs (v24 - std::round (v24)) < 1.0e-3;
-            same = same && juce::exactlyEqual (outLight.getSample (0, i), again.getSample (0, i));
+            same = same && torq::exactlyEqual (outLight.getSample (0, i), again.getSample (0, i));
             withinScale = withinScale && outLight.getSample (0, i) <= 1.0f - 1.0f / 32768.0f && outLight.getSample (0, i) >= -1.0f;
         }
 
         // Plain rounding of the same sine, for the distortion it makes.
-        juce::AudioBuffer<float> truncated (in);
+        torq::AudioBuffer<float> truncated (in);
 
         for (int i = 0; i < in.getNumSamples(); ++i)
             truncated.setSample (0, i, (float) (std::round (in.getSample (0, i) * 32768.0) / 32768.0));
@@ -108,7 +108,7 @@ void runDitherTests()
         const auto fundamentalKept = levelNear (sLight, 1000.0, true) - levelNear (spectrumOf (in), 1000.0, true);
 
         Dither::Settings bad { 20, Dither::Shaping::none };
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto refused = Dither::apply (*snap, 0, 1000, bad) == nullptr && Dither::apply (*snap, 100, 100, light) == nullptr;
 
         std::cout << "      a 1.2 LSB sine: the 3rd harmonic " << harmonicTruncated << " dB below it when rounded plainly, " << harmonicDithered << " dithered; the noise at 2.5 kHz / 15 kHz: flat "

@@ -4,19 +4,19 @@ namespace Mp4File
 {
 namespace
 {
-    using Bytes = std::vector<juce::uint8>;
+    using Bytes = std::vector<torq::uint8>;
 
     //==============================================================================
     // Reading.
 
     struct View
     {
-        const juce::uint8* data = nullptr;
+        const torq::uint8* data = nullptr;
         size_t size = 0;
 
-        juce::uint32 be16 (size_t at) const   { return at + 2 <= size ? (juce::uint32) ((data[at] << 8) | data[at + 1]) : 0; }
-        juce::uint32 be32 (size_t at) const   { return at + 4 <= size ? (juce::uint32) juce::ByteOrder::bigEndianInt (data + at) : 0; }
-        juce::uint64 be64 (size_t at) const   { return at + 8 <= size ? ((juce::uint64) be32 (at) << 32) | be32 (at + 4) : 0; }
+        torq::uint32 be16 (size_t at) const   { return at + 2 <= size ? (torq::uint32) ((data[at] << 8) | data[at + 1]) : 0; }
+        torq::uint32 be32 (size_t at) const   { return at + 4 <= size ? (torq::uint32) torq::ByteOrder::bigEndianInt (data + at) : 0; }
+        torq::uint64 be64 (size_t at) const   { return at + 8 <= size ? ((torq::uint64) be32 (at) << 32) | be32 (at + 4) : 0; }
         bool is (size_t at, const char* type) const { return at + 4 <= size && std::memcmp (data + at, type, 4) == 0; }
     };
 
@@ -33,7 +33,7 @@ namespace
     {
         for (auto at = begin; at + 8 <= end;)
         {
-            juce::uint64 size = v.be32 (at);
+            torq::uint64 size = v.be32 (at);
             size_t header = 8;
 
             if (size == 1)
@@ -51,7 +51,7 @@ namespace
 
             const char type[5] { (char) v.data[at + 4], (char) v.data[at + 5], (char) v.data[at + 6], (char) v.data[at + 7], 0 };
 
-            if (! fn (juce::String (type), Box { at + header, (size_t) (at + size) }))
+            if (! fn (torq::String (type), Box { at + header, (size_t) (at + size) }))
                 return;
 
             at += (size_t) size;
@@ -61,7 +61,7 @@ namespace
     Box child (const View& v, Box parent, const char* type, size_t skip = 0)
     {
         Box result;
-        forEachBox (v, parent.begin + skip, parent.end, [&] (const juce::String& t, Box b)
+        forEachBox (v, parent.begin + skip, parent.end, [&] (const torq::String& t, Box b)
         {
             if (t != type)
                 return true;
@@ -103,7 +103,7 @@ namespace
     }
 
     /** The AudioSpecificConfig in an esds box. */
-    juce::MemoryBlock audioSpecificConfig (const View& v, Box esds)
+    torq::MemoryBlock audioSpecificConfig (const View& v, Box esds)
     {
         auto at = esds.begin + 4;   // version and flags
 
@@ -132,12 +132,12 @@ namespace
         if (at + length > esds.end)
             return {};
 
-        return juce::MemoryBlock (v.data + at, length);
+        return torq::MemoryBlock (v.data + at, length);
     }
 
     /** iTunSMPB, which iTunes and some encoders write instead of an edit list: the delay, the padding
         and the length, in hexadecimal. */
-    std::optional<std::array<juce::int64, 3>> iTunSmpb (const View& v)
+    std::optional<std::array<torq::int64, 3>> iTunSmpb (const View& v)
     {
         static const char key[] = "iTunSMPB";
 
@@ -151,14 +151,14 @@ namespace
                 if (! v.is (j, "data"))
                     continue;
 
-                const auto boxEnd = juce::jmin (v.size, j - 4 + (size_t) v.be32 (j - 4));
-                const auto text = juce::String::fromUTF8 ((const char*) v.data + j + 12, (int) (boxEnd - (j + 12)));
-                const auto fields = juce::StringArray::fromTokens (text.trim(), " ", {});
+                const auto boxEnd = torq::jmin (v.size, j - 4 + (size_t) v.be32 (j - 4));
+                const auto text = torq::String::fromUTF8 ((const char*) v.data + j + 12, (int) (boxEnd - (j + 12)));
+                const auto fields = torq::StringArray::fromTokens (text.trim(), " ", {});
 
                 if (fields.size() < 4)
                     return {};
 
-                return std::array<juce::int64, 3> { fields[1].getHexValue64(), fields[2].getHexValue64(), fields[3].getHexValue64() };
+                return std::array<torq::int64, 3> { fields[1].getHexValue64(), fields[2].getHexValue64(), fields[3].getHexValue64() };
             }
 
             return {};
@@ -167,7 +167,7 @@ namespace
         return {};
     }
 
-    std::optional<AudioTrack> trackFrom (const View& v, Box trak, juce::uint32 movieScale)
+    std::optional<AudioTrack> trackFrom (const View& v, Box trak, torq::uint32 movieScale)
     {
         const auto mdia = child (v, trak, "mdia");
         const auto hdlr = child (v, mdia, "hdlr");
@@ -189,8 +189,8 @@ namespace
 
         // The first sample entry: an AudioSampleEntry, its version saying how long its fields run.
         Box entry;
-        juce::String format;
-        forEachBox (v, stsd.begin + 8, stsd.end, [&] (const juce::String& type, Box b) { format = type; entry = b; return false; });
+        torq::String format;
+        forEachBox (v, stsd.begin + 8, stsd.end, [&] (const torq::String& type, Box b) { format = type; entry = b; return false; });
 
         if (format != "mp4a" && format != "alac")
             return {};
@@ -209,7 +209,7 @@ namespace
                 esds = path (v, inner, { "wave", "esds" });   // QuickTime puts it in a wave box
 
             t.codec = "aac";
-            t.config = esds.found() ? audioSpecificConfig (v, esds) : juce::MemoryBlock();
+            t.config = esds.found() ? audioSpecificConfig (v, esds) : torq::MemoryBlock();
         }
         else
         {
@@ -219,7 +219,7 @@ namespace
                 return {};
 
             t.codec = "alac";
-            t.config = juce::MemoryBlock (v.data + config.begin + 4, 24);
+            t.config = torq::MemoryBlock (v.data + config.begin + 4, 24);
             t.bitsPerSample = v.data[config.begin + 4 + 5];
             t.channels = v.data[config.begin + 4 + 9];
         }
@@ -245,17 +245,17 @@ namespace
 
         t.packets.resize (count);
 
-        for (juce::uint32 i = 0; i < count; ++i)
+        for (torq::uint32 i = 0; i < count; ++i)
             t.packets[i].size = fixedSize != 0 ? fixedSize : v.be32 (stsz.begin + 12 + (size_t) i * 4);
 
-        juce::uint32 next = 0;
-        juce::int64 time = 0;
+        torq::uint32 next = 0;
+        torq::int64 time = 0;
 
-        for (juce::uint32 e = 0, entries = v.be32 (stts.begin + 4); e < entries && next < count; ++e)
+        for (torq::uint32 e = 0, entries = v.be32 (stts.begin + 4); e < entries && next < count; ++e)
         {
             const auto n = v.be32 (stts.begin + 8 + (size_t) e * 8), delta = v.be32 (stts.begin + 12 + (size_t) e * 8);
 
-            for (juce::uint32 k = 0; k < n && next < count; ++k, ++next)
+            for (torq::uint32 k = 0; k < n && next < count; ++k, ++next)
             {
                 t.packets[next].start = time;
                 t.packets[next].frames = delta;
@@ -265,15 +265,15 @@ namespace
 
         t.decodedFrames = time;
         const auto chunks = co64.found() ? v.be32 (co64.begin + 4) : v.be32 (stco.begin + 4);
-        const auto chunkOffset = [&] (juce::uint32 c) -> juce::int64
+        const auto chunkOffset = [&] (torq::uint32 c) -> torq::int64
         {
-            return co64.found() ? (juce::int64) v.be64 (co64.begin + 8 + (size_t) c * 8) : (juce::int64) v.be32 (stco.begin + 8 + (size_t) c * 4);
+            return co64.found() ? (torq::int64) v.be64 (co64.begin + 8 + (size_t) c * 8) : (torq::int64) v.be32 (stco.begin + 8 + (size_t) c * 4);
         };
 
         const auto stscEntries = v.be32 (stsc.begin + 4);
-        juce::uint32 packet = 0, e = 0;
+        torq::uint32 packet = 0, e = 0;
 
-        for (juce::uint32 c = 0; c < chunks && packet < count; ++c)
+        for (torq::uint32 c = 0; c < chunks && packet < count; ++c)
         {
             while (e + 1 < stscEntries && v.be32 (stsc.begin + 8 + (size_t) (e + 1) * 12) <= c + 1)
                 ++e;
@@ -281,7 +281,7 @@ namespace
             const auto perChunk = v.be32 (stsc.begin + 12 + (size_t) e * 12);
             auto offset = chunkOffset (c);
 
-            for (juce::uint32 k = 0; k < perChunk && packet < count; ++k, ++packet)
+            for (torq::uint32 k = 0; k < perChunk && packet < count; ++k, ++packet)
             {
                 t.packets[packet].offset = offset;
                 offset += t.packets[packet].size;
@@ -299,17 +299,17 @@ namespace
             const auto v1 = v.data[elst.begin] == 1;
             const auto entrySize = v1 ? 20u : 12u;
 
-            for (juce::uint32 i = 0, n = v.be32 (elst.begin + 4); i < n; ++i)
+            for (torq::uint32 i = 0, n = v.be32 (elst.begin + 4); i < n; ++i)
             {
                 const auto at = elst.begin + 8 + (size_t) i * entrySize;
-                const auto segment = v1 ? (juce::int64) v.be64 (at) : (juce::int64) v.be32 (at);
-                const auto mediaTime = v1 ? (juce::int64) v.be64 (at + 8) : (juce::int64) (juce::int32) v.be32 (at + 4);
+                const auto segment = v1 ? (torq::int64) v.be64 (at) : (torq::int64) v.be32 (at);
+                const auto mediaTime = v1 ? (torq::int64) v.be64 (at + 8) : (torq::int64) (torq::int32) v.be32 (at + 4);
 
                 if (mediaTime < 0)
                     continue;   // an empty edit: a gap before the media, not part of the file's audio
 
                 t.skip = mediaTime;
-                t.length = segment > 0 && movieScale > 0 ? (juce::int64) std::llround ((double) segment * mediaScale / movieScale)
+                t.length = segment > 0 && movieScale > 0 ? (torq::int64) std::llround ((double) segment * mediaScale / movieScale)
                                                          : t.decodedFrames - t.skip;
                 break;
             }
@@ -320,18 +320,18 @@ namespace
             t.length = (*smpb)[2] > 0 ? (*smpb)[2] : t.decodedFrames - (*smpb)[0] - (*smpb)[1];
         }
 
-        t.skip = juce::jlimit ((juce::int64) 0, t.decodedFrames, t.skip);
-        t.length = juce::jlimit ((juce::int64) 0, t.decodedFrames - t.skip, t.length);
+        t.skip = torq::jlimit ((torq::int64) 0, t.decodedFrames, t.skip);
+        t.length = torq::jlimit ((torq::int64) 0, t.decodedFrames - t.skip, t.length);
         return t;
     }
 
     //==============================================================================
     // Writing.
 
-    void put8 (Bytes& b, juce::uint32 x)    { b.push_back ((juce::uint8) x); }
-    void put16 (Bytes& b, juce::uint32 x)   { put8 (b, x >> 8); put8 (b, x); }
-    void put24 (Bytes& b, juce::uint32 x)   { put8 (b, x >> 16); put16 (b, x); }
-    void put32 (Bytes& b, juce::uint32 x)   { put16 (b, x >> 16); put16 (b, x); }
+    void put8 (Bytes& b, torq::uint32 x)    { b.push_back ((torq::uint8) x); }
+    void put16 (Bytes& b, torq::uint32 x)   { put8 (b, x >> 8); put8 (b, x); }
+    void put24 (Bytes& b, torq::uint32 x)   { put8 (b, x >> 16); put16 (b, x); }
+    void put32 (Bytes& b, torq::uint32 x)   { put16 (b, x >> 16); put16 (b, x); }
     void put4cc (Bytes& b, const char* t)   { b.insert (b.end(), t, t + 4); }
     void putBytes (Bytes& b, const Bytes& more) { b.insert (b.end(), more.begin(), more.end()); }
     void putZeros (Bytes& b, size_t n)      { b.insert (b.end(), n, 0); }
@@ -339,13 +339,13 @@ namespace
     Bytes box (const char* type, const Bytes& content)
     {
         Bytes b;
-        put32 (b, (juce::uint32) (content.size() + 8));
+        put32 (b, (torq::uint32) (content.size() + 8));
         put4cc (b, type);
         putBytes (b, content);
         return b;
     }
 
-    Bytes fullBox (const char* type, juce::uint32 versionAndFlags, const Bytes& content)
+    Bytes fullBox (const char* type, torq::uint32 versionAndFlags, const Bytes& content)
     {
         Bytes c;
         put32 (c, versionAndFlags);
@@ -359,9 +359,9 @@ namespace
             put32 (b, x);
     }
 
-    Bytes esds (const AacTrack& t, juce::uint32 bufferSize)
+    Bytes esds (const AacTrack& t, torq::uint32 bufferSize)
     {
-        const auto asc = (juce::uint32) t.audioSpecificConfig.getSize();
+        const auto asc = (torq::uint32) t.audioSpecificConfig.getSize();
         Bytes d;
         put8 (d, 0x03);                  // ES_Descriptor
         put8 (d, 3 + (2 + 13 + 2 + asc) + (2 + 1));
@@ -376,19 +376,19 @@ namespace
         put32 (d, t.averageBitRate);
         put8 (d, 0x05);                  // DecoderSpecificInfo: the AudioSpecificConfig
         put8 (d, asc);
-        d.insert (d.end(), (const juce::uint8*) t.audioSpecificConfig.getData(), (const juce::uint8*) t.audioSpecificConfig.getData() + asc);
+        d.insert (d.end(), (const torq::uint8*) t.audioSpecificConfig.getData(), (const torq::uint8*) t.audioSpecificConfig.getData() + asc);
         put8 (d, 0x06);                  // SLConfigDescriptor
         put8 (d, 1);
         put8 (d, 0x02);
         return fullBox ("esds", 0, d);
     }
 
-    Bytes moov (const AacTrack& t, juce::uint32 chunkOffset)
+    Bytes moov (const AacTrack& t, torq::uint32 chunkOffset)
     {
-        const auto scale = (juce::uint32) juce::roundToInt (t.sampleRate);
-        const auto packets = (juce::uint32) t.packetSizes.size();
-        const auto mediaFrames = (juce::uint32) packets * 1024u;
-        const auto frames = (juce::uint32) t.frames;
+        const auto scale = (torq::uint32) torq::roundToInt (t.sampleRate);
+        const auto packets = (torq::uint32) t.packetSizes.size();
+        const auto mediaFrames = (torq::uint32) packets * 1024u;
+        const auto frames = (torq::uint32) t.frames;
         const auto biggest = t.packetSizes.empty() ? 0u : *std::max_element (t.packetSizes.begin(), t.packetSizes.end());
 
         Bytes mvhd;
@@ -416,7 +416,7 @@ namespace
         Bytes elst;
         put32 (elst, 1);
         put32 (elst, frames);                        // in the movie's time scale, which is the sample rate
-        put32 (elst, (juce::uint32) t.priming);      // where it starts in the media
+        put32 (elst, (torq::uint32) t.priming);      // where it starts in the media
         put32 (elst, 0x00010000);
 
         Bytes mdhd;
@@ -430,8 +430,8 @@ namespace
         put32 (hdlr, 0);
         put4cc (hdlr, "soun");
         putZeros (hdlr, 12);
-        for (auto c : juce::String ("SoundHandler"))
-            put8 (hdlr, (juce::uint32) c);
+        for (auto c : torq::String ("SoundHandler"))
+            put8 (hdlr, (torq::uint32) c);
         put8 (hdlr, 0);
 
         Bytes smhd;
@@ -445,7 +445,7 @@ namespace
         putZeros (mp4a, 6);
         put16 (mp4a, 1);                             // data reference
         putZeros (mp4a, 8);
-        put16 (mp4a, (juce::uint32) t.channels);
+        put16 (mp4a, (torq::uint32) t.channels);
         put16 (mp4a, 16);
         put32 (mp4a, 0);
         put32 (mp4a, scale << 16);
@@ -504,35 +504,35 @@ namespace
 }
 
 //==============================================================================
-std::optional<AudioTrack> readAudioTrack (juce::InputStream& in)
+std::optional<AudioTrack> readAudioTrack (torq::InputStream& in)
 {
     // The moov box, wherever it is among the top-level boxes, read whole.
-    juce::MemoryBlock moov;
+    torq::MemoryBlock moov;
 
-    for (juce::int64 at = 0, total = in.getTotalLength(); at + 8 <= total;)
+    for (torq::int64 at = 0, total = in.getTotalLength(); at + 8 <= total;)
     {
-        juce::uint8 header[16] {};
+        torq::uint8 header[16] {};
 
         if (! in.setPosition (at) || in.read (header, 8) != 8)
             return {};
 
-        juce::uint64 size = juce::ByteOrder::bigEndianInt (header);
-        juce::int64 headerSize = 8;
+        torq::uint64 size = torq::ByteOrder::bigEndianInt (header);
+        torq::int64 headerSize = 8;
 
         if (size == 1)
         {
             if (in.read (header + 8, 8) != 8)
                 return {};
 
-            size = ((juce::uint64) juce::ByteOrder::bigEndianInt (header + 8) << 32) | juce::ByteOrder::bigEndianInt (header + 12);
+            size = ((torq::uint64) torq::ByteOrder::bigEndianInt (header + 8) << 32) | torq::ByteOrder::bigEndianInt (header + 12);
             headerSize = 16;
         }
         else if (size == 0)
         {
-            size = (juce::uint64) (total - at);
+            size = (torq::uint64) (total - at);
         }
 
-        if (size < (juce::uint64) headerSize || at + (juce::int64) size > total)
+        if (size < (torq::uint64) headerSize || at + (torq::int64) size > total)
             return {};
 
         if (std::memcmp (header + 4, "moov", 4) == 0)
@@ -549,19 +549,19 @@ std::optional<AudioTrack> readAudioTrack (juce::InputStream& in)
             break;
         }
 
-        at += (juce::int64) size;
+        at += (torq::int64) size;
     }
 
     if (moov.isEmpty())
         return {};
 
-    const View v { (const juce::uint8*) moov.getData(), moov.getSize() };
+    const View v { (const torq::uint8*) moov.getData(), moov.getSize() };
     const Box all { 8, v.size };
     const auto mvhd = child (v, all, "mvhd");
     const auto movieScale = mvhd.found() ? v.be32 (mvhd.begin + (v.data[mvhd.begin] == 1 ? 20 : 12)) : 0;
     std::optional<AudioTrack> track;
 
-    forEachBox (v, all.begin, all.end, [&] (const juce::String& type, Box b)
+    forEachBox (v, all.begin, all.end, [&] (const torq::String& type, Box b)
     {
         if (type == "trak")
             track = trackFrom (v, b, movieScale);
@@ -572,9 +572,9 @@ std::optional<AudioTrack> readAudioTrack (juce::InputStream& in)
     return track;
 }
 
-juce::String writeAac (juce::OutputStream& out, const AacTrack& t, juce::InputStream& payload, juce::int64 freeBytes)
+torq::String writeAac (torq::OutputStream& out, const AacTrack& t, torq::InputStream& payload, torq::int64 freeBytes)
 {
-    juce::uint64 payloadSize = 0;
+    torq::uint64 payloadSize = 0;
 
     for (auto s : t.packetSizes)
         payloadSize += s;
@@ -588,7 +588,7 @@ juce::String writeAac (juce::OutputStream& out, const AacTrack& t, juce::InputSt
     const auto ftypBox = box ("ftyp", ftyp);
     const auto bigMdat = payloadSize + 8 > 0xffffffffu;
     const auto mdatHeader = bigMdat ? 16u : 8u;
-    const auto freeSize = (juce::uint32) juce::jlimit ((juce::int64) 8, (juce::int64) 0x7fffffff, freeBytes);
+    const auto freeSize = (torq::uint32) torq::jlimit ((torq::int64) 8, (torq::int64) 0x7fffffff, freeBytes);
 
     // The moov box's size doesn't depend on the chunk offset it holds, so it is made once to be measured.
     const auto moovSize = moov (t, 0).size();
@@ -598,7 +598,7 @@ juce::String writeAac (juce::OutputStream& out, const AacTrack& t, juce::InputSt
         return "The file's header is too large.";
 
     Bytes head = ftypBox;
-    putBytes (head, moov (t, (juce::uint32) chunkOffset));
+    putBytes (head, moov (t, (torq::uint32) chunkOffset));
 
     Bytes free;
     putZeros (free, freeSize - 8);
@@ -608,19 +608,19 @@ juce::String writeAac (juce::OutputStream& out, const AacTrack& t, juce::InputSt
     {
         put32 (head, 1);
         put4cc (head, "mdat");
-        put32 (head, (juce::uint32) ((payloadSize + 16) >> 32));
-        put32 (head, (juce::uint32) (payloadSize + 16));
+        put32 (head, (torq::uint32) ((payloadSize + 16) >> 32));
+        put32 (head, (torq::uint32) (payloadSize + 16));
     }
     else
     {
-        put32 (head, (juce::uint32) (payloadSize + 8));
+        put32 (head, (torq::uint32) (payloadSize + 8));
         put4cc (head, "mdat");
     }
 
     if (! out.write (head.data(), head.size()))
         return "Writing failed (disk full?).";
 
-    if (out.writeFromInputStream (payload, (juce::int64) payloadSize) != (juce::int64) payloadSize)
+    if (out.writeFromInputStream (payload, (torq::int64) payloadSize) != (torq::int64) payloadSize)
         return "Writing failed (disk full?).";
 
     out.flush();

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/NoteEditor.h"
 #include "../Source/Theme.h"
 #include "TestUtils.h"
@@ -10,32 +10,32 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::MouseEvent eventAt (juce::Component& c, juce::Point<float> at, juce::Point<float> down, bool dragged = false,
-                              juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+    torq::MouseEvent eventAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, bool dragged = false,
+                              torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
     {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods,
-                                 juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                                 juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
+        const auto now = torq::Time::getCurrentTime();
+        return torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, mods,
+                                 torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation,
+                                 torq::MouseInputSource::defaultTiltX, torq::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged);
     }
 
     /** What the editor is given and hands back: the clip it shows, and the steps it applied. */
     struct Rig
     {
         NoteEditor::Shown shown;
-        std::vector<std::pair<NoteClip, juce::String>> applied;
+        std::vector<std::pair<NoteClip, torq::String>> applied;
         NoteEditor editor;
 
         Rig()
         {
             shown.clip.id = 7;
             shown.clip.name = "Riff";
-            shown.clip.length = (juce::int64) (4.0 * rate);   // four seconds: eight beats at 120
+            shown.clip.length = (torq::int64) (4.0 * rate);   // four seconds: eight beats at 120
             shown.sampleRate = rate;
             shown.beatSeconds = 0.5;
             shown.trackName = "Synth";
             editor.readClip = [this] { return std::optional<NoteEditor::Shown> (shown); };
-            editor.apply = [this] (const NoteClip& c, const juce::String& d)
+            editor.apply = [this] (const NoteClip& c, const torq::String& d)
             {
                 shown.clip = c;
                 applied.emplace_back (c, d);
@@ -45,19 +45,19 @@ namespace
         }
 
         /** Where a note at this pitch and frame starts: its left edge, the middle of its row. */
-        juce::Point<float> at (int pitch, juce::int64 frame) const
+        torq::Point<float> at (int pitch, torq::int64 frame) const
         {
             const auto r = editor.noteBounds ({ pitch, frame, 1, 1.0f });
             return { r.getX(), r.getCentreY() };
         }
 
-        void click (juce::Point<float> p, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+        void click (torq::Point<float> p, torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
         {
             editor.mouseDown (eventAt (editor, p, p, false, mods));
             editor.mouseUp (eventAt (editor, p, p, false, mods));
         }
 
-        void drag (juce::Point<float> from, juce::Point<float> to, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+        void drag (torq::Point<float> from, torq::Point<float> to, torq::ModifierKeys mods = torq::ModifierKeys::leftButtonModifier)
         {
             editor.mouseDown (eventAt (editor, from, from, false, mods));
             editor.mouseDrag (eventAt (editor, (from + to) / 2.0f, from, true, mods));
@@ -66,7 +66,7 @@ namespace
         }
 
         const std::vector<ClipNote>& notes() const  { return shown.clip.notes; }
-        juce::String last() const                   { return applied.empty() ? juce::String() : applied.back().second; }
+        torq::String last() const                   { return applied.empty() ? torq::String() : applied.back().second; }
     };
 }
 
@@ -102,7 +102,7 @@ void runNoteEditorTests()
 
     // A second note, then Shift-click adds it to the selection and the velocity slider sets both.
     rig.click (rig.at (60, 36500));
-    rig.click (rig.at (66, 20000), juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+    rig.click (rig.at (66, 20000), torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::shiftModifier);
     e.setVelocity (0.5f);
     check (rig.notes().size() == 2 && e.getSelectedNotes() == std::set<int> { 0, 1 } && rig.last() == "Note Velocity"
                && std::abs (rig.notes()[0].velocity - 64.0f / 127.0f) < 1.0e-6f && std::abs (rig.notes()[1].velocity - 64.0f / 127.0f) < 1.0e-6f,
@@ -111,25 +111,25 @@ void runNoteEditorTests()
     // The slider itself: a value typed in is kept at once; a drag is kept at its end, the clip not
     // read again while it lasts (the timer's re-read used to put the old velocity back).
     {
-        juce::Slider* slider = nullptr;
+        torq::Slider* slider = nullptr;
 
         for (auto* child : e.getChildren())
-            if (auto* sl = dynamic_cast<juce::Slider*> (child); sl != nullptr && juce::exactlyEqual (sl->getMaximum(), 127.0))
+            if (auto* sl = dynamic_cast<torq::Slider*> (child); sl != nullptr && torq::exactlyEqual (sl->getMaximum(), 127.0))
                 slider = sl;
 
         rig.click (rig.at (60, 36500));   // one note chosen
         const auto chosen = *e.getSelectedNotes().begin();
-        slider->setValue (30.0, juce::sendNotificationSync);
+        slider->setValue (30.0, torq::sendNotificationSync);
         const auto typed = rig.notes()[(size_t) chosen].velocity;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (250);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (250);
         const auto typedKept = rig.notes()[(size_t) chosen].velocity;
 
         slider->onDragStart();
-        slider->setValue (90.0, juce::sendNotificationSync);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (250);   // the timer runs meanwhile
+        slider->setValue (90.0, torq::sendNotificationSync);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (250);   // the timer runs meanwhile
         const auto midDrag = e.getShown()->clip.notes[(size_t) chosen].velocity;
         slider->onDragEnd();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (150);
 
         check (slider != nullptr && std::abs (typed - 30.0f / 127.0f) < 1.0e-6f && std::abs (typedKept - 30.0f / 127.0f) < 1.0e-6f
                    && std::abs (midDrag - 90.0f / 127.0f) < 1.0e-6f && std::abs (rig.notes()[(size_t) chosen].velocity - 90.0f / 127.0f) < 1.0e-6f
@@ -138,19 +138,19 @@ void runNoteEditorTests()
     }
 
     // The arrow keys move the selection: up a semitone, right a grid step, Shift-up an octave.
-    e.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
-    e.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
-    e.keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
+    e.keyPressed (torq::KeyPress (torq::KeyPress::upKey));
+    e.keyPressed (torq::KeyPress (torq::KeyPress::rightKey));
+    e.keyPressed (torq::KeyPress (torq::KeyPress::upKey, torq::ModifierKeys::shiftModifier, 0));
     check (rig.notes()[0].pitch == 79 && rig.notes()[0].start == 24000 && rig.notes()[1].pitch == 73 && rig.notes()[1].start == 42000
                && rig.last() == "Move Notes",
            "piano roll: the arrow keys move the selected notes a semitone and a grid step, Shift an octave");
 
     // Option-click removes a note; Delete removes the selected ones; Cmd-A selects all.
-    rig.click (rig.at (73, 44000), juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    rig.click (rig.at (73, 44000), torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::altModifier);
     const auto afterOption = rig.notes().size();
-    e.keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
+    e.keyPressed (torq::KeyPress ('a', torq::ModifierKeys::commandModifier, 0));
     const auto all = e.getSelectedNotes().size();
-    e.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+    e.keyPressed (torq::KeyPress (torq::KeyPress::deleteKey));
     check (afterOption == 1 && all == 1 && rig.notes().empty() && rig.last() == "Remove Note" && e.getSelectedNotes().empty(),
            "piano roll: Option-click removes a note, Cmd-A selects all, Delete removes the selected");
 
@@ -158,7 +158,7 @@ void runNoteEditorTests()
     // past the clip's end adds nothing; with the grid off a note takes the last length.
     rig.click (rig.at (60, 6500));
     rig.click (rig.at (62, 30500));
-    rig.drag (rig.at (58, 0), rig.at (61, 12000), juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+    rig.drag (rig.at (58, 0), rig.at (61, 12000), torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::shiftModifier);
     const auto boxed = e.getSelectedNotes();
     const auto before = rig.applied.size();
     e.mouseDown (eventAt (e, { (float) e.getWidth() - 1.0f, rig.at (60, 0).y }, { (float) e.getWidth() - 1.0f, rig.at (60, 0).y }));
@@ -186,7 +186,7 @@ void runNoteEditorTests()
     // height), a drag moves it, Option-click removes it; each one undo step.
     e.setLane (1);
     const auto strip = e.laneArea();
-    const auto laneX = [&e] (juce::int64 frame) { return e.noteBounds ({ 60, frame, 1, 1.0f }).getX(); };
+    const auto laneX = [&e] (torq::int64 frame) { return e.noteBounds ({ 60, frame, 1, 1.0f }).getX(); };
     rig.click ({ laneX (6500), e.yForLaneValue (0.75f) });
     const auto* lane = rig.shown.clip.findLane (1);
     const auto added = lane != nullptr && lane->envelope.points.size() == 1 && lane->envelope.points[0].frame == 6000
@@ -195,7 +195,7 @@ void runNoteEditorTests()
     lane = rig.shown.clip.findLane (1);
     const auto moved = lane != nullptr && lane->envelope.points.size() == 1 && lane->envelope.points[0].frame == 12000
                        && std::abs (lane->envelope.points[0].value - 0.25f) < 0.02f;
-    rig.click ({ laneX (12000), e.yForLaneValue (0.25f) }, juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    rig.click ({ laneX (12000), e.yForLaneValue (0.25f) }, torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::altModifier);
     lane = rig.shown.clip.findLane (1);
     check (! strip.isEmpty() && e.rollArea().getBottom() <= strip.getY() && added && moved && lane != nullptr && lane->envelope.isEmpty()
                && rig.last() == "Remove Lane Point" && e.getLane() == 1,
@@ -231,7 +231,7 @@ void runNoteEditorTests()
         };
 
         const auto slider = 100.0f / 127.0f;
-        const juce::Point<float> key60 { 10.0f, sound.at (60, 0).y }, key62 { 10.0f, sound.at (62, 0).y };
+        const torq::Point<float> key60 { 10.0f, sound.at (60, 0).y }, key62 { 10.0f, sound.at (62, 0).y };
         sound.click (key60);
         const auto keyClick = heard;
         heard.clear();
@@ -260,8 +260,8 @@ void runNoteEditorTests()
     {
         NoteEditor::Shown looped;
         looped.clip.id = 9;
-        looped.clip.length = (juce::int64) (18.0 * rate);   // nine bars at 120
-        looped.clip.loopLength = (juce::int64) (2.0 * rate); // a bar's pattern
+        looped.clip.length = (torq::int64) (18.0 * rate);   // nine bars at 120
+        looped.clip.loopLength = (torq::int64) (2.0 * rate); // a bar's pattern
         looped.sampleRate = rate;
         looped.beatSeconds = 0.5;
         Rig z;
@@ -274,14 +274,14 @@ void runNoteEditorTests()
         // Cmd-scroll in keeps the frame under the mouse where it is.
         const auto x = (float) area.getX() + 300.0f;
         const auto under = z.editor.frameAt (x);
-        juce::MouseWheelDetails wheel {};
+        torq::MouseWheelDetails wheel {};
         wheel.deltaY = 0.5f;
-        z.editor.mouseWheelMove (eventAt (z.editor, { x, (float) area.getCentreY() }, { x, (float) area.getCentreY() }, false, juce::ModifierKeys::commandModifier), wheel);
-        const auto zoomedIn = z.editor.getZoom() > 9.0 * 1.9 && std::abs (z.editor.frameAt (x) - under) <= (juce::int64) (z.editor.visibleLength() / area.getWidth() + 1);
+        z.editor.mouseWheelMove (eventAt (z.editor, { x, (float) area.getCentreY() }, { x, (float) area.getCentreY() }, false, torq::ModifierKeys::commandModifier), wheel);
+        const auto zoomedIn = z.editor.getZoom() > 9.0 * 1.9 && std::abs (z.editor.frameAt (x) - under) <= (torq::int64) (z.editor.visibleLength() / area.getWidth() + 1);
 
         // A note clicked in at the zoomed grid lands on its line.
         const auto line = z.editor.lineFrame (z.editor.frameAt (x) / z.editor.gridStepFrames() + 1);
-        z.click (z.at (60, line) + juce::Point<float> (2.0f, 0.0f));
+        z.click (z.at (60, line) + torq::Point<float> (2.0f, 0.0f));
         const auto placed = z.notes().size() == 1 && z.notes()[0].start == line;
 
         // Sideways: the view moves along, and stops at the ends.
@@ -290,7 +290,7 @@ void runNoteEditorTests()
         wheel.deltaX = -0.5f;
         z.editor.mouseWheelMove (eventAt (z.editor, { x, (float) area.getCentreY() }, { x, (float) area.getCentreY() }), wheel);
         const auto movedAlong = z.editor.getViewStart() > startedAt;
-        z.editor.setView (std::numeric_limits<juce::int64>::max() / 2, z.editor.getZoom());
+        z.editor.setView (std::numeric_limits<torq::int64>::max() / 2, z.editor.getZoom());
         const auto atEnd = z.editor.getViewStart() + z.editor.visibleLength() == z.editor.wholeLength();
 
         // The - button halves it, Fit shows all; zoom stays within its limits.
@@ -300,12 +300,12 @@ void runNoteEditorTests()
         z.editor.fitTime();
         const auto fitted = z.editor.getViewStart() == 0 && z.editor.visibleLength() == z.editor.wholeLength();
         z.editor.zoomAround (0.0f, 1.0e9);
-        const auto limited = z.editor.visibleLength() >= (juce::int64) (0.05 * rate) - 1;
+        const auto limited = z.editor.visibleLength() >= (torq::int64) (0.05 * rate) - 1;
 
         // Option-scroll makes the rows taller.
         wheel.deltaX = 0.0f;
         wheel.deltaY = 0.5f;
-        z.editor.mouseWheelMove (eventAt (z.editor, { x, (float) area.getCentreY() }, { x, (float) area.getCentreY() }, false, juce::ModifierKeys::altModifier), wheel);
+        z.editor.mouseWheelMove (eventAt (z.editor, { x, (float) area.getCentreY() }, { x, (float) area.getCentreY() }, false, torq::ModifierKeys::altModifier), wheel);
         const auto taller = z.editor.getRowHeight() > NoteEditor::rowHeight
                             && std::abs (z.editor.noteBounds ({ 60, 0, 1, 1.0f }).getHeight() - (float) (z.editor.getRowHeight() - 2)) < 0.01f;
 
@@ -346,21 +346,21 @@ void runNoteEditorTests()
 
         // Cmd-drag adds a note and drags its length; a plain click adds one a grid step long.
         const auto from = gestures.at (72, 0).translated (2.0f, 0.0f);
-        gestures.drag (from, gestures.at (72, 18000).translated (2.0f, 0.0f), juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier);
+        gestures.drag (from, gestures.at (72, 18000).translated (2.0f, 0.0f), torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::commandModifier);
         const auto drawnLong = gestures.notes().size() == 4 && gestures.notes()[3].pitch == 72 && gestures.notes()[3].length == 24000;
 
         // Option-right lengthens the chosen notes a grid step, Option-left shortens them.
         ed.selectAll();
         const auto lengthsBefore = gestures.notes();
-        ed.keyPressed (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::altModifier, 0));
+        ed.keyPressed (torq::KeyPress (torq::KeyPress::rightKey, torq::ModifierKeys::altModifier, 0));
         const auto madeLonger = gestures.notes()[0].length == lengthsBefore[0].length + 6000 && gestures.notes()[1].length == lengthsBefore[1].length + 6000 && gestures.last() == "Note Length";
-        ed.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0));
-        ed.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0));
+        ed.keyPressed (torq::KeyPress (torq::KeyPress::leftKey, torq::ModifierKeys::altModifier, 0));
+        ed.keyPressed (torq::KeyPress (torq::KeyPress::leftKey, torq::ModifierKeys::altModifier, 0));
         const auto madeShorter = gestures.notes()[3].length == lengthsBefore[3].length - 6000;
 
         // Grabbing just past a note's end drags its length.
         const auto end = ed.noteBounds (gestures.notes()[1]);
-        const auto grab = juce::Point<float> (end.getRight() + 2.0f, end.getCentreY());
+        const auto grab = torq::Point<float> (end.getRight() + 2.0f, end.getCentreY());
         const auto was = gestures.notes()[1].length;
         gestures.drag (grab, grab.translated (ed.noteBounds ({ 64, 0, 12000, 1.0f }).getWidth(), 0.0f));
         const auto endDragged = gestures.notes()[1].length > was && gestures.notes()[1].start == 12000 && gestures.last() == "Note Length";
@@ -369,25 +369,25 @@ void runNoteEditorTests()
         gestures.shown.clip.notes = { { 66, 4560, 240, 0.5f }, { 66, 4560, 480, 0.8f }, { 66, 4560, 240, 0.3f }, { 67, 4560, 240, 0.8f } };
         ed.refresh();
         ed.selectAll();
-        ed.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        ed.keyPressed (torq::KeyPress (torq::KeyPress::upKey));
         const auto mergedOnto = gestures.notes().size() == 2 && gestures.notes()[0].pitch == 67 && gestures.notes()[0].length == 480 && std::abs (gestures.notes()[0].velocity - 0.8f) < 1.0e-6f
                                 && gestures.notes()[1].pitch == 68 && ed.getSelectedNotes().size() == 2;
 
         // A trackpad's small wheel steps add up to rows.
         const auto y0 = ed.noteBounds ({ 60, 0, 1, 1.0f }).getY();
-        juce::MouseWheelDetails tiny {};
+        torq::MouseWheelDetails tiny {};
         tiny.deltaY = 0.03f;
 
         for (int i = 0; i < 10; ++i)
             ed.mouseWheelMove (eventAt (ed, { 300.0f, 200.0f }, { 300.0f, 200.0f }), tiny);
 
-        const auto wheelScrolled = ! juce::exactlyEqual (ed.noteBounds ({ 60, 0, 1, 1.0f }).getY(), y0);
+        const auto wheelScrolled = ! torq::exactlyEqual (ed.noteBounds ({ 60, 0, 1, 1.0f }).getY(), y0);
 
         check (addedThree && boxedIn && drawnLong && madeLonger && madeShorter && endDragged && mergedOnto && wheelScrolled,
                "piano roll: a drag on empty grid boxes notes in (adding none), a click adds a note, Cmd-drag draws one's length; Option-right and -left lengthen "
                "and shorten the chosen notes a grid step; a grab just past a note's end drags its length; notes moved onto one another merge (the longest, "
                "loudest kept, still chosen); and a trackpad's small wheel steps add up to rows"
-                   + juce::String (addedThree ? "" : " [added]") + (boxedIn ? "" : " [boxed]") + (drawnLong ? "" : " [drawn]") + (madeLonger ? "" : " [longer]")
+                   + torq::String (addedThree ? "" : " [added]") + (boxedIn ? "" : " [boxed]") + (drawnLong ? "" : " [drawn]") + (madeLonger ? "" : " [longer]")
                    + (madeShorter ? "" : " [shorter]") + (endDragged ? "" : " [stretched]") + (mergedOnto ? "" : " [merged]") + (wheelScrolled ? "" : " [scrolled]"));
     }
 }

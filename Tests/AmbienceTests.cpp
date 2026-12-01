@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Ambience.h"
 #include "../Source/MatchEq.h"
 #include "../Source/AudioEdits.h"
@@ -11,19 +11,19 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
     /** Six seconds: room tone (noise falling 3 dB an octave, at about -50 dB) for the first three,
         silence for the last three. */
-    juce::AudioBuffer<float> room()
+    torq::AudioBuffer<float> room()
     {
-        juce::Random r (31);
-        juce::AudioBuffer<float> b (2, 6 * 48000);
+        torq::Random r (31);
+        torq::AudioBuffer<float> b (2, 6 * 48000);
         double state[2] = { 0.0, 0.0 };
 
         for (int ch = 0; ch < 2; ++ch)
@@ -43,9 +43,9 @@ namespace
         return MatchEq::correctionAt (p.levelDb, hz);
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
-        return 20.0 * std::log10 (juce::jmax (1.0e-10f, b.getRMSLevel (0, from, to - from)));
+        return 20.0 * std::log10 (torq::jmax (1.0e-10f, b.getRMSLevel (0, from, to - from)));
     }
 }
 
@@ -59,24 +59,24 @@ void runAmbienceTests()
     // regardless doubles its power (+3 dB); refused settings and prints.
     {
         const auto in = room();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto print = Ambience::capture (*snap, 0, 2 * 48000, rate);
         Ambience::Settings s;
         const auto out = readAll (*Ambience::apply (*snap, 3 * 48000, 6 * 48000, rate, *print, s));
         const auto again = readAll (*Ambience::apply (*snap, 3 * 48000, 6 * 48000, rate, *print, s));
         const auto pRoom = MatchEq::measure (*snap, 0, 3 * 48000, rate);
-        const auto pNew = MatchEq::measure (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (out)), (juce::int64) (3.2 * 48000), (juce::int64) (5.8 * 48000), rate);
+        const auto pNew = MatchEq::measure (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (out)), (torq::int64) (3.2 * 48000), (torq::int64) (5.8 * 48000), rate);
         auto worstShape = 0.0;
 
         for (auto hz : { 100.0, 300.0, 1000.0, 3000.0, 10000.0 })
-            worstShape = juce::jmax (worstShape, std::abs ((levelAt (*pNew, hz) - levelAt (*pNew, 1000.0)) - (levelAt (*pRoom, hz) - levelAt (*pRoom, 1000.0))));
+            worstShape = torq::jmax (worstShape, std::abs ((levelAt (*pNew, hz) - levelAt (*pNew, 1000.0)) - (levelAt (*pRoom, hz) - levelAt (*pRoom, 1000.0))));
 
         const auto level = rmsDb (out, (int) (3.2 * 48000), (int) (5.8 * 48000)) - rmsDb (in, 24000, (int) (2.8 * 48000));
         const auto easedIn = std::abs (out.getSample (0, 3 * 48000)) < 1.0e-4f && std::abs (out.getSample (0, 3 * 48000 + 100)) < 0.1f * std::abs (out.getSample (0, 3 * 48000 + 20000)) + 1.0e-3f;
         auto same = true;
 
         for (int i = 0; i < in.getNumSamples(); ++i)
-            same = same && juce::exactlyEqual (out.getSample (0, i), again.getSample (0, i));
+            same = same && torq::exactlyEqual (out.getSample (0, i), again.getSample (0, i));
 
         Ambience::Settings regardless;
         regardless.fillOnlyTheQuiet = false;

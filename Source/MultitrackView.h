@@ -26,96 +26,96 @@
     With snapping on, whatever is dragged lines up with clip edges, markers, the cursor, the time range
     and the ruler's marks (seconds, or bars and beats) when it comes within a few pixels of one. With crossfading on, a clip
     moved or trimmed so that it partly overlaps another on its track crossfades with it. */
-class MultitrackView final : public juce::Component,
-                             public juce::FileDragAndDropTarget,
-                             public juce::DragAndDropTarget,
-                             private juce::ChangeListener,
-                             private juce::ScrollBar::Listener,
-                             private juce::Timer
+class MultitrackView final : public torq::Component,
+                             public torq::FileDragAndDropTarget,
+                             public torq::DragAndDropTarget,
+                             private torq::ChangeListener,
+                             private torq::ScrollBar::Listener,
+                             private torq::Timer
 {
 public:
     explicit MultitrackView (AudioEngine&);
     ~MultitrackView() override;
 
     /** Asks for a clip's source file in the editor (a clip's menu: Open Source File). */
-    std::function<void (const juce::File&)> onOpenInEditor;
+    std::function<void (const torq::File&)> onOpenInEditor;
 
     /** Sound design, asked of the app: a clip opened in the editor linked to it (a double-click,
         or its menu's Edit in Place), its Clip Effects window, the selected clips combined into
         one sound, and a clip's sound filed in the Sound Library. */
-    std::function<void (juce::uint32 clipId)> onEditClip, onClipEffects, onAddToLibrary;
-    std::function<void (juce::uint32 clipId, bool drums)> onConvertToMidi;
+    std::function<void (torq::uint32 clipId)> onEditClip, onClipEffects, onAddToLibrary;
+    std::function<void (torq::uint32 clipId, bool drums)> onConvertToMidi;
     std::function<void (std::vector<SessionEdits::Crossfade>)> onEditCrossfades;   // to open in the crossfade editor
-    std::function<void (const std::vector<juce::uint32>& clipIds)> onCombineClips;
-    std::function<void (const juce::StringArray& files, int track, juce::int64 frame)> onFilesDropped;
+    std::function<void (const std::vector<torq::uint32>& clipIds)> onCombineClips;
+    std::function<void (const torq::StringArray& files, int track, torq::int64 frame)> onFilesDropped;
 
     /** Files dropped on a point marker (within markerReach pixels of its line, in the lanes or the
         marker lane): to spot there, each sound's sync point on the marker's frame. Without this
         set, they go to onFilesDropped as anywhere else. */
-    std::function<void (const juce::StringArray& files, int track, juce::int64 marker)> onFilesSpotted;
+    std::function<void (const torq::StringArray& files, int track, torq::int64 marker)> onFilesSpotted;
     static constexpr float markerReach = 6.0f;
 
     /** The frame of the point marker whose line is nearest x within markerReach, if any. */
-    std::optional<juce::int64> pointMarkerNear (float x) const;
+    std::optional<torq::int64> pointMarkerNear (float x) const;
     /** A sequence (.tqseq) or kit (.tqkit) dropped, from the Sequence Library or the Finder, on
         the track (or past the last) at the frame: onTrack is false with Option held, for a new
         track from its voice (a kit always makes tracks of its own). */
-    std::function<void (const juce::File& sequence, int track, juce::int64 frame, bool onTrack)> onSequenceDropped;
+    std::function<void (const torq::File& sequence, int track, torq::int64 frame, bool onTrack)> onSequenceDropped;
 
     /** A note clip's menu's Add to Sequence Library... */
-    std::function<void (juce::uint32 noteClipId)> onAddToSequenceLibrary;
+    std::function<void (torq::uint32 noteClipId)> onAddToSequenceLibrary;
 
     /** A row of the Files panel dropped: that open file to add as a clip, on the track (or past the last) at the frame. */
-    std::function<void (int openFile, int track, juce::int64 frame)> onOpenFileDropped;
+    std::function<void (int openFile, int track, torq::int64 frame)> onOpenFileDropped;
 
     /** A clip's menu: a new sampler track from the clip, across the keys or (slices) cut at its hits. */
-    std::function<void (juce::uint32 clipId, bool slices)> onSamplerFromClip;
+    std::function<void (torq::uint32 clipId, bool slices)> onSamplerFromClip;
     std::function<void()> onSelectionChanged;
 
     /** Option-dragging a clip's end (or start) and letting go: stretch the clip to this length, by
         this ratio of its own (within TimeStretch::shortest to longest), keeping its start (or end)
         where it is. */
-    std::function<void (juce::uint32 clipId, double ratio, bool keepEnd)> onStretchClip;
+    std::function<void (torq::uint32 clipId, double ratio, bool keepEnd)> onStretchClip;
 
     /** Where the clip being stretched would play now (empty when none is). */
-    juce::Range<juce::int64> getStretchPreview() const noexcept   { return stretchTo; }
+    torq::Range<torq::int64> getStretchPreview() const noexcept   { return stretchTo; }
 
     /** Asks for a track effect's editor window. */
-    std::function<void (juce::AudioPluginInstance&)> onEditPlugin;
+    std::function<void (torq::AudioPluginInstance&)> onEditPlugin;
 
     /** Asks for the note clip dialog: for a new clip on the track (clipId 0), or to change this one. */
-    std::function<void (juce::uint32 trackId, juce::uint32 clipId)> onEditNotes;
+    std::function<void (torq::uint32 trackId, torq::uint32 clipId)> onEditNotes;
 
     /** Adds MIDI learn's items for a track to its header's menu (the app's MidiLearn). */
-    std::function<void (juce::PopupMenu&, juce::uint32 trackId)> addMidiLearnMenu;
+    std::function<void (torq::PopupMenu&, torq::uint32 trackId)> addMidiLearnMenu;
 
     /** A note clip double-clicked: asks for it in the piano roll. */
-    std::function<void (juce::uint32 clipId)> onOpenNotes;
-    std::function<void (juce::uint32 clipId)> onOpenScore;
+    std::function<void (torq::uint32 clipId)> onOpenNotes;
+    std::function<void (torq::uint32 clipId)> onOpenScore;
 
     /** The note clip clicked last, or 0: what the piano roll and Clip Properties follow. A plain
         click selects one clip, audio or notes, alone; Shift-click adds a clip of either kind to
         the selection or takes it out, so a selection can hold both kinds, moved, nudged,
         quantized, muted, copied, pasted, duplicated and deleted together. */
-    juce::uint32 getSelectedNoteClip() const noexcept   { return selectedNoteClip; }
-    void selectNoteClip (juce::uint32 clipId, bool adding = false);
+    torq::uint32 getSelectedNoteClip() const noexcept   { return selectedNoteClip; }
+    void selectNoteClip (torq::uint32 clipId, bool adding = false);
 
     /** True when the clip clicked last was a note clip: what Clip Properties shows. */
     bool isNoteClipLast() const noexcept                { return lastPickedNotes && selectedNoteClip != 0; }
 
     /** Every selected note clip, in the session's order. */
-    std::vector<juce::uint32> getSelectedNoteClips() const;
-    bool isNoteClipSelected (juce::uint32 clipId) const  { return selectedNoteClips.count (clipId) > 0; }
-    void showNoteClipMenu (juce::uint32 clipId);
+    std::vector<torq::uint32> getSelectedNoteClips() const;
+    bool isNoteClipSelected (torq::uint32 clipId) const  { return selectedNoteClips.count (clipId) > 0; }
+    void showNoteClipMenu (torq::uint32 clipId);
 
     /** The menu of a right-click on the lanes away from a clip (or below them, or on the ruler
         away from a marker): add a track, an instrument track or a bus; on an instrument track
         add notes or a trigger there; paste there; select every clip. Its items that work at a
         place first move the cursor to `p` (the track there selected). */
-    juce::PopupMenu laneMenuAt (juce::Point<int> p);
+    torq::PopupMenu laneMenuAt (torq::Point<int> p);
 
     /** Puts a one-note clip (a hit: C4, a tenth of a second) at the cursor on the track, selected. */
-    void addTrigger (juce::uint32 trackId);
+    void addTrigger (torq::uint32 trackId);
 
     /** The tool in hand, for the toolbar under the view. Select is the usual mouse: clicks and
         drags select, move and trim clips, and a drag across empty lane space rubber-bands the
@@ -133,12 +133,12 @@ public:
 
     /** Cuts the clip or note clip under a point at that frame (snapped; a clip's cut moved to a
         zero crossing when that is on); with Shift, every track's clips there. */
-    void splitAt (juce::Point<int>, bool everyTrack = false);
+    void splitAt (torq::Point<int>, bool everyTrack = false);
 
     /** Joins a note clip with the next one on its track (the next to start after it), as one
         undo step; nothing without a next. */
-    void mergeWithNext (juce::uint32 clipId);
-    juce::uint32 nextNoteClip (juce::uint32 clipId) const;
+    void mergeWithNext (torq::uint32 clipId);
+    torq::uint32 nextNoteClip (torq::uint32 clipId) const;
 
     /** True when a clip or a note clip is selected (what Cut, Copy, Delete, Split and Duplicate work on). */
     bool hasSelectedClip() const noexcept           { return ! selectedClips.empty() || ! selectedNoteClips.empty(); }
@@ -146,56 +146,56 @@ public:
     /** Adds an effect at the end of a track's chain (as its FX menu does) and, once it is in, asks
         for its window through onEditPlugin, so a new effect is in front without a click on Edit.
         A failure to load is shown. */
-    void addTrackEffect (juce::uint32 trackId, const juce::PluginDescription&);
+    void addTrackEffect (torq::uint32 trackId, const torq::PluginDescription&);
 
     /** Gives a track this instrument (in place of the one it had), first in its chain, its window
         opened as a new effect's is. */
-    void setTrackInstrument (juce::uint32 trackId, const juce::PluginDescription&);
-    void removeTrackInstrument (juce::uint32 trackId);
+    void setTrackInstrument (torq::uint32 trackId, const torq::PluginDescription&);
+    void removeTrackInstrument (torq::uint32 trackId);
 
     /** Makes a track an instrument track (one with no audio clips) or an audio track (one with no
         note clips; its instrument is removed), as one undo step. */
-    void setTrackKind (juce::uint32 trackId, bool instrument);
+    void setTrackKind (torq::uint32 trackId, bool instrument);
 
     /** Gives a track the musical timebase or the time one (SessionEdits::setTrackMusical) as one
         undo step ("Musical Timebase", "Linear Timebase"). */
-    void setTrackMusical (juce::uint32 trackId, bool musical);
-    void showInstrumentWindow (juce::uint32 trackId);
+    void setTrackMusical (torq::uint32 trackId, bool musical);
+    void showInstrumentWindow (torq::uint32 trackId);
 
     /** Adds a track named after the instrument, selects it and gives it the instrument. */
-    void addInstrumentTrack (const juce::PluginDescription&);
+    void addInstrumentTrack (const torq::PluginDescription&);
 
     /** Selects a track or bus by id (0: none). */
-    void chooseTrack (juce::uint32 trackId);
+    void chooseTrack (torq::uint32 trackId);
 
     /** The track's instrument menu (as its Inst button shows): the instruments to choose or swap in,
         the one it has ticked, its window and Remove Instrument. */
-    void showInstrumentMenu (juce::uint32 trackId, juce::Component& target);
+    void showInstrumentMenu (torq::uint32 trackId, torq::Component& target);
 
-    juce::int64 getCursor() const noexcept        { return cursor; }
-    void setCursor (juce::int64 frame);
+    torq::int64 getCursor() const noexcept        { return cursor; }
+    void setCursor (torq::int64 frame);
 
     /** Moves the cursor to a frame and scrolls it into view (a tenth of the way in) when it is
         out of view, keeping the zoom. */
-    void showFrame (juce::int64 frame);
+    void showFrame (torq::int64 frame);
 
     /** The time range dragged across the timeline (empty when there is none). */
-    juce::Range<juce::int64> getTimeSelection() const noexcept { return timeSelection; }
-    void setTimeSelection (juce::Range<juce::int64>);
+    torq::Range<torq::int64> getTimeSelection() const noexcept { return timeSelection; }
+    void setTimeSelection (torq::Range<torq::int64>);
 
     /** The tracks armed for recording (their ids, in the session's order). Each records from its
         own input; buses can't be armed. */
-    std::vector<juce::uint32> getArmedTracks() const;
-    bool isArmed (juce::uint32 trackId) const;
-    void setArmed (juce::uint32 trackId, bool armed);
+    std::vector<torq::uint32> getArmedTracks() const;
+    bool isArmed (torq::uint32 trackId) const;
+    void setArmed (torq::uint32 trackId, bool armed);
 
     /** Sets what a track records from, as one undo step. The I button on a track offers the
         device's inputs. */
-    void setTrackInput (juce::uint32 trackId, TrackInput);
+    void setTrackInput (torq::uint32 trackId, TrackInput);
 
     /** Shows the takes under way: the part of the session they cover on the armed tracks (or a
         new track below the last), empty when nothing is recording. */
-    void showRecording (juce::Range<juce::int64>);
+    void showRecording (torq::Range<torq::int64>);
 
     /** Adds a marker where the session is playing, or else a region over the time range or a
         marker at the cursor, as an undo step. */
@@ -203,7 +203,7 @@ public:
 
     /** Adds a point marker at a frame, as an undo step; double-clicking an empty spot in the
         marker lane does this (snapped, with snapping on). */
-    void addMarkerAt (juce::int64 frame);
+    void addMarkerAt (torq::int64 frame);
 
     /** Adds a region from the start of the earliest selected clip to the end of the latest, as an
         undo step, named after the clip when there is only one, otherwise "Region 01" and so on.
@@ -225,47 +225,47 @@ public:
 
     /** Adds a marker every step frames through the time selection, or the whole session, as one
         undo step; returns how many were added (see MarkerEdits::addAtIntervals). */
-    int addMarkersAtIntervals (juce::int64 step);
+    int addMarkersAtIntervals (torq::int64 step);
 
     /** Turns the session's point markers into regions up to the next one, or the end of the last
         clip, as one undo step; returns how many were turned (see MarkerEdits::regionsFromPoints). */
     int regionsFromMarkers();
 
     /** Renames the session's markers in sequence as one undo step (see MarkerEdits::renameInSequence). */
-    bool renameMarkersInSequence (const juce::String& base);
+    bool renameMarkersInSequence (const torq::String& base);
 
     /** The selected track (the one last clicked), or -1. */
     int getSelectedTrack() const;
 
     /** The selected track's id, or 0. */
-    juce::uint32 getSelectedTrackId() const noexcept { return selectedTrackId; }
+    torq::uint32 getSelectedTrackId() const noexcept { return selectedTrackId; }
 
     /** Selects the track or bus with this id (as a click on its header does). */
-    void selectTrackWithId (juce::uint32 trackId);
-    juce::uint32 getSelectedClip() const noexcept { return selectedClip; }
+    void selectTrackWithId (torq::uint32 trackId);
+    torq::uint32 getSelectedClip() const noexcept { return selectedClip; }
 
     /** Puts one of a clip's takes in use (from loop recording), as one undo step. A right-click
         on a clip with takes offers them. */
-    void chooseTake (juce::uint32 clipId, int index);
+    void chooseTake (torq::uint32 clipId, int index);
 
     /** Shows or hides a track's take lanes: one row per take under its lane, each clip's takes
         drawn there. Dragging across a take lane comps that range of the take into the clip
         (SessionEdits::compTake); clicking a take's name plays it throughout. */
-    void setTakeLanesShown (juce::uint32 trackId, bool shown);
-    bool areTakeLanesShown (juce::uint32 trackId) const   { return takeLanesShown.count (trackId) > 0; }
+    void setTakeLanesShown (torq::uint32 trackId, bool shown);
+    bool areTakeLanesShown (torq::uint32 trackId) const   { return takeLanesShown.count (trackId) > 0; }
 
     /** Comps take `index` of a clip over session frames [start, end), or plays it throughout,
         each as one undo step. */
-    void compTake (juce::uint32 clipId, int index, juce::int64 start, juce::int64 end);
-    void playTakeThroughout (juce::uint32 clipId, int index);
+    void compTake (torq::uint32 clipId, int index, torq::int64 start, torq::int64 end);
+    void playTakeThroughout (torq::uint32 clipId, int index);
 
     /** Asked to flatten a clip's comp into a take (MainComponent writes its file). */
-    std::function<void (juce::uint32 clipId)> onFlattenComp;
+    std::function<void (torq::uint32 clipId)> onFlattenComp;
 
     /** Every selected clip, in the session's order. getSelectedClip() is the one clicked last,
         which commands for a single clip (split, gain, takes) work on. */
-    std::vector<juce::uint32> getSelectedClips() const;
-    bool isClipSelected (juce::uint32 clipId) const  { return selectedClips.count (clipId) > 0; }
+    std::vector<torq::uint32> getSelectedClips() const;
+    bool isClipSelected (torq::uint32 clipId) const  { return selectedClips.count (clipId) > 0; }
     void selectAllClips();         // audio and note clips on the shown tracks
 
     /** Selects every clip on the selected track; false with none selected. */
@@ -333,7 +333,7 @@ public:
     /** Cuts every clip and note clip under a frame, on every track shown, as one undo step; all at
         the frame itself, so the tracks stay in line. Locked clips are left whole. False when
         there was none to cut. */
-    bool splitAllTracksAt (juce::int64 frame);
+    bool splitAllTracksAt (torq::int64 frame);
     bool splitAllTracksAtCursor()                 { return splitAllTracksAt (cursor); }
 
     /** Moves the selected clips together, each on its own track, so that the earliest starts at
@@ -381,19 +381,19 @@ public:
         clip with the next selected one that touches or overlaps it: clips that overlap over their
         whole overlap, clips that only touch over `seconds` centred where they meet; S-curve both sides (see SessionEdits::crossfadeClips), as one undo step. Returns
         why none could be, or an empty string. */
-    juce::String crossfadeSelectedClips (double seconds);
+    torq::String crossfadeSelectedClips (double seconds);
 
     /** Where a crossfade shows on its track's lane: across its overlap, below the clips' title
         bars. Drag an edge to set its length about its join, the middle to move the join; empty
         when its track is hidden. */
-    juce::Rectangle<int> crossfadeBounds (const SessionEdits::Crossfade&) const;
+    torq::Rectangle<int> crossfadeBounds (const SessionEdits::Crossfade&) const;
 
     /** A crossfade's right-click menu: Equal Gain, Equal Power, each side's shape, and Remove
         Crossfade, each one undo step. */
-    juce::PopupMenu crossfadeMenu (const SessionEdits::Crossfade&);
+    torq::PopupMenu crossfadeMenu (const SessionEdits::Crossfade&);
     /** Makes two overlapping clips' whole overlap a crossfade (equal gain), selects both, and with
         thenEdit opens it in the crossfade editor; the reason it can't, or empty. */
-    juce::String crossfadeOverlap (juce::uint32 out, juce::uint32 in, bool thenEdit);
+    torq::String crossfadeOverlap (torq::uint32 out, torq::uint32 in, bool thenEdit);
 
     /** The crossfades Edit Crossfade... opens: those whose two clips are both selected, else
         those in the time selection. */
@@ -408,7 +408,7 @@ public:
 
     /** Selects a clip alone (and its track), puts the cursor at its start and scrolls it into
         view, keeping the zoom. False when there is no such clip. */
-    bool showClip (juce::uint32 clipId);
+    bool showClip (torq::uint32 clipId);
 
     /** Shows (as showClip does) the clip after the selected one on its track, in time order, or
         the one before it. With no clip selected, the first clip starting at or after the cursor
@@ -429,7 +429,7 @@ public:
     /** The Arranger strip, under the marker lane: drag along it to draw a section, drag a
         section to move it with everything in it (with Option, a copy), drag its edges to size
         it, double-click it to rename it; right-click for the rest. Each change is an undo step. */
-    void renameSection (juce::uint32 id);
+    void renameSection (torq::uint32 id);
     void addSectionFromRange();               // a section over the time range
     bool isPlayingArrangement() const          { return shown().playArrangement; }
     void setPlayArrangement (bool on);
@@ -448,11 +448,11 @@ public:
 
     /** Deletes a track, bus or folder as an undo step. A folder's tracks stay, out of any folder,
         unless withItsTracks. */
-    void deleteTrack (juce::uint32 trackId, bool withItsTracks = false);
+    void deleteTrack (torq::uint32 trackId, bool withItsTracks = false);
 
     /** Duplicates the selected track as one undo step ("Duplicate Track") and selects the copy.
         Returns the copy's id (0 with none selected); its effects are the caller's to copy. */
-    juce::uint32 duplicateSelectedTrack();
+    torq::uint32 duplicateSelectedTrack();
 
     /** Closes the gaps between the selected track's clips (SessionEdits::closeGaps) as one undo
         step ("Close Gaps"). False when nothing moved. */
@@ -510,46 +510,46 @@ public:
 
     /** Hides a track or bus from the lanes (it still plays, and stays in the mixer) or shows it
         again, as an undo step ("Hide Track", "Show Track"). Right-click a header to hide it. */
-    void setTrackHidden (juce::uint32 trackId, bool hidden);
+    void setTrackHidden (torq::uint32 trackId, bool hidden);
 
     /** Shows every hidden track again, as one undo step. False when none was hidden. */
     bool showAllTracks();
 
     /** Adds a folder as an undo step ("Add Folder"): above the selected track or bus, with it
         inside, or at the end when a folder or nothing is selected. Returns its id. */
-    juce::uint32 addFolder();
+    torq::uint32 addFolder();
 
     /** The same with this track or bus inside (0: an empty one at the end). */
-    juce::uint32 addFolderAround (juce::uint32 trackId);
+    torq::uint32 addFolderAround (torq::uint32 trackId);
 
     /** Collapses a folder, leaving its members out of the lanes (they still play), or expands
         it, as an undo step. A click on a folder header's triangle does this. */
-    void setFolderCollapsed (juce::uint32 folderId, bool collapsed);
+    void setFolderCollapsed (torq::uint32 folderId, bool collapsed);
 
     /** Puts a track or bus in a folder (0: out of any) as an undo step. Right-click a header. */
-    void setTrackFolder (juce::uint32 trackId, juce::uint32 folderId);
+    void setTrackFolder (torq::uint32 trackId, torq::uint32 folderId);
 
     /** Adds a VCA fader at the end, with a track or bus joining it (0: none), as one undo step. */
-    juce::uint32 addVca (juce::uint32 joining);
-    void setTrackVca (juce::uint32 trackId, juce::uint32 vcaId);
+    torq::uint32 addVca (torq::uint32 joining);
+    void setTrackVca (torq::uint32 trackId, torq::uint32 vcaId);
 
     /** An external instrument: the track's notes out of a MIDI port (empty: none), on a channel
         (0: the clips' own), sent offsetMs from the audio. Each an undo step. */
-    void setTrackMidiOut (juce::uint32 trackId, const juce::String& port, const juce::String& name);
-    void setTrackMidiOutChannel (juce::uint32 trackId, int channel);
-    void setTrackMidiOutOffset (juce::uint32 trackId, double offsetMs);
-    void askMidiOutOffset (juce::uint32 trackId);
+    void setTrackMidiOut (torq::uint32 trackId, const torq::String& port, const torq::String& name);
+    void setTrackMidiOutChannel (torq::uint32 trackId, int channel);
+    void setTrackMidiOutOffset (torq::uint32 trackId, double offsetMs);
+    void askMidiOutOffset (torq::uint32 trackId);
 
     /** The track plays the MIDI another track's plug-ins put out (0: none), as an undo step. */
-    void setTrackMidiFrom (juce::uint32 trackId, juce::uint32 fromId);
+    void setTrackMidiFrom (torq::uint32 trackId, torq::uint32 fromId);
 
     /** Sets a track's or bus's note (empty to clear it) as an undo step ("Track Note"). Right-
         click a header and choose Note... to type one; the header shows it as its tooltip. */
-    void setTrackNote (juce::uint32 trackId, const juce::String& note);
+    void setTrackNote (torq::uint32 trackId, const torq::String& note);
 
     /** The grid point after a frame (or before it): the ruler's beats in bars and beats, otherwise
         its marks in seconds, at the current zoom. Never before 0. */
-    juce::int64 gridStepFrom (juce::int64 frame, bool later) const;
+    torq::int64 gridStepFrom (torq::int64 frame, bool later) const;
 
     /** Moves the selected clips together so that the one clicked last starts on the next grid
         point (or the one before), as an undo step that a run of nudges shares; with no clip
@@ -558,25 +558,25 @@ public:
 
     /** Gives a track or bus a colour from TrackColours::palette, or -1 for the automatic one, as
         an undo step. Right-click a header for its Colour menu. */
-    void setTrackColour (juce::uint32 trackId, int colour);
+    void setTrackColour (torq::uint32 trackId, int colour);
 
     /** Puts a track or bus in a group (1 to SessionTrack::maxGroups) or none (0), as an undo
         step. Right-click a header for its Group menu. */
-    void setTrackGroup (juce::uint32 trackId, int group);
-    void setTrackSoloSafe (juce::uint32 trackId, bool safe);
+    void setTrackGroup (torq::uint32 trackId, int group);
+    void setTrackSoloSafe (torq::uint32 trackId, bool safe);
 
     /** Clears the solo (or mute) of every track, bus and folder, as one undo step ("Unsolo All",
         "Unmute All"). False when none was set. */
     bool clearAllSolos();
     bool clearAllMutes();
-    void setTrackPolarityInverted (juce::uint32 trackId, bool inverted);
+    void setTrackPolarityInverted (torq::uint32 trackId, bool inverted);
 
     /** Makes a track a 5.1 track or a stereo one, as an undo step ("5.1 Track" or "Stereo Track");
         nothing for a bus, folder or frozen track. */
-    void setTrackFiveOne (juce::uint32 trackId, bool fiveOne);
+    void setTrackFiveOne (torq::uint32 trackId, bool fiveOne);
 
     /** Makes the track stereo (2), 5.1 (6) or 7.1 (8), as one step to undo. */
-    void setTrackChannels (juce::uint32 trackId, int channels);
+    void setTrackChannels (torq::uint32 trackId, int channels);
 
     /** Moves a track or bus to another place in the list, as an undo step; it stays selected. */
     void moveTrack (int from, int to);
@@ -587,10 +587,10 @@ public:
         1.5 s, then falls back too; a light on top stays on once a peak reaches 0 dB, until the
         meter is clicked. */
     void updateHeaderMeters();
-    float getHeaderLevel (juce::uint32 trackId, int channel) const;
-    float getHeaderHold (juce::uint32 trackId, int channel) const;
-    bool hasHeaderClipped (juce::uint32 trackId) const;
-    bool isHeaderShowingInput (juce::uint32 trackId) const;
+    float getHeaderLevel (torq::uint32 trackId, int channel) const;
+    float getHeaderHold (torq::uint32 trackId, int channel) const;
+    bool hasHeaderClipped (torq::uint32 trackId) const;
+    bool isHeaderShowingInput (torq::uint32 trackId) const;
 
     /** Where a header dragged from `from` lands on the track at `to`, which also decides its
         folder. Onto a folder's header, a track or bus goes in it, just below it ("Move to
@@ -624,7 +624,7 @@ public:
         bars when zoomed out), the others hold at any zoom. The lanes draw it while its lines are
         far enough apart to see. */
     enum class GridSize { automatic, bar, beat, eighth, sixteenth, thirtySecond, eighthTriplet, sixteenthTriplet };
-    static juce::StringArray gridSizeNames();     // in GridSize order: "Auto", "Bar", "1/4", ...
+    static torq::StringArray gridSizeNames();     // in GridSize order: "Auto", "Bar", "1/4", ...
     void setGridSize (GridSize);
     GridSize getGridSize() const noexcept         { return gridSize; }
 
@@ -643,7 +643,7 @@ public:
     /** The loop, drawn as a band along the top of the time ruler: a drag there draws a new one
         (snapping as other drags do), a drag inside moves it, and a drag at either end moves that
         end. Kept with the session (SessionState::loop). */
-    juce::Range<juce::int64> getLoop() const noexcept { return loopPreview.has_value() ? *loopPreview : shown().loop; }
+    torq::Range<torq::int64> getLoop() const noexcept { return loopPreview.has_value() ? *loopPreview : shown().loop; }
 
     /** Makes the loop the time range, or the selected clips' span when there is none; false,
         changing nothing, with neither. */
@@ -671,29 +671,29 @@ public:
         writes into its envelope (heard as it is written); so does turning a control in one of
         its effects' windows. Several tracks write at once, a pass each. */
     bool isWritingAutomation() const;                        ///< any track or bus writes
-    bool isWritingAutomation (juce::uint32 trackId) const;   ///< this one writes
+    bool isWritingAutomation (torq::uint32 trackId) const;   ///< this one writes
 
     /** Write Automation: every track and bus to Touch, or those that write back to Read. */
     void setWritingAutomation (bool);
-    void setAutomationMode (juce::uint32 trackId, AutomationMode);   ///< 0: every track and bus
+    void setAutomationMode (torq::uint32 trackId, AutomationMode);   ///< 0: every track and bus
 
     /** A pass of automation: a control's values at play positions as it moves. Each call puts
         the passes so far into the session; the first call of a pass is an undo step, and the
         rest merge into it. When a pass ends, the envelope goes back to what it had over
         returnSeconds. A position before the pass's last ends it (playback jumped). */
     static constexpr double returnSeconds = 0.1;
-    void startAutomationPass (juce::uint32 trackId, const AutomationTarget&, juce::int64 frame, float value);
-    void continueAutomationPass (juce::uint32 trackId, const AutomationTarget&, juce::int64 frame, float value);
+    void startAutomationPass (torq::uint32 trackId, const AutomationTarget&, torq::int64 frame, float value);
+    void continueAutomationPass (torq::uint32 trackId, const AutomationTarget&, torq::int64 frame, float value);
 
     /** A pass that writes several of a track's envelopes at once (the surround pad's x and y),
         one value for each, in the same order; undone as one step. Continuing it with some of
         them moves those, and the others hold. */
-    void startAutomationPass (juce::uint32 trackId, const std::vector<AutomationTarget>&, juce::int64 frame, const std::vector<float>& values);
-    void continueAutomationPass (juce::uint32 trackId, const std::vector<AutomationTarget>&, juce::int64 frame, const std::vector<float>& values);
+    void startAutomationPass (torq::uint32 trackId, const std::vector<AutomationTarget>&, torq::int64 frame, const std::vector<float>& values);
+    void continueAutomationPass (torq::uint32 trackId, const std::vector<AutomationTarget>&, torq::int64 frame, const std::vector<float>& values);
 
     /** The control was let go. In Touch its pass ends; in Latch and Write it goes on, holding the
         last value, until playback stops. */
-    void releaseAutomationPass (juce::uint32 trackId, const AutomationTarget&);
+    void releaseAutomationPass (torq::uint32 trackId, const AutomationTarget&);
 
     /** Playback stopped: every pass ends. */
     void finishAutomationPasses();
@@ -701,12 +701,12 @@ public:
     /** As the session plays, the frame heard: each pass holds its values on to here, and tracks
         in Write that aren't writing yet start, from startedAt when playback has just begun. The
         view's timer calls it. */
-    void followPlay (juce::int64 frame, std::optional<juce::int64> startedAt);
+    void followPlay (torq::int64 frame, std::optional<torq::int64> startedAt);
 
     /** A track effect's parameter touched in its window, with the play position when the
         session is playing. Gestures start and release passes; values continue them. */
-    void effectParameterTouched (const TrackEffects::ParameterTouch&, std::optional<juce::int64> playFrame);
-    bool isAutomationPassUnderWay (juce::uint32 trackId, const AutomationTarget& p) const noexcept
+    void effectParameterTouched (const TrackEffects::ParameterTouch&, std::optional<torq::int64> playFrame);
+    bool isAutomationPassUnderWay (torq::uint32 trackId, const AutomationTarget& p) const noexcept
     {
         return findPass (trackId, p) != nullptr;
     }
@@ -714,28 +714,33 @@ public:
     /** The envelope shown over a track's lane, if any: volume, pan or an effect parameter. The
         one chosen in the track's A menu; without a choice, a track with automation shows it
         (volume first), unless it was hidden there. */
-    std::optional<AutomationTarget> getShownEnvelope (juce::uint32 trackId) const;
+    std::optional<AutomationTarget> getShownEnvelope (torq::uint32 trackId) const;
     /** The automation menu's list of one plug-in's parameters, in its order: in sub-menus where the plug-in
         names groups (Torqwave Synth's oscillators and sections), each item's ID firstId + its index in
         targets, to which each one's target is added. */
-    static juce::PopupMenu parameterMenu (juce::AudioPluginInstance&, juce::uint32 slotId, const SessionTrack&,
+    static torq::PopupMenu parameterMenu (torq::AudioPluginInstance&, torq::uint32 slotId, const SessionTrack&,
                                           const std::optional<AutomationTarget>& showing, int firstId, std::vector<AutomationTarget>& targets);
 
     /** True when a track has automation that plays: volume, pan or surround envelopes, or an
         envelope of an effect (or instrument) still on it. Lights its A button. */
     bool hasLiveAutomation (const SessionTrack&) const;
-    void showEnvelope (juce::uint32 trackId, std::optional<AutomationTarget>);
+    void showEnvelope (torq::uint32 trackId, std::optional<AutomationTarget>);
 
     void zoomIn();
     void zoomOut();
     void zoomToFit();
 
-    /** The height of every track's lane (and header), from minLaneHeight to maxLaneHeight;
-        trackHeight to start with. In short lanes the header shows only its top row. */
+    /** The default height of track lanes (and headers), from minLaneHeight to maxLaneHeight;
+        trackHeight to start with. Individual tracks can also be resized independently via
+        setTrackHeight (or by dragging a track header's bottom edge; Shift-drag resizes all). */
     int getLaneHeight() const noexcept               { return laneHeight; }
     void setLaneHeight (int);
+    int getTrackHeight (torq::uint32 trackId) const noexcept;
+    void setTrackHeight (torq::uint32 trackId, int height);
+    void resetTrackHeight (torq::uint32 trackId);
+    std::function<void (int height)> onLaneHeightChanged;
 
-    static constexpr int minLaneHeight = 56, maxLaneHeight = 312, laneHeightStep = 24;
+    static constexpr int minLaneHeight = 40, maxLaneHeight = 312, laneHeightStep = 24;
 
     /** The width of the track list on the left, from headerWidth (to start with) to
         maxListWidth: dragged by the edge between it and the lanes. onListWidthChanged is
@@ -746,14 +751,14 @@ public:
     static constexpr int maxListWidth = 600;
 
     /** Fills the timeline with a range of the session, with a small margin either side. */
-    void zoomToRange (juce::Range<juce::int64>);
+    void zoomToRange (torq::Range<torq::int64>);
 
     /** The session frames the timeline shows, from its left edge to its right. */
-    juce::Range<double> getVisibleFrames() const;
+    torq::Range<double> getVisibleFrames() const;
 
     /** Makes the timeline show these session frames, from its left edge to its right (as far as
         the zoom's limits allow). */
-    void showFrames (juce::Range<double>);
+    void showFrames (torq::Range<double>);
 
     /** Scrolls the lanes so they start at this session frame, keeping the zoom. */
     void scrollTo (double startFrame);
@@ -763,22 +768,22 @@ public:
     SessionPlace getPlace() const;
     void setPlace (const SessionPlace&);
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void modifierKeysChanged (const juce::ModifierKeys&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseMove (const torq::MouseEvent&) override;
+    void modifierKeysChanged (const torq::ModifierKeys&) override;
 
     /** The pointer over an envelope or clip gain point while Option is held (a click deletes it). */
-    static const juce::MouseCursor& getDeletePointCursor();
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-    void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
+    static const torq::MouseCursor& getDeletePointCursor();
+    void mouseDoubleClick (const torq::MouseEvent&) override;
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
+    void mouseMagnify (const torq::MouseEvent&, float scaleFactor) override;
 
-    bool isInterestedInFileDrag (const juce::StringArray&) override;
-    void filesDropped (const juce::StringArray&, int x, int y) override;
+    bool isInterestedInFileDrag (const torq::StringArray&) override;
+    void filesDropped (const torq::StringArray&, int x, int y) override;
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
@@ -799,39 +804,39 @@ private:
 
     /** The crossfade under p with the Select tool, neither of its clips locked, and what a press
         there does: near an edge it sets the length, elsewhere it moves the join. */
-    std::optional<std::pair<SessionEdits::Crossfade, Drag>> crossfadeDragAt (juce::Point<int> p) const;
+    std::optional<std::pair<SessionEdits::Crossfade, Drag>> crossfadeDragAt (torq::Point<int> p) const;
     // Two clips overlapping under the point without a crossfade (Select tool), out and in.
-    std::optional<std::pair<juce::uint32, juce::uint32>> overlapAt (juce::Point<int> p) const;
+    std::optional<std::pair<torq::uint32, torq::uint32>> overlapAt (torq::Point<int> p) const;
     SessionEdits::Crossfade dragCrossfade;     // the crossfade being dragged, as it was
 
     /** A following clip's warp marker under p (its handle, just under the title bar): the clip and the marker's place. */
-    std::optional<std::pair<juce::uint32, int>> warpMarkerAt (juce::Point<int> p) const;
+    std::optional<std::pair<torq::uint32, int>> warpMarkerAt (torq::Point<int> p) const;
 
     /** Where a following clip's warp marker plays, as a session frame. */
-    juce::int64 warpMarkerFrame (const SessionClip&, const SessionClip::WarpMarker&) const;
+    torq::int64 warpMarkerFrame (const SessionClip&, const SessionClip::WarpMarker&) const;
 
     /** The clip menu's Tempo submenu, for a clip that follows the tempo or could. */
-    juce::PopupMenu tempoMenu (const SessionClip&);
-    void askClipTempo (juce::uint32 clipId);   // Set Clip Tempo...: typed, from its name or the audio
-    juce::uint32 dragWarpClip = 0;             // the clip whose marker is being dragged, which marker, and the clip's anchor (beats)
+    torq::PopupMenu tempoMenu (const SessionClip&);
+    void askClipTempo (torq::uint32 clipId);   // Set Clip Tempo...: typed, from its name or the audio
+    torq::uint32 dragWarpClip = 0;             // the clip whose marker is being dragged, which marker, and the clip's anchor (beats)
     int dragWarp = -1;
     double dragWarpAnchor = 0.0;
 
     /** What a press at p in the loop strip does: a new loop, or moving the loop or one of its ends. */
-    Drag loopDragAt (juce::Point<int> p) const;
+    Drag loopDragAt (torq::Point<int> p) const;
 
     /** Where a time range's or the loop's edge goes for the mouse at frame: counting in bars, onto
         the grid (the nearest line, as in Cubase), or a nearby clip edge or marker; else as snapped(). */
-    juce::int64 snappedToGrid (juce::int64 frame) const;
+    torq::int64 snappedToGrid (torq::int64 frame) const;
     int listWidth = headerWidth;
-    bool overListEdge (juce::Point<int> p) const noexcept   { return p.x >= listWidth - 3 && p.x < listWidth + 4; }
+    bool overListEdge (torq::Point<int> p) const noexcept   { return p.x >= listWidth - 3 && p.x < listWidth + 4; }
     Tool tool = Tool::select;
-    juce::Point<int> rubberStart;             // where a rubber band began
-    juce::Rectangle<int> rubberBand;          // the band so far (empty between drags)
-    std::set<juce::uint32> rubberClips, rubberNoteClips;   // the selection as the band began (Shift keeps it)
-    juce::int64 drawStart = 0, drawEnd = 0;   // while drawing a note clip: the frames it would span
+    torq::Point<int> rubberStart;             // where a rubber band began
+    torq::Rectangle<int> rubberBand;          // the band so far (empty between drags)
+    std::set<torq::uint32> rubberClips, rubberNoteClips;   // the selection as the band began (Shift keeps it)
+    torq::int64 drawStart = 0, drawEnd = 0;   // while drawing a note clip: the frames it would span
     int drawTrack = -1;                       // the track it would go on (past the last: a new one)
-    juce::Range<juce::int64> stretchTo;   // while Option-dragging a clip's edge: where it would play, stretched
+    torq::Range<torq::int64> stretchTo;   // while Option-dragging a clip's edge: where it would play, stretched
 
     /** A point of a clip's gain line, or a place on it. */
     struct ClipGainHit
@@ -848,111 +853,112 @@ private:
         int point = -1;                    // -1: on the line between points
     };
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
-    void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
+    void scrollBarMoved (torq::ScrollBar*, double newRangeStart) override;
     void timerCallback() override;
 
     const SessionState& shown() const             { return preview.has_value() ? *preview : *state; }
-    bool moveSelectedClips (juce::int64 delta, const juce::String& description, bool merge);
+    bool moveSelectedClips (torq::int64 delta, const torq::String& description, bool merge);
     void selectClipsWhere (const std::function<bool (const SessionTrack&, const SessionClip&)>& wanted,
                            const std::function<bool (const SessionTrack&, const NoteClip&)>& wantedNotes);
 
     /** Fills dragGroup and dragNoteGroup with the other selected clips, which move with the one
         dragged (exceptClip or exceptNoteClip, whichever was clicked). */
-    void gatherDragGroups (juce::uint32 exceptClip, juce::uint32 exceptNoteClip);
-    void setSelectedClipsFlag (bool (*set) (SessionState&, juce::uint32, bool), bool on, const juce::String& verb);
+    void gatherDragGroups (torq::uint32 exceptClip, torq::uint32 exceptNoteClip);
+    void setSelectedClipsFlag (bool (*set) (SessionState&, torq::uint32, bool), bool on, const torq::String& verb);
     void rebuildHeaders();
     void layoutHeaders();
     void updateScrollBars();
     void setView (double start, double framesPerPixel);
     void zoomAround (float x, double factor);
 
-    juce::Rectangle<int> timelineArea() const;
+    torq::Rectangle<int> timelineArea() const;
     int laneTop (int track) const;
     int trackAt (int y) const;
     int rowOf (int track) const;    // its lane's place among the shown tracks
     int trackY (int track) const;   // the top of its lane below the ruler, unscrolled: the shown tracks above, with their take lanes
     int takeLaneCount (int track) const;   // the take lanes shown under it: its most takes, when shown
-    int takeLaneHeight() const noexcept   { return juce::jmax (minLaneHeight / 2, laneHeight / 2); }
-    juce::Rectangle<int> takeLaneBounds (int track, int take, const SessionClip&) const;
-    juce::Rectangle<int> takeNameBounds (int track, int take, const SessionClip&) const;   // the take's name, at the left of its lane
-    std::optional<std::pair<std::pair<int, int>, int>> takeLaneAt (juce::Point<int>) const;   // (track, clip) and take under p
-    void drawTakeLanes (juce::Graphics&, int track) const;
-    void drawWaveform (juce::Graphics&, juce::Rectangle<int> body, int track, const SessionClip&, int take, juce::Colour) const;
-    float xForFrame (juce::int64 frame) const;
-    juce::int64 frameForX (float x) const;
-    juce::Rectangle<int> clipBounds (int track, const SessionClip&) const;
-    std::optional<std::pair<int, int>> clipAt (juce::Point<int>) const;
-    juce::Rectangle<int> noteClipBounds (int track, const NoteClip&) const;
-    std::optional<std::pair<int, int>> noteClipAt (juce::Point<int>) const;
-    void drawNoteClip (juce::Graphics&, int track, const NoteClip&) const;
+    int laneHeightOf (int track) const noexcept;
+    int takeLaneHeight() const noexcept   { return torq::jmax (minLaneHeight / 2, laneHeight / 2); }
+    torq::Rectangle<int> takeLaneBounds (int track, int take, const SessionClip&) const;
+    torq::Rectangle<int> takeNameBounds (int track, int take, const SessionClip&) const;   // the take's name, at the left of its lane
+    std::optional<std::pair<std::pair<int, int>, int>> takeLaneAt (torq::Point<int>) const;   // (track, clip) and take under p
+    void drawTakeLanes (torq::Graphics&, int track) const;
+    void drawWaveform (torq::Graphics&, torq::Rectangle<int> body, int track, const SessionClip&, int take, torq::Colour) const;
+    float xForFrame (torq::int64 frame) const;
+    torq::int64 frameForX (float x) const;
+    torq::Rectangle<int> clipBounds (int track, const SessionClip&) const;
+    std::optional<std::pair<int, int>> clipAt (torq::Point<int>) const;
+    torq::Rectangle<int> noteClipBounds (int track, const NoteClip&) const;
+    std::optional<std::pair<int, int>> noteClipAt (torq::Point<int>) const;
+    void drawNoteClip (torq::Graphics&, int track, const NoteClip&) const;
 
     /** The fade handle under p, on the clip it belongs to: Drag::fadeIn, Drag::fadeOut or Drag::none. */
-    Drag fadeHandleAt (juce::Point<int> p, int track, const SessionClip&) const;
-    juce::Rectangle<float> fadeHandle (int track, const SessionClip&, bool fadeOut) const;
+    Drag fadeHandleAt (torq::Point<int> p, int track, const SessionClip&) const;
+    torq::Rectangle<float> fadeHandle (int track, const SessionClip&, bool fadeOut) const;
 
-    std::optional<EnvelopeHit> envelopeAt (juce::Point<int>) const;
-    std::optional<ClipGainHit> clipGainAt (juce::Point<int>) const;
-    juce::Rectangle<float> clipGainArea (int track, const SessionClip&) const;
-    juce::int64 clipAudioFrameForX (const SessionClip&, float x) const;
-    void drawClipGain (juce::Graphics&, int track, const SessionClip&) const;
+    std::optional<EnvelopeHit> envelopeAt (torq::Point<int>) const;
+    std::optional<ClipGainHit> clipGainAt (torq::Point<int>) const;
+    torq::Rectangle<float> clipGainArea (int track, const SessionClip&) const;
+    torq::int64 clipAudioFrameForX (const SessionClip&, float x) const;
+    void drawClipGain (torq::Graphics&, int track, const SessionClip&) const;
     float yForValue (int track, const AutomationTarget&, float value) const;
     float valueForY (int track, const AutomationTarget&, float y) const;
-    void drawEnvelope (juce::Graphics&, int track, const AutomationTarget&) const;
+    void drawEnvelope (torq::Graphics&, int track, const AutomationTarget&) const;
 
     /** The effect parameter an envelope targets, or null when its effect has left the chain. */
-    juce::AudioProcessorParameter* findEffectParameter (juce::uint32 trackId, const AutomationTarget&) const;
+    torq::AudioProcessorParameter* findEffectParameter (torq::uint32 trackId, const AutomationTarget&) const;
 
     /** Where an envelope's line is at a frame: its value, or with no points, the value now in
         charge (the track's setting, or the effect parameter's current value). */
-    float lineValueAt (const SessionTrack&, const AutomationTarget&, juce::int64 frame) const;
+    float lineValueAt (const SessionTrack&, const AutomationTarget&, torq::int64 frame) const;
 
     /** The ruler's mark spacing in seconds at the current zoom. */
     double rulerTick() const;
 
     /** A dragged frame, snapped when snapping is on. The cursor and time range count unless
         they are what is being dragged. */
-    juce::int64 snapped (juce::int64 frame, juce::uint32 ignoreClip = 0, bool toCursorAndRange = true) const;
+    torq::int64 snapped (torq::int64 frame, torq::uint32 ignoreClip = 0, bool toCursorAndRange = true) const;
 
     /** In bars and beats: beats between ruler labels, and between marks (the snap grid). */
     std::pair<Metronome::Grid, Metronome::Grid> rulerBeats() const;
-    void drawBarsRuler (juce::Graphics&, juce::Rectangle<int> area) const;
-    SessionSnap::Targets snapTargets (juce::uint32 ignoreClip, bool toCursorAndRange) const;
-    juce::int64 snapTolerance() const;
+    void drawBarsRuler (torq::Graphics&, torq::Rectangle<int> area) const;
+    SessionSnap::Targets snapTargets (torq::uint32 ignoreClip, bool toCursorAndRange) const;
+    torq::int64 snapTolerance() const;
 
-    void drawRuler (juce::Graphics&, juce::Rectangle<int>) const;
-    void drawTimeRuler (juce::Graphics&, juce::Rectangle<int> area) const;
+    void drawRuler (torq::Graphics&, torq::Rectangle<int>) const;
+    void drawTimeRuler (torq::Graphics&, torq::Rectangle<int> area) const;
 
     /** The marker (or region) under p in the marker lane, or -1. Point markers win, then the
         shortest region, so nested regions stay reachable. */
-    int markerAt (juce::Point<int>) const;
-    void drawMarkers (juce::Graphics&, juce::Rectangle<int> area) const;
-    void askForTrackNote (juce::uint32 trackId);
+    int markerAt (torq::Point<int>) const;
+    void drawMarkers (torq::Graphics&, torq::Rectangle<int> area) const;
+    void askForTrackNote (torq::uint32 trackId);
     void showMarkerMenu (int index);
-    juce::uint32 sectionAt (juce::Point<int>) const;
-    void drawArranger (juce::Graphics&, juce::Rectangle<int> area) const;
-    void showSectionMenu (juce::uint32 id);
-    juce::PopupMenu arrangerMenu();   // the strip's items: a section from the range, the chain, playing and flattening it
-    void askToInsertBars (juce::uint32 id);
-    bool editSession (const juce::String& description, const std::function<bool (SessionState&)>& edit);
-    void drawClip (juce::Graphics&, int track, const SessionClip&) const;
-    void selectTrack (int track);
+    torq::uint32 sectionAt (torq::Point<int>) const;
+    void drawArranger (torq::Graphics&, torq::Rectangle<int> area) const;
+    void showSectionMenu (torq::uint32 id);
+    torq::PopupMenu arrangerMenu();   // the strip's items: a section from the range, the chain, playing and flattening it
+    void askToInsertBars (torq::uint32 id);
+    bool editSession (const torq::String& description, const std::function<bool (SessionState&)>& edit);
+    void drawClip (torq::Graphics&, int track, const SessionClip&) const;
+    void selectTrack (int track, bool preserveClipSelection = false);
     void scrollToTrack (int track);    // its lane in view
-    void selectClip (juce::uint32 clipId, bool adding);   // adding: Shift-click, which toggles it
+    void selectClip (torq::uint32 clipId, bool adding);   // adding: Shift-click, which toggles it
 
     /** Removes a clip or note clip, adding where it was to spans; false when it stays (locked). */
-    bool removeClipKeepingSpan (SessionState&, juce::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
-    bool removeNoteClipKeepingSpan (SessionState&, juce::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
-    void showInputMenu (juce::uint32 trackId, juce::Component& target);
-    void showEffectsMenu (juce::uint32 trackId, juce::Component& target);
-    juce::PopupMenu instrumentMenuFor (juce::uint32 trackId);   // choose, swap, open or remove the track's instrument
+    bool removeClipKeepingSpan (SessionState&, torq::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
+    bool removeNoteClipKeepingSpan (SessionState&, torq::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
+    void showInputMenu (torq::uint32 trackId, torq::Component& target);
+    void showEffectsMenu (torq::uint32 trackId, torq::Component& target);
+    torq::PopupMenu instrumentMenuFor (torq::uint32 trackId);   // choose, swap, open or remove the track's instrument
     /** Add Track, Add Instrument Track (a submenu of instruments), Add Bus, Add Folder (with
         trackId inside, when it is a track or bus). */
-    void addTrackItems (juce::PopupMenu&, juce::uint32 trackId = 0);
-    void showSends (juce::uint32 trackId, juce::Component& target);
-    void showAutomationMenu (juce::uint32 trackId, juce::Component& target);
-    void showClipMenu (juce::uint32 clipId, juce::PopupMenu first = {});   // first: items put at its top
-    void editTrack (juce::uint32 trackId, const juce::String& description, bool merge,
+    void addTrackItems (torq::PopupMenu&, torq::uint32 trackId = 0);
+    void showSends (torq::uint32 trackId, torq::Component& target);
+    void showAutomationMenu (torq::uint32 trackId, torq::Component& target);
+    void showClipMenu (torq::uint32 clipId, torq::PopupMenu first = {});   // first: items put at its top
+    void editTrack (torq::uint32 trackId, const torq::String& description, bool merge,
                     const std::function<void (SessionTrack&)>& change);
 
     AudioEngine& engine;
@@ -961,45 +967,48 @@ private:
 
     double framesPerPixel = 1000.0, viewStart = 0.0;
     int laneHeight = trackHeight;
+    std::unordered_map<torq::uint32, int> trackHeights;
+    double wheelHeightAccum = 0.0;
     int scrollY = 0;
-    juce::int64 cursor = 0;
-    juce::uint32 selectedClip = 0, selectedTrackId = 0;
-    std::set<juce::uint32> selectedClips;  // selectedClip among them
-    juce::uint32 selectedNoteClip = 0;
+    double wheelScrollAccumY = 0.0;
+    torq::int64 cursor = 0;
+    torq::uint32 selectedClip = 0, selectedTrackId = 0;
+    std::set<torq::uint32> selectedClips;  // selectedClip among them
+    torq::uint32 selectedNoteClip = 0;
     SessionEdits::Ripple ripple = SessionEdits::Ripple::off;   // what deleting clips does to the time they leave
-    std::set<juce::uint32> selectedNoteClips;  // selectedNoteClip among them
+    std::set<torq::uint32> selectedNoteClips;  // selectedNoteClip among them
     bool lastPickedNotes = false;          // the clip clicked last was a note clip
     NoteClip dragNoteClip;                 // the note clip being moved or trimmed, as it was
     std::vector<std::pair<int, NoteClip>> copiedNoteClips;   // copied in place of audio clips, with their tracks counted from the topmost
     std::vector<std::pair<int, SessionClip>> copiedClips;   // with their tracks counted from the topmost
     double copiedRate = 0.0;               // the session rate the copied clips were at
     SessionTime copiedTime;
-    std::set<juce::uint32> armed;
+    std::set<torq::uint32> armed;
     bool timeWithBars = false;
-    std::optional<juce::Range<juce::int64>> loopPreview;   // the loop as a drag in the strip has it
-    juce::int64 loopGrab = 0;                              // a moved loop: the frame grabbed, from its start
-    juce::uint32 dragSection = 0;                          // the section being moved or sized
-    std::optional<juce::Range<juce::int64>> sectionPreview;   // a section being drawn or sized, or where a moved one lands
+    std::optional<torq::Range<torq::int64>> loopPreview;   // the loop as a drag in the strip has it
+    torq::int64 loopGrab = 0;                              // a moved loop: the frame grabbed, from its start
+    torq::uint32 dragSection = 0;                          // the section being moved or sized
+    std::optional<torq::Range<torq::int64>> sectionPreview;   // a section being drawn or sized, or where a moved one lands
     bool sectionCopy = false;                              // a section drag with Option: a copy
     bool showClipGain = false;
-    std::set<juce::uint32> takeLanesShown;   // tracks showing their take lanes
+    std::set<torq::uint32> takeLanesShown;   // tracks showing their take lanes
     int dragTake = 0;                        // the take being swiped into a comp
-    juce::Range<juce::int64> timeSelection, recording;
+    torq::Range<torq::int64> timeSelection, recording;
 
     Drag drag = Drag::none;
-    juce::int64 dragFrame = 0;             // frame under the mouse when the drag began (or the range's anchor)
+    torq::int64 dragFrame = 0;             // frame under the mouse when the drag began (or the range's anchor)
     SessionClip dragClip;                  // the clip as it was
     std::vector<SessionClip> dragGroup;    // the other selected clips being moved with it, as they were
     std::vector<NoteClip> dragNoteGroup;   // the other selected note clips, moving with the dragged clip
     int trackDropIndex = -1;               // where a track whose header is being dragged would go
     int dragMarker = -1;                   // the marker being dragged, and the frames from its start to the mouse
-    juce::int64 dragMarkerGrab = 0;
+    torq::int64 dragMarkerGrab = 0;
     int dragTrack = 0;
     EnvelopeHit dragEnvelope;              // the point being dragged
     Envelope dragEnvelopeBase;             // its envelope, with the point, as the drag began
     ClipGainHit dragClipGain;              // the clip gain point being dragged, its line as it began in dragEnvelopeBase
-    juce::String dragDescription;          // the undo step a drag makes
-    std::vector<juce::uint32> copiedByDrag, copiedNotesByDrag;   // the copies an Option-drag is making
+    torq::String dragDescription;          // the undo step a drag makes
+    std::vector<torq::uint32> copiedByDrag, copiedNotesByDrag;   // the copies an Option-drag is making
 
     /** The session as it was, with copies of the dragged clips where moved (the move's result) has
         them; fills copiedByDrag and copiedNotesByDrag with their ids. */
@@ -1007,11 +1016,11 @@ private:
 
     GridSize gridSize = GridSize::automatic;
     bool snapping = true, crossfading = true, zeroCrossings = false;
-    juce::int64 toZeroCrossing (const SessionClip&, juce::int64 frame) const;
+    torq::int64 toZeroCrossing (const SessionClip&, torq::int64 frame) const;
 
     struct AutomationPass
     {
-        juce::uint32 trackId = 0;
+        torq::uint32 trackId = 0;
         AutomationMode mode = AutomationMode::touch;
         std::vector<AutomationTarget> parameters;
         std::vector<Envelope> before;                       // each parameter's envelope as the pass began
@@ -1019,29 +1028,29 @@ private:
     };
 
     std::vector<AutomationPass> passes;
-    juce::String passStep;                                  // the undo step the passes write into
+    torq::String passStep;                                  // the undo step the passes write into
     bool controlsFollowPlay = false, wasPlaying = false;
 
-    const AutomationPass* findPass (juce::uint32 trackId, const AutomationTarget&) const noexcept;
+    const AutomationPass* findPass (torq::uint32 trackId, const AutomationTarget&) const noexcept;
     void endPass (size_t index);
-    void applyAutomationPasses (const juce::String& newStep);
-    void holdPasses (juce::int64 frame);
+    void applyAutomationPasses (const torq::String& newStep);
+    void holdPasses (torq::int64 frame);
 
     /** Where automated controls show their envelope's value: the play position while the session
         plays, otherwise the cursor. */
-    juce::int64 controlFrame() const;
-    std::map<juce::uint32, AutomationTarget> shownEnvelopes;   // chosen in the A menu
-    std::set<juce::uint32> hiddenEnvelopes;                    // hidden there: automation stays out of sight
+    torq::int64 controlFrame() const;
+    std::map<torq::uint32, AutomationTarget> shownEnvelopes;   // chosen in the A menu
+    std::set<torq::uint32> hiddenEnvelopes;                    // hidden there: automation stays out of sight
 
     /** Selected points, all on one line: a track's envelope, or a clip's gain line (clipId set).
         Kept by time and value, so a selection that no longer matches a point removes nothing. */
     struct PointSelection
     {
-        juce::uint32 trackId = 0, clipId = 0;
+        torq::uint32 trackId = 0, clipId = 0;
         AutomationTarget parameter;
         std::vector<AutomationPoint> points;
 
-        bool isOn (juce::uint32 track, const AutomationTarget& p, juce::uint32 clip) const
+        bool isOn (torq::uint32 track, const AutomationTarget& p, torq::uint32 clip) const
         {
             return clip != 0 ? clipId == clip : clipId == 0 && trackId == track && parameter == p;
         }
@@ -1058,11 +1067,11 @@ private:
     /** Selects one point (dropping the clip selection), or with adding, adds it to the points
         selected on its line or takes it out. */
     void selectPoint (PointSelection line, const AutomationPoint&, bool adding);
-    bool isPointSelected (juce::uint32 trackId, const AutomationTarget&, juce::uint32 clipId, const AutomationPoint&) const;
+    bool isPointSelected (torq::uint32 trackId, const AutomationTarget&, torq::uint32 clipId, const AutomationPoint&) const;
 
-    juce::Component headerArea;
+    torq::Component headerArea;
     std::vector<std::unique_ptr<TrackHeader>> headers;
-    juce::ScrollBar hScroll { false }, vScroll { true };
+    torq::ScrollBar hScroll { false }, vScroll { true };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultitrackView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultitrackView)
 };

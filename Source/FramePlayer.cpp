@@ -3,10 +3,10 @@
 
 namespace
 {
-    double now()   { return juce::Time::getMillisecondCounterHiRes(); }
+    double now()   { return torq::Time::getMillisecondCounterHiRes(); }
 
     /** Reads exactly size bytes, or fewer at the end of the stream. */
-    int readFully (juce::ChildProcess& process, void* dest, int size)
+    int readFully (torq::ChildProcess& process, void* dest, int size)
     {
         auto* bytes = static_cast<char*> (dest);
         int got = 0;
@@ -25,7 +25,7 @@ namespace
     }
 }
 
-FramePlayer::FramePlayer (bool) : juce::Thread ("Video frames")
+FramePlayer::FramePlayer (bool) : torq::Thread ("Video frames")
 {
     setOpaque (true);
 }
@@ -35,18 +35,18 @@ FramePlayer::~FramePlayer()
     closeVideo();
 }
 
-juce::Result FramePlayer::load (const juce::File& f)
+torq::Result FramePlayer::load (const torq::File& f)
 {
     closeVideo();
     ffmpeg = Ffmpeg::find();
 
-    if (ffmpeg == juce::File())
-        return juce::Result::fail ("showing it needs ffmpeg, which isn't installed");
+    if (ffmpeg == torq::File())
+        return torq::Result::fail ("showing it needs ffmpeg, which isn't installed");
 
     const auto picture = Ffmpeg::probePicture (ffmpeg, f);
 
     if (picture.width <= 0 || picture.height <= 0 || picture.duration <= 0.0)
-        return juce::Result::fail ("ffmpeg found no picture in it");
+        return torq::Result::fail ("ffmpeg found no picture in it");
 
     file = f;
     nativeWidth = picture.width;
@@ -54,11 +54,10 @@ juce::Result FramePlayer::load (const juce::File& f)
     duration = picture.duration;
     frameRate = picture.frameRate > 0.0 && picture.frameRate <= 240.0 ? picture.frameRate : 25.0;
 
-    // Decoded at most 1280x1280, in even sizes (as ffmpeg's scaler wants for most picture formats).
-    const auto scale = juce::jmin (1.0, 1280.0 / (double) juce::jmax (1, nativeWidth),
-                                        1280.0 / (double) juce::jmax (1, nativeHeight));
-    width  = juce::jlimit (2, 1280, (int) std::lround (nativeWidth  * scale / 2.0) * 2);
-    height = juce::jlimit (2, 1280, (int) std::lround (nativeHeight * scale / 2.0) * 2);
+    // Decoded at most 1280 wide, in even sizes (as ffmpeg's scaler wants for most picture formats).
+    const auto scale = torq::jmin (1.0, 1280.0 / nativeWidth);
+    width = torq::jmax (2, (int) std::lround (nativeWidth * scale / 2.0) * 2);
+    height = torq::jmax (2, (int) std::lround (nativeHeight * scale / 2.0) * 2);
 
     playing = false;
     clockPosition = 0.0;
@@ -68,7 +67,7 @@ juce::Result FramePlayer::load (const juce::File& f)
     open = true;
     startThread();
     wake.signal();
-    return juce::Result::ok();
+    return torq::Result::ok();
 }
 
 void FramePlayer::closeVideo()
@@ -116,7 +115,7 @@ void FramePlayer::setPlayPosition (double seconds)
     if (! open)
         return;
 
-    seconds = juce::jlimit (0.0, duration, seconds);
+    seconds = torq::jlimit (0.0, duration, seconds);
     clockPosition = seconds;
     clockStart = -1.0;   // playing, the clock starts again with the first frame from here
     requestedPosition = seconds;
@@ -131,22 +130,22 @@ double FramePlayer::getPlayPosition() const
     if (! playing || start < 0.0)
         return clockPosition;
 
-    return juce::jmin (duration, clockPosition + (now() - start) / 1000.0);
+    return torq::jmin (duration, clockPosition + (now() - start) / 1000.0);
 }
 
-juce::StringArray FramePlayer::command (double from, bool oneFrame) const
+torq::StringArray FramePlayer::command (double from, bool oneFrame) const
 {
-    juce::StringArray args { ffmpeg.getFullPathName(), "-hide_banner", "-nostdin", "-loglevel", "error",
-                             "-ss", juce::String (from, 3), "-i", file.getFullPathName(), "-map", "0:v:0", "-an", "-sn", "-dn" };
+    torq::StringArray args { ffmpeg.getFullPathName(), "-hide_banner", "-nostdin", "-loglevel", "error",
+                             "-ss", torq::String (from, 3), "-i", file.getFullPathName(), "-map", "0:v:0", "-an", "-sn", "-dn" };
 
-    auto filter = "scale=" + juce::String (width) + ":" + juce::String (height);
+    auto filter = "scale=" + torq::String (width) + ":" + torq::String (height);
 
     if (oneFrame)
         args.addArray ({ "-frames:v", "1" });
     else
-        filter << ",fps=" << juce::String (frameRate, 6);   // a frame every 1/frameRate seconds, whatever the file's timing
+        filter << ",fps=" << torq::String (frameRate, 6);   // a frame every 1/frameRate seconds, whatever the file's timing
 
-    args.addArray ({ "-vf", filter, "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1" });
+    args.addArray ({ "-vf", filter, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1" });
     return args;
 }
 
@@ -154,19 +153,15 @@ void FramePlayer::decode (double from, bool oneFrame)
 {
     const auto asked = request.load();
     const auto changed = [this, asked] { return threadShouldExit() || request.load() != asked; };
-    const auto frameBytes64 = (juce::int64) width * (juce::int64) height * 4;
-    constexpr juce::int64 maxFrameBytes = 1280 * 1280 * 4;
-    if (width <= 0 || height <= 0 || frameBytes64 <= 0 || frameBytes64 > maxFrameBytes)
-        return;
-    const auto frameBytes = (int) frameBytes64;
-    juce::HeapBlock<char> buffer ((size_t) frameBytes64);
+    const auto frameBytes = width * height * 4;
+    torq::HeapBlock<char> buffer ((size_t) frameBytes);
 
     // One frame past the last has nothing there: the last second's frames are read and the last kept.
     for (auto attempt = 0; attempt < 2; ++attempt)
     {
-        juce::ChildProcess process;
+        torq::ChildProcess process;
 
-        if (! process.start (command (from, oneFrame && attempt == 0), juce::ChildProcess::wantStdOut))
+        if (! process.start (command (from, oneFrame && attempt == 0), torq::ChildProcess::wantStdOut))
         {
             const std::scoped_lock lock (frameLock);
             error = "ffmpeg could not be started";
@@ -175,16 +170,16 @@ void FramePlayer::decode (double from, bool oneFrame)
         }
 
         int frames = 0;
-        juce::Image last;
+        torq::Image last;
 
         while (! changed())
         {
             if (readFully (process, buffer, frameBytes) < frameBytes)
                 break;
 
-            juce::Image image (juce::Image::ARGB, width, height, false);
+            torq::Image image (torq::Image::ARGB, width, height, false);
             {
-                const juce::Image::BitmapData data (image, juce::Image::BitmapData::writeOnly);
+                const torq::Image::BitmapData data (image, torq::Image::BitmapData::writeOnly);
 
                 for (int y = 0; y < height; ++y)
                     std::memcpy (data.getLinePointer (y), buffer + (size_t) y * (size_t) width * 4, (size_t) width * 4);
@@ -208,7 +203,7 @@ void FramePlayer::decode (double from, bool oneFrame)
                 const auto due = clockStart.load() + frames * 1000.0 / frameRate;
 
                 while (! changed() && now() < due)
-                    wake.wait (juce::jmax (1, (int) (due - now())));
+                    wake.wait (torq::jmax (1, (int) (due - now())));
 
                 if (changed())
                     break;
@@ -241,14 +236,14 @@ void FramePlayer::decode (double from, bool oneFrame)
                 return;
             }
 
-            from = juce::jmax (0.0, duration - 1.0);   // nothing at `from`: the end's frames instead
+            from = torq::jmax (0.0, duration - 1.0);   // nothing at `from`: the end's frames instead
             continue;
         }
 
         // Played to the end: it stops on its last frame, as the other systems' players do.
         if (! changed())
         {
-            clockPosition = frames > 0 ? juce::jmin (duration, from + frames / frameRate) : from;
+            clockPosition = frames > 0 ? torq::jmin (duration, from + frames / frameRate) : from;
             clockStart = -1.0;
             playing = false;
         }
@@ -278,7 +273,7 @@ void FramePlayer::run()
 
 void FramePlayer::handleAsyncUpdate()
 {
-    juce::String failure;
+    torq::String failure;
     {
         const std::scoped_lock lock (frameLock);
 
@@ -294,18 +289,18 @@ void FramePlayer::handleAsyncUpdate()
     repaint();
 }
 
-void FramePlayer::paint (juce::Graphics& g)
+void FramePlayer::paint (torq::Graphics& g)
 {
-    g.fillAll (juce::Colours::black);
+    g.fillAll (torq::Colours::black);
 
     if (shown.isValid())
     {
         // The picture's own shape (the decoded size can round it), fitted in the middle.
-        const auto area = juce::Rectangle<float> (0.0f, 0.0f, (float) nativeWidth, (float) nativeHeight)
-                              .transformedBy (juce::RectanglePlacement (juce::RectanglePlacement::centred)
+        const auto area = torq::Rectangle<float> (0.0f, 0.0f, (float) nativeWidth, (float) nativeHeight)
+                              .transformedBy (torq::RectanglePlacement (torq::RectanglePlacement::centred)
                                                   .getTransformToFit ({ 0.0f, 0.0f, (float) nativeWidth, (float) nativeHeight },
                                                                       getLocalBounds().toFloat()));
-        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+        g.setImageResamplingQuality (torq::Graphics::mediumResamplingQuality);
         g.drawImage (shown, area);
     }
 }

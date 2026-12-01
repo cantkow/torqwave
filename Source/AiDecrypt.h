@@ -18,7 +18,7 @@ namespace Ai
     class DecryptAdvisor final : public Decrypt::Advisor
     {
     public:
-        DecryptAdvisor (Settings, juce::String key);
+        DecryptAdvisor (Settings, torq::String key);
 
         Start start (const Brief&) override;
         std::vector<Change> structure (const Brief&) override;
@@ -29,23 +29,23 @@ namespace Ai
             request asks for it. Settings are read against the synth's parameters: a choice by its
             name or index, a switch as on, off, true, false, 1 or 0, anything else as a number in
             the setting's own units. What can't be read is left out. Public for the tests. */
-        static Start readStart (const juce::String& answer);
-        static std::vector<Change> readChanges (const juce::String& answer);
-        static Name readName (const juce::String& answer);
+        static Start readStart (const torq::String& answer);
+        static std::vector<Change> readChanges (const torq::String& answer);
+        static Name readName (const torq::String& answer);
 
         /** A clip as a 16-bit WAV file at 16 kHz, base64: what a model that hears is sent. */
-        static juce::String wavBase64 (const juce::AudioBuffer<float>&, double sampleRate);
+        static torq::String wavBase64 (const torq::AudioBuffer<float>&, double sampleRate);
 
         /** The factory: an advisor for Ask Torq's settings as they are now, or none when it is off. */
         static std::shared_ptr<Decrypt::Advisor> fromSettings (const Settings&);
 
     private:
         /** One request, text and (with audio) a clip; the answer's text, or empty on any error. */
-        juce::String ask (const juce::String& system, const juce::String& user, const juce::String& audioBase64 = {});
+        torq::String ask (const torq::String& system, const torq::String& user, const torq::String& audioBase64 = {});
 
         Settings settings;
-        juce::String key;
-        juce::CriticalSection lock;
+        torq::String key;
+        torq::CriticalSection lock;
         Client* current = nullptr;      // guarded by lock
         std::atomic<bool> cancelled { false };
         std::atomic<bool> gaveUp { false };     // told to give up during a call: its remaining requests (a clip described, then the hints) are skipped

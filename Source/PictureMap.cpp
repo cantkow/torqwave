@@ -5,20 +5,20 @@ namespace
 {
     constexpr double tolerance = 1.0e-9;
 
-    bool near (double a, double b)   { return std::abs (a - b) <= tolerance * juce::jmax (1.0, std::abs (a), std::abs (b)); }
+    bool near (double a, double b)   { return std::abs (a - b) <= tolerance * torq::jmax (1.0, std::abs (a), std::abs (b)); }
 
     /** A stretch of the new sound and where it was in the old one (oldStart < 0: nowhere). In frames. */
     struct Run
     {
-        juce::int64 start = 0, length = 0, oldStart = -1;
+        torq::int64 start = 0, length = 0, oldStart = -1;
     };
 
     /** Where each part of `after` came from in `before`, by the audio blocks they share. */
     std::vector<Run> runsOf (const AudioSnapshot& before, const AudioSnapshot& after)
     {
-        struct Old { const void* block; juce::int64 offset, length, at; };
+        struct Old { const void* block; torq::int64 offset, length, at; };
         std::vector<Old> old;
-        juce::int64 at = 0;
+        torq::int64 at = 0;
 
         for (auto& s : before.getSegments())
         {
@@ -27,7 +27,7 @@ namespace
         }
 
         std::vector<Run> runs;
-        const auto add = [&runs] (juce::int64 start, juce::int64 length, juce::int64 oldStart)
+        const auto add = [&runs] (torq::int64 start, torq::int64 length, torq::int64 oldStart)
         {
             if (length <= 0)
                 return;
@@ -49,27 +49,27 @@ namespace
             runs.push_back ({ start, length, oldStart });
         };
 
-        juce::int64 position = 0;
+        torq::int64 position = 0;
 
         for (auto& s : after.getSegments())
         {
             // The parts of this segment found in the old sound (the first place each part is), in order.
-            juce::int64 from = s.offset;
+            torq::int64 from = s.offset;
             const auto end = s.offset + s.length;
 
             while (from < end)
             {
                 const Old* best = nullptr;
-                juce::int64 bestStart = end;
+                torq::int64 bestStart = end;
 
                 for (auto& o : old)
                 {
                     if (o.block != s.block.get())
                         continue;
 
-                    const auto overlapStart = juce::jmax (from, o.offset);
+                    const auto overlapStart = torq::jmax (from, o.offset);
 
-                    if (overlapStart < juce::jmin (end, o.offset + o.length) && overlapStart < bestStart)
+                    if (overlapStart < torq::jmin (end, o.offset + o.length) && overlapStart < bestStart)
                     {
                         best = &o;
                         bestStart = overlapStart;
@@ -83,7 +83,7 @@ namespace
                 }
 
                 add (position + (from - s.offset), bestStart - from, -1);
-                const auto overlapEnd = juce::jmin (end, best->offset + best->length);
+                const auto overlapEnd = torq::jmin (end, best->offset + best->length);
                 add (position + (bestStart - s.offset), overlapEnd - bestStart, best->at + (bestStart - best->offset));
                 from = overlapEnd;
             }
@@ -117,7 +117,7 @@ namespace
 std::optional<double> PictureMap::pictureAt (double t) const
 {
     if (pieces.empty())
-        return juce::jmax (0.0, t);
+        return torq::jmax (0.0, t);
 
     const Piece* found = &pieces.front();
 
@@ -128,7 +128,7 @@ std::optional<double> PictureMap::pictureAt (double t) const
     if (found->picture < 0.0)
         return std::nullopt;
 
-    return found->picture + juce::jmax (0.0, t - found->start);
+    return found->picture + torq::jmax (0.0, t - found->start);
 }
 
 PictureMap PictureMap::fromPieces (std::vector<Piece> in)
@@ -195,7 +195,7 @@ PictureMap PictureMap::afterEdit (const AudioSnapshot& before, const AudioSnapsh
         {
             const auto& p = pieces[i];
             const auto pEnd = i + 1 < pieces.size() ? pieces[i + 1].start : std::numeric_limits<double>::infinity();
-            const auto from = juce::jmax (oldStart, p.start), to = juce::jmin (oldStart + length, pEnd);
+            const auto from = torq::jmax (oldStart, p.start), to = torq::jmin (oldStart + length, pEnd);
 
             if (to - from <= tolerance)
                 continue;
@@ -207,23 +207,23 @@ PictureMap PictureMap::afterEdit (const AudioSnapshot& before, const AudioSnapsh
     return fromPieces (std::move (out));
 }
 
-juce::String PictureMap::toString() const
+torq::String PictureMap::toString() const
 {
-    juce::StringArray parts;
+    torq::StringArray parts;
 
     for (auto& p : pieces)
-        parts.add (juce::String (p.start, 9) + ":" + juce::String (p.length, 9) + ":" + juce::String (p.picture, 9));
+        parts.add (torq::String (p.start, 9) + ":" + torq::String (p.length, 9) + ":" + torq::String (p.picture, 9));
 
     return parts.joinIntoString (" ");
 }
 
-PictureMap PictureMap::fromString (const juce::String& text)
+PictureMap PictureMap::fromString (const torq::String& text)
 {
     std::vector<Piece> in;
 
-    for (auto& part : juce::StringArray::fromTokens (text, " ", {}))
+    for (auto& part : torq::StringArray::fromTokens (text, " ", {}))
     {
-        const auto values = juce::StringArray::fromTokens (part, ":", {});
+        const auto values = torq::StringArray::fromTokens (part, ":", {});
 
         if (values.size() == 3)
             in.push_back ({ values[0].getDoubleValue(), values[1].getDoubleValue(), values[2].getDoubleValue() });

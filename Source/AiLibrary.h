@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "SequenceLibrary.h"
 
 /** Experimental: what Ask Torq's session tools can reach besides the session itself: the sounds
@@ -12,31 +12,31 @@ namespace Ai
         kits or StringSwarm's presets. */
     struct FactorySound
     {
-        juce::String name, category, about;   // category and about: empty with none
+        torq::String name, category, about;   // category and about: empty with none
     };
 
     namespace FactorySounds
     {
         /** The sounds a built-in instrument ships with, in its browser's order; none for any other plug-in. */
-        std::vector<FactorySound> of (const juce::PluginDescription&);
+        std::vector<FactorySound> of (const torq::PluginDescription&);
 
         /** The instrument's whole state (as getStateInformation gives it) with the named factory
             sound loaded over its defaults, or nothing when it has no such sound. Message thread. */
-        std::optional<juce::MemoryBlock> stateOf (const juce::PluginDescription&, const juce::String& name);
+        std::optional<torq::MemoryBlock> stateOf (const torq::PluginDescription&, const torq::String& name);
     }
 
     /** The names nearest to a word that matched none of them, nearest first, at most `most`: those
         sharing more of its words come first, then those fewer letters away (the edit distance,
         ignoring case), then in the order given. The same answer every time. */
-    juce::StringArray nearestNames (const juce::StringArray& names, const juce::String& wanted, int most = 5);
+    torq::StringArray nearestNames (const torq::StringArray& names, const torq::String& wanted, int most = 5);
 
     /** Whether every word of a search is somewhere in the text, ignoring case. An empty search matches. */
-    bool hasWords (const juce::String& text, const juce::String& search);
+    bool hasWords (const torq::String& text, const torq::String& search);
 
     struct Library
     {
         /** An instrument's factory sounds; none: no instrument has any. */
-        std::function<std::vector<FactorySound> (const juce::PluginDescription&)> factorySounds;
+        std::function<std::vector<FactorySound> (const torq::PluginDescription&)> factorySounds;
 
         /** The factory sequences and kits (SequenceLibrary::scan of the factory folder), read when
             a tool first asks; none: there are none. */
@@ -46,8 +46,8 @@ namespace Ai
         bool transposeDrops = false;
 
         /** The saved drum maps' names, and one by its name (DrumMaps::Store); none: no maps. */
-        std::function<juce::StringArray()> drumMapNames;
-        std::function<std::vector<DrumSound> (const juce::String&)> drumMap;
+        std::function<torq::StringArray()> drumMapNames;
+        std::function<std::vector<DrumSound> (const torq::String&)> drumMap;
 
         /** The app's own: the built-in instruments' sounds, the factory presets' folder, the
             user's drum maps and the drop setting as it is now. */

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "SessionMixer.h"
 
 class TrackEffects;
@@ -18,10 +18,10 @@ namespace OfflineRender
         Call from a background thread: plug-ins are created synchronously, which AUv3 requires to happen
         off the message thread. progress receives 0..1 and returns false to cancel.
         Returns an error message, or empty on success. */
-    juce::String processThroughRack (const juce::XmlElement& rackXml,
-                                     juce::AudioPluginFormatManager& formats,
+    torq::String processThroughRack (const torq::XmlElement& rackXml,
+                                     torq::AudioPluginFormatManager& formats,
                                      double sampleRate,
-                                     juce::AudioBuffer<float>& audio,
+                                     torq::AudioBuffer<float>& audio,
                                      const std::function<bool (float progress)>& progress);
 
     /** Loads fresh instances of each track's effects (TrackEffects::createXml(), keyed by track id)
@@ -29,8 +29,8 @@ namespace OfflineRender
         A plug-in that can't be created is left out and named in the returned errors (one per line).
 
         Call from a background thread, as for processThroughRack(). */
-    juce::String loadTrackEffects (const std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>& effects,
-                                   juce::AudioPluginFormatManager& formats,
+    torq::String loadTrackEffects (const std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>& effects,
+                                   torq::AudioPluginFormatManager& formats,
                                    double sampleRate,
                                    TrackEffects& into);
 
@@ -38,6 +38,6 @@ namespace OfflineRender
         range's start so effects and their delay compensation are already in time: resized to two
         channels, or six (L R C LFE Ls Rs) for a 5.1 master. What plays out of interface pairs is
         left out. Returns false if progress cancelled it. */
-    bool mixSession (const SessionState&, juce::Range<juce::int64> range, juce::AudioBuffer<float>& dest,
+    bool mixSession (const SessionState&, torq::Range<torq::int64> range, torq::AudioBuffer<float>& dest,
                      SessionMixer::Inserts*, const std::function<bool (float progress)>& progress);
 }

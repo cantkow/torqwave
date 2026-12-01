@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Modulation.h"
 #include "TestUtils.h"
 #include "ModulationTests.h"
@@ -10,28 +10,28 @@ namespace
     constexpr double rate = 48000.0;
     constexpr int frames = 48000;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    juce::AudioBuffer<float> sine (int channels, double hz, float level = 0.5f)
+    torq::AudioBuffer<float> sine (int channels, double hz, float level = 0.5f)
     {
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int i = 0; i < frames; ++i)
             for (int ch = 0; ch < channels; ++ch)
-                b.setSample (ch, i, level * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+                b.setSample (ch, i, level * (float) std::sin (torq::MathConstants<double>::twoPi * hz * i / rate));
 
         return b;
     }
 
-    juce::AudioBuffer<float> noise (int channels, int seed)
+    torq::AudioBuffer<float> noise (int channels, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -41,15 +41,15 @@ namespace
     }
 
     /** The loudest sample of the second half (after everything has settled). */
-    float settledPeak (const juce::AudioBuffer<float>& b, int ch)
+    float settledPeak (const torq::AudioBuffer<float>& b, int ch)
     {
         return b.getMagnitude (ch, frames / 2, frames / 2);
     }
 
     template <typename Settings>
-    juce::AudioBuffer<float> process (const juce::AudioBuffer<float>& in, const Settings& s)
+    torq::AudioBuffer<float> process (const torq::AudioBuffer<float>& in, const Settings& s)
     {
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         AudioEdits::Snapshot out;
 
         if constexpr (std::is_same_v<Settings, Modulation::Delay>)
@@ -57,10 +57,10 @@ namespace
         else
             out = Modulation::phaser (*snap, 0, frames, rate, s);
 
-        return out != nullptr ? readAll (*out) : juce::AudioBuffer<float>();
+        return out != nullptr ? readAll (*out) : torq::AudioBuffer<float>();
     }
 
-    bool identical (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int channel = -1)
+    bool identical (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b, int channel = -1)
     {
         if (a.getNumSamples() != b.getNumSamples())
             return false;
@@ -68,7 +68,7 @@ namespace
         for (int ch = 0; ch < a.getNumChannels(); ++ch)
             if (channel < 0 || ch == channel)
                 for (int i = 0; i < a.getNumSamples(); ++i)
-                    if (! juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
+                    if (! torq::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i)))
                         return false;
 
         return true;
@@ -87,7 +87,7 @@ void runModulationTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
-                delayed = delayed && juce::exactlyEqual (out.getSample (ch, i), i < 48 ? 0.0f : in.getSample (ch, i - 48));
+                delayed = delayed && torq::exactlyEqual (out.getSample (ch, i), i < 48 ? 0.0f : in.getSample (ch, i - 48));
 
         auto dryOnly = Modulation::chorusDefaults();
         dryOnly.mixPercent = 0.0;
@@ -106,7 +106,7 @@ void runModulationTests()
 
     // The sweep and the spread: identical channels come out identical with no spread and apart with some.
     {
-        juce::AudioBuffer<float> same (2, frames);
+        torq::AudioBuffer<float> same (2, frames);
         same.copyFrom (0, 0, in, 0, 0, frames);
         same.copyFrom (1, 0, in, 0, 0, frames);
         auto narrow = Modulation::chorusDefaults();
@@ -116,12 +116,12 @@ void runModulationTests()
         auto channelsMatch = true;
 
         for (int i = 0; i < frames; ++i)
-            channelsMatch = channelsMatch && juce::exactlyEqual (together.getSample (0, i), together.getSample (1, i));
+            channelsMatch = channelsMatch && torq::exactlyEqual (together.getSample (0, i), together.getSample (1, i));
 
         auto differ = false;
 
         for (int i = 0; i < frames && ! differ; ++i)
-            differ = ! juce::exactlyEqual (apart.getSample (0, i), apart.getSample (1, i));
+            differ = ! torq::exactlyEqual (apart.getSample (0, i), apart.getSample (1, i));
 
         // With depth, the delay moves: the output is not the fixed-delay output at either end of the sweep.
         auto atShortest = Modulation::chorusDefaults(), atLongest = Modulation::chorusDefaults();
@@ -169,7 +169,7 @@ void runModulationTests()
         auto differ = false;
 
         for (int i = 0; i < frames && ! differ; ++i)
-            differ = ! juce::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
+            differ = ! torq::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
 
         check (out.getMagnitude (0, frames) < 20.0f && std::isfinite (out.getMagnitude (0, frames)) && differ,
                "phaser: 12 stages with 0.95 feedback on noise stay bounded; the spread sets the channels apart");
@@ -183,7 +183,7 @@ void runModulationTests()
         badRange.highHz = 100.0;
         auto badFeedback = Modulation::flangerDefaults();
         badFeedback.feedback = 1.0;
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto part = Modulation::sweptDelay (*snap, 1000, 2000, rate, Modulation::chorusDefaults());
         auto outsideKept = part != nullptr;
 
@@ -194,7 +194,7 @@ void runModulationTests()
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < frames; ++i)
                     if (i < 1000 || i >= 2000)
-                        outsideKept = outsideKept && juce::exactlyEqual (b.getSample (ch, i), in.getSample (ch, i));
+                        outsideKept = outsideKept && torq::exactlyEqual (b.getSample (ch, i), in.getSample (ch, i));
         }
 
         check (Modulation::phaser (*snap, 0, frames, rate, badStages) == nullptr && Modulation::phaser (*snap, 0, frames, rate, badRange) == nullptr

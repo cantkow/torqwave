@@ -31,11 +31,11 @@ namespace PhaseCorrection
         Nothing for audio that isn't two channels, a range too short, settings out of range, a peak
         at the edge of what was looked for (so the offset may be further), silence, or a
         cancelled progress. */
-    std::optional<Finding> measure (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, double mostMs,
+    std::optional<Finding> measure (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, double mostMs,
                                     const std::function<bool (float)>& progress = {});
 
     /** Moves the channels over [start, end) to take out the offset (and turns the right channel
         over when `turnOver`), easing from the audio as it was over 10 ms at the edges of a range
         that doesn't reach the file's. nullptr for audio that isn't two channels or an empty range. */
-    AudioDocument::Snapshot correct (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, double offset, bool turnOver);
+    AudioDocument::Snapshot correct (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, double offset, bool turnOver);
 }

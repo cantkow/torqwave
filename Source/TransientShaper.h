@@ -67,5 +67,5 @@ namespace TransientShaper
     /** Shapes [start, end) (as Multiband::runPrimed: the result lands where the audio was, the
         latency taken off, primed on the audio before). Nullptr for settings that aren't valid or an
         empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

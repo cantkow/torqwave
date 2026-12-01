@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Azimuth.h"
 #include "../Source/PhaseCorrection.h"
 #include "../Source/AudioEdits.h"
@@ -13,9 +13,9 @@ namespace
 
     /** Ten seconds of band-limited noise in both channels, the right late on the left by an offset
         drifting from 0.2 to 1.8 frames over the ten seconds (between samples, by a windowed sinc). */
-    juce::AudioBuffer<float> transfer()
+    torq::AudioBuffer<float> transfer()
     {
-        juce::Random r (37);
+        torq::Random r (37);
         const auto n = 10 * 48000;
         std::vector<float> source ((size_t) n + 64);
         auto state = 0.0;
@@ -26,7 +26,7 @@ namespace
             v = (float) (0.3 * state);
         }
 
-        juce::AudioBuffer<float> b (2, n);
+        torq::AudioBuffer<float> b (2, n);
 
         for (int i = 0; i < n; ++i)
         {
@@ -39,9 +39,9 @@ namespace
             for (int k = -7; k <= 8; ++k)
             {
                 const auto d = k - fraction;
-                const auto sinc = std::abs (d) < 1.0e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * d) / (juce::MathConstants<double>::pi * d);
-                const auto w = sinc * (0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * d / 8.0));
-                sum += w * source[(size_t) juce::jlimit (0, n + 63, centre + k)];
+                const auto sinc = std::abs (d) < 1.0e-9 ? 1.0 : std::sin (torq::MathConstants<double>::pi * d) / (torq::MathConstants<double>::pi * d);
+                const auto w = sinc * (0.5 + 0.5 * std::cos (torq::MathConstants<double>::pi * d / 8.0));
+                sum += w * source[(size_t) torq::jlimit (0, n + 63, centre + k)];
                 weights += w;
             }
 
@@ -54,7 +54,7 @@ namespace
 
     double offsetOver (const AudioSnapshot& s, double fromSeconds)
     {
-        const auto found = PhaseCorrection::measure (s, (juce::int64) (fromSeconds * rate), (juce::int64) ((fromSeconds + 1.0) * rate), rate, 5.0);
+        const auto found = PhaseCorrection::measure (s, (torq::int64) (fromSeconds * rate), (torq::int64) ((fromSeconds + 1.0) * rate), rate, 5.0);
         return found.has_value() ? found->offset : 1000.0;
     }
 }
@@ -68,7 +68,7 @@ void runAzimuthTests()
     // range give nothing; cancelling.
     {
         const auto in = transfer();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         Azimuth::Settings s;
         const auto drift = Azimuth::measure (*snap, 0, in.getNumSamples(), rate, s);
         const auto readFirst = drift.offsetFrames.empty() ? 1000.0 : drift.offsetFrames.front(), readLast = drift.offsetFrames.empty() ? 1000.0 : drift.offsetFrames.back();
@@ -76,9 +76,9 @@ void runAzimuthTests()
         const auto beforeMid = offsetOver (*snap, 4.5), beforeEnd = offsetOver (*snap, 8.5);
         const auto afterStart = out != nullptr ? offsetOver (*out, 0.5) : 1000.0, afterMid = out != nullptr ? offsetOver (*out, 4.5) : 1000.0, afterEnd = out != nullptr ? offsetOver (*out, 8.5) : 1000.0;
 
-        juce::AudioBuffer<float> mono (1, 4 * 48000);
+        torq::AudioBuffer<float> mono (1, 4 * 48000);
         mono.clear();
-        const auto refused = Azimuth::correct (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (mono)), 0, mono.getNumSamples(), rate, s) == nullptr
+        const auto refused = Azimuth::correct (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (mono)), 0, mono.getNumSamples(), rate, s) == nullptr
                              && Azimuth::correct (*snap, 0, 48000, rate, s) == nullptr;
         const auto cancelled = Azimuth::correct (*snap, 0, in.getNumSamples(), rate, s, [] (float) { return false; }) == nullptr;
 

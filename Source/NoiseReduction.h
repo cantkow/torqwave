@@ -27,11 +27,11 @@ namespace NoiseReduction
     };
 
     /** The print of frames [start, end) of every channel, or nothing if that is shorter than a frame. */
-    std::optional<Print> capture (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate);
+    std::optional<Print> capture (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate);
 
     /** Reduces the printed noise over frames [start, end), easing in and out over about a frame at
         the edges. A print with another channel count is averaged over its channels. progress gets
         0..1 and returns false to cancel; then this returns nullptr. */
-    AudioDocument::Snapshot reduce (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    AudioDocument::Snapshot reduce (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                     const Print&, Settings, const std::function<bool (float)>& progress = {});
 }

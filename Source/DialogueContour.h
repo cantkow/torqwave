@@ -20,10 +20,10 @@ namespace DialogueContour
     bool isValid (const Settings&);
 
     /** The shift for each frame of a track over [start, end), in cents, as apply moves them. */
-    std::vector<double> shiftsFor (const PitchCorrection::Track&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    std::vector<double> shiftsFor (const PitchCorrection::Track&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 
     /** Reshapes the ending of [start, end). nullptr for settings that aren't valid, a range with no
         pitched frame, or when cancelled. */
-    AudioDocument::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    AudioDocument::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                                    const std::function<bool (float)>& progress = {});
 }

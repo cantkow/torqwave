@@ -14,15 +14,15 @@ namespace SequenceMidi
         beats in a bar and key (when it is major or minor), then a track for each sequence,
         named for it, with its notes as they play (playedNotes) and its controller lanes, on its
         channel. */
-    juce::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>&);
+    torq::MidiFile toMidiFile (const std::vector<SequenceFile::Sequence>&);
 
     /** Writes toMidiFile's file. Returns an error, or empty. */
-    juce::String exportFile (const std::vector<SequenceFile::Sequence>&, const juce::File&);
+    torq::String exportFile (const std::vector<SequenceFile::Sequence>&, const torq::File&);
 
     struct Imported
     {
         std::vector<SequenceFile::Sequence> sequences;
-        juce::String error;
+        torq::String error;
     };
 
     /** A file's tracks as sequences, one for each track with notes: named for the track (or, with
@@ -30,6 +30,6 @@ namespace SequenceMidi
         from the file's start, as long as whole bars to its last note's end, at the file's first
         tempo, time signature and key, on its notes' channel. An error for a file that can't be
         read or has no notes. */
-    Imported read (const juce::MidiFile&, const juce::String& fileName);
-    Imported importFile (const juce::File&);
+    Imported read (const torq::MidiFile&, const torq::String& fileName);
+    Imported importFile (const torq::File&);
 }

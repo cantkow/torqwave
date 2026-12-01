@@ -45,7 +45,7 @@ namespace TempoFollow
 
     /** What a following clip's audio is stretched for: its original, tempo, markers and the
         tempo map over it, from its anchor. Clips with the same key have the same stretched audio. */
-    juce::String key (const SessionState&, const SessionClip&);
+    torq::String key (const SessionState&, const SessionClip&);
 
     /** True when a following clip's audio isn't stretched for what it is now. */
     bool isStale (const SessionState&, const SessionClip&);
@@ -60,20 +60,20 @@ namespace TempoFollow
 
     /** A tempo in a file's name, "loop 120bpm.wav", "drums_92_BPM" or "beat-128-Am", between 40
         and 300; else nothing. */
-    std::optional<double> tempoFromName (const juce::String&);
+    std::optional<double> tempoFromName (const torq::String&);
 
     /** The frames of the attacks in [from, to) of the audio (its first channels, mixed). */
-    std::vector<juce::int64> transients (const AudioSnapshot&, juce::int64 from, juce::int64 to, double sampleRate);
+    std::vector<torq::int64> transients (const AudioSnapshot&, torq::int64 from, torq::int64 to, double sampleRate);
 
     /** A tempo, 70 to 180 beats a minute, that the attacks in the audio keep to (from the gaps
         between them); nothing when there are too few, or they keep to none. */
-    std::optional<double> detectTempo (const AudioSnapshot&, juce::int64 from, juce::int64 to, double sampleRate);
+    std::optional<double> detectTempo (const AudioSnapshot&, torq::int64 from, torq::int64 to, double sampleRate);
 
     /** Keeps re-stretching the session's following clips as they go stale, on a thread of its own,
         and puts each into the session in place (not an undo step) once it is done: what was stretched
         recently is kept, so an undo is in place at once. Message thread, but the work. */
-    class Renderer final : private juce::ChangeListener,
-                           private juce::Thread
+    class Renderer final : private torq::ChangeListener,
+                           private torq::Thread
     {
     public:
         explicit Renderer (Session&);
@@ -93,7 +93,7 @@ namespace TempoFollow
         void whenDone (std::function<void()>);
 
     private:
-        void changeListenerCallback (juce::ChangeBroadcaster*) override;
+        void changeListenerCallback (torq::ChangeBroadcaster*) override;
         void run() override;
         void look();                       // finds stale clips: from the kept ones at once, else for the thread
         void setBusy (bool);
@@ -103,19 +103,19 @@ namespace TempoFollow
         struct Job
         {
             std::shared_ptr<const SessionState> state;   // as it was when the clip was found stale
-            juce::uint32 clipId = 0;
-            juce::String key;
+            torq::uint32 clipId = 0;
+            torq::String key;
         };
 
-        juce::CriticalSection lock;
+        torq::CriticalSection lock;
         std::vector<Job> jobs;                         // under the lock: waiting
-        std::set<juce::String> wanted;                 // under the lock: every stale clip's key now
-        juce::String working;                          // under the lock: the key being stretched
-        std::vector<std::pair<juce::String, AudioDocument::Snapshot>> kept;   // message thread: newest last
+        std::set<torq::String> wanted;                 // under the lock: every stale clip's key now
+        torq::String working;                          // under the lock: the key being stretched
+        std::vector<std::pair<torq::String, AudioDocument::Snapshot>> kept;   // message thread: newest last
         bool busy = false;
         std::vector<std::function<void()>> waiting;   // message thread: whenDone's
-        juce::WaitableEvent work;
+        torq::WaitableEvent work;
 
-        JUCE_DECLARE_WEAK_REFERENCEABLE (Renderer)
+        TORQ_DECLARE_WEAK_REFERENCEABLE (Renderer)
     };
 }

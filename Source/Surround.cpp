@@ -2,21 +2,21 @@
 
 namespace Surround
 {
-juce::String channelName (int numChannels, int channel)
+torq::String channelName (int numChannels, int channel)
 {
     if (numChannels == 1)
         return {};
 
-    if (numChannels == 2 && juce::isPositiveAndBelow (channel, 2))
+    if (numChannels == 2 && torq::isPositiveAndBelow (channel, 2))
         return channel == 0 ? "L" : "R";
 
-    if (numChannels == fiveOneChannels && juce::isPositiveAndBelow (channel, fiveOneChannels))
-        return juce::StringArray { "L", "R", "C", "LFE", "Ls", "Rs" }[channel];
+    if (numChannels == fiveOneChannels && torq::isPositiveAndBelow (channel, fiveOneChannels))
+        return torq::StringArray { "L", "R", "C", "LFE", "Ls", "Rs" }[channel];
 
-    if (numChannels == sevenOneChannels && juce::isPositiveAndBelow (channel, sevenOneChannels))
-        return juce::StringArray { "L", "R", "C", "LFE", "Lrs", "Rrs", "Lss", "Rss" }[channel];
+    if (numChannels == sevenOneChannels && torq::isPositiveAndBelow (channel, sevenOneChannels))
+        return torq::StringArray { "L", "R", "C", "LFE", "Lrs", "Rrs", "Lss", "Rss" }[channel];
 
-    return juce::String (channel + 1);
+    return torq::String (channel + 1);
 }
 
 void foldDown (const float* const* in, float* left, float* right, int numFrames)
@@ -47,9 +47,9 @@ void foldDown (const float* const* in, int numChannels, float* left, float* righ
     }
 }
 
-juce::Array<juce::File> orderForCombining (juce::Array<juce::File> files)
+torq::Array<torq::File> orderForCombining (torq::Array<torq::File> files)
 {
-    const auto layout = [] (int count) -> juce::StringArray
+    const auto layout = [] (int count) -> torq::StringArray
     {
         if (count == fiveOneChannels)
             return { "l", "r", "c", "lfe", "ls", "rs" };
@@ -60,12 +60,12 @@ juce::Array<juce::File> orderForCombining (juce::Array<juce::File> files)
         return {};
     };
     const auto names = layout (files.size());
-    std::vector<std::pair<int, juce::File>> placed;
+    std::vector<std::pair<int, torq::File>> placed;
 
     for (auto& f : files)
     {
         const auto stem = f.getFileNameWithoutExtension().toLowerCase();
-        const auto cut = juce::jmax (stem.lastIndexOfChar (' '), stem.lastIndexOfChar ('_'), stem.lastIndexOfChar ('-'), stem.lastIndexOfChar ('.'));
+        const auto cut = torq::jmax (stem.lastIndexOfChar (' '), stem.lastIndexOfChar ('_'), stem.lastIndexOfChar ('-'), stem.lastIndexOfChar ('.'));
         placed.emplace_back (cut >= 0 ? names.indexOf (stem.substring (cut + 1)) : -1, f);
     }
 
@@ -77,7 +77,7 @@ juce::Array<juce::File> orderForCombining (juce::Array<juce::File> files)
 
     if (named)
     {
-        juce::Array<juce::File> ordered;
+        torq::Array<torq::File> ordered;
 
         for (auto& p : placed)
             ordered.add (p.second);
@@ -85,25 +85,25 @@ juce::Array<juce::File> orderForCombining (juce::Array<juce::File> files)
         return ordered;
     }
 
-    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+    std::sort (files.begin(), files.end(), [] (const torq::File& a, const torq::File& b)
     {
         return a.getFileName().compareNatural (b.getFileName()) < 0;
     });
     return files;
 }
 
-juce::String channelFileName (const juce::String& stem, int numChannels, int channel)
+torq::String channelFileName (const torq::String& stem, int numChannels, int channel)
 {
     const auto name = channelName (numChannels, channel);
-    return stem + " " + (name.isNotEmpty() ? name : juce::String (channel + 1));
+    return stem + " " + (name.isNotEmpty() ? name : torq::String (channel + 1));
 }
 
-juce::BigInteger extraOutputs (int numChannels, int outputPairFirstChannel, bool separateOutputs)
+torq::BigInteger extraOutputs (int numChannels, int outputPairFirstChannel, bool separateOutputs)
 {
-    juce::BigInteger outputs;
+    torq::BigInteger outputs;
 
     if (separateOutputs && numChannels > 2)
-        outputs.setRange (outputPairFirstChannel + 2, juce::jmin (numChannels, maxPlayedChannels) - 2, true);
+        outputs.setRange (outputPairFirstChannel + 2, torq::jmin (numChannels, maxPlayedChannels) - 2, true);
 
     return outputs;
 }

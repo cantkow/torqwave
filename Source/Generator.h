@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "AudioEdits.h"
 
 /** Generating audio: tones and noise, put into a file at a point. */
@@ -24,7 +24,7 @@ namespace Generator
         Colour colour = Colour::white;
         double levelDb = -20.0;         // the RMS level, from -96 to maxLevelDb
         double fadeMs = 5.0;
-        juce::int64 seed = 1;           // the same seed gives the same noise
+        torq::int64 seed = 1;           // the same seed gives the same noise
     };
 
     /** Telephone signalling: each character a pair of tones played together.
@@ -37,7 +37,7 @@ namespace Generator
     struct ToneSequence
     {
         Signalling kind = Signalling::dtmf;
-        juce::String characters;        // the digits to play, from 1 to maxCharacters
+        torq::String characters;        // the digits to play, from 1 to maxCharacters
         double toneMs = 100.0;          // each pair, from 20 to 2000 ms
         double gapMs = 100.0;           // silence between them, from 0 to 2000 ms
         double levelDb = -6.0;          // the pair's peak, -96 to 0 dBFS: each tone at half of it
@@ -48,7 +48,7 @@ namespace Generator
 
     /** The pair of frequencies a character stands for, or nothing for one the kind doesn't have
         (a comma included). */
-    std::optional<std::pair<double, double>> frequenciesOf (Signalling, juce::juce_wchar);
+    std::optional<std::pair<double, double>> frequenciesOf (Signalling, torq::torq_wchar);
 
     /** Characters all of the kind's (or commas, not only commas), timings and level in range, and the
         highest tone below half the sample rate. */
@@ -56,7 +56,7 @@ namespace Generator
 
     /** numChannels channels of the sequence, every channel the same: each pair toneMs long, a gap
         after each but the last. Empty when invalid. */
-    juce::AudioBuffer<float> toneSequence (const ToneSequence&, int numChannels, double sampleRate);
+    torq::AudioBuffer<float> toneSequence (const ToneSequence&, int numChannels, double sampleRate);
 
     /** The loudest RMS level allowed: white noise peaks 4.8 dB above its RMS at most, so -6 dBFS
         peaks at -1.2; pink and brown peak about 13 dB above it over seconds and more over hours,
@@ -68,14 +68,14 @@ namespace Generator
 
     /** numChannels channels of the tone, frames long; every channel the same. Square and sawtooth
         have their jumps smoothed (polyBLEP), so they alias less than drawn straight. */
-    juce::AudioBuffer<float> tone (const Tone&, int numChannels, int frames, double sampleRate);
+    torq::AudioBuffer<float> tone (const Tone&, int numChannels, int frames, double sampleRate);
 
     /** numChannels channels of noise, frames long, each its own (so stereo noise is wide), each
         scaled to the RMS level exactly. White is flat; pink falls 3 dB an octave (equal power in
         every octave); brown falls 6 dB an octave. */
-    juce::AudioBuffer<float> noise (const Noise&, int numChannels, int frames, double sampleRate);
+    torq::AudioBuffer<float> noise (const Noise&, int numChannels, int frames, double sampleRate);
 
     /** The snapshot with the generated audio put in at `at`, moving what follows on. Null when the
         buffer is empty or its channel count isn't the snapshot's. */
-    AudioEdits::Snapshot insert (const AudioSnapshot&, juce::int64 at, const juce::AudioBuffer<float>&);
+    AudioEdits::Snapshot insert (const AudioSnapshot&, torq::int64 at, const torq::AudioBuffer<float>&);
 }

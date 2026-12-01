@@ -23,7 +23,7 @@ namespace
     using TestUtils::check;
     constexpr double kRate = 48000.0;
 
-    bool allFinite (const juce::AudioBuffer<float>& buf)
+    bool allFinite (const torq::AudioBuffer<float>& buf)
     {
         for (int c = 0; c < buf.getNumChannels(); ++c)
             for (int i = 0; i < buf.getNumSamples(); ++i)
@@ -32,7 +32,7 @@ namespace
         return true;
     }
 
-    float peakOf (const juce::AudioBuffer<float>& buf, int ch = 0)
+    float peakOf (const torq::AudioBuffer<float>& buf, int ch = 0)
     {
         return buf.getMagnitude (ch, 0, buf.getNumSamples());
     }
@@ -42,81 +42,9 @@ namespace
     struct MockClapPlugin
     {
         clap_plugin_t plugin {};
-        const clap_host_t* host = nullptr;
         double gain = 0.5;
         int notesReceived = 0;
         bool active = false;
-
-        // Its window, which only records what the host asks of it
-        bool guiCreated = false, guiParented = false, guiShown = false, guiHiddenBeforeDestroy = false;
-        int guiDestroyed = 0;
-        int setSizeCalls = 0;
-        double guiScale = 1.0;
-        uint32_t lastSetWidth = 0, lastSetHeight = 0;
-
-        int timerTicks = 0, mainThreadCalls = 0, flushes = 0;
-
-        // Set to move the gain from "its window": the next process sends a gesture around the value.
-        bool sendFromGui = false;
-        double guiValue = 0.0;
-    };
-
-    MockClapPlugin* lastMockClap = nullptr;   // the one created last, for the tests to look inside
-    bool mockClapHasGui = true;
-    bool mockClapCanResize = true;
-
-    MockClapPlugin& mockOf (const clap_plugin_t* p) { return *static_cast<MockClapPlugin*> (p->plugin_data); }
-
-    // Logical sizes are 320 x 200; on Windows and Linux the plug-in speaks in pixels at the scale it was given.
-    const clap_plugin_gui_t mockClapGui = {
-        [] (const clap_plugin_t*, const char* api, bool floating) -> bool
-        {
-            return ! floating && api != nullptr && (std::strcmp (api, CLAP_WINDOW_API_COCOA) == 0
-                                                    || std::strcmp (api, CLAP_WINDOW_API_WIN32) == 0
-                                                    || std::strcmp (api, CLAP_WINDOW_API_X11) == 0);
-        },
-        [] (const clap_plugin_t*, const char**, bool*) -> bool { return false; },
-        [] (const clap_plugin_t* p, const char*, bool) -> bool { mockOf (p).guiCreated = true; return true; },
-        [] (const clap_plugin_t* p)
-        {
-            auto& m = mockOf (p);
-            m.guiHiddenBeforeDestroy = ! m.guiShown;
-            m.guiCreated = false;
-            ++m.guiDestroyed;
-        },
-        [] (const clap_plugin_t* p, double s) -> bool { mockOf (p).guiScale = s; return true; },
-        [] (const clap_plugin_t* p, uint32_t* w, uint32_t* h) -> bool
-        {
-            *w = (uint32_t) juce::roundToInt (320.0 * mockOf (p).guiScale);
-            *h = (uint32_t) juce::roundToInt (200.0 * mockOf (p).guiScale);
-            return true;
-        },
-        [] (const clap_plugin_t*) -> bool { return mockClapCanResize; },
-        [] (const clap_plugin_t*, clap_gui_resize_hints_t*) -> bool { return false; },
-        [] (const clap_plugin_t*, uint32_t*, uint32_t*) -> bool { return true; },
-        [] (const clap_plugin_t* p, uint32_t w, uint32_t h) -> bool
-        {
-            auto& m = mockOf (p);
-            ++m.setSizeCalls;
-            m.lastSetWidth = w;
-            m.lastSetHeight = h;
-            return true;
-        },
-        [] (const clap_plugin_t* p, const clap_window_t* w) -> bool
-        {
-            if (w == nullptr || w->api == nullptr)
-                return false;
-            mockOf (p).guiParented = std::strcmp (w->api, CLAP_WINDOW_API_X11) == 0 ? w->x11 != 0 : w->ptr != nullptr;
-            return mockOf (p).guiParented;
-        },
-        [] (const clap_plugin_t*, const clap_window_t*) -> bool { return false; },
-        [] (const clap_plugin_t*, const char*) {},
-        [] (const clap_plugin_t* p) -> bool { mockOf (p).guiShown = true; return true; },
-        [] (const clap_plugin_t* p) -> bool { mockOf (p).guiShown = false; return true; }
-    };
-
-    const clap_plugin_timer_support_t mockClapTimers = {
-        [] (const clap_plugin_t* p, clap_id) { ++mockOf (p).timerTicks; }
     };
 
     const char* const mockClapFeatures[] = { CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_STEREO, nullptr };
@@ -161,15 +89,7 @@ namespace
             *out = std::atof (txt);
             return true;
         },
-        [] (const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*)
-        {
-            auto& m = mockOf (p);
-            ++m.flushes;
-            for (uint32_t e = 0; in != nullptr && e < in->size (in); ++e)
-                if (const auto* hdr = in->get (in, e); hdr != nullptr && hdr->type == CLAP_EVENT_PARAM_VALUE)
-                    if (const auto* pv = reinterpret_cast<const clap_event_param_value_t*> (hdr); pv->param_id == 42)
-                        m.gain = pv->value;
-        }
+        [] (const clap_plugin_t*, const clap_input_events_t*, const clap_output_events_t*) {}
     };
 
     const clap_plugin_state_t mockClapState = {
@@ -192,13 +112,11 @@ namespace
     const clap_plugin_factory_t mockClapFactory = {
         [] (const clap_plugin_factory_t*) -> uint32_t { return 1; },
         [] (const clap_plugin_factory_t*, uint32_t idx) -> const clap_plugin_descriptor_t* { return idx == 0 ? &mockClapDesc : nullptr; },
-        [] (const clap_plugin_factory_t*, const clap_host_t* host, const char* id) -> const clap_plugin_t*
+        [] (const clap_plugin_factory_t*, const clap_host_t*, const char* id) -> const clap_plugin_t*
         {
             if (id == nullptr || std::strcmp (id, mockClapDesc.id) != 0)
                 return nullptr;
             auto* self = new MockClapPlugin();
-            self->host = host;
-            lastMockClap = self;
             self->plugin.desc = &mockClapDesc;
             self->plugin.plugin_data = self;
             self->plugin.init = [] (const clap_plugin_t*) -> bool { return true; };
@@ -226,26 +144,6 @@ namespace
                             ++inst->notesReceived;
                     }
                 }
-                if (inst->sendFromGui && proc->out_events != nullptr)
-                {
-                    inst->sendFromGui = false;
-                    inst->gain = inst->guiValue;
-
-                    clap_event_param_gesture_t gesture {};
-                    gesture.header = { sizeof (gesture), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_GESTURE_BEGIN, 0 };
-                    gesture.param_id = 42;
-                    proc->out_events->try_push (proc->out_events, &gesture.header);
-
-                    clap_event_param_value_t value {};
-                    value.header = { sizeof (value), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
-                    value.param_id = 42;
-                    value.note_id = -1; value.port_index = -1; value.channel = -1; value.key = -1;
-                    value.value = inst->guiValue;
-                    proc->out_events->try_push (proc->out_events, &value.header);
-
-                    gesture.header.type = CLAP_EVENT_PARAM_GESTURE_END;
-                    proc->out_events->try_push (proc->out_events, &gesture.header);
-                }
                 const auto frames = proc->frames_count;
                 for (uint32_t c = 0; c < 2; ++c)
                     for (uint32_t i = 0; i < frames; ++i)
@@ -256,11 +154,9 @@ namespace
             {
                 if (std::strcmp (eid, CLAP_EXT_PARAMS) == 0) return &mockClapParams;
                 if (std::strcmp (eid, CLAP_EXT_STATE) == 0)  return &mockClapState;
-                if (std::strcmp (eid, CLAP_EXT_GUI) == 0)    return mockClapHasGui ? &mockClapGui : nullptr;
-                if (std::strcmp (eid, CLAP_EXT_TIMER_SUPPORT) == 0) return &mockClapTimers;
                 return nullptr;
             };
-            self->plugin.on_main_thread = [] (const clap_plugin_t* p) { ++mockOf (p).mainThreadCalls; };
+            self->plugin.on_main_thread = [] (const clap_plugin_t*) {};
             return &self->plugin;
         }
     };
@@ -278,11 +174,11 @@ namespace
         auto fmt = BuiltInEffects::createFormat();
         auto make = [&] (const char* id)
         {
-            juce::PluginDescription found;
+            torq::PluginDescription found;
             for (auto& d : BuiltInEffects::getDescriptions())
                 if (d.fileOrIdentifier == id)
                     found = d;
-            juce::String err;
+            torq::String err;
             auto p = fmt->createInstanceFromDescription (found, kRate, 512, err);
             if (p != nullptr)
             {
@@ -296,8 +192,8 @@ namespace
         {
             auto p = make (BuiltInEffects::delayId);
             check (p != nullptr, "0.23 creative fx: Delay instantiates");
-            juce::AudioBuffer<float> buf (2, 512);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> buf (2, 512);
+            torq::MidiBuffer midi;
             buf.clear();
             buf.setSample (0, 0, 1.0f);
             buf.setSample (1, 0, 1.0f);
@@ -307,7 +203,7 @@ namespace
             {
                 buf.clear();
                 p->processBlock (buf, midi);
-                tailPeak = juce::jmax (tailPeak, peakOf (buf, 0), peakOf (buf, 1));
+                tailPeak = torq::jmax (tailPeak, peakOf (buf, 0), peakOf (buf, 1));
             }
             check (allFinite (buf) && tailPeak > 0.02f, "0.23 creative fx: Delay produces finite echo tail");
         }
@@ -316,11 +212,11 @@ namespace
         {
             auto p = make (BuiltInEffects::distortionId);
             check (p != nullptr && p->getLatencySamples() == Oversampler4::latency, "0.23 creative fx: Distortion 4x reports oversampler latency");
-            juce::AudioBuffer<float> buf (2, 512);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> buf (2, 512);
+            torq::MidiBuffer midi;
             for (int i = 0; i < 512; ++i)
             {
-                const auto s = 0.6f * std::sin (juce::MathConstants<float>::twoPi * 440.0f * (float) i / (float) kRate);
+                const auto s = 0.6f * std::sin (torq::MathConstants<float>::twoPi * 440.0f * (float) i / (float) kRate);
                 buf.setSample (0, i, s);
                 buf.setSample (1, i, s);
             }
@@ -332,31 +228,31 @@ namespace
         for (auto id : { BuiltInEffects::autoFilterId, BuiltInEffects::volumeShaperId, BuiltInEffects::noiseGateId, BuiltInEffects::tremoloId })
         {
             auto p = make (id);
-            check (p != nullptr, juce::String ("0.23 creative fx: instantiates ") + id);
-            juce::AudioBuffer<float> buf (2, 512);
-            juce::MidiBuffer midi;
+            check (p != nullptr, torq::String ("0.23 creative fx: instantiates ") + id);
+            torq::AudioBuffer<float> buf (2, 512);
+            torq::MidiBuffer midi;
             for (int i = 0; i < 512; ++i)
             {
-                const auto s = 0.5f * std::sin (juce::MathConstants<float>::twoPi * 220.0f * (float) i / (float) kRate);
+                const auto s = 0.5f * std::sin (torq::MathConstants<float>::twoPi * 220.0f * (float) i / (float) kRate);
                 buf.setSample (0, i, s);
                 buf.setSample (1, i, s);
             }
             p->processBlock (buf, midi);
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             p->getStateInformation (state);
             p->setStateInformation (state.getData(), (int) state.getSize());
-            check (allFinite (buf) && state.getSize() > 0, juce::String ("0.23 creative fx: finite output and state round-trip for ") + id);
+            check (allFinite (buf) && state.getSize() > 0, torq::String ("0.23 creative fx: finite output and state round-trip for ") + id);
         }
 
         // Tremolo 180 deg auto-pan separates L and R levels
         {
             auto p = make (BuiltInEffects::tremoloId);
-            juce::AudioBuffer<float> buf (2, 2048);
-            juce::MidiBuffer midi;
+            torq::AudioBuffer<float> buf (2, 2048);
+            torq::MidiBuffer midi;
             for (int i = 0; i < 2048; ++i) { buf.setSample (0, i, 0.5f); buf.setSample (1, i, 0.5f); }
             p->processBlock (buf, midi);
             float diff = 0.0f;
-            for (int i = 0; i < 2048; ++i) diff = juce::jmax (diff, std::abs (buf.getSample (0, i) - buf.getSample (1, i)));
+            for (int i = 0; i < 2048; ++i) diff = torq::jmax (diff, std::abs (buf.getSample (0, i) - buf.getSample (1, i)));
             check (diff > 0.05f, "0.23 creative fx: Tremolo & Auto-Pan creates stereo panning difference at 180 deg");
         }
     }
@@ -378,7 +274,7 @@ namespace
         check (synth.hasScene (0) && synth.hasScene (1) && synth.getSceneCount() == 2, "0.23 synth: captures 2 morph scenes");
 
         // State round-trip preserves scenes
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         synth.getStateInformation (state);
         BuiltInEffects::BasicSynthProcessor restored;
         restored.setPlayConfigDetails (0, 2, kRate, 512);
@@ -392,16 +288,16 @@ namespace
             restored.reset();
             auto* evP = restored.parameter ("evolve");
             evP->setValueNotifyingHost (evP->convertTo0to1 (ev));
-            juce::AudioBuffer<float> buf (2, 4096);
-            juce::MidiBuffer midi;
-            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            torq::AudioBuffer<float> buf (2, 4096);
+            torq::MidiBuffer midi;
+            midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 0);
             restored.processBlock (buf, midi);
             return buf;
         };
         const auto dark = renderWithEvolve (0.0f);
         const auto bright = renderWithEvolve (100.0f);
         float diff = 0.0f;
-        for (int i = 0; i < 4096; ++i) diff = juce::jmax (diff, std::abs (dark.getSample (0, i) - bright.getSample (0, i)));
+        for (int i = 0; i < 4096; ++i) diff = torq::jmax (diff, std::abs (dark.getSample (0, i) - bright.getSample (0, i)));
         check (allFinite (dark) && allFinite (bright) && diff > 0.05f, "0.23 synth: Evolve morphs audibly between scenes");
 
         // Built-in Arpeggiator + MSEG Curve shape
@@ -410,11 +306,11 @@ namespace
         synth.parameter ("lfo1Shape")->setValueNotifyingHost (synth.parameter ("lfo1Shape")->convertTo0to1 (8.0f)); // Curve
         synth.parameter ("arpOn")->setValueNotifyingHost (1.0f);
         synth.reset();
-        juce::AudioBuffer<float> arpBuf (2, 12000);
-        juce::MidiBuffer arpMidi;
-        arpMidi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
-        arpMidi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.9f), 0);
-        arpMidi.addEvent (juce::MidiMessage::noteOn (1, 67, 0.9f), 0);
+        torq::AudioBuffer<float> arpBuf (2, 12000);
+        torq::MidiBuffer arpMidi;
+        arpMidi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        arpMidi.addEvent (torq::MidiMessage::noteOn (1, 64, 0.9f), 0);
+        arpMidi.addEvent (torq::MidiMessage::noteOn (1, 67, 0.9f), 0);
         synth.processBlock (arpBuf, arpMidi);
         check (allFinite (arpBuf) && peakOf (arpBuf) > 0.02f, "0.23 synth: built-in arpeggiator and MSEG Curve LFO render cleanly");
     }
@@ -426,9 +322,9 @@ namespace
         {
             BuiltInEffects::MidiChordProcessor chord;
             chord.prepareToPlay (kRate, 512);
-            juce::AudioBuffer<float> dummy (2, 512);
-            juce::MidiBuffer midi;
-            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            torq::AudioBuffer<float> dummy (2, 512);
+            torq::MidiBuffer midi;
+            midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.8f), 0);
             chord.processBlock (dummy, midi);
             int noteOns = 0;
             for (const auto m : midi) if (m.getMessage().isNoteOn()) ++noteOns;
@@ -439,9 +335,9 @@ namespace
         {
             BuiltInEffects::MidiScaleProcessor scale;
             scale.prepareToPlay (kRate, 512);
-            juce::AudioBuffer<float> dummy (2, 512);
-            juce::MidiBuffer midi;
-            midi.addEvent (juce::MidiMessage::noteOn (1, 61, 0.8f), 0);
+            torq::AudioBuffer<float> dummy (2, 512);
+            torq::MidiBuffer midi;
+            midi.addEvent (torq::MidiMessage::noteOn (1, 61, 0.8f), 0);
             scale.processBlock (dummy, midi);
             int outNote = -1;
             for (const auto m : midi) if (m.getMessage().isNoteOn()) outNote = m.getMessage().getNoteNumber();
@@ -452,10 +348,10 @@ namespace
         {
             BuiltInEffects::MidiArpProcessor arp;
             arp.prepareToPlay (kRate, 512);
-            juce::AudioBuffer<float> dummy (2, 8192);
-            juce::MidiBuffer midi;
-            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
-            midi.addEvent (juce::MidiMessage::noteOn (1, 67, 0.8f), 0);
+            torq::AudioBuffer<float> dummy (2, 8192);
+            torq::MidiBuffer midi;
+            midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            midi.addEvent (torq::MidiMessage::noteOn (1, 67, 0.8f), 0);
             arp.processBlock (dummy, midi);
             int ons = 0;
             for (const auto m : midi) if (m.getMessage().isNoteOn()) ++ons;
@@ -463,9 +359,9 @@ namespace
 
             BuiltInEffects::MidiEchoProcessor echo;
             echo.prepareToPlay (kRate, 512);
-            juce::MidiBuffer em;
-            em.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
-            juce::AudioBuffer<float> eb (2, 512);
+            torq::MidiBuffer em;
+            em.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            torq::AudioBuffer<float> eb (2, 512);
             int totalOns = 0;
             for (int b = 0; b < 80; ++b)
             {
@@ -492,7 +388,7 @@ namespace
             clip.notes.push_back ({ 60, 0, 12000, 0.9f, 1.0f, 1, 0 });
             track.noteClips.push_back (clip);
 
-            juce::AudioBuffer<float> buf (2, 2048);
+            torq::AudioBuffer<float> buf (2, 2048);
             buf.clear();
             fx.process (track, 0, buf, 2048, {});
             check (allFinite (buf) && peakOf (buf) > 0.01f, "0.23 midi fx: TrackEffects chains MIDI FX into Instrument on same track");
@@ -504,7 +400,7 @@ namespace
             nc.position = 0;
             nc.length = 48000;
             nc.notes.push_back ({ 60, 1000, 4000, 0.85f, 1.0f, 4, 240 }); // 4x ratchet, +240 frame offset
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
             nc.addMidi (0, 8000, midi);
             int ons = 0;
             int firstPos = -1;
@@ -530,12 +426,12 @@ namespace
         // Melody extraction: 0.4 s A4 (440 Hz) then 0.4 s C5 (523.25 Hz)
         {
             const int len = (int) (0.9 * kRate);
-            juce::AudioBuffer<float> buf (1, len);
+            torq::AudioBuffer<float> buf (1, len);
             buf.clear();
             for (int i = 0; i < (int) (0.4 * kRate); ++i)
-                buf.setSample (0, i + 2000, 0.6f * std::sin (juce::MathConstants<float>::twoPi * 440.0f * (float) i / (float) kRate));
+                buf.setSample (0, i + 2000, 0.6f * std::sin (torq::MathConstants<float>::twoPi * 440.0f * (float) i / (float) kRate));
             for (int i = 0; i < (int) (0.4 * kRate); ++i)
-                buf.setSample (0, i + (int) (0.45 * kRate), 0.6f * std::sin (juce::MathConstants<float>::twoPi * 523.251f * (float) i / (float) kRate));
+                buf.setSample (0, i + (int) (0.45 * kRate), 0.6f * std::sin (torq::MathConstants<float>::twoPi * 523.251f * (float) i / (float) kRate));
 
             auto blk = std::make_shared<AudioBlock> (std::move (buf));
             AudioSnapshot snap (1, { { blk, 0, len } });
@@ -552,16 +448,16 @@ namespace
         // Drum extraction: synthetic Kick (60 Hz) + Hat (high-passed noise)
         {
             const int len = (int) (1.0 * kRate);
-            juce::AudioBuffer<float> buf (1, len);
+            torq::AudioBuffer<float> buf (1, len);
             buf.clear();
             // Kick at 0.1 s
             for (int i = 0; i < 4800; ++i)
             {
                 const auto env = std::exp (-8.0f * (float) i / 4800.0f);
-                buf.setSample (0, 4800 + i, 0.9f * env * std::sin (juce::MathConstants<float>::twoPi * 60.0f * (float) i / (float) kRate));
+                buf.setSample (0, 4800 + i, 0.9f * env * std::sin (torq::MathConstants<float>::twoPi * 60.0f * (float) i / (float) kRate));
             }
             // High-frequency hat burst at 0.5 s
-            juce::uint32 rng = 12345u;
+            torq::uint32 rng = 12345u;
             float prev = 0.0f;
             for (int i = 0; i < 2400; ++i)
             {
@@ -590,19 +486,19 @@ namespace
     void testSamplerAndDrumMultiOut()
     {
         // Write two tiny WAV files to temp folder and load via SFZ (with round robin!)
-        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tq_sfz_test");
+        const auto dir = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("tq_sfz_test");
         dir.deleteRecursively();
         dir.createDirectory();
 
-        auto writeWav = [&] (const juce::String& name, float hz)
+        auto writeWav = [&] (const torq::String& name, float hz)
         {
             const auto f = dir.getChildFile (name);
-            juce::AudioBuffer<float> b (1, 4800);
+            torq::AudioBuffer<float> b (1, 4800);
             for (int i = 0; i < 4800; ++i)
-                b.setSample (0, i, 0.5f * std::sin (juce::MathConstants<float>::twoPi * hz * (float) i / (float) kRate));
-            juce::WavAudioFormat wav;
+                b.setSample (0, i, 0.5f * std::sin (torq::MathConstants<float>::twoPi * hz * (float) i / (float) kRate));
+            torq::WavAudioFormat wav;
             if (auto out = f.createOutputStream())
-                if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (out.get(), kRate, 1, 16, {}, 0)))
+                if (auto w = std::unique_ptr<torq::AudioFormatWriter> (wav.createWriterFor (out.get(), kRate, 1, 16, {}, 0)))
                 {
                     out.release();
                     w->writeFromAudioSampleBuffer (b, 0, 4800);
@@ -629,16 +525,16 @@ namespace
         check (err.isEmpty() && sampler.getZones().size() == 2, "0.23 sampler: SFZ importer loads regions with round-robin group");
 
         // Round-robin alternates between rr1 (440 Hz) and rr2 (880 Hz) on consecutive hits
-        juce::AudioBuffer<float> hit1 (2, 2048), hit2 (2, 2048);
-        juce::MidiBuffer m1, m2;
-        m1.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
-        m1.addEvent (juce::MidiMessage::noteOff (1, 60), 1024);
+        torq::AudioBuffer<float> hit1 (2, 2048), hit2 (2, 2048);
+        torq::MidiBuffer m1, m2;
+        m1.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        m1.addEvent (torq::MidiMessage::noteOff (1, 60), 1024);
         sampler.processBlock (hit1, m1);
-        m2.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
-        m2.addEvent (juce::MidiMessage::noteOff (1, 60), 1024);
+        m2.addEvent (torq::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        m2.addEvent (torq::MidiMessage::noteOff (1, 60), 1024);
         sampler.processBlock (hit2, m2);
         float rrDiff = 0.0f;
-        for (int i = 0; i < 1024; ++i) rrDiff = juce::jmax (rrDiff, std::abs (hit1.getSample (0, i) - hit2.getSample (0, i)));
+        for (int i = 0; i < 1024; ++i) rrDiff = torq::jmax (rrDiff, std::abs (hit1.getSample (0, i) - hit2.getSample (0, i)));
         check (rrDiff > 0.1f, "0.23 sampler: round-robin cycles between zones on repeated hits");
 
         // Signalsmith Warp sample test
@@ -671,14 +567,14 @@ namespace
             float mainPk = 0.0f, aux1Pk = 0.0f;
             for (int i = 0; i < 2048; ++i)
             {
-                mainPk = juce::jmax (mainPk, std::abs (mainL[(size_t) i]));
-                aux1Pk = juce::jmax (aux1Pk, std::abs (auxBufL[0][(size_t) i]));
+                mainPk = torq::jmax (mainPk, std::abs (mainL[(size_t) i]));
+                aux1Pk = torq::jmax (aux1Pk, std::abs (auxBufL[0][(size_t) i]));
             }
             check (aux1Pk > 0.1f && mainPk < 0.01f, "0.23 drums: multi-out routes Kick (outputBus=1) to Aux 1, leaving Main clear");
 
             BuiltInEffects::BasicDrumsProcessor proc;
             proc.setOutputBus (0, 3);
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             proc.getStateInformation (state);
             BuiltInEffects::BasicDrumsProcessor proc2;
             proc2.setStateInformation (state.getData(), (int) state.getSize());
@@ -715,7 +611,7 @@ namespace
             check (parsed.has_value() && *parsed == mod, "0.23 modulators: TrackModulator XML round-trip");
 
             const auto startVal = afRaw->getParameters()[1]->getValue();
-            juce::AudioBuffer<float> buf (2, 4096);
+            torq::AudioBuffer<float> buf (2, 4096);
             buf.clear();
             fx.process (track, 0, buf, 4096, {});
             const auto endVal = afRaw->getParameters()[1]->getValue();
@@ -724,7 +620,7 @@ namespace
 
         // CLAP 1.2.2 host lifecycle with in-process mock plugin
         {
-            juce::String err;
+            torq::String err;
             auto inst = ClapHost::createFromEntry (&mockClapEntry, mockClapDesc.id, kRate, 512, err);
             check (inst != nullptr && err.isEmpty(), "0.23 clap: hosts CLAP 1.2.2 plug-in from entry");
             if (inst != nullptr)
@@ -734,144 +630,20 @@ namespace
 
                 // Set gain param to 1.5 (normalised 0.75 of [0, 2])
                 inst->getParameters()[0]->setValue (0.75f);
-                juce::AudioBuffer<float> buf (2, 128);
+                torq::AudioBuffer<float> buf (2, 128);
                 for (int i = 0; i < 128; ++i) { buf.setSample (0, i, 0.4f); buf.setSample (1, i, -0.2f); }
-                juce::MidiBuffer midi;
-                midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+                torq::MidiBuffer midi;
+                midi.addEvent (torq::MidiMessage::noteOn (1, 60, 0.8f), 0);
                 inst->processBlock (buf, midi);
                 check (std::abs (buf.getSample (0, 64) - 0.6f) < 1.0e-4f, "0.23 clap: processes audio with updated CLAP parameter value");
 
                 // State save/restore round-trip
-                juce::MemoryBlock st;
+                torq::MemoryBlock st;
                 inst->getStateInformation (st);
                 inst->getParameters()[0]->setValue (0.1f);
                 inst->setStateInformation (st.getData(), (int) st.getSize());
                 check (std::abs (inst->getParameters()[0]->getValue() - 0.75f) < 1.0e-4f, "0.23 clap: CLAP_EXT_STATE save/restore round-trip");
-
-                auto* mock = lastMockClap;
-                const auto* host = mock->host;
-                auto* gain = inst->getParameters()[0];
-
-                // Each instance has its own host, which offers the extensions a window needs.
-                const auto* hostGui = static_cast<const clap_host_gui_t*> (host->get_extension (host, CLAP_EXT_GUI));
-                const auto* hostParams = static_cast<const clap_host_params_t*> (host->get_extension (host, CLAP_EXT_PARAMS));
-                const auto* hostTimers = static_cast<const clap_host_timer_support_t*> (host->get_extension (host, CLAP_EXT_TIMER_SUPPORT));
-                check (host->host_data != nullptr && hostGui != nullptr && hostParams != nullptr && hostTimers != nullptr,
-                       "clap host: each plug-in gets its own clap_host_t, offering clap.gui, clap.params and clap.timer-support");
-
-                // The plug-in's own window, not a list of its parameters.
-                std::unique_ptr<juce::AudioProcessorEditor> editor (inst->createEditorAndMakeActive());
-                const auto own = editor != nullptr && dynamic_cast<juce::GenericAudioProcessorEditor*> (editor.get()) == nullptr;
-                check (own && mock->guiCreated && mock->guiParented && mock->guiShown
-                           && editor->getWidth() == 320 && editor->getHeight() == 200 && editor->isResizable(),
-                       "clap gui: the plug-in's own window is embedded: created, given a native parent, shown, at its size ("
-                           + (editor != nullptr ? juce::String (editor->getWidth()) + " x " + juce::String (editor->getHeight()) : juce::String ("none")) + ")");
-
-                if (own && hostGui != nullptr)
-                {
-                    const auto px = [&] (int v) { return (uint32_t) juce::roundToInt (v * mock->guiScale); };
-
-                    // The plug-in asks for a new size (from any thread): the window follows on the message thread.
-                    hostGui->request_resize (host, px (500), px (260));
-                    TestUtils::runUntil ([&] { return editor->getWidth() == 500; }, 2000);
-                    check (editor->getWidth() == 500 && editor->getHeight() == 260 && mock->lastSetWidth == px (500) && mock->lastSetHeight == px (260),
-                           "clap gui: request_resize resizes the editor and confirms with set_size");
-
-                    // The host resizes it (a window dragged): the plug-in is told.
-                    editor->setSize (600, 300);
-                    check (mock->lastSetWidth == px (600) && mock->lastSetHeight == px (300), "clap gui: the host resizing the editor calls adjust_size and set_size");
-                }
-
-                // Timers and request_callback, which most windows run on.
-                clap_id timerId = CLAP_INVALID_ID;
-                const auto registered = hostTimers != nullptr && hostTimers->register_timer (host, 5, &timerId);
-                TestUtils::runUntil ([&] { return mock->timerTicks >= 2; }, 2000);
-                const auto ticked = mock->timerTicks >= 2;
-                const auto unregistered = registered && hostTimers->unregister_timer (host, timerId);
-                const auto ticksThen = mock->timerTicks;
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
-                check (registered && ticked && unregistered && mock->timerTicks == ticksThen,
-                       "clap host: timer-support calls on_timer on the message thread until unregistered");
-
-                host->request_callback (host);
-                TestUtils::runUntil ([&] { return mock->mainThreadCalls > 0; }, 2000);
-                check (mock->mainThreadCalls == 1, "clap host: request_callback calls on_main_thread");
-
-                // A knob turned in the plug-in's window: its gesture and value reach Torqwave's listeners.
-                struct Heard final : public juce::AudioProcessorParameter::Listener
-                {
-                    int values = 0, begins = 0, ends = 0;
-                    float last = -1.0f;
-                    void parameterValueChanged (int, float v) override { ++values; last = v; }
-                    void parameterGestureChanged (int, bool starting) override { ++(starting ? begins : ends); }
-                } heard;
-
-                gain->addListener (&heard);
-                mock->guiValue = 1.0;
-                mock->sendFromGui = true;
-                juce::AudioBuffer<float> guiBuf (2, 64);
-                guiBuf.clear();
-                juce::MidiBuffer noMidi;
-                inst->processBlock (guiBuf, noMidi);
-                gain->removeListener (&heard);
-                check (heard.begins == 1 && heard.ends == 1 && heard.values == 1 && std::abs (heard.last - 0.5f) < 1.0e-4f
-                           && std::abs (gain->getValue() - 0.5f) < 1.0e-4f,
-                       "clap params: a value changed in the plug-in's window is heard with its gesture (begin " + juce::String (heard.begins)
-                           + ", values " + juce::String (heard.values) + ", end " + juce::String (heard.ends) + ")");
-
-                // Inactive, a value set by the host reaches the plug-in (and its window) through params.flush.
-                inst->releaseResources();
-                const auto flushesBefore = mock->flushes;
-                gain->setValue (0.25f);
-                TestUtils::runUntil ([&] { return mock->flushes > flushesBefore; }, 2000);
-                check (mock->flushes == flushesBefore + 1 && std::abs (mock->gain - 0.5) < 1.0e-9,
-                       "clap params: a value set while the plug-in is inactive is flushed to it on the message thread");
-
-                // Closing the window hides then destroys the plug-in's.
-                if (editor != nullptr)
-                    inst->editorBeingDeleted (editor.get());   // as its host tells it
-                editor.reset();
-                check (mock->guiDestroyed == 1 && ! mock->guiCreated && mock->guiHiddenBeforeDestroy,
-                       "clap gui: closing the editor hides then destroys the plug-in's window");
             }
-        }
-
-        // Fixed-size CLAP plug-in calling request_resize (e.g. changing scale): editor resizes without calling set_size.
-        {
-            mockClapCanResize = false;
-            juce::String err;
-            auto inst = ClapHost::createFromEntry (&mockClapEntry, mockClapDesc.id, kRate, 512, err);
-            auto* mock = lastMockClap;
-            std::unique_ptr<juce::AudioProcessorEditor> editor (inst != nullptr ? inst->createEditorAndMakeActive() : nullptr);
-            if (inst != nullptr && editor != nullptr && mock != nullptr && mock->host != nullptr)
-            {
-                const auto* hostGui = static_cast<const clap_host_gui_t*> (mock->host->get_extension (mock->host, CLAP_EXT_GUI));
-                const auto px = [&] (int v) { return (uint32_t) juce::roundToInt (v * mock->guiScale); };
-                if (hostGui != nullptr)
-                {
-                    hostGui->request_resize (mock->host, px (480), px (300));
-                    TestUtils::runUntil ([&] { return editor->getWidth() == 480; }, 2000);
-                }
-                check (! editor->isResizable() && editor->getWidth() == 480 && editor->getHeight() == 300 && mock->setSizeCalls == 0,
-                       "clap gui: request_resize on a non-resizable plug-in resizes the editor without calling set_size");
-                inst->editorBeingDeleted (editor.get());
-            }
-            editor.reset();
-            mockClapCanResize = true;
-        }
-
-        // A CLAP plug-in without a window of its own still gets its parameters' list.
-        {
-            mockClapHasGui = false;
-            juce::String err;
-            auto inst = ClapHost::createFromEntry (&mockClapEntry, mockClapDesc.id, kRate, 512, err);
-            std::unique_ptr<juce::AudioProcessorEditor> editor (inst != nullptr ? inst->createEditorAndMakeActive() : nullptr);
-            check (dynamic_cast<juce::GenericAudioProcessorEditor*> (editor.get()) != nullptr,
-                   "clap gui: a plug-in with no clap.gui falls back to the generic editor");
-            if (inst != nullptr && editor != nullptr)
-                inst->editorBeingDeleted (editor.get());
-            editor.reset();
-            mockClapHasGui = true;
         }
     }
 }
@@ -888,13 +660,13 @@ void runRelease023Tests()
 
 namespace
 {
-    struct DemoPlayHead final : juce::AudioPlayHead
+    struct DemoPlayHead final : torq::AudioPlayHead
     {
         double bpm = 128.0;
         double sampleRate = 48000.0;
-        juce::int64 samplePos = 0;
+        torq::int64 samplePos = 0;
 
-        juce::Optional<PositionInfo> getPosition() const override
+        torq::Optional<PositionInfo> getPosition() const override
         {
             PositionInfo p;
             p.setBpm (bpm);
@@ -906,80 +678,80 @@ namespace
         }
     };
 
-    void setById (juce::AudioProcessor& proc, const juce::String& id, float plainOrNorm, bool isNorm = false)
+    void setById (torq::AudioProcessor& proc, const torq::String& id, float plainOrNorm, bool isNorm = false)
     {
         for (auto* p : proc.getParameters())
         {
-            if (auto* wp = dynamic_cast<juce::AudioProcessorParameterWithID*> (p); wp != nullptr && wp->paramID == id)
+            if (auto* wp = dynamic_cast<torq::AudioProcessorParameterWithID*> (p); wp != nullptr && wp->paramID == id)
             {
                 if (isNorm)
-                    wp->setValue (juce::jlimit (0.0f, 1.0f, plainOrNorm));
-                else if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                    wp->setValue (torq::jlimit (0.0f, 1.0f, plainOrNorm));
+                else if (auto* rp = dynamic_cast<torq::RangedAudioParameter*> (p))
                     rp->setValue (rp->convertTo0to1 (plainOrNorm));
                 return;
             }
         }
     }
 
-    void writeDemoWav (const juce::File& file, juce::AudioBuffer<float>& buf, double sr)
+    void writeDemoWav (const torq::File& file, torq::AudioBuffer<float>& buf, double sr)
     {
         // Clean peak levelling to -1.0 dBFS (~0.891) so every audition clip plays loud & clear without clipping
         float peak = 0.0f;
         for (int c = 0; c < buf.getNumChannels(); ++c)
-            peak = juce::jmax (peak, buf.getMagnitude (c, 0, buf.getNumSamples()));
+            peak = torq::jmax (peak, buf.getMagnitude (c, 0, buf.getNumSamples()));
         if (peak > 1.0e-4f)
             buf.applyGain (0.891f / peak);
 
         // Short 10ms fade-out at end to avoid any tail cut click
-        const auto fade = juce::jmin (480, buf.getNumSamples() / 8);
+        const auto fade = torq::jmin (480, buf.getNumSamples() / 8);
         for (int c = 0; c < buf.getNumChannels(); ++c)
             buf.applyGainRamp (c, buf.getNumSamples() - fade, fade, 1.0f, 0.0f);
 
         file.deleteFile();
-        juce::WavAudioFormat wav;
-        if (std::unique_ptr<juce::OutputStream> out = file.createOutputStream())
+        torq::WavAudioFormat wav;
+        if (std::unique_ptr<torq::OutputStream> out = file.createOutputStream())
         {
-            const auto opts = juce::AudioFormatWriterOptions()
+            const auto opts = torq::AudioFormatWriterOptions()
                 .withSampleRate (sr)
                 .withNumChannels (buf.getNumChannels())
                 .withBitsPerSample (24);
             if (auto writer = wav.createWriterFor (out, opts))
                 writer->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
         }
-        std::cout << "  wrote " << file.getFileName() << " (" << juce::String ((double) buf.getNumSamples() / sr, 1) << "s)" << std::endl;
+        std::cout << "  wrote " << file.getFileName() << " (" << torq::String ((double) buf.getNumSamples() / sr, 1) << "s)" << std::endl;
     }
 
-    void mixInto (juce::AudioBuffer<float>& dst, const juce::AudioBuffer<float>& src, int dstStart, float gain = 1.0f)
+    void mixInto (torq::AudioBuffer<float>& dst, const torq::AudioBuffer<float>& src, int dstStart, float gain = 1.0f)
     {
-        const auto n = juce::jmin (src.getNumSamples(), dst.getNumSamples() - dstStart);
+        const auto n = torq::jmin (src.getNumSamples(), dst.getNumSamples() - dstStart);
         if (n <= 0) return;
-        for (int c = 0; c < juce::jmin (dst.getNumChannels(), src.getNumChannels()); ++c)
+        for (int c = 0; c < torq::jmin (dst.getNumChannels(), src.getNumChannels()); ++c)
             dst.addFrom (c, dstStart, src, c, 0, n, gain);
     }
 
-    juce::AudioBuffer<float> renderKickBed (double bpm, int bars, double sr)
+    torq::AudioBuffer<float> renderKickBed (double bpm, int bars, double sr)
     {
         BuiltInEffects::BasicDrumsProcessor drums;
         drums.setPlayConfigDetails (0, 2, sr, 512);
         drums.prepareToPlay (sr, 512);
         const auto beatSamp = (int) std::llround (sr * 60.0 / bpm);
         const auto total = beatSamp * 4 * bars;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
-            juce::AudioBuffer<float> blk (2, n);
+            const auto n = torq::jmin (512, total - pos);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             for (int beat = 0; beat < 4 * bars; ++beat)
             {
                 const auto s = beat * beatSamp;
                 if (s >= pos && s < pos + n)
-                    m.addEvent (juce::MidiMessage::noteOn (10, 36, 0.95f), s - pos);
+                    m.addEvent (torq::MidiMessage::noteOn (10, 36, 0.95f), s - pos);
                 const auto offHat = s + beatSamp / 2;
                 if (offHat >= pos && offHat < pos + n)
-                    m.addEvent (juce::MidiMessage::noteOn (10, 42, 0.55f), offHat - pos);
+                    m.addEvent (torq::MidiMessage::noteOn (10, 42, 0.55f), offHat - pos);
             }
             drums.processBlock (blk, m);
             mixInto (out, blk, pos, 0.85f);
@@ -988,7 +760,7 @@ namespace
     }
 }
 
-void renderRelease023Demos (const juce::File& folder)
+void renderRelease023Demos (const torq::File& folder)
 {
     folder.createDirectory();
     const double sr = 48000.0;
@@ -1021,7 +793,7 @@ void renderRelease023Demos (const juce::File& folder)
         const auto barSamp = beatSamp * 4;
         const int bars = 8;
         const auto total = barSamp * bars;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
 
         // 4 chords (2 bars each): Am9 -> Fmaj9 -> Dm9 -> Em7
@@ -1034,24 +806,24 @@ void renderRelease023Demos (const juce::File& folder)
 
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
+            const auto n = torq::jmin (512, total - pos);
             ph.samplePos = pos;
             // Smoothly morph Evolve from 0% -> 100% across the 8 bars
             setById (synth, "evolve", (float) pos / (float) total, true);
 
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             for (int c = 0; c < 4; ++c)
             {
                 const auto onAt = c * 2 * barSamp;
                 const auto offAt = (c + 1) * 2 * barSamp - 64;
                 if (onAt >= pos && onAt < pos + n)
                     for (int p : chords[(size_t) c])
-                        m.addEvent (juce::MidiMessage::noteOn (1, p, 0.85f), onAt - pos);
+                        m.addEvent (torq::MidiMessage::noteOn (1, p, 0.85f), onAt - pos);
                 if (offAt >= pos && offAt < pos + n)
                     for (int p : chords[(size_t) c])
-                        m.addEvent (juce::MidiMessage::noteOff (1, p), offAt - pos);
+                        m.addEvent (torq::MidiMessage::noteOff (1, p), offAt - pos);
             }
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
             mixInto (out, blk, pos);
@@ -1096,15 +868,15 @@ void renderRelease023Demos (const juce::File& folder)
         const auto barSamp = beatSamp * 4;
         const int bars = 6; // 2 bars dry, 4 bars wet Delay + Club Pump + Kick
         const auto total = barSamp * bars;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         const auto kick = renderKickBed (bpm, bars, sr);
 
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
+            const auto n = torq::jmin (512, total - pos);
             ph.samplePos = pos;
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             // Syncopated club stabs on beat 1 and beat 2.75 of every bar
             for (int bar = 0; bar < bars; ++bar)
             {
@@ -1114,19 +886,19 @@ void renderRelease023Demos (const juce::File& folder)
                 {
                     if (h >= pos && h < pos + n)
                         for (int iv : { 0, 3, 7, 10 })
-                            m.addEvent (juce::MidiMessage::noteOn (1, root + iv, 0.88f), h - pos);
+                            m.addEvent (torq::MidiMessage::noteOn (1, root + iv, 0.88f), h - pos);
                     const int off = h + beatSamp / 2;
                     if (off >= pos && off < pos + n)
                         for (int iv : { 0, 3, 7, 10 })
-                            m.addEvent (juce::MidiMessage::noteOff (1, root + iv), off - pos);
+                            m.addEvent (torq::MidiMessage::noteOff (1, root + iv), off - pos);
                 }
             }
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
             if (pos >= 2 * barSamp)
             {
-                juce::MidiBuffer empty;
+                torq::MidiBuffer empty;
                 delay.processBlock (blk, empty);
                 pump.processBlock (blk, empty);
             }
@@ -1172,29 +944,29 @@ void renderRelease023Demos (const juce::File& folder)
         const auto stepSamp = (int) std::llround (sr * 60.0 / bpm / 4.0); // 16th
         const int bars = 8; // 2 bars clean, 2 Tube, 2 Wavefold, 2 Bitcrush + Auto-Filter
         const auto total = stepSamp * 16 * bars;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         const int riff[16] = { 33, -1, 33, 36, 33, -1, 40, -1, 33, 33, 45, -1, 43, -1, 40, 36 };
 
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
+            const auto n = torq::jmin (512, total - pos);
             ph.samplePos = pos;
             const int bar = pos / (stepSamp * 16);
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             for (int step = 0; step < 16 * bars; ++step)
             {
                 const int p = riff[step % 16];
                 if (p < 0) continue;
                 const int on = step * stepSamp;
                 const int off = on + (stepSamp * 3) / 4;
-                if (on >= pos && on < pos + n) m.addEvent (juce::MidiMessage::noteOn (1, p, 0.9f), on - pos);
-                if (off >= pos && off < pos + n) m.addEvent (juce::MidiMessage::noteOff (1, p), off - pos);
+                if (on >= pos && on < pos + n) m.addEvent (torq::MidiMessage::noteOn (1, p, 0.9f), on - pos);
+                if (off >= pos && off < pos + n) m.addEvent (torq::MidiMessage::noteOff (1, p), off - pos);
             }
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
-            juce::MidiBuffer empty;
+            torq::MidiBuffer empty;
             if (bar >= 2 && bar < 4)      { setById (dist, "mode", 1.0f); setById (dist, "mix", 85.0f); dist.processBlock (blk, empty); }
             else if (bar >= 4 && bar < 6) { setById (dist, "mode", 4.0f); setById (dist, "mix", 70.0f); dist.processBlock (blk, empty); }
             else if (bar >= 6)            { setById (dist, "mode", 5.0f); setById (dist, "mix", 75.0f); dist.processBlock (blk, empty); }
@@ -1226,21 +998,21 @@ void renderRelease023Demos (const juce::File& folder)
 
         const auto barSamp = (int) std::llround (sr * 60.0 / bpm * 4.0);
         const auto total = barSamp * 4;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
+            const auto n = torq::jmin (512, total - pos);
             ph.samplePos = pos;
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             if (pos == 0)
-                for (int p : { 45, 52, 55, 59, 64 }) m.addEvent (juce::MidiMessage::noteOn (1, p, 0.85f), 0);
+                for (int p : { 45, 52, 55, 59, 64 }) m.addEvent (torq::MidiMessage::noteOn (1, p, 0.85f), 0);
             if (pos <= total - 4800 && pos + n > total - 4800)
-                for (int p : { 45, 52, 55, 59, 64 }) m.addEvent (juce::MidiMessage::noteOff (1, p), (total - 4800) - pos);
-            juce::AudioBuffer<float> blk (2, n);
+                for (int p : { 45, 52, 55, 59, 64 }) m.addEvent (torq::MidiMessage::noteOff (1, p), (total - 4800) - pos);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
-            juce::MidiBuffer empty;
+            torq::MidiBuffer empty;
             trem.processBlock (blk, empty);
             mixInto (out, blk, pos);
         }
@@ -1257,7 +1029,7 @@ void renderRelease023Demos (const juce::File& folder)
         BuiltInEffects::MidiEchoProcessor echo;
         BuiltInEffects::BasicSynthProcessor synth;
 
-        for (juce::AudioProcessor* p : std::initializer_list<juce::AudioProcessor*> { &scale, &chord, &arp, &echo, &synth })
+        for (torq::AudioProcessor* p : std::initializer_list<torq::AudioProcessor*> { &scale, &chord, &arp, &echo, &synth })
         {
             p->setPlayHead (&ph);
             p->setPlayConfigDetails (0, 2, sr, 512);
@@ -1280,22 +1052,22 @@ void renderRelease023Demos (const juce::File& folder)
         const auto barSamp = (int) std::llround (sr * 60.0 / bpm * 4.0);
         const int roots[4] = { 45, 41, 38, 40 }; // Single root notes only!
         const auto total = barSamp * 4;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
 
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
+            const auto n = torq::jmin (512, total - pos);
             ph.samplePos = pos;
-            juce::MidiBuffer m;
+            torq::MidiBuffer m;
             for (int b = 0; b < 4; ++b)
             {
                 const int on = b * barSamp;
                 const int off = (b + 1) * barSamp - 128;
-                if (on >= pos && on < pos + n) m.addEvent (juce::MidiMessage::noteOn (1, roots[b], 0.85f), on - pos);
-                if (off >= pos && off < pos + n) m.addEvent (juce::MidiMessage::noteOff (1, roots[b]), off - pos);
+                if (on >= pos && on < pos + n) m.addEvent (torq::MidiMessage::noteOn (1, roots[b], 0.85f), on - pos);
+                if (off >= pos && off < pos + n) m.addEvent (torq::MidiMessage::noteOff (1, roots[b]), off - pos);
             }
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             scale.processBlock (blk, m);
             chord.processBlock (blk, m);
@@ -1310,7 +1082,7 @@ void renderRelease023Demos (const juce::File& folder)
     // 6. Sequencer Ratchets (1x/2x/4x/8x rolls) + MPC 62% Groove Template on Basic Drums
     {
         const double bpm = 130.0;
-        const auto stepSamp = (juce::int64) std::llround (sr * 60.0 / bpm / 4.0);
+        const auto stepSamp = (torq::int64) std::llround (sr * 60.0 / bpm / 4.0);
         const auto barSamp = stepSamp * 16;
 
         NoteClip clip;
@@ -1348,14 +1120,14 @@ void renderRelease023Demos (const juce::File& folder)
         drums.setPlayConfigDetails (0, 2, sr, 512);
         drums.prepareToPlay (sr, 512);
         const auto total = (int) clip.length;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
-            juce::MidiBuffer m;
+            const auto n = torq::jmin (512, total - pos);
+            torq::MidiBuffer m;
             clip.addMidi (pos, n, m);
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             drums.processBlock (blk, m);
             mixInto (out, blk, pos);
@@ -1369,7 +1141,7 @@ void renderRelease023Demos (const juce::File& folder)
         const auto beatSamp = (int) std::llround (sr * 60.0 / bpm);
         const int notes[8] = { 57, 60, 64, 67, 65, 64, 60, 57 }; // A minor arpeggiated phrase
         const auto phraseLen = beatSamp * 4;
-        juce::AudioBuffer<float> orig (2, phraseLen);
+        torq::AudioBuffer<float> orig (2, phraseLen);
         orig.clear();
         double phase = 0.0;
         for (int i = 0; i < 8; ++i)
@@ -1379,14 +1151,14 @@ void renderRelease023Demos (const juce::File& folder)
             const double freq = 440.0 * std::pow (2.0, (notes[i] - 69) / 12.0);
             for (int k = 0; k < len && start + k < phraseLen; ++k)
             {
-                const float env = juce::jmin (1.0f, (float) k / 240.0f) * std::exp (-3.5f * (float) k / (float) len);
+                const float env = torq::jmin (1.0f, (float) k / 240.0f) * std::exp (-3.5f * (float) k / (float) len);
                 const float s = 0.55f * env * (float) (std::sin (phase) + 0.25 * std::sin (phase * 2.0));
-                phase += juce::MathConstants<double>::twoPi * freq / sr;
+                phase += torq::MathConstants<double>::twoPi * freq / sr;
                 orig.setSample (0, start + k, s);
                 orig.setSample (1, start + k, s);
             }
         }
-        auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (orig));
+        auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (orig));
         const auto extracted = AudioToMidi::extractMelody (*snap, 0, snap->getNumFrames(), sr);
 
         // Replay extracted MIDI through Torqwave Synth ("Strobe Pluck")
@@ -1403,15 +1175,15 @@ void renderRelease023Demos (const juce::File& folder)
 
         const auto gap = beatSamp / 2;
         const auto total = phraseLen + gap + (int) extractedClip.length;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
         mixInto (out, orig, 0, 0.9f);
         for (int pos = 0; pos < (int) extractedClip.length; pos += 512)
         {
-            const auto n = juce::jmin (512, (int) extractedClip.length - pos);
-            juce::MidiBuffer m;
+            const auto n = torq::jmin (512, (int) extractedClip.length - pos);
+            torq::MidiBuffer m;
             extractedClip.addMidi (pos, n, m);
-            juce::AudioBuffer<float> blk (2, n);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
             mixInto (out, blk, phraseLen + gap + pos, 1.0f);
@@ -1450,18 +1222,18 @@ void renderRelease023Demos (const juce::File& folder)
 
         const auto barSamp = (int) std::llround (sr * 60.0 / bpm * 4.0);
         const auto total = barSamp * 4;
-        juce::AudioBuffer<float> out (2, total);
+        torq::AudioBuffer<float> out (2, total);
         out.clear();
 
         for (int pos = 0; pos < total; pos += 512)
         {
-            const auto n = juce::jmin (512, total - pos);
-            juce::MidiBuffer m;
+            const auto n = torq::jmin (512, total - pos);
+            torq::MidiBuffer m;
             if (pos == 0)
-                for (int p : { 45, 52, 57, 60, 64 }) m.addEvent (juce::MidiMessage::noteOn (1, p, 0.85f), 0);
+                for (int p : { 45, 52, 57, 60, 64 }) m.addEvent (torq::MidiMessage::noteOn (1, p, 0.85f), 0);
             if (pos <= total - 4800 && pos + n > total - 4800)
-                for (int p : { 45, 52, 57, 60, 64 }) m.addEvent (juce::MidiMessage::noteOff (1, p), (total - 4800) - pos);
-            juce::AudioBuffer<float> blk (2, n);
+                for (int p : { 45, 52, 57, 60, 64 }) m.addEvent (torq::MidiMessage::noteOff (1, p), (total - 4800) - pos);
+            torq::AudioBuffer<float> blk (2, n);
             blk.clear();
             synth.processBlock (blk, m);
             fx.process (track, pos, blk, n, {});

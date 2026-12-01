@@ -15,18 +15,18 @@ public:
     SequencerDocument();
 
     /** Opens a sequence (or a new one, with no file yet): the undo steps start again. */
-    void open (SequenceFile::Sequence, const juce::File& file);
+    void open (SequenceFile::Sequence, const torq::File& file);
 
     const SequenceFile::Sequence& get() const noexcept           { return history[(size_t) position].first; }
-    const juce::File& getFile() const noexcept                   { return file; }
+    const torq::File& getFile() const noexcept                   { return file; }
 
     /** An edit, as one undo step. Nothing happens when it is as it is now. */
-    void apply (SequenceFile::Sequence, const juce::String& description);
+    void apply (SequenceFile::Sequence, const torq::String& description);
 
     bool canUndo() const noexcept                                { return position > 0; }
     bool canRedo() const noexcept                                { return position + 1 < (int) history.size(); }
-    juce::String getUndoDescription() const                      { return canUndo() ? history[(size_t) position].second : juce::String(); }
-    juce::String getRedoDescription() const                      { return canRedo() ? history[(size_t) position + 1].second : juce::String(); }
+    torq::String getUndoDescription() const                      { return canUndo() ? history[(size_t) position].second : torq::String(); }
+    torq::String getRedoDescription() const                      { return canRedo() ? history[(size_t) position + 1].second : torq::String(); }
     void undo()                                                  { if (canUndo()) --position; }
     void redo()                                                  { if (canRedo()) ++position; }
 
@@ -36,18 +36,18 @@ public:
     /** The voice as it plays now, in place of this step's in every step that has the same one:
         changes to the voice are outside the undo steps, but an edit that changed the voice (an
         effect Ask Torq added) still undoes to the voice before it. */
-    void keepVoice (std::shared_ptr<const juce::XmlElement>);
+    void keepVoice (std::shared_ptr<const torq::XmlElement>);
 
     /** Writes it to the file (with this voice, when given), then it is saved there. Returns an error, or empty. */
-    juce::String saveTo (const juce::File&, std::shared_ptr<const juce::XmlElement> voice);
+    torq::String saveTo (const torq::File&, std::shared_ptr<const torq::XmlElement> voice);
 
     /** The sequence as a note clip from frame 0 of a session of its own at this tempo, on an
         instrument track made from its voice (named for it). */
     struct Built
     {
         SessionState state;
-        juce::uint32 trackId = 0, clipId = 0;
-        std::shared_ptr<juce::XmlElement> effects;   // the voice's chain to load, or null
+        torq::uint32 trackId = 0, clipId = 0;
+        std::shared_ptr<torq::XmlElement> effects;   // the voice's chain to load, or null
     };
 
     static Built sessionFor (const SequenceFile::Sequence&, double tempo, double sampleRate);
@@ -59,23 +59,23 @@ public:
         its length, so a note crossing the loop's end sounds on into the next pass (until its own
         end). Nothing when the clip can't repeat that way: notes before its start, or a loop
         inside it that doesn't divide it. */
-    static std::optional<SessionState> heldOver (const SessionState&, juce::uint32 clipId);
+    static std::optional<SessionState> heldOver (const SessionState&, torq::uint32 clipId);
 
     /** The sequence with the notes, lanes, lengths and channel of the clip as edited in such a
         session (read in ticks through its tempo); its name, folder, key, tags and voice kept. */
-    static SequenceFile::Sequence withClip (const SequenceFile::Sequence&, const SessionState&, juce::uint32 clipId);
+    static SequenceFile::Sequence withClip (const SequenceFile::Sequence&, const SessionState&, torq::uint32 clipId);
 
     /** A copy to save as a variation: named after it ("Name Variation"), linked to it by its name. */
     static SequenceFile::Sequence variationOf (const SequenceFile::Sequence&);
 
     /** A new, empty sequence of this many bars in a folder of the library. */
-    static SequenceFile::Sequence blank (const juce::String& name, int bars, int beatsPerBar, double tempo);
+    static SequenceFile::Sequence blank (const torq::String& name, int bars, int beatsPerBar, double tempo);
 
 private:
-    std::vector<std::pair<SequenceFile::Sequence, juce::String>> history;
+    std::vector<std::pair<SequenceFile::Sequence, torq::String>> history;
     int position = 0, savedPosition = 0;
     bool voiceChanged = false;
-    juce::File file;
+    torq::File file;
 };
 
 //==============================================================================
@@ -84,7 +84,7 @@ private:
     and the notes auditioned live through the instrument. Added to the audio device beside the
     session; it plays only while asked to, or for a few seconds after a note is auditioned. Set
     and asked on the message thread; the audio thread never waits for it. */
-class SequencerPlayer final : public juce::AudioSource
+class SequencerPlayer final : public torq::AudioSource
 {
 public:
     SequencerPlayer();
@@ -95,12 +95,12 @@ public:
     const TrackEffects& getEffects() const noexcept        { return effects; }
 
     /** What to play: its track, and the end of its clip, where a loop goes back to the start. */
-    void setState (std::shared_ptr<const SessionState>, juce::uint32 trackId);
+    void setState (std::shared_ptr<const SessionState>, torq::uint32 trackId);
 
     void play();
     void stop();
     bool isPlaying() const noexcept                        { return playing.load(); }
-    juce::int64 getPosition() const noexcept               { return position.load(); }
+    torq::int64 getPosition() const noexcept               { return position.load(); }
 
     void setLooping (bool on) noexcept                     { looping = on; }
 
@@ -116,27 +116,27 @@ public:
 
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void releaseResources() override {}
-    void getNextAudioBlock (const juce::AudioSourceChannelInfo&) override;
+    void getNextAudioBlock (const torq::AudioSourceChannelInfo&) override;
 
 private:
-    void renderRun (const SessionState&, juce::int64 start, int destStart, int numFrames, const SessionMixer::Live*);
+    void renderRun (const SessionState&, torq::int64 start, int destStart, int numFrames, const SessionMixer::Live*);
 
     TrackEffects effects;
-    juce::SpinLock lock;
+    torq::SpinLock lock;
     std::shared_ptr<const SessionState> state;
-    juce::uint32 trackId = 0;
-    juce::int64 end = 0;
+    torq::uint32 trackId = 0;
+    torq::int64 end = 0;
 
     std::atomic<bool> playing { false }, looping { true }, click { false }, freeRunning { false };
-    std::atomic<juce::int64> position { 0 };
+    std::atomic<torq::int64> position { 0 };
     bool wasPlaying = false;
 
-    juce::MidiMessageCollector collector;
-    juce::MidiBuffer liveBlock;
-    juce::int64 idleFrames = 0;        // frames left to play the instrument stopped, after an audition
+    torq::MidiMessageCollector collector;
+    torq::MidiBuffer liveBlock;
+    torq::int64 idleFrames = 0;        // frames left to play the instrument stopped, after an audition
     double rate = 48000.0;
     SessionMixer::Buffers buffers;
-    juce::AudioBuffer<float> mix;
+    torq::AudioBuffer<float> mix;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequencerPlayer)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequencerPlayer)
 };

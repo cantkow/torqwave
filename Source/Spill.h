@@ -35,10 +35,10 @@ namespace Spill
         int blocks = 0;
     };
 
-    Analysis analyse (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    Analysis analyse (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 
     /** Applies the three over [start, end). progress gets 0..1 and returns false to cancel; then this
         returns nullptr. Nullptr too for settings that aren't valid or a range under a tenth of a second. */
-    AudioDocument::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    AudioDocument::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                                    const std::function<bool (float)>& progress = {});
 }

@@ -1,27 +1,25 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Torqwave VERSION 0.24.3 LANGUAGES C CXX)
+# Must be set BEFORE project() so CMake passes -mmacosx-version-min=13.0 to every C/C++/ObjC++ compiler
+# and stamps LC_BUILD_VERSION minos 13.0 instead of the build host's macOS SDK version (issue #97).
+if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
+endif()
+
+project(Torqwave VERSION 0.25.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 
 # On Windows the C and C++ runtimes are linked in, so the program runs without the Visual C++
 # Redistributable installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(MSVC)
+    add_compile_options(/bigobj)
+endif()
 
-# Use a local JUCE checkout with -DTORQWAVE_JUCE_DIR=/path/to/JUCE, otherwise fetch the pinned release.
-set(TORQWAVE_JUCE_DIR "" CACHE PATH "Local JUCE checkout (optional)")
-
-if(TORQWAVE_JUCE_DIR)
-    add_subdirectory("${TORQWAVE_JUCE_DIR}" JUCE)
-else()
-    include(FetchContent)
-    FetchContent_Declare(JUCE
-        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG        9.0.4
-        GIT_SHALLOW    TRUE)
-    FetchContent_MakeAvailable(JUCE)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
 # LAME's MP3 encoder, built from its pinned source release. Use a local copy of that release with
@@ -133,35 +131,48 @@ else()
     target_link_libraries(TorqwaveSqlite INTERFACE sqlite3)
 endif()
 
-juce_add_gui_app(Torqwave
-    PRODUCT_NAME                 "Torqwave"
-    COMPANY_NAME                 "Torqwave"
-    COMPANY_COPYRIGHT            "Copyright (C) 2026 BobClawblaw. Licensed under the GNU AGPLv3."
-    BUNDLE_ID                    org.torqwave.editor
-    ICON_BIG                     "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"
-    ICON_SMALL                   "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png"
-    PLUGINHOST_AU                TRUE
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT   "Torqwave records from your audio interface."
-    HARDENED_RUNTIME_ENABLED     TRUE
-    # Third-party plug-ins are signed by other teams, so library validation must be off to load them.
-    HARDENED_RUNTIME_OPTIONS     com.apple.security.cs.disable-library-validation
-                                 com.apple.security.device.audio-input
-    # Finder's Open With and double-clicks: the audio types AudioFileIO::openedFromFinder names,
-    # sessions, sequences and kits.
-    DOCUMENT_EXTENSIONS          wav aif aiff aifc flac ogg mp3 m4a caf tqsession tqproject sbsession sbproject tqseq tqkit
-    NEEDS_WEB_BROWSER            FALSE
-    # The only requests the app makes are to the AI server named in Settings > AI, most often a
-    # model server on the user's own network over plain HTTP, which App Transport Security
-    # would otherwise refuse unless it is a .local name.
-    PLIST_TO_MERGE               "<plist><dict><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict><key>NSLocalNetworkUsageDescription</key><string>Ask Torq connects to the language model server you name in Settings, which may be on your local network.</string></dict></plist>"
-    # Linux: HTTP and HTTPS to an AI server through libcurl (JUCE_LOAD_CURL_SYMBOLS_LAZILY below).
-    NEEDS_CURL                   TRUE)
+if(APPLE)
+    set(TORQWAVE_ICONSET_DIR "${CMAKE_BINARY_DIR}/Icon.iconset")
+    set(TORQWAVE_ICNS "${CMAKE_BINARY_DIR}/Icon.icns")
+    add_custom_command(
+        OUTPUT "${TORQWAVE_ICNS}"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${TORQWAVE_ICONSET_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TORQWAVE_ICONSET_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png" "${TORQWAVE_ICONSET_DIR}/icon_256x256.png"
+        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"       "${TORQWAVE_ICONSET_DIR}/icon_512x512@2x.png"
+        COMMAND /usr/bin/iconutil -c icns "${TORQWAVE_ICONSET_DIR}" -o "${TORQWAVE_ICNS}"
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png"
+        COMMENT "Generating macOS app icon (Icon.icns)"
+    )
+    set_source_files_properties("${TORQWAVE_ICNS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
-juce_generate_juce_header(Torqwave)
+    add_executable(Torqwave MACOSX_BUNDLE "${TORQWAVE_ICNS}")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Info.plist.in" "${CMAKE_BINARY_DIR}/Torqwave-Info.plist" @ONLY)
+    set_target_properties(Torqwave PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-Info.plist"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+    add_custom_command(TARGET Torqwave POST_BUILD
+        COMMAND /usr/bin/touch "$<TARGET_BUNDLE_DIR:Torqwave>"
+        COMMENT "Refreshing Torqwave.app bundle timestamp")
+elseif(WIN32)
+    set(TORQWAVE_WIN_ICON "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.ico")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Torqwave.rc.in" "${CMAKE_BINARY_DIR}/Torqwave.rc" @ONLY)
+    add_executable(Torqwave WIN32 "${CMAKE_BINARY_DIR}/Torqwave.rc")
+    if(MSVC)
+        target_link_options(Torqwave PRIVATE /ENTRY:mainCRTStartup /STACK:8388608)
+    endif()
+    set_target_properties(Torqwave PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+else()
+    add_executable(Torqwave)
+    set_target_properties(Torqwave PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+endif()
 
-target_sources(Torqwave PRIVATE
-    Source/Main.cpp
+# Shared application library: compiled once and linked into both Torqwave and TorqwaveTests.
+add_library(TorqwaveLib OBJECT
     Source/AudioDocument.cpp
     Source/Markers.cpp
     Source/Metronome.cpp
@@ -342,7 +353,6 @@ target_sources(Torqwave PRIVATE
     Source/TrackInspector.cpp
     Source/PluginScanner.cpp
     Source/PluginCatalogue.cpp
-    Source/MainComponent.cpp
     Source/PitchEditor.cpp
     Source/NoteEditor.cpp
     Source/MidiInput.cpp
@@ -378,24 +388,14 @@ target_sources(Torqwave PRIVATE
     Source/GuideView.cpp
     Source/Home.cpp)
 
-target_compile_definitions(Torqwave PRIVATE
-    JUCE_PLUGINHOST_AU=1
-    JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_VST=0
-    JUCE_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
-    JUCE_PLUGINHOST_ARA=0
-    # ASIO devices on Windows, from the ASIO SDK headers JUCE bundles. Steinberg licenses the SDK
-    # under GPLv3 as one of its two licences (since SDK 2.3.4), which combines with the AGPLv3.
-    JUCE_ASIO=$<IF:$<PLATFORM_ID:Windows>,1,0>
-    JUCE_USE_FLAC=1
-    JUCE_USE_OGGVORBIS=1
-    JUCE_USE_MP3AUDIOFORMAT=1
-    JUCE_WEB_BROWSER=0
-    # Linux: libcurl (NEEDS_CURL) is loaded when an AI server is first asked, so the app still
-    # starts on a system without it. Elsewhere the system's own networking is used.
-    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
-    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_PRODUCT_NAME>"
-    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:Torqwave,JUCE_VERSION>")
+target_sources(Torqwave PRIVATE
+    Source/Main.cpp
+    Source/MainComponent.cpp)
+
+target_compile_definitions(TorqwaveLib PUBLIC
+    TORQ_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
+    TORQ_APPLICATION_NAME_STRING="Torqwave"
+    TORQ_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
 # What this build is (a release, or a test build with its time and commit), written at every
 # build into TorqwaveBuildStamp.h for Source/BuildStamp.h.
@@ -405,18 +405,28 @@ add_custom_target(TorqwaveBuildStamp ALL
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/Scripts/build-stamp.cmake
     BYPRODUCTS ${TORQWAVE_STAMP_DIR}/TorqwaveBuildStamp.h
     COMMENT "Stamping the build")
-add_dependencies(Torqwave TorqwaveBuildStamp)
-target_include_directories(Torqwave PRIVATE ${TORQWAVE_STAMP_DIR})
+add_dependencies(TorqwaveLib TorqwaveBuildStamp)
+target_include_directories(TorqwaveLib PUBLIC ${TORQWAVE_STAMP_DIR})
+
+# Optional precompiled header for cold local builds without a compiler cache (ccache/sccache
+# skip PCH-compiled units, so leave this OFF whenever a compiler launcher is configured).
+option(TORQWAVE_ENABLE_PCH "Use a precompiled header for TorqwaveLib (disabled automatically when a compiler launcher is set)" OFF)
+if(TORQWAVE_ENABLE_PCH AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    target_precompile_headers(TorqwaveLib PUBLIC <torq/TorqHeader.h>)
+endif()
+
+# Clean-room zero-third-party TorqCore foundation (strictly isolated from JUCE).
+add_subdirectory(TorqCore)
 
 # The logo on the loading screen, the UCS category list, and the plug-in descriptions Torqwave
 # ships for Ask Torq (PluginCatalogue).
-juce_add_binary_data(TorqwaveArt SOURCES Art/torqwave-banner.png ThirdParty/UCS/ucs_v8_2_1.tsv Data/plugin-knowledge.json)
+torqcore_add_binary_data(TorqwaveArt SOURCES Art/torqwave-banner.png ThirdParty/UCS/ucs_v8_2_1.tsv Data/plugin-knowledge.json)
 
 # The user guide, read inside the app (Help > User Guide): its pages, the shortcut list and the
 # screenshots they show. Source/Guide.cpp finds each by its file name.
 file(GLOB torqwave_guide_pages CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/guide/*.md)
 file(GLOB torqwave_guide_images CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/screenshots/*.png)
-juce_add_binary_data(TorqwaveGuide NAMESPACE GuideData HEADER_NAME GuideData.h
+torqcore_add_binary_data(TorqwaveGuide NAMESPACE GuideData HEADER_NAME GuideData.h
     SOURCES ${torqwave_guide_pages} docs/SHORTCUTS.md ${torqwave_guide_images})
 
 # The factory presets (Data/Presets, written by Scripts/make_presets.py), zipped into the app and
@@ -442,7 +452,7 @@ add_custom_command(OUTPUT ${torqwave_presets_zip}
     DEPENDS ${torqwave_presets}
     COMMENT "Zipping the factory presets"
     VERBATIM)
-juce_add_binary_data(TorqwavePresets NAMESPACE FactoryPresetData HEADER_NAME FactoryPresetData.h SOURCES ${torqwave_presets_zip})
+torqcore_add_binary_data(TorqwavePresets NAMESPACE FactoryPresetData HEADER_NAME FactoryPresetData.h SOURCES ${torqwave_presets_zip})
 
 # Torqwave Sampler's factory samples and presets (Data/Samples, written by TorqwaveTests
 # --sampler-content from Torqwave's own instruments), zipped into the app and unpacked on first
@@ -467,9 +477,9 @@ add_custom_command(OUTPUT ${torqwave_samples_zip}
     DEPENDS ${torqwave_samples}
     COMMENT "Zipping the sampler's factory samples"
     VERBATIM)
-juce_add_binary_data(TorqwaveSamples NAMESPACE FactorySampleData HEADER_NAME FactorySampleData.h SOURCES ${torqwave_samples_zip})
+torqcore_add_binary_data(TorqwaveSamples NAMESPACE FactorySampleData HEADER_NAME FactorySampleData.h SOURCES ${torqwave_samples_zip})
 
-target_link_libraries(Torqwave PRIVATE
+target_link_libraries(TorqwaveLib PUBLIC
     TorqwaveArt
     TorqwavePresets
     TorqwaveSamples
@@ -477,24 +487,23 @@ target_link_libraries(Torqwave PRIVATE
     TorqwaveLame
     TorqwaveStretch
     TorqwaveClap
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    juce::juce_dsp
-    juce::juce_video
-    TorqwaveSqlite
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags
-    juce::juce_recommended_warning_flags)
+    TorqCore
+    TorqwaveSqlite)
 
 # Windows' own AAC encoder and AAC and Apple Lossless decoders (Media Foundation), for .m4a files.
 if(WIN32)
-    target_link_libraries(Torqwave PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
-    target_link_options(Torqwave PRIVATE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
+    target_link_libraries(TorqwaveLib PUBLIC mfplat mfuuid wmcodecdspuuid delayimp)
+    target_link_options(TorqwaveLib INTERFACE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
+elseif(APPLE)
+    target_link_libraries(TorqwaveLib PUBLIC "-framework Security")
 endif()
 
+target_link_libraries(Torqwave PRIVATE TorqwaveLib)
+
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
-juce_add_console_app(TorqwaveTests PRODUCT_NAME "TorqwaveTests" PLUGINHOST_AU TRUE NEEDS_CURL TRUE)
-juce_generate_juce_header(TorqwaveTests)
+add_executable(TorqwaveTests)
+set_target_properties(TorqwaveTests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/TorqwaveTests_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
 target_sources(TorqwaveTests PRIVATE
     Tests/EngineTests.cpp
     Tests/DocumentTests.cpp
@@ -614,6 +623,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/WaveSynthBankTests.cpp
     Tests/InstrumentTrackTests.cpp
     Tests/NoteEditorTests.cpp
+    Tests/DesktopGuiInteractionTests.cpp
     Tests/MidiInputTests.cpp
     Tests/LossyFilesTests.cpp
     Tests/FfmpegTests.cpp
@@ -626,221 +636,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/HomeTests.cpp
     Tests/ResumeTests.cpp
     Tests/AiTests.cpp
-    Tests/AiEval.cpp
-    Source/AiClient.cpp
-    Source/AiKeychain.cpp
-    Source/AiWorkspace.cpp
-    Source/AiSession.cpp
-    Source/AiDecrypt.cpp
-    Source/AiLibrary.cpp
-    Source/AiSequence.cpp
-    Source/InstrumentPresets.cpp
-    Source/AiCatalogue.cpp
-    Source/AiAssistant.cpp
-    Source/AudioDocument.cpp
-    Source/Markers.cpp
-    Source/Metronome.cpp
-    Source/AudioEdits.cpp
-    Source/Batch.cpp
-    Source/Sequences.cpp
-    Source/EffectPreview.cpp
-    Source/EffectDialog.cpp
-    Source/Surround.cpp
-    Source/Video.cpp
-    Source/FramePlayer.cpp
-    Source/Project.cpp
-    Source/PictureMap.cpp
-    Source/AudioFileIO.cpp
-    Source/GaplessMp3.cpp
-    Source/OfflineRender.cpp
-    Source/AudioEngine.cpp
-    Source/SampleRateConverter.cpp
-    Source/TimeStretch.cpp
-    Source/ExtremeStretch.cpp
-    Source/PhaseVocoder.cpp
-    Source/TrackTemplate.cpp
-    Source/SequenceFile.cpp
-    Source/SequenceKit.cpp
-    Source/SequenceMidi.cpp
-    Source/SequenceLibrary.cpp
-    Source/SequenceLibraryView.cpp
-    Source/SequencePropertiesDialog.cpp
-    Source/SequencePreview.cpp
-    Source/IdeaBoard.cpp
-    Source/IdeaBoardView.cpp
-    Source/NoteTools.cpp
-    Source/Notation.cpp
-    Source/Sequencer.cpp
-    Source/SequencerView.cpp
-    Source/UndoHistory.cpp
-    Source/Spectrogram.cpp
-    Source/SpectralEdit.cpp
-    Source/Loudness.cpp
-    Source/Delivery.cpp
-    Source/SoundLibrary.cpp
-    Source/SoundLibraryView.cpp
-    Source/SoundLibraryPreview.cpp
-    Source/SoundCategories.cpp
-    Source/SoundMetadata.cpp
-    Source/Equalizer.cpp
-    Source/GraphicEq.cpp
-    Source/Dynamics.cpp
-    Source/Multiband.cpp
-    Source/Modulation.cpp
-    Source/Reverb.cpp
-    Source/Convolver.cpp
-    Source/BuiltInEffects.cpp
-    Source/SwarmGuitar.cpp
-    Source/SwarmGuitarPresets.cpp
-    Source/DrumMaps.cpp
-    Source/SwarmGuitarEditor.cpp
-    Source/Sampler.cpp
-    Source/SamplerEditor.cpp
-    Source/SamplerTrack.cpp
-    Source/DrumMachine.cpp
-    Source/DrumPadEffects.cpp
-    Source/DrumMachineEditor.cpp
-    Source/DrumPadEffectsView.cpp
-    Source/BatteryKit.cpp
-    Source/MaschineKit.cpp
-    Source/MpcKit.cpp
-    Source/Sf2Import.cpp
-    Source/MassiveXImport.cpp
-    Source/DrumKitImport.cpp
-    Source/EffectPresets.cpp
-    Source/FactoryPresets.cpp
-    Source/ParametricEq.cpp
-    Source/EqDrawing.cpp
-    Source/DynamicEq.cpp
-    Source/Oversampling.cpp
-    Source/Exciter.cpp
-    Source/Maximizer.cpp
-    Source/TransientShaper.cpp
-    Source/MatchEq.cpp
-    Source/TonalBalance.cpp
-    Source/Statistics.cpp
-    Source/TimeFormat.cpp
-    Source/Dither.cpp
-    Source/DialogueIsolation.cpp
-    Source/AdaptiveDenoise.cpp
-    Source/Plosive.cpp
-    Source/Breath.cpp
-    Source/Spill.cpp
-    Source/WowFlutter.cpp
-    Source/SpectralRecovery.cpp
-    Source/Rebalance.cpp
-    Source/Ambience.cpp
-    Source/DialogueContour.cpp
-    Source/Azimuth.cpp
-    Source/CodecPreview.cpp
-    Source/NoiseReduction.cpp
-    Source/Dereverb.cpp
-    Source/CentreChannel.cpp
-    Source/PhaseCorrection.cpp
-    Source/PitchCorrection.cpp
-    Source/PitchEditor.cpp
-    Source/NoteEditor.cpp
-    Source/MidiInput.cpp
-    Source/InstrumentKeys.cpp
-    Source/AuditionPatterns.cpp
-    Source/MidiOut.cpp
-    Source/ControlSurface.cpp
-    Source/TempoFollow.cpp
-    Source/ClipEffects.cpp
-    Source/ClipEffectsPanel.cpp
-    Source/CrossfadePanel.cpp
-    Source/SoundDesign.cpp
-    Source/Picture.cpp
-    Source/FitTempoPanel.cpp
-    Source/MixScenes.cpp
-    Source/HardwareInsert.cpp
-    Source/Leveller.cpp
-    Source/Scrubber.cpp
-    Source/ClickRepair.cpp
-    Source/Session.cpp
-    Source/SessionMixer.cpp
-    Source/TrackEffects.cpp
-    Source/RackCopy.cpp
-    Source/Recorder.cpp
-    Source/SessionCollect.cpp
-    Source/SessionNotes.cpp
-    Source/LoadReadout.cpp
-    Source/SessionRecovery.cpp
-    Source/Resume.cpp
-    Source/KeyShortcuts.cpp
-    Source/AuditionPreview.cpp
-    Source/WindowPlaces.cpp
-    Source/Dock.cpp
-    Source/EditorBar.cpp
-    Source/TrackTools.cpp
-    Source/Navigation.cpp
-    Source/Restoration.cpp
-    Source/Generator.cpp
-    Source/Instrument.cpp
-    Source/LossyFiles.cpp
-    Source/AacWriter.cpp
-    Source/Mp4File.cpp
-    Source/MediaFoundation.cpp
-    Source/M4aFormat.cpp
-    Source/PacketReader.cpp
-    Source/Ffmpeg.cpp
-    Source/FileInfo.cpp
-    Source/OpenFiles.cpp
-    Source/SettingsPanel.cpp
-    Source/LevelsPanel.cpp
-    Source/Analysis.cpp
-    Source/Theme.cpp
-    Source/SoundControls.cpp
-    Source/WaveTables.cpp
-    Source/WaveSynth.cpp
-    Source/CreativeEffects.cpp
-    Source/MidiEffects.cpp
-    Source/AudioToMidi.cpp
-    Source/SfzImport.cpp
-    Source/TrackModulators.cpp
-    Source/ClapHost.cpp
-    Source/WaveSynthFavourites.cpp
-    Source/SignalConsole.cpp
-    Source/SignalConsoleView.cpp
-    Source/Decrypt.cpp
-    Source/DecryptView.cpp
-    Source/DecryptPatches.cpp
-    Source/DecryptedView.cpp
-    Source/WaveSynthPatches.cpp
-    Source/WaveSynthPatchBank.cpp
-    Source/WaveSynthPatchBank2.cpp
-    Source/WaveSynthPatchesLayered.cpp
-    Source/WaveSynthPatchesLayeredPads.cpp
-    Source/WaveSynthPatchesLayeredSequences.cpp
-    Source/WaveSynthPatchesLayeredStabs.cpp
-    Source/WaveSynthPatchesLayeredPlucks.cpp
-    Source/WaveSynthPatchesLayeredHits.cpp
-    Source/WaveSynthPatchesLayeredRisers.cpp
-    Source/WaveSynthPatchesComplex.cpp
-    Source/WaveSynthEditor.cpp
-    Source/FileFades.cpp
-    Source/FileChecks.cpp
-    Source/LoadingScreen.cpp
-    Source/TransportBar.cpp
-    Source/WaveformView.cpp
-    Source/SessionOverview.cpp
-    Source/TimeViewStrip.cpp
-    Source/FileOverview.cpp
-    Source/SessionRecording.cpp
-    Source/Bounce.cpp
-    Source/ClipList.cpp
-    Source/MarkerTable.cpp
-    Source/ClipProperties.cpp
-    Source/TrackInspector.cpp
-    Source/PluginScanner.cpp
-    Source/PluginCatalogue.cpp
-    Source/MixerView.cpp
-    Source/SurroundPad.cpp
-    Source/RackView.cpp
-    Source/MultitrackView.cpp
-    Source/Guide.cpp
-    Source/GuideView.cpp
-    Source/Home.cpp)
+    Tests/AiEval.cpp)
 # Plug-in bundles that misbehave on purpose, for the scan tests (see Tests/TestBundle.cpp).
 # On Windows each is a .vst3 DLL; the generator expression keeps multi-config builds from adding a
 # configuration folder. IntelOnlyBundle there is a bundle folder holding only 32-bit (x86-win) code.
@@ -877,15 +673,9 @@ endif()
 
 # An LV2 effect for the LV2 hosting tests (LV2 is hosted on the Mac and Linux): a bundle folder holding its Turtle files and module.
 if(NOT WIN32)
-    if(TORQWAVE_JUCE_DIR)
-        set(torqwave_lv2_sdk "${TORQWAVE_JUCE_DIR}/modules/juce_audio_processors_headless/format_types/LV2_SDK/lv2")
-    else()
-        set(torqwave_lv2_sdk "${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/LV2_SDK/lv2")
-    endif()
-
     set(test_lv2_bundle "${CMAKE_BINARY_DIR}/TestBundles/TorqwaveTestGain.lv2")
     add_library(TorqwaveTestGain MODULE Tests/TestLv2Gain/TestLv2Gain.c)
-    target_include_directories(TorqwaveTestGain PRIVATE "${torqwave_lv2_sdk}")
+    target_include_directories(TorqwaveTestGain PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/TorqCore/include/tq/abi")
     set_target_properties(TorqwaveTestGain PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden
                           LIBRARY_OUTPUT_DIRECTORY "$<1:${test_lv2_bundle}>")
 
@@ -908,39 +698,11 @@ target_compile_definitions(HangingBundle PRIVATE TEST_BUNDLE_HANGS=1)
 target_compile_definitions(CrashingBundle PRIVATE TEST_BUNDLE_CRASHES=1)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_TEST_BUNDLES="${CMAKE_BINARY_DIR}/TestBundles")
 
-get_target_property(torqwave_defs Torqwave COMPILE_DEFINITIONS)
-target_compile_definitions(TorqwaveTests PRIVATE ${torqwave_defs} JUCE_MODAL_LOOPS_PERMITTED=1)
 add_dependencies(TorqwaveTests Torqwave)
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_APP_EXECUTABLE="$<TARGET_FILE:Torqwave>")
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_include_directories(TorqwaveTests PRIVATE ${TORQWAVE_STAMP_DIR})
 
-if(WIN32)
-    target_link_libraries(TorqwaveTests PRIVATE mfplat mfuuid wmcodecdspuuid delayimp)
-    target_link_options(TorqwaveTests PRIVATE /DELAYLOAD:mfplat.dll)
-endif()
-target_link_libraries(TorqwaveTests PRIVATE
-    TorqwaveArt
-    TorqwavePresets
-    TorqwaveSamples
-    TorqwaveGuide
-    TorqwaveLame
-    TorqwaveStretch
-    TorqwaveClap
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    juce::juce_dsp
-    juce::juce_video
-    TorqwaveSqlite
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_warning_flags)
-
-# JUCE writes each target's Windows version resource (its .rc, from the version) once and never again:
-# its rule doesn't depend on the version, so a build folder made at an older version kept stamping
-# that version into the program's file properties. Removed at each configure, it is made again.
-if(WIN32)
-    foreach(rc_target IN ITEMS Torqwave TorqwaveTests)
-        get_target_property(rc_dir ${rc_target} JUCE_GENERATED_SOURCES_DIRECTORY)
-        file(REMOVE "${rc_dir}/${rc_target}_resources.rc")
-    endforeach()
+target_link_libraries(TorqwaveTests PRIVATE TorqwaveLib)
+if(MSVC)
+    target_link_options(TorqwaveTests PRIVATE /STACK:8388608)
 endif()

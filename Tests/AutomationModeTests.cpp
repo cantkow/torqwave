@@ -1,7 +1,7 @@
 // Levels are checked against what the mixer itself computes.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/Bounce.h"
@@ -17,36 +17,36 @@ namespace
     using TestUtils::check;
 
     constexpr double rate = 48000.0;
-    constexpr juce::int64 back = 4800;   // MultitrackView::returnSeconds at 48 kHz
+    constexpr torq::int64 back = 4800;   // MultitrackView::returnSeconds at 48 kHz
 
     AudioDocument::Snapshot level (int frames, float value)
     {
-        juce::AudioBuffer<float> b (1, frames);
-        juce::FloatVectorOperations::fill (b.getWritePointer (0), value, frames);
+        torq::AudioBuffer<float> b (1, frames);
+        torq::FloatVectorOperations::fill (b.getWritePointer (0), value, frames);
         return AudioEdits::fromBuffer (std::move (b));
     }
 
-    juce::AudioBuffer<float> mix (const SessionState& s, juce::int64 start = 0, int frames = 4096)
+    torq::AudioBuffer<float> mix (const SessionState& s, torq::int64 start = 0, int frames = 4096)
     {
         SessionMixer::Buffers buffers;
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         out.clear();
         SessionMixer::render (s, start, out, 0, frames, buffers);
         return out;
     }
 
-    float maxDifference (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float maxDifference (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         auto most = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                most = juce::jmax (most, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                most = torq::jmax (most, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
 
         return most;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
@@ -64,12 +64,12 @@ namespace
         s.addTrack().gainDb = -6.0f;
         s.addTrack();
         s.addBus();
-        SessionEdits::addClip (s, 0, juce::File ("/takes/a.wav"), level (9000, 0.5f), 0);
-        SessionEdits::addClip (s, 1, juce::File ("/takes/b.wav"), level (9000, 0.25f), 0);
+        SessionEdits::addClip (s, 0, torq::File ("/takes/a.wav"), level (9000, 0.5f), 0);
+        SessionEdits::addClip (s, 1, torq::File ("/takes/b.wav"), level (9000, 0.25f), 0);
         return s;
     }
 
-    void testModel (juce::AudioFormatManager& formats)
+    void testModel (torq::AudioFormatManager& formats)
     {
         auto s = twoTracks();
         const auto a = s.tracks[0].id;
@@ -107,7 +107,7 @@ namespace
         for (auto& t : toSave.tracks)
             t.clips.clear();   // no audio files to save
 
-        const auto file = juce::File::createTempFile ("tqsession");
+        const auto file = torq::File::createTempFile ("tqsession");
         const auto error = SessionFile::save (toSave, file);
         const auto loaded = SessionFile::load (file, formats);
         check (all && error.isEmpty() && loaded.state.tracks[0].automationMode == AutomationMode::write
@@ -117,11 +117,11 @@ namespace
     }
 
     /** The buttons in a component and its children whose text is this. */
-    int buttonsSaying (juce::Component& c, const juce::String& text)
+    int buttonsSaying (torq::Component& c, const torq::String& text)
     {
         auto n = 0;
 
-        if (auto* b = dynamic_cast<juce::TextButton*> (&c); b != nullptr && b->isVisible() && b->getButtonText() == text)
+        if (auto* b = dynamic_cast<torq::TextButton*> (&c); b != nullptr && b->isVisible() && b->getButtonText() == text)
             ++n;
 
         for (auto* child : c.getChildren())
@@ -136,8 +136,8 @@ namespace
         const auto a = initial.tracks[0].id, b = initial.tracks[1].id;
         engine.session.reset (initial, {});
         MultitrackView view (engine);
-        const auto track = [&] (juce::uint32 id) { return *engine.session.getState()->findTrack (id); };
-        const auto volume = [&] (juce::uint32 id, juce::int64 frame) { return track (id).valueAt (AutomationParameter::volume, frame); };
+        const auto track = [&] (torq::uint32 id) { return *engine.session.getState()->findTrack (id); };
+        const auto volume = [&] (torq::uint32 id, torq::int64 frame) { return track (id).valueAt (AutomationParameter::volume, frame); };
 
         // Off and Read: a control moved while playing writes nothing.
         view.setAutomationMode (a, AutomationMode::read);
@@ -235,9 +235,9 @@ namespace
         player.setMode (DocumentPlayerProcessor::Mode::session);
         player.play (4800, -1);
         const auto first = player.getPositionFrames();
-        fader->setValue (-20.0, juce::sendNotificationSync);
+        fader->setValue (-20.0, torq::sendNotificationSync);
         player.setPositionFrames (first + 9600);
-        fader->setValue (-30.0, juce::sendNotificationSync);
+        fader->setValue (-30.0, torq::sendNotificationSync);
         const auto underWay = view.isAutomationPassUnderWay (a, AutomationParameter::volume);
         fader->onDragEnd();
         player.pause();
@@ -252,7 +252,7 @@ namespace
         view.setAutomationMode (0, AutomationMode::read);
     }
 
-    void testVca (juce::AudioFormatManager& formats)
+    void testVca (torq::AudioFormatManager& formats)
     {
         auto s = twoTracks();
         const auto a = s.tracks[0].id, b = s.tracks[1].id, bus = s.tracks[2].id;
@@ -273,7 +273,7 @@ namespace
         SessionEdits::setEnvelope (ramp, a, AutomationParameter::volume, { { { 0, -26.0f }, { 4096, -6.0f } } });
         const auto rampDifference = maxDifference (mix (s), mix (ramp));
         check (rampDifference < 1.0e-6f, "VCA faders: its envelope moves its members' levels as theirs would (largest difference "
-                                             + juce::String (rampDifference, 9) + ")");
+                                             + torq::String (rampDifference, 9) + ")");
 
         // Off ignores it; a pan envelope isn't taken.
         SessionEdits::setAutomationMode (s, vca, AutomationMode::off);
@@ -313,7 +313,7 @@ namespace
         for (auto& t : s.tracks)
             t.clips.clear();
 
-        const auto file = juce::File::createTempFile ("tqsession");
+        const auto file = torq::File::createTempFile ("tqsession");
         const auto error = SessionFile::save (s, file);
         const auto loaded = SessionFile::load (file, formats);
         const auto& got = loaded.state;

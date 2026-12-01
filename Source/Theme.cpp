@@ -4,7 +4,7 @@ namespace Theme
 {
 namespace
 {
-    juce::Colour c (juce::uint32 argb)    { return juce::Colour (argb); }
+    torq::Colour c (torq::uint32 argb)    { return torq::Colour (argb); }
 
     Palette dark()
     {
@@ -147,14 +147,14 @@ namespace
     }
 
     // Each accent in three tones: for dark themes, light ones and high contrast.
-    struct AccentTones { const char* name; juce::uint32 dark, light, high; };
+    struct AccentTones { const char* name; torq::uint32 dark, light, high; };
     constexpr AccentTones accents[] { { "Blue",   0xff4a9fe0, 0xff0969da, 0xff5cb8ff },
                                       { "Teal",   0xff2fb8a6, 0xff0b7a6e, 0xff3fe0c8 },
                                       { "Orange", 0xffe8893a, 0xffb4540a, 0xffffa24d },
                                       { "Violet", 0xffa47ae8, 0xff7a46c9, 0xffc39bff } };
 
     // The waveform colours to choose from, in two tones: for dark themes (High Contrast too) and light ones.
-    struct WaveformTones { const char* name; juce::uint32 dark, light; };
+    struct WaveformTones { const char* name; torq::uint32 dark, light; };
     constexpr WaveformTones waveforms[] { { "Green", 0xff6cc04a, 0xff3d7a1f },
                                           { "Blue",  0xff5aa8f0, 0xff1f66b8 },
                                           { "Amber", 0xffe8b33a, 0xff8a5a00 },
@@ -179,23 +179,23 @@ namespace
 
     struct Follower
     {
-        juce::Component::SafePointer<juce::Component> component;
+        torq::Component::SafePointer<torq::Component> component;
         int colourId;
-        const juce::Colour* colour;
+        const torq::Colour* colour;
     };
 
     std::vector<Follower>& followers()          { static std::vector<Follower> list; return list; }
     std::vector<LookAndFeel*>& looks()          { static std::vector<LookAndFeel*> list; return list; }
 }
 
-juce::StringArray themeNames()
+torq::StringArray themeNames()
 {
     return { "Dark", "Darker", "Slate", "Charcoal", "Studio", "Midnight", "Light", "Paper", "Fog", "High Contrast" };
 }
 
-juce::StringArray waveformNames()
+torq::StringArray waveformNames()
 {
-    juce::StringArray names { "Theme" };
+    torq::StringArray names { "Theme" };
 
     for (auto& w : waveforms)
         names.add (w.name);
@@ -203,9 +203,9 @@ juce::StringArray waveformNames()
     return names;
 }
 
-juce::StringArray accentNames()
+torq::StringArray accentNames()
 {
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto& a : accents)
         names.add (a.name);
@@ -213,7 +213,7 @@ juce::StringArray accentNames()
     return names;
 }
 
-Palette make (const juce::String& theme, const juce::String& accentName, const juce::String& waveformName)
+Palette make (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName)
 {
     auto p = theme == "Darker" ? darker() : theme == "Slate" ? slate() : theme == "Charcoal" ? charcoal() : theme == "Midnight" ? midnight()
            : theme == "Studio" ? studio() : theme == "Light" ? light() : theme == "Paper" ? paper() : theme == "Fog" ? fog() : theme == "High Contrast" ? highContrast() : dark();
@@ -224,14 +224,14 @@ Palette make (const juce::String& theme, const juce::String& accentName, const j
             tones = &a;
 
     const auto high = p.name == "High Contrast";
-    p.accent = juce::Colour (p.light ? tones->light : high ? tones->high : tones->dark);
-    p.accentLight = p.light ? p.accent.interpolatedWith (juce::Colours::black, 0.15f) : p.accent.interpolatedWith (juce::Colours::white, 0.4f);
+    p.accent = torq::Colour (p.light ? tones->light : high ? tones->high : tones->dark);
+    p.accentLight = p.light ? p.accent.interpolatedWith (torq::Colours::black, 0.15f) : p.accent.interpolatedWith (torq::Colours::white, 0.4f);
     p.accentDeep = p.surface.interpolatedWith (p.accent, p.light ? 0.22f : 0.3f);
     p.selection = p.accent.withAlpha (p.light ? 0.22f : 0.35f);
 
     for (auto& w : waveforms)
         if (waveformName == w.name)
-            p.waveform = juce::Colour (p.light ? w.light : w.dark);
+            p.waveform = torq::Colour (p.light ? w.light : w.dark);
 
     return p;
 }
@@ -254,13 +254,13 @@ void apply (const Palette& p)
     for (auto& f : list)
         f.component->setColour (f.colourId, *f.colour);
 
-    auto& desktop = juce::Desktop::getInstance();
+    auto& desktop = torq::Desktop::getInstance();
 
     for (int i = 0; i < desktop.getNumComponents(); ++i)
     {
         auto* window = desktop.getComponent (i);
 
-        if (auto* resizable = dynamic_cast<juce::ResizableWindow*> (window))
+        if (auto* resizable = dynamic_cast<torq::ResizableWindow*> (window))
             resizable->setBackgroundColour (base);
 
         window->sendLookAndFeelChange();   // views drop images drawn in the old colours
@@ -268,17 +268,17 @@ void apply (const Palette& p)
     }
 }
 
-void follow (juce::Component& component, int colourId, const juce::Colour& themeColour)
+void follow (torq::Component& component, int colourId, const torq::Colour& themeColour)
 {
     component.setColour (colourId, themeColour);
     followers().push_back ({ &component, colourId, &themeColour });
 }
 
-double contrast (juce::Colour a, juce::Colour b)
+double contrast (torq::Colour a, torq::Colour b)
 {
-    const auto luminance = [] (juce::Colour c)
+    const auto luminance = [] (torq::Colour c)
     {
-        const auto channel = [] (juce::uint8 v)
+        const auto channel = [] (torq::uint8 v)
         {
             const auto s = v / 255.0;
             return s <= 0.04045 ? s / 12.92 : std::pow ((s + 0.055) / 1.055, 2.4);
@@ -288,7 +288,7 @@ double contrast (juce::Colour a, juce::Colour b)
     };
 
     const auto la = luminance (a), lb = luminance (b);
-    return (juce::jmax (la, lb) + 0.05) / (juce::jmin (la, lb) + 0.05);
+    return (torq::jmax (la, lb) + 0.05) / (torq::jmin (la, lb) + 0.05);
 }
 
 LookAndFeel::LookAndFeel()
@@ -315,65 +315,65 @@ void LookAndFeel::refresh()
                        selection,       // highlighted fill
                        text });         // menu text
 
-    setColour (juce::ResizableWindow::backgroundColourId, base);
-    setColour (juce::DocumentWindow::backgroundColourId, base);
-    setColour (juce::TextButton::buttonColourId, raised);
-    setColour (juce::TextButton::buttonOnColourId, accentDeep);
-    setColour (juce::TextButton::textColourOffId, text);
-    setColour (juce::TextButton::textColourOnId, textStrong);
-    setColour (juce::ComboBox::backgroundColourId, raised);
-    setColour (juce::ComboBox::outlineColourId, lineStrong);
-    setColour (juce::ComboBox::arrowColourId, dimText);
-    setColour (juce::ComboBox::textColourId, text);
-    setColour (juce::TextEditor::backgroundColourId, inset);
-    setColour (juce::TextEditor::outlineColourId, line);
-    setColour (juce::TextEditor::focusedOutlineColourId, accent);
-    setColour (juce::TextEditor::textColourId, text);
-    setColour (juce::TextEditor::highlightColourId, selection);
-    setColour (juce::CaretComponent::caretColourId, accent);
-    setColour (juce::Label::textColourId, text);
-    setColour (juce::ListBox::backgroundColourId, surface);
-    setColour (juce::ListBox::textColourId, text);
-    setColour (juce::ListBox::outlineColourId, line);
-    setColour (juce::ScrollBar::thumbColourId, lineStrong);
-    setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
-    setColour (juce::Slider::thumbColourId, text);
-    setColour (juce::Slider::trackColourId, accent);
-    setColour (juce::Slider::backgroundColourId, inset);
-    setColour (juce::Slider::rotarySliderFillColourId, accent);
-    setColour (juce::Slider::rotarySliderOutlineColourId, line);
-    setColour (juce::Slider::textBoxBackgroundColourId, inset);
-    setColour (juce::Slider::textBoxOutlineColourId, line);
-    setColour (juce::Slider::textBoxTextColourId, text);
-    setColour (juce::ToggleButton::textColourId, text);
-    setColour (juce::ToggleButton::tickColourId, accent);
-    setColour (juce::ToggleButton::tickDisabledColourId, faintText);
-    setColour (juce::PopupMenu::backgroundColourId, surface);
-    setColour (juce::PopupMenu::textColourId, text);
-    setColour (juce::PopupMenu::headerTextColourId, dimText);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, accentDeep);
-    setColour (juce::PopupMenu::highlightedTextColourId, textStrong);
-    setColour (juce::TooltipWindow::backgroundColourId, raised);
-    setColour (juce::TooltipWindow::textColourId, text);
-    setColour (juce::TooltipWindow::outlineColourId, lineStrong);
-    setColour (juce::AlertWindow::backgroundColourId, surface);
-    setColour (juce::AlertWindow::textColourId, text);
-    setColour (juce::AlertWindow::outlineColourId, line);
-    setColour (juce::TableHeaderComponent::backgroundColourId, raised);
-    setColour (juce::TableHeaderComponent::textColourId, dimText);
-    setColour (juce::TableHeaderComponent::outlineColourId, line);
-    setColour (juce::TableHeaderComponent::highlightColourId, hover);
-    setColour (juce::GroupComponent::outlineColourId, line);
-    setColour (juce::GroupComponent::textColourId, dimText);
-    setColour (juce::TabbedButtonBar::tabOutlineColourId, line);
-    setColour (juce::TabbedComponent::backgroundColourId, base);
-    setColour (juce::TabbedComponent::outlineColourId, line);
-    setColour (juce::HyperlinkButton::textColourId, accent);
-    setColour (juce::ProgressBar::backgroundColourId, inset);
-    setColour (juce::ProgressBar::foregroundColourId, accent);
+    setColour (torq::ResizableWindow::backgroundColourId, base);
+    setColour (torq::DocumentWindow::backgroundColourId, base);
+    setColour (torq::TextButton::buttonColourId, raised);
+    setColour (torq::TextButton::buttonOnColourId, accentDeep);
+    setColour (torq::TextButton::textColourOffId, text);
+    setColour (torq::TextButton::textColourOnId, textStrong);
+    setColour (torq::ComboBox::backgroundColourId, raised);
+    setColour (torq::ComboBox::outlineColourId, lineStrong);
+    setColour (torq::ComboBox::arrowColourId, dimText);
+    setColour (torq::ComboBox::textColourId, text);
+    setColour (torq::TextEditor::backgroundColourId, inset);
+    setColour (torq::TextEditor::outlineColourId, line);
+    setColour (torq::TextEditor::focusedOutlineColourId, accent);
+    setColour (torq::TextEditor::textColourId, text);
+    setColour (torq::TextEditor::highlightColourId, selection);
+    setColour (torq::CaretComponent::caretColourId, accent);
+    setColour (torq::Label::textColourId, text);
+    setColour (torq::ListBox::backgroundColourId, surface);
+    setColour (torq::ListBox::textColourId, text);
+    setColour (torq::ListBox::outlineColourId, line);
+    setColour (torq::ScrollBar::thumbColourId, lineStrong);
+    setColour (torq::ScrollBar::trackColourId, torq::Colours::transparentBlack);
+    setColour (torq::Slider::thumbColourId, text);
+    setColour (torq::Slider::trackColourId, accent);
+    setColour (torq::Slider::backgroundColourId, inset);
+    setColour (torq::Slider::rotarySliderFillColourId, accent);
+    setColour (torq::Slider::rotarySliderOutlineColourId, line);
+    setColour (torq::Slider::textBoxBackgroundColourId, inset);
+    setColour (torq::Slider::textBoxOutlineColourId, line);
+    setColour (torq::Slider::textBoxTextColourId, text);
+    setColour (torq::ToggleButton::textColourId, text);
+    setColour (torq::ToggleButton::tickColourId, accent);
+    setColour (torq::ToggleButton::tickDisabledColourId, faintText);
+    setColour (torq::PopupMenu::backgroundColourId, surface);
+    setColour (torq::PopupMenu::textColourId, text);
+    setColour (torq::PopupMenu::headerTextColourId, dimText);
+    setColour (torq::PopupMenu::highlightedBackgroundColourId, accentDeep);
+    setColour (torq::PopupMenu::highlightedTextColourId, textStrong);
+    setColour (torq::TooltipWindow::backgroundColourId, raised);
+    setColour (torq::TooltipWindow::textColourId, text);
+    setColour (torq::TooltipWindow::outlineColourId, lineStrong);
+    setColour (torq::AlertWindow::backgroundColourId, surface);
+    setColour (torq::AlertWindow::textColourId, text);
+    setColour (torq::AlertWindow::outlineColourId, line);
+    setColour (torq::TableHeaderComponent::backgroundColourId, raised);
+    setColour (torq::TableHeaderComponent::textColourId, dimText);
+    setColour (torq::TableHeaderComponent::outlineColourId, line);
+    setColour (torq::TableHeaderComponent::highlightColourId, hover);
+    setColour (torq::GroupComponent::outlineColourId, line);
+    setColour (torq::GroupComponent::textColourId, dimText);
+    setColour (torq::TabbedButtonBar::tabOutlineColourId, line);
+    setColour (torq::TabbedComponent::backgroundColourId, base);
+    setColour (torq::TabbedComponent::outlineColourId, line);
+    setColour (torq::HyperlinkButton::textColourId, accent);
+    setColour (torq::ProgressBar::backgroundColourId, inset);
+    setColour (torq::ProgressBar::foregroundColourId, accent);
 }
 
-void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
+void LookAndFeel::drawButtonBackground (torq::Graphics& g, torq::Button& button, const torq::Colour& backgroundColour,
                                         bool highlighted, bool down)
 {
     const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
@@ -392,104 +392,105 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
     g.fillRoundedRectangle (r, radius);
 
     // A button that is on has the accent's edge; others a quiet one, a little brighter under the mouse.
-    const auto usesThemeOn = backgroundColour == findColour (juce::TextButton::buttonOnColourId);
+    const auto usesThemeOn = backgroundColour == findColour (torq::TextButton::buttonOnColourId);
     g.setColour (on ? (usesThemeOn ? accent : backgroundColour.brighter (0.3f)) : highlighted ? lineStrong.brighter (0.15f) : lineStrong);
     g.drawRoundedRectangle (r, radius, 1.0f);
 }
 
-juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
+torq::Font LookAndFeel::getTextButtonFont (torq::TextButton&, int buttonHeight)
 {
-    return juce::FontOptions (juce::jmin (labelText, (float) buttonHeight * 0.55f));
+    return torq::FontOptions (torq::jmin (labelText, (float) buttonHeight * 0.55f));
 }
 
-void LookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
+void LookAndFeel::drawComboBox (torq::Graphics& g, int width, int height, bool, int, int, int, int, torq::ComboBox& box)
 {
-    const auto r = juce::Rectangle<int> (width, height).toFloat().reduced (0.5f);
-    g.setColour (box.isMouseOver (true) ? hover : box.findColour (juce::ComboBox::backgroundColourId));
+    const auto r = torq::Rectangle<int> (width, height).toFloat().reduced (0.5f);
+    g.setColour (box.isMouseOver (true) ? hover : box.findColour (torq::ComboBox::backgroundColourId));
     g.fillRoundedRectangle (r, radius);
-    g.setColour (box.hasKeyboardFocus (true) ? accent : box.findColour (juce::ComboBox::outlineColourId));
+    g.setColour (box.hasKeyboardFocus (true) ? accent : box.findColour (torq::ComboBox::outlineColourId));
     g.drawRoundedRectangle (r, radius, 1.0f);
 
     // A small chevron.
-    const auto arrow = juce::Rectangle<float> ((float) width - 22.0f, 0.0f, 12.0f, (float) height).withSizeKeepingCentre (9.0f, 5.0f);
-    juce::Path chevron;
+    const auto arrow = torq::Rectangle<float> ((float) width - 22.0f, 0.0f, 12.0f, (float) height).withSizeKeepingCentre (9.0f, 5.0f);
+    torq::Path chevron;
     chevron.startNewSubPath (arrow.getX(), arrow.getY());
     chevron.lineTo (arrow.getCentreX(), arrow.getBottom());
     chevron.lineTo (arrow.getRight(), arrow.getY());
-    g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 1.0f : 0.4f));
-    g.strokePath (chevron, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (box.findColour (torq::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 1.0f : 0.4f));
+    g.strokePath (chevron, torq::PathStrokeType (1.6f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 }
 
-juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox& box)
+torq::Font LookAndFeel::getComboBoxFont (torq::ComboBox& box)
 {
-    return juce::FontOptions (juce::jmin (labelText, (float) box.getHeight() * 0.55f));
+    return torq::FontOptions (torq::jmin (labelText, (float) box.getHeight() * 0.55f));
 }
 
-void LookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar& bar, int x, int y, int width, int height, bool vertical,
+void LookAndFeel::drawScrollbar (torq::Graphics& g, torq::ScrollBar& bar, int x, int y, int width, int height, bool vertical,
                                  int thumbStart, int thumbSize, bool mouseOver, bool down)
 {
-    g.setColour (bar.findColour (juce::ScrollBar::trackColourId));
+    const auto track = bar.findColour (torq::ScrollBar::trackColourId);
+    g.setColour (track.isTransparent() ? overlay.withAlpha (0.04f) : track);
     g.fillRect (x, y, width, height);
 
     if (thumbSize <= 0)
         return;
 
-    auto thumb = vertical ? juce::Rectangle<int> (x, thumbStart, width, thumbSize) : juce::Rectangle<int> (thumbStart, y, thumbSize, height);
+    auto thumb = vertical ? torq::Rectangle<int> (x, thumbStart, width, thumbSize) : torq::Rectangle<int> (thumbStart, y, thumbSize, height);
     const auto across = (float) (vertical ? width : height);
-    const auto thick = mouseOver || down ? across * 0.7f : across * 0.5f;
-    const auto shaped = vertical ? thumb.toFloat().withSizeKeepingCentre (thick, (float) thumb.getHeight() - 2.0f)
-                                 : thumb.toFloat().withSizeKeepingCentre ((float) thumb.getWidth() - 2.0f, thick);
-    const auto colour = bar.findColour (juce::ScrollBar::thumbColourId);
-    g.setColour (down ? colour.brighter (0.3f) : mouseOver ? colour.brighter (0.15f) : colour);
+    const auto thick = mouseOver || down ? across * 0.78f : across * 0.62f;
+    const auto shaped = vertical ? thumb.toFloat().withSizeKeepingCentre (thick, torq::jmax (12.0f, (float) thumb.getHeight() - 2.0f))
+                                 : thumb.toFloat().withSizeKeepingCentre (torq::jmax (12.0f, (float) thumb.getWidth() - 2.0f), thick);
+    const auto colour = bar.findColour (torq::ScrollBar::thumbColourId);
+    g.setColour (down ? colour.brighter (0.55f) : mouseOver ? colour.brighter (0.38f) : colour.brighter (0.22f));
     g.fillRoundedRectangle (shaped, thick * 0.5f);
 }
 
-void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+void LookAndFeel::drawPopupMenuBackground (torq::Graphics& g, int width, int height)
 {
-    g.fillAll (findColour (juce::PopupMenu::backgroundColourId));
+    g.fillAll (findColour (torq::PopupMenu::backgroundColourId));
     g.setColour (line);
     g.drawRect (0, 0, width, height);
 }
 
-void LookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& tip, int width, int height)
+void LookAndFeel::drawTooltip (torq::Graphics& g, const torq::String& tip, int width, int height)
 {
-    const auto r = juce::Rectangle<int> (width, height).toFloat();
-    g.setColour (findColour (juce::TooltipWindow::backgroundColourId));
+    const auto r = torq::Rectangle<int> (width, height).toFloat();
+    g.setColour (findColour (torq::TooltipWindow::backgroundColourId));
     g.fillRoundedRectangle (r, radius);
-    g.setColour (findColour (juce::TooltipWindow::outlineColourId));
+    g.setColour (findColour (torq::TooltipWindow::outlineColourId));
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
-    g.setColour (findColour (juce::TooltipWindow::textColourId));
-    g.setFont (juce::FontOptions (bodyText));
-    g.drawFittedText (tip, juce::Rectangle<int> (width, height).reduced (gap, 4), juce::Justification::centredLeft, 6);
+    g.setColour (findColour (torq::TooltipWindow::textColourId));
+    g.setFont (torq::FontOptions (bodyText));
+    g.drawFittedText (tip, torq::Rectangle<int> (width, height).reduced (gap, 4), torq::Justification::centredLeft, 6);
 }
 
-juce::Rectangle<int> LookAndFeel::getTooltipBounds (const juce::String& tip, juce::Point<int> screenPos, juce::Rectangle<int> parentArea)
+torq::Rectangle<int> LookAndFeel::getTooltipBounds (const torq::String& tip, torq::Point<int> screenPos, torq::Rectangle<int> parentArea)
 {
-    juce::AttributedString s;
-    s.append (tip, juce::FontOptions (bodyText), text);
-    juce::TextLayout layout;
+    torq::AttributedString s;
+    s.append (tip, torq::FontOptions (bodyText), text);
+    torq::TextLayout layout;
     layout.createLayoutWithBalancedLineLengths (s, 360.0f);
     const auto w = (int) std::ceil (layout.getWidth()) + gap * 2 + 2;
     const auto h = (int) std::ceil (layout.getHeight()) + 10;
 
-    return juce::Rectangle<int> (screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
+    return torq::Rectangle<int> (screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
                                  screenPos.y > parentArea.getCentreY() ? screenPos.y - (h + 6) : screenPos.y + 6, w, h)
         .constrainedWithin (parentArea);
 }
 
-void LookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
+void LookAndFeel::fillTextEditorBackground (torq::Graphics& g, int width, int height, torq::TextEditor& editor)
 {
-    g.setColour (editor.findColour (juce::TextEditor::backgroundColourId));
-    g.fillRoundedRectangle (juce::Rectangle<int> (width, height).toFloat(), radius);
+    g.setColour (editor.findColour (torq::TextEditor::backgroundColourId));
+    g.fillRoundedRectangle (torq::Rectangle<int> (width, height).toFloat(), radius);
 }
 
-void LookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
+void LookAndFeel::drawTextEditorOutline (torq::Graphics& g, int width, int height, torq::TextEditor& editor)
 {
     if (! editor.isEnabled())
         return;
 
     const auto focused = editor.hasKeyboardFocus (true) && ! editor.isReadOnly();
-    g.setColour (editor.findColour (focused ? juce::TextEditor::focusedOutlineColourId : juce::TextEditor::outlineColourId));
-    g.drawRoundedRectangle (juce::Rectangle<int> (width, height).toFloat().reduced (0.5f), radius, focused ? 1.5f : 1.0f);
+    g.setColour (editor.findColour (focused ? torq::TextEditor::focusedOutlineColourId : torq::TextEditor::outlineColourId));
+    g.drawRoundedRectangle (torq::Rectangle<int> (width, height).toFloat().reduced (0.5f), radius, focused ? 1.5f : 1.0f);
 }
 }

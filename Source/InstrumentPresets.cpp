@@ -2,29 +2,29 @@
 
 namespace InstrumentPresets
 {
-    Store::Store (juce::File f) : folder (std::move (f)) {}
+    Store::Store (torq::File f) : folder (std::move (f)) {}
 
-    juce::File Store::folderFor (const juce::PluginDescription& d) const
+    torq::File Store::folderFor (const torq::PluginDescription& d) const
     {
-        return folder.getChildFile (juce::File::createLegalFileName (d.manufacturerName + " " + d.name + " (" + d.pluginFormatName + ")"));
+        return folder.getChildFile (torq::File::createLegalFileName (d.manufacturerName + " " + d.name + " (" + d.pluginFormatName + ")"));
     }
 
-    juce::File Store::fileFor (const juce::PluginDescription& d, const juce::String& name) const
+    torq::File Store::fileFor (const torq::PluginDescription& d, const torq::String& name) const
     {
         // A name differing only in case is the same preset.
-        for (auto& f : folderFor (d).findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
-            if (auto xml = juce::XmlDocument::parse (f); xml != nullptr && xml->getStringAttribute ("name").equalsIgnoreCase (name.trim()))
+        for (auto& f : folderFor (d).findChildFiles (torq::File::findFiles, false, torq::String ("*") + extension))
+            if (auto xml = torq::XmlDocument::parse (f); xml != nullptr && xml->getStringAttribute ("name").equalsIgnoreCase (name.trim()))
                 return f;
 
-        return folderFor (d).getChildFile (juce::File::createLegalFileName (name.trim()) + extension);
+        return folderFor (d).getChildFile (torq::File::createLegalFileName (name.trim()) + extension);
     }
 
-    juce::StringArray Store::getNames (const juce::PluginDescription& d) const
+    torq::StringArray Store::getNames (const torq::PluginDescription& d) const
     {
-        juce::StringArray names;
+        torq::StringArray names;
 
-        for (auto& f : folderFor (d).findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
-            if (auto xml = juce::XmlDocument::parse (f); xml != nullptr && xml->hasTagName ("INSTRUMENTPRESET"))
+        for (auto& f : folderFor (d).findChildFiles (torq::File::findFiles, false, torq::String ("*") + extension))
+            if (auto xml = torq::XmlDocument::parse (f); xml != nullptr && xml->hasTagName ("INSTRUMENTPRESET"))
                 names.addIfNotAlreadyThere (xml->getStringAttribute ("name"), true);
 
         names.removeEmptyStrings();
@@ -32,15 +32,15 @@ namespace InstrumentPresets
         return names;
     }
 
-    std::optional<juce::MemoryBlock> Store::load (const juce::PluginDescription& d, const juce::String& name) const
+    std::optional<torq::MemoryBlock> Store::load (const torq::PluginDescription& d, const torq::String& name) const
     {
         const auto file = fileFor (d, name);
-        const auto xml = juce::XmlDocument::parse (file);
+        const auto xml = torq::XmlDocument::parse (file);
 
         if (xml == nullptr || ! xml->hasTagName ("INSTRUMENTPRESET") || ! xml->getStringAttribute ("name").equalsIgnoreCase (name.trim()))
             return std::nullopt;
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
 
         if (auto* s = xml->getChildByName ("STATE"); s == nullptr || ! state.fromBase64Encoding (s->getAllSubText()))
             return std::nullopt;
@@ -48,12 +48,12 @@ namespace InstrumentPresets
         return state;
     }
 
-    bool Store::save (const juce::PluginDescription& d, const juce::String& name, const juce::MemoryBlock& state)
+    bool Store::save (const torq::PluginDescription& d, const torq::String& name, const torq::MemoryBlock& state)
     {
         if (name.trim().isEmpty())
             return false;
 
-        juce::XmlElement xml ("INSTRUMENTPRESET");
+        torq::XmlElement xml ("INSTRUMENTPRESET");
         xml.setAttribute ("name", name.trim());
         xml.setAttribute ("plugin", d.name);
         xml.setAttribute ("maker", d.manufacturerName);
@@ -64,7 +64,7 @@ namespace InstrumentPresets
         return file.getParentDirectory().createDirectory() && xml.writeTo (file);
     }
 
-    bool Store::remove (const juce::PluginDescription& d, const juce::String& name)
+    bool Store::remove (const torq::PluginDescription& d, const torq::String& name)
     {
         const auto file = fileFor (d, name);
         return file.existsAsFile() && file.deleteFile();
@@ -72,7 +72,7 @@ namespace InstrumentPresets
 
     Store& userStore()
     {
-        static Store store (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+        static Store store (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                                 .getChildFile ("Torqwave").getChildFile ("Instrument Presets"));
         return store;
     }

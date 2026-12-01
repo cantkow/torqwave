@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Session.h"
 
 /** Drum maps saved by name ("Battery: Dark Kit"): a kit's sounds, the key each is on and the
@@ -12,27 +12,27 @@ namespace DrumMaps
     class Store
     {
     public:
-        explicit Store (juce::File folder);
+        explicit Store (torq::File folder);
 
         /** The saved maps' names, in order. */
-        juce::StringArray names() const;
+        torq::StringArray names() const;
 
         /** A map by its name; empty if there is none, or its file isn't one. */
-        std::vector<DrumSound> load (const juce::String& name) const;
+        std::vector<DrumSound> load (const torq::String& name) const;
 
         /** Saves a map under a name (characters a file can't have become spaces), replacing one of
             that name. An empty string, or the reason it couldn't be saved. */
-        juce::String save (const juce::String& name, const std::vector<DrumSound>&) const;
+        torq::String save (const torq::String& name, const std::vector<DrumSound>&) const;
 
-        bool remove (const juce::String& name) const;
+        bool remove (const torq::String& name) const;
 
         /** The name a map is filed under: trimmed, without characters a file name can't have. */
-        static juce::String cleaned (const juce::String& name);
+        static torq::String cleaned (const torq::String& name);
 
     private:
-        juce::File fileFor (const juce::String& name) const;
+        torq::File fileFor (const torq::String& name) const;
 
-        juce::File folder;
+        torq::File folder;
     };
 
     /** The user's own, in Torqwave's application data. */

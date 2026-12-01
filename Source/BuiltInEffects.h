@@ -41,40 +41,40 @@ namespace BuiltInEffects
     constexpr const char* basicDrumsId = "torqwave:basic-drums";
 
     /** The format to add to the app's AudioPluginFormatManager. */
-    std::unique_ptr<juce::AudioPluginFormat> createFormat();
+    std::unique_ptr<torq::AudioPluginFormat> createFormat();
 
     /** Every built-in effect's description. */
-    juce::Array<juce::PluginDescription> getDescriptions();
+    torq::Array<torq::PluginDescription> getDescriptions();
 
     /** Puts every built-in effect into the list (again, if it was already there). */
-    void addTo (juce::KnownPluginList&);
+    void addTo (torq::KnownPluginList&);
 
     /** Sets a float parameter to `plain` exactly when some normalised value gives it, else as near
         as one does (a skewed range can't give every float). */
-    void setExactly (juce::AudioParameterFloat&, float plain);
+    void setExactly (torq::AudioParameterFloat&, float plain);
 
     /** What every built-in effect shares: its description, mono or stereo in and out alike (an
         instrument has no input, and takes MIDI), one program, hosted parameters (so automation and
         sessions find each by its ID), and a saved state of each parameter's plain value (Hz, dB,
         ms, a choice's index, on or off) that restores every value exactly. */
-    class BuiltInEffect : public juce::AudioPluginInstance
+    class BuiltInEffect : public torq::AudioPluginInstance
     {
     public:
-        void fillInPluginDescription (juce::PluginDescription& d) const override   { d = description; }
-        const juce::String getName() const override                  { return description.name; }
+        void fillInPluginDescription (torq::PluginDescription& d) const override   { d = description; }
+        const torq::String getName() const override                  { return description.name; }
         void releaseResources() override                              {}
         bool isBusesLayoutSupported (const BusesLayout&) const override;
         double getTailLengthSeconds() const override                  { return 0.0; }
         bool acceptsMidi() const override                             { return instrument; }
         bool producesMidi() const override                            { return false; }
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         bool hasEditor() const override                               { return true; }
         int getNumPrograms() override                                 { return 1; }
         int getCurrentProgram() override                              { return 0; }
         void setCurrentProgram (int) override                         {}
-        const juce::String getProgramName (int) override              { return {}; }
-        void changeProgramName (int, const juce::String&) override    {}
-        void getStateInformation (juce::MemoryBlock&) override;
+        const torq::String getProgramName (int) override              { return {}; }
+        void changeProgramName (int, const torq::String&) override    {}
+        void getStateInformation (torq::MemoryBlock&) override;
         void setStateInformation (const void*, int) override;
 
         /** True on a thread that is inside a built-in effect's setStateInformation: the values it
@@ -89,7 +89,7 @@ namespace BuiltInEffects
         /** Its parameters as a preset: each one's plain value (a choice's index, 1 or 0 for on or
             off) under its ID; the presets' key is the effect's identifier. */
         EffectPresets::Values getPresetValues() const;
-        juce::String getPresetKey() const                             { return description.fileOrIdentifier; }
+        torq::String getPresetKey() const                             { return description.fileOrIdentifier; }
 
         /** Sets the parameters a preset names (as host changes, each as near as it holds the
             value); ones it doesn't name, and names that aren't parameters, are left alone. */
@@ -97,8 +97,8 @@ namespace BuiltInEffects
 
         /** The groups its automation menus put its parameters in, in menu order, and a parameter's group
             (by ID): none for an effect whose parameters are few enough to list as they are. */
-        virtual juce::StringArray parameterGroups() const                        { return {}; }
-        virtual juce::String parameterGroupOf (const juce::String& /*parameterId*/) const   { return {}; }
+        virtual torq::StringArray parameterGroups() const                        { return {}; }
+        virtual torq::String parameterGroupOf (const torq::String& /*parameterId*/) const   { return {}; }
 
         /** Most channels processLinked takes. */
         static constexpr int mostLinkedChannels = 8;
@@ -106,7 +106,7 @@ namespace BuiltInEffects
         /** Processes every channel of the audio in place as one, where the effect can link them
             (its gain from the loudest of them all, the same gain on each): a 5.1 track's six. False,
             with nothing done, where it can't. Same thread as processBlock. */
-        virtual bool processLinked (juce::AudioBuffer<float>&)        { return false; }
+        virtual bool processLinked (torq::AudioBuffer<float>&)        { return false; }
 
         /** Whether its main input and output can be up to mostLinkedChannels wide (as many
             channels, discrete), processBlock then linking them as processLinked does: how the
@@ -116,25 +116,25 @@ namespace BuiltInEffects
     protected:
         /** With sidechain, a second input bus (off until the host turns it on) for a key. An
             instrument has an output alone, and takes MIDI. */
-        BuiltInEffect (const juce::PluginDescription&, const juce::String& stateTag, bool sidechain = false, bool instrument = false);
+        BuiltInEffect (const torq::PluginDescription&, const torq::String& stateTag, bool sidechain = false, bool instrument = false);
 
         /** What an effect keeps besides its parameters, written into and read back from its state. */
-        virtual void addToState (juce::XmlElement&) const          {}
-        virtual void readFromState (const juce::XmlElement&)       {}
+        virtual void addToState (torq::XmlElement&) const          {}
+        virtual void readFromState (const torq::XmlElement&)       {}
 
-        juce::AudioParameterFloat* addFloat (const juce::String& id, const juce::String& name, juce::NormalisableRange<float>,
-                                             float start, const juce::String& label = {});
-        juce::AudioParameterChoice* addChoice (const juce::String& id, const juce::String& name, const juce::StringArray&, int start);
-        juce::AudioParameterBool* addBool (const juce::String& id, const juce::String& name, bool start);
+        torq::AudioParameterFloat* addFloat (const torq::String& id, const torq::String& name, torq::NormalisableRange<float>,
+                                             float start, const torq::String& label = {});
+        torq::AudioParameterChoice* addChoice (const torq::String& id, const torq::String& name, const torq::StringArray&, int start);
+        torq::AudioParameterBool* addBool (const torq::String& id, const torq::String& name, bool start);
 
     private:
-        juce::PluginDescription description;
-        juce::String tag;
+        torq::PluginDescription description;
+        torq::String tag;
         bool instrument = false;
 
         static BusesProperties busesFor (bool sidechain, bool instrument);
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltInEffect)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltInEffect)
     };
 
     /** The parametric EQ, live: five bands as Effects > Parametric EQ has them, each on, type,
@@ -161,34 +161,34 @@ namespace BuiltInEffects
         /** Sets band index's on switch and band (the gain is ignored for passes), as host changes. */
         void setBand (int index, bool on, const Equalizer::Band&);
 
-        juce::AudioParameterBool& onParameter (int index) const      { return *bandParameters[(size_t) index].on; }
-        juce::AudioParameterChoice& typeParameter (int index) const  { return *bandParameters[(size_t) index].type; }
-        juce::AudioParameterChoice& channelParameter (int index) const { return *bandParameters[(size_t) index].channel; }
-        juce::AudioParameterBool& linearPhaseParameter() const       { return *linearPhase; }
-        juce::AudioParameterFloat& frequencyParameter (int index) const { return *bandParameters[(size_t) index].frequency; }
-        juce::AudioParameterFloat& gainParameter (int index) const   { return *bandParameters[(size_t) index].gain; }
-        juce::AudioParameterFloat& qParameter (int index) const      { return *bandParameters[(size_t) index].q; }
+        torq::AudioParameterBool& onParameter (int index) const      { return *bandParameters[(size_t) index].on; }
+        torq::AudioParameterChoice& typeParameter (int index) const  { return *bandParameters[(size_t) index].type; }
+        torq::AudioParameterChoice& channelParameter (int index) const { return *bandParameters[(size_t) index].channel; }
+        torq::AudioParameterBool& linearPhaseParameter() const       { return *linearPhase; }
+        torq::AudioParameterFloat& frequencyParameter (int index) const { return *bandParameters[(size_t) index].frequency; }
+        torq::AudioParameterFloat& gainParameter (int index) const   { return *bandParameters[(size_t) index].gain; }
+        torq::AudioParameterFloat& qParameter (int index) const      { return *bandParameters[(size_t) index].q; }
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-        juce::AudioProcessorEditor* createEditor() override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
+        torq::AudioProcessorEditor* createEditor() override;
 
     private:
         struct BandParameters
         {
-            juce::AudioParameterBool* on = nullptr;
-            juce::AudioParameterChoice* type = nullptr;
-            juce::AudioParameterChoice* channel = nullptr;
-            juce::AudioParameterFloat* frequency = nullptr;
-            juce::AudioParameterFloat* gain = nullptr;
-            juce::AudioParameterFloat* q = nullptr;
+            torq::AudioParameterBool* on = nullptr;
+            torq::AudioParameterChoice* type = nullptr;
+            torq::AudioParameterChoice* channel = nullptr;
+            torq::AudioParameterFloat* frequency = nullptr;
+            torq::AudioParameterFloat* gain = nullptr;
+            torq::AudioParameterFloat* q = nullptr;
         };
 
         Equalizer::Band bandFromParameters (int index) const;
 
         std::array<BandParameters, numBands> bandParameters;
-        juce::AudioParameterBool* linearPhase = nullptr;
+        torq::AudioParameterBool* linearPhase = nullptr;
         double rate = 48000.0;
         int channelsRunning = 0;
 
@@ -203,7 +203,7 @@ namespace BuiltInEffects
         std::array<Equalizer::Stage, numBands> stages;
         std::array<std::optional<Equalizer::Band>, numBands> stagesSetFor;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEqProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEqProcessor)
     };
 
     /** The Parametric EQ panel's bands as a preset, under the live EQ's parameter IDs (band1On,
@@ -221,8 +221,8 @@ namespace BuiltInEffects
         parameters. Moving a control sets the parameters as a gesture, so a track's automation
         writing records it; changes from elsewhere (automation, a restored state) show within a
         tenth of a second. */
-    class ParametricEqEditor final : public juce::AudioProcessorEditor,
-                                     private juce::Timer
+    class ParametricEqEditor final : public torq::AudioProcessorEditor,
+                                     private torq::Timer
     {
     public:
         explicit ParametricEqEditor (ParametricEqProcessor&);
@@ -245,7 +245,7 @@ namespace BuiltInEffects
         ParametricEq::Settings shown;
         bool shownLinear = false;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEqEditor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEqEditor)
     };
 
     /** The compressor, live: Effects > Compressor's settings as parameters, over the same ranges, run a frame at a time
@@ -266,20 +266,20 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override                                         { core.reset(); }
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
         /** Linked, from the loudest of all the channels; not with Sidechain on (every pair then
             hears the same key, so they move together anyway). */
-        bool processLinked (juce::AudioBuffer<float>&) override;
+        bool processLinked (torq::AudioBuffer<float>&) override;
         bool linksChannels() const override                           { return true; }
 
-        juce::AudioParameterFloat* threshold = nullptr;
-        juce::AudioParameterFloat* ratio = nullptr;
-        juce::AudioParameterFloat* knee = nullptr;
-        juce::AudioParameterFloat* attack = nullptr;
-        juce::AudioParameterFloat* release = nullptr;
-        juce::AudioParameterFloat* makeup = nullptr;
-        juce::AudioParameterBool* sidechain = nullptr;   // the level from the sidechain input, not its own
+        torq::AudioParameterFloat* threshold = nullptr;
+        torq::AudioParameterFloat* ratio = nullptr;
+        torq::AudioParameterFloat* knee = nullptr;
+        torq::AudioParameterFloat* attack = nullptr;
+        torq::AudioParameterFloat* release = nullptr;
+        torq::AudioParameterFloat* makeup = nullptr;
+        torq::AudioParameterBool* sidechain = nullptr;   // the level from the sidechain input, not its own
 
     private:
         Dynamics::CompressorCore core;
@@ -287,9 +287,9 @@ namespace BuiltInEffects
         double rate = 48000.0;
 
         void refreshSettings();
-        void compress (juce::AudioBuffer<float>&, int channels, int firstKey, int keyChannels);
+        void compress (torq::AudioBuffer<float>&, int channels, int firstKey, int keyChannels);
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompressorProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompressorProcessor)
     };
 
     /** The limiter, live: gain before it, a ceiling and a release as parameters (over Effects >
@@ -312,26 +312,26 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
         /** Linked, from the peak of all the channels, so none goes above the ceiling. */
-        bool processLinked (juce::AudioBuffer<float>&) override;
+        bool processLinked (torq::AudioBuffer<float>&) override;
         bool linksChannels() const override                           { return true; }
 
-        juce::AudioParameterFloat* gain = nullptr;
-        juce::AudioParameterFloat* ceiling = nullptr;
-        juce::AudioParameterFloat* release = nullptr;
+        torq::AudioParameterFloat* gain = nullptr;
+        torq::AudioParameterFloat* ceiling = nullptr;
+        torq::AudioParameterFloat* release = nullptr;
 
     private:
         Dynamics::LimiterCore core;
         double lookaheadMs;
         double rate = 48000.0;
-        juce::AudioBuffer<float> delay;   // the last look-ahead's frames, a ring
+        torq::AudioBuffer<float> delay;   // the last look-ahead's frames, a ring
         int delayPosition = 0;
 
-        void limit (juce::AudioBuffer<float>&, int channels);
+        void limit (torq::AudioBuffer<float>&, int channels);
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LimiterProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LimiterProcessor)
     };
 
     /** Chorus or flanger, live: Effects > Chorus's or Flanger's settings as parameters over the
@@ -348,19 +348,19 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override                                         { core.reset(); }
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
-        juce::AudioParameterFloat* rate = nullptr;
-        juce::AudioParameterFloat* delay = nullptr;
-        juce::AudioParameterFloat* depth = nullptr;
-        juce::AudioParameterFloat* feedback = nullptr;
-        juce::AudioParameterFloat* mix = nullptr;
-        juce::AudioParameterFloat* spread = nullptr;
+        torq::AudioParameterFloat* rate = nullptr;
+        torq::AudioParameterFloat* delay = nullptr;
+        torq::AudioParameterFloat* depth = nullptr;
+        torq::AudioParameterFloat* feedback = nullptr;
+        torq::AudioParameterFloat* mix = nullptr;
+        torq::AudioParameterFloat* spread = nullptr;
 
     private:
         Modulation::DelayCore core;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SweptDelayProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SweptDelayProcessor)
     };
 
     /** The phaser, live, with Modulation::PhaserCore: exactly Modulation::phaser's samples. No latency. */
@@ -374,20 +374,20 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override                                         { core.reset(); }
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
-        juce::AudioParameterFloat* rate = nullptr;
-        juce::AudioParameterFloat* low = nullptr;
-        juce::AudioParameterFloat* high = nullptr;
-        juce::AudioParameterChoice* stages = nullptr;   // 2, 4, ... 12
-        juce::AudioParameterFloat* feedback = nullptr;
-        juce::AudioParameterFloat* mix = nullptr;
-        juce::AudioParameterFloat* spread = nullptr;
+        torq::AudioParameterFloat* rate = nullptr;
+        torq::AudioParameterFloat* low = nullptr;
+        torq::AudioParameterFloat* high = nullptr;
+        torq::AudioParameterChoice* stages = nullptr;   // 2, 4, ... 12
+        torq::AudioParameterFloat* feedback = nullptr;
+        torq::AudioParameterFloat* mix = nullptr;
+        torq::AudioParameterFloat* spread = nullptr;
 
     private:
         Modulation::PhaserCore core;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PhaserProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PhaserProcessor)
     };
 
     /** The reverb, live: Effects > Reverb's settings as parameters over the same ranges, run with
@@ -403,21 +403,21 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override                                         { core.reset(); }
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override                  { return RoomReverb::tailSeconds (getSettings()); }
 
-        juce::AudioParameterFloat* preDelay = nullptr;
-        juce::AudioParameterFloat* decay = nullptr;
-        juce::AudioParameterFloat* size = nullptr;
-        juce::AudioParameterFloat* damping = nullptr;
-        juce::AudioParameterFloat* width = nullptr;
-        juce::AudioParameterFloat* mix = nullptr;
+        torq::AudioParameterFloat* preDelay = nullptr;
+        torq::AudioParameterFloat* decay = nullptr;
+        torq::AudioParameterFloat* size = nullptr;
+        torq::AudioParameterFloat* damping = nullptr;
+        torq::AudioParameterFloat* width = nullptr;
+        torq::AudioParameterFloat* mix = nullptr;
 
     private:
         RoomReverb::Core core;
         RoomReverb::Settings applied;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReverbProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReverbProcessor)
     };
 
     /** The convolution reverb, live: an impulse response (kept in its state, samples and all, so a
@@ -436,36 +436,36 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         double getTailLengthSeconds() const override;
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
-        juce::AudioParameterFloat* mix = nullptr;
+        torq::AudioParameterFloat* mix = nullptr;
 
     private:
-        void addToState (juce::XmlElement&) const override;
-        void readFromState (const juce::XmlElement&) override;
+        void addToState (torq::XmlElement&) const override;
+        void readFromState (const torq::XmlElement&) override;
         void rebuild();
 
         Convolver::Impulse impulse;
         double rate = 48000.0;
-        juce::SpinLock coreLock;
+        torq::SpinLock coreLock;
         std::unique_ptr<Convolver::Core> core;   // swapped under the lock
         bool coreHasImpulse = false;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConvolutionProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConvolutionProcessor)
     };
 
     /** The convolution reverb's window: its presets (the mix), the impulse's name, a button to load
         another from an audio file, and the mix. */
-    class ConvolutionEditor final : public juce::AudioProcessorEditor
+    class ConvolutionEditor final : public torq::AudioProcessorEditor
     {
     public:
         explicit ConvolutionEditor (ConvolutionProcessor&);
         ~ConvolutionEditor() override;
 
         void resized() override;
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
 
     private:
         void chooseImpulse();
@@ -473,14 +473,14 @@ namespace BuiltInEffects
 
         ConvolutionProcessor& convolution;
         EffectPresets::Bar presets;
-        juce::Label impulseName;
-        juce::TextButton load { "Load Impulse..." };
-        juce::Slider mix { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-        juce::Label mixLabel { {}, "Mix" };
-        std::unique_ptr<juce::SliderParameterAttachment> mixAttachment;
-        std::unique_ptr<juce::FileChooser> chooser;
+        torq::Label impulseName;
+        torq::TextButton load { "Load Impulse..." };
+        torq::Slider mix { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight };
+        torq::Label mixLabel { {}, "Mix" };
+        std::unique_ptr<torq::SliderParameterAttachment> mixAttachment;
+        std::unique_ptr<torq::FileChooser> chooser;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConvolutionEditor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConvolutionEditor)
     };
 
     /** The graphic EQ, live, with 10 or 31 bands: each band's gain a parameter (band1 ... bandN, in
@@ -498,22 +498,22 @@ namespace BuiltInEffects
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-        juce::AudioProcessorEditor* createEditor() override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
+        torq::AudioProcessorEditor* createEditor() override;
 
-        std::vector<juce::AudioParameterFloat*> gains;
+        std::vector<torq::AudioParameterFloat*> gains;
 
     private:
         double rate = 48000.0;
         std::vector<std::vector<Equalizer::Filter>> filters;   // a band's, one a channel
         std::vector<std::optional<double>> filtersSetFor;      // the gain they were set for
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GraphicEqProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GraphicEqProcessor)
     };
 
     /** The live graphic EQ's window: its presets and a slider a band. */
-    class GraphicEqEditor final : public juce::AudioProcessorEditor,
-                                  private juce::Timer
+    class GraphicEqEditor final : public torq::AudioProcessorEditor,
+                                  private torq::Timer
     {
     public:
         explicit GraphicEqEditor (GraphicEqProcessor&);
@@ -522,7 +522,7 @@ namespace BuiltInEffects
         GraphicEq::Panel& getPanel() noexcept                         { return panel; }
         void refresh();
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
@@ -534,7 +534,7 @@ namespace BuiltInEffects
         GraphicEq::Panel panel;
         std::vector<double> shown;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GraphicEqEditor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GraphicEqEditor)
     };
 
     /** The multiband compressor, live: the crossovers, each band's threshold, ratio, attack, release
@@ -558,43 +558,42 @@ namespace BuiltInEffects
         /** The parameters, and settings as their values, in one order: the crossovers, the output, then
             each band's threshold, ratio, attack, release and makeup; the values end with the
             linear-phase switch (1 or 0), which is not among the sliders. */
-        std::vector<juce::AudioParameterFloat*> parameterOrder() const;
+        std::vector<torq::AudioParameterFloat*> parameterOrder() const;
         static std::vector<float> valuesOf (const Multiband::Compressor&);
-        juce::AudioParameterBool& linearPhaseParameter() noexcept       { return *linearPhase; }
+        torq::AudioParameterBool& linearPhaseParameter() noexcept       { return *linearPhase; }
 
         /** Each band's reduction at the end of the last block, safe to read from the window. */
         std::array<double, 3> getReductionDb() const noexcept;
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
         static const std::array<const char*, 3> bandNames;   // "low", "mid", "high", the parameter IDs' prefixes
 
     private:
-        juce::AudioParameterFloat* lowCrossover = nullptr;
-        juce::AudioParameterFloat* highCrossover = nullptr;
-        juce::AudioParameterFloat* output = nullptr;
-        juce::AudioParameterBool* linearPhase = nullptr;
-        struct BandParameters { juce::AudioParameterFloat *threshold, *ratio, *attack, *release, *makeup; };
+        torq::AudioParameterFloat* lowCrossover = nullptr;
+        torq::AudioParameterFloat* highCrossover = nullptr;
+        torq::AudioParameterFloat* output = nullptr;
+        torq::AudioParameterBool* linearPhase = nullptr;
+        struct BandParameters { torq::AudioParameterFloat *threshold, *ratio, *attack, *release, *makeup; };
         std::array<BandParameters, 3> bands {};
 
         Multiband::CompressorCore core;
         std::array<std::atomic<double>, 3> reductionDb {};   // the core's after the last block, for the window
-        std::array<float, 19> applied {};   // the parameters' values the core was last set from (zero-alloc on RT)
-        std::array<float, 19> currentValues() const noexcept;
+        std::vector<float> applied;   // the parameters' values the core was last set from
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandProcessor)
     };
 
     /** The live multiband compressor's window: its presets and the panel, each band's gain reduction
         shown under its name as it plays. */
-    class MultibandEditor final : public juce::AudioProcessorEditor,
-                                  private juce::Timer
+    class MultibandEditor final : public torq::AudioProcessorEditor,
+                                  private torq::Timer
     {
     public:
         explicit MultibandEditor (MultibandProcessor&);
@@ -603,7 +602,7 @@ namespace BuiltInEffects
         Multiband::Panel& getPanel() noexcept                         { return panel; }
         void refresh();
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
@@ -616,7 +615,7 @@ namespace BuiltInEffects
         std::vector<float> shown;        // the parameters' values the panel was last set from
         std::vector<float> panelValues;  // the panel's own values then (its sliders snap, the parameters round)
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandEditor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandEditor)
     };
 
     /** The de-esser, live: frequency, threshold, reduction and what to turn down as parameters (over
@@ -633,22 +632,22 @@ namespace BuiltInEffects
         double getReductionDb() const noexcept                        { return reductionDb.load(); }
 
         /** The plain window, with the reduction shown under the parameters as it plays. */
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
         std::atomic<double> reductionDb { 0.0 };   // the core's at the end of the last block, for the window
-        juce::AudioParameterFloat* frequency = nullptr;
-        juce::AudioParameterFloat* threshold = nullptr;
-        juce::AudioParameterFloat* reduction = nullptr;
-        juce::AudioParameterChoice* mode = nullptr;
-        juce::AudioParameterBool* linearPhase = nullptr;
+        torq::AudioParameterFloat* frequency = nullptr;
+        torq::AudioParameterFloat* threshold = nullptr;
+        torq::AudioParameterFloat* reduction = nullptr;
+        torq::AudioParameterChoice* mode = nullptr;
+        torq::AudioParameterBool* linearPhase = nullptr;
 
     public:
-        juce::AudioParameterBool* listen = nullptr;
+        torq::AudioParameterBool* listen = nullptr;
 
     private:
         Multiband::DeEsserCore core;
@@ -656,7 +655,7 @@ namespace BuiltInEffects
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeEsserProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeEsserProcessor)
     };
 
     /** The multiband stereo width, live: the crossovers and each band's width as parameters (over
@@ -674,21 +673,21 @@ namespace BuiltInEffects
         Multiband::Width getParameterSettings() const;
         void setSettings (const Multiband::Width&);
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        juce::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr;
-        std::array<juce::AudioParameterFloat*, 3> widths {};
-        juce::AudioParameterBool* linearPhase = nullptr;
+        torq::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr;
+        std::array<torq::AudioParameterFloat*, 3> widths {};
+        torq::AudioParameterBool* linearPhase = nullptr;
         Multiband::WidthCore core;
         std::array<float, 6> applied {};
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandWidthProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultibandWidthProcessor)
     };
 
     /** The exciter, live: the crossovers, each band's drive, curve and mix, and the output as
@@ -705,24 +704,24 @@ namespace BuiltInEffects
         Exciter::Settings getParameterSettings() const;
         void setSettings (const Exciter::Settings&);
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        juce::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr, *output = nullptr;
-        juce::AudioParameterBool* linearPhase = nullptr;
-        struct BandParameters { juce::AudioParameterFloat *drive, *mix; juce::AudioParameterChoice* curve; };
+        torq::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr, *output = nullptr;
+        torq::AudioParameterBool* linearPhase = nullptr;
+        struct BandParameters { torq::AudioParameterFloat *drive, *mix; torq::AudioParameterChoice* curve; };
         std::array<BandParameters, 3> bands {};
-        std::array<float, 13> valuesOfParameters() const noexcept;
+        std::vector<float> valuesOfParameters() const;
 
         Exciter::Core core;
-        std::array<float, 13> applied {};
+        std::vector<float> applied;
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ExciterProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ExciterProcessor)
     };
 
     /** The maximizer, live: gain, ceiling, character and transient emphasis as parameters (over
@@ -739,21 +738,21 @@ namespace BuiltInEffects
 
         double getReductionDb() const noexcept                        { return reductionDb.load(); }
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        juce::AudioParameterFloat *gain = nullptr, *ceiling = nullptr, *emphasis = nullptr;
-        juce::AudioParameterChoice* character = nullptr;
+        torq::AudioParameterFloat *gain = nullptr, *ceiling = nullptr, *emphasis = nullptr;
+        torq::AudioParameterChoice* character = nullptr;
         Maximizer::Core core;
         Maximizer::Settings applied;
         std::atomic<double> reductionDb { 0.0 };
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MaximizerProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MaximizerProcessor)
     };
 
     /** The transient shaper, live: the crossovers, each band's attack and sustain, and the output as
@@ -770,23 +769,23 @@ namespace BuiltInEffects
         TransientShaper::Settings getParameterSettings() const;
         void setSettings (const TransientShaper::Settings&);
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
     private:
-        std::array<float, 10> valuesOfParameters() const noexcept;
+        std::vector<float> valuesOfParameters() const;
 
-        juce::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr, *output = nullptr;
-        juce::AudioParameterBool* linearPhase = nullptr;
-        std::array<std::pair<juce::AudioParameterFloat*, juce::AudioParameterFloat*>, 3> bands {};   // attack, sustain
+        torq::AudioParameterFloat *lowCrossover = nullptr, *highCrossover = nullptr, *output = nullptr;
+        torq::AudioParameterBool* linearPhase = nullptr;
+        std::array<std::pair<torq::AudioParameterFloat*, torq::AudioParameterFloat*>, 3> bands {};   // attack, sustain
         TransientShaper::Core core;
-        std::array<float, 10> applied {};
+        std::vector<float> applied;
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransientShaperProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransientShaperProcessor)
     };
 
     /** The dynamic EQ, live: each band's on, shape, mode, frequency, Q, gain, threshold, ratio, attack
@@ -808,11 +807,11 @@ namespace BuiltInEffects
         /** Each band's gain and its part's level at the end of the last block, for the window. */
         DynamicEq::Panel::Readings getReadings() const noexcept;
 
-        juce::AudioProcessorEditor* createEditor() override;
+        torq::AudioProcessorEditor* createEditor() override;
 
         void prepareToPlay (double sampleRate, int maximumBlockSize) override;
         void reset() override;
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+        void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
 
         /** The parameters' values in one order, to tell a change. */
         std::vector<float> parameterValues() const;
@@ -820,28 +819,27 @@ namespace BuiltInEffects
     private:
         struct BandParameters
         {
-            juce::AudioParameterBool* on;
-            juce::AudioParameterChoice *shape, *mode, *channel;
-            juce::AudioParameterFloat *frequency, *q, *gain, *threshold, *ratio, *attack, *release;
+            torq::AudioParameterBool* on;
+            torq::AudioParameterChoice *shape, *mode, *channel;
+            torq::AudioParameterFloat *frequency, *q, *gain, *threshold, *ratio, *attack, *release;
         };
 
         std::array<BandParameters, DynamicEq::numBands> bands {};
-        juce::AudioParameterFloat* output = nullptr;
+        torq::AudioParameterFloat* output = nullptr;
 
         DynamicEq::Core core;
         std::array<std::atomic<double>, DynamicEq::numBands> gainDb {}, levelDb {};
-        std::array<float, 1 + 11 * DynamicEq::numBands> applied {};
-        std::array<float, 1 + 11 * DynamicEq::numBands> parameterValuesArray() const noexcept;
+        std::vector<float> applied;
         double rate = 48000.0;
         int channelsPrepared = 0;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicEqProcessor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicEqProcessor)
     };
 
     /** The live dynamic EQ's window: its presets and the panel, with the bands' gains and levels as
         they play. */
-    class DynamicEqEditor final : public juce::AudioProcessorEditor,
-                                  private juce::Timer
+    class DynamicEqEditor final : public torq::AudioProcessorEditor,
+                                  private torq::Timer
     {
     public:
         explicit DynamicEqEditor (DynamicEqProcessor&);
@@ -850,7 +848,7 @@ namespace BuiltInEffects
         DynamicEq::Panel& getPanel() noexcept                         { return panel; }
         void refresh();
 
-        void paint (juce::Graphics&) override;
+        void paint (torq::Graphics&) override;
         void resized() override;
 
     private:
@@ -862,11 +860,11 @@ namespace BuiltInEffects
         DynamicEq::Panel panel;
         std::vector<float> shown;
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicEqEditor)
+        TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicEqEditor)
     };
 
     /** Torqwave Synth's description. The synth itself, BasicSynthProcessor, is in WaveSynth.h. */
-    juce::PluginDescription basicSynthDescription();
+    torq::PluginDescription basicSynthDescription();
     class BasicSynthProcessor;
 
     // Basic Drums, BasicDrumsProcessor, is in DrumMachine.h.

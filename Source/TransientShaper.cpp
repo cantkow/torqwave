@@ -26,7 +26,7 @@ Settings spaced (Settings s, double sampleRate)
 void Core::prepare (int numChannels, double sampleRate)
 {
     rate = sampleRate;
-    split.prepare (juce::jlimit (1, 64, numChannels), rate);
+    split.prepare (torq::jlimit (1, 64, numChannels), rate);
     fastUp = Dynamics::smoothingCoefficient (0.5, rate);
     slowUp = Dynamics::smoothingCoefficient (15.0, rate);
     holdUp = Dynamics::smoothingCoefficient (1.0, rate);
@@ -60,11 +60,11 @@ void Core::set (const Settings& s)
 
 void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 {
-    const auto n = juce::jmin (numChannels, split.getNumChannels());
+    const auto n = torq::jmin (numChannels, split.getNumChannels());
 
     for (int done = 0; done < numFrames && n > 0;)
     {
-        const auto frames = juce::jmin (Multiband::Split::chunk, numFrames - done);
+        const auto frames = torq::jmin (Multiband::Split::chunk, numFrames - done);
         std::array<const float*, 64> in {};
 
         for (int c = 0; c < n; ++c)
@@ -78,7 +78,7 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 
             for (int c = 0; c < n; ++c)
                 for (size_t b = 0; b < 3; ++b)
-                    loudest[b] = juce::jmax (loudest[b], std::abs (split.band (c, (int) b)[i]));
+                    loudest[b] = torq::jmax (loudest[b], std::abs (split.band (c, (int) b)[i]));
 
             std::array<double, 3> factors {};
 
@@ -95,8 +95,8 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 
                 if (envFast[b] > 1.0e-3)
                 {
-                    attacking = juce::jlimit (0.0, 1.0, (20.0 * std::log10 (envFast[b] / juce::jmax (1.0e-9, envSlow[b])) - 1.5) / 10.5);
-                    sustaining = juce::jlimit (0.0, 1.0, (20.0 * std::log10 (envHold[b] / envFast[b]) - 1.5) / 10.5);
+                    attacking = torq::jlimit (0.0, 1.0, (20.0 * std::log10 (envFast[b] / torq::jmax (1.0e-9, envSlow[b])) - 1.5) / 10.5);
+                    sustaining = torq::jlimit (0.0, 1.0, (20.0 * std::log10 (envHold[b] / envFast[b]) - 1.5) / 10.5);
                 }
 
                 gainDb[b] = settings.bands[b].attackDb * attacking + settings.bands[b].sustainDb * sustaining;
@@ -111,7 +111,7 @@ void Core::process (float* const* data, int numChannels, int numFrames) noexcept
     }
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Settings& settings)
 {
     if (! isValid (settings, sampleRate))
         return nullptr;

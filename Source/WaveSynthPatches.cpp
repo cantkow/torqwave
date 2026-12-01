@@ -540,7 +540,7 @@ namespace WaveSynth
         return all;
     }
 
-    juce::String patchNamedNow (const juce::String& name)
+    torq::String patchNamedNow (const torq::String& name)
     {
         // Two factory patches that carried a style's name, renamed with the styles in 0.22.0.
         if (name.equalsIgnoreCase ("EBM Sequence Bass")) return "Machine Sequence";
@@ -548,9 +548,9 @@ namespace WaveSynth
         return name;
     }
 
-    const juce::StringArray& patchCategories()
+    const torq::StringArray& patchCategories()
     {
-        static const juce::StringArray c { "Init", "Bass", "Sub", "Reese", "Acid", "Lead", "Stab", "Chord", "Pluck", "Arp", "Keys", "Organ", "Guitar", "Brass", "Strings",
+        static const torq::StringArray c { "Init", "Bass", "Sub", "Reese", "Acid", "Lead", "Stab", "Chord", "Pluck", "Arp", "Keys", "Organ", "Guitar", "Brass", "Strings",
                                            "Pad", "Drone", "Bell", "Sequence", "Riser", "Impact", "Cinematic", "Perc", "Drum", "FX", "Glitch", "Game", "Chip", "Texture", "Vox" };
         return c;
     }

@@ -1,7 +1,7 @@
 // The mixdown must be the mix playback makes, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/OfflineRender.h"
@@ -19,8 +19,8 @@ namespace
 
     AudioDocument::Snapshot noise (int channels, int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -59,9 +59,9 @@ namespace
     }
 
     /** Playback's mix: frames [start, start + frames) in blocks of blockSize, primed for start. */
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (blockSize);
 
@@ -69,12 +69,12 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples())
             return false;
@@ -96,7 +96,7 @@ namespace
         thread.join();
     }
 
-    juce::AudioPluginFormat* findFormat (AudioEngine& engine, const juce::String& name)
+    torq::AudioPluginFormat* findFormat (AudioEngine& engine, const torq::String& name)
     {
         for (auto* f : engine.pluginFormatManager.getFormats())
             if (f->getName() == name)
@@ -114,33 +114,33 @@ void runMixDownTests (AudioEngine& engine)
 
     // Without effects: the whole session, as playback mixes it.
     {
-        juce::AudioBuffer<float> mix;
+        torq::AudioBuffer<float> mix;
         const auto ok = OfflineRender::mixSession (s, { 0, length }, mix, nullptr, {});
         check (ok && mix.getNumChannels() == 2 && mix.getNumSamples() == (int) length && same (mix, play (s, 0, (int) length, 512, nullptr)),
-               "mixdown: the whole session (" + juce::String (length) + " frames) is playback's mix bit for bit");
+               "mixdown: the whole session (" + torq::String (length) + " frames) is playback's mix bit for bit");
     }
 
     // The master track: the whole mix through its effects, then its volume, in playback and the
     // mixdown alike. At 0 dB without effects it changes nothing.
     {
-        juce::AudioBuffer<float> plain;
+        torq::AudioBuffer<float> plain;
         OfflineRender::mixSession (s, { 0, length }, plain, nullptr, {});
-        const auto peakOf = [] (const juce::AudioBuffer<float>& b)
+        const auto peakOf = [] (const torq::AudioBuffer<float>& b)
         {
-            return juce::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples()));
+            return torq::jmax (b.getMagnitude (0, 0, b.getNumSamples()), b.getMagnitude (1, 0, b.getNumSamples()));
         };
 
         auto withMaster = s;
         const auto masterId = withMaster.addMaster().id;
-        juce::AudioBuffer<float> unity;
+        torq::AudioBuffer<float> unity;
         OfflineRender::mixSession (withMaster, { 0, length }, unity, nullptr, {});
 
         auto quieter = withMaster;
         quieter.tracks.back().gainDb = -6.0f;
-        juce::AudioBuffer<float> down, wantDown;
+        torq::AudioBuffer<float> down, wantDown;
         OfflineRender::mixSession (quieter, { 0, length }, down, nullptr, {});
         wantDown.makeCopyOf (plain);
-        wantDown.applyGain (juce::Decibels::decibelsToGain (-6.0f, -150.0f));
+        wantDown.applyGain (torq::Decibels::decibelsToGain (-6.0f, -150.0f));
 
         check (same (unity, plain) && same (down, wantDown),
                "master track: at 0 dB with no effects the mix is as it was, bit for bit; at -6 dB it is the mix times that gain, bit for bit");
@@ -148,11 +148,11 @@ void runMixDownTests (AudioEngine& engine)
         // Its volume envelope: a dip in the middle, the same in playback (blocks of 256) and the mixdown.
         auto faded = withMaster;
         SessionEdits::setEnvelope (faded, masterId, AutomationParameter::volume, { { { 3000, 0.0f }, { 4000, -30.0f }, { 6000, -30.0f }, { 7000, 0.0f } } });
-        juce::AudioBuffer<float> fadedMix;
+        torq::AudioBuffer<float> fadedMix;
         OfflineRender::mixSession (faded, { 0, length }, fadedMix, nullptr, {});
-        const auto dip = juce::jmax (fadedMix.getMagnitude (0, 4200, 1600), fadedMix.getMagnitude (1, 4200, 1600));
-        const auto plainDip = juce::jmax (plain.getMagnitude (0, 4200, 1600), plain.getMagnitude (1, 4200, 1600));
-        check (same (fadedMix, play (faded, 0, (int) length, 256, nullptr)) && std::abs (juce::Decibels::gainToDecibels (dip / plainDip) + 30.0f) < 0.01f
+        const auto dip = torq::jmax (fadedMix.getMagnitude (0, 4200, 1600), fadedMix.getMagnitude (1, 4200, 1600));
+        const auto plainDip = torq::jmax (plain.getMagnitude (0, 4200, 1600), plain.getMagnitude (1, 4200, 1600));
+        check (same (fadedMix, play (faded, 0, (int) length, 256, nullptr)) && std::abs (torq::Decibels::gainToDecibels (dip / plainDip) + 30.0f) < 0.01f
                    && fadedMix.getSample (0, 1000) == plain.getSample (0, 1000),
                "master track: its volume envelope plays and mixes down sample for sample alike, 30 dB down in the dip and untouched before it");
 
@@ -165,12 +165,12 @@ void runMixDownTests (AudioEngine& engine)
         settings.ceilingDb = -12.0;
         limiter->setSettings (settings);
         effects.add (masterId, std::move (limiter));
-        juce::AudioBuffer<float> limitedMix;
+        torq::AudioBuffer<float> limitedMix;
         OfflineRender::mixSession (limited, { 0, length }, limitedMix, &effects, {});
-        const auto ceiling = juce::Decibels::decibelsToGain (-18.0f) * 1.0001f;
-        check (peakOf (plain) > juce::Decibels::decibelsToGain (-12.0f) && peakOf (limitedMix) <= ceiling && peakOf (limitedMix) > juce::Decibels::decibelsToGain (-19.0f),
-               "master track: a limiter at -12 dB and the volume at -6 dB bring the mix's peak from " + juce::String (juce::Decibels::gainToDecibels (peakOf (plain)), 1)
-                   + " to " + juce::String (juce::Decibels::gainToDecibels (peakOf (limitedMix)), 1) + " dB: the volume comes after the effects");
+        const auto ceiling = torq::Decibels::decibelsToGain (-18.0f) * 1.0001f;
+        check (peakOf (plain) > torq::Decibels::decibelsToGain (-12.0f) && peakOf (limitedMix) <= ceiling && peakOf (limitedMix) > torq::Decibels::decibelsToGain (-19.0f),
+               "master track: a limiter at -12 dB and the volume at -6 dB bring the mix's peak from " + torq::String (torq::Decibels::gainToDecibels (peakOf (plain)), 1)
+                   + " to " + torq::String (torq::Decibels::gainToDecibels (peakOf (limitedMix)), 1) + " dB: the volume comes after the effects");
 
         // Latency on it is made up: a pure 700-frame delay leaves the mix as it was, from the start
         // and from part way in, and so does one on a bus feeding it.
@@ -178,10 +178,10 @@ void runMixDownTests (AudioEngine& engine)
         delayed.prepare (rate);
         delayed.add (masterId, std::make_unique<DelayPlugin> (700, 1.0f));
         delayed.add (s.tracks[2].id, std::make_unique<DelayPlugin> (300, 1.0f));
-        juce::AudioBuffer<float> delayedMix, part;
+        torq::AudioBuffer<float> delayedMix, part;
         OfflineRender::mixSession (withMaster, { 0, length }, delayedMix, &delayed, {});
         OfflineRender::mixSession (withMaster, { 2345, length }, part, &delayed, {});
-        juce::AudioBuffer<float> plainPart (2, (int) length - 2345);
+        torq::AudioBuffer<float> plainPart (2, (int) length - 2345);
 
         for (int ch = 0; ch < 2; ++ch)
             plainPart.copyFrom (ch, 0, plain, ch, 2345, (int) length - 2345);
@@ -191,7 +191,7 @@ void runMixDownTests (AudioEngine& engine)
 
         // An effect's parameter automated on it: the same in playback and the mixdown, and heard.
         TrackEffects gained, gainedLive;
-        juce::uint32 slot = 0;
+        torq::uint32 slot = 0;
 
         for (auto* e : { &gained, &gainedLive })
         {
@@ -201,7 +201,7 @@ void runMixDownTests (AudioEngine& engine)
 
         auto automated = withMaster;
         SessionEdits::setEnvelope (automated, masterId, AutomationTarget::effect (slot, "gain"), { { { 500, 0.1f }, { 8000, 0.9f } } });
-        juce::AudioBuffer<float> automatedMix;
+        torq::AudioBuffer<float> automatedMix;
         OfflineRender::mixSession (automated, { 0, length }, automatedMix, &gained, {});
         check (same (automatedMix, play (automated, 0, (int) length, 256, &gainedLive)) && ! same (automatedMix, plain),
                "master track: an automated effect parameter on it plays and mixes down sample for sample alike");
@@ -211,10 +211,10 @@ void runMixDownTests (AudioEngine& engine)
         wide.surround = true;
         auto wideDown = wide;
         wideDown.tracks.back().gainDb = -6.0f;
-        juce::AudioBuffer<float> widePlain, wideMix;
+        torq::AudioBuffer<float> widePlain, wideMix;
         OfflineRender::mixSession (wide, { 0, length }, widePlain, nullptr, {});
         OfflineRender::mixSession (wideDown, { 0, length }, wideMix, nullptr, {});
-        widePlain.applyGain (juce::Decibels::decibelsToGain (-6.0f, -150.0f));
+        widePlain.applyGain (torq::Decibels::decibelsToGain (-6.0f, -150.0f));
         check (wideMix.getNumChannels() == 6 && same (wideMix, widePlain),
                "master track: in a 5.1 session its volume acts on all six channels, bit for bit");
     }
@@ -231,11 +231,11 @@ void runMixDownTests (AudioEngine& engine)
             e->add (second, std::make_unique<DelayPlugin> (55, 2.0f));
         }
 
-        const juce::Range<juce::int64> range { 2345, length + 4000 };
-        juce::AudioBuffer<float> mix;
+        const torq::Range<torq::int64> range { 2345, length + 4000 };
+        torq::AudioBuffer<float> mix;
         OfflineRender::mixSession (s, range, mix, &offline, {});
         const auto whole = play (s, 0, (int) range.getEnd(), 256, &live);
-        juce::AudioBuffer<float> expected (2, (int) range.getLength());
+        torq::AudioBuffer<float> expected (2, (int) range.getLength());
 
         for (int ch = 0; ch < 2; ++ch)
             expected.copyFrom (ch, 0, whole, ch, (int) range.getStart(), (int) range.getLength());
@@ -250,13 +250,13 @@ void runMixDownTests (AudioEngine& engine)
     // Fresh effects from a session's saved chains: Apple's AUDelay, a bypassed copy, and one that can't load.
     if (auto* au = findFormat (engine, "AudioUnit"))
     {
-        juce::OwnedArray<juce::PluginDescription> types;
+        torq::OwnedArray<torq::PluginDescription> types;
         au->findAllTypesForFile (types, "AudioUnit:Effects/aufx,dely,appl");
 
         if (types.size() == 1)
         {
-            std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chains;
-            auto xml = std::make_unique<juce::XmlElement> ("EFFECTS");
+            std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chains;
+            auto xml = std::make_unique<torq::XmlElement> ("EFFECTS");
 
             for (auto bypassed : { false, true })
             {
@@ -266,7 +266,7 @@ void runMixDownTests (AudioEngine& engine)
                 slot->addChildElement (types[0]->createXml().release());
             }
 
-            juce::PluginDescription missing;
+            torq::PluginDescription missing;
             missing.name = "Missing Effect";
             missing.pluginFormatName = "VST3";
             missing.fileOrIdentifier = "/nonexistent/Missing Effect.vst3";
@@ -274,8 +274,8 @@ void runMixDownTests (AudioEngine& engine)
             chains[first] = std::move (xml);
 
             auto effects = std::make_unique<TrackEffects>();
-            juce::String errors;
-            juce::AudioBuffer<float> mix;
+            torq::String errors;
+            torq::AudioBuffer<float> mix;
             inBackground ([&]
             {
                 errors = OfflineRender::loadTrackEffects (chains, engine.pluginFormatManager, rate, *effects);
@@ -301,21 +301,21 @@ void runMixDownTests (AudioEngine& engine)
             for (auto& [id, parameter] : parameters)
                 SessionEdits::setEnvelope (automated, first, AutomationTarget::effect (11, id), { { { 0, 0.0f }, { length, 1.0f } } });
 
-            juce::AudioBuffer<float> automatedMix;
+            torq::AudioBuffer<float> automatedMix;
             inBackground ([&] { OfflineRender::mixSession (automated, { 0, length }, automatedMix, effects.get(), {}); });
             check (! parameters.empty() && ! same (automatedMix, mix),
-                   "mixdown: envelopes on AUDelay's " + juce::String ((int) parameters.size()) + " parameters change the mix");
+                   "mixdown: envelopes on AUDelay's " + torq::String ((int) parameters.size()) + " parameters change the mix");
         }
     }
 
     // To a file: 32-bit float keeps the mix exactly.
     {
-        juce::AudioBuffer<float> mix;
+        torq::AudioBuffer<float> mix;
         OfflineRender::mixSession (s, { 0, length }, mix, nullptr, {});
-        const auto file = juce::File::createTempFile (".wav");
-        const auto error = AudioFileIO::save (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (mix)), rate, file, 32, engine.formatManager);
+        const auto file = torq::File::createTempFile (".wav");
+        const auto error = AudioFileIO::save (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (mix)), rate, file, 32, engine.formatManager);
         const auto loaded = AudioFileIO::load (file, engine.formatManager);
-        juce::AudioBuffer<float> back;
+        torq::AudioBuffer<float> back;
 
         if (loaded.snapshot != nullptr)
         {

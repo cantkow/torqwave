@@ -31,17 +31,17 @@ namespace AudioToMidi
         std::vector<ClipNote> notes;
         /** Normalized fractional beat offsets of detected hits for groove quantization (empty if bpm <= 0). */
         std::vector<double> grooveOffsets;
-        juce::String summary;
+        torq::String summary;
     };
 
     /** Extracts a monophonic melody or bassline from [start, end) of `audio` into ClipNotes
         (frames relative to `start`). */
-    Result extractMelody (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double sampleRate,
+    Result extractMelody (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double sampleRate,
                           const MelodyOptions& options = {}, const std::function<bool (float)>& progress = {});
 
     /** Extracts drum hits from [start, end) of `audio` into General MIDI / Basic Drums ClipNotes
         (Kick 36, Snare 38, Closed Hat 42, Open Hat 46), frames relative to `start`. */
-    Result extractDrums (const AudioSnapshot& audio, juce::int64 start, juce::int64 end, double sampleRate,
+    Result extractDrums (const AudioSnapshot& audio, torq::int64 start, torq::int64 end, double sampleRate,
                          const DrumOptions& options = {}, double bpm = 0.0,
                          const std::function<bool (float)>& progress = {});
 }

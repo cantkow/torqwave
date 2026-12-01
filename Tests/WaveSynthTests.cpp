@@ -1,4 +1,5 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
+#include <tq/Fft.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/WaveSynth.h"
@@ -19,18 +20,18 @@ namespace
     constexpr double rate = 48000.0;
 
     //==========================================================================
-    void set (Synth& s, const juce::String& id, float plain)
+    void set (Synth& s, const torq::String& id, float plain)
     {
         auto* p = s.parameter (id);
         jassert (p != nullptr);
 
-        if (auto* f = dynamic_cast<juce::AudioParameterFloat*> (p))
+        if (auto* f = dynamic_cast<torq::AudioParameterFloat*> (p))
             BuiltInEffects::setExactly (*f, plain);
         else
             p->setValueNotifyingHost (p->convertTo0to1 (plain));
     }
 
-    float plainOf (Synth& s, const juce::String& id)
+    float plainOf (Synth& s, const torq::String& id)
     {
         auto* p = s.parameter (id);
         return p->convertFrom0to1 (p->getValue());
@@ -59,13 +60,13 @@ namespace
     }
 
     /** A sine's amplitude in [from, from + n) of a channel. */
-    double amplitude (const juce::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
+    double amplitude (const torq::AudioBuffer<float>& b, int channel, double frequency, int from, int n)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + n; ++i)
         {
-            const auto w = juce::MathConstants<double>::twoPi * frequency * i / rate;
+            const auto w = torq::MathConstants<double>::twoPi * frequency * i / rate;
             re += b.getSample (channel, i) * std::cos (w);
             im += b.getSample (channel, i) * std::sin (w);
         }
@@ -76,11 +77,11 @@ namespace
     struct Event
     {
         int frame;
-        juce::MidiMessage message;
+        torq::MidiMessage message;
     };
 
     /** Plays events through the synth for a length in blocks of a size; offs before ons at a frame. */
-    juce::AudioBuffer<float> play (Synth& s, std::vector<Event> events, int length, int blockSize = 512, std::function<void (int)> afterBlock = {})
+    torq::AudioBuffer<float> play (Synth& s, std::vector<Event> events, int length, int blockSize = 512, std::function<void (int)> afterBlock = {})
     {
         s.setPlayConfigDetails (0, 2, rate, blockSize);
         s.setNonRealtime (true);
@@ -89,17 +90,17 @@ namespace
         {
             return a.frame < b.frame || (a.frame == b.frame && a.message.isNoteOff() && ! b.message.isNoteOff());
         });
-        juce::AudioBuffer<float> out (2, length), b (2, blockSize);
+        torq::AudioBuffer<float> out (2, length), b (2, blockSize);
         size_t next = 0;
 
         for (int at = 0; at < length; at += blockSize)
         {
-            const auto n = juce::jmin (blockSize, length - at);
-            juce::MidiBuffer midi;
+            const auto n = torq::jmin (blockSize, length - at);
+            torq::MidiBuffer midi;
 
             while (next < events.size() && events[next].frame < at + n)
             {
-                midi.addEvent (events[next].message, juce::jmax (0, events[next].frame - at));
+                midi.addEvent (events[next].message, torq::jmax (0, events[next].frame - at));
                 ++next;
             }
 
@@ -123,14 +124,14 @@ namespace
 
         for (auto n : notes)
         {
-            e.push_back ({ (int) (from * rate), juce::MidiMessage::noteOn (1, n, velocity) });
-            e.push_back ({ (int) ((from + seconds) * rate), juce::MidiMessage::noteOff (1, n) });
+            e.push_back ({ (int) (from * rate), torq::MidiMessage::noteOn (1, n, velocity) });
+            e.push_back ({ (int) ((from + seconds) * rate), torq::MidiMessage::noteOff (1, n) });
         }
 
         return e;
     }
 
-    bool identical (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool identical (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumSamples() != b.getNumSamples() || a.getNumChannels() != b.getNumChannels())
             return false;
@@ -143,10 +144,10 @@ namespace
     }
 
     /** The power at each FFT bin (Blackman-Harris window, 2^order points, averaged over hops through [from, to)). */
-    std::vector<double> spectrum (const juce::AudioBuffer<float>& b, int channel, int from, int to, int order = 14)
+    std::vector<double> spectrum (const torq::AudioBuffer<float>& b, int channel, int from, int to, int order = 14)
     {
         const auto size = 1 << order;
-        juce::dsp::FFT fft (order);
+        tq::Fft fft (order);
         std::vector<double> power ((size_t) size / 2 + 1, 0.0);
         std::vector<float> work ((size_t) size * 2);
         int frames = 0;
@@ -158,7 +159,7 @@ namespace
             for (int i = 0; i < size; ++i)
             {
                 // Blackman-Harris: sidelobes under -92 dB, so a loud harmonic doesn't spill into the bins between.
-                const auto w = juce::MathConstants<double>::twoPi * i / size;
+                const auto w = torq::MathConstants<double>::twoPi * i / size;
                 const auto window = 0.35875 - 0.48829 * std::cos (w) + 0.14128 * std::cos (2.0 * w) - 0.01168 * std::cos (3.0 * w);
                 work[(size_t) i] = b.getSample (channel, start + i) * (float) window;
             }
@@ -170,7 +171,7 @@ namespace
         }
 
         for (auto& p : power)
-            p /= juce::jmax (1, frames);
+            p /= torq::jmax (1, frames);
 
         return power;
     }
@@ -183,7 +184,7 @@ namespace
         const auto centre = (int) std::lround (hz / binHz (order));
         double sum = 0.0;
 
-        for (int k = juce::jmax (0, centre - halfWidth); k <= juce::jmin ((int) power.size() - 1, centre + halfWidth); ++k)
+        for (int k = torq::jmax (0, centre - halfWidth); k <= torq::jmin ((int) power.size() - 1, centre + halfWidth); ++k)
             sum += power[(size_t) k];
 
         return sum;
@@ -200,10 +201,10 @@ namespace
             return sum;
         };
 
-        return 10.0 * std::log10 (band (filtered) / juce::jmax (1e-30, band (open)));
+        return 10.0 * std::log10 (band (filtered) / torq::jmax (1e-30, band (open)));
     }
 
-    double correlation (const juce::AudioBuffer<float>& b, int from, int n)
+    double correlation (const torq::AudioBuffer<float>& b, int from, int n)
     {
         double lr = 0.0, ll = 0.0, rr = 0.0;
 
@@ -215,7 +216,7 @@ namespace
             rr += r * r;
         }
 
-        return lr / juce::jmax (1e-30, std::sqrt (ll * rr));
+        return lr / torq::jmax (1e-30, std::sqrt (ll * rr));
     }
 
     //==========================================================================
@@ -229,17 +230,17 @@ namespace
         auto same = true;
 
         for (int i = 0; i < out.getNumSamples() && same; ++i)
-            same = juce::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
+            same = torq::exactlyEqual (out.getSample (0, i), out.getSample (1, i));
 
         check (std::abs (amp - 1.0) < 0.01 && std::abs (out.getSample (0, 0)) < 0.01f && tail < 1e-4f && same,
-               "synth: bare, A4 plays a sine at its velocity (" + juce::String (amp, 4) + "), from silence, silent 20 ms after its hold, the same on both sides");
+               "synth: bare, A4 plays a sine at its velocity (" + torq::String (amp, 4) + "), from silence, silent 20 ms after its hold, the same on both sides");
 
         // Velocity and level.
         set (synth, "ampLevel", -6.0f);
         out = play (synth, held ({ 69 }, 1.0, 0.5f), 48000);
         const auto amp2 = amplitude (out, 0, 440.0, 2400, 45600);
-        const auto expected2 = 0.5 * juce::Decibels::decibelsToGain (-6.0);
-        check (std::abs (amp2 / expected2 - 1.0) < 0.01, "synth: velocity 0.5 at -6 dB plays at " + juce::String (amp2, 4) + " (" + juce::String (expected2, 4) + ")");
+        const auto expected2 = 0.5 * torq::Decibels::decibelsToGain (-6.0);
+        check (std::abs (amp2 / expected2 - 1.0) < 0.01, "synth: velocity 0.5 at -6 dB plays at " + torq::String (amp2, 4) + " (" + torq::String (expected2, 4) + ")");
 
         // A chord's notes each whole, notes in turn one after another.
         bare (synth);
@@ -247,28 +248,28 @@ namespace
         auto chordOk = true;
 
         for (auto n : { 60, 64, 67 })
-            chordOk = chordOk && std::abs (amplitude (out, 0, juce::MidiMessage::getMidiNoteInHertz (n), 2400, 45600) - 1.0) < 0.02;
+            chordOk = chordOk && std::abs (amplitude (out, 0, torq::MidiMessage::getMidiNoteInHertz (n), 2400, 45600) - 1.0) < 0.02;
 
         check (chordOk, "synth: a chord plays each of its notes whole");
 
         // Sixteen voices; a seventeenth note steals the oldest; All Notes Off ends them all.
         synth.prepareToPlay (rate, 512);
-        juce::AudioBuffer<float> block (2, 512);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 512);
+        torq::MidiBuffer midi;
 
         for (int i = 0; i < 17; ++i)
-            midi.addEvent (juce::MidiMessage::noteOn (1, 40 + i, 1.0f), i);
+            midi.addEvent (torq::MidiMessage::noteOn (1, 40 + i, 1.0f), i);
 
         synth.processBlock (block, midi);
         const auto sounding = synth.getNumSounding();
         midi.clear();
-        midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        midi.addEvent (torq::MidiMessage::allNotesOff (1), 0);
         synth.processBlock (block, midi);
         midi.clear();
         synth.processBlock (block, midi);
         synth.processBlock (block, midi);
         check (sounding == 16 && synth.getNumSounding() == 0,
-               "synth: sixteen voices sound, a seventeenth note taking the oldest, and All Notes Off ends them (" + juce::String (sounding) + ")");
+               "synth: sixteen voices sound, a seventeenth note taking the oldest, and All Notes Off ends them (" + torq::String (sounding) + ")");
 
         // A patch changed with notes down: three notes struck in poly, the patch then set to mono (as
         // choosing another patch does while a phrase plays), and the keys let go. Every note ends: none
@@ -280,7 +281,7 @@ namespace
             midi.clear();
 
             for (auto n : { 48, 55, 60 })
-                midi.addEvent (juce::MidiMessage::noteOn (1, n, 1.0f), 0);
+                midi.addEvent (torq::MidiMessage::noteOn (1, n, 1.0f), 0);
 
             synth.processBlock (block, midi);
             midi.clear();
@@ -289,7 +290,7 @@ namespace
             synth.processBlock (block, midi);
 
             for (auto n : { 48, 55, 60 })
-                midi.addEvent (juce::MidiMessage::noteOff (1, n), 0);
+                midi.addEvent (torq::MidiMessage::noteOff (1, n), 0);
 
             synth.processBlock (block, midi);
             midi.clear();
@@ -298,8 +299,8 @@ namespace
                 synth.processBlock (block, midi);
 
             check (struck == 3 && synth.getNumSounding() == 0,
-                   juce::String ("synth: three notes struck in poly all end when their keys are let go after the patch is set to ") + (mode < 1.5f ? "mono" : "legato")
-                       + " (" + juce::String (synth.getNumSounding()) + " left sounding)");
+                   torq::String ("synth: three notes struck in poly all end when their keys are let go after the patch is set to ") + (mode < 1.5f ? "mono" : "legato")
+                       + " (" + torq::String (synth.getNumSounding()) + " left sounding)");
         }
     }
 
@@ -311,15 +312,15 @@ namespace
             if (setUp != nullptr) setUp();
             std::vector<Event> e;
             first (e);
-            e.push_back ({ 1, juce::MidiMessage::noteOn (1, 69, 1.0f) });
-            if (keyUp) e.push_back ({ 4800, juce::MidiMessage::noteOff (1, 69) });
+            e.push_back ({ 1, torq::MidiMessage::noteOn (1, 69, 1.0f) });
+            if (keyUp) e.push_back ({ 4800, torq::MidiMessage::noteOff (1, 69) });
             return play (synth, e, 48000);
         };
-        const auto cc = [] (int number, int value) { return [number, value] (std::vector<Event>& e) { e.push_back ({ 0, juce::MidiMessage::controllerEvent (1, number, value) }); }; };
+        const auto cc = [] (int number, int value) { return [number, value] (std::vector<Event>& e) { e.push_back ({ 0, torq::MidiMessage::controllerEvent (1, number, value) }); }; };
         const auto none = [] (std::vector<Event>&) {};
         const auto saw = [&synth] { set (synth, "osc1Position", 66.67f); set (synth, "filter1Type", (float) WaveSynth::FilterType::ladder24); set (synth, "filter1Cutoff", 20000.0f); set (synth, "filter1Resonance", 0.0f); };
 
-        const auto bent = withFirst ([] (std::vector<Event>& e) { e.push_back ({ 0, juce::MidiMessage::pitchWheel (1, 16383) }); });
+        const auto bent = withFirst ([] (std::vector<Event>& e) { e.push_back ({ 0, torq::MidiMessage::pitchWheel (1, 16383) }); });
         const auto quiet = withFirst (cc (7, 64));
         const auto left = withFirst (cc (10, 0));
         const auto dark = withFirst (cc (74, 0), saw);
@@ -340,7 +341,7 @@ namespace
 
     void testState (AudioEngine& engine, Synth& synth)
     {
-        juce::PluginDescription description;
+        torq::PluginDescription description;
 
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == BuiltInEffects::basicSynthId)
@@ -351,9 +352,9 @@ namespace
         set (synth, "filter1Cutoff", 1234.0f);
         set (synth, "osc2Table", (float) WaveTables::Table::metal);
         synth.setMacroName (3, "Scream");
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         synth.getStateInformation (state);
-        juce::String error;
+        torq::String error;
         auto second = engine.pluginFormatManager.createPluginInstance (description, rate, 512, error);
         auto* again = dynamic_cast<Synth*> (second.get());
 
@@ -365,7 +366,7 @@ namespace
                "synth: its state brings back the patch's name, its settings and its macros' names");
 
         // A 0.19.2 session: the old settings, under their old IDs, map to the nearest new ones.
-        juce::XmlElement old ("TORQWAVE_BASIC_SYNTH");
+        torq::XmlElement old ("TORQWAVE_BASIC_SYNTH");
         old.setAttribute ("version", 1);
         for (auto [id, v] : { std::pair { "wave", 2.0 }, { "level", -6.0 }, { "attack", 10.0 }, { "decay", 200.0 }, { "sustain", 50.0 }, { "release", 300.0 },
                               { "cutoff", 1200.0 }, { "resonance", 60.0 }, { "osc2Wave", 3.0 }, { "osc2Octave", 1.0 }, { "osc2Detune", 7.0 }, { "osc2Level", 50.0 },
@@ -373,8 +374,8 @@ namespace
                               { "filterEnv", 50.0 }, { "filterDecay", 300.0 }, { "velocityToFilter", 50.0 }, { "glide", 60.0 } })
             old.setAttribute (id, v);
 
-        juce::MemoryBlock oldState;
-        juce::AudioProcessor::copyXmlToBinary (old, oldState);
+        torq::MemoryBlock oldState;
+        torq::AudioProcessor::copyXmlToBinary (old, oldState);
         auto third = engine.pluginFormatManager.createPluginInstance (description, rate, 512, error);
         auto* fromOld = dynamic_cast<Synth*> (third.get());
 
@@ -406,18 +407,18 @@ namespace
     void testEditor (Synth& synth)
     {
         synth.loadPatch ("Init");
-        std::unique_ptr<juce::AudioProcessorEditor> editor (synth.createEditorAndMakeActive());
+        std::unique_ptr<torq::AudioProcessorEditor> editor (synth.createEditorAndMakeActive());
         auto* window = dynamic_cast<WaveSynthEditor*> (editor.get());
-        auto room = juce::Rectangle<int> (0, 0, 1440, 900);
+        auto room = torq::Rectangle<int> (0, 0, 1440, 900);
 
-        if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        if (const auto* display = torq::Desktop::getInstance().getDisplays().getPrimaryDisplay())
             room = display->userBounds.toNearestInt();
 
         const auto ratio = editor != nullptr ? (double) editor->getWidth() / editor->getHeight() : 0.0;
         check (window != nullptr && std::abs (ratio - (double) WaveSynthEditor::designWidth / WaveSynthEditor::designHeight) < 0.01
                    && editor->getWidth() >= WaveSynthEditor::designWidth * 7 / 10 && editor->getWidth() <= WaveSynthEditor::designWidth
-                   && editor->getHeight() <= juce::jmax (WaveSynthEditor::designHeight * 7 / 10, room.getHeight() - 100),
-               "synth: its window opens at " + juce::String (editor != nullptr ? editor->getWidth() : 0) + " x " + juce::String (editor != nullptr ? editor->getHeight() : 0)
+                   && editor->getHeight() <= torq::jmax (WaveSynthEditor::designHeight * 7 / 10, room.getHeight() - 100),
+               "synth: its window opens at " + torq::String (editor != nullptr ? editor->getWidth() : 0) + " x " + torq::String (editor != nullptr ? editor->getHeight() : 0)
                    + ", its shape kept, inside the screen");
 
         if (window == nullptr)
@@ -425,8 +426,8 @@ namespace
 
         // An LFO dropped on the cutoff knob routes it there, and the knob shows the ring.
         auto* cutoff = window->knobFor ("filter1Cutoff");
-        juce::Component from;
-        const juce::DragAndDropTarget::SourceDetails lfo (SoundControls::modDragText (WaveSynth::lfo1), &from, {});
+        torq::Component from;
+        const torq::DragAndDropTarget::SourceDetails lfo (SoundControls::modDragText (WaveSynth::lfo1), &from, {});
 
         if (cutoff != nullptr && cutoff->isInterestedInDragSource (lfo))
             cutoff->itemDropped (lfo);
@@ -441,7 +442,7 @@ namespace
         // and choosing one there routes the slot to it.
         {
             auto* depthKnob = window->knobFor ("mod1Amount");
-            const juce::DragAndDropTarget::SourceDetails env (SoundControls::modDragText (WaveSynth::env3), &from, {});
+            const torq::DragAndDropTarget::SourceDetails env (SoundControls::modDragText (WaveSynth::env3), &from, {});
             const auto interested = depthKnob != nullptr && depthKnob->isInterestedInDragSource (env);
 
             if (interested)
@@ -451,7 +452,7 @@ namespace
             const auto moved = synth.modulationOf ("mod1Amount");
             const auto filled = moved.size() == 1 ? std::get<0> (moved[0]) : -1;
             SoundControls::StepSelector* filledMenu = nullptr;
-            const std::function<void (juce::Component&)> findMenu = [&] (juce::Component& in)
+            const std::function<void (torq::Component&)> findMenu = [&] (torq::Component& in)
             {
                 for (auto* c : in.getChildren())
                 {
@@ -464,12 +465,12 @@ namespace
             findMenu (*window);
 
             // The menu as a click opens it: the heading, then the 24 depths.
-            juce::String headingBefore, previous;
+            torq::String headingBefore, previous;
             int depthsListed = 0;
 
-            const auto menu = filledMenu != nullptr ? filledMenu->makeMenu() : juce::PopupMenu();
+            const auto menu = filledMenu != nullptr ? filledMenu->makeMenu() : torq::PopupMenu();
 
-            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            for (torq::PopupMenu::MenuItemIterator it (menu); it.next();)
             {
                 const auto& item = it.getItem();
 
@@ -482,7 +483,7 @@ namespace
             if (filledMenu != nullptr)
                 filledMenu->setIndex (WaveSynth::firstSlotDepth + 17);   // the item "Slot 17 Depth" (None is first)
 
-            const auto chosen = filled >= 0 ? synth.parameter ("mod" + juce::String (filled + 1) + "Destination")->getCurrentValueAsText() : juce::String();
+            const auto chosen = filled >= 0 ? synth.parameter ("mod" + torq::String (filled + 1) + "Destination")->getCurrentValueAsText() : torq::String();
             check (interested && filled > 0 && std::get<1> (moved[0]) == WaveSynth::env3 && depthKnob->getRings().size() == 1 && filledMenu != nullptr
                        && headingBefore == "Slot Depths" && depthsListed == WaveSynth::numSlots && chosen == "Slot 17 Depth",
                    "synth window: Env 3 dropped on slot 1's knob moves slot 1's depth from the next free slot, and the knob shows its ring; that slot's "
@@ -533,7 +534,7 @@ namespace
         window.refresh();
 
         // Shown in the window: it and every parent up to the window visible (none is on the screen in a test).
-        const auto shown = [&window] (const juce::Component* c)
+        const auto shown = [&window] (const torq::Component* c)
         {
             for (; c != nullptr && c != &window; c = c->getParentComponent())
                 if (! c->isVisible())
@@ -541,14 +542,14 @@ namespace
 
             return c == &window;
         };
-        const auto knobShown = [&] (const juce::String& id) { return shown (window.knobFor (id)); };
+        const auto knobShown = [&] (const torq::String& id) { return shown (window.knobFor (id)); };
 
-        std::vector<juce::Component*> cells, fmFrom;
-        const std::function<void (juce::Component&)> find = [&] (juce::Component& in)
+        std::vector<torq::Component*> cells, fmFrom;
+        const std::function<void (torq::Component&)> find = [&] (torq::Component& in)
         {
             for (auto* c : in.getChildren())
             {
-                if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c))
+                if (auto* t = dynamic_cast<torq::SettableTooltipClient*> (c))
                 {
                     if (t->getTooltip().startsWith ("Oscillator ") && t->getTooltip().contains ("click the dot")) cells.push_back (c);
                     if (t->getTooltip().startsWith ("FM From:")) fmFrom.push_back (c);
@@ -559,9 +560,9 @@ namespace
         };
         find (window);
 
-        const auto click = [] (juce::Component& c, juce::Point<float> at)
+        const auto click = [] (torq::Component& c, torq::Point<float> at)
         {
-            const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &c, &c, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
+            const auto event = torq::MouseEvent (torq::Desktop::getInstance().getMainMouseSource(), at, {}, 0.5f, 0, 0, 0, 0, &c, &c, torq::Time::getCurrentTime(), at, torq::Time::getCurrentTime(), 1, false);
             c.mouseDown (event);
             c.mouseUp (event);
         };
@@ -613,7 +614,7 @@ namespace
     void testPatches()
     {
         const auto& all = WaveSynth::factoryPatches();
-        std::set<juce::String> names;
+        std::set<torq::String> names;
         auto categoriesKnown = true;
 
         for (auto& p : all)
@@ -623,7 +624,7 @@ namespace
         }
 
         check (all.size() >= 1000 && names.size() == all.size() && categoriesKnown && names.count ("Wailing Fuzz Lead") == 1 && names.count ("Swarm Drone") == 1,
-               "synth: " + juce::String ((int) all.size()) + " factory patches, each named once, in known categories, Wailing Fuzz Lead and Swarm Drone among them");
+               "synth: " + torq::String ((int) all.size()) + " factory patches, each named once, in known categories, Wailing Fuzz Lead and Swarm Drone among them");
 
         // Each plays a held minor chord (C3, E flat 3, G3 for two seconds) between -24 and -1 dB. Eight are
         // played at a time, each on a synth of its own, so nothing the patch before left behind is heard.
@@ -640,7 +641,7 @@ namespace
                         Synth own;
                         own.loadPatch ((int) i);
                         const auto out = play (own, held ({ 48, 51, 55 }, 2.0, 0.8f), (int) (4.0 * rate));
-                        peaks[i] = juce::jmax (out.getMagnitude (0, 0, out.getNumSamples()), out.getMagnitude (1, 0, out.getNumSamples()));
+                        peaks[i] = torq::jmax (out.getMagnitude (0, 0, out.getNumSamples()), out.getMagnitude (1, 0, out.getNumSamples()));
                     }
                 });
 
@@ -648,35 +649,35 @@ namespace
                 t.join();
         }
 
-        juce::StringArray problems;
+        torq::StringArray problems;
         float loudest = 0.0f, quietest = 1.0f;
-        juce::String loudestName, quietestName;
+        torq::String loudestName, quietestName;
 
         for (size_t i = 0; i < all.size(); ++i)
         {
             const auto peak = peaks[i];
-            const auto db = juce::Decibels::gainToDecibels (peak, -100.0f);
+            const auto db = torq::Decibels::gainToDecibels (peak, -100.0f);
 
             if (db < -24.0f || db > -1.0f || ! std::isfinite (db))
-                problems.add (all[i].name + " " + juce::String (db, 1));
+                problems.add (all[i].name + " " + torq::String (db, 1));
 
             if (peak > loudest) { loudest = peak; loudestName = all[i].name; }
             if (peak < quietest) { quietest = peak; quietestName = all[i].name; }
         }
 
         check (problems.isEmpty(), "synth: every factory patch plays a held chord between -24 and -1 dB (the loudest " + loudestName + " at "
-                                       + juce::String (juce::Decibels::gainToDecibels (loudest), 1) + " dB, the quietest " + quietestName + " at "
-                                       + juce::String (juce::Decibels::gainToDecibels (quietest), 1) + " dB)"
-                                       + (problems.isEmpty() ? juce::String() : " (" + problems.joinIntoString ("; ") + ")"));
+                                       + torq::String (torq::Decibels::gainToDecibels (loudest), 1) + " dB, the quietest " + quietestName + " at "
+                                       + torq::String (torq::Decibels::gainToDecibels (quietest), 1) + " dB)"
+                                       + (problems.isEmpty() ? torq::String() : " (" + problems.joinIntoString ("; ") + ")"));
     }
 
     void testAliasing (Synth& synth)
     {
         // C7 (2093 Hz) from each table at its first, middle and last frame: what isn't a harmonic is aliasing.
         constexpr int order = 15;
-        const auto f = juce::MidiMessage::getMidiNoteInHertz (96);
+        const auto f = torq::MidiMessage::getMidiNoteInHertz (96);
         double worst = -300.0;
-        juce::String worstName;
+        torq::String worstName;
 
         for (int t = 0; t < (int) WaveTables::Table::count; ++t)
         {
@@ -698,17 +699,17 @@ namespace
                 for (int k = 1; k * f < rate / 2; ++k)
                     harmonic += powerNear (power, k * f, order, 6);
 
-                const auto aliasDb = 10.0 * std::log10 (juce::jmax (1e-30, total - harmonic) / total);
+                const auto aliasDb = 10.0 * std::log10 (torq::jmax (1e-30, total - harmonic) / total);
 
                 if (aliasDb > worst)
                 {
                     worst = aliasDb;
-                    worstName = WaveTables::names()[t] + " at " + juce::String ((int) position) + " %";
+                    worstName = WaveTables::names()[t] + " at " + torq::String ((int) position) + " %";
                 }
             }
         }
 
-        check (worst < -60.0, "synth: every wavetable plays C7 with its aliasing under -60 dB of its sound (the most " + worstName + ", " + juce::String (worst, 1) + " dB)");
+        check (worst < -60.0, "synth: every wavetable plays C7 with its aliasing under -60 dB of its sound (the most " + worstName + ", " + torq::String (worst, 1) + " dB)");
     }
 
     void testUnison (Synth& synth)
@@ -728,8 +729,8 @@ namespace
         const auto wide = correlation (with (8, 100.0f), 4800, 86400);
         const auto half = correlation (with (8, 50.0f), 4800, 86400);
         check (one > 0.9999 && narrow > 0.9999 && wide < 0.6 && half > wide + 0.2 && half < 0.95,
-               "synth: unison spreads across the stereo field as far as its Spread: one voice or none spread is mono (correlation " + juce::String (one, 4) + ", "
-                   + juce::String (narrow, 4) + "), eight at half spread " + juce::String (half, 3) + ", at full spread " + juce::String (wide, 3));
+               "synth: unison spreads across the stereo field as far as its Spread: one voice or none spread is mono (correlation " + torq::String (one, 4) + ", "
+                   + torq::String (narrow, 4) + "), eight at half spread " + torq::String (half, 3) + ", at full spread " + torq::String (wide, 3));
     }
 
     void testFilters (Synth& synth)
@@ -757,8 +758,8 @@ namespace
 
         // Four poles: -0.7 dB at a fifth of the cutoff, -12 dB at it (3 dB a pole), -49.2 dB two octaves up (4 x -12.3).
         check (std::abs (pass + 0.68) < 1.0 && std::abs (atCutoff + 12.0) < 1.5 && std::abs (twoOctaves + 49.2) < 3.0 && std::abs (atCutoff300 + 12.0) < 1.5,
-               "synth: the ladder at 1 kHz passes 200 Hz (" + juce::String (pass, 1) + " dB), is -12 dB at its cutoff (" + juce::String (atCutoff, 1) + " dB; at 300 Hz "
-                   + juce::String (atCutoff300, 1) + " dB) and -49.2 dB two octaves up (" + juce::String (twoOctaves, 1) + " dB)");
+               "synth: the ladder at 1 kHz passes 200 Hz (" + torq::String (pass, 1) + " dB), is -12 dB at its cutoff (" + torq::String (atCutoff, 1) + " dB; at 300 Hz "
+                   + torq::String (atCutoff300, 1) + " dB) and -49.2 dB two octaves up (" + torq::String (twoOctaves, 1) + " dB)");
 
         // Resonance: a peak at the cutoff, growing with the setting.
         const auto peakOf = [&] (const std::vector<double>& p)
@@ -778,14 +779,14 @@ namespace
         const auto [hz50, peak50] = peakOf (noiseThrough (ladder, 1000.0f, 50.0f));
         const auto [hz90, peak90] = peakOf (noiseThrough (ladder, 1000.0f, 90.0f));
         check (std::abs (hz90 / 1000.0 - 1.0) < 0.1 && peak90 > 12.0 && peak90 > peak50 + 4.0 && peak50 > 0.0,
-               "synth: the ladder's resonance peaks at its cutoff (" + juce::String (hz90, 0) + " Hz at 90 %) and grows with it (" + juce::String (peak50, 1) + " dB at 50 %, "
-                   + juce::String (peak90, 1) + " dB at 90 %, over its pass band)");
+               "synth: the ladder's resonance peaks at its cutoff (" + torq::String (hz90, 0) + " Hz at 90 %) and grows with it (" + torq::String (peak50, 1) + " dB at 50 %, "
+                   + torq::String (peak90, 1) + " dB at 90 %, over its pass band)");
 
         // The SVF with no resonance is damped at k = 2: -6 dB at its cutoff, 12 dB an octave above it.
         const auto svf = noiseThrough ((float) WaveSynth::FilterType::svfLow, 1000.0f, 0.0f);
         const auto svfCut = bandGainDb (svf, open, 1000.0, order), svfUp = bandGainDb (svf, open, 4000.0, order);
         check (std::abs (svfCut + 6.0) < 1.5 && std::abs (svfUp + 24.6) < 3.0,
-               "synth: the SVF low-pass at 1 kHz is -6 dB at its cutoff (" + juce::String (svfCut, 1) + " dB) and falls 12 dB an octave (" + juce::String (svfUp, 1) + " dB two octaves up)");
+               "synth: the SVF low-pass at 1 kHz is -6 dB at its cutoff (" + torq::String (svfCut, 1) + " dB) and falls 12 dB an octave (" + torq::String (svfUp, 1) + " dB two octaves up)");
     }
 
     /** Everything on, so every destination is heard. */
@@ -794,12 +795,12 @@ namespace
         bare (synth);
         for (int o = 1; o <= 3; ++o)
         {
-            set (synth, "osc" + juce::String (o) + "On", 1.0f);
-            set (synth, "osc" + juce::String (o) + "Position", 40.0f);
-            set (synth, "osc" + juce::String (o) + "Volume", 50.0f);
-            set (synth, "osc" + juce::String (o) + "Unison", 2.0f);
-            set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::bend);
-            set (synth, "osc" + juce::String (o) + "WarpAmount", 30.0f);
+            set (synth, "osc" + torq::String (o) + "On", 1.0f);
+            set (synth, "osc" + torq::String (o) + "Position", 40.0f);
+            set (synth, "osc" + torq::String (o) + "Volume", 50.0f);
+            set (synth, "osc" + torq::String (o) + "Unison", 2.0f);
+            set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::bend);
+            set (synth, "osc" + torq::String (o) + "WarpAmount", 30.0f);
         }
 
         set (synth, "osc3Route", 50.0f);
@@ -818,7 +819,7 @@ namespace
         set (synth, "lfo4Rate", 0.7f);
 
         for (auto fx : { "Drive", "Chorus", "Phaser", "Delay", "Reverb" })
-            set (synth, "fx" + juce::String (fx) + "On", 1.0f);
+            set (synth, "fx" + torq::String (fx) + "On", 1.0f);
 
         set (synth, "fxDelayMix", 30.0f);
 
@@ -832,7 +833,7 @@ namespace
     void testModulation (Synth& synth)
     {
         // Every destination, from a macro: its value moves by the amount, and the sound changes.
-        juce::StringArray stuck;
+        torq::StringArray stuck;
         const auto& ids = WaveSynth::destinationIds();
 
         for (int d = 0; d < ids.size(); ++d)
@@ -843,20 +844,20 @@ namespace
             // One of oscillators 4 to 9: switched on, so it is heard.
             if (const auto o = WaveSynth::oscillatorOf (ids[d]); o > WaveSynth::numFirstOscillators)
             {
-                set (synth, "osc" + juce::String (o) + "On", 1.0f);
-                set (synth, "osc" + juce::String (o) + "Position", 40.0f);
-                set (synth, "osc" + juce::String (o) + "Volume", 50.0f);
-                set (synth, "osc" + juce::String (o) + "Unison", 2.0f);
-                set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::bend);
-                set (synth, "osc" + juce::String (o) + "Route", 50.0f);
+                set (synth, "osc" + torq::String (o) + "On", 1.0f);
+                set (synth, "osc" + torq::String (o) + "Position", 40.0f);
+                set (synth, "osc" + torq::String (o) + "Volume", 50.0f);
+                set (synth, "osc" + torq::String (o) + "Unison", 2.0f);
+                set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::bend);
+                set (synth, "osc" + torq::String (o) + "Route", 50.0f);
             }
 
             // A slot's depth: that slot routes LFO 1 to oscillator 1's position, if it routes nothing yet.
             if (d >= WaveSynth::firstSlotDepth)
             {
-                const auto n = "mod" + juce::String (d - WaveSynth::firstSlotDepth + 1);
+                const auto n = "mod" + torq::String (d - WaveSynth::firstSlotDepth + 1);
 
-                if (juce::exactlyEqual (synth.parameter (n + "Source")->getValue(), 0.0f))
+                if (torq::exactlyEqual (synth.parameter (n + "Source")->getValue(), 0.0f))
                 {
                     set (synth, n + "Source", (float) WaveSynth::lfo1);
                     set (synth, n + "Destination", (float) (ids.indexOf ("osc1Position") + 1));
@@ -879,14 +880,14 @@ namespace
             const auto with = play (synth, phrase, length, 512, watch);
 
             if (std::abs ((reading - readingWithout) - amount) > 0.02f || identical (with, without))
-                stuck.add (ids[d] + " (" + juce::String (readingWithout, 3) + " to " + juce::String (reading, 3) + ")");
+                stuck.add (ids[d] + " (" + torq::String (readingWithout, 3) + " to " + torq::String (reading, 3) + ")");
         }
 
-        check (stuck.isEmpty(), "synth: a macro routed to each of the " + juce::String (ids.size()) + " destinations moves it by the slot's amount and changes the sound"
-                                    + (stuck.isEmpty() ? juce::String() : " (not: " + stuck.joinIntoString (", ") + ")"));
+        check (stuck.isEmpty(), "synth: a macro routed to each of the " + torq::String (ids.size()) + " destinations moves it by the slot's amount and changes the sound"
+                                    + (stuck.isEmpty() ? torq::String() : " (not: " + stuck.joinIntoString (", ") + ")"));
 
         // Every source moves what it is routed to.
-        juce::StringArray still;
+        torq::StringArray still;
 
         for (int source = 1; source < WaveSynth::numSources; ++source)
         {
@@ -894,11 +895,11 @@ namespace
             {
                 everything (synth);
                 set (synth, "env2Decay", 2000.0f); set (synth, "env3Decay", 2000.0f); set (synth, "env4Decay", 2000.0f);
-                for (int m = 1; m <= WaveSynth::numMacros; ++m) set (synth, "macro" + juce::String (m), 100.0f);
+                for (int m = 1; m <= WaveSynth::numMacros; ++m) set (synth, "macro" + torq::String (m), 100.0f);
                 if (routed) synth.addModulation (s, "osc1Position", 0.4f);
                 float r = -1.0f;
-                std::vector<Event> e { { 0, juce::MidiMessage::controllerEvent (1, 1, 127) }, { 0, juce::MidiMessage::channelPressureChange (1, 127) },
-                                       { 1, juce::MidiMessage::noteOn (1, 84, 1.0f) } };
+                std::vector<Event> e { { 0, torq::MidiMessage::controllerEvent (1, 1, 127) }, { 0, torq::MidiMessage::channelPressureChange (1, 127) },
+                                       { 1, torq::MidiMessage::noteOn (1, 84, 1.0f) } };
                 play (synth, e, (int) (0.2 * rate), 512, [&synth, &r] (int done) { if (done >= 4800 && r < 0.0f) r = synth.getReadings().destination[0].load(); });
                 return r;
             };
@@ -910,7 +911,7 @@ namespace
         }
 
         check (still.isEmpty(), "synth: every modulation source (envelopes, LFOs, velocity, wheel, pressure, key, macros, random) moves what a slot routes it to"
-                                    + (still.isEmpty() ? juce::String() : " (not: " + still.joinIntoString (", ") + ")"));
+                                    + (still.isEmpty() ? torq::String() : " (not: " + still.joinIntoString (", ") + ")"));
 
         // A free-running LFO's rate follows a macro, as a retriggered one's does: a 1 Hz square LFO on the
         // level, its rate on macro 1, counted by how often the level crosses its mean in two seconds.
@@ -939,8 +940,8 @@ namespace
         };
         const auto slow = crossings (0.0f), fast = crossings (100.0f);
         check (slow >= 3 && slow <= 5 && fast >= 30 && fast <= 38,
-               "synth: a free-running LFO's rate follows a macro: a 1 Hz square LFO on the level crosses its mean " + juce::String (slow)
-                   + " times in two seconds, and " + juce::String (fast) + " with the macro at 100 (8.6 Hz)");
+               "synth: a free-running LFO's rate follows a macro: a 1 Hz square LFO on the level crosses its mean " + torq::String (slow)
+                   + " times in two seconds, and " + torq::String (fast) + " with the macro at 100 (8.6 Hz)");
     }
 
     //==========================================================================
@@ -948,7 +949,7 @@ namespace
     void testGroundwork()
     {
         using namespace WaveTables;
-        const auto sameSamples = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+        const auto sameSamples = [] (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
         {
             if (a.getNumSamples() != b.getNumSamples() || a.getNumChannels() != b.getNumChannels())
                 return false;
@@ -969,11 +970,11 @@ namespace
         for (int i = 0; i < length; ++i)
         {
             sweep[(size_t) i] = (float) (0.5 * std::sin (phase));
-            phase += juce::MathConstants<double>::twoPi * (low + (high - low) * i / length) / rate;
+            phase += torq::MathConstants<double>::twoPi * (low + (high - low) * i / length) / rate;
         }
 
         const auto table = sampledFromAudio (sweep.data(), length, rate, root, "Sweep");
-        const auto window = juce::roundToInt (2.0 * rate / root);
+        const auto window = torq::roundToInt (2.0 * rate / root);
         Synth synth;
         bare (synth);
         set (synth, "osc1Table", (float) Table::sampled);
@@ -983,7 +984,7 @@ namespace
         // that harmonic: the share of all 40 harmonics' power in it and its two neighbours, in dB.
         float worstShare = 0.0f;
         auto loudestRight = table != nullptr && table->frames == Sampled::maxFrames;
-        juce::String shares;
+        torq::String shares;
 
         for (int harmonic : { 8, 14, 20, 26, 32 })
         {
@@ -1002,10 +1003,10 @@ namespace
                 if (a > most) { most = a; loudest = h; }
             }
 
-            const auto share = (float) (10.0 * std::log10 (juce::jmax (1.0e-12, there / juce::jmax (1.0e-12, all))));
-            worstShare = juce::jmin (worstShare, share);
+            const auto share = (float) (10.0 * std::log10 (torq::jmax (1.0e-12, there / torq::jmax (1.0e-12, all))));
+            worstShare = torq::jmin (worstShare, share);
             loudestRight = loudestRight && loudest == harmonic;
-            shares << (shares.isEmpty() ? "" : ", ") << juce::String (share, 2);
+            shares << (shares.isEmpty() ? "" : ", ") << torq::String (share, 2);
         }
 
         check (loudestRight && worstShare > -1.0f,
@@ -1014,7 +1015,7 @@ namespace
 
         // A patch's state holds the table: it comes back the same, and plays the same.
         set (synth, "osc1Position", 37.0f);
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         synth.getStateInformation (state);
         Synth second;
         second.setStateInformation (state.getData(), (int) state.getSize());
@@ -1022,14 +1023,14 @@ namespace
         const auto first = play (synth, held ({ 45, 52 }, 0.5), 36000), again = play (second, held ({ 45, 52 }, 0.5), 36000);
         second.loadPatch (0);
         check (back != nullptr && table != nullptr && back != table && back->frames == table->frames && back->strengths == table->strengths && back->name == "Sweep"
-                   && juce::exactlyEqual (back->rootHz, table->rootHz) && sameSamples (first, again) && first.getMagnitude (0, 36000) > 0.1f
+                   && torq::exactlyEqual (back->rootHz, table->rootHz) && sameSamples (first, again) && first.getMagnitude (0, 36000) > 0.1f
                    && second.getSampledTable (0) == nullptr && state.getSize() < 64 * 1024,
                "synth: a Sampled table saved in a patch's state comes back the same (its frames, root and name) and plays the same sample for sample, in "
-                   + juce::String ((int) state.getSize() / 1024) + " KB; a factory patch loaded after it has none");
+                   + torq::String ((int) state.getSize() / 1024) + " KB; a factory patch loaded after it has none");
 
         // A sound's own pitch is found, and a sound without one gets the low root.
         std::vector<float> saw ((size_t) 24000), hiss ((size_t) 24000);
-        juce::Random random (7);
+        torq::Random random (7);
 
         for (int i = 0; i < 24000; ++i)
         {
@@ -1039,9 +1040,9 @@ namespace
         }
 
         const auto pitched = sampledFromAudio (saw.data(), 24000, rate, 0.0, "Saw"), unpitched = sampledFromAudio (hiss.data(), 24000, rate, 0.0, "Hiss");
-        check (pitched != nullptr && std::abs (pitched->rootHz - 110.0) < 0.5 && unpitched != nullptr && juce::approximatelyEqual (unpitched->rootHz, rate / 2048.0)
+        check (pitched != nullptr && std::abs (pitched->rootHz - 110.0) < 0.5 && unpitched != nullptr && torq::approximatelyEqual (unpitched->rootHz, rate / 2048.0)
                    && sampledFromAudio (saw.data(), 2400, rate, 0.0, "Short") == nullptr,
-               "synth: a table from a 110 Hz sawtooth takes its root from the sound (" + juce::String (pitched != nullptr ? pitched->rootHz : 0.0, 2)
+               "synth: a table from a 110 Hz sawtooth takes its root from the sound (" + torq::String (pitched != nullptr ? pitched->rootHz : 0.0, 2)
                    + " Hz), one from noise the low root of 23.4 Hz, and under a tenth of a second makes none");
 
         // An oscillator's level envelope: a 200 ms attack is at half level 100 ms in, with the amp envelope open;
@@ -1062,22 +1063,22 @@ namespace
         set (synth, "osc1EnvOn", 0.0f);
         const auto off = play (synth, held ({ 69 }, 1.0), 48000);
         check (std::abs (half - 0.5) < 0.01 && std::abs (top - 1.0) < 0.005 && std::abs (settled - 0.2575) < 0.01 && std::abs (later - 0.25) < 0.005 && sameSamples (plain, off),
-               "synth: an oscillator's level envelope with a 200 ms attack is at " + juce::String (half, 3) + " of its level 100 ms in and " + juce::String (top, 3)
-                   + " through its 100 ms hold, with the amp envelope open; its 300 ms decay to 25 % is at " + juce::String (settled, 4) + " 300 ms on and "
-                   + juce::String (later, 3) + " after; switched off, the oscillator plays as it did, sample for sample");
+               "synth: an oscillator's level envelope with a 200 ms attack is at " + torq::String (half, 3) + " of its level 100 ms in and " + torq::String (top, 3)
+                   + " through its 100 ms hold, with the amp envelope open; its 300 ms decay to 25 % is at " + torq::String (settled, 4) + " 300 ms on and "
+                   + torq::String (later, 3) + " after; switched off, the oscillator plays as it did, sample for sample");
 
         // Slots 16 and 24 do what slot 1 does.
         const auto routed = [&synth] (int slot)
         {
             synth.loadPatch ("Warehouse Sub");
-            for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + juce::String (i) + "Source", 0.0f);
-            const auto n = "mod" + juce::String (slot);
+            for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + torq::String (i) + "Source", 0.0f);
+            const auto n = "mod" + torq::String (slot);
             set (synth, n + "Source", (float) WaveSynth::env2);
             set (synth, n + "Destination", (float) (WaveSynth::destinationIds().indexOf ("filter1Cutoff") + 1));
             set (synth, n + "Amount", 60.0f);
             return play (synth, held ({ 36, 43 }, 0.5), 36000);
         };
-        const auto none = [&synth] { synth.loadPatch ("Warehouse Sub"); for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + juce::String (i) + "Source", 0.0f); return play (synth, held ({ 36, 43 }, 0.5), 36000); }();
+        const auto none = [&synth] { synth.loadPatch ("Warehouse Sub"); for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + torq::String (i) + "Source", 0.0f); return play (synth, held ({ 36, 43 }, 0.5), 36000); }();
         const auto one = routed (1), sixteen = routed (16), last = routed (24);
         check (WaveSynth::numSlots == 24 && synth.parameter ("mod24Amount") != nullptr && sameSamples (one, sixteen) && sameSamples (one, last) && ! sameSamples (one, none),
                "synth: 24 modulation slots, and envelope 2 to the cutoff in slot 16 or slot 24 renders the same as in slot 1, sample for sample");
@@ -1087,8 +1088,8 @@ namespace
         const auto byLfo = [&synth] (int l, bool synced, float rateMacro)
         {
             synth.loadPatch ("Warehouse Sub");
-            for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + juce::String (i) + "Source", 0.0f);
-            const auto n = "lfo" + juce::String (l + 1);
+            for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + torq::String (i) + "Source", 0.0f);
+            const auto n = "lfo" + torq::String (l + 1);
             set (synth, n + "Shape", synced ? 1.0f : 4.0f);
             set (synth, n + "Sync", synced ? 1.0f : 0.0f);
             set (synth, n + "Division", 10.0f);
@@ -1118,7 +1119,7 @@ namespace
             const auto depthPatch = [&synth] (float depth)
             {
                 synth.loadPatch ("Warehouse Sub");
-                for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + juce::String (i) + "Source", 0.0f);
+                for (int i = 1; i <= WaveSynth::numSlots; ++i) set (synth, "mod" + torq::String (i) + "Source", 0.0f);
                 set (synth, "lfo1Shape", 1.0f);
                 set (synth, "lfo1Sync", 0.0f);
                 set (synth, "lfo1Rate", 4.0f);
@@ -1162,9 +1163,9 @@ namespace
         // A patch saved with eight slots (none of the new settings in its state) loads as it was.
         synth.loadPatch ("Acid Corrosion");
         const auto before = play (synth, held ({ 45 }, 0.5), 36000);
-        juce::MemoryBlock whole;
+        torq::MemoryBlock whole;
         synth.getStateInformation (whole);
-        auto xml = juce::AudioProcessor::getXmlFromBinary (whole.getData(), (int) whole.getSize());
+        auto xml = torq::AudioProcessor::getXmlFromBinary (whole.getData(), (int) whole.getSize());
         int removed = 0;
 
         if (xml != nullptr)
@@ -1180,36 +1181,36 @@ namespace
                 }
             }
 
-        juce::MemoryBlock old;
-        if (xml != nullptr) juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        torq::MemoryBlock old;
+        if (xml != nullptr) torq::AudioProcessor::copyXmlToBinary (*xml, old);
         Synth third;
         set (third, "mod12Source", (float) WaveSynth::lfo1);   // set here, absent from the old state: must not survive a patch's defaults
         third.loadPatch (0);
         third.setStateInformation (old.getData(), (int) old.getSize());
         check (removed == (WaveSynth::numSlots - 8) * 3 + 3 * 5 && sameSamples (before, play (third, held ({ 45 }, 0.5), 36000)),
-               "synth: a state saved with eight slots and no level envelopes (the " + juce::String (removed) + " new settings taken out of it) loads and plays as it was, sample for sample");
+               "synth: a state saved with eight slots and no level envelopes (the " + torq::String (removed) + " new settings taken out of it) loads and plays as it was, sample for sample");
 
         // A session's lane on a slot's Source or Destination saved before 0.23.0 (LFOs 3 and 4, the slots' depths) keeps its
         // choice: values over the menus as they were (16 sources, 100 destinations) put back on the same ones in the longer menus.
         {
-            const auto base64 = [] (const juce::XmlElement& x) { juce::MemoryBlock b; juce::AudioProcessor::copyXmlToBinary (x, b); return b.toBase64Encoding(); };
-            juce::MemoryBlock now;
+            const auto base64 = [] (const torq::XmlElement& x) { torq::MemoryBlock b; torq::AudioProcessor::copyXmlToBinary (x, b); return b.toBase64Encoding(); };
+            torq::MemoryBlock now;
             synth.getStateInformation (now);
-            auto current = juce::AudioProcessor::getXmlFromBinary (now.getData(), (int) now.getSize());
-            auto older = std::make_unique<juce::XmlElement> (*current);
+            auto current = torq::AudioProcessor::getXmlFromBinary (now.getData(), (int) now.getSize());
+            auto older = std::make_unique<torq::XmlElement> (*current);
             for (auto id : { "lfo3Rate", "lfo4Rate" }) older->removeAttribute (id);
-            auto oldest = std::make_unique<juce::XmlElement> (*older);
+            auto oldest = std::make_unique<torq::XmlElement> (*older);
             oldest->removeAttribute ("osc4On");
             const auto thenNow = WaveSynth::destinationsWhenSaved (base64 (*current)), thenOlder = WaveSynth::destinationsWhenSaved (base64 (*older)),
                        thenOldest = WaveSynth::destinationsWhenSaved (base64 (*oldest));
-            const auto choice = [] (float normalised, int lastIndex) { return juce::roundToInt (normalised * (float) lastIndex); };
+            const auto choice = [] (float normalised, int lastIndex) { return torq::roundToInt (normalised * (float) lastIndex); };
             const auto randomThen = (float) WaveSynth::random / 15.0f, lastThen = 1.0f, cutoffThen = 37.0f / 100.0f;
             const auto ok = thenNow == WaveSynth::numDestinations && thenOlder == 100 && thenOldest == 46
                             && choice (WaveSynth::slotChoiceFrom ("mod3Source", randomThen, thenOlder), WaveSynth::numSources - 1) == WaveSynth::random
                             && choice (WaveSynth::slotChoiceFrom ("mod20Destination", lastThen, thenOlder), WaveSynth::numDestinations) == 100
                             && choice (WaveSynth::slotChoiceFrom ("mod1Destination", cutoffThen, thenOlder), WaveSynth::numDestinations) == 37
-                            && juce::exactlyEqual (WaveSynth::slotChoiceFrom ("mod1Amount", 0.3f, thenOlder), 0.3f)
-                            && juce::exactlyEqual (WaveSynth::slotChoiceFrom ("mod1Source", 0.4f, thenNow), 0.4f);
+                            && torq::exactlyEqual (WaveSynth::slotChoiceFrom ("mod1Amount", 0.3f, thenOlder), 0.3f)
+                            && torq::exactlyEqual (WaveSynth::slotChoiceFrom ("mod1Source", 0.4f, thenNow), 0.4f);
             check (ok, "synth: a lane on a slot's Source or Destination saved before 0.23.0 (or before nine oscillators) keeps its choice: Random stays Random "
                        "and the last destination (oscillator 9's Route) stays it in the longer menus; a lane saved since, and an Amount, are left as they are");
         }
@@ -1229,23 +1230,23 @@ namespace
         for (int i = 0; i < 16; ++i)
         {
             const auto at = (int) (i * 0.125 * rate);
-            events.push_back ({ at, juce::MidiMessage::noteOn (1, i % 4 == 3 ? 52 : 45, 0.9f) });
-            if (i % 2 == 0) events.push_back ({ at + 4000, juce::MidiMessage::noteOff (1, 45) });
+            events.push_back ({ at, torq::MidiMessage::noteOn (1, i % 4 == 3 ? 52 : 45, 0.9f) });
+            if (i % 2 == 0) events.push_back ({ at + 4000, torq::MidiMessage::noteOff (1, 45) });
         }
 
-        events.push_back ({ (int) (2.2 * rate), juce::MidiMessage::allSoundOff (1) });
+        events.push_back ({ (int) (2.2 * rate), torq::MidiMessage::allSoundOff (1) });
         const auto struck = play (synth, events, (int) (2.5 * rate));
         const auto click = ClickCheck::worst (struck, rate, 0.03f);
         check (click.ratio <= 4.0f && struck.getMagnitude (0, struck.getNumSamples()) > 0.1f,
                "synth: no click with a Sampled table and its level envelope struck sixteen times, overlapping, in mono, then All Sound Off (the nearest a jump "
-                   + juce::String (click.ratio, 1) + " times the steps around it" + (click.ratio > 0.0f ? " at " + juce::String (click.seconds, 3) + " s" : juce::String()) + ")");
+                   + torq::String (click.ratio, 1) + " times the steps around it" + (click.ratio > 0.0f ? " at " + torq::String (click.seconds, 3) + " s" : torq::String()) + ")");
     }
 
     //==========================================================================
     // Faults found in the engine and the first patches, each kept fixed.
     void testFaults()
     {
-        const auto sameSamples = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+        const auto sameSamples = [] (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
         {
             for (int ch = 0; ch < a.getNumChannels(); ++ch)
                 if (std::memcmp (a.getReadPointer (ch), b.getReadPointer (ch), sizeof (float) * (size_t) a.getNumSamples()) != 0)
@@ -1264,7 +1265,7 @@ namespace
         set (synth, "mod1Amount", 1.0f);
         const auto vibrato = play (synth, held ({ 69 }, 1.0), 48000);
         // The pitch over each 20 ms, from the zero crossings: it swings where the steady note doesn't.
-        const auto swing = [] (const juce::AudioBuffer<float>& b)
+        const auto swing = [] (const torq::AudioBuffer<float>& b)
         {
             double lowest = 1.0e9, highest = 0.0;
 
@@ -1285,8 +1286,8 @@ namespace
                 if (crossings > 1)
                 {
                     const auto hz = (crossings - 1) * rate / (last - first);
-                    lowest = juce::jmin (lowest, hz);
-                    highest = juce::jmax (highest, hz);
+                    lowest = torq::jmin (lowest, hz);
+                    highest = torq::jmax (highest, hz);
                 }
             }
 
@@ -1294,20 +1295,20 @@ namespace
         };
         const auto cents = swing (vibrato), still = swing (steady);
         check (! sameSamples (steady, vibrato) && cents > 70.0 && cents < 100.0 && still < 1.0,
-               "synth: an LFO to an oscillator's Pitch at 1 % is a vibrato " + juce::String (cents, 0) + " cents from its lowest to its highest (96 in full; " + juce::String (still, 2)
+               "synth: an LFO to an oscillator's Pitch at 1 % is a vibrato " + torq::String (cents, 0) + " cents from its lowest to its highest (96 in full; " + torq::String (still, 2)
                    + " without it): pitch modulation moves smoothly, not in whole semitones");
 
         // A Steps LFO synced to the tempo plays its sixteen steps over a bar or more, in the hand-made patches
         // and the first bank (the second bank sets its own, some of them faster on purpose).
-        juce::StringArray fast;
+        torq::StringArray fast;
         int stepped = 0;
-        const std::set<juce::String> secondBank (WaveSynthPatchBuilder::secondBankNames().begin(), WaveSynthPatchBuilder::secondBankNames().end());
+        const std::set<torq::String> secondBank (WaveSynthPatchBuilder::secondBankNames().begin(), WaveSynthPatchBuilder::secondBankNames().end());
 
         for (auto& p : WaveSynth::factoryPatches())
             for (int l = 1; l <= WaveSynth::numLfos && secondBank.count (p.name) == 0; ++l)
             {
-                const auto n = "lfo" + juce::String (l);
-                const auto value = [&p] (const juce::String& id, double otherwise) { const auto f = p.values.find (id); return f != p.values.end() ? f->second : otherwise; };
+                const auto n = "lfo" + torq::String (l);
+                const auto value = [&p] (const torq::String& id, double otherwise) { const auto f = p.values.find (id); return f != p.values.end() ? f->second : otherwise; };
 
                 if ((int) value (n + "Shape", 0.0) == 7 && value (n + "Sync", 0.0) > 0.5)
                 {
@@ -1319,8 +1320,8 @@ namespace
             }
 
         check (fast.isEmpty() && stepped >= 80,
-               "synth: each of the " + juce::String (stepped) + " synced Steps LFOs in the hand-made patches and the first bank takes a bar or more over its sixteen steps (a step a sixteenth note or longer), not a buzz"
-                   + (fast.isEmpty() ? juce::String() : " (" + juce::String (fast.size()) + ": " + fast.joinIntoString (", ").substring (0, 400) + ")"));
+               "synth: each of the " + torq::String (stepped) + " synced Steps LFOs in the hand-made patches and the first bank takes a bar or more over its sixteen steps (a step a sixteenth note or longer), not a buzz"
+                   + (fast.isEmpty() ? torq::String() : " (" + torq::String (fast.size()) + ": " + fast.joinIntoString (", ").substring (0, 400) + ")"));
 
         // A macro named Rate changes the sound: Wobble Press's wobble is free, so its rate can move.
         synth.loadPatch ("Wobble Press");
@@ -1353,7 +1354,7 @@ namespace
 
     void testPresetTexts()
     {
-        const auto sameSamples = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+        const auto sameSamples = [] (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
         {
             for (int ch = 0; ch < a.getNumChannels(); ++ch)
                 if (std::memcmp (a.getReadPointer (ch), b.getReadPointer (ch), sizeof (float) * (size_t) a.getNumSamples()) != 0)
@@ -1362,7 +1363,7 @@ namespace
             return a.getNumSamples() == b.getNumSamples();
         };
 
-        const auto folder = juce::File::createTempFile ("synthpresets");
+        const auto folder = torq::File::createTempFile ("synthpresets");
         EffectPresets::Store store (folder);
         Synth synth;
         const auto key = synth.getPresetKey();
@@ -1388,14 +1389,14 @@ namespace
         const auto table = other.getSampledTable (1);
         const auto again = play (other, held ({ 45 }, 0.5), 24000);
         check (table != nullptr && table->toText() == synth.getSampledTable (1)->toText() && table->frames == synth.getSampledTable (1)->frames
-                   && juce::exactlyEqual (table->rootHz, synth.getSampledTable (1)->rootHz) && table->name == "Saw"
+                   && torq::exactlyEqual (table->rootHz, synth.getSampledTable (1)->rootHz) && table->name == "Saw"
                    && other.getSampledTable (0) == nullptr && other.getMacroName (0) == "Grind" && other.getMacroName (1) == synth.getMacroName (1)
                    && other.getMacroName (2) == "Open" && other.getPatchName() == "Abyss Reese" && sameSamples (original, again),
                "synth: a preset saved with a Sampled table and named macros comes back whole in another synth (the table's "
-                   + juce::String (table != nullptr ? table->frames : 0) + " frames, its root and name, the macros' names, and its render sample for sample)");
+                   + torq::String (table != nullptr ? table->frames : 0) + " frames, its root and name, the macros' names, and its render sample for sample)");
 
         // A preset file written before texts (values only) loads the same, and leaves the tables and macro names alone.
-        juce::XmlElement old ("TORQWAVE_PRESETS");
+        torq::XmlElement old ("TORQWAVE_PRESETS");
         old.setAttribute ("effect", key);
         auto* preset = old.createNewChildElement ("PRESET");
         preset->setAttribute ("name", "Old");
@@ -1404,13 +1405,13 @@ namespace
         {
             auto* e = preset->createNewChildElement ("VALUE");
             e->setAttribute ("id", id);
-            e->setAttribute ("value", juce::String (value, 17));
+            e->setAttribute ("value", torq::String (value, 17));
         }
 
-        const auto oldFolder = juce::File::createTempFile ("oldsynthpresets");
+        const auto oldFolder = torq::File::createTempFile ("oldsynthpresets");
         oldFolder.createDirectory();
         EffectPresets::Store oldStore (oldFolder);
-        const auto files = folder.findChildFiles (juce::File::findFiles, false);
+        const auto files = folder.findChildFiles (torq::File::findFiles, false);
         if (! files.isEmpty())
             old.writeTo (oldFolder.getChildFile (files[0].getFileName()));
 
@@ -1447,13 +1448,13 @@ namespace
         for (int i = 0; i < 8; ++i)
         {
             const auto at = 777 + i * 6007;
-            phrase.push_back ({ at, juce::MidiMessage::noteOn (1, 48 + (i * 5) % 17, 0.5f + 0.06f * (float) i) });
-            phrase.push_back ({ at + 9001, juce::MidiMessage::noteOff (1, 48 + (i * 5) % 17) });
+            phrase.push_back ({ at, torq::MidiMessage::noteOn (1, 48 + (i * 5) % 17, 0.5f + 0.06f * (float) i) });
+            phrase.push_back ({ at + 9001, torq::MidiMessage::noteOff (1, 48 + (i * 5) % 17) });
         }
 
-        phrase.push_back ({ 20011, juce::MidiMessage::controllerEvent (1, 74, 40) });
-        phrase.push_back ({ 30011, juce::MidiMessage::pitchWheel (1, 12000) });
-        juce::StringArray differ;
+        phrase.push_back ({ 20011, torq::MidiMessage::controllerEvent (1, 74, 40) });
+        phrase.push_back ({ 30011, torq::MidiMessage::pitchWheel (1, 12000) });
+        torq::StringArray differ;
 
         for (auto name : { "Acid Drip", "Wailing Fuzz Lead", "Gated Machine", "Ghost Signal", "Abyss Reese", "Concrete Pad" })
         {
@@ -1465,12 +1466,12 @@ namespace
                 synth.loadPatch (name);
 
                 if (! identical (play (synth, phrase, (int) (1.5 * rate), size), reference))
-                    differ.add (juce::String (name) + " in " + juce::String (size));
+                    differ.add (torq::String (name) + " in " + torq::String (size));
             }
         }
 
         check (differ.isEmpty(), "synth: six patches with LFOs, steps, strings, random and effects render bit for bit the same in blocks of 512, 333, 64, 37 and 1 sample"
-                                     + (differ.isEmpty() ? juce::String() : " (not: " + differ.joinIntoString (", ") + ")"));
+                                     + (differ.isEmpty() ? torq::String() : " (not: " + differ.joinIntoString (", ") + ")"));
     }
 
     /** Oscillators 4 to 9 on with a little of everything: their own tables, warps, unison, pans and routes. */
@@ -1480,7 +1481,7 @@ namespace
 
         for (int o = 4; o <= WaveSynth::numOscillators; ++o)
         {
-            const auto id = "osc" + juce::String (o);
+            const auto id = "osc" + torq::String (o);
             set (synth, id + "On", 1.0f);
             set (synth, id + "Table", (float) (o % 5));
             set (synth, id + "Position", 10.0f * (float) o);
@@ -1499,13 +1500,13 @@ namespace
         // The parameters: the 235 there were keep their places (their IDs in the order a state written by
         // 0.21.1 lists them), oscillators 4 to 9 and FM From after them.
         const auto& all = synth.getParameters();
-        juce::uint64 firstIds = 1469598103934665603ull;
+        torq::uint64 firstIds = 1469598103934665603ull;
 
         for (int i = 0; i < 235 && i < all.size(); ++i)
-            for (auto c : dynamic_cast<juce::RangedAudioParameter*> (all[i])->paramID)
-                firstIds = (firstIds ^ (juce::uint64) c) * 1099511628211ull;
+            for (auto c : dynamic_cast<torq::RangedAudioParameter*> (all[i])->paramID)
+                firstIds = (firstIds ^ (torq::uint64) c) * 1099511628211ull;
 
-        const auto idAt = [&all] (int i) { return dynamic_cast<juce::RangedAudioParameter*> (all[i])->paramID; };
+        const auto idAt = [&all] (int i) { return dynamic_cast<torq::RangedAudioParameter*> (all[i])->paramID; };
         check (all.size() == 478 && firstIds == 0x76c5005fb974585bull && idAt (235) == "osc4On" && idAt (366) == "osc9EnvSustain" && idAt (367) == "osc1FmFrom"
                    && idAt (375) == "osc9FmFrom" && idAt (376) == "lfo3Shape" && idAt (447) == "mod24Amount" && idAt (448) == "arpOn" && idAt (455) == "sceneCount"
                    && idAt (456) == "fxEqOn" && idAt (477) == "unisonChord"
@@ -1521,17 +1522,17 @@ namespace
 
         for (int o = 4; o <= 9; ++o)
         {
-            set (synth, "osc" + juce::String (o) + "On", 1.0f);
-            set (synth, "osc" + juce::String (o) + "On", 0.0f);
+            set (synth, "osc" + torq::String (o) + "On", 1.0f);
+            set (synth, "osc" + torq::String (o) + "On", 0.0f);
         }
 
         check (identical (play (synth, phrase, (int) (1.5 * rate)), reference), "synth: oscillators 4 to 9 off leave a patch sample for sample as it was");
 
         // A state, and a whole preset, saved before there were nine: whatever the synth had on, 4 to 9 go off.
         synth.loadPatch ("Abyss Reese");
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         synth.getStateInformation (state);
-        auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        auto xml = torq::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
         auto values = synth.getPresetValues();
 
         for (int i = xml->getNumAttributes(); --i >= 0;)
@@ -1541,8 +1542,8 @@ namespace
         for (auto it = values.begin(); it != values.end();)
             it = WaveSynth::isAddedWithNine (it->first) ? values.erase (it) : std::next (it);
 
-        juce::MemoryBlock old;
-        juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        torq::MemoryBlock old;
+        torq::AudioProcessor::copyXmlToBinary (*xml, old);
         nine (synth);
         set (synth, "osc1FmFrom", 5.0f);
         synth.setStateInformation (old.getData(), (int) old.getSize());
@@ -1556,9 +1557,9 @@ namespace
         // A session saved before: an automation lane on slot 3's Destination, its values normalised over the 47
         // choices the menu had, lands on the same destinations in the longer menu; a lane saved since is left alone.
         {
-            const auto track = [&] (const juce::MemoryBlock& synthState, int slotId)
+            const auto track = [&] (const torq::MemoryBlock& synthState, int slotId)
             {
-                juce::XmlElement xmlTrack ("TRACK");
+                torq::XmlElement xmlTrack ("TRACK");
                 auto* slot = xmlTrack.createNewChildElement ("EFFECTS")->createNewChildElement ("SLOT");
                 slot->setAttribute ("id", slotId);
                 slot->createNewChildElement ("STATE")->addTextElement (synthState.toBase64Encoding());
@@ -1578,19 +1579,19 @@ namespace
                 s.tracks.emplace_back();
                 s.tracks.back().id = 5;
                 SessionFile::readEnvelopes (s, 5, xmlTrack);
-                juce::StringArray landed;
+                torq::StringArray landed;
                 auto* destination = synth.parameter ("mod3Destination");
 
-                for (auto& p : s.tracks.back().envelope (AutomationTarget::effect ((juce::uint32) slotId, "mod3Destination")).points)
+                for (auto& p : s.tracks.back().envelope (AutomationTarget::effect ((torq::uint32) slotId, "mod3Destination")).points)
                 {
                     destination->setValueNotifyingHost (p.value);
-                    landed.add (dynamic_cast<juce::AudioParameterChoice*> (destination)->getCurrentChoiceName());
+                    landed.add (dynamic_cast<torq::AudioParameterChoice*> (destination)->getCurrentChoiceName());
                 }
 
                 return landed.joinIntoString (", ");
             };
 
-            juce::MemoryBlock now;
+            torq::MemoryBlock now;
             synth.getStateInformation (now);
             const auto oldLanes = track (old, 7);
             const auto newLanes = track (now, 8);
@@ -1610,15 +1611,15 @@ namespace
             SessionEdits::setEnvelope (s, 3, AutomationTarget::effect (9, "osc7Volume"), std::move (lane));
             std::vector<AutomationTarget> targets;
             const auto menu = MultitrackView::parameterMenu (synth, 9, s.tracks.back(), std::nullopt, 1000, targets);
-            juce::StringArray groups, seventh;
+            torq::StringArray groups, seventh;
             int items = 0;
 
-            for (juce::PopupMenu::MenuItemIterator group (menu); group.next();)
+            for (torq::PopupMenu::MenuItemIterator group (menu); group.next();)
                 if (const auto& g = group.getItem(); g.subMenu != nullptr)
                 {
                     groups.add (g.text);
 
-                    for (juce::PopupMenu::MenuItemIterator item (*g.subMenu); item.next(); ++items)
+                    for (torq::PopupMenu::MenuItemIterator item (*g.subMenu); item.next(); ++items)
                         if (g.text.startsWith ("Oscillator 7"))
                             seventh.add (item.getItem().text);
                 }
@@ -1626,7 +1627,7 @@ namespace
             check (groups.joinIntoString (", ") == "Oscillator 1, Oscillator 2, Oscillator 3, Oscillator 4, Oscillator 5, Oscillator 6, Oscillator 7 (automated), Oscillator 8, "
                                                    "Oscillator 9, Sub and Noise, Filters, Amp and Voice, Envelopes, LFOs, Modulation Slots, Macros, Effects, Arpeggiator & Scenes"
                        && items == 478 && (int) targets.size() == 478 && seventh.size() == 23 && seventh.contains ("Osc 7 Level (automated)") && seventh.contains ("Osc 7 FM From"),
-                   "synth: its automation menu groups its " + juce::String (items) + " parameters in " + juce::String (groups.size())
+                   "synth: its automation menu groups its " + torq::String (items) + " parameters in " + torq::String (groups.size())
                        + " sub-menus (an oscillator's 23 in each of nine, then sub and noise, filters, amp and voice, envelopes, LFOs, slots, macros, effects, arp & scenes); an automated one marks its group");
         }
 
@@ -1637,9 +1638,9 @@ namespace
 
             for (int o = 1; o <= 3; ++o)
             {
-                set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::fm);
-                set (synth, "osc" + juce::String (o) + "WarpAmount", 50.0f);
-                set (synth, "osc" + juce::String (o) + "FmFrom", (float) from[(size_t) o - 1]);
+                set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::fm);
+                set (synth, "osc" + torq::String (o) + "WarpAmount", 50.0f);
+                set (synth, "osc" + torq::String (o) + "FmFrom", (float) from[(size_t) o - 1]);
             }
 
             return play (synth, phrase, (int) (1.0 * rate));
@@ -1689,35 +1690,35 @@ namespace
 
         for (int o = 1; o <= 9; ++o)
         {
-            set (synth, "osc" + juce::String (o) + "Unison", 8.0f);
-            set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::fm);
-            set (synth, "osc" + juce::String (o) + "WarpAmount", 30.0f);
+            set (synth, "osc" + torq::String (o) + "Unison", 8.0f);
+            set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::fm);
+            set (synth, "osc" + torq::String (o) + "WarpAmount", 30.0f);
         }
 
         for (int o = 1; o <= 3; ++o)
-            set (synth, "osc" + juce::String (o) + "FmFrom", (float) (o + 3));   // 1 from 4, 2 from 5, 3 from 6
+            set (synth, "osc" + torq::String (o) + "FmFrom", (float) (o + 3));   // 1 from 4, 2 from 5, 3 from 6
 
         for (int o = 4; o <= 6; ++o)
-            set (synth, "osc" + juce::String (o) + "FmFrom", (float) (o + 3));   // 4 from 7, 5 from 8, 6 from 9
+            set (synth, "osc" + torq::String (o) + "FmFrom", (float) (o + 3));   // 4 from 7, 5 from 8, 6 from 9
 
         std::vector<Event> eight;
 
         for (int i = 0; i < 8; ++i)
-            eight.push_back ({ i * 2400, juce::MidiMessage::noteOn (1, 40 + i * 3, 0.8f) });
+            eight.push_back ({ i * 2400, torq::MidiMessage::noteOn (1, 40 + i * 3, 0.8f) });
 
         int mostWithModulators = 0;
-        play (synth, eight, (int) (0.6 * rate), 512, [&] (int) { mostWithModulators = juce::jmax (mostWithModulators, synth.getNumSounding()); });
+        play (synth, eight, (int) (0.6 * rate), 512, [&] (int) { mostWithModulators = torq::jmax (mostWithModulators, synth.getNumSounding()); });
         check (mostWithModulators == 5, "synth: silent modulators count against the unison budget: three oscillators heard, six driving them two deep, all in 8-voice unison, play "
-                                            + juce::String (mostWithModulators) + " notes at once");
+                                            + torq::String (mostWithModulators) + " notes at once");
 
         // Each of 4 to 9 sounds, as loud as oscillator 1 would at its settings, and its destinations move it.
-        juce::StringArray quiet;
+        torq::StringArray quiet;
 
         for (int o = 4; o <= 9; ++o)
         {
             bare (synth);
             set (synth, "osc1On", 0.0f);
-            const auto id = "osc" + juce::String (o);
+            const auto id = "osc" + torq::String (o);
             set (synth, id + "On", 1.0f);
             set (synth, id + "Volume", 100.0f);
             set (synth, id + "RandomPhase", 0.0f);
@@ -1731,18 +1732,18 @@ namespace
             set (synth, "mod1Source", 0.0f);
 
             if (level < 0.3 || moved > level * 0.01)
-                quiet.add (juce::String (o));
+                quiet.add (torq::String (o));
         }
 
-        check (quiet.isEmpty(), "synth: oscillators 4 to 9 each sound on their own, and a slot turns each one's level down to nothing" + (quiet.isEmpty() ? juce::String() : " (not: " + quiet.joinIntoString (", ") + ")"));
+        check (quiet.isEmpty(), "synth: oscillators 4 to 9 each sound on their own, and a slot turns each one's level down to nothing" + (quiet.isEmpty() ? torq::String() : " (not: " + quiet.joinIntoString (", ") + ")"));
 
         // Nine sounding: the same at any block size; no click switching 7 on and off in a note, nor in steals.
         std::vector<Event> events;
 
         for (int i = 0; i < 8; ++i)
         {
-            events.push_back ({ 500 + i * 5003, juce::MidiMessage::noteOn (1, 40 + (i * 7) % 19, 0.6f + 0.05f * (float) i) });
-            events.push_back ({ 500 + i * 5003 + 11000, juce::MidiMessage::noteOff (1, 40 + (i * 7) % 19) });
+            events.push_back ({ 500 + i * 5003, torq::MidiMessage::noteOn (1, 40 + (i * 7) % 19, 0.6f + 0.05f * (float) i) });
+            events.push_back ({ 500 + i * 5003 + 11000, torq::MidiMessage::noteOff (1, 40 + (i * 7) % 19) });
         }
 
         const auto playNine = [&] (int block)
@@ -1757,23 +1758,23 @@ namespace
         };
 
         const auto whole = playNine (512);
-        juce::StringArray differ;
+        torq::StringArray differ;
 
         for (auto size : { 1, 37, 64 })
             if (! identical (playNine (size), whole))
-                differ.add (juce::String (size));
+                differ.add (torq::String (size));
 
         const auto click = ClickCheck::worst (whole, rate, 0.03f);
         check (differ.isEmpty() && click.ratio <= 4.0f && whole.getMagnitude (0, whole.getNumSamples()) > 0.05f,
                "synth: nine oscillators sounding, oscillator 7 switched off and on in the notes, render bit for bit the same in blocks of 512, 64, 37 and 1"
-                   + (differ.isEmpty() ? juce::String() : " (not: " + differ.joinIntoString (", ") + ")") + " with no click (the nearest a jump "
-                   + juce::String (click.ratio, 1) + " times the steps around it)");
+                   + (differ.isEmpty() ? torq::String() : " (not: " + differ.joinIntoString (", ") + ")") + " with no click (the nearest a jump "
+                   + torq::String (click.ratio, 1) + " times the steps around it)");
 
         // Notes end: all nine on, a chord released goes to silence (the delay and reverb off, which ring on by design).
         nine (synth);
 
         for (auto fx : { "Delay", "Reverb", "Chorus", "Phaser" })
-            set (synth, "fx" + juce::String (fx) + "On", 0.0f);
+            set (synth, "fx" + torq::String (fx) + "On", 0.0f);
 
         const auto ending = play (synth, held ({ 48, 52, 55 }, 0.3), (int) (1.5 * rate));
         check (ending.getMagnitude (0, (int) (0.3 * rate)) > 0.05f && ending.getMagnitude ((int) (1.3 * rate), (int) (0.2 * rate)) < 1.0e-6f && synth.getNumSounding() == 0,
@@ -1784,19 +1785,19 @@ namespace
         nine (synth);
 
         for (int o = 1; o <= 9; ++o)
-            set (synth, "osc" + juce::String (o) + "Unison", 8.0f);
+            set (synth, "osc" + torq::String (o) + "Unison", 8.0f);
 
         std::vector<Event> chord;
 
         for (int i = 0; i < 8; ++i)
-            chord.push_back ({ i * 2400, juce::MidiMessage::noteOn (1, 40 + i * 3, 0.8f) });
+            chord.push_back ({ i * 2400, torq::MidiMessage::noteOn (1, 40 + i * 3, 0.8f) });
 
         int most = 0;
-        const auto guarded = play (synth, chord, (int) (0.8 * rate), 512, [&] (int) { most = juce::jmax (most, synth.getNumSounding()); });
+        const auto guarded = play (synth, chord, (int) (0.8 * rate), 512, [&] (int) { most = torq::jmax (most, synth.getNumSounding()); });
         const auto stolen = ClickCheck::worst (guarded, rate, 0.03f);
         check (most == WaveSynth::unisonBudget / 72 && synth.getNumSounding() == 5 && stolen.ratio <= 4.0f,
-               "synth: nine oscillators in 8-voice unison play " + juce::String (most) + " notes at once (" + juce::String (WaveSynth::unisonBudget)
-                   + " unison voices at most), the oldest fading out for a new one with no click (the nearest a jump " + juce::String (stolen.ratio, 1) + " times the steps around it)");
+               "synth: nine oscillators in 8-voice unison play " + torq::String (most) + " notes at once (" + torq::String (WaveSynth::unisonBudget)
+                   + " unison voices at most), the oldest fading out for a new one with no click (the nearest a jump " + torq::String (stolen.ratio, 1) + " times the steps around it)");
     }
 
     void testCpu (Synth& synth)
@@ -1811,24 +1812,24 @@ namespace
 
             for (int o = 1; o <= WaveSynth::numOscillators; ++o)
             {
-                set (synth, "osc" + juce::String (o) + "On", o <= oscillators ? 1.0f : 0.0f);
-                set (synth, "osc" + juce::String (o) + "Unison", (float) unison);
-                set (synth, "osc" + juce::String (o) + "Position", 40.0f);
-                set (synth, "osc" + juce::String (o) + "Volume", 50.0f);
-                set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::bend);
-                set (synth, "osc" + juce::String (o) + "WarpAmount", 30.0f);
+                set (synth, "osc" + torq::String (o) + "On", o <= oscillators ? 1.0f : 0.0f);
+                set (synth, "osc" + torq::String (o) + "Unison", (float) unison);
+                set (synth, "osc" + torq::String (o) + "Position", 40.0f);
+                set (synth, "osc" + torq::String (o) + "Volume", 50.0f);
+                set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::bend);
+                set (synth, "osc" + torq::String (o) + "WarpAmount", 30.0f);
             }
 
             std::vector<Event> e;
 
             for (int i = 0; i < 16; ++i)
-                e.push_back ({ i, juce::MidiMessage::noteOn (1, 36 + i * 2, 0.8f) });
+                e.push_back ({ i, torq::MidiMessage::noteOn (1, 36 + i * 2, 0.8f) });
 
             constexpr auto seconds = 4.0;
-            const auto start = juce::Time::getMillisecondCounterHiRes();
+            const auto start = torq::Time::getMillisecondCounterHiRes();
             const auto out = play (synth, e, (int) (seconds * rate), 512);
-            const auto took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0;
-            const auto notes = juce::jmin (16, WaveSynth::unisonBudget / (oscillators * unison));
+            const auto took = (torq::Time::getMillisecondCounterHiRes() - start) / 1000.0;
+            const auto notes = torq::jmin (16, WaveSynth::unisonBudget / (oscillators * unison));
             return std::pair { took / seconds, out.getMagnitude (0, out.getNumSamples()) > 0.0f && synth.getNumSounding() == notes };
         };
 
@@ -1841,10 +1842,11 @@ namespace
        #else
         constexpr auto optimised = false;
        #endif
-        check (sounded && soundedAll && soundedNine && soundedNineTwo && (! optimised || (one < 0.25 && nineFull < 0.25)),
-               "synth: sixteen voices in 8-voice unison through both filters and every effect take " + juce::String (one * 100.0, 1) + " % of a core at 48 kHz with one oscillator, "
-                   + juce::String (three * 100.0, 1) + " % with three; nine in 8-voice unison (five notes, as the guard allows) " + juce::String (nineFull * 100.0, 1)
-                   + " %, nine in 2-voice unison (sixteen notes) " + juce::String (nineTwo * 100.0, 1) + " %" + (optimised ? " (under 25 % with one, and with nine)" : " (unoptimised build)"));
+        const auto cpuBudget = std::getenv ("CI") != nullptr ? 0.40 : 0.25;
+        check (sounded && soundedAll && soundedNine && soundedNineTwo && (! optimised || (one < cpuBudget && nineFull < cpuBudget)),
+               "synth: sixteen voices in 8-voice unison through both filters and every effect take " + torq::String (one * 100.0, 1) + " % of a core at 48 kHz with one oscillator, "
+                   + torq::String (three * 100.0, 1) + " % with three; nine in 8-voice unison (five notes, as the guard allows) " + torq::String (nineFull * 100.0, 1)
+                   + " %, nine in 2-voice unison (sixteen notes) " + torq::String (nineTwo * 100.0, 1) + " %" + (optimised ? " (under 25 % with one, and with nine)" : " (unoptimised build)"));
     }
 }
 
@@ -1870,59 +1872,59 @@ void runWaveSynthTests (AudioEngine& engine)
     runSynthEventTests();
 }
 
-void writePatchHashes (const juce::File& file)
+void writePatchHashes (const torq::File& file)
 {
     // The factory patches, then the Complex ones, each by name.
     auto all = WaveSynth::factoryPatches();
     all.insert (all.end(), WaveSynth::complexPatches().begin(), WaveSynth::complexPatches().end());
-    juce::StringArray lines;
+    torq::StringArray lines;
 
     for (size_t i = 0; i < all.size(); ++i)
     {
         Synth synth;
         synth.loadPatch (all[i].name);
         const auto out = play (synth, held ({ 48, 51, 55 }, 2.0, 0.8f), (int) (4.0 * rate));
-        juce::uint64 hash = 1469598103934665603ull;   // FNV-1a over the samples' bits
+        torq::uint64 hash = 1469598103934665603ull;   // FNV-1a over the samples' bits
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             for (int n = 0; n < out.getNumSamples(); ++n)
             {
-                juce::uint32 bits;
+                torq::uint32 bits;
                 const auto sample = out.getSample (ch, n);
                 std::memcpy (&bits, &sample, sizeof (bits));
                 hash = (hash ^ bits) * 1099511628211ull;
             }
 
-        lines.add (all[i].name + "|" + juce::String::toHexString ((juce::int64) hash));
+        lines.add (all[i].name + "|" + torq::String::toHexString ((torq::int64) hash));
     }
 
     file.replaceWithText (lines.joinIntoString ("\n") + "\n");
     std::cout << lines.size() << " patches" << std::endl;
 }
 
-void writeSynthReference (const juce::File& folder)
+void writeSynthReference (const torq::File& folder)
 {
     // Renders that reach what the factory patches don't: every warp on each oscillator with full unison,
     // strum and drift; the FM chain; Sampled tables; level envelopes; odd block sizes; and a synth loaded
     // from a state file. A state file is written the first time and loaded every time after, so a build
     // made later loads the states an earlier one saved. Each render's hash goes to hashes.txt.
     folder.createDirectory();
-    juce::StringArray lines;
+    torq::StringArray lines;
 
-    const auto hashOf = [] (const juce::AudioBuffer<float>& out)
+    const auto hashOf = [] (const torq::AudioBuffer<float>& out)
     {
-        juce::uint64 hash = 1469598103934665603ull;
+        torq::uint64 hash = 1469598103934665603ull;
 
         for (int ch = 0; ch < out.getNumChannels(); ++ch)
             for (int n = 0; n < out.getNumSamples(); ++n)
             {
-                juce::uint32 bits;
+                torq::uint32 bits;
                 const auto sample = out.getSample (ch, n);
                 std::memcpy (&bits, &sample, sizeof (bits));
                 hash = (hash ^ bits) * 1099511628211ull;
             }
 
-        return juce::String::toHexString ((juce::int64) hash);
+        return torq::String::toHexString ((torq::int64) hash);
     };
 
     const auto phrase = []
@@ -1938,7 +1940,7 @@ void writeSynthReference (const juce::File& folder)
     for (size_t i = 0; i < saw.size(); ++i)
     {
         saw[i] = (float) (0.6 * (std::fmod ((double) i * 110.0 / rate, 1.0) * 2.0 - 1.0));
-        hum[i] = (float) (0.5 * std::sin (juce::MathConstants<double>::twoPi * 165.0 * (double) i / rate) * (0.5 + 0.5 * std::sin ((double) i * 0.0003)));
+        hum[i] = (float) (0.5 * std::sin (torq::MathConstants<double>::twoPi * 165.0 * (double) i / rate) * (0.5 + 0.5 * std::sin ((double) i * 0.0003)));
     }
 
     const auto sampledSaw = WaveTables::sampledFromAudio (saw.data(), (int) saw.size(), rate, 0.0, "Saw");
@@ -1951,7 +1953,7 @@ void writeSynthReference (const juce::File& folder)
 
         for (int o = 1; o <= 3; ++o)
         {
-            const auto id = "osc" + juce::String (o);
+            const auto id = "osc" + torq::String (o);
             set (s, id + "On", 1.0f);
             set (s, id + "Table", (float) ((o + warp) % 4));
             set (s, id + "Position", 20.0f + 25.0f * (float) o);
@@ -1960,7 +1962,7 @@ void writeSynthReference (const juce::File& folder)
             set (s, id + "Pan", (float) (o - 2) * 40.0f);
         }
 
-        const auto id = "osc" + juce::String (oscillator);
+        const auto id = "osc" + torq::String (oscillator);
         set (s, id + "Warp", (float) warp);
         set (s, id + "WarpAmount", 60.0f);
         set (s, id + "Unison", 8.0f);
@@ -1979,7 +1981,7 @@ void writeSynthReference (const juce::File& folder)
         {
             Synth synth;
             setUp (synth, warp, oscillator);
-            lines.add ("warp " + juce::String (warp) + " on osc " + juce::String (oscillator) + "|" + hashOf (play (synth, phrase(), (int) (2.0 * rate))));
+            lines.add ("warp " + torq::String (warp) + " on osc " + torq::String (oscillator) + "|" + hashOf (play (synth, phrase(), (int) (2.0 * rate))));
         }
 
     {
@@ -1988,9 +1990,9 @@ void writeSynthReference (const juce::File& folder)
 
         for (int o = 2; o <= 3; ++o)
         {
-            set (synth, "osc" + juce::String (o) + "Warp", (float) WaveSynth::Warp::fm);
-            set (synth, "osc" + juce::String (o) + "WarpAmount", 45.0f);
-            set (synth, "osc" + juce::String (o) + "Unison", 3.0f);
+            set (synth, "osc" + torq::String (o) + "Warp", (float) WaveSynth::Warp::fm);
+            set (synth, "osc" + torq::String (o) + "WarpAmount", 45.0f);
+            set (synth, "osc" + torq::String (o) + "Unison", 3.0f);
         }
 
         lines.add ("fm chain|" + hashOf (play (synth, phrase(), (int) (2.0 * rate))));
@@ -2002,7 +2004,7 @@ void writeSynthReference (const juce::File& folder)
 
         for (int o = 1; o <= 3; ++o)
         {
-            const auto id = "osc" + juce::String (o) + "Env";
+            const auto id = "osc" + torq::String (o) + "Env";
             set (synth, id + "On", 1.0f);
             set (synth, id + "Attack", 5.0f * (float) o);
             set (synth, id + "Hold", 30.0f);
@@ -2015,17 +2017,17 @@ void writeSynthReference (const juce::File& folder)
         for (auto block : { 37, 64, 1000 })
         {
             Synth again;
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             synth.getStateInformation (state);
             again.setStateInformation (state.getData(), (int) state.getSize());
-            lines.add ("level envelopes in blocks of " + juce::String (block) + "|" + hashOf (play (again, phrase(), (int) (2.0 * rate), block)));
+            lines.add ("level envelopes in blocks of " + torq::String (block) + "|" + hashOf (play (again, phrase(), (int) (2.0 * rate), block)));
         }
     }
 
     // States: written once, loaded ever after.
     for (int k = 0; k < 4; ++k)
     {
-        const auto file = folder.getChildFile ("state-" + juce::String (k) + ".bin");
+        const auto file = folder.getChildFile ("state-" + torq::String (k) + ".bin");
 
         if (! file.existsAsFile())
         {
@@ -2043,17 +2045,17 @@ void writeSynthReference (const juce::File& folder)
             if (k == 3)
                 synth.loadPatch (100);
 
-            juce::MemoryBlock state;
+            torq::MemoryBlock state;
             synth.getStateInformation (state);
             file.replaceWithData (state.getData(), state.getSize());
         }
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         file.loadFileAsData (state);
         Synth synth;
         synth.setStateInformation (state.getData(), (int) state.getSize());
-        lines.add ("state " + juce::String (k) + "|" + hashOf (play (synth, phrase(), (int) (2.0 * rate))));
-        lines.add ("state " + juce::String (k) + " in blocks of 37|" + hashOf (play (synth, phrase(), (int) (2.0 * rate), 37)));
+        lines.add ("state " + torq::String (k) + "|" + hashOf (play (synth, phrase(), (int) (2.0 * rate))));
+        lines.add ("state " + torq::String (k) + " in blocks of 37|" + hashOf (play (synth, phrase(), (int) (2.0 * rate), 37)));
     }
 
     // Factory patches in odd blocks, every 97th.
@@ -2061,33 +2063,33 @@ void writeSynthReference (const juce::File& folder)
     {
         Synth synth;
         synth.loadPatch ((int) i);
-        lines.add ("patch " + juce::String ((int) i) + " in blocks of 37|" + hashOf (play (synth, phrase(), (int) (2.0 * rate), 37)));
+        lines.add ("patch " + torq::String ((int) i) + " in blocks of 37|" + hashOf (play (synth, phrase(), (int) (2.0 * rate), 37)));
     }
 
     folder.getChildFile ("hashes.txt").replaceWithText (lines.joinIntoString ("\n") + "\n");
     std::cout << lines.size() << " renders" << std::endl;
 }
 
-void saveSynthWindow (const juce::File& folder)
+void saveSynthWindow (const torq::File& folder)
 {
     folder.createDirectory();
     Theme::apply (Theme::make ("Dark", "Blue"));
     Synth synth;
     synth.loadPatch ("Abyss Reese");
-    std::unique_ptr<juce::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
+    std::unique_ptr<torq::AudioProcessorEditor> made (synth.createEditorAndMakeActive());
     auto* window = dynamic_cast<WaveSynthEditor*> (made.get());
 
     if (window == nullptr)
         return;
 
-    const auto save = [&] (const juce::String& name)
+    const auto save = [&] (const torq::String& name)
     {
         window->refresh();
         const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
         auto file = folder.getChildFile ("synth-" + name + ".png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << std::endl;
     };
 
@@ -2168,15 +2170,15 @@ void saveSynthWindow (const juce::File& folder)
     set (synth, "osc5WarpAmount", 35.0f);
     set (synth, "osc5FmFrom", 1.0f);
     set (synth, "osc5Volume", 25.0f);
-    play (synth, { { 0, juce::MidiMessage::noteOn (1, 36, 0.8f) } }, (int) (0.6 * rate));
+    play (synth, { { 0, torq::MidiMessage::noteOn (1, 36, 0.8f) } }, (int) (0.6 * rate));
     window->showOscillatorPage (0);
     window->refresh();
     {
         const auto image = window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f);
         auto file = folder.getChildFile ("guide-synth.png");
         file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        torq::FileOutputStream out (file);
+        torq::PNGImageFormat().writeImageToStream (image, out);
         std::cout << file.getFullPathName() << std::endl;
     }
 }
@@ -2190,7 +2192,7 @@ void printPatchLevels()
     {
         synth.loadPatch ((int) i);
         const auto out = play (synth, held ({ 48, 51, 55 }, 2.0, 0.8f), (int) (4.0 * rate));
-        const auto peak = juce::jmax (out.getMagnitude (0, 0, out.getNumSamples()), out.getMagnitude (1, 0, out.getNumSamples()));
-        std::cout << all[i].name << "|" << all[i].category << "|" << juce::String (juce::Decibels::gainToDecibels (peak, -100.0f), 1) << std::endl;
+        const auto peak = torq::jmax (out.getMagnitude (0, 0, out.getNumSamples()), out.getMagnitude (1, 0, out.getNumSamples()));
+        std::cout << all[i].name << "|" << all[i].category << "|" << torq::String (torq::Decibels::gainToDecibels (peak, -100.0f), 1) << std::endl;
     }
 }

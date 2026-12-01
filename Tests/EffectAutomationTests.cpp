@@ -1,7 +1,7 @@
 // The effects are expected to apply exactly the envelope's steps, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SessionMixer.h"
 #include "../Source/TrackEffects.h"
 #include "TestPlugins.h"
@@ -20,8 +20,8 @@ namespace
 
     AudioDocument::Snapshot noise (int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (2, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -44,9 +44,9 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (blockSize);
 
@@ -54,12 +54,12 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
@@ -73,13 +73,13 @@ namespace
         latency before it in the chain, it works on audio frame a at the chain's input frame
         a + delayed, in the 64-frame step starting at stepStart, set from the envelope at
         stepStart - delayed. */
-    juce::AudioBuffer<float> expected (const juce::AudioBuffer<float>& dry, const Envelope& e, int delayed)
+    torq::AudioBuffer<float> expected (const torq::AudioBuffer<float>& dry, const Envelope& e, int delayed)
     {
         auto out = dry;
 
         for (int i = 0; i < out.getNumSamples(); ++i)
         {
-            const auto stepStart = (((juce::int64) i + delayed) / step) * step;
+            const auto stepStart = (((torq::int64) i + delayed) / step) * step;
             const auto g = 2.0f * e.valueAt (stepStart - delayed);
 
             for (int ch = 0; ch < 2; ++ch)
@@ -90,7 +90,7 @@ namespace
     }
 }
 
-void runEffectAutomationTests (juce::AudioFormatManager& formats)
+void runEffectAutomationTests (torq::AudioFormatManager& formats)
 {
     auto s = oneTrack();
     const auto trackId = s.tracks[0].id;
@@ -117,7 +117,7 @@ void runEffectAutomationTests (juce::AudioFormatManager& formats)
 
         // Played from part way in, after priming.
         const auto later = play (automated, 4321, 3000, 256, &effects);
-        juce::AudioBuffer<float> wantLater (2, 3000);
+        torq::AudioBuffer<float> wantLater (2, 3000);
 
         for (int ch = 0; ch < 2; ++ch)
             wantLater.copyFrom (ch, 0, want, ch, 4321, 3000);
@@ -167,7 +167,7 @@ void runEffectAutomationTests (juce::AudioFormatManager& formats)
         gain->beginChangeGesture();
         gain->setValueNotifyingHost (0.8f);
         gain->endChangeGesture();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (50);
 
         using Kind = TrackEffects::ParameterTouch::Kind;
         const auto is = [&] (size_t i, Kind k, float v)
@@ -183,7 +183,7 @@ void runEffectAutomationTests (juce::AudioFormatManager& formats)
         auto automated = s;
         SessionEdits::setEnvelope (automated, trackId, AutomationTarget::effect (slot, "gain"), ramp);
         const auto followed = play (automated, 0, length, 512, &effects);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        torq::MessageManager::getInstance()->runDispatchLoopUntil (50);
         check (heard.empty() && same (followed, expected (dry, ramp, 0)),
                "effect automation: values from an envelope are not reported as touches, even when the effect echoes them");
 
@@ -234,7 +234,7 @@ void runEffectAutomationTests (juce::AudioFormatManager& formats)
         auto withEnvelopes = s;
         SessionEdits::setEnvelope (withEnvelopes, trackId, AutomationTarget::effect (3, "gain"), ramp);
         SessionEdits::setEnvelope (withEnvelopes, trackId, AutomationTarget::effect (4, "Mix:Wet"), { { { 0, 0.25f }, { 96000, 0.75f } } });
-        const auto file = juce::File::createTempFile (".tqsession");
+        const auto file = torq::File::createTempFile (".tqsession");
         const auto error = SessionFile::save (withEnvelopes, file);
         const auto loaded = SessionFile::load (file, formats);
         file.deleteFile();

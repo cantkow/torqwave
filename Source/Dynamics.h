@@ -28,7 +28,7 @@ namespace Dynamics
     /** Compresses [start, end): at each frame the level is the loudest channel's sample magnitude, its
         static gain is the target, and the gain in dB moves toward it with the attack time when it
         falls and the release time when it rises. Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot compress (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Compressor&);
+    AudioEdits::Snapshot compress (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Compressor&);
 
     /** The compressor run a frame at a time, its gain carried from frame to frame: compress runs
         through it, and so does the live effect, so they give the same samples. */
@@ -93,8 +93,8 @@ namespace Dynamics
     private:
         int ahead = 1;
         double release = 0.0, sum = 0.0, gain = 1.0;
-        juce::int64 pushed = 0;
-        std::deque<std::pair<juce::int64, float>> window;   // a monotonic queue of (frame, need)
+        torq::int64 pushed = 0;
+        std::deque<std::pair<torq::int64, float>> window;   // a monotonic queue of (frame, need)
         std::vector<float> leasts;                          // the last ahead + 1 frames' least needs
         size_t oldest = 0;
     };
@@ -112,12 +112,12 @@ namespace Dynamics
         result is measured, and while its true peak is still above the ceiling (by more than 0.001 dB)
         it is limited again from the original, with the ceiling lowered by the overshoot, up to four
         passes. truePeakDb of the result tells what was reached. */
-    AudioEdits::Snapshot limit (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Limiter&);
+    AudioEdits::Snapshot limit (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Limiter&);
 
     /** The true peak of [start, end) in dBTP: the largest magnitude of any channel after 4x
         oversampling with the sample-rate converter, or of any sample, with silence taken outside the
         range (as Loudness measures it). -inf for silence or an empty range. */
-    double truePeakDb (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate);
+    double truePeakDb (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate);
 
     struct Matched
     {
@@ -133,6 +133,6 @@ namespace Dynamics
         shortfall divided by how much the last raise gained (the first time, the whole shortfall),
         up to eight passes, until it is within 0.05 LU of the target. The gain stops at 48 dB. Nullptr snapshot
         for an empty range or a target, ceiling or measurement that isn't finite. */
-    Matched matchLoudness (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    Matched matchLoudness (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                            double integrated, double targetLufs, double ceilingDbtp);
 }

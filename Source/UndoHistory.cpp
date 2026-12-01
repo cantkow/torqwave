@@ -12,7 +12,7 @@ UndoHistory::UndoHistory (Session& s, AudioDocument& d, std::function<bool()> sh
 UndoHistory::UndoHistory (Session& s, AudioDocument* d, std::function<bool()> shown)
     : session (s), document (d), sessionShown (std::move (shown))
 {
-    Theme::follow (list, juce::ListBox::backgroundColourId, Theme::surface);
+    Theme::follow (list, torq::ListBox::backgroundColourId, Theme::surface);
     list.setRowHeight (22);
     addAndMakeVisible (list);
     session.addChangeListener (this);
@@ -31,14 +31,14 @@ UndoHistory::~UndoHistory()
         document->removeChangeListener (this);
 }
 
-juce::String UndoHistory::getText (int row) const
+torq::String UndoHistory::getText (int row) const
 {
-    return row == 0 ? juce::String ("Start") : steps[row];
+    return row == 0 ? torq::String ("Start") : steps[row];
 }
 
 void UndoHistory::chooseRow (int row)
 {
-    if (juce::isPositiveAndBelow (row, steps.size()))
+    if (torq::isPositiveAndBelow (row, steps.size()))
     {
         if (showingSession())
             session.goTo (row);
@@ -49,12 +49,12 @@ void UndoHistory::chooseRow (int row)
     refresh();
 }
 
-void UndoHistory::listBoxItemClicked (int row, const juce::MouseEvent&)
+void UndoHistory::listBoxItemClicked (int row, const torq::MouseEvent&)
 {
     chooseRow (row);
 }
 
-void UndoHistory::changeListenerCallback (juce::ChangeBroadcaster*)
+void UndoHistory::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     refresh();
 }
@@ -67,12 +67,12 @@ void UndoHistory::refresh()
     list.repaint();
 }
 
-void UndoHistory::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+void UndoHistory::paintListBoxItem (int row, torq::Graphics& g, int width, int height, bool selected)
 {
     g.fillAll (selected ? Theme::selection : Theme::surface);
     g.setColour (row > position() ? Theme::dimText : Theme::textStrong);
     g.setFont (13.0f);
-    g.drawText (getText (row), 8, 0, width - 16, height, juce::Justification::centredLeft, true);
+    g.drawText (getText (row), 8, 0, width - 16, height, torq::Justification::centredLeft, true);
 }
 
 void UndoHistory::resized()

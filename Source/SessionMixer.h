@@ -82,8 +82,8 @@ namespace SessionMixer
         sidechain it feeds: two channels, frames from 0. */
     struct KeyAudio
     {
-        juce::uint32 slotId = 0;
-        const juce::AudioBuffer<float>* audio = nullptr;
+        torq::uint32 slotId = 0;
+        const torq::AudioBuffer<float>* audio = nullptr;
     };
 
     /** Processing on each track between its pan and its volume: the track's effects. */
@@ -92,34 +92,39 @@ namespace SessionMixer
         virtual ~Inserts() = default;
 
         /** True when the track has processing to run. */
-        virtual bool isActive (juce::uint32 trackId) = 0;
+        virtual bool isActive (torq::uint32 trackId) = 0;
 
         /** Frames by which the track's processing delays it. The mixer reads the track that far
             ahead, so every track lines up without delaying the mix. */
-        virtual int getLatency (juce::uint32 trackId) = 0;
+        virtual int getLatency (torq::uint32 trackId) = 0;
 
         /** Clears the processing's memory (after a jump in time). */
-        virtual void reset (juce::uint32 trackId) = 0;
+        virtual void reset (torq::uint32 trackId) = 0;
 
         /** The latency of the processing before this slot on the track, where the slot is there,
             not bypassed, and takes a sidechain; otherwise -1. */
-        virtual int getLatencyBefore (juce::uint32 trackId, juce::uint32 slotId) = 0;
+        virtual int getLatencyBefore (torq::uint32 trackId, torq::uint32 slotId) = 0;
 
         /** Processes the first numFrames of the buffer in place: two channels, or six (L R C LFE
             Ls Rs) for a 5.1 track. It is the track's audio from session frame `frame` on (what its
             effects' automation follows), with the keys for the slots that take a sidechain (any
             slot not given one hears silence there). */
-        virtual void process (const SessionTrack&, juce::int64 frame, juce::AudioBuffer<float>&, int numFrames,
+        virtual void process (const SessionTrack&, torq::int64 frame, torq::AudioBuffer<float>&, int numFrames,
                               const std::vector<KeyAudio>& keys) = 0;
 
         /** Which tracks are 5.1 or 7.1 tracks, and their channels (6 or 8), before they are
             processed, so their processing can be readied for them. Called on the message thread,
             or the thread rendering. */
-        virtual juce::StringArray setWideChannels (const std::map<juce::uint32, int>&)   { return {}; }
+        virtual torq::StringArray setWideChannels (const std::map<torq::uint32, int>&)   { return {}; }
 
         /** Audio thread, before a block is mixed: MIDI played live this block (frames from 0) for
             this track's instrument, or null for none. The buffer must outlive the block. */
-        virtual void setLiveMidi (juce::uint32 /*trackId*/, const juce::MidiBuffer* /*midi*/)   {}
+        virtual void setLiveMidi (torq::uint32 /*trackId*/, const torq::MidiBuffer* /*midi*/)   {}
+
+        /** Audio thread, before a block is mixed: Sequence Library preview MIDI for this track's
+            instrument this block (frames from 0), kept separate from live keyboard input so it
+            never records or collides with Capture MIDI. The buffer must outlive the block. */
+        virtual void setPreviewMidi (torq::uint32 /*trackId*/, const torq::MidiBuffer* /*midi*/)   {}
 
         /** Audio thread, before a block is mixed: whether instruments play their note clips (false
             when the clips are silent, the session stopped: the same frames are mixed block after
@@ -135,12 +140,12 @@ namespace SessionMixer
         virtual void endNotes()   {}
 
         /** Whether the track's chain starts with an instrument (a stereo source, for its pan). */
-        virtual bool hasInstrument (juce::uint32 /*trackId*/)   { return false; }
+        virtual bool hasInstrument (torq::uint32 /*trackId*/)   { return false; }
 
         /** setWideChannels with these tracks all 5.1. */
-        juce::StringArray setWideTracks (const std::set<juce::uint32>& tracks)
+        torq::StringArray setWideTracks (const std::set<torq::uint32>& tracks)
         {
-            std::map<juce::uint32, int> channels;
+            std::map<torq::uint32, int> channels;
 
             for (const auto id : tracks)
                 channels[id] = 6;
@@ -181,20 +186,20 @@ namespace SessionMixer
         allocates once, when it first plays. */
     struct Buffers
     {
-        juce::AudioBuffer<float> clip, track, held, discard;
-        juce::AudioBuffer<float> automation;   // pan, volume: envelope values for the block
-        juce::AudioBuffer<float> vca;          // a VCA fader's envelope for the block (dB)
-        juce::AudioBuffer<float> clipGains;    // a clip's gain envelope for the block, in dB then as gains
-        juce::AudioBuffer<float> comp;         // the other side of a comp's join (Comp::read)
-        std::map<juce::uint32, juce::AudioBuffer<float>> buses;
+        torq::AudioBuffer<float> clip, track, held, discard;
+        torq::AudioBuffer<float> automation;   // pan, volume: envelope values for the block
+        torq::AudioBuffer<float> vca;          // a VCA fader's envelope for the block (dB)
+        torq::AudioBuffer<float> clipGains;    // a clip's gain envelope for the block, in dB then as gains
+        torq::AudioBuffer<float> comp;         // the other side of a comp's join (Comp::read)
+        std::map<torq::uint32, torq::AudioBuffer<float>> buses;
 
         struct Delay
         {
-            juce::AudioBuffer<float> ring;
+            torq::AudioBuffer<float> ring;
             int frames = 0, write = 0;
         };
 
-        std::map<std::pair<juce::uint32, juce::uint32>, Delay> delays;   // (track, destination: 0 = the mix or its output bus;
+        std::map<std::pair<torq::uint32, torq::uint32>, Delay> delays;   // (track, destination: 0 = the mix or its output bus;
                                                                           //  a key's, the track it ducks)
         Levels* levels = nullptr;          // metered when set
 
@@ -207,8 +212,8 @@ namespace SessionMixer
             interface pairs (2 when playing), or -1 to leave them out (a mixdown). */
         int interfaceChannel = 2;
 
-        juce::AudioBuffer<float> master, panIn;   // a 5.1 master, and what is panned into it
-        juce::AudioBuffer<float> wide, wideClip, wideHeld;   // a 5.1 or 7.1 track's channels, its clips', and held back
+        torq::AudioBuffer<float> master, panIn;   // a 5.1 master, and what is panned into it
+        torq::AudioBuffer<float> wide, wideClip, wideHeld;   // a 5.1 or 7.1 track's channels, its clips', and held back
 
         // Ducking: each key track's output for the block, and each ducked track's detector.
         struct Duck
@@ -217,11 +222,11 @@ namespace SessionMixer
             float gainDb = 0.0f;           // the ducking now
         };
 
-        std::map<juce::uint32, juce::AudioBuffer<float>> keys;
-        std::map<juce::uint32, juce::AudioBuffer<float>> sidechains;   // by slot: each key lined up for its effect
+        std::map<torq::uint32, torq::AudioBuffer<float>> keys;
+        std::map<torq::uint32, torq::AudioBuffer<float>> sidechains;   // by slot: each key lined up for its effect
         std::vector<KeyAudio> keyAudio;
-        std::map<juce::uint32, Duck> ducks;
-        juce::AudioBuffer<float> keyHeld, duckGains;
+        std::map<torq::uint32, Duck> ducks;
+        torq::AudioBuffer<float> keyHeld, duckGains;
         std::vector<int> order;            // the tracks in the order they are mixed: keys first
         std::vector<char> marks;
         std::vector<std::pair<int, int>> busOrder;   // (minus depth, place): each bus before those it plays into
@@ -246,7 +251,7 @@ namespace SessionMixer
         volume, sends and buses like them. */
     struct LiveInput
     {
-        juce::uint32 trackId = 0;
+        torq::uint32 trackId = 0;
         int firstChannel = 0, numChannels = 0;   // its channels in Live::audio: 1 or 2
     };
 
@@ -256,13 +261,13 @@ namespace SessionMixer
         static constexpr int maxTracks = 16;
         std::array<LiveInput, maxTracks> inputs;
         int count = 0;
-        const juce::AudioBuffer<float>* audio = nullptr;   // the block's frames, from frame 0
+        const torq::AudioBuffer<float>* audio = nullptr;   // the block's frames, from frame 0
         bool clips = true;                                 // false: the clips are silent (stopped)
     };
 
     /** The tracks whose effects take more than two channels, and how many: 5.1 and 7.1 tracks
         (not frozen), and the master in a 5.1 or 7.1 session. For Inserts::setWideChannels. */
-    std::map<juce::uint32, int> wideChannels (const SessionState&);
+    std::map<torq::uint32, int> wideChannels (const SessionState&);
 
     /** Replaces frames [destStart, destStart + numFrames) of dest (two channels or more) with
         session frames [start, start + numFrames), plus the live inputs: the mix in channels 0 and 1
@@ -270,10 +275,10 @@ namespace SessionMixer
         from channel c in channels interfaceChannel + c and the next, when dest has them. The mix
         (and a 5.1 or 7.1 master) goes through the master track's effects and then its volume,
         when the session has one; what plays into it is read that much ahead, so it lines up. */
-    void render (const SessionState&, juce::int64 start, juce::AudioBuffer<float>& dest, int destStart, int numFrames,
+    void render (const SessionState&, torq::int64 start, torq::AudioBuffer<float>& dest, int destStart, int numFrames,
                  Buffers&, Inserts* = nullptr, const Live* = nullptr);
 
     /** Before playing from start after a jump: resets every effect and delay line, then mixes
         the frames before start that the longest path needs, so the first block is already in time. */
-    void prime (const SessionState&, juce::int64 start, Buffers&, Inserts&);
+    void prime (const SessionState&, torq::int64 start, Buffers&, Inserts&);
 }

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "BinaryData.h"
 #include "InstrumentKeys.h"
 #include "SoundDrops.h"
 #include "SamplerTrack.h"
@@ -92,6 +93,7 @@ namespace
     constexpr const char* openPreviewKey  = "previewInOpenPanel";
     constexpr const char* waveShareKey    = "waveformShare";
     constexpr const char* workspacesKey   = "workspaces";
+    constexpr const char* classicFilesMigratedKey = "classicFilesDefaultMigrated";
     constexpr const char* themeKey        = "theme";
     constexpr const char* accentKey       = "accent";
     constexpr const char* waveformColourKey = "waveformColour";
@@ -104,34 +106,34 @@ namespace
     // The dock's panels.
     namespace Panels
     {
-        const juce::String editor { "editor" }, rack { "rack" }, selection { "selection" }, mixer { "mixer" },
+        const torq::String editor { "editor" }, rack { "rack" }, selection { "selection" }, mixer { "mixer" },
                            clipProperties { "clipProperties" }, clipList { "clipList" }, markers { "markers" },
                            history { "history" }, notes { "notes" }, files { "files" }, levels { "levels" },
                                 spectrum { "spectrum" }, phase { "phase" }, video { "video" }, pitch { "pitch" }, tonalBalance { "tonalBalance" }, statistics { "statistics" },
                            pianoRoll { "pianoRoll" }, score { "score" }, keyboard { "keyboard" }, inspector { "inspector" }, sequenceLibrary { "sequenceLibrary" },
                            sequencer { "sequencer" }, ideaBoard { "ideaBoard" };
 
-        juce::StringArray all()
+        torq::StringArray all()
         {
             return { editor, rack, selection, mixer, clipProperties, clipList, markers, history, notes, files, levels, spectrum, phase, video, pitch, tonalBalance, statistics, pianoRoll, score, keyboard, inspector, sequenceLibrary, sequencer, ideaBoard };
         }
     }
 
-    /** The workspaces Torqwave comes with: Classic, the editor with the effects rack and the
-        selection beside it; Editing, with the open files on the left, the undo history among the rack's
-        tabs and the levels along the bottom; Multitrack, with the mixer
-        under the editor, the clip panels beside it, and the Track Inspector and Sequence Library
-        as tabs on its left; Sequencer, the Sequencer window in front of the editor with the
+    /** The workspaces Torqwave comes with: Classic, the editor with the open files on the left and
+        the effects rack and selection on the right (matching Adobe Audition's default layout); Editing,
+        adding the undo history among the rack's tabs and the levels along the bottom; Multitrack, with
+        the mixer under the editor, the clip panels beside it, and the Track Inspector and Sequence
+        Library as tabs on its left; Sequencer, the Sequencer window in front of the editor with the
         Sequence Library on its left and the Idea Board under it. */
-    std::vector<std::pair<juce::String, Dock::Layout>> builtInWorkspaces()
+    std::vector<std::pair<torq::String, Dock::Layout>> builtInWorkspaces()
     {
         using Dock::Side;
         auto classic = Dock::Layout::single (Panels::editor);
-        classic.dock (Panels::rack, Panels::editor, Side::right, 0.28);
+        classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
+        classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
         classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
 
         auto editing = classic;
-        editing.dock (Panels::files, Panels::editor, Side::left, 0.22);
         editing.dock (Panels::history, Panels::rack, Side::centre);
         editing.bringToFront (Panels::rack);
         editing.dockAtEdge (Panels::levels, Side::bottom, 0.12);
@@ -242,56 +244,56 @@ namespace
     TimeFormat::Kind timeFormatOf (int commandId)
     {
         const auto i = std::find (timeFormatCommands.begin(), timeFormatCommands.end(), commandId) - timeFormatCommands.begin();
-        return (TimeFormat::Kind) juce::jlimit (0, (int) TimeFormat::Kind::count - 1, (int) i);
+        return (TimeFormat::Kind) torq::jlimit (0, (int) TimeFormat::Kind::count - 1, (int) i);
     }
 
-    juce::String formatTime (juce::int64 frames, double sampleRate)
+    torq::String formatTime (torq::int64 frames, double sampleRate)
     {
-        return TimeFormat::format (frames, juce::jmax (1.0, sampleRate));
+        return TimeFormat::format (frames, torq::jmax (1.0, sampleRate));
     }
 
     /** A modal box with explicit result codes, so button order can never be misread. */
-    void askThreeWay (const juce::String& title, const juce::String& message,
-                      const juce::String& yes, const juce::String& no, std::function<void (int)> onResult)
+    void askThreeWay (const torq::String& title, const torq::String& message,
+                      const torq::String& yes, const torq::String& no, std::function<void (int)> onResult)
     {
-        juce::Logger::writeToLog ("Asking: " + title + ": " + message);
-        auto* box = new juce::AlertWindow (title, message, juce::MessageBoxIconType::WarningIcon);
-        box->addButton (yes, 1, juce::KeyPress (juce::KeyPress::returnKey));
+        torq::Logger::writeToLog ("Asking: " + title + ": " + message);
+        auto* box = new torq::AlertWindow (title, message, torq::MessageBoxIconType::WarningIcon);
+        box->addButton (yes, 1, torq::KeyPress (torq::KeyPress::returnKey));
         box->addButton (no, 2);
-        box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        box->enterModalState (true, juce::ModalCallbackFunction::create (std::move (onResult)), true);
+        box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+        box->enterModalState (true, torq::ModalCallbackFunction::create (std::move (onResult)), true);
     }
 
-    void showError (const juce::String& title, const juce::String& message)
+    void showError (const torq::String& title, const torq::String& message)
     {
-        juce::Logger::writeToLog ("Error shown: " + title + ": " + message);
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, title, message);
+        torq::Logger::writeToLog ("Error shown: " + title + ": " + message);
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, title, message);
     }
 
-    void showNote (const juce::String& title, const juce::String& message)
+    void showNote (const torq::String& title, const torq::String& message)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, title, message);
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, title, message);
     }
 
     /** What Adaptive Noise Reduction says when sound stood clear of the tracked noise in under a
         tenth of the frames: the whole came down. Empty otherwise. */
-    juce::String adaptiveDenoiseNote (const AdaptiveDenoise::Report& r)
+    torq::String adaptiveDenoiseNote (const AdaptiveDenoise::Report& r)
     {
         if (r.signalShare >= 0.1f)
             return {};
 
-        return "Sound stood 6 dB clear of the tracked noise in " + juce::String (juce::roundToInt (100.0f * r.signalShare)) + " % of the frames, so the typical stretch came down by "
-               + juce::String (-r.loweredDb, 1) + " dB: either the selection is noise alone, or a sound that never pauses (a room full of voices, say) was itself taken for the noise.";
+        return "Sound stood 6 dB clear of the tracked noise in " + torq::String (torq::roundToInt (100.0f * r.signalShare)) + " % of the frames, so the typical stretch came down by "
+               + torq::String (-r.loweredDb, 1) + " dB: either the selection is noise alone, or a sound that never pauses (a room full of voices, say) was itself taken for the noise.";
     }
 
     /** What Dialogue Isolation says when speech was found in under a tenth of the frames. */
-    juce::String dialogueIsolationNote (const DialogueIsolation::Report& r)
+    torq::String dialogueIsolationNote (const DialogueIsolation::Report& r)
     {
         if (r.speechShare >= 0.1f)
             return {};
 
-        return "Speech was found in " + juce::String (juce::roundToInt (100.0f * r.speechShare)) + " % of the frames, so the typical stretch came down by "
-               + juce::String (-r.loweredDb, 1) + " dB: speech is found by its pitch, and a crowd of voices, with no one pitch to follow, is not kept.";
+        return "Speech was found in " + torq::String (torq::roundToInt (100.0f * r.speechShare)) + " % of the frames, so the typical stretch came down by "
+               + torq::String (-r.loweredDb, 1) + " dB: speech is found by its pitch, and a crowd of voices, with no one pitch to follow, is not kept.";
     }
 }
 
@@ -303,9 +305,9 @@ namespace
     Torqwave has; the rest are named in `about`. */
 static KeyShortcuts::KeySet auditionStyleKeys()
 {
-    const auto cmd = juce::ModifierKeys::commandModifier;
-    const auto shift = juce::ModifierKeys::shiftModifier;
-    const auto alt = juce::ModifierKeys::altModifier;
+    const auto cmd = torq::ModifierKeys::commandModifier;
+    const auto shift = torq::ModifierKeys::shiftModifier;
+    const auto alt = torq::ModifierKeys::altModifier;
 
     KeyShortcuts::KeySet set;
     set.name = "Audition-Style Keys";
@@ -317,31 +319,31 @@ static KeyShortcuts::KeySet auditionStyleKeys()
                 "Not carried over: Cmd-R stays Apply Effects Rack; vertical zoom keeps Torqwave's keys (Option-Cmd-= and minus), "
                 "Audition's not having been checked; and, for want of a matching command, editing one channel (Up, Down), the spectral "
                 "display's scale and resolution, nudging clips between tracks, and Return to Start on Stop (Shift-X).");
-    set.keys = { { cmdPlayPause, juce::KeyPress (juce::KeyPress::spaceKey) },
-                 { cmdGoToStart, juce::KeyPress (juce::KeyPress::homeKey) },
-                 { cmdGoToEnd, juce::KeyPress (juce::KeyPress::endKey) },
-                 { cmdMultitrack, juce::KeyPress ('1') },
-                 { cmdZoomIn, juce::KeyPress ('=') },
-                 { cmdZoomOut, juce::KeyPress ('-') },
-                 { cmdAddMarker, juce::KeyPress ('m') },
-                 { cmdPreviousMarker, juce::KeyPress (juce::KeyPress::leftKey, cmd | alt, 0) },
-                 { cmdNextMarker, juce::KeyPress (juce::KeyPress::rightKey, cmd | alt, 0) },
-                 { cmdConvertRate, juce::KeyPress ('t', shift, 0) },
-                 { cmdCaptureNoisePrint, juce::KeyPress ('p', shift, 0) },
-                 { cmdNudgeEarlier, juce::KeyPress (',', alt, 0) },
-                 { cmdNudgeLater, juce::KeyPress ('.', alt, 0) },
-                 { cmdSplitClip, juce::KeyPress ('k', cmd, 0) },
-                 { cmdCrop, juce::KeyPress ('t', cmd, 0) },
-                 { cmdSnapping, juce::KeyPress ('s') },
-                 { cmdPreviousEdge, juce::KeyPress (juce::KeyPress::leftKey, cmd, 0) },
-                 { cmdNextEdge, juce::KeyPress (juce::KeyPress::rightKey, cmd, 0) },
-                 { cmdRepeatLast, juce::KeyPress ('r', shift, 0) } };
+    set.keys = { { cmdPlayPause, torq::KeyPress (torq::KeyPress::spaceKey) },
+                 { cmdGoToStart, torq::KeyPress (torq::KeyPress::homeKey) },
+                 { cmdGoToEnd, torq::KeyPress (torq::KeyPress::endKey) },
+                 { cmdMultitrack, torq::KeyPress ('1') },
+                 { cmdZoomIn, torq::KeyPress ('=') },
+                 { cmdZoomOut, torq::KeyPress ('-') },
+                 { cmdAddMarker, torq::KeyPress ('m') },
+                 { cmdPreviousMarker, torq::KeyPress (torq::KeyPress::leftKey, cmd | alt, 0) },
+                 { cmdNextMarker, torq::KeyPress (torq::KeyPress::rightKey, cmd | alt, 0) },
+                 { cmdConvertRate, torq::KeyPress ('t', shift, 0) },
+                 { cmdCaptureNoisePrint, torq::KeyPress ('p', shift, 0) },
+                 { cmdNudgeEarlier, torq::KeyPress (',', alt, 0) },
+                 { cmdNudgeLater, torq::KeyPress ('.', alt, 0) },
+                 { cmdSplitClip, torq::KeyPress ('k', cmd, 0) },
+                 { cmdCrop, torq::KeyPress ('t', cmd, 0) },
+                 { cmdSnapping, torq::KeyPress ('s') },
+                 { cmdPreviousEdge, torq::KeyPress (torq::KeyPress::leftKey, cmd, 0) },
+                 { cmdNextEdge, torq::KeyPress (torq::KeyPress::rightKey, cmd, 0) },
+                 { cmdRepeatLast, torq::KeyPress ('r', shift, 0) } };
     return set;
 }
 
 //==============================================================================
 /** File > Settings: every setting of the app, sections down the left. */
-class MainComponent::SettingsWindow final : public juce::DocumentWindow
+class MainComponent::SettingsWindow final : public torq::DocumentWindow
 {
 public:
     SettingsWindow (Settings::Model model, std::function<void()> onClose)
@@ -367,7 +369,7 @@ private:
 
 //==============================================================================
 /** Ask Torq (experimental): the request, the model's work and its plan. */
-class MainComponent::AskWindow final : public juce::DocumentWindow
+class MainComponent::AskWindow final : public torq::DocumentWindow
 {
 public:
     AskWindow (std::unique_ptr<Ai::AskPanel> content, std::function<void()> onClose)
@@ -390,7 +392,7 @@ private:
 
 //==============================================================================
 /** Settings > AI > Plug-in Catalogue: what Ask Torq knows of each effect, and learning it. */
-class MainComponent::CatalogueWindow final : public juce::DocumentWindow
+class MainComponent::CatalogueWindow final : public torq::DocumentWindow
 {
 public:
     CatalogueWindow (std::unique_ptr<Ai::CatalogueView> content, std::function<void()> onClose)
@@ -414,7 +416,7 @@ private:
 //==============================================================================
 /** The parametric EQ: its bands and curve, with Apply to filter the selection (or the whole file)
     and Flat to set every band back to 0 dB. It stays open, so it can be applied again. */
-class MainComponent::EqWindow final : public juce::DocumentWindow
+class MainComponent::EqWindow final : public torq::DocumentWindow
 {
 public:
     EqWindow (const ParametricEq::Settings& settings, bool linearPhase, double sampleRate, std::function<void (const ParametricEq&)> onApply,
@@ -435,20 +437,20 @@ public:
     void closeButtonPressed() override              { closeCallback(); }
 
     /** Unticks Preview without asking for anything (the preview has ended elsewhere). */
-    void previewEnded()                             { content->preview.setToggleState (false, juce::dontSendNotification); }
+    void previewEnded()                             { content->preview.setToggleState (false, torq::dontSendNotification); }
 
     /** Ticks Preview and starts it, as a click on it would. */
-    void startPreviewing()                          { content->preview.setToggleState (true, juce::dontSendNotification); content->previewBands (content->panel.get()); }
+    void startPreviewing()                          { content->preview.setToggleState (true, torq::dontSendNotification); content->previewBands (content->panel.get()); }
 
     /** Where the drawing's spectrum comes from: the newest output, as for the analysis panels. */
-    void setReadOutput (std::function<double (juce::AudioBuffer<float>&)> read)
+    void setReadOutput (std::function<double (torq::AudioBuffer<float>&)> read)
     {
         content->readOutput = std::move (read);
         content->panel->readOutput = content->readOutput;
     }
 
 private:
-    struct Content final : public juce::Component
+    struct Content final : public torq::Component
     {
         Content (const ParametricEq::Settings& settings, bool linearPhase, double sampleRate, std::function<void (const ParametricEq&)> onApply,
                  std::function<void (const ParametricEq::Settings&, bool)> onSettings, std::function<void (const ParametricEq*)> onPreview)
@@ -485,7 +487,7 @@ private:
             addAndMakeVisible (apply);
             addAndMakeVisible (flat);
             addAndMakeVisible (preview);
-            setSize (juce::jmax (820, panel->getWidth()), panel->getHeight() + 40);   // wide enough for the buttons and presets
+            setSize (torq::jmax (820, panel->getWidth()), panel->getHeight() + 40);   // wide enough for the buttons and presets
         }
 
         void makePanel (const ParametricEq::Settings& settings, bool linearPhase)
@@ -523,10 +525,10 @@ private:
         double rate;
         std::function<void (const ParametricEq::Settings&, bool)> remember;
         std::function<void (const ParametricEq*)> previewBands;
-        std::function<double (juce::AudioBuffer<float>&)> readOutput;
+        std::function<double (torq::AudioBuffer<float>&)> readOutput;
         std::unique_ptr<ParametricEq> panel;
-        juce::TextButton apply { "Apply" }, flat { "Flat" };
-        juce::ToggleButton preview { "Preview on the selection" };
+        torq::TextButton apply { "Apply" }, flat { "Flat" };
+        torq::ToggleButton preview { "Preview on the selection" };
         std::unique_ptr<EffectPresets::Bar> presets;
     };
 
@@ -536,15 +538,15 @@ private:
 
 //==============================================================================
 /** Shows a plug-in's own editor, or a generic parameter editor when it has none. */
-class MainComponent::PluginEditorWindow final : public juce::DocumentWindow
+class MainComponent::PluginEditorWindow final : public torq::DocumentWindow
 {
 public:
     /** `send` given: an instrument's window, with the keys strip under the plug-in's own editor;
         notes played there go to `send`, and `otherKey` gets the keys the window has no use for
         (the transport's, for one). */
-    PluginEditorWindow (juce::AudioProcessor& p, std::function<void (PluginEditorWindow*)> onClose,
-                        std::function<void (const juce::MidiMessage&)> send = nullptr,
-                        std::function<bool (const juce::KeyPress&)> otherKey = nullptr,
+    PluginEditorWindow (torq::AudioProcessor& p, std::function<void (PluginEditorWindow*)> onClose,
+                        std::function<void (const torq::MidiMessage&)> send = nullptr,
+                        std::function<bool (const torq::KeyPress&)> otherKey = nullptr,
                         std::function<bool()> busy = nullptr)
         : DocumentWindow (p.getName(), Theme::surface, DocumentWindow::closeButton | DocumentWindow::minimiseButton),
           processor (p), closeCallback (std::move (onClose))
@@ -552,11 +554,9 @@ public:
         editor = p.hasEditor() ? p.createEditorAndMakeActive() : nullptr;
 
         if (editor == nullptr)
-            editor = new juce::GenericAudioProcessorEditor (p);
+            editor = new torq::GenericAudioProcessorEditor (p);
 
         const auto resizable = editor->isResizable();
-
-        setUsingNativeTitleBar (true);
 
         if (send != nullptr)
             setContentOwned (new Holder (*this, editor, std::move (send), std::move (otherKey), std::move (busy)), true);
@@ -564,6 +564,7 @@ public:
             setContentOwned (editor, true);
 
         setResizable (resizable, false);
+        setUsingNativeTitleBar (true);
         centreWithSize (getWidth(), getHeight());
         setVisible (true);
 
@@ -598,16 +599,16 @@ public:
         return holder != nullptr ? &holder->strip : nullptr;
     }
 
-    juce::AudioProcessor& processor;
+    torq::AudioProcessor& processor;
 
 private:
     /** The plug-in's editor with the keys strip under it. The computer's keys reach it from
         wherever the keyboard focus is in the window (except while a number is being typed). */
-    struct Holder final : public juce::Component,
-                          private juce::Timer
+    struct Holder final : public torq::Component,
+                          private torq::Timer
     {
-        Holder (PluginEditorWindow& w, juce::AudioProcessorEditor* e, std::function<void (const juce::MidiMessage&)> send,
-                std::function<bool (const juce::KeyPress&)> other, std::function<bool()> busyNow)
+        Holder (PluginEditorWindow& w, torq::AudioProcessorEditor* e, std::function<void (const torq::MidiMessage&)> send,
+                std::function<bool (const torq::KeyPress&)> other, std::function<bool()> busyNow)
             : window (w), editor (e), strip (std::move (send)), otherKey (std::move (other)), busy (std::move (busyNow))
         {
             addAndMakeVisible (*editor);
@@ -637,7 +638,7 @@ private:
                 }, [this] { strip.stopAudition(); });
                 row->showPatterns ([this]
                 {
-                    juce::StringArray names;
+                    torq::StringArray names;
 
                     for (auto& p : InstrumentKeys::patternsFor (InstrumentKeys::kindFor (window.processor)))
                         names.add (p.name);
@@ -708,11 +709,11 @@ private:
         {
             auto area = getLocalBounds();
             strip.setBounds (area.removeFromBottom (InstrumentKeys::Strip::height));
-            const juce::ScopedValueSetter<bool> setting (laying, true);
+            const torq::ScopedValueSetter<bool> setting (laying, true);
             editor->setBounds (area);
         }
 
-        void childBoundsChanged (juce::Component* child) override
+        void childBoundsChanged (torq::Component* child) override
         {
             // The editor resizing itself (a plug-in changing its size): the window follows.
             if (child == editor && ! laying)
@@ -721,16 +722,16 @@ private:
 
         static bool typing()
         {
-            return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+            return dynamic_cast<torq::TextEditor*> (torq::Component::getCurrentlyFocusedComponent()) != nullptr;
         }
 
         bool keyStateChanged (bool) override
         {
-            const auto mods = juce::ModifierKeys::currentModifiers;
+            const auto mods = torq::ModifierKeys::currentModifiers;
             return strip.readKeys (window.isActiveWindow() && ! typing() && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown());
         }
 
-        bool keyPressed (const juce::KeyPress& k) override
+        bool keyPressed (const torq::KeyPress& k) override
         {
             if (typing())
                 return false;
@@ -739,9 +740,9 @@ private:
 
             if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
             {
-                if (k.getKeyCode() == juce::KeyPress::leftKey || k.getKeyCode() == juce::KeyPress::rightKey)
+                if (k.getKeyCode() == torq::KeyPress::leftKey || k.getKeyCode() == torq::KeyPress::rightKey)
                 {
-                    InstrumentKeys::stepSound (window.processor, editor, k.getKeyCode() == juce::KeyPress::rightKey ? 1 : -1);
+                    InstrumentKeys::stepSound (window.processor, editor, k.getKeyCode() == torq::KeyPress::rightKey ? 1 : -1);
                     return true;
                 }
 
@@ -752,19 +753,19 @@ private:
             return otherKey != nullptr && otherKey (k);
         }
 
-        void mouseDown (const juce::MouseEvent&) override   { grabKeyboardFocus(); }
+        void mouseDown (const torq::MouseEvent&) override   { grabKeyboardFocus(); }
 
         PluginEditorWindow& window;
-        juce::AudioProcessorEditor* editor;
+        torq::AudioProcessorEditor* editor;
         InstrumentKeys::Strip strip;
-        std::function<bool (const juce::KeyPress&)> otherKey;
+        std::function<bool (const torq::KeyPress&)> otherKey;
         std::function<bool()> busy;
-        juce::String patch;
+        torq::String patch;
         bool laying = false;
-        juce::TooltipWindow tooltips { this };     // an instrument's window shows its controls' tooltips
+        torq::TooltipWindow tooltips { this };     // an instrument's window shows its controls' tooltips
     };
 
-    juce::AudioProcessorEditor* editor = nullptr;
+    torq::AudioProcessorEditor* editor = nullptr;
     std::function<void (PluginEditorWindow*)> closeCallback;
 };
 
@@ -773,7 +774,7 @@ private:
     floating), the computer's playing keys play notes from whichever of Torqwave's windows has the
     keyboard, in place of the shortcuts on those keys. Not while a text is being typed, nor with
     Command, Control or Option held (so the shortcuts with them stay). */
-struct MainComponent::LiveKeys final : public juce::KeyListener
+struct MainComponent::LiveKeys final : public torq::KeyListener
 {
     explicit LiveKeys (MainComponent& m) : main (m) {}
 
@@ -788,12 +789,12 @@ struct MainComponent::LiveKeys final : public juce::KeyListener
 
     static bool free()
     {
-        const auto mods = juce::ModifierKeys::currentModifiers;
-        return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr
+        const auto mods = torq::ModifierKeys::currentModifiers;
+        return dynamic_cast<torq::TextEditor*> (torq::Component::getCurrentlyFocusedComponent()) == nullptr
                    && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown();
     }
 
-    bool keyPressed (const juce::KeyPress& k, juce::Component*) override
+    bool keyPressed (const torq::KeyPress& k, torq::Component*) override
     {
         auto* keys = strip();
         const auto c = k.getTextCharacter();
@@ -805,7 +806,7 @@ struct MainComponent::LiveKeys final : public juce::KeyListener
         return keys->keyDown (c);
     }
 
-    bool keyStateChanged (bool, juce::Component*) override
+    bool keyStateChanged (bool, torq::Component*) override
     {
         auto* keys = strip();
         return keys != nullptr && keys->readKeys (free());
@@ -815,10 +816,10 @@ struct MainComponent::LiveKeys final : public juce::KeyListener
 };
 
 //==============================================================================
-class MainComponent::PluginListWindow final : public juce::DocumentWindow
+class MainComponent::PluginListWindow final : public torq::DocumentWindow
 {
 public:
-    PluginListWindow (AudioEngine& audioEngine, const juce::File& deadMansPedal, juce::PropertiesFile* props,
+    PluginListWindow (AudioEngine& audioEngine, const torq::File& deadMansPedal, torq::PropertiesFile* props,
                       std::function<void()> onClose)
         : DocumentWindow ("Plug-ins", Theme::surface, DocumentWindow::closeButton),
           closeCallback (std::move (onClose))
@@ -832,14 +833,13 @@ public:
 
     void closeButtonPressed() override  { closeCallback(); }
 
-private:
     /** The plug-in list, with scanning that never stops to ask: plug-ins that crash, hang or
         fail their check are marked not working (listed at the end) and logged. */
-    class Panel final : public juce::Component,
-                        private juce::Timer
+    class Panel final : public torq::Component,
+                        private torq::Timer
     {
     public:
-        Panel (AudioEngine& e, const juce::File& pedal, juce::PropertiesFile* props)
+        Panel (AudioEngine& e, const torq::File& pedal, torq::PropertiesFile* props)
             : engine (e), list (e.pluginFormatManager, e.knownPlugins, pedal, props, true)
         {
             // Its own scan shows a modal progress window and a summary to dismiss; ours doesn't.
@@ -854,10 +854,10 @@ private:
             removeButton.onClick = [this] { list.removeSelectedPlugins(); };
             stopButton.onClick = [this] { finish ("Scan stopped."); };
 
-            for (auto* c : std::initializer_list<juce::Component*> { &scanButton, &retryButton, &removeButton, &stopButton, &progressBar, &status })
+            for (auto* c : std::initializer_list<torq::Component*> { &scanButton, &retryButton, &removeButton, &stopButton, &progressBar, &status })
                 addAndMakeVisible (c);
 
-            Theme::follow (status, juce::Label::textColourId, Theme::text);
+            Theme::follow (status, torq::Label::textColourId, Theme::text);
             showSummary ({});
             updateButtons();
         }
@@ -866,18 +866,33 @@ private:
         {
             auto r = getLocalBounds().reduced (8);
             auto bar = r.removeFromTop (26);
+            const auto compact = bar.getWidth() < 560;
+            const auto scanW = compact ? 118 : 140;
+            const auto retryW = compact ? 126 : 150;
+            const auto removeW = compact ? 118 : 140;
 
-            for (auto* b : { &scanButton, &retryButton, &removeButton })
-            {
-                b->setBounds (bar.removeFromLeft (b == &retryButton ? 150 : 140));
-                bar.removeFromLeft (6);
-            }
-
-            stopButton.setBounds (bar.removeFromRight (60));
+            scanButton.setBounds (bar.removeFromLeft (scanW));
+            bar.removeFromLeft (6);
+            retryButton.setBounds (bar.removeFromLeft (retryW));
+            bar.removeFromLeft (6);
+            removeButton.setBounds (bar.removeFromLeft (removeW));
+            bar.removeFromLeft (6);
+            stopButton.setBounds (bar.removeFromRight (56));
             bar.removeFromRight (6);
-            progressBar.setBounds (bar);
-            r.removeFromTop (6);
-            status.setBounds (r.removeFromTop (22));
+            if (bar.getWidth() >= 48)
+            {
+                progressBar.setBounds (bar);
+                r.removeFromTop (6);
+                status.setBounds (r.removeFromTop (22));
+            }
+            else
+            {
+                r.removeFromTop (6);
+                auto statusRow = r.removeFromTop (22);
+                progressBar.setBounds (statusRow.removeFromRight (torq::jmin (140, statusRow.getWidth() / 3)));
+                statusRow.removeFromRight (6);
+                status.setBounds (statusRow);
+            }
             r.removeFromTop (4);
             list.setBounds (r);
         }
@@ -888,13 +903,13 @@ private:
             if (scan != nullptr)
                 return;
 
-            juce::Logger::writeToLog (retryNotWorking ? "Plug-in scan: retrying plug-ins marked not working" : "Plug-in scan started");
+            torq::Logger::writeToLog (retryNotWorking ? "Plug-in scan: retrying plug-ins marked not working" : "Plug-in scan started");
             scan = std::make_unique<PluginScan> (engine.pluginFormatManager, engine.knownPlugins, retryNotWorking);
             updateButtons();
             startTimerHz (10);
         }
 
-        void finish (const juce::String& how)
+        void finish (const torq::String& how)
         {
             stopTimer();
 
@@ -904,8 +919,8 @@ private:
             const auto checked = scan->getNumWorking(), failed = scan->getNumNotWorking();
             scan = nullptr;
             progress = 0.0;
-            const auto summary = how + " " + juce::String (checked) + " new plug-in files work, " + juce::String (failed) + " don't.";
-            juce::Logger::writeToLog ("Plug-in scan: " + summary);
+            const auto summary = how + " " + torq::String (checked) + " new plug-in files work, " + torq::String (failed) + " don't.";
+            torq::Logger::writeToLog ("Plug-in scan: " + summary);
             showSummary (summary);
             updateButtons();
         }
@@ -920,20 +935,20 @@ private:
                 return;
             }
 
-            status.setText ("Checking " + scan->getCurrentName() + "  (" + juce::String (scan->getNumWorking()) + " work, "
-                                + juce::String (scan->getNumNotWorking()) + " don't)", juce::dontSendNotification);
+            status.setText ("Checking " + scan->getCurrentName() + "  (" + torq::String (scan->getNumWorking()) + " work, "
+                                + torq::String (scan->getNumNotWorking()) + " don't)", torq::dontSendNotification);
         }
 
-        void showSummary (const juce::String& lastScan)
+        void showSummary (const torq::String& lastScan)
         {
             const auto working = engine.knownPlugins.getNumTypes();
             const auto failed = engine.knownPlugins.getBlacklistedFiles().size();
-            auto text = juce::String (working) + " working plug-ins";
+            auto text = torq::String (working) + " working plug-ins";
 
             if (failed > 0)
                 text << ", " << failed << " not working (at the end of the list; reasons in the log)";
 
-            status.setText (lastScan.isEmpty() ? text : lastScan + "  " + text, juce::dontSendNotification);
+            status.setText (lastScan.isEmpty() ? text : lastScan + "  " + text, torq::dontSendNotification);
         }
 
         void updateButtons()
@@ -946,26 +961,27 @@ private:
         }
 
         AudioEngine& engine;
-        juce::PluginListComponent list;
-        juce::TextButton scanButton { "Scan for Plug-ins" }, retryButton { "Retry Not Working" },
+        torq::PluginListComponent list;
+        torq::TextButton scanButton { "Scan for Plug-ins" }, retryButton { "Retry Not Working" },
                          removeButton { "Remove Selected" }, stopButton { "Stop" };
         double progress = 0.0;
-        juce::ProgressBar progressBar { progress };
-        juce::Label status;
+        torq::ProgressBar progressBar { progress };
+        torq::Label status;
         std::unique_ptr<PluginScan> scan;
     };
 
+private:
     std::function<void()> closeCallback;
 };
 
 //==============================================================================
 /** Renders a range through fresh copies of the rack's plug-ins on a background thread. */
-class MainComponent::RackRenderJob final : public juce::ThreadWithProgressWindow
+class MainComponent::RackRenderJob final : public torq::ThreadWithProgressWindow
 {
 public:
     /** With rendered set, the result goes there (null when cancelled, failed or stale) instead of
         into the document. */
-    RackRenderJob (MainComponent& o, std::unique_ptr<juce::XmlElement> rack, juce::Range<juce::int64> r,
+    RackRenderJob (MainComponent& o, std::unique_ptr<torq::XmlElement> rack, torq::Range<torq::int64> r,
                    std::function<void (AudioDocument::Snapshot)> rendered = nullptr)
         : ThreadWithProgressWindow (rendered != nullptr ? "Saving through the effects rack..." : "Applying effects rack...", true, true, 30000, "Cancel", &o),
           owner (o), rackXml (std::move (rack)), range (r),
@@ -1000,11 +1016,11 @@ public:
             }
             else
             {
-                const auto length = (juce::int64) audio.getNumSamples();
+                const auto length = (torq::int64) audio.getNumSamples();
                 AudioClip rendered { audio.getNumChannels(), sampleRate, AudioEdits::fromBuffer (std::move (audio))->getSegments() };
                 owner.applyEdit (AudioEdits::replaceWithClip (*snapshot, range.getStart(), range.getEnd(), rendered),
                                  "Apply Effects Rack", { range.getStart(), range.getStart() + length });
-                const auto applied = std::make_shared<const juce::XmlElement> (*rackXml);
+                const auto applied = std::make_shared<const torq::XmlElement> (*rackXml);
                 owner.recordStep ({ "rack", {}, applied });
 
                 // The rack is in the audio now: empty it, so what plays is not run through it twice.
@@ -1020,7 +1036,7 @@ public:
 
         // Deleting ourselves from inside our own callback is not safe; do it afterwards, and hand the
         // result over only then, so what follows may start a render of its own.
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (&owner), result, give = std::move (handOver)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (&owner), result, give = std::move (handOver)]
         {
             if (safe == nullptr)
                 return;
@@ -1034,23 +1050,23 @@ public:
 
 private:
     MainComponent& owner;
-    std::unique_ptr<juce::XmlElement> rackXml;
-    juce::Range<juce::int64> range;
+    std::unique_ptr<torq::XmlElement> rackXml;
+    torq::Range<torq::int64> range;
     AudioDocument::Snapshot snapshot;
-    juce::uint32 version;
+    torq::uint32 version;
     double sampleRate;
     std::function<void (AudioDocument::Snapshot)> handOver;
-    juce::AudioBuffer<float> audio;
-    juce::String error;
+    torq::AudioBuffer<float> audio;
+    torq::String error;
 };
 
 //==============================================================================
 /** Plays notes through a fresh copy of an instrument on a background thread, then puts the sound in
     at the cursor, or the start of the selection, as Generate does. */
-class MainComponent::InstrumentRenderJob final : public juce::ThreadWithProgressWindow
+class MainComponent::InstrumentRenderJob final : public torq::ThreadWithProgressWindow
 {
 public:
-    InstrumentRenderJob (MainComponent& o, juce::PluginDescription d, juce::MemoryBlock s, Instrument::Phrase p, double rate, int channels)
+    InstrumentRenderJob (MainComponent& o, torq::PluginDescription d, torq::MemoryBlock s, Instrument::Phrase p, double rate, int channels)
         : ThreadWithProgressWindow ("Playing " + d.name + "...", true, true, 30000, "Cancel", &o),
           owner (o), description (std::move (d)), state (std::move (s)), phrase (std::move (p)), sampleRate (rate), numChannels (channels)
     {
@@ -1070,7 +1086,7 @@ public:
             showError ("Generate from Instrument", error);
 
         // Deleting ourselves from inside our own callback is not safe; do it afterwards.
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (&owner)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (&owner)]
         {
             if (safe != nullptr)
                 safe->instrumentJob = nullptr;
@@ -1079,24 +1095,24 @@ public:
 
 private:
     MainComponent& owner;
-    juce::PluginDescription description;
-    juce::MemoryBlock state;
+    torq::PluginDescription description;
+    torq::MemoryBlock state;
     Instrument::Phrase phrase;
     double sampleRate;
     int numChannels;
-    juce::AudioBuffer<float> audio;
-    juce::String error;
+    torq::AudioBuffer<float> audio;
+    torq::String error;
 };
 
 //==============================================================================
 /** Runs work on a background thread behind a progress window, then finish() on the message thread
     unless it was cancelled. Used for sample-rate conversion, loudness and restoration. */
-class MainComponent::BackgroundJob final : public juce::ThreadWithProgressWindow
+class MainComponent::BackgroundJob final : public torq::ThreadWithProgressWindow
 {
 public:
     using Work = std::function<bool (const std::function<bool (float)>& progress)>;
 
-    BackgroundJob (MainComponent& o, const juce::String& title, Work w, std::function<void()> f)
+    BackgroundJob (MainComponent& o, const torq::String& title, Work w, std::function<void()> f)
         : ThreadWithProgressWindow (title, true, true, 30000, "Cancel", &o),
           owner (o), work (std::move (w)), finish (std::move (f))
     {
@@ -1112,7 +1128,7 @@ public:
         if (completed && ! userPressedCancel)
             finish();
 
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (&owner)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (&owner)]
         {
             if (safe != nullptr)
             {
@@ -1135,7 +1151,7 @@ private:
 //==============================================================================
 /** The dock's middle: the open files' tabs over the file's waveform, or the session's overview over
     its tracks. */
-class MainComponent::EditorPanel final : public juce::Component
+class MainComponent::EditorPanel final : public torq::Component
 {
 public:
     EditorPanel (FileTabs& t, WaveformView& w, FileOverview& fo, EditorBar& b, SessionOverview& o, MultitrackView& m, TrackTools& tt,
@@ -1166,14 +1182,14 @@ public:
         auto r = getLocalBounds();
         const auto showTabs = tabsWanted && waveform.isVisible() && tabs.hasTabs();
         tabs.setVisible (showTabs);
-        tabs.setBounds (showTabs ? r.removeFromTop (FileTabs::height) : juce::Rectangle<int>());
+        tabs.setBounds (showTabs ? r.removeFromTop (FileTabs::height) : torq::Rectangle<int>());
         bar.setVisible (waveform.isVisible());
-        bar.setBounds (waveform.isVisible() ? r.removeFromBottom (EditorBar::height) : juce::Rectangle<int>());
+        bar.setBounds (waveform.isVisible() ? r.removeFromBottom (EditorBar::height) : torq::Rectangle<int>());
 
         // The file's time-view strip over the ruler, as the session's is over the lanes (not over the home screen).
         const auto showStrip = waveform.isVisible() && fileOverview.getTotalFrames() > 1.0;
         fileOverview.setVisible (showStrip);
-        fileOverview.setBounds (showStrip ? r.removeFromTop (FileOverview::height) : juce::Rectangle<int>());
+        fileOverview.setBounds (showStrip ? r.removeFromTop (FileOverview::height) : torq::Rectangle<int>());
 
         if (showStrip)
             r.removeFromTop (4);
@@ -1184,10 +1200,18 @@ public:
         r.removeFromTop (4);
         const auto showInfo = infoLineWanted && multitrack.isVisible();
         infoLine.setVisible (showInfo);
-        infoLine.setBounds (showInfo ? r.removeFromTop (ClipProperties::lineHeight) : juce::Rectangle<int>());
+        infoLine.setBounds (showInfo ? r.removeFromTop (ClipProperties::lineHeight) : torq::Rectangle<int>());
         trackTools.setVisible (multitrack.isVisible());
-        trackTools.setBounds (multitrack.isVisible() ? r.removeFromBottom (TrackTools::height) : juce::Rectangle<int>());
+        trackTools.setBounds (multitrack.isVisible() ? r.removeFromBottom (TrackTools::height) : torq::Rectangle<int>());
         multitrack.setBounds (r);
+    }
+
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
+    {
+        if (multitrack.isVisible() && e.eventComponent != &multitrack)
+            multitrack.mouseWheelMove (e.getEventRelativeTo (&multitrack), wheel);
+        else if (waveform.isVisible() && e.eventComponent != &waveform)
+            waveform.mouseWheelMove (e.getEventRelativeTo (&waveform), wheel);
     }
 
 private:
@@ -1205,7 +1229,7 @@ private:
 //==============================================================================
 MainComponent::MainComponent()
 {
-    juce::PropertiesFile::Options options;
+    torq::PropertiesFile::Options options;
     options.applicationName     = "Torqwave";
     options.filenameSuffix      = "settings";
     options.osxLibrarySubFolder = "Application Support";
@@ -1219,8 +1243,8 @@ MainComponent::MainComponent()
                                settings->getValue (waveformColourKey, "Theme")));
     TimeFormat::set (TimeFormat::fromKey (settings->getValue (timeFormatKey, TimeFormat::key (TimeFormat::Kind::minutesSeconds))));
 
-    if (const auto sequences = settings->getValue (sequenceLibraryFolderKey); juce::File::isAbsolutePath (sequences))
-        SequenceLibrary::setChosenFolder (juce::File (sequences));
+    if (const auto sequences = settings->getValue (sequenceLibraryFolderKey); torq::File::isAbsolutePath (sequences))
+        SequenceLibrary::setChosenFolder (torq::File (sequences));
 
     SequenceLibrary::setTransposesDrops (settings->getBoolValue (transposeDropsKey, false));
 
@@ -1232,7 +1256,7 @@ MainComponent::MainComponent()
     places = std::make_unique<WindowPlaces> (*settings);
 
     pluginCatalogue = std::make_unique<PluginCatalogue> (PluginCatalogue::defaultFile(),
-                                                         juce::JSON::parse (juce::String::fromUTF8 (BinaryData::pluginknowledge_json,
+                                                         torq::JSON::parse (torq::String::fromUTF8 (BinaryData::pluginknowledge_json,
                                                                                                     BinaryData::pluginknowledge_jsonSize)));
     catalogueLearner = std::make_unique<Ai::CatalogueLearner> (*pluginCatalogue, engine.pluginFormatManager,
                                                                [this] { return engine.knownPlugins.getTypes(); },
@@ -1258,10 +1282,10 @@ MainComponent::MainComponent()
     // The mode switch: the side in use is lit, the other is where a click goes.
     editorButton.setTooltip (Platform::keys ("Edit the file; the lit side is the mode in use (Cmd+4 switches)"));
     multitrackButton.setTooltip (Platform::keys ("Work in the multitrack session; the lit side is the mode in use (Cmd+4 switches)"));
-    editorButton.setConnectedEdges (juce::Button::ConnectedOnRight);
-    multitrackButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    Theme::follow (editorButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
-    Theme::follow (multitrackButton, juce::TextButton::buttonOnColourId, Theme::accentDeep);
+    editorButton.setConnectedEdges (torq::Button::ConnectedOnRight);
+    multitrackButton.setConnectedEdges (torq::Button::ConnectedOnLeft);
+    Theme::follow (editorButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
+    Theme::follow (multitrackButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
     editorButton.onClick = [this] { setMultitrack (false); };
     multitrackButton.onClick = [this] { setMultitrack (true); };
 
@@ -1323,19 +1347,19 @@ MainComponent::MainComponent()
 
     addAndMakeVisible (loadReadout);
 
-    Theme::follow (deviceLabel, juce::Label::textColourId, Theme::dimText);
-    Theme::follow (selectionLabel, juce::Label::textColourId, Theme::text);
-    selectionLabel.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
+    Theme::follow (deviceLabel, torq::Label::textColourId, Theme::dimText);
+    Theme::follow (selectionLabel, torq::Label::textColourId, Theme::text);
+    selectionLabel.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 12.0f, torq::Font::plain));
 
-    waveform.setDisplay ((WaveformView::Display) juce::jlimit (0, 2, settings->getIntValue (displayKey, 0)));
+    waveform.setDisplay ((WaveformView::Display) torq::jlimit (0, 2, settings->getIntValue (displayKey, 0)));
     waveform.setWaveformShare (settings->getDoubleValue (waveShareKey, 0.35));
     waveform.onWaveformShareChanged = [settings] (double share) { settings->setValue (waveShareKey, share); };
     fadeShape = FadeShapes::fromId (settings->getValue (fadeShapeKey));
-    waveform.onFilesDropped = [this] (const juce::Array<juce::File>& files) { openDocuments (files); };
+    waveform.onFilesDropped = [this] (const torq::Array<torq::File>& files) { openDocuments (files); };
     waveform.onSelectionChanged = [this] { commands.commandStatusChanged(); timerCallback(); };
     waveform.onContextMenu = [this]
     {
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
 
         for (int id : std::initializer_list<int> { cmdPlayPause, cmdLoopPlayback, 0, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdCrop, cmdSelectAll })
         {
@@ -1347,7 +1371,7 @@ MainComponent::MainComponent()
 
         menu.addSeparator();
         menu.addSubMenu ("Effects", getMenuForIndex (2, "Effects"));
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&waveform).withMousePosition());
+        menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (&waveform).withMousePosition());
     };
 
     editorBar = std::make_unique<EditorBar> (commands, waveform, engine.document,
@@ -1364,13 +1388,13 @@ MainComponent::MainComponent()
     fileTabs.onChoose = [this] (int index) { switchToFile (index); };
     fileTabs.onClose = [this] (int index) { closeFile (index); };
     multitrack.setSnapping (settings->getBoolValue (snappingKey, true));
-    multitrack.setGridSize ((MultitrackView::GridSize) juce::jlimit (0, MultitrackView::gridSizeNames().size() - 1, settings->getIntValue (gridSizeKey, 0)));
+    multitrack.setGridSize ((MultitrackView::GridSize) torq::jlimit (0, MultitrackView::gridSizeNames().size() - 1, settings->getIntValue (gridSizeKey, 0)));
     trackTools->onGridSize = [this] (MultitrackView::GridSize g) { appProperties.getUserSettings()->setValue (gridSizeKey, (int) g); };
     multitrack.setCrossfading (settings->getBoolValue (crossfadingKey, true));
-    multitrack.setRipple ((SessionEdits::Ripple) juce::jlimit (0, 2, settings->getIntValue (rippleKey, 0)));
+    multitrack.setRipple ((SessionEdits::Ripple) torq::jlimit (0, 2, settings->getIntValue (rippleKey, 0)));
     multitrack.setFindingZeroCrossings (settings->getBoolValue (zeroCrossingsKey, false));
     selectZeroCrossings = settings->getBoolValue (selectZeroCrossingsKey, false);
-    waveform.snapSelectionFrame = [this] (juce::int64 frame)
+    waveform.snapSelectionFrame = [this] (torq::int64 frame)
     {
         return selectZeroCrossings ? AudioEdits::zeroCrossingNear (engine.document.getSnapshot(), frame, zeroCrossingReach()) : frame;
     };
@@ -1378,14 +1402,15 @@ MainComponent::MainComponent()
     editorPanel->setTabsWanted (settings->getBoolValue (fileTabsKey, false));
     editorPanel->setInfoLineWanted (settings->getBoolValue (infoLineKey, true));
     multitrack.setLaneHeight (settings->getIntValue (laneHeightKey, MultitrackView::trackHeight));
+    multitrack.onLaneHeightChanged = [this] (int height) { appProperties.getUserSettings()->setValue (laneHeightKey, height); };
     multitrack.setListWidth (settings->getIntValue (trackListWidthKey, MultitrackView::headerWidth));
     multitrack.onListWidthChanged = [this] (int width) { appProperties.getUserSettings()->setValue (trackListWidthKey, width); };
-    rolls.preroll = juce::jlimit (0.0, SessionRecording::Rolls::longest, settings->getDoubleValue (prerollKey, rolls.preroll));
-    rolls.postroll = juce::jlimit (0.0, SessionRecording::Rolls::longest, settings->getDoubleValue (postrollKey, rolls.postroll));
-    multitrack.onOpenInEditor = [this] (const juce::File& f) { openFile (f); };
-    multitrack.onEditClip = [this] (juce::uint32 clipId) { editClipInPlace (clipId); };
-    multitrack.onClipEffects = [this] (juce::uint32 clipId) { showClipEffects (clipId); };
-    multitrack.onConvertToMidi = [this] (juce::uint32 clipId, bool drums)
+    rolls.preroll = torq::jlimit (0.0, SessionRecording::Rolls::longest, settings->getDoubleValue (prerollKey, rolls.preroll));
+    rolls.postroll = torq::jlimit (0.0, SessionRecording::Rolls::longest, settings->getDoubleValue (postrollKey, rolls.postroll));
+    multitrack.onOpenInEditor = [this] (const torq::File& f) { openFile (f); };
+    multitrack.onEditClip = [this] (torq::uint32 clipId) { editClipInPlace (clipId); };
+    multitrack.onClipEffects = [this] (torq::uint32 clipId) { showClipEffects (clipId); };
+    multitrack.onConvertToMidi = [this] (torq::uint32 clipId, bool drums)
     {
         const auto state = engine.session.getState();
         const auto where = state->findClip (clipId);
@@ -1404,8 +1429,8 @@ MainComponent::MainComponent()
 
         if (extracted.notes.empty())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Audio to MIDI",
-                                                    "No " + juce::String (drums ? "drum hits" : "pitched notes") + " were detected in this clip.");
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, "Audio to MIDI",
+                                                    "No " + torq::String (drums ? "drum hits" : "pitched notes") + " were detected in this clip.");
             return;
         }
 
@@ -1428,24 +1453,24 @@ MainComponent::MainComponent()
         next.tracks.push_back (std::move (newTrack));
 
         const auto desc = drums ? BuiltInEffects::basicDrumsDescription() : BuiltInEffects::basicSynthDescription();
-        juce::String err;
+        torq::String err;
         if (auto inst = engine.getPluginFormats().createPluginInstance (desc, sr, TrackEffects::maxBlock, err))
             engine.getTrackEffects().add (newTrackId, std::move (inst));
 
         engine.session.apply (std::move (next), drums ? "Convert Audio to MIDI (Drums)" : "Convert Audio to MIDI (Melody)");
     };
     multitrack.onEditCrossfades = [this] (std::vector<SessionEdits::Crossfade> chosen) { showCrossfadeEditor (std::move (chosen)); };
-    multitrack.onCombineClips = [this] (const std::vector<juce::uint32>& clipIds) { combineClips (clipIds); };
-    multitrack.onAddToLibrary = [this] (juce::uint32 clipId) { askToAddToLibrary (clipId); };
+    multitrack.onCombineClips = [this] (const std::vector<torq::uint32>& clipIds) { combineClips (clipIds); };
+    multitrack.onAddToLibrary = [this] (torq::uint32 clipId) { askToAddToLibrary (clipId); };
     engine.session.ensureMaster();   // every session has a master track
-    multitrack.onAddToSequenceLibrary = [this] (juce::uint32 clipId) { askToAddToSequenceLibrary (clipId); };
-    multitrack.onSequenceDropped = [this] (const juce::File& file, int track, juce::int64 frame, bool onTrack) { addSequenceToSession (file, track, frame, onTrack); };
-    multitrack.onFilesDropped = [this] (const juce::StringArray& files, int track, juce::int64 frame) { addFilesToSession (files, track, frame); };
-    multitrack.onFilesSpotted = [this] (const juce::StringArray& files, int track, juce::int64 marker) { spotFilesOnMarker (files, track, marker); };
-    multitrack.onOpenFileDropped = [this] (int index, int track, juce::int64 frame) { addOpenFileToSession (index, track, frame); };
-    multitrack.onSamplerFromClip = [this] (juce::uint32 clipId, bool slices)
+    multitrack.onAddToSequenceLibrary = [this] (torq::uint32 clipId) { askToAddToSequenceLibrary (clipId); };
+    multitrack.onSequenceDropped = [this] (const torq::File& file, int track, torq::int64 frame, bool onTrack) { addSequenceToSession (file, track, frame, onTrack); };
+    multitrack.onFilesDropped = [this] (const torq::StringArray& files, int track, torq::int64 frame) { addFilesToSession (files, track, frame); };
+    multitrack.onFilesSpotted = [this] (const torq::StringArray& files, int track, torq::int64 marker) { spotFilesOnMarker (files, track, marker); };
+    multitrack.onOpenFileDropped = [this] (int index, int track, torq::int64 frame) { addOpenFileToSession (index, track, frame); };
+    multitrack.onSamplerFromClip = [this] (torq::uint32 clipId, bool slices)
     {
-        juce::String error;
+        torq::String error;
         const auto state = engine.session.getState();
 
         if (const auto sound = SamplerTrack::soundOf (*state, clipId, error))
@@ -1462,7 +1487,7 @@ MainComponent::MainComponent()
     multitrack.isLoopPlaybackOn = [this] { return loopPlayback; };
 
     // Option-dragging a clip's edge: the clip (selected by the drag) stretched to where it was let go.
-    multitrack.onStretchClip = [this] (juce::uint32 clipId, double ratio, bool keepEnd)
+    multitrack.onStretchClip = [this] (torq::uint32 clipId, double ratio, bool keepEnd)
     {
         if (multitrack.getSelectedClip() != clipId)
             return;
@@ -1472,10 +1497,10 @@ MainComponent::MainComponent()
             return SessionEdits::stretchedAudio (c, ratio, rate, progress);
         }, keepEnd);
     };
-    multitrack.onFlattenComp = [this] (juce::uint32 clipId) { flattenComp (clipId); };
-    multitrack.onEditPlugin = [this] (juce::AudioPluginInstance& p) { showEditor (p); };
-    multitrack.onEditNotes = [this] (juce::uint32 trackId, juce::uint32 clipId) { showNoteClipDialog (trackId, clipId); };
-    multitrack.onOpenNotes = [this] (juce::uint32 clipId)
+    multitrack.onFlattenComp = [this] (torq::uint32 clipId) { flattenComp (clipId); };
+    multitrack.onEditPlugin = [this] (torq::AudioPluginInstance& p) { showEditor (p); };
+    multitrack.onEditNotes = [this] (torq::uint32 trackId, torq::uint32 clipId) { showNoteClipDialog (trackId, clipId); };
+    multitrack.onOpenNotes = [this] (torq::uint32 clipId)
     {
         multitrack.selectNoteClip (clipId);
         dock->show (Panels::pianoRoll);
@@ -1485,7 +1510,7 @@ MainComponent::MainComponent()
         if (auto* scorePanel = dynamic_cast<NoteEditor*> (getPanel (Panels::score)))
             scorePanel->refresh();
     };
-    multitrack.onOpenScore = [this] (juce::uint32 clipId)
+    multitrack.onOpenScore = [this] (torq::uint32 clipId)
     {
         multitrack.selectNoteClip (clipId);
         dock->show (Panels::score);
@@ -1496,7 +1521,7 @@ MainComponent::MainComponent()
 
     waveform.getRecentFiles = [this]
     {
-        juce::Array<juce::File> files;
+        torq::Array<torq::File> files;
 
         for (int i = 0; i < recentFiles.getNumFiles(); ++i)
             if (isThere (recentFiles.getFile (i)))
@@ -1509,8 +1534,8 @@ MainComponent::MainComponent()
         waveform.repaint();
         menuItemsChanged();
     };
-    waveform.onRecentFileClicked = [this] (const juce::File& f) { openDocument (f); };
-    homePictures = std::make_unique<Home::Pictures> (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave/Thumbnails"));
+    waveform.onRecentFileClicked = [this] (const torq::File& f) { openDocument (f); };
+    homePictures = std::make_unique<Home::Pictures> (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave/Thumbnails"));
     homePictures->onChange = [this] { waveform.repaint(); };
     waveform.setHomePictures (homePictures.get());
     waveform.onHomeAction = [this] (WaveformView::HomeAction action)
@@ -1522,10 +1547,10 @@ MainComponent::MainComponent()
     };
     waveform.canContinueLeftOff = [this] { return canContinueWhereLeftOff() && backgroundJob == nullptr; };
     rackView.onEditSlot = [this] (int index) { showEditor (index); };
-    rackView.onEditPlugin = [this] (juce::AudioPluginInstance& p) { showEditor (p); };
+    rackView.onEditPlugin = [this] (torq::AudioPluginInstance& p) { showEditor (p); };
     rackView.onApply = [this] { commands.invokeDirectly (cmdApplyRack, true); };
-    engine.onPluginAboutToBeRemoved = [this] (juce::AudioProcessor* p) { closeEditorFor (p); };
-    engine.onMidiPortsFailed = [] (const juce::StringArray& names)
+    engine.onPluginAboutToBeRemoved = [this] (torq::AudioProcessor* p) { closeEditorFor (p); };
+    engine.onMidiPortsFailed = [] (const torq::StringArray& names)
     {
         showNote ("MIDI Out", names.joinIntoString (", ") + (names.size() == 1 ? " isn't" : " aren't")
                                   + " connected, so nothing goes out of " + (names.size() == 1 ? "it." : "them.")
@@ -1536,30 +1561,30 @@ MainComponent::MainComponent()
     // Controllers: a Mackie Control surface, and MIDI learn for any knob.
     tempoRenderer = std::make_unique<TempoFollow::Renderer> (engine.session);
     clipEffectsRenderer = std::make_unique<ClipEffects::Renderer> (engine.session, engine.pluginFormatManager);
-    clipEffectsRenderer->onFailed = [] (const juce::String& clipName, const juce::String& error)
+    clipEffectsRenderer->onFailed = [] (const torq::String& clipName, const torq::String& error)
     {
         showError ("Clip Effects", clipName + " plays without its effects, which could not be rendered:\n" + error);
     };
     surface = std::make_unique<ControlSurface> (engine, [this] { return &multitrack; });
     surface->onTransport = [this] (ControlSurface::Transport t) { transportFromController (t); };
     surface->selectedTrack = [this] { return multitrack.getSelectedTrackId(); };
-    surface->onSelect = [this] (juce::uint32 id) { multitrack.selectTrackWithId (id); };
-    surface->isArmed = [this] (juce::uint32 id) { return multitrack.isArmed (id); };
-    surface->setArmed = [this] (juce::uint32 id, bool on) { multitrack.setArmed (id, on); };
+    surface->onSelect = [this] (torq::uint32 id) { multitrack.selectTrackWithId (id); };
+    surface->isArmed = [this] (torq::uint32 id) { return multitrack.isArmed (id); };
+    surface->setArmed = [this] (torq::uint32 id, bool on) { multitrack.setArmed (id, on); };
 
     if (const auto in = settings->getValue (surfaceInKey), out = settings->getValue (surfaceOutKey); in.isNotEmpty() || out.isNotEmpty())
         if (const auto error = surface->open (in, out); error.isNotEmpty())
-            juce::Logger::writeToLog (error);
+            torq::Logger::writeToLog (error);
 
     midiLearn = std::make_unique<MidiLearn> (engine, [this] { return &multitrack; });
     midiLearn->onTransport = [this] (ControlSurface::Transport t) { transportFromController (t); };
     midiLearn->onLearned = [] (const MidiBinding& b)
     {
-        showNote ("MIDI Learn", "Controller " + juce::String (b.controller) + " on channel " + juce::String (b.channel) + " is learned.");
+        showNote ("MIDI Learn", "Controller " + torq::String (b.controller) + " on channel " + torq::String (b.channel) + " is learned.");
     };
     engine.setMidiLearn (midiLearn.get());
-    multitrack.addMidiLearnMenu = [this] (juce::PopupMenu& menu, juce::uint32 id) { addMidiLearnMenu (menu, id); };
-    engine.onEffectsNotCopied = [] (const juce::StringArray& names)
+    multitrack.addMidiLearnMenu = [this] (torq::PopupMenu& menu, torq::uint32 id) { addMidiLearnMenu (menu, id); };
+    engine.onEffectsNotCopied = [] (const torq::StringArray& names)
     {
         showNote ("Surround Effects", names.joinIntoString (", ") + (names.size() == 1 ? " couldn't" : " couldn't each")
                                           + " be opened again for the channels past left and right (centre, LFE and surrounds), which play silence through it.");
@@ -1572,12 +1597,31 @@ MainComponent::MainComponent()
     if (auto saved = settings->getXmlValue (workspacesKey))
     {
         workspaces->restore (*saved, Panels::all(), Panels::editor);
+
+        // One-time upgrade for existing Classic layouts saved before Files became part of Classic by default.
+        if (! settings->getBoolValue (classicFilesMigratedKey, false))
+        {
+            if (workspaces->current().builtIn && workspaces->current().name == "Classic"
+                && ! workspaces->current().now.isShown (Panels::files))
+            {
+                auto layout = workspaces->current().now;
+                layout.dock (Panels::files, Panels::editor, Dock::Side::left, 0.20);
+                workspaces->update (layout);
+                if (auto xml = workspaces->toXml())
+                    settings->setValue (workspacesKey, xml.get());
+            }
+            settings->setValue (classicFilesMigratedKey, true);
+        }
     }
-    else if (! settings->getBoolValue (rackShownKey, true))
+    else
     {
-        auto layout = workspaces->current().now;
-        layout.remove (Panels::rack);
-        workspaces->update (layout);
+        settings->setValue (classicFilesMigratedKey, true);
+        if (! settings->getBoolValue (rackShownKey, true))
+        {
+            auto layout = workspaces->current().now;
+            layout.remove (Panels::rack);
+            workspaces->update (layout);
+        }
     }
 
     if (workspaces->current().accent.isNotEmpty())
@@ -1604,25 +1648,25 @@ MainComponent::MainComponent()
     InstrumentKeys::setAuditionLoop (settings->getBoolValue ("auditionLoop", false));
     InstrumentKeys::setPatternChoices (settings->getValue ("auditionPatterns"));
     // An open file dragged from the Files panel onto an instrument's window (Decrypt, an oscillator's table).
-    SoundDrops::isSound = [this] (const juce::var& description)
+    SoundDrops::isSound = [this] (const torq::var& description)
     {
         const auto row = FilesPanel::rowOfDrag (description);
-        return juce::isPositiveAndBelow (row, openFiles.size()) && openFiles.documentAt (row).hasAudio();
+        return torq::isPositiveAndBelow (row, openFiles.size()) && openFiles.documentAt (row).hasAudio();
     };
-    SoundDrops::soundOf = [this] (const juce::var& description, double maxSeconds) -> std::optional<SoundDrops::Sound>
+    SoundDrops::soundOf = [this] (const torq::var& description, double maxSeconds) -> std::optional<SoundDrops::Sound>
     {
         const auto row = FilesPanel::rowOfDrag (description);
 
-        if (! juce::isPositiveAndBelow (row, openFiles.size()) || ! openFiles.documentAt (row).hasAudio())
+        if (! torq::isPositiveAndBelow (row, openFiles.size()) || ! openFiles.documentAt (row).hasAudio())
             return std::nullopt;
 
         auto& document = openFiles.documentAt (row);
         const auto snapshot = document.getSnapshot();
         SoundDrops::Sound sound;
         sound.sampleRate = document.getSampleRate();
-        sound.name = juce::File::createLegalFileName (openFiles.nameAt (row)).upToLastOccurrenceOf (".", false, false);
-        const auto frames = (int) juce::jmin (snapshot->getNumFrames(), (juce::int64) (sound.sampleRate * maxSeconds));
-        sound.audio.setSize (juce::jmin (2, snapshot->getNumChannels()), frames);
+        sound.name = torq::File::createLegalFileName (openFiles.nameAt (row)).upToLastOccurrenceOf (".", false, false);
+        const auto frames = (int) torq::jmin (snapshot->getNumFrames(), (torq::int64) (sound.sampleRate * maxSeconds));
+        sound.audio.setSize (torq::jmin (2, snapshot->getNumChannels()), frames);
         snapshot->read (sound.audio, 0, 0, frames);
         sound.markers = document.getMarkers();
 
@@ -1646,12 +1690,12 @@ MainComponent::MainComponent()
     };
     InstrumentKeys::layoutChanged = [this] { appProperties.getUserSettings()->setValue ("playingKeys", InstrumentKeys::keyOf (InstrumentKeys::getLayout())); };
     setApplicationCommandManagerToWatch (&commands);   // menus refresh when command state changes
-   #if JUCE_MAC
-    juce::PopupMenu appMenu;   // at the top of the application menu
+   #if TORQ_MAC
+    torq::PopupMenu appMenu;   // at the top of the application menu
     appMenu.addCommandItem (&commands, cmdAbout);
     appMenu.addSeparator();
     appMenu.addCommandItem (&commands, cmdSettings);
-    juce::MenuBarModel::setMacMainMenu (this, &appMenu);
+    torq::MenuBarModel::setMacMainMenu (this, &appMenu);
    #endif
 
     RecentFiles::restore (recentFiles, *settings);
@@ -1683,11 +1727,11 @@ MainComponent::MainComponent()
             beginContinuing (true);
     }
 
-    if (const auto last = Home::fileToReopen (*settings, lastFileKey); last != juce::File())
+    if (const auto last = Home::fileToReopen (*settings, lastFileKey); last != torq::File())
     {
         loading->begin ("file", "Reopening " + last.getFileName(),
                         "The last file's volume isn't answering. Continue to use Torqwave now; the file opens when it can be read.");
-        BackgroundLoad::start (last, [safe = juce::Component::SafePointer<MainComponent> (this), last] (AudioFileIO::Loaded loaded)
+        BackgroundLoad::start (last, [safe = torq::Component::SafePointer<MainComponent> (this), last] (AudioFileIO::Loaded loaded)
         {
             if (safe != nullptr)
                 safe->loading->end ("file");
@@ -1697,12 +1741,12 @@ MainComponent::MainComponent()
 
             auto& doc = safe->engine.document;
 
-            if (doc.getFile() != juce::File() || doc.canUndo() || safe->isRecording() || safe->isEditingClip())
+            if (doc.getFile() != torq::File() || doc.canUndo() || safe->isRecording() || safe->isEditingClip())
                 return;
 
             if (const auto error = safe->engine.adoptFile (last, std::move (loaded)); error.isNotEmpty())
             {
-                juce::Logger::writeToLog ("Could not reopen " + last.getFullPathName() + ": " + error);
+                torq::Logger::writeToLog ("Could not reopen " + last.getFullPathName() + ": " + error);
                 safe->appProperties.getUserSettings()->removeValue (lastFileKey);
             }
         });
@@ -1710,7 +1754,7 @@ MainComponent::MainComponent()
 
     startOpeningDevice();
     loading->begin ("plug-ins", "Reading the plug-in list");
-    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+    torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
     {
         if (safe != nullptr)
             safe->readPluginList();
@@ -1720,7 +1764,7 @@ MainComponent::MainComponent()
     setWantsKeyboardFocus (true);
     setSize (1200, 680);
     startTimerHz (20);
-    lastRecoveryCheck = juce::Time::getMillisecondCounter();
+    lastRecoveryCheck = torq::Time::getMillisecondCounter();
 }
 
 void MainComponent::readPluginList()
@@ -1738,13 +1782,13 @@ void MainComponent::startOpeningDevice()
 {
     // The audio system is asked on a thread of its own first: when its service doesn't answer,
     // that thread waits, not the window. Once it has answered, the device opens here as before.
-    std::shared_ptr<const juce::XmlElement> saved (appProperties.getUserSettings()->getXmlValue (audioDeviceKey));
-    const auto name = saved != nullptr ? saved->getStringAttribute ("audioOutputDeviceName") : juce::String();
-    loading->begin ("device", name.isNotEmpty() ? "Opening " + name : juce::String ("Opening the audio device"),
-                   #if JUCE_WINDOWS
+    std::shared_ptr<const torq::XmlElement> saved (appProperties.getUserSettings()->getXmlValue (audioDeviceKey));
+    const auto name = saved != nullptr ? saved->getStringAttribute ("audioOutputDeviceName") : torq::String();
+    loading->begin ("device", name.isNotEmpty() ? "Opening " + name : torq::String ("Opening the audio device"),
+                   #if TORQ_WINDOWS
                     "The audio device isn't answering. If other apps can't play sound either, the Windows Audio service has stopped: "
                     "restarting the interface, or the service (Windows Audio, in Services), clears it. "
-                   #elif JUCE_LINUX
+                   #elif TORQ_LINUX
                     "The audio device isn't answering. If other apps can't play sound either, the sound server has stopped: "
                     "restarting the interface, or the server (systemctl --user restart pipewire, or pulseaudio -k), clears it. "
                    #else
@@ -1753,10 +1797,10 @@ void MainComponent::startOpeningDevice()
                    #endif
                     "Continue to use Torqwave now; the device opens when it answers.");
 
-    std::thread ([safe = juce::Component::SafePointer<MainComponent> (this), saved]
+    std::thread ([safe = torq::Component::SafePointer<MainComponent> (this), saved]
     {
         AudioEngine::probeDevice (saved.get());
-        juce::MessageManager::callAsync ([safe, saved]
+        torq::MessageManager::callAsync ([safe, saved]
         {
             if (safe != nullptr)
                 safe->finishOpeningDevice (saved.get());
@@ -1764,7 +1808,7 @@ void MainComponent::startOpeningDevice()
     }).detach();
 }
 
-void MainComponent::finishOpeningDevice (const juce::XmlElement* savedDevice)
+void MainComponent::finishOpeningDevice (const torq::XmlElement* savedDevice)
 {
     auto* settings = appProperties.getUserSettings();
 
@@ -1772,10 +1816,10 @@ void MainComponent::finishOpeningDevice (const juce::XmlElement* savedDevice)
         showError ("Audio device", error);
 
     if (auto* device = engine.deviceManager.getCurrentAudioDevice())
-        juce::Logger::writeToLog ("Audio device: " + device->getName() + ", " + juce::String (device->getCurrentSampleRate())
-                                  + " Hz, " + juce::String (device->getCurrentBufferSizeSamples()) + " samples");
+        torq::Logger::writeToLog ("Audio device: " + device->getName() + ", " + torq::String (device->getCurrentSampleRate())
+                                  + " Hz, " + torq::String (device->getCurrentBufferSizeSamples()) + " samples");
     else
-        juce::Logger::writeToLog ("Audio device: none");
+        torq::Logger::writeToLog ("Audio device: none");
 
     engine.setOutputPair (settings->getIntValue (outputPairKey, 0));
     engine.setSurroundOutputs (settings->getBoolValue ("surroundOutputs", false));
@@ -1786,7 +1830,7 @@ void MainComponent::finishOpeningDevice (const juce::XmlElement* savedDevice)
 
     // A session nobody has touched yet plays at the device's rate.
     if (auto* device = engine.deviceManager.getCurrentAudioDevice();
-        device != nullptr && ! engine.session.canUndo() && engine.session.getFile() == juce::File())
+        device != nullptr && ! engine.session.canUndo() && engine.session.getFile() == torq::File())
     {
         auto empty = SessionState::newEmpty (device->getCurrentSampleRate());
         engine.clearTrackEffects();
@@ -1802,7 +1846,7 @@ void MainComponent::finishOpeningDevice (const juce::XmlElement* savedDevice)
     loading->end ("device");
 }
 
-void MainComponent::showLoadingScreen (juce::Rectangle<int> windowBounds, std::function<void()> ready)
+void MainComponent::showLoadingScreen (torq::Rectangle<int> windowBounds, std::function<void()> ready)
 {
     whenReady = std::move (ready);
 
@@ -1813,8 +1857,8 @@ void MainComponent::showLoadingScreen (juce::Rectangle<int> windowBounds, std::f
     }
 
     // A quarter of the window's room: half its width and height, the logo's shape kept.
-    loading->setBounds (juce::Rectangle<int> (600, 380).withCentre (windowBounds.getCentre()));
-    loading->addToDesktop (juce::ComponentPeer::windowHasDropShadow);
+    loading->setBounds (torq::Rectangle<int> (600, 380).withCentre (windowBounds.getCentre()));
+    loading->addToDesktop (torq::ComponentPeer::windowHasDropShadow);
     loading->setVisible (true);
     loading->toFront (true);
 }
@@ -1833,7 +1877,7 @@ void MainComponent::bootFinished()
         place();
 
     // Called from inside the loading screen, so it goes on the next message.
-    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+    torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
     {
         if (safe == nullptr)
             return;
@@ -1849,7 +1893,7 @@ void MainComponent::bootFinished()
     });
 }
 
-juce::File MainComponent::recoveryFolder()
+torq::File MainComponent::recoveryFolder()
 {
     return appProperties.getUserSettings()->getFile().getParentDirectory().getChildFile ("Recovery");
 }
@@ -1865,9 +1909,9 @@ void MainComponent::keepRecoveryCopy()
         return;
     }
 
-    const auto now = juce::Time::getMillisecondCounter();
+    const auto now = torq::Time::getMillisecondCounter();
 
-    if (now - lastRecoveryCheck < (juce::uint32) SessionRecovery::intervalSeconds * 1000u)
+    if (now - lastRecoveryCheck < (torq::uint32) SessionRecovery::intervalSeconds * 1000u)
         return;
 
     lastRecoveryCheck = now;
@@ -1878,11 +1922,11 @@ void MainComponent::keepRecoveryCopy()
 
     recoveredVersion = engine.session.getVersion();
     const auto error = SessionRecovery::write (*engine.session.getState(), engine.session.getFile(),
-                                               [this] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); }, recoveryFolder());
+                                               [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); }, recoveryFolder());
     recoveryCopyKept = error.isEmpty();
 
     if (error.isNotEmpty())
-        juce::Logger::writeToLog ("Could not write the recovery copy: " + error);
+        torq::Logger::writeToLog ("Could not write the recovery copy: " + error);
 }
 
 void MainComponent::offerRecoveredSession()
@@ -1895,17 +1939,17 @@ void MainComponent::offerRecoveredSession()
         return;
     }
 
-    const auto name = copy->original != juce::File() ? copy->original.getFileName() : juce::String ("an untitled session");
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Recover Session",
+    const auto name = copy->original != torq::File() ? copy->original.getFileName() : torq::String ("an untitled session");
+    torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Recover Session",
                                         "Torqwave closed without saving changes to " + name + ". A copy from "
                                             + copy->written.toString (true, true, false) + " was kept. Open it?",
                                         "Open", "Discard", this,
-                                        juce::ModalCallbackFunction::create ([this, found = *copy] (int result)
+                                        torq::ModalCallbackFunction::create ([this, found = *copy] (int result)
                                         {
                                             if (result == 1)
                                             {
                                                 // Over the session it is a copy of, when that was reopened: the view stays where it was.
-                                                const auto same = found.original != juce::File() && found.original == engine.session.getFile();
+                                                const auto same = found.original != torq::File() && found.original == engine.session.getFile();
                                                 const auto place = multitrack.getPlace();
                                                 const auto inFront = multitrackMode;
                                                 openSession (found.session, found.original);
@@ -1933,8 +1977,8 @@ MainComponent::~MainComponent()
     SoundDrops::soundOf = nullptr;
     InstrumentKeys::sessionTempo = nullptr;
     waveform.setHomePictures (nullptr);
-   #if JUCE_MAC
-    juce::MenuBarModel::setMacMainMenu (nullptr);
+   #if TORQ_MAC
+    torq::MenuBarModel::setMacMainMenu (nullptr);
    #endif
     for (auto* r : engine.getRecorders())     // takes are lost: the app is closing
         if (r->isRecording())
@@ -1994,7 +2038,7 @@ void MainComponent::saveSettings()
 }
 
 //==============================================================================
-void MainComponent::paint (juce::Graphics& g)
+void MainComponent::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::base);
 }
@@ -2025,7 +2069,7 @@ void MainComponent::resized()
 
     toolbar.removeFromRight (12);
     toolbar.removeFromLeft (12);
-    const auto barWidth = juce::jmin (toolbar.getWidth(), transportBar->getIdealWidth());
+    const auto barWidth = torq::jmin (toolbar.getWidth(), transportBar->getIdealWidth());
     transportBar->setBounds (toolbar.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
 
     // Bottom: the devices and the file over its status line, the selection and view beside them.
@@ -2033,12 +2077,12 @@ void MainComponent::resized()
     auto bottom = r.removeFromBottom (46);
     auto devices = bottom.removeFromTop (24).reduced (0, 1);
     outputLabel.setBounds (devices.removeFromLeft (52));
-    outputPair.setBounds (devices.removeFromLeft (juce::jmin (200, devices.getWidth() / 4)));
+    outputPair.setBounds (devices.removeFromLeft (torq::jmin (200, devices.getWidth() / 4)));
     devices.removeFromLeft (6);
-    outputMeter.setBounds (devices.removeFromLeft (juce::jmin (140, devices.getWidth() / 4)).reduced (0, 3));
+    outputMeter.setBounds (devices.removeFromLeft (torq::jmin (140, devices.getWidth() / 4)).reduced (0, 3));
     devices.removeFromLeft (14);
     inputLabel.setBounds (devices.removeFromLeft (42));
-    inputChoice.setBounds (devices.removeFromLeft (juce::jmin (170, devices.getWidth() / 2)));
+    inputChoice.setBounds (devices.removeFromLeft (torq::jmin (170, devices.getWidth() / 2)));
     devices.removeFromLeft (6);
     inputMeter.setBounds (devices.reduced (0, 3));
     auto status = bottom;
@@ -2053,13 +2097,13 @@ void MainComponent::resized()
 }
 
 //==============================================================================
-void MainComponent::getAllCommands (juce::Array<juce::CommandID>& ids)
+void MainComponent::getAllCommands (torq::Array<torq::CommandID>& ids)
 {
     for (int id = cmdOpen; id < cmdCount; ++id)
         ids.add (id);
 }
 
-void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
+void MainComponent::getCommandInfo (torq::CommandID id, torq::ApplicationCommandInfo& info)
 {
     describeCommand (id, info);
 
@@ -2068,11 +2112,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         info.setActive (false);
 }
 
-void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationCommandInfo& info)
+void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationCommandInfo& info)
 {
-    const auto cmd = juce::ModifierKeys::commandModifier;
-    const auto shift = juce::ModifierKeys::shiftModifier;
-    const auto alt = juce::ModifierKeys::altModifier;
+    const auto cmd = torq::ModifierKeys::commandModifier;
+    const auto shift = torq::ModifierKeys::shiftModifier;
+    const auto alt = torq::ModifierKeys::altModifier;
     const auto& doc = engine.document;
     const auto hasAudio = doc.hasAudio();
     const auto hasSpectral = ! waveform.getSpectralShape().isEmpty() || (! waveform.getSelection().isEmpty() && ! waveform.getSpectralBand().isEmpty());
@@ -2097,9 +2141,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                                 info.addDefaultKeypress ('z', cmd);
                                 break;
                             }
-                            info.setInfo (doc.canUndo() ? "Undo " + doc.getUndoDescription() : juce::String ("Undo"), "Undo", "Edit", 0);
+                            info.setInfo (doc.canUndo() ? "Undo " + doc.getUndoDescription() : torq::String ("Undo"), "Undo", "Edit", 0);
                             info.addDefaultKeypress ('z', cmd); info.setActive (doc.canUndo()); break;
-        case cmdRedo:       info.setInfo (doc.canRedo() ? "Redo " + doc.getRedoDescription() : juce::String ("Redo"), "Redo", "Edit", 0);
+        case cmdRedo:       info.setInfo (doc.canRedo() ? "Redo " + doc.getRedoDescription() : torq::String ("Redo"), "Redo", "Edit", 0);
                             info.addDefaultKeypress ('z', cmd | shift); info.setActive (doc.canRedo()); break;
         case cmdCut:        info.setInfo ("Cut", "Cut the selection", "Edit", 0); info.addDefaultKeypress ('x', cmd); info.setActive (hasSelection); break;
         case cmdCopy:       info.setInfo ("Copy", "Copy the selection", "Edit", 0); info.addDefaultKeypress ('c', cmd); info.setActive (hasSelection); break;
@@ -2121,7 +2165,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                             info.setActive (! clipboard.isEmpty() && hasSelection); break;
         case cmdDelete:     info.setInfo ("Delete", hasSpectral ? "Remove what is inside the box, lasso or brush selection in the spectrogram, keeping the file's length"
                                                              : "Delete the selection, taking its time out of the file", "Edit", 0);
-                            info.addDefaultKeypress (juce::KeyPress::backspaceKey, 0); info.addDefaultKeypress (juce::KeyPress::deleteKey, 0);
+                            info.addDefaultKeypress (torq::KeyPress::backspaceKey, 0); info.addDefaultKeypress (torq::KeyPress::deleteKey, 0);
                             info.setActive (hasSelection || hasSpectral); break;
         case cmdSelectAll:  info.setInfo ("Select All", "Select the whole file", "Edit", 0); info.addDefaultKeypress ('a', cmd); info.setActive (hasAudio); break;
         case cmdCrop:       info.setInfo ("Crop to Selection", "Keep only the selection", "Edit", 0); info.addDefaultKeypress ('t', cmd); info.setActive (hasSelection); break;
@@ -2238,7 +2282,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                             info.setActive (hasAudio); break;
         case cmdAbout: info.setInfo ("About Torqwave", "Show the version, the copyright and the licence", "Help", 0); break;
         case cmdUserGuide: info.setInfo ("User Guide", "Open the user guide, with its pictures, in a window of its own", "Help", 0);
-                           info.addDefaultKeypress (juce::KeyPress::F1Key, 0); break;
+                           info.addDefaultKeypress (torq::KeyPress::F1Key, 0); break;
         case cmdShortcutList: info.setInfo ("Keyboard Shortcut List", "Open the list of the keys Torqwave ships with, in the user guide's window", "Help", 0); break;
         case cmdGraphicEq31: info.setInfo ("Graphic EQ (31 Bands)...", "Boost or cut 31 bands a third of an octave apart, in the selection or the whole file", "Effects", 0);
                             info.setActive (hasAudio); break;
@@ -2325,7 +2369,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                             info.addDefaultKeypress ('r', cmd); info.setActive (hasAudio && engine.getNumRackSlots() > 0); break;
 
         case cmdPlayPause:  info.setInfo ("Play/Pause", "Play the selection (with a box, lasso or brush selection in the spectrogram, only what is inside it), or from the cursor", "Transport", 0);
-                            info.addDefaultKeypress (juce::KeyPress::spaceKey, 0); info.setActive (hasAudio); break;
+                            info.addDefaultKeypress (torq::KeyPress::spaceKey, 0); info.setActive (hasAudio); break;
         case cmdLoopPlayback: info.setInfo ("Loop Playback", "Play the loop (in a session that has one), the selection or time range over and over, or the whole file or session with nothing selected", "Transport", 0);
                             info.addDefaultKeypress ('l', cmd); info.setTicked (loopPlayback); break;
         case cmdNextRegion: case cmdPreviousRegion:
@@ -2340,7 +2384,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdStepSelectionLater: case cmdStepSelectionEarlier:
             info.setInfo (id == cmdStepSelectionLater ? "Step Selection Later" : "Step Selection Earlier",
                           "Move the selection by its own length, to hear or edit the next stretch of the same size", "Edit", 0);
-            info.addDefaultKeypress (id == cmdStepSelectionLater ? juce::KeyPress::rightKey : juce::KeyPress::leftKey, alt | shift);
+            info.addDefaultKeypress (id == cmdStepSelectionLater ? torq::KeyPress::rightKey : torq::KeyPress::leftKey, alt | shift);
             info.setActive (! waveform.getSelection().isEmpty());
             break;
         case cmdRepeatSelection: info.setInfo ("Repeat Selection...", "Put copies of the selection right after it", "Edit", 0);
@@ -2353,11 +2397,11 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         {
             const auto start = id == cmdNudgeStartEarlier || id == cmdNudgeStartLater;
             const auto later = id == cmdNudgeStartLater || id == cmdNudgeEndLater;
-            info.setInfo (juce::String ("Nudge Selection ") + (start ? "Start" : "End") + (later ? " Later" : " Earlier"),
-                          juce::String ("Move the selection's ") + (start ? "start" : "end") + (later ? " later" : " earlier")
+            info.setInfo (torq::String ("Nudge Selection ") + (start ? "Start" : "End") + (later ? " Later" : " Earlier"),
+                          torq::String ("Move the selection's ") + (start ? "start" : "end") + (later ? " later" : " earlier")
                               + " by a pixel's worth of time at this zoom (on to the next zero crossing, with Select at Zero Crossings on)", "Edit", 0);
             // Shift and an arrow move the end that way; with Command too, the start.
-            info.addDefaultKeypress (later ? juce::KeyPress::rightKey : juce::KeyPress::leftKey, start ? cmd | shift : shift);
+            info.addDefaultKeypress (later ? torq::KeyPress::rightKey : torq::KeyPress::leftKey, start ? cmd | shift : shift);
             info.setActive (! waveform.getSelection().isEmpty());
             break;
         }
@@ -2366,7 +2410,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdDoubleSelection: case cmdHalveSelection:
             info.setInfo (id == cmdDoubleSelection ? "Double Selection" : "Halve Selection",
                           id == cmdDoubleSelection ? "Make the selection twice as long, from its start" : "Make the selection half as long, from its start", "Edit", 0);
-            info.addDefaultKeypress (id == cmdDoubleSelection ? juce::KeyPress::upKey : juce::KeyPress::downKey, alt | shift);
+            info.addDefaultKeypress (id == cmdDoubleSelection ? torq::KeyPress::upKey : torq::KeyPress::downKey, alt | shift);
             info.setActive (! waveform.getSelection().isEmpty());
             break;
         case cmdCopySelectionTime: info.setInfo ("Copy Selection Time", "Put the selection's start, end and length on the clipboard as text", "Edit", 0);
@@ -2380,12 +2424,12 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdStop:       info.setInfo ("Stop", "Stop playing or recording", "Transport", 0);
                             info.setActive (engine.getPlayer().isPlaying() || isRecording()); break;
         case cmdGoToStart:  info.setInfo ("Go to Start", "Move the cursor to the start", "Transport", 0);
-                            info.addDefaultKeypress (juce::KeyPress::homeKey, 0); info.setActive (hasAudio); break;
+                            info.addDefaultKeypress (torq::KeyPress::homeKey, 0); info.setActive (hasAudio); break;
         case cmdGoToEnd:    info.setInfo ("Go to End", "Move the cursor to the end", "Transport", 0);
-                            info.addDefaultKeypress (juce::KeyPress::endKey, 0); info.setActive (hasAudio); break;
+                            info.addDefaultKeypress (torq::KeyPress::endKey, 0); info.setActive (hasAudio); break;
         case cmdRecord:     info.setInfo (isRecording() ? "Stop Recording" : "Record",
                                           "Record from the input", "Transport", 0);
-                            info.addDefaultKeypress (juce::KeyPress::spaceKey, shift); break;
+                            info.addDefaultKeypress (torq::KeyPress::spaceKey, shift); break;
 
         case cmdTrackInspector: info.setInfo ("Track Inspector", "A panel with the selected track's name, volume, pan, mute and solo, output, instrument, inserts and sends", "Window", 0);
                             info.setTicked (dock->isShown (Panels::inspector)); break;
@@ -2433,7 +2477,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                             info.setTicked (dock->isShown (Panels::selection)); break;
         case cmdShowSoundLibrary: info.setInfo ("Sound Library", "Show or hide the Sound Library: the sounds in the folders you choose, to search, "
                                                                  "and drag into the multitrack view, the editor or other apps", "Window", 0);
-                            info.addDefaultKeypress (juce::KeyPress::F5Key, 0); info.setTicked (soundLibrary != nullptr && soundLibrary->isVisible()); break;
+                            info.addDefaultKeypress (torq::KeyPress::F5Key, 0); info.setTicked (soundLibrary != nullptr && soundLibrary->isVisible()); break;
         case cmdSaveWorkspace: info.setInfo ("Save Workspace As...", "Keep the panels as they are now as a workspace of your own", "Window", 0); break;
         case cmdResetWorkspace: info.setInfo ("Reset Workspace", "Put the current workspace's panels back as it was saved", "Window", 0); break;
         case cmdDeleteWorkspace: info.setInfo ("Delete Workspace...", "Delete the current workspace (the built-in ones can't be deleted)", "Window", 0);
@@ -2450,7 +2494,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdSpectralAttenuate: info.setInfo ("Attenuate Frequencies...", "Lower the level inside the box, lasso or brush selection in the spectrogram", "Effects", 0);
                             info.setActive (hasSpectral); break;
         case cmdSpectralRemove: info.setInfo ("Remove Frequencies", "Remove what is inside the box, lasso or brush selection in the spectrogram", "Effects", 0);
-                            info.addDefaultKeypress (juce::KeyPress::backspaceKey, alt);
+                            info.addDefaultKeypress (torq::KeyPress::backspaceKey, alt);
                             info.setActive (hasSpectral); break;
         case cmdFileInfo: info.setInfo ("File Info...", "See and change the file's title, artist, album and other details, and its broadcast-wave details", "File", 0);
                           info.setActive (hasAudio); break;
@@ -2478,7 +2522,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdContinueLeftOff: info.setInfo ("Continue Where You Left Off", "Reopen what was open when Torqwave last closed: the files, where you were in each, the effects rack and the session", "File", 0);
                                  info.setActive (canContinueWhereLeftOff() && backgroundJob == nullptr && ! isRecording()); break;
         case cmdSaveProject: info.setInfo ("Save Project", "Save everything open as a project: the files, where you are in each, the effects rack and the session", "File", 0);
-                             if (projectFile != juce::File()) info.shortName = "Save Project (" + projectFile.getFileNameWithoutExtension() + ")";
+                             if (projectFile != torq::File()) info.shortName = "Save Project (" + projectFile.getFileNameWithoutExtension() + ")";
                              info.setActive (backgroundJob == nullptr); break;
         case cmdSaveProjectAs: info.setInfo ("Save Project As...", "Save everything open as a new project", "File", 0);
                                info.setActive (backgroundJob == nullptr); break;
@@ -2489,19 +2533,19 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdShowPianoRoll: info.setInfo ("Piano Roll", "Show or hide the panel for editing the selected note clip's notes on a grid of pitch and time", "Window", 0);
                            info.setTicked (dock->isShown (Panels::pianoRoll)); break;
         case cmdShowScore: info.setInfo ("Score / Notation", "Show or hide the grand-staff music notation window for viewing, editing, and exporting the selected note clip to MusicXML", "Window", 0);
-                           info.addDefaultKeypress ('s', juce::ModifierKeys::altModifier);
+                           info.addDefaultKeypress ('s', torq::ModifierKeys::altModifier);
                            info.setTicked (dock->isShown (Panels::score)); break;
         case cmdShowKeyboard: info.setInfo ("On-Screen Keyboard", "Show or hide the on-screen keyboard: while it shows, the computer's keys play the selected track's instrument from any window", "Window", 0);
-                           info.addDefaultKeypress ('k', juce::ModifierKeys::altModifier);
+                           info.addDefaultKeypress ('k', torq::ModifierKeys::altModifier);
                            info.setTicked (dock->isShown (Panels::keyboard)); break;
         case cmdCaptureMidi: info.setInfo ("Capture MIDI", "Make a note clip of what was played live in the last minute without recording: "
                                            "where it was played if the session was playing, else at the cursor", "Multitrack", 0);
-                           info.addDefaultKeypress ('r', juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier);
+                           info.addDefaultKeypress ('r', torq::ModifierKeys::altModifier | torq::ModifierKeys::shiftModifier);
                            info.setActive (multitrackMode && ! recordingNotes); break;
         case cmdRecordNotes: info.setInfo (recordingNotes ? "Stop Recording Notes" : "Record Notes",
                                            "Play (from the cursor) and keep the notes played live, from a MIDI input or the keyboard, into the selected track's instrument as a note clip",
                                            "Multitrack", 0);
-                           info.addDefaultKeypress ('r', juce::ModifierKeys::altModifier);
+                           info.addDefaultKeypress ('r', torq::ModifierKeys::altModifier);
                            info.setTicked (recordingNotes);
                            info.setActive (multitrackMode && (recordingNotes || (multitrack.getSelectedTrack() >= 0 && ! isRecording()))); break;
         case cmdImportMidi: info.setInfo ("Import MIDI File...", "Add a Standard MIDI File's tracks to the session as note clips, each on a new track, at the cursor", "Multitrack", 0);
@@ -2511,11 +2555,11 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdAttachVideo: info.setInfo ("Attach Video...", "Choose the video this file's sound goes with, to watch in the Video panel and to put the sound back into", "File", 0);
                              info.setActive (hasAudio); break;
         case cmdSaveIntoVideo: info.setInfo ("Save Sound into Video...", "Write a copy of the file's video with this sound in place of its own, the picture copied as it is (needs ffmpeg)", "File", 0);
-                               info.setActive (hasAudio && doc.getVideo().existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != juce::File()); break;
+                               info.setActive (hasAudio && doc.getVideo().existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != torq::File()); break;
         case cmdVideoStart: info.setInfo ("Video Start...", "Set where in the session the video's first frame plays", "File", 0);
                             info.setActive (false); break;   // a session's
         case cmdDetachVideo: info.setInfo ("Detach Video", "Stop showing a video with the file or session", "File", 0);
-                             info.setActive (doc.getVideo() != juce::File()); break;
+                             info.setActive (doc.getVideo() != torq::File()); break;
         case cmdNewFromClipboard: info.setInfo ("Paste Clipboard as New File", "Start a new file holding what was copied: its length, sample rate and channels, with no silence round it", "File", 0);
                             info.addDefaultKeypress ('n', cmd | alt); info.setActive (! clipboard.isEmpty()); break;
         case cmdNewFromChannels: info.setInfo ("New File from Mono Files...", "Put several files' channels side by side as one file, such as six mono files as 5.1 or eight as 7.1", "File", 0);
@@ -2562,9 +2606,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdBrushLighter:
         case cmdBrushHeavier:
         {
-            const auto strength = juce::roundToInt (waveform.getBrushStrength() * 100.0f);
+            const auto strength = torq::roundToInt (waveform.getBrushStrength() * 100.0f);
             info.setInfo (id == cmdBrushHeavier ? "Heavier Brush" : "Lighter Brush",
-                          juce::String ("Change how much the selection brush selects, in steps of 10 % (now ") + juce::String (strength)
+                          torq::String ("Change how much the selection brush selects, in steps of 10 % (now ") + torq::String (strength)
                               + " %): an effect on what only it painted applies by that much", "Edit", 0);
             info.addDefaultKeypress (id == cmdBrushHeavier ? '}' : '{', shift);   // Shift-] and Shift-[, the characters they type
             info.setActive (! multitrackMode && waveform.getSpectralTool() == WaveformView::SpectralTool::brush
@@ -2580,7 +2624,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                                                                          "in one step, with a report of what it measures", "Effects", 0);
             info.setActive (hasAudio && backgroundJob == nullptr); break;
         case cmdCaptureNoisePrint: info.setInfo ("Capture Noise Print", "Learn the noise from a selection of noise alone", "Effects", 0);
-            info.addDefaultKeypress ('p', juce::ModifierKeys::shiftModifier);
+            info.addDefaultKeypress ('p', torq::ModifierKeys::shiftModifier);
             info.setActive (waveform.getSelection().getLength() >= NoiseReduction::frameSize); break;
         case cmdLevelSpeech: info.setInfo ("Level Speech...", "Even out the level of speech in the selection or file, raising quiet passages and lowering loud ones", "Effects", 0);
                             info.setActive (hasAudio && backgroundJob == nullptr); break;
@@ -2593,7 +2637,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdDereverb:   info.setInfo ("Reduce Reverb...", "Lower the room's reverberation in the selection or file, keeping the direct sound", "Effects", 0);
                             info.setActive (hasAudio && backgroundJob == nullptr); break;
         case cmdNoiseReduction: info.setInfo ("Noise Reduction...", "Reduce the captured noise in the selection or file", "Effects", 0);
-            info.addDefaultKeypress ('p', cmd | juce::ModifierKeys::shiftModifier);
+            info.addDefaultKeypress ('p', cmd | torq::ModifierKeys::shiftModifier);
             info.setActive (hasAudio && noisePrint.has_value() && backgroundJob == nullptr); break;
         case cmdDeclip:     info.setInfo ("Repair Clipping...", "Rebuild clipped peaks in the selection, or the whole file, from the audio around them", "Effects", 0);
                             info.setActive (hasAudio); break;
@@ -2617,7 +2661,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         {
             const auto trackId = multitrack.getSelectedTrackId();
             const auto* inst = trackId != 0 ? engine.getTrackEffects().getInstrument (trackId) : nullptr;
-            info.setInfo (inst != nullptr ? ("Open " + inst->getName()) : juce::String ("Open Track Instrument"),
+            info.setInfo (inst != nullptr ? ("Open " + inst->getName()) : torq::String ("Open Track Instrument"),
                           "Open or bring to front the selected instrument track's plug-in window", "Multitrack", 0);
             info.addDefaultKeypress ('i', alt);
             info.setActive (multitrackMode && inst != nullptr);
@@ -2684,21 +2728,21 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
             info.setInfo (forwards ? "Go to Next Edge" : "Go to Previous Edge",
                           forwards ? "Move the cursor to the next clip or selection edge, or the end"
                                    : "Move the cursor to the previous clip or selection edge, or the start", "Transport", 0);
-            info.addDefaultKeypress (forwards ? juce::KeyPress::rightKey : juce::KeyPress::leftKey, cmd);
+            info.addDefaultKeypress (forwards ? torq::KeyPress::rightKey : torq::KeyPress::leftKey, cmd);
             info.setActive (multitrackMode || hasAudio);
             break;
         }
         case cmdRepeatLast:
         {
-            juce::ApplicationCommandInfo last (lastRepeatable);
+            torq::ApplicationCommandInfo last (lastRepeatable);
 
             if (lastRepeatable != 0)
                 describeCommand (lastRepeatable, last);
 
-            info.setInfo (lastRepeatable != 0 ? "Repeat " + last.shortName.trimCharactersAtEnd (".") : juce::String ("Repeat Last Effect"),
+            info.setInfo (lastRepeatable != 0 ? "Repeat " + last.shortName.trimCharactersAtEnd (".") : torq::String ("Repeat Last Effect"),
                           "Run the last command from the Effects menu again (its dialog opens again, if it has one)", "Edit", 0);
             info.addDefaultKeypress ('r', shift);
-            info.setActive (! multitrackMode && lastRepeatable != 0 && (last.flags & juce::ApplicationCommandInfo::isDisabled) == 0);
+            info.setActive (! multitrackMode && lastRepeatable != 0 && (last.flags & torq::ApplicationCommandInfo::isDisabled) == 0);
             break;
         }
         case cmdResetVerticalZoom:
@@ -2723,9 +2767,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                                                                       "its clock, ruler and markers then show that timecode", "Multitrack", 0);
                             info.setActive (multitrackMode); break;
         case cmdFindCuts:   info.setInfo ("Find Cuts", "Add a marker at each cut in the session's video, found by ffmpeg's scene detection", "Multitrack", 0);
-                            info.setActive (multitrackMode && engine.session.getState()->video.existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != juce::File()); break;
+                            info.setActive (multitrackMode && engine.session.getState()->video.existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != torq::File()); break;
         case cmdMarkHit:    info.setInfo ("Mark Hit", "Add a hit marker where the session is playing (or at the cursor while stopped), for Fit Tempo to Hits", "Multitrack", 0);
-                            info.addDefaultKeypress ('m', juce::ModifierKeys::shiftModifier);
+                            info.addDefaultKeypress ('m', torq::ModifierKeys::shiftModifier);
                             info.setActive (multitrackMode); break;
         case cmdFitTempoToHits: info.setInfo ("Fit Tempo to Hits...", "Find the tempo, or a tempo map, that puts the markers chosen as hits on beats or bars, and show how far off each lands", "Multitrack", 0);
                             info.setActive (multitrackMode && std::any_of (engine.session.getState()->markers.begin(), engine.session.getState()->markers.end(),
@@ -2808,9 +2852,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdNudgeLater: info.setInfo ("Nudge Later", "Move the selected clips, or the cursor, on to the next grid point", "Multitrack", 0);
                             info.addDefaultKeypress ('.', 0); info.setActive (multitrackMode); break;
         case cmdMoveTrackUp: info.setInfo ("Move Track Up", "Move the selected track or bus up the list", "Multitrack", 0);
-                            info.addDefaultKeypress (juce::KeyPress::upKey, cmd | alt); info.setActive (multitrackMode && multitrack.getSelectedTrack() > 0); break;
+                            info.addDefaultKeypress (torq::KeyPress::upKey, cmd | alt); info.setActive (multitrackMode && multitrack.getSelectedTrack() > 0); break;
         case cmdMoveTrackDown: info.setInfo ("Move Track Down", "Move the selected track or bus down the list", "Multitrack", 0);
-                            info.addDefaultKeypress (juce::KeyPress::downKey, cmd | alt);
+                            info.addDefaultKeypress (torq::KeyPress::downKey, cmd | alt);
                             info.setActive (multitrackMode && multitrack.getSelectedTrack() >= 0
                                             && multitrack.getSelectedTrack() < (int) engine.session.getState()->tracks.size() - 1); break;
         case cmdBounceTrack: info.setInfo ("Bounce Track", "Render the selected track through its effects onto a new track, and mute it", "Multitrack", 0);
@@ -2822,7 +2866,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         {
             const auto state = engine.session.getState();
             const auto index = multitrack.getSelectedTrack();
-            const auto* track = juce::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
+            const auto* track = torq::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
             const auto frozen = track != nullptr && track->isFrozen();
             info.setInfo (frozen ? "Unfreeze Track" : "Freeze Track",
                           "Render the selected track through its effects to a file it plays instead, freeing the CPU; or play its clips live again", "Multitrack", 0);
@@ -2853,7 +2897,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
             info.setInfo ("Musical Timebase", "Keep the selected track's clips on their bars and beats when the tempo changes, a note clip's notes scaled with them, or (off) at their times", "Multitrack", 0);
             const auto state = engine.session.getState();
             const auto index = multitrack.getSelectedTrack();
-            const auto* t = multitrackMode && juce::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
+            const auto* t = multitrackMode && torq::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
             info.setTicked (t != nullptr && t->musical);
             info.setActive (t != nullptr && ! t->isBus && ! t->isControl() && ! isRecording());
             break;
@@ -2874,7 +2918,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdAllAutomationOff: case cmdAllAutomationRead: case cmdAllAutomationTouch: case cmdAllAutomationLatch: case cmdAllAutomationWrite:
         {
             const auto mode = (AutomationMode) ((int) AutomationMode::off + (id - cmdAllAutomationOff));
-            const juce::String descriptions[] { "ignore their envelopes", "play their envelopes", "write while a control is held",
+            const torq::String descriptions[] { "ignore their envelopes", "play their envelopes", "write while a control is held",
                                                 "write from when a control is moved until playback stops", "write their volume and pan from play to stop" };
             info.setInfo ("All Tracks to " + automationModeName (mode), "Set every track and bus to " + automationModeName (mode) + ": "
                               + descriptions[(int) mode], "Multitrack", 0);
@@ -2911,7 +2955,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdCrossfade:  info.setInfo ("Crossfade Overlaps", "Crossfade a clip moved or trimmed over part of another", "Multitrack", 0);
                             info.addDefaultKeypress ('x', 0); info.setTicked (multitrack.isCrossfading()); info.setActive (multitrackMode); break;
         case cmdCrossfadeSelected: info.setInfo ("Crossfade Selected Clips", "Crossfade the selected clips that touch or overlap on a track: overlapping clips over their whole overlap, touching ones over 10 ms", "Multitrack", 0);
-                            info.addDefaultKeypress ('x', juce::ModifierKeys::shiftModifier);
+                            info.addDefaultKeypress ('x', torq::ModifierKeys::shiftModifier);
                             info.setActive (multitrackMode && multitrack.getSelectedClips().size() >= 2); break;
         case cmdEditCrossfade: info.setInfo ("Edit Crossfade...", "Open the crossfades between the selected clips (or in the time selection) in the crossfade editor", "Multitrack", 0);
                             info.setActive (multitrackMode && ! multitrack.selectedCrossfades().empty()); break;
@@ -2937,7 +2981,7 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
             info.setInfo ("Take Out of Folder", "Take the selected track or bus out of its folder (or drag its header onto its folder's)", "Multitrack", 0);
             const auto t = multitrack.getSelectedTrack();
             const auto& tracks = engine.session.getState()->tracks;
-            info.setActive (multitrackMode && juce::isPositiveAndBelow (t, (int) tracks.size()) && tracks[(size_t) t].folderId != 0);
+            info.setActive (multitrackMode && torq::isPositiveAndBelow (t, (int) tracks.size()) && tracks[(size_t) t].folderId != 0);
             break;
         }
         case cmdDeleteTrack: info.setInfo ("Delete Track", "Delete the selected track, bus or folder (a folder's tracks stay, out of it)", "Multitrack", 0);
@@ -2947,9 +2991,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
         case cmdSelectClipsAfter: info.setInfo ("Select Clips After Cursor", "Select every clip that starts at or after the cursor", "Edit", 0);
                             info.setActive (multitrackMode); break;
         case cmdNextClip:   info.setInfo ("Select Next Clip", "Select the next clip along the selected clip's track", "Edit", 0);
-                            info.addDefaultKeypress (juce::KeyPress::tabKey, 0); info.setActive (multitrackMode); break;
+                            info.addDefaultKeypress (torq::KeyPress::tabKey, 0); info.setActive (multitrackMode); break;
         case cmdPreviousClip: info.setInfo ("Select Previous Clip", "Select the clip before along the selected clip's track", "Edit", 0);
-                            info.addDefaultKeypress (juce::KeyPress::tabKey, shift); info.setActive (multitrackMode); break;
+                            info.addDefaultKeypress (torq::KeyPress::tabKey, shift); info.setActive (multitrackMode); break;
         case cmdSelectClipsInRegion: info.setInfo ("Select Clips in Region", "Select the region at the cursor and every clip that plays part of it", "Edit", 0);
                             info.setActive (multitrackMode && std::any_of (engine.session.getState()->markers.begin(), engine.session.getState()->markers.end(),
                                                                            [] (const Marker& m) { return m.isRegion(); })); break;
@@ -3034,15 +3078,15 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                                           "Mark the cursor or play position, or make a region of the selection", "Markers", 0);
                             info.addDefaultKeypress ('m', 0); info.setActive (hasAudio); break;
         case cmdPreviousMarker: info.setInfo ("Previous Marker", "Move the cursor to the previous marker", "Markers", 0);
-                            info.addDefaultKeypress (juce::KeyPress::leftKey, alt); info.setActive (! doc.getMarkers().empty()); break;
+                            info.addDefaultKeypress (torq::KeyPress::leftKey, alt); info.setActive (! doc.getMarkers().empty()); break;
         case cmdNextMarker: info.setInfo ("Next Marker", "Move the cursor to the next marker", "Markers", 0);
-                            info.addDefaultKeypress (juce::KeyPress::rightKey, alt); info.setActive (! doc.getMarkers().empty()); break;
+                            info.addDefaultKeypress (torq::KeyPress::rightKey, alt); info.setActive (! doc.getMarkers().empty()); break;
         case cmdGoToTime:   info.setInfo ("Go to Time...", "Move the cursor to a time typed in seconds, minutes and seconds, or bar and beat", "Transport", 0);
                             info.addDefaultKeypress ('j', cmd); info.setActive (multitrackMode || hasAudio); break;
         case cmdTrackAbove: info.setInfo ("Select Track Above", "Select the track above the selected one", "Multitrack", 0);
-                            info.addDefaultKeypress (juce::KeyPress::upKey, 0); info.setActive (multitrackMode); break;
+                            info.addDefaultKeypress (torq::KeyPress::upKey, 0); info.setActive (multitrackMode); break;
         case cmdTrackBelow: info.setInfo ("Select Track Below", "Select the track below the selected one", "Multitrack", 0);
-                            info.addDefaultKeypress (juce::KeyPress::downKey, 0); info.setActive (multitrackMode); break;
+                            info.addDefaultKeypress (torq::KeyPress::downKey, 0); info.setActive (multitrackMode); break;
         case cmdUnsoloAll:  info.setInfo ("Unsolo All", "Clear the solo of every track, bus and folder", "Multitrack", 0);
                             info.setActive (multitrackMode && engine.session.getState()->anySolo()); break;
         case cmdUnmuteAll:  info.setInfo ("Unmute All", "Clear the mute of every track, bus and folder", "Multitrack", 0);
@@ -3094,14 +3138,14 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
 
         switch (id)
         {
-            case cmdSave:   info.shortName = "Save Session"; info.setActive (session.isDirty() || session.getFile() == juce::File()); break;
+            case cmdSave:   info.shortName = "Save Session"; info.setActive (session.isDirty() || session.getFile() == torq::File()); break;
             case cmdSaveAs: info.shortName = "Save Session As..."; info.setActive (true); break;
-            case cmdUndo:   info.shortName = session.canUndo() ? "Undo " + session.getUndoDescription() : juce::String ("Undo");
+            case cmdUndo:   info.shortName = session.canUndo() ? "Undo " + session.getUndoDescription() : torq::String ("Undo");
                             info.setActive (session.canUndo()); break;
-            case cmdRedo:   info.shortName = session.canRedo() ? "Redo " + session.getRedoDescription() : juce::String ("Redo");
+            case cmdRedo:   info.shortName = session.canRedo() ? "Redo " + session.getRedoDescription() : torq::String ("Redo");
                             info.setActive (session.canRedo()); break;
             case cmdDelete: info.shortName = multitrack.hasSelectedPoints() ? (multitrack.getNumSelectedPoints() > 1 ? "Delete Points" : "Delete Point")
-                                           : multitrack.hasRangeForEdits() ? juce::String ("Delete Range") : juce::String ("Delete Clip");
+                                           : multitrack.hasRangeForEdits() ? torq::String ("Delete Range") : torq::String ("Delete Clip");
                             info.setActive (multitrack.hasSelectedClip() || multitrack.hasSelectedPoints() || multitrack.hasRangeForEdits()); break;
             case cmdSelectAll: info.shortName = "Select All Clips"; info.setActive (hasClips); break;
             case cmdZoomSelection: info.shortName = "Zoom to Time Range"; info.setActive (! multitrack.getTimeSelection().isEmpty()); break;
@@ -3138,9 +3182,9 @@ void MainComponent::describeCommand (juce::CommandID id, juce::ApplicationComman
                                  info.setActive (true); break;
             case cmdSaveIntoVideo: info.shortName = "Save Mix into Video...";
                                    info.description = "Write a copy of the session's video with the mix from the video's start in place of its sound, the picture copied as it is (needs ffmpeg)";
-                                   info.setActive (session.getState()->video.existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != juce::File()); break;
-            case cmdVideoStart: info.setActive (session.getState()->video != juce::File()); break;
-            case cmdDetachVideo: info.setActive (session.getState()->video != juce::File()); break;
+                                   info.setActive (session.getState()->video.existsAsFile() && backgroundJob == nullptr && Ffmpeg::find() != torq::File()); break;
+            case cmdVideoStart: info.setActive (session.getState()->video != torq::File()); break;
+            case cmdDetachVideo: info.setActive (session.getState()->video != torq::File()); break;
             default:        if (isEditorOnly (id)) info.setActive (false); break;
         }
     }
@@ -3155,7 +3199,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     // The last command from the Effects menu, for Repeat.
     if (info.commandID != cmdRepeatLast && ! multitrackMode)
     {
-        juce::ApplicationCommandInfo described (info.commandID);
+        torq::ApplicationCommandInfo described (info.commandID);
         describeCommand (info.commandID, described);
 
         if (described.categoryName == "Effects")
@@ -3167,7 +3211,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (multitrackMode && (info.commandID == cmdMixDown || info.commandID == cmdBounceTrack || info.commandID == cmdFreezeTrack || info.commandID == cmdExportStems
                            || info.commandID == cmdExportFolderStems || info.commandID == cmdExportRegions))
     {
-        const auto again = [safe = juce::Component::SafePointer<MainComponent> (this), id = info.commandID]
+        const auto again = [safe = torq::Component::SafePointer<MainComponent> (this), id = info.commandID]
         {
             if (safe != nullptr)
                 safe->commands.invokeDirectly (id, false);
@@ -3276,21 +3320,21 @@ bool MainComponent::perform (const InvocationInfo& info)
             {
                 auto skipped = 0;
 
-                if (auto next = AudioEdits::normalizeRegions (*engine.document.getSnapshot(), engine.document.getMarkers(), juce::jmin (db, 0.0f), skipped))
+                if (auto next = AudioEdits::normalizeRegions (*engine.document.getSnapshot(), engine.document.getMarkers(), torq::jmin (db, 0.0f), skipped))
                     applyEdit (std::move (next), "Normalize Each Region", waveform.getSelection());
 
                 if (skipped > 0)
-                    showError ("Normalize Each Region", juce::String (skipped) + (skipped == 1 ? " region was" : " regions were")
+                    showError ("Normalize Each Region", torq::String (skipped) + (skipped == 1 ? " region was" : " regions were")
                                                             + " left as they were: silent, or overlapping a region before.");
             },
             [markers = engine.document.getMarkers()] (float db)
             {
                 // Every region of the file, heard over the selection (or the whole file).
-                return std::optional<EffectPreview::Request> ({ "normalizeRegions " + juce::String (db, 3),
-                    [markers, db] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double, const std::function<bool (float)>&)
+                return std::optional<EffectPreview::Request> ({ "normalizeRegions " + torq::String (db, 3),
+                    [markers, db] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double, const std::function<bool (float)>&)
                     {
                         auto skipped = 0;
-                        return EffectPreview::Rendered { AudioEdits::normalizeRegions (*audio, markers, juce::jmin (db, 0.0f), skipped), start, end, {} };
+                        return EffectPreview::Rendered { AudioEdits::normalizeRegions (*audio, markers, torq::jmin (db, 0.0f), skipped), start, end, {} };
                     }, true });
             });
             break;
@@ -3312,15 +3356,15 @@ bool MainComponent::perform (const InvocationInfo& info)
                 applyEdit (std::move (next), "Reverse Each Region", waveform.getSelection());
 
             if (skipped > 0)
-                showError ("Reverse Each Region", juce::String (skipped) + (skipped == 1 ? " region was" : " regions were")
+                showError ("Reverse Each Region", torq::String (skipped) + (skipped == 1 ? " region was" : " regions were")
                                                       + " left as they were: one frame long, or overlapping a region before.");
             break;
         }
         case cmdRemoveDc:   runStep ({ "removeDc", {}, nullptr }); break;
         case cmdBalance:    showBalance(); break;
-        case cmdSilenceLeft: applySimpleEffect ("Silence Left Channel", [] (const AudioSnapshot& s, juce::int64 a, juce::int64 b)
+        case cmdSilenceLeft: applySimpleEffect ("Silence Left Channel", [] (const AudioSnapshot& s, torq::int64 a, torq::int64 b)
                                                    { return AudioEdits::silenceChannel (s, a, b, 0); }, true); break;
-        case cmdSilenceRight: applySimpleEffect ("Silence Right Channel", [] (const AudioSnapshot& s, juce::int64 a, juce::int64 b)
+        case cmdSilenceRight: applySimpleEffect ("Silence Right Channel", [] (const AudioSnapshot& s, torq::int64 a, torq::int64 b)
                                                     { return AudioEdits::silenceChannel (s, a, b, 1); }, true); break;
         case cmdLeftToRight: runStep ({ "leftToRight", {}, nullptr }); break;
         case cmdRightToLeft: runStep ({ "rightToLeft", {}, nullptr }); break;
@@ -3335,35 +3379,35 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdSelectAudible: selectAudibleSpan(); break;
         case cmdFindClipping: findNextClipping(); break;
         case cmdMarkClipping: addMarkersAtClipping(); break;
-        case cmdRegionsOverSounds: askForSilence ("Add Regions over Sounds", [this] (juce::int64 frames) { addRegionsOverSounds (frames); }); break;
+        case cmdRegionsOverSounds: askForSilence ("Add Regions over Sounds", [this] (torq::int64 frames) { addRegionsOverSounds (frames); }); break;
         case cmdNextSound:  selectNextSound(); break;
         case cmdPreviousSound: selectPreviousSound(); break;
-        case cmdFindSilence: askForSilence ("Find Next Silence", [this] (juce::int64 frames) { findNextSilence (frames); }); break;
+        case cmdFindSilence: askForSilence ("Find Next Silence", [this] (torq::int64 frames) { findNextSilence (frames); }); break;
         case cmdFitRegions: fitRegionsToSound(); break;
         case cmdRegionsOverClips:
         {
             auto next = *engine.session.getState();
 
             if (const auto added = SessionEdits::regionsOverClips (next); added > 0)
-                engine.session.apply (std::move (next), "Add " + juce::String (added) + (added == 1 ? " Region" : " Regions"));
+                engine.session.apply (std::move (next), "Add " + torq::String (added) + (added == 1 ? " Region" : " Regions"));
 
             break;
         }
         case cmdRepair:    repairSelection(); break;
         case cmdNoiseGate:
-            askForSilence ("Noise Gate", [this] (juce::int64 frames) { noiseGate (frames); }, [] (float db, juce::int64 frames)
+            askForSilence ("Noise Gate", [this] (torq::int64 frames) { noiseGate (frames); }, [] (float db, torq::int64 frames)
             {
-                return std::optional<EffectPreview::Request> ({ "gate " + juce::String (db, 3) + " " + juce::String (frames),
-                    [db, frames] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                return std::optional<EffectPreview::Request> ({ "gate " + torq::String (db, 3) + " " + torq::String (frames),
+                    [db, frames] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                     {
-                        return EffectPreview::Rendered { AudioEdits::gateQuiet (*audio, start, end, juce::Decibels::decibelsToGain (db, -200.0f), frames,
-                                                                                juce::roundToInt (sampleRate * gateFadeSeconds)),
+                        return EffectPreview::Rendered { AudioEdits::gateQuiet (*audio, start, end, torq::Decibels::decibelsToGain (db, -200.0f), frames,
+                                                                                torq::roundToInt (sampleRate * gateFadeSeconds)),
                                                          start, end, {} };
                     } });
             });
             break;
-        case cmdShortenPauses: askForSilence ("Shorten Pauses", [this] (juce::int64 frames) { shortenPauses (frames); }); break;
-        case cmdMarkersAtSilences: askForSilence ("Add Markers at Silences", [this] (juce::int64 frames) { addMarkersAtSilences (frames); }); break;
+        case cmdShortenPauses: askForSilence ("Shorten Pauses", [this] (torq::int64 frames) { shortenPauses (frames); }); break;
+        case cmdMarkersAtSilences: askForSilence ("Add Markers at Silences", [this] (torq::int64 frames) { addMarkersAtSilences (frames); }); break;
         case cmdSetSelection: showSetSelection(); break;
         case cmdMixToMono:  convertChannels (1); break;
         case cmdMakeStereo: convertChannels (2); break;
@@ -3403,7 +3447,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             waveform.setSelection (AudioEdits::resizeSelection (waveform.getSelection(), engine.document.getNumFrames(), info.commandID == cmdDoubleSelection));
             break;
         case cmdCopySelectionTime:
-            juce::SystemClipboard::copyTextToClipboard (multitrackMode ? TimeEntry::describe (multitrack.getTimeSelection(), engine.session.getSampleRate())
+            torq::SystemClipboard::copyTextToClipboard (multitrackMode ? TimeEntry::describe (multitrack.getTimeSelection(), engine.session.getSampleRate())
                                                                        : TimeEntry::describe (waveform.getSelection(), engine.document.getSampleRate()));
             break;
         case cmdNextRegion: case cmdPreviousRegion: selectAdjacentRegion (info.commandID == cmdNextRegion); break;
@@ -3562,9 +3606,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         }
         case cmdAddInstrumentTrack:
         {
-            juce::PopupMenu menu;
-            Instrument::addMenu (menu, Instrument::known (engine.knownPlugins), [this] (const juce::PluginDescription& d) { multitrack.addInstrumentTrack (d); });
-            menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+            torq::PopupMenu menu;
+            Instrument::addMenu (menu, Instrument::known (engine.knownPlugins), [this] (const torq::PluginDescription& d) { multitrack.addInstrumentTrack (d); });
+            menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition());
             break;
         }
         case cmdOpenTrackInstrument:
@@ -3610,12 +3654,12 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdApplyChannelStrip:
         {
             // The strip menu's Apply Channel Strip submenu, on its own.
-            juce::PopupMenu items;
+            torq::PopupMenu items;
             MixerView::addChannelStripItems (items, engine, ChannelStrips::userStore(), multitrack.getSelectedTrackId());
 
-            for (juce::PopupMenu::MenuItemIterator it (items); it.next();)
+            for (torq::PopupMenu::MenuItemIterator it (items); it.next();)
                 if (it.getItem().subMenu != nullptr)
-                    it.getItem().subMenu->showMenuAsync (juce::PopupMenu::Options());
+                    it.getItem().subMenu->showMenuAsync (torq::PopupMenu::Options());
 
             break;
         }
@@ -3625,12 +3669,12 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         case cmdDeleteTrack: multitrack.deleteSelectedTrack(); break;
         case cmdTakeOutOfFolder:
-            if (const auto t = multitrack.getSelectedTrack(); juce::isPositiveAndBelow (t, (int) engine.session.getState()->tracks.size()))
+            if (const auto t = multitrack.getSelectedTrack(); torq::isPositiveAndBelow (t, (int) engine.session.getState()->tracks.size()))
                 multitrack.setTrackFolder (engine.session.getState()->tracks[(size_t) t].id, 0);
             break;
         case cmdDuplicateTrack: duplicateTrack(); break;
         case cmdHideTrack:
-            if (const auto index = multitrack.getSelectedTrack(); juce::isPositiveAndBelow (index, (int) engine.session.getState()->tracks.size()))
+            if (const auto index = multitrack.getSelectedTrack(); torq::isPositiveAndBelow (index, (int) engine.session.getState()->tracks.size()))
                 multitrack.setTrackHidden (engine.session.getState()->tracks[(size_t) index].id, true);
             break;
         case cmdShowAllTracks: multitrack.showAllTracks(); break;
@@ -3693,7 +3737,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             showTempoDialog (false);
             break;
         case cmdTapTempo:
-            tapSessionTempo (engine.session, tapper, juce::Time::getMillisecondCounterHiRes() / 1000.0);
+            tapSessionTempo (engine.session, tapper, torq::Time::getMillisecondCounterHiRes() / 1000.0);
             break;
         case cmdTempoChange:
             showTempoDialog (true);
@@ -3727,7 +3771,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             const auto state = engine.session.getState();
             const auto index = multitrack.getSelectedTrack();
 
-            if (juce::isPositiveAndBelow (index, (int) state->tracks.size()))
+            if (torq::isPositiveAndBelow (index, (int) state->tracks.size()))
                 multitrack.setTrackMusical (state->tracks[(size_t) index].id, ! state->tracks[(size_t) index].musical);
 
             break;
@@ -3770,8 +3814,8 @@ bool MainComponent::perform (const InvocationInfo& info)
                             [sel = waveform.getSelection(), band = waveform.getSpectralBand(), shape = waveform.getSpectralShape()] (float db)
                             {
                                 // What is drawn, or the selection's band, heard over the selection.
-                                return std::optional<EffectPreview::Request> ({ "attenuate " + juce::String (db, 3),
-                                    [sel, band, shape, db] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                                return std::optional<EffectPreview::Request> ({ "attenuate " + torq::String (db, 3),
+                                    [sel, band, shape, db] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                                     {
                                         if (! shape.isEmpty())
                                             return EffectPreview::Rendered { SpectralEdit::changeShape (*audio, shape, sampleRate, db), start, end, {} };
@@ -3858,7 +3902,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdMarkersToZero:
         {
             auto markers = engine.document.getMarkers();
-            const auto reach = (juce::int64) std::llround (MultitrackView::zeroCrossingReach * engine.document.getSampleRate());
+            const auto reach = (torq::int64) std::llround (MultitrackView::zeroCrossingReach * engine.document.getSampleRate());
 
             if (const auto moved = AudioEdits::markersToZeroCrossings (engine.document.getSnapshot(), markers, reach); moved > 0)
                 engine.document.setMarkers (std::move (markers), "Markers to Zero Crossings");
@@ -3873,14 +3917,14 @@ bool MainComponent::perform (const InvocationInfo& info)
                 auto next = *engine.session.getState();
 
                 if (const auto gone = MarkerEdits::removeStartingIn (next.markers, multitrack.getTimeSelection()); gone > 0)
-                    engine.session.apply (std::move (next), "Delete " + juce::String (gone) + (gone == 1 ? " Marker" : " Markers"));
+                    engine.session.apply (std::move (next), "Delete " + torq::String (gone) + (gone == 1 ? " Marker" : " Markers"));
             }
             else
             {
                 auto markers = engine.document.getMarkers();
 
                 if (const auto gone = MarkerEdits::removeStartingIn (markers, waveform.getSelection()); gone > 0)
-                    engine.document.setMarkers (std::move (markers), "Delete " + juce::String (gone) + (gone == 1 ? " Marker" : " Markers"));
+                    engine.document.setMarkers (std::move (markers), "Delete " + torq::String (gone) + (gone == 1 ? " Marker" : " Markers"));
             }
             break;
         case cmdDeleteAllMarkers:
@@ -3901,15 +3945,15 @@ bool MainComponent::perform (const InvocationInfo& info)
     return true;
 }
 
-juce::StringArray MainComponent::getMenuBarNames()
+torq::StringArray MainComponent::getMenuBarNames()
 {
     // About is in the Mac's application menu; elsewhere it ends the Help menu, and Exit ends File.
     return { "File", "Edit", "Effects", "View", "Multitrack", "Transport", "Markers", "Window", "Help" };
 }
 
-juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
+torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
 {
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     auto add = [&] (std::initializer_list<int> ids)
     {
         for (auto id : ids)
@@ -3923,9 +3967,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
     // A submenu of commands grouped by what they do, so a long menu stays short (the Effects menu's
     // Fades group carries the Fade Shape submenu too).
-    const auto group = [this, &menu] (const juce::String& name, std::initializer_list<int> ids, const juce::PopupMenu* fadeShapes = nullptr)
+    const auto group = [this, &menu] (const torq::String& name, std::initializer_list<int> ids, const torq::PopupMenu* fadeShapes = nullptr)
     {
-        juce::PopupMenu sub;
+        torq::PopupMenu sub;
 
         for (auto id : ids)
         {
@@ -3945,12 +3989,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         case 0:
             add ({ cmdNewFile, cmdNewFromClipboard, cmdOpen });
-            menu.addSubMenu ("Open Recent", RecentFiles::createMenu (recentFiles, recentBaseId, [this] (const juce::File& f) { return isThere (f); }), recentFiles.getNumFiles() > 0 && ! isRecording());
+            menu.addSubMenu ("Open Recent", RecentFiles::createMenu (recentFiles, recentBaseId, [this] (const torq::File& f) { return isThere (f); }), recentFiles.getNumFiles() > 0 && ! isRecording());
             add ({ cmdContinueLeftOff, cmdCloseFile, cmdBackToClip, cmdNextFile, cmdPreviousFile, 0, cmdSave, cmdSaveAs, cmdSaveSelection, cmdSaveRegions, cmdSavePieces, cmdSaveChannels, cmdSamplerFromSelection, cmdExportLossy, cmdExportFfmpeg, 0, cmdAttachVideo, cmdVideoStart, cmdDetachVideo, cmdSaveIntoVideo, 0, cmdBatchProcess, cmdNewFromChannels, 0, cmdFileInfo, cmdSettings, 0, cmdOpenProject, cmdSaveProject, cmdSaveProjectAs, cmdKeepProjectHistory, 0, cmdNewSession, cmdOpenSession, cmdSaveCopyWithAudio, 0, cmdExportMarkers, cmdImportMarkers, cmdExportClips }); break;
         case 1: add ({ cmdUndo, cmdRedo, cmdUndoHistory, cmdRepeatLast, 0, cmdCut, cmdCopy, cmdPaste, cmdPasteMix, cmdPasteFill, cmdDelete, cmdRepeatSelection, 0, cmdSelectAll, cmdSelectAudible, cmdSetSelection, cmdStepSelectionEarlier, cmdStepSelectionLater, cmdDoubleSelection, cmdHalveSelection, cmdNudgeStartEarlier, cmdNudgeStartLater, cmdNudgeEndEarlier, cmdNudgeEndLater, cmdSelectionToZero, cmdSelectZeroCrossings, cmdCopySelectionTime, cmdFindClipping, cmdFindSilence, cmdNextSound, cmdPreviousSound, cmdSelectTrackClips, cmdSelectClipsAfter, cmdSelectClipsInRange, cmdSelectClipsInRegion, cmdNextClip, cmdPreviousClip, cmdCrop, cmdCropMargins, 0, cmdTimeTool, cmdBoxTool, cmdLassoTool, cmdBrushTool, cmdHandTool, cmdBrushLarger, cmdBrushSmaller, cmdBrushLighter, cmdBrushHeavier, 0, cmdConvertRate, 0, cmdAskTorqwave }); break;
         case 2:
         {
-            juce::PopupMenu shapes;
+            torq::PopupMenu shapes;
 
             for (size_t i = 0; i < FadeShapes::all.size(); ++i)
                 shapes.addItem (fadeShapeBaseId + (int) i, FadeShapes::displayName (FadeShapes::all[i]), true, FadeShapes::all[i] == fadeShape);
@@ -3978,7 +4022,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add ({ cmdShowWaveform, cmdShowSpectrogram, cmdShowBoth, cmdMultitrack, cmdShowRack, 0, cmdZoomIn, cmdZoomOut, cmdZoomFit, cmdZoomSelection,
                    0, cmdTallerTracks, cmdShorterTracks, cmdResetVerticalZoom, cmdShowAllTracks });
 
-            juce::PopupMenu themeMenu;
+            torq::PopupMenu themeMenu;
             const auto themes = Theme::themeNames(), accents = Theme::accentNames();
 
             // The dark themes, then the light ones, then High Contrast, a line between each group.
@@ -4001,7 +4045,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             const auto waveforms = Theme::waveformNames();
 
             for (int i = 0; i < waveforms.size(); ++i)
-                themeMenu.addItem (waveformColourBaseId + i, i == 0 ? juce::String ("Theme's Own") : waveforms[i], true,
+                themeMenu.addItem (waveformColourBaseId + i, i == 0 ? torq::String ("Theme's Own") : waveforms[i], true,
                                    waveforms[i] == appProperties.getUserSettings()->getValue (waveformColourKey, "Theme"));
 
             menu.addSeparator();
@@ -4025,14 +4069,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             group ("Automation", { cmdWriteAutomation, 0, cmdAllAutomationOff, cmdAllAutomationRead, cmdAllAutomationTouch, cmdAllAutomationLatch, cmdAllAutomationWrite });
             {
                 // Mixer scenes: store one, or recall one of the session's.
-                juce::PopupMenu scenes;
+                torq::PopupMenu scenes;
                 scenes.addCommandItem (&commands, cmdStoreScene);
                 const auto state = engine.session.getState();
 
                 if (! state->scenes.empty())
                     scenes.addSeparator();
 
-                for (int i = 0; i < juce::jmin (maxSceneItems, (int) state->scenes.size()); ++i)
+                for (int i = 0; i < torq::jmin (maxSceneItems, (int) state->scenes.size()); ++i)
                     scenes.addItem (sceneBaseId + i, "Recall " + state->scenes[(size_t) i].name, multitrackMode);
 
                 scenes.addSeparator();
@@ -4045,7 +4089,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             group ("Picture", { cmdSessionTimecode, 0, cmdFindCuts, cmdMarkHit, cmdFitTempoToHits });
             {
                 // What snapping goes to in bars and beats, as the toolbar's Grid box.
-                juce::PopupMenu grid;
+                torq::PopupMenu grid;
                 const auto names = MultitrackView::gridSizeNames();
 
                 for (int i = 0; i < names.size(); ++i)
@@ -4054,12 +4098,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 menu.addSubMenu ("Grid", grid);
 
                 // MIDI clock and transport for other gear to follow (saved with the app's settings).
-                juce::PopupMenu clock;
+                torq::PopupMenu clock;
                 const auto port = engine.getMidiClockPort();
-                const auto outputs = juce::MidiOutput::getAvailableDevices();
+                const auto outputs = torq::MidiOutput::getAvailableDevices();
                 clock.addItem (midiClockBaseId, "None", true, port.isEmpty());
 
-                for (int i = 0; i < juce::jmin (64, outputs.size()); ++i)
+                for (int i = 0; i < torq::jmin (64, outputs.size()); ++i)
                     clock.addItem (midiClockBaseId + 1 + i, outputs[i].name, true, outputs[i].identifier == port);
 
                 menu.addSubMenu ("MIDI Clock Out", clock);
@@ -4073,12 +4117,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add ({ cmdMaximizeEditor });
 
-            juce::PopupMenu workspaceMenu;
+            torq::PopupMenu workspaceMenu;
 
             for (size_t i = 0; i < workspaces->all().size(); ++i)
                 workspaceMenu.addItem (workspaceBaseId + (int) i, workspaces->all()[i].name, true, (int) i == workspaces->getCurrentIndex());
 
-            juce::PopupMenu accentMenu;
+            torq::PopupMenu accentMenu;
             const auto own = workspaces->current().accent;
             const auto accentChoices = Theme::accentNames();
             accentMenu.addItem (workspaceAccentBaseId, "The App's Own (" + appProperties.getUserSettings()->getValue (accentKey, "Blue") + ")", true, own.isEmpty());
@@ -4108,7 +4152,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         }
         case 8:
             add ({ cmdUserGuide, cmdShortcutList });
-           #if ! JUCE_MAC
+           #if ! TORQ_MAC
             menu.addSeparator();
             add ({ cmdAbout });   // in the application menu on the Mac
            #endif
@@ -4116,12 +4160,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         default: break;
     }
 
-   #if ! JUCE_MAC
+   #if ! TORQ_MAC
     // Quitting is in the Mac's application menu; elsewhere it ends the File menu.
     if (index == 0)
     {
         menu.addSeparator();
-        menu.addItem ("Exit", [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
+        menu.addItem ("Exit", [] { torq::TorqApplication::getInstance()->systemRequestedQuit(); });
     }
    #endif
 
@@ -4129,7 +4173,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 }
 
 //==============================================================================
-void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
+void MainComponent::changeListenerCallback (torq::ChangeBroadcaster* source)
 {
     if (source == commands.getKeyMappings())
     {
@@ -4182,7 +4226,7 @@ void MainComponent::updateInputs()
     // recording, when the recorders must stay as they are) and monitored when that is on.
     const auto state = engine.session.getState();
     std::vector<TrackInput> inputs;
-    std::vector<std::pair<juce::uint32, TrackInput>> monitored;
+    std::vector<std::pair<torq::uint32, TrackInput>> monitored;
 
     for (auto id : multitrack.getArmedTracks())
     {
@@ -4196,12 +4240,12 @@ void MainComponent::updateInputs()
     if (! isRecording())
     {
         if (const auto error = engine.setTrackInputs (inputs); error.isNotEmpty() && error != lastInputError)
-            juce::Logger::writeToLog ("Track inputs: " + error);
+            torq::Logger::writeToLog ("Track inputs: " + error);
         else if (error.isEmpty())
             lastInputError = {};
     }
 
-    engine.setMonitoredTracks (inputMonitoring && multitrackMode ? monitored : std::vector<std::pair<juce::uint32, TrackInput>>());
+    engine.setMonitoredTracks (inputMonitoring && multitrackMode ? monitored : std::vector<std::pair<torq::uint32, TrackInput>>());
 }
 
 void MainComponent::routeLiveMidi()
@@ -4220,7 +4264,7 @@ void MainComponent::routeLiveMidi()
     {
         const auto selected = multitrack.getSelectedTrack();
 
-        if (juce::isPositiveAndBelow (selected, (int) state->tracks.size()) && state->tracks[(size_t) selected].isInstrument)
+        if (torq::isPositiveAndBelow (selected, (int) state->tracks.size()) && state->tracks[(size_t) selected].isInstrument)
             target = &state->tracks[(size_t) selected];
         else if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
             target = &state->tracks[(size_t) where->first];
@@ -4240,16 +4284,19 @@ void MainComponent::routeLiveMidi()
 
     // An instrument's window open: it may sound from its own keys, so the instruments keep running.
     for (auto* w : editorWindows)
-        if (auto* p = dynamic_cast<juce::AudioPluginInstance*> (&w->processor); p != nullptr && TrackEffects::isInstrument (*p))
+        if (auto* p = dynamic_cast<torq::AudioPluginInstance*> (&w->processor); p != nullptr && TrackEffects::isInstrument (*p))
             engine.getLiveMidi().keepSounding();
 
     // The keyboard says what it plays, or why nothing.
     if (auto it = madePanels.find (Panels::keyboard); it != madePanels.end())
         if (auto* keyboard = dynamic_cast<MidiIn::KeyboardPanel*> (it->second.get()))
-            keyboard->setStatus (! multitrackMode && target == nullptr ? juce::String ("Instruments play in the Multitrack view, or from their own windows.")
-                                 : target == nullptr ? juce::String ("Select an instrument track to play its instrument.")
+            keyboard->setStatus (! multitrackMode && target == nullptr ? torq::String ("Instruments play in the Multitrack view, or from their own windows.")
+                                 : target == nullptr ? torq::String ("Select an instrument track to play its instrument.")
                                  : engine.getTrackEffects().getInstrument (target->id) == nullptr ? target->name + " has no instrument yet."
                                  : "Plays " + target->name + "'s instrument.");
+
+    if (sequencePreview != nullptr)
+        sequencePreview->refreshTarget();
 }
 
 void MainComponent::timerCallback()
@@ -4299,8 +4346,8 @@ void MainComponent::timerCallback()
         {
             // The take so far, as it will land: what has come back through the input by now.
             const auto played = player.getPlayedFrame().load() - recordLatency;
-            const auto end = punchOut >= 0 ? juce::jmin (played, punchOut) : played;
-            multitrack.showRecording ({ punchIn, juce::jmax (punchIn, end) });
+            const auto end = punchOut >= 0 ? torq::jmin (played, punchOut) : played;
+            multitrack.showRecording ({ punchIn, torq::jmax (punchIn, end) });
 
             // A loop records until it is stopped.
             if (! recordingLoop && rolls.isDone (played, punchOut, rate))
@@ -4318,9 +4365,9 @@ void MainComponent::timerCallback()
         const auto clock = multitrack.isShowingBars() ? Metronome::positionText (state->tempoMap(), pos) : TimeFormat::format (pos, rate, timecode);
         transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : "") + clock);
         const auto visible = multitrack.getVisibleFrames();
-        selectionPanel.set (multitrack.getTimeSelection(), { (juce::int64) juce::jmax (0.0, visible.getStart()), (juce::int64) visible.getEnd() }, rate, timecode);
+        selectionPanel.set (multitrack.getTimeSelection(), { (torq::int64) torq::jmax (0.0, visible.getStart()), (torq::int64) visible.getEnd() }, rate, timecode);
 
-        juce::String clipText;
+        torq::String clipText;
 
         if (const auto where = state->findClip (multitrack.getSelectedClip()))
         {
@@ -4329,7 +4376,7 @@ void MainComponent::timerCallback()
                        + "  (" + TimeFormat::format (clip.length, rate, timecode.withoutStart()) + ")";
         }
 
-        selectionLabel.setText (clipText, juce::dontSendNotification);
+        selectionLabel.setText (clipText, torq::dontSendNotification);
         return;
     }
 
@@ -4349,16 +4396,16 @@ void MainComponent::timerCallback()
     else
     {
         const auto pos = player.isPlaying() ? player.getHeardFrame() : waveform.getCursor();
-        transportBar->update (player.isPlaying(), false, loopPlayback, insidePending ? juce::String ("Processing...") : formatTime (pos, rate));
+        transportBar->update (player.isPlaying(), false, loopPlayback, insidePending ? torq::String ("Processing...") : formatTime (pos, rate));
     }
 
     // The view as far as the file goes; nothing to show without audio.
     const auto visible = waveform.getVisibleFrames();
-    const auto length = engine.document.hasAudio() ? engine.document.getNumFrames() : (juce::int64) 0;
+    const auto length = engine.document.hasAudio() ? engine.document.getNumFrames() : (torq::int64) 0;
     selectionPanel.set (waveform.getSelection(),
-                        { juce::jlimit ((juce::int64) 0, length, (juce::int64) visible.getStart()), juce::jlimit ((juce::int64) 0, length, (juce::int64) visible.getEnd()) },
+                        { torq::jlimit ((torq::int64) 0, length, (torq::int64) visible.getStart()), torq::jlimit ((torq::int64) 0, length, (torq::int64) visible.getEnd()) },
                         rate);
-    selectionLabel.setText ({}, juce::dontSendNotification);
+    selectionLabel.setText ({}, torq::dontSendNotification);
 }
 
 void MainComponent::stopTransport()
@@ -4395,17 +4442,17 @@ void MainComponent::refreshTitle()
         resized();
     }
 
-    editorButton.setToggleState (! multitrackMode, juce::dontSendNotification);
-    multitrackButton.setToggleState (multitrackMode, juce::dontSendNotification);
+    editorButton.setToggleState (! multitrackMode, torq::dontSendNotification);
+    multitrackButton.setToggleState (multitrackMode, torq::dontSendNotification);
 
     if (multitrackMode)
     {
         auto& session = engine.session;
         const auto state = session.getState();
-        const auto name = session.getFile() == juce::File() ? juce::String ("Untitled Session") : session.getFile().getFileName();
-        fileLabel.setText ("Multitrack session: " + name + "  |  " + juce::String (state->sampleRate / 1000.0, 1) + " kHz, "
-                               + juce::String ((int) state->tracks.size()) + (state->tracks.size() == 1 ? " track" : " tracks"),
-                           juce::dontSendNotification);
+        const auto name = session.getFile() == torq::File() ? torq::String ("Untitled Session") : session.getFile().getFileName();
+        fileLabel.setText ("Multitrack session: " + name + "  |  " + torq::String (state->sampleRate / 1000.0, 1) + " kHz, "
+                               + torq::String ((int) state->tracks.size()) + (state->tracks.size() == 1 ? " track" : " tracks"),
+                           torq::dontSendNotification);
 
         if (onTitleChanged != nullptr)
             onTitleChanged ((session.isDirty() ? "* " : "") + name + projectSuffix() + " - Torqwave");
@@ -4416,19 +4463,19 @@ void MainComponent::refreshTitle()
     auto& doc = engine.document;
     const auto editingClip = isEditingClip();
     const auto name = editingClip ? openFiles.nameAt (openFiles.getActiveIndex())
-                    : doc.getFile() == juce::File() ? juce::String ("Untitled") : doc.getFile().getFileName();
+                    : doc.getFile() == torq::File() ? torq::String ("Untitled") : doc.getFile().getFileName();
     fileLabel.setText (editingClip ? "Editing a clip in place: " + name + "  |  Save puts it into the clip as a new take"
-                     : doc.hasAudio() ? "Editing file: " + name + "  |  " + juce::String (doc.getSampleRate() / 1000.0, 1) + " kHz, "
-                                          + juce::String (doc.getNumChannels()) + " ch, "
-                                          + (doc.getSourceBitDepth() == 32 ? juce::String ("32-bit float")
-                                                                            : juce::String (doc.getSourceBitDepth()) + "-bit")
-                                      : juce::String(),
-                       juce::dontSendNotification);
+                     : doc.hasAudio() ? "Editing file: " + name + "  |  " + torq::String (doc.getSampleRate() / 1000.0, 1) + " kHz, "
+                                          + torq::String (doc.getNumChannels()) + " ch, "
+                                          + (doc.getSourceBitDepth() == 32 ? torq::String ("32-bit float")
+                                                                            : torq::String (doc.getSourceBitDepth()) + "-bit")
+                                      : torq::String(),
+                       torq::dontSendNotification);
 
     if (sequenceRecorder.isRecording())
-        fileLabel.setText (fileLabel.getText() + "  |  Recording a sequence: " + juce::String ((int) sequenceRecorder.steps().size())
+        fileLabel.setText (fileLabel.getText() + "  |  Recording a sequence: " + torq::String ((int) sequenceRecorder.steps().size())
                                + (sequenceRecorder.steps().size() == 1 ? " step" : " steps"),
-                           juce::dontSendNotification);
+                           torq::dontSendNotification);
 
     if (onTitleChanged != nullptr)
         onTitleChanged ((doc.isDirty() ? "* " : "") + name + projectSuffix() + " - Torqwave");
@@ -4436,7 +4483,7 @@ void MainComponent::refreshTitle()
 
 void MainComponent::refreshOutputChoices()
 {
-    outputPair.clear (juce::dontSendNotification);
+    outputPair.clear (torq::dontSendNotification);
     const auto names = engine.getDeviceOutputChannelNames();
 
     // Offer every adjacent pair, starting on odd channels (1/2, 3/4, ...) as interfaces label them.
@@ -4446,25 +4493,25 @@ void MainComponent::refreshOutputChoices()
         outputPair.addItem (label, ch + 1);
     }
 
-    outputPair.setSelectedId (engine.getOutputPair() + 1, juce::dontSendNotification);
+    outputPair.setSelectedId (engine.getOutputPair() + 1, torq::dontSendNotification);
 
     if (auto* device = engine.deviceManager.getCurrentAudioDevice())
     {
         deviceLabel.setText (device->getName()
-                               + "  |  " + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz"
-                               + "  |  " + juce::String (device->getCurrentBufferSizeSamples()) + " samples"
-                               + "  |  " + juce::String (device->getOutputLatencyInSamples()) + " out latency",
-                             juce::dontSendNotification);
+                               + "  |  " + torq::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz"
+                               + "  |  " + torq::String (device->getCurrentBufferSizeSamples()) + " samples"
+                               + "  |  " + torq::String (device->getOutputLatencyInSamples()) + " out latency",
+                             torq::dontSendNotification);
     }
     else
     {
-        deviceLabel.setText (engine.isDeviceOpen() ? "No audio device" : "Opening the audio device", juce::dontSendNotification);
+        deviceLabel.setText (engine.isDeviceOpen() ? "No audio device" : "Opening the audio device", torq::dontSendNotification);
     }
 }
 
 void MainComponent::refreshInputChoices()
 {
-    inputChoice.clear (juce::dontSendNotification);
+    inputChoice.clear (torq::dontSendNotification);
     inputChoice.addItem ("No input", noInputId);
     const auto names = engine.getDeviceInputChannelNames();
 
@@ -4479,7 +4526,7 @@ void MainComponent::refreshInputChoices()
     const auto first = engine.getInputFirstChannel();
     const auto count = engine.getInputNumChannels();
     inputChoice.setSelectedId (count == 2 ? stereoInputBase + first : count == 1 ? monoInputBase + first : noInputId,
-                               juce::dontSendNotification);
+                               torq::dontSendNotification);
     inputChoice.setEnabled (! isRecording());
     inputMeter.setNumChannels (engine.getRecorder().isInputActive() ? count : 0);
 }
@@ -4565,7 +4612,7 @@ void MainComponent::confirmDiscardSession (std::function<void()> proceed)
         return;
     }
 
-    const auto name = session.getFile() == juce::File() ? juce::String ("the session") : session.getFile().getFileName();
+    const auto name = session.getFile() == torq::File() ? torq::String ("the session") : session.getFile().getFileName();
     askThreeWay ("Unsaved session", "Save changes to " + name + " first?", "Save", "Don't Save",
                  [this, then = std::move (proceed)] (int result)
                  {
@@ -4592,16 +4639,16 @@ void MainComponent::newSession()
 
 void MainComponent::chooseSession()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open session", engine.session.getFile().getParentDirectory(), "*.tqsession;*.sbsession");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Open session", engine.session.getFile().getParentDirectory(), "*.tqsession;*.sbsession");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               if (fc.getResult().existsAsFile())
                                   openSession (fc.getResult());
                           });
 }
 
-void MainComponent::openSession (const juce::File& file, std::optional<juce::File> as, const juce::XmlElement* rack)
+void MainComponent::openSession (const torq::File& file, std::optional<torq::File> as, const torq::XmlElement* rack)
 {
     auto loaded = SessionFile::load (file, engine.formatManager);
 
@@ -4616,7 +4663,7 @@ void MainComponent::openSession (const juce::File& file, std::optional<juce::Fil
     auto movedRack = false;
 
     if (loaded.state.findMaster() == nullptr)
-        if (auto effects = rack != nullptr ? std::make_unique<juce::XmlElement> (*rack) : engine.createRackXml();
+        if (auto effects = rack != nullptr ? std::make_unique<torq::XmlElement> (*rack) : engine.createRackXml();
             effects != nullptr && effects->getNumChildElements() > 0)
         {
             effects->setTagName ("EFFECTS");
@@ -4645,7 +4692,7 @@ void MainComponent::openSession (const juce::File& file, std::optional<juce::Fil
         showError ("Missing audio", "These files could not be read, so their clips were left out:\n\n"
                                         + loaded.missing.joinIntoString ("\n"));
 
-    engine.loadTrackEffects (std::move (loaded.effects), [this] (const juce::String& errors)
+    engine.loadTrackEffects (std::move (loaded.effects), [this] (const torq::String& errors)
     {
         engine.session.sendChangeMessage();   // the track headers show the effects
 
@@ -4658,13 +4705,13 @@ void MainComponent::saveSession (std::function<void (bool)> done)
 {
     const auto file = engine.session.getFile();
 
-    if (file == juce::File())
+    if (file == torq::File())
     {
         saveSessionAs (std::move (done));
         return;
     }
 
-    const auto error = SessionFile::save (*engine.session.getState(), file, [this] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); });
+    const auto error = SessionFile::save (*engine.session.getState(), file, [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); });
 
     if (error.isNotEmpty())
     {
@@ -4683,17 +4730,17 @@ void MainComponent::saveSession (std::function<void (bool)> done)
 void MainComponent::chooseMixDownFile()
 {
     const auto session = engine.session.getFile();
-    const auto suggested = session != juce::File() ? session.withFileExtension ("wav")
-                                                   : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Mixdown.wav");
+    const auto suggested = session != torq::File() ? session.withFileExtension ("wav")
+                                                   : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Mixdown.wav");
 
-    chooser = std::make_unique<juce::FileChooser> ("Mix down to", suggested, "*.wav;*.aif;*.aiff;*.flac");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Mix down to", suggested, "*.wav;*.aif;*.aiff;*.flac");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                                   return;
 
                               if (! file.hasFileExtension ("wav;aif;aiff;flac"))
@@ -4703,7 +4750,7 @@ void MainComponent::chooseMixDownFile()
                           });
 }
 
-void MainComponent::askForMixDownFormat (const juce::File& file)
+void MainComponent::askForMixDownFormat (const torq::File& file)
 {
     const auto depths = AudioFileIO::bitDepthsFor (file, engine.formatManager);
 
@@ -4715,18 +4762,18 @@ void MainComponent::askForMixDownFormat (const juce::File& file)
 
     // The time range if there is one, otherwise the whole session from its start.
     const auto timeRange = multitrack.getTimeSelection();
-    const auto range = ! timeRange.isEmpty() ? timeRange : juce::Range<juce::int64> (0, engine.session.getState()->getLength());
+    const auto range = ! timeRange.isEmpty() ? timeRange : torq::Range<torq::int64> (0, engine.session.getState()->getLength());
     const auto rate = engine.session.getSampleRate();
-    const auto seconds = [rate] (juce::int64 frame) { return juce::String ((double) frame / rate, 2) + " s"; };
+    const auto seconds = [rate] (torq::int64 frame) { return torq::String ((double) frame / rate, 2) + " s"; };
     const auto what = ! timeRange.isEmpty() ? "the time range, " + seconds (range.getStart()) + " to " + seconds (range.getEnd())
                                             : "the whole session, " + seconds (range.getLength());
 
-    auto* box = new juce::AlertWindow ("Mix Down", "Mixes " + what + ", as it plays, to " + file.getFileName() + ".",
-                                       juce::MessageBoxIconType::NoIcon);
-    juce::StringArray names;
+    auto* box = new torq::AlertWindow ("Mix Down", "Mixes " + what + ", as it plays, to " + file.getFileName() + ".",
+                                       torq::MessageBoxIconType::NoIcon);
+    torq::StringArray names;
 
     for (auto d : depths)
-        names.add (d == 32 ? juce::String ("32-bit float") : juce::String (d) + "-bit (dithered)");
+        names.add (d == 32 ? torq::String ("32-bit float") : torq::String (d) + "-bit (dithered)");
 
     box->addComboBox ("depth", names, "Sample format");
     box->getComboBoxComponent ("depth")->setSelectedItemIndex (0);
@@ -4739,17 +4786,17 @@ void MainComponent::askForMixDownFormat (const juce::File& file)
     // Loudness: as mixed, or brought to a delivery spec (as Meet Delivery Spec does), with its report.
     box->addComboBox ("loudness", loudnessChoices(), "Loudness");
     box->getComboBoxComponent ("loudness")->setSelectedItemIndex (0);
-    box->addButton ("Mix Down", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Mix Down", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create (
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
         [this, box, file, depths, range, rate, tails] (int result)
         {
             if (result != 1)
                 return;
 
             const auto depth = depths[box->getComboBoxComponent ("depth")->getSelectedItemIndex()];
-            const auto tail = (juce::int64) std::llround (tails[(size_t) box->getComboBoxComponent ("tail")->getSelectedItemIndex()] * rate);
+            const auto tail = (torq::int64) std::llround (tails[(size_t) box->getComboBoxComponent ("tail")->getSelectedItemIndex()] * rate);
             mixDown (file, depth, range.withEnd (range.getEnd() + tail), loudnessChoice (box->getComboBoxComponent ("loudness")->getSelectedItemIndex()));
         }), true);
 }
@@ -4759,7 +4806,7 @@ void MainComponent::duplicateTrack()
     const auto state = engine.session.getState();
     const auto index = multitrack.getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (index, (int) state->tracks.size()))
+    if (! torq::isPositiveAndBelow (index, (int) state->tracks.size()))
         return;
 
     // The copy's effects load after it lands, from the source's chain as a session file holds it.
@@ -4770,7 +4817,7 @@ void MainComponent::duplicateTrack()
         return;
 
     engine.session.markEffectsChanged();
-    engine.loadTrackEffects ({ { copy, std::shared_ptr<juce::XmlElement> (std::move (effects)) } }, [this] (const juce::String& errors)
+    engine.loadTrackEffects ({ { copy, std::shared_ptr<torq::XmlElement> (std::move (effects)) } }, [this] (const torq::String& errors)
     {
         engine.session.sendChangeMessage();   // the track headers show the effects
 
@@ -4784,19 +4831,19 @@ void MainComponent::chooseTrackTemplateToSave()
     const auto state = engine.session.getState();
     const auto index = multitrack.getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (index, (int) state->tracks.size()))
+    if (! torq::isPositiveAndBelow (index, (int) state->tracks.size()))
         return;
 
     const auto trackId = state->tracks[(size_t) index].id;
-    const auto suggested = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
-                               .getChildFile (juce::File::createLegalFileName (state->tracks[(size_t) index].name) + TrackTemplate::extension);
+    const auto suggested = torq::File::getSpecialLocation (torq::File::userMusicDirectory)
+                               .getChildFile (torq::File::createLegalFileName (state->tracks[(size_t) index].name) + TrackTemplate::extension);
 
-    chooser = std::make_unique<juce::FileChooser> ("Save track template", suggested, juce::String ("*") + TrackTemplate::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, trackId] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Save track template", suggested, torq::String ("*") + TrackTemplate::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, trackId] (const torq::FileChooser& fc)
                           {
-                              if (fc.getResult() == juce::File())
+                              if (fc.getResult() == torq::File())
                                   return;
 
                               const auto file = fc.getResult().withFileExtension (TrackTemplate::extension);
@@ -4808,12 +4855,12 @@ void MainComponent::chooseTrackTemplateToSave()
                           });
 }
 
-juce::AudioPluginInstance* MainComponent::selectedInstrument() const
+torq::AudioPluginInstance* MainComponent::selectedInstrument() const
 {
     const auto state = engine.session.getState();
     const auto index = multitrack.getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (index, (int) state->tracks.size()) || ! state->tracks[(size_t) index].isInstrument)
+    if (! torq::isPositiveAndBelow (index, (int) state->tracks.size()) || ! state->tracks[(size_t) index].isInstrument)
         return nullptr;
 
     return engine.getTrackEffects().getInstrument (state->tracks[(size_t) index].id);
@@ -4828,16 +4875,16 @@ void MainComponent::showSaveInstrumentPreset()
 
     const auto description = instrument->getPluginDescription();
     const auto saved = InstrumentPresets::userStore().getNames (description);
-    auto* box = new juce::AlertWindow ("Save Instrument Preset",
+    auto* box = new torq::AlertWindow ("Save Instrument Preset",
                                        "Save " + description.name + " as it sounds now, kit and settings, to choose again by name. "
-                                       + (saved.isEmpty() ? juce::String ("No presets are saved for it yet.")
+                                       + (saved.isEmpty() ? torq::String ("No presets are saved for it yet.")
                                                           : "Saved: " + saved.joinIntoString (", ") + ". The same name replaces one."),
-                                       juce::MessageBoxIconType::NoIcon);
+                                       torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("name", "", "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, description] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, description] (int result)
     {
         if (result != 1)
             return;
@@ -4857,7 +4904,7 @@ void MainComponent::showSaveInstrumentPreset()
             return;
         }
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         current->getStateInformation (state);
 
         if (! InstrumentPresets::userStore().save (description, name, state))
@@ -4867,17 +4914,17 @@ void MainComponent::showSaveInstrumentPreset()
 
 void MainComponent::chooseTrackTemplateToAdd()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Add track from template", juce::File::getSpecialLocation (juce::File::userMusicDirectory),
-                                                   juce::String ("*") + TrackTemplate::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Add track from template", torq::File::getSpecialLocation (torq::File::userMusicDirectory),
+                                                   torq::String ("*") + TrackTemplate::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               const auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                                   return;
 
-                              const auto xml = juce::XmlDocument::parse (file);
+                              const auto xml = torq::XmlDocument::parse (file);
                               auto next = *engine.session.getState();
                               const auto added = xml != nullptr ? TrackTemplate::add (next, *xml) : TrackTemplate::Added {};
 
@@ -4897,7 +4944,7 @@ void MainComponent::chooseTrackTemplateToAdd()
                                   return;
 
                               engine.session.markEffectsChanged();
-                              engine.loadTrackEffects ({ { added.trackId, added.effects } }, [this] (const juce::String& errors)
+                              engine.loadTrackEffects ({ { added.trackId, added.effects } }, [this] (const torq::String& errors)
                               {
                                   engine.session.sendChangeMessage();   // the track headers show the effects
 
@@ -4913,16 +4960,16 @@ void MainComponent::chooseMarkersCsv()
     const auto markers = multitrackMode ? engine.session.getState()->markers : engine.document.getMarkers();
     const auto rate = multitrackMode ? engine.session.getState()->sampleRate : engine.document.getSampleRate();
     const auto from = multitrackMode ? engine.session.getFile() : engine.document.getFile();
-    const auto start = from != juce::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Markers.csv")
-                                            : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Markers.csv");
-    chooser = std::make_unique<juce::FileChooser> ("Export markers as CSV", start, "*.csv");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [markers, rate] (const juce::FileChooser& fc)
+    const auto start = from != torq::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Markers.csv")
+                                            : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Markers.csv");
+    chooser = std::make_unique<torq::FileChooser> ("Export markers as CSV", start, "*.csv");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [markers, rate] (const torq::FileChooser& fc)
                           {
                               const auto file = fc.getResult();
 
-                              if (file != juce::File() && ! file.replaceWithText (MarkerEdits::toCsv (markers, rate)))
+                              if (file != torq::File() && ! file.replaceWithText (MarkerEdits::toCsv (markers, rate)))
                                   showError ("Export Markers", "Couldn't write " + file.getFullPathName() + ".");
                           });
 }
@@ -4930,26 +4977,21 @@ void MainComponent::chooseMarkersCsv()
 void MainComponent::chooseMarkersToImport()
 {
     const auto from = multitrackMode ? engine.session.getFile() : engine.document.getFile();
-    chooser = std::make_unique<juce::FileChooser> ("Import markers from CSV", from != juce::File() ? from.getParentDirectory()
-                                                                                                 : juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+    chooser = std::make_unique<torq::FileChooser> ("Import markers from CSV", from != torq::File() ? from.getParentDirectory()
+                                                                                                 : torq::File::getSpecialLocation (torq::File::userMusicDirectory),
                                                    "*.csv");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              if (const auto file = fc.getResult(); file != juce::File())
-                              {
-                                  if (file.getSize() > ((juce::int64) 16 << 20))
-                                      showError ("Import Markers", file.getFileName() + " is larger than the 16 MB CSV limit.");
-                                  else
-                                      importMarkers (file.loadFileAsString(), file.getFileName());
-                              }
+                              if (const auto file = fc.getResult(); file != torq::File())
+                                  importMarkers (file.loadFileAsString(), file.getFileName());
                           });
 }
 
-void MainComponent::importMarkers (const juce::String& csv, const juce::String& fileName)
+void MainComponent::importMarkers (const torq::String& csv, const torq::String& fileName)
 {
     const auto rate = multitrackMode ? engine.session.getSampleRate() : engine.document.getSampleRate();
-    const auto length = multitrackMode ? std::numeric_limits<juce::int64>::max() : engine.document.getNumFrames();
+    const auto length = multitrackMode ? std::numeric_limits<torq::int64>::max() : engine.document.getNumFrames();
     const auto read = MarkerEdits::fromCsv (csv, rate, length);
 
     if (! read)
@@ -4979,30 +5021,30 @@ void MainComponent::chooseClipsCsv()
     // Taken now: the session as it is when the command is chosen.
     const auto csv = ClipList::toCsv (*engine.session.getState());
     const auto from = engine.session.getFile();
-    const auto start = from != juce::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Clips.csv")
-                                            : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Clips.csv");
-    chooser = std::make_unique<juce::FileChooser> ("Export clip list as CSV", start, "*.csv");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [csv] (const juce::FileChooser& fc)
+    const auto start = from != torq::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Clips.csv")
+                                            : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Clips.csv");
+    chooser = std::make_unique<torq::FileChooser> ("Export clip list as CSV", start, "*.csv");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [csv] (const torq::FileChooser& fc)
                           {
                               const auto file = fc.getResult();
 
-                              if (file != juce::File() && ! file.replaceWithText (csv))
+                              if (file != torq::File() && ! file.replaceWithText (csv))
                                   showError ("Export Clip List", "Couldn't write " + file.getFullPathName() + ".");
                           });
 }
 
 void MainComponent::showTransposeNotesDialog()
 {
-    auto* box = new juce::AlertWindow ("Transpose Notes", "Move the notes of the selected note clips up or down, in semitones (12 an octave).",
-                                       juce::MessageBoxIconType::NoIcon);
+    auto* box = new torq::AlertWindow ("Transpose Notes", "Move the notes of the selected note clips up or down, in semitones (12 an octave).",
+                                       torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("semitones", "0", "Semitones (-48 to 48)");
     box->getTextEditor ("semitones")->setInputRestrictions (3, "-0123456789");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
@@ -5021,16 +5063,16 @@ void MainComponent::showTransposeNotesDialog()
 
 void MainComponent::showNoteVelocityDialog()
 {
-    auto* box = new juce::AlertWindow ("Note Velocity", "Give every note of the selected note clips a velocity, or leave that blank and scale the velocities they have.",
-                                       juce::MessageBoxIconType::NoIcon);
+    auto* box = new torq::AlertWindow ("Note Velocity", "Give every note of the selected note clips a velocity, or leave that blank and scale the velocities they have.",
+                                       torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("velocity", "", "Set to (1 to 127)");
     box->addTextEditor ("scale", "100", "Or scale by (%)");
     box->getTextEditor ("velocity")->setInputRestrictions (3, "0123456789");
     box->getTextEditor ("scale")->setInputRestrictions (6, ".0123456789");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
@@ -5062,28 +5104,28 @@ void MainComponent::showNoteVelocityDialog()
 
 void MainComponent::showQuantizeNotesDialog()
 {
-    auto* box = new juce::AlertWindow ("Quantize Notes", "Move the selected note clips' notes toward the nearest line of a grid of the beat. "
+    auto* box = new torq::AlertWindow ("Quantize Notes", "Move the selected note clips' notes toward the nearest line of a grid of the beat. "
                                        "Swing moves every second line of a 1/2 or 1/4 beat grid later; strength sets how far notes go.",
-                                       juce::MessageBoxIconType::NoIcon);
+                                       torq::MessageBoxIconType::NoIcon);
     box->addComboBox ("grid", { "1 beat", "1/2 beat", "1/3 beat", "1/4 beat", "1/6 beat", "1/8 beat", "1/12 beat", "1/16 beat" }, "Grid");
     box->getComboBoxComponent ("grid")->setSelectedItemIndex (3);
     box->addTextEditor ("swing", "50", "Swing (50 to 75 %)");
     box->addTextEditor ("strength", "100", "Strength (0 to 100 %)");
     box->addComboBox ("lengths", { "Starts only", "Starts and ends" }, "Move");
     box->getComboBoxComponent ("lengths")->setSelectedItemIndex (0);
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
 
         static constexpr int divisions[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
         NoteQuantize q;
-        q.division = divisions[juce::jlimit (0, 7, box->getComboBoxComponent ("grid")->getSelectedItemIndex())];
-        q.swing = juce::jlimit (50.0, NoteQuantize::maxSwing * 100.0, box->getTextEditorContents ("swing").getDoubleValue()) / 100.0;
-        q.strength = juce::jlimit (0.0, 100.0, box->getTextEditorContents ("strength").trim().isEmpty() ? 100.0
+        q.division = divisions[torq::jlimit (0, 7, box->getComboBoxComponent ("grid")->getSelectedItemIndex())];
+        q.swing = torq::jlimit (50.0, NoteQuantize::maxSwing * 100.0, box->getTextEditorContents ("swing").getDoubleValue()) / 100.0;
+        q.strength = torq::jlimit (0.0, 100.0, box->getTextEditorContents ("strength").trim().isEmpty() ? 100.0
                                                                                                        : box->getTextEditorContents ("strength").getDoubleValue()) / 100.0;
         q.lengths = box->getComboBoxComponent ("lengths")->getSelectedItemIndex() == 1;
         multitrack.quantizeSelectedNotes (q);
@@ -5092,28 +5134,28 @@ void MainComponent::showQuantizeNotesDialog()
 
 void MainComponent::showRecordingOptions()
 {
-    auto* box = new juce::AlertWindow ("Recording Options",
+    auto* box = new torq::AlertWindow ("Recording Options",
                                        "Over a selection or time range, playback starts the pre-roll before the punch-in and "
                                        "recording stops the post-roll after the punch-out. A count-in replaces the pre-roll.",
-                                       juce::MessageBoxIconType::NoIcon);
-    const auto text = [] (double seconds) { return juce::String (seconds, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); };
-    const auto limit = juce::String ((int) SessionRecording::Rolls::longest);
+                                       torq::MessageBoxIconType::NoIcon);
+    const auto text = [] (double seconds) { return torq::String (seconds, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); };
+    const auto limit = torq::String ((int) SessionRecording::Rolls::longest);
     box->addTextEditor ("preroll", text (rolls.preroll), "Pre-roll (seconds, 0 to " + limit + ")");
     box->addTextEditor ("postroll", text (rolls.postroll), "Post-roll (seconds, 0 to " + limit + ")");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
 
-        const auto read = [box] (const juce::String& name, double& into)
+        const auto read = [box] (const torq::String& name, double& into)
         {
             const auto value = box->getTextEditorContents (name).trim();
 
             if (value.isNotEmpty() && value.containsOnly ("0123456789."))
-                into = juce::jlimit (0.0, SessionRecording::Rolls::longest, value.getDoubleValue());
+                into = torq::jlimit (0.0, SessionRecording::Rolls::longest, value.getDoubleValue());
         };
 
         read ("preroll", rolls.preroll);
@@ -5127,33 +5169,33 @@ void MainComponent::showTempoDialog (bool atCursor)
 {
     const auto state = engine.session.getState();
     const auto map = state->tempoMap();
-    const auto bar = atCursor ? map.barAt (multitrack.getCursor()) : (juce::int64) 0;
+    const auto bar = atCursor ? map.barAt (multitrack.getCursor()) : (torq::int64) 0;
     const auto existing = std::find_if (state->tempoChanges.begin(), state->tempoChanges.end(), [bar] (auto& c) { return c.bar == bar; });
     const auto hasChange = existing != state->tempoChanges.end();
     const auto barFrame = map.barFrame (bar);
-    auto* box = new juce::AlertWindow (bar == 0 ? "Tempo" : "Tempo Change at Bar " + juce::String (bar + 1),
-                                       (bar == 0 ? juce::String ("The metronome clicks on this tempo from the start of the session, up to the first tempo change.")
-                                                 : "The tempo and beats in a bar from the start of bar " + juce::String (bar + 1)
+    auto* box = new torq::AlertWindow (bar == 0 ? "Tempo" : "Tempo Change at Bar " + torq::String (bar + 1),
+                                       (bar == 0 ? torq::String ("The metronome clicks on this tempo from the start of the session, up to the first tempo change.")
+                                                 : "The tempo and beats in a bar from the start of bar " + torq::String (bar + 1)
                                                        + " (where the cursor is) up to the next change.")
                                            + " The clips of a track with Musical Timebase keep their bars and beats; the clips of a track in time stay where they are.",
-                                       juce::MessageBoxIconType::NoIcon);
-    box->addTextEditor ("tempo", juce::String (hasChange ? existing->tempo : map.tempoAt (barFrame), 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."),
+                                       torq::MessageBoxIconType::NoIcon);
+    box->addTextEditor ("tempo", torq::String (hasChange ? existing->tempo : map.tempoAt (barFrame), 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."),
                         "Beats a minute (20 to 400)");
-    box->addTextEditor ("beats", juce::String (hasChange ? existing->beatsPerBar : map.beatsPerBarAt (barFrame)), "Beats in a bar (1 to 16)");
+    box->addTextEditor ("beats", torq::String (hasChange ? existing->beatsPerBar : map.beatsPerBarAt (barFrame)), "Beats in a bar (1 to 16)");
     box->getTextEditor ("tempo")->setInputRestrictions (7, ".0123456789");
     box->getTextEditor ("beats")->setInputRestrictions (2, "0123456789");
 
     if (bar == 0)
         box->addTextEditor ("key", state->musicalKey, "Key (such as A minor; empty for none)");
 
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
 
     if (hasChange)
         box->addButton ("Remove", 2);
 
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create (
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
         [this, box, bar] (int result)
         {
             if (result == 2)
@@ -5220,15 +5262,15 @@ std::vector<Delivery::Spec> MainComponent::deliverySpecs()
     return all;
 }
 
-juce::String MainComponent::describe (const Delivery::Spec& spec)
+torq::String MainComponent::describe (const Delivery::Spec& spec)
 {
-    return spec.name + ": " + Loudness::format (spec.targetLufs, "LUFS") + " +/- " + juce::String (spec.toleranceLu, 1) + " LU, true peak "
+    return spec.name + ": " + Loudness::format (spec.targetLufs, "LUFS") + " +/- " + torq::String (spec.toleranceLu, 1) + " LU, true peak "
            + Loudness::format (spec.maxTruePeak, "dBTP");
 }
 
-juce::StringArray MainComponent::loudnessChoices()
+torq::StringArray MainComponent::loudnessChoices()
 {
-    juce::StringArray names { "As mixed" };
+    torq::StringArray names { "As mixed" };
 
     for (auto& spec : deliverySpecs())
         names.add (describe (spec));
@@ -5240,17 +5282,17 @@ std::optional<Delivery::Spec> MainComponent::loudnessChoice (int index)
 {
     const auto all = deliverySpecs();
 
-    if (! juce::isPositiveAndBelow (index - 1, (int) all.size()))
+    if (! torq::isPositiveAndBelow (index - 1, (int) all.size()))
         return std::nullopt;
 
     return all[(size_t) index - 1];
 }
 
-void MainComponent::mixDown (const juce::File& file, int bitDepth, juce::Range<juce::int64> range, std::optional<Delivery::Spec> spec)
+void MainComponent::mixDown (const torq::File& file, int bitDepth, torq::Range<torq::int64> range, std::optional<Delivery::Spec> spec)
 {
     const auto state = engine.session.getState();
     const auto rate = engine.session.getSampleRate();
-    auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
     for (auto& track : state->tracks)
         if (auto xml = engine.getTrackEffects().createXml (track.id))
@@ -5260,15 +5302,15 @@ void MainComponent::mixDown (const juce::File& file, int bitDepth, juce::Range<j
     // and these with it, as some plug-ins require. The master track's effects are among them: the
     // mix goes through them and the master volume as it plays.
     auto inserts = std::make_shared<TrackEffects>();
-    auto error = std::make_shared<juce::String>();
-    auto warnings = std::make_shared<juce::String>();
-    auto report = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
+    auto report = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Mixing down...",
         [this, state, rate, effects, inserts, error, warnings, report, file, bitDepth, range, spec] (const std::function<bool (float)>& progress)
         {
             *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
-            juce::AudioBuffer<float> mix;
+            torq::AudioBuffer<float> mix;
             const auto mixShare = spec.has_value() ? 0.5f : 1.0f;
 
             if (! OfflineRender::mixSession (*state, range, mix, inserts.get(), [&progress, mixShare] (float p) { return progress (mixShare * p); }))
@@ -5318,13 +5360,13 @@ void MainComponent::bounceTrack()
     const auto state = engine.session.getState();
     const auto index = multitrack.getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (index, (int) state->tracks.size()) || state->tracks[(size_t) index].isBus)
+    if (! torq::isPositiveAndBelow (index, (int) state->tracks.size()) || state->tracks[(size_t) index].isBus)
         return;
 
     bounceTrackById (state->tracks[(size_t) index].id, multitrack.getTimeSelection());
 }
 
-void MainComponent::bounceTrackById (juce::uint32 trackId, juce::Range<juce::int64> timeRange, std::function<void()> then)
+void MainComponent::bounceTrackById (torq::uint32 trackId, torq::Range<torq::int64> timeRange, std::function<void()> then)
 {
     const auto state = engine.session.getState();
     const auto* found = state->findTrack (trackId);
@@ -5335,17 +5377,17 @@ void MainComponent::bounceTrackById (juce::uint32 trackId, juce::Range<juce::int
     // The time range if there is one, otherwise from the start to the track's last clip.
     const auto& track = *found;
     const auto end = track.clipsEnd();
-    const auto range = ! timeRange.isEmpty() ? timeRange : juce::Range<juce::int64> (0, end);
+    const auto range = ! timeRange.isEmpty() ? timeRange : torq::Range<torq::int64> (0, end);
     const auto rate = engine.session.getSampleRate();
-    const auto file = recordingsFolder().getNonexistentChildFile (juce::File::createLegalFileName (track.name) + " Bounce "
-                                                                      + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
+    const auto file = recordingsFolder().getNonexistentChildFile (torq::File::createLegalFileName (track.name) + " Bounce "
+                                                                      + torq::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
                                                                   ".wav", false);
     auto alone = std::make_shared<SessionState> (Bounce::isolate (*state, trackId));
     // The track's own stereo sound, which the new track's surround pan places; a 5.1 or 7.1
     // track's own channels in a surround master (whichever that is).
     alone->surround = state->surround && track.isWide();
     alone->sevenOne = alone->surround && track.sevenOne;
-    auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
     for (auto& t : alone->tracks)   // the track's, and its keys'
         if (auto xml = engine.getTrackEffects().createXml (t.id))
@@ -5353,14 +5395,14 @@ void MainComponent::bounceTrackById (juce::uint32 trackId, juce::Range<juce::int
 
     auto inserts = std::make_shared<TrackEffects>();
     auto audio = std::make_shared<AudioDocument::Snapshot>();
-    auto error = std::make_shared<juce::String>();
-    auto warnings = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Bouncing " + track.name + "...",
         [this, alone, effects, inserts, audio, error, warnings, file, rate, range] (const std::function<bool (float)>& progress)
         {
             *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
-            juce::AudioBuffer<float> mix;
+            torq::AudioBuffer<float> mix;
 
             if (! OfflineRender::mixSession (*alone, range, mix, inserts.get(), progress))
                 return false;
@@ -5406,7 +5448,7 @@ void MainComponent::freezeOrUnfreezeTrack()
     const auto state = engine.session.getState();
     const auto index = multitrack.getSelectedTrack();
 
-    if (! juce::isPositiveAndBelow (index, (int) state->tracks.size()) || state->tracks[(size_t) index].isBus)
+    if (! torq::isPositiveAndBelow (index, (int) state->tracks.size()) || state->tracks[(size_t) index].isBus)
         return;
 
     const auto& track = state->tracks[(size_t) index];
@@ -5423,7 +5465,7 @@ void MainComponent::freezeOrUnfreezeTrack()
     freezeTrackById (trackId);
 }
 
-void MainComponent::freezeTrackById (juce::uint32 trackId, std::function<void()> then)
+void MainComponent::freezeTrackById (torq::uint32 trackId, std::function<void()> then)
 {
     const auto state = engine.session.getState();
     const auto* found = state->findTrack (trackId);
@@ -5441,12 +5483,12 @@ void MainComponent::freezeTrackById (juce::uint32 trackId, std::function<void()>
         return;
 
     const auto rate = engine.session.getSampleRate();
-    const auto range = juce::Range<juce::int64> (0, end + (juce::int64) (SessionEdits::freezeTailSeconds * rate));
-    const auto file = recordingsFolder().getNonexistentChildFile (juce::File::createLegalFileName (track.name) + " Frozen "
-                                                                      + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
+    const auto range = torq::Range<torq::int64> (0, end + (torq::int64) (SessionEdits::freezeTailSeconds * rate));
+    const auto file = recordingsFolder().getNonexistentChildFile (torq::File::createLegalFileName (track.name) + " Frozen "
+                                                                      + torq::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
                                                                   ".wav", false);
     auto alone = std::make_shared<SessionState> (SessionEdits::frozenSource (*state, trackId));
-    auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
     for (auto& t : alone->tracks)   // the track's, and its keys'
         if (auto xml = engine.getTrackEffects().createXml (t.id))
@@ -5454,14 +5496,14 @@ void MainComponent::freezeTrackById (juce::uint32 trackId, std::function<void()>
 
     auto inserts = std::make_shared<TrackEffects>();
     auto audio = std::make_shared<AudioDocument::Snapshot>();
-    auto error = std::make_shared<juce::String>();
-    auto warnings = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Freezing " + track.name + "...",
         [this, alone, effects, inserts, audio, error, warnings, file, rate, range] (const std::function<bool (float)>& progress)
         {
             *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
-            juce::AudioBuffer<float> mix;
+            torq::AudioBuffer<float> mix;
 
             if (! OfflineRender::mixSession (*alone, range, mix, inserts.get(), progress))
                 return false;
@@ -5519,8 +5561,8 @@ void MainComponent::reverseSelectedClip()
 
     const auto reversed = SessionEdits::reversedAudio (clip);
     const auto folder = recordingsFolder();
-    const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " Reversed", ".wav", false);
-    auto error = reversed == nullptr ? juce::String ("The clip has no audio.")
+    const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " Reversed", ".wav", false);
+    auto error = reversed == nullptr ? torq::String ("The clip has no audio.")
                                      : ! folder.createDirectory() ? "Could not make the folder " + folder.getFullPathName()
                                                                   : AudioFileIO::save (*reversed, state->sampleRate, file, 32, engine.formatManager);
 
@@ -5533,9 +5575,9 @@ void MainComponent::reverseSelectedClip()
             continue;
 
         auto audio = SessionEdits::reversedAudio (SessionEdits::takeAsPlayed (clip, i));
-        const auto takeFile = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " Reversed Take " + juce::String (i + 1),
+        const auto takeFile = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " Reversed Take " + torq::String (i + 1),
                                                               ".wav", false);
-        error = audio == nullptr ? juce::String ("Take " + juce::String (i + 1) + " has no audio.")
+        error = audio == nullptr ? torq::String ("Take " + torq::String (i + 1) + " has no audio.")
                                  : AudioFileIO::save (*audio, state->sampleRate, takeFile, 32, engine.formatManager);
         takes[(size_t) i] = { takeFile, std::move (audio), 0 };
     }
@@ -5551,7 +5593,7 @@ void MainComponent::reverseSelectedClip()
     engine.session.apply (std::move (next), "Reverse Clip");
 }
 
-void MainComponent::flattenComp (juce::uint32 clipId)
+void MainComponent::flattenComp (torq::uint32 clipId)
 {
     const auto state = engine.session.getState();
     const auto where = state->findClip (clipId);
@@ -5567,8 +5609,8 @@ void MainComponent::flattenComp (juce::uint32 clipId)
 
     const auto audio = SessionEdits::compAudio (clip);
     const auto folder = recordingsFolder();
-    const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " Comp", ".wav", false);
-    const auto error = audio == nullptr ? juce::String ("The clip has no audio.")
+    const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " Comp", ".wav", false);
+    const auto error = audio == nullptr ? torq::String ("The clip has no audio.")
                                         : ! folder.createDirectory() ? "Could not make the folder " + folder.getFullPathName()
                                                                      : AudioFileIO::save (*audio, state->sampleRate, file, 32, engine.formatManager);
 
@@ -5609,7 +5651,7 @@ bool MainComponent::rendersReady (std::function<void()> again)
     return true;
 }
 
-void MainComponent::editClipInPlace (juce::uint32 clipId)
+void MainComponent::editClipInPlace (torq::uint32 clipId)
 {
     if (isRecording() || clipId == 0)
         return;
@@ -5664,13 +5706,13 @@ void MainComponent::saveClipEdit (std::function<void (bool)> done)
     const auto rate = engine.session.getSampleRate();
     auto edited = doc.getSnapshot();
 
-    if (! juce::exactlyEqual (doc.getSampleRate(), rate))
+    if (! torq::exactlyEqual (doc.getSampleRate(), rate))
         edited = SampleRateConverter::convert (*edited, doc.getSampleRate(), rate);
 
-    juce::String error;
+    torq::String error;
     const auto audio = SoundDesign::toSave (*link, edited, error);
     const auto folder = recordingsFolder();
-    const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (link->clipName) + " Edit", ".wav", false);
+    const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (link->clipName) + " Edit", ".wav", false);
 
     if (error.isEmpty())
         error = ! folder.createDirectory() ? "Could not make the folder " + folder.getFullPathName()
@@ -5717,13 +5759,13 @@ void MainComponent::backToClip()
         showNote ("Back to Clip", link->clipName + " is no longer in the session.");
 }
 
-void MainComponent::showClipEffects (juce::uint32 clipId)
+void MainComponent::showClipEffects (torq::uint32 clipId)
 {
     if (! engine.session.getState()->findClip (clipId).has_value())
         return;
 
     // One window, for the clip asked for; closing it closes an effect's window opened from it.
-    struct Window final : public juce::DocumentWindow
+    struct Window final : public torq::DocumentWindow
     {
         explicit Window (std::function<void()> onClose)
             : DocumentWindow ("Clip Effects", Theme::surface, DocumentWindow::closeButton), closed (std::move (onClose)) {}
@@ -5732,9 +5774,9 @@ void MainComponent::showClipEffects (juce::uint32 clipId)
         std::function<void()> closed;
     };
 
-    auto* window = new Window ([safe = juce::Component::SafePointer<MainComponent> (this)]
+    auto* window = new Window ([safe = torq::Component::SafePointer<MainComponent> (this)]
     {
-        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->clipEffectsWindow = nullptr; });
+        torq::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->clipEffectsWindow = nullptr; });
     });
     window->setUsingNativeTitleBar (true);
     window->setContentOwned (new ClipEffectsPanel (engine, clipId), true);
@@ -5750,7 +5792,7 @@ void MainComponent::showCrossfadeEditor (std::vector<SessionEdits::Crossfade> ch
     if (chosen.empty())
         return;
 
-    struct Window final : public juce::DocumentWindow
+    struct Window final : public torq::DocumentWindow
     {
         explicit Window (CrossfadePanel& p)
             : DocumentWindow ("Crossfade", Theme::surface, DocumentWindow::closeButton), panel (p) {}
@@ -5771,9 +5813,9 @@ void MainComponent::showCrossfadeEditor (std::vector<SessionEdits::Crossfade> ch
     auto* window = new Window (*panel);
 
     // Done or Cancel close it, after the click that did so has finished.
-    panel->onClose = [safe = juce::Component::SafePointer<MainComponent> (this), window]
+    panel->onClose = [safe = torq::Component::SafePointer<MainComponent> (this), window]
     {
-        juce::MessageManager::callAsync ([safe, window]
+        torq::MessageManager::callAsync ([safe, window]
         {
             if (safe != nullptr && safe->crossfadeWindow.get() == window)
                 safe->crossfadeWindow = nullptr;
@@ -5787,10 +5829,10 @@ void MainComponent::showCrossfadeEditor (std::vector<SessionEdits::Crossfade> ch
     window->toFront (true);
 }
 
-void MainComponent::combineClips (const std::vector<juce::uint32>& clipIds)
+void MainComponent::combineClips (const std::vector<torq::uint32>& clipIds)
 {
     const auto state = engine.session.getState();
-    std::vector<juce::uint32> ids;
+    std::vector<torq::uint32> ids;
 
     for (auto id : clipIds)
         if (state->findClip (id).has_value())
@@ -5800,16 +5842,16 @@ void MainComponent::combineClips (const std::vector<juce::uint32>& clipIds)
         return;
 
     // Every clip heard as it plays: stretched to the tempo and through its effects.
-    if (! rendersReady ([safe = juce::Component::SafePointer<MainComponent> (this), ids] { if (safe != nullptr) safe->combineClips (ids); }))
+    if (! rendersReady ([safe = torq::Component::SafePointer<MainComponent> (this), ids] { if (safe != nullptr) safe->combineClips (ids); }))
         return;
 
     const auto range = SoundDesign::combineRange (*state, ids);
     const auto rate = engine.session.getSampleRate();
     const auto first = state->findClip (ids.front());
     const auto name = state->tracks[(size_t) first->first].clips[(size_t) first->second].name + " Combined";
-    const auto file = recordingsFolder().getNonexistentChildFile (juce::File::createLegalFileName (name), ".wav", false);
+    const auto file = recordingsFolder().getNonexistentChildFile (torq::File::createLegalFileName (name), ".wav", false);
     auto alone = std::make_shared<SessionState> (SoundDesign::combineSource (*state, ids));
-    auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
     for (auto& t : alone->tracks)   // the clips' tracks', and their keys'
         if (auto xml = engine.getTrackEffects().createXml (t.id))
@@ -5817,14 +5859,14 @@ void MainComponent::combineClips (const std::vector<juce::uint32>& clipIds)
 
     auto inserts = std::make_shared<TrackEffects>();
     auto audio = std::make_shared<AudioDocument::Snapshot>();
-    auto error = std::make_shared<juce::String>();
-    auto warnings = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
 
-    backgroundJob = std::make_unique<BackgroundJob> (*this, "Combining " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " clip..." : " clips..."),
+    backgroundJob = std::make_unique<BackgroundJob> (*this, "Combining " + torq::String ((int) ids.size()) + (ids.size() == 1 ? " clip..." : " clips..."),
         [this, alone, effects, inserts, audio, error, warnings, file, rate, range] (const std::function<bool (float)>& progress)
         {
             *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
-            juce::AudioBuffer<float> mix;
+            torq::AudioBuffer<float> mix;
 
             if (! OfflineRender::mixSession (*alone, range, mix, inserts.get(), progress))
                 return false;
@@ -5865,13 +5907,13 @@ void MainComponent::combineClips (const std::vector<juce::uint32>& clipIds)
     commands.commandStatusChanged();
 }
 
-juce::File MainComponent::libraryIndexFile() const
+torq::File MainComponent::libraryIndexFile() const
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
         .getChildFile ("Torqwave").getChildFile ("Sound Library").getChildFile ("Index.sqlite");
 }
 
-void MainComponent::askToAddToSequenceLibrary (juce::uint32 noteClipId)
+void MainComponent::askToAddToSequenceLibrary (torq::uint32 noteClipId)
 {
     const auto state = engine.session.getState();
     const auto where = state->findNoteClip (noteClipId);
@@ -5893,15 +5935,15 @@ void MainComponent::askToAddToSequenceLibrary (juce::uint32 noteClipId)
     SequencePropertiesDialog::Options options;
     options.title = "Add to Sequence Library";
     options.intro = "Saves the notes with " + track.name + "'s instrument and effects, in beats, to drop into any session at its tempo."
-                  + (linked.has_value() && linked->file.existsAsFile() ? " With the same name and folder, it replaces " + linked->file.getFileName() + "." : juce::String());
+                  + (linked.has_value() && linked->file.existsAsFile() ? " With the same name and folder, it replaces " + linked->file.getFileName() + "." : torq::String());
     options.okText = "Save";
     options.askName = true;
     options.name = linked.has_value() ? linked->name : clip.name.isNotEmpty() ? clip.name : track.name;
     options.folders = folders;
-    options.folder = linked.has_value() ? linked->folder : juce::String();
+    options.folder = linked.has_value() ? linked->folder : torq::String();
 
     SequencePropertiesDialog::show (this, options, linked.has_value() ? linked->properties : SequenceLibrary::Properties {},
-                                    [safe = juce::Component::SafePointer<MainComponent> (this), noteClipId, trackId = track.id, linked] (const SequencePropertiesDialog::Result& given)
+                                    [safe = torq::Component::SafePointer<MainComponent> (this), noteClipId, trackId = track.id, linked] (const SequencePropertiesDialog::Result& given)
     {
         if (safe == nullptr)
             return;
@@ -5930,7 +5972,7 @@ void MainComponent::askToAddToSequenceLibrary (juce::uint32 noteClipId)
 
         SequenceLibrary library;
         library.makeFolders();
-        const auto same = linked.has_value() && linked->file != juce::File() && linked->name == q->name && linked->folder == folder;
+        const auto same = linked.has_value() && linked->file != torq::File() && linked->name == q->name && linked->folder == folder;
         library.folderAt (path).createDirectory();
         const auto file = same ? linked->file : SequenceLibrary::newFileIn (library.folderAt (path), q->name);
 
@@ -5949,17 +5991,17 @@ void MainComponent::askToAddToSequenceLibrary (juce::uint32 noteClipId)
         // Shown in the panel when it is open; otherwise said.
         if (! self.dock->isShown (Panels::sequenceLibrary) || SequenceFile::instrumentOf (*q).isEmpty())
             showNote ("Add to Sequence Library", "Saved " + q->name + " in " + folder + " (Window > Sequence Library shows it)."
-                                                     + (SequenceFile::instrumentOf (*q).isEmpty() ? juce::String ("\n\nIts track has no instrument, so it will play on the instrument of the track it is dropped on.")
-                                                                                               : juce::String()));
+                                                     + (SequenceFile::instrumentOf (*q).isEmpty() ? torq::String ("\n\nIts track has no instrument, so it will play on the instrument of the track it is dropped on.")
+                                                                                               : torq::String()));
     });
 }
 
-void MainComponent::askForNewSequence (const juce::String& folder)
+void MainComponent::askForNewSequence (const torq::String& folder)
 {
     SequenceLibrary{}.makeFolders();
     const auto folders = SequenceLibrary{}.folderNames();
     const auto instruments = Instrument::known (engine.knownPlugins);
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto& d : instruments)
         names.add (Instrument::title (d));
@@ -5970,31 +6012,31 @@ void MainComponent::askForNewSequence (const juce::String& folder)
         return;
     }
 
-    const juce::StringArray lengths { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" };
-    auto* box = new juce::AlertWindow ("New Sequence",
+    const torq::StringArray lengths { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" };
+    auto* box = new torq::AlertWindow ("New Sequence",
                                        "Makes an instrument track with an empty clip at the cursor's bar and opens it in the Piano Roll. "
                                        "Write the notes (draw them, type them, or play them in), then save it with Add to Sequence Library on the clip.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("name", "New Sequence", "Name");
     box->addComboBox ("folder", folders, "Folder");
-    box->getComboBoxComponent ("folder")->setSelectedItemIndex (juce::jmax (0, folders.indexOf (folder)));
+    box->getComboBoxComponent ("folder")->setSelectedItemIndex (torq::jmax (0, folders.indexOf (folder)));
     box->addComboBox ("instrument", names, "Instrument");
     box->getComboBoxComponent ("instrument")->setSelectedItemIndex (0);
     box->addComboBox ("bars", lengths, "Length");
     box->getComboBoxComponent ("bars")->setSelectedItemIndex (2);
     box->addTextEditor ("key", {}, "Key (such as A minor; optional)");
-    box->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Make", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), box, folders, instruments, lengths] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<MainComponent> (this), box, folders, instruments, lengths] (int result)
     {
         if (result != 1 || safe == nullptr)
             return;
 
         auto& self = *safe;
-        const auto name = box->getTextEditorContents ("name").trim().isNotEmpty() ? box->getTextEditorContents ("name").trim() : juce::String ("New Sequence");
+        const auto name = box->getTextEditorContents ("name").trim().isNotEmpty() ? box->getTextEditorContents ("name").trim() : torq::String ("New Sequence");
         const auto chosen = folders[box->getComboBoxComponent ("folder")->getSelectedItemIndex()];
-        const auto instrument = instruments[juce::jmax (0, box->getComboBoxComponent ("instrument")->getSelectedItemIndex())];
+        const auto instrument = instruments[torq::jmax (0, box->getComboBoxComponent ("instrument")->getSelectedItemIndex())];
         const auto bars = lengths[box->getComboBoxComponent ("bars")->getSelectedItemIndex()].getIntValue();
 
         if (! self.multitrackMode)
@@ -6020,7 +6062,7 @@ void MainComponent::askForNewSequence (const juce::String& folder)
     }), true);
 }
 
-void MainComponent::editInSequencer (const juce::File& file)
+void MainComponent::editInSequencer (const torq::File& file)
 {
     dock->show (Panels::sequencer);
 
@@ -6040,9 +6082,9 @@ void MainComponent::sendIdeaBoardToSession (const IdeaBoard& board)
         setMultitrack (true);
 
     auto next = *engine.session.getState();
-    const auto sent = IdeaBoard::sendToSession (board, next, multitrack.getCursor(), [] (const juce::File& f)
+    const auto sent = IdeaBoard::sendToSession (board, next, multitrack.getCursor(), [] (const torq::File& f)
     {
-        juce::String error;
+        torq::String error;
         return SequenceFile::load (f, error);
     });
 
@@ -6061,7 +6103,7 @@ void MainComponent::sendIdeaBoardToSession (const IdeaBoard& board)
         return;
 
     engine.session.markEffectsChanged();
-    engine.loadTrackEffects (sent.effects, [this] (const juce::String& errors)
+    engine.loadTrackEffects (sent.effects, [this] (const torq::String& errors)
     {
         engine.session.sendChangeMessage();
 
@@ -6070,9 +6112,9 @@ void MainComponent::sendIdeaBoardToSession (const IdeaBoard& board)
     });
 }
 
-void MainComponent::addSequenceToSession (const juce::File& file, int track, juce::int64 frame, bool onTrack)
+void MainComponent::addSequenceToSession (const torq::File& file, int track, torq::int64 frame, bool onTrack)
 {
-    juce::String error;
+    torq::String error;
 
     // A kit: a track for each part under a folder track, wherever it is dropped.
     if (file.hasFileExtension (SequenceKit::extension))
@@ -6093,7 +6135,7 @@ void MainComponent::addSequenceToSession (const juce::File& file, int track, juc
         if (! multitrackMode)
             setMultitrack (true);
 
-        SequenceKit::addToSession (engine, *kit, frame, [this, name = kit->name] (const juce::String& errors)
+        SequenceKit::addToSession (engine, *kit, frame, [this, name = kit->name] (const torq::String& errors)
         {
             engine.session.sendChangeMessage();   // the track headers show the instruments
 
@@ -6133,7 +6175,7 @@ void MainComponent::addSequenceToSession (const juce::File& file, int track, juc
         return;
 
     engine.session.markEffectsChanged();
-    engine.loadTrackEffects ({ { placed.trackId, placed.effects } }, [this, name = q->name] (const juce::String& errors)
+    engine.loadTrackEffects ({ { placed.trackId, placed.effects } }, [this, name = q->name] (const torq::String& errors)
     {
         engine.session.sendChangeMessage();   // the track headers show the instrument
 
@@ -6142,7 +6184,7 @@ void MainComponent::addSequenceToSession (const juce::File& file, int track, juc
     });
 }
 
-void MainComponent::askToAddToLibrary (juce::uint32 clipId)
+void MainComponent::askToAddToLibrary (torq::uint32 clipId)
 {
     const auto state = engine.session.getState();
     const auto where = state->findClip (clipId);
@@ -6151,7 +6193,7 @@ void MainComponent::askToAddToLibrary (juce::uint32 clipId)
         return;
 
     // The sound as the clip plays it: through its effects, so their render must be there.
-    if (! rendersReady ([safe = juce::Component::SafePointer<MainComponent> (this), clipId] { if (safe != nullptr) safe->askToAddToLibrary (clipId); }))
+    if (! rendersReady ([safe = torq::Component::SafePointer<MainComponent> (this), clipId] { if (safe != nullptr) safe->askToAddToLibrary (clipId); }))
         return;
 
     const auto clip = state->tracks[(size_t) where->first].clips[(size_t) where->second];
@@ -6159,12 +6201,12 @@ void MainComponent::askToAddToLibrary (juce::uint32 clipId)
 
     // The folders: those the library watches, or else one of its own in the Music folder.
     auto folders = index->getFolders();
-    const auto own = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Sounds");
+    const auto own = torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Sounds");
 
     if (! folders.contains (own))
         folders.add (own);
 
-    juce::StringArray folderNames, categoryNames { "None" };
+    torq::StringArray folderNames, categoryNames { "None" };
 
     for (auto& f : folders)
         folderNames.add (f.getFullPathName());
@@ -6173,25 +6215,25 @@ void MainComponent::askToAddToLibrary (juce::uint32 clipId)
         categoryNames.add (e.describe() + "  (" + e.catId + ")");
 
     const auto guessed = Ucs::fromName (clip.name);
-    auto* box = new juce::AlertWindow ("Add to Library", "Files the clip's sound, as it plays (its effects, fades and gain), in the Sound Library: "
+    auto* box = new torq::AlertWindow ("Add to Library", "Files the clip's sound, as it plays (its effects, fades and gain), in the Sound Library: "
                                                          "a WAV file in the folder, with its category and tags in the file and in the library.",
-                                       juce::MessageBoxIconType::NoIcon);
+                                       torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("name", clip.name, "Name");
     box->addComboBox ("category", categoryNames, "Category (UCS)");
     box->getComboBoxComponent ("category")->setSelectedItemIndex (guessed != nullptr ? (int) (guessed - Ucs::list().data()) + 1 : 0);
     box->addTextEditor ("tags", {}, "Tags (separated by commas)");
     box->addComboBox ("folder", folderNames, "Folder");
     box->getComboBoxComponent ("folder")->setSelectedItemIndex (0);
-    box->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, clip, index, folders] (int result)
+    box->addButton ("Add", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, clip, index, folders] (int result)
     {
         if (result != 1)
             return;
 
         const auto category = box->getComboBoxComponent ("category")->getSelectedItemIndex();
-        const auto catId = category > 0 ? Ucs::list()[(size_t) category - 1].catId : juce::String();
-        const auto folder = folders[juce::jmax (0, box->getComboBoxComponent ("folder")->getSelectedItemIndex())];
+        const auto catId = category > 0 ? Ucs::list()[(size_t) category - 1].catId : torq::String();
+        const auto folder = folders[torq::jmax (0, box->getComboBoxComponent ("folder")->getSelectedItemIndex())];
         const auto tags = SoundDesign::tagsFrom (box->getTextEditorContents ("tags"));
         const auto sound = SoundDesign::clipSound (clip);
 
@@ -6214,20 +6256,20 @@ void MainComponent::askToAddToLibrary (juce::uint32 clipId)
             soundLibrary->getView().rescan();
 
         showNote ("Add to Library", filed.file.getFileName() + " is in the Sound Library"
-                                        + (catId.isNotEmpty() ? ", in " + Ucs::byCatId (catId)->describe() : juce::String())
-                                        + (tags.isEmpty() ? juce::String() : ", tagged " + tags.joinIntoString (", ")) + ".");
+                                        + (catId.isNotEmpty() ? ", in " + Ucs::byCatId (catId)->describe() : torq::String())
+                                        + (tags.isEmpty() ? torq::String() : ", tagged " + tags.joinIntoString (", ")) + ".");
     }), true);
 }
 
 void MainComponent::askToStretchSelectedClip()
 {
-    auto* box = new juce::AlertWindow ("Stretch Clip", "The clip's new length, keeping its pitch.", juce::MessageBoxIconType::NoIcon);
-    box->addTextEditor ("percent", "100", "Length (% of now, " + juce::String (juce::roundToInt (TimeStretch::shortest * 100.0)) + " to "
-                                              + juce::String (juce::roundToInt (TimeStretch::longest * 100.0)) + ")");
+    auto* box = new torq::AlertWindow ("Stretch Clip", "The clip's new length, keeping its pitch.", torq::MessageBoxIconType::NoIcon);
+    box->addTextEditor ("percent", "100", "Length (% of now, " + torq::String (torq::roundToInt (TimeStretch::shortest * 100.0)) + " to "
+                                              + torq::String (torq::roundToInt (TimeStretch::longest * 100.0)) + ")");
     box->getTextEditor ("percent")->setInputRestrictions (6, ".0123456789");
-    box->addButton ("Stretch", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->addButton ("Stretch", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         const auto ratio = box->getTextEditorContents ("percent").getDoubleValue() / 100.0;
 
@@ -6246,12 +6288,12 @@ void MainComponent::askToStretchSelectedClip()
 
 void MainComponent::askToShiftSelectedClip()
 {
-    auto* box = new juce::AlertWindow ("Shift Clip Pitch", "The clip's pitch, keeping its length.", juce::MessageBoxIconType::NoIcon);
+    auto* box = new torq::AlertWindow ("Shift Clip Pitch", "The clip's pitch, keeping its length.", torq::MessageBoxIconType::NoIcon);
     box->addTextEditor ("semitones", "0", "Semitones (-12 to +12)");
     box->getTextEditor ("semitones")->setInputRestrictions (6, "-+.0123456789");
-    box->addButton ("Shift", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->addButton ("Shift", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         const auto semitones = box->getTextEditorContents ("semitones").getDoubleValue();
 
@@ -6268,7 +6310,7 @@ void MainComponent::askToShiftSelectedClip()
     }), true);
 }
 
-void MainComponent::processSelectedClip (const juce::String& action, const juce::String& suffix,
+void MainComponent::processSelectedClip (const torq::String& action, const torq::String& suffix,
                                          std::function<AudioDocument::Snapshot (const SessionClip&, const std::function<bool (float)>&)> process,
                                          bool keepEnd)
 {
@@ -6290,17 +6332,17 @@ void MainComponent::processSelectedClip (const juce::String& action, const juce:
 
     // Processed and written on a thread of its own, with a progress window and Cancel.
     const auto folder = recordingsFolder();
-    const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " " + suffix, ".wav", false);
+    const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " " + suffix, ".wav", false);
     const auto rate = state->sampleRate;
     auto stretched = std::make_shared<AudioDocument::Snapshot>();
     auto takes = std::make_shared<std::vector<SessionClip::Take>> (clip.takes.size());
-    auto error = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, action + ": " + clip.name + "...",
         [this, clip, process, rate, folder, file, stretched, takes, error, suffix] (const std::function<bool (float)>& progress)
         {
             // The active take, then each other take alike, from the part the clip plays.
-            const auto count = (float) juce::jmax ((size_t) 1, takes->size());
+            const auto count = (float) torq::jmax ((size_t) 1, takes->size());
             const auto share = [&progress, count] (int i) { return [&progress, count, i] (float p) { return progress (((float) i + p) / count); }; };
             *stretched = process (clip, share (0));
 
@@ -6326,8 +6368,8 @@ void MainComponent::processSelectedClip (const juce::String& action, const juce:
                 if (audio == nullptr)
                     return false;
 
-                const auto takeFile = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " " + suffix
-                                                                          + " Take " + juce::String (i + 1), ".wav", false);
+                const auto takeFile = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " " + suffix
+                                                                          + " Take " + torq::String (i + 1), ".wav", false);
                 *error = AudioFileIO::save (*audio, rate, takeFile, 32, engine.formatManager);
                 (*takes)[(size_t) i] = { takeFile, std::move (audio), 0 };
             }
@@ -6354,32 +6396,32 @@ void MainComponent::processSelectedClip (const juce::String& action, const juce:
 void MainComponent::chooseStemsFolder (bool folders)
 {
     const auto session = engine.session.getFile();
-    chooser = std::make_unique<juce::FileChooser> (folders ? "Export folder stems to" : "Export stems to", session != juce::File() ? session.getParentDirectory()
-                                                                                          : juce::File::getSpecialLocation (juce::File::userMusicDirectory));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this, folders] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> (folders ? "Export folder stems to" : "Export stems to", session != torq::File() ? session.getParentDirectory()
+                                                                                          : torq::File::getSpecialLocation (torq::File::userMusicDirectory));
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                          [this, folders] (const torq::FileChooser& fc)
                           {
                               const auto folder = fc.getResult();
 
-                              if (folder == juce::File())
+                              if (folder == torq::File())
                                   return;
 
                               // The time range if there is one, otherwise the whole session from its start.
                               const auto timeRange = multitrack.getTimeSelection();
                               const auto range = ! timeRange.isEmpty() ? timeRange
-                                                                       : juce::Range<juce::int64> (0, engine.session.getState()->getLength());
+                                                                       : torq::Range<torq::int64> (0, engine.session.getState()->getLength());
 
                               // Loudness: as mixed, or each stem given the one gain that brings the whole mix to a spec.
-                              auto* box = new juce::AlertWindow (folders ? "Export Folder Stems" : "Export Stems",
+                              auto* box = new torq::AlertWindow (folders ? "Export Folder Stems" : "Export Stems",
                                                                  "To a delivery spec, every stem gets the same gain: the one that brings the "
                                                                  "whole mix to the spec's loudness, so the stems still add up to that mix. "
                                                                  "No limiter is used, and the report says when the mix would need one.",
-                                                                 juce::MessageBoxIconType::NoIcon, this);
+                                                                 torq::MessageBoxIconType::NoIcon, this);
                               box->addComboBox ("loudness", loudnessChoices(), "Loudness");
                               box->getComboBoxComponent ("loudness")->setSelectedItemIndex (0);
-                              box->addButton ("Export", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                              box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-                              box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, folder, range, folders] (int result)
+                              box->addButton ("Export", 1, torq::KeyPress (torq::KeyPress::returnKey));
+                              box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+                              box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, folder, range, folders] (int result)
                               {
                                   if (result == 1)
                                       exportStems (folder, range, folders, loudnessChoice (box->getComboBoxComponent ("loudness")->getSelectedItemIndex()));
@@ -6390,24 +6432,24 @@ void MainComponent::chooseStemsFolder (bool folders)
 void MainComponent::chooseRegionsFolder()
 {
     const auto session = engine.session.getFile();
-    chooser = std::make_unique<juce::FileChooser> ("Export regions to", session != juce::File() ? session.getParentDirectory()
-                                                                                           : juce::File::getSpecialLocation (juce::File::userMusicDirectory));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Export regions to", session != torq::File() ? session.getParentDirectory()
+                                                                                           : torq::File::getSpecialLocation (torq::File::userMusicDirectory));
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              if (const auto folder = fc.getResult(); folder != juce::File())
+                              if (const auto folder = fc.getResult(); folder != torq::File())
                                   exportRegions (folder);
                           });
 }
 
-void MainComponent::exportRegions (const juce::File& folder)
+void MainComponent::exportRegions (const torq::File& folder)
 {
     const auto state = engine.session.getState();
     const auto rate = engine.session.getSampleRate();
-    const auto sessionName = engine.session.getFile() != juce::File() ? engine.session.getFile().getFileNameWithoutExtension()
-                                                                      : juce::String ("Session");
-    const auto regions = std::make_shared<const std::vector<std::pair<juce::Range<juce::int64>, juce::File>>> (Bounce::regionFiles (*state, sessionName, folder));
-    auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+    const auto sessionName = engine.session.getFile() != torq::File() ? engine.session.getFile().getFileNameWithoutExtension()
+                                                                      : torq::String ("Session");
+    const auto regions = std::make_shared<const std::vector<std::pair<torq::Range<torq::int64>, torq::File>>> (Bounce::regionFiles (*state, sessionName, folder));
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
     for (auto& track : state->tracks)
         if (auto xml = engine.getTrackEffects().createXml (track.id))
@@ -6416,8 +6458,8 @@ void MainComponent::exportRegions (const juce::File& folder)
     // Fresh plug-ins for each region, so none carries another's tail; kept until the job is
     // deleted on the message thread.
     auto inserts = std::make_shared<std::vector<std::unique_ptr<TrackEffects>>>();
-    auto errors = std::make_shared<juce::StringArray>();
-    auto warnings = std::make_shared<juce::String>();
+    auto errors = std::make_shared<torq::StringArray>();
+    auto warnings = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting regions...",
         [this, state, regions, effects, inserts, errors, warnings, rate] (const std::function<bool (float)>& progress)
@@ -6433,7 +6475,7 @@ void MainComponent::exportRegions (const juce::File& folder)
                 if (i == 0)
                     *warnings = missing;
 
-                juce::AudioBuffer<float> mix;
+                torq::AudioBuffer<float> mix;
                 const auto part = [&progress, i, count] (float p) { return progress (((float) i + p) / count); };
 
                 if (! OfflineRender::mixSession (*state, range, mix, inserts->back().get(), part))
@@ -6458,12 +6500,12 @@ void MainComponent::exportRegions (const juce::File& folder)
     commands.commandStatusChanged();
 }
 
-void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int64> range, bool folders, std::optional<Delivery::Spec> spec)
+void MainComponent::exportStems (const torq::File& folder, torq::Range<torq::int64> range, bool folders, std::optional<Delivery::Spec> spec)
 {
     const auto state = engine.session.getState();
     const auto rate = engine.session.getSampleRate();
-    const auto sessionName = engine.session.getFile() != juce::File() ? engine.session.getFile().getFileNameWithoutExtension()
-                                                                      : juce::String ("Session");
+    const auto sessionName = engine.session.getFile() != torq::File() ? engine.session.getFile().getFileNameWithoutExtension()
+                                                                      : torq::String ("Session");
     struct Stem
     {
         // Move only: MSVC's std::map isn't nothrow-movable, so without this a growing vector
@@ -6475,8 +6517,8 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
         Stem& operator= (const Stem&) = delete;
 
         std::shared_ptr<const SessionState> alone;
-        std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> effects;   // of each track and bus in it
-        juce::File file;
+        std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> effects;   // of each track and bus in it
+        torq::File file;
     };
 
     // A track alone, or a folder with what is in it.
@@ -6497,7 +6539,7 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
     }
 
     // To a delivery spec: the whole mix too, measured for the one gain they all get.
-    std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> mixEffects;
+    std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> mixEffects;
 
     if (spec.has_value())
         for (auto& t : state->tracks)
@@ -6508,9 +6550,9 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
 
     // Fresh plug-ins for each stem, kept until the job is deleted on the message thread.
     auto inserts = std::make_shared<std::vector<std::unique_ptr<TrackEffects>>>();
-    auto errors = std::make_shared<juce::StringArray>();
-    auto warnings = std::make_shared<juce::String>();
-    auto report = std::make_shared<juce::String>();
+    auto errors = std::make_shared<torq::StringArray>();
+    auto warnings = std::make_shared<torq::String>();
+    auto report = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting stems...",
         [this, state, stems, inserts, errors, warnings, report, mixChains, rate, range, spec, sessionName] (const std::function<bool (float)>& progress)
@@ -6522,7 +6564,7 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
             {
                 inserts->push_back (std::make_unique<TrackEffects>());
                 *warnings += OfflineRender::loadTrackEffects (*mixChains, engine.pluginFormatManager, rate, *inserts->back());
-                juce::AudioBuffer<float> mix;
+                torq::AudioBuffer<float> mix;
 
                 if (! OfflineRender::mixSession (*state, range, mix, inserts->back().get(), [&progress, count] (float p) { return progress (p / count); }))
                     return false;
@@ -6546,14 +6588,14 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
                 auto& stem = (*stems)[i];
                 inserts->push_back (std::make_unique<TrackEffects>());
                 *warnings += OfflineRender::loadTrackEffects (stem.effects, engine.pluginFormatManager, rate, *inserts->back());
-                juce::AudioBuffer<float> mix;
+                torq::AudioBuffer<float> mix;
                 const auto part = [&progress, i, count, first] (float p) { return progress ((first + (float) i + p) / count); };
 
                 if (! OfflineRender::mixSession (*stem.alone, range, mix, inserts->back().get(), part))
                     return false;
 
                 if (spec.has_value())
-                    mix.applyGain ((float) juce::Decibels::decibelsToGain (gainDb, -1000.0));
+                    mix.applyGain ((float) torq::Decibels::decibelsToGain (gainDb, -1000.0));
 
                 if (const auto error = AudioFileIO::save (*AudioEdits::fromBuffer (std::move (mix)), rate, stem.file, 32, engine.formatManager);
                     error.isNotEmpty())
@@ -6580,15 +6622,15 @@ void MainComponent::exportStems (const juce::File& folder, juce::Range<juce::int
 void MainComponent::saveSessionCopyWithAudio()
 {
     const auto current = engine.session.getFile();
-    const auto name = current != juce::File() ? current.getFileNameWithoutExtension() : juce::String ("Untitled");
-    chooser = std::make_unique<juce::FileChooser> ("Save a copy with audio, in a new folder",
-                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (name + " Copy"));
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    const auto name = current != torq::File() ? current.getFileNameWithoutExtension() : torq::String ("Untitled");
+    chooser = std::make_unique<torq::FileChooser> ("Save a copy with audio, in a new folder",
+                                                   torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile (name + " Copy"));
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               const auto folder = fc.getResult();
 
-                              if (folder == juce::File())
+                              if (folder == torq::File())
                                   return;
 
                               // A folder of its own: the session file and its Audio folder inside.
@@ -6598,10 +6640,10 @@ void MainComponent::saveSessionCopyWithAudio()
                                   return;
                               }
 
-                              juce::StringArray missing;
+                              torq::StringArray missing;
                               const auto file = folder.getChildFile (folder.getFileName() + ".tqsession");
                               const auto error = SessionCollect::save (*engine.session.getState(), file,
-                                                                       [this] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); }, missing);
+                                                                       [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); }, missing);
 
                               if (error.isNotEmpty())
                                   showError ("Save a Copy with Audio", error);
@@ -6614,25 +6656,25 @@ void MainComponent::saveSessionCopyWithAudio()
 void MainComponent::saveSessionAs (std::function<void (bool)> done)
 {
     const auto current = engine.session.getFile();
-    chooser = std::make_unique<juce::FileChooser> ("Save session",
-                                                   current != juce::File() ? current
-                                                                           : juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+    chooser = std::make_unique<torq::FileChooser> ("Save session",
+                                                   current != torq::File() ? current
+                                                                           : torq::File::getSpecialLocation (torq::File::userMusicDirectory)
                                                                                  .getChildFile ("Untitled.tqsession"),
                                                    "*.tqsession");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, done] (const juce::FileChooser& fc)
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, done] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                               {
                                   if (done != nullptr) done (false);
                                   return;
                               }
 
                               file = file.withFileExtension ("tqsession");
-                              const auto error = SessionFile::save (*engine.session.getState(), file, [this] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); });
+                              const auto error = SessionFile::save (*engine.session.getState(), file, [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); });
 
                               if (error.isNotEmpty())
                               {
@@ -6652,14 +6694,14 @@ void MainComponent::saveSessionAs (std::function<void (bool)> done)
 void MainComponent::chooseFilesForSession()
 {
     auto* preview = makeOpenPreview();
-    chooser = std::make_unique<juce::FileChooser> ("Import audio", engine.document.getFile().getParentDirectory(),
+    chooser = std::make_unique<torq::FileChooser> ("Import audio", engine.document.getFile().getParentDirectory(),
                                                    openWildcard());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this] (const juce::FileChooser& fc)
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const torq::FileChooser& fc)
                           {
                               engine.auditionFile ({});
-                              juce::StringArray paths;
+                              torq::StringArray paths;
 
                               for (auto& f : fc.getResults())
                                   paths.add (f.getFullPathName());
@@ -6681,7 +6723,7 @@ void MainComponent::toggleRecordNotes()
     const auto state = engine.session.getState();
     const auto track = multitrack.getSelectedTrack();
 
-    if (! multitrackMode || ! juce::isPositiveAndBelow (track, (int) state->tracks.size()) || ! state->tracks[(size_t) track].takesNoteClips())
+    if (! multitrackMode || ! torq::isPositiveAndBelow (track, (int) state->tracks.size()) || ! state->tracks[(size_t) track].takesNoteClips())
     {
         showError ("Record Notes", "Select an instrument track to record notes onto (Multitrack > Add Instrument Track... makes one).");
         return;
@@ -6705,7 +6747,7 @@ void MainComponent::finishRecordingNotes()
         return;
 
     auto& player = engine.getPlayer();
-    const auto end = juce::jmax (noteRecordStart + 1, player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor());
+    const auto end = torq::jmax (noteRecordStart + 1, player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor());
     const auto capture = engine.getLiveMidi().stopCapture (end);
     recordingNotes = false;
     commands.commandStatusChanged();
@@ -6738,7 +6780,7 @@ void MainComponent::transportFromController (ControlSurface::Transport t)
     }
 }
 
-void MainComponent::addMidiLearnMenu (juce::PopupMenu& menu, juce::uint32 trackId)
+void MainComponent::addMidiLearnMenu (torq::PopupMenu& menu, torq::uint32 trackId)
 {
     const auto state = engine.session.getState();
     const auto* t = state->findTrack (trackId);
@@ -6746,7 +6788,7 @@ void MainComponent::addMidiLearnMenu (juce::PopupMenu& menu, juce::uint32 trackI
     if (t == nullptr || midiLearn == nullptr)
         return;
 
-    juce::PopupMenu learn;
+    torq::PopupMenu learn;
     auto any = false;
 
     for (auto [kind, name] : { std::pair { MidiBinding::Kind::volume, "Volume" }, std::pair { MidiBinding::Kind::pan, "Pan" },
@@ -6756,7 +6798,7 @@ void MainComponent::addMidiLearnMenu (juce::PopupMenu& menu, juce::uint32 trackI
             continue;
 
         const MidiBinding::Target target { kind, trackId };
-        juce::String text (name);
+        torq::String text (name);
 
         for (auto& b : state->midiBindings)
             if (b.target == target)
@@ -6765,7 +6807,7 @@ void MainComponent::addMidiLearnMenu (juce::PopupMenu& menu, juce::uint32 trackI
                 any = true;
             }
 
-        learn.addItem (text + "...", [this, target, what = t->name + "'s " + juce::String (name).toLowerCase()] { startMidiLearn (target, what); });
+        learn.addItem (text + "...", [this, target, what = t->name + "'s " + torq::String (name).toLowerCase()] { startMidiLearn (target, what); });
     }
 
     learn.addSeparator();
@@ -6780,7 +6822,7 @@ void MainComponent::addMidiLearnMenu (juce::PopupMenu& menu, juce::uint32 trackI
     menu.addSubMenu ("MIDI Learn", learn);
 }
 
-void MainComponent::startMidiLearn (const MidiBinding::Target& target, const juce::String& what)
+void MainComponent::startMidiLearn (const MidiBinding::Target& target, const torq::String& what)
 {
     if (midiLearn == nullptr)
         return;
@@ -6791,12 +6833,12 @@ void MainComponent::startMidiLearn (const MidiBinding::Target& target, const juc
 
 void MainComponent::showControlSurfaceDialog()
 {
-    const auto inputs = juce::MidiInput::getAvailableDevices();
-    const auto outputs = juce::MidiOutput::getAvailableDevices();
+    const auto inputs = torq::MidiInput::getAvailableDevices();
+    const auto outputs = torq::MidiOutput::getAvailableDevices();
     auto* settings = appProperties.getUserSettings();
     const auto in = settings->getValue (surfaceInKey), out = settings->getValue (surfaceOutKey);
 
-    juce::StringArray inNames { "None" }, outNames { "None" };
+    torq::StringArray inNames { "None" }, outNames { "None" };
     int inIndex = 0, outIndex = 0;
 
     for (int i = 0; i < inputs.size(); ++i)
@@ -6811,25 +6853,25 @@ void MainComponent::showControlSurfaceDialog()
         outIndex = outputs[i].identifier == out ? i + 1 : outIndex;
     }
 
-    auto* window = new juce::AlertWindow ("Control Surface", "A Mackie Control surface, or one in its Mackie Control (MCU) mode: the MIDI port it "
-                                                             "sends on, and the one it listens on.", juce::MessageBoxIconType::NoIcon);
+    auto* window = new torq::AlertWindow ("Control Surface", "A Mackie Control surface, or one in its Mackie Control (MCU) mode: the MIDI port it "
+                                                             "sends on, and the one it listens on.", torq::MessageBoxIconType::NoIcon);
     window->addComboBox ("in", inNames, "From the surface");
     window->addComboBox ("out", outNames, "To the surface");
-    window->getComboBoxComponent ("in")->setSelectedItemIndex (inIndex, juce::dontSendNotification);
-    window->getComboBoxComponent ("out")->setSelectedItemIndex (outIndex, juce::dontSendNotification);
-    window->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    const juce::Component::SafePointer<MainComponent> safe (this);
+    window->getComboBoxComponent ("in")->setSelectedItemIndex (inIndex, torq::dontSendNotification);
+    window->getComboBoxComponent ("out")->setSelectedItemIndex (outIndex, torq::dontSendNotification);
+    window->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    const torq::Component::SafePointer<MainComponent> safe (this);
 
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, inputs, outputs] (int result)
+    window->enterModalState (true, torq::ModalCallbackFunction::create ([safe, window, inputs, outputs] (int result)
     {
         if (result != 1 || safe == nullptr || safe->surface == nullptr)
             return;
 
         const auto i = window->getComboBoxComponent ("in")->getSelectedItemIndex() - 1;
         const auto o = window->getComboBoxComponent ("out")->getSelectedItemIndex() - 1;
-        const auto inId = juce::isPositiveAndBelow (i, inputs.size()) ? inputs[i].identifier : juce::String();
-        const auto outId = juce::isPositiveAndBelow (o, outputs.size()) ? outputs[o].identifier : juce::String();
+        const auto inId = torq::isPositiveAndBelow (i, inputs.size()) ? inputs[i].identifier : torq::String();
+        const auto outId = torq::isPositiveAndBelow (o, outputs.size()) ? outputs[o].identifier : torq::String();
         auto* s = safe->appProperties.getUserSettings();
         s->setValue (surfaceInKey, inId);
         s->setValue (surfaceOutKey, outId);
@@ -6868,12 +6910,12 @@ void MainComponent::captureMidi()
 
 void MainComponent::chooseMidiFiles()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Import MIDI file", engine.document.getFile().getParentDirectory(), "*.mid;*.midi");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Import MIDI file", engine.document.getFile().getParentDirectory(), "*.mid;*.midi");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              juce::StringArray paths;
+                              torq::StringArray paths;
 
                               for (auto& f : fc.getResults())
                                   paths.add (f.getFullPathName());
@@ -6883,16 +6925,16 @@ void MainComponent::chooseMidiFiles()
                           });
 }
 
-void MainComponent::importMidiFiles (const juce::StringArray& files, juce::int64 frame)
+void MainComponent::importMidiFiles (const torq::StringArray& files, torq::int64 frame)
 {
     auto next = *engine.session.getState();
-    juce::StringArray errors;
+    torq::StringArray errors;
     int added = 0;
-    juce::uint32 first = 0;
+    torq::uint32 first = 0;
 
     for (auto& path : files)
     {
-        auto imported = MidiIn::importFile (juce::File (path), next.sampleRate);
+        auto imported = MidiIn::importFile (torq::File (path), next.sampleRate);
 
         if (imported.error.isNotEmpty())
         {
@@ -6904,7 +6946,7 @@ void MainComponent::importMidiFiles (const juce::StringArray& files, juce::int64
         {
             auto& track = next.addInstrumentTrack();
             track.name = clip.name;
-            clip.position = juce::jmax ((juce::int64) 0, frame);
+            clip.position = torq::jmax ((torq::int64) 0, frame);
 
             if (const auto id = SessionEdits::addNoteClip (next, track.id, std::move (clip)); id != 0)
             {
@@ -6916,7 +6958,7 @@ void MainComponent::importMidiFiles (const juce::StringArray& files, juce::int64
 
     if (added > 0)
     {
-        engine.session.apply (std::move (next), added == 1 ? "Import MIDI" : "Import " + juce::String (added) + " MIDI Tracks");
+        engine.session.apply (std::move (next), added == 1 ? "Import MIDI" : "Import " + torq::String (added) + " MIDI Tracks");
         multitrack.selectNoteClip (first);
     }
 
@@ -6924,17 +6966,17 @@ void MainComponent::importMidiFiles (const juce::StringArray& files, juce::int64
         showError ("Import MIDI File", errors.joinIntoString ("\n"));
 }
 
-juce::int64 MainComponent::addFilesToSession (const juce::StringArray& files, int track, juce::int64 frame)
+torq::int64 MainComponent::addFilesToSession (const torq::StringArray& files, int track, torq::int64 frame)
 {
     auto next = *engine.session.getState();
-    juce::StringArray errors;
+    torq::StringArray errors;
     int added = 0;
-    juce::int64 firstEnd = -1;
-    juce::StringArray midiFiles;
+    torq::int64 firstEnd = -1;
+    torq::StringArray midiFiles;
 
     for (auto& path : files)
     {
-        const juce::File file (path);
+        const torq::File file (path);
 
         // MIDI files go in as note clips, after the audio.
         if (file.hasFileExtension ("mid;midi"))
@@ -6954,7 +6996,7 @@ juce::int64 MainComponent::addFilesToSession (const juce::StringArray& files, in
         // An empty session takes the first file's rate; later files are converted to it.
         if (next.getLength() == 0 && added == 0)
             next.sampleRate = loaded.sampleRate;
-        else if (! juce::exactlyEqual (loaded.sampleRate, next.sampleRate))
+        else if (! torq::exactlyEqual (loaded.sampleRate, next.sampleRate))
             loaded.snapshot = SampleRateConverter::convert (*loaded.snapshot, loaded.sampleRate, next.sampleRate);
 
         // The first file goes on the track it was dropped on; the rest on new tracks.
@@ -6968,7 +7010,7 @@ juce::int64 MainComponent::addFilesToSession (const juce::StringArray& files, in
     if (added > 0)
     {
         engine.getPlayer().pause();
-        engine.session.apply (std::move (next), added == 1 ? "Import Audio" : "Import " + juce::String (added) + " Files");
+        engine.session.apply (std::move (next), added == 1 ? "Import Audio" : "Import " + torq::String (added) + " Files");
         setMultitrack (true);
     }
 
@@ -6984,9 +7026,9 @@ juce::int64 MainComponent::addFilesToSession (const juce::StringArray& files, in
     return firstEnd;
 }
 
-void MainComponent::addOpenFileToSession (int index, int track, juce::int64 frame)
+void MainComponent::addOpenFileToSession (int index, int track, torq::int64 frame)
 {
-    if (! juce::isPositiveAndBelow (index, openFiles.size()))
+    if (! torq::isPositiveAndBelow (index, openFiles.size()))
         return;
 
     if (! openFiles.documentAt (index).hasAudio())
@@ -7005,7 +7047,7 @@ void MainComponent::addOpenFileToSession (int index, int track, juce::int64 fram
     setMultitrack (true);
 }
 
-void MainComponent::openDocument (const juce::File& file)
+void MainComponent::openDocument (const torq::File& file)
 {
     if (! file.existsAsFile())
         return;
@@ -7024,10 +7066,10 @@ void MainComponent::openDocument (const juce::File& file)
         openFile (file);
 }
 
-void MainComponent::openDocuments (const juce::Array<juce::File>& chosen)
+void MainComponent::openDocuments (const torq::Array<torq::File>& chosen)
 {
-    juce::Array<juce::File> audio;
-    juce::File sequence;
+    torq::Array<torq::File> audio;
+    torq::File sequence;
 
     for (auto& file : chosen)
     {
@@ -7053,7 +7095,7 @@ void MainComponent::openDocuments (const juce::Array<juce::File>& chosen)
 
     // A sequence opens in the Sequencer (a factory preset as a new copy), as Edit in Sequencer
     // does; a kit goes into the session at the cursor, as a double-click in the library puts it.
-    if (sequence != juce::File())
+    if (sequence != torq::File())
         editInSequencer (sequence);
 
     if (audio.isEmpty())
@@ -7067,7 +7109,7 @@ void MainComponent::openDocuments (const juce::Array<juce::File>& chosen)
 
     // All but the last are read and set aside unseen, so each is fitted to the window when first
     // shown; the one showing now keeps its place. The ones that can't be read are listed once.
-    juce::StringArray errors;
+    torq::StringArray errors;
     auto opened = 0;
     auto showingUnseen = false;   // the editor holds a file adopted here that hasn't been laid out yet
     stopPreview();
@@ -7107,10 +7149,10 @@ void MainComponent::openDocuments (const juce::Array<juce::File>& chosen)
     }
 
     if (! errors.isEmpty())
-        showError (errors.size() == 1 ? juce::String ("Can't open file") : juce::String ("Can't open some files"), errors.joinIntoString ("\n"));
+        showError (errors.size() == 1 ? torq::String ("Can't open file") : torq::String ("Can't open some files"), errors.joinIntoString ("\n"));
 }
 
-void MainComponent::openFile (const juce::File& file)
+void MainComponent::openFile (const torq::File& file)
 {
     if (isRecording())
         return;
@@ -7160,7 +7202,7 @@ void MainComponent::switchToFile (int index)
 
 void MainComponent::closeFile (int index)
 {
-    if (isRecording() || ! juce::isPositiveAndBelow (index, openFiles.size()))
+    if (isRecording() || ! torq::isPositiveAndBelow (index, openFiles.size()))
         return;
 
     const auto finish = [this]
@@ -7209,13 +7251,13 @@ void MainComponent::confirmAllFiles (std::function<void()> proceed, int from)
     proceed();
 }
 
-void MainComponent::noteRecent (const juce::File& file)
+void MainComponent::noteRecent (const torq::File& file)
 {
     RecentFiles::note (recentFiles, file, *appProperties.getUserSettings());
     menuItemsChanged();
 }
 
-void MainComponent::setTheme (const juce::String& theme, const juce::String& accentName, const juce::String& waveformName)
+void MainComponent::setTheme (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName)
 {
     auto* settings = appProperties.getUserSettings();
 
@@ -7233,9 +7275,9 @@ void MainComponent::setTheme (const juce::String& theme, const juce::String& acc
     menuItemsChanged();
 }
 
-juce::String MainComponent::lookAccent()
+torq::String MainComponent::lookAccent()
 {
-    const auto own = workspaces != nullptr ? workspaces->current().accent : juce::String();
+    const auto own = workspaces != nullptr ? workspaces->current().accent : torq::String();
     return Theme::accentNames().contains (own) ? own : appProperties.getUserSettings()->getValue (accentKey, "Blue");
 }
 
@@ -7247,36 +7289,36 @@ void MainComponent::applyLook()
 
 void MainComponent::menuItemSelected (int menuItemId, int)
 {
-    if (const auto themes = Theme::themeNames(); juce::isPositiveAndBelow (menuItemId - themeBaseId, themes.size()))
+    if (const auto themes = Theme::themeNames(); torq::isPositiveAndBelow (menuItemId - themeBaseId, themes.size()))
     {
         setTheme (themes[menuItemId - themeBaseId], appProperties.getUserSettings()->getValue (accentKey, "Blue"),
                   appProperties.getUserSettings()->getValue (waveformColourKey, "Theme"));
         return;
     }
 
-    if (const auto accents = Theme::accentNames(); juce::isPositiveAndBelow (menuItemId - accentBaseId, accents.size()))
+    if (const auto accents = Theme::accentNames(); torq::isPositiveAndBelow (menuItemId - accentBaseId, accents.size()))
     {
         setTheme (Theme::current().name, accents[menuItemId - accentBaseId], appProperties.getUserSettings()->getValue (waveformColourKey, "Theme"));
         return;
     }
 
-    if (const auto waveforms = Theme::waveformNames(); juce::isPositiveAndBelow (menuItemId - waveformColourBaseId, waveforms.size()))
+    if (const auto waveforms = Theme::waveformNames(); torq::isPositiveAndBelow (menuItemId - waveformColourBaseId, waveforms.size()))
     {
         setTheme (Theme::current().name, appProperties.getUserSettings()->getValue (accentKey, "Blue"), waveforms[menuItemId - waveformColourBaseId]);
         return;
     }
 
-    if (juce::isPositiveAndBelow (menuItemId - midiClockBaseId, 65))
+    if (torq::isPositiveAndBelow (menuItemId - midiClockBaseId, 65))
     {
-        const auto outputs = juce::MidiOutput::getAvailableDevices();
+        const auto outputs = torq::MidiOutput::getAvailableDevices();
         const auto index = menuItemId - midiClockBaseId - 1;
-        const auto port = juce::isPositiveAndBelow (index, outputs.size()) ? outputs[index].identifier : juce::String();
+        const auto port = torq::isPositiveAndBelow (index, outputs.size()) ? outputs[index].identifier : torq::String();
         engine.setMidiClockPort (port);
         appProperties.getUserSettings()->setValue (midiClockKey, port);
         return;
     }
 
-    if (juce::isPositiveAndBelow (menuItemId - sceneBaseId, maxSceneItems))
+    if (torq::isPositiveAndBelow (menuItemId - sceneBaseId, maxSceneItems))
     {
         auto next = *engine.session.getState();
         const auto index = (size_t) (menuItemId - sceneBaseId);
@@ -7287,29 +7329,29 @@ void MainComponent::menuItemSelected (int menuItemId, int)
         return;
     }
 
-    if (juce::isPositiveAndBelow (menuItemId - gridSizeBaseId, MultitrackView::gridSizeNames().size()))
+    if (torq::isPositiveAndBelow (menuItemId - gridSizeBaseId, MultitrackView::gridSizeNames().size()))
     {
         multitrack.setGridSize ((MultitrackView::GridSize) (menuItemId - gridSizeBaseId));
         appProperties.getUserSettings()->setValue (gridSizeKey, menuItemId - gridSizeBaseId);
         return;
     }
 
-    if (const auto accents = Theme::accentNames(); juce::isPositiveAndBelow (menuItemId - workspaceAccentBaseId, accents.size() + 1))
+    if (const auto accents = Theme::accentNames(); torq::isPositiveAndBelow (menuItemId - workspaceAccentBaseId, accents.size() + 1))
     {
-        workspaces->setAccent (menuItemId == workspaceAccentBaseId ? juce::String() : accents[menuItemId - workspaceAccentBaseId - 1]);
+        workspaces->setAccent (menuItemId == workspaceAccentBaseId ? torq::String() : accents[menuItemId - workspaceAccentBaseId - 1]);
         layoutChanged();
         applyLook();
         menuItemsChanged();
         return;
     }
 
-    if (juce::isPositiveAndBelow (menuItemId - workspaceBaseId, (int) workspaces->all().size()))
+    if (torq::isPositiveAndBelow (menuItemId - workspaceBaseId, (int) workspaces->all().size()))
     {
         selectWorkspace (workspaces->all()[(size_t) (menuItemId - workspaceBaseId)].name);
         return;
     }
 
-    if (juce::isPositiveAndBelow (menuItemId - fadeShapeBaseId, (int) FadeShapes::all.size()))
+    if (torq::isPositiveAndBelow (menuItemId - fadeShapeBaseId, (int) FadeShapes::all.size()))
     {
         fadeShape = FadeShapes::all[(size_t) (menuItemId - fadeShapeBaseId)];
         saveSettings();
@@ -7324,7 +7366,7 @@ void MainComponent::menuItemSelected (int menuItemId, int)
         return;
     }
 
-    if (! juce::isPositiveAndBelow (menuItemId - recentBaseId, recentFiles.getNumFiles()))
+    if (! torq::isPositiveAndBelow (menuItemId - recentBaseId, recentFiles.getNumFiles()))
         return;
 
     const auto file = recentFiles.getFile (menuItemId - recentBaseId);
@@ -7344,19 +7386,19 @@ AuditionPreview* MainComponent::makeOpenPreview()
     chooser.reset();   // the last panel lets go of its preview first
     auto* settings = appProperties.getUserSettings();
     openPreview = std::make_unique<AuditionPreview> (engine.formatManager,
-                                                     AuditionPreview::Player { [this] (const juce::File& f) { return engine.auditionFile (f); },
+                                                     AuditionPreview::Player { [this] (const torq::File& f) { return engine.auditionFile (f); },
                                                                                [this] { return engine.getPlayer().isAuditioning(); } },
                                                      settings->getBoolValue (openPreviewKey, false));
     openPreview->onPreviewChanged = [settings] (bool on) { settings->setValue (openPreviewKey, on); };
     return openPreview.get();
 }
 
-juce::String MainComponent::openWildcard()
+torq::String MainComponent::openWildcard()
 {
     auto wildcard = engine.formatManager.getWildcardForAllFormats();
 
     // With ffmpeg installed, the formats it reads too.
-    if (Ffmpeg::find() != juce::File())
+    if (Ffmpeg::find() != torq::File())
         for (const auto& e : Ffmpeg::importExtensions())
             if (! wildcard.containsIgnoreCase ("*." + e + ";") && ! wildcard.endsWithIgnoreCase ("*." + e))
                 wildcard << ";*." << e;
@@ -7368,11 +7410,11 @@ void MainComponent::chooseFile()
 {
     auto* preview = makeOpenPreview();
     // Audio files, and sessions and projects (each opened as such by openDocuments).
-    chooser = std::make_unique<juce::FileChooser> ("Open audio file, session or project", engine.document.getFile().getParentDirectory(),
+    chooser = std::make_unique<torq::FileChooser> ("Open audio file, session or project", engine.document.getFile().getParentDirectory(),
                                                    RecentFiles::openPatterns (openWildcard(), Project::extension));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this] (const juce::FileChooser& fc)
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const torq::FileChooser& fc)
                           {
                               engine.auditionFile ({});
                               openDocuments (fc.getResults());
@@ -7402,9 +7444,9 @@ void MainComponent::saveAs (std::function<void (bool)> done)
     auto& doc = engine.document;
     const auto suggested = doc.getFile().withFileExtension (doc.getFile().hasFileExtension ("mp3;ogg") ? "wav" : doc.getFile().getFileExtension());
 
-    askForAudioTarget ("Save As", suggested, [this, done] (const juce::File& file, int depth, bool throughRack)
+    askForAudioTarget ("Save As", suggested, [this, done] (const torq::File& file, int depth, bool throughRack)
     {
-        if (file == juce::File())
+        if (file == torq::File())
         {
             if (done != nullptr) done (false);
             return;
@@ -7427,9 +7469,9 @@ void MainComponent::saveSelectionAs()
     const auto& doc = engine.document;
     const auto suggested = doc.getFile().getSiblingFile (doc.getFile().getFileNameWithoutExtension() + " selection").withFileExtension ("wav");
 
-    askForAudioTarget ("Save Selection As", suggested, [this, sel] (const juce::File& file, int depth, bool throughRack)
+    askForAudioTarget ("Save Selection As", suggested, [this, sel] (const torq::File& file, int depth, bool throughRack)
     {
-        if (file == juce::File())
+        if (file == torq::File())
             return;
 
         withSourceForWriting (throughRack, [this, sel, file, depth] (AudioDocument::Snapshot source)
@@ -7455,37 +7497,37 @@ void MainComponent::samplerFromSelection()
 
     const auto snapshot = doc.getSnapshot();
     const auto sel = waveform.getSelection();
-    const auto part = sel.isEmpty() ? juce::Range<juce::int64> (0, snapshot->getNumFrames()) : sel;
-    const auto name = (doc.getFile() != juce::File() ? doc.getFile().getFileNameWithoutExtension() : juce::String ("Untitled")) + (sel.isEmpty() ? "" : " selection");
+    const auto part = sel.isEmpty() ? torq::Range<torq::int64> (0, snapshot->getNumFrames()) : sel;
+    const auto name = (doc.getFile() != torq::File() ? doc.getFile().getFileNameWithoutExtension() : torq::String ("Untitled")) + (sel.isEmpty() ? "" : " selection");
 
     // A saved file as it stands is sampled where it is, the selection as the part played.
     if (doc.getFile().existsAsFile() && ! doc.isDirty())
     {
-        addSamplerTrack ({ doc.getFile(), sel.isEmpty() ? juce::Range<juce::int64>() : part, name }, false, 0, 0);
+        addSamplerTrack ({ doc.getFile(), sel.isEmpty() ? torq::Range<torq::int64>() : part, name }, false, 0, 0);
         return;
     }
 
     if ((double) part.getLength() / doc.getSampleRate() > Sampler::longestSampleSeconds)
     {
-        showError ("New Sampler Track from Selection", "A sample can be up to " + juce::String (juce::roundToInt (Sampler::longestSampleSeconds / 60.0))
+        showError ("New Sampler Track from Selection", "A sample can be up to " + torq::String (torq::roundToInt (Sampler::longestSampleSeconds / 60.0))
                                                            + " minutes long: samples are held in memory, not played from disk. Select less.");
         return;
     }
 
     // Anything else is written into the Samples folder first, with the markers inside it.
-    juce::AudioBuffer<float> audio (juce::jmin (2, snapshot->getNumChannels()), (int) part.getLength());
+    torq::AudioBuffer<float> audio (torq::jmin (2, snapshot->getNumChannels()), (int) part.getLength());
     snapshot->read (audio, 0, part.getStart(), (int) part.getLength());
     Markers markers;
 
     for (auto m : doc.getMarkers())
         if (m.start >= part.getStart() && m.start < part.getEnd())
         {
-            m.length = juce::jmin (m.length, part.getEnd() - m.start);
+            m.length = torq::jmin (m.length, part.getEnd() - m.start);
             m.start -= part.getStart();
             markers.push_back (m);
         }
 
-    juce::String error;
+    torq::String error;
 
     if (const auto sound = SamplerTrack::written (audio, doc.getSampleRate(), name, markers, error))
         addSamplerTrack (*sound, false, 0, 0);
@@ -7493,7 +7535,7 @@ void MainComponent::samplerFromSelection()
         showError ("New Sampler Track from Selection", error);
 }
 
-void MainComponent::addSamplerTrack (const SamplerTrack::Sound& sound, bool slices, juce::int64 position, juce::uint32 fromClip)
+void MainComponent::addSamplerTrack (const SamplerTrack::Sound& sound, bool slices, torq::int64 position, torq::uint32 fromClip)
 {
     const auto title = slices ? "Slice to Sampler Track" : "New Sampler Track";
     const auto made = SamplerTrack::make (sound, slices);
@@ -7515,7 +7557,7 @@ void MainComponent::addSamplerTrack (const SamplerTrack::Sound& sound, bool slic
 
     engine.session.apply (std::move (next), title);
     engine.session.markEffectsChanged();
-    engine.loadTrackEffects ({ { placed.trackId, made.effects } }, [this, trackId = placed.trackId, heading = juce::String (title)] (const juce::String& errors)
+    engine.loadTrackEffects ({ { placed.trackId, made.effects } }, [this, trackId = placed.trackId, heading = torq::String (title)] (const torq::String& errors)
     {
         engine.session.sendChangeMessage();   // the track header shows the instrument
 
@@ -7529,17 +7571,17 @@ void MainComponent::addSamplerTrack (const SamplerTrack::Sound& sound, bool slic
 void MainComponent::chooseFileRegionsFolder (bool betweenMarkers)
 {
     const auto file = engine.document.getFile();
-    chooser = std::make_unique<juce::FileChooser> (betweenMarkers ? "Save pieces to" : "Save regions to", file != juce::File() ? file.getParentDirectory()
-                                                                                          : juce::File::getSpecialLocation (juce::File::userMusicDirectory));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this, betweenMarkers] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> (betweenMarkers ? "Save pieces to" : "Save regions to", file != torq::File() ? file.getParentDirectory()
+                                                                                          : torq::File::getSpecialLocation (torq::File::userMusicDirectory));
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                          [this, betweenMarkers] (const torq::FileChooser& fc)
                           {
-                              if (const auto folder = fc.getResult(); folder != juce::File())
+                              if (const auto folder = fc.getResult(); folder != torq::File())
                                   saveFileRegions (folder, betweenMarkers);
                           });
 }
 
-void MainComponent::saveFileRegions (const juce::File& folder, bool betweenMarkers)
+void MainComponent::saveFileRegions (const torq::File& folder, bool betweenMarkers)
 {
     if (backgroundJob != nullptr)
         return;
@@ -7551,17 +7593,17 @@ void MainComponent::saveFileRegions (const juce::File& folder, bool betweenMarke
     });
 }
 
-void MainComponent::saveFileRegionsFrom (AudioDocument::Snapshot snapshot, const juce::File& folder, bool betweenMarkers)
+void MainComponent::saveFileRegionsFrom (AudioDocument::Snapshot snapshot, const torq::File& folder, bool betweenMarkers)
 {
     const auto& doc = engine.document;
     const auto markers = doc.getMarkers();
     const auto rate = doc.getSampleRate();
-    const auto name = doc.getFile() != juce::File() ? doc.getFile().getFileNameWithoutExtension() : juce::String ("Untitled");
+    const auto name = doc.getFile() != torq::File() ? doc.getFile().getFileNameWithoutExtension() : torq::String ("Untitled");
     const auto regions = Bounce::regionFiles (betweenMarkers ? MarkerEdits::piecesBetweenPoints (markers, snapshot->getNumFrames()) : markers, name, folder);
-    const auto title = juce::String (betweenMarkers ? "Save Pieces Between Markers As" : "Save Each Region As");
+    const auto title = torq::String (betweenMarkers ? "Save Pieces Between Markers As" : "Save Each Region As");
     const auto depths = AudioFileIO::bitDepthsFor (folder.getChildFile ("x.wav"), engine.formatManager);
     const auto depth = depths.contains (doc.getSourceBitDepth()) ? doc.getSourceBitDepth() : 32;
-    auto errors = std::make_shared<juce::StringArray>();
+    auto errors = std::make_shared<torq::StringArray>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, betweenMarkers ? "Saving pieces..." : "Saving regions...",
         [this, snapshot, markers, rate, regions, depth, errors] (const std::function<bool (float)>& progress)
@@ -7597,14 +7639,14 @@ void MainComponent::exportLossy()
         return;
 
     const auto selection = waveform.getSelection();
-    const auto base = doc.getFile() != juce::File() ? doc.getFile() : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Untitled");
-    chooser = std::make_unique<juce::FileChooser> ("Export as MP3 or AAC", base.withFileExtension ("mp3"), "*.mp3;*.m4a");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, selection] (const juce::FileChooser& fc)
+    const auto base = doc.getFile() != torq::File() ? doc.getFile() : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Untitled");
+    chooser = std::make_unique<torq::FileChooser> ("Export as MP3 or AAC", base.withFileExtension ("mp3"), "*.mp3;*.m4a");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, selection] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                                   return;
 
                               if (! LossyFiles::isLossy (file))
@@ -7614,40 +7656,40 @@ void MainComponent::exportLossy()
                           });
 }
 
-void MainComponent::askLossySettings (const juce::File& file, juce::Range<juce::int64> selection)
+void MainComponent::askLossySettings (const torq::File& file, torq::Range<torq::int64> selection)
 {
     const auto kind = LossyFiles::kindFor (file);
     const auto isMp3 = kind == LossyFiles::Kind::mp3;
     const auto& doc = engine.document;
     std::vector<LossyFiles::Settings> choices;
-    juce::StringArray names;
+    torq::StringArray names;
 
     if (isMp3)
         for (auto q : { 0, 2, 4 })
         {
             choices.push_back ({ kind, 0, true, q });
-            names.add ("Variable, V" + juce::String (q) + (q == 0 ? " (best)" : ""));
+            names.add ("Variable, V" + torq::String (q) + (q == 0 ? " (best)" : ""));
         }
 
     for (auto kbps : LossyFiles::bitRates())
     {
         choices.push_back ({ kind, kbps });
-        names.add ((isMp3 ? "Constant, " : "") + juce::String (kbps) + " kbps");
+        names.add ((isMp3 ? "Constant, " : "") + torq::String (kbps) + " kbps");
     }
 
     const auto rate = doc.getSampleRate();
     const auto written = LossyFiles::outputRate (rate);
-    juce::String about = (isMp3 ? "MP3" : "AAC") + juce::String (" file: ") + file.getFileName() + ".";
+    torq::String about = (isMp3 ? "MP3" : "AAC") + torq::String (" file: ") + file.getFileName() + ".";
 
-    if (! juce::exactlyEqual (written, rate))
-        about << "\nWritten at " << juce::String (written / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") << " kHz.";
+    if (! torq::exactlyEqual (written, rate))
+        about << "\nWritten at " << torq::String (written / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") << " kHz.";
 
     if (! doc.getMarkers().empty())
         about << "\nMarkers are not kept.";
 
-    auto* box = new juce::AlertWindow ("Export as MP3 or AAC", about, juce::MessageBoxIconType::NoIcon);
+    auto* box = new torq::AlertWindow ("Export as MP3 or AAC", about, torq::MessageBoxIconType::NoIcon);
     box->addComboBox ("quality", names, isMp3 ? "Bit rate" : "Average bit rate");
-    box->getComboBoxComponent ("quality")->setSelectedItemIndex (juce::jlimit (0, names.size() - 1, isMp3 ? lossyMp3Choice : lossyAacChoice));
+    box->getComboBoxComponent ("quality")->setSelectedItemIndex (torq::jlimit (0, names.size() - 1, isMp3 ? lossyMp3Choice : lossyAacChoice));
 
     if (! selection.isEmpty())
     {
@@ -7656,10 +7698,10 @@ void MainComponent::askLossySettings (const juce::File& file, juce::Range<juce::
     }
 
     const auto throughRack = rackSwitchFor (*box);
-    box->addButton ("Export", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Export", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, file, selection, choices, isMp3, throughRack] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, file, selection, choices, isMp3, throughRack] (int result)
     {
         if (result != 1 || backgroundJob != nullptr)
             return;
@@ -7678,7 +7720,7 @@ void MainComponent::askLossySettings (const juce::File& file, juce::Range<juce::
             const auto& d = engine.document;
             const auto snapshot = onlySelection ? AudioEdits::crop (*source, selection.getStart(), selection.getEnd()) : source;
             const auto sampleRate = d.getSampleRate();
-            auto error = std::make_shared<juce::String>();
+            auto error = std::make_shared<torq::String>();
             const auto info = d.getInfo();
 
             backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting...",
@@ -7698,14 +7740,14 @@ void MainComponent::askLossySettings (const juce::File& file, juce::Range<juce::
     }), true);
 }
 
-std::shared_ptr<juce::ToggleButton> MainComponent::rackSwitchFor (juce::AlertWindow& box)
+std::shared_ptr<torq::ToggleButton> MainComponent::rackSwitchFor (torq::AlertWindow& box)
 {
     if (! isRackHeard() || renderJob != nullptr)
         return nullptr;
 
-    auto toggle = std::make_shared<juce::ToggleButton> ("Through the effects rack, as it plays");
+    auto toggle = std::make_shared<torq::ToggleButton> ("Through the effects rack, as it plays");
     toggle->setSize (300, 24);
-    toggle->setToggleState (true, juce::dontSendNotification);
+    toggle->setToggleState (true, torq::dontSendNotification);
     box.addCustomComponent (toggle.get());
     return toggle;
 }
@@ -7719,7 +7761,7 @@ void MainComponent::exportWithFfmpeg()
 
     const auto ffmpeg = Ffmpeg::find();
 
-    if (ffmpeg == juce::File())
+    if (ffmpeg == torq::File())
     {
         showError ("Export with ffmpeg", "This needs ffmpeg, which isn't installed. With Homebrew: brew install ffmpeg");
         return;
@@ -7727,12 +7769,12 @@ void MainComponent::exportWithFfmpeg()
 
     const auto selection = waveform.getSelection();
     const auto& targets = Ffmpeg::targets();
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (const auto& t : targets)
         names.add (t.name + " (." + t.extension + ")");
 
-    auto* box = new juce::AlertWindow ("Export with ffmpeg", "Written by " + ffmpeg.getFullPathName() + ".", juce::MessageBoxIconType::NoIcon);
+    auto* box = new torq::AlertWindow ("Export with ffmpeg", "Written by " + ffmpeg.getFullPathName() + ".", torq::MessageBoxIconType::NoIcon);
     box->addComboBox ("format", names, "Format");
     box->addComboBox ("rate", {}, "Bit rate");
     auto* format = box->getComboBoxComponent ("format");
@@ -7740,19 +7782,19 @@ void MainComponent::exportWithFfmpeg()
 
     format->onChange = [format, bitRate, &targets]
     {
-        const auto& t = targets[(size_t) juce::jmax (0, format->getSelectedItemIndex())];
-        bitRate->clear (juce::dontSendNotification);
+        const auto& t = targets[(size_t) torq::jmax (0, format->getSelectedItemIndex())];
+        bitRate->clear (torq::dontSendNotification);
 
         for (auto kbps : t.bitRates)
-            bitRate->addItem (juce::String (kbps) + " kbps", kbps);
+            bitRate->addItem (torq::String (kbps) + " kbps", kbps);
 
         if (! t.hasBitRate)
             bitRate->addItem ("Lossless", 1);
 
-        bitRate->setSelectedId (t.hasBitRate ? t.defaultBitRate : 1, juce::dontSendNotification);
+        bitRate->setSelectedId (t.hasBitRate ? t.defaultBitRate : 1, torq::dontSendNotification);
         bitRate->setEnabled (t.hasBitRate);
     };
-    format->setSelectedItemIndex (juce::jlimit (0, (int) targets.size() - 1, ffmpegTargetChoice), juce::sendNotificationSync);
+    format->setSelectedItemIndex (torq::jlimit (0, (int) targets.size() - 1, ffmpegTargetChoice), torq::sendNotificationSync);
 
     if (! selection.isEmpty())
     {
@@ -7761,10 +7803,10 @@ void MainComponent::exportWithFfmpeg()
     }
 
     const auto throughRack = rackSwitchFor (*box);
-    box->addButton ("Export...", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Export...", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, ffmpeg, selection, throughRack] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, ffmpeg, selection, throughRack] (int result)
     {
         if (result != 1)
             return;
@@ -7775,15 +7817,15 @@ void MainComponent::exportWithFfmpeg()
         const auto onlySelection = ! selection.isEmpty() && box->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
         const auto viaRack = throughRack != nullptr && throughRack->getToggleState();
         const auto& d = engine.document;
-        const auto base = d.getFile() != juce::File() ? d.getFile() : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Untitled");
+        const auto base = d.getFile() != torq::File() ? d.getFile() : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Untitled");
 
-        chooser = std::make_unique<juce::FileChooser> ("Export as " + target.name, base.withFileExtension (target.extension), "*." + target.extension);
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, ffmpeg, target, kbps, onlySelection, selection, viaRack] (const juce::FileChooser& fc)
+        chooser = std::make_unique<torq::FileChooser> ("Export as " + target.name, base.withFileExtension (target.extension), "*." + target.extension);
+        chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::warnAboutOverwriting,
+                              [this, ffmpeg, target, kbps, onlySelection, selection, viaRack] (const torq::FileChooser& fc)
         {
             auto file = fc.getResult();
 
-            if (file == juce::File() || backgroundJob != nullptr)
+            if (file == torq::File() || backgroundJob != nullptr)
                 return;
 
             file = file.withFileExtension (target.extension);
@@ -7796,13 +7838,13 @@ void MainComponent::exportWithFfmpeg()
                 const auto& current = engine.document;
                 const auto snapshot = onlySelection ? AudioEdits::crop (*source, selection.getStart(), selection.getEnd()) : source;
                 const auto sampleRate = current.getSampleRate();
-                auto error = std::make_shared<juce::String>();
+                auto error = std::make_shared<torq::String>();
                 const auto info = current.getInfo();
 
                 backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting with ffmpeg...",
                     [this, snapshot, sampleRate, ffmpeg, file, target, kbps, error, info] (const std::function<bool (float)>& progress)
                     {
-                        juce::TemporaryFile wav (".wav");
+                        torq::TemporaryFile wav (".wav");
                         *error = AudioFileIO::save (*snapshot, sampleRate, wav.getFile(), 32, engine.formatManager);
 
                         if (error->isEmpty() && progress (0.3f))
@@ -7826,24 +7868,24 @@ namespace
 {
     /** The File Info dialog's cover: a thumbnail, its size and type, and buttons to choose an image or
         remove it. */
-    class CoverPicker final : public juce::Component
+    class CoverPicker final : public torq::Component
     {
     public:
-        explicit CoverPicker (std::shared_ptr<const juce::MemoryBlock> initial) : cover (std::move (initial))
+        explicit CoverPicker (std::shared_ptr<const torq::MemoryBlock> initial) : cover (std::move (initial))
         {
             choose.onClick = [this] { chooseImage(); };
             remove.onClick = [this] { set (nullptr); };
             addAndMakeVisible (choose);
             addAndMakeVisible (remove);
             addAndMakeVisible (details);
-            Theme::follow (details, juce::Label::textColourId, Theme::dimText);
+            Theme::follow (details, torq::Label::textColourId, Theme::dimText);
             setSize (360, 120);
             set (cover);
         }
 
-        std::shared_ptr<const juce::MemoryBlock> getCover() const  { return cover; }
+        std::shared_ptr<const torq::MemoryBlock> getCover() const  { return cover; }
 
-        void paint (juce::Graphics& g) override
+        void paint (torq::Graphics& g) override
         {
             const auto area = thumbArea().toFloat();
             g.setColour (Theme::lineStrong);
@@ -7851,13 +7893,13 @@ namespace
 
             if (thumbnail.isValid())
             {
-                g.drawImage (thumbnail, area.reduced (2.0f), juce::RectanglePlacement::centred);
+                g.drawImage (thumbnail, area.reduced (2.0f), torq::RectanglePlacement::centred);
                 return;
             }
 
             g.setColour (Theme::dimText);
             g.setFont (12.0f);
-            g.drawText ("No cover", area, juce::Justification::centred);
+            g.drawText ("No cover", area, torq::Justification::centred);
         }
 
         void resized() override
@@ -7872,49 +7914,49 @@ namespace
         }
 
     private:
-        std::shared_ptr<const juce::MemoryBlock> cover;
-        juce::Image thumbnail;
-        juce::Label details;
-        juce::TextButton choose { "Choose Image..." }, remove { "Remove" };
-        std::unique_ptr<juce::FileChooser> chooser;
+        std::shared_ptr<const torq::MemoryBlock> cover;
+        torq::Image thumbnail;
+        torq::Label details;
+        torq::TextButton choose { "Choose Image..." }, remove { "Remove" };
+        std::unique_ptr<torq::FileChooser> chooser;
 
-        juce::Rectangle<int> thumbArea() const  { return { 0, 0, 120, 120 }; }
+        torq::Rectangle<int> thumbArea() const  { return { 0, 0, 120, 120 }; }
 
-        void set (std::shared_ptr<const juce::MemoryBlock> next)
+        void set (std::shared_ptr<const torq::MemoryBlock> next)
         {
             cover = std::move (next);
-            thumbnail = cover != nullptr ? juce::ImageFileFormat::loadFrom (cover->getData(), cover->getSize()) : juce::Image();
+            thumbnail = cover != nullptr ? torq::ImageFileFormat::loadFrom (cover->getData(), cover->getSize()) : torq::Image();
             FileInfo probe;
             probe.cover = cover;
-            details.setText (thumbnail.isValid() ? "Front cover: " + juce::String (thumbnail.getWidth()) + " x " + juce::String (thumbnail.getHeight())
+            details.setText (thumbnail.isValid() ? "Front cover: " + torq::String (thumbnail.getWidth()) + " x " + torq::String (thumbnail.getHeight())
                                                        + (probe.coverMime() == "image/png" ? " PNG, " : " JPEG, ")
-                                                       + juce::File::descriptionOfSizeInBytes ((juce::int64) cover->getSize())
-                                                 : juce::String ("Front cover: none. A JPEG or PNG image, up to 8 MB."),
-                             juce::dontSendNotification);
+                                                       + torq::File::descriptionOfSizeInBytes ((torq::int64) cover->getSize())
+                                                 : torq::String ("Front cover: none. A JPEG or PNG image, up to 8 MB."),
+                             torq::dontSendNotification);
             remove.setEnabled (cover != nullptr);
             repaint();
         }
 
         void chooseImage()
         {
-            chooser = std::make_unique<juce::FileChooser> ("Choose a cover image", juce::File(), "*.jpg;*.jpeg;*.png");
-            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                                  [safe = juce::Component::SafePointer<CoverPicker> (this)] (const juce::FileChooser& fc)
+            chooser = std::make_unique<torq::FileChooser> ("Choose a cover image", torq::File(), "*.jpg;*.jpeg;*.png");
+            chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                                  [safe = torq::Component::SafePointer<CoverPicker> (this)] (const torq::FileChooser& fc)
             {
-                if (safe == nullptr || fc.getResult() == juce::File())
+                if (safe == nullptr || fc.getResult() == torq::File())
                     return;
 
-                juce::MemoryBlock data;
+                torq::MemoryBlock data;
                 const auto file = fc.getResult();
 
                 if (! file.loadFileAsData (data) || ! FileInfoIO::isCoverImage (data.getData(), data.getSize())
-                    || ! juce::ImageFileFormat::loadFrom (data.getData(), data.getSize()).isValid())
+                    || ! torq::ImageFileFormat::loadFrom (data.getData(), data.getSize()).isValid())
                 {
                     showError ("Not a cover image", file.getFileName() + " isn't a JPEG or PNG image of up to 8 MB.");
                     return;
                 }
 
-                safe->set (std::make_shared<const juce::MemoryBlock> (std::move (data)));
+                safe->set (std::make_shared<const torq::MemoryBlock> (std::move (data)));
             });
         }
     };
@@ -7922,16 +7964,16 @@ namespace
     /** The File Info dialog's fields, each with its label beside its box. An alert window's own text
         boxes take 50 points each and the window is cut to the screen's height, which put its buttons
         over the last fields. */
-    class InfoFields final : public juce::Component
+    class InfoFields final : public torq::Component
     {
     public:
-        void add (const juce::String& label, const juce::String& value, int limit)
+        void add (const torq::String& label, const torq::String& value, int limit)
         {
             auto& row = *rows.emplace_back (std::make_unique<Row>());
-            row.label.setText (label, juce::dontSendNotification);
+            row.label.setText (label, torq::dontSendNotification);
             row.editor.setSelectAllWhenFocused (true);
             row.editor.setEscapeAndReturnKeysConsumed (false);   // Return and Escape reach the dialog's buttons
-            row.editor.setColour (juce::TextEditor::outlineColourId, getLookAndFeel().findColour (juce::ComboBox::outlineColourId));
+            row.editor.setColour (torq::TextEditor::outlineColourId, getLookAndFeel().findColour (torq::ComboBox::outlineColourId));
             row.editor.setFont (getLookAndFeel().getAlertWindowMessageFont());
             row.editor.setText (value, false);
 
@@ -7943,7 +7985,7 @@ namespace
             setSize (650, (int) rows.size() * rowHeight);
         }
 
-        juce::String getText (size_t index) const  { return rows[index]->editor.getText(); }
+        torq::String getText (size_t index) const  { return rows[index]->editor.getText(); }
 
         void resized() override
         {
@@ -7958,7 +8000,7 @@ namespace
         }
 
     private:
-        struct Row { juce::Label label; juce::TextEditor editor; };
+        struct Row { torq::Label label; torq::TextEditor editor; };
         std::vector<std::unique_ptr<Row>> rows;
         static constexpr int rowHeight = 30, labelWidth = 290;
     };
@@ -7970,11 +8012,11 @@ void MainComponent::batchProcess()
         return;
 
     auto* settings = appProperties.getUserSettings();
-    const juce::File start (settings->getValue ("batchSources", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName()));
-    chooser = std::make_unique<juce::FileChooser> ("Batch Process: choose files or folders", start, openWildcard());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this, settings] (const juce::FileChooser& fc)
+    const torq::File start (settings->getValue ("batchSources", torq::File::getSpecialLocation (torq::File::userMusicDirectory).getFullPathName()));
+    chooser = std::make_unique<torq::FileChooser> ("Batch Process: choose files or folders", start, openWildcard());
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::canSelectDirectories | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [this, settings] (const torq::FileChooser& fc)
                           {
                               const auto chosen = fc.getResults();
 
@@ -7991,49 +8033,49 @@ void MainComponent::batchProcess()
                           });
 }
 
-void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
+void MainComponent::askForBatchSettings (const torq::Array<torq::File>& files)
 {
     auto* settings = appProperties.getUserSettings();
-    const auto withFfmpeg = Ffmpeg::find() != juce::File();
+    const auto withFfmpeg = Ffmpeg::find() != torq::File();
     const auto types = Batch::types (withFfmpeg);
     const auto rackSlots = engine.getNumRackSlots();
-    static const juce::Array<double> rates { 0.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
-    static const juce::Array<int> depths { 0, 16, 24, 32 };
+    static const torq::Array<double> rates { 0.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
+    static const torq::Array<int> depths { 0, 16, 24, 32 };
 
-    juce::String what = juce::String (files.size()) + (files.size() == 1 ? " file: " : " files: ") + files[0].getFileName();
+    torq::String what = torq::String (files.size()) + (files.size() == 1 ? " file: " : " files: ") + files[0].getFileName();
 
     if (files.size() > 1)
         what << (files.size() == 2 ? " and " : ", ") << files[1].getFileName() << (files.size() > 2 ? ", ..." : "");
 
-    auto* box = new juce::AlertWindow ("Batch Process",
+    auto* box = new torq::AlertWindow ("Batch Process",
                                        what + "\nEach file goes through these steps in order and is written as a new file; the files "
                                               "themselves are left as they are.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
 
-    juce::StringArray rackChoices { "Leave out the effects rack" };
+    torq::StringArray rackChoices { "Leave out the effects rack" };
 
     if (rackSlots > 0)
-        rackChoices.add ("Through the effects rack (" + juce::String (rackSlots) + (rackSlots == 1 ? " effect)" : " effects)"));
+        rackChoices.add ("Through the effects rack (" + torq::String (rackSlots) + (rackSlots == 1 ? " effect)" : " effects)"));
 
     box->addComboBox ("rack", rackChoices, "Effects");
 
-    juce::StringArray sequenceChoices { "None" };
+    torq::StringArray sequenceChoices { "None" };
     sequenceChoices.addArray (Sequences::userStore().names());
     box->addComboBox ("sequence", sequenceChoices, "Recorded sequence (on the whole file)");
     box->addComboBox ("rate", { "Keep each file's", "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz", "192 kHz" }, "Sample rate");
     box->addComboBox ("channels", { "Keep each file's", "Mono", "Stereo" }, "Channels");
     // Then each delivery spec, as Meet Delivery Spec does it.
-    juce::StringArray levels { "Leave it", "Normalize the peak", "Match loudness, stopping at the ceiling", "Match loudness, limiting at the ceiling" };
+    torq::StringArray levels { "Leave it", "Normalize the peak", "Match loudness, stopping at the ceiling", "Match loudness, limiting at the ceiling" };
 
     for (auto& spec : deliverySpecs())
         levels.add ("Meet " + describe (spec));
 
     box->addComboBox ("level", levels, "Level");
-    box->addTextEditor ("peak", juce::String (settings->getDoubleValue ("batchPeak", -1.0), 1), "Peak (dBFS)");
-    box->addTextEditor ("lufs", juce::String (settings->getDoubleValue ("batchLufs", -16.0), 1), "Loudness (LUFS)");
-    box->addTextEditor ("ceiling", juce::String (settings->getDoubleValue ("batchCeiling", -1.0), 1), "True peak ceiling (dBTP)");
+    box->addTextEditor ("peak", torq::String (settings->getDoubleValue ("batchPeak", -1.0), 1), "Peak (dBFS)");
+    box->addTextEditor ("lufs", torq::String (settings->getDoubleValue ("batchLufs", -16.0), 1), "Loudness (LUFS)");
+    box->addTextEditor ("ceiling", torq::String (settings->getDoubleValue ("batchCeiling", -1.0), 1), "True peak ceiling (dBTP)");
 
-    juce::StringArray typeNames;
+    torq::StringArray typeNames;
 
     for (auto& t : types)
         typeNames.add (Batch::nameOf (t));
@@ -8041,17 +8083,17 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
     box->addComboBox ("type", typeNames, "File type");
     box->addComboBox ("depth", { "Keep each file's", "16-bit", "24-bit", "32-bit float" }, "Bit depth (WAV, AIFF, FLAC)");
 
-    juce::StringArray rateNames;
+    torq::StringArray rateNames;
 
     for (auto r : LossyFiles::bitRates())
-        rateNames.add (juce::String (r) + " kbps");
+        rateNames.add (torq::String (r) + " kbps");
 
     box->addComboBox ("kbps", rateNames, "Bit rate (MP3, AAC, Opus, AC-3)");
     box->addTextEditor ("suffix", settings->getValue ("batchSuffix"), "Added to each name");
     box->addComboBox ("folder", { "Beside each file", "In a folder, chosen next" }, "Write them");
 
-    const auto pick = [box] (const char* name, int index) { box->getComboBoxComponent (name)->setSelectedItemIndex (juce::jmax (0, index)); };
-    pick ("rack", juce::jmin (rackChoices.size() - 1, settings->getIntValue ("batchRack", 0)));
+    const auto pick = [box] (const char* name, int index) { box->getComboBoxComponent (name)->setSelectedItemIndex (torq::jmax (0, index)); };
+    pick ("rack", torq::jmin (rackChoices.size() - 1, settings->getIntValue ("batchRack", 0)));
     pick ("sequence", sequenceChoices.indexOf (settings->getValue ("batchSequence")));
     pick ("rate", rates.indexOf (settings->getDoubleValue ("batchRate", 0.0)));
     pick ("channels", settings->getIntValue ("batchChannels", 0));
@@ -8064,9 +8106,9 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
     for (auto* name : { "peak", "lufs", "ceiling" })
         box->getTextEditor (name)->setInputRestrictions (8, "-.0123456789");
 
-    box->addButton ("Process", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, settings, files, types] (int result)
+    box->addButton ("Process", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, settings, files, types] (int result)
     {
         if (result != 1)
             return;
@@ -8082,7 +8124,7 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
         if (s.level == Batch::Level::spec)
         {
             const auto specs = deliverySpecs();
-            const auto& spec = specs[(size_t) juce::jlimit (0, (int) specs.size() - 1, level - 4)];
+            const auto& spec = specs[(size_t) torq::jlimit (0, (int) specs.size() - 1, level - 4)];
             s.specLufs = spec.targetLufs;
             s.specToleranceLu = spec.toleranceLu;
             s.specCeilingDbtp = spec.maxTruePeak;
@@ -8111,7 +8153,7 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
             s.sequence = std::make_shared<const Sequences::Sequence> (*sequence);
         }
 
-        settings->setValue ("batchSequence", index ("sequence") > 0 ? box->getComboBoxComponent ("sequence")->getText() : juce::String());
+        settings->setValue ("batchSequence", index ("sequence") > 0 ? box->getComboBoxComponent ("sequence")->getText() : torq::String());
         settings->setValue ("batchRack", index ("rack"));
         settings->setValue ("batchRate", s.sampleRate);
         settings->setValue ("batchChannels", s.channels);
@@ -8131,10 +8173,10 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
             return;
         }
 
-        const juce::File start (settings->getValue ("batchFolder", files[0].getParentDirectory().getFullPathName()));
-        chooser = std::make_unique<juce::FileChooser> ("Batch Process: the folder to write into", start);
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [this, settings, files, s] (const juce::FileChooser& fc) mutable
+        const torq::File start (settings->getValue ("batchFolder", files[0].getParentDirectory().getFullPathName()));
+        chooser = std::make_unique<torq::FileChooser> ("Batch Process: the folder to write into", start);
+        chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                              [this, settings, files, s] (const torq::FileChooser& fc) mutable
                               {
                                   if (! fc.getResult().isDirectory())
                                       return;
@@ -8146,7 +8188,7 @@ void MainComponent::askForBatchSettings (const juce::Array<juce::File>& files)
     }), true);
 }
 
-void MainComponent::runBatch (const juce::Array<juce::File>& files, const Batch::Settings& settings)
+void MainComponent::runBatch (const torq::Array<torq::File>& files, const Batch::Settings& settings)
 {
     if (const auto problem = settings.problem(); problem.isNotEmpty())
     {
@@ -8157,7 +8199,7 @@ void MainComponent::runBatch (const juce::Array<juce::File>& files, const Batch:
     if (backgroundJob != nullptr)
         return;
 
-    std::shared_ptr<const juce::XmlElement> rack;
+    std::shared_ptr<const torq::XmlElement> rack;
 
     if (settings.applyRack)
         rack = engine.createRackXml();
@@ -8182,7 +8224,7 @@ void MainComponent::runBatch (const juce::Array<juce::File>& files, const Batch:
         [this, outcomes, settings]
         {
             // With a delivery spec, every file's report goes in a text file beside them.
-            const auto delivery = Batch::writeDeliveryReport (*outcomes, settings, juce::Time::getCurrentTime());
+            const auto delivery = Batch::writeDeliveryReport (*outcomes, settings, torq::Time::getCurrentTime());
             showBatchReport (*outcomes, delivery);
         });
     backgroundJob->launchThread();
@@ -8194,10 +8236,10 @@ void MainComponent::showSoundLibrary()
     if (soundLibrary == nullptr)
     {
         // The index lives with the app's settings; only folders added in the window are scanned.
-        soundLibrary = std::make_unique<SoundLibraryWindow> (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+        soundLibrary = std::make_unique<SoundLibraryWindow> (torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
                                                                  .getChildFile ("Torqwave").getChildFile ("Sound Library").getChildFile ("Index.sqlite"));
-        soundLibrary->getView().onOpen = [this] (const juce::File& file) { openFile (file); };
-        soundLibrary->getView().onInsert = [this] (const juce::StringArray& files)
+        soundLibrary->getView().onOpen = [this] (const torq::File& file) { openFile (file); };
+        soundLibrary->getView().onInsert = [this] (const torq::StringArray& files)
         {
             const auto end = addFilesToSession (files, multitrack.getSelectedTrack(), multitrack.getCursor());
 
@@ -8210,9 +8252,9 @@ void MainComponent::showSoundLibrary()
         soundLibrary->getView().setPaneWidth (appProperties.getUserSettings()->getIntValue ("libraryPaneWidth", 0));
         soundLibrary->getView().onPaneWidthChanged = [this] (int width) { appProperties.getUserSettings()->setValue ("libraryPaneWidth", width); };
         soundLibrary->getView().showFormats (getLibraryShownFormats());
-        soundLibrary->getView().onShownFormatsChanged = [this] (const juce::StringArray& formats) { setLibraryShownFormats (formats); };
+        soundLibrary->getView().onShownFormatsChanged = [this] (const torq::StringArray& formats) { setLibraryShownFormats (formats); };
         soundLibrary->getView().setFoldersLeftOut (getLibraryFoldersLeftOut());
-        soundLibrary->getView().onFoldersLeftOutChanged = [this] (const juce::Array<juce::File>& folders) { setLibraryFoldersLeftOut (folders); };
+        soundLibrary->getView().onFoldersLeftOutChanged = [this] (const torq::Array<torq::File>& folders) { setLibraryFoldersLeftOut (folders); };
         rememberPlace (*soundLibrary, "Sound Library");
     }
 
@@ -8220,14 +8262,14 @@ void MainComponent::showSoundLibrary()
     soundLibrary->toFront (true);
 }
 
-juce::StringArray MainComponent::getLibraryShownFormats()
+torq::StringArray MainComponent::getLibraryShownFormats()
 {
-    auto formats = juce::StringArray::fromTokens (appProperties.getUserSettings()->getValue (libraryShownFormatsKey, "WAV file"), "|", {});
+    auto formats = torq::StringArray::fromTokens (appProperties.getUserSettings()->getValue (libraryShownFormatsKey, "WAV file"), "|", {});
     formats.removeEmptyStrings();
-    return formats.isEmpty() ? juce::StringArray { "WAV file" } : formats;
+    return formats.isEmpty() ? torq::StringArray { "WAV file" } : formats;
 }
 
-void MainComponent::setLibraryShownFormats (const juce::StringArray& formats)
+void MainComponent::setLibraryShownFormats (const torq::StringArray& formats)
 {
     appProperties.getUserSettings()->setValue (libraryShownFormatsKey, formats.joinIntoString ("|"));
 
@@ -8235,21 +8277,21 @@ void MainComponent::setLibraryShownFormats (const juce::StringArray& formats)
         soundLibrary->getView().showFormats (formats);
 }
 
-juce::Array<juce::File> MainComponent::getLibraryFoldersLeftOut()
+torq::Array<torq::File> MainComponent::getLibraryFoldersLeftOut()
 {
-    juce::Array<juce::File> folders;
+    torq::Array<torq::File> folders;
 
     if (const auto xml = appProperties.getUserSettings()->getXmlValue (libraryFoldersLeftOutKey))
         for (const auto* folder : xml->getChildWithTagNameIterator ("folder"))
             if (const auto path = folder->getStringAttribute ("path"); path.isNotEmpty())
-                folders.addIfNotAlreadyThere (juce::File (path));
+                folders.addIfNotAlreadyThere (torq::File (path));
 
     return folders;
 }
 
-void MainComponent::setLibraryFoldersLeftOut (const juce::Array<juce::File>& folders)
+void MainComponent::setLibraryFoldersLeftOut (const torq::Array<torq::File>& folders)
 {
-    juce::XmlElement xml ("foldersLeftOut");
+    torq::XmlElement xml ("foldersLeftOut");
 
     for (const auto& folder : folders)
         xml.createNewChildElement ("folder")->setAttribute ("path", folder.getFullPathName());
@@ -8273,31 +8315,31 @@ void MainComponent::toggleSoundLibrary()
     commands.commandStatusChanged();
 }
 
-void MainComponent::showBatchReport (const std::vector<Batch::Outcome>& outcomes, const juce::File& deliveryReport)
+void MainComponent::showBatchReport (const std::vector<Batch::Outcome>& outcomes, const torq::File& deliveryReport)
 {
-    juce::File firstWritten;
+    torq::File firstWritten;
 
     for (auto& o : outcomes)
-        if (o.written != juce::File() && firstWritten == juce::File())
+        if (o.written != torq::File() && firstWritten == torq::File())
             firstWritten = o.written;
 
-    auto* box = new juce::AlertWindow ("Batch Process", {}, juce::MessageBoxIconType::NoIcon, this);
-    auto* text = new juce::TextEditor();
+    auto* box = new torq::AlertWindow ("Batch Process", {}, torq::MessageBoxIconType::NoIcon, this);
+    auto* text = new torq::TextEditor();
     text->setMultiLine (true);
     text->setReadOnly (true);
     text->setScrollbarsShown (true);
     text->setText (Batch::report (outcomes)
-                   + (deliveryReport != juce::File() ? "\n\nThe delivery report, with each file's measurements against the spec, is in "
+                   + (deliveryReport != torq::File() ? "\n\nThe delivery report, with each file's measurements against the spec, is in "
                                                            + deliveryReport.getFullPathName() + "."
-                                                     : juce::String()));
+                                                     : torq::String()));
     text->setSize (560, 300);
     box->addCustomComponent (text);
-    box->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey));
 
-    if (firstWritten != juce::File())
+    if (firstWritten != torq::File())
         box->addButton (Platform::showInFileManager(), 1);
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([text, firstWritten] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([text, firstWritten] (int result)
     {
         delete text;
 
@@ -8327,7 +8369,7 @@ Sequences::Result MainComponent::runStep (const Sequences::Step& step)
     return result;
 }
 
-void MainComponent::runStepInBackground (const Sequences::Step& step, const juce::String& busy)
+void MainComponent::runStepInBackground (const Sequences::Step& step, const torq::String& busy)
 {
     auto& doc = engine.document;
 
@@ -8360,7 +8402,7 @@ void MainComponent::runStepInBackground (const Sequences::Step& step, const juce
 
             if (result->snapshot != nullptr)
             {
-                applyEdit (result->snapshot, step.name(), selected ? juce::Range<juce::int64> (result->start, result->end) : juce::Range<juce::int64>(),
+                applyEdit (result->snapshot, step.name(), selected ? torq::Range<torq::int64> (result->start, result->end) : torq::Range<torq::int64>(),
                            result->markers);
                 recordStep (step);
             }
@@ -8368,7 +8410,7 @@ void MainComponent::runStepInBackground (const Sequences::Step& step, const juce
             // What the step found or left, each as a sentence.
             if (! result->notes.isEmpty())
             {
-                juce::StringArray lines;
+                torq::StringArray lines;
 
                 for (auto& note : result->notes)
                     lines.add (note.substring (0, 1).toUpperCase() + note.substring (1) + ".");
@@ -8379,7 +8421,7 @@ void MainComponent::runStepInBackground (const Sequences::Step& step, const juce
     backgroundJob->launchThread();
 }
 
-juce::StringArray MainComponent::stretchMethods()
+torq::StringArray MainComponent::stretchMethods()
 {
     return { "Signalsmith Stretch", "Torqwave Stretch (sharper attacks)" };
 }
@@ -8389,8 +8431,8 @@ void MainComponent::askToStretch()
     const auto range = selectionOrAll();
     const auto seconds = (double) range.getLength() / engine.document.getSampleRate();
 
-    showEffectDialog ("Stretch", juce::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection") + " ("
-                                     + juce::String (seconds, 2) + " s) longer or shorter, keeping its pitch. Markers in it keep their place in it.",
+    showEffectDialog ("Stretch", torq::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection") + " ("
+                                     + torq::String (seconds, 2) + " s) longer or shorter, keeping its pitch. Markers in it keep their place in it.",
                       { { "percent", "Length (% of now)", stretchPercent, 2, {}, TimeStretch::shortest * 100.0, TimeStretch::longest * 100.0, 1.0 },
                         { "method", "Method", stretchMethod, 0, stretchMethods() } },
                       "torqwave:stretch", PreviewOwner::none, [] (const EffectValues&) { return true; }, {}, nullptr, nullptr,
@@ -8412,8 +8454,8 @@ void MainComponent::askToExtremeStretch()
     const auto seconds = (double) range.getLength() / engine.document.getSampleRate();
     const auto toSettings = [] (const EffectValues& v) { return ExtremeStretch::Settings { v.at ("factor"), v.at ("window") }; };
 
-    showEffectDialog ("Extreme Stretch", juce::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection") + " ("
-                                             + juce::String (seconds, 2) + " s) smeared to many times its length. Each window of the sound keeps "
+    showEffectDialog ("Extreme Stretch", torq::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection") + " ("
+                                             + torq::String (seconds, 2) + " s) smeared to many times its length. Each window of the sound keeps "
                                              "its pitch and colour and loses its timing, so a texture or a chord becomes a pad and attacks, words "
                                              "and rhythm melt away. A longer window smears more smoothly and loses more of the movement; a "
                                              "shorter one keeps more of it and sounds grainier. Markers in it keep their place in it.",
@@ -8434,7 +8476,7 @@ void MainComponent::askToExtremeStretch()
 
 void MainComponent::askToShiftPitch()
 {
-    showEffectDialog ("Shift Pitch", juce::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection")
+    showEffectDialog ("Shift Pitch", torq::String (waveform.getSelection().isEmpty() ? "The whole file" : "The selection")
                                          + " higher or lower, keeping its length (12 semitones is an octave).",
                       { { "semitones", "Semitones", pitchSemitones, 2, {}, -TimeStretch::widestShift, TimeStretch::widestShift, 1.0 },
                         { "method", "Method", stretchMethod, 0, stretchMethods() } },
@@ -8518,7 +8560,7 @@ void MainComponent::moveNotesInBackground (const PitchEditor::Source& source, co
             if (*result == nullptr)
                 return;
 
-            applyEdit (*result, "Move Notes", selected ? juce::Range<juce::int64> (source.start, source.end) : juce::Range<juce::int64>());
+            applyEdit (*result, "Move Notes", selected ? torq::Range<torq::int64> (source.start, source.end) : torq::Range<torq::int64>());
 
             if (panel != nullptr)
                 panel->clear ("Applied. Analyse again to move more.");
@@ -8526,7 +8568,7 @@ void MainComponent::moveNotesInBackground (const PitchEditor::Source& source, co
     backgroundJob->launchThread();
 }
 
-juce::uint32 MainComponent::clipPitchVersion (juce::uint32 clipId) const
+torq::uint32 MainComponent::clipPitchVersion (torq::uint32 clipId) const
 {
     const auto state = engine.session.getState();
     const auto where = state->findClip (clipId);
@@ -8536,10 +8578,10 @@ juce::uint32 MainComponent::clipPitchVersion (juce::uint32 clipId) const
 
     const auto& c = state->tracks[(size_t) where->first].clips[(size_t) where->second];
     auto h = std::hash<const void*>() (c.audio.get());
-    h = h * 1000003u ^ std::hash<juce::int64>() (c.offset);
-    h = h * 1000003u ^ std::hash<juce::int64>() (c.length);
+    h = h * 1000003u ^ std::hash<torq::int64>() (c.offset);
+    h = h * 1000003u ^ std::hash<torq::int64>() (c.length);
     h = h * 1000003u ^ clipId;
-    return (juce::uint32) (h ^ (h >> 32)) | 1u;
+    return (torq::uint32) (h ^ (h >> 32)) | 1u;
 }
 
 void MainComponent::moveClipNotesInBackground (const PitchEditor::Source& source, const PitchCorrection::Track& track,
@@ -8555,9 +8597,9 @@ void MainComponent::moveClipNotesInBackground (const PitchEditor::Source& source
     engine.getPlayer().pause();
     const auto clip = state->tracks[(size_t) where->first].clips[(size_t) where->second];
     const auto folder = recordingsFolder();
-    const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (clip.name) + " Notes", ".wav", false);
+    const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (clip.name) + " Notes", ".wav", false);
     auto part = std::make_shared<AudioDocument::Snapshot>();
-    auto error = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Moving the notes...",
         [this, source, track, notes, clip, folder, file, part, error] (const std::function<bool (float)>& progress)
@@ -8611,9 +8653,9 @@ void MainComponent::askForPitchCorrection()
                       "nearest note of the scale (A = 440 Hz), keeping its length. The speed is how long a correction takes "
                       "to settle: 0 moves it at once, slower keeps more of the slides and vibrato. Breaths, consonants and "
                       "noise are left as they are.",
-                      { { "key", "Key", (double) juce::jlimit (0, 11, settings->getIntValue ("tuneKey", 0)), 0,
+                      { { "key", "Key", (double) torq::jlimit (0, 11, settings->getIntValue ("tuneKey", 0)), 0,
                           { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" } },
-                        { "scale", "Scale", (double) juce::jlimit (0, 2, settings->getIntValue ("tuneScale", 0)), 0, { "Chromatic (every note)", "Major", "Minor" } },
+                        { "scale", "Scale", (double) torq::jlimit (0, 2, settings->getIntValue ("tuneScale", 0)), 0, { "Chromatic (every note)", "Major", "Minor" } },
                         { "speed", "Speed (ms)", settings->getDoubleValue ("tuneSpeed", 20.0), 0, {}, 0.0, 500.0, 5.0 },
                         { "strength", "Strength (%)", settings->getDoubleValue ("tuneStrength", 100.0), 0, {}, 0.0, 100.0, 1.0 } },
                       "torqwave:pitch-correction", PreviewOwner::none, [] (const EffectValues&) { return true; }, {}, nullptr, nullptr,
@@ -8777,7 +8819,7 @@ void MainComponent::toggleSequenceRecording()
     refreshTitle();
     commands.commandStatusChanged();
 
-    juce::String unrecorded;
+    torq::String unrecorded;
 
     if (! skipped.isEmpty())
         unrecorded = "\n\nNot recorded (these commands can't be): " + skipped.joinIntoString (", ") + ".";
@@ -8788,18 +8830,18 @@ void MainComponent::toggleSequenceRecording()
         return;
     }
 
-    juce::StringArray lines;
+    torq::StringArray lines;
 
     for (auto& step : sequence.steps)
-        lines.add (step.name() + (step.settingsText().isNotEmpty() ? " (" + step.settingsText() + ")" : juce::String()));
+        lines.add (step.name() + (step.settingsText().isNotEmpty() ? " (" + step.settingsText() + ")" : torq::String()));
 
-    auto* box = new juce::AlertWindow ("Save Sequence", juce::String ((int) sequence.steps.size()) + (sequence.steps.size() == 1 ? " step: " : " steps: ")
+    auto* box = new torq::AlertWindow ("Save Sequence", torq::String ((int) sequence.steps.size()) + (sequence.steps.size() == 1 ? " step: " : " steps: ")
                                                              + lines.joinIntoString ("; ") + "." + unrecorded,
-                                       juce::MessageBoxIconType::NoIcon, this);
-    box->addTextEditor ("name", "Sequence " + juce::String (Sequences::userStore().names().size() + 1), "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Discard", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, sequence] (int result) mutable
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("name", "Sequence " + torq::String (Sequences::userStore().names().size() + 1), "Name");
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Discard", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, sequence] (int result) mutable
     {
         if (result != 1)
             return;
@@ -8824,9 +8866,9 @@ void MainComponent::toggleSequenceRecording()
             return;
         }
 
-        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Save Sequence",
+        torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Save Sequence",
                                             "There is already a sequence called " + sequence.name + ". Replace it?", "Replace", "Cancel", this,
-                                            juce::ModalCallbackFunction::create ([save] (int replace) { if (replace == 1) save(); }));
+                                            torq::ModalCallbackFunction::create ([save] (int replace) { if (replace == 1) save(); }));
     }), true);
 }
 
@@ -8842,10 +8884,10 @@ void MainComponent::choosePlaySequence()
         return;
     }
 
-    auto* box = new juce::AlertWindow ("Play Sequence", "It plays on the selection, or on the whole file without one, as one step to undo.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Play Sequence", "It plays on the selection, or on the whole file without one, as one step to undo.",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addComboBox ("sequence", names, "Sequence");
-    auto* steps = new juce::TextEditor();
+    auto* steps = new torq::TextEditor();
     steps->setMultiLine (true);
     steps->setReadOnly (true);
     steps->setSize (460, 160);
@@ -8854,32 +8896,32 @@ void MainComponent::choosePlaySequence()
     auto* combo = box->getComboBoxComponent ("sequence");
     const auto show = [combo, steps]
     {
-        juce::StringArray lines;
+        torq::StringArray lines;
 
         if (const auto seq = Sequences::userStore().load (combo->getText()))
             for (auto& step : seq->steps)
-                lines.add (step.name() + (step.settingsText().isNotEmpty() ? " (" + step.settingsText() + ")" : juce::String()));
+                lines.add (step.name() + (step.settingsText().isNotEmpty() ? " (" + step.settingsText() + ")" : torq::String()));
         else
             lines.add ("This sequence can't be read.");
 
         steps->setText (lines.joinIntoString ("\n"));
     };
     combo->onChange = show;
-    combo->setSelectedItemIndex (juce::jmax (0, names.indexOf (appProperties.getUserSettings()->getValue ("lastSequence"))));
+    combo->setSelectedItemIndex (torq::jmax (0, names.indexOf (appProperties.getUserSettings()->getValue ("lastSequence"))));
     show();
 
-    box->addButton ("Play", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Play", 1, torq::KeyPress (torq::KeyPress::returnKey));
     box->addButton ("Delete", 2);
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, steps] (int result)
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, steps] (int result)
     {
         const auto name = box->getComboBoxComponent ("sequence")->getText();
         delete steps;
 
         if (result == 2)
         {
-            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Delete Sequence", "Delete " + name + "?", "Delete", "Cancel", this,
-                                                juce::ModalCallbackFunction::create ([name] (int sure)
+            torq::AlertWindow::showOkCancelBox (torq::MessageBoxIconType::QuestionIcon, "Delete Sequence", "Delete " + name + "?", "Delete", "Cancel", this,
+                                                torq::ModalCallbackFunction::create ([name] (int sure)
                                                 {
                                                     if (sure == 1)
                                                         Sequences::userStore().remove (name);
@@ -8939,7 +8981,7 @@ void MainComponent::playSequence (const Sequences::Sequence& sequence)
 
             if (result->snapshot == snapshot)
             {
-                showNote ("Play Sequence", "The sequence left the audio as it was." + (result->notes.isEmpty() ? juce::String()
+                showNote ("Play Sequence", "The sequence left the audio as it was." + (result->notes.isEmpty() ? torq::String()
                                                                                                                  : "\n\n" + result->notes.joinIntoString ("\n")));
                 return;
             }
@@ -8947,12 +8989,12 @@ void MainComponent::playSequence (const Sequences::Sequence& sequence)
             const auto description = "Sequence: " + sequence.name;
             stopPreview();
 
-            if (! juce::exactlyEqual (result->sampleRate, rate))
+            if (! torq::exactlyEqual (result->sampleRate, rate))
                 d.applyNewRate (result->snapshot, result->sampleRate, result->markers, description);
             else
                 d.apply (result->snapshot, description, result->markers);
 
-            waveform.setSelection (hadSelection ? juce::Range<juce::int64> (result->start, result->end) : juce::Range<juce::int64>());
+            waveform.setSelection (hadSelection ? torq::Range<torq::int64> (result->start, result->end) : torq::Range<torq::int64>());
 
             // Played while recording, its steps go into the recording.
             for (auto& step : sequence.steps)
@@ -8965,24 +9007,24 @@ void MainComponent::playSequence (const Sequences::Sequence& sequence)
     commands.commandStatusChanged();
 }
 
-juce::String MainComponent::projectSuffix() const
+torq::String MainComponent::projectSuffix() const
 {
-    return projectFile != juce::File() ? " (" + projectFile.getFileNameWithoutExtension() + ")" : juce::String();
+    return projectFile != torq::File() ? " (" + projectFile.getFileNameWithoutExtension() + ")" : torq::String();
 }
 
 void MainComponent::chooseProject()
 {
-    const auto start = projectFile != juce::File() ? projectFile.getParentDirectory() : engine.document.getFile().getParentDirectory();
-    chooser = std::make_unique<juce::FileChooser> ("Open Project", start, juce::String ("*.") + Project::extension + ";*." + PreviousName::projectExtension);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    const auto start = projectFile != torq::File() ? projectFile.getParentDirectory() : engine.document.getFile().getParentDirectory();
+    chooser = std::make_unique<torq::FileChooser> ("Open Project", start, torq::String ("*.") + Project::extension + ";*." + PreviousName::projectExtension);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               if (fc.getResult().existsAsFile())
                                   openProject (fc.getResult());
                           });
 }
 
-void MainComponent::openProject (const juce::File& file)
+void MainComponent::openProject (const torq::File& file)
 {
     if (isRecording() || backgroundJob != nullptr)
         return;
@@ -8997,7 +9039,7 @@ void MainComponent::openProject (const juce::File& file)
     confirmAllFiles ([this, file] { confirmDiscardSession ([this, file] { restoreProject (file); }); });
 }
 
-void MainComponent::restoreProject (const juce::File& file)
+void MainComponent::restoreProject (const torq::File& file)
 {
     auto loaded = Project::load (file);
 
@@ -9012,7 +9054,7 @@ void MainComponent::restoreProject (const juce::File& file)
     const auto restored = Project::restoreFiles (loaded.state, openFiles, engine);
     waveform.setPlace (restored.place);
 
-    if (loaded.state.session != juce::File())
+    if (loaded.state.session != torq::File())
     {
         openSession (loaded.state.session, std::nullopt, loaded.state.rack.get());
     }
@@ -9032,7 +9074,7 @@ void MainComponent::restoreProject (const juce::File& file)
     engine.clearRack();
 
     if (loaded.state.rack != nullptr)
-        engine.loadRackXml (*loaded.state.rack, [] (const juce::String& errors)
+        engine.loadRackXml (*loaded.state.rack, [] (const torq::String& errors)
         {
             if (errors.isNotEmpty())
                 showError ("Some rack effects did not load", errors);
@@ -9051,7 +9093,7 @@ void MainComponent::restoreProject (const juce::File& file)
 }
 
 //==============================================================================
-juce::File MainComponent::leftOffFolder()
+torq::File MainComponent::leftOffFolder()
 {
     return appProperties.getUserSettings()->getFile().getParentDirectory().getChildFile ("Left Off");
 }
@@ -9085,10 +9127,10 @@ void MainComponent::beginContinuing (bool atStart)
     {
         loading->begin ("left off", "Reopening what you had open",
                         "A file's volume isn't answering. Continue to use Torqwave now; what you had open comes back when it can be read.");
-        std::thread ([safe = juce::Component::SafePointer<MainComponent> (this), folder]
+        std::thread ([safe = torq::Component::SafePointer<MainComponent> (this), folder]
         {
             auto loaded = std::make_shared<Resume::Loaded> (Resume::load (folder));
-            juce::MessageManager::callAsync ([safe, loaded]
+            torq::MessageManager::callAsync ([safe, loaded]
             {
                 if (safe != nullptr)
                 {
@@ -9157,10 +9199,10 @@ void MainComponent::finishContinuing()
 
     // Behind a slow volume the app may already be in use (Continue on the loading screen): what
     // was opened, recorded or edited since is left alone, and what was kept stays on offer.
-    if (atStart && (engine.document.getFile() != juce::File() || engine.document.canUndo() || isRecording() || isEditingClip()
-                    || engine.session.getFile() != juce::File() || engine.session.canUndo()))
+    if (atStart && (engine.document.getFile() != torq::File() || engine.document.canUndo() || isRecording() || isEditingClip()
+                    || engine.session.getFile() != torq::File() || engine.session.canUndo()))
     {
-        juce::Logger::writeToLog ("What was open last time was read after work had started, so it was not reopened.");
+        torq::Logger::writeToLog ("What was open last time was read after work had started, so it was not reopened.");
         done();
         return;
     }
@@ -9171,7 +9213,7 @@ void MainComponent::finishContinuing()
     const auto& state = loaded->state;
     waveform.setPlace (place);
 
-    if (state.sessionCopy || state.open.session != juce::File())
+    if (state.sessionCopy || state.open.session != torq::File())
     {
         if (state.sessionCopy)
         {
@@ -9200,7 +9242,7 @@ void MainComponent::finishContinuing()
         multitrack.setPlace (state.sessionPlace);
 
         // And once the view has heard of the new session, which drops a selected track it no longer finds.
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), file = state.open.session,
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this), file = state.open.session,
                                           sessionPlace = state.sessionPlace]
         {
             if (safe != nullptr && safe->engine.session.getFile() == file && ! safe->engine.session.canUndo())
@@ -9223,7 +9265,7 @@ void MainComponent::finishContinuing()
     engine.clearRack();
 
     if (state.open.rack != nullptr)
-        engine.loadRackXml (*state.open.rack, [] (const juce::String& errors)
+        engine.loadRackXml (*state.open.rack, [] (const torq::String& errors)
         {
             if (errors.isNotEmpty())
                 showError ("Some rack effects did not load", errors);
@@ -9236,7 +9278,7 @@ void MainComponent::finishContinuing()
     // The views' zoom and scroll are limited by their size, which the window gives them when it
     // is placed: they are put back again then.
     if (atStart && ! loading->hasFinished())
-        placesAfterBoot = [this, place, session = state.sessionCopy || state.open.session != juce::File(), sessionPlace = state.sessionPlace]
+        placesAfterBoot = [this, place, session = state.sessionCopy || state.open.session != torq::File(), sessionPlace = state.sessionPlace]
         {
             waveform.setPlace (place);
 
@@ -9260,9 +9302,9 @@ void MainComponent::keepLeftOff (bool now)
     if (continuing || leftOffKeeper == nullptr)
         return;
 
-    const auto time = juce::Time::getMillisecondCounter();
+    const auto time = torq::Time::getMillisecondCounter();
 
-    if (! now && (time - lastLeftOffNote < (juce::uint32) Resume::intervalSeconds * 1000u
+    if (! now && (time - lastLeftOffNote < (torq::uint32) Resume::intervalSeconds * 1000u
                   || isRecording() || engine.getPlayer().isPlaying() || backgroundJob != nullptr || renderJob != nullptr))
         return;
 
@@ -9283,15 +9325,15 @@ void MainComponent::keepLeftOff (bool now)
 
     const auto error = leftOffKeeper->note (Resume::gather (openFiles, waveform.getPlace(), engine, multitrackMode,
                                                             multitrack.getPlace(), projectFile, *leftOffWaiting),
-                                            [this] (const juce::File& target)
+                                            [this] (const torq::File& target)
                                             {
                                                 return SessionFile::save (*engine.session.getState(), target,
-                                                                          [this] (juce::uint32 id) { return engine.getTrackEffects().createXml (id); });
+                                                                          [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); });
                                             },
                                             sessionChanged);
 
     if (error.isNotEmpty())
-        juce::Logger::writeToLog ("Could not note what is open: " + error);
+        torq::Logger::writeToLog ("Could not note what is open: " + error);
 
     if (! now && couldContinue != canContinueWhereLeftOff())
         commands.commandStatusChanged();
@@ -9310,12 +9352,12 @@ void MainComponent::showStartNotice()
         return;
     }
 
-    juce::Logger::writeToLog ("Could not be reopened: " + notice);
+    torq::Logger::writeToLog ("Could not be reopened: " + notice);
     // OK on Return and Escape: forgetting is only ever a click on its own button.
-    auto* box = new juce::AlertWindow ("Continue Where You Left Off", notice, juce::MessageBoxIconType::WarningIcon, this);
-    box->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    auto* box = new torq::AlertWindow ("Continue Where You Left Off", notice, torq::MessageBoxIconType::WarningIcon, this);
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey), torq::KeyPress (torq::KeyPress::escapeKey));
     box->addButton ("Forget Them", 1);
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this)] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<MainComponent> (this)] (int result)
     {
         if (safe != nullptr && result == 1)
             *safe->leftOffWaiting = {};
@@ -9327,28 +9369,28 @@ void MainComponent::saveProject (bool chooseFile)
     if (isRecording() || backgroundJob != nullptr)
         return;
 
-    if (! chooseFile && projectFile != juce::File())
+    if (! chooseFile && projectFile != torq::File())
     {
         writeProject (projectFile);
         return;
     }
 
     const auto& doc = engine.document;
-    const auto suggested = projectFile != juce::File() ? projectFile
-                         : (doc.getFile() != juce::File() ? doc.getFile().withFileExtension (Project::extension)
-                                                          : juce::File::getSpecialLocation (juce::File::userMusicDirectory)
-                                                                .getChildFile (juce::String ("Untitled.") + Project::extension));
-    chooser = std::make_unique<juce::FileChooser> ("Save Project", suggested, juce::String ("*.") + Project::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const juce::FileChooser& fc)
+    const auto suggested = projectFile != torq::File() ? projectFile
+                         : (doc.getFile() != torq::File() ? doc.getFile().withFileExtension (Project::extension)
+                                                          : torq::File::getSpecialLocation (torq::File::userMusicDirectory)
+                                                                .getChildFile (torq::String ("Untitled.") + Project::extension));
+    chooser = std::make_unique<torq::FileChooser> ("Save Project", suggested, torq::String ("*.") + Project::extension);
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              if (fc.getResult() != juce::File())
+                              if (fc.getResult() != torq::File())
                                   writeProject (fc.getResult().withFileExtension (Project::extension));
                           });
 }
 
-void MainComponent::writeProject (const juce::File& project)
+void MainComponent::writeProject (const torq::File& project)
 {
     if (backgroundJob != nullptr)
         return;
@@ -9399,7 +9441,7 @@ void MainComponent::writeProject (const juce::File& project)
         return;
     }
 
-    auto error = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Saving project...",
         [this, copies, histories, project, error] (const std::function<bool (float)>& progress)
         {
@@ -9411,7 +9453,7 @@ void MainComponent::writeProject (const juce::File& project)
 
             for (size_t i = 0; i < histories.size() && error->isEmpty(); ++i)
                 if (auto h = histories[i])
-                    *error = Project::writeHistory (*h, folder.getChildFile (juce::String ((int) i + 1)), engine.formatManager,
+                    *error = Project::writeHistory (*h, folder.getChildFile (torq::String ((int) i + 1)), engine.formatManager,
                                                     [&progress, i, n = histories.size()] { return progress (0.5f + 0.5f * (float) i / (float) n); });
 
             return *error != "Stopped.";
@@ -9438,12 +9480,12 @@ void MainComponent::attachVideo()
     if (multitrackMode)
     {
         const auto state = engine.session.getState();
-        const auto start = state->video != juce::File() ? state->video
-                                                        : engine.session.getFile() != juce::File() ? engine.session.getFile().getParentDirectory()
-                                                                                                   : juce::File::getSpecialLocation (juce::File::userMoviesDirectory);
-        chooser = std::make_unique<juce::FileChooser> ("Attach Video to the Session", start, "*." + Video::extensions().joinIntoString (";*."));
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this] (const juce::FileChooser& fc)
+        const auto start = state->video != torq::File() ? state->video
+                                                        : engine.session.getFile() != torq::File() ? engine.session.getFile().getParentDirectory()
+                                                                                                   : torq::File::getSpecialLocation (torq::File::userMoviesDirectory);
+        chooser = std::make_unique<torq::FileChooser> ("Attach Video to the Session", start, "*." + Video::extensions().joinIntoString (";*."));
+        chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                              [this] (const torq::FileChooser& fc)
         {
             if (const auto video = fc.getResult(); video.existsAsFile() && Video::isVideoFile (video))
             {
@@ -9451,7 +9493,7 @@ void MainComponent::attachVideo()
                 next.video = video;
 
                 // A session without a timecode takes the video's.
-                if (const auto ffmpeg = Ffmpeg::find(); ! next.timecode.isSet() && ffmpeg != juce::File())
+                if (const auto ffmpeg = Ffmpeg::find(); ! next.timecode.isSet() && ffmpeg != torq::File())
                     if (const auto tc = Picture::timecodeOf (Ffmpeg::probePicture (ffmpeg, video), next.videoStart))
                         next.timecode = *tc;
 
@@ -9467,10 +9509,10 @@ void MainComponent::attachVideo()
         return;
 
     const auto& doc = engine.document;
-    const auto start = doc.getVideo() != juce::File() ? doc.getVideo() : doc.getFile().getParentDirectory();
-    chooser = std::make_unique<juce::FileChooser> ("Attach Video", start, "*." + Video::extensions().joinIntoString (";*."));
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    const auto start = doc.getVideo() != torq::File() ? doc.getVideo() : doc.getFile().getParentDirectory();
+    chooser = std::make_unique<torq::FileChooser> ("Attach Video", start, "*." + Video::extensions().joinIntoString (";*."));
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
     {
         if (const auto video = fc.getResult(); video.existsAsFile() && Video::isVideoFile (video))
         {
@@ -9485,20 +9527,20 @@ void MainComponent::askForVideoStart()
 {
     const auto state = engine.session.getState();
 
-    if (! multitrackMode || state->video == juce::File())
+    if (! multitrackMode || state->video == torq::File())
         return;
 
     const auto cursor = (double) multitrack.getCursor() / engine.session.getSampleRate();
-    auto* box = new juce::AlertWindow ("Video Start",
+    auto* box = new torq::AlertWindow ("Video Start",
                                        "Where in the session " + state->video.getFileName() + " starts: its first frame plays at this time, and "
-                                           "Save Mix into Video puts the mix from here into it. The cursor is at " + juce::String (cursor, 3) + " s.",
-                                       juce::MessageBoxIconType::NoIcon, this);
-    box->addTextEditor ("start", juce::String (state->videoStart, 3), "Start (seconds into the session)");
+                                           "Save Mix into Video puts the mix from here into it. The cursor is at " + torq::String (cursor, 3) + " s.",
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("start", torq::String (state->videoStart, 3), "Start (seconds into the session)");
     box->getTextEditor ("start")->setInputRestrictions (12, ".0123456789");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
     box->addButton ("At the Cursor", 2);
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, cursor] (int result)
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, cursor] (int result)
     {
         if (result == 0)
             return;
@@ -9520,10 +9562,10 @@ void MainComponent::detachVideo()
     {
         auto next = *engine.session.getState();
 
-        if (next.video == juce::File())
+        if (next.video == torq::File())
             return;
 
-        next.video = juce::File();
+        next.video = torq::File();
         next.videoStart = 0.0;
         engine.session.apply (std::move (next), "Detach Video");
     }
@@ -9542,29 +9584,29 @@ void MainComponent::askForSessionTimecode()
     const auto& now = state->timecode;
     const std::vector<TimeFormat::Kind> kinds { TimeFormat::Kind::smpte23976, TimeFormat::Kind::smpte24, TimeFormat::Kind::smpte25,
                                                 TimeFormat::Kind::smpte2997Drop, TimeFormat::Kind::smpte2997, TimeFormat::Kind::smpte30 };
-    juce::StringArray rates { "None (the app's time format)" };
+    torq::StringArray rates { "None (the app's time format)" };
 
     for (auto k : kinds)
         rates.add (TimeFormat::names()[(int) k].fromFirstOccurrenceOf ("SMPTE ", false, false));
 
-    const auto canRead = state->video.existsAsFile() && Ffmpeg::find() != juce::File();
-    auto* box = new juce::AlertWindow ("Session Timecode",
+    const auto canRead = state->video.existsAsFile() && Ffmpeg::find() != torq::File();
+    auto* box = new torq::AlertWindow ("Session Timecode",
                                        "The frame rate of the session's picture and the timecode at the session's start. With one, the clock, the ruler, "
                                        "the markers and the lists show the session's times as that timecode."
-                                           + juce::String (canRead ? " From Video reads both from " + state->video.getFileName() + "." : ""),
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                           + torq::String (canRead ? " From Video reads both from " + state->video.getFileName() + "." : ""),
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addComboBox ("rate", rates, "Frame rate");
     const auto chosen = std::find (kinds.begin(), kinds.end(), now.rate);
-    box->getComboBoxComponent ("rate")->setSelectedItemIndex (chosen == kinds.end() ? 0 : 1 + (int) (chosen - kinds.begin()), juce::dontSendNotification);
-    box->addTextEditor ("start", now.isSet() ? TimeFormat::countedText (now.start, now.rate) : juce::String ("00:00:00:00"), "Timecode at the start");
+    box->getComboBoxComponent ("rate")->setSelectedItemIndex (chosen == kinds.end() ? 0 : 1 + (int) (chosen - kinds.begin()), torq::dontSendNotification);
+    box->addTextEditor ("start", now.isSet() ? TimeFormat::countedText (now.start, now.rate) : torq::String ("00:00:00:00"), "Timecode at the start");
     box->getTextEditor ("start")->setInputRestrictions (12, "0123456789:;");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
 
     if (canRead)
         box->addButton ("From Video", 2);
 
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, kinds] (int result)
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, kinds] (int result)
     {
         if (result == 0)
             return;
@@ -9580,7 +9622,7 @@ void MainComponent::askForSessionTimecode()
             if (! read)
             {
                 showError ("Session Timecode", "The frame rate of " + next.video.getFileName() + " ("
-                                                   + (picture.frameRate > 0.0 ? juce::String (picture.frameRate, 3) + " fps" : juce::String ("not read"))
+                                                   + (picture.frameRate > 0.0 ? torq::String (picture.frameRate, 3) + " fps" : torq::String ("not read"))
                                                    + ") is not one timecode counts: 23.976, 24, 25, 29.97 or 30 fps, or twice one of those.");
                 return;
             }
@@ -9613,12 +9655,12 @@ void MainComponent::findCuts()
     const auto video = engine.session.getState()->video;
     const auto ffmpeg = Ffmpeg::find();
 
-    if (! multitrackMode || ! video.existsAsFile() || ffmpeg == juce::File() || backgroundJob != nullptr)
+    if (! multitrackMode || ! video.existsAsFile() || ffmpeg == torq::File() || backgroundJob != nullptr)
         return;
 
     auto times = std::make_shared<std::vector<double>>();
     auto picture = std::make_shared<Ffmpeg::Picture>();
-    auto error = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
 
     backgroundJob = std::make_unique<BackgroundJob> (*this, "Finding the cuts in " + video.getFileName() + "...",
         [times, picture, error, ffmpeg, video] (const std::function<bool (float)>& progress)
@@ -9642,7 +9684,7 @@ void MainComponent::findCuts()
                 return;
 
             if (const auto added = SessionEdits::addCutMarkers (next, *times, picture->frameRate); added > 0)
-                engine.session.apply (std::move (next), added == 1 ? "Find Cuts: 1 Marker" : "Find Cuts: " + juce::String (added) + " Markers");
+                engine.session.apply (std::move (next), added == 1 ? "Find Cuts: 1 Marker" : "Find Cuts: " + torq::String (added) + " Markers");
             else
                 showNote ("Find Cuts", times->empty() ? "No cuts were found in " + video.getFileName() + "."
                                                       : "Each cut found in " + video.getFileName() + " already has a marker.");
@@ -9669,14 +9711,14 @@ void MainComponent::showFitTempoToHits()
         return;
 
     auto panel = std::make_shared<FitTempoPanel> (*engine.session.getState(), multitrack.getTimeSelection());
-    auto* box = new juce::AlertWindow ("Fit Tempo to Hits",
+    auto* box = new torq::AlertWindow ("Fit Tempo to Hits",
                                        "Click the markers that should land on the beat, choose what they land on and the tempos to look between. "
                                        "Each hit shows how far from its beat or bar it lands.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addCustomComponent (panel.get());
-    box->addButton ("Apply", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel] (int result)
+    box->addButton ("Apply", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, panel] (int result)
     {
         auto next = *engine.session.getState();
 
@@ -9685,12 +9727,12 @@ void MainComponent::showFitTempoToHits()
     }), true);
 }
 
-void MainComponent::spotFilesOnMarker (const juce::StringArray& files, int track, juce::int64 marker)
+void MainComponent::spotFilesOnMarker (const torq::StringArray& files, int track, torq::int64 marker)
 {
-    juce::StringArray sounds, midiFiles;
+    torq::StringArray sounds, midiFiles;
 
     for (auto& path : files)
-        (juce::File (path).hasFileExtension ("mid;midi") ? midiFiles : sounds).add (path);
+        (torq::File (path).hasFileExtension ("mid;midi") ? midiFiles : sounds).add (path);
 
     auto next = *engine.session.getState();
     int added = 0;
@@ -9699,7 +9741,7 @@ void MainComponent::spotFilesOnMarker (const juce::StringArray& files, int track
     if (added > 0)
     {
         engine.getPlayer().pause();
-        engine.session.apply (std::move (next), added == 1 ? "Spot Sound on Marker" : "Spot " + juce::String (added) + " Sounds on Marker");
+        engine.session.apply (std::move (next), added == 1 ? "Spot Sound on Marker" : "Spot " + torq::String (added) + " Sounds on Marker");
         setMultitrack (true);
     }
 
@@ -9715,19 +9757,19 @@ void MainComponent::saveMixIntoVideo()
     const auto video = engine.session.getState()->video;
     const auto ffmpeg = Ffmpeg::find();
 
-    if (! video.existsAsFile() || ffmpeg == juce::File() || backgroundJob != nullptr)
+    if (! video.existsAsFile() || ffmpeg == torq::File() || backgroundJob != nullptr)
         return;
 
     const auto extension = video.getFileExtension();
     const auto suggested = video.getSiblingFile (video.getFileNameWithoutExtension() + " (mix)" + extension);
-    chooser = std::make_unique<juce::FileChooser> ("Save Mix into Video", suggested, "*" + extension);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, video, ffmpeg, extension] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Save Mix into Video", suggested, "*" + extension);
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, video, ffmpeg, extension] (const torq::FileChooser& fc)
     {
         auto target = fc.getResult();
 
-        if (target == juce::File() || backgroundJob != nullptr)
+        if (target == torq::File() || backgroundJob != nullptr)
             return;
 
         target = target.withFileExtension (extension);
@@ -9740,15 +9782,15 @@ void MainComponent::saveMixIntoVideo()
 
         const auto state = engine.session.getState();
         const auto rate = engine.session.getSampleRate();
-        auto effects = std::make_shared<std::map<juce::uint32, std::unique_ptr<juce::XmlElement>>>();
+        auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
 
         for (auto& track : state->tracks)
             if (auto xml = engine.getTrackEffects().createXml (track.id))
                 (*effects)[track.id] = std::move (xml);
 
         auto inserts = std::make_shared<TrackEffects>();
-        auto error = std::make_shared<juce::String>();
-        auto warnings = std::make_shared<juce::String>();
+        auto error = std::make_shared<torq::String>();
+        auto warnings = std::make_shared<torq::String>();
 
         backgroundJob = std::make_unique<BackgroundJob> (*this, "Saving mix into video...",
             [this, state, rate, effects, inserts, error, warnings, ffmpeg, target] (const std::function<bool (float)>& progress)
@@ -9766,9 +9808,9 @@ void MainComponent::saveMixIntoVideo()
                 else
                     showNote ("Save Mix into Video", "Written: " + target.getFileName() + ", with the picture of " + video.getFileName()
                                                          + " as it was and the mix from the video's start as " + audio.description
-                                                         + (audio.kbps > 0 ? " at " + juce::String (audio.kbps) + " kbps." : juce::String ("."))
+                                                         + (audio.kbps > 0 ? " at " + torq::String (audio.kbps) + " kbps." : torq::String ("."))
                                                          + (warnings->isNotEmpty() ? "\n\nThese effects could not be loaded and were left out:\n" + *warnings
-                                                                                   : juce::String()));
+                                                                                   : torq::String()));
             });
         backgroundJob->launchThread();
         commands.commandStatusChanged();
@@ -9787,20 +9829,20 @@ void MainComponent::saveIntoVideo()
     const auto video = doc.getVideo();
     const auto ffmpeg = Ffmpeg::find();
 
-    if (! doc.hasAudio() || ! video.existsAsFile() || ffmpeg == juce::File() || backgroundJob != nullptr)
+    if (! doc.hasAudio() || ! video.existsAsFile() || ffmpeg == torq::File() || backgroundJob != nullptr)
         return;
 
     const auto extension = video.getFileExtension();
     const auto suggested = video.getSiblingFile (video.getFileNameWithoutExtension() + " (new sound)" + extension);
-    chooser = std::make_unique<juce::FileChooser> ("Save Sound into Video", suggested, "*" + extension);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, video, ffmpeg, extension] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Save Sound into Video", suggested, "*" + extension);
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, video, ffmpeg, extension] (const torq::FileChooser& fc)
     {
         auto target = fc.getResult();
         const auto& d = engine.document;
 
-        if (target == juce::File() || ! d.hasAudio() || backgroundJob != nullptr)
+        if (target == torq::File() || ! d.hasAudio() || backgroundJob != nullptr)
             return;
 
         target = target.withFileExtension (extension);   // the picture is copied into the same type of file
@@ -9814,12 +9856,12 @@ void MainComponent::saveIntoVideo()
         const auto snapshot = d.getSnapshot();
         const auto rate = d.getSampleRate();
         const auto map = d.getPictureMap();
-        auto error = std::make_shared<juce::String>();
+        auto error = std::make_shared<torq::String>();
 
         backgroundJob = std::make_unique<BackgroundJob> (*this, "Saving sound into video...",
             [this, snapshot, rate, map, ffmpeg, video, target, error] (const std::function<bool (float)>& progress)
             {
-                juce::TemporaryFile wav (".wav");
+                torq::TemporaryFile wav (".wav");
                 *error = AudioFileIO::save (*snapshot, rate, wav.getFile(), 32, engine.formatManager);
 
                 if (error->isEmpty() && progress (0.3f))
@@ -9838,7 +9880,7 @@ void MainComponent::saveIntoVideo()
                     showNote ("Save Sound into Video", "Written: " + target.getFileName() + ", with the picture of " + video.getFileName()
                                                          + (recut ? " cut to follow the edits (and encoded again)" : " as it was")
                                                          + " and this sound as " + audio.description
-                                                         + (audio.kbps > 0 ? " at " + juce::String (audio.kbps) + " kbps." : juce::String (".")));
+                                                         + (audio.kbps > 0 ? " at " + torq::String (audio.kbps) + " kbps." : torq::String (".")));
             });
         backgroundJob->launchThread();
         commands.commandStatusChanged();
@@ -9852,11 +9894,11 @@ void MainComponent::saveChannels()
     if (! doc.hasAudio() || doc.getNumChannels() < 2 || backgroundJob != nullptr)
         return;
 
-    const auto start = doc.getFile() != juce::File() ? doc.getFile().getParentDirectory()
-                                                     : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Save Channels as Mono Files: the folder to write into", start);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this] (const juce::FileChooser& fc)
+    const auto start = doc.getFile() != torq::File() ? doc.getFile().getParentDirectory()
+                                                     : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+    chooser = std::make_unique<torq::FileChooser> ("Save Channels as Mono Files: the folder to write into", start);
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                          [this] (const torq::FileChooser& fc)
     {
         const auto folder = fc.getResult();
         const auto& d = engine.document;
@@ -9868,11 +9910,11 @@ void MainComponent::saveChannels()
         const auto rate = d.getSampleRate();
         const auto markers = d.getMarkers();
         const auto info = d.getInfo();
-        const auto stem = d.getFile() != juce::File() ? d.getFile().getFileNameWithoutExtension() : juce::String ("Untitled");
+        const auto stem = d.getFile() != torq::File() ? d.getFile().getFileNameWithoutExtension() : torq::String ("Untitled");
         const auto depths = AudioFileIO::bitDepthsFor (folder.getChildFile ("x.wav"), engine.formatManager);
         const auto depth = depths.contains (d.getSourceBitDepth()) ? d.getSourceBitDepth() : 24;
-        auto written = std::make_shared<juce::StringArray>();
-        auto error = std::make_shared<juce::String>();
+        auto written = std::make_shared<torq::StringArray>();
+        auto error = std::make_shared<torq::String>();
 
         backgroundJob = std::make_unique<BackgroundJob> (*this, "Saving channels...",
             [this, snapshot, rate, markers, info, stem, depth, folder, written, error] (const std::function<bool (float)>& progress)
@@ -9888,7 +9930,7 @@ void MainComponent::saveChannels()
                     auto target = folder.getChildFile (name + ".wav");
 
                     for (int n = 2; target.exists(); ++n)
-                        target = folder.getChildFile (name + " " + juce::String (n) + ".wav");
+                        target = folder.getChildFile (name + " " + torq::String (n) + ".wav");
 
                     *error = AudioFileIO::save (*AudioEdits::extractChannel (*snapshot, ch), rate, target, depth, engine.formatManager, markers, info);
 
@@ -9903,7 +9945,7 @@ void MainComponent::saveChannels()
             [written, error, folder]
             {
                 if (error->isNotEmpty())
-                    showError ("Save Channels as Mono Files", *error + (written->isEmpty() ? juce::String() : "\n\nWritten before that: " + written->joinIntoString (", ")));
+                    showError ("Save Channels as Mono Files", *error + (written->isEmpty() ? torq::String() : "\n\nWritten before that: " + written->joinIntoString (", ")));
                 else
                     showNote ("Save Channels as Mono Files", "Written in " + folder.getFileName() + ": " + written->joinIntoString (", ") + ".");
             });
@@ -9917,12 +9959,12 @@ void MainComponent::newFileFromChannels()
     if (backgroundJob != nullptr || isRecording())
         return;
 
-    const auto start = engine.document.getFile() != juce::File() ? engine.document.getFile().getParentDirectory()
-                                                                 : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("New File from Mono Files: choose the files", start, openWildcard());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this] (const juce::FileChooser& fc)
+    const auto start = engine.document.getFile() != torq::File() ? engine.document.getFile().getParentDirectory()
+                                                                 : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+    chooser = std::make_unique<torq::FileChooser> ("New File from Mono Files: choose the files", start, openWildcard());
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const torq::FileChooser& fc)
     {
         const auto files = Surround::orderForCombining (fc.getResults());
 
@@ -9957,11 +9999,11 @@ void MainComponent::newFileFromChannels()
     });
 }
 
-void MainComponent::combineLoaded (const juce::Array<juce::File>& files, const std::vector<AudioFileIO::Loaded>& loaded)
+void MainComponent::combineLoaded (const torq::Array<torq::File>& files, const std::vector<AudioFileIO::Loaded>& loaded)
 {
     std::vector<const AudioSnapshot*> parts;
     int channels = 0, depth = 0;
-    juce::int64 shortest = std::numeric_limits<juce::int64>::max(), longest = 0;
+    torq::int64 shortest = std::numeric_limits<torq::int64>::max(), longest = 0;
 
     for (size_t i = 0; i < loaded.size(); ++i)
     {
@@ -9974,25 +10016,25 @@ void MainComponent::combineLoaded (const juce::Array<juce::File>& files, const s
             return;
         }
 
-        if (! juce::exactlyEqual (l.sampleRate, loaded[0].sampleRate))
+        if (! torq::exactlyEqual (l.sampleRate, loaded[0].sampleRate))
         {
-            showError ("New File from Mono Files", name + " is at " + juce::String (l.sampleRate / 1000.0, 1) + " kHz and "
-                                                       + files[0].getFileName() + " at " + juce::String (loaded[0].sampleRate / 1000.0, 1)
+            showError ("New File from Mono Files", name + " is at " + torq::String (l.sampleRate / 1000.0, 1) + " kHz and "
+                                                       + files[0].getFileName() + " at " + torq::String (loaded[0].sampleRate / 1000.0, 1)
                                                        + " kHz. Convert them to one rate first.");
             return;
         }
 
         parts.push_back (l.snapshot.get());
         channels += l.snapshot->getNumChannels();
-        depth = juce::jmax (depth, l.bitDepth);
-        shortest = juce::jmin (shortest, l.snapshot->getNumFrames());
-        longest = juce::jmax (longest, l.snapshot->getNumFrames());
+        depth = torq::jmax (depth, l.bitDepth);
+        shortest = torq::jmin (shortest, l.snapshot->getNumFrames());
+        longest = torq::jmax (longest, l.snapshot->getNumFrames());
     }
 
     if (channels > SessionTrack::maxDeviceOutputs)
     {
-        showError ("New File from Mono Files", "That makes " + juce::String (channels) + " channels; a file here has at most "
-                                                   + juce::String (SessionTrack::maxDeviceOutputs) + ".");
+        showError ("New File from Mono Files", "That makes " + torq::String (channels) + " channels; a file here has at most "
+                                                   + torq::String (SessionTrack::maxDeviceOutputs) + ".");
         return;
     }
 
@@ -10003,13 +10045,13 @@ void MainComponent::combineLoaded (const juce::Array<juce::File>& files, const s
 
     // An empty file first, then the channels as one step, so the new file has changes to save.
     AudioFileIO::Loaded blank;
-    blank.snapshot = AudioEdits::fromBuffer (juce::AudioBuffer<float> (channels, 0));
+    blank.snapshot = AudioEdits::fromBuffer (torq::AudioBuffer<float> (channels, 0));
     blank.sampleRate = loaded[0].sampleRate;
     blank.bitDepth = depth;
     stopPreview();
     openFiles.prepareForAnother (waveform.getPlace());
     engine.adoptFile ({}, std::move (blank));
-    engine.document.apply (std::move (combined), "New File from " + juce::String (files.size()) + " Files");
+    engine.document.apply (std::move (combined), "New File from " + torq::String (files.size()) + " Files");
     setMultitrack (false);
     refreshTitle();
 
@@ -10022,7 +10064,7 @@ void MainComponent::showFileInfo()
     const auto& doc = engine.document;
     const auto current = doc.getInfo();
 
-    struct Field { const char* label; juce::String FileInfo::* field; int limit; };
+    struct Field { const char* label; torq::String FileInfo::* field; int limit; };
     static const Field fields[] {
         { "Title", &FileInfo::title, 0 }, { "Artist", &FileInfo::artist, 0 }, { "Album", &FileInfo::album, 0 },
         { "Genre", &FileInfo::genre, 0 }, { "Year", &FileInfo::year, 0 }, { "Track (3 or 3/12)", &FileInfo::track, 0 },
@@ -10032,10 +10074,10 @@ void MainComponent::showFileInfo()
         { "Broadcast: origination date (yyyy-mm-dd)", &FileInfo::originationDate, 10 },
         { "Broadcast: origination time (hh:mm:ss)", &FileInfo::originationTime, 8 } };
 
-    auto* box = new juce::AlertWindow ("File Info", "WAV, AIFF and FLAC files, and MP3 and AAC exports, keep the cover and the first seven; "
+    auto* box = new torq::AlertWindow ("File Info", "WAV, AIFF and FLAC files, and MP3 and AAC exports, keep the cover and the first seven; "
                                                     "WAV files keep the broadcast details too (in their bext chunk); exports through ffmpeg keep "
-                                                    "the first seven. Time reference: " + juce::String (current.timeReference) + " frames since midnight.",
-                                       juce::MessageBoxIconType::NoIcon);
+                                                    "the first seven. Time reference: " + torq::String (current.timeReference) + " frames since midnight.",
+                                       torq::MessageBoxIconType::NoIcon);
     auto picker = std::make_shared<CoverPicker> (current.cover);
     box->addCustomComponent (picker.get());
 
@@ -10046,10 +10088,10 @@ void MainComponent::showFileInfo()
 
     box->addCustomComponent (boxes.get());
 
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, current, picker, boxes] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, current, picker, boxes] (int result)
     {
         if (result != 1)
             return;
@@ -10066,22 +10108,22 @@ void MainComponent::showFileInfo()
     }), true);
 }
 
-void MainComponent::askForAudioTarget (const juce::String& title, const juce::File& suggested,
-                                       std::function<void (const juce::File&, int)> chosen)
+void MainComponent::askForAudioTarget (const torq::String& title, const torq::File& suggested,
+                                       std::function<void (const torq::File&, int)> chosen)
 {
-    askForAudioTarget (title, suggested, [chosen] (const juce::File& file, int depth, bool) { chosen (file, depth); }, false);
+    askForAudioTarget (title, suggested, [chosen] (const torq::File& file, int depth, bool) { chosen (file, depth); }, false);
 }
 
-void MainComponent::askForAudioTarget (const juce::String& title, const juce::File& suggested,
-                                       std::function<void (const juce::File&, int, bool)> chosen, bool offerRack)
+void MainComponent::askForAudioTarget (const torq::String& title, const torq::File& suggested,
+                                       std::function<void (const torq::File&, int, bool)> chosen, bool offerRack)
 {
-    chooser = std::make_unique<juce::FileChooser> (title, suggested, "*.wav;*.aif;*.aiff;*.flac");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, title, chosen, offerRack] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> (title, suggested, "*.wav;*.aif;*.aiff;*.flac");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, title, chosen, offerRack] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                               {
                                   chosen ({}, 0, false);
                                   return;
@@ -10099,15 +10141,15 @@ void MainComponent::askForAudioTarget (const juce::String& title, const juce::Fi
                                   return;
                               }
 
-                              auto* box = new juce::AlertWindow (title, "Sample format for " + file.getFileName()
+                              auto* box = new torq::AlertWindow (title, "Sample format for " + file.getFileName()
                                                                             + (offerRack ? "\n\nThe effects rack has effects on. With the switch below, the file is written "
                                                                                            "through them, as you hear it; the open audio and the rack stay as they are."
-                                                                                         : juce::String()),
-                                                                 juce::MessageBoxIconType::NoIcon);
-                              juce::StringArray names;
+                                                                                         : torq::String()),
+                                                                 torq::MessageBoxIconType::NoIcon);
+                              torq::StringArray names;
 
                               for (auto d : depths)
-                                  names.add (d == 32 ? juce::String ("32-bit float") : juce::String (d) + "-bit (dithered)");
+                                  names.add (d == 32 ? torq::String ("32-bit float") : torq::String (d) + "-bit (dithered)");
 
                               box->addComboBox ("depth", names);
                               const auto current = depths.indexOf (engine.document.getSourceBitDepth());
@@ -10115,10 +10157,10 @@ void MainComponent::askForAudioTarget (const juce::String& title, const juce::Fi
 
                               const auto throughRack = offerRack ? rackSwitchFor (*box) : nullptr;
 
-                              box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                              box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                              box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+                              box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-                              box->enterModalState (true, juce::ModalCallbackFunction::create (
+                              box->enterModalState (true, torq::ModalCallbackFunction::create (
                                   [box, file, depths, chosen, throughRack] (int result)
                                   {
                                       if (result != 1)
@@ -10130,7 +10172,7 @@ void MainComponent::askForAudioTarget (const juce::String& title, const juce::Fi
                           });
 }
 
-void MainComponent::writeFile (const juce::File& file, int bitDepth, std::function<void (bool)> done)
+void MainComponent::writeFile (const torq::File& file, int bitDepth, std::function<void (bool)> done)
 {
     auto& doc = engine.document;
     const auto error = AudioFileIO::save (*doc.getSnapshot(), doc.getSampleRate(), file, bitDepth, engine.formatManager,
@@ -10151,7 +10193,7 @@ void MainComponent::writeFile (const juce::File& file, int bitDepth, std::functi
         done (error.isEmpty());
 }
 
-void MainComponent::noteWhatFileKeeps (const juce::File& file)
+void MainComponent::noteWhatFileKeeps (const torq::File& file)
 {
     const auto& doc = engine.document;
 
@@ -10177,7 +10219,7 @@ void MainComponent::followRackThroughUndo()
         if (now < docStepSeen)
         {
             // The earliest step crossed is the rack that was live before any of them.
-            std::shared_ptr<const juce::XmlElement> comeBack;
+            std::shared_ptr<const torq::XmlElement> comeBack;
 
             for (int step = docStepSeen; step > now; --step)
                 if (const auto rack = doc.getRackAppliedAt (step))
@@ -10198,10 +10240,10 @@ void MainComponent::followRackThroughUndo()
     docResetSeen = doc.getResetCount();
 }
 
-void MainComponent::restoreRack (const juce::XmlElement& rack)
+void MainComponent::restoreRack (const torq::XmlElement& rack)
 {
     engine.clearRack();
-    engine.loadRackXml (rack, [] (const juce::String& errors)
+    engine.loadRackXml (rack, [] (const torq::String& errors)
     {
         if (errors.isNotEmpty())
             showError ("Some rack effects did not load", errors);
@@ -10220,7 +10262,7 @@ bool MainComponent::isRackHeard() const
 void MainComponent::withSourceForWriting (bool throughRack, std::function<void (AudioDocument::Snapshot)> then)
 {
     auto& doc = engine.document;
-    const juce::Range<juce::int64> whole { 0, doc.getNumFrames() };
+    const torq::Range<torq::int64> whole { 0, doc.getNumFrames() };
 
     if (! throughRack || ! isRackHeard() || whole.isEmpty() || renderJob != nullptr)
     {
@@ -10240,7 +10282,7 @@ void MainComponent::withSourceForWriting (bool throughRack, std::function<void (
     renderJob->launchThread();
 }
 
-void MainComponent::writeFileThroughRack (const juce::File& file, int bitDepth, std::function<void (bool)> done)
+void MainComponent::writeFileThroughRack (const torq::File& file, int bitDepth, std::function<void (bool)> done)
 {
     if (! isRackHeard() || renderJob != nullptr)
     {
@@ -10276,13 +10318,13 @@ void MainComponent::writeFileThroughRack (const juce::File& file, int bitDepth, 
 }
 
 //==============================================================================
-juce::Range<juce::int64> MainComponent::selectionOrAll() const
+torq::Range<torq::int64> MainComponent::selectionOrAll() const
 {
     const auto sel = waveform.getSelection();
-    return sel.isEmpty() ? juce::Range<juce::int64> (0, engine.document.getNumFrames()) : sel;
+    return sel.isEmpty() ? torq::Range<torq::int64> (0, engine.document.getNumFrames()) : sel;
 }
 
-void MainComponent::applyEdit (AudioDocument::Snapshot next, const juce::String& description, juce::Range<juce::int64> newSelection)
+void MainComponent::applyEdit (AudioDocument::Snapshot next, const torq::String& description, torq::Range<torq::int64> newSelection)
 {
     if (next == nullptr)
         return;
@@ -10292,8 +10334,8 @@ void MainComponent::applyEdit (AudioDocument::Snapshot next, const juce::String&
     waveform.setSelection (newSelection);
 }
 
-void MainComponent::applyEdit (AudioDocument::Snapshot next, const juce::String& description,
-                               juce::Range<juce::int64> newSelection, Markers markers)
+void MainComponent::applyEdit (AudioDocument::Snapshot next, const torq::String& description,
+                               torq::Range<torq::int64> newSelection, Markers markers)
 {
     if (next == nullptr)
         return;
@@ -10316,8 +10358,8 @@ void MainComponent::applySpectral (float gainDb)
     const auto band = waveform.getSpectralBand();
     const auto& shape = waveform.getSpectralShape();
     auto& doc = engine.document;
-    const auto name = std::isinf (gainDb) ? juce::String ("Remove Frequencies")
-                                          : "Attenuate Frequencies " + juce::String (gainDb, 1) + " dB";
+    const auto name = std::isinf (gainDb) ? torq::String ("Remove Frequencies")
+                                          : "Attenuate Frequencies " + torq::String (gainDb, 1) + " dB";
 
     if (! shape.isEmpty())
         applyEdit (SpectralEdit::changeShape (*doc.getSnapshot(), shape, doc.getSampleRate(), gainDb), name, sel);
@@ -10343,7 +10385,7 @@ void MainComponent::healSpectral()
     // A box heals as the outline of itself.
     if (shape.isEmpty() && ! sel.isEmpty() && ! band.isEmpty())
     {
-        const auto lo = std::log2 (juce::jmax (1.0, band.getStart())), hi = std::log2 (band.getEnd());
+        const auto lo = std::log2 (torq::jmax (1.0, band.getStart())), hi = std::log2 (band.getEnd());
         SpectralEdit::Stroke outline;
         outline.lasso = { { (double) sel.getStart(), lo }, { (double) sel.getEnd(), lo }, { (double) sel.getEnd(), hi }, { (double) sel.getStart(), hi } };
         shape.strokes.push_back (std::move (outline));
@@ -10377,7 +10419,7 @@ void MainComponent::addMarker()
     Marker m;
 
     if (player.isPlaying())
-        m.start = juce::jlimit ((juce::int64) 0, doc.getNumFrames(), player.getHeardFrame());
+        m.start = torq::jlimit ((torq::int64) 0, doc.getNumFrames(), player.getHeardFrame());
     else if (! sel.isEmpty())
         m = { sel.getStart(), sel.getLength(), {} };
     else
@@ -10405,16 +10447,16 @@ void MainComponent::showGoToTime()
     const auto rate = multitrackMode ? engine.session.getSampleRate() : engine.document.getSampleRate();
     const auto cursor = multitrackMode ? multitrack.getCursor() : waveform.getCursor();
     const auto timecode = multitrackMode ? engine.session.getState()->timecode : TimeFormat::Timecode();
-    auto* box = new juce::AlertWindow ("Go to Time",
-                                       juce::String (timecode.isSet() ? "The session's timecode (01:00:10:00), seconds" : "Seconds")
+    auto* box = new torq::AlertWindow ("Go to Time",
+                                       torq::String (timecode.isSet() ? "The session's timecode (01:00:10:00), seconds" : "Seconds")
                                            + (multitrackMode ? " (83.5), minutes and seconds (1:23.5), or bar and beat (5|3)."
                                                              : " (83.5) or minutes and seconds (1:23.5)."),
-                                       juce::MessageBoxIconType::NoIcon, this);
-    box->addTextEditor ("time", TimeFormat::format (cursor, juce::jmax (1.0, rate), timecode));
-    box->addButton ("Go", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("time", TimeFormat::format (cursor, torq::jmax (1.0, rate), timecode));
+    box->addButton ("Go", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, rate] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, rate] (int result)
     {
         if (result != 1)
             return;
@@ -10433,7 +10475,7 @@ void MainComponent::showGoToTime()
         else if (multitrackMode)
             multitrack.showFrame (*frame);
         else
-            waveform.showFrame (juce::jmin (*frame, engine.document.getNumFrames()));
+            waveform.showFrame (torq::jmin (*frame, engine.document.getNumFrames()));
     }), true);
 }
 
@@ -10455,7 +10497,7 @@ void MainComponent::showInsertSilence()
                       nullptr, "Insert");
 }
 
-void MainComponent::insertGenerated (const juce::AudioBuffer<float>& audio, const juce::String& name)
+void MainComponent::insertGenerated (const torq::AudioBuffer<float>& audio, const torq::String& name)
 {
     auto& doc = engine.document;
 
@@ -10464,24 +10506,24 @@ void MainComponent::insertGenerated (const juce::AudioBuffer<float>& audio, cons
 
     const auto sel = waveform.getSelection();
     const auto at = sel.isEmpty() ? waveform.getCursor() : sel.getStart();
-    const auto frames = (juce::int64) audio.getNumSamples();
+    const auto frames = (torq::int64) audio.getNumSamples();
 
     if (auto next = Generator::insert (*doc.getSnapshot(), at, audio))
         applyEdit (std::move (next), name, { at, at + frames }, MarkerEdits::afterReplace (doc.getMarkers(), at, at, frames));
 }
 
-std::optional<EffectPreview::Request> MainComponent::generatedPreview (const juce::String& kind, const EffectValues& values,
-                                                                      std::function<juce::AudioBuffer<float>()> make)
+std::optional<EffectPreview::Request> MainComponent::generatedPreview (const torq::String& kind, const EffectValues& values,
+                                                                      std::function<torq::AudioBuffer<float>()> make)
 {
     if (! engine.document.hasAudio())
         return std::nullopt;
 
     const auto sel = waveform.getSelection();
     const auto at = sel.isEmpty() ? waveform.getCursor() : sel.getStart();
-    auto key = kind + " at=" + juce::String (at);
+    auto key = kind + " at=" + torq::String (at);
 
     for (const auto& [id, value] : values)
-        key << " " << id << "=" << juce::String (value, 9);
+        key << " " << id << "=" << torq::String (value, 9);
 
     for (const auto& [id, text] : effectTexts)
         key << " " << id << "=" << text;
@@ -10496,7 +10538,7 @@ void MainComponent::showGenerateTone()
     const auto toTone = [] (const EffectValues& v)
     {
         Generator::Tone t;
-        t.wave = (Generator::Wave) juce::jlimit (0, 3, (int) v.at ("wave"));
+        t.wave = (Generator::Wave) torq::jlimit (0, 3, (int) v.at ("wave"));
         t.frequency = v.at ("frequency");
         t.endFrequency = v.at ("end");
         t.levelDb = v.at ("level");
@@ -10509,12 +10551,12 @@ void MainComponent::showGenerateTone()
                                        "The level is the peak, from -96 to 0 dBFS; the ends fade over the time given (0 for none, up to "
                                        "1,000 ms). Length up to ten minutes.",
                       { { "wave", "Wave", (double) toneWave, 0, { "Sine", "Square", "Triangle", "Sawtooth" } },
-                        { "frequency", "Frequency (Hz)", toneHz, 1, {}, 1, juce::jmin (20000.0, 0.5 * rate - 1.0), 1 }, { "end", "End frequency (Hz)", toneEndHz, 1, {}, 1, juce::jmin (20000.0, 0.5 * rate - 1.0), 1 },
+                        { "frequency", "Frequency (Hz)", toneHz, 1, {}, 1, torq::jmin (20000.0, 0.5 * rate - 1.0), 1 }, { "end", "End frequency (Hz)", toneEndHz, 1, {}, 1, torq::jmin (20000.0, 0.5 * rate - 1.0), 1 },
                         { "level", "Level (dBFS peak)", toneLevelDb, 1, {}, -96, 0, 0.5 }, { "length", "Length (s)", toneSeconds, 3, {}, 0.001, 600, 0.1 },
                         { "fade", "Fade ends (ms)", toneFadeMs, 1, {}, 0, 1000, 1 } },
                       "torqwave:generate-tone", PreviewOwner::rendered,
                       [toTone, rate] (const EffectValues& v) { return Generator::isValid (toTone (v), rate) && v.at ("length") > 0.0 && v.at ("length") <= 600.0; },
-                      "The frequencies must be from 1 Hz to below " + juce::String (0.5 * rate, 0) + " Hz, the level from -96 to 0 dBFS, "
+                      "The frequencies must be from 1 Hz to below " + torq::String (0.5 * rate, 0) + " Hz, the level from -96 to 0 dBFS, "
                           "the length above 0 and up to 600 s, and the fade from 0 to 1000 ms.",
                       nullptr, nullptr,
                       [this, toTone, rate, channels] (const EffectValues& v)
@@ -10539,16 +10581,16 @@ void MainComponent::showGenerateTone()
 /** What the bench instrument reports from its window (a knob moved, a program changed): the open
     dialog is nudged on the message thread, so its preview plays the new settings. A plug-in may
     report from any thread. */
-struct MainComponent::BenchListener final : public juce::AudioProcessorListener
+struct MainComponent::BenchListener final : public torq::AudioProcessorListener
 {
     explicit BenchListener (MainComponent& o) : owner (o) {}
 
-    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override    { changed(); }
-    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override   { changed(); }
+    void audioProcessorParameterChanged (torq::AudioProcessor*, int, float) override    { changed(); }
+    void audioProcessorChanged (torq::AudioProcessor*, const ChangeDetails&) override   { changed(); }
 
     void changed()
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (&owner)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (&owner)]
         {
             if (safe != nullptr && safe->benchChanged != nullptr)
                 safe->benchChanged();
@@ -10558,7 +10600,7 @@ struct MainComponent::BenchListener final : public juce::AudioProcessorListener
     MainComponent& owner;
 };
 
-void MainComponent::loadBench (const juce::PluginDescription& description, std::function<void (const juce::String&)> done)
+void MainComponent::loadBench (const torq::PluginDescription& description, std::function<void (const torq::String&)> done)
 {
     if (benchInstrument != nullptr && benchDescription.createIdentifierString() == description.createIdentifierString())
     {
@@ -10577,7 +10619,7 @@ void MainComponent::loadBench (const juce::PluginDescription& description, std::
     benchLoading = true;
 
     engine.createPlugin (description, engine.document.getSampleRate(),
-                         [this, description, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+                         [this, description, done] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
                          {
                              benchLoading = false;
 
@@ -10601,9 +10643,9 @@ void MainComponent::loadBench (const juce::PluginDescription& description, std::
                          });
 }
 
-juce::MemoryBlock MainComponent::benchStateFor (const juce::PluginDescription& description) const
+torq::MemoryBlock MainComponent::benchStateFor (const torq::PluginDescription& description) const
 {
-    juce::MemoryBlock state;
+    torq::MemoryBlock state;
 
     if (benchInstrument != nullptr && benchDescription.createIdentifierString() == description.createIdentifierString())
         benchInstrument->getStateInformation (state);
@@ -10615,7 +10657,7 @@ void MainComponent::showGenerateInstrument()
 {
     // The instruments known: the built-in first, then the scanned ones by name.
     const auto instruments = Instrument::known (engine.knownPlugins);
-    juce::StringArray names;
+    torq::StringArray names;
     int chosen = 0;
 
     for (int i = 0; i < instruments.size(); ++i)
@@ -10630,7 +10672,7 @@ void MainComponent::showGenerateInstrument()
     const auto channels = engine.document.getSnapshot() != nullptr ? engine.document.getSnapshot()->getNumChannels() : 2;
     const auto chosenInstrument = [instruments] (const EffectValues& v)
     {
-        return instruments[juce::jlimit (0, instruments.size() - 1, (int) v.at ("instrument"))];
+        return instruments[torq::jlimit (0, instruments.size() - 1, (int) v.at ("instrument"))];
     };
 
     // The notes as typed (effectTexts holds the dialog's text while its settings are judged, previewed or applied).
@@ -10642,7 +10684,7 @@ void MainComponent::showGenerateInstrument()
             return std::nullopt;
 
         const auto hold = v.at ("hold");
-        const auto length = juce::jmin (v.at ("length"), longest);
+        const auto length = torq::jmin (v.at ("length"), longest);
         const auto velocity = (float) (v.at ("velocity") / 127.0);
         auto phrase = v.at ("play") > 0.5 ? Instrument::inTurn (*pitches, hold, length, velocity)
                                           : Instrument::together (*pitches, hold, length, velocity);
@@ -10693,15 +10735,15 @@ void MainComponent::showGenerateInstrument()
             auto& formats = engine.pluginFormatManager;
 
             // The state in the preview's key (FNV-1a), so a change in the instrument's window renders anew.
-            juce::uint64 hash = 14695981039346656037ull;
+            torq::uint64 hash = 14695981039346656037ull;
 
             for (size_t i = 0; i < state.getSize(); ++i)
-                hash = (hash ^ (juce::uint64) ((const juce::uint8*) state.getData())[i]) * 1099511628211ull;
+                hash = (hash ^ (torq::uint64) ((const torq::uint8*) state.getData())[i]) * 1099511628211ull;
 
-            return generatedPreview ("instrument " + d.createIdentifierString() + " state=" + juce::String::toHexString ((juce::int64) hash) + "/" + juce::String ((juce::int64) state.getSize()), v,
+            return generatedPreview ("instrument " + d.createIdentifierString() + " state=" + torq::String::toHexString ((torq::int64) hash) + "/" + torq::String ((torq::int64) state.getSize()), v,
                                      [&formats, d, state, p = *phrase, rate, channels]
                                      {
-                                         juce::AudioBuffer<float> out;
+                                         torq::AudioBuffer<float> out;
                                          Instrument::render (formats, d, state, p, rate, channels, out);
                                          return out;
                                      });
@@ -10709,7 +10751,7 @@ void MainComponent::showGenerateInstrument()
         "Insert", "Instrument Window...",
         [this, chosenInstrument] (const EffectValues& v)
         {
-            loadBench (chosenInstrument (v), [this] (const juce::String& error)
+            loadBench (chosenInstrument (v), [this] (const torq::String& error)
             {
                 if (error.isNotEmpty())
                     showError ("Generate from Instrument", error);
@@ -10735,7 +10777,7 @@ void MainComponent::showGenerateInstrument()
             if (d.createIdentifierString() == benchDescription.createIdentifierString() && benchInstrument != nullptr)
                 return;
 
-            loadBench (d, [this] (const juce::String& error)
+            loadBench (d, [this] (const torq::String& error)
             {
                 if (error.isEmpty() && benchInstrument != nullptr)
                     showEditor (*benchInstrument);
@@ -10754,7 +10796,7 @@ void MainComponent::showGenerateInstrument()
     }
 }
 
-void MainComponent::showNoteClipDialog (juce::uint32 trackId, juce::uint32 clipId)
+void MainComponent::showNoteClipDialog (torq::uint32 trackId, torq::uint32 clipId)
 {
     const auto state = engine.session.getState();
     const auto* track = state->findTrack (trackId);
@@ -10778,7 +10820,7 @@ void MainComponent::showNoteClipDialog (juce::uint32 trackId, juce::uint32 clipI
 
     if (existing != nullptr && ! existing->notes.empty())
     {
-        juce::StringArray pitches;
+        torq::StringArray pitches;
 
         for (auto& n : existing->notes)
             pitches.add (Instrument::pitchName (n.pitch));
@@ -10804,15 +10846,15 @@ void MainComponent::showNoteClipDialog (juce::uint32 trackId, juce::uint32 clipI
         const auto phrase = v.at ("play") > 0.5 ? Instrument::inTurn (*pitches, holdSeconds, patternSeconds, (float) (v.at ("velocity") / 127.0))
                                                 : Instrument::together (*pitches, holdSeconds, patternSeconds, (float) (v.at ("velocity") / 127.0));
         NoteClip clip;
-        const auto period = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (patternSeconds * rate));
-        const auto times = (juce::int64) juce::jlimit (1.0, 1000.0, std::round (v.at ("repeats")));
+        const auto period = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (patternSeconds * rate));
+        const auto times = (torq::int64) torq::jlimit (1.0, 1000.0, std::round (v.at ("repeats")));
         clip.length = period * times;
         clip.loopLength = times > 1 ? period : 0;
 
         for (auto& n : phrase.notes)
-            clip.notes.push_back ({ n.pitch, (juce::int64) std::llround (n.start * rate), juce::jmax ((juce::int64) 1, (juce::int64) std::llround (n.hold * rate)), n.velocity });
+            clip.notes.push_back ({ n.pitch, (torq::int64) std::llround (n.start * rate), torq::jmax ((torq::int64) 1, (torq::int64) std::llround (n.hold * rate)), n.velocity });
 
-        juce::StringArray names;
+        torq::StringArray names;
 
         for (auto p : *pitches)
             names.add (Instrument::pitchName (p));
@@ -10828,7 +10870,7 @@ void MainComponent::showNoteClipDialog (juce::uint32 trackId, juce::uint32 clipI
     showEffectDialog (
         existing != nullptr ? "Edit Notes" : "Add Notes",
         "Notes for the track's instrument (its Inst button, or Instrument in its menu), as a clip on the track"
-        + juce::String (existing != nullptr ? "." : " at the cursor.")
+        + torq::String (existing != nullptr ? "." : " at the cursor.")
         + " Notes by name (C4, F#3, Bb2: C4 is middle C) or MIDI number (60), separated by commas, played together or one after "
           "another, each held for the hold time, within the pattern's length; the pattern plays once, or repeats that many times. "
           "The clip plays nothing until the track has an instrument, and its notes move with it.",
@@ -10907,7 +10949,7 @@ void MainComponent::showGenerateTones()
 
                           if (! Generator::isValid (t, rate))
                           {
-                              showError ("Generate DTMF Tones", juce::String (t.kind == Generator::Signalling::dtmf ? "DTMF takes 0-9, *, # and A-D" : "MF takes 0-9, K and S")
+                              showError ("Generate DTMF Tones", torq::String (t.kind == Generator::Signalling::dtmf ? "DTMF takes 0-9, *, # and A-D" : "MF takes 0-9, K and S")
                                                                     + " (and commas for pauses), at least one digit.");
                               return;
                           }
@@ -10948,14 +10990,14 @@ void MainComponent::showGenerateNoise()
     const auto toNoise = [] (const EffectValues& v)
     {
         Generator::Noise n;
-        n.colour = (Generator::Colour) juce::jlimit (0, 2, (int) v.at ("colour"));
+        n.colour = (Generator::Colour) torq::jlimit (0, 2, (int) v.at ("colour"));
         n.levelDb = v.at ("level");
         n.fadeMs = v.at ("fade");
         return n;
     };
 
     // One seed for the dialog, so what is put in starts as the preview did.
-    const auto seed = juce::Random::getSystemRandom().nextInt64();
+    const auto seed = torq::Random::getSystemRandom().nextInt64();
 
     showEffectDialog ("Generate Noise", "Puts noise in at the cursor, or the start of the selection, moving what follows on; each channel "
                                         "gets its own. White is even across frequencies, pink falls 3 dB an octave (as much in every "
@@ -10988,7 +11030,7 @@ void MainComponent::showGenerateNoise()
                       });
 }
 
-void MainComponent::insertSilence (juce::int64 frames)
+void MainComponent::insertSilence (torq::int64 frames)
 {
     auto& doc = engine.document;
 
@@ -11010,8 +11052,8 @@ void MainComponent::trimSilence (float thresholdDb)
 
     silenceThresholdDb = thresholdDb;
     const auto snapshot = doc.getSnapshot();
-    const auto audible = AudioEdits::audibleRange (*snapshot, juce::Decibels::decibelsToGain (thresholdDb, -200.0f));
-    const auto level = juce::String (thresholdDb, 1) + " dB";
+    const auto audible = AudioEdits::audibleRange (*snapshot, torq::Decibels::decibelsToGain (thresholdDb, -200.0f));
+    const auto level = torq::String (thresholdDb, 1) + " dB";
 
     if (! audible)
         showError ("Trim Silence", "The whole file is at or below " + level + ", so nothing was trimmed.");
@@ -11022,12 +11064,12 @@ void MainComponent::trimSilence (float thresholdDb)
                    MarkerEdits::afterCrop (doc.getMarkers(), audible->getStart(), audible->getEnd()));
 }
 
-void MainComponent::askForSilence (const juce::String& title, std::function<void (juce::int64)> found,
-                                   std::function<std::optional<EffectPreview::Request> (float, juce::int64)> rendered)
+void MainComponent::askForSilence (const torq::String& title, std::function<void (torq::int64)> found,
+                                   std::function<std::optional<EffectPreview::Request> (float, torq::int64)> rendered)
 {
     const auto framesOf = [this] (const EffectValues& v)
     {
-        return (juce::int64) std::llround (v.at ("length") * engine.document.getSampleRate());
+        return (torq::int64) std::llround (v.at ("length") * engine.document.getSampleRate());
     };
 
     showEffectDialog (title, "Silence is every channel at or below the level for at least the time.",
@@ -11063,10 +11105,10 @@ void MainComponent::fitRegionsToSound()
     auto& doc = engine.document;
     auto markers = doc.getMarkers();
 
-    if (AudioEdits::fitRegionsToSound (*doc.getSnapshot(), markers, juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f)) > 0)
+    if (AudioEdits::fitRegionsToSound (*doc.getSnapshot(), markers, torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f)) > 0)
         doc.setMarkers (std::move (markers), "Fit Regions to Sound");
     else
-        showError ("Fit Regions to Sound", "Every region already starts and ends with sound above " + juce::String (silenceThresholdDb, 1)
+        showError ("Fit Regions to Sound", "Every region already starts and ends with sound above " + torq::String (silenceThresholdDb, 1)
                                                + " dB, or holds none.");
 }
 
@@ -11077,11 +11119,11 @@ void MainComponent::repairSelection()
     if (auto next = AudioEdits::repair (*engine.document.getSnapshot(), sel.getStart(), sel.getEnd()))
         applyEdit (std::move (next), "Repair Selection", sel);
     else
-        showError ("Repair Selection", "Select from 1 to " + juce::String (AudioEdits::maxRepairFrames)
+        showError ("Repair Selection", "Select from 1 to " + torq::String (AudioEdits::maxRepairFrames)
                                          + " frames with at least two frames of audio on each side.");
 }
 
-void MainComponent::noiseGate (juce::int64 minFrames)
+void MainComponent::noiseGate (torq::int64 minFrames)
 {
     auto& doc = engine.document;
     const auto r = selectionOrAll();
@@ -11089,16 +11131,16 @@ void MainComponent::noiseGate (juce::int64 minFrames)
     if (r.isEmpty())
         return;
 
-    const auto fade = juce::roundToInt (doc.getSampleRate() * gateFadeSeconds);
+    const auto fade = torq::roundToInt (doc.getSampleRate() * gateFadeSeconds);
 
-    if (auto next = AudioEdits::gateQuiet (*doc.getSnapshot(), r.getStart(), r.getEnd(), juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f),
+    if (auto next = AudioEdits::gateQuiet (*doc.getSnapshot(), r.getStart(), r.getEnd(), torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f),
                                            minFrames, fade))
         applyEdit (std::move (next), "Noise Gate", waveform.getSelection());
     else
-        showError ("Noise Gate", "Nothing there stays at or below " + juce::String (silenceThresholdDb, 1) + " dB for that long.");
+        showError ("Noise Gate", "Nothing there stays at or below " + torq::String (silenceThresholdDb, 1) + " dB for that long.");
 }
 
-void MainComponent::shortenPauses (juce::int64 keepFrames)
+void MainComponent::shortenPauses (torq::int64 keepFrames)
 {
     auto& doc = engine.document;
 
@@ -11108,13 +11150,13 @@ void MainComponent::shortenPauses (juce::int64 keepFrames)
     // Pauses longer than the time are found, then each cut down to it, last first so earlier
     // frames keep their places while the later cuts are made.
     auto snapshot = doc.getSnapshot();
-    const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (*snapshot, juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f),
+    const auto cuts = AudioEdits::pauseCuts (AudioEdits::pauses (*snapshot, torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f),
                                                                  keepFrames + 1, std::numeric_limits<size_t>::max()),
                                              keepFrames);
 
     if (cuts.empty())
     {
-        showError ("Shorten Pauses", "No pause between sounds stays at or below " + juce::String (silenceThresholdDb, 1) + " dB for longer than that.");
+        showError ("Shorten Pauses", "No pause between sounds stays at or below " + torq::String (silenceThresholdDb, 1) + " dB for longer than that.");
         return;
     }
 
@@ -11129,26 +11171,26 @@ void MainComponent::shortenPauses (juce::int64 keepFrames)
     applyEdit (std::move (snapshot), "Shorten Pauses", {}, std::move (markers));
 }
 
-void MainComponent::addMarkersAtSilences (juce::int64 minFrames)
+void MainComponent::addMarkersAtSilences (torq::int64 minFrames)
 {
     auto& doc = engine.document;
 
     if (! doc.hasAudio())
         return;
 
-    addMarkersAt (AudioEdits::quietMiddles (*doc.getSnapshot(), juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames,
+    addMarkersAt (AudioEdits::quietMiddles (*doc.getSnapshot(), torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames,
                                             (size_t) MarkerEdits::maxIntervalMarkers),
-                  "Add Markers at Silences", "No pause between sounds stays at or below " + juce::String (silenceThresholdDb, 1) + " dB for that long.");
+                  "Add Markers at Silences", "No pause between sounds stays at or below " + torq::String (silenceThresholdDb, 1) + " dB for that long.");
 }
 
-void MainComponent::addRegionsOverSounds (juce::int64 minFrames)
+void MainComponent::addRegionsOverSounds (torq::int64 minFrames)
 {
     auto& doc = engine.document;
 
     if (! doc.hasAudio())
         return;
 
-    const auto sounds = AudioEdits::soundsBetween (*doc.getSnapshot(), juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames,
+    const auto sounds = AudioEdits::soundsBetween (*doc.getSnapshot(), torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames,
                                                    (size_t) MarkerEdits::maxIntervalMarkers);
     auto markers = doc.getMarkers();
     auto added = 0;
@@ -11164,13 +11206,13 @@ void MainComponent::addRegionsOverSounds (juce::int64 minFrames)
 
     if (added == 0)
     {
-        showError ("Add Regions over Sounds", sounds.empty() ? "The whole file is at or below " + juce::String (silenceThresholdDb, 1) + " dB."
-                                                             : juce::String ("Every sound already has a region."));
+        showError ("Add Regions over Sounds", sounds.empty() ? "The whole file is at or below " + torq::String (silenceThresholdDb, 1) + " dB."
+                                                             : torq::String ("Every sound already has a region."));
         return;
     }
 
     MarkerEdits::sort (markers);
-    doc.setMarkers (std::move (markers), "Add " + juce::String (added) + (added == 1 ? " Region" : " Regions"));
+    doc.setMarkers (std::move (markers), "Add " + torq::String (added) + (added == 1 ? " Region" : " Regions"));
 }
 
 void MainComponent::addMarkersAtClipping()
@@ -11179,10 +11221,10 @@ void MainComponent::addMarkersAtClipping()
 
     if (doc.hasAudio())
         addMarkersAt (AudioEdits::clippingStarts (*doc.getSnapshot(), clipLevel, clipRun, (size_t) MarkerEdits::maxIntervalMarkers),
-                      "Add Markers at Clipping", "No run of " + juce::String (clipRun) + " or more samples at full scale, or each already has a marker.");
+                      "Add Markers at Clipping", "No run of " + torq::String (clipRun) + " or more samples at full scale, or each already has a marker.");
 }
 
-void MainComponent::addMarkersAt (const std::vector<juce::int64>& frames, const juce::String& title, const juce::String& noneFound)
+void MainComponent::addMarkersAt (const std::vector<torq::int64>& frames, const torq::String& title, const torq::String& noneFound)
 {
     auto& doc = engine.document;
     auto markers = doc.getMarkers();
@@ -11204,10 +11246,10 @@ void MainComponent::addMarkersAt (const std::vector<juce::int64>& frames, const 
     }
 
     MarkerEdits::sort (markers);
-    doc.setMarkers (std::move (markers), "Add " + juce::String (added) + (added == 1 ? " Marker" : " Markers"));
+    doc.setMarkers (std::move (markers), "Add " + torq::String (added) + (added == 1 ? " Marker" : " Markers"));
 }
 
-void MainComponent::findNextSilence (juce::int64 minFrames)
+void MainComponent::findNextSilence (torq::int64 minFrames)
 {
     auto& doc = engine.document;
 
@@ -11216,7 +11258,7 @@ void MainComponent::findNextSilence (juce::int64 minFrames)
 
     const auto sel = waveform.getSelection();
     const auto from = sel.isEmpty() ? waveform.getCursor() : sel.getEnd();
-    const auto level = juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f);
+    const auto level = torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f);
 
     if (const auto run = AudioEdits::nextQuiet (*doc.getSnapshot(), from, level, minFrames))
     {
@@ -11225,7 +11267,7 @@ void MainComponent::findNextSilence (juce::int64 minFrames)
     }
     else
     {
-        showError ("Find Next Silence", "Nothing after the cursor stays at or below " + juce::String (silenceThresholdDb, 1) + " dB for that long.");
+        showError ("Find Next Silence", "Nothing after the cursor stays at or below " + torq::String (silenceThresholdDb, 1) + " dB for that long.");
     }
 }
 
@@ -11239,17 +11281,17 @@ void MainComponent::selectNextSound()
     // From the end of the selection, so choosing it again moves on to the sound after.
     const auto sel = waveform.getSelection();
     const auto from = sel.isEmpty() ? waveform.getCursor() : sel.getEnd();
-    const auto minFrames = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (silenceMinSeconds * doc.getSampleRate()));
+    const auto minFrames = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (silenceMinSeconds * doc.getSampleRate()));
 
-    if (const auto sound = AudioEdits::nextSound (*doc.getSnapshot(), from, juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames))
+    if (const auto sound = AudioEdits::nextSound (*doc.getSnapshot(), from, torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames))
     {
         waveform.setSelection (*sound);
         waveform.showFrame (sound->getStart());
     }
     else
     {
-        showError ("Select Next Sound", "No sound follows a silence (at or below " + juce::String (silenceThresholdDb, 1) + " dB for "
-                                          + juce::String (silenceMinSeconds, 2) + " s) after the cursor.");
+        showError ("Select Next Sound", "No sound follows a silence (at or below " + torq::String (silenceThresholdDb, 1) + " dB for "
+                                          + torq::String (silenceMinSeconds, 2) + " s) after the cursor.");
     }
 }
 
@@ -11263,17 +11305,17 @@ void MainComponent::selectPreviousSound()
     // Up to the start of the selection, so choosing it again moves back to the sound before.
     const auto sel = waveform.getSelection();
     const auto to = sel.isEmpty() ? waveform.getCursor() : sel.getStart();
-    const auto minFrames = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (silenceMinSeconds * doc.getSampleRate()));
+    const auto minFrames = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (silenceMinSeconds * doc.getSampleRate()));
 
-    if (const auto sound = AudioEdits::previousSound (*doc.getSnapshot(), to, juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames))
+    if (const auto sound = AudioEdits::previousSound (*doc.getSnapshot(), to, torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f), minFrames))
     {
         waveform.setSelection (*sound);
         waveform.showFrame (sound->getStart());
     }
     else
     {
-        showError ("Select Previous Sound", "No sound ends at a silence (at or below " + juce::String (silenceThresholdDb, 1) + " dB for "
-                                              + juce::String (silenceMinSeconds, 2) + " s) before the cursor.");
+        showError ("Select Previous Sound", "No sound ends at a silence (at or below " + torq::String (silenceThresholdDb, 1) + " dB for "
+                                              + torq::String (silenceMinSeconds, 2) + " s) before the cursor.");
     }
 }
 
@@ -11295,7 +11337,7 @@ void MainComponent::findNextClipping()
     }
     else
     {
-        showError ("Find Next Clipping", "No run of " + juce::String (clipRun) + " or more samples at full scale after the cursor.");
+        showError ("Find Next Clipping", "No run of " + torq::String (clipRun) + " or more samples at full scale after the cursor.");
     }
 }
 
@@ -11309,25 +11351,25 @@ void MainComponent::selectAudibleSpan()
     // Inside the selection when there is one, so choosing it again keeps the same span.
     const auto r = selectionOrAll();
 
-    if (const auto audible = AudioEdits::audibleRange (*doc.getSnapshot(), r.getStart(), r.getEnd(), juce::Decibels::decibelsToGain (silenceThresholdDb, -200.0f)))
+    if (const auto audible = AudioEdits::audibleRange (*doc.getSnapshot(), r.getStart(), r.getEnd(), torq::Decibels::decibelsToGain (silenceThresholdDb, -200.0f)))
         waveform.setSelection (*audible);
     else
         showError ("Select Audible Span", (waveform.getSelection().isEmpty() ? "The whole file" : "The whole selection")
-                                            + juce::String (" is at or below ") + juce::String (silenceThresholdDb, 1) + " dB.");
+                                            + torq::String (" is at or below ") + torq::String (silenceThresholdDb, 1) + " dB.");
 }
 
 void MainComponent::showSetSelection()
 {
     const auto rate = engine.document.getSampleRate();
     const auto sel = waveform.getSelection();
-    auto* box = new juce::AlertWindow ("Set Selection", "Seconds (83.5) or minutes and seconds (1:23.5).",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Set Selection", "Seconds (83.5) or minutes and seconds (1:23.5).",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("start", formatTime (sel.isEmpty() ? waveform.getCursor() : sel.getStart(), rate), "Start");
     box->addTextEditor ("length", formatTime (sel.getLength(), rate), "Length");
-    box->addButton ("Select", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Select", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, rate] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, rate] (int result)
     {
         if (result != 1)
             return;
@@ -11361,11 +11403,11 @@ void MainComponent::showStereoWidth()
     {
         const auto r = selectionOrAll();
         const auto snapshot = engine.document.getSnapshot();
-        juce::AudioBuffer<float> block (2, 65536);
+        torq::AudioBuffer<float> block (2, 65536);
 
         for (auto at = r.getStart(); at < r.getEnd(); at += block.getNumSamples())
         {
-            const auto n = (int) juce::jmin ((juce::int64) block.getNumSamples(), r.getEnd() - at);
+            const auto n = (int) torq::jmin ((torq::int64) block.getNumSamples(), r.getEnd() - at);
             snapshot->read (block, 0, at, n);
 
             if (std::memcmp (block.getReadPointer (0), block.getReadPointer (1), (size_t) n * sizeof (float)) != 0)
@@ -11375,7 +11417,7 @@ void MainComponent::showStereoWidth()
         return true;
     }();
 
-    showEffectDialog ("Stereo Width", juce::String ("0 % makes it mono, 100 % leaves it as it is, and up to 200 % widens it, "
+    showEffectDialog ("Stereo Width", torq::String ("0 % makes it mono, 100 % leaves it as it is, and up to 200 % widens it, "
                                                     "by scaling the difference between the channels.")
                                           + (alike ? " The two channels here are the same, so there is no difference to scale: nothing would change." : ""),
                       { { "width", "Width (%)", (double) stereoWidthPercent, 0, {}, 0.0, 200.0, 1.0 } },
@@ -11383,7 +11425,7 @@ void MainComponent::showStereoWidth()
                       "The two channels are the same here (a mono sound in a stereo file), so there is no stereo width to change.", nullptr, nullptr,
                       [this] (const EffectValues& v)
                       {
-                          stereoWidthPercent = juce::roundToInt (v.at ("width"));
+                          stereoWidthPercent = torq::roundToInt (v.at ("width"));
                           runStep ({ "stereoWidth", v, nullptr });
                       },
                       [this] (const EffectValues& v) { return previewOf ({ "stereoWidth", v, nullptr }); });
@@ -11408,8 +11450,8 @@ void MainComponent::showPanRamp()
                       [] (const EffectValues& v)
                       {
                           const auto from = (float) v.at ("from") / 100.0f, to = (float) v.at ("to") / 100.0f;
-                          return std::optional<EffectPreview::Request> ({ "panRamp " + juce::String (from, 3) + " " + juce::String (to, 3),
-                              [from, to] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "panRamp " + torq::String (from, 3) + " " + torq::String (to, 3),
+                              [from, to] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { AudioEdits::balanceRamp (*audio, start, end, from, to), start, end, {} };
                               }, true });
@@ -11418,19 +11460,19 @@ void MainComponent::showPanRamp()
 
 void MainComponent::showRepeatSelection()
 {
-    auto* box = new juce::AlertWindow ("Repeat Selection", "How many copies to put after the selection (1 to " + juce::String (maxRepeats) + ").",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Repeat Selection", "How many copies to put after the selection (1 to " + torq::String (maxRepeats) + ").",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("times", "1", "Copies");
     box->getTextEditor ("times")->setInputRestrictions (3, "0123456789");
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
 
-        const auto times = juce::jlimit (1, maxRepeats, box->getTextEditorContents ("times").getIntValue());
+        const auto times = torq::jlimit (1, maxRepeats, box->getTextEditorContents ("times").getIntValue());
         const auto sel = waveform.getSelection();
         auto& doc = engine.document;
 
@@ -11443,8 +11485,8 @@ void MainComponent::showRepeatSelection()
 void MainComponent::showCrossfadeLoop()
 {
     const auto rate = engine.document.getSampleRate();
-    const auto framesOf = [rate] (const EffectValues& v) { return (juce::int64) std::llround (v.at ("ms") / 1000.0 * rate); };
-    const auto invalid = juce::String ("The crossfade must be longer than 0, at most half the selection, and no longer than the audio before it.");
+    const auto framesOf = [rate] (const EffectValues& v) { return (torq::int64) std::llround (v.at ("ms") / 1000.0 * rate); };
+    const auto invalid = torq::String ("The crossfade must be longer than 0, at most half the selection, and no longer than the audio before it.");
 
     // The preview loops the selection as it would be, seam and all.
     showEffectDialog ("Crossfade Loop", "The end of the selection fades into the audio just before it, over this many "
@@ -11463,11 +11505,11 @@ void MainComponent::showCrossfadeLoop()
                       [framesOf, invalid] (const EffectValues& v)
                       {
                           const auto fade = framesOf (v);
-                          return std::optional<EffectPreview::Request> ({ "crossfadeLoop " + juce::String (fade),
-                              [fade, invalid] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "crossfadeLoop " + torq::String (fade),
+                              [fade, invalid] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double, const std::function<bool (float)>&)
                               {
                                   auto next = AudioEdits::crossfadeLoop (*audio, start, end, fade);
-                                  return EffectPreview::Rendered { next, start, end, next == nullptr ? invalid : juce::String() };
+                                  return EffectPreview::Rendered { next, start, end, next == nullptr ? invalid : torq::String() };
                               }, true });
                       },
                       "Crossfade");
@@ -11475,19 +11517,19 @@ void MainComponent::showCrossfadeLoop()
 
 void MainComponent::showMoveMarkers()
 {
-    auto* box = new juce::AlertWindow ("Move Markers in Selection", "Move the markers and regions that start inside the selection by this time: "
+    auto* box = new torq::AlertWindow ("Move Markers in Selection", "Move the markers and regions that start inside the selection by this time: "
                                        "seconds (0.5) or minutes and seconds (1:30), with a minus sign to move them earlier.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("offset", "0.1", "Move by");
-    box->addButton ("Move", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Move", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
 
-        const auto title = juce::String ("Move Markers in Selection");
+        const auto title = torq::String ("Move Markers in Selection");
         const auto rate = multitrackMode ? engine.session.getState()->sampleRate : engine.document.getSampleRate();
         const auto offset = TimeEntry::parseOffset (box->getTextEditorContents ("offset"), rate);
 
@@ -11497,13 +11539,13 @@ void MainComponent::showMoveMarkers()
             return;
         }
 
-        const auto describe = [] (int moved) { return "Move " + juce::String (moved) + (moved == 1 ? " Marker" : " Markers"); };
+        const auto describe = [] (int moved) { return "Move " + torq::String (moved) + (moved == 1 ? " Marker" : " Markers"); };
         const auto refused = "That would move a marker or region past the start or the end.";
 
         if (multitrackMode)
         {
             auto next = *engine.session.getState();
-            const auto total = std::numeric_limits<juce::int64>::max() / 2;
+            const auto total = std::numeric_limits<torq::int64>::max() / 2;
 
             if (const auto moved = MarkerEdits::moveStartingIn (next.markers, multitrack.getTimeSelection(), *offset, total); moved > 0)
                 engine.session.apply (std::move (next), describe (moved));
@@ -11524,14 +11566,14 @@ void MainComponent::showMoveMarkers()
 
 void MainComponent::showCropMargins()
 {
-    auto* box = new juce::AlertWindow ("Crop with Margins", "Keep the selection and this much audio either side of it (as far as the file goes). "
+    auto* box = new torq::AlertWindow ("Crop with Margins", "Keep the selection and this much audio either side of it (as far as the file goes). "
                                        "Seconds (0.5) or minutes and seconds (1:30).",
-                                       juce::MessageBoxIconType::NoIcon, this);
-    box->addTextEditor ("margin", juce::String (cropMarginSeconds, 3), "Margin");
-    box->addButton ("Crop", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("margin", torq::String (cropMarginSeconds, 3), "Margin");
+    box->addButton ("Crop", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
@@ -11563,8 +11605,8 @@ void MainComponent::showEcho()
                       "torqwave:echo", PreviewOwner::none, [] (const EffectValues&) { return true; }, {}, nullptr, nullptr,
                       [this] (const EffectValues& v)
                       {
-                          echoDelayMs = juce::roundToInt (v.at ("delay"));
-                          echoFeedbackPercent = juce::roundToInt (v.at ("feedback"));
+                          echoDelayMs = torq::roundToInt (v.at ("delay"));
+                          echoFeedbackPercent = torq::roundToInt (v.at ("feedback"));
                           runStep ({ "echo", v, nullptr });
                       },
                       [this] (const EffectValues& v) { return previewOf ({ "echo", v, nullptr }); });
@@ -11577,7 +11619,7 @@ void MainComponent::showRemoveHum()
     {
         Restoration::Hum h;
         h.frequency = v.at ("mains") < 0.5 ? 50.0 : 60.0;
-        h.harmonics = juce::roundToInt (v.at ("harmonics"));
+        h.harmonics = torq::roundToInt (v.at ("harmonics"));
         h.q = v.at ("q");
         return h;
     };
@@ -11605,8 +11647,8 @@ void MainComponent::showRemoveHum()
                       [toHum] (const EffectValues& v)
                       {
                           const auto hum = toHum (v);
-                          return std::optional<EffectPreview::Request> ({ "hum " + juce::String (hum.frequency) + " " + juce::String (hum.harmonics) + " " + juce::String (hum.q),
-                              [hum] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "hum " + torq::String (hum.frequency) + " " + torq::String (hum.harmonics) + " " + torq::String (hum.q),
+                              [hum] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { Restoration::removeHum (*audio, start, end, sampleRate, hum), start, end, {} };
                               } });
@@ -11641,8 +11683,8 @@ void MainComponent::showDeclip()
                           declipKeepPeak = d.keepPeak;
                           const auto r = selectionOrAll();
                           auto result = Restoration::declip (*engine.document.getSnapshot(), r.getStart(), r.getEnd(), rate, d);
-                          const auto tooLong = result.tooLong > 0 ? "\n\n" + juce::String (result.tooLong) + " clipped stretches longer than 5 ms were left as they were."
-                                                                  : juce::String();
+                          const auto tooLong = result.tooLong > 0 ? "\n\n" + torq::String (result.tooLong) + " clipped stretches longer than 5 ms were left as they were."
+                                                                  : torq::String();
 
                           if (result.audio == nullptr)
                           {
@@ -11653,14 +11695,14 @@ void MainComponent::showDeclip()
                           applyEdit (std::move (result.audio), "Repair Clipping", waveform.getSelection());
 
                           if (tooLong.isNotEmpty())
-                              showNote ("Repair Clipping", juce::String (result.repaired) + " clipped peaks were rebuilt." + tooLong);
+                              showNote ("Repair Clipping", torq::String (result.repaired) + " clipped peaks were rebuilt." + tooLong);
                       },
                       [toSettings] (const EffectValues& v)
                       {
                           // Keeping the peak level lowers the whole selection by what its loudest rebuilt peak needs.
                           const auto d = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "declip " + juce::String (d.threshold, 9) + (d.keepPeak ? " keep" : ""),
-                              [d] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "declip " + torq::String (d.threshold, 9) + (d.keepPeak ? " keep" : ""),
+                              [d] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { Restoration::declip (*audio, start, end, sampleRate, d).audio, start, end, {} };
                               }, d.keepPeak });
@@ -11672,17 +11714,17 @@ void MainComponent::showEqBand()
     const auto nyquist = engine.document.getSampleRate() / 2.0;
     const auto toBand = [] (const EffectValues& v)
     {
-        return Equalizer::Band { (Equalizer::BandType) juce::jlimit (0, 4, (int) v.at ("type")), v.at ("frequency"), v.at ("gain"), v.at ("q") };
+        return Equalizer::Band { (Equalizer::BandType) torq::jlimit (0, 4, (int) v.at ("type")), v.at ("frequency"), v.at ("gain"), v.at ("q") };
     };
 
     showEffectDialog ("EQ Band", "A bell boosts or cuts around the frequency (a higher Q is narrower); a shelf boosts or cuts "
                                  "everything below or above it, half as much at the frequency; a high-pass or low-pass removes what is "
                                  "below or above it, 3 dB down at the frequency with a Q of 0.71. Gain -48 to +48 dB, Q 0.05 to 50.",
                       { { "type", "Type", (double) eqBandType, 0, { "Bell", "Low Shelf", "High Shelf", "High-Pass", "Low-Pass" } },
-                        { "frequency", "Frequency (Hz)", eqBandHz, 1, {}, 20, juce::jmin (20000.0, nyquist - 1.0), 1 }, { "gain", "Gain (dB)", eqBandGainDb, 1, {}, -48, 48, 0.5 }, { "q", "Q", eqBandQ, 2, {}, 0.05, 50, 0.05 } },
+                        { "frequency", "Frequency (Hz)", eqBandHz, 1, {}, 20, torq::jmin (20000.0, nyquist - 1.0), 1 }, { "gain", "Gain (dB)", eqBandGainDb, 1, {}, -48, 48, 0.5 }, { "q", "Q", eqBandQ, 2, {}, 0.05, 50, 0.05 } },
                       "torqwave:eq-band", PreviewOwner::none,
                       [this, toBand] (const EffectValues& v) { return Equalizer::isValid (toBand (v), engine.document.getSampleRate()); },
-                      "The frequency must be above 0 and below " + juce::String (nyquist, 0) + " Hz, the gain within 48 dB either way, and the Q from 0.05 to 50.",
+                      "The frequency must be above 0 and below " + torq::String (nyquist, 0) + " Hz, the gain within 48 dB either way, and the Q from 0.05 to 50.",
                       nullptr, nullptr,
                       [this, toBand] (const EffectValues& v)
                       {
@@ -11714,13 +11756,13 @@ void MainComponent::toggleParametricEq()
                                            [this] (const ParametricEq* eq) { previewParametricEq (eq); },
                                            [this]
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+        torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
         {
             if (safe != nullptr)
                 safe->toggleParametricEq();
         });
     });
-    eqWindow->setReadOutput ([this] (juce::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); });
+    eqWindow->setReadOutput ([this] (torq::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); });
     places->watch (*eqWindow, "Parametric EQ");
 
     if (previewsFromStart())   // opened while the file plays: heard from the start
@@ -11782,7 +11824,7 @@ void MainComponent::applyParametricEq (const std::vector<Equalizer::Band>& bands
     for (auto& band : bands)
         if (! Equalizer::isValid (band, doc.getSampleRate()))
         {
-            showError ("Parametric EQ", "A band at " + juce::String (band.frequency, 0) + " Hz is at or past half this file's sample rate. "
+            showError ("Parametric EQ", "A band at " + torq::String (band.frequency, 0) + " Hz is at or past half this file's sample rate. "
                                         "Close and reopen the window to fit the bands to this file.");
             return;
         }
@@ -11813,7 +11855,7 @@ void MainComponent::showCompressor()
                       [toSettings] (const EffectValues& v) { return Dynamics::isValid (toSettings (v)); },
                       "A setting is out of range: threshold -80 to 0 dB, ratio 1 to 100, knee 0 to 24 dB, attack 0.01 to 1,000 ms, release 1 to 5,000 ms, makeup within 48 dB.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::CompressorProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::CompressorProcessor*> (&p);
 
@@ -11831,7 +11873,7 @@ void MainComponent::showCompressor()
 
 void MainComponent::showMultiband()
 {
-    auto* box = new juce::AlertWindow ("Multiband Compressor",
+    auto* box = new torq::AlertWindow ("Multiband Compressor",
                                        "The sound is split into lows, middle and highs at the two crossovers (24 dB an octave), each band "
                                        "compressed on its own as the Compressor does (6 dB knee), and the bands added back up: at a ratio of 1 "
                                        "everywhere, every frequency keeps its level. The high crossover stays at least an octave above the low one. The "
@@ -11839,12 +11881,12 @@ void MainComponent::showMultiband()
                                        "at its ceiling (6 dB on a limited master). Linear phase splits with symmetric impulses instead, so the bands add back "
                                        "to the sound exactly as it was and its peaks hold, at the cost of 8,703 frames of delay when played live (181 ms at "
                                        "48 kHz), as the linear-phase EQ.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     auto panel = std::make_shared<Multiband::Panel>();
     panel->setSettings (multibandSettings);
     box->addCustomComponent (panel.get());
 
-    auto preview = std::make_shared<juce::ToggleButton> ("Preview on the selection");
+    auto preview = std::make_shared<torq::ToggleButton> ("Preview on the selection");
     preview->setSize (260, 24);
     box->addCustomComponent (preview.get());
 
@@ -11867,17 +11909,17 @@ void MainComponent::showMultiband()
 
         auto made = std::make_unique<BuiltInEffects::MultibandProcessor>();
         made->setSettings (p->getSettings());
-        startPreview (PreviewOwner::multiband, std::move (made), [toggle] { toggle->setToggleState (false, juce::dontSendNotification); });
+        startPreview (PreviewOwner::multiband, std::move (made), [toggle] { toggle->setToggleState (false, torq::dontSendNotification); });
 
         if (previewOwner != PreviewOwner::multiband)
-            toggle->setToggleState (false, juce::dontSendNotification);
+            toggle->setToggleState (false, torq::dontSendNotification);
     };
     preview->onClick = update;
     panel->onChange = update;
 
     if (previewsFromStart())   // opened while the file plays: heard from the start
     {
-        preview->setToggleState (true, juce::dontSendNotification);
+        preview->setToggleState (true, torq::dontSendNotification);
         update();
     }
 
@@ -11898,10 +11940,10 @@ void MainComponent::showMultiband()
                                                              update();
                                                          });
     box->addCustomComponent (presets.get());
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel, preview, presets] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, panel, preview, presets] (int result)
     {
         if (previewOwner == PreviewOwner::multiband)
             stopPreview();
@@ -11920,18 +11962,18 @@ void MainComponent::showMultiband()
 
 void MainComponent::showDynamicEq()
 {
-    auto* box = new juce::AlertWindow ("Dynamic EQ",
+    auto* box = new torq::AlertWindow ("Dynamic EQ",
                                        "Five bands, each a bell or a shelf that moves only while its own part of the sound is over (or under) its "
                                        "threshold, by as much as that part is past it (at the ratio), up to the band's gain: a cut at 3 kHz over "
                                        "-30 dB leaves the sound alone until the 3 kHz part gets loud. Drag a handle for its frequency and gain, the "
                                        "wheel for a bell's Q, the line on the meter for the picked band's threshold. A band at 0 dB changes nothing.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     const auto rate = engine.document.getSampleRate();
     auto panel = std::make_shared<DynamicEq::Panel> (dynamicEqSettings, rate);
-    panel->readOutput = [this] (juce::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
+    panel->readOutput = [this] (torq::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
     box->addCustomComponent (panel.get());
 
-    auto preview = std::make_shared<juce::ToggleButton> ("Preview on the selection");
+    auto preview = std::make_shared<torq::ToggleButton> ("Preview on the selection");
     preview->setSize (260, 24);
     box->addCustomComponent (preview.get());
 
@@ -11958,10 +12000,10 @@ void MainComponent::showDynamicEq()
         auto made = std::make_unique<BuiltInEffects::DynamicEqProcessor>();
         made->setSettings (p->getSettings());
         auto* live = made.get();
-        startPreview (PreviewOwner::dynamicEq, std::move (made), [toggle, p] { toggle->setToggleState (false, juce::dontSendNotification); p->readLive = nullptr; });
+        startPreview (PreviewOwner::dynamicEq, std::move (made), [toggle, p] { toggle->setToggleState (false, torq::dontSendNotification); p->readLive = nullptr; });
 
         if (previewOwner != PreviewOwner::dynamicEq)
-            toggle->setToggleState (false, juce::dontSendNotification);
+            toggle->setToggleState (false, torq::dontSendNotification);
         else
             p->readLive = [live] { return live->getReadings(); };
     };
@@ -11970,7 +12012,7 @@ void MainComponent::showDynamicEq()
 
     if (previewsFromStart())   // opened while the file plays: heard from the start
     {
-        preview->setToggleState (true, juce::dontSendNotification);
+        preview->setToggleState (true, torq::dontSendNotification);
         update();
     }
 
@@ -11990,10 +12032,10 @@ void MainComponent::showDynamicEq()
                                                              update();
                                                          });
     box->addCustomComponent (presets.get());
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel, preview, presets] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, panel, preview, presets] (int result)
     {
         if (previewOwner == PreviewOwner::dynamicEq)
             stopPreview();
@@ -12017,7 +12059,7 @@ void MainComponent::showMouthDeClick (bool crackle)
     // Click and Pop Repair with settings for the job: mouth clicks are faint and up to 8 ms long,
     // crackle fainter still and under a millisecond; remembered on their own.
     auto* settings = appProperties.getUserSettings();
-    const juce::String prefix = crackle ? "crackle" : "mouthClick";
+    const torq::String prefix = crackle ? "crackle" : "mouthClick";
     const auto toSettings = [] (const EffectValues& v)
     {
         ClickRepair::Settings s;
@@ -12028,10 +12070,10 @@ void MainComponent::showMouthDeClick (bool crackle)
     };
 
     showEffectDialog (crackle ? "De-crackle" : "Mouth De-click",
-                      crackle ? juce::String ("Finds dense tiny clicks (crackle from a worn record, a dirty contact, a dry mouth) and rebuilds those samples "
+                      crackle ? torq::String ("Finds dense tiny clicks (crackle from a worn record, a dirty contact, a dry mouth) and rebuilds those samples "
                                               "from the audio around them, as Click and Pop Repair does with a lower threshold and a shorter longest click. "
                                               "Lower the threshold to catch fainter crackle; raise it if the sound's own detail is being taken for it.")
-                              : juce::String ("Finds the small clicks lips and tongue make in speech and rebuilds those samples from the audio around them, "
+                              : torq::String ("Finds the small clicks lips and tongue make in speech and rebuilds those samples from the audio around them, "
                                               "as Click and Pop Repair does with a lower threshold and a longer longest click. Lower the threshold to "
                                               "catch fainter clicks; raise it if consonants are being taken for clicks."),
                       { { "threshold", "Threshold (dB above the background)", settings->getDoubleValue (prefix + "Threshold", crackle ? 8.0 : 10.0), 1, {}, 3.0, 60.0, 0.5 },
@@ -12047,12 +12089,12 @@ void MainComponent::showMouthDeClick (bool crackle)
                       [toSettings] (const EffectValues& v)
                       {
                           const auto s = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "clicks " + juce::String (s.thresholdDb, 3) + " " + juce::String (s.maxLengthMs, 3),
-                              [s] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "clicks " + torq::String (s.thresholdDb, 3) + " " + torq::String (s.maxLengthMs, 3),
+                              [s] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   const auto r = ClickRepair::repair (*audio, start, end, sampleRate, s, progress);
                                   return EffectPreview::Rendered { r.has_value() ? r->snapshot : nullptr, start, end,
-                                                                   r.has_value() ? juce::String() : juce::String ("Stopped.") };
+                                                                   r.has_value() ? torq::String() : torq::String ("Stopped.") };
                               } });
                       },
                       "Repair");
@@ -12064,20 +12106,20 @@ void MainComponent::showCodecPreview()
     const auto toSettings = [] (const EffectValues& v)
     {
         LossyFiles::Settings settings;
-        settings.kind = juce::roundToInt (v.at ("kind")) == 1 ? LossyFiles::Kind::aac : LossyFiles::Kind::mp3;
-        settings.kbps = juce::roundToInt (v.at ("kbps"));
+        settings.kind = torq::roundToInt (v.at ("kind")) == 1 ? LossyFiles::Kind::aac : LossyFiles::Kind::mp3;
+        settings.kbps = torq::roundToInt (v.at ("kbps"));
         return settings;
     };
-    juce::StringArray rates;
+    torq::StringArray rates;
 
     for (auto r : LossyFiles::bitRates())
-        rates.add (juce::String (r) + " kbps");
+        rates.add (torq::String (r) + " kbps");
 
-    const auto rateIndex = juce::jmax (0, LossyFiles::bitRates().indexOf (s.kbps));
+    const auto rateIndex = torq::jmax (0, LossyFiles::bitRates().indexOf (s.kbps));
     const auto toSettingsFromIndex = [toSettings] (const EffectValues& v)
     {
         auto values = v;
-        values["kbps"] = (double) LossyFiles::bitRates()[juce::jlimit (0, LossyFiles::bitRates().size() - 1, juce::roundToInt (v.at ("rate")))];
+        values["kbps"] = (double) LossyFiles::bitRates()[torq::jlimit (0, LossyFiles::bitRates().size() - 1, torq::roundToInt (v.at ("rate")))];
         return toSettings (values);
     };
 
@@ -12097,12 +12139,12 @@ void MainComponent::showCodecPreview()
                       [toSettingsFromIndex] (const EffectValues& v)
                       {
                           const auto settings = toSettingsFromIndex (v);
-                          return std::optional<EffectPreview::Request> ({ "codec " + juce::String (settings.kind == LossyFiles::Kind::aac ? "aac" : "mp3") + " " + juce::String (settings.kbps),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "codec " + torq::String (settings.kind == LossyFiles::Kind::aac ? "aac" : "mp3") + " " + torq::String (settings.kbps),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
-                                  juce::String error;
+                                  torq::String error;
                                   const auto r = CodecPreview::roundTrip (*audio, start, end, sampleRate, settings, error, progress);
-                                  return EffectPreview::Rendered { r.has_value() ? r->snapshot : nullptr, start, end, r.has_value() ? juce::String() : error };
+                                  return EffectPreview::Rendered { r.has_value() ? r->snapshot : nullptr, start, end, r.has_value() ? torq::String() : error };
                               } });
                       },
                       "Keep");
@@ -12116,7 +12158,7 @@ void MainComponent::applyCodecPreview (LossyFiles::Settings s)
         return;
 
     auto result = std::make_shared<std::optional<CodecPreview::Result>>();
-    auto error = std::make_shared<juce::String>();
+    auto error = std::make_shared<torq::String>();
     const auto snapshot = doc.getSnapshot();
     const auto rate = doc.getSampleRate();
     const auto range = selectionOrAll();
@@ -12138,7 +12180,7 @@ void MainComponent::applyCodecPreview (LossyFiles::Settings s)
                     showError ("Codec Preview", *error);
             }
             else
-                applyEdit ((*result)->snapshot, juce::String (s.kind == LossyFiles::Kind::aac ? "AAC" : "MP3") + " " + juce::String (s.kbps) + " kbps", waveform.getSelection());
+                applyEdit ((*result)->snapshot, torq::String (s.kind == LossyFiles::Kind::aac ? "AAC" : "MP3") + " " + torq::String (s.kbps) + " kbps", waveform.getSelection());
         });
     backgroundJob->launchThread();
 }
@@ -12165,11 +12207,11 @@ void MainComponent::showAzimuth()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "azimuth " + juce::String (settings.mostMs, 3) + " " + juce::String (settings.amountPercent, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "azimuth " + torq::String (settings.mostMs, 3) + " " + torq::String (settings.amountPercent, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   auto result = Azimuth::correct (*audio, start, end, sampleRate, settings, progress);
-                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? juce::String ("No clear offset read: two channels and at least two seconds are needed.") : juce::String() };
+                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? torq::String ("No clear offset read: two channels and at least two seconds are needed.") : torq::String() };
                               } });
                       },
                       "Correct");
@@ -12228,11 +12270,11 @@ void MainComponent::showDialogueContour()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "contour " + juce::String (settings.semitones, 3) + " " + juce::String (settings.endingSeconds, 3) + " " + juce::String (settings.curve, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "contour " + torq::String (settings.semitones, 3) + " " + torq::String (settings.endingSeconds, 3) + " " + torq::String (settings.curve, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   auto result = DialogueContour::apply (*audio, start, end, sampleRate, settings, progress);
-                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? juce::String ("No pitched sound found to reshape.") : juce::String() };
+                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? torq::String ("No pitched sound found to reshape.") : torq::String() };
                               } });
                       },
                       "Reshape");
@@ -12291,14 +12333,14 @@ void MainComponent::showAmbienceMatch()
     if (! ambiencePrint.has_value())
         return;
 
-    if (! juce::exactlyEqual (ambiencePrint->sampleRate, engine.document.getSampleRate()))
+    if (! torq::exactlyEqual (ambiencePrint->sampleRate, engine.document.getSampleRate()))
     {
-        showError ("Ambience Match", "The room tone was captured at " + juce::String (ambiencePrint->sampleRate / 1000.0, 1) + " kHz. Capture it again from this file.");
+        showError ("Ambience Match", "The room tone was captured at " + torq::String (ambiencePrint->sampleRate / 1000.0, 1) + " kHz. Capture it again from this file.");
         return;
     }
 
     const auto& s = ambienceSettings;
-    const auto toSettings = [] (const EffectValues& v) { return Ambience::Settings { (float) v.at ("level"), juce::roundToInt (v.at ("where")) == 0 }; };
+    const auto toSettings = [] (const EffectValues& v) { return Ambience::Settings { (float) v.at ("level"), torq::roundToInt (v.at ("where")) == 0 }; };
 
     showEffectDialog ("Ambience Match",
                       "The captured room tone laid under the selection: new tone made from the print (its magnitudes with random phase, so it is "
@@ -12319,8 +12361,8 @@ void MainComponent::showAmbienceMatch()
                       [print = *ambiencePrint, captures = ambienceCaptures, toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "ambience " + juce::String (captures) + " " + juce::String (settings.levelDb, 3) + (settings.fillOnlyTheQuiet ? " quiet" : " all"),
-                              [print, settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "ambience " + torq::String (captures) + " " + torq::String (settings.levelDb, 3) + (settings.fillOnlyTheQuiet ? " quiet" : " all"),
+                              [print, settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { Ambience::apply (*audio, start, end, sampleRate, print, settings), start, end, {} };
                               } });
@@ -12352,9 +12394,9 @@ void MainComponent::showRebalance()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "rebalance " + juce::String (settings.voiceDb, 3) + " " + juce::String (settings.bassDb, 3) + " "
-                                                                              + juce::String (settings.drumsDb, 3) + " " + juce::String (settings.restDb, 3) + " " + juce::String (settings.bassCornerHz, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "rebalance " + torq::String (settings.voiceDb, 3) + " " + torq::String (settings.bassDb, 3) + " "
+                                                                              + torq::String (settings.drumsDb, 3) + " " + torq::String (settings.restDb, 3) + " " + torq::String (settings.bassCornerHz, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   return EffectPreview::Rendered { Rebalance::apply (*audio, start, end, sampleRate, settings, progress), start, end, {} };
                               } });
@@ -12396,7 +12438,7 @@ void MainComponent::showSpectralRecovery()
     const auto rate = engine.document.getSampleRate();
     const auto toSettings = [] (const EffectValues& v)
     {
-        return SpectralRecovery::Settings { juce::roundToInt (v.at ("auto")) == 1 ? 0.0 : v.at ("cutoff"), v.at ("level"), v.at ("highest") };
+        return SpectralRecovery::Settings { torq::roundToInt (v.at ("auto")) == 1 ? 0.0 : v.at ("cutoff"), v.at ("level"), v.at ("highest") };
     };
 
     showEffectDialog ("Spectral Recovery",
@@ -12404,7 +12446,7 @@ void MainComponent::showSpectralRecovery()
                       "the octave below the cutoff copied up an octave (a partial's harmonics where they would lie), continuing the spectrum's slope "
                       "just below the cutoff, then again an octave higher, up to the top asked for. The cutoff is found from the audio or given. "
                       "Nothing below the cutoff changes. Rebuilt highs are a likeness, not the original.",
-                      { { "auto", "Cutoff", juce::exactlyEqual (s.cutoffHz, 0.0) ? 1.0 : 0.0, 0, { "As given below", "Found from the audio" } },
+                      { { "auto", "Cutoff", torq::exactlyEqual (s.cutoffHz, 0.0) ? 1.0 : 0.0, 0, { "As given below", "Found from the audio" } },
                         { "cutoff", "Cutoff if given (Hz)", s.cutoffHz > 0.0 ? s.cutoffHz : 6000.0, 0, {}, 1000, 16000, 10 },
                         { "level", "Level (dB against the continued slope)", s.levelDb, 1, {}, -24, 6, 0.5 },
                         { "highest", "Rebuild up to (Hz)", s.highestHz, 0, {}, 2000, 20000, 100 } },
@@ -12418,11 +12460,11 @@ void MainComponent::showSpectralRecovery()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "recover " + juce::String (settings.cutoffHz, 1) + " " + juce::String (settings.levelDb, 3) + " " + juce::String (settings.highestHz, 1),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "recover " + torq::String (settings.cutoffHz, 1) + " " + torq::String (settings.levelDb, 3) + " " + torq::String (settings.highestHz, 1),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   auto result = SpectralRecovery::recover (*audio, start, end, sampleRate, settings, progress);
-                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? juce::String ("No cutoff found: the audio reaches the top.") : juce::String() };
+                                  return EffectPreview::Rendered { result, start, end, result == nullptr ? torq::String ("No cutoff found: the audio reaches the top.") : torq::String() };
                               } });
                       },
                       "Rebuild");
@@ -12481,8 +12523,8 @@ void MainComponent::showWowFlutter()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "wow " + juce::String (settings.fastestHz, 3) + " " + juce::String (settings.amountPercent, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "wow " + torq::String (settings.fastestHz, 3) + " " + torq::String (settings.amountPercent, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   return EffectPreview::Rendered { WowFlutter::correct (*audio, start, end, sampleRate, settings, progress), start, end, {} };
                               } });
@@ -12548,10 +12590,10 @@ void MainComponent::showSpill()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "spill " + juce::String (settings.windReductionDb, 3) + " " + juce::String (settings.windCornerHz, 3) + " "
-                                                                              + juce::String (settings.rustleReductionDb, 3) + " " + juce::String (settings.bleedReductionDb, 3) + " "
-                                                                              + juce::String (settings.bleedThresholdDb, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "spill " + torq::String (settings.windReductionDb, 3) + " " + torq::String (settings.windCornerHz, 3) + " "
+                                                                              + torq::String (settings.rustleReductionDb, 3) + " " + torq::String (settings.bleedReductionDb, 3) + " "
+                                                                              + torq::String (settings.bleedThresholdDb, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   return EffectPreview::Rendered { Spill::apply (*audio, start, end, sampleRate, settings, progress), start, end, {} };
                               } });
@@ -12663,12 +12705,12 @@ void MainComponent::showAdaptiveDenoise()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "adaptive " + juce::String (settings.reductionDb, 3) + " " + juce::String (settings.thresholdDb, 3) + " " + juce::String (settings.trackingSeconds, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "adaptive " + torq::String (settings.reductionDb, 3) + " " + torq::String (settings.thresholdDb, 3) + " " + torq::String (settings.trackingSeconds, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   AdaptiveDenoise::Report report;
                                   const auto out = AdaptiveDenoise::reduce (*audio, start, end, sampleRate, settings, progress, &report);
-                                  return EffectPreview::Rendered { out, start, end, {}, out != nullptr ? adaptiveDenoiseNote (report) : juce::String() };
+                                  return EffectPreview::Rendered { out, start, end, {}, out != nullptr ? adaptiveDenoiseNote (report) : torq::String() };
                               } });
                       },
                       "Reduce");
@@ -12700,7 +12742,7 @@ void MainComponent::reduceNoiseAdaptively (AdaptiveDenoise::Settings s)
                 showError ("Adaptive Noise Reduction", "The audio changed during processing, so the result was discarded.");
             else if (*result != nullptr)
             {
-                applyEdit (*result, "Adaptive Noise Reduction " + juce::String (s.reductionDb, 1) + " dB", waveform.getSelection());
+                applyEdit (*result, "Adaptive Noise Reduction " + torq::String (s.reductionDb, 1) + " dB", waveform.getSelection());
 
                 if (const auto note = adaptiveDenoiseNote (*report); note.isNotEmpty())
                     showNote ("Adaptive Noise Reduction", note);
@@ -12732,12 +12774,12 @@ void MainComponent::showDialogueIsolation()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "dialogue " + juce::String (settings.reductionDb, 3) + " " + juce::String (settings.sensitivity, 3),
-                              [settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "dialogue " + torq::String (settings.reductionDb, 3) + " " + torq::String (settings.sensitivity, 3),
+                              [settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   DialogueIsolation::Report report;
                                   const auto out = DialogueIsolation::isolate (*audio, start, end, sampleRate, settings, progress, &report);
-                                  return EffectPreview::Rendered { out, start, end, {}, out != nullptr ? dialogueIsolationNote (report) : juce::String() };
+                                  return EffectPreview::Rendered { out, start, end, {}, out != nullptr ? dialogueIsolationNote (report) : torq::String() };
                               } });
                       },
                       "Isolate");
@@ -12769,7 +12811,7 @@ void MainComponent::isolateDialogue (DialogueIsolation::Settings s)
                 showError ("Dialogue Isolation", "The audio changed during processing, so the result was discarded.");
             else if (*result != nullptr)
             {
-                applyEdit (*result, "Dialogue Isolation " + juce::String (s.reductionDb, 1) + " dB", waveform.getSelection());
+                applyEdit (*result, "Dialogue Isolation " + torq::String (s.reductionDb, 1) + " dB", waveform.getSelection());
 
                 if (const auto note = dialogueIsolationNote (*report); note.isNotEmpty())
                     showNote ("Dialogue Isolation", note);
@@ -12783,7 +12825,7 @@ void MainComponent::showDither()
     const auto& s = ditherSettings;
     const auto toSettings = [] (const EffectValues& v)
     {
-        return Dither::Settings { juce::roundToInt (v.at ("bits")) == 1 ? 24 : 16, (Dither::Shaping) juce::jlimit (0, 2, juce::roundToInt (v.at ("shaping"))) };
+        return Dither::Settings { torq::roundToInt (v.at ("bits")) == 1 ? 24 : 16, (Dither::Shaping) torq::jlimit (0, 2, torq::roundToInt (v.at ("shaping"))) };
     };
 
     showEffectDialog ("Dither",
@@ -12820,16 +12862,16 @@ void MainComponent::captureMatchReference()
 
 void MainComponent::captureMatchReferenceFromFile()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose a reference", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Choose a reference", torq::File::getSpecialLocation (torq::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               const auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                                   return;
 
-                              std::unique_ptr<juce::AudioFormatReader> reader (engine.formatManager.createReaderFor (file));
+                              std::unique_ptr<torq::AudioFormatReader> reader (engine.formatManager.createReaderFor (file));
 
                               if (reader == nullptr || reader->numChannels < 1 || reader->lengthInSamples < 1)
                               {
@@ -12839,12 +12881,12 @@ void MainComponent::captureMatchReferenceFromFile()
 
                               // At most ten minutes of it, at this file's rate.
                               const auto rate = engine.document.hasAudio() ? engine.document.getSampleRate() : reader->sampleRate;
-                              const auto frames = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (600.0 * reader->sampleRate));
-                              juce::AudioBuffer<float> read ((int) reader->numChannels, frames);
+                              const auto frames = (int) torq::jmin (reader->lengthInSamples, (torq::int64) (600.0 * reader->sampleRate));
+                              torq::AudioBuffer<float> read ((int) reader->numChannels, frames);
                               reader->read (&read, 0, frames, 0, true, true);
-                              juce::AudioBuffer<float> atRate;
+                              torq::AudioBuffer<float> atRate;
 
-                              if (! juce::exactlyEqual (reader->sampleRate, rate))
+                              if (! torq::exactlyEqual (reader->sampleRate, rate))
                                   SampleRateConverter::convert (read, reader->sampleRate, rate, atRate);
                               else
                                   atRate = std::move (read);
@@ -12869,9 +12911,9 @@ void MainComponent::showMatchEq()
     if (! matchReference.has_value())
         return;
 
-    if (! juce::exactlyEqual (matchReference->sampleRate, engine.document.getSampleRate()))
+    if (! torq::exactlyEqual (matchReference->sampleRate, engine.document.getSampleRate()))
     {
-        showError ("Match EQ", "The reference was captured at " + juce::String (matchReference->sampleRate / 1000.0, 1) + " kHz. Capture it again for this file.");
+        showError ("Match EQ", "The reference was captured at " + torq::String (matchReference->sampleRate / 1000.0, 1) + " kHz. Capture it again for this file.");
         return;
     }
 
@@ -12897,9 +12939,9 @@ void MainComponent::showMatchEq()
                       [reference = *matchReference, captures = matchReferenceCaptures, toSettings] (const EffectValues& v)
                       {
                           const auto settings = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "match " + juce::String (captures) + " " + juce::String (settings.amountPercent, 3) + " "
-                                                                              + juce::String (settings.smoothingOctaves, 4) + " " + juce::String (settings.mostDb, 3),
-                              [reference, settings] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "match " + torq::String (captures) + " " + torq::String (settings.amountPercent, 3) + " "
+                                                                              + torq::String (settings.smoothingOctaves, 4) + " " + torq::String (settings.mostDb, 3),
+                              [reference, settings] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { MatchEq::apply (*audio, start, end, sampleRate, reference, settings), start, end, {} };
                               } });
@@ -12948,11 +12990,11 @@ void MainComponent::showTransientShaper()
         t.lowCrossover = v.at ("lowCrossover");
         t.highCrossover = v.at ("highCrossover");
         t.outputDb = v.at ("output");
-        t.linearPhase = juce::roundToInt (v.at ("linearPhase")) == 1;
+        t.linearPhase = torq::roundToInt (v.at ("linearPhase")) == 1;
         const std::array<const char*, 3> ids { "low", "mid", "high" };
 
         for (size_t b = 0; b < 3; ++b)
-            t.bands[b] = { v.at (ids[b] + juce::String ("Attack")), v.at (ids[b] + juce::String ("Sustain")) };
+            t.bands[b] = { v.at (ids[b] + torq::String ("Attack")), v.at (ids[b] + torq::String ("Sustain")) };
 
         return t;
     };
@@ -12963,7 +13005,7 @@ void MainComponent::showTransientShaper()
 
     for (size_t b = 0; b < 3; ++b)
     {
-        const juce::String id (ids[b]), name (names[b]);
+        const torq::String id (ids[b]), name (names[b]);
         fields.push_back ({ id + "Attack", name + ": attack (dB)", s.bands[b].attackDb, 1, {}, -12, 12, 0.5 });
         fields.push_back ({ id + "Sustain", name + ": sustain (dB)", s.bands[b].sustainDb, 1, {}, -12, 12, 0.5 });
     }
@@ -12979,7 +13021,7 @@ void MainComponent::showTransientShaper()
                       [toSettings, rate] (const EffectValues& v) { return TransientShaper::isValid (toSettings (v), rate); },
                       "A setting is out of range: crossovers from 20 Hz to 20 kHz (below half the rate), the high one at least an octave above the low; attack and sustain within 12 dB, output within 24 dB.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::TransientShaperProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::TransientShaperProcessor*> (&p);
 
@@ -13000,7 +13042,7 @@ void MainComponent::showMaximizer()
     const auto& s = maximizerSettings;
     const auto toSettings = [] (const EffectValues& v)
     {
-        return Maximizer::Settings { v.at ("gain"), v.at ("ceiling"), (Maximizer::Character) juce::jlimit (0, 2, juce::roundToInt (v.at ("character"))), v.at ("emphasis") };
+        return Maximizer::Settings { v.at ("gain"), v.at ("ceiling"), (Maximizer::Character) torq::jlimit (0, 2, torq::roundToInt (v.at ("character"))), v.at ("emphasis") };
     };
 
     showEffectDialog ("Maximizer",
@@ -13015,7 +13057,7 @@ void MainComponent::showMaximizer()
                       [toSettings] (const EffectValues& v) { return Maximizer::isValid (toSettings (v)); },
                       "A setting is out of range: gain 0 to 24 dB, ceiling -24 to 0 dBTP, emphasis 0 to 100 %.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::MaximizerProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::MaximizerProcessor*> (&p);
 
@@ -13041,12 +13083,12 @@ void MainComponent::showExciter()
         e.lowCrossover = v.at ("lowCrossover");
         e.highCrossover = v.at ("highCrossover");
         e.outputDb = v.at ("output");
-        e.linearPhase = juce::roundToInt (v.at ("linearPhase")) == 1;
+        e.linearPhase = torq::roundToInt (v.at ("linearPhase")) == 1;
         const std::array<const char*, 3> ids { "low", "mid", "high" };
 
         for (size_t b = 0; b < 3; ++b)
-            e.bands[b] = { v.at (ids[b] + juce::String ("Drive")), (Exciter::Curve) juce::jlimit (0, 2, juce::roundToInt (v.at (ids[b] + juce::String ("Curve")))),
-                           v.at (ids[b] + juce::String ("Mix")) };
+            e.bands[b] = { v.at (ids[b] + torq::String ("Drive")), (Exciter::Curve) torq::jlimit (0, 2, torq::roundToInt (v.at (ids[b] + torq::String ("Curve")))),
+                           v.at (ids[b] + torq::String ("Mix")) };
 
         return e;
     };
@@ -13057,7 +13099,7 @@ void MainComponent::showExciter()
 
     for (size_t b = 0; b < 3; ++b)
     {
-        const juce::String id (ids[b]), name (names[b]);
+        const torq::String id (ids[b]), name (names[b]);
         fields.push_back ({ id + "Drive", name + ": drive (dB)", s.bands[b].driveDb, 1, {}, 0, 36, 0.5 });
         fields.push_back ({ id + "Curve", name + ": curve", (double) (int) s.bands[b].curve, 0, Exciter::curveNames() });
         fields.push_back ({ id + "Mix", name + ": mix (%)", s.bands[b].mixPercent, 0, {}, 0, 100, 1 });
@@ -13075,7 +13117,7 @@ void MainComponent::showExciter()
                       [toSettings, rate] (const EffectValues& v) { return Exciter::isValid (toSettings (v), rate); },
                       "A setting is out of range: crossovers from 20 Hz to 20 kHz (below half the rate), the high one at least an octave above the low; drive 0 to 36 dB, mix 0 to 100 %, output within 24 dB.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::ExciterProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::ExciterProcessor*> (&p);
 
@@ -13096,7 +13138,7 @@ void MainComponent::showMultibandWidth()
     const auto& s = multibandWidthSettings;
     const auto toSettings = [] (const EffectValues& v)
     {
-        return Multiband::Width { v.at ("lowCrossover"), v.at ("highCrossover"), { v.at ("low"), v.at ("mid"), v.at ("high") }, juce::roundToInt (v.at ("linearPhase")) == 1 };
+        return Multiband::Width { v.at ("lowCrossover"), v.at ("highCrossover"), { v.at ("low"), v.at ("mid"), v.at ("high") }, torq::roundToInt (v.at ("linearPhase")) == 1 };
     };
     const auto rate = engine.document.getSampleRate();
 
@@ -13112,7 +13154,7 @@ void MainComponent::showMultibandWidth()
                       [toSettings, rate] (const EffectValues& v) { return Multiband::isValid (toSettings (v), rate); },
                       "A setting is out of range: crossovers from 20 Hz to 20 kHz (below half the rate), the high one at least an octave above the low; widths 0 to 200 %.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::MultibandWidthProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::MultibandWidthProcessor*> (&p);
 
@@ -13133,7 +13175,7 @@ void MainComponent::showDeEsser()
     const auto& s = deEsserSettings;
     const auto toSettings = [] (const EffectValues& v)
     {
-        return Multiband::DeEsser { v.at ("frequency"), v.at ("threshold"), v.at ("reduction"), juce::roundToInt (v.at ("mode")) == 1, juce::roundToInt (v.at ("linearPhase")) == 1 };
+        return Multiband::DeEsser { v.at ("frequency"), v.at ("threshold"), v.at ("reduction"), torq::roundToInt (v.at ("mode")) == 1, torq::roundToInt (v.at ("linearPhase")) == 1 };
     };
     const auto rate = engine.document.getSampleRate();
 
@@ -13151,14 +13193,14 @@ void MainComponent::showDeEsser()
                       [toSettings, rate] (const EffectValues& v) { return Multiband::isValid (toSettings (v), rate); },
                       "A setting is out of range: frequency 1 to 16 kHz (below half the rate), threshold -60 to 0 dB, reduction 0 to 24 dB.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::DeEsserProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* live = dynamic_cast<BuiltInEffects::DeEsserProcessor*> (&p);
 
                           if (live != nullptr)
                           {
                               live->setSettings (toSettings (v));
-                              *live->listen = juce::roundToInt (v.at ("listen")) == 1;
+                              *live->listen = torq::roundToInt (v.at ("listen")) == 1;
                           }
 
                           return live != nullptr;
@@ -13190,13 +13232,13 @@ void MainComponent::showLimiter()
                       [toSettings] (const EffectValues& v) { return Dynamics::isValid (toSettings (v)); },
                       "A setting is out of range: gain within 48 dB, ceiling -48 to 0 dBFS, release 1 to 5,000 ms, look-ahead 0.1 to 50 ms.",
                       [toSettings] (const EffectValues& v) { return std::make_unique<BuiltInEffects::LimiterProcessor> (toSettings (v).lookaheadMs); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           // A limiter is made with its look-ahead; another look-ahead needs a new one.
                           const auto settings = toSettings (v);
                           auto* live = dynamic_cast<BuiltInEffects::LimiterProcessor*> (&p);
 
-                          if (live == nullptr || ! juce::exactlyEqual (live->getSettings().lookaheadMs, settings.lookaheadMs))
+                          if (live == nullptr || ! torq::exactlyEqual (live->getSettings().lookaheadMs, settings.lookaheadMs))
                               return false;
 
                           live->setSettings (settings);
@@ -13214,26 +13256,26 @@ bool MainComponent::previewsFromStart()
     return ! multitrackMode && ! isRecording() && previewOwner == PreviewOwner::none && engine.getPlayer().isPlaying();
 }
 
-juce::Component::SafePointer<EffectDialog>
-MainComponent::showEffectDialog (const juce::String& title, const juce::String& message, const std::vector<EffectField>& fields,
-                                 const juce::String& presetKey, PreviewOwner owner,
-                                 std::function<bool (const EffectValues&)> valid, const juce::String& invalidText,
-                                 std::function<std::unique_ptr<juce::AudioPluginInstance> (const EffectValues&)> make,
-                                 std::function<bool (juce::AudioPluginInstance&, const EffectValues&)> setLive,
+torq::Component::SafePointer<EffectDialog>
+MainComponent::showEffectDialog (const torq::String& title, const torq::String& message, const std::vector<EffectField>& fields,
+                                 const torq::String& presetKey, PreviewOwner owner,
+                                 std::function<bool (const EffectValues&)> valid, const torq::String& invalidText,
+                                 std::function<std::unique_ptr<torq::AudioPluginInstance> (const EffectValues&)> make,
+                                 std::function<bool (torq::AudioPluginInstance&, const EffectValues&)> setLive,
                                  std::function<void (const EffectValues&)> apply,
                                  std::function<std::optional<EffectPreview::Request> (const EffectValues&)> rendered,
-                                 const juce::String& applyText,
-                                 const juce::String& extraText, std::function<void (const EffectValues&)> onExtra)
+                                 const torq::String& applyText,
+                                 const torq::String& extraText, std::function<void (const EffectValues&)> onExtra)
 {
     const auto live = make != nullptr && owner != PreviewOwner::none;
     auto dialog = std::make_unique<EffectDialog> (EffectDialog::Options { message, fields, presetKey, live || rendered != nullptr, applyText, extraText });
-    juce::Component::SafePointer<EffectDialog> safe (dialog.get());
+    torq::Component::SafePointer<EffectDialog> safe (dialog.get());
     dialog->onExtra = std::move (onExtra);
 
     const auto previewEndedHere = [safe]
     {
         if (safe != nullptr)
-            safe->setPreviewOn (false, juce::dontSendNotification);
+            safe->setPreviewOn (false, torq::dontSendNotification);
     };
 
     // The live effect with the dialog's settings (the last valid ones while they are out of range);
@@ -13259,7 +13301,7 @@ MainComponent::showEffectDialog (const juce::String& title, const juce::String& 
         startPreview (owner, std::move (made), previewEndedHere);
 
         if (previewOwner != owner)
-            safe->setPreviewOn (false, juce::dontSendNotification);
+            safe->setPreviewOn (false, torq::dontSendNotification);
     };
 
     // The effect processed with the settings once they settle; the last ones play meanwhile.
@@ -13282,14 +13324,14 @@ MainComponent::showEffectDialog (const juce::String& title, const juce::String& 
 
         if (! request.has_value())
         {
-            safe->setStatus (invalidText.isNotEmpty() ? invalidText : juce::String ("These settings can't be previewed."));
+            safe->setStatus (invalidText.isNotEmpty() ? invalidText : torq::String ("These settings can't be previewed."));
             return;
         }
 
         if (previewOwner == PreviewOwner::rendered && request->key == renderedKey)
             return;
 
-        startRenderedPreview (*request, previewEndedHere, [safe] (const juce::String& text)
+        startRenderedPreview (*request, previewEndedHere, [safe] (const torq::String& text)
         {
             if (safe != nullptr)
                 safe->setStatus (text);
@@ -13312,11 +13354,11 @@ MainComponent::showEffectDialog (const juce::String& title, const juce::String& 
     {
         previewEnded = {};
         stopPreview();
-        effectTexts = safe != nullptr ? safe->getTexts() : std::map<juce::String, juce::String>();
+        effectTexts = safe != nullptr ? safe->getTexts() : std::map<torq::String, torq::String>();
 
         if (! valid (values))
         {
-            juce::MessageManager::callAsync ([title, invalidText] { showError (title, invalidText); });
+            torq::MessageManager::callAsync ([title, invalidText] { showError (title, invalidText); });
             return;
         }
 
@@ -13334,7 +13376,7 @@ MainComponent::showEffectDialog (const juce::String& title, const juce::String& 
     // Opened while the file plays, the dialog previews from the start, so its settings are heard
     // as they move (Preview off, the play underneath would go on unchanged).
     if (previewsFromStart())
-        dialog->setPreviewOn (true, juce::sendNotification);
+        dialog->setPreviewOn (true, torq::sendNotification);
 
     EffectDialog::show (std::move (dialog), title, this);
     return safe;
@@ -13343,7 +13385,7 @@ MainComponent::showEffectDialog (const juce::String& title, const juce::String& 
 void MainComponent::showSweptDelay (bool flanger)
 {
     const auto& s = flanger ? flangerSettings : chorusSettings;
-    const auto title = flanger ? juce::String ("Flanger") : juce::String ("Chorus");
+    const auto title = flanger ? torq::String ("Flanger") : torq::String ("Chorus");
     const auto toDelay = [] (const EffectValues& v)
     {
         return Modulation::Delay { v.at ("rate"), v.at ("delay"), v.at ("depth"), v.at ("feedback"), v.at ("mix"), v.at ("spread") };
@@ -13351,7 +13393,7 @@ void MainComponent::showSweptDelay (bool flanger)
     const auto kind = flanger ? BuiltInEffects::SweptDelayProcessor::Kind::flanger : BuiltInEffects::SweptDelayProcessor::Kind::chorus;
 
     showEffectDialog (title,
-                      juce::String (flanger ? "A very short delay, fed back on itself, sweeps a comb of notches through the sound. "
+                      torq::String (flanger ? "A very short delay, fed back on itself, sweeps a comb of notches through the sound. "
                                             : "A copy of the sound a few milliseconds late, its delay slowly swept, thickens it. ")
                           + "The delay moves between its shortest and that plus the depth at the rate; the second channel's sweep runs the spread behind. "
                             "Rate 0.01 to 10 Hz, delay and depth 0 to 50 ms, feedback -0.95 to 0.95, mix 0 to 100 %, spread 0 to 180 degrees.",
@@ -13362,7 +13404,7 @@ void MainComponent::showSweptDelay (bool flanger)
                       [toDelay] (const EffectValues& v) { return Modulation::isValid (toDelay (v)); },
                       "A setting is out of range: rate 0.01 to 10 Hz, delay and depth 0 to 50 ms, feedback -0.95 to 0.95, mix 0 to 100 %, spread 0 to 180 degrees.",
                       [kind] (const EffectValues&) { return std::make_unique<BuiltInEffects::SweptDelayProcessor> (kind); },
-                      [toDelay] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toDelay] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* d = dynamic_cast<BuiltInEffects::SweptDelayProcessor*> (&p);
 
@@ -13400,7 +13442,7 @@ void MainComponent::showPhaser()
                       "A setting is out of range: rate 0.01 to 10 Hz, frequencies 20 Hz to 20 kHz with the low one no higher than the high, "
                       "feedback -0.95 to 0.95, mix 0 to 100 %, spread 0 to 180 degrees.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::PhaserProcessor>(); },
-                      [toPhaser] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toPhaser] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* ph = dynamic_cast<BuiltInEffects::PhaserProcessor*> (&p);
 
@@ -13435,7 +13477,7 @@ void MainComponent::showReverb()
                       [toSettings] (const EffectValues& v) { return RoomReverb::isValid (toSettings (v)); },
                       "A setting is out of range: pre-delay 0 to 200 ms, decay 0.1 to 20 s, size 50 to 150 %, damping, width and mix 0 to 100 %.",
                       [] (const EffectValues&) { return std::make_unique<BuiltInEffects::ReverbProcessor>(); },
-                      [toSettings] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [toSettings] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* r = dynamic_cast<BuiltInEffects::ReverbProcessor*> (&p);
 
@@ -13453,16 +13495,16 @@ void MainComponent::showReverb()
 
 void MainComponent::showConvolutionReverb()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose an impulse response", lastImpulseFile, "*.wav;*.aif;*.aiff;*.flac");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Choose an impulse response", lastImpulseFile, "*.wav;*.aif;*.aiff;*.flac");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
                               const auto file = fc.getResult();
 
                               if (! file.existsAsFile())
                                   return;
 
-                              juce::String error;
+                              torq::String error;
                               auto impulse = Convolver::read (file, engine.formatManager, error);
 
                               if (error.isNotEmpty())
@@ -13481,7 +13523,7 @@ void MainComponent::showConvolutionDialog (std::shared_ptr<const Convolver::Impu
     const auto seconds = impulse->samples.getNumSamples() / impulse->sampleRate;
 
     showEffectDialog ("Convolution Reverb",
-                      "The sound convolved with " + impulse->name.quoted() + " (" + juce::String (seconds, 2) + " s, "
+                      "The sound convolved with " + impulse->name.quoted() + " (" + torq::String (seconds, 2) + " s, "
                           + (impulse->samples.getNumChannels() == 1 ? "mono" : "stereo") + "), scaled so noise comes out about as loud, "
                           "ringing on past the selection (added to what follows) for the impulse's length. Mix 0 to 100 %.",
                       { { "mix", "Mix (%)", convolutionMix, 0, {}, 0, 100, 1 } },
@@ -13494,7 +13536,7 @@ void MainComponent::showConvolutionDialog (std::shared_ptr<const Convolver::Impu
                           c->setImpulse (*impulse);
                           return c;
                       },
-                      [] (juce::AudioPluginInstance& p, const EffectValues& v)
+                      [] (torq::AudioPluginInstance& p, const EffectValues& v)
                       {
                           auto* c = dynamic_cast<BuiltInEffects::ConvolutionProcessor*> (&p);
 
@@ -13515,11 +13557,11 @@ void MainComponent::showConvolutionDialog (std::shared_ptr<const Convolver::Impu
 
 void MainComponent::showAbout()
 {
-    const auto version = BuildStamp::describe (juce::JUCEApplication::getInstance() != nullptr ? juce::JUCEApplication::getInstance()->getApplicationVersion() : juce::String());
+    const auto version = BuildStamp::describe (torq::TorqApplication::getInstance() != nullptr ? torq::TorqApplication::getInstance()->getApplicationVersion() : torq::String());
     // The text laid out at a set width (the window sized to it), its last line the address,
     // which copies itself when clicked.
-    auto* box = new juce::AlertWindow ("About Torqwave", {}, juce::MessageBoxIconType::NoIcon, this);
-    const juce::String address ("bc1qtxtm7jquj97c9lcsvcm47kfcfszya47f6vueu5");
+    auto* box = new torq::AlertWindow ("About Torqwave", {}, torq::MessageBoxIconType::NoIcon, this);
+    const torq::String address ("bc1qtxtm7jquj97c9lcsvcm47kfcfszya47f6vueu5");
     auto* text = new CopyLine ("Torqwave " + version + "\n"
               "Copyright (C) 2026 BobClawblaw\n\n"
               "An audio editor for macOS 13 or later (Apple silicon and Intel), 64-bit Windows 10 or later and 64-bit Linux.\n\n"
@@ -13527,9 +13569,9 @@ void MainComponent::showAbout()
               "GNU Affero General Public License, version 3, as published by the Free Software Foundation.\n\n"
               "It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied "
               "warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the licence for more details: "
-             #if JUCE_WINDOWS
+             #if TORQ_WINDOWS
               "LICENSE.txt beside Torqwave.exe, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
-             #elif JUCE_LINUX
+             #elif TORQ_LINUX
               "LICENSE.txt beside the Torqwave program, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
              #else
               "LICENSE.txt in the disk image, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
@@ -13539,23 +13581,23 @@ void MainComponent::showAbout()
               "(MIT licence), and the Universal Category System's list, v8.2.1 (public domain).\n\n"
               "If Torqwave proves useful in your work, a Bitcoin donation is appreciated:", address, 480);
     box->addCustomComponent (text);
-    box->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([text] (int) { delete text; }), true);
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([text] (int) { delete text; }), true);
 }
 
 void MainComponent::showGraphicEq (int numBands)
 {
     auto& remembered = numBands == 31 ? graphicEq31Gains : graphicEq10Gains;
-    const auto title = "Graphic EQ (" + juce::String (numBands) + " Bands)";
-    auto* box = new juce::AlertWindow (title, "Each slider boosts or cuts a band around its frequency by up to 12 dB, "
+    const auto title = "Graphic EQ (" + torq::String (numBands) + " Bands)";
+    auto* box = new torq::AlertWindow (title, "Each slider boosts or cuts a band around its frequency by up to 12 dB, "
                                               "as wide as the spacing; neighbouring bands overlap, so moving several together adds up. "
                                               "Double-click a slider for 0 dB.",
-                                       juce::MessageBoxIconType::NoIcon, this);
+                                       torq::MessageBoxIconType::NoIcon, this);
     auto panel = std::make_shared<GraphicEq::Panel> (numBands);
     panel->setGains (remembered);
     box->addCustomComponent (panel.get());
 
-    auto preview = std::make_shared<juce::ToggleButton> ("Preview on the selection");
+    auto preview = std::make_shared<torq::ToggleButton> ("Preview on the selection");
     preview->setSize (260, 24);
     box->addCustomComponent (preview.get());
 
@@ -13578,17 +13620,17 @@ void MainComponent::showGraphicEq (int numBands)
 
         auto made = std::make_unique<BuiltInEffects::GraphicEqProcessor> (numBands);
         made->setGains (p->getGains());
-        startPreview (PreviewOwner::graphicEq, std::move (made), [toggle] { toggle->setToggleState (false, juce::dontSendNotification); });
+        startPreview (PreviewOwner::graphicEq, std::move (made), [toggle] { toggle->setToggleState (false, torq::dontSendNotification); });
 
         if (previewOwner != PreviewOwner::graphicEq)
-            toggle->setToggleState (false, juce::dontSendNotification);
+            toggle->setToggleState (false, torq::dontSendNotification);
     };
     preview->onClick = update;
     panel->onChange = update;
 
     if (previewsFromStart())   // opened while the file plays: heard from the start
     {
-        preview->setToggleState (true, juce::dontSendNotification);
+        preview->setToggleState (true, torq::dontSendNotification);
         update();
     }
 
@@ -13600,7 +13642,7 @@ void MainComponent::showGraphicEq (int numBands)
                                                              const auto g = p->getGains();
 
                                                              for (size_t i = 0; i < g.size(); ++i)
-                                                                 v["band" + juce::String ((int) i + 1)] = g[i];
+                                                                 v["band" + torq::String ((int) i + 1)] = g[i];
 
                                                              return v;
                                                          },
@@ -13609,17 +13651,17 @@ void MainComponent::showGraphicEq (int numBands)
                                                              auto g = p->getGains();
 
                                                              for (size_t i = 0; i < g.size(); ++i)
-                                                                 if (const auto f = v.find ("band" + juce::String ((int) i + 1)); f != v.end() && std::isfinite (f->second))
+                                                                 if (const auto f = v.find ("band" + torq::String ((int) i + 1)); f != v.end() && std::isfinite (f->second))
                                                                      g[i] = f->second;
 
                                                              p->setGains (g);
                                                              update();
                                                          });
     box->addCustomComponent (presets.get());
-    box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, numBands, title, panel, preview, presets] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, numBands, title, panel, preview, presets] (int result)
     {
         if (previewOwner == PreviewOwner::graphicEq)
             stopPreview();
@@ -13645,7 +13687,7 @@ void MainComponent::showTremolo()
                       [this] (const EffectValues& v)
                       {
                           tremoloRateHz = v.at ("rate");
-                          tremoloDepthPercent = juce::roundToInt (v.at ("depth"));
+                          tremoloDepthPercent = torq::roundToInt (v.at ("depth"));
                           runStep ({ "tremolo", v, nullptr });
                       },
                       [this] (const EffectValues& v) { return previewOf ({ "tremolo", v, nullptr }); });
@@ -13670,8 +13712,8 @@ void MainComponent::showGainRamp()
                       [] (const EffectValues& v)
                       {
                           const auto from = (float) v.at ("from"), to = (float) v.at ("to");
-                          return std::optional<EffectPreview::Request> ({ "gainRamp " + juce::String (from, 3) + " " + juce::String (to, 3),
-                              [from, to] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "gainRamp " + torq::String (from, 3) + " " + torq::String (to, 3),
+                              [from, to] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double, const std::function<bool (float)>&)
                               {
                                   return EffectPreview::Rendered { AudioEdits::gainRamp (*audio, start, end, from, to), start, end, {} };
                               }, true });
@@ -13680,10 +13722,10 @@ void MainComponent::showGainRamp()
 
 void MainComponent::showFadeEdges (bool eachRegion)
 {
-    const auto title = juce::String (eachRegion ? "Fade Each Region" : "Fade Selection Edges");
-    const auto what = juce::String (eachRegion ? "Every region" : "The selection");
+    const auto title = torq::String (eachRegion ? "Fade Each Region" : "Fade Selection Edges");
+    const auto what = torq::String (eachRegion ? "Every region" : "The selection");
     const auto rate = engine.document.getSampleRate();
-    const auto framesOf = [rate] (const EffectValues& v) { return (juce::int64) std::llround (v.at ("ms") / 1000.0 * rate); };
+    const auto framesOf = [rate] (const EffectValues& v) { return (torq::int64) std::llround (v.at ("ms") / 1000.0 * rate); };
 
     showEffectDialog (title, what + " fades in over this many milliseconds at its start and out over as many at its end "
                                     "(each at most half its length), with the fade shape chosen in Effects.",
@@ -13706,7 +13748,7 @@ void MainComponent::showFadeEdges (bool eachRegion)
                               }
 
                               if (skipped > 0)
-                                  showError (title, juce::String (skipped) + (skipped == 1 ? " region was" : " regions were")
+                                  showError (title, torq::String (skipped) + (skipped == 1 ? " region was" : " regions were")
                                                         + " left as they were: one frame long, or overlapping a region before.");
 
                               return;
@@ -13726,8 +13768,8 @@ void MainComponent::showFadeEdges (bool eachRegion)
                       {
                           // The fades reach from the range's ends (or every region's), so the preview processes all of it.
                           const auto fade = framesOf (v);
-                          return std::optional<EffectPreview::Request> ({ "fade " + juce::String (fade),
-                              [eachRegion, fade, shape, markers] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double, const std::function<bool (float)>&)
+                          return std::optional<EffectPreview::Request> ({ "fade " + torq::String (fade),
+                              [eachRegion, fade, shape, markers] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double, const std::function<bool (float)>&)
                               {
                                   auto skipped = 0;
                                   return EffectPreview::Rendered { eachRegion ? AudioEdits::fadeRegions (*audio, markers, fade, shape, skipped)
@@ -13770,14 +13812,14 @@ void MainComponent::selectBetweenMarkers()
 
 void MainComponent::showMarkersAtIntervals()
 {
-    auto* box = new juce::AlertWindow ("Add Markers at Intervals", "A marker every so many seconds (30) or minutes and seconds (1:30), "
-                                       "through the selection or all of it. At most " + juce::String (MarkerEdits::maxIntervalMarkers) + ".",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Add Markers at Intervals", "A marker every so many seconds (30) or minutes and seconds (1:30), "
+                                       "through the selection or all of it. At most " + torq::String (MarkerEdits::maxIntervalMarkers) + ".",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("step", "30");
-    box->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Add", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
@@ -13799,25 +13841,25 @@ void MainComponent::showMarkersAtIntervals()
                 added = MarkerEdits::addAtIntervals (markers, selectionOrAll(), *step);
 
                 if (added > 0)
-                    doc.setMarkers (std::move (markers), "Add " + juce::String (added) + (added == 1 ? " Marker" : " Markers"));
+                    doc.setMarkers (std::move (markers), "Add " + torq::String (added) + (added == 1 ? " Marker" : " Markers"));
             }
         }
 
         if (added == 0)
             showError ("Add Markers at Intervals", "No markers were added: the interval must be a time more than 0, give at most "
-                                                       + juce::String (MarkerEdits::maxIntervalMarkers) + " markers, and reach a frame without one.");
+                                                       + torq::String (MarkerEdits::maxIntervalMarkers) + " markers, and reach a frame without one.");
     }), true);
 }
 
 void MainComponent::showRenameMarkers()
 {
-    auto* box = new juce::AlertWindow ("Rename Markers in Sequence", "Every marker and region, in time order, gets this name and a number: Take 01, Take 02, ...",
-                                       juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Rename Markers in Sequence", "Every marker and region, in time order, gets this name and a number: Take 01, Take 02, ...",
+                                       torq::MessageBoxIconType::NoIcon, this);
     box->addTextEditor ("base", "Take");
-    box->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box] (int result)
     {
         if (result != 1)
             return;
@@ -13946,7 +13988,7 @@ void MainComponent::paste (PasteMode mode)
 
     auto& doc = engine.document;
 
-    if (doc.hasAudio() && ! juce::exactlyEqual (clipboard.sampleRate, doc.getSampleRate()))
+    if (doc.hasAudio() && ! torq::exactlyEqual (clipboard.sampleRate, doc.getSampleRate()))
     {
         // Convert a copy of the clipboard to this file's rate first, then paste it.
         if (backgroundJob != nullptr)
@@ -13957,7 +13999,7 @@ void MainComponent::paste (PasteMode mode)
         const auto rate = doc.getSampleRate();
         const auto version = doc.getVersion();
 
-        backgroundJob = std::make_unique<BackgroundJob> (*this, "Converting the clipboard to " + juce::String (rate / 1000.0, 1) + " kHz...",
+        backgroundJob = std::make_unique<BackgroundJob> (*this, "Converting the clipboard to " + torq::String (rate / 1000.0, 1) + " kHz...",
             [converted, source, rate] (const std::function<bool (float)>& progress)
             {
                 *converted = SampleRateConverter::convert (source, rate, progress);
@@ -13988,7 +14030,7 @@ void MainComponent::pasteClip (const AudioClip& clip, PasteMode mode)
             applyEdit (std::move (next), "Paste to Fill Selection", sel);
         else if (! sel.isEmpty())
             showError ("Paste to Fill Selection", "The clipboard is too short to fill this selection: it would take more than "
-                                                   + juce::String (AudioEdits::maxFillCopies) + " copies.");
+                                                   + torq::String (AudioEdits::maxFillCopies) + " copies.");
 
         return;
     }
@@ -14040,11 +14082,11 @@ void MainComponent::cropToSelection()
 }
 
 //==============================================================================
-void MainComponent::askForDecibels (const juce::String& title, const juce::String& label, float initial, double min, double max,
-                                    const juce::String& presetKey, std::function<void (float)> onOk,
+void MainComponent::askForDecibels (const torq::String& title, const torq::String& label, float initial, double min, double max,
+                                    const torq::String& presetKey, std::function<void (float)> onOk,
                                     std::function<std::optional<EffectPreview::Request> (float)> rendered)
 {
-    showEffectDialog (title, {}, { { "db", label, juce::jlimit (min, max, (double) initial), 1, {}, min, max, 0.5 } },
+    showEffectDialog (title, {}, { { "db", label, torq::jlimit (min, max, (double) initial), 1, {}, min, max, 0.5 } },
                       presetKey, PreviewOwner::none, [] (const EffectValues&) { return true; }, {}, nullptr, nullptr,
                       [onOk] (const EffectValues& v) { onOk ((float) v.at ("db")); },
                       rendered == nullptr ? std::function<std::optional<EffectPreview::Request> (const EffectValues&)>()
@@ -14092,7 +14134,7 @@ void MainComponent::applyNormalize()
             if (! next.findClip (clipId).has_value())
                 return;
 
-            if (SessionEdits::normalizeClip (next, clipId, juce::jmin (db, 0.0f)))
+            if (SessionEdits::normalizeClip (next, clipId, torq::jmin (db, 0.0f)))
                 engine.session.apply (std::move (next), "Normalize Clip");
             else
                 showError ("Normalize Clip", "The clip is silent.");
@@ -14103,7 +14145,7 @@ void MainComponent::applyNormalize()
     // Its peak is found across the whole selection, so the preview processes all of it.
     const auto toStep = [] (const EffectValues& v)
     {
-        return Sequences::Step { "normalize", { { "db", juce::jmin (v.at ("db"), 0.0) }, { "apart", v.count ("apart") > 0 ? v.at ("apart") : 0.0 } }, nullptr };
+        return Sequences::Step { "normalize", { { "db", torq::jmin (v.at ("db"), 0.0) }, { "apart", v.count ("apart") > 0 ? v.at ("apart") : 0.0 } }, nullptr };
     };
 
     std::vector<EffectField> fields { { "db", "Peak level (dBFS)", -0.1, 2, {}, -48.0, 0.0, 0.1 } };
@@ -14125,7 +14167,7 @@ void MainComponent::applyNormalize()
                       [this, toStep] (const EffectValues& v) { return previewOf (toStep (v), true); });
 }
 
-void MainComponent::measureLoudness (std::function<void (const Loudness::Result&, juce::Range<juce::int64>)> done)
+void MainComponent::measureLoudness (std::function<void (const Loudness::Result&, torq::Range<torq::int64>)> done)
 {
     auto& doc = engine.document;
 
@@ -14160,12 +14202,12 @@ void MainComponent::measureLoudness (std::function<void (const Loudness::Result&
 
 void MainComponent::showLoudness()
 {
-    measureLoudness ([this] (const Loudness::Result& r, juce::Range<juce::int64> range)
+    measureLoudness ([this] (const Loudness::Result& r, torq::Range<torq::int64> range)
     {
         const auto whole = range.getLength() == engine.document.getNumFrames();
-        const auto rows = juce::StringArray {
+        const auto rows = torq::StringArray {
             "Integrated loudness:   " + Loudness::format (r.integrated, "LUFS"),
-            "Loudness range:        " + juce::String (r.range, 1) + " LU",
+            "Loudness range:        " + torq::String (r.range, 1) + " LU",
             "Max momentary:         " + Loudness::format (r.maxMomentary, "LUFS"),
             "Max short-term:        " + Loudness::format (r.maxShortTerm, "LUFS"),
             "True peak:             " + Loudness::format (r.truePeak, "dBTP"),
@@ -14174,38 +14216,38 @@ void MainComponent::showLoudness()
 
         auto all = rows;
         const auto levels = AudioEdits::channelLevels (*engine.document.getSnapshot(), range.getStart(), range.getEnd());
-        const auto db = [] (double gain) { return gain > 0.0 ? juce::String (juce::Decibels::gainToDecibels (gain), 2) + " dB" : juce::String ("-inf dB"); };
+        const auto db = [] (double gain) { return gain > 0.0 ? torq::String (torq::Decibels::gainToDecibels (gain), 2) + " dB" : torq::String ("-inf dB"); };
 
         for (size_t ch = 0; ch < levels.size(); ++ch)
         {
-            const auto label = levels.size() == 2 ? juce::String (ch == 0 ? "Left" : "Right") : "Channel " + juce::String ((int) ch + 1);
+            const auto label = levels.size() == 2 ? torq::String (ch == 0 ? "Left" : "Right") : "Channel " + torq::String ((int) ch + 1);
             all.add ({});
-            all.add (label + " peak:" + juce::String::repeatedString (" ", juce::jmax (1, 17 - label.length())) + db (levels[ch].peak));
-            all.add (label + " RMS:" + juce::String::repeatedString (" ", juce::jmax (1, 18 - label.length())) + db (levels[ch].rms));
-            all.add (label + " DC offset:" + juce::String::repeatedString (" ", juce::jmax (1, 12 - label.length()))
-                     + juce::String (levels[ch].mean * 100.0, 4) + " %");
+            all.add (label + " peak:" + torq::String::repeatedString (" ", torq::jmax (1, 17 - label.length())) + db (levels[ch].peak));
+            all.add (label + " RMS:" + torq::String::repeatedString (" ", torq::jmax (1, 18 - label.length())) + db (levels[ch].rms));
+            all.add (label + " DC offset:" + torq::String::repeatedString (" ", torq::jmax (1, 12 - label.length()))
+                     + torq::String (levels[ch].mean * 100.0, 4) + " %");
         }
 
-        auto* box = new juce::AlertWindow ("Loudness Statistics",
-                                           (whole ? juce::String ("Whole file") : juce::String ("Selection")) + ", "
+        auto* box = new torq::AlertWindow ("Loudness Statistics",
+                                           (whole ? torq::String ("Whole file") : torq::String ("Selection")) + ", "
                                                + formatTime (range.getLength(), engine.document.getSampleRate())
                                                + ". EBU R128 / ITU-R BS.1770-4.",
-                                           juce::MessageBoxIconType::NoIcon, this);
-        auto* text = new juce::TextEditor();
+                                           torq::MessageBoxIconType::NoIcon, this);
+        auto* text = new torq::TextEditor();
         text->setMultiLine (true);
         text->setReadOnly (true);
-        text->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 14.0f, juce::Font::plain));
+        text->setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 14.0f, torq::Font::plain));
         if (const auto correlation = AudioEdits::stereoCorrelation (*engine.document.getSnapshot(), range.getStart(), range.getEnd()))
         {
             all.add ({});
-            all.add ("Stereo correlation:    " + juce::String (*correlation >= 0.0 ? "+" : "") + juce::String (*correlation, 3));
+            all.add ("Stereo correlation:    " + torq::String (*correlation >= 0.0 ? "+" : "") + torq::String (*correlation, 3));
         }
 
         text->setText (all.joinIntoString ("\n"));
         text->setSize (360, 150 + 72 * (int) levels.size());
         box->addCustomComponent (text);
-        box->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        box->enterModalState (true, juce::ModalCallbackFunction::create ([text] (int) { delete text; }), true);
+        box->addButton ("OK", 1, torq::KeyPress (torq::KeyPress::returnKey));
+        box->enterModalState (true, torq::ModalCallbackFunction::create ([text] (int) { delete text; }), true);
     });
 }
 
@@ -14239,15 +14281,15 @@ void MainComponent::askForDeliverySpec()
     auto* settings = appProperties.getUserSettings();
     const auto specs = deliverySpecs();
     const auto& own = specs.back();
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto& spec : specs)
-        names.add (&spec == &own ? juce::String ("Custom spec, as set below") : describe (spec));
+        names.add (&spec == &own ? torq::String ("Custom spec, as set below") : describe (spec));
 
     // The spec chosen, the custom one with the values set below.
     const auto specOf = [specs] (const EffectValues& v)
     {
-        const auto index = juce::jlimit (0, (int) specs.size() - 1, (int) v.at ("spec"));
+        const auto index = torq::jlimit (0, (int) specs.size() - 1, (int) v.at ("spec"));
         auto spec = specs[(size_t) index];
 
         if (index == (int) specs.size() - 1)
@@ -14265,7 +14307,7 @@ void MainComponent::askForDeliverySpec()
                       "Brings the selection (or the whole file) to the spec's loudness in one step: gain, and a true-peak "
                       "limiter only where the gain alone would take the true peak past the ceiling. Then it is measured "
                       "again and checked against the spec. The custom spec is kept for Mix Down, Export Stems and Batch Process.",
-                      { { "spec", "Spec", (double) juce::jlimit (0, names.size() - 1, settings->getIntValue ("deliverySpec", 0)), 0, names },
+                      { { "spec", "Spec", (double) torq::jlimit (0, names.size() - 1, settings->getIntValue ("deliverySpec", 0)), 0, names },
                         { "target", "Custom: target (LUFS)", own.targetLufs, 1, {}, -70.0, 0.0, 0.5 },
                         { "tolerance", "Custom: tolerance (LU)", own.toleranceLu, 1, {}, 0.1, 10.0, 0.1 },
                         { "ceiling", "Custom: true peak at most (dBTP)", own.maxTruePeak, 1, {}, -30.0, 0.0, 0.1 } },
@@ -14329,33 +14371,33 @@ void MainComponent::meetDeliverySpec (const Delivery::Spec& spec)
             const auto name = engine.document.getFile().getFileName();
             applyEdit (std::move (delivered->snapshot), "Meet " + spec.name, waveform.getSelection());
             recordStep ({ "deliverySpec", { { "target", spec.targetLufs }, { "tolerance", spec.toleranceLu }, { "ceiling", spec.maxTruePeak } }, nullptr });
-            showDeliveryReport (Delivery::report (spec, *delivered, name.isNotEmpty() ? name : juce::String ("Untitled")));
+            showDeliveryReport (Delivery::report (spec, *delivered, name.isNotEmpty() ? name : torq::String ("Untitled")));
         });
     backgroundJob->launchThread();
 }
 
-void MainComponent::showDeliveryReport (const juce::String& report, const juce::File& suggested)
+void MainComponent::showDeliveryReport (const torq::String& report, const torq::File& suggested)
 {
-    auto* box = new juce::AlertWindow ("Delivery Report", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* box = new torq::AlertWindow ("Delivery Report", {}, torq::MessageBoxIconType::NoIcon, this);
     box->addTextBlock (report);
     box->addButton ("Save Report...", 1);
-    box->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, report, suggested] (int result)
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, report, suggested] (int result)
     {
         if (result != 1)
             return;
 
-        const auto from = suggested != juce::File() ? suggested : engine.document.getFile();
-        const auto start = from != juce::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Delivery Report.txt")
-                                                : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Delivery Report.txt");
-        chooser = std::make_unique<juce::FileChooser> ("Save the delivery report", start, "*.txt");
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                                  | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [report] (const juce::FileChooser& fc)
+        const auto from = suggested != torq::File() ? suggested : engine.document.getFile();
+        const auto start = from != torq::File() ? from.getSiblingFile (from.getFileNameWithoutExtension() + " Delivery Report.txt")
+                                                : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Delivery Report.txt");
+        chooser = std::make_unique<torq::FileChooser> ("Save the delivery report", start, "*.txt");
+        chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                                  | torq::FileBrowserComponent::warnAboutOverwriting,
+                              [report] (const torq::FileChooser& fc)
                               {
                                   const auto file = fc.getResult();
 
-                                  if (file != juce::File() && ! file.replaceWithText (report + "\n"))
+                                  if (file != torq::File() && ! file.replaceWithText (report + "\n"))
                                       showError ("Delivery Report", "Could not write " + file.getFullPathName());
                               });
     }), true);
@@ -14363,7 +14405,7 @@ void MainComponent::showDeliveryReport (const juce::String& report, const juce::
 
 void MainComponent::matchLoudness (double target, double ceiling, bool limitToTarget)
 {
-    measureLoudness ([this, target, ceiling, limitToTarget] (const Loudness::Result& r, juce::Range<juce::int64> range)
+    measureLoudness ([this, target, ceiling, limitToTarget] (const Loudness::Result& r, torq::Range<torq::int64> range)
     {
         if (! std::isfinite (r.integrated))
         {
@@ -14372,7 +14414,7 @@ void MainComponent::matchLoudness (double target, double ceiling, bool limitToTa
         }
 
         const auto wanted = target - r.integrated;
-        const auto gain = juce::jmin (wanted, ceiling - r.truePeak);
+        const auto gain = torq::jmin (wanted, ceiling - r.truePeak);
 
         if (limitToTarget && gain < wanted)
         {
@@ -14386,7 +14428,7 @@ void MainComponent::matchLoudness (double target, double ceiling, bool limitToTa
             recordStep ({ "matchLoudness", { { "target", target }, { "ceiling", ceiling }, { "limit", limitToTarget ? 1.0 : 0.0 } }, nullptr });
 
             if (std::abs (matched.integrated - target) > 0.05)
-                showError ("Match Loudness", "With " + juce::String (matched.gainDb, 1) + " dB of gain into the limiter, the result is "
+                showError ("Match Loudness", "With " + torq::String (matched.gainDb, 1) + " dB of gain into the limiter, the result is "
                                                  + Loudness::format (matched.integrated, "LUFS") + " instead of " + Loudness::format (target, "LUFS") + ".");
 
             return;
@@ -14398,7 +14440,7 @@ void MainComponent::matchLoudness (double target, double ceiling, bool limitToTa
 
         if (gain < wanted - 0.05)
             showError ("Match Loudness", "The true peak ceiling of " + Loudness::format (ceiling, "dBTP") + " allowed only "
-                                             + juce::String (gain, 1) + " dB of gain, so the result is "
+                                             + torq::String (gain, 1) + " dB of gain, so the result is "
                                              + Loudness::format (r.integrated + gain, "LUFS") + " instead of "
                                              + Loudness::format (target, "LUFS") + ".");
     });
@@ -14422,9 +14464,9 @@ void MainComponent::askForNoiseReduction()
     if (! noisePrint.has_value())
         return;
 
-    if (! juce::exactlyEqual (noisePrint->sampleRate, engine.document.getSampleRate()))
+    if (! torq::exactlyEqual (noisePrint->sampleRate, engine.document.getSampleRate()))
     {
-        showError ("Noise Reduction", "The noise print was captured at " + juce::String (noisePrint->sampleRate / 1000.0, 1)
+        showError ("Noise Reduction", "The noise print was captured at " + torq::String (noisePrint->sampleRate / 1000.0, 1)
                                           + " kHz. Capture a new one from this file.");
         return;
     }
@@ -14454,8 +14496,8 @@ void MainComponent::askForNoiseReduction()
                       [print = *noisePrint, toSettings] (const EffectValues& v)
                       {
                           const auto s = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "noise " + juce::String (s.reductionDb, 3) + " " + juce::String (s.thresholdDb, 3),
-                              [print, s] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "noise " + torq::String (s.reductionDb, 3) + " " + torq::String (s.thresholdDb, 3),
+                              [print, s] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   return EffectPreview::Rendered { NoiseReduction::reduce (*audio, start, end, sampleRate, print, s, progress), start, end, {} };
                               } });
@@ -14487,7 +14529,7 @@ void MainComponent::reduceNoise (NoiseReduction::Settings s)
             if (engine.document.getVersion() != version)
                 showError ("Noise Reduction", "The audio changed during processing, so the result was discarded.");
             else
-                applyEdit (*result, "Noise Reduction " + juce::String (s.reductionDb, 1) + " dB", waveform.getSelection());
+                applyEdit (*result, "Noise Reduction " + torq::String (s.reductionDb, 1) + " dB", waveform.getSelection());
         });
     backgroundJob->launchThread();
 }
@@ -14520,12 +14562,12 @@ void MainComponent::askForClickRepair()
                       [toSettings] (const EffectValues& v)
                       {
                           const auto s = toSettings (v);
-                          return std::optional<EffectPreview::Request> ({ "clicks " + juce::String (s.thresholdDb, 3) + " " + juce::String (s.maxLengthMs, 3),
-                              [s] (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress)
+                          return std::optional<EffectPreview::Request> ({ "clicks " + torq::String (s.thresholdDb, 3) + " " + torq::String (s.maxLengthMs, 3),
+                              [s] (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress)
                               {
                                   const auto r = ClickRepair::repair (*audio, start, end, sampleRate, s, progress);
                                   return EffectPreview::Rendered { r.has_value() ? r->snapshot : nullptr, start, end,
-                                                                   r.has_value() ? juce::String() : juce::String ("Stopped.") };
+                                                                   r.has_value() ? torq::String() : torq::String ("Stopped.") };
                               } });
                       },
                       "Repair");
@@ -14562,9 +14604,9 @@ void MainComponent::repairClicks (ClickRepair::Settings s)
                 return;
             }
 
-            const auto skipped = result->skipped > 0 ? " " + juce::String (result->skipped) + " longer event"
+            const auto skipped = result->skipped > 0 ? " " + torq::String (result->skipped) + " longer event"
                                                            + (result->skipped == 1 ? " was" : "s were") + " left alone."
-                                                     : juce::String();
+                                                     : torq::String();
 
             if (result->snapshot == nullptr)
             {
@@ -14572,17 +14614,17 @@ void MainComponent::repairClicks (ClickRepair::Settings s)
                 return;
             }
 
-            applyEdit (result->snapshot, "Click Repair (" + juce::String (result->repaired) + ")", waveform.getSelection());
+            applyEdit (result->snapshot, "Click Repair (" + torq::String (result->repaired) + ")", waveform.getSelection());
 
             if (result->skipped > 0)
-                showNote ("Click and Pop Repair", "Repaired " + juce::String (result->repaired) + " click"
+                showNote ("Click and Pop Repair", "Repaired " + torq::String (result->repaired) + " click"
                                                       + (result->repaired == 1 ? "." : "s.") + skipped);
         });
     backgroundJob->launchThread();
 }
 
-void MainComponent::applySimpleEffect (const juce::String& name,
-                                       AudioDocument::Snapshot (*effect) (const AudioSnapshot&, juce::int64, juce::int64),
+void MainComponent::applySimpleEffect (const torq::String& name,
+                                       AudioDocument::Snapshot (*effect) (const AudioSnapshot&, torq::int64, torq::int64),
                                        bool needsSelection)
 {
     const auto r = needsSelection ? waveform.getSelection() : selectionOrAll();
@@ -14664,7 +14706,7 @@ void MainComponent::togglePlay()
     updatePlaybackLoop();
 }
 
-void MainComponent::playInsideSpectral (juce::Range<juce::int64> range)
+void MainComponent::playInsideSpectral (torq::Range<torq::int64> range)
 {
     auto& doc = engine.document;
     insideRange = range;
@@ -14675,7 +14717,7 @@ void MainComponent::playInsideSpectral (juce::Range<juce::int64> range)
 
     const EffectPreview::Request request { "inside",
         [shape = waveform.getSpectralShape(), band = waveform.getSpectralBand(), sel = range]
-        (const AudioDocument::Snapshot& audio, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>&)
+        (const AudioDocument::Snapshot& audio, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>&)
         {
             constexpr auto gone = -std::numeric_limits<float>::infinity();
             return EffectPreview::Rendered { ! shape.isEmpty() ? SpectralEdit::changeOutsideShape (*audio, shape, sampleRate, gone)
@@ -14714,14 +14756,14 @@ void MainComponent::stopPlayingInside()
     }
 }
 
-juce::Range<juce::int64> MainComponent::playRange() const
+torq::Range<torq::int64> MainComponent::playRange() const
 {
     return multitrackMode ? multitrack.getTimeSelection() : waveform.getSelection();
 }
 
-juce::int64 MainComponent::zeroCrossingReach() const
+torq::int64 MainComponent::zeroCrossingReach() const
 {
-    return (juce::int64) std::llround (MultitrackView::zeroCrossingReach * engine.document.getSampleRate());
+    return (torq::int64) std::llround (MultitrackView::zeroCrossingReach * engine.document.getSampleRate());
 }
 
 void MainComponent::nudgeSelection (bool start, bool later)
@@ -14732,15 +14774,15 @@ void MainComponent::nudgeSelection (bool start, bool later)
         return;
 
     // A pixel's worth of time at this zoom, a frame at the least.
-    const auto step = juce::jmax ((juce::int64) 1, (juce::int64) std::llround (waveform.getVisibleFrames().getLength() / juce::jmax (1, waveform.getWidth())));
+    const auto step = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (waveform.getVisibleFrames().getLength() / torq::jmax (1, waveform.getWidth())));
     auto r = AudioEdits::nudgeSelection (sel, engine.document.getNumFrames(), start, later, step);
 
     if (selectZeroCrossings)
     {
         // On to the next crossing the way it moved, stopping a frame short of the other end.
         const auto moved = AudioEdits::zeroCrossingFrom (engine.document.getSnapshot(), start ? r.getStart() : r.getEnd(), later, zeroCrossingReach());
-        r = start ? juce::Range<juce::int64> (juce::jmin (moved, r.getEnd() - 1), r.getEnd())
-                  : juce::Range<juce::int64> (r.getStart(), juce::jmax (moved, r.getStart() + 1));
+        r = start ? torq::Range<torq::int64> (torq::jmin (moved, r.getEnd() - 1), r.getEnd())
+                  : torq::Range<torq::int64> (r.getStart(), torq::jmax (moved, r.getStart() + 1));
     }
 
     waveform.setSelection (r);
@@ -14755,12 +14797,12 @@ void MainComponent::updatePlaybackLoop()
         return;
 
     // A session's loop; else the selection or time range; with none, the whole file or session.
-    const auto sessionLoop = multitrackMode ? engine.session.getState()->loop : juce::Range<juce::int64>();
+    const auto sessionLoop = multitrackMode ? engine.session.getState()->loop : torq::Range<torq::int64>();
     const auto range = playRange();
     const auto whole = ! sessionLoop.isEmpty() ? sessionLoop
                      : ! range.isEmpty() ? range
-                     : juce::Range<juce::int64> (0, multitrackMode ? engine.session.getState()->getLength() : engine.document.getNumFrames());
-    const auto wanted = loopPlayback && player.isPlaying() ? whole : juce::Range<juce::int64>();
+                     : torq::Range<torq::int64> (0, multitrackMode ? engine.session.getState()->getLength() : engine.document.getNumFrames());
+    const auto wanted = loopPlayback && player.isPlaying() ? whole : torq::Range<torq::int64>();
 
     if (wanted == playingLoop)
         return;
@@ -14797,7 +14839,7 @@ void MainComponent::updatePlaybackLoop()
         player.setPositionFrames (wanted.getStart());
 }
 
-void MainComponent::startPreview (PreviewOwner owner, std::unique_ptr<juce::AudioPluginInstance> effect, std::function<void()> ended)
+void MainComponent::startPreview (PreviewOwner owner, std::unique_ptr<torq::AudioPluginInstance> effect, std::function<void()> ended)
 {
     if (multitrackMode || isRecording() || ! engine.document.hasAudio() || owner == PreviewOwner::none || owner == PreviewOwner::rendered)
         return;
@@ -14829,7 +14871,7 @@ void MainComponent::startPreview (PreviewOwner owner, std::unique_ptr<juce::Audi
 }
 
 void MainComponent::startRenderedPreview (const EffectPreview::Request& request, std::function<void()> ended,
-                                          std::function<void (const juce::String&)> status)
+                                          std::function<void (const torq::String&)> status)
 {
     auto& doc = engine.document;
 
@@ -14855,7 +14897,7 @@ void MainComponent::startRenderedPreview (const EffectPreview::Request& request,
 
     if (status != nullptr)
         status (request.generates ? "Generating..."
-                : request.wholeRange && range.getLength() > (juce::int64) (EffectPreview::longestSeconds * rate)
+                : request.wholeRange && range.getLength() > (torq::int64) (EffectPreview::longestSeconds * rate)
                     ? "Processing all of it (as long as applying)..." : "Processing...");
 
     const auto generates = request.generates;
@@ -14873,7 +14915,7 @@ void MainComponent::startRenderedPreview (const EffectPreview::Request& request,
         }
 
         renderedAudio = r.snapshot != nullptr ? r.snapshot : engine.document.getSnapshot();
-        renderedLoop = { r.start, juce::jmax (r.start + 1, r.end) };
+        renderedLoop = { r.start, torq::jmax (r.start + 1, r.end) };
         renderedPart = generates ? renderedLoop : part;   // bypassed, a generator plays what is there now
 
         auto& player = engine.getPlayer();
@@ -14896,7 +14938,7 @@ void MainComponent::startRenderedPreview (const EffectPreview::Request& request,
         }
 
         if (status != nullptr)
-            status (r.note.isNotEmpty() ? r.note : ! generates && shortened ? "Playing the first " + juce::String ((int) EffectPreview::longestSeconds) + " s" : juce::String());
+            status (r.note.isNotEmpty() ? r.note : ! generates && shortened ? "Playing the first " + torq::String ((int) EffectPreview::longestSeconds) + " s" : torq::String());
     });
 }
 
@@ -14958,19 +15000,19 @@ std::optional<EffectPreview::Request> MainComponent::previewOf (const Sequences:
     return EffectPreview::ofStep (step, engine.document.getSampleRate(), wholeRange);
 }
 
-juce::AudioPluginInstance* MainComponent::previewEffectOf (PreviewOwner owner) const
+torq::AudioPluginInstance* MainComponent::previewEffectOf (PreviewOwner owner) const
 {
     return owner != PreviewOwner::none && owner == previewOwner ? engine.getPreviewEffect() : nullptr;
 }
 
-void MainComponent::showSettings (const juce::String& section)
+void MainComponent::showSettings (const torq::String& section)
 {
     if (settingsWindow == nullptr)
     {
         // Deleted later, not inside its own close button's callback.
         settingsWindow = std::make_unique<SettingsWindow> (makeSettingsModel(), [this]
         {
-            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+            torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
             {
                 if (safe != nullptr)
                     safe->settingsWindow = nullptr;
@@ -14996,7 +15038,7 @@ void MainComponent::showPluginCatalogue()
                                                                                                   [this] { return Ai::Settings::load (*appProperties.getUserSettings()); }),
                                                              [this]
                                                              {
-                                                                 juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+                                                                 torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
                                                                  {
                                                                      if (safe != nullptr)
                                                                          safe->catalogueWindow = nullptr;
@@ -15022,10 +15064,10 @@ void MainComponent::showAskTorqwave (bool onSequence)
     // the next time it opens.
     if (askWindow == nullptr)
         askWindow = std::make_unique<AskWindow> (std::make_unique<Ai::AskPanel> (settings, [this] { return startAiPlan(); },
-                                                                                  [this] (Ai::Workspace& w, const juce::String& request) { return applyAiPlan (w, request); }),
+                                                                                  [this] (Ai::Workspace& w, const torq::String& request) { return applyAiPlan (w, request); }),
                                                  [this]
                                                  {
-                                                     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+                                                     torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
                                                      {
                                                          if (safe != nullptr)
                                                              safe->askWindow = nullptr;
@@ -15036,7 +15078,7 @@ void MainComponent::showAskTorqwave (bool onSequence)
 
     if (auto* panel = dynamic_cast<Ai::AskPanel*> (askWindow->getContentComponent()))
     {
-        panel->applySuggestions = [this] (Ai::Workspace& w, const std::vector<int>& which) -> juce::String
+        panel->applySuggestions = [this] (Ai::Workspace& w, const std::vector<int>& which) -> torq::String
         {
             if (auto* sequencer = dynamic_cast<SequencerView*> (getPanel (Panels::sequencer)))
                 return Ai::SequencerLink::applySuggestions (*sequencer, w, which);
@@ -15071,7 +15113,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
         const auto sessionTempo = session->tracks.empty() ? 0.0 : session->tempoMap().tempoAt (engine.getPlayer().getPositionFrames());
 
         Ai::Workspace::Start start;
-        start.sequence = Ai::SequencerLink::contextFor (*sequencer, pluginCatalogue.get(), sessionTempo, session->tracks.empty() ? juce::String() : session->musicalKey);
+        start.sequence = Ai::SequencerLink::contextFor (*sequencer, pluginCatalogue.get(), sessionTempo, session->tracks.empty() ? torq::String() : session->musicalKey);
         start.plugins = engine.knownPlugins.getTypes();
         start.catalogue = pluginCatalogue.get();
         return start;
@@ -15083,7 +15125,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
 
         Ai::Workspace::Start start;
         start.session = *aiStartSession;
-        start.sessionName = engine.session.getFile() != juce::File() ? engine.session.getFile().getFileNameWithoutExtension() : juce::String ("Untitled");
+        start.sessionName = engine.session.getFile() != torq::File() ? engine.session.getFile().getFileNameWithoutExtension() : torq::String ("Untitled");
         start.sampleRate = engine.session.getSampleRate();
         start.plugins = engine.knownPlugins.getTypes();
 
@@ -15091,7 +15133,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
             if (auto* instrument = t.isInstrument ? engine.getTrackEffects().getInstrument (t.id) : nullptr)
                 start.instruments[t.id] = instrument->getPluginDescription();
 
-        start.instrumentPresets = [] (const juce::PluginDescription& d) { return InstrumentPresets::userStore().getNames (d); };
+        start.instrumentPresets = [] (const torq::PluginDescription& d) { return InstrumentPresets::userStore().getNames (d); };
         start.library = Ai::Library::standard();
 
         // Each chain as it stands, with its plug-ins' parameters read here, on the message thread.
@@ -15122,7 +15164,7 @@ std::optional<Ai::Workspace::Start> MainComponent::startAiPlan()
     return start;
 }
 
-juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& request)
+torq::String MainComponent::applyAiPlan (Ai::Workspace& w, const torq::String& request)
 {
     auto& doc = engine.document;
 
@@ -15188,7 +15230,7 @@ juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& r
 
         for (auto& load : w.getInstrumentLoads())
         {
-            juce::String unread;
+            torq::String unread;
             const auto state = Ai::stateFor (load, unread);
 
             if (unread.isNotEmpty())
@@ -15206,7 +15248,7 @@ juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& r
             }
 
             // As a track's effects load: the plug-in, then its saved state.
-            auto effects = std::make_shared<juce::XmlElement> ("EFFECTS");
+            auto effects = std::make_shared<torq::XmlElement> ("EFFECTS");
             auto* slot = effects->createNewChildElement ("SLOT");
             slot->addChildElement (load.plugin.createXml().release());
 
@@ -15215,7 +15257,7 @@ juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& r
 
             engine.session.markEffectsChanged();
             ++*pending;
-            engine.loadTrackEffects ({ { load.trackId, effects } }, [this, name = load.plugin.name, oneDone] (const juce::String& errors)
+            engine.loadTrackEffects ({ { load.trackId, effects } }, [this, name = load.plugin.name, oneDone] (const torq::String& errors)
             {
                 engine.session.sendChangeMessage();   // the track headers show the instrument
 
@@ -15230,7 +15272,7 @@ juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& r
         if (const auto voices = w.getVoiceLoads(); ! voices.empty())
         {
             ++*pending;
-            Ai::loadVoices (engine, voices, [this, oneDone] (const juce::String& errors)
+            Ai::loadVoices (engine, voices, [this, oneDone] (const torq::String& errors)
             {
                 engine.session.sendChangeMessage();   // the track headers show the instruments
 
@@ -15283,7 +15325,7 @@ juce::String MainComponent::applyAiPlan (Ai::Workspace& w, const juce::String& r
 
 void MainComponent::applyAiChain (const Ai::SessionTools::ChainChange& change, std::function<void()> done)
 {
-    Ai::applyChainChange (engine, change, [this, then = std::move (done)] (const juce::String& errors)
+    Ai::applyChainChange (engine, change, [this, then = std::move (done)] (const torq::String& errors)
     {
         if (errors.isNotEmpty())
             showError ("Ask Torq", "Not every change to the track's effects could be made:\n\n" + errors);
@@ -15301,12 +15343,12 @@ void MainComponent::runNextAiRender()
     const auto render = aiRenders.front();
     aiRenders.erase (aiRenders.begin());
     const auto* track = engine.session.getState()->findTrack (render.trackId);
-    const auto what = juce::String (render.freeze ? "freeze " : "bounce ") + (track != nullptr ? track->name.quoted() : juce::String ("a track"));
+    const auto what = torq::String (render.freeze ? "freeze " : "bounce ") + (track != nullptr ? track->name.quoted() : torq::String ("a track"));
 
     if (track == nullptr || track->clipsEnd() == 0 || (render.freeze && track->isFrozen()) || backgroundJob != nullptr)
     {
-        showError ("Ask Torq", "Couldn't " + what + (backgroundJob != nullptr ? juce::String (": another job is running") : juce::String (": the track has changed"))
-                                   + (aiRenders.empty() ? juce::String() : ", so the rest of the plan's renders weren't made either") + ".");
+        showError ("Ask Torq", "Couldn't " + what + (backgroundJob != nullptr ? torq::String (": another job is running") : torq::String (": the track has changed"))
+                                   + (aiRenders.empty() ? torq::String() : ", so the rest of the plan's renders weren't made either") + ".");
         aiRenders.clear();
         return;
     }
@@ -15327,9 +15369,9 @@ Settings::Model MainComponent::makeSettingsModel()
 
     // Look: the theme, its accent and waveform colour, the time format and the editor's display.
     const auto themes = Theme::themeNames(), accents = Theme::accentNames(), waveforms = Theme::waveformNames();
-    juce::StringArray waveformChoices (waveforms);
+    torq::StringArray waveformChoices (waveforms);
     waveformChoices.set (0, "Theme's Own");
-    juce::StringArray fadeNames;
+    torq::StringArray fadeNames;
 
     for (auto shape : FadeShapes::all)
         fadeNames.add (FadeShapes::id (shape));
@@ -15344,20 +15386,20 @@ Settings::Model MainComponent::makeSettingsModel()
 
     model.push_back ({ "Look", "How the app looks, and how times read. Each change shows at once.",
         { Item::choice ("Theme", "The colours of every window", themes,
-                        [themes] { return juce::jmax (0, themes.indexOf (Theme::current().name)); },
+                        [themes] { return torq::jmax (0, themes.indexOf (Theme::current().name)); },
                         [this, themes, settings] (int i) { setTheme (themes[i], settings->getValue (accentKey, "Blue"), settings->getValue (waveformColourKey, "Theme")); }),
           Item::choice ("Accent", "The colour of the selection, the cursor and what is on", accents,
-                        [accents, settings] { return juce::jmax (0, accents.indexOf (settings->getValue (accentKey, "Blue"))); },
+                        [accents, settings] { return torq::jmax (0, accents.indexOf (settings->getValue (accentKey, "Blue"))); },
                         [this, accents, settings] (int i) { setTheme (Theme::current().name, accents[i], settings->getValue (waveformColourKey, "Theme")); }),
           Item::choice ("Waveform colour", "The waveform's colour, or the theme's own", waveformChoices,
-                        [waveforms, settings] { return juce::jmax (0, waveforms.indexOf (settings->getValue (waveformColourKey, "Theme"))); },
+                        [waveforms, settings] { return torq::jmax (0, waveforms.indexOf (settings->getValue (waveformColourKey, "Theme"))); },
                         [this, waveforms, settings] (int i) { setTheme (Theme::current().name, settings->getValue (accentKey, "Blue"), waveforms[i]); }),
           Item::choice ("Time format", "How every time reads: the rulers, the transport, the lists and the dialogs", TimeFormat::names(),
                         [] { return (int) TimeFormat::get(); },
-                        [this] (int i) { setTimeFormat ((TimeFormat::Kind) juce::jlimit (0, (int) TimeFormat::Kind::count - 1, i)); }),
+                        [this] (int i) { setTimeFormat ((TimeFormat::Kind) torq::jlimit (0, (int) TimeFormat::Kind::count - 1, i)); }),
           Item::choice ("Editor shows", "The waveform, the spectrogram, or both one over the other", { "Waveform", "Spectrogram", "Waveform and spectrogram" },
                         [this] { return (int) waveform.getDisplay(); },
-                        [this] (int i) { setDisplay ((WaveformView::Display) juce::jlimit (0, 2, i)); }) } });
+                        [this] (int i) { setDisplay ((WaveformView::Display) torq::jlimit (0, 2, i)); }) } });
 
     model.push_back ({ "Editing", "How edits in the file editor behave.",
         { Item::toggle ("Select at zero crossings", "Every selection end you drag or nudge lands on a zero crossing, so cuts don't click",
@@ -15365,7 +15407,7 @@ Settings::Model MainComponent::makeSettingsModel()
                         [this, settings, changed] (bool on) { selectZeroCrossings = on; settings->setValue (selectZeroCrossingsKey, on); changed(); }),
           Item::choice ("Fade shape", "The curve of Fade In and Fade Out in the editor", fadeNames,
                         [this] { return (int) std::distance (FadeShapes::all.begin(), std::find (FadeShapes::all.begin(), FadeShapes::all.end(), fadeShape)); },
-                        [this, settings] (int i) { fadeShape = FadeShapes::all[(size_t) juce::jlimit (0, (int) FadeShapes::all.size() - 1, i)]; settings->setValue (fadeShapeKey, FadeShapes::id (fadeShape)); }),
+                        [this, settings] (int i) { fadeShape = FadeShapes::all[(size_t) torq::jlimit (0, (int) FadeShapes::all.size() - 1, i)]; settings->setValue (fadeShapeKey, FadeShapes::id (fadeShape)); }),
           Item::toggle ("File tabs over the editor", "A tab for each open file above the editor, as well as the Files panel",
                         [this] { return editorPanel != nullptr && editorPanel->areTabsWanted(); },
                         [this, settings, changed] (bool on) { if (editorPanel != nullptr) editorPanel->setTabsWanted (on); settings->setValue (fileTabsKey, on); changed(); }),
@@ -15422,16 +15464,19 @@ Settings::Model MainComponent::makeSettingsModel()
                         [this, changed] (bool on) { loopRecording = on; changed(); }) } });
 
     model.push_back ({ "Audio", "The audio interface, its sample rate and buffer size. The output pair and the input are chosen at the bottom of the main window.",
-        { Item::component ({}, 440, [this] () -> std::unique_ptr<juce::Component>
+        { Item::component ({}, 440, [this] () -> std::unique_ptr<torq::Component>
                            {
                                if (! engine.isDeviceOpen())
-                                   return std::make_unique<juce::Label> ("none", "No audio device is open.");
+                                   return std::make_unique<torq::Label> ("none", "No audio device is open.");
 
-                               return std::make_unique<juce::AudioDeviceSelectorComponent> (engine.deviceManager, 0, 0, 1, 256, true, false, true, false);
+                               return std::make_unique<torq::AudioDeviceSelectorComponent> (engine.deviceManager, 0, 0, 1, 256, true, false, true, false);
                            }) } });
 
-    model.push_back ({ "Plug-ins", Platform::pluginFormats() + " effects are found by a scan and listed in the Plug-ins window, where one that fails can be checked again.",
-        { Item::button ("Plug-ins...", "Scan for plug-ins and manage the list", [this] { showPluginList(); }) } });
+    model.push_back ({ "Plug-ins", Platform::pluginFormats() + " plug-ins found by scanning. Scan for new plug-ins, retry any that failed, or remove selected entries.",
+        { Item::component ({}, Item::fillPage, [this] () -> std::unique_ptr<torq::Component>
+                           {
+                               return std::make_unique<PluginListWindow::Panel> (engine, deadMansPedalFile, appProperties.getUserSettings());
+                           }) } });
 
     model.push_back ({ "AI", "Experimental. Ask Torq (its button at the top, or the Edit menu) sends your words, and audio only if you let it hear clips, "
                              "to a language model on a server you run, on this computer or your network, and shows its plan before anything changes. "
@@ -15439,7 +15484,7 @@ Settings::Model MainComponent::makeSettingsModel()
         { Item::toggle (Ai::askName(), "Use the language model on the server below",
                         [settings] { return Ai::Settings::load (*settings).enabled; },
                         [settings, changed] (bool on) { auto s = Ai::Settings::load (*settings); s.enabled = on; s.save (*settings); changed(); }),
-          Item::component ({}, Ai::SettingsView::preferredHeight, [settings, changed] () -> std::unique_ptr<juce::Component>
+          Item::component ({}, Ai::SettingsView::preferredHeight, [settings, changed] () -> std::unique_ptr<torq::Component>
                            {
                                return std::make_unique<Ai::SettingsView> ([settings] { return Ai::Settings::load (*settings); },
                                                                           [settings, changed] (const Ai::Settings& s) { s.save (*settings); changed(); });
@@ -15452,7 +15497,7 @@ Settings::Model MainComponent::makeSettingsModel()
                         [this] { showPluginCatalogue(); }) } });
 
     model.push_back ({ "Keys", "Every command's keys, to change, export and import, or to take from another key set.",
-        { Item::component ({}, Item::fillPage, [this]() -> std::unique_ptr<juce::Component>
+        { Item::component ({}, Item::fillPage, [this]() -> std::unique_ptr<torq::Component>
                            {
                                return std::make_unique<KeyShortcuts::Editor> (commands, std::vector<KeyShortcuts::KeySet> { auditionStyleKeys() });
                            }) } });
@@ -15478,7 +15523,7 @@ Settings::Model MainComponent::makeSettingsModel()
 
     library.items.push_back (Item::button ("Folders Left Out...", "Bring a folder left out of the Sound Library's list back into it", [this]
     {
-        juce::PopupMenu menu;
+        torq::PopupMenu menu;
         const auto folders = getLibraryFoldersLeftOut();
 
         if (folders.isEmpty())
@@ -15486,14 +15531,14 @@ Settings::Model MainComponent::makeSettingsModel()
 
         for (int i = 0; i < folders.size(); ++i)
         {
-            juce::PopupMenu sub;
+            torq::PopupMenu sub;
             sub.addItem (100 + i, "Show in the List Again");
             menu.addSubMenu (folders[i].getFullPathName(), sub);
         }
 
-        menu.showMenuAsync (juce::PopupMenu::Options(), [this, folders] (int result)
+        menu.showMenuAsync (torq::PopupMenu::Options(), [this, folders] (int result)
         {
-            if (! juce::isPositiveAndBelow (result - 100, folders.size()))
+            if (! torq::isPositiveAndBelow (result - 100, folders.size()))
                 return;
 
             auto kept = folders;
@@ -15506,9 +15551,9 @@ Settings::Model MainComponent::makeSettingsModel()
 
     model.push_back ({ "Sequence Library", "The folder the Sequence Library keeps its sequences and kits in. Changing it doesn't move "
                                            "the sequences already saved: copy them across in the Finder, or open a pack of them.",
-        { Item::component ("Folder", 30, [this]() -> std::unique_ptr<juce::Component>
+        { Item::component ("Folder", 30, [this]() -> std::unique_ptr<torq::Component>
                            {
-                               return std::make_unique<SequenceLibraryView::FolderSetting> ([this] (const juce::File& folder)
+                               return std::make_unique<SequenceLibraryView::FolderSetting> ([this] (const torq::File& folder)
                                {
                                    SequenceLibrary::setChosenFolder (folder);
                                    appProperties.getUserSettings()->setValue (sequenceLibraryFolderKey, folder.getFullPathName());
@@ -15527,17 +15572,17 @@ void MainComponent::askToNewFile()
     if (isRecording())
         return;
 
-    const juce::Array<int> rates { 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 };
-    const juce::Array<int> channelCounts { 1, 2, 6, 8 }, depths { 16, 24, 32 };
+    const torq::Array<int> rates { 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 };
+    const torq::Array<int> channelCounts { 1, 2, 6, 8 }, depths { 16, 24, 32 };
     constexpr double shortest = 0.1, longest = 3600.0;
 
-    auto* box = new juce::AlertWindow ("New File", "A new file of silence to record, paste or generate into. It opens beside the files open, "
-                                                   "unsaved until Save As. Length " + juce::String (shortest, 1) + " to 3,600 s.",
-                                       juce::MessageBoxIconType::NoIcon, this);
-    juce::StringArray rateNames, channelNames { "Mono", "Stereo", "5.1 (6 channels)", "7.1 (8 channels)" }, depthNames { "16-bit", "24-bit", "32-bit float" };
+    auto* box = new torq::AlertWindow ("New File", "A new file of silence to record, paste or generate into. It opens beside the files open, "
+                                                   "unsaved until Save As. Length " + torq::String (shortest, 1) + " to 3,600 s.",
+                                       torq::MessageBoxIconType::NoIcon, this);
+    torq::StringArray rateNames, channelNames { "Mono", "Stereo", "5.1 (6 channels)", "7.1 (8 channels)" }, depthNames { "16-bit", "24-bit", "32-bit float" };
 
     for (auto r : rates)
-        rateNames.add (juce::String (r) + " Hz");
+        rateNames.add (torq::String (r) + " Hz");
 
     // The interface's rate to start with, as a recording would take it.
     auto rate = newFileRate;
@@ -15549,19 +15594,19 @@ void MainComponent::askToNewFile()
     box->addComboBox ("rate", rateNames, "Sample rate");
     box->addComboBox ("channels", channelNames, "Channels");
     box->addComboBox ("depth", depthNames, "Bit depth");
-    box->addTextEditor ("seconds", juce::String (newFileSeconds, 1), "Length (s)");
-    box->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jmax (0, rates.indexOf (rates.contains (rate) ? rate : 48000)));
-    box->getComboBoxComponent ("channels")->setSelectedItemIndex (juce::jmax (0, channelCounts.indexOf (newFileChannels)));
-    box->getComboBoxComponent ("depth")->setSelectedItemIndex (juce::jmax (0, depths.indexOf (newFileDepth)));
-    box->addButton ("Create", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addTextEditor ("seconds", torq::String (newFileSeconds, 1), "Length (s)");
+    box->getComboBoxComponent ("rate")->setSelectedItemIndex (torq::jmax (0, rates.indexOf (rates.contains (rate) ? rate : 48000)));
+    box->getComboBoxComponent ("channels")->setSelectedItemIndex (torq::jmax (0, channelCounts.indexOf (newFileChannels)));
+    box->getComboBoxComponent ("depth")->setSelectedItemIndex (torq::jmax (0, depths.indexOf (newFileDepth)));
+    box->addButton ("Create", 1, torq::KeyPress (torq::KeyPress::returnKey));
 
     // What was copied, as a file of its own: its length exactly, so there is no silence to trim off.
     if (! clipboard.isEmpty())
-        box->addButton ("From Clipboard (" + juce::String ((double) clipboard.getNumFrames() / clipboard.sampleRate, 2) + " s)", 2);
+        box->addButton ("From Clipboard (" + torq::String ((double) clipboard.getNumFrames() / clipboard.sampleRate, 2) + " s)", 2);
 
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, rates, channelCounts, depths] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, rates, channelCounts, depths] (int result)
     {
         if (result == 2)
         {
@@ -15577,7 +15622,7 @@ void MainComponent::askToNewFile()
 
         if (! (seconds >= shortest && seconds <= longest))
         {
-            juce::MessageManager::callAsync ([] { showError ("New File", "The length must be from 0.1 to 3,600 s."); });
+            torq::MessageManager::callAsync ([] { showError ("New File", "The length must be from 0.1 to 3,600 s."); });
             return;
         }
 
@@ -15597,7 +15642,7 @@ void MainComponent::newFile (double sampleRate, int channels, int bitDepth, doub
     // Beside the files open, as an opened file goes; the editor starts at the file's start.
     stopPreview();
     openFiles.prepareForAnother (waveform.getPlace());
-    engine.newDocument (channels, sampleRate, bitDepth, (juce::int64) std::llround (seconds * sampleRate));
+    engine.newDocument (channels, sampleRate, bitDepth, (torq::int64) std::llround (seconds * sampleRate));
     setMultitrack (false);
     waveform.setPlace ({});
     waveform.zoomToFit();
@@ -15622,15 +15667,15 @@ void MainComponent::newFileFromClipboard (int bitDepth)
 void MainComponent::chooseSampleRate()
 {
     auto& doc = engine.document;
-    const juce::Array<int> rates { 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 };
+    const torq::Array<int> rates { 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 };
 
-    auto* box = new juce::AlertWindow ("Convert Sample Rate",
-                                       "This file is " + juce::String (doc.getSampleRate()) + " Hz. Convert it to:",
-                                       juce::MessageBoxIconType::NoIcon, this);
-    juce::StringArray names;
+    auto* box = new torq::AlertWindow ("Convert Sample Rate",
+                                       "This file is " + torq::String (doc.getSampleRate()) + " Hz. Convert it to:",
+                                       torq::MessageBoxIconType::NoIcon, this);
+    torq::StringArray names;
 
     for (auto r : rates)
-        names.add (juce::String (r) + " Hz");
+        names.add (torq::String (r) + " Hz");
 
     box->addComboBox ("rate", names);
     auto* combo = box->getComboBoxComponent ("rate");
@@ -15640,14 +15685,14 @@ void MainComponent::chooseSampleRate()
 
     if (auto* device = engine.deviceManager.getCurrentAudioDevice())
         if (const auto i = rates.indexOf ((int) std::llround (device->getCurrentSampleRate()));
-            i >= 0 && ! juce::exactlyEqual ((double) rates[i], doc.getSampleRate()))
+            i >= 0 && ! torq::exactlyEqual ((double) rates[i], doc.getSampleRate()))
             suggested = i;
 
     combo->setSelectedItemIndex (suggested);
-    box->addButton ("Convert", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->addButton ("Convert", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, rates] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, box, rates] (int result)
     {
         if (result == 1)
             convertSampleRate ((double) rates[box->getComboBoxComponent ("rate")->getSelectedItemIndex()]);
@@ -15658,7 +15703,7 @@ void MainComponent::convertSampleRate (double newRate)
 {
     auto& doc = engine.document;
 
-    if (juce::exactlyEqual (newRate, doc.getSampleRate()) || backgroundJob != nullptr)
+    if (torq::exactlyEqual (newRate, doc.getSampleRate()) || backgroundJob != nullptr)
         return;
 
     engine.getPlayer().pause();
@@ -15668,7 +15713,7 @@ void MainComponent::convertSampleRate (double newRate)
     const auto oldRate = doc.getSampleRate();
     const auto version = doc.getVersion();
 
-    backgroundJob = std::make_unique<BackgroundJob> (*this, "Converting to " + juce::String (newRate / 1000.0, 1) + " kHz...",
+    backgroundJob = std::make_unique<BackgroundJob> (*this, "Converting to " + torq::String (newRate / 1000.0, 1) + " kHz...",
         [result, snapshot, oldRate, newRate] (const std::function<bool (float)>& progress)
         {
             *result = SampleRateConverter::convert (*snapshot, oldRate, newRate, progress);
@@ -15684,10 +15729,10 @@ void MainComponent::convertSampleRate (double newRate)
                 return;
             }
 
-            const auto scale = [&] (juce::int64 frame) { return (juce::int64) std::llround ((double) frame * newRate / oldRate); };
+            const auto scale = [&] (torq::int64 frame) { return (torq::int64) std::llround ((double) frame * newRate / oldRate); };
             const auto sel = waveform.getSelection();
             d.applyNewRate (*result, newRate, SampleRateConverter::convert (d.getMarkers(), oldRate, newRate),
-                            "Convert to " + juce::String (newRate / 1000.0, 1) + " kHz");
+                            "Convert to " + torq::String (newRate / 1000.0, 1) + " kHz");
             waveform.setSelection ({ scale (sel.getStart()), scale (sel.getEnd()) });
             recordStep ({ "convertRate", { { "rate", newRate } }, nullptr });
         });
@@ -15736,23 +15781,23 @@ void MainComponent::startRecording()
     if (! doc.hasAudio())
     {
         // A new recording takes the interface's rate and the input's channel count.
-        if (! juce::exactlyEqual (doc.getSampleRate(), deviceRate) || doc.getNumChannels() != engine.getInputNumChannels())
+        if (! torq::exactlyEqual (doc.getSampleRate(), deviceRate) || doc.getNumChannels() != engine.getInputNumChannels())
         {
             doc.reset (std::make_shared<const AudioSnapshot> (engine.getInputNumChannels(), std::vector<AudioSnapshot::Segment>()),
                        deviceRate, {}, 24);
             player.resetSource();
         }
     }
-    else if (! juce::exactlyEqual (doc.getSampleRate(), deviceRate))
+    else if (! torq::exactlyEqual (doc.getSampleRate(), deviceRate))
     {
-        showError ("Record", "This file is " + juce::String (doc.getSampleRate()) + " Hz but the interface runs at "
-                               + juce::String (deviceRate) + " Hz. Set the interface to the file's rate in Settings > Audio, "
-                               "or convert the file to " + juce::String (deviceRate) + " Hz (Edit > Convert Sample Rate).");
+        showError ("Record", "This file is " + torq::String (doc.getSampleRate()) + " Hz but the interface runs at "
+                               + torq::String (deviceRate) + " Hz. Set the interface to the file's rate in Settings > Audio, "
+                               "or convert the file to " + torq::String (deviceRate) + " Hz (Edit > Convert Sample Rate).");
         return;
     }
 
     const auto sel = waveform.getSelection();
-    punchIn = sel.isEmpty() ? juce::jmin (waveform.getCursor(), doc.getNumFrames()) : sel.getStart();
+    punchIn = sel.isEmpty() ? torq::jmin (waveform.getCursor(), doc.getNumFrames()) : sel.getStart();
     punchOut = sel.isEmpty() ? -1 : sel.getEnd();
     recordLatency = engine.getRoundTripLatency();
 
@@ -15769,10 +15814,10 @@ void MainComponent::startRecording()
     if (doc.hasAudio())
         player.play (rolls.startFrame (punchIn, deviceRate), -1);
 
-    juce::Logger::writeToLog ("Recording: input " + juce::String (engine.getInputFirstChannel() + 1) + " x"
-                              + juce::String (engine.getInputNumChannels()) + ", punch in " + juce::String (punchIn)
-                              + ", punch out " + juce::String (punchOut) + (recordingLoop ? ", looping" : "")
-                              + ", round trip " + juce::String (recordLatency));
+    torq::Logger::writeToLog ("Recording: input " + torq::String (engine.getInputFirstChannel() + 1) + " x"
+                              + torq::String (engine.getInputNumChannels()) + ", punch in " + torq::String (punchIn)
+                              + ", punch out " + torq::String (punchOut) + (recordingLoop ? ", looping" : "")
+                              + ", round trip " + torq::String (recordLatency));
     refreshInputChoices();
     commands.commandStatusChanged();
 }
@@ -15793,19 +15838,19 @@ void MainComponent::stopRecording()
     engine.getPlayer().setCountIn (-1);
     refreshInputChoices();
     commands.commandStatusChanged();
-    juce::int64 dropped = 0;
+    torq::int64 dropped = 0;
 
     for (auto& [r, t] : takes)
     {
-        juce::Logger::writeToLog ("Recorded " + juce::String (t.clip.getNumFrames()) + " frames from input "
-                                  + juce::String (r->getInputFirstChannel() + 1) + " x" + juce::String (r->getInputNumChannels())
-                                  + ", anchor " + juce::String (t.anchorRecorded) + " -> " + juce::String (t.anchorPlayed)
-                                  + ", dropped " + juce::String (t.droppedFrames));
+        torq::Logger::writeToLog ("Recorded " + torq::String (t.clip.getNumFrames()) + " frames from input "
+                                  + torq::String (r->getInputFirstChannel() + 1) + " x" + torq::String (r->getInputNumChannels())
+                                  + ", anchor " + torq::String (t.anchorRecorded) + " -> " + torq::String (t.anchorPlayed)
+                                  + ", dropped " + torq::String (t.droppedFrames));
         dropped += t.droppedFrames;
     }
 
     if (dropped > 0)
-        showError ("Record", juce::String (dropped) + " frames were lost because the computer could not keep up. "
+        showError ("Record", torq::String (dropped) + " frames were lost because the computer could not keep up. "
                                "Listen to the take before keeping it.");
 
     if (recordingSession)
@@ -15827,8 +15872,8 @@ void MainComponent::stopRecording()
 
     auto& doc = engine.document;
     const auto snapshot = doc.getSnapshot();
-    const auto start = juce::jmin (placement.destStart, snapshot->getNumFrames());
-    const auto end = juce::jmin (start + clip.getNumFrames(), snapshot->getNumFrames());
+    const auto start = torq::jmin (placement.destStart, snapshot->getNumFrames());
+    const auto end = torq::jmin (start + clip.getNumFrames(), snapshot->getNumFrames());
 
     applyEdit (AudioEdits::replaceWithClip (*snapshot, start, end, clip), "Record", { start, start + clip.getNumFrames() },
                MarkerEdits::afterReplace (doc.getMarkers(), start, end, clip.getNumFrames()));
@@ -15871,12 +15916,12 @@ void MainComponent::startSessionRecording()
         recordTracks.emplace_back (0, &engine.getRecorder());
     }
 
-    const auto rateDiffers = ! juce::exactlyEqual (session.getSampleRate(), deviceRate);
+    const auto rateDiffers = ! torq::exactlyEqual (session.getSampleRate(), deviceRate);
 
     if (rateDiffers && session.getState()->getLength() > 0)
     {
-        showError ("Record", "This session is " + juce::String (session.getSampleRate()) + " Hz but the interface runs at "
-                               + juce::String (deviceRate) + " Hz. Set the interface to the session's rate in Settings > Audio.");
+        showError ("Record", "This session is " + torq::String (session.getSampleRate()) + " Hz but the interface runs at "
+                               + torq::String (deviceRate) + " Hz. Set the interface to the session's rate in Settings > Audio.");
         return;
     }
 
@@ -15903,7 +15948,7 @@ void MainComponent::startSessionRecording()
     const auto now = session.getState();
     const auto map = now->tempoMap();
     const auto bar = map.barAt (punchIn);
-    const auto from = countIn ? juce::jmax ((juce::int64) 0, punchIn - (map.barFrame (bar + 1) - map.barFrame (bar)))
+    const auto from = countIn ? torq::jmax ((torq::int64) 0, punchIn - (map.barFrame (bar + 1) - map.barFrame (bar)))
                               : rolls.startFrame (punchIn, deviceRate);
     player.setCountIn (countIn ? punchIn : -1);
 
@@ -15930,7 +15975,7 @@ void MainComponent::startSessionRecording()
     // Always play, from the preroll: the performer hears the session, and the player's frame
     // counter lines the take up. Past the end of the session it plays silence until stopped.
     recordingSession = true;
-    player.play (from, std::numeric_limits<juce::int64>::max() / 4);
+    player.play (from, std::numeric_limits<torq::int64>::max() / 4);
 
     // A playback loop gives way: a take loops only with loop recording.
     playingLoop = {};
@@ -15940,23 +15985,23 @@ void MainComponent::startSessionRecording()
     else
         player.clearLoop();
 
-    juce::Logger::writeToLog ("Recording to the session: " + juce::String ((int) recordTracks.size()) + " track(s) from "
-                              + juce::String ((int) started.size()) + " input(s), punch in " + juce::String (punchIn)
-                              + ", punch out " + juce::String (punchOut) + (recordingLoop ? ", looping" : "")
-                              + ", round trip " + juce::String (recordLatency));
+    torq::Logger::writeToLog ("Recording to the session: " + torq::String ((int) recordTracks.size()) + " track(s) from "
+                              + torq::String ((int) started.size()) + " input(s), punch in " + torq::String (punchIn)
+                              + ", punch out " + torq::String (punchOut) + (recordingLoop ? ", looping" : "")
+                              + ", round trip " + torq::String (recordLatency));
     refreshInputChoices();
     commands.commandStatusChanged();
 }
 
-juce::File MainComponent::recordingsFolder() const
+torq::File MainComponent::recordingsFolder() const
 {
     // Beside a saved session, in a folder of its own; otherwise in the user's Music folder.
     const auto file = engine.session.getFile();
 
-    if (file != juce::File())
+    if (file != torq::File())
         return file.getSiblingFile (file.getFileNameWithoutExtension() + " Recordings");
 
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Recordings");
+    return torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Recordings");
 }
 
 void MainComponent::finishSessionRecording (const std::map<Recorder*, Recorder::Take>& takes)
@@ -15974,10 +16019,10 @@ void MainComponent::finishSessionRecording (const std::map<Recorder*, Recorder::
 
     // Takes are kept as 32-bit float WAVs, so they are exactly what came in.
     auto state = *engine.session.getState();
-    const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
-    const auto save = [&] (const AudioDocument::Snapshot& audio, const juce::String& trackName, juce::String& error)
+    const auto stamp = torq::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
+    const auto save = [&] (const AudioDocument::Snapshot& audio, const torq::String& trackName, torq::String& error)
     {
-        const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (trackName) + " " + stamp, ".wav", false);
+        const auto file = folder.getNonexistentChildFile (torq::File::createLegalFileName (trackName) + " " + stamp, ".wav", false);
         error = AudioFileIO::save (*audio, state.sampleRate, file, 32, engine.formatManager);
         return file;
     };
@@ -16003,11 +16048,11 @@ void MainComponent::showAudioSettings()
     if (! engine.isDeviceOpen())
         return;
 
-    auto* selector = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 0, 1, 256,
+    auto* selector = new torq::AudioDeviceSelectorComponent (engine.deviceManager, 0, 0, 1, 256,
                                                              true, false, true, false);
     selector->setSize (520, 520);
 
-    juce::DialogWindow::LaunchOptions o;
+    torq::DialogWindow::LaunchOptions o;
     o.content.setOwned (selector);
     o.dialogTitle = "Audio Settings";
     o.dialogBackgroundColour = Theme::surface;
@@ -16021,14 +16066,14 @@ void MainComponent::showKeyShortcuts()
     showSettings ("Keys");
 }
 
-void MainComponent::showGuide (const juce::String& page)
+void MainComponent::showGuide (const torq::String& page)
 {
     // Deleted later, not inside its own close button's callback.
     if (guideWindow == nullptr)
     {
         guideWindow = std::make_unique<Guide::Window> ([this]
         {
-            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+            torq::MessageManager::callAsync ([safe = torq::Component::SafePointer<MainComponent> (this)]
             {
                 if (safe != nullptr)
                     safe->guideWindow = nullptr;
@@ -16061,7 +16106,7 @@ void MainComponent::showEditor (int slotIndex)
         showEditor (*plugin);
 }
 
-void MainComponent::showEditor (juce::AudioProcessor& p)
+void MainComponent::showEditor (torq::AudioProcessor& p)
 {
     auto* plugin = &p;
 
@@ -16075,15 +16120,15 @@ void MainComponent::showEditor (juce::AudioProcessor& p)
     }
 
     // An instrument's window has keys to play it by: the computer's, and a strip to click.
-    const auto* asInstance = dynamic_cast<juce::AudioPluginInstance*> (plugin);
+    const auto* asInstance = dynamic_cast<torq::AudioPluginInstance*> (plugin);
     const auto playable = asInstance != nullptr && TrackEffects::isInstrument (*asInstance);
 
     if (auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (plugin))
     {
-        drums->onDropPattern = [this, drums] (const juce::MidiFile& midi, const juce::String& clipName) -> bool
+        drums->onDropPattern = [this, drums] (const torq::MidiFile& midi, const torq::String& clipName) -> bool
         {
             auto next = *engine.session.getState();
-            juce::uint32 targetTrackId = 0;
+            torq::uint32 targetTrackId = 0;
 
             for (auto& track : next.tracks)
             {
@@ -16097,11 +16142,11 @@ void MainComponent::showEditor (juce::AudioProcessor& p)
             if (targetTrackId == 0)
                 return false;
 
-            juce::MemoryOutputStream mos;
+            torq::MemoryOutputStream mos;
             if (! midi.writeTo (mos))
                 return false;
 
-            juce::MemoryInputStream mis (mos.getData(), mos.getDataSize(), false);
+            torq::MemoryInputStream mis (mos.getData(), mos.getDataSize(), false);
             auto imported = MidiIn::importFile (mis, next.sampleRate);
             if (imported.clips.empty())
                 return false;
@@ -16109,7 +16154,7 @@ void MainComponent::showEditor (juce::AudioProcessor& p)
             auto clip = std::move (imported.clips.front());
             if (clipName.isNotEmpty())
                 clip.name = clipName;
-            clip.position = juce::jmax ((juce::int64) 0, multitrack.getCursor());
+            clip.position = torq::jmax ((torq::int64) 0, multitrack.getCursor());
 
             const auto id = SessionEdits::addNoteClip (next, targetTrackId, std::move (clip));
             if (id == 0)
@@ -16123,7 +16168,7 @@ void MainComponent::showEditor (juce::AudioProcessor& p)
 
     editorWindows.add (new PluginEditorWindow (*plugin, [this] (PluginEditorWindow* w)
     {
-        juce::MessageManager::callAsync ([this, safe = juce::Component::SafePointer<PluginEditorWindow> (w)]
+        torq::MessageManager::callAsync ([this, safe = torq::Component::SafePointer<PluginEditorWindow> (w)]
         {
             if (safe != nullptr)
             {
@@ -16133,19 +16178,19 @@ void MainComponent::showEditor (juce::AudioProcessor& p)
             }
         });
     },
-    playable ? std::function<void (const juce::MidiMessage&)> ([this] (const juce::MidiMessage& m) { engine.getLiveMidi().addMessage (m); }) : nullptr,
-    playable ? std::function<bool (const juce::KeyPress&)> ([this] (const juce::KeyPress& k) { return commands.getKeyMappings()->keyPressed (k, this); }) : nullptr,
+    playable ? std::function<void (const torq::MidiMessage&)> ([this] (const torq::MidiMessage& m) { engine.getLiveMidi().addMessage (m); }) : nullptr,
+    playable ? std::function<bool (const torq::KeyPress&)> ([this] (const torq::KeyPress& k) { return commands.getKeyMappings()->keyPressed (k, this); }) : nullptr,
     playable ? std::function<bool()> ([this] { return engine.getPlayer().isPlaying() || isRecording(); }) : nullptr));
 
     if (auto* keys = editorWindows.getLast()->getKeys())
         keys->aboutToPlay = [this] { routeLiveMidi(); };
 
-    const auto* instance = dynamic_cast<juce::AudioPluginInstance*> (plugin);
+    const auto* instance = dynamic_cast<torq::AudioPluginInstance*> (plugin);
     places->watch (*editorWindows.getLast(), "Plug-in " + (instance != nullptr ? instance->getPluginDescription().createIdentifierString()
                                                                                 : plugin->getName()), true);
 }
 
-void MainComponent::closeEditorFor (juce::AudioProcessor* processor)
+void MainComponent::closeEditorFor (torq::AudioProcessor* processor)
 {
     for (int i = editorWindows.size(); --i >= 0;)
         if (&editorWindows[i]->processor == processor)
@@ -16154,13 +16199,13 @@ void MainComponent::closeEditorFor (juce::AudioProcessor* processor)
 
 void MainComponent::saveRack()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Save effects rack", juce::File(), "*.tqrack");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Save effects rack", torq::File(), "*.tqrack");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
-                              if (file == juce::File())
+                              if (file == torq::File())
                                   return;
 
                               if (! engine.createRackXml()->writeTo (file.withFileExtension ("tqrack")))
@@ -16170,16 +16215,16 @@ void MainComponent::saveRack()
 
 void MainComponent::loadRack()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Load effects rack", juce::File(), "*.tqrack;*.sbrack");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this] (const juce::FileChooser& fc)
+    chooser = std::make_unique<torq::FileChooser> ("Load effects rack", torq::File(), "*.tqrack;*.sbrack");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
                           {
-                              auto xml = juce::parseXML (fc.getResult());
+                              auto xml = torq::parseXML (fc.getResult());
 
                               if (xml == nullptr)
                                   return;
 
-                              engine.loadRackXml (*xml, [] (const juce::String& errors)
+                              engine.loadRackXml (*xml, [] (const torq::String& errors)
                               {
                                   if (errors.isNotEmpty())
                                       showError ("Some plug-ins did not load", errors);
@@ -16188,7 +16233,7 @@ void MainComponent::loadRack()
 }
 
 //==============================================================================
-juce::Component* MainComponent::getPanel (const juce::String& id)
+torq::Component* MainComponent::getPanel (const torq::String& id)
 {
     if (id == Panels::editor)       return editorPanel.get();
     if (id == Panels::rack)         return &rackView;
@@ -16215,9 +16260,9 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
     {
         auto mixer = std::make_unique<MixerView> (engine);
         mixer->setAutomationWriter (&multitrack);
-        mixer->addMidiLearnMenu = [this] (juce::PopupMenu& menu, juce::uint32 trackId) { addMidiLearnMenu (menu, trackId); };
-        mixer->onOpenInstrument = [this] (juce::uint32 trackId) { multitrack.showInstrumentWindow (trackId); };
-        mixer->onInstrumentMenu = [this] (juce::uint32 trackId, juce::Component& target) { multitrack.showInstrumentMenu (trackId, target); };
+        mixer->addMidiLearnMenu = [this] (torq::PopupMenu& menu, torq::uint32 trackId) { addMidiLearnMenu (menu, trackId); };
+        mixer->onOpenInstrument = [this] (torq::uint32 trackId) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentWindow (trackId); };
+        mixer->onInstrumentMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentMenu (trackId, target); };
         made = std::move (mixer);
     }
     else if (id == Panels::clipProperties)
@@ -16231,12 +16276,34 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
         {
             sequencePreview = std::make_unique<SequencePreview> (engine);
             sequencePreview->setPlayOn (SequencePreview::PlayOn::load (*appProperties.getUserSettings()));
-            sequencePreview->getSelectedTrackVoice = [this]() -> std::unique_ptr<juce::XmlElement>
+            sequencePreview->getSelectedTrackId = [this]() -> torq::uint32
             {
-                const auto state = engine.session.getState();
-                const auto trackId = multitrack.getSelectedTrackId();
+                if (! multitrackMode)
+                    return 0;
 
-                if (engine.getTrackEffects().getInstrument (trackId) == nullptr)
+                if (const auto trackId = multitrack.getSelectedTrackId(); trackId != 0)
+                    return trackId;
+
+                const auto state = engine.session.getState();
+
+                if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                    return state->tracks[(size_t) where->first].id;
+
+                return 0;
+            };
+            sequencePreview->getSelectedTrackVoice = [this]() -> std::unique_ptr<torq::XmlElement>
+            {
+                if (! multitrackMode)
+                    return nullptr;
+
+                const auto state = engine.session.getState();
+                auto trackId = multitrack.getSelectedTrackId();
+
+                if (trackId == 0)
+                    if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                        trackId = state->tracks[(size_t) where->first].id;
+
+                if (trackId == 0 || engine.getTrackEffects().getInstrument (trackId) == nullptr)
                     return nullptr;
 
                 return SequenceFile::voiceOf (*state, trackId, engine.getTrackEffects().createXml (trackId));
@@ -16245,7 +16312,7 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
 
         panel->setPreview (sequencePreview.get());
         panel->onPlayOnChanged = [this] (const SequencePreview::PlayOn& on) { on.save (*appProperties.getUserSettings()); };
-        panel->onUse = [this] (const juce::File& file)
+        panel->onUse = [this] (const torq::File& file)
         {
             const auto state = engine.session.getState();
             int track = (int) state->tracks.size();
@@ -16256,8 +16323,8 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
 
             addSequenceToSession (file, track, multitrack.getCursor(), true);
         };
-        panel->onNew = [this] (const juce::String& folder) { askForNewSequence (folder); };
-        panel->onEdit = [this] (const juce::File& file) { editInSequencer (file); };
+        panel->onNew = [this] (const torq::String& folder) { askForNewSequence (folder); };
+        panel->onEdit = [this] (const torq::File& file) { editInSequencer (file); };
         panel->getSessionKey = [this] { return engine.session.getState()->musicalKey; };
         panel->onTransposeDropsChanged = [this] (bool on) { appProperties.getUserSettings()->setValue (transposeDropsKey, on); };
         panel->getInstruments = [this] { return Instrument::known (engine.knownPlugins); };
@@ -16266,10 +16333,10 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
     else if (id == Panels::sequencer)
     {
         auto panel = std::make_unique<SequencerView> (engine);
-        panel->onEditPlugin = [this] (juce::AudioPluginInstance& p) { showEditor (p); };
-        panel->onPluginRemoved = [this] (juce::AudioProcessor* p) { closeEditorFor (p); };
+        panel->onEditPlugin = [this] (torq::AudioPluginInstance& p) { showEditor (p); };
+        panel->onPluginRemoved = [this] (torq::AudioProcessor* p) { closeEditorFor (p); };
         panel->showAskButton (Ai::askName(), [this] { showAskTorqwave (true); });
-        panel->onSaved = [this] (const juce::File&)
+        panel->onSaved = [this] (const torq::File&)
         {
             if (auto* library = dynamic_cast<SequenceLibraryView*> (getPanel (Panels::sequenceLibrary)))
                 library->refresh();
@@ -16279,20 +16346,20 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
     else if (id == Panels::ideaBoard)
     {
         auto panel = std::make_unique<IdeaBoardView> (engine);
-        panel->onPluginRemoved = [this] (juce::AudioProcessor* p) { closeEditorFor (p); };
-        panel->onEdit = [this] (const juce::File& file) { editInSequencer (file); };
+        panel->onPluginRemoved = [this] (torq::AudioProcessor* p) { closeEditorFor (p); };
+        panel->onEdit = [this] (const torq::File& file) { editInSequencer (file); };
         panel->onSendToSession = [this] (const IdeaBoard& board) { sendIdeaBoardToSession (board); };
         made = std::move (panel);
     }
     else if (id == Panels::inspector)
     {
         auto inspector = std::make_unique<TrackInspector> (engine, [this] { return multitrack.getSelectedTrackId(); });
-        inspector->showEditor = [this] (juce::AudioProcessor& p) { showEditor (p); };
-        inspector->showInstrumentMenu = [this] (juce::uint32 trackId, juce::Component& target) { multitrack.showInstrumentMenu (trackId, target); };
+        inspector->showEditor = [this] (torq::AudioProcessor& p) { showEditor (p); };
+        inspector->showInstrumentMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.showInstrumentMenu (trackId, target); };
         made = std::move (inspector);
     }
     else if (id == Panels::clipList)
-        made = std::make_unique<ClipList> (engine, selectedClip, [this] (juce::uint32 clip) { multitrack.showClip (clip); });
+        made = std::make_unique<ClipList> (engine, selectedClip, [this] (torq::uint32 clip) { multitrack.showClip (clip); });
     else if (id == Panels::markers)
         made = std::make_unique<MarkerTable> (engine.session, MarkerTable::Actions { [this] (int i) { multitrack.showMarker (i); },
                                                                                     [this] (int i) { multitrack.renameMarker (i); },
@@ -16308,19 +16375,19 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
     else if (id == Panels::spectrum)
     {
         auto panel = std::make_unique<Analysis::SpectrumPanel>();
-        panel->readOutput = [this] (juce::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
+        panel->readOutput = [this] (torq::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
         made = std::move (panel);
     }
     else if (id == Panels::phase)
     {
         auto panel = std::make_unique<Analysis::PhasePanel>();
-        panel->readOutput = [this] (juce::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
+        panel->readOutput = [this] (torq::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
         made = std::move (panel);
     }
     else if (id == Panels::tonalBalance)
     {
         auto panel = std::make_unique<TonalBalance::Panel>();
-        panel->readOutput = [this] (juce::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
+        panel->readOutput = [this] (torq::AudioBuffer<float>& b) { engine.copyRecentOutput (b); return engine.getOutputSampleRate(); };
         made = std::move (panel);
     }
     else if (id == Panels::notes)
@@ -16356,7 +16423,7 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
             const auto range = selectionOrAll();
             return Statistics::Panel::Source { doc.getSnapshot(), range.getStart(), range.getEnd(), doc.getSampleRate() };
         };
-        panel->formatTime = [this] (juce::int64 frame)
+        panel->formatTime = [this] (torq::int64 frame)
         {
             return TransportBar::SelectionPanel::format (frame, multitrackMode ? engine.session.getSampleRate() : engine.document.getSampleRate());
         };
@@ -16369,11 +16436,11 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
         auto panel = std::make_unique<NoteEditor>();
         if (id == Panels::score)
             panel->setScoreOnlyMode (true);
-        panel->readNoteIn = [this] { return std::pair<juce::uint32, int> { engine.getLiveMidi().getNotesIn(), engine.getLiveMidi().getLastNoteIn() }; };
-        panel->readPlayhead = [this]() -> std::optional<juce::int64>
+        panel->readNoteIn = [this] { return std::pair<torq::uint32, int> { engine.getLiveMidi().getNotesIn(), engine.getLiveMidi().getLastNoteIn() }; };
+        panel->readPlayhead = [this]() -> std::optional<torq::int64>
         {
             auto& p = engine.getPlayer();
-            return multitrackMode && p.isPlaying() ? std::optional<juce::int64> (p.getHeardFrame()) : std::nullopt;
+            return multitrackMode && p.isPlaying() ? std::optional<torq::int64> (p.getHeardFrame()) : std::nullopt;
         };
         panel->readClip = [this]() -> std::optional<NoteEditor::Shown>
         {
@@ -16391,7 +16458,7 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
             NoteEditor::Shown shown;
             shown.clip = clip;
             shown.sampleRate = state->sampleRate;
-            shown.beatSeconds = 60.0 / juce::jmax (1.0, state->tempoMap().tempoAt (clip.position));
+            shown.beatSeconds = 60.0 / torq::jmax (1.0, state->tempoMap().tempoAt (clip.position));
             shown.trackName = track.name;
             shown.hasInstrument = engine.getTrackEffects().getInstrument (track.id) != nullptr;
             shown.drums = track.drumGrid;
@@ -16431,7 +16498,7 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
             return shown;
         };
         // The drum grid and its map belong to the clip's track.
-        const auto changeTrack = [this] (const juce::String& description, std::function<void (SessionTrack&)> change)
+        const auto changeTrack = [this] (const torq::String& description, std::function<void (SessionTrack&)> change)
         {
             auto next = *engine.session.getState();
 
@@ -16445,11 +16512,11 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
         {
             changeTrack (drums ? "Drum Grid" : "Piano Roll", [drums] (SessionTrack& t) { t.drumGrid = drums; });
         };
-        panel->applyDrumMap = [changeTrack] (const std::vector<DrumSound>& map, const juce::String& description)
+        panel->applyDrumMap = [changeTrack] (const std::vector<DrumSound>& map, const torq::String& description)
         {
             changeTrack (description, [map] (SessionTrack& t) { t.drumMap = map; });
         };
-        panel->apply = [this] (const NoteClip& clip, const juce::String& description)
+        panel->apply = [this] (const NoteClip& clip, const torq::String& description)
         {
             auto next = *engine.session.getState();
 
@@ -16462,19 +16529,28 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
 
             if (velocity <= 0.0f)
             {
-                live.addMessage (juce::MidiMessage::noteOff (1, pitch));
+                live.addMessage (torq::MidiMessage::noteOff (1, pitch));
                 auditionTrack = 0;
                 return;
             }
 
-            // The clip's own instrument, whichever track is selected.
+            // The clip's own instrument (or the selected instrument track if no clip is selected).
             const auto state = engine.session.getState();
 
-            if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value() && multitrackMode)
+            if (multitrackMode)
             {
-                auditionTrack = state->tracks[(size_t) where->first].id;
-                live.setTrack (auditionTrack);
-                live.addMessage (juce::MidiMessage::noteOn (1, pitch, velocity));
+                torq::uint32 targetTrack = 0;
+                if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
+                    targetTrack = state->tracks[(size_t) where->first].id;
+                else if (const auto* tr = state->findTrack (multitrack.getSelectedTrackId()); tr != nullptr && tr->isInstrument)
+                    targetTrack = tr->id;
+
+                if (targetTrack != 0)
+                {
+                    auditionTrack = targetTrack;
+                    live.setTrack (auditionTrack);
+                    live.addMessage (torq::MidiMessage::noteOn (1, pitch, velocity));
+                }
             }
         };
         made = std::move (panel);
@@ -16559,12 +16635,12 @@ juce::Component* MainComponent::getPanel (const juce::String& id)
     return made.get();
 }
 
-void MainComponent::panelHidden (const juce::String& id)
+void MainComponent::panelHidden (const torq::String& id)
 {
     madePanels.erase (id);
 }
 
-juce::String MainComponent::getTitle (const juce::String& id)
+torq::String MainComponent::getTitle (const torq::String& id)
 {
     if (id == Panels::editor)          return multitrackMode ? "Multitrack" : "Editor";   // named for the side in use
     if (id == Panels::rack)            return multitrackMode ? "Master Bus Effects" : "Effects Rack";   // the session's mix goes through it
@@ -16593,7 +16669,7 @@ juce::String MainComponent::getTitle (const juce::String& id)
     return id;
 }
 
-bool MainComponent::isMovable (const juce::String& id)
+bool MainComponent::isMovable (const torq::String& id)
 {
     return id != Panels::editor;
 }
@@ -16608,12 +16684,12 @@ void MainComponent::layoutChanged()
     commands.commandStatusChanged();
 }
 
-double MainComponent::defaultShare (const juce::String& id)
+double MainComponent::defaultShare (const torq::String& id)
 {
     return id == Panels::levels ? 0.12 : id == Panels::files ? 0.2 : id == Panels::video ? 0.45 : id == Panels::score ? 0.36 : 0.3;
 }
 
-std::pair<juce::String, Dock::Side> MainComponent::defaultPlace (const juce::String& id)
+std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::String& id)
 {
     if (id == Panels::mixer)       return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::rack)        return { Panels::editor, Dock::Side::right };
@@ -16638,7 +16714,7 @@ std::pair<juce::String, Dock::Side> MainComponent::defaultPlace (const juce::Str
     return { Panels::rack, Dock::Side::centre };
 }
 
-void MainComponent::windowCreated (juce::DocumentWindow& window)
+void MainComponent::windowCreated (torq::DocumentWindow& window)
 {
     window.addKeyListener (commands.getKeyMappings());   // the keys work with a floating panel in front
 
@@ -16652,7 +16728,7 @@ void MainComponent::setTimeFormat (TimeFormat::Kind kind)
     appProperties.getUserSettings()->setValue (timeFormatKey, TimeFormat::key (kind));
 
     // Everything that shows a time draws it from the format when it paints: every window again.
-    auto& desktop = juce::Desktop::getInstance();
+    auto& desktop = torq::Desktop::getInstance();
 
     for (int i = 0; i < desktop.getNumComponents(); ++i)
         if (auto* c = desktop.getComponent (i))
@@ -16661,7 +16737,7 @@ void MainComponent::setTimeFormat (TimeFormat::Kind kind)
     commands.commandStatusChanged();
 }
 
-void MainComponent::selectWorkspace (const juce::String& name)
+void MainComponent::selectWorkspace (const torq::String& name)
 {
     if (! workspaces->select (name))
         return;
@@ -16682,14 +16758,14 @@ void MainComponent::resetWorkspace()
 
 void MainComponent::askToSaveWorkspace()
 {
-    auto* box = new juce::AlertWindow ("Save Workspace", "Keep the panels as they are now under a name of your own. "
+    auto* box = new torq::AlertWindow ("Save Workspace", "Keep the panels as they are now under a name of your own. "
                                                          "One of yours with the same name is replaced.",
-                                       juce::MessageBoxIconType::NoIcon, this);
-    box->addTextEditor ("name", workspaces->current().builtIn ? juce::String() : workspaces->current().name, "Name");
-    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("name", workspaces->current().builtIn ? torq::String() : workspaces->current().name, "Name");
+    box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
 
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), box] (int result)
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<MainComponent> (this), box] (int result)
     {
         if (safe == nullptr || result != 1)
             return;
@@ -16715,10 +16791,10 @@ void MainComponent::askToDeleteWorkspace()
     if (workspaces->current().builtIn)
         return;
 
-    auto* box = new juce::AlertWindow ("Delete Workspace", "Delete the workspace \"" + name + "\"?", juce::MessageBoxIconType::QuestionIcon, this);
-    box->addButton ("Delete", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), name] (int result)
+    auto* box = new torq::AlertWindow ("Delete Workspace", "Delete the workspace \"" + name + "\"?", torq::MessageBoxIconType::QuestionIcon, this);
+    box->addButton ("Delete", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe = torq::Component::SafePointer<MainComponent> (this), name] (int result)
     {
         if (safe == nullptr || result != 1 || ! safe->workspaces->remove (name))
             return;

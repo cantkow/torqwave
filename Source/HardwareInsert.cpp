@@ -7,23 +7,23 @@ namespace
 {
     bool validPair (int first) noexcept   { return first >= 0 && first < maxChannels - 1 && first % 2 == 0; }
 
-    juce::String pairName (int first)     { return juce::String (first + 1) + "/" + juce::String (first + 2); }
+    torq::String pairName (int first)     { return torq::String (first + 1) + "/" + torq::String (first + 2); }
 
     /** Runs the inner callback inside the Port's cycle. */
-    class Wrapper final : public juce::AudioIODeviceCallback
+    class Wrapper final : public torq::AudioIODeviceCallback
     {
     public:
-        Wrapper (Port& p, juce::AudioIODeviceCallback& i) : port (p), inner (i) {}
+        Wrapper (Port& p, torq::AudioIODeviceCallback& i) : port (p), inner (i) {}
 
         void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs,
-                                               int numSamples, const juce::AudioIODeviceCallbackContext& context) override
+                                               int numSamples, const torq::AudioIODeviceCallbackContext& context) override
         {
             port.beginCycle (inputs, numInputs, numSamples);
             inner.audioDeviceIOCallbackWithContext (inputs, numInputs, outputs, numOutputs, numSamples, context);
             port.endCycle (outputs, numOutputs, numSamples);
         }
 
-        void audioDeviceAboutToStart (juce::AudioIODevice* device) override
+        void audioDeviceAboutToStart (torq::AudioIODevice* device) override
         {
             port.deviceStarting (device->getCurrentSampleRate(), device->getActiveInputChannels(), device->getActiveOutputChannels(),
                                  device->getInputLatencyInSamples() + device->getOutputLatencyInSamples());
@@ -36,11 +36,11 @@ namespace
             inner.audioDeviceStopped();
         }
 
-        void audioDeviceError (const juce::String& message) override   { inner.audioDeviceError (message); }
+        void audioDeviceError (const torq::String& message) override   { inner.audioDeviceError (message); }
 
     private:
         Port& port;
-        juce::AudioIODeviceCallback& inner;
+        torq::AudioIODeviceCallback& inner;
     };
 }
 
@@ -64,15 +64,15 @@ Port& Port::shared()
     return port;
 }
 
-std::unique_ptr<juce::AudioIODeviceCallback> Port::wrap (juce::AudioIODeviceCallback& inner)
+std::unique_ptr<torq::AudioIODeviceCallback> Port::wrap (torq::AudioIODeviceCallback& inner)
 {
     return std::make_unique<Wrapper> (*this, inner);
 }
 
-void Port::deviceStarting (double rate, const juce::BigInteger& activeInputs, const juce::BigInteger& activeOutputs, int reportedRoundTrip)
+void Port::deviceStarting (double rate, const torq::BigInteger& activeInputs, const torq::BigInteger& activeOutputs, int reportedRoundTrip)
 {
     // A cycle's buffers are the active channels in order.
-    const auto index = [] (const juce::BigInteger& active, std::array<int, maxChannels>& into)
+    const auto index = [] (const torq::BigInteger& active, std::array<int, maxChannels>& into)
     {
         int next = 0;
 
@@ -82,7 +82,7 @@ void Port::deviceStarting (double rate, const juce::BigInteger& activeInputs, co
 
     index (activeInputs, inputIndex);
     index (activeOutputs, outputIndex);
-    reported = juce::jmax (0, reportedRoundTrip);
+    reported = torq::jmax (0, reportedRoundTrip);
     deviceRate = rate;
 }
 
@@ -106,7 +106,7 @@ void Port::beginCycle (const float* const* in, int numInputs, int numFrames)
     for (int ch = 0; ch < maxChannels; ++ch)
     {
         const auto index = inputIndex[(size_t) ch];
-        const auto* source = juce::isPositiveAndBelow (index, numInputs) ? in[index] : nullptr;
+        const auto* source = torq::isPositiveAndBelow (index, numInputs) ? in[index] : nullptr;
         auto* ring = inputs[(size_t) ch].data();
 
         for (int i = 0; i < numFrames; ++i)
@@ -133,7 +133,7 @@ void Port::beginCycle (const float* const* in, int numInputs, int numFrames)
                 break;
             }
 
-            const auto level = juce::jmax (std::abs (inputs[(size_t) first][(size_t) (frame & mask)]),
+            const auto level = torq::jmax (std::abs (inputs[(size_t) first][(size_t) (frame & mask)]),
                                            std::abs (inputs[(size_t) first + 1][(size_t) (frame & mask)]));
 
             if (level > pingPeak)
@@ -146,7 +146,7 @@ void Port::beginCycle (const float* const* in, int numInputs, int numFrames)
 
     cycleStart = start;
     cycleEnd = start + numFrames;
-    cycleThread = juce::Thread::getCurrentThreadId();
+    cycleThread = torq::Thread::getCurrentThreadId();
     ++cycle;
     inCycle = true;
 }
@@ -170,7 +170,7 @@ void Port::endCycle (float* const* outputs, int numOutputs, int numFrames)
         {
             auto* ring = slot.ring[(size_t) side].data();
             const auto index = validPair (first) && first != pingOut ? outputIndex[(size_t) (first + side)] : -1;
-            auto* dest = juce::isPositiveAndBelow (index, numOutputs) ? outputs[index] : nullptr;
+            auto* dest = torq::isPositiveAndBelow (index, numOutputs) ? outputs[index] : nullptr;
 
             for (int i = 0; i < numFrames; ++i)
             {
@@ -188,7 +188,7 @@ void Port::endCycle (float* const* outputs, int numOutputs, int numFrames)
     if (pinging && pingAsked.load() && pingAt < 0)
     {
         for (int side = 0; side < 2; ++side)
-            if (const auto index = outputIndex[(size_t) (pingOut + side)]; juce::isPositiveAndBelow (index, numOutputs) && outputs[index] != nullptr)
+            if (const auto index = outputIndex[(size_t) (pingOut + side)]; torq::isPositiveAndBelow (index, numOutputs) && outputs[index] != nullptr)
                 outputs[index][0] += pingLevel;
 
         pingAt = start;
@@ -239,7 +239,7 @@ int Port::acquire (const void* owner)
 
 void Port::release (int slot)
 {
-    if (juce::isPositiveAndBelow (slot, maxInserts))
+    if (torq::isPositiveAndBelow (slot, maxInserts))
     {
         slots[(size_t) slot].outputFirst = -1;
         slots[(size_t) slot].owner = nullptr;
@@ -248,15 +248,15 @@ void Port::release (int slot)
 
 bool Port::isLive (double rate) const noexcept
 {
-    return inCycle.load() && cycleThread.load() == juce::Thread::getCurrentThreadId() && juce::exactlyEqual (deviceRate.load(), rate);
+    return inCycle.load() && cycleThread.load() == torq::Thread::getCurrentThreadId() && torq::exactlyEqual (deviceRate.load(), rate);
 }
 
-void Port::send (int slot, int outputFirst, juce::int64 frame, float left, float right) noexcept
+void Port::send (int slot, int outputFirst, torq::int64 frame, float left, float right) noexcept
 {
     // Frames already gone out, or so far ahead the ring would wrap onto ones waiting, are dropped.
     const auto start = cycleStart.load();
 
-    if (! juce::isPositiveAndBelow (slot, maxInserts) || frame < start || frame - start >= ringSize / 2)
+    if (! torq::isPositiveAndBelow (slot, maxInserts) || frame < start || frame - start >= ringSize / 2)
         return;
 
     auto& s = slots[(size_t) slot];
@@ -267,12 +267,12 @@ void Port::send (int slot, int outputFirst, juce::int64 frame, float left, float
 
 void Port::clearSends (int slot) noexcept
 {
-    if (juce::isPositiveAndBelow (slot, maxInserts))
+    if (torq::isPositiveAndBelow (slot, maxInserts))
         for (auto& ring : slots[(size_t) slot].ring)
             std::fill (ring.begin(), ring.end(), 0.0f);
 }
 
-std::pair<float, float> Port::received (int inputFirst, juce::int64 frame) const noexcept
+std::pair<float, float> Port::received (int inputFirst, torq::int64 frame) const noexcept
 {
     const auto end = cycleEnd.load();
 
@@ -301,9 +301,9 @@ Processor::~Processor()
     port.release (slot);
 }
 
-juce::PluginDescription Processor::description()
+torq::PluginDescription Processor::description()
 {
-    juce::PluginDescription d;
+    torq::PluginDescription d;
     d.name = d.descriptiveName = "Hardware Insert";
     d.pluginFormatName = BuiltInEffects::formatName;
     d.category = "Routing";
@@ -362,11 +362,11 @@ Port::PingState Processor::collectPing()
 void Processor::updateLatency()
 {
     // The measured round trip at this rate, else the device's own estimate.
-    const auto roundTrip = measured >= 0 && juce::exactlyEqual (measuredRate, rate) ? measured : port.getReportedRoundTrip();
-    setLatencySamples (juce::jlimit (0, Port::ringSize - 1, roundTrip + Port::guard));
+    const auto roundTrip = measured >= 0 && torq::exactlyEqual (measuredRate, rate) ? measured : port.getReportedRoundTrip();
+    setLatencySamples (torq::jlimit (0, Port::ringSize - 1, roundTrip + Port::guard));
 }
 
-void Processor::addToState (juce::XmlElement& xml) const
+void Processor::addToState (torq::XmlElement& xml) const
 {
     xml.setAttribute ("output", outputFirst.load());
     xml.setAttribute ("input", inputFirst.load());
@@ -378,10 +378,10 @@ void Processor::addToState (juce::XmlElement& xml) const
     }
 }
 
-void Processor::readFromState (const juce::XmlElement& xml)
+void Processor::readFromState (const torq::XmlElement& xml)
 {
     setPairs (xml.getIntAttribute ("output", 0), xml.getIntAttribute ("input", 0));
-    measured = juce::jlimit (-1, Port::maxRoundTrip, xml.getIntAttribute ("roundTrip", -1));
+    measured = torq::jlimit (-1, Port::maxRoundTrip, xml.getIntAttribute ("roundTrip", -1));
     measuredRate = xml.getDoubleAttribute ("roundTripRate");
     updateLatency();
 }
@@ -401,10 +401,10 @@ void Processor::reset()
     running = false;
 }
 
-void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void Processor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
     const auto numFrames = buffer.getNumSamples();
-    const auto channels = juce::jmin (2, buffer.getNumChannels());
+    const auto channels = torq::jmin (2, buffer.getNumChannels());
     const auto latency = getLatencySamples();
 
     if (port.isLive (rate) && slot < 0)
@@ -456,8 +456,8 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
 
     const auto out = outputFirst.load(), in = inputFirst.load();
     const auto quiet = port.isPinging (out, in);
-    const auto sendGain = juce::Decibels::decibelsToGain (sendDb->get());
-    const auto returnGain = juce::Decibels::decibelsToGain (returnDb->get());
+    const auto sendGain = torq::Decibels::decibelsToGain (sendDb->get());
+    const auto returnGain = torq::Decibels::decibelsToGain (returnDb->get());
     auto* left = buffer.getWritePointer (0);
     auto* right = buffer.getWritePointer (channels - 1);
 
@@ -478,8 +478,8 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
 namespace
 {
     /** The insert's window: its pairs, its levels, a ping and the latency it reports. */
-    class Editor final : public juce::AudioProcessorEditor,
-                         private juce::Timer
+    class Editor final : public torq::AudioProcessorEditor,
+                         private torq::Timer
     {
     public:
         explicit Editor (Processor& p) : AudioProcessorEditor (p), insert (p), levels (p)
@@ -493,8 +493,8 @@ namespace
                 addAndMakeVisible (*box);
             }
 
-            output.setSelectedId (insert.getOutputFirst() / 2 + 1, juce::dontSendNotification);
-            input.setSelectedId (insert.getInputFirst() / 2 + 1, juce::dontSendNotification);
+            output.setSelectedId (insert.getOutputFirst() / 2 + 1, torq::dontSendNotification);
+            input.setSelectedId (insert.getInputFirst() / 2 + 1, torq::dontSendNotification);
             output.setTooltip ("The interface outputs it sends to");
             input.setTooltip ("The interface inputs it comes back on");
 
@@ -517,7 +517,7 @@ namespace
             startTimerHz (10);
         }
 
-        void paint (juce::Graphics& g) override
+        void paint (torq::Graphics& g) override
         {
             g.fillAll (Theme::surface);
         }
@@ -554,27 +554,27 @@ namespace
         void showLatency()
         {
             const auto measured = insert.getMeasuredRoundTrip();
-            const auto ms = 1000.0 * insert.getLatencySamples() / juce::jmax (1.0, insert.getSampleRate());
-            auto text = (measured >= 0 ? "Round trip " + juce::String (measured) + " frames, measured" : juce::String ("Round trip not measured: estimated"))
-                        + "; latency " + juce::String (insert.getLatencySamples()) + " frames (" + juce::String (ms, 2) + " ms)."
+            const auto ms = 1000.0 * insert.getLatencySamples() / torq::jmax (1.0, insert.getSampleRate());
+            auto text = (measured >= 0 ? "Round trip " + torq::String (measured) + " frames, measured" : torq::String ("Round trip not measured: estimated"))
+                        + "; latency " + torq::String (insert.getLatencySamples()) + " frames (" + torq::String (ms, 2) + " ms)."
                         + (insert.isLive() ? "" : " Not playing through the hardware now.");
 
             if (status.isNotEmpty())
                 text = status;
 
-            latencyLabel.setText (text, juce::dontSendNotification);
+            latencyLabel.setText (text, torq::dontSendNotification);
         }
 
         Processor& insert;
-        juce::ComboBox output, input;
-        juce::Label outputLabel { {}, "Output" }, inputLabel { {}, "Input" }, latencyLabel;
-        juce::TextButton pingButton { "Ping" };
-        juce::GenericAudioProcessorEditor levels;
-        juce::String status;
+        torq::ComboBox output, input;
+        torq::Label outputLabel { {}, "Output" }, inputLabel { {}, "Input" }, latencyLabel;
+        torq::TextButton pingButton { "Ping" };
+        torq::GenericAudioProcessorEditor levels;
+        torq::String status;
     };
 }
 
-juce::AudioProcessorEditor* Processor::createEditor()
+torq::AudioProcessorEditor* Processor::createEditor()
 {
     return new Editor (*this);
 }

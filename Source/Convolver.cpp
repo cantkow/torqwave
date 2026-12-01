@@ -13,7 +13,7 @@ namespace
     constexpr int bins = fftSize / 2 + 1;
 }
 
-juce::String problemWith (const Impulse& i)
+torq::String problemWith (const Impulse& i)
 {
     const auto channels = i.samples.getNumChannels(), frames = i.samples.getNumSamples();
 
@@ -24,7 +24,7 @@ juce::String problemWith (const Impulse& i)
         return "The impulse response is empty.";
 
     if (frames > maxSeconds * i.sampleRate)
-        return "An impulse response can be at most " + juce::String (maxSeconds, 0) + " seconds long.";
+        return "An impulse response can be at most " + torq::String (maxSeconds, 0) + " seconds long.";
 
     for (int ch = 0; ch < channels; ++ch)
         if (i.samples.getMagnitude (ch, 0, frames) > 0.0f)
@@ -33,10 +33,10 @@ juce::String problemWith (const Impulse& i)
     return "The impulse response is silent.";
 }
 
-Impulse read (const juce::File& file, juce::AudioFormatManager& formats, juce::String& error)
+Impulse read (const torq::File& file, torq::AudioFormatManager& formats, torq::String& error)
 {
     Impulse i;
-    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    std::unique_ptr<torq::AudioFormatReader> reader (formats.createReaderFor (file));
 
     if (reader == nullptr)
     {
@@ -44,9 +44,9 @@ Impulse read (const juce::File& file, juce::AudioFormatManager& formats, juce::S
         return {};
     }
 
-    if (reader->numChannels < 1 || reader->numChannels > 2 || reader->lengthInSamples > (juce::int64) (maxSeconds * reader->sampleRate))
+    if (reader->numChannels < 1 || reader->numChannels > 2 || reader->lengthInSamples > (torq::int64) (maxSeconds * reader->sampleRate))
     {
-        error = "An impulse response must be mono or stereo and at most " + juce::String (maxSeconds, 0) + " seconds long.";
+        error = "An impulse response must be mono or stereo and at most " + torq::String (maxSeconds, 0) + " seconds long.";
         return {};
     }
 
@@ -58,14 +58,14 @@ Impulse read (const juce::File& file, juce::AudioFormatManager& formats, juce::S
     return error.isEmpty() ? std::move (i) : Impulse {};
 }
 
-juce::AudioBuffer<float> atRate (const Impulse& i, double sampleRate)
+torq::AudioBuffer<float> atRate (const Impulse& i, double sampleRate)
 {
-    juce::AudioBuffer<float> out;
+    torq::AudioBuffer<float> out;
 
     if (! problemWith (i).isEmpty() || sampleRate <= 0.0)
         return out;
 
-    if (juce::exactlyEqual (i.sampleRate, sampleRate))
+    if (torq::exactlyEqual (i.sampleRate, sampleRate))
         out.makeCopyOf (i.samples);
     else
         SampleRateConverter::convert (i.samples, i.sampleRate, sampleRate, out);
@@ -79,7 +79,7 @@ juce::AudioBuffer<float> atRate (const Impulse& i, double sampleRate)
         for (int n = 0; n < out.getNumSamples(); ++n)
             e += (double) out.getSample (ch, n) * out.getSample (ch, n);
 
-        energy = juce::jmax (energy, e);
+        energy = torq::jmax (energy, e);
     }
 
     if (energy > 0.0)
@@ -92,7 +92,7 @@ juce::AudioBuffer<float> atRate (const Impulse& i, double sampleRate)
 Core::Core() : fft (fftOrder) {}
 Core::~Core() = default;
 
-void Core::prepare (const juce::AudioBuffer<float>& impulse, int numChannels)
+void Core::prepare (const torq::AudioBuffer<float>& impulse, int numChannels)
 {
     const auto frames = impulse.getNumSamples();
     partitions = frames > 0 ? (frames + blockSize - 1) / blockSize : 0;
@@ -100,7 +100,7 @@ void Core::prepare (const juce::AudioBuffer<float>& impulse, int numChannels)
     sum.assign ((size_t) (2 * fftSize), 0.0f);
 
     // Each block of the impulse, zero-padded to the FFT's size, as a spectrum.
-    spectra.assign ((size_t) juce::jmax (1, impulse.getNumChannels()), {});
+    spectra.assign ((size_t) torq::jmax (1, impulse.getNumChannels()), {});
 
     for (int ch = 0; ch < impulse.getNumChannels(); ++ch)
     {
@@ -110,14 +110,14 @@ void Core::prepare (const juce::AudioBuffer<float>& impulse, int numChannels)
         for (int p = 0; p < partitions; ++p)
         {
             std::fill (work.begin(), work.end(), 0.0f);
-            const auto from = p * blockSize, count = juce::jmin (blockSize, frames - from);
+            const auto from = p * blockSize, count = torq::jmin (blockSize, frames - from);
             std::copy_n (impulse.getReadPointer (ch, from), count, work.begin());
             fft.performRealOnlyForwardTransform (work.data(), true);
             std::copy_n (work.begin(), 2 * bins, parts[(size_t) p].begin());
         }
     }
 
-    channels.assign ((size_t) juce::jmax (1, numChannels), {});
+    channels.assign ((size_t) torq::jmax (1, numChannels), {});
 
     for (size_t c = 0; c < channels.size(); ++c)
     {
@@ -127,7 +127,7 @@ void Core::prepare (const juce::AudioBuffer<float>& impulse, int numChannels)
         ch.output.assign ((size_t) blockSize, 0.0f);
         ch.dry.assign ((size_t) blockSize, 0.0f);
         ch.history.assign ((size_t) partitions, std::vector<float> ((size_t) (2 * bins), 0.0f));
-        ch.impulseChannel = (int) c % juce::jmax (1, impulse.getNumChannels());
+        ch.impulseChannel = (int) c % torq::jmax (1, impulse.getNumChannels());
     }
 
     reset();
@@ -150,7 +150,7 @@ void Core::reset()
 
 void Core::process (float* const* data, int numChannels, int numFrames) noexcept
 {
-    numChannels = juce::jmin (numChannels, (int) channels.size());
+    numChannels = torq::jmin (numChannels, (int) channels.size());
     const auto wet = mix, dry = 1.0 - mix;
 
     for (int i = 0; i < numFrames; ++i)
@@ -218,27 +218,27 @@ void Core::convolveBlock (int c) noexcept
 }
 
 //==============================================================================
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Impulse& impulse, double mixPercent)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Impulse& impulse, double mixPercent)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (problemWith (impulse).isNotEmpty() || sampleRate <= 0.0 || start == end || ! (mixPercent >= 0.0 && mixPercent <= 100.0))
         return nullptr;
 
     const auto shaped = atRate (impulse, sampleRate);
-    const auto tailEnd = juce::jmin (s.getNumFrames(), end + shaped.getNumSamples());
+    const auto tailEnd = torq::jmin (s.getNumFrames(), end + shaped.getNumSamples());
 
     if (tailEnd - start + blockSize > std::numeric_limits<int>::max())
         return nullptr;
 
     const auto inside = (int) (end - start);
 
-    return AudioEdits::processRange (s, start, tailEnd, [&shaped, mixPercent, inside] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start, tailEnd, [&shaped, mixPercent, inside] (torq::AudioBuffer<float>& b)
     {
         // The range, then silence for the tail and the core's block of delay.
         const auto total = b.getNumSamples();
-        juce::AudioBuffer<float> w (b.getNumChannels(), total + blockSize);
+        torq::AudioBuffer<float> w (b.getNumChannels(), total + blockSize);
         w.clear();
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)

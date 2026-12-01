@@ -14,7 +14,7 @@ FileOverview::~FileOverview()
 
 double FileOverview::getTotalFrames() const
 {
-    return juce::jmax (1.0, (double) engine.document.getNumFrames());
+    return torq::jmax (1.0, (double) engine.document.getNumFrames());
 }
 
 double FileOverview::getCursorFrame() const
@@ -23,20 +23,20 @@ double FileOverview::getCursorFrame() const
     return (double) (player.isPlaying() ? player.getHeardFrame() : view.getCursor());
 }
 
-void FileOverview::paintContent (juce::Graphics& g)
+void FileOverview::paintContent (torq::Graphics& g)
 {
     const auto version = engine.document.getVersion();
     const auto resets = engine.document.getResetCount();
 
-    if (! peaksValid || version != peaksVersion || resets != peaksResetCount || peaks.getWidth() != juce::jmax (1, getWidth()))
+    if (! peaksValid || version != peaksVersion || resets != peaksResetCount || peaks.getWidth() != torq::jmax (1, getWidth()))
     {
         peaksValid = true;
         peaksVersion = version;
         peaksResetCount = resets;
 
         // A software image: Direct2D's, on Windows, holds what is drawn until the Graphics goes.
-        peaks = juce::Image (juce::Image::ARGB, juce::jmax (1, getWidth()), juce::jmax (1, getHeight()), true, juce::SoftwareImageType());
-        juce::Graphics pg (peaks);
+        peaks = torq::Image (torq::Image::ARGB, torq::jmax (1, getWidth()), torq::jmax (1, getHeight()), true, torq::SoftwareImageType());
+        torq::Graphics pg (peaks);
         const auto snapshot = engine.document.getSnapshot();
         const auto frames = snapshot->getNumFrames();
         const auto channels = snapshot->getNumChannels();
@@ -45,20 +45,20 @@ void FileOverview::paintContent (juce::Graphics& g)
 
         for (int x = 0; frames > 0 && x < peaks.getWidth(); ++x)
         {
-            const auto a = (juce::int64) ((double) x / peaks.getWidth() * (double) frames);
-            const auto b = juce::jmin (frames, juce::jmax (a + 1, (juce::int64) ((double) (x + 1) / peaks.getWidth() * (double) frames)));
+            const auto a = (torq::int64) ((double) x / peaks.getWidth() * (double) frames);
+            const auto b = torq::jmin (frames, torq::jmax (a + 1, (torq::int64) ((double) (x + 1) / peaks.getWidth() * (double) frames)));
 
             if (a >= frames)
                 break;
 
-            juce::Range<float> peak;
+            torq::Range<float> peak;
 
             for (int ch = 0; ch < channels; ++ch)
                 peak = ch == 0 ? snapshot->getPeak (ch, a, b) : peak.getUnionWith (snapshot->getPeak (ch, a, b));
 
-            const auto y1 = mid - juce::jlimit (-1.0f, 1.0f, peak.getEnd()) * half;
-            const auto y2 = mid - juce::jlimit (-1.0f, 1.0f, peak.getStart()) * half;
-            pg.drawVerticalLine (x, y1, juce::jmax (y1 + 1.0f, y2));
+            const auto y1 = mid - torq::jlimit (-1.0f, 1.0f, peak.getEnd()) * half;
+            const auto y2 = mid - torq::jlimit (-1.0f, 1.0f, peak.getStart()) * half;
+            pg.drawVerticalLine (x, y1, torq::jmax (y1 + 1.0f, y2));
         }
     }
 
@@ -71,11 +71,11 @@ void FileOverview::paintContent (juce::Graphics& g)
     {
         const auto x0 = xFor ((double) sel.getStart());
         g.setColour (Theme::accent.withAlpha (0.25f));
-        g.fillRect (juce::Rectangle<float> (x0, 1.0f, juce::jmax (1.0f, xFor ((double) sel.getEnd()) - x0), (float) getHeight() - 2.0f));
+        g.fillRect (torq::Rectangle<float> (x0, 1.0f, torq::jmax (1.0f, xFor ((double) sel.getEnd()) - x0), (float) getHeight() - 2.0f));
     }
 }
 
-void FileOverview::changeListenerCallback (juce::ChangeBroadcaster*)
+void FileOverview::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     if (const auto has = engine.document.hasAudio(); has != hadAudio)
     {

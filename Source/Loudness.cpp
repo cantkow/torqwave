@@ -27,7 +27,7 @@ namespace
 
         {
             const auto f0 = 1681.974450955533, gainDb = 3.999843853973347, q = 0.7071752369554196;
-            const auto k = std::tan (juce::MathConstants<double>::pi * f0 / rate);
+            const auto k = std::tan (torq::MathConstants<double>::pi * f0 / rate);
             const auto vh = std::pow (10.0, gainDb / 20.0);
             const auto vb = std::pow (vh, 0.4996667741545416);
             const auto a0 = 1.0 + k / q + k * k;
@@ -40,7 +40,7 @@ namespace
 
         {
             const auto f0 = 38.13547087602444, q = 0.5003270373238773;
-            const auto k = std::tan (juce::MathConstants<double>::pi * f0 / rate);
+            const auto k = std::tan (torq::MathConstants<double>::pi * f0 / rate);
             const auto a0 = 1.0 + k / q + k * k;
             highPass.b0 = 1.0;
             highPass.b1 = -2.0;
@@ -76,7 +76,7 @@ namespace
                 filters.push_back (kWeighting (rate));
         }
 
-        void process (const juce::AudioBuffer<float>& buffer, int count)
+        void process (const torq::AudioBuffer<float>& buffer, int count)
         {
             for (int i = 0; i < count; ++i)
             {
@@ -115,7 +115,7 @@ namespace
                     sum -= steps[i - (size_t) n];
 
                 if (i + 1 >= (size_t) n)
-                    result.push_back (juce::jmax (0.0, sum) / n);
+                    result.push_back (torq::jmax (0.0, sum) / n);
             }
 
             return result;
@@ -146,7 +146,7 @@ namespace
         };
 
         for (auto p : blocks)
-            r.maxMomentary = juce::jmax (r.maxMomentary, toLufs (p));
+            r.maxMomentary = torq::jmax (r.maxMomentary, toLufs (p));
 
         const auto absolute = gatedMean (blocks, -70.0);
 
@@ -160,7 +160,7 @@ namespace
 
         for (auto p : shortTerm)
         {
-            r.maxShortTerm = juce::jmax (r.maxShortTerm, toLufs (p));
+            r.maxShortTerm = torq::jmax (r.maxShortTerm, toLufs (p));
 
             if (toLufs (p) > -70.0)
                 levels.push_back (p);
@@ -185,62 +185,62 @@ namespace
         }
     }
 
-    double peakDb (const juce::AudioBuffer<float>& b)
+    double peakDb (const torq::AudioBuffer<float>& b)
     {
         float peak = 0.0f;
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
-            peak = juce::jmax (peak, b.getMagnitude (ch, 0, b.getNumSamples()));
+            peak = torq::jmax (peak, b.getMagnitude (ch, 0, b.getNumSamples()));
 
         return peak > 0.0f ? 20.0 * std::log10 ((double) peak) : -HUGE_VAL;
     }
 }
 
-std::optional<Result> measure (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+std::optional<Result> measure (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                                const std::function<bool (float)>& progress)
 {
     constexpr int chunk = 1 << 16;
     const auto channels = snapshot.getNumChannels();
-    const auto total = juce::jmax ((juce::int64) 1, end - start);
+    const auto total = torq::jmax ((torq::int64) 1, end - start);
     Meter meter (channels, sampleRate);
     Result r;
-    juce::AudioBuffer<float> buffer (channels, chunk), oversampled;
+    torq::AudioBuffer<float> buffer (channels, chunk), oversampled;
 
     // True peak is found chunk by chunk with some overlap, so the converter's filter has context.
     constexpr int context = 256;
-    juce::AudioBuffer<float> withContext (channels, chunk + 2 * context);
+    torq::AudioBuffer<float> withContext (channels, chunk + 2 * context);
 
     for (auto pos = start; pos < end; pos += chunk)
     {
-        const auto count = (int) juce::jmin ((juce::int64) chunk, end - pos);
+        const auto count = (int) torq::jmin ((torq::int64) chunk, end - pos);
         snapshot.read (buffer, 0, pos, count);
         meter.process (buffer, count);
 
-        const juce::AudioBuffer<float> read (buffer.getArrayOfWritePointers(), channels, count);
-        r.samplePeak = juce::jmax (r.samplePeak, peakDb (read));
+        const torq::AudioBuffer<float> read (buffer.getArrayOfWritePointers(), channels, count);
+        r.samplePeak = torq::jmax (r.samplePeak, peakDb (read));
 
         // Context before and after comes from the file itself; outside the measured range it is
         // silence, as if the range were a file of its own.
         withContext.clear();
-        const auto before = (int) juce::jmin ((juce::int64) context, pos - start);
-        const auto after = (int) juce::jmin ((juce::int64) context, end - (pos + count));
+        const auto before = (int) torq::jmin ((torq::int64) context, pos - start);
+        const auto after = (int) torq::jmin ((torq::int64) context, end - (pos + count));
         snapshot.read (withContext, context - before, pos - before, before + count + after);
-        juce::AudioBuffer<float> span (withContext.getArrayOfWritePointers(), channels, 0, count + 2 * context);
+        torq::AudioBuffer<float> span (withContext.getArrayOfWritePointers(), channels, 0, count + 2 * context);
         SampleRateConverter::convert (span, sampleRate, sampleRate * 4.0, oversampled);
 
-        juce::AudioBuffer<float> middle (oversampled.getArrayOfWritePointers(), channels, context * 4, count * 4);
-        r.truePeak = juce::jmax (r.truePeak, peakDb (middle));
+        torq::AudioBuffer<float> middle (oversampled.getArrayOfWritePointers(), channels, context * 4, count * 4);
+        r.truePeak = torq::jmax (r.truePeak, peakDb (middle));
 
         if (progress != nullptr && ! progress ((float) ((double) (pos + count - start) / (double) total)))
             return std::nullopt;
     }
 
-    r.truePeak = juce::jmax (r.truePeak, r.samplePeak);
+    r.truePeak = torq::jmax (r.truePeak, r.samplePeak);
     finish (meter, r);
     return r;
 }
 
-std::optional<std::vector<double>> stepPowers (const AudioSnapshot& snapshot, juce::int64 start, juce::int64 end, double sampleRate,
+std::optional<std::vector<double>> stepPowers (const AudioSnapshot& snapshot, torq::int64 start, torq::int64 end, double sampleRate,
                                                int stepFrames, const std::function<bool (float)>& progress)
 {
     constexpr int chunk = 1 << 16;
@@ -254,13 +254,13 @@ std::optional<std::vector<double>> stepPowers (const AudioSnapshot& snapshot, ju
     for (int ch = 0; ch < channels; ++ch)
         filters.push_back (kWeighting (sampleRate));
 
-    juce::AudioBuffer<float> buffer (channels, chunk);
+    torq::AudioBuffer<float> buffer (channels, chunk);
     double sum = 0.0;
     int fill = 0;
 
     for (auto pos = start; pos < end; pos += chunk)
     {
-        const auto count = (int) juce::jmin ((juce::int64) chunk, end - pos);
+        const auto count = (int) torq::jmin ((torq::int64) chunk, end - pos);
         snapshot.read (buffer, 0, pos, count);
 
         for (int i = 0; i < count; ++i)
@@ -295,20 +295,20 @@ std::optional<std::vector<double>> stepPowers (const AudioSnapshot& snapshot, ju
     return powers;
 }
 
-Result measure (const juce::AudioBuffer<float>& buffer, double sampleRate)
+Result measure (const torq::AudioBuffer<float>& buffer, double sampleRate)
 {
     std::vector<AudioSnapshot::Segment> segments;
-    const auto frames = (juce::int64) buffer.getNumSamples();
+    const auto frames = (torq::int64) buffer.getNumSamples();
 
     if (frames > 0)
-        segments.push_back ({ std::make_shared<const AudioBlock> (juce::AudioBuffer<float> (buffer)), 0, frames });
+        segments.push_back ({ std::make_shared<const AudioBlock> (torq::AudioBuffer<float> (buffer)), 0, frames });
 
     const AudioSnapshot snapshot (buffer.getNumChannels(), std::move (segments));
     return *measure (snapshot, 0, frames, sampleRate);
 }
 
-juce::String format (double value, const juce::String& unit)
+torq::String format (double value, const torq::String& unit)
 {
-    return std::isfinite (value) ? juce::String (value, 1) + " " + unit : "-inf " + unit;
+    return std::isfinite (value) ? torq::String (value, 1) + " " + unit : "-inf " + unit;
 }
 }

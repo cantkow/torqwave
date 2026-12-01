@@ -29,10 +29,10 @@ namespace SpectralRecovery
 
     /** The cutoff found in [start, end), in Hz; 0 where the spectrum reaches the top with no edge
         (nothing to rebuild) or the range is under a window. */
-    double findCutoff (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate);
+    double findCutoff (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate);
 
     /** Rebuilds the highs over [start, end). Nullptr for settings that aren't valid, a range under
         a window, no cutoff found, or when cancelled. */
-    AudioDocument::Snapshot recover (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&,
+    AudioDocument::Snapshot recover (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&,
                                      const std::function<bool (float)>& progress = {});
 }

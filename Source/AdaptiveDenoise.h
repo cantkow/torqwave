@@ -39,6 +39,6 @@ namespace AdaptiveDenoise
         edges. progress gets 0..1 and returns false to cancel; then this returns nullptr. Nullptr
         too for settings that aren't valid or an empty range. The report, when wanted, is filled
         for a result. */
-    AudioDocument::Snapshot reduce (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, Settings,
+    AudioDocument::Snapshot reduce (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, Settings,
                                     const std::function<bool (float)>& progress = {}, Report* report = nullptr);
 }

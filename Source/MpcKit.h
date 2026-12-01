@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Sampler.h"
 
 /** Clean-room reader for Akai MPC program files (.xpm — Drum and Keygroup programs).
@@ -15,8 +15,8 @@ namespace MpcKit
 
     struct Layer
     {
-        juce::String sampleName;       // <SampleName> (often without .wav)
-        juce::String sampleFile;       // <SampleFile> (optional explicit file name)
+        torq::String sampleName;       // <SampleName> (often without .wav)
+        torq::String sampleFile;       // <SampleFile> (optional explicit file name)
         int lowVelocity = 0, highVelocity = 127;
         float volume = 1.0f;           // 0..1
         float pan = 0.5f;              // 0..1 (0.5 = center)
@@ -32,7 +32,7 @@ namespace MpcKit
     struct Instrument
     {
         int number = 0;                // 1..128 (MPC pad / keygroup index)
-        juce::String name;
+        torq::String name;
         int lowNote = 36, highNote = 36;
         int muteGroup = 0;             // 0 = none, 1..32
         float volume = 0.707946f;      // linear gain (~0.708 = 0 dB in MPC)
@@ -49,32 +49,32 @@ namespace MpcKit
 
     struct Program
     {
-        juce::String name;
+        torq::String name;
         bool isKeygroup = false;       // false = Drum program, true = Keygroup program
         std::vector<Instrument> instruments;
     };
 
     /** Parses an MPC .xpm XML string. Returns an error message or empty on success. */
-    juce::String parse (const juce::String& xmlText, Program&);
+    torq::String parse (const torq::String& xmlText, Program&);
 
     /** Loads and parses an MPC .xpm file from disk. */
-    juce::String read (const juce::File&, Program&);
+    torq::String read (const torq::File&, Program&);
 
     /** Resolves a Layer's sample file safely relative to the .xpm's folder (and sibling/child Samples
         folders, or `library` if provided). Rejects path traversal. */
-    juce::File resolve (const Layer&, const juce::File& xpmFile, const juce::File& library = {});
+    torq::File resolve (const Layer&, const torq::File& xpmFile, const torq::File& library = {});
 
     /** Converts an MPC Keygroup (or Drum) program into Torqwave Sampler zones. */
     struct SamplerResult
     {
         std::vector<Sampler::Zone> zones;
         int missingSamples = 0;
-        juce::String error;
+        torq::String error;
         bool ok() const noexcept { return error.isEmpty() && ! zones.empty(); }
     };
 
-    SamplerResult toSamplerZones (const Program&, const juce::File& xpmFile, const juce::File& library = {});
+    SamplerResult toSamplerZones (const Program&, const torq::File& xpmFile, const torq::File& library = {});
 
     /** Writes a clean MPC .xpm XML document for unit/round-trip tests. */
-    juce::String writeXml (const Program&);
+    torq::String writeXml (const Program&);
 }

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Rebalance.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,9 +10,9 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -20,24 +20,24 @@ namespace
     /** Four seconds of a stereo mix: a voice-like buzz in the middle (180 Hz, ten harmonics, from 1
         to 3 s), a bass tone in the middle (55 Hz, throughout), drum hits (20 ms bursts of noise every
         250 ms), and a pad on the sides only (steady tones at 1,100 and 1,375 Hz, left against right). */
-    juce::AudioBuffer<float> mix()
+    torq::AudioBuffer<float> mix()
     {
-        juce::Random r (29);
-        juce::AudioBuffer<float> b (2, 4 * 48000);
+        torq::Random r (29);
+        torq::AudioBuffer<float> b (2, 4 * 48000);
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
             const auto t = i / rate;
-            auto mid = 0.15 * std::sin (juce::MathConstants<double>::twoPi * 55.0 * t);
+            auto mid = 0.15 * std::sin (torq::MathConstants<double>::twoPi * 55.0 * t);
 
             if (t >= 1.0 && t < 3.0)
                 for (int h = 1; h <= 10; ++h)
-                    mid += 0.1 / h * std::sin (juce::MathConstants<double>::twoPi * 180.0 * h * t);
+                    mid += 0.1 / h * std::sin (torq::MathConstants<double>::twoPi * 180.0 * h * t);
 
             if (std::fmod (t, 0.25) < 0.02)
                 mid += 0.3 * (r.nextDouble() * 2.0 - 1.0);
 
-            const auto side = 0.05 * std::sin (juce::MathConstants<double>::twoPi * 1100.0 * t) + 0.05 * std::sin (juce::MathConstants<double>::twoPi * 1375.0 * t);
+            const auto side = 0.05 * std::sin (torq::MathConstants<double>::twoPi * 1100.0 * t) + 0.05 * std::sin (torq::MathConstants<double>::twoPi * 1375.0 * t);
             b.setSample (0, i, (float) (mid + side));
             b.setSample (1, i, (float) (mid - side));
         }
@@ -45,14 +45,14 @@ namespace
         return b;
     }
 
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length, bool mid)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length, bool mid)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
             const auto v = 0.5 * (b.getSample (0, i) + (mid ? 1.0 : -1.0) * b.getSample (1, i));
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += v * std::cos (phase);
             im += v * std::sin (phase);
         }
@@ -62,7 +62,7 @@ namespace
 
     /** The hits' own power in the mid over [from, to): the mean square during the hits (the first
         20 ms of each 250 ms) less the mean square between them, in dB. */
-    double hitsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double hitsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         auto during = 0.0, between = 0.0;
         auto nDuring = 0, nBetween = 0;
@@ -83,7 +83,7 @@ namespace
             }
         }
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-20, during / nDuring - between / nBetween));
+        return 10.0 * std::log10 (torq::jmax (1.0e-20, during / nDuring - between / nBetween));
     }
 }
 
@@ -96,7 +96,7 @@ void runRebalanceTests()
     // take the hits down; the rest down takes the pad on the sides down; refused; cancelling.
     {
         const auto in = mix();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         Rebalance::Settings flat, voiceDown, bassDown, drumsDown, restDown;
         voiceDown.voiceDb = -24.0;
         bassDown.bassDb = -24.0;
@@ -107,7 +107,7 @@ void runRebalanceTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < in.getNumSamples(); ++i)
-                worstSame = juce::jmax (worstSame, (double) std::abs (same.getSample (ch, i) - in.getSample (ch, i)));
+                worstSame = torq::jmax (worstSame, (double) std::abs (same.getSample (ch, i) - in.getSample (ch, i)));
 
         const auto v = readAll (*Rebalance::apply (*snap, 0, in.getNumSamples(), rate, voiceDown));
         const auto bs = readAll (*Rebalance::apply (*snap, 0, in.getNumSamples(), rate, bassDown));

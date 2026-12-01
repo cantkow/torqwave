@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <vector>
 
 /** Track-level modulators (Bitwig / Ableton style): tempo-synced or free LFOs and audio envelope
@@ -12,14 +12,14 @@ struct TrackModulator
     enum class Kind { lfo, envelopeFollower };
     enum class Shape { sine, triangle, sawUp, sawDown, square, sampleAndHold };
 
-    juce::uint32 id = 0;
+    torq::uint32 id = 0;
     Kind kind = Kind::lfo;
     bool enabled = true;
-    juce::String name;
+    torq::String name;
 
     // Target parameter in the track's chain
-    juce::uint32 targetSlotId = 0;
-    juce::String targetParameterId;
+    torq::uint32 targetSlotId = 0;
+    torq::String targetParameterId;
     float amount = 0.25f;              // -1.0 to +1.0 normalised parameter offset
     bool bipolar = true;               // LFO: true = [-1, 1], false = [0, 1]
 
@@ -39,16 +39,16 @@ struct TrackModulator
     {
         return id == o.id && kind == o.kind && enabled == o.enabled && name == o.name
             && targetSlotId == o.targetSlotId && targetParameterId == o.targetParameterId
-            && juce::exactlyEqual (amount, o.amount) && bipolar == o.bipolar
+            && torq::exactlyEqual (amount, o.amount) && bipolar == o.bipolar
             && shape == o.shape && sync == o.sync
-            && juce::exactlyEqual (rateHz, o.rateHz) && juce::exactlyEqual (divisionBeats, o.divisionBeats)
-            && juce::exactlyEqual (phaseOffset, o.phaseOffset)
-            && juce::exactlyEqual (attackMs, o.attackMs) && juce::exactlyEqual (releaseMs, o.releaseMs)
-            && juce::exactlyEqual (sensitivity, o.sensitivity);
+            && torq::exactlyEqual (rateHz, o.rateHz) && torq::exactlyEqual (divisionBeats, o.divisionBeats)
+            && torq::exactlyEqual (phaseOffset, o.phaseOffset)
+            && torq::exactlyEqual (attackMs, o.attackMs) && torq::exactlyEqual (releaseMs, o.releaseMs)
+            && torq::exactlyEqual (sensitivity, o.sensitivity);
     }
 
-    std::unique_ptr<juce::XmlElement> toXml() const;
-    static std::optional<TrackModulator> fromXml (const juce::XmlElement&);
+    std::unique_ptr<torq::XmlElement> toXml() const;
+    static std::optional<TrackModulator> fromXml (const torq::XmlElement&);
 };
 
 namespace TrackModulators

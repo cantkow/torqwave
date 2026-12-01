@@ -8,10 +8,10 @@ double frequencyOf (int point)
     return lowestHz * std::pow (2.0, (double) point / pointsPerOctave);
 }
 
-std::optional<Profile> measure (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate)
+std::optional<Profile> measure (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate)
 {
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
     constexpr int window = Analysis::fftSize, hop = window / 2;
 
     if (sampleRate <= 0.0 || end - start < window)
@@ -21,7 +21,7 @@ std::optional<Profile> measure (const AudioSnapshot& s, juce::int64 start, juce:
     const auto bins = (size_t) (window / 2 + 1);
     std::vector<double> power (bins, 0.0);
     std::vector<float> mono ((size_t) window);
-    juce::AudioBuffer<float> block (s.getNumChannels(), window);
+    torq::AudioBuffer<float> block (s.getNumChannels(), window);
     auto windows = 0;
 
     for (auto pos = start; pos + window <= end; pos += hop)
@@ -68,14 +68,14 @@ std::optional<Profile> measure (const AudioSnapshot& s, juce::int64 start, juce:
         if (to <= from)
             to = from + 1;
 
-        from = juce::jlimit (0, (int) bins - 1, from);
-        to = juce::jlimit (from + 1, (int) bins, to);
+        from = torq::jlimit (0, (int) bins - 1, from);
+        to = torq::jlimit (from + 1, (int) bins, to);
         auto sum = 0.0;
 
         for (int k = from; k < to; ++k)
             sum += power[(size_t) k];
 
-        profile.levelDb[(size_t) i] = 10.0 * std::log10 (juce::jmax (1.0e-15, sum / (to - from)));
+        profile.levelDb[(size_t) i] = 10.0 * std::log10 (torq::jmax (1.0e-15, sum / (to - from)));
         anything = anything || profile.levelDb[(size_t) i] > -100.0;
     }
 
@@ -103,14 +103,14 @@ std::array<double, numPoints> correctionDb (const Profile& reference, const Prof
     }
 
     // Smoothed: each point the mean of the counted points within half the width either side.
-    const auto reach = juce::jmax (0, juce::roundToInt (s.smoothingOctaves * pointsPerOctave / 2.0));
+    const auto reach = torq::jmax (0, torq::roundToInt (s.smoothingOctaves * pointsPerOctave / 2.0));
 
     for (int i = 0; i < numPoints; ++i)
     {
         auto sum = 0.0;
         auto n = 0;
 
-        for (int j = juce::jmax (0, i - reach); j <= juce::jmin (numPoints - 1, i + reach); ++j)
+        for (int j = torq::jmax (0, i - reach); j <= torq::jmin (numPoints - 1, i + reach); ++j)
             if (counts[(size_t) j])
             {
                 sum += raw[(size_t) j];
@@ -134,7 +134,7 @@ std::array<double, numPoints> correctionDb (const Profile& reference, const Prof
     mean = n > 0 ? mean / n : 0.0;
 
     for (int i = 0; i < numPoints; ++i)
-        out[(size_t) i] = counts[(size_t) i] ? juce::jlimit (-s.mostDb, s.mostDb, out[(size_t) i] - mean) * s.amountPercent / 100.0 : 0.0;
+        out[(size_t) i] = counts[(size_t) i] ? torq::jlimit (-s.mostDb, s.mostDb, out[(size_t) i] - mean) * s.amountPercent / 100.0 : 0.0;
 
     return out;
 }
@@ -154,9 +154,9 @@ double correctionAt (const std::array<double, numPoints>& c, double hz)
     return c[(size_t) i] + t * (c[(size_t) i + 1] - c[(size_t) i]);
 }
 
-AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int64 end, double sampleRate, const Profile& reference, const Settings& settings)
+AudioEdits::Snapshot apply (const AudioSnapshot& s, torq::int64 start, torq::int64 end, double sampleRate, const Profile& reference, const Settings& settings)
 {
-    if (! isValid (settings) || ! juce::exactlyEqual (reference.sampleRate, sampleRate))
+    if (! isValid (settings) || ! torq::exactlyEqual (reference.sampleRate, sampleRate))
         return nullptr;
 
     const auto sound = measure (s, start, end, sampleRate);
@@ -165,21 +165,21 @@ AudioEdits::Snapshot apply (const AudioSnapshot& s, juce::int64 start, juce::int
         return nullptr;
 
     const auto correction = correctionDb (reference, *sound, settings);
-    start = juce::jlimit ((juce::int64) 0, s.getNumFrames(), start);
-    end = juce::jlimit (start, s.getNumFrames(), end);
+    start = torq::jlimit ((torq::int64) 0, s.getNumFrames(), start);
+    end = torq::jlimit (start, s.getNumFrames(), end);
 
     if (end - start > std::numeric_limits<int>::max() / 4)
         return nullptr;
 
-    const auto prime = (int) juce::jmin (start, (juce::int64) Equalizer::LinearPhase::taps);
+    const auto prime = (int) torq::jmin (start, (torq::int64) Equalizer::LinearPhase::taps);
 
-    return AudioEdits::processRange (s, start - prime, end, [&correction, sampleRate, prime] (juce::AudioBuffer<float>& b)
+    return AudioEdits::processRange (s, start - prime, end, [&correction, sampleRate, prime] (torq::AudioBuffer<float>& b)
     {
         const auto channels = b.getNumChannels(), frames = b.getNumSamples();
         Equalizer::LinearPhase engine;
         engine.prepare ([&correction] (double hz) { return correctionAt (correction, hz); }, sampleRate, channels);
 
-        juce::AudioBuffer<float> work (channels, frames + Equalizer::LinearPhase::latency);
+        torq::AudioBuffer<float> work (channels, frames + Equalizer::LinearPhase::latency);
         work.clear();
 
         for (int ch = 0; ch < channels; ++ch)

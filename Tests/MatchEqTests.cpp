@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/MatchEq.h"
 #include "TestUtils.h"
 #include "MatchEqTests.h"
@@ -10,10 +10,10 @@ namespace
     constexpr double rate = 48000.0;
 
     /** Four seconds of noise, the same every time, on two channels. */
-    juce::AudioBuffer<float> noise (int seed)
+    torq::AudioBuffer<float> noise (int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (2, 4 * 48000);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (2, 4 * 48000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < b.getNumSamples(); ++i)
@@ -22,9 +22,9 @@ namespace
         return b;
     }
 
-    AudioEdits::Snapshot snapshotOf (const juce::AudioBuffer<float>& b)
+    AudioEdits::Snapshot snapshotOf (const torq::AudioBuffer<float>& b)
     {
-        return AudioEdits::fromBuffer (juce::AudioBuffer<float> (b));
+        return AudioEdits::fromBuffer (torq::AudioBuffer<float> (b));
     }
 
     /** The profile's level at a frequency, between its points. */
@@ -75,7 +75,7 @@ void runMatchEqTests()
         {
             // The match keeps the level, so compare shapes: each point less the 1 kHz point.
             const auto got = levelAt (*after, hz) - levelAt (*after, 1000.0), want = levelAt (*reference, hz) - levelAt (*reference, 1000.0);
-            worst = juce::jmax (worst, std::abs (got - want));
+            worst = torq::jmax (worst, std::abs (got - want));
         }
 
         // The correction's mean over 100 Hz to 10 kHz is taken out; the sound's overall level moves
@@ -93,7 +93,7 @@ void runMatchEqTests()
         meanCorrection /= n;
         const auto rmsOf = [] (const AudioSnapshot& x)
         {
-            juce::AudioBuffer<float> b (x.getNumChannels(), (int) x.getNumFrames());
+            torq::AudioBuffer<float> b (x.getNumChannels(), (int) x.getNumFrames());
             x.read (b, 0, 0, b.getNumSamples());
             return 20.0 * std::log10 (b.getRMSLevel (0, 0, b.getNumSamples()));
         };

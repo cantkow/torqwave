@@ -4,20 +4,20 @@
 #include "PluginMenu.h"
 
 //==============================================================================
-class RackView::SlotRow final : public juce::Component
+class RackView::SlotRow final : public torq::Component
 {
 public:
     SlotRow (RackView& o, int slotIndex) : owner (o), index (slotIndex)
     {
         auto* plugin = owner.pluginAt (index);
-        const auto description = plugin != nullptr ? plugin->getPluginDescription() : juce::PluginDescription();
+        const auto description = plugin != nullptr ? plugin->getPluginDescription() : torq::PluginDescription();
 
-        name.setText (juce::String (index + 1) + ". " + description.name, juce::dontSendNotification);
+        name.setText (torq::String (index + 1) + ". " + description.name, torq::dontSendNotification);
         name.setTooltip (description.manufacturerName + " - " + description.pluginFormatName);
-        format.setText (description.pluginFormatName, juce::dontSendNotification);
-        Theme::follow (format, juce::Label::textColourId, Theme::dimText);
+        format.setText (description.pluginFormatName, torq::dontSendNotification);
+        Theme::follow (format, torq::Label::textColourId, Theme::dimText);
 
-        bypass.setToggleState (! owner.isBypassed (index), juce::dontSendNotification);
+        bypass.setToggleState (! owner.isBypassed (index), torq::dontSendNotification);
         bypass.setTooltip ("On/off (bypass)");
         bypass.onClick = [this] { owner.setBypassed (index, ! bypass.getToggleState()); };
 
@@ -29,11 +29,11 @@ public:
         up.setEnabled (index > 0);
         down.setEnabled (index < owner.numSlots() - 1);
 
-        for (auto* c : std::initializer_list<juce::Component*> { &bypass, &name, &format, &edit, &up, &down, &remove })
+        for (auto* c : std::initializer_list<torq::Component*> { &bypass, &name, &format, &edit, &up, &down, &remove })
             addAndMakeVisible (c);
     }
 
-    void paint (juce::Graphics& g) override
+    void paint (torq::Graphics& g) override
     {
         g.setColour (Theme::raised);
         g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 4.0f);
@@ -54,22 +54,25 @@ public:
 private:
     RackView& owner;
     const int index;
-    juce::ToggleButton bypass;
-    juce::Label name, format;
-    juce::TextButton edit { "Edit" }, up { juce::String::fromUTF8 ("\xe2\x96\xb2") },
-                     down { juce::String::fromUTF8 ("\xe2\x96\xbc") }, remove { "x" };
+    torq::ToggleButton bypass;
+    torq::Label name, format;
+    torq::TextButton edit { "Edit" }, up { torq::String::fromUTF8 ("\xe2\x96\xb2") },
+                     down { torq::String::fromUTF8 ("\xe2\x96\xbc") }, remove { "x" };
 };
 
 //==============================================================================
 RackView::RackView (AudioEngine& e) : engine (e)
 {
-    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    title.setFont (torq::FontOptions (16.0f, torq::Font::bold));
     addAndMakeVisible (title);
     addAndMakeVisible (addButton);
     addButton.onClick = [this] { showAddMenu(); };
     addAndMakeVisible (applyButton);
     applyButton.setTooltip ("Render the rack's effects into the selection, or the whole file (Cmd-R)");
     applyButton.onClick = [this] { if (onApply != nullptr) onApply(); };
+    rowsViewport.setViewedComponent (&rowsContent, false);
+    rowsViewport.setScrollBarsShown (true, false);
+    addAndMakeVisible (rowsViewport);
 
     engine.addChangeListener (this);
     engine.session.addChangeListener (this);
@@ -77,7 +80,7 @@ RackView::RackView (AudioEngine& e) : engine (e)
 }
 
 //==============================================================================
-juce::uint32 RackView::masterId() const
+torq::uint32 RackView::masterId() const
 {
     const auto state = engine.session.getState();
     const auto* master = masterBus ? state->findMaster() : nullptr;
@@ -90,7 +93,7 @@ int RackView::numSlots() const
     return id != 0 ? engine.getTrackEffects().getNumSlots (id) : engine.getNumRackSlots();
 }
 
-juce::AudioPluginInstance* RackView::pluginAt (int i) const
+torq::AudioPluginInstance* RackView::pluginAt (int i) const
 {
     const auto id = masterId();
     return id != 0 ? engine.getTrackEffects().getPlugin (id, i) : engine.getRackPlugin (i);
@@ -142,31 +145,32 @@ void RackView::edit (int i)
 void RackView::setMasterBus (bool on)
 {
     masterBus = on;
-    title.setText (on ? "Master Bus Effects" : "Effects Rack", juce::dontSendNotification);
+    title.setText (on ? "Master Bus Effects" : "Effects Rack", torq::dontSendNotification);
     title.setTooltip (on ? "The Master track's effects: the session's whole mix goes through them, after the tracks and buses and before the "
                            "master volume, and Mix Down writes through them. They are saved with the session and their parameters can be "
                            "automated on the Master track. Each track's own effects are on its FX button."
-                         : juce::String());
+                         : torq::String());
     applyButton.setVisible (! on);
     rebuildRows();
 }
 
 RackView::~RackView()
 {
+    rowsViewport.setViewedComponent (nullptr, false);
     engine.session.removeChangeListener (this);
     engine.removeChangeListener (this);
 }
 
-void RackView::paint (juce::Graphics& g)
+void RackView::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
 
     if (rows.isEmpty())
     {
         g.setColour (Theme::dimText);
-        g.drawFittedText (masterBus ? juce::String ("No effects on the master bus.\nWhat you add here plays on the whole mix, after the tracks and buses, and is saved with the session.")
+        g.drawFittedText (masterBus ? torq::String ("No effects on the master bus.\nWhat you add here plays on the whole mix, after the tracks and buses, and is saved with the session.")
                                     : "No effects.\nScan your plug-ins, then add " + Platform::pluginFormats() + " effects here.",
-                          getLocalBounds().reduced (16).withTrimmedTop (80), juce::Justification::centredTop, 4);
+                          getLocalBounds().reduced (16).withTrimmedTop (80), torq::Justification::centredTop, 4);
     }
 }
 
@@ -182,14 +186,22 @@ void RackView::resized()
     title.setBounds (header);
     r.removeFromTop (8);
 
+    rowsViewport.setVisible (! rows.isEmpty());
+    rowsViewport.setBounds (r);
+    const int totalH = (int) rows.size() * 40;
+    const bool needV = totalH > r.getHeight();
+    const int contentW = torq::jmax (1, r.getWidth() - (needV ? rowsViewport.getScrollBarThickness() : 0));
+    rowsContent.setSize (contentW, torq::jmax (r.getHeight(), totalH));
+
+    int y = 0;
     for (auto* row : rows)
     {
-        row->setBounds (r.removeFromTop (36));
-        r.removeFromTop (4);
+        row->setBounds (0, y, contentW, 36);
+        y += 40;
     }
 }
 
-void RackView::changeListenerCallback (juce::ChangeBroadcaster*)
+void RackView::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     // The engine also speaks for device changes. Rows are rebuilt only when the rack itself changed,
     // since a row replaced between a button's press and release loses the click.
@@ -211,7 +223,7 @@ void RackView::rebuildRows()
         shown.emplace_back (pluginAt (i), isBypassed (i));
 
     for (int i = 0; i < numSlots(); ++i)
-        addAndMakeVisible (rows.add (new SlotRow (*this, i)));
+        rowsContent.addAndMakeVisible (rows.add (new SlotRow (*this, i)));
 
     applyButton.setEnabled (! rows.isEmpty());
     resized();
@@ -221,7 +233,7 @@ void RackView::rebuildRows()
 void RackView::showAddMenu()
 {
     // Effects only: instruments need MIDI and belong on tracks, which come in a later milestone.
-    juce::Array<juce::PluginDescription> effects;
+    torq::Array<torq::PluginDescription> effects;
 
     for (auto& type : engine.knownPlugins.getTypes())
         if (! type.isInstrument)
@@ -229,37 +241,37 @@ void RackView::showAddMenu()
 
     if (effects.isEmpty())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "No effects found",
+        torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, "No effects found",
                                                 "Use Plug-ins... to scan for " + Platform::pluginFormats() + " effects first.");
         return;
     }
 
-    juce::PopupMenu menu;
+    torq::PopupMenu menu;
     PluginMenu::add (menu, effects);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton),
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (addButton),
         [this, effects] (int result)
         {
             const auto chosen = PluginMenu::chosen (effects, result);
 
-            if (! juce::isPositiveAndBelow (chosen, effects.size()))
+            if (! torq::isPositiveAndBelow (chosen, effects.size()))
                 return;
 
             addEffect (effects[chosen]);
         });
 }
 
-void RackView::addEffect (const juce::PluginDescription& description)
+void RackView::addEffect (const torq::PluginDescription& description)
 {
     const auto name = description.name;
 
     if (const auto id = masterId(); id != 0)
     {
-        engine.addTrackPlugin (id, description, [this, name, id, safe = juce::Component::SafePointer<RackView> (this)] (const juce::String& error)
+        engine.addTrackPlugin (id, description, [this, name, id, safe = torq::Component::SafePointer<RackView> (this)] (const torq::String& error)
         {
             if (error.isNotEmpty())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
+                torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
                 return;
             }
 
@@ -272,11 +284,11 @@ void RackView::addEffect (const juce::PluginDescription& description)
         return;
     }
 
-    engine.addPlugin (description, [this, name, safe = juce::Component::SafePointer<RackView> (this)] (const juce::String& error)
+    engine.addPlugin (description, [this, name, safe = torq::Component::SafePointer<RackView> (this)] (const torq::String& error)
     {
         if (error.isNotEmpty())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
             return;
         }
 

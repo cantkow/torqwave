@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "AudioEdits.h"
 
 /** Stretches audio to many times its length (up to a thousand) by smearing it: each window of the
@@ -28,12 +28,12 @@ namespace ExtremeStretch
     /** The input stretched to round (numSamples * factor) samples. Every channel takes the same
         random phases, so channels alike stay alike. progress hears how far it is (0 to 1); when
         it returns false, stretching stops and an empty buffer comes back. */
-    juce::AudioBuffer<float> stretch (const juce::AudioBuffer<float>& input, const Settings&, double sampleRate,
+    torq::AudioBuffer<float> stretch (const torq::AudioBuffer<float>& input, const Settings&, double sampleRate,
                                       const std::function<bool (float)>& progress = {});
 
     /** The audio with [start, end) stretched, the rest moving with it, its joins with the audio
         either side crossfaded over TimeStretch::joinSeconds. Null for an empty range, or when
         progress stops it. */
-    AudioDocument::Snapshot stretchRange (const AudioSnapshot&, juce::int64 start, juce::int64 end, const Settings&, double sampleRate,
+    AudioDocument::Snapshot stretchRange (const AudioSnapshot&, torq::int64 start, torq::int64 end, const Settings&, double sampleRate,
                                           const std::function<bool (float)>& progress = {});
 }

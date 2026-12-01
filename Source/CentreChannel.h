@@ -38,6 +38,6 @@ namespace CentreChannel
         the edges; audio more than a frame outside the range is untouched. progress gets 0..1 and
         returns false to cancel; then (and for an empty range, invalid settings, or audio that isn't
         two channels) this returns nullptr. */
-    AudioDocument::Snapshot process (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate,
+    AudioDocument::Snapshot process (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate,
                                      Settings, const std::function<bool (float)>& progress = {});
 }

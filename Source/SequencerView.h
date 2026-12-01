@@ -12,10 +12,10 @@ class AudioEngine;
     instrument and the effects it plays through) is down the right, to change and edit. New, Open,
     Presets (a factory preset, opened as a new copy), Properties (its style, energy, character, key and description), Save, Save As, Duplicate and Make Variation work on files in the Sequence Library; Undo and
     Redo (and Cmd-Z, Shift-Cmd-Z while it has the focus) step through its own edits. */
-class SequencerView final : public juce::Component,
-                            public juce::DragAndDropTarget,
-                            public juce::FileDragAndDropTarget,
-                            private juce::Timer
+class SequencerView final : public torq::Component,
+                            public torq::DragAndDropTarget,
+                            public torq::FileDragAndDropTarget,
+                            private torq::Timer
 {
 public:
     explicit SequencerView (AudioEngine&);
@@ -23,19 +23,19 @@ public:
 
     /** Opens a sequence file, asking first about unsaved changes. A factory preset opens as a
         new copy, not yet saved, to be saved in the user's library under its role, sub-role and name. */
-    void openFile (const juce::File&);
+    void openFile (const torq::File&);
 
     /** The menu of the Presets button: the factory presets by role and sub-role, each item's ID
         its index in `files` plus one. */
-    static juce::PopupMenu presetsMenu (juce::Array<juce::File>& files);
+    static torq::PopupMenu presetsMenu (torq::Array<torq::File>& files);
 
     /** Asks about unsaved changes, then calls `then` unless the asking was cancelled. */
     void whenSaved (std::function<void()> then);
 
     /** Called when a file was written, so the library can show it. */
-    std::function<void (const juce::File&)> onSaved;
-    std::function<void (juce::AudioPluginInstance&)> onEditPlugin;
-    std::function<void (juce::AudioProcessor*)> onPluginRemoved;   // its window to close
+    std::function<void (const torq::File&)> onSaved;
+    std::function<void (torq::AudioPluginInstance&)> onEditPlugin;
+    std::function<void (torq::AudioProcessor*)> onPluginRemoved;   // its window to close
 
     const SequencerDocument& getDocument() const noexcept { return doc; }
     SequencerPlayer& getPlayer() noexcept                 { return player; }
@@ -43,30 +43,30 @@ public:
     double getTempo() const noexcept                      { return tempo; }
 
     /** For tests and the menus: the actions as the buttons do them. */
-    void newSequence (const juce::String& name, const juce::StringArray& folder, int bars, const juce::PluginDescription* instrument);
-    juce::String save();
-    juce::String saveAs (const juce::String& name, const juce::StringArray& folder);
-    juce::String duplicate (bool variation, const NoteTools::Vary* changes = nullptr);   // changes: the variation's notes varied
+    void newSequence (const torq::String& name, const torq::StringArray& folder, int bars, const torq::PluginDescription* instrument);
+    torq::String save();
+    torq::String saveAs (const torq::String& name, const torq::StringArray& folder);
+    torq::String duplicate (bool variation, const NoteTools::Vary* changes = nullptr);   // changes: the variation's notes varied
     void setTempo (double bpm);
     void undo();
     void redo();
 
     /** The voice to save: the track's chain as loaded, or the one it was opened with while that is still loading or didn't all load. */
-    std::shared_ptr<const juce::XmlElement> currentVoice() const;
+    std::shared_ptr<const torq::XmlElement> currentVoice() const;
 
     /** The sequence as it is now, with currentVoice() as its voice. */
     SequenceFile::Sequence currentSequence() const;
 
     /** The track the voice plays on, in getPlayer().getEffects(). */
-    juce::uint32 getTrackId() const noexcept              { return built.trackId; }
+    torq::uint32 getTrackId() const noexcept              { return built.trackId; }
 
     /** An edit made outside the window (Ask Torq's): the sequence as given, as one undo step. A
         voice in it unlike the one playing (an effect added) is loaded, and undo or redo past the
         step loads the voice before or after it. */
-    void applyEdit (const SequenceFile::Sequence&, const juce::String& description);
+    void applyEdit (const SequenceFile::Sequence&, const torq::String& description);
 
     /** Shows the button that asks Ask Torq about this sequence, named so, calling onClick. */
-    void showAskButton (const juce::String& name, std::function<void()> onClick);
+    void showAskButton (const torq::String& name, std::function<void()> onClick);
 
     /** The sequence's length, in bars (to the nearest beat, one at least), as an undo step. A
         loop the length of the sequence follows it, and a longer loop is cut to it; notes past
@@ -78,22 +78,22 @@ public:
     void setProperties (const SequenceLibrary::Properties&);
 
     /** The instrument the menu chose: loaded in place of the one there, its window opened. */
-    void setInstrument (const juce::PluginDescription&);
+    void setInstrument (const torq::PluginDescription&);
 
     void resized() override;
-    void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
+    void paintOverChildren (torq::Graphics&) override;
 
     /** A sequence dropped from the Sequence Library or the Finder opens here (asking about unsaved changes first). */
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDragEnter (const SourceDetails&) override;
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
-    bool isInterestedInFileDrag (const juce::StringArray&) override;
-    void fileDragEnter (const juce::StringArray&, int, int) override;
-    void fileDragExit (const juce::StringArray&) override;
-    void filesDropped (const juce::StringArray&, int, int) override;
-    bool keyPressed (const juce::KeyPress&) override;
+    bool isInterestedInFileDrag (const torq::StringArray&) override;
+    void fileDragEnter (const torq::StringArray&, int, int) override;
+    void fileDragExit (const torq::StringArray&) override;
+    void filesDropped (const torq::StringArray&, int, int) override;
+    bool keyPressed (const torq::KeyPress&) override;
 
 private:
     void timerCallback() override;
@@ -108,14 +108,14 @@ private:
     void askToSaveAs();
     void askForVariation();
     void showOpenChooser();
-    juce::StringArray folderOf (const juce::File&) const;
+    torq::StringArray folderOf (const torq::File&) const;
     double rate() const;
-    juce::int64 passLength() const;        // the frames of a pass of the loop
+    torq::int64 passLength() const;        // the frames of a pass of the loop
 
     AudioEngine& engine;
     SequencerDocument doc;
     SequencerPlayer player;
-    juce::AudioSourcePlayer devicePlayer;
+    torq::AudioSourcePlayer devicePlayer;
     NoteEditor editor;
 
     SequencerDocument::Built built;
@@ -124,26 +124,26 @@ private:
     std::shared_ptr<bool> loadAlive;
     bool loading = false, voiceIncomplete = false, drums = false, followSession = false, dropping = false;
     double tempo = 120.0;
-    juce::String loadError;
+    torq::String loadError;
 
-    juce::TextButton newButton { "New..." }, openButton { "Open..." }, presetsButton { "Presets" }, saveButton { "Save" }, saveAsButton { "Save As..." },
+    torq::TextButton newButton { "New..." }, openButton { "Open..." }, presetsButton { "Presets" }, saveButton { "Save" }, saveAsButton { "Save As..." },
                      duplicateButton { "Duplicate" }, variationButton { "Make Variation" }, propertiesButton { "Properties..." }, undoButton { "Undo" }, redoButton { "Redo" },
                      playButton { "Play" }, askButton;
-    juce::ToggleButton loopButton { "Loop" }, clickButton { "Click" }, sessionTempoButton { "Session tempo" };
-    juce::Slider tempoSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft },
-                 lengthSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-    juce::Label title, where;
+    torq::ToggleButton loopButton { "Loop" }, clickButton { "Click" }, sessionTempoButton { "Session tempo" };
+    torq::Slider tempoSlider { torq::Slider::IncDecButtons, torq::Slider::TextBoxLeft },
+                 lengthSlider { torq::Slider::IncDecButtons, torq::Slider::TextBoxLeft };
+    torq::Label title, where;
 
     // The voice, down the right.
-    juce::Label voiceTitle { {}, "Voice" }, instrumentName;
-    juce::TextButton instrumentButton { "Instrument..." }, editInstrumentButton { "Edit" }, addEffectButton { "+ Effect" };
-    juce::OwnedArray<juce::TextButton> effectButtons, removeButtons;
-    juce::Label voiceNote;
+    torq::Label voiceTitle { {}, "Voice" }, instrumentName;
+    torq::TextButton instrumentButton { "Instrument..." }, editInstrumentButton { "Edit" }, addEffectButton { "+ Effect" };
+    torq::OwnedArray<torq::TextButton> effectButtons, removeButtons;
+    torq::Label voiceNote;
 
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<torq::FileChooser> chooser;
 
     static constexpr int voiceWidth = 230, rowHeight = 30;
 
-    JUCE_DECLARE_WEAK_REFERENCEABLE (SequencerView)
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequencerView)
+    TORQ_DECLARE_WEAK_REFERENCEABLE (SequencerView)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequencerView)
 };

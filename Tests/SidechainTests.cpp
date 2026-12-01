@@ -1,7 +1,7 @@
 // Latency compensation of sidechains must be exact, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/AudioFileIO.h"
 #include "../Source/SessionMixer.h"
 #include "../Source/TrackEffects.h"
@@ -20,10 +20,10 @@ namespace
     constexpr double rate = 48000.0;
     constexpr int length = 9000;
 
-    juce::AudioBuffer<float> noiseBuffer (int channels, int frames, int seed, float level = 0.5f)
+    torq::AudioBuffer<float> noiseBuffer (int channels, int frames, int seed, float level = 0.5f)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -38,7 +38,7 @@ namespace
         return std::make_shared<const AudioSnapshot> (channels, std::move (segments));
     }
 
-    void addClip (SessionState& s, SessionTrack& t, AudioDocument::Snapshot audio, juce::int64 position)
+    void addClip (SessionState& s, SessionTrack& t, AudioDocument::Snapshot audio, torq::int64 position)
     {
         SessionClip c;
         c.id = s.nextId++;
@@ -69,9 +69,9 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
@@ -79,13 +79,13 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
     /** Track index alone at its own volume, with no sends: what it plays into the mix. */
-    juce::AudioBuffer<float> alone (const SessionState& s, int index)
+    torq::AudioBuffer<float> alone (const SessionState& s, int index)
     {
         SessionState one;
         one.sampleRate = s.sampleRate;
@@ -95,18 +95,18 @@ namespace
         return play (one, 0, length, length, nullptr);
     }
 
-    float worst (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float worst (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         float w = 0.0f;
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
-                w = juce::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+                w = torq::jmax (w, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
 
         return w;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumSamples() != b.getNumSamples())
             return false;
@@ -118,9 +118,9 @@ namespace
         return true;
     }
 
-    juce::AudioBuffer<float> slice (const juce::AudioBuffer<float>& b, int start, int frames)
+    torq::AudioBuffer<float> slice (const torq::AudioBuffer<float>& b, int start, int frames)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             out.copyFrom (ch, 0, b, ch, start, frames);
@@ -128,7 +128,7 @@ namespace
         return out;
     }
 
-    float gain (float db)    { return juce::Decibels::decibelsToGain (db); }
+    float gain (float db)    { return torq::Decibels::decibelsToGain (db); }
 
     /** The chains of the latency check: L gets a delay (before) then the sidechain plug-in, K a
         delay, and Y a delay then a sidechain plug-in too; all latencies scaled by on (0 or 1). */
@@ -163,7 +163,7 @@ void runSidechainTests()
         expected.addFrom (1, 0, key, 1, 0, length, gain (-1.5f));
         const auto w = worst (play (s, 0, length, 512, &effects), expected);
         check (set && effects.hasSidechain (s.tracks[1].id, 0) && w < 1.0e-6f,
-               "sidechain: the key track's output, after its volume, goes into the listener's effect (worst " + juce::String (w, 9) + ")");
+               "sidechain: the key track's output, after its volume, goes into the listener's effect (worst " + torq::String (w, 9) + ")");
 
         // A key that doesn't play feeds silence; with no key the effect hears silence too.
         auto muted = s;
@@ -190,7 +190,7 @@ void runSidechainTests()
         }
 
         const auto wm = worst (play (m, 0, length, 512, &mono), monoExpected);
-        check (wm < 1.0e-6f, "sidechain: a mono sidechain input gets the key's two sides averaged (worst " + juce::String (wm, 9) + ")");
+        check (wm < 1.0e-6f, "sidechain: a mono sidechain input gets the key's two sides averaged (worst " + torq::String (wm, 9) + ")");
     }
 
     // Latency: 120 frames before L's sidechain effect and 250 in it, 300 on K, and 500 before Y's
@@ -217,7 +217,7 @@ void runSidechainTests()
         c.enableAllBuses();
         c.setSettings ({ -30.0, 8.0, 0.0, 1.0, 2.0, 0.0 });
         c.prepareToPlay (rate, 4096);
-        juce::AudioBuffer<float> b (4, 4096);
+        torq::AudioBuffer<float> b (4, 4096);
         const auto input = noiseBuffer (2, 4096, 5, 0.1f), key = noiseBuffer (2, 4096, 6, 1.6f);
 
         auto run = [&] (bool sidechain)
@@ -232,7 +232,7 @@ void runSidechainTests()
                 b.clear (2 + ch, 2048, 2048);   // the key stops half way
             }
 
-            juce::MidiBuffer midi;
+            torq::MidiBuffer midi;
             c.processBlock (b, midi);
         };
 
@@ -241,14 +241,14 @@ void runSidechainTests()
         {
             Dynamics::CompressorCore core;
             core.set (c.getSettings(), rate);
-            juce::AudioBuffer<float> out (2, 4096);
+            torq::AudioBuffer<float> out (2, 4096);
 
             for (int i = 0; i < 4096; ++i)
             {
                 double level = 0.0;
 
                 for (int ch = 0; ch < 2; ++ch)
-                    level = juce::jmax (level, (double) std::abs (fromKey ? (i < 2048 ? key.getSample (ch, i) : 0.0f) : input.getSample (ch, i)));
+                    level = torq::jmax (level, (double) std::abs (fromKey ? (i < 2048 ? key.getSample (ch, i) : 0.0f) : input.getSample (ch, i)));
 
                 const auto factor = core.next (level);
 
@@ -263,13 +263,13 @@ void runSidechainTests()
         const auto keyedOut = slice (b, 0, 4096);
         const auto keyedSame = same (keyedOut, expect (true));
         const auto mainRms = [&input] (int from) { return input.getRMSLevel (0, from, 1024); };
-        const auto reductionDb = juce::Decibels::gainToDecibels (keyedOut.getRMSLevel (0, 1024, 1024) / mainRms (1024));
-        const auto afterDb = juce::Decibels::gainToDecibels (keyedOut.getRMSLevel (0, 3072, 1024) / mainRms (3072));
+        const auto reductionDb = torq::Decibels::gainToDecibels (keyedOut.getRMSLevel (0, 1024, 1024) / mainRms (1024));
+        const auto afterDb = torq::Decibels::gainToDecibels (keyedOut.getRMSLevel (0, 3072, 1024) / mainRms (3072));
         run (false);
         const auto ownSame = same (slice (b, 0, 4096), expect (false));
         check (keyedSame && ownSame && reductionDb < -15.0f && afterDb > -0.5f,
-               "compressor: with Sidechain on it follows the key, frame for frame as Dynamics gives (" + juce::String (reductionDb, 1)
-                   + " dB while the key plays, " + juce::String (afterDb, 2) + " dB after), and off its own input");
+               "compressor: with Sidechain on it follows the key, frame for frame as Dynamics gives (" + torq::String (reductionDb, 1)
+                   + " dB while the key plays, " + torq::String (afterDb, 2) + " dB after), and off its own input");
 
         // Without its sidechain bus turned on (a rack, or offline), Sidechain on hears silence there.
         BuiltInEffects::CompressorProcessor plain;
@@ -311,7 +311,7 @@ void runSidechainTests()
 
         for (int i = 0; i < length; ++i)
         {
-            const auto factor = core.next (juce::jmax (std::abs (key.getSample (0, i)), std::abs (key.getSample (1, i))));
+            const auto factor = core.next (torq::jmax (std::abs (key.getSample (0, i)), std::abs (key.getSample (1, i))));
 
             for (int ch = 0; ch < 2; ++ch)
                 expected.addSample (ch, i, (float) (lDry.getSample (ch, i) * factor) * gain (-1.5f));
@@ -319,7 +319,7 @@ void runSidechainTests()
 
         const auto w = worst (mixed, expected);
         check (w < 1.0e-6f, "compressor: on a session track keyed by another, it comes down with the key's level, as worked out by hand (worst "
-                                + juce::String (w, 9) + ")");
+                                + torq::String (w, 9) + ")");
     }
 
     // Edits: no loops, through ducking too; keys are tracks; deleting the key; files.
@@ -341,9 +341,9 @@ void runSidechainTests()
         const auto chain = s.listensTo (*s.findTrack (y), k) && ! s.listensTo (*s.findTrack (k), y);
 
         // Session files keep them, by the key's place.
-        auto dir = juce::File::createTempFile ("sidechain");
+        auto dir = torq::File::createTempFile ("sidechain");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
         auto noClips = s;
 
@@ -393,7 +393,7 @@ void runSidechainTests()
         const auto* copy = frozen.findTrack (s.tracks[0].id);
         check (frozen.tracks.size() == 2 && copy != nullptr && copy->deviceOutput == 0 && copy->sends.empty() && wb < 1.0e-6f && wf < 1.0e-6f,
                "sidechain: a bounce and a freeze of the listener hear its key (brought along, playing out of an interface pair so it isn't "
-               "in the render), 300 and 64 frames of latency lined up (worst " + juce::String (juce::jmax (wb, wf), 9) + ")");
+               "in the render), 300 and 64 frames of latency lined up (worst " + torq::String (torq::jmax (wb, wf), 9) + ")");
 
         // A ducked track's bounce ducks too: it is what the track plays in the session.
         auto d = keyed();
@@ -407,6 +407,6 @@ void runSidechainTests()
         const auto wd = worst (bounced, inMix);
         const auto undAlone = alone (d, 1);
         check (wd < 1.0e-6f && worst (bounced, undAlone) > 0.01f,
-               "bounce: a ducked track's bounce ducks under its key as in the session (worst " + juce::String (wd, 9) + ")");
+               "bounce: a ducked track's bounce ducks under its key as in the session (worst " + torq::String (wd, 9) + ")");
     }
 }

@@ -472,6 +472,26 @@ table.facts td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .demo dt { color: var(--dim); font-weight: 600; }
 .demo dd { margin: 0; }
 .note { border-left: 3px solid var(--warn); background: var(--panel); padding: 12px 16px; margin: 16px 0 0; font-size: 14.5px; border-radius: 0 10px 10px 0; max-width: 900px; }
+.raw-notice {
+  margin: 20px 0 0;
+  padding: 14px 18px;
+  max-width: 820px;
+  border: 1.5px solid var(--warn);
+  border-left: 5px solid var(--warn);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(244, 202, 83, 0.12), rgba(255, 92, 31, 0.08));
+  color: var(--strong);
+  font-size: 14.5px;
+  line-height: 1.52;
+  text-align: left;
+}
+.raw-notice strong { color: var(--warn); }
+@media (prefers-color-scheme: light) {
+  .raw-notice {
+    background: linear-gradient(135deg, rgba(217, 119, 6, 0.10), rgba(217, 72, 15, 0.06));
+  }
+  .raw-notice strong { color: var(--warn); }
+}
 blockquote.said { margin: 14px 0 0; padding: 14px 18px; border-left: 3px solid var(--brand); background: var(--panel); border-radius: 0 10px 10px 0; font-size: 14.5px; }
 blockquote.said p { margin: 0; }
 blockquote.said footer { margin-top: 8px; color: var(--dim); font-size: 13px; }

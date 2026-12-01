@@ -9,6 +9,7 @@
 #include "WaveTables.h"
 #include "SequenceLibrary.h"
 #include "FactorySampleData.h"
+#include <tq/Deflate.h>
 #include "FactoryRenames.h"
 #include "Session.h"
 
@@ -74,7 +75,7 @@ namespace
                         const auto t = (double) (j - bank.half + 1) - (double) p / phases;
                         const auto across = t / bank.half;
                         const auto window = std::abs (across) >= 1.0 ? 0.0 : bessel0 (beta * std::sqrt (1.0 - across * across)) / norm;
-                        const auto x = juce::MathConstants<double>::pi * cutoff * t;
+                        const auto x = torq::MathConstants<double>::pi * cutoff * t;
                         exact[(size_t) j] = (std::abs (x) < 1.0e-9 ? 1.0 : std::sin (x) / x) * cutoff * window;
                         sum += exact[(size_t) j];
                     }
@@ -93,7 +94,7 @@ namespace
 
     int bankFor (double ratio)
     {
-        return ratio <= 1.0 ? 0 : juce::jlimit (0, numBanks - 1, (int) std::ceil (banksPerOctave * std::log2 (ratio) - 1.0e-9));
+        return ratio <= 1.0 ? 0 : torq::jlimit (0, numBanks - 1, (int) std::ceil (banksPerOctave * std::log2 (ratio) - 1.0e-9));
     }
 
     /** The windowed sum of `count` frames starting at x, for a place `fraction` of the way from
@@ -114,22 +115,22 @@ namespace
         return sum;
     }
 
-    float gainOf (float db)                  { return juce::Decibels::decibelsToGain (db, -200.0f); }
+    float gainOf (float db)                  { return torq::Decibels::decibelsToGain (db, -200.0f); }
 
     /** Left and right gains for a place from -1 (left) to 1 (right): equal power, 1 each in the middle. */
     std::pair<float, float> panned (float place)
     {
-        const auto angle = (juce::jlimit (-1.0f, 1.0f, place) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-        return { std::cos (angle) * juce::MathConstants<float>::sqrt2, std::sin (angle) * juce::MathConstants<float>::sqrt2 };
+        const auto angle = (torq::jlimit (-1.0f, 1.0f, place) + 1.0f) * torq::MathConstants<float>::pi * 0.25f;
+        return { std::cos (angle) * torq::MathConstants<float>::sqrt2, std::sin (angle) * torq::MathConstants<float>::sqrt2 };
     }
 
     /** What a level falling to 60 dB down over `ms` is multiplied by each sample. */
     float fallOver (float ms, double rate)
     {
-        return (float) std::exp (-6.907755 / juce::jmax (1.0, (double) ms * 0.001 * rate));
+        return (float) std::exp (-6.907755 / torq::jmax (1.0, (double) ms * 0.001 * rate));
     }
 
-    juce::uint32 hashed (juce::uint32 x)
+    torq::uint32 hashed (torq::uint32 x)
     {
         x ^= x >> 16;
         x *= 0x7feb352du;
@@ -212,34 +213,34 @@ namespace
 }
 
 //==============================================================================
-juce::Range<juce::int64> Zone::span() const
+torq::Range<torq::int64> Zone::span() const
 {
     if (sample == nullptr)
         return {};
 
-    const auto frames = (juce::int64) sample->getNumFrames();
-    const auto first = juce::jlimit ((juce::int64) 0, frames, start);
-    const auto last = end < 0 ? frames : juce::jlimit (first, frames, end);
+    const auto frames = (torq::int64) sample->getNumFrames();
+    const auto first = torq::jlimit ((torq::int64) 0, frames, start);
+    const auto last = end < 0 ? frames : torq::jlimit (first, frames, end);
     return { first, last };
 }
 
-juce::StringArray filterNames()             { return { "Off", "Low-pass 12", "Low-pass 24", "Band-pass", "High-pass" }; }
-juce::StringArray lfoShapeNames()           { return { "Sine", "Triangle", "Saw", "Square", "Random" }; }
-juce::StringArray lfoSyncNames()            { return { "Off", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }; }
+torq::StringArray filterNames()             { return { "Off", "Low-pass 12", "Low-pass 24", "Band-pass", "High-pass" }; }
+torq::StringArray lfoShapeNames()           { return { "Sine", "Triangle", "Saw", "Square", "Random" }; }
+torq::StringArray lfoSyncNames()            { return { "Off", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }; }
 
 double lfoSyncBeats (int index)
 {
     static constexpr double beats[] = { 0.0, 8.0, 4.0, 2.0, 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
-    return beats[juce::jlimit (0, (int) std::size (beats) - 1, index)];
+    return beats[torq::jlimit (0, (int) std::size (beats) - 1, index)];
 }
 
-SamplePtr makeSample (const juce::AudioBuffer<float>& audio, double rate, const juce::String& name, const Markers& markers)
+SamplePtr makeSample (const torq::AudioBuffer<float>& audio, double rate, const torq::String& name, const Markers& markers)
 {
     if (audio.getNumChannels() < 1 || audio.getNumSamples() < 1 || rate <= 0.0)
         return {};
 
     auto made = std::make_shared<Sample>();
-    const auto channels = juce::jmin (2, audio.getNumChannels());
+    const auto channels = torq::jmin (2, audio.getNumChannels());
     made->audio.setSize (channels, audio.getNumSamples());
 
     for (int c = 0; c < channels; ++c)
@@ -251,7 +252,7 @@ SamplePtr makeSample (const juce::AudioBuffer<float>& audio, double rate, const 
     return made;
 }
 
-SamplePtr loadSample (const juce::File& file, juce::AudioFormatManager& formats, juce::String& error)
+SamplePtr loadSample (const torq::File& file, torq::AudioFormatManager& formats, torq::String& error)
 {
     if (! file.existsAsFile())
     {
@@ -276,7 +277,7 @@ SamplePtr loadSample (const juce::File& file, juce::AudioFormatManager& formats,
     }
 
     auto made = std::make_shared<Sample>();
-    made->audio.setSize (juce::jmin (2, loaded.snapshot->getNumChannels()), (int) frames);
+    made->audio.setSize (torq::jmin (2, loaded.snapshot->getNumChannels()), (int) frames);
     loaded.snapshot->read (made->audio, 0, 0, (int) frames);
     made->rate = loaded.sampleRate;
     made->name = file.getFileNameWithoutExtension();
@@ -285,14 +286,14 @@ SamplePtr loadSample (const juce::File& file, juce::AudioFormatManager& formats,
 
     // A WAV file's sampler chunk: the key it was recorded at and its first loop.
     if (file.hasFileExtension ("wav;wave;bwf"))
-        if (std::unique_ptr<juce::AudioFormatReader> reader { formats.createReaderFor (file) })
+        if (std::unique_ptr<torq::AudioFormatReader> reader { formats.createReaderFor (file) })
         {
             const auto& values = reader->metadataValues;
 
             if (values.containsKey ("MidiUnityNote"))
             {
-                made->fileRoot = juce::jlimit (0, 127, values["MidiUnityNote"].getIntValue());
-                made->fileTune = -100.0f * (float) ((double) (juce::uint32) values["MidiPitchFraction"].getLargeIntValue() / 4294967296.0);
+                made->fileRoot = torq::jlimit (0, 127, values["MidiUnityNote"].getIntValue());
+                made->fileTune = -100.0f * (float) ((double) (torq::uint32) values["MidiPitchFraction"].getLargeIntValue() / 4294967296.0);
 
                 if (values["NumSampleLoops"].getIntValue() > 0)
                 {
@@ -311,7 +312,7 @@ SamplePtr loadSample (const juce::File& file, juce::AudioFormatManager& formats,
     return made;
 }
 
-ProgramPtr makeProgram (std::vector<Zone> zones, juce::uint32 generation)
+ProgramPtr makeProgram (std::vector<Zone> zones, torq::uint32 generation)
 {
     if ((int) zones.size() > maxZones)
         zones.resize ((size_t) maxZones);
@@ -335,8 +336,8 @@ ProgramPtr makeProgram (std::vector<Zone> zones, juce::uint32 generation)
             continue;
 
         // The loop, held to the part, in frames along the way the part plays.
-        const auto from = juce::jlimit (p.first, p.last, z.loopStart);
-        const auto to = z.loopEnd < 0 ? p.last : juce::jlimit (from, p.last, z.loopEnd);
+        const auto from = torq::jlimit (p.first, p.last, z.loopStart);
+        const auto to = z.loopEnd < 0 ? p.last : torq::jlimit (from, p.last, z.loopEnd);
         p.loopStart = z.reverse ? p.last - to : from - p.first;
         p.loopEnd = z.reverse ? p.last - from : to - p.first;
         const auto length = p.loopEnd - p.loopStart;
@@ -352,7 +353,7 @@ ProgramPtr makeProgram (std::vector<Zone> zones, juce::uint32 generation)
 
         // A forward loop's turn: its last frames crossfaded into the frames before its start, as
         // Crossfade Loop does, so going from its end back to its start carries on as the sound did.
-        p.fade = juce::jlimit ((juce::int64) 0, juce::jmin (p.loopStart, length / 2), (juce::int64) std::llround (z.crossfade * 0.001 * z.sample->rate));
+        p.fade = torq::jlimit ((torq::int64) 0, torq::jmin (p.loopStart, length / 2), (torq::int64) std::llround (z.crossfade * 0.001 * z.sample->rate));
 
         if (p.fade <= 0)
             continue;
@@ -363,9 +364,9 @@ ProgramPtr makeProgram (std::vector<Zone> zones, juce::uint32 generation)
         for (int ch = 0; ch < audio.getNumChannels(); ++ch)
         {
             const auto* x = audio.getReadPointer (ch);
-            auto at = [&] (juce::int64 along)    { return x[z.reverse ? p.last - 1 - along : p.first + along]; };
+            auto at = [&] (torq::int64 along)    { return x[z.reverse ? p.last - 1 - along : p.first + along]; };
 
-            for (juce::int64 n = 0; n < p.fade; ++n)
+            for (torq::int64 n = 0; n < p.fade; ++n)
             {
                 const auto in = FadeShapes::level (FadeShape::equalPower, n + 1, p.fade);
                 const auto out = FadeShapes::level (FadeShape::equalPower, p.fade - 1 - n, p.fade);
@@ -386,14 +387,14 @@ namespace
         struct Held
         {
             std::weak_ptr<const Sample> sample;
-            juce::Time changed;
-            juce::int64 size = 0;
+            torq::Time changed;
+            torq::int64 size = 0;
         };
 
-        juce::CriticalSection lock;
-        std::map<juce::String, Held> held;
-        juce::AudioFormatManager formats;
-        juce::File sessionFolder, savingInto, factory;
+        torq::CriticalSection lock;
+        std::map<torq::String, Held> held;
+        torq::AudioFormatManager formats;
+        torq::File sessionFolder, savingInto, factory;
 
         Store()     { AudioFileIO::registerFormats (formats); }
     };
@@ -405,10 +406,10 @@ namespace
     }
 }
 
-SamplePtr sharedSample (const juce::File& file, juce::String& error)
+SamplePtr sharedSample (const torq::File& file, torq::String& error)
 {
     auto& s = store();
-    const juce::ScopedLock sl (s.lock);
+    const torq::ScopedLock sl (s.lock);
     const auto key = file.getFullPathName();
 
     if (const auto found = s.held.find (key); found != s.held.end())
@@ -421,11 +422,11 @@ SamplePtr sharedSample (const juce::File& file, juce::String& error)
 
     // Its length, before any of it is read.
     if (file.existsAsFile())
-        if (std::unique_ptr<juce::AudioFormatReader> reader { s.formats.createReaderFor (file) })
+        if (std::unique_ptr<torq::AudioFormatReader> reader { s.formats.createReaderFor (file) })
             if (reader->sampleRate > 0.0 && (double) reader->lengthInSamples / reader->sampleRate > longestSampleSeconds)
             {
-                error = file.getFileName() + " is " + juce::String (juce::roundToInt ((double) reader->lengthInSamples / reader->sampleRate / 60.0))
-                        + " minutes long. A sample can be up to " + juce::String (juce::roundToInt (longestSampleSeconds / 60.0)) + " minutes: samples are held in memory, not played from disk.";
+                error = file.getFileName() + " is " + torq::String (torq::roundToInt ((double) reader->lengthInSamples / reader->sampleRate / 60.0))
+                        + " minutes long. A sample can be up to " + torq::String (torq::roundToInt (longestSampleSeconds / 60.0)) + " minutes: samples are held in memory, not played from disk.";
                 return {};
             }
 
@@ -433,7 +434,7 @@ SamplePtr sharedSample (const juce::File& file, juce::String& error)
 
     if (sample != nullptr && (double) sample->getNumFrames() / sample->rate > longestSampleSeconds)
     {
-        error = file.getFileName() + " is longer than " + juce::String (juce::roundToInt (longestSampleSeconds / 60.0)) + " minutes, the most a sample can be.";
+        error = file.getFileName() + " is longer than " + torq::String (torq::roundToInt (longestSampleSeconds / 60.0)) + " minutes, the most a sample can be.";
         return {};
     }
 
@@ -452,7 +453,7 @@ SamplePtr warpSample (const Sample& src, double speedRatio)
     if (src.getNumFrames() <= 0 || src.rate <= 0.0 || speedRatio <= 0.0)
         return nullptr;
 
-    const auto lengthRatio = juce::jlimit (TimeStretch::shortest, TimeStretch::longest, 1.0 / speedRatio);
+    const auto lengthRatio = torq::jlimit (TimeStretch::shortest, TimeStretch::longest, 1.0 / speedRatio);
     auto stretched = TimeStretch::stretch (src.audio, lengthRatio, src.rate, {}, TimeStretch::Method::signalsmith);
     if (stretched.getNumSamples() <= 0)
         return nullptr;
@@ -467,14 +468,14 @@ SamplePtr warpSample (const Sample& src, double speedRatio)
     return out;
 }
 
-juce::File samplesFolder()
+torq::File samplesFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Samples");
+    return torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Samples");
 }
 
-juce::File writeSample (const juce::AudioBuffer<float>& audio, double rate, const juce::String& name, const Markers& markers, juce::String& error, juce::File folder)
+torq::File writeSample (const torq::AudioBuffer<float>& audio, double rate, const torq::String& name, const Markers& markers, torq::String& error, torq::File folder)
 {
-    if (folder == juce::File())
+    if (folder == torq::File())
         folder = samplesFolder();
 
     if (audio.getNumChannels() < 1 || audio.getNumSamples() < 1 || rate <= 0.0)
@@ -489,17 +490,17 @@ juce::File writeSample (const juce::AudioBuffer<float>& audio, double rate, cons
         return {};
     }
 
-    const auto base = juce::File::createLegalFileName (name.trim()).isNotEmpty() ? juce::File::createLegalFileName (name.trim()) : juce::String ("Sample");
+    const auto base = torq::File::createLegalFileName (name.trim()).isNotEmpty() ? torq::File::createLegalFileName (name.trim()) : torq::String ("Sample");
     auto file = folder.getChildFile (base + ".wav");
 
     for (int n = 2; file.exists(); ++n)
-        file = folder.getChildFile (base + " " + juce::String (n) + ".wav");
+        file = folder.getChildFile (base + " " + torq::String (n) + ".wav");
 
-    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
-    const auto options = juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
-                             .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)
+    std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::FileOutputStream> (file);
+    const auto options = torq::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
+                             .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint)
                              .withMetadataValues (MarkerEdits::toMetadata (markers));
-    auto writer = juce::WavAudioFormat().createWriterFor (stream, options);
+    auto writer = torq::WavAudioFormat().createWriterFor (stream, options);
 
     if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))
     {
@@ -512,63 +513,65 @@ juce::File writeSample (const juce::AudioBuffer<float>& audio, double rate, cons
     return file;
 }
 
-juce::File factoryFolder()
+torq::File factoryFolder()
 {
     {
-        const juce::ScopedLock sl (store().lock);
+        const torq::ScopedLock sl (store().lock);
 
-        if (store().factory != juce::File())
+        if (store().factory != torq::File())
             return store().factory;
     }
 
     // One folder for each set of samples shipped, named for its contents, as the factory sequences have.
     static const auto set = []
     {
-        juce::uint64 h = 14695981039346656037ull;   // FNV-1a over the zip
+        torq::uint64 h = 14695981039346656037ull;   // FNV-1a over the zip
 
         for (int i = 0; i < FactorySampleData::factorysamples_zipSize; ++i)
-            h = (h ^ (juce::uint8) FactorySampleData::factorysamples_zip[i]) * 1099511628211ull;
+            h = (h ^ (torq::uint8) FactorySampleData::factorysamples_zip[i]) * 1099511628211ull;
 
-        return juce::String::toHexString ((juce::int64) h);
+        return torq::String::toHexString ((torq::int64) h);
     }();
 
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Factory Samples").getChildFile (set);
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Factory Samples").getChildFile (set);
 }
 
-void setFactoryFolder (const juce::File& folder)
+void setFactoryFolder (const torq::File& folder)
 {
-    const juce::ScopedLock sl (store().lock);
+    const torq::ScopedLock sl (store().lock);
     store().factory = folder;
 }
 
-juce::String unpackFactorySamples()
+torq::String unpackFactorySamples()
 {
     {
         // A folder put elsewhere is its owner's: never emptied and filled from here.
-        const juce::ScopedLock sl (store().lock);
+        const torq::ScopedLock sl (store().lock);
 
-        if (store().factory != juce::File())
+        if (store().factory != torq::File())
             return {};
     }
 
     return SequenceLibrary::unpackPresets (FactorySampleData::factorysamples_zip, (size_t) FactorySampleData::factorysamples_zipSize, factoryFolder());
 }
 
-juce::String unpackFactorySamples (const juce::File& into)
+torq::String unpackFactorySamples (const torq::File& into)
 {
     // Only this folder is touched: nothing beside it (the app's own folder, above, also clears
     // away the sets earlier versions shipped, which a folder of the caller's has none of).
     if (! into.createDirectory())
         return "The samples' folder could not be made: " + into.getFullPathName();
 
-    juce::MemoryInputStream stream (FactorySampleData::factorysamples_zip, (size_t) FactorySampleData::factorysamples_zipSize, false);
-    juce::ZipFile archive (stream);
+    std::string zipError;
+    const auto archive = tq::ZipArchive::open ({ reinterpret_cast<const uint8_t*> (FactorySampleData::factorysamples_zip),
+                                                 (size_t) FactorySampleData::factorysamples_zipSize }, &zipError);
 
-    if (archive.getNumEntries() == 0)
+    if (! archive || archive->entries().empty())
         return "The samples the app ships could not be read.";
 
-    const auto result = archive.uncompressTo (into, true);
-    return result.failed() ? "The samples could not be unpacked: " + result.getErrorMessage() : juce::String();
+    return archive->extractToDirectory (into.getFullPathName().toStdString(), true, &zipError)
+               ? torq::String()
+               : torq::String ("The samples could not be unpacked: ") + torq::String (zipError);
 }
 
 namespace
@@ -576,65 +579,65 @@ namespace
     constexpr const char* factoryPrefix = "factory:";
 
     /** A zone's file as the state names it: a factory sample by its place among them. */
-    juce::String pathFor (const juce::File& file)
+    torq::String pathFor (const torq::File& file)
     {
         const auto factory = factoryFolder();
         return file.isAChildOf (factory) ? factoryPrefix + file.getRelativePathFrom (factory).replaceCharacter ('\\', '/') : file.getFullPathName();
     }
 
-    juce::File fileFor (const juce::String& path)
+    torq::File fileFor (const torq::String& path)
     {
         // A factory sample by its place among them, as it is named now.
         return path.startsWith (factoryPrefix) ? factoryFolder().getChildFile (FactoryRenames::now (FactoryRenames::samplerFiles, path.fromFirstOccurrenceOf (factoryPrefix, false, false)))
-                                               : juce::File (path);
+                                               : torq::File (path);
     }
 }
 
-void setSessionFolder (const juce::File& folder)
+void setSessionFolder (const torq::File& folder)
 {
-    const juce::ScopedLock sl (store().lock);
+    const torq::ScopedLock sl (store().lock);
     store().sessionFolder = folder;
 }
 
-juce::File getSessionFolder()
+torq::File getSessionFolder()
 {
-    const juce::ScopedLock sl (store().lock);
+    const torq::ScopedLock sl (store().lock);
     return store().sessionFolder;
 }
 
-SavingInto::SavingInto (const juce::File& sessionFolder)
+SavingInto::SavingInto (const torq::File& sessionFolder)
 {
-    const juce::ScopedLock sl (store().lock);
+    const torq::ScopedLock sl (store().lock);
     before = store().savingInto;
     store().savingInto = sessionFolder;
 }
 
 SavingInto::~SavingInto()
 {
-    const juce::ScopedLock sl (store().lock);
+    const torq::ScopedLock sl (store().lock);
     store().savingInto = before;
 }
 
-void nameFile (juce::XmlElement& e, const juce::File& file)
+void nameFile (torq::XmlElement& e, const torq::File& file)
 {
-    const auto saving = [] { const juce::ScopedLock sl (store().lock); return store().savingInto; }();
-    const auto path = file != juce::File() ? pathFor (file) : juce::String();
+    const auto saving = [] { const torq::ScopedLock sl (store().lock); return store().savingInto; }();
+    const auto path = file != torq::File() ? pathFor (file) : torq::String();
     e.setAttribute ("file", path);
 
-    if (saving != juce::File() && file != juce::File() && ! path.startsWith (factoryPrefix))
+    if (saving != torq::File() && file != torq::File() && ! path.startsWith (factoryPrefix))
         e.setAttribute ("relative", file.getRelativePathFrom (saving));
 }
 
-juce::File findFile (const juce::XmlElement& e, const juce::File& beside)
+torq::File findFile (const torq::XmlElement& e, const torq::File& beside)
 {
     auto path = e.getStringAttribute ("file");
 
     if (path.isEmpty())
         return {};
 
-    const auto folder = beside != juce::File() ? beside : getSessionFolder();
+    const auto folder = beside != torq::File() ? beside : getSessionFolder();
 
-    if (const auto relative = e.getStringAttribute ("relative"); relative.isNotEmpty() && folder != juce::File())
+    if (const auto relative = e.getStringAttribute ("relative"); relative.isNotEmpty() && folder != torq::File())
         if (const auto there = folder.getChildFile (relative); there.existsAsFile())
             path = there.getFullPathName();
 
@@ -644,8 +647,8 @@ juce::File findFile (const juce::XmlElement& e, const juce::File& beside)
     return fileFor (path);
 }
 
-juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionFolder, const juce::File& folder,
-                           std::vector<std::pair<juce::File, juce::File>>& copies, juce::StringArray& missing)
+torq::String collectFiles (torq::XmlElement& effects, const torq::File& sessionFolder, const torq::File& folder,
+                           std::vector<std::pair<torq::File, torq::File>>& copies, torq::StringArray& missing)
 {
     for (auto* slot : effects.getChildWithTagNameIterator ("SLOT"))
     {
@@ -660,15 +663,15 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
         if (! sampler && plugin->getStringAttribute ("file") != BuiltInEffects::basicDrumsId)
             continue;
 
-        juce::MemoryBlock block;
+        torq::MemoryBlock block;
 
         if (! block.fromBase64Encoding (stateXml->getAllSubText()))
             continue;
 
-        auto state = juce::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
+        auto state = torq::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
 
         // A sampler's zones, or a drum machine's layers on its pads: each names a file.
-        std::vector<juce::XmlElement*> named;
+        std::vector<torq::XmlElement*> named;
 
         if (auto* zones = state != nullptr && sampler ? state->getChildByName ("ZONES") : nullptr)
             for (auto* zone : zones->getChildWithTagNameIterator ("ZONE"))
@@ -689,7 +692,7 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
             if (path.isEmpty() || path.startsWith (factoryPrefix))    // a factory sample is on every computer
                 continue;
 
-            const juce::File from (path);
+            const torq::File from (path);
 
             if (! from.existsAsFile())
             {
@@ -697,13 +700,13 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
                 continue;
             }
 
-            juce::File to;
+            torq::File to;
 
             for (auto& [was, now] : copies)
                 if (was == from)
                     to = now;
 
-            if (to == juce::File())
+            if (to == torq::File())
             {
                 if (from.isAChildOf (folder))
                 {
@@ -711,7 +714,7 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
                 }
                 else
                 {
-                    auto taken = [&] (const juce::File& f)
+                    auto taken = [&] (const torq::File& f)
                     {
                         return f.exists() || std::any_of (copies.begin(), copies.end(), [&f] (const auto& c) { return c.second == f; });
                     };
@@ -719,7 +722,7 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
                     to = folder.getChildFile (from.getFileName());
 
                     for (int n = 2; taken (to); ++n)
-                        to = folder.getChildFile (from.getFileNameWithoutExtension() + " " + juce::String (n) + from.getFileExtension());
+                        to = folder.getChildFile (from.getFileNameWithoutExtension() + " " + torq::String (n) + from.getFileExtension());
 
                     if (! folder.createDirectory())
                         return "Could not make the folder " + folder.getFullPathName();
@@ -735,8 +738,8 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
             zone->setAttribute ("relative", to.getRelativePathFrom (sessionFolder));
         }
 
-        juce::MemoryBlock rewritten;
-        juce::AudioProcessor::copyXmlToBinary (*state, rewritten);
+        torq::MemoryBlock rewritten;
+        torq::AudioProcessor::copyXmlToBinary (*state, rewritten);
         stateXml->deleteAllTextElements();
         stateXml->addTextElement (rewritten.toBase64Encoding());
     }
@@ -745,13 +748,13 @@ juce::String collectFiles (juce::XmlElement& effects, const juce::File& sessionF
 }
 
 //==============================================================================
-Pitch findPitch (const Sample& sample, juce::Range<juce::int64> part)
+Pitch findPitch (const Sample& sample, torq::Range<torq::int64> part)
 {
-    const auto frames = (juce::int64) sample.getNumFrames();
-    part = part.isEmpty() ? juce::Range<juce::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
-    const auto skip = (juce::int64) (0.02 * sample.rate), most = (juce::int64) (0.5 * sample.rate);
+    const auto frames = (torq::int64) sample.getNumFrames();
+    part = part.isEmpty() ? torq::Range<torq::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
+    const auto skip = (torq::int64) (0.02 * sample.rate), most = (torq::int64) (0.5 * sample.rate);
     const auto from = part.getLength() > skip + most / 4 ? part.getStart() + skip : part.getStart();
-    const auto count = (int) juce::jmin (most, part.getEnd() - from);
+    const auto count = (int) torq::jmin (most, part.getEnd() - from);
     Pitch pitch;
 
     if (count < 256)
@@ -760,7 +763,7 @@ Pitch findPitch (const Sample& sample, juce::Range<juce::int64> part)
     std::vector<float> mono ((size_t) count, 0.0f);
 
     for (int c = 0; c < sample.audio.getNumChannels(); ++c)
-        juce::FloatVectorOperations::add (mono.data(), sample.audio.getReadPointer (c, (int) from), count);
+        torq::FloatVectorOperations::add (mono.data(), sample.audio.getReadPointer (c, (int) from), count);
 
     pitch.hz = WaveTables::findPitch (mono.data(), count, sample.rate);
 
@@ -769,15 +772,15 @@ Pitch findPitch (const Sample& sample, juce::Range<juce::int64> part)
 
     const auto note = 69.0 + 12.0 * std::log2 (pitch.hz / 440.0);
     pitch.found = true;
-    pitch.root = juce::jlimit (0, 127, juce::roundToInt (note));
-    pitch.tune = (float) juce::jlimit (-100.0, 100.0, 100.0 * ((double) pitch.root - note));
+    pitch.root = torq::jlimit (0, 127, torq::roundToInt (note));
+    pitch.tune = (float) torq::jlimit (-100.0, 100.0, 100.0 * ((double) pitch.root - note));
     return pitch;
 }
 
-LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double hz)
+LoopFound findLoop (const Sample& sample, torq::Range<torq::int64> part, double hz)
 {
-    const auto frames = (juce::int64) sample.getNumFrames();
-    part = part.isEmpty() ? juce::Range<juce::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
+    const auto frames = (torq::int64) sample.getNumFrames();
+    part = part.isEmpty() ? torq::Range<torq::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
     LoopFound loop;
 
     if ((double) part.getLength() < 0.2 * sample.rate)
@@ -787,7 +790,7 @@ LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double 
     std::vector<float> x ((size_t) length, 0.0f);
 
     for (int c = 0; c < sample.audio.getNumChannels(); ++c)
-        juce::FloatVectorOperations::add (x.data(), sample.audio.getReadPointer (c, first), length);
+        torq::FloatVectorOperations::add (x.data(), sample.audio.getReadPointer (c, first), length);
 
     const auto period = hz > 0.0 ? sample.rate / hz : 0.0;
 
@@ -795,15 +798,15 @@ LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double 
     {
         // No pitch to line up: the later part of the sound, its end fading into what comes before it.
         loop.found = true;
-        loop.start = first + (juce::int64) (0.4 * length);
-        loop.end = first + (juce::int64) (0.95 * length);
-        loop.crossfade = (float) juce::jmin (250.0, 1000.0 * 0.25 * (double) (loop.end - loop.start) / sample.rate);
+        loop.start = first + (torq::int64) (0.4 * length);
+        loop.end = first + (torq::int64) (0.95 * length);
+        loop.crossfade = (float) torq::jmin (250.0, 1000.0 * 0.25 * (double) (loop.end - loop.start) / sample.rate);
         return loop;
     }
 
     // The held part: from a little after the loudest moment (and no earlier than a quarter of the way in)
     // to a little before the end.
-    const auto window = juce::jmax (64, (int) (0.02 * sample.rate));
+    const auto window = torq::jmax (64, (int) (0.02 * sample.rate));
     auto loudestAt = 0;
     auto loudest = 0.0;
 
@@ -823,8 +826,8 @@ LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double 
 
     const auto reach = (int) std::ceil (2.0 * period);       // how far either side of the two places is compared
     // (A sound that goes on swelling is loudest late: the loop still starts no later than half way.)
-    const auto from = juce::jmax (length / 4, juce::jmin (length / 2, loudestAt + (int) (0.05 * sample.rate)), reach + 1);
-    const auto to = length - juce::jmax (reach + 1, length / 20);
+    const auto from = torq::jmax (length / 4, torq::jmin (length / 2, loudestAt + (int) (0.05 * sample.rate)), reach + 1);
+    const auto to = length - torq::jmax (reach + 1, length / 20);
 
     if (to - from < (int) (4.0 * period))
         return loop;
@@ -853,10 +856,10 @@ LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double 
         const auto start = from + (int) ((to - from) * 0.5 * step / 16.0);
         const auto cycles = (int) ((to - start) / period);
 
-        for (int n = cycles; n >= juce::jmax (2, cycles / 2); n -= juce::jmax (1, cycles / 24))
+        for (int n = cycles; n >= torq::jmax (2, cycles / 2); n -= torq::jmax (1, cycles / 24))
         {
             const auto centre = start + (int) std::lround (n * period);
-            const auto slack = juce::jmax (1, (int) (period / 8.0));
+            const auto slack = torq::jmax (1, (int) (period / 8.0));
 
             for (int end = centre - slack; end <= centre + slack; ++end)
             {
@@ -892,24 +895,24 @@ LoopFound findLoop (const Sample& sample, juce::Range<juce::int64> part, double 
     loop.found = end - start >= 4;
     loop.start = first + start;
     loop.end = first + end;
-    loop.crossfade = (float) juce::jmin (20.0, 1000.0 * (double) start / sample.rate, 1000.0 * 0.25 * (double) (end - start) / sample.rate);
+    loop.crossfade = (float) torq::jmin (20.0, 1000.0 * (double) start / sample.rate, 1000.0 * 0.25 * (double) (end - start) / sample.rate);
     return loop;
 }
 
 //==============================================================================
-juce::StringArray sliceSourceNames()        { return { "Markers", "Regions", "Hits", "Equal Parts" }; }
+torq::StringArray sliceSourceNames()        { return { "Markers", "Regions", "Hits", "Equal Parts" }; }
 
-std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> part, const Slicing& how)
+std::vector<Slice> findSlices (const Sample& sample, torq::Range<torq::int64> part, const Slicing& how)
 {
-    const auto frames = (juce::int64) sample.getNumFrames();
-    part = part.isEmpty() ? juce::Range<juce::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
+    const auto frames = (torq::int64) sample.getNumFrames();
+    part = part.isEmpty() ? torq::Range<torq::int64> (0, frames) : part.getIntersectionWith ({ 0, frames });
     std::vector<Slice> slices;
 
     if (part.isEmpty())
         return slices;
 
     // Pieces from cuts: each from one cut to the next, the last to the part's end.
-    auto between = [&] (const std::vector<std::pair<juce::int64, juce::String>>& cuts)
+    auto between = [&] (const std::vector<std::pair<torq::int64, torq::String>>& cuts)
     {
         for (size_t i = 0; i < cuts.size() && (int) slices.size() < maxSlices; ++i)
         {
@@ -924,7 +927,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
     {
         case SliceSource::markers:
         {
-            std::vector<std::pair<juce::int64, juce::String>> cuts;
+            std::vector<std::pair<torq::int64, torq::String>> cuts;
 
             for (auto& m : sample.markers)
                 if (! m.isRegion() && m.start >= part.getStart() && m.start < part.getEnd())
@@ -938,7 +941,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
 
             for (size_t i = 0; i < cuts.size(); ++i)
                 if (cuts[i].second.isEmpty())
-                    cuts[i].second = "Slice " + juce::String (i + 1);
+                    cuts[i].second = "Slice " + torq::String (i + 1);
 
             between (cuts);
             break;
@@ -948,7 +951,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
         {
             for (auto& m : sample.markers)
                 if (m.isRegion() && m.start >= part.getStart() && m.getEnd() <= part.getEnd() && (int) slices.size() < maxSlices)
-                    slices.push_back ({ m.start, m.getEnd(), m.name.isNotEmpty() ? m.name : "Slice " + juce::String (slices.size() + 1) });
+                    slices.push_back ({ m.start, m.getEnd(), m.name.isNotEmpty() ? m.name : "Slice " + torq::String (slices.size() + 1) });
 
             break;
         }
@@ -982,15 +985,15 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
 
                 auto loud = 0.0f;
 
-                for (int i = at; i < juce::jmin (to, at + after); ++i)
-                    loud = juce::jmax (loud, std::abs (sum (i)));
+                for (int i = at; i < torq::jmin (to, at + after); ++i)
+                    loud = torq::jmax (loud, std::abs (sum (i)));
 
                 hits.push_back ({ at, loud });
-                loudest = juce::jmax (loudest, loud);
+                loudest = torq::jmax (loudest, loud);
             }
 
             // The sensitivity: at 100 % every attack counts, at 50 % those within 12 dB of the loudest, at 0 % that one alone.
-            const auto less = 1.0f - juce::jlimit (0.0f, 100.0f, how.sensitivity) * 0.01f;
+            const auto less = 1.0f - torq::jlimit (0.0f, 100.0f, how.sensitivity) * 0.01f;
             const auto floor = loudest * less * less;
             hits.erase (std::remove_if (hits.begin(), hits.end(), [floor] (const Hit& h) { return h.loud < floor; }), hits.end());
 
@@ -1007,7 +1010,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
 
             // Each cut at the nearest zero crossing of the channels' sum within 2 ms, so a slice starts from nothing.
             const auto reach = (int) (0.002 * sample.rate);
-            std::vector<std::pair<juce::int64, juce::String>> cuts { { part.getStart(), {} } };
+            std::vector<std::pair<torq::int64, torq::String>> cuts { { part.getStart(), {} } };
 
             for (auto& h : hits)
             {
@@ -1035,7 +1038,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
             }
 
             for (size_t i = 0; i < cuts.size(); ++i)
-                cuts[i].second = "Slice " + juce::String (i + 1);
+                cuts[i].second = "Slice " + torq::String (i + 1);
 
             between (cuts);
             break;
@@ -1043,14 +1046,14 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
 
         case SliceSource::equalParts:
         {
-            const auto parts = juce::jlimit (1, maxSlices, how.parts);
+            const auto parts = torq::jlimit (1, maxSlices, how.parts);
 
             for (int i = 0; i < parts; ++i)
             {
                 const auto start = part.getStart() + part.getLength() * i / parts, end = part.getStart() + part.getLength() * (i + 1) / parts;
 
                 if (end > start)
-                    slices.push_back ({ start, end, "Slice " + juce::String (i + 1) });
+                    slices.push_back ({ start, end, "Slice " + torq::String (i + 1) });
             }
 
             break;
@@ -1060,7 +1063,7 @@ std::vector<Slice> findSlices (const Sample& sample, juce::Range<juce::int64> pa
     return slices;
 }
 
-std::vector<Zone> zonesFromSlices (const SamplePtr& sample, const juce::File& file, const std::vector<Slice>& slices, bool cutEachOther)
+std::vector<Zone> zonesFromSlices (const SamplePtr& sample, const torq::File& file, const std::vector<Slice>& slices, bool cutEachOther)
 {
     std::vector<Zone> zones;
 
@@ -1084,11 +1087,11 @@ std::vector<Zone> zonesFromSlices (const SamplePtr& sample, const juce::File& fi
 std::vector<Instrument::Note> notesFromSlices (const std::vector<Zone>& zones)
 {
     std::vector<Instrument::Note> notes;
-    auto first = std::numeric_limits<juce::int64>::max();
+    auto first = std::numeric_limits<torq::int64>::max();
 
     for (auto& z : zones)
         if (z.sample != nullptr)
-            first = juce::jmin (first, z.span().getStart());
+            first = torq::jmin (first, z.span().getStart());
 
     for (auto& z : zones)
         if (z.sample != nullptr && ! z.span().isEmpty())
@@ -1119,7 +1122,7 @@ float interpolate (const float* samples, int numSamples, double position, double
 {
     const auto& bank = banks()[(size_t) bankFor (ratio)];
     const auto count = 2 * bank.half;
-    const auto index = (juce::int64) std::floor (position);
+    const auto index = (torq::int64) std::floor (position);
     std::array<float, (size_t) mostPoints> window;
 
     for (int j = 0; j < count; ++j)
@@ -1137,7 +1140,7 @@ struct Engine::Voice
     bool active = false, down = false, held = false, dying = false;
     int note = -1, index = 0;
     float velocity = 0.0f;
-    juce::uint32 age = 0, seed = 0;
+    torq::uint32 age = 0, seed = 0;
 
     ProgramPtr program;
     const Zone* zone = nullptr;
@@ -1152,7 +1155,7 @@ struct Engine::Voice
 
     double position = 0.0, ratio = 1.0;  // frames along the way it plays
     int bank = 0;
-    juce::int64 played = 0;
+    torq::int64 played = 0;
     float glide = 0.0f;                  // semitones still to slide
     float endFade = 1.0f;                // how much of the level a frame before the end gives
 
@@ -1253,13 +1256,13 @@ void Engine::setProgram (ProgramPtr next)
     program = std::move (next);
 }
 
-juce::uint32 Engine::oldestGenerationInUse() const noexcept
+torq::uint32 Engine::oldestGenerationInUse() const noexcept
 {
-    auto oldest = program != nullptr ? program->generation : std::numeric_limits<juce::uint32>::max();
+    auto oldest = program != nullptr ? program->generation : std::numeric_limits<torq::uint32>::max();
 
     for (auto& v : voices)
         if (v.active && v.program != nullptr)
-            oldest = juce::jmin (oldest, v.program->generation);
+            oldest = torq::jmin (oldest, v.program->generation);
 
     return oldest;
 }
@@ -1315,7 +1318,7 @@ void Engine::start (Voice& v, const Zone& zone, int note, float velocity)
     v.note = note;
     v.velocity = velocity;
     v.age = ++counter;
-    v.seed = hashed (counter * 2654435761u + (juce::uint32) note);
+    v.seed = hashed (counter * 2654435761u + (torq::uint32) note);
     v.program = program;
     v.zone = &zone;
     v.view = &program->prepared[(size_t) (&zone - program->zones.data())];
@@ -1342,30 +1345,21 @@ void Engine::noteOn (int note, float velocity)
     if (program == nullptr || program->prepared.size() != program->zones.size())
         return;
 
-    const auto key = juce::jlimit (0, 127, note);
-    const auto struck = juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f));
+    const auto key = torq::jlimit (0, 127, note);
+    const auto struck = torq::jlimit (1, 127, torq::roundToInt (velocity * 127.0f));
 
     // A key struck again while it is still down, and in Mono every other note, gives way.
     for (auto& v : voices)
         if (v.active && ! v.dying && (settings.mono || (v.note == key && (v.down || v.held))))
             fade (v);
 
-    struct RrBucket
-    {
-        const Zone* items[maxZones] {};
-        int count = 0;
-    };
-    std::array<RrBucket, 16> rrGroups {};
+    std::array<std::vector<const Zone*>, 16> rrGroups;
 
     for (auto& zone : program->zones)
         if (zone.plays (key, struck) && ! zone.span().isEmpty())
         {
             if (zone.roundRobinGroup >= 1 && zone.roundRobinGroup <= 16)
-            {
-                auto& b = rrGroups[(size_t) (zone.roundRobinGroup - 1)];
-                if (b.count < maxZones)
-                    b.items[b.count++] = &zone;
-            }
+                rrGroups[(size_t) (zone.roundRobinGroup - 1)].push_back (&zone);
             else
             {
                 // A zone of a choke group cuts off the others of it, as a closed hat does an open one.
@@ -1375,24 +1369,24 @@ void Engine::noteOn (int note, float velocity)
                             fade (v);
 
                 if (auto* v = take())
-                    start (*v, zone, key, juce::jlimit (0.0f, 1.0f, velocity));
+                    start (*v, zone, key, torq::jlimit (0.0f, 1.0f, velocity));
             }
         }
 
     for (size_t g = 0; g < rrGroups.size(); ++g)
     {
         const auto& matches = rrGroups[g];
-        if (matches.count == 0)
+        if (matches.empty())
             continue;
 
-        const auto& chosen = *matches.items[(size_t) (rrCounters[g]++ % (juce::uint32) matches.count)];
+        const auto& chosen = *matches[(size_t) (rrCounters[g]++ % (torq::uint32) matches.size())];
         if (chosen.choke != 0)
             for (auto& v : voices)
                 if (v.active && ! v.dying && v.zone->choke == chosen.choke)
                     fade (v);
 
         if (auto* v = take())
-            start (*v, chosen, key, juce::jlimit (0.0f, 1.0f, velocity));
+            start (*v, chosen, key, torq::jlimit (0.0f, 1.0f, velocity));
     }
 
     lastNote = (float) key;
@@ -1429,17 +1423,17 @@ void Engine::allSoundOff()
             fade (v);
 }
 
-void Engine::pitchBend (float place)             { bend = juce::jlimit (-1.0f, 1.0f, place); }
+void Engine::pitchBend (float place)             { bend = torq::jlimit (-1.0f, 1.0f, place); }
 
 void Engine::controller (int number, int value)
 {
-    const auto amount = (float) juce::jlimit (0, 127, value) / 127.0f;
+    const auto amount = (float) torq::jlimit (0, 127, value) / 127.0f;
 
     switch (number)
     {
         case 1:     wheel = amount; break;
         case 7:     volume = amount * amount; break;
-        case 10:    panning = juce::jlimit (-1.0f, 1.0f, ((float) value - 64.0f) / 63.0f); break;
+        case 10:    panning = torq::jlimit (-1.0f, 1.0f, ((float) value - 64.0f) / 63.0f); break;
         case 11:    expression = amount * amount; break;
 
         case 64:
@@ -1476,35 +1470,35 @@ void Engine::steer (Voice& v)
 
     switch (s.lfoShape)
     {
-        case LfoShape::sine:        lfo = (float) std::sin (juce::MathConstants<double>::twoPi * phase); break;
+        case LfoShape::sine:        lfo = (float) std::sin (torq::MathConstants<double>::twoPi * phase); break;
         case LfoShape::triangle:    lfo = (float) (phase < 0.25 ? 4.0 * phase : phase < 0.75 ? 2.0 - 4.0 * phase : 4.0 * phase - 4.0); break;
         case LfoShape::saw:         lfo = (float) (2.0 * phase - 1.0); break;
         case LfoShape::square:      lfo = phase < 0.5 ? 1.0f : -1.0f; break;
-        case LfoShape::random:      lfo = (float) (hashed (v.seed + (juce::uint32) std::floor (v.lfoPhase)) & 0xffffu) / 32767.5f - 1.0f; break;
+        case LfoShape::random:      lfo = (float) (hashed (v.seed + (torq::uint32) std::floor (v.lfoPhase)) & 0xffffu) / 32767.5f - 1.0f; break;
     }
 
     if (s.lfoFade > 0.0f)
-        lfo *= (float) juce::jmin (1.0, seconds / (s.lfoFade * 0.001));
+        lfo *= (float) torq::jmin (1.0, seconds / (s.lfoFade * 0.001));
 
     v.lfoPhase += hz * controlInterval / rate;
 
     // Its pitch: the key against the zone's root, the tunings, the bend, the glide and the vibrato.
     if (v.glide != 0.0f)
     {
-        v.glide *= (float) std::exp (-3.0 * controlInterval / juce::jmax (1.0, (double) s.glide * 0.001 * rate));
+        v.glide *= (float) std::exp (-3.0 * controlInterval / torq::jmax (1.0, (double) s.glide * 0.001 * rate));
 
         if (std::abs (v.glide) < 0.001f)
             v.glide = 0.0f;
     }
 
     const auto semitones = (double) (v.note - zone.root) + s.transpose + v.glide + bend * s.bendRange
-                           + 0.01 * (zone.tune + s.fine + lfo * s.lfoPitch + wheel * s.wheel * (float) std::sin (juce::MathConstants<double>::twoPi * phase));
+                           + 0.01 * (zone.tune + s.fine + lfo * s.lfoPitch + wheel * s.wheel * (float) std::sin (torq::MathConstants<double>::twoPi * phase));
     auto speedScale = 1.0;
     if (zone.warp && zone.sourceBpm > 10.0f)
-        speedScale = juce::jlimit (0.25, 4.0, tempo / (double) zone.sourceBpm);
+        speedScale = torq::jlimit (0.25, 4.0, tempo / (double) zone.sourceBpm);
     v.ratio = zone.sample->rate / rate * std::pow (2.0, semitones / 12.0) * speedScale;
     v.bank = bankFor (v.ratio);
-    v.endFade = (float) (1.0 / juce::jmax (1.0, endFadeSeconds * rate * v.ratio));
+    v.endFade = (float) (1.0 / torq::jmax (1.0, endFadeSeconds * rate * v.ratio));
 
     // The filter: where its cutoff is now, reached over this interval.
     if (s.filter != FilterType::off)
@@ -1513,8 +1507,8 @@ void Engine::steer (Voice& v)
                              + v.filterEnvelope.level * s.filterEnvelope * 0.08f
                              + v.velocity * s.velocityToCutoff * 0.04f
                              + lfo * s.lfoFilter * 0.04f;
-        const auto cutoff = juce::jlimit (20.0, 0.45 * rate, (double) s.cutoff * std::pow (2.0, (double) octaves));
-        const auto g = (float) std::tan (juce::MathConstants<double>::pi * cutoff / rate);
+        const auto cutoff = torq::jlimit (20.0, 0.45 * rate, (double) s.cutoff * std::pow (2.0, (double) octaves));
+        const auto g = (float) std::tan (torq::MathConstants<double>::pi * cutoff / rate);
         v.k = 1.414f * std::pow (0.035f, s.resonance * 0.01f);
 
         if (! v.filterSet)
@@ -1558,7 +1552,7 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
 
         auto lies = [&] (const Program::Prepared& p, double position)
         {
-            const auto first = (juce::int64) position - half + 1, last = first + 2 * half;
+            const auto first = (torq::int64) position - half + 1, last = first + 2 * half;
             const auto loops = p.loop != 0 && ! v.leaving;
             return position >= 0.0 && first >= (loops && v.wrapped ? p.loopStart : 0) && last <= (loops ? p.loopEnd - p.fade : p.length);
         };
@@ -1582,10 +1576,10 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
     const auto* turnR = view.fade > 0 ? view.turn.getReadPointer (view.turn.getNumChannels() > 1 ? 1 : 0) : nullptr;
     const auto loopLength = view.loopEnd - view.loopStart;
 
-    const auto rise = (float) (1.0 / juce::jmax (1.0, juce::jmax (minimumAttackSeconds, (double) s.attack * 0.001) * rate));
+    const auto rise = (float) (1.0 / torq::jmax (1.0, torq::jmax (minimumAttackSeconds, (double) s.attack * 0.001) * rate));
     const auto fall = fallOver (s.decay, rate), let = fallOver (s.release, rate);
     const auto sustain = s.sustain * 0.01f;
-    const auto filterRise = (float) (1.0 / juce::jmax (1.0, (double) s.filterAttack * 0.001 * rate));
+    const auto filterRise = (float) (1.0 / torq::jmax (1.0, (double) s.filterAttack * 0.001 * rate));
     const auto filterFall = fallOver (s.filterDecay, rate), filterLet = fallOver (s.filterRelease, rate);
     const auto filterSustain = s.filterSustain * 0.01f;
     const auto fadeStep = (float) (1.0 / (fadeSeconds * rate));
@@ -1600,7 +1594,7 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
         // The sample at its place, through the bank for its speed. Frames outside the part played are silence.
         const auto& bank = banks()[(size_t) v.bank];
         const auto points = 2 * bank.half;
-        const auto index = (juce::int64) v.position;
+        const auto index = (torq::int64) v.position;
         const auto fraction = v.position - (double) index;
         const auto from = index - bank.half + 1;
         auto looping = view.loop != 0 && ! v.leaving;
@@ -1620,7 +1614,7 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
                           && from + points <= (looping ? view.loopEnd - view.fade : view.length);
 
         // The frame `at` along the way it plays: through the loop, its crossfade and a reversed part.
-        auto frameAt = [&] (juce::int64 at, float& l, float& r)
+        auto frameAt = [&] (torq::int64 at, float& l, float& r)
         {
             if (looping && (at >= view.loopEnd || (v.wrapped && at < view.loopStart)))
             {
@@ -1650,7 +1644,7 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
             }
         };
 
-        if (juce::exactlyEqual (v.ratio, 1.0) && juce::exactlyEqual (fraction, 0.0))
+        if (torq::exactlyEqual (v.ratio, 1.0) && torq::exactlyEqual (fraction, 0.0))
         {
             // At its own pitch and rate, on a frame: the sample itself.
             frameAt (index, xl, xr);
@@ -1671,7 +1665,7 @@ void Engine::renderVoice (Voice& v, float* left, float* right, int count)
         }
 
         const auto goesRound = looping;
-        const auto ending = goesRound ? 1.0f : juce::jlimit (0.0f, 1.0f, (float) ((double) view.length - v.position) * v.endFade);
+        const auto ending = goesRound ? 1.0f : torq::jlimit (0.0f, 1.0f, (float) ((double) view.length - v.position) * v.endFade);
         v.position += v.ratio;
 
         if (goesRound)
@@ -1741,7 +1735,7 @@ void Engine::render (float* left, float* right, int count)
 
     for (int done = 0; done < count;)
     {
-        const auto n = juce::jmin (count - done, (int) scratchL.size());
+        const auto n = torq::jmin (count - done, (int) scratchL.size());
         std::fill_n (scratchL.data(), n, 0.0f);
         std::fill_n (scratchR.data(), n, 0.0f);
 
@@ -1807,12 +1801,12 @@ SamplerProcessor::SamplerProcessor()
 {
     const Settings s;
 
-    auto keep = [this] (juce::RangedAudioParameter* p)
+    auto keep = [this] (torq::RangedAudioParameter* p)
     {
         byId[p->paramID] = p;
     };
 
-    auto times = [] (float low, float high)     { return juce::NormalisableRange<float> { low, high, 0.0f, 0.3f }; };
+    auto times = [] (float low, float high)     { return torq::NormalisableRange<float> { low, high, 0.0f, 0.3f }; };
 
     keep (addFloat ("level", "Level", { -48.0f, 6.0f }, s.level, "dB"));
     keep (addFloat ("pan", "Pan", { -100.0f, 100.0f }, s.pan));
@@ -1848,43 +1842,11 @@ SamplerProcessor::SamplerProcessor()
     keep (addFloat ("lfoLevel", "LFO to Level", { 0.0f, 100.0f }, s.lfoLevel, "%"));
     keep (addFloat ("lfoPan", "LFO to Pan", { 0.0f, 100.0f }, s.lfoPan, "%"));
     keep (addFloat ("wheel", "Wheel Vibrato", { 0.0f, 200.0f }, s.wheel, "ct"));
-
-    cached.level            = parameter ("level");
-    cached.pan              = parameter ("pan");
-    cached.transpose        = parameter ("transpose");
-    cached.fine             = parameter ("fine");
-    cached.bendRange        = parameter ("bendRange");
-    cached.voices           = parameter ("voices");
-    cached.glide            = parameter ("glide");
-    cached.velocity         = parameter ("velocity");
-    cached.attack           = parameter ("attack");
-    cached.decay            = parameter ("decay");
-    cached.sustain          = parameter ("sustain");
-    cached.release          = parameter ("release");
-    cached.filter           = parameter ("filter");
-    cached.cutoff           = parameter ("cutoff");
-    cached.resonance        = parameter ("resonance");
-    cached.keyTrack         = parameter ("keyTrack");
-    cached.filterEnv        = parameter ("filterEnv");
-    cached.filterAttack     = parameter ("filterAttack");
-    cached.filterDecay      = parameter ("filterDecay");
-    cached.filterSustain    = parameter ("filterSustain");
-    cached.filterRelease    = parameter ("filterRelease");
-    cached.velocityToCutoff = parameter ("velocityToCutoff");
-    cached.lfoRate          = parameter ("lfoRate");
-    cached.lfoSync          = parameter ("lfoSync");
-    cached.lfoShape         = parameter ("lfoShape");
-    cached.lfoFade          = parameter ("lfoFade");
-    cached.lfoPitch         = parameter ("lfoPitch");
-    cached.lfoFilter        = parameter ("lfoFilter");
-    cached.lfoLevel         = parameter ("lfoLevel");
-    cached.lfoPan           = parameter ("lfoPan");
-    cached.wheel            = parameter ("wheel");
 }
 
 SamplerProcessor::~SamplerProcessor() = default;
 
-juce::RangedAudioParameter* SamplerProcessor::parameter (const juce::String& id) const
+torq::RangedAudioParameter* SamplerProcessor::parameter (const torq::String& id) const
 {
     const auto found = byId.find (id);
     return found != byId.end() ? found->second : nullptr;
@@ -1892,45 +1854,46 @@ juce::RangedAudioParameter* SamplerProcessor::parameter (const juce::String& id)
 
 Settings SamplerProcessor::currentSettings() const
 {
-    auto value = [] (const juce::RangedAudioParameter* p) noexcept
+    auto value = [this] (const char* id)
     {
+        auto* p = parameter (id);
         return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
     };
 
-    auto choice = [&] (const juce::RangedAudioParameter* p) noexcept { return juce::roundToInt (value (p)); };
+    auto choice = [&] (const char* id)      { return torq::roundToInt (value (id)); };
 
     Settings s;
-    s.level            = value (cached.level);
-    s.pan              = value (cached.pan);
-    s.transpose        = value (cached.transpose);
-    s.fine             = value (cached.fine);
-    s.bendRange        = value (cached.bendRange);
-    s.mono             = choice (cached.voices) == 1;
-    s.glide            = value (cached.glide);
-    s.velocity         = value (cached.velocity);
-    s.attack           = value (cached.attack);
-    s.decay            = value (cached.decay);
-    s.sustain          = value (cached.sustain);
-    s.release          = value (cached.release);
-    s.filter           = (FilterType) choice (cached.filter);
-    s.cutoff           = value (cached.cutoff);
-    s.resonance        = value (cached.resonance);
-    s.keyTrack         = value (cached.keyTrack);
-    s.filterEnvelope   = value (cached.filterEnv);
-    s.filterAttack     = value (cached.filterAttack);
-    s.filterDecay      = value (cached.filterDecay);
-    s.filterSustain    = value (cached.filterSustain);
-    s.filterRelease    = value (cached.filterRelease);
-    s.velocityToCutoff = value (cached.velocityToCutoff);
-    s.lfoRate          = value (cached.lfoRate);
-    s.lfoSync          = choice (cached.lfoSync);
-    s.lfoShape         = (LfoShape) choice (cached.lfoShape);
-    s.lfoFade          = value (cached.lfoFade);
-    s.lfoPitch         = value (cached.lfoPitch);
-    s.lfoFilter        = value (cached.lfoFilter);
-    s.lfoLevel         = value (cached.lfoLevel);
-    s.lfoPan           = value (cached.lfoPan);
-    s.wheel            = value (cached.wheel);
+    s.level = value ("level");
+    s.pan = value ("pan");
+    s.transpose = value ("transpose");
+    s.fine = value ("fine");
+    s.bendRange = value ("bendRange");
+    s.mono = choice ("voices") == 1;
+    s.glide = value ("glide");
+    s.velocity = value ("velocity");
+    s.attack = value ("attack");
+    s.decay = value ("decay");
+    s.sustain = value ("sustain");
+    s.release = value ("release");
+    s.filter = (FilterType) choice ("filter");
+    s.cutoff = value ("cutoff");
+    s.resonance = value ("resonance");
+    s.keyTrack = value ("keyTrack");
+    s.filterEnvelope = value ("filterEnv");
+    s.filterAttack = value ("filterAttack");
+    s.filterDecay = value ("filterDecay");
+    s.filterSustain = value ("filterSustain");
+    s.filterRelease = value ("filterRelease");
+    s.velocityToCutoff = value ("velocityToCutoff");
+    s.lfoRate = value ("lfoRate");
+    s.lfoSync = choice ("lfoSync");
+    s.lfoShape = (LfoShape) choice ("lfoShape");
+    s.lfoFade = value ("lfoFade");
+    s.lfoPitch = value ("lfoPitch");
+    s.lfoFilter = value ("lfoFilter");
+    s.lfoLevel = value ("lfoLevel");
+    s.lfoPan = value ("lfoPan");
+    s.wheel = value ("wheel");
     return s;
 }
 
@@ -1939,7 +1902,7 @@ void SamplerProcessor::prepareToPlay (double sampleRate, int)
     engine.prepare (sampleRate);
     engine.setSettings (currentSettings());
 
-    const juce::SpinLock::ScopedLockType lock (programLock);
+    const torq::SpinLock::ScopedLockType lock (programLock);
     engine.setProgram (program);
     pending = nullptr;
     programChanged.store (false);
@@ -1972,13 +1935,13 @@ void SamplerProcessor::setZones (std::vector<Zone> zones)
         if (z.id == 0)
             z.id = ++zoneIds;
         else
-            zoneIds = juce::jmax (zoneIds, z.id);
+            zoneIds = torq::jmax (zoneIds, z.id);
     }
 
     auto next = makeProgram (std::move (zones), ++generations);
 
     {
-        const juce::SpinLock::ScopedLockType lock (programLock);
+        const torq::SpinLock::ScopedLockType lock (programLock);
 
         if (program != nullptr)
             retired.push_back (program);
@@ -1995,19 +1958,18 @@ void SamplerProcessor::setZones (std::vector<Zone> zones)
 
 std::vector<Zone> SamplerProcessor::getZones() const
 {
-    const juce::SpinLock::ScopedLockType lock (programLock);
+    const torq::SpinLock::ScopedLockType lock (programLock);
     return program != nullptr ? program->zones : std::vector<Zone>();
 }
 
-void SamplerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void SamplerProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer& midi)
 {
     const auto n = buffer.getNumSamples();
-    juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
     if (programChanged.load())
     {
-        const juce::SpinLock::ScopedTryLockType lock (programLock);
+        const torq::SpinLock::ScopedTryLockType lock (programLock);
 
         if (lock.isLocked() && pending != nullptr)
         {
@@ -2025,7 +1987,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     engine.setSettings (currentSettings());
 
     {
-        const juce::SpinLock::ScopedTryLockType lock (windowLock);
+        const torq::SpinLock::ScopedTryLockType lock (windowLock);
 
         if (lock.isLocked() && ! windowNotes.empty())
         {
@@ -2055,7 +2017,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     for (const auto meta : midi)
     {
-        renderTo (juce::jlimit (done, n, meta.samplePosition));
+        renderTo (torq::jlimit (done, n, meta.samplePosition));
         const auto m = meta.getMessage();
 
         if (m.isNoteOn())
@@ -2077,7 +2039,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     oldestInUse.store (engine.oldestGenerationInUse());
 }
 
-bool SamplerProcessor::slice (const SamplePtr& sample, const juce::File& file, juce::Range<juce::int64> part, Slicing how)
+bool SamplerProcessor::slice (const SamplePtr& sample, const torq::File& file, torq::Range<torq::int64> part, Slicing how)
 {
     if (sample == nullptr)
         return false;
@@ -2095,21 +2057,21 @@ bool SamplerProcessor::slice (const SamplePtr& sample, const juce::File& file, j
 
 void SamplerProcessor::play (int note, float velocity)
 {
-    const juce::SpinLock::ScopedLockType lock (windowLock);
+    const torq::SpinLock::ScopedLockType lock (windowLock);
 
     if (windowNotes.size() < 256)
-        windowNotes.emplace_back (juce::jlimit (0, 127, note), juce::jlimit (0.0f, 1.0f, velocity));
+        windowNotes.emplace_back (torq::jlimit (0, 127, note), torq::jlimit (0.0f, 1.0f, velocity));
 }
 
 void SamplerProcessor::stop (int note)
 {
-    const juce::SpinLock::ScopedLockType lock (windowLock);
+    const torq::SpinLock::ScopedLockType lock (windowLock);
 
     if (windowNotes.size() < 256)
-        windowNotes.emplace_back (juce::jlimit (0, 127, note), -1.0f);
+        windowNotes.emplace_back (torq::jlimit (0, 127, note), -1.0f);
 }
 
-juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::File& file, juce::uint32 replace, int atKey)
+torq::String SamplerProcessor::addSample (const SamplePtr& sample, const torq::File& file, torq::uint32 replace, int atKey)
 {
     if (sample == nullptr)
         return "There is no sound to add.";
@@ -2118,7 +2080,7 @@ juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::F
     {
         // Slices take the place of what was there, so only the new sample has to fit.
         if (sample->bytes() > most)
-            return sample->name + " takes " + juce::File::descriptionOfSizeInBytes (sample->bytes()) + ". One sampler can hold " + juce::File::descriptionOfSizeInBytes (most)
+            return sample->name + " takes " + torq::File::descriptionOfSizeInBytes (sample->bytes()) + ". One sampler can hold " + torq::File::descriptionOfSizeInBytes (most)
                    + " of samples: they are held in memory, not played from disk.";
 
         auto how = slicing;
@@ -2126,19 +2088,19 @@ juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::F
         if (findSlices (*sample, {}, how).empty())
             how.source = SliceSource::hits;     // no markers or regions to cut at
 
-        return slice (sample, file, {}, how) ? juce::String() : sample->name + " is too short to slice.";
+        return slice (sample, file, {}, how) ? torq::String() : sample->name + " is too short to slice.";
     }
 
     auto zones = getZones();
     const auto old = std::find_if (zones.begin(), zones.end(), [replace] (const Zone& z) { return replace != 0 && z.id == replace; });
 
     if (old == zones.end() && (int) zones.size() >= maxZones)
-        return "A sampler has at most " + juce::String (maxZones) + " zones.";
+        return "A sampler has at most " + torq::String (maxZones) + " zones.";
 
     // Replacing a zone's sample frees the old one when no other zone plays it.
     {
         std::set<const Sample*> kept;
-        juce::int64 held = 0;
+        torq::int64 held = 0;
 
         for (auto& z : zones)
             if (z.sample != nullptr && &z != &*old && kept.insert (z.sample.get()).second)
@@ -2146,7 +2108,7 @@ juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::F
 
         if (kept.count (sample.get()) == 0 && held + sample->bytes() > most)
             return roomFor (sample).isNotEmpty() ? roomFor (sample)
-                                                 : sample->name + " doesn't fit: one sampler can hold " + juce::File::descriptionOfSizeInBytes (most) + " of samples.";
+                                                 : sample->name + " doesn't fit: one sampler can hold " + torq::File::descriptionOfSizeInBytes (most) + " of samples.";
     }
 
     Zone z;
@@ -2189,8 +2151,8 @@ juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::F
     {
         if (! zones.empty() && atKey >= 0)
         {
-            z.lowKey = juce::jlimit (0, 127, atKey);
-            z.highKey = juce::jmin (127, z.lowKey + 11);
+            z.lowKey = torq::jlimit (0, 127, atKey);
+            z.highKey = torq::jmin (127, z.lowKey + 11);
         }
 
         zones.push_back (std::move (z));
@@ -2200,7 +2162,7 @@ juce::String SamplerProcessor::addSample (const SamplePtr& sample, const juce::F
     return {};
 }
 
-juce::String SamplerProcessor::addSamples (const std::vector<std::pair<SamplePtr, juce::File>>& sounds, int fromKey)
+torq::String SamplerProcessor::addSamples (const std::vector<std::pair<SamplePtr, torq::File>>& sounds, int fromKey)
 {
     if (sounds.empty())
         return {};
@@ -2245,32 +2207,32 @@ juce::String SamplerProcessor::addSamples (const std::vector<std::pair<SamplePtr
         for (size_t i = 0; i < added.size(); ++i)
         {
             added[i].lowKey = i == 0 ? 0 : added[i - 1].highKey + 1;
-            added[i].highKey = i + 1 == added.size() ? 127 : juce::jmax (added[i].lowKey, (added[i].root + added[i + 1].root) / 2);
+            added[i].highKey = i + 1 == added.size() ? 127 : torq::jmax (added[i].lowKey, (added[i].root + added[i + 1].root) / 2);
         }
     }
     else
     {
         for (size_t i = 0; i < added.size(); ++i)
         {
-            added[i].root = added[i].lowKey = added[i].highKey = juce::jlimit (0, 127, fromKey + (int) i);
+            added[i].root = added[i].lowKey = added[i].highKey = torq::jlimit (0, 127, fromKey + (int) i);
             added[i].tune = 0.0f;
             added[i].oneShot = true;
         }
     }
 
     auto zones = getZones();
-    juce::String error;
+    torq::String error;
 
     for (auto& z : added)
     {
         if ((int) zones.size() >= maxZones)
         {
-            error = "A sampler has at most " + juce::String (maxZones) + " zones.";
+            error = "A sampler has at most " + torq::String (maxZones) + " zones.";
             break;
         }
 
         std::set<const Sample*> held;
-        juce::int64 bytes = 0;
+        torq::int64 bytes = 0;
 
         for (auto& other : zones)
             if (other.sample != nullptr && held.insert (other.sample.get()).second)
@@ -2278,7 +2240,7 @@ juce::String SamplerProcessor::addSamples (const std::vector<std::pair<SamplePtr
 
         if (held.count (z.sample.get()) == 0 && bytes + z.sample->bytes() > most)
         {
-            error = z.sample->name + " and what follows were left out: one sampler can hold " + juce::File::descriptionOfSizeInBytes (most) + " of samples.";
+            error = z.sample->name + " and what follows were left out: one sampler can hold " + torq::File::descriptionOfSizeInBytes (most) + " of samples.";
             break;
         }
 
@@ -2289,7 +2251,7 @@ juce::String SamplerProcessor::addSamples (const std::vector<std::pair<SamplePtr
     return error;
 }
 
-bool SamplerProcessor::loadFactory (const juce::String& name)
+bool SamplerProcessor::loadFactory (const torq::String& name)
 {
     for (auto& preset : EffectPresets::factory (samplerId))
         if (preset.name == FactoryRenames::now (FactoryRenames::samplerPresets, name))
@@ -2302,7 +2264,7 @@ bool SamplerProcessor::loadFactory (const juce::String& name)
     return false;
 }
 
-juce::String SamplerProcessor::loadSfz (const juce::File& sfzFile)
+torq::String SamplerProcessor::loadSfz (const torq::File& sfzFile)
 {
     auto imported = SfzImport::loadFile (sfzFile);
     if (! imported.ok())
@@ -2311,17 +2273,17 @@ juce::String SamplerProcessor::loadSfz (const juce::File& sfzFile)
     slicing.on = false;
     if (imported.hasEnvelope)
     {
-        if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (parameter ("attack")))  setExactly (*p, imported.settings.attack);
-        if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (parameter ("decay")))   setExactly (*p, imported.settings.decay);
-        if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (parameter ("sustain"))) setExactly (*p, imported.settings.sustain);
-        if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (parameter ("release"))) setExactly (*p, imported.settings.release);
+        if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (parameter ("attack")))  setExactly (*p, imported.settings.attack);
+        if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (parameter ("decay")))   setExactly (*p, imported.settings.decay);
+        if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (parameter ("sustain"))) setExactly (*p, imported.settings.sustain);
+        if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (parameter ("release"))) setExactly (*p, imported.settings.release);
     }
 
     setZones (std::move (imported.zones));
     return {};
 }
 
-juce::String SamplerProcessor::loadSf2 (const juce::File& sf2File, int presetIndex)
+torq::String SamplerProcessor::loadSf2 (const torq::File& sf2File, int presetIndex)
 {
     auto imported = Sf2Import::loadFile (sf2File, presetIndex);
     if (! imported.ok())
@@ -2332,7 +2294,7 @@ juce::String SamplerProcessor::loadSf2 (const juce::File& sf2File, int presetInd
     return {};
 }
 
-juce::String SamplerProcessor::loadMpcKeygroup (const juce::File& xpmFile)
+torq::String SamplerProcessor::loadMpcKeygroup (const torq::File& xpmFile)
 {
     MpcKit::Program prog;
     if (const auto err = MpcKit::read (xpmFile, prog); err.isNotEmpty())
@@ -2349,9 +2311,9 @@ juce::String SamplerProcessor::loadMpcKeygroup (const juce::File& xpmFile)
 
 EffectPresets::Texts SamplerProcessor::getPresetTexts() const
 {
-    juce::XmlElement holder ("SAMPLER");
+    torq::XmlElement holder ("SAMPLER");
     writeZones (holder);
-    return { { "zones", holder.getChildByName ("ZONES")->toString (juce::XmlElement::TextFormat().singleLine()) } };
+    return { { "zones", holder.getChildByName ("ZONES")->toString (torq::XmlElement::TextFormat().singleLine()) } };
 }
 
 void SamplerProcessor::setPresetTexts (const EffectPresets::Texts& texts)
@@ -2361,28 +2323,28 @@ void SamplerProcessor::setPresetTexts (const EffectPresets::Texts& texts)
     if (found == texts.end() || found->second.isEmpty())
         return;
 
-    if (auto zones = juce::XmlDocument::parse (found->second))
+    if (auto zones = torq::XmlDocument::parse (found->second))
     {
-        juce::XmlElement holder ("SAMPLER");
+        torq::XmlElement holder ("SAMPLER");
         holder.addChildElement (zones.release());
         readZones (holder);
     }
 }
 
-void SamplerProcessor::addToState (juce::XmlElement& xml) const
+void SamplerProcessor::addToState (torq::XmlElement& xml) const
 {
     writeZones (xml);
 }
 
-void SamplerProcessor::readFromState (const juce::XmlElement& xml)
+void SamplerProcessor::readFromState (const torq::XmlElement& xml)
 {
     readZones (xml);
 }
 
-void SamplerProcessor::writeZones (juce::XmlElement& xml) const
+void SamplerProcessor::writeZones (torq::XmlElement& xml) const
 {
     auto* all = xml.createNewChildElement ("ZONES");
-    const auto saving = [] { const juce::ScopedLock sl (store().lock); return store().savingInto; }();
+    const auto saving = [] { const torq::ScopedLock sl (store().lock); return store().savingInto; }();
     all->setAttribute ("slices", slicing.on ? 1 : 0);
     all->setAttribute ("sliceSource", (int) slicing.source);
     all->setAttribute ("sensitivity", (double) slicing.sensitivity);
@@ -2393,11 +2355,11 @@ void SamplerProcessor::writeZones (juce::XmlElement& xml) const
     {
         auto* e = all->createNewChildElement ("ZONE");
         e->setAttribute ("id", (int) z.id);
-        const auto path = z.file != juce::File() ? pathFor (z.file) : juce::String();
+        const auto path = z.file != torq::File() ? pathFor (z.file) : torq::String();
         e->setAttribute ("file", path);
 
         // Saved into a session: relative to its folder too, as its clips' audio is, so the folder can be moved.
-        if (saving != juce::File() && z.file != juce::File() && ! path.startsWith (factoryPrefix))
+        if (saving != torq::File() && z.file != torq::File() && ! path.startsWith (factoryPrefix))
             e->setAttribute ("relative", z.file.getRelativePathFrom (saving));
 
         if (z.name.isNotEmpty())
@@ -2409,15 +2371,15 @@ void SamplerProcessor::writeZones (juce::XmlElement& xml) const
         e->setAttribute ("highKey", z.highKey);
         e->setAttribute ("lowVelocity", z.lowVelocity);
         e->setAttribute ("highVelocity", z.highVelocity);
-        e->setAttribute ("start", juce::String (z.start));
-        e->setAttribute ("end", juce::String (z.end));
+        e->setAttribute ("start", torq::String (z.start));
+        e->setAttribute ("end", torq::String (z.end));
         e->setAttribute ("level", (double) z.level);
         e->setAttribute ("pan", (double) z.pan);
         e->setAttribute ("reverse", z.reverse ? 1 : 0);
         e->setAttribute ("oneShot", z.oneShot ? 1 : 0);
         e->setAttribute ("loop", z.loop);
-        e->setAttribute ("loopStart", juce::String (z.loopStart));
-        e->setAttribute ("loopEnd", juce::String (z.loopEnd));
+        e->setAttribute ("loopStart", torq::String (z.loopStart));
+        e->setAttribute ("loopEnd", torq::String (z.loopEnd));
         e->setAttribute ("crossfade", (double) z.crossfade);
         e->setAttribute ("loopInRelease", z.loopInRelease ? 1 : 0);
         e->setAttribute ("choke", z.choke);
@@ -2426,57 +2388,57 @@ void SamplerProcessor::writeZones (juce::XmlElement& xml) const
     }
 }
 
-void SamplerProcessor::readZones (const juce::XmlElement& xml)
+void SamplerProcessor::readZones (const torq::XmlElement& xml)
 {
     const auto* all = xml.getChildByName ("ZONES");
 
     if (all == nullptr)
         return;
 
-    std::map<juce::String, SamplePtr> read;
+    std::map<torq::String, SamplePtr> read;
     std::vector<Zone> zones;
     missing.clear();
     const auto sessionFolder = getSessionFolder();
-    juce::int64 held = 0;
+    torq::int64 held = 0;
 
     slicing = {};
     slicing.on = all->getIntAttribute ("slices") != 0;
-    slicing.source = (SliceSource) juce::jlimit (0, 3, all->getIntAttribute ("sliceSource", (int) slicing.source));
+    slicing.source = (SliceSource) torq::jlimit (0, 3, all->getIntAttribute ("sliceSource", (int) slicing.source));
     slicing.sensitivity = (float) all->getDoubleAttribute ("sensitivity", slicing.sensitivity);
-    slicing.parts = juce::jlimit (2, maxSlices, all->getIntAttribute ("parts", slicing.parts));
+    slicing.parts = torq::jlimit (2, maxSlices, all->getIntAttribute ("parts", slicing.parts));
     slicing.cutEachOther = all->getIntAttribute ("cutEachOther") != 0;
 
     for (auto* e : all->getChildWithTagNameIterator ("ZONE"))
     {
         Zone z;
-        z.id = (juce::uint32) e->getIntAttribute ("id");
+        z.id = (torq::uint32) e->getIntAttribute ("id");
         z.name = e->getStringAttribute ("name");
-        z.root = juce::jlimit (0, 127, e->getIntAttribute ("root", 60));
+        z.root = torq::jlimit (0, 127, e->getIntAttribute ("root", 60));
         z.tune = (float) e->getDoubleAttribute ("tune");
-        z.lowKey = juce::jlimit (0, 127, e->getIntAttribute ("lowKey", 0));
-        z.highKey = juce::jlimit (0, 127, e->getIntAttribute ("highKey", 127));
-        z.lowVelocity = juce::jlimit (1, 127, e->getIntAttribute ("lowVelocity", 1));
-        z.highVelocity = juce::jlimit (1, 127, e->getIntAttribute ("highVelocity", 127));
+        z.lowKey = torq::jlimit (0, 127, e->getIntAttribute ("lowKey", 0));
+        z.highKey = torq::jlimit (0, 127, e->getIntAttribute ("highKey", 127));
+        z.lowVelocity = torq::jlimit (1, 127, e->getIntAttribute ("lowVelocity", 1));
+        z.highVelocity = torq::jlimit (1, 127, e->getIntAttribute ("highVelocity", 127));
         z.start = e->getStringAttribute ("start").getLargeIntValue();
         z.end = e->getStringAttribute ("end", "-1").getLargeIntValue();
         z.level = (float) e->getDoubleAttribute ("level");
         z.pan = (float) e->getDoubleAttribute ("pan");
         z.reverse = e->getIntAttribute ("reverse") != 0;
         z.oneShot = e->getIntAttribute ("oneShot") != 0;
-        z.loop = juce::jlimit (0, 2, e->getIntAttribute ("loop"));
+        z.loop = torq::jlimit (0, 2, e->getIntAttribute ("loop"));
         z.loopStart = e->getStringAttribute ("loopStart").getLargeIntValue();
         z.loopEnd = e->getStringAttribute ("loopEnd", "-1").getLargeIntValue();
         z.crossfade = (float) e->getDoubleAttribute ("crossfade");
         z.loopInRelease = e->getIntAttribute ("loopInRelease", 1) != 0;
         z.choke = e->getIntAttribute ("choke");
-        z.roundRobinGroup = juce::jlimit (0, 16, e->getIntAttribute ("rrGroup", 0));
+        z.roundRobinGroup = torq::jlimit (0, 16, e->getIntAttribute ("rrGroup", 0));
         z.warp = e->getIntAttribute ("warp", 0) != 0;
-        z.sourceBpm = juce::jlimit (20.0f, 300.0f, (float) e->getDoubleAttribute ("sourceBpm", 120.0));
+        z.sourceBpm = torq::jlimit (20.0f, 300.0f, (float) e->getDoubleAttribute ("sourceBpm", 120.0));
 
         if (auto path = e->getStringAttribute ("file"); path.isNotEmpty())
         {
             // Beside its session first (where it is relative to the session's folder), then where it was.
-            if (const auto relative = e->getStringAttribute ("relative"); relative.isNotEmpty() && sessionFolder != juce::File())
+            if (const auto relative = e->getStringAttribute ("relative"); relative.isNotEmpty() && sessionFolder != torq::File())
                 if (const auto beside = sessionFolder.getChildFile (relative); beside.existsAsFile())
                     path = beside.getFullPathName();
 
@@ -2491,12 +2453,12 @@ void SamplerProcessor::readZones (const juce::XmlElement& xml)
             }
             else
             {
-                juce::String error;
+                torq::String error;
                 z.sample = sharedSample (z.file, error);
 
                 if (z.sample != nullptr && held + z.sample->bytes() > most)
                 {
-                    error = z.file.getFileName() + " was left out: with it the sampler would hold more than " + juce::File::descriptionOfSizeInBytes (most) + " of samples.";
+                    error = z.file.getFileName() + " was left out: with it the sampler would hold more than " + torq::File::descriptionOfSizeInBytes (most) + " of samples.";
                     z.sample = nullptr;
                 }
 
@@ -2518,21 +2480,21 @@ void SamplerProcessor::readZones (const juce::XmlElement& xml)
 
 namespace BuiltInEffects
 {
-juce::Array<juce::File> SamplerProcessor::getFiles() const
+torq::Array<torq::File> SamplerProcessor::getFiles() const
 {
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
 
     for (auto& z : getZones())
-        if (z.file != juce::File())
+        if (z.file != torq::File())
             files.addIfNotAlreadyThere (z.file);
 
     return files;
 }
 
-juce::int64 SamplerProcessor::bytesHeld() const
+torq::int64 SamplerProcessor::bytesHeld() const
 {
     std::set<const Sampler::Sample*> counted;
-    juce::int64 bytes = 0;
+    torq::int64 bytes = 0;
 
     for (auto& z : getZones())
         if (z.sample != nullptr && counted.insert (z.sample.get()).second)
@@ -2541,7 +2503,7 @@ juce::int64 SamplerProcessor::bytesHeld() const
     return bytes;
 }
 
-juce::String SamplerProcessor::roomFor (const Sampler::SamplePtr& sample) const
+torq::String SamplerProcessor::roomFor (const Sampler::SamplePtr& sample) const
 {
     if (sample == nullptr)
         return {};
@@ -2553,24 +2515,24 @@ juce::String SamplerProcessor::roomFor (const Sampler::SamplePtr& sample) const
     if (bytesHeld() + sample->bytes() <= most)
         return {};
 
-    return sample->name + " takes " + juce::File::descriptionOfSizeInBytes (sample->bytes()) + ", and the sampler holds " + juce::File::descriptionOfSizeInBytes (bytesHeld())
-           + " already. One sampler can hold " + juce::File::descriptionOfSizeInBytes (most) + " of samples: they are held in memory, not played from disk.";
+    return sample->name + " takes " + torq::File::descriptionOfSizeInBytes (sample->bytes()) + ", and the sampler holds " + torq::File::descriptionOfSizeInBytes (bytesHeld())
+           + " already. One sampler can hold " + torq::File::descriptionOfSizeInBytes (most) + " of samples: they are held in memory, not played from disk.";
 }
 
-int SamplerProcessor::locate (const juce::File& found)
+int SamplerProcessor::locate (const torq::File& found)
 {
     auto zones = getZones();
     const auto folder = found.isDirectory() ? found : found.getParentDirectory();
     int back = 0;
-    juce::StringArray still;
+    torq::StringArray still;
 
     for (auto& z : zones)
     {
-        if (z.sample != nullptr || z.file == juce::File())
+        if (z.sample != nullptr || z.file == torq::File())
             continue;
 
         const auto candidate = ! found.isDirectory() && found.getFileName() == z.file.getFileName() ? found : folder.getChildFile (z.file.getFileName());
-        juce::String error;
+        torq::String error;
         auto sample = candidate.existsAsFile() ? Sampler::sharedSample (candidate, error) : nullptr;
 
         if (sample != nullptr && roomFor (sample).isEmpty())
@@ -2600,7 +2562,7 @@ std::vector<EffectPresets::Factory> samplerPresets()
     if (Sampler::unpackFactorySamples().isNotEmpty())
         return presets;
 
-    const auto manifest = juce::XmlDocument::parse (Sampler::factoryFolder().getChildFile ("Presets.xml"));
+    const auto manifest = torq::XmlDocument::parse (Sampler::factoryFolder().getChildFile ("Presets.xml"));
 
     if (manifest == nullptr)
         return presets;
@@ -2616,7 +2578,7 @@ std::vector<EffectPresets::Factory> samplerPresets()
                 made.values[values->getAttributeName (i)] = values->getAttributeValue (i).getDoubleValue();
 
         if (const auto* zones = p->getChildByName ("ZONES"))
-            made.texts["zones"] = zones->toString (juce::XmlElement::TextFormat().singleLine());
+            made.texts["zones"] = zones->toString (torq::XmlElement::TextFormat().singleLine());
 
         if (made.name.isNotEmpty())
             presets.push_back (std::move (made));

@@ -15,10 +15,10 @@ namespace
 
     FadeShape shapeAt (double index)
     {
-        return FadeShapes::all[(size_t) juce::jlimit (0, (int) FadeShapes::all.size() - 1, juce::roundToInt (index))];
+        return FadeShapes::all[(size_t) torq::jlimit (0, (int) FadeShapes::all.size() - 1, torq::roundToInt (index))];
     }
 
-    const SessionClip* clipIn (const SessionState& s, juce::uint32 id)
+    const SessionClip* clipIn (const SessionState& s, torq::uint32 id)
     {
         const auto at = s.findClip (id);
         return at.has_value() ? &s.tracks[(size_t) at->first].clips[(size_t) at->second] : nullptr;
@@ -38,7 +38,7 @@ CrossfadePanel::CrossfadePanel (AudioEngine& e, std::vector<SessionEdits::Crossf
         addAndMakeVisible (*l);
 
     addAndMakeVisible (summary);
-    summary.setColour (juce::Label::textColourId, Theme::dimText);
+    summary.setColour (torq::Label::textColourId, Theme::dimText);
 
     length.setRange (0.1, 10000.0, 0.1);
     length.setSkewFactorFromMidPoint (100.0);
@@ -49,7 +49,7 @@ CrossfadePanel::CrossfadePanel (AudioEngine& e, std::vector<SessionEdits::Crossf
     for (auto* roll : { &preRoll, &postRoll })
     {
         roll->setRange (0.0, 5000.0, 10.0);
-        roll->setValue (1000.0, juce::dontSendNotification);
+        roll->setValue (1000.0, torq::dontSendNotification);
         roll->setTextValueSuffix (" ms");
         addAndMakeVisible (*roll);
     }
@@ -124,7 +124,7 @@ bool CrossfadePanel::edit (const std::function<bool (SessionState&, const Sessio
 
 bool CrossfadePanel::setLengthMs (double ms)
 {
-    const auto frames = (juce::int64) std::llround (ms * engine.session.getState()->sampleRate / 1000.0);
+    const auto frames = (torq::int64) std::llround (ms * engine.session.getState()->sampleRate / 1000.0);
     return edit ([frames] (SessionState& n, const SessionEdits::Crossfade& x) { return SessionEdits::setCrossfadeLength (n, x.out, x.in, frames); });
 }
 
@@ -145,7 +145,7 @@ bool CrossfadePanel::setInShape (FadeShape shape)
 
 void CrossfadePanel::setSymmetric (bool on)
 {
-    symmetricButton.setToggleState (on, juce::dontSendNotification);
+    symmetricButton.setToggleState (on, torq::dontSendNotification);
 }
 
 std::pair<FadeShape, FadeShape> CrossfadePanel::shapesNow() const
@@ -172,7 +172,7 @@ bool CrossfadePanel::applyValues (const EffectPresets::Values& v)
     const auto get = [&v] (const char* name, double otherwise) { const auto f = v.find (name); return f != v.end() ? f->second : otherwise; };
     const auto now = currentValues();
     const auto rate = engine.session.getState()->sampleRate;
-    const auto frames = (juce::int64) std::llround (get ("ms", now.at ("ms")) * rate / 1000.0);
+    const auto frames = (torq::int64) std::llround (get ("ms", now.at ("ms")) * rate / 1000.0);
     const auto out = shapeAt (get ("out", now.at ("out"))), in = shapeAt (get ("in", now.at ("in")));
 
     return edit ([frames, out, in] (SessionState& n, const SessionEdits::Crossfade& x)
@@ -203,7 +203,7 @@ void CrossfadePanel::cancel()
         onClose();
 }
 
-juce::AudioBuffer<float> CrossfadePanel::renderAudition (Side side) const
+torq::AudioBuffer<float> CrossfadePanel::renderAudition (Side side) const
 {
     const auto found = getCrossfades();
 
@@ -235,9 +235,9 @@ juce::AudioBuffer<float> CrossfadePanel::renderAudition (Side side) const
     }
 
     const auto rate = s.sampleRate;
-    const auto from = juce::jmax ((juce::int64) 0, x.start - (juce::int64) std::llround (preRoll.getValue() * rate / 1000.0));
-    const auto to = x.end + (juce::int64) std::llround (postRoll.getValue() * rate / 1000.0);
-    juce::AudioBuffer<float> out (2, (int) (to - from));
+    const auto from = torq::jmax ((torq::int64) 0, x.start - (torq::int64) std::llround (preRoll.getValue() * rate / 1000.0));
+    const auto to = x.end + (torq::int64) std::llround (postRoll.getValue() * rate / 1000.0);
+    torq::AudioBuffer<float> out (2, (int) (to - from));
     SessionMixer::Buffers scratch;
     SessionMixer::render (s, from, out, 0, out.getNumSamples(), scratch);
     return out;
@@ -251,19 +251,19 @@ bool CrossfadePanel::audition (Side side)
         return false;
 
     // Played as a file is auditioned: written to memory as a WAV and read back.
-    juce::MemoryBlock block;
+    torq::MemoryBlock block;
     {
-        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (block, false);
-        juce::WavAudioFormat wav;
-        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (engine.session.getState()->sampleRate)
+        std::unique_ptr<torq::OutputStream> stream = std::make_unique<torq::MemoryOutputStream> (block, false);
+        torq::WavAudioFormat wav;
+        auto writer = wav.createWriterFor (stream, torq::AudioFormatWriterOptions().withSampleRate (engine.session.getState()->sampleRate)
                                                        .withNumChannels (2).withBitsPerSample (32)
-                                                       .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+                                                       .withSampleFormat (torq::AudioFormatWriterOptions::SampleFormat::floatingPoint));
 
         if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (sound, 0, sound.getNumSamples()))
             return false;
     }
 
-    std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (new juce::MemoryInputStream (block, true), true));
+    std::unique_ptr<torq::AudioFormatReader> reader (torq::WavAudioFormat().createReaderFor (new torq::MemoryInputStream (block, true), true));
 
     if (reader == nullptr)
         return false;
@@ -276,46 +276,46 @@ std::pair<float, float> CrossfadePanel::middleLevelsDb() const
 {
     const auto [out, in] = shapesNow();
     const auto found = getCrossfades();
-    const auto n = found.empty() ? (juce::int64) 1000 : found.front().length();
+    const auto n = found.empty() ? (torq::int64) 1000 : found.front().length();
     const auto k = n / 2;
     // As the mixer plays them: the in side one step up from k, the out side down from n - 1 - k.
     const auto g = FadeShapes::level (out, n - 1 - k, n), h = FadeShapes::level (in, k + 1, n);
-    return { juce::Decibels::gainToDecibels (g + h, -100.0f), juce::Decibels::gainToDecibels (std::sqrt (g * g + h * h), -100.0f) };
+    return { torq::Decibels::gainToDecibels (g + h, -100.0f), torq::Decibels::gainToDecibels (std::sqrt (g * g + h * h), -100.0f) };
 }
 
-void CrossfadePanel::changeListenerCallback (juce::ChangeBroadcaster*)
+void CrossfadePanel::changeListenerCallback (torq::ChangeBroadcaster*)
 {
     refresh();
 }
 
 void CrossfadePanel::refresh()
 {
-    const juce::ScopedValueSetter<bool> quiet (refreshing, true);
+    const torq::ScopedValueSetter<bool> quiet (refreshing, true);
     const auto found = getCrossfades();
     const auto [out, in] = shapesNow();
-    length.setValue (currentValues().at ("ms"), juce::dontSendNotification);
-    outShape.setSelectedId (indexOf (out) + 1, juce::dontSendNotification);
-    inShape.setSelectedId (indexOf (in) + 1, juce::dontSendNotification);
+    length.setValue (currentValues().at ("ms"), torq::dontSendNotification);
+    outShape.setSelectedId (indexOf (out) + 1, torq::dontSendNotification);
+    inShape.setSelectedId (indexOf (in) + 1, torq::dontSendNotification);
 
     const auto [gain, power] = middleLevelsDb();
-    const auto db = [] (float v) { return (v >= 0.0f ? "+" : "") + juce::String (v, 1) + " dB"; };
-    summary.setText (found.empty() ? juce::String ("The crossfade is gone.")
-                                   : (found.size() > 1 ? juce::String ((int) found.size()) + " crossfades. " : juce::String())
+    const auto db = [] (float v) { return (v >= 0.0f ? "+" : "") + torq::String (v, 1) + " dB"; };
+    summary.setText (found.empty() ? torq::String ("The crossfade is gone.")
+                                   : (found.size() > 1 ? torq::String ((int) found.size()) + " crossfades. " : torq::String())
                                          + "At the middle: " + db (gain) + " in gain (steady for one sound), " + db (power) + " in power (steady for two).",
-                     juce::dontSendNotification);
+                     torq::dontSendNotification);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &length, &outShape, &inShape, &equalGainButton, &equalPowerButton, &playOutButton, &playInButton, &playBothButton })
+    for (auto* c : std::initializer_list<torq::Component*> { &length, &outShape, &inShape, &equalGainButton, &equalPowerButton, &playOutButton, &playInButton, &playBothButton })
         c->setEnabled (! found.empty());
 
     repaint();
 }
 
-juce::Rectangle<int> CrossfadePanel::curveArea() const
+torq::Rectangle<int> CrossfadePanel::curveArea() const
 {
     return getLocalBounds().reduced (12).removeFromTop (200);
 }
 
-void CrossfadePanel::paint (juce::Graphics& g)
+void CrossfadePanel::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);
     const auto area = curveArea().toFloat();
@@ -333,34 +333,34 @@ void CrossfadePanel::paint (juce::Graphics& g)
     const auto* in = clipIn (*state, x.in);
 
     // Half the crossfade's length shown either side of it.
-    const auto margin = juce::jmax ((juce::int64) 1, x.length() / 2);
+    const auto margin = torq::jmax ((torq::int64) 1, x.length() / 2);
     const auto from = x.start - margin, to = x.end + margin;
-    const auto xOf = [&] (juce::int64 f) { return area.getX() + (float) (f - from) / (float) (to - from) * area.getWidth(); };
-    const auto columns = juce::jmax (1, (int) area.getWidth());
+    const auto xOf = [&] (torq::int64 f) { return area.getX() + (float) (f - from) / (float) (to - from) * area.getWidth(); };
+    const auto columns = torq::jmax (1, (int) area.getWidth());
 
     // Each clip's sound as it plays, before its fades: its peak in each column, the out clip above the middle, the in clip below.
-    const auto drawWave = [&] (const SessionClip& c, juce::Colour colour, bool above)
+    const auto drawWave = [&] (const SessionClip& c, torq::Colour colour, bool above)
     {
         if (c.audio == nullptr)
             return;
 
-        juce::AudioBuffer<float> column (c.audio->getNumChannels(), 1);
+        torq::AudioBuffer<float> column (c.audio->getNumChannels(), 1);
         g.setColour (colour);
 
         for (int i = 0; i < columns; ++i)
         {
-            const auto f0 = from + (to - from) * i / columns, f1 = juce::jmax (f0 + 1, from + (to - from) * (i + 1) / columns);
+            const auto f0 = from + (to - from) * i / columns, f1 = torq::jmax (f0 + 1, from + (to - from) * (i + 1) / columns);
             auto peak = 0.0f;
 
-            for (auto f = juce::jmax (f0, c.position); f < juce::jmin (f1, c.getEnd()); f += juce::jmax ((juce::int64) 1, (f1 - f0) / 16))
+            for (auto f = torq::jmax (f0, c.position); f < torq::jmin (f1, c.getEnd()); f += torq::jmax ((torq::int64) 1, (f1 - f0) / 16))
             {
                 c.audio->read (column, 0, c.offset + f - c.position, 1);
 
                 for (int ch = 0; ch < column.getNumChannels(); ++ch)
-                    peak = juce::jmax (peak, std::abs (column.getSample (ch, 0)));
+                    peak = torq::jmax (peak, std::abs (column.getSample (ch, 0)));
             }
 
-            const auto h = juce::jmin (1.0f, peak) * area.getHeight() * 0.5f;
+            const auto h = torq::jmin (1.0f, peak) * area.getHeight() * 0.5f;
             const auto px = area.getX() + (float) i;
             g.drawVerticalLine ((int) px, above ? area.getCentreY() - h : area.getCentreY(), above ? area.getCentreY() : area.getCentreY() + h);
         }
@@ -372,39 +372,39 @@ void CrossfadePanel::paint (juce::Graphics& g)
     // The crossfade itself, the two curves over it, and what they add up to.
     const auto x0 = xOf (x.start), x1 = xOf (x.end);
     g.setColour (Theme::accent.withAlpha (0.10f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (x0, area.getY(), x1, area.getBottom()));
+    g.fillRect (torq::Rectangle<float>::leftTopRightBottom (x0, area.getY(), x1, area.getBottom()));
 
     const auto n = x.length();
     const auto yOf = [&] (float level) { return area.getBottom() - level * area.getHeight() * 0.8f - area.getHeight() * 0.05f; };
-    juce::Path outCurve, inCurve, sumCurve;
-    const auto steps = juce::jmax (2, (int) (x1 - x0));
+    torq::Path outCurve, inCurve, sumCurve;
+    const auto steps = torq::jmax (2, (int) (x1 - x0));
 
     for (int i = 0; i <= steps; ++i)
     {
-        const auto k = juce::jlimit ((juce::int64) 0, n - 1, (juce::int64) ((double) i / steps * (double) (n - 1)));
+        const auto k = torq::jlimit ((torq::int64) 0, n - 1, (torq::int64) ((double) i / steps * (double) (n - 1)));
         const auto gOut = FadeShapes::level (out->fadeOutShape, n - 1 - k, n), gIn = FadeShapes::level (in->fadeInShape, k + 1, n);
         const auto px = x0 + (x1 - x0) * (float) i / (float) steps;
-        const auto add = [&] (juce::Path& p, float y) { if (i == 0) p.startNewSubPath (px, y); else p.lineTo (px, y); };
+        const auto add = [&] (torq::Path& p, float y) { if (i == 0) p.startNewSubPath (px, y); else p.lineTo (px, y); };
         add (outCurve, yOf (gOut));
         add (inCurve, yOf (gIn));
-        add (sumCurve, yOf (juce::jmin (1.25f, gOut + gIn)));
+        add (sumCurve, yOf (torq::jmin (1.25f, gOut + gIn)));
     }
 
     g.setColour (Theme::text);
-    g.strokePath (outCurve, juce::PathStrokeType (1.5f));
+    g.strokePath (outCurve, torq::PathStrokeType (1.5f));
     g.setColour (Theme::accent);
-    g.strokePath (inCurve, juce::PathStrokeType (1.5f));
+    g.strokePath (inCurve, torq::PathStrokeType (1.5f));
     g.setColour (Theme::warn.withAlpha (0.8f));
     const float dashes[] { 4.0f, 3.0f };
-    juce::Path dashed;
-    juce::PathStrokeType (1.0f).createDashedStroke (dashed, sumCurve, dashes, 2);
+    torq::Path dashed;
+    torq::PathStrokeType (1.0f).createDashedStroke (dashed, sumCurve, dashes, 2);
     g.fillPath (dashed);
 
     g.setColour (Theme::dimText);
     g.setFont (11.0f);
-    g.drawText ("Out: " + out->name, area.reduced (6, 4), juce::Justification::topLeft, true);
-    g.drawText ("In: " + in->name, area.reduced (6, 4), juce::Justification::bottomRight, true);
-    g.drawText ("Sum (gain)", area.reduced (6, 4), juce::Justification::topRight, true);
+    g.drawText ("Out: " + out->name, area.reduced (6, 4), torq::Justification::topLeft, true);
+    g.drawText ("In: " + in->name, area.reduced (6, 4), torq::Justification::bottomRight, true);
+    g.drawText ("Sum (gain)", area.reduced (6, 4), torq::Justification::topRight, true);
 }
 
 void CrossfadePanel::resized()

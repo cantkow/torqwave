@@ -35,7 +35,7 @@ namespace PitchCorrection
     /** The pitch every `hop` frames from `first` on (0 where there is no clear one), in Hz. */
     struct Track
     {
-        juce::int64 first = 0;
+        torq::int64 first = 0;
         int hop = 0;
         std::vector<float> hz;
     };
@@ -44,7 +44,7 @@ namespace PitchCorrection
 
     /** The pitch of the channels' mix over [start, end). Empty when cancelled (progress gets 0..1
         and returns false to stop) or for an empty range. */
-    Track detect (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress = {});
+    Track detect (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress = {});
 
     /** Whether a note (in MIDI numbers, 69 = A 440 Hz) is in the scale. */
     bool inScale (int note, const Settings&);
@@ -83,11 +83,11 @@ namespace PitchCorrection
     /** The time map the notes' moves give over [start, end) (the range the track was analysed for);
         notes not wholly inside it don't move. Nothing if the moves would put two knots out of order,
         a stretch shorter than a frame, or stretch anything by more than mostStretch. */
-    std::optional<TimeMap> timeMapFor (const Track&, juce::int64 start, juce::int64 end, const std::vector<Note>&);
+    std::optional<TimeMap> timeMapFor (const Track&, torq::int64 start, torq::int64 end, const std::vector<Note>&);
 
     /** The audio's pitch over [start, end) and 50 ms either side (so the edges have context), as
         correcting needs it. Empty when cancelled or for an empty range. */
-    Track analyse (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const std::function<bool (float)>& progress = {});
+    Track analyse (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const std::function<bool (float)>& progress = {});
 
     /** The notes in a track: each run of frames with a pitch, split where the pitch (smoothed over
         five frames) moves more than 0.6 of a semitone from the note's for 20 ms or more, so vibrato
@@ -125,18 +125,18 @@ namespace PitchCorrection
         where the time map says, so it keeps its pitch, and the audio around it is stretched or
         squeezed (by repeating or leaving out periods) to fill; the length doesn't change. nullptr
         for an empty range, a track that doesn't fit, moves timeMapFor refuses, or when cancelled. */
-    AudioDocument::Snapshot moveNotes (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Track&,
+    AudioDocument::Snapshot moveNotes (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Track&,
                                        const std::vector<Note>&, const std::function<bool (float)>& progress = {});
 
     /** Moves the pitch over [start, end) by the shift given for each frame of the track (in cents;
         frames without a pitch are left), the track from analyse over the same range. nullptr for an
         empty range, a shift list of another length, or when cancelled. */
-    AudioDocument::Snapshot shiftBy (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Track&,
+    AudioDocument::Snapshot shiftBy (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Track&,
                                      std::vector<double> shiftCents, const std::function<bool (float)>& progress = {});
 
     /** Moves the pitch over [start, end) to the scale, easing from the audio as it was over 10 ms at
         the edges of a range that doesn't reach the file's. nullptr for an empty range, invalid
         settings, or when cancelled. */
-    AudioDocument::Snapshot correct (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, Settings,
+    AudioDocument::Snapshot correct (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, Settings,
                                      const std::function<bool (float)>& progress = {});
 }

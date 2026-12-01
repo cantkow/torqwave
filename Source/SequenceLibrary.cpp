@@ -2,13 +2,14 @@
 #include "SequenceMidi.h"
 #include "NoteTools.h"
 #include "FactoryPresetData.h"
+#include <tq/Deflate.h>
 #include "PresetRenames.h"
 
 namespace
 {
     /** A factory style's name as it is now, for one saved before 0.22.0 renamed it ("Techno/Dark" or
         the genre alone, "Techno"); any other as it is. */
-    juce::String renamedStyle (const juce::String& style)
+    torq::String renamedStyle (const torq::String& style)
     {
         for (auto& [before, now] : renamedStyles)
             if (style == before)
@@ -17,15 +18,15 @@ namespace
         return style;
     }
 
-    juce::File& chosenFolder()
+    torq::File& chosenFolder()
     {
-        static juce::File chosen;
+        static torq::File chosen;
         return chosen;
     }
 
-    juce::File& chosenSearchesFile()
+    torq::File& chosenSearchesFile()
     {
-        static juce::File chosen;
+        static torq::File chosen;
         return chosen;
     }
 
@@ -35,24 +36,24 @@ namespace
         return on;
     }
 
-    juce::File& chosenFactoryFolder()
+    torq::File& chosenFactoryFolder()
     {
-        static juce::File chosen;
+        static torq::File chosen;
         return chosen;
     }
 
     /** A factory preset's place in factoryRatingsFile: its path below the presets' folder. */
-    juce::String factoryKey (const juce::File& file)
+    torq::String factoryKey (const torq::File& file)
     {
         return file.getRelativePathFrom (SequenceLibrary::factoryFolder()).replaceCharacter ('\\', '/');
     }
 
-    std::unique_ptr<juce::XmlElement> factoryRatings()
+    std::unique_ptr<torq::XmlElement> factoryRatings()
     {
-        auto xml = juce::XmlDocument::parse (SequenceLibrary::factoryRatingsFile());
+        auto xml = torq::XmlDocument::parse (SequenceLibrary::factoryRatingsFile());
 
         if (xml == nullptr || ! xml->hasTagName ("TORQWAVE_PRESET_RATINGS"))
-            return std::make_unique<juce::XmlElement> ("TORQWAVE_PRESET_RATINGS");
+            return std::make_unique<torq::XmlElement> ("TORQWAVE_PRESET_RATINGS");
 
         // A preset renamed since its rating was made keeps it under its new path (unless that has one).
         for (auto& [before, now] : renamedPresetPaths)
@@ -63,7 +64,7 @@ namespace
     }
 
     /** Changes a factory preset's line in factoryRatingsFile (dropping it when it says nothing). */
-    juce::String rewriteFactory (const juce::File& file, const std::function<void (juce::XmlElement&)>& change)
+    torq::String rewriteFactory (const torq::File& file, const std::function<void (torq::XmlElement&)>& change)
     {
         if (! file.existsAsFile())
             return file.getFileName() + " is not there.";
@@ -84,33 +85,33 @@ namespace
             xml->removeChildElement (line, true);
 
         SequenceLibrary::factoryRatingsFile().getParentDirectory().createDirectory();
-        return xml->writeTo (SequenceLibrary::factoryRatingsFile()) ? juce::String() : juce::String ("The presets' ratings could not be saved.");
+        return xml->writeTo (SequenceLibrary::factoryRatingsFile()) ? torq::String() : torq::String ("The presets' ratings could not be saved.");
     }
 
-    bool isLibraryXml (const juce::XmlElement& xml)
+    bool isLibraryXml (const torq::XmlElement& xml)
     {
         return xml.hasTagName ("TORQWAVE_SEQUENCE") || xml.hasTagName ("TORQWAVE_KIT");
     }
 
     /** A file saved before sequences kept the time they were added keeps its file's creation
         time from now on, so rewriting it doesn't make it the newest. */
-    void keepAdded (juce::XmlElement& xml, const juce::File& file)
+    void keepAdded (torq::XmlElement& xml, const torq::File& file)
     {
         if (xml.getStringAttribute ("added").getLargeIntValue() <= 0)
-            xml.setAttribute ("added", juce::String (file.getCreationTime().toMilliseconds()));
+            xml.setAttribute ("added", torq::String (file.getCreationTime().toMilliseconds()));
     }
 
     /** Reads a sequence or kit, changes its XML, and writes it to `target` (its own file when none). */
-    juce::String rewrite (const juce::File& file, const std::function<void (juce::XmlElement&)>& change, const juce::File& target = {})
+    torq::String rewrite (const torq::File& file, const std::function<void (torq::XmlElement&)>& change, const torq::File& target = {})
     {
-        const auto xml = juce::XmlDocument::parse (file);
+        const auto xml = torq::XmlDocument::parse (file);
 
         if (xml == nullptr || ! isLibraryXml (*xml))
             return file.getFileName() + " is not a sequence or a kit.";
 
         keepAdded (*xml, file);
         change (*xml);
-        return SequenceFile::writeXml (*xml, target != juce::File() ? target : file);
+        return SequenceFile::writeXml (*xml, target != torq::File() ? target : file);
     }
 }
 
@@ -131,56 +132,56 @@ const std::vector<SequenceLibrary::Role>& SequenceLibrary::roles()
     return all;
 }
 
-juce::File SequenceLibrary::defaultFolder()
+torq::File SequenceLibrary::defaultFolder()
 {
-    return chosenFolder() != juce::File() ? chosenFolder() : standardFolder();
+    return chosenFolder() != torq::File() ? chosenFolder() : standardFolder();
 }
 
-juce::File SequenceLibrary::standardFolder()
+torq::File SequenceLibrary::standardFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Sequences");
+    return torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("Torqwave").getChildFile ("Sequences");
 }
 
-void SequenceLibrary::setChosenFolder (const juce::File& folder)
+void SequenceLibrary::setChosenFolder (const torq::File& folder)
 {
     chosenFolder() = folder;
 }
 
-juce::File SequenceLibrary::factoryFolder()
+torq::File SequenceLibrary::factoryFolder()
 {
-    if (chosenFactoryFolder() != juce::File())
+    if (chosenFactoryFolder() != torq::File())
         return chosenFactoryFolder();
 
     // One folder for each set of presets shipped, named for its contents.
     static const auto set = []
     {
-        juce::uint64 h = 14695981039346656037ull;   // FNV-1a over the zip
+        torq::uint64 h = 14695981039346656037ull;   // FNV-1a over the zip
 
         for (int i = 0; i < FactoryPresetData::factorypresets_zipSize; ++i)
-            h = (h ^ (juce::uint8) FactoryPresetData::factorypresets_zip[i]) * 1099511628211ull;
+            h = (h ^ (torq::uint8) FactoryPresetData::factorypresets_zip[i]) * 1099511628211ull;
 
-        return juce::String::toHexString ((juce::int64) h);
+        return torq::String::toHexString ((torq::int64) h);
     }();
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory)
         .getChildFile ("Torqwave").getChildFile ("Factory Presets").getChildFile (set);
 }
 
-void SequenceLibrary::setFactoryFolder (const juce::File& f)
+void SequenceLibrary::setFactoryFolder (const torq::File& f)
 {
     chosenFactoryFolder() = f;
 }
 
-bool SequenceLibrary::isFactory (const juce::File& f)
+bool SequenceLibrary::isFactory (const torq::File& f)
 {
     return f.isAChildOf (factoryFolder());
 }
 
-juce::File SequenceLibrary::factoryRatingsFile()
+torq::File SequenceLibrary::factoryRatingsFile()
 {
     return factoryFolder().getSiblingFile ("Ratings.xml");
 }
 
-juce::String SequenceLibrary::unpackPresets (const void* zip, size_t size, const juce::File& into)
+torq::String SequenceLibrary::unpackPresets (const void* zip, size_t size, const torq::File& into)
 {
     const auto done = into.getChildFile (".complete");
 
@@ -188,7 +189,7 @@ juce::String SequenceLibrary::unpackPresets (const void* zip, size_t size, const
         return {};
 
     // Another set beside it is the one an earlier version shipped.
-    for (const auto& other : into.getParentDirectory().findChildFiles (juce::File::findDirectories, false))
+    for (const auto& other : into.getParentDirectory().findChildFiles (torq::File::findDirectories, false))
         if (other != into)
             other.deleteRecursively();
 
@@ -197,27 +198,27 @@ juce::String SequenceLibrary::unpackPresets (const void* zip, size_t size, const
     if (! into.createDirectory())
         return "The presets' folder could not be made: " + into.getFullPathName();
 
-    juce::MemoryInputStream stream (zip, size, false);
-    juce::ZipFile archive (stream);
+    std::string zipError;
+    const auto archive = tq::ZipArchive::open ({ reinterpret_cast<const uint8_t*> (zip), size }, &zipError);
 
-    if (archive.getNumEntries() == 0 && size > 0)
+    if (! archive || (archive->entries().empty() && size > 0))
         return "The presets the app ships could not be read.";
 
-    if (const auto result = archive.uncompressTo (into, true); result.failed())
-        return "The presets could not be unpacked: " + result.getErrorMessage();
+    if (! archive->extractToDirectory (into.getFullPathName().toStdString(), true, &zipError))
+        return "The presets could not be unpacked: " + torq::String (zipError);
 
-    for (const auto& found : juce::RangedDirectoryIterator (into, true, "*", juce::File::findFiles))
+    for (const auto& found : torq::RangedDirectoryIterator (into, true, "*", torq::File::findFiles))
         found.getFile().setReadOnly (true);
 
-    return done.create() ? juce::String() : juce::String ("The presets' folder could not be written.");
+    return done.create() ? torq::String() : torq::String ("The presets' folder could not be written.");
 }
 
-juce::String SequenceLibrary::unpackFactoryPresets()
+torq::String SequenceLibrary::unpackFactoryPresets()
 {
     return unpackPresets (FactoryPresetData::factorypresets_zip, (size_t) FactoryPresetData::factorypresets_zipSize, factoryFolder());
 }
 
-SequenceLibrary::SequenceLibrary (juce::File f) : folder (std::move (f)) {}
+SequenceLibrary::SequenceLibrary (torq::File f) : folder (std::move (f)) {}
 
 bool SequenceLibrary::makeFolders() const
 {
@@ -235,35 +236,35 @@ bool SequenceLibrary::makeFolders() const
     return true;
 }
 
-juce::File SequenceLibrary::folderFor (const juce::String& role, const juce::String& subRole) const
+torq::File SequenceLibrary::folderFor (const torq::String& role, const torq::String& subRole) const
 {
     for (auto& r : roles())
         if (r.name == role)
-            return subRole.isNotEmpty() ? folder.getChildFile (r.name).getChildFile (juce::File::createLegalFileName (subRole))
+            return subRole.isNotEmpty() ? folder.getChildFile (r.name).getChildFile (torq::File::createLegalFileName (subRole))
                                         : folder.getChildFile (r.name);
 
     return folder.getChildFile ("Inbox");
 }
 
-juce::File SequenceLibrary::newFileFor (const juce::String& role, const juce::String& subRole, const juce::String& name) const
+torq::File SequenceLibrary::newFileFor (const torq::String& role, const torq::String& subRole, const torq::String& name) const
 {
     return newFileIn (folderFor (role, subRole), name);
 }
 
-juce::File SequenceLibrary::newFileIn (const juce::File& dir, const juce::String& name, const char* extension)
+torq::File SequenceLibrary::newFileIn (const torq::File& dir, const torq::String& name, const char* extension)
 {
-    const auto base = juce::File::createLegalFileName (name.trim().isNotEmpty() ? name.trim() : juce::String ("Sequence"));
+    const auto base = torq::File::createLegalFileName (name.trim().isNotEmpty() ? name.trim() : torq::String ("Sequence"));
     auto file = dir.getChildFile (base + extension);
 
     for (int n = 2; file.exists(); ++n)
-        file = dir.getChildFile (base + " " + juce::String (n) + extension);
+        file = dir.getChildFile (base + " " + torq::String (n) + extension);
 
     return file;
 }
 
-std::vector<juce::StringArray> SequenceLibrary::folders() const
+std::vector<torq::StringArray> SequenceLibrary::folders() const
 {
-    std::vector<juce::StringArray> fixed, own;
+    std::vector<torq::StringArray> fixed, own;
 
     for (auto& role : roles())
     {
@@ -273,10 +274,10 @@ std::vector<juce::StringArray> SequenceLibrary::folders() const
             fixed.push_back ({ role.name, sub });
     }
 
-    for (const auto& found : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findDirectories))
+    for (const auto& found : torq::RangedDirectoryIterator (folder, true, "*", torq::File::findDirectories))
     {
-        juce::StringArray path;
-        path.addTokens (found.getFile().getRelativePathFrom (folder), juce::File::getSeparatorString(), {});
+        torq::StringArray path;
+        path.addTokens (found.getFile().getRelativePathFrom (folder), torq::File::getSeparatorString(), {});
         path.removeString (".");
         path.removeEmptyStrings();
 
@@ -287,9 +288,9 @@ std::vector<juce::StringArray> SequenceLibrary::folders() const
     }
 
     // Parents before children, by name: sorted as joined paths, with the separator lowest.
-    std::sort (own.begin(), own.end(), [] (const juce::StringArray& a, const juce::StringArray& b)
+    std::sort (own.begin(), own.end(), [] (const torq::StringArray& a, const torq::StringArray& b)
     {
-        for (int i = 0; i < juce::jmin (a.size(), b.size()); ++i)
+        for (int i = 0; i < torq::jmin (a.size(), b.size()); ++i)
             if (a[i] != b[i])
                 return a[i].compareNatural (b[i]) < 0;
 
@@ -300,18 +301,18 @@ std::vector<juce::StringArray> SequenceLibrary::folders() const
     return fixed;
 }
 
-juce::StringArray SequenceLibrary::folderNames() const
+torq::StringArray SequenceLibrary::folderNames() const
 {
-    juce::StringArray names { "Inbox" };
+    torq::StringArray names { "Inbox" };
 
     for (auto& path : folders())
         if (path[0] != "Inbox" || path.size() > 1)
             names.add (nameOf (path));
 
     // A folder of the user's goes after its role's fixed ones; keep each under its parent.
-    juce::StringArray ordered;
+    torq::StringArray ordered;
 
-    std::function<void (const juce::String&)> addWithChildren = [&] (const juce::String& n)
+    std::function<void (const torq::String&)> addWithChildren = [&] (const torq::String& n)
     {
         ordered.add (n);
 
@@ -327,21 +328,21 @@ juce::StringArray SequenceLibrary::folderNames() const
     return ordered;
 }
 
-juce::StringArray SequenceLibrary::pathOf (const juce::String& folderName)
+torq::StringArray SequenceLibrary::pathOf (const torq::String& folderName)
 {
-    juce::StringArray path;
+    torq::StringArray path;
     path.addTokens (folderName, ">", {});
     path.trim();
     path.removeEmptyStrings();
     return path;
 }
 
-juce::String SequenceLibrary::nameOf (const juce::StringArray& path)
+torq::String SequenceLibrary::nameOf (const torq::StringArray& path)
 {
     return path.joinIntoString (" > ");
 }
 
-juce::File SequenceLibrary::folderAt (const juce::StringArray& path) const
+torq::File SequenceLibrary::folderAt (const torq::StringArray& path) const
 {
     if (path.isEmpty() || ! std::any_of (roles().begin(), roles().end(), [&] (auto& r) { return r.name == path[0]; }))
         return folder.getChildFile ("Inbox");
@@ -349,12 +350,12 @@ juce::File SequenceLibrary::folderAt (const juce::StringArray& path) const
     auto dir = folder.getChildFile (path[0]);
 
     for (int i = 1; i < path.size(); ++i)
-        dir = dir.getChildFile (juce::File::createLegalFileName (path[i]));
+        dir = dir.getChildFile (torq::File::createLegalFileName (path[i]));
 
     return dir;
 }
 
-bool SequenceLibrary::isFixed (const juce::StringArray& path)
+bool SequenceLibrary::isFixed (const torq::StringArray& path)
 {
     for (auto& role : roles())
         if (path.size() >= 1 && role.name == path[0])
@@ -363,7 +364,7 @@ bool SequenceLibrary::isFixed (const juce::StringArray& path)
     return false;
 }
 
-juce::File SequenceLibrary::moveInto (const juce::File& sequence, const juce::StringArray& path, bool copy, juce::String& error) const
+torq::File SequenceLibrary::moveInto (const torq::File& sequence, const torq::StringArray& path, bool copy, torq::String& error) const
 {
     const auto dir = folderAt (path);
 
@@ -371,7 +372,7 @@ juce::File SequenceLibrary::moveInto (const juce::File& sequence, const juce::St
         return sequence;
 
     const auto isKit = sequence.hasFileExtension (SequenceFile::kitExtension);
-    const auto xml = juce::XmlDocument::parse (sequence);
+    const auto xml = torq::XmlDocument::parse (sequence);
 
     if (xml == nullptr || ! xml->hasTagName (isKit ? "TORQWAVE_KIT" : "TORQWAVE_SEQUENCE"))
     {
@@ -387,7 +388,7 @@ juce::File SequenceLibrary::moveInto (const juce::File& sequence, const juce::St
 
     const auto target = newFileIn (dir, sequence.getFileNameWithoutExtension(), isKit ? SequenceFile::kitExtension : SequenceFile::extension);
 
-    error = rewrite (sequence, [&path, isKit] (juce::XmlElement& x)
+    error = rewrite (sequence, [&path, isKit] (torq::XmlElement& x)
     {
         if (isKit)
             return;
@@ -411,16 +412,16 @@ juce::File SequenceLibrary::moveInto (const juce::File& sequence, const juce::St
     return target;
 }
 
-void SequenceLibrary::setRoleFrom (SequenceFile::Sequence& q, const juce::StringArray& path)
+void SequenceLibrary::setRoleFrom (SequenceFile::Sequence& q, const torq::StringArray& path)
 {
     const auto known = ! path.isEmpty() && std::any_of (roles().begin(), roles().end(), [&] (auto& r) { return r.name == path[0]; });
-    q.role = known ? path[0] : juce::String ("Inbox");
-    q.subRole = known && path.size() > 1 ? path[1] : juce::String();
+    q.role = known ? path[0] : torq::String ("Inbox");
+    q.subRole = known && path.size() > 1 ? path[1] : torq::String();
 }
 
-juce::String SequenceLibrary::makeFolder (const juce::StringArray& parent, const juce::String& name) const
+torq::String SequenceLibrary::makeFolder (const torq::StringArray& parent, const torq::String& name) const
 {
-    const auto legal = juce::File::createLegalFileName (name.trim());
+    const auto legal = torq::File::createLegalFileName (name.trim());
 
     if (legal.isEmpty())
         return "A folder needs a name.";
@@ -430,20 +431,20 @@ juce::String SequenceLibrary::makeFolder (const juce::StringArray& parent, const
     if (dir.exists())
         return "There is already a folder called " + legal + " there.";
 
-    return dir.createDirectory() ? juce::String() : "The folder " + legal + " could not be made.";
+    return dir.createDirectory() ? torq::String() : "The folder " + legal + " could not be made.";
 }
 
 std::vector<SequenceLibrary::Entry> SequenceLibrary::scan() const
 {
     std::vector<Entry> entries;
-    const auto wildcard = juce::String ("*") + SequenceFile::extension + ";*" + SequenceFile::kitExtension;
+    const auto wildcard = torq::String ("*") + SequenceFile::extension + ";*" + SequenceFile::kitExtension;
     const auto factory = folder == factoryFolder() || isFactory (folder);
     const auto ratings = factory ? factoryRatings() : nullptr;
 
-    for (const auto& found : juce::RangedDirectoryIterator (folder, true, wildcard, juce::File::findFiles))
+    for (const auto& found : torq::RangedDirectoryIterator (folder, true, wildcard, torq::File::findFiles))
     {
         const auto file = found.getFile();
-        const auto xml = juce::XmlDocument::parse (file);
+        const auto xml = torq::XmlDocument::parse (file);
 
         if (xml == nullptr)
             continue;
@@ -500,12 +501,12 @@ std::vector<SequenceLibrary::Entry> SequenceLibrary::scan() const
 
             if (auto* line = ratings->getChildByAttribute ("path", factoryKey (file)))
             {
-                e.rating = juce::jlimit (0, 5, line->getIntAttribute ("rating"));
+                e.rating = torq::jlimit (0, 5, line->getIntAttribute ("rating"));
                 e.favourite = line->getBoolAttribute ("favourite");
             }
         }
 
-        e.path.addTokens (file.getParentDirectory().getRelativePathFrom (folder), juce::File::getSeparatorString(), {});
+        e.path.addTokens (file.getParentDirectory().getRelativePathFrom (folder), torq::File::getSeparatorString(), {});
         e.path.removeString (".");
         e.path.removeEmptyStrings();
         entries.push_back (std::move (e));
@@ -515,11 +516,11 @@ std::vector<SequenceLibrary::Entry> SequenceLibrary::scan() const
     return entries;
 }
 
-bool SequenceLibrary::matches (const Entry& e, const juce::String& search)
+bool SequenceLibrary::matches (const Entry& e, const torq::String& search)
 {
     const auto text = (e.name + " " + e.key + " " + e.tags.joinIntoString (" ") + " " + e.path.joinIntoString (" ") + " "
                        + e.style.replaceCharacter ('/', ' ') + " " + e.description).toLowerCase();
-    juce::StringArray words;
+    torq::StringArray words;
     words.addTokens (search.toLowerCase(), " ", "\"");
     words.removeEmptyStrings();
 
@@ -530,7 +531,7 @@ bool SequenceLibrary::matches (const Entry& e, const juce::String& search)
     return true;
 }
 
-juce::StringArray SequenceLibrary::sortNames()
+torq::StringArray SequenceLibrary::sortNames()
 {
     return { "Name", "Bars", "Rating", "Newest", "Tempo", "Key", "Energy" };
 }
@@ -559,10 +560,10 @@ void SequenceLibrary::sort (std::vector<Entry>& entries, Sort by, int nearEnergy
 
         switch (by)
         {
-            case Sort::bars:   if (! juce::exactlyEqual (a.bars, b.bars)) return a.bars < b.bars; break;
+            case Sort::bars:   if (! torq::exactlyEqual (a.bars, b.bars)) return a.bars < b.bars; break;
             case Sort::rating: if (a.rating != b.rating) return a.rating > b.rating; break;
             case Sort::newest: if (a.added != b.added) return a.added > b.added; break;
-            case Sort::tempo:  if (! juce::exactlyEqual (a.tempo, b.tempo)) return a.tempo < b.tempo; break;
+            case Sort::tempo:  if (! torq::exactlyEqual (a.tempo, b.tempo)) return a.tempo < b.tempo; break;
             case Sort::key:    if (keyOrder (a) != keyOrder (b)) return keyOrder (a) < keyOrder (b); break;
             case Sort::energy: if (a.energy != b.energy) return (a.energy > 0 ? a.energy : 10) < (b.energy > 0 ? b.energy : 10); break;
             case Sort::name:   break;
@@ -572,25 +573,25 @@ void SequenceLibrary::sort (std::vector<Entry>& entries, Sort by, int nearEnergy
     });
 }
 
-juce::StringArray SequenceLibrary::groupNames()
+torq::StringArray SequenceLibrary::groupNames()
 {
     return { "Role", "Style", "Key", "Energy" };
 }
 
-juce::StringArray SequenceLibrary::groupPath (const Entry& e, Group by)
+torq::StringArray SequenceLibrary::groupPath (const Entry& e, Group by)
 {
     if (by == Group::role)
         return e.path;
 
     // Under Presets the role is the second folder.
     const auto role = e.path[0] == factoryName ? e.path[1] : e.path[0];
-    juce::String group;
+    torq::String group;
 
     switch (by)
     {
-        case Group::style:  group = e.style.isNotEmpty() ? SequenceFile::styleName (e.style) : juce::String ("No Style"); break;
-        case Group::key:    group = NoteTools::parseKey (e.key).has_value() ? NoteTools::parseKey (e.key)->name() : juce::String ("No Key"); break;
-        case Group::energy: group = e.energy > 0 ? "Energy " + juce::String (e.energy) : juce::String ("No Energy"); break;
+        case Group::style:  group = e.style.isNotEmpty() ? SequenceFile::styleName (e.style) : torq::String ("No Style"); break;
+        case Group::key:    group = NoteTools::parseKey (e.key).has_value() ? NoteTools::parseKey (e.key)->name() : torq::String ("No Key"); break;
+        case Group::energy: group = e.energy > 0 ? "Energy " + torq::String (e.energy) : torq::String ("No Energy"); break;
         case Group::role:   break;
     }
 
@@ -608,9 +609,9 @@ bool SequenceLibrary::Filters::operator== (const Filters& o) const
         && character == o.character && source == o.source && favourites == o.favourites && fitsSession == o.fitsSession && nearEnergy == o.nearEnergy;
 }
 
-std::unique_ptr<juce::XmlElement> SequenceLibrary::Filters::toXml() const
+std::unique_ptr<torq::XmlElement> SequenceLibrary::Filters::toXml() const
 {
-    auto xml = std::make_unique<juce::XmlElement> ("FILTERS");
+    auto xml = std::make_unique<torq::XmlElement> ("FILTERS");
     xml->setAttribute ("search", search);
     xml->setAttribute ("style", style);
     xml->setAttribute ("key", key);
@@ -625,27 +626,27 @@ std::unique_ptr<juce::XmlElement> SequenceLibrary::Filters::toXml() const
     return xml;
 }
 
-SequenceLibrary::Filters SequenceLibrary::Filters::fromXml (const juce::XmlElement& xml)
+SequenceLibrary::Filters SequenceLibrary::Filters::fromXml (const torq::XmlElement& xml)
 {
     Filters f;
     f.search = xml.getStringAttribute ("search");
     f.style = xml.getStringAttribute ("style");
     f.key = xml.getStringAttribute ("key");
     f.role = xml.getStringAttribute ("role");
-    f.energy = juce::jlimit (0, 5, xml.getIntAttribute ("energy"));
-    f.bars = juce::jlimit (0, 64, xml.getIntAttribute ("bars"));
+    f.energy = torq::jlimit (0, 5, xml.getIntAttribute ("energy"));
+    f.bars = torq::jlimit (0, 64, xml.getIntAttribute ("bars"));
     f.character.addTokens (xml.getStringAttribute ("character"), ",", {});
     f.character.removeEmptyStrings();
-    f.source = (Source) juce::jlimit (0, 2, xml.getIntAttribute ("source"));
+    f.source = (Source) torq::jlimit (0, 2, xml.getIntAttribute ("source"));
     f.favourites = xml.getBoolAttribute ("favourites");
     f.fitsSession = xml.getBoolAttribute ("fitsSession");
-    f.nearEnergy = juce::jlimit (0, 5, xml.getIntAttribute ("nearEnergy"));
+    f.nearEnergy = torq::jlimit (0, 5, xml.getIntAttribute ("nearEnergy"));
     return f;
 }
 
-juce::String SequenceLibrary::Filters::describe() const
+torq::String SequenceLibrary::Filters::describe() const
 {
-    juce::StringArray parts;
+    torq::StringArray parts;
 
     if (search.isNotEmpty())
         parts.add ("\"" + search + "\"");
@@ -660,13 +661,13 @@ juce::String SequenceLibrary::Filters::describe() const
         parts.add (key);
 
     if (energy > 0)
-        parts.add ("Energy " + juce::String (energy));
+        parts.add ("Energy " + torq::String (energy));
 
     if (nearEnergy > 0)
-        parts.add ("nearest energy " + juce::String (nearEnergy));
+        parts.add ("nearest energy " + torq::String (nearEnergy));
 
     if (bars > 0)
-        parts.add (juce::String (bars) + (bars == 1 ? " bar" : " bars"));
+        parts.add (torq::String (bars) + (bars == 1 ? " bar" : " bars"));
 
     parts.addArray (character);
 
@@ -679,10 +680,10 @@ juce::String SequenceLibrary::Filters::describe() const
     if (fitsSession)
         parts.add ("Fits the Session");
 
-    return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
+    return parts.joinIntoString (torq::String::fromUTF8 (" \xc2\xb7 "));
 }
 
-bool SequenceLibrary::passes (const Entry& e, const Filters& f, const juce::String& sessionKey)
+bool SequenceLibrary::passes (const Entry& e, const Filters& f, const torq::String& sessionKey)
 {
     const auto role = e.path[0] == factoryName ? e.path[1] : e.path[0];
 
@@ -694,7 +695,7 @@ bool SequenceLibrary::passes (const Entry& e, const Filters& f, const juce::Stri
 
     // A style, or a whole genre; a factory preset also by the name its style had before 0.22.0, so a
     // search saved then still finds it (your own sequences keep whatever style you gave them).
-    const auto styleIs = [&e] (const juce::String& s)
+    const auto styleIs = [&e] (const torq::String& s)
     {
         return e.style == s || (s.indexOfChar ('/') < 0 && SequenceFile::splitStyle (e.style).first == s);
     };
@@ -708,7 +709,7 @@ bool SequenceLibrary::passes (const Entry& e, const Filters& f, const juce::Stri
     if (f.energy > 0 && e.energy != f.energy)
         return false;
 
-    if (f.bars > 0 && ! juce::exactlyEqual (e.bars, (double) f.bars))
+    if (f.bars > 0 && ! torq::exactlyEqual (e.bars, (double) f.bars))
         return false;
 
     for (auto& c : f.character)
@@ -724,9 +725,9 @@ bool SequenceLibrary::passes (const Entry& e, const Filters& f, const juce::Stri
     return ! f.fitsSession || fitsKey (e, sessionKey);
 }
 
-juce::StringArray SequenceLibrary::stylesIn (const std::vector<Entry>& entries)
+torq::StringArray SequenceLibrary::stylesIn (const std::vector<Entry>& entries)
 {
-    juce::StringArray styles;
+    torq::StringArray styles;
 
     for (auto& e : entries)
         if (e.style.isNotEmpty())
@@ -736,7 +737,7 @@ juce::StringArray SequenceLibrary::stylesIn (const std::vector<Entry>& entries)
     return styles;
 }
 
-juce::StringArray SequenceLibrary::keysIn (const std::vector<Entry>& entries)
+torq::StringArray SequenceLibrary::keysIn (const std::vector<Entry>& entries)
 {
     std::vector<NoteTools::Scale> keys;
 
@@ -749,7 +750,7 @@ juce::StringArray SequenceLibrary::keysIn (const std::vector<Entry>& entries)
         return a.root != b.root ? a.root < b.root : NoteTools::modes().indexOf (a.mode) < NoteTools::modes().indexOf (b.mode);
     });
 
-    juce::StringArray names;
+    torq::StringArray names;
 
     for (auto& k : keys)
         names.add (k.name());
@@ -767,24 +768,24 @@ SequenceLibrary::Filters SequenceLibrary::similarTo (const Entry& e)
     return f;
 }
 
-juce::File SequenceLibrary::searchesFile()
+torq::File SequenceLibrary::searchesFile()
 {
-    if (chosenSearchesFile() != juce::File())
+    if (chosenSearchesFile() != torq::File())
         return chosenSearchesFile();
 
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Sequence Searches.xml");
+    return torq::File::getSpecialLocation (torq::File::userApplicationDataDirectory).getChildFile ("Torqwave").getChildFile ("Sequence Searches.xml");
 }
 
-void SequenceLibrary::setSearchesFile (const juce::File& f)
+void SequenceLibrary::setSearchesFile (const torq::File& f)
 {
     chosenSearchesFile() = f;
 }
 
-std::vector<std::pair<juce::String, SequenceLibrary::Filters>> SequenceLibrary::savedSearches()
+std::vector<std::pair<torq::String, SequenceLibrary::Filters>> SequenceLibrary::savedSearches()
 {
-    std::vector<std::pair<juce::String, Filters>> all;
+    std::vector<std::pair<torq::String, Filters>> all;
 
-    if (const auto xml = juce::XmlDocument::parse (searchesFile()); xml != nullptr && xml->hasTagName ("TORQWAVE_SEQUENCE_SEARCHES"))
+    if (const auto xml = torq::XmlDocument::parse (searchesFile()); xml != nullptr && xml->hasTagName ("TORQWAVE_SEQUENCE_SEARCHES"))
         for (auto* e : xml->getChildWithTagNameIterator ("SEARCH"))
             if (auto* filters = e->getChildByName ("FILTERS"); filters != nullptr && e->getStringAttribute ("name").isNotEmpty())
                 all.push_back ({ e->getStringAttribute ("name"), Filters::fromXml (*filters) });
@@ -794,9 +795,9 @@ std::vector<std::pair<juce::String, SequenceLibrary::Filters>> SequenceLibrary::
 
 namespace
 {
-    juce::String writeSearches (const std::vector<std::pair<juce::String, SequenceLibrary::Filters>>& all)
+    torq::String writeSearches (const std::vector<std::pair<torq::String, SequenceLibrary::Filters>>& all)
     {
-        juce::XmlElement xml ("TORQWAVE_SEQUENCE_SEARCHES");
+        torq::XmlElement xml ("TORQWAVE_SEQUENCE_SEARCHES");
 
         for (auto& [name, filters] : all)
         {
@@ -806,11 +807,11 @@ namespace
         }
 
         SequenceLibrary::searchesFile().getParentDirectory().createDirectory();
-        return xml.writeTo (SequenceLibrary::searchesFile()) ? juce::String() : juce::String ("The saved searches could not be written.");
+        return xml.writeTo (SequenceLibrary::searchesFile()) ? torq::String() : torq::String ("The saved searches could not be written.");
     }
 }
 
-juce::String SequenceLibrary::saveSearch (const juce::String& name, const Filters& filters)
+torq::String SequenceLibrary::saveSearch (const torq::String& name, const Filters& filters)
 {
     if (name.trim().isEmpty())
         return "A saved search needs a name.";
@@ -826,7 +827,7 @@ juce::String SequenceLibrary::saveSearch (const juce::String& name, const Filter
     return writeSearches (all);
 }
 
-juce::String SequenceLibrary::removeSearch (const juce::String& name)
+torq::String SequenceLibrary::removeSearch (const torq::String& name)
 {
     auto all = savedSearches();
     all.erase (std::remove_if (all.begin(), all.end(), [&name] (auto& s) { return s.first == name; }), all.end());
@@ -848,14 +849,14 @@ SequenceLibrary::Properties SequenceLibrary::propertiesOf (const Entry& e)
     return { e.style, e.key, e.description, e.energy, e.character, e.tags };
 }
 
-juce::String SequenceLibrary::setProperties (const juce::File& file, const Properties& p)
+torq::String SequenceLibrary::setProperties (const torq::File& file, const Properties& p)
 {
     if (isFactory (file))
         return "A preset can't be changed: copy it to your library first.";
 
-    return rewrite (file, [&p] (juce::XmlElement& x)
+    return rewrite (file, [&p] (torq::XmlElement& x)
     {
-        const auto set = [&x] (const char* name, const juce::String& value)
+        const auto set = [&x] (const char* name, const torq::String& value)
         {
             if (value.trim().isNotEmpty())
                 x.setAttribute (name, value.trim());
@@ -871,7 +872,7 @@ juce::String SequenceLibrary::setProperties (const juce::File& file, const Prope
         if (x.hasTagName ("TORQWAVE_SEQUENCE"))
         {
             if (p.energy > 0)
-                x.setAttribute ("energy", juce::jlimit (1, 5, p.energy));
+                x.setAttribute ("energy", torq::jlimit (1, 5, p.energy));
             else
                 x.removeAttribute ("energy");
 
@@ -880,7 +881,7 @@ juce::String SequenceLibrary::setProperties (const juce::File& file, const Prope
     });
 }
 
-bool SequenceLibrary::fitsKey (const Entry& e, const juce::String& sessionKey)
+bool SequenceLibrary::fitsKey (const Entry& e, const torq::String& sessionKey)
 {
     const auto session = NoteTools::parseKey (sessionKey);
 
@@ -891,12 +892,12 @@ bool SequenceLibrary::fitsKey (const Entry& e, const juce::String& sessionKey)
     return own.has_value() && *own == *session;
 }
 
-juce::String SequenceLibrary::setRating (const juce::File& file, int rating)
+torq::String SequenceLibrary::setRating (const torq::File& file, int rating)
 {
-    const auto change = [rating] (juce::XmlElement& x)
+    const auto change = [rating] (torq::XmlElement& x)
     {
         if (rating > 0)
-            x.setAttribute ("rating", juce::jlimit (1, 5, rating));
+            x.setAttribute ("rating", torq::jlimit (1, 5, rating));
         else
             x.removeAttribute ("rating");
     };
@@ -904,9 +905,9 @@ juce::String SequenceLibrary::setRating (const juce::File& file, int rating)
     return isFactory (file) ? rewriteFactory (file, change) : rewrite (file, change);
 }
 
-juce::String SequenceLibrary::setFavourite (const juce::File& file, bool favourite)
+torq::String SequenceLibrary::setFavourite (const torq::File& file, bool favourite)
 {
-    const auto change = [favourite] (juce::XmlElement& x)
+    const auto change = [favourite] (torq::XmlElement& x)
     {
         if (favourite)
             x.setAttribute ("favourite", true);
@@ -917,9 +918,9 @@ juce::String SequenceLibrary::setFavourite (const juce::File& file, bool favouri
     return isFactory (file) ? rewriteFactory (file, change) : rewrite (file, change);
 }
 
-juce::File SequenceLibrary::rename (const juce::File& file, const juce::String& name, juce::String& error)
+torq::File SequenceLibrary::rename (const torq::File& file, const torq::String& name, torq::String& error)
 {
-    const auto legal = juce::File::createLegalFileName (name.trim());
+    const auto legal = torq::File::createLegalFileName (name.trim());
 
     if (legal.isEmpty())
     {
@@ -935,7 +936,7 @@ juce::File SequenceLibrary::rename (const juce::File& file, const juce::String& 
         return {};
     }
 
-    if (error = rewrite (file, [&legal] (juce::XmlElement& x) { x.setAttribute ("name", legal); }, target); error.isNotEmpty())
+    if (error = rewrite (file, [&legal] (torq::XmlElement& x) { x.setAttribute ("name", legal); }, target); error.isNotEmpty())
         return {};
 
     if (target != file)
@@ -944,7 +945,7 @@ juce::File SequenceLibrary::rename (const juce::File& file, const juce::String& 
     return target;
 }
 
-juce::File SequenceLibrary::saveKit (const juce::String& name, const juce::Array<juce::File>& sequences, juce::String& error) const
+torq::File SequenceLibrary::saveKit (const torq::String& name, const torq::Array<torq::File>& sequences, torq::String& error) const
 {
     const auto kit = SequenceKit::fromFiles (name, sequences, error);
 
@@ -959,15 +960,15 @@ juce::File SequenceLibrary::saveKit (const juce::String& name, const juce::Array
     return file;
 }
 
-juce::Array<juce::File> SequenceLibrary::sequencesIn (const juce::StringArray& path) const
+torq::Array<torq::File> SequenceLibrary::sequencesIn (const torq::StringArray& path) const
 {
     const auto dir = folderAt (path);
-    juce::Array<juce::File> files;
+    torq::Array<torq::File> files;
 
-    for (const auto& found : juce::RangedDirectoryIterator (dir, true, juce::String ("*") + SequenceFile::extension, juce::File::findFiles))
+    for (const auto& found : torq::RangedDirectoryIterator (dir, true, torq::String ("*") + SequenceFile::extension, torq::File::findFiles))
         files.add (found.getFile());
 
-    std::sort (files.begin(), files.end(), [&dir] (const juce::File& a, const juce::File& b)
+    std::sort (files.begin(), files.end(), [&dir] (const torq::File& a, const torq::File& b)
     {
         return a.getRelativePathFrom (dir).compareNatural (b.getRelativePathFrom (dir)) < 0;
     });
@@ -975,10 +976,10 @@ juce::Array<juce::File> SequenceLibrary::sequencesIn (const juce::StringArray& p
     return files;
 }
 
-juce::Array<juce::File> SequenceLibrary::importMidi (const juce::Array<juce::File>& files, const juce::StringArray& path,
-                                                     std::shared_ptr<const juce::XmlElement> voice, juce::StringArray& errors) const
+torq::Array<torq::File> SequenceLibrary::importMidi (const torq::Array<torq::File>& files, const torq::StringArray& path,
+                                                     std::shared_ptr<const torq::XmlElement> voice, torq::StringArray& errors) const
 {
-    juce::Array<juce::File> made;
+    torq::Array<torq::File> made;
     const auto dir = folderAt (path);
 
     for (auto& f : files)
@@ -1007,29 +1008,34 @@ juce::Array<juce::File> SequenceLibrary::importMidi (const juce::Array<juce::Fil
     return made;
 }
 
-juce::String SequenceLibrary::savePack (const juce::StringArray& path, const juce::File& pack, int& count) const
+torq::String SequenceLibrary::savePack (const torq::StringArray& path, const torq::File& pack, int& count) const
 {
     const auto dir = folderAt (path);
-    const auto wildcard = juce::String ("*") + SequenceFile::extension + ";*" + SequenceFile::kitExtension;
-    juce::ZipFile::Builder zip;
+    const auto wildcard = torq::String ("*") + SequenceFile::extension + ";*" + SequenceFile::kitExtension;
+    tq::ZipArchive::Builder zip;
     count = 0;
 
-    for (const auto& found : juce::RangedDirectoryIterator (dir, true, wildcard, juce::File::findFiles))
+    for (const auto& found : torq::RangedDirectoryIterator (dir, true, wildcard, torq::File::findFiles))
     {
         const auto stored = found.getFile().getRelativePathFrom (folder).replaceCharacter ('\\', '/');
-        zip.addFile (found.getFile(), 9, stored);
+        torq::MemoryBlock bytes;
+        if (! found.getFile().loadFileAsData (bytes))
+            continue;
+        zip.addEntry (stored.toStdString(),
+                      { static_cast<const uint8_t*> (bytes.getData()), bytes.getSize() }, true);
         ++count;
     }
 
     if (count == 0)
         return "There are no sequences or kits in " + nameOf (path) + " to pack.";
 
-    juce::TemporaryFile temp (pack);
+    const auto built = zip.build();
+    torq::TemporaryFile temp (pack);
 
     {
-        juce::FileOutputStream out (temp.getFile());
+        torq::FileOutputStream out (temp.getFile());
 
-        if (! out.openedOk() || ! zip.writeToStream (out, nullptr))
+        if (! out.openedOk() || ! out.write (built.data(), built.size()))
             return "Couldn't write " + pack.getFullPathName() + ".";
     }
 
@@ -1039,37 +1045,38 @@ juce::String SequenceLibrary::savePack (const juce::StringArray& path, const juc
     return {};
 }
 
-juce::Array<juce::File> SequenceLibrary::openPack (const juce::File& pack, juce::StringArray& errors) const
+torq::Array<torq::File> SequenceLibrary::openPack (const torq::File& pack, torq::StringArray& errors) const
 {
-    juce::Array<juce::File> made;
-    juce::ZipFile zip (pack);
+    torq::Array<torq::File> made;
+    const auto zip = tq::ZipArchive::openFile (pack.getFullPathName().toStdString());
 
-    if (zip.getNumEntries() == 0)
+    if (! zip || zip->entries().empty())
     {
         errors.add (pack.getFileName() + " is not a pack.");
         return made;
     }
 
-    constexpr juce::int64 largest = 64 * 1024 * 1024;   // no sequence is near this; anything bigger is not one
+    constexpr torq::int64 largest = 64 * 1024 * 1024;   // no sequence is near this; anything bigger is not one
 
-    for (int i = 0; i < zip.getNumEntries(); ++i)
+    for (size_t i = 0; i < zip->entries().size(); ++i)
     {
-        const auto* entry = zip.getEntry (i);
-        const auto stored = entry->filename.replaceCharacter ('\\', '/');
+        const auto& entry = zip->entries()[i];
+        const auto stored = torq::String::fromUTF8 (entry.name.c_str()).replaceCharacter ('\\', '/');
         const auto fileName = stored.fromLastOccurrenceOf ("/", false, false);
         const auto isKit = fileName.endsWithIgnoreCase (SequenceFile::kitExtension);
 
-        if (entry->isSymbolicLink || ! (isKit || fileName.endsWithIgnoreCase (SequenceFile::extension)))
+        if (entry.isSymbolicLink || ! (isKit || fileName.endsWithIgnoreCase (SequenceFile::extension)))
             continue;
 
-        if (entry->uncompressedSize > largest)
+        if ((torq::int64) entry.uncompressedSize > largest)
         {
             errors.add (stored + " is too large to be a sequence.");
             continue;
         }
 
-        std::unique_ptr<juce::InputStream> in (zip.createStreamForEntry (i));
-        const auto xml = in != nullptr ? juce::XmlDocument::parse (in->readEntireStreamAsString()) : nullptr;
+        const auto bytes = zip->extract (i);
+        const auto xml = bytes ? torq::XmlDocument::parse (torq::String::fromUTF8 (reinterpret_cast<const char*> (bytes->data()), (int) bytes->size()))
+                               : nullptr;
         const auto q = xml != nullptr && ! isKit ? SequenceFile::fromXml (*xml) : std::nullopt;
 
         if (xml == nullptr || (isKit ? ! xml->hasTagName ("TORQWAVE_KIT") : ! q.has_value()))
@@ -1078,7 +1085,7 @@ juce::Array<juce::File> SequenceLibrary::openPack (const juce::File& pack, juce:
             continue;
         }
 
-        const auto dir = isKit ? folderFor ("Kits", {}) : folderFor (q->role, q->role == "Inbox" ? juce::String() : q->subRole);
+        const auto dir = isKit ? folderFor ("Kits", {}) : folderFor (q->role, q->role == "Inbox" ? torq::String() : q->subRole);
         const auto base = fileName.upToLastOccurrenceOf (".", false, false);
         const auto target = newFileIn (dir, base, isKit ? SequenceFile::kitExtension : SequenceFile::extension);
 

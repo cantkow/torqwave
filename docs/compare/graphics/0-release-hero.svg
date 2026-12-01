@@ -29,71 +29,60 @@
 <text x="56.0" y="174.0" font-size="86" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.03em">TORQ</text>
 <text x="294.0" y="174.0" font-size="86" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">WAVE</text>
 <text x="562.0" y="174.0" font-size="86" fill="#929eb3" text-anchor="start" font-weight="300" letter-spacing="-0.02em">0.25.0</text>
-<text x="58.0" y="218.0" font-size="24" fill="#dce3ee" text-anchor="start" font-weight="400">TorqCore: 100% Clean-Room Zero-JUCE C++20 Engine Rewrite · 100% Bit-Identity · Zero Telemetry</text>
-<rect x="56.0" y="246.0" width="338.0" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<text x="58.0" y="218.0" font-size="24" fill="#dce3ee" text-anchor="start" font-weight="400">TorqCore: 100% Clean-Room Zero-JUCE C++20 Engine · Early &amp; Very Raw Release · Zero Telemetry</text>
+<rect x="56.0" y="246.0" width="298.8" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
 <circle cx="74.0" cy="265" r="4.5" fill="#ff5c1f"/>
-<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">0 JUCE Modules (47k LOC C++20)</text>
-<rect x="408.0" y="246.0" width="308.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="426.0" cy="265" r="4.5" fill="#34e8a8"/>
-<text x="440.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">100% WaveSynth Bit-Identity</text>
-<rect x="730.6" y="246.0" width="298.8" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="748.6" cy="265" r="4.5" fill="#ff8a3d"/>
-<text x="762.6" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">VST3 · AU · LV2 · CLAP 1.2</text>
-<rect x="1043.4" y="246.0" width="328.2" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
-<circle cx="1061.4" cy="265" r="4.5" fill="#34e8a8"/>
-<text x="1075.4" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">48/53 Matrix · 36 Built-In FX</text>
+<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">0 JUCE Modules (51.4k LOC)</text>
+<rect x="368.8" y="246.0" width="357.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<circle cx="386.8" cy="265" r="4.5" fill="#34e8a8"/>
+<text x="400.8" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">954 / 991 Apple-Silicon Plug-ins</text>
+<rect x="740.4" y="246.0" width="308.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
+<circle cx="758.4" cy="265" r="4.5" fill="#ff8a3d"/>
+<text x="772.4" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">100% WaveSynth Bit-Identity</text>
+<rect x="1063.0" y="246.0" width="416.4" height="38.0" rx="19" fill="#261d0e" stroke="#9e711a" stroke-width="1.2"/>
+<circle cx="1081.0" cy="265" r="4.5" fill="#f4ca53"/>
+<text x="1095.0" y="270.0" font-size="16" fill="#f4ca53" text-anchor="start" font-weight="700">Heads Up: Very, Very Raw (Report Bugs)</text>
 <rect x="56.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="74.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="80.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
-<line x1="91.0" y1="353.0" x2="91.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="91" cy="360" r="3.4" fill="#ff5c1f"/>
-<line x1="100.0" y1="353.0" x2="100.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="100" cy="369" r="3.4" fill="#ff5c1f"/>
-<line x1="109.0" y1="353.0" x2="109.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="109" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="134.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">TorqCore Zero-JUCE Rewrite</text>
-<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">47,197 LOC clean-room C++20 replacing</text>
+<line x1="89" y1="360" x2="89" y2="368" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="93" y1="355" x2="93" y2="373" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="97" y1="358" x2="97" y2="370" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="101" y1="353" x2="101" y2="375" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="105" y1="359" x2="105" y2="369" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="109" y1="356" x2="109" y2="372" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/>
+<text x="134.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">TorqCore Zero-JUCE Engine</text>
+<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">51,388 LOC clean-room C++20 replacing</text>
 <text x="82.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">all 13 JUCE modules with zero</text>
 <text x="82.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">third-party runtime</text>
 <rect x="560.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="578.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="584.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
-<line x1="595.0" y1="353.0" x2="595.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="595" cy="360" r="3.4" fill="#ff5c1f"/>
-<line x1="604.0" y1="353.0" x2="604.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="604" cy="369" r="3.4" fill="#ff5c1f"/>
-<line x1="613.0" y1="353.0" x2="613.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="613" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="638.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">100% DSP Bit-Identity</text>
-<text x="586.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">All 3,627 WaveSynth patches, 1,024</text>
-<text x="586.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">presets, 74 renders &amp; 3 sessions play</text>
-<text x="586.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">sample-for-sample identical</text>
+<circle cx="597" cy="364" r="4.5" fill="none" stroke="#ff5c1f" stroke-width="2"/>
+<circle cx="611" cy="364" r="4.5" fill="none" stroke="#ff8a3d" stroke-width="2"/>
+<line x1="601.5" y1="364.0" x2="606.5" y2="364.0" stroke="#f8fafc" stroke-width="2"/>
+<text x="638.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">1,050-Plug-in Library Audit</text>
+<text x="586.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">954 working (96.3% Apple Silicon), 0</text>
+<text x="586.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">VST3/CLAP crashes &amp; 81/83 flagship</text>
+<text x="586.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">native Cocoa GUIs</text>
 <rect x="1064.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1082.0" y="316.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="1088.0" y="344.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
-<line x1="1099.0" y1="353.0" x2="1099.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1099" cy="360" r="3.4" fill="#ff5c1f"/>
-<line x1="1108.0" y1="353.0" x2="1108.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1108" cy="369" r="3.4" fill="#ff5c1f"/>
-<line x1="1117.0" y1="353.0" x2="1117.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1117" cy="357" r="3.4" fill="#ff5c1f"/>
-<text x="1142.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">4 Clean-Room Plug-in Hosts</text>
-<text x="1090.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Native VST3 (IMessage, IMidiMapping,</text>
-<text x="1090.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">multi-bus, sidechain), async AU, LV2 +</text>
-<text x="1090.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Turtle, and CLAP 1.2</text>
+<polyline points="1096,370 1104,356 1104,370 1112,356 1112,370 1120,356" fill="none" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1142.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">100% DSP Bit-Identity</text>
+<text x="1090.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">All 3,627 WaveSynth patches, 1,024</text>
+<text x="1090.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">presets, 74 renders &amp; 3 sessions play</text>
+<text x="1090.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">sample-for-sample identical</text>
 <rect x="56.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="74.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="80.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
-<line x1="91.0" y1="621.0" x2="91.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="91" cy="628" r="3.4" fill="#ff5c1f"/>
-<line x1="100.0" y1="621.0" x2="100.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="100" cy="637" r="3.4" fill="#ff5c1f"/>
-<line x1="109.0" y1="621.0" x2="109.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="109" cy="625" r="3.4" fill="#ff5c1f"/>
-<text x="134.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Design G1 Retina &amp; TrueType</text>
-<text x="82.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Silky analytic AA vectors, offscreen</text>
-<text x="82.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">transparency, multi-run TextLayout &amp; 0</text>
-<text x="82.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">missing UI glyphs</text>
+<rect x="89.0" y="624.0" width="9.0" height="4.0" rx="2" fill="#ff8a3d"/>
+<rect x="98.0" y="630.0" width="13.0" height="4.0" rx="2" fill="#ff5c1f"/>
+<rect x="92.0" y="636.0" width="11.0" height="4.0" rx="2" fill="#f4ca53"/>
+<text x="134.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Live Audition &amp; 29/29 Video</text>
+<text x="82.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Live Selected-Track Sequence Library</text>
+<text x="82.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">auditioning + 29/29 multi-codec video</text>
+<text x="82.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">checks (4K, ProRes, HEVC, 5.1)</text>
 <rect x="560.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="578.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
 <rect x="584.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
@@ -107,19 +96,16 @@
 <text x="586.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">100% offline-first AGPL-3.0 by hard</text>
 <text x="586.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">audit: no account, no beacons, no</text>
 <text x="586.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">subscription</text>
-<rect x="1064.0" y="584.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
-<rect x="1082.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="url(#accentH)"/>
-<rect x="1088.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#241611" stroke="#5e301e" stroke-width="1.1"/>
-<line x1="1099.0" y1="621.0" x2="1099.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1099" cy="628" r="3.4" fill="#ff5c1f"/>
-<line x1="1108.0" y1="621.0" x2="1108.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1108" cy="637" r="3.4" fill="#ff5c1f"/>
-<line x1="1117.0" y1="621.0" x2="1117.0" y2="643.0" stroke="#6b4738" stroke-width="2"/>
-<circle cx="1117" cy="625" r="3.4" fill="#ff5c1f"/>
-<text x="1142.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Universal &amp; Formally Verified</text>
-<text x="1090.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Apple Silicon + Intel Rosetta: 205</text>
-<text x="1090.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">TorqCore, 65 GUI/visual parity &amp; 19</text>
-<text x="1090.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">commercial plug-in tests</text>
+<rect x="1064.0" y="584.0" width="480.0" height="244.0" rx="16" fill="#1c160d" stroke="#b68222" stroke-width="1.5"/>
+<rect x="1082.0" y="584.0" width="96.0" height="3.0" rx="1.5" fill="#f4ca53"/>
+<rect x="1088.0" y="612.0" width="40.0" height="40.0" rx="10" fill="#2b210e" stroke="#9e711a" stroke-width="1.2"/>
+<polygon points="1108,621 1120,642 1096,642" fill="none" stroke="#f4ca53" stroke-width="2.2" stroke-linejoin="round"/>
+<line x1="1108.0" y1="628.0" x2="1108.0" y2="635.0" stroke="#f4ca53" stroke-width="2.2"/>
+<circle cx="1108" cy="639" r="1.4" fill="#f4ca53"/>
+<text x="1142.0" y="640.0" font-size="23" fill="#f4ca53" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Heads Up: Very, Very Raw</text>
+<text x="1090.0" y="690.0" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Removing JUCE is huge. Expect rough</text>
+<text x="1090.0" y="720.0" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">edges &amp; bugs; we will fix issues in</text>
+<text x="1090.0" y="750.0" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">TorqCore as we find them</text>
 <line x1="56.0" y1="844.0" x2="1544.0" y2="844.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="56.0" y="876.0" font-size="16" fill="#dce3ee" text-anchor="start" font-weight="500">bobclawblaw.github.io/torqwave  ·  Zero telemetry &amp; tracking  ·  No account, no subscription</text>
 <text x="1544.0" y="876.0" font-size="15" fill="#68758c" text-anchor="end" font-weight="normal">Released 2026-11-30 · AGPL-3.0</text>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "Session.h"
 #include "DrumMaps.h"
 #include "NoteTools.h"
@@ -44,9 +44,9 @@
     note or a set step sets its probability or velocity. Each change is handed back through `apply` as one undoable
     step; what sounds goes to `audition`. readClip gives what to show; the editor reads it ten
     times a second and redraws when it changed. */
-class NoteEditor final : public juce::Component,
-                         private juce::Timer,
-                         private juce::ScrollBar::Listener
+class NoteEditor final : public torq::Component,
+                         private torq::Timer,
+                         private torq::ScrollBar::Listener
 {
 public:
     struct Shown
@@ -54,35 +54,35 @@ public:
         NoteClip clip;
         double sampleRate = 48000.0;
         double beatSeconds = 0.5;          // the session's beat at the clip's start
-        juce::String trackName;
+        torq::String trackName;
         bool hasInstrument = true;         // the track can play it
         bool drums = false;                // shown as a drum grid
         std::vector<DrumSound> drumMap = DrumSound::generalMidi();   // the track's sounds, top to bottom
         int beatsPerBar = 4;               // at the clip's start
-        juce::String key;                  // the part's key ("A minor"), or empty: the tools guess it from the notes
+        torq::String key;                  // the part's key ("A minor"), or empty: the tools guess it from the notes
         bool holdOver = false;             // notes may end up to a pass past the loop's end, held into the next (the Sequencer looping)
         std::vector<ClipNote> ghostNotes;  // notes from other instrument tracks shown faintly behind the active clip
 
         bool operator== (const Shown& o) const noexcept
         {
-            return clip == o.clip && juce::exactlyEqual (sampleRate, o.sampleRate) && juce::exactlyEqual (beatSeconds, o.beatSeconds)
+            return clip == o.clip && torq::exactlyEqual (sampleRate, o.sampleRate) && torq::exactlyEqual (beatSeconds, o.beatSeconds)
                 && trackName == o.trackName && hasInstrument == o.hasInstrument && drums == o.drums && drumMap == o.drumMap
                 && beatsPerBar == o.beatsPerBar && key == o.key && holdOver == o.holdOver && ghostNotes == o.ghostNotes;
         }
     };
 
     std::function<std::optional<Shown>()> readClip;
-    std::function<void (const NoteClip&, const juce::String& description)> apply;
+    std::function<void (const NoteClip&, const torq::String& description)> apply;
     std::function<void (int pitch, float velocity)> audition;   // a velocity of 0 ends the note
     std::function<void (bool drums)> showDrums;                  // the track's clips shown as a drum grid, or not
-    std::function<void (const std::vector<DrumSound>&, const juce::String& description)> applyDrumMap;   // an empty map: General MIDI's
-    std::function<void (const juce::String& key)> onKeyChosen;  // a key set in the Tools menu, for the part to keep
-    std::function<std::pair<juce::uint32, int>()> readNoteIn;    // how many notes have come in from MIDI inputs, and the last one's pitch
-    std::function<std::optional<juce::int64>()> readPlayhead;   // the frame playing (the clip's position's frames), none when stopped
+    std::function<void (const std::vector<DrumSound>&, const torq::String& description)> applyDrumMap;   // an empty map: General MIDI's
+    std::function<void (const torq::String& key)> onKeyChosen;  // a key set in the Tools menu, for the part to keep
+    std::function<std::pair<torq::uint32, int>()> readNoteIn;    // how many notes have come in from MIDI inputs, and the last one's pitch
+    std::function<std::optional<torq::int64>()> readPlayhead;   // the frame playing (the clip's position's frames), none when stopped
 
     /** Where a frame of the clip's position falls on its notes' timeline, each pass of a loop
         on the same frames; none outside the clip. */
-    static std::optional<juce::int64> timelineFrame (const NoteClip&, juce::int64 frame);
+    static std::optional<torq::int64> timelineFrame (const NoteClip&, torq::int64 frame);
 
     NoteEditor();
     ~NoteEditor() override;
@@ -97,14 +97,14 @@ public:
     /** Grid steps per beat: 1, 2, 4, 8, 16 or 32, or 0 for no grid. */
     void setGridDivision (int division);
     int getGridDivision() const noexcept                           { return gridDivision; }
-    juce::int64 gridStepFrames() const noexcept;
+    torq::int64 gridStepFrames() const noexcept;
 
     /** Swing on the grid, from 0.5 (straight) to NoteQuantize::maxSwing; it acts on a grid of 2 or 4 steps a beat. */
     void setSwing (double swing);
     double getSwing() const noexcept                               { return swing; }
 
     /** The grid's line k: its frame on the notes' timeline, swung. A drum grid's steps are its lines (a beat's quarters with the grid off). */
-    juce::int64 lineFrame (juce::int64 k) const;
+    torq::int64 lineFrame (torq::int64 k) const;
 
     /** The MIDI channel of the clip (1 to 16), set as one undoable step. */
     void setChannel (int channel);
@@ -113,18 +113,18 @@ public:
     float getVelocity() const noexcept                             { return (float) velocitySlider.getValue() / 127.0f; }
 
     /** The note under a point (-1: none), and the point of a note's grid cell: pitch and frame. */
-    int noteAt (juce::Point<float>) const;
+    int noteAt (torq::Point<float>) const;
     int pitchAt (float y) const;
-    juce::int64 frameAt (float x) const;                           // frames of the notes' timeline, not snapped
-    juce::int64 wholeLength() const noexcept;                      // the timeline: the clip's offset and length
-    juce::Rectangle<float> noteBounds (const ClipNote&) const;
-    juce::Rectangle<int> rollArea() const;
+    torq::int64 frameAt (float x) const;                           // frames of the notes' timeline, not snapped
+    torq::int64 wholeLength() const noexcept;                      // the timeline: the clip's offset and length
+    torq::Rectangle<float> noteBounds (const ClipNote&) const;
+    torq::Rectangle<int> rollArea() const;
 
     /** The time shown: zoom is how many times the whole timeline the roll's width would hold
         (1: all of it, up to maxZoom), from viewStart, a frame of the notes' timeline. zoomAround
         keeps the frame under x where it is; fitTime shows all of it, showPattern the first repeat. */
     void zoomAround (float x, double factor);
-    void setView (juce::int64 start, double zoom);
+    void setView (torq::int64 start, double zoom);
     void fitTime()                                                 { setView (0, 1.0); }
     void showPattern();
     double getZoom() const noexcept                                { return zoom; }
@@ -140,8 +140,8 @@ public:
         clip keeps its id from one sequence to the next. */
     void showAnew()                                                { shown.reset(); }
     double maxZoom() const noexcept;
-    juce::int64 getViewStart() const noexcept                      { return viewStart; }
-    juce::int64 visibleLength() const noexcept;
+    torq::int64 getViewStart() const noexcept                      { return viewStart; }
+    torq::int64 visibleLength() const noexcept;
 
     /** The rows' height in pixels, from minRowHeight to maxRowHeight (rowHeight to begin with). */
     void setRowHeight (int pixels);
@@ -157,15 +157,15 @@ public:
     void setScoreOnlyMode (bool on);
     bool isScoreOnlyMode() const noexcept                          { return scoreOnly; }
     bool showingScore() const noexcept                             { return scoreOnly || (showScore && ! showingDrums()); }
-    juce::String exportMusicXml (const juce::File&) const;
+    torq::String exportMusicXml (const torq::File&) const;
     std::vector<DrumSound> drumRows() const;
     int stepCount() const;
-    juce::Rectangle<float> cellBounds (int row, int step) const;
-    std::pair<int, int> cellAt (juce::Point<float>) const;
+    torq::Rectangle<float> cellBounds (int row, int step) const;
+    std::pair<int, int> cellAt (torq::Point<float>) const;
     int noteInCell (int row, int step) const;
 
     /** Changes the track's drum map as one undoable step (an empty map: General MIDI's). */
-    void setDrumMap (const std::vector<DrumSound>&, const juce::String& description);
+    void setDrumMap (const std::vector<DrumSound>&, const torq::String& description);
 
     /** Moves the clip's notes from General MIDI's keys to the map's kit (each sound's own key for
         the General MIDI drum it stands for), or back, as one undoable step; how many notes moved. */
@@ -190,7 +190,7 @@ public:
         them with none selected): chords written from Roman numerals from the clip's start (in
         place of the notes, or added to them), the notes arpeggiated, humanized, or moved into
         the key. */
-    juce::String writeChords (const juce::String& progression, double beatsEach, int octave, bool replace);
+    torq::String writeChords (const torq::String& progression, double beatsEach, int octave, bool replace);
     void arpeggiate (const NoteTools::Arp&);
     void humanize (const NoteTools::Humanize&);
     void fitToScale();
@@ -215,21 +215,21 @@ public:
     /** The controller lane shown under the notes (ControllerLane::pitchBend, a CC, or -1 for none). */
     void setLane (int controller);
     int getLane() const noexcept                                   { return laneController; }
-    juce::Rectangle<int> laneArea() const;                         // empty without a lane
-    juce::int64 noteEndLimit() const noexcept;                     // the latest a note may end: the timeline's end, or a pass past it held over
-    int lanePointAt (juce::Point<float>) const;                    // a point of the shown lane, or -1
+    torq::Rectangle<int> laneArea() const;                         // empty without a lane
+    torq::int64 noteEndLimit() const noexcept;                     // the latest a note may end: the timeline's end, or a pass past it held over
+    int lanePointAt (torq::Point<float>) const;                    // a point of the shown lane, or -1
     float laneValueAt (float y) const;
     float yForLaneValue (float value) const;
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;   // the resize cursor over a note's end
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-    void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
-    bool keyPressed (const juce::KeyPress&) override;
+    void mouseDown (const torq::MouseEvent&) override;
+    void mouseDrag (const torq::MouseEvent&) override;
+    void mouseUp (const torq::MouseEvent&) override;
+    void mouseMove (const torq::MouseEvent&) override;   // the resize cursor over a note's end
+    void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
+    void mouseMagnify (const torq::MouseEvent&, float scaleFactor) override;
+    bool keyPressed (const torq::KeyPress&) override;
 
     static constexpr int keyboardWidth = 44, scoreClefWidth = 96, rowHeight = 12, topBar = 30, laneHeight = 72;
     static constexpr int drumNamesWidth = 130, drumRowHeight = 18;
@@ -239,36 +239,36 @@ private:
     enum class Drag { none, move, resize, box, loop, lanePoint, keys, velocity, pending, nothing };   // pending: on empty grid, a note on release, a box once dragged
 
     void timerCallback() override;
-    void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
-    void commit (const juce::String& description);
-    juce::int64 snapped (juce::int64 frame) const;
+    void scrollBarMoved (torq::ScrollBar*, double newRangeStart) override;
+    void commit (const torq::String& description);
+    torq::int64 snapped (torq::int64 frame) const;
     int leftWidth() const noexcept;                // the keyboard's, or the drum names'
-    juce::int64 straightStep() const noexcept;     // a step's frames without swing (the drum grid's with the grid off too)
+    torq::int64 straightStep() const noexcept;     // a step's frames without swing (the drum grid's with the grid off too)
     int drumDivision() const noexcept              { return gridDivision > 0 ? gridDivision : 4; }
-    void paintRoll (juce::Graphics&, juce::Rectangle<int> area);
-    void paintScore (juce::Graphics&, juce::Rectangle<int> area);
-    void paintDrums (juce::Graphics&, juce::Rectangle<int> area);
+    void paintRoll (torq::Graphics&, torq::Rectangle<int> area);
+    void paintScore (torq::Graphics&, torq::Rectangle<int> area);
+    void paintDrums (torq::Graphics&, torq::Rectangle<int> area);
     void exportMusicXmlDialog();
-    void paintBars (juce::Graphics&, juce::Rectangle<int> area);   // a line and a number at each bar
-    void drumMouseDown (const juce::MouseEvent&);
+    void paintBars (torq::Graphics&, torq::Rectangle<int> area);   // a line and a number at each bar
+    void drumMouseDown (const torq::MouseEvent&);
     void drumMapMenu (int row);
     void editDrumSound (int row, bool adding);
     DrumMaps::Store& drumMaps() const;
     void saveDrumMapAs();
     int learningRow = -1;                  // the map row waiting for a note from a MIDI input, or -1
-    juce::uint32 notesInSeen = 0;
+    torq::uint32 notesInSeen = 0;
     DrumMaps::Store* mapStore = nullptr;
     float yOf (int pitch) const;
-    float xOf (juce::int64 frame) const;
-    std::optional<juce::int64> playhead;   // on the notes' timeline, as last read
+    float xOf (torq::int64 frame) const;
+    std::optional<torq::int64> playhead;   // on the notes' timeline, as last read
     int ticks = 0;
     bool velocityDragging = false;
     float rowScroll = 0.0f;          // the wheel's scrolling not yet a whole row (a trackpad's small steps add up)   // the velocity slider is being dragged: its change is kept at the end
     void scrollToNotes();
-    void moveSelected (int semitones, juce::int64 frames);
-    void resizeSelected (juce::int64 frames);            // longer or shorter, each at least a frame and inside the timeline
-    void addNoteAt (juce::Point<float>);                 // a note where the mouse is, then dragging on sets its length
-    bool onNoteEnd (int note, juce::Point<float>) const; // the mouse is on the note's right end, to drag its length
+    void moveSelected (int semitones, torq::int64 frames);
+    void resizeSelected (torq::int64 frames);            // longer or shorter, each at least a frame and inside the timeline
+    void addNoteAt (torq::Point<float>);                 // a note where the mouse is, then dragging on sets its length
+    bool onNoteEnd (int note, torq::Point<float>) const; // the mouse is on the note's right end, to drag its length
     void refreshControls();
     void sound (int pitch, float velocity);   // the note heard now, ending the one before
     void showToolsMenu();
@@ -278,7 +278,7 @@ private:
     void askToHumanize();
     void askForKey();
     std::set<int> chosenNotes() const;        // the selected, or every note with none selected
-    juce::int64 beatFrames() const noexcept;
+    torq::int64 beatFrames() const noexcept;
     void silence();
 
     std::optional<Shown> shown, base;      // what is shown, and as it was when a drag began
@@ -289,36 +289,36 @@ private:
     bool addedNow = false;                 // the drum step under the mouse was set by this click
     int lowPitch = 48;                     // the bottom row shown
     int placedRows = 0;                    // the rows the roll had when scrolled to the notes
-    juce::int64 lastLength = 0;            // the length new notes take without a grid
+    torq::int64 lastLength = 0;            // the length new notes take without a grid
     double zoom = 1.0;                     // see zoomAround
-    juce::int64 viewStart = 0;
+    torq::int64 viewStart = 0;
     int rowPixels = rowHeight;
 
     Drag drag = Drag::none;
     int dragNote = -1;
-    juce::Point<float> dragStart;
-    juce::int64 dragFrame = 0;
+    torq::Point<float> dragStart;
+    torq::int64 dragFrame = 0;
     int dragPitch = 0;
-    juce::Rectangle<float> box;
+    torq::Rectangle<float> box;
     bool dragged = false;
     int heard = -1;                        // the pitch sounding through `audition`, or -1
 
-    juce::ComboBox gridBox, laneBox, swingBox, channelBox;
-    juce::TextButton drumsButton { "Drums" }, scoreButton { "Score" }, exportMusicXmlButton { "MusicXML..." }, toolsButton { "Tools" };
+    torq::ComboBox gridBox, laneBox, swingBox, channelBox;
+    torq::TextButton drumsButton { "Drums" }, scoreButton { "Score" }, exportMusicXmlButton { "MusicXML..." }, toolsButton { "Tools" };
     std::optional<NoteTools::Scale> chosenKey;
     bool showScore = false;
     bool scoreOnly = false;
     bool scaleLock = false;
     bool showGhostNotes = true;
-    std::unique_ptr<juce::FileChooser> exportChooser;
-    juce::TextButton zoomOutButton { "-" }, zoomInButton { "+" }, fitButton { "Fit" };
-    juce::ScrollBar timeScroll { false };
+    std::unique_ptr<torq::FileChooser> exportChooser;
+    torq::TextButton zoomOutButton { "-" }, zoomInButton { "+" }, fitButton { "Fit" };
+    torq::ScrollBar timeScroll { false };
     void updateScroll();
-    juce::Label laneLabel;
+    torq::Label laneLabel;
     int laneController = -1;
     int dragPoint = -1;
-    juce::Slider velocitySlider;
-    juce::Label gridLabel, velocityLabel, status;
+    torq::Slider velocitySlider;
+    torq::Label gridLabel, velocityLabel, status;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NoteEditor)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NoteEditor)
 };

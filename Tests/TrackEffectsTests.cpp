@@ -1,7 +1,7 @@
 // Delay compensation must line tracks up exactly, so mixes are compared bit for bit.
 #pragma clang diagnostic ignored "-Wfloat-equal"
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include <thread>
 #include "../Source/AudioFileIO.h"
 #include "../Source/AudioEngine.h"
@@ -21,8 +21,8 @@ namespace
     /** Noise, so any misalignment shows. */
     AudioDocument::Snapshot noise (int channels, int frames, int seed)
     {
-        juce::Random r (seed);
-        juce::AudioBuffer<float> b (channels, frames);
+        torq::Random r (seed);
+        torq::AudioBuffer<float> b (channels, frames);
 
         for (int ch = 0; ch < channels; ++ch)
             for (int i = 0; i < frames; ++i)
@@ -57,9 +57,9 @@ namespace
     }
 
     /** Mixes frames [start, start + frames) in blocks of blockSize, primed for start first. */
-    juce::AudioBuffer<float> play (const SessionState& s, juce::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
+    torq::AudioBuffer<float> play (const SessionState& s, torq::int64 start, int frames, int blockSize, SessionMixer::Inserts* inserts)
     {
-        juce::AudioBuffer<float> out (2, frames);
+        torq::AudioBuffer<float> out (2, frames);
         SessionMixer::Buffers buffers;
         buffers.reserve (512);
 
@@ -67,12 +67,12 @@ namespace
             SessionMixer::prime (s, start, buffers, *inserts);
 
         for (int p = 0; p < frames; p += blockSize)
-            SessionMixer::render (s, start + p, out, p, juce::jmin (blockSize, frames - p), buffers, inserts);
+            SessionMixer::render (s, start + p, out, p, torq::jmin (blockSize, frames - p), buffers, inserts);
 
         return out;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < a.getNumSamples(); ++i)
@@ -103,19 +103,19 @@ void runTrackEffectsTests()
             {
                 const auto any = effects.getNumSlots (7) + (effects.getPlugin (7, 1) != nullptr ? 1 : 0) + (effects.getInstrument (7) != nullptr ? 1 : 0)
                                  + (effects.isBypassed (7, 0) ? 1 : 0) + effects.getChainLatency (7) + (int) effects.getSlotId (7, 1);
-                juce::ignoreUnused (any);
+                torq::ignoreUnused (any);
                 asked.fetch_add (1);
             }
         });
 
-        juce::AudioBuffer<float> block (2, 512);
-        const auto started = juce::Time::getMillisecondCounterHiRes();
+        torq::AudioBuffer<float> block (2, 512);
+        const auto started = torq::Time::getMillisecondCounterHiRes();
         int blocks = 0;
 
-        while (juce::Time::getMillisecondCounterHiRes() - started < 400.0 || asked.load() < 1000)
+        while (torq::Time::getMillisecondCounterHiRes() - started < 400.0 || asked.load() < 1000)
         {
             block.clear();
-            effects.process (track, (juce::int64) blocks * 512, block, 512, {});
+            effects.process (track, (torq::int64) blocks * 512, block, 512, {});
             ++blocks;
         }
 
@@ -127,7 +127,7 @@ void runTrackEffectsTests()
         std::atomic<bool> held { false }, done { false };
         std::thread changer ([&]
         {
-            const juce::ScopedLock changing (effects.getChangeLockForTests());
+            const torq::ScopedLock changing (effects.getChangeLockForTests());
             held = true;
 
             while (! done.load())
@@ -143,7 +143,7 @@ void runTrackEffectsTests()
         changer.join();
 
         check (quietWhileAsked == 0 && effects.getLockedOutBlocks() == 1,
-               "track effects: " + juce::String (blocks) + " blocks played while another thread asked about the chain " + juce::String (asked.load())
+               "track effects: " + torq::String (blocks) + " blocks played while another thread asked about the chain " + torq::String (asked.load())
                    + " times, none of them silent; a block during a change to the chain is (and counted)");
     }
 
@@ -159,17 +159,17 @@ void runTrackEffectsTests()
         effects.add (first, std::make_unique<DelayPlugin> (77, 1.0f));
 
         check (effects.getChainLatency (first) == 377 && effects.getChainLatency (second) == 0,
-               "track effects: a chain's latency is the sum of its plug-ins' (" + juce::String (effects.getChainLatency (first)) + ")");
+               "track effects: a chain's latency is the sum of its plug-ins' (" + torq::String (effects.getChainLatency (first)) + ")");
         check (same (play (s, 0, 8000, 333, &effects), dry), "track effects: 377 frames of latency are compensated bit for bit");
 
         // Blocks longer than a plug-in is given are split.
         check (same (play (s, 0, 8000, 3000, &effects), dry), "track effects: 3000-frame blocks are split for the plug-ins");
         check (dynamic_cast<DelayPlugin*> (effects.getPlugin (first, 0))->maxSeen <= TrackEffects::maxBlock,
-               "track effects: plug-ins never get more than " + juce::String (TrackEffects::maxBlock) + " frames");
+               "track effects: plug-ins never get more than " + torq::String (TrackEffects::maxBlock) + " frames");
 
         // After a jump, priming fills the chain so the first block is already in time.
         const auto later = play (s, 2500, 3000, 256, &effects);
-        juce::AudioBuffer<float> dryLater (2, 3000);
+        torq::AudioBuffer<float> dryLater (2, 3000);
         for (int ch = 0; ch < 2; ++ch)
             dryLater.copyFrom (ch, 0, dry, ch, 2500, 3000);
         check (same (later, dryLater), "track effects: playing from 2500 after priming matches the dry mix");
@@ -193,14 +193,14 @@ void runTrackEffectsTests()
         // Changing a parameter changes the sound.
         dynamic_cast<DelayPlugin*> (effects.getPlugin (first, 0))->gain = 0.5f;
         auto halfFirst = s;
-        halfFirst.tracks[0].gainDb += juce::Decibels::gainToDecibels (0.5f);
+        halfFirst.tracks[0].gainDb += torq::Decibels::gainToDecibels (0.5f);
         const auto expected = play (halfFirst, 0, 8000, 8000, nullptr);
         const auto wet = play (s, 0, 8000, 512, &effects);
         float worst = 0.0f;
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 8000; ++i)
-                worst = juce::jmax (worst, std::abs (wet.getSample (ch, i) - expected.getSample (ch, i)));
-        check (worst < 1.0e-6f, "track effects: the effect's output is what the track plays (worst " + juce::String (worst, 9) + ")");
+                worst = torq::jmax (worst, std::abs (wet.getSample (ch, i) - expected.getSample (ch, i)));
+        check (worst < 1.0e-6f, "track effects: the effect's output is what the track plays (worst " + torq::String (worst, 9) + ")");
 
         // Muted tracks are not processed at all.
         auto muted = s;
@@ -214,19 +214,19 @@ void runTrackEffectsTests()
             timed.tempoChanges = { { 1, 90.0, 3 } };
             const auto map = timed.tempoMap();
             const auto barOne = map.barFrame (1);
-            juce::AudioBuffer<float> into (2, 512);
+            torq::AudioBuffer<float> into (2, 512);
             SessionMixer::Buffers b;
             b.reserve (512);
             SessionMixer::render (timed, 0, into, 0, 512, b, &effects);
             const auto start = effects.getPlugin (first, 0)->getPlayHead()->getPosition();
-            const auto atStart = start.hasValue() && juce::exactlyEqual (start->getBpm().orFallback (0.0), 140.0)
+            const auto atStart = start.hasValue() && torq::exactlyEqual (start->getBpm().orFallback (0.0), 140.0)
                                  && start->getTimeSignature().hasValue() && start->getTimeSignature()->numerator == 4 && start->getIsPlaying();
             SessionMixer::render (timed, barOne + 1000, into, 0, 512, b, &effects);
             const auto past = effects.getPlugin (first, 0)->getPlayHead()->getPosition();
-            const auto afterChange = past.hasValue() && juce::exactlyEqual (past->getBpm().orFallback (0.0), 90.0)
+            const auto afterChange = past.hasValue() && torq::exactlyEqual (past->getBpm().orFallback (0.0), 90.0)
                                      && past->getTimeSignature().hasValue() && past->getTimeSignature()->numerator == 3
                                      && std::abs (past->getPpqPosition().orFallback (0.0) - map.beatPosition (barOne + 1000)) < 0.5   // the frame read ahead by the chains' latency
-                                     && juce::exactlyEqual (past->getPpqPositionOfLastBarStart().orFallback (-1.0), 4.0);
+                                     && torq::exactlyEqual (past->getPpqPositionOfLastBarStart().orFallback (-1.0), 4.0);
 
             check (atStart && afterChange,
                    "track effects: plug-ins are given the session's tempo (140 BPM in 4/4, then 90 in 3/4 after a change at bar 2), its place in beats and its bar's start");
@@ -262,8 +262,8 @@ void runTrackEffectsTests()
         player.setMode (DocumentPlayerProcessor::Mode::session);
         player.prepareToPlay (rate, 256);
 
-        juce::AudioBuffer<float> block (2, 256);
-        juce::MidiBuffer midi;
+        torq::AudioBuffer<float> block (2, 256);
+        torq::MidiBuffer midi;
 
         // Play a little from the start, then jump to 3000.
         player.play (0, -1);
@@ -271,7 +271,7 @@ void runTrackEffectsTests()
             player.processBlock (block, midi);
 
         player.play (3000, -1);
-        juce::AudioBuffer<float> out (2, 2048);
+        torq::AudioBuffer<float> out (2, 2048);
 
         for (int p = 0; p < 2048; p += 256)
         {
@@ -283,17 +283,17 @@ void runTrackEffectsTests()
         float worst = 0.0f;
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 2048; ++i)
-                worst = juce::jmax (worst, std::abs (out.getSample (ch, i) - dry.getSample (ch, 3000 + i)));
+                worst = torq::jmax (worst, std::abs (out.getSample (ch, i) - dry.getSample (ch, 3000 + i)));
 
-        check (worst < 1.0e-6f, "track effects: after a jump the player plays in time (worst " + juce::String (worst, 9) + ")");
+        check (worst < 1.0e-6f, "track effects: after a jump the player plays in time (worst " + torq::String (worst, 9) + ")");
         player.releaseResources();
     }
 
     // Session files carry each track's EFFECTS through to its new id.
     {
-        auto dir = juce::File::createTempFile ("fx");
+        auto dir = torq::File::createTempFile ("fx");
         dir.createDirectory();
-        juce::AudioFormatManager formats;
+        torq::AudioFormatManager formats;
         AudioFileIO::registerFormats (formats);
 
         SessionState empty;
@@ -301,12 +301,12 @@ void runTrackEffectsTests()
         empty.addTrack();
         empty.addTrack();
         const auto target = dir.getChildFile ("fx.tqsession");
-        const auto error = SessionFile::save (empty, target, [&] (juce::uint32 id)
+        const auto error = SessionFile::save (empty, target, [&] (torq::uint32 id)
         {
             if (id != empty.tracks[1].id)
-                return std::unique_ptr<juce::XmlElement>();
+                return std::unique_ptr<torq::XmlElement>();
 
-            auto xml = std::make_unique<juce::XmlElement> ("EFFECTS");
+            auto xml = std::make_unique<torq::XmlElement> ("EFFECTS");
             xml->createNewChildElement ("SLOT")->setAttribute ("bypassed", true);
             return xml;
         });

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** The wavetables the built-in synth plays: each a run of single-cycle frames that its Position
     morphs through, kept band-limited for every octave. A frame is made once, at a high resolution,
@@ -14,7 +14,7 @@ namespace WaveTables
     /** The tables' names in menu order. "String" is no wavetable: it is a plucked string (each
         unison voice one string), its Position the string's brightness. "Sampled" plays a table made
         from a sound (see Sampled), which each synth holds for itself; until it has one, a sawtooth. */
-    const juce::StringArray& names();
+    const torq::StringArray& names();
 
     constexpr int numFrames = 32;
     constexpr int numLevels = 11;      // level L keeps 1024 >> L harmonics
@@ -44,7 +44,7 @@ namespace WaveTables
     inline int levelFor (double increment) noexcept
     {
         // Harmonics allowed: 0.5 / increment; level L has 1024 >> L.
-        const auto allowed = 0.5 / juce::jmax (1.0e-9, std::abs (increment));
+        const auto allowed = 0.5 / torq::jmax (1.0e-9, std::abs (increment));
         int level = 0;
 
         while (level < numLevels - 1 && (double) (maxHarmonics >> level) > allowed)
@@ -57,13 +57,13 @@ namespace WaveTables
         between its neighbours. */
     inline float read (const Level& l, float position, double phase) noexcept
     {
-        const auto fp = juce::jlimit (0.0f, 1.0f, position) * (float) (l.frames - 1);
-        const auto f0 = juce::jmin ((int) fp, l.frames - 2);
+        const auto fp = torq::jlimit (0.0f, 1.0f, position) * (float) (l.frames - 1);
+        const auto f0 = torq::jmin ((int) fp, l.frames - 2);
         const auto ff = fp - (float) f0;
         const auto x = phase * (double) l.size;
         auto i = (int) x;
         const auto t = (float) (x - (double) i);
-        i = juce::jlimit (0, l.size - 1, i);
+        i = torq::jlimit (0, l.size - 1, i);
         const auto* a = l.frame (f0);
         const auto* b = a + (l.size + 1);
         const auto sa = a[i] + t * (a[i + 1] - a[i]);
@@ -90,28 +90,28 @@ namespace WaveTables
 
         int frames = 0;                    // 2 to maxFrames (or maxWaveformFrames for makeSampledWaveforms)
         double rootHz = 0.0;               // the pitch whose harmonics the frames hold: played at it, the table has the sound's own spectrum
-        juce::String name;
-        std::vector<juce::uint16> strengths;   // frames * harmonics
+        torq::String name;
+        std::vector<torq::uint16> strengths;   // frames * harmonics
         Bank bank;
 
         /** The strengths as text for a patch's state, and a table from that text (nullptr if it isn't one). */
-        juce::String toText() const;
-        static std::shared_ptr<const Sampled> fromText (const juce::String& text, int frames, double rootHz, const juce::String& name);
+        torq::String toText() const;
+        static std::shared_ptr<const Sampled> fromText (const torq::String& text, int frames, double rootHz, const torq::String& name);
     };
 
     /** A table from each frame's harmonic amplitudes (frames * Sampled::harmonics, any scale). */
-    std::shared_ptr<const Sampled> makeSampled (const std::vector<float>& amplitudes, int frames, double rootHz, const juce::String& name);
+    std::shared_ptr<const Sampled> makeSampled (const std::vector<float>& amplitudes, int frames, double rootHz, const torq::String& name);
 
     /** A phase-preserving table directly from single-cycle time-domain waveforms (`frames * cycleSize`
         samples, power-of-two `cycleSize` up to 4096). Keeps exact harmonic phases across all band-limited
         octave mip levels while also storing harmonic magnitudes for state persistence. */
-    std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& cycles, int frames, int cycleSize, double rootHz, const juce::String& name);
+    std::shared_ptr<const Sampled> makeSampledWaveforms (const std::vector<float>& cycles, int frames, int cycleSize, double rootHz, const torq::String& name);
 
     /** A table from a sound (one channel): up to 64 frames spread evenly through it. `rootHz` is the
         pitch its harmonics are measured at; 0 finds the sound's own pitch, and takes a low root
         (the sample rate / 2048) for a sound without one, which keeps its spectrum in place when
         the table is played at that root. Nullptr for less than a tenth of a second. */
-    std::shared_ptr<const Sampled> sampledFromAudio (const float* samples, int numSamples, double sampleRate, double rootHz, const juce::String& name);
+    std::shared_ptr<const Sampled> sampledFromAudio (const float* samples, int numSamples, double sampleRate, double rootHz, const torq::String& name);
 
     /** The pitch of a sound, by autocorrelation between 30 Hz and 2 kHz; 0 when it has none clear. */
     double findPitch (const float* samples, int numSamples, double sampleRate);

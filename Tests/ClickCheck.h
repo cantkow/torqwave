@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** The click measure the instruments' tests share: the worst lone jump in a render. A jump between
     two samples of `floor` or more, three times the steps either side of it, is given as a ratio to
@@ -15,10 +15,10 @@ namespace ClickCheck
         double seconds = 0.0;
     };
 
-    inline Click worst (const juce::AudioBuffer<float>& b, double rate, float floor, const std::vector<int>& starts = {})
+    inline Click worst (const torq::AudioBuffer<float>& b, double rate, float floor, const std::vector<int>& starts = {})
     {
         Click worst;
-        const auto size = juce::jmax (1, (int) (rate / 1000.0));
+        const auto size = torq::jmax (1, (int) (rate / 1000.0));
         const auto blocks = b.getNumSamples() / size;
 
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
@@ -39,7 +39,7 @@ namespace ClickCheck
                 const auto i = where[(size_t) at];
 
                 if (largest[(size_t) at] < floor || i < 2 || i + 1 >= b.getNumSamples()
-                    || largest[(size_t) at] < 3.0f * juce::jmax (std::abs (x[i - 1] - x[i - 2]), std::abs (x[i + 1] - x[i])))
+                    || largest[(size_t) at] < 3.0f * torq::jmax (std::abs (x[i - 1] - x[i - 2]), std::abs (x[i + 1] - x[i])))
                     continue;
 
                 if (std::any_of (starts.begin(), starts.end(), [&] (int start) { return i >= start && i < start + (int) (0.003 * rate); }))
@@ -47,11 +47,11 @@ namespace ClickCheck
 
                 auto around = 0.0f;
 
-                for (int other = juce::jmax (0, at - 31); other < juce::jmin (blocks, at + 32); ++other)
+                for (int other = torq::jmax (0, at - 31); other < torq::jmin (blocks, at + 32); ++other)
                     if (std::abs (other - at) > 1)
-                        around = juce::jmax (around, largest[(size_t) other]);
+                        around = torq::jmax (around, largest[(size_t) other]);
 
-                if (const auto ratio = largest[(size_t) at] / juce::jmax (around, 1.0e-6f); ratio > worst.ratio)
+                if (const auto ratio = largest[(size_t) at] / torq::jmax (around, 1.0e-6f); ratio > worst.ratio)
                     worst = { ratio, largest[(size_t) at], (double) where[(size_t) at] / rate };
             }
         }

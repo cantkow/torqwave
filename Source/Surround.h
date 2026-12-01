@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 
 /** Surround files: 5.1 is six channels in the order WAV, FLAC and most tools use (L R C LFE Ls
     Rs), and 7.1 eight, in the order of WAV's channel mask (L R C LFE, then the rear surrounds Lrs
@@ -24,7 +24,7 @@ namespace Surround
 
     /** A channel's short name: L and R for stereo, L R C LFE Ls Rs for 5.1, L R C LFE Lrs Rrs Lss
         Rss for 7.1, otherwise its number from 1 ("" for mono). */
-    juce::String channelName (int numChannels, int channel);
+    torq::String channelName (int numChannels, int channel);
 
     /** Folds numFrames of 5.1 (six channel pointers in file order) down to stereo. */
     void foldDown (const float* const* fiveOne, float* left, float* right, int numFrames);
@@ -35,14 +35,14 @@ namespace Surround
     /** The interface outputs (counted from 0) that a file's channels past the first two play out of,
         when it plays to separate outputs: the outputs after the output pair, one each, for up to
         maxPlayedChannels channels. Nothing for mono or stereo, or when not playing to separate outputs. */
-    juce::BigInteger extraOutputs (int numChannels, int outputPairFirstChannel, bool separateOutputs);
+    torq::BigInteger extraOutputs (int numChannels, int outputPairFirstChannel, bool separateOutputs);
 
     /** Files to put side by side as one file's channels, in order: six whose names end in the 5.1
         channel names, or eight in the 7.1 ones (after a space, _, - or ., any case), go in that
         order; otherwise name order. */
-    juce::Array<juce::File> orderForCombining (juce::Array<juce::File>);
+    torq::Array<torq::File> orderForCombining (torq::Array<torq::File>);
 
     /** The name for a file holding one channel of another: "Mix L.wav" for the left of "Mix.wav"
         (by channelName; mono or numbered channels get their number). */
-    juce::String channelFileName (const juce::String& stem, int numChannels, int channel);
+    torq::String channelFileName (const torq::String& stem, int numChannels, int channel);
 }

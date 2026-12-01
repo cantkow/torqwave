@@ -1,7 +1,8 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/SequencePreview.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
+#include "../Source/WaveSynth.h"
 #include "TestUtils.h"
 #include "PreviewOnTests.h"
 
@@ -10,7 +11,7 @@ namespace
     using TestUtils::check;
     using PlayOn = SequencePreview::PlayOn;
 
-    juce::PluginDescription builtIn (const juce::String& id)
+    torq::PluginDescription builtIn (const torq::String& id)
     {
         for (auto& d : BuiltInEffects::getDescriptions())
             if (d.fileOrIdentifier == id)
@@ -19,7 +20,7 @@ namespace
         return {};
     }
 
-    SequenceFile::Sequence bassLine (const juce::PluginDescription& voice)
+    SequenceFile::Sequence bassLine (const torq::PluginDescription& voice)
     {
         SequenceFile::Sequence q;
         q.name = "Low";
@@ -27,11 +28,11 @@ namespace
         q.key = "A minor";
         q.length = 4 * 960;
         q.notes = { { 36, 0, 480, 0.9f }, { 38, 960, 480, 0.9f }, { 42, 1920, 480, 0.9f }, { 36, 2880, 480, 0.9f } };
-        q.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (voice));
+        q.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (voice));
         return q;
     }
 
-    bool same (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    bool same (const torq::AudioBuffer<float>& a, const torq::AudioBuffer<float>& b)
     {
         if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples() || a.getNumSamples() == 0)
             return false;
@@ -58,7 +59,7 @@ void runPreviewOnTests (AudioEngine& engine)
         PlayOn on;
         on.kind = PlayOn::Kind::perRole;
         on.forRole["Bass"] = drums;
-        juce::String playsOn, padPlaysOn, ownPlaysOn;
+        torq::String playsOn, padPlaysOn, ownPlaysOn;
         const auto voiced = SequencePreview::voiced ({ q }, false, on, nullptr, playsOn);
         const auto padVoiced = SequencePreview::voiced ({ pad }, false, on, nullptr, padPlaysOn);
         auto off = on;
@@ -66,8 +67,8 @@ void runPreviewOnTests (AudioEngine& engine)
         const auto own = SequencePreview::voiced ({ q }, false, off, nullptr, ownPlaysOn);
 
         auto onDrums = q;
-        onDrums.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (drums));
-        juce::AudioBuffer<float> through, expected, ownAudio;
+        onDrums.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (drums));
+        torq::AudioBuffer<float> through, expected, ownAudio;
         const auto e1 = SequencePreview::render (voiced.front(), 120.0, 4, rate, engine.pluginFormatManager, through);
         const auto e2 = SequencePreview::render (onDrums, 120.0, 4, rate, engine.pluginFormatManager, expected);
         const auto e3 = SequencePreview::render (q, 120.0, 4, rate, engine.pluginFormatManager, ownAudio);
@@ -81,8 +82,8 @@ void runPreviewOnTests (AudioEngine& engine)
 
     // The player: says what it plays on, and plays again on a new choice.
     {
-        const auto folder = juce::File::createTempFile ("previewon");
-        const auto file = folder.getChildFile (juce::String ("Low") + SequenceFile::extension);
+        const auto folder = torq::File::createTempFile ("previewon");
+        const auto file = folder.getChildFile (torq::String ("Low") + SequenceFile::extension);
         SequenceFile::save (q, file);
 
         SequencePreview preview (engine);
@@ -94,7 +95,9 @@ void runPreviewOnTests (AudioEngine& engine)
         TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
         const auto onDrums = preview.describe();
 
-        preview.setPlayOn ({});
+        PlayOn ownChoice;
+        ownChoice.kind = PlayOn::Kind::own;
+        preview.setPlayOn (ownChoice);
         const auto again = preview.getState() == SequencePreview::State::rendering;
         TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
         const auto onOwn = preview.describe();
@@ -109,11 +112,11 @@ void runPreviewOnTests (AudioEngine& engine)
     {
         PlayOn on;
         on.kind = PlayOn::Kind::selectedTrack;
-        juce::String first, second, none, kitSays;
+        torq::String first, second, none, kitSays;
         const auto onFirst = SequencePreview::voiced ({ pad }, false, on, SequenceFile::voiceFor (drums), first);
         const auto onSecond = SequencePreview::voiced ({ pad }, false, on, SequenceFile::voiceFor (synth), second);
         auto drumPad = pad;
-        drumPad.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (drums));
+        drumPad.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (drums));
         const auto onNone = SequencePreview::voiced ({ drumPad }, false, on, nullptr, none);
         const auto kit = SequencePreview::voiced ({ q, drumPad }, true, on, SequenceFile::voiceFor (synth), kitSays);
 
@@ -123,22 +126,169 @@ void runPreviewOnTests (AudioEngine& engine)
                "Preview On: on the selected track's instrument a sequence plays on whichever track is selected now; with none selected, and for a kit, on its own voices");
     }
 
-    // The choice comes back from the settings.
+    // The choice comes back from the settings; the default is the selected track's instrument (with preset fallback).
     {
         PlayOn on;
         on.kind = PlayOn::Kind::perRole;
         on.forRole["Drums"] = drums;
         on.forRole["Bass"] = synth;
-        juce::PropertySet settings;
+        torq::PropertySet settings;
         const auto empty = PlayOn::load (settings);
         on.save (settings);
         const auto back = PlayOn::load (settings);
-        PlayOn track;
-        track.kind = PlayOn::Kind::selectedTrack;
-        track.save (settings);
-        const auto trackBack = PlayOn::load (settings);
+        PlayOn own;
+        own.kind = PlayOn::Kind::own;
+        own.save (settings);
+        const auto ownBack = PlayOn::load (settings);
 
-        check (empty == PlayOn {} && back == on && back.forRole.at ("Drums").fileOrIdentifier == BuiltInEffects::basicDrumsId && trackBack == track && ! (trackBack == on),
-               "Preview On: the choice, with each role's plug-in, comes back from the settings; with none saved, each plays on its own voice");
+        check (empty == PlayOn {} && empty.kind == PlayOn::Kind::selectedTrack
+                   && back == on && back.forRole.at ("Drums").fileOrIdentifier == BuiltInEffects::basicDrumsId
+                   && ownBack == own && ownBack.kind == PlayOn::Kind::own && ! (ownBack == on),
+               "Preview On: default is selected track's instrument (with preset fallback), and saved per-role / own-voice choices restore cleanly");
+    }
+
+    // Live selected-track audition: plays the sequence MIDI straight through the selected track's
+    // live instrument and current patch, reacts live to patch edits and track changes without
+    // leaking into live MIDI capture, and falls back to the sequence's preset when no instrument
+    // track is selected.
+    {
+        const auto savedSession = *engine.session.getState();
+        engine.clearTrackEffects();
+
+        SessionState s;
+        s.sampleRate = rate;
+        s.tempo = 120.0;
+        s.beatsPerBar = 4;
+        auto& synthTrack = s.addInstrumentTrack();
+        synthTrack.name = "Lead Synth";
+        const auto synthTrackId = synthTrack.id;
+        auto& drumTrack = s.addInstrumentTrack();
+        drumTrack.name = "Drum Kit";
+        const auto drumTrackId = drumTrack.id;
+        auto& audioTrack = s.addTrack();
+        audioTrack.name = "Vocal Audio";
+        const auto audioTrackId = audioTrack.id;
+        engine.session.reset (s, {});
+
+        int loaded = 0;
+        engine.addTrackPlugin (synthTrackId, synth, [&] (const torq::String&) { ++loaded; });
+        engine.addTrackPlugin (drumTrackId, drums, [&] (const torq::String&) { ++loaded; });
+        TestUtils::runUntil ([&] { return loaded == 2; }, 10000);
+
+        // Put a distinct WaveSynth patch on the selected synth track (patch 1 vs patch 2).
+        auto* synthPlugin = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (engine.getTrackEffects().getInstrument (synthTrackId));
+        if (synthPlugin != nullptr)
+            synthPlugin->loadPatch (1);
+
+        // Save a sequence whose OWN preset voice is BasicDrums, so playing through Lead Synth's
+        // live WaveSynth is audibly and measurably different from its own preset voice.
+        auto seq = bassLine (drums);
+        const auto folder = torq::File::createTempFile ("previewlive");
+        const auto file = folder.getChildFile (torq::String ("LeadLine") + SequenceFile::extension);
+        SequenceFile::save (seq, file);
+
+        torq::uint32 selectedTrack = synthTrackId;
+        SequencePreview preview (engine);
+        preview.getSelectedTrackId = [&] { return selectedTrack; };
+
+        DocumentPlayerProcessor player (engine.document, engine.session, engine.getTrackEffects(), &engine.getLiveMidi(), &engine.getPreviewMidi());
+        player.setMode (DocumentPlayerProcessor::Mode::session);
+        player.prepareToPlay (rate, 512);
+
+        const auto renderBlocks = [&] (int numBlocks)
+        {
+            torq::AudioBuffer<float> captured (2, numBlocks * 512);
+            torq::AudioBuffer<float> block (DocumentPlayerProcessor::clickChannel + 2, 512);
+            torq::MidiBuffer midi;
+
+            for (int b = 0; b < numBlocks; ++b)
+            {
+                block.clear();
+                player.processBlock (block, midi);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    captured.copyFrom (ch, b * 512, block, ch, 0, 512);
+            }
+
+            return captured;
+        };
+
+        // 1. Default mode is selectedTrack -> starts immediately (no offline rendering wait) on Lead Synth.
+        preview.play (file);
+        const auto startedImmediately = preview.getState() == SequencePreview::State::playing && engine.getPreviewMidi().isActive()
+                                        && engine.getPreviewMidi().getTrack() == synthTrackId;
+        const auto labelOnSynth = preview.describe();
+        const auto patchOneAudio = renderBlocks (12);
+        const auto patchOneRms = patchOneAudio.getRMSLevel (0, 0, patchOneAudio.getNumSamples());
+
+        // Must never pollute live MIDI capture / retrospective record.
+        const auto capturedLive = engine.getLiveMidi().takeRecent();
+        const auto noLiveLeak = capturedLive.capture.notes.empty();
+
+        // 2. Changing the patch on the selected track is heard immediately without restarting preview.
+        if (synthPlugin != nullptr)
+            synthPlugin->loadPatch (2);
+
+        preview.refreshTarget();
+        const auto stayedLiveOnSynth = preview.getState() == SequencePreview::State::playing && engine.getPreviewMidi().getTrack() == synthTrackId;
+        // Re-trigger from the top on the new patch to compare audio cleanly against patch 1.
+        preview.play (file);
+        const auto patchTwoAudio = renderBlocks (12);
+        const auto patchTwoRms = patchTwoAudio.getRMSLevel (0, 0, patchTwoAudio.getNumSamples());
+        const auto patchChangedAudio = patchTwoRms > 0.001f && ! same (patchOneAudio, patchTwoAudio);
+
+        // 3. Switching selection to another instrument track moves live playback cleanly to that track.
+        selectedTrack = drumTrackId;
+        preview.refreshTarget();
+        const auto movedToDrums = preview.getState() == SequencePreview::State::playing && engine.getPreviewMidi().getTrack() == drumTrackId;
+        const auto labelOnDrums = preview.describe();
+        const auto drumBlocks = renderBlocks (12);
+        const auto drumsSounded = drumBlocks.getRMSLevel (0, 0, drumBlocks.getNumSamples()) > 0.001f;
+
+        // 4. Selecting an audio track with no instrument stops live MIDI and falls back to the sequence's own preset voice.
+        selectedTrack = audioTrackId;
+        preview.refreshTarget();
+        const auto liveStoppedForAudioTrack = ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+        const auto labelOnAudioFallback = preview.describe();
+
+        // 5. Selecting no track (0) also falls back cleanly to the preset voice.
+        selectedTrack = 0;
+        preview.play (file);
+        const auto liveStoppedForNoTrack = ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+        const auto labelOnNoTrackFallback = preview.describe();
+
+        // 6. Explicitly choosing Own Voice uses the preset voice even when an instrument track is selected.
+        selectedTrack = synthTrackId;
+        PlayOn ownOnly;
+        ownOnly.kind = PlayOn::Kind::own;
+        preview.setPlayOn (ownOnly);
+        const auto liveStoppedForOwnMode = ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+
+        // 7. Stopping live preview sends clean note-offs and decays back to silence.
+        preview.setPlayOn ({});   // back to default selectedTrack
+        preview.play (file);
+        (void) renderBlocks (6);
+        preview.stop();
+        // Flush the note-off block and enough tail blocks for the synth envelope to finish.
+        (void) renderBlocks (2);
+        const auto afterStop = renderBlocks (80);
+        const auto silentTail = afterStop.getRMSLevel (0, afterStop.getNumSamples() - 512, 512) < 0.01f;
+
+        folder.deleteRecursively();
+        engine.clearTrackEffects();
+        engine.session.reset (savedSession, {});
+
+        check (startedImmediately && labelOnSynth.contains ("Lead Synth") && patchOneRms > 0.001f && noLiveLeak
+                   && stayedLiveOnSynth && patchChangedAudio
+                   && movedToDrums && labelOnDrums.contains ("Drum Kit") && drumsSounded
+                   && liveStoppedForAudioTrack && labelOnAudioFallback == "LeadLine at 120 BPM"
+                   && liveStoppedForNoTrack && labelOnNoTrackFallback == "LeadLine at 120 BPM"
+                   && liveStoppedForOwnMode && silentTail,
+               "Preview On (live selected track): plays immediately through selected track's live instrument and current patch, "
+               "reflects live patch changes and track switches without leaking into live MIDI capture, falls back to presets when "
+               "an audio track or no track is selected, and releases cleanly on stop");
     }
 }

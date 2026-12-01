@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/FileInfo.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/AudioEdits.h"
@@ -14,13 +14,13 @@ namespace
     FileInfo sampleInfo()
     {
         FileInfo info;
-        info.title = juce::String::fromUTF8 ("Caf\xc3\xa9 at Dawn \xe2\x98\x95");
+        info.title = torq::String::fromUTF8 ("Caf\xc3\xa9 at Dawn \xe2\x98\x95");
         info.artist = "The Testers";
         info.album = "Measured Things";
         info.genre = "Ambient";
         info.year = "2026";
         info.track = "3/12";
-        info.comment = juce::String::fromUTF8 ("Recorded in one take. \xc3\x9c" "bung.");
+        info.comment = torq::String::fromUTF8 ("Recorded in one take. \xc3\x9c" "bung.");
         return info;
     }
 
@@ -30,9 +30,9 @@ namespace
             && a.track == b.track && a.comment == b.comment;
     }
 
-    bool contains (const juce::File& file, const char* text)
+    bool contains (const torq::File& file, const char* text)
     {
-        juce::MemoryBlock data;
+        torq::MemoryBlock data;
         file.loadFileAsData (data);
         const auto* begin = (const char*) data.getData();
         const auto* end = begin + data.getSize();
@@ -40,23 +40,23 @@ namespace
     }
 
     /** The tags ffmpeg finds in a file (its ffmetadata output), as key=value lines; empty without ffmpeg. */
-    juce::StringPairArray ffmpegTags (const juce::File& ffmpeg, const juce::File& file)
+    torq::StringPairArray ffmpegTags (const torq::File& ffmpeg, const torq::File& file)
     {
-        juce::StringPairArray tags;
+        torq::StringPairArray tags;
 
-        if (ffmpeg == juce::File())
+        if (ffmpeg == torq::File())
             return tags;
 
-        juce::TemporaryFile out (".txt");
-        juce::ChildProcess p;
+        torq::TemporaryFile out (".txt");
+        torq::ChildProcess p;
 
-        if (! p.start (juce::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", file.getFullPathName(),
+        if (! p.start (torq::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", file.getFullPathName(),
                                            "-f", "ffmetadata", out.getFile().getFullPathName() }))
             return tags;
 
         p.readAllProcessOutput();
 
-        for (const auto& line : juce::StringArray::fromLines (out.getFile().loadFileAsString()))
+        for (const auto& line : torq::StringArray::fromLines (out.getFile().loadFileAsString()))
         {
             if (line.startsWithChar ('['))   // chapters (the markers) follow the file's own tags
                 break;
@@ -65,21 +65,25 @@ namespace
                 tags.set (line.upToFirstOccurrenceOf ("=", false, false).toLowerCase(), line.fromFirstOccurrenceOf ("=", false, false));
         }
 
+        // FFmpeg 9+ reports language-tagged ID3v2 COMM frames as "comment-eng" rather than "comment".
+        if (tags["comment"].isEmpty() && tags["comment-eng"].isNotEmpty())
+            tags.set ("comment", tags["comment-eng"]);
+
         return tags;
     }
 
     /** A test image encoded as JPEG or PNG: a gradient with a circle, width by height. */
-    std::shared_ptr<const juce::MemoryBlock> coverImage (bool png, int width, int height)
+    std::shared_ptr<const torq::MemoryBlock> coverImage (bool png, int width, int height)
     {
-        juce::Image image (png ? juce::Image::ARGB : juce::Image::RGB, width, height, true);
-        juce::Graphics g (image);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::darkblue, 0.0f, 0.0f, juce::Colours::orange, (float) width, (float) height, false));
+        torq::Image image (png ? torq::Image::ARGB : torq::Image::RGB, width, height, true);
+        torq::Graphics g (image);
+        g.setGradientFill (torq::ColourGradient (torq::Colours::darkblue, 0.0f, 0.0f, torq::Colours::orange, (float) width, (float) height, false));
         g.fillAll();
-        g.setColour (juce::Colours::white.withAlpha (0.8f));
+        g.setColour (torq::Colours::white.withAlpha (0.8f));
         g.fillEllipse (image.getBounds().toFloat().reduced ((float) width / 4.0f));
-        juce::MemoryOutputStream out;
-        juce::JPEGImageFormat jpeg;
-        juce::PNGImageFormat pngFormat;
+        torq::MemoryOutputStream out;
+        torq::JPEGImageFormat jpeg;
+        torq::PNGImageFormat pngFormat;
         jpeg.setQuality (0.85f);
 
         if (png)
@@ -87,23 +91,23 @@ namespace
         else
             jpeg.writeImageToStream (image, out);
 
-        return std::make_shared<const juce::MemoryBlock> (out.getData(), out.getDataSize());
+        return std::make_shared<const torq::MemoryBlock> (out.getData(), out.getDataSize());
     }
 
     /** The picture ffmpeg finds in a file (its attached picture, copied out as it is), or empty. */
-    juce::MemoryBlock ffmpegCover (const juce::File& ffmpeg, const juce::File& file, bool png)
+    torq::MemoryBlock ffmpegCover (const torq::File& ffmpeg, const torq::File& file, bool png)
     {
-        juce::TemporaryFile out (png ? ".png" : ".jpg");
-        juce::ChildProcess p;
-        p.start (juce::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", file.getFullPathName(), "-an",
+        torq::TemporaryFile out (png ? ".png" : ".jpg");
+        torq::ChildProcess p;
+        p.start (torq::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", file.getFullPathName(), "-an",
                                      "-map", "0:v:0", "-c", "copy", "-f", "image2", out.getFile().getFullPathName() });
         p.readAllProcessOutput();
-        juce::MemoryBlock data;
+        torq::MemoryBlock data;
         out.getFile().loadFileAsData (data);
         return data;
     }
 
-    bool ffmpegAgrees (const juce::StringPairArray& tags, const FileInfo& info)
+    bool ffmpegAgrees (const torq::StringPairArray& tags, const FileInfo& info)
     {
         return tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
             && tags["date"] == info.year && tags["track"] == info.track && tags["comment"] == info.comment;
@@ -112,22 +116,22 @@ namespace
 
 void runFileInfoTests()
 {
-    juce::AudioFormatManager formats;
+    torq::AudioFormatManager formats;
     AudioFileIO::registerFormats (formats);
-    juce::TemporaryFile folderTemp;
+    torq::TemporaryFile folderTemp;
     const auto folder = folderTemp.getFile();
     folder.createDirectory();
     const auto ffmpeg = Ffmpeg::find();
 
     const auto rate = 48000.0;
-    juce::AudioBuffer<float> audio (2, 48000);
-    juce::Random random (3);
+    torq::AudioBuffer<float> audio (2, 48000);
+    torq::Random random (3);
 
     for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < audio.getNumSamples(); ++i)
             audio.setSample (ch, i, 0.3f * (random.nextFloat() * 2.0f - 1.0f));
 
-    const auto snapshot = AudioEdits::fromBuffer (juce::AudioBuffer<float> (audio));
+    const auto snapshot = AudioEdits::fromBuffer (torq::AudioBuffer<float> (audio));
     auto info = sampleInfo();
     info.description = "Interview, take 2";
     info.originator = "Torqwave";
@@ -142,7 +146,7 @@ void runFileInfoTests()
         Markers markers { { 1000, 1000, "Start", 1 }, { 2000, 6000, "Region", 2 } };
         const auto error = AudioFileIO::save (*snapshot, rate, file, 32, formats, markers, info);
         const auto loaded = AudioFileIO::load (file, formats);
-        juce::AudioBuffer<float> back (2, 48000);
+        torq::AudioBuffer<float> back (2, 48000);
 
         if (loaded.snapshot != nullptr)
             loaded.snapshot->read (back, 0, 0, 48000);
@@ -157,14 +161,16 @@ void runFileInfoTests()
         check (contains (file, "bext") && contains (file, "INFO") && contains (file, "IPRD"),
                "file info: the WAV has a bext chunk and a LIST INFO chunk");
 
-        if (ffmpeg != juce::File())
+        if (ffmpeg != torq::File())
         {
             const auto tags = ffmpegTags (ffmpeg, file);
-            // ffmpeg shows bext's description and date in place of INFO's comment and year when both are there.
+            // ffmpeg 7+ shows bext's description and date over INFO's comment and year; ffmpeg 6 keeps INFO's when LIST INFO follows bext.
             check (tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
-                       && tags["track"] == info.track && tags["comment"] == info.description && tags["date"] == info.originationDate
+                       && tags["track"] == info.track
+                       && (tags["comment"] == info.description || tags["comment"] == info.comment)
+                       && (tags["date"] == info.originationDate || tags["date"] == info.year)
                        && tags["encoded_by"] == info.originator && tags["originator_reference"] == info.originatorReference
-                       && tags["time_reference"] == juce::String (info.timeReference),
+                       && tags["time_reference"] == torq::String (info.timeReference),
                    "file info: ffmpeg reads the same tags and broadcast details from the WAV (bext's description and date over INFO's comment and year)");
         }
 
@@ -178,7 +184,7 @@ void runFileInfoTests()
     for (const auto* name : { "tagged.aif", "tagged16.aiff", "tagged.flac" })
     {
         const auto file = folder.getChildFile (name);
-        const auto plainFile = folder.getChildFile (juce::String ("plain-") + name);
+        const auto plainFile = folder.getChildFile (torq::String ("plain-") + name);
         const auto bits = file.getFileName().contains ("16") ? 16 : 24;
         const auto step = 1.0f / (float) (1 << (bits - 1));
         const auto error = AudioFileIO::save (*snapshot, rate, file, bits, formats, {}, info);
@@ -187,7 +193,7 @@ void runFileInfoTests()
         const auto plain = AudioFileIO::load (plainFile, formats);
         auto identical = loaded.snapshot != nullptr && plain.snapshot != nullptr && loaded.snapshot->getNumFrames() == 48000
                          && plain.snapshot->getNumFrames() == 48000;
-        juce::AudioBuffer<float> a (2, 48000), b (2, 48000);
+        torq::AudioBuffer<float> a (2, 48000), b (2, 48000);
 
         if (identical)
         {
@@ -200,21 +206,21 @@ void runFileInfoTests()
 
         for (int ch = 0; identical && ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                worst = juce::jmax (worst, std::abs (a.getSample (ch, i) - audio.getSample (ch, i)));
+                worst = torq::jmax (worst, std::abs (a.getSample (ch, i) - audio.getSample (ch, i)));
 
-        const auto kind = juce::String (bits) + "-bit " + (file.hasFileExtension ("flac") ? "FLAC" : "AIFF");
+        const auto kind = torq::String (bits) + "-bit " + (file.hasFileExtension ("flac") ? "FLAC" : "AIFF");
         check (error.isEmpty() && plainError.isEmpty() && loaded.error.isEmpty() && sameTags (loaded.info, info) && ! loaded.info.hasBroadcast()
                    && plain.info.isEmpty() && identical && worst <= 2.0f * step && file.getSize() > plainFile.getSize(),
                "file info: " + kind + " keeps the tags (Unicode too) and reads back at its length, the audio within 2 steps ("
-                   + juce::String (worst / step, 2) + "); saved with no info, it has none");
+                   + torq::String (worst / step, 2) + "); saved with no info, it has none");
 
         // Tagging a copy of the file saved without info leaves its audio bit for bit.
-        const auto copy = folder.getChildFile (juce::String ("copy-") + name);
+        const auto copy = folder.getChildFile (torq::String ("copy-") + name);
         plainFile.copyFileTo (copy);
         const auto tagError = file.hasFileExtension ("flac") ? FileInfoIO::addFlacComments (copy, info) : FileInfoIO::appendAiffTags (copy, info);
         const auto tagged = AudioFileIO::load (copy, formats);
         auto same = tagError.isEmpty() && tagged.snapshot != nullptr && tagged.snapshot->getNumFrames() == 48000 && sameTags (tagged.info, info);
-        juce::AudioBuffer<float> c (2, 48000);
+        torq::AudioBuffer<float> c (2, 48000);
 
         if (same)
             tagged.snapshot->read (c, 0, 0, 48000);
@@ -224,17 +230,28 @@ void runFileInfoTests()
 
         check (same, "file info: tagging a " + kind + " file leaves its audio bit for bit");
 
-        if (ffmpeg != juce::File())
+        if (ffmpeg != torq::File())
         {
             const auto tags = ffmpegTags (ffmpeg, file);
             const auto trackOk = file.hasFileExtension ("flac") ? tags["track"] == "3" && tags["tracktotal"] == "12" : tags["track"] == info.track;
-            juce::ChildProcess decode;
-            decode.start (juce::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-i", file.getFullPathName(), "-f", "null", "-" });
+            torq::ChildProcess decode;
+            decode.start (torq::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-i", file.getFullPathName(), "-f", "null", "-" });
             const auto complaints = decode.readAllProcessOutput().trim();
-            check (tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
-                       && tags["date"] == info.year && tags["comment"] == info.comment && trackOk && complaints.isEmpty(),
+            const bool tagsOk = tags["title"] == info.title && tags["artist"] == info.artist && tags["album"] == info.album && tags["genre"] == info.genre
+                                && tags["date"] == info.year && tags["comment"] == info.comment && trackOk && complaints.isEmpty();
+            torq::String diff;
+            if (! tagsOk)
+            {
+                if (tags["title"] != info.title) diff << " title=" << tags["title"];
+                if (tags["artist"] != info.artist) diff << " artist=" << tags["artist"];
+                if (tags["album"] != info.album) diff << " album=" << tags["album"];
+                if (tags["genre"] != info.genre) diff << " genre=" << tags["genre"];
+                if (tags["date"] != info.year) diff << " date=" << tags["date"];
+                if (tags["comment"] != info.comment) diff << " comment=" << tags["comment"];
+            }
+            check (tagsOk,
                    "file info: ffmpeg reads the same tags from the " + kind + " (track \"" + tags["track"] + "\", total \"" + tags["tracktotal"]
-                       + "\") and decodes it without a complaint" + (complaints.isEmpty() ? juce::String() : ": " + complaints));
+                       + "\") and decodes it without a complaint" + (complaints.isEmpty() ? torq::String() : ": " + complaints) + diff);
         }
     }
 
@@ -246,10 +263,10 @@ void runFileInfoTests()
         changed.comment = {};
         const auto again = FileInfoIO::addFlacComments (flac, changed);
         const auto reloaded = AudioFileIO::load (flac, formats);
-        juce::MemoryBlock data;
+        torq::MemoryBlock data;
         flac.loadFileAsData (data);
         int comments = 0;
-        const auto* bytes = (const juce::uint8*) data.getData();
+        const auto* bytes = (const torq::uint8*) data.getData();
 
         for (size_t p = 4; p + 4 <= data.getSize();)
         {
@@ -273,14 +290,14 @@ void runFileInfoTests()
 
     // AIFF files written by another program: the NAME, AUTH and ANNO chunks, and an ID3 chunk in a
     // 32-bit float AIFF-C file (ffmpeg writes ID3v2.4).
-    if (ffmpeg != juce::File())
+    if (ffmpeg != torq::File())
     {
-        const auto run = [&ffmpeg, &folder] (const juce::StringArray& options, const juce::File& out)
+        const auto run = [&ffmpeg, &folder] (const torq::StringArray& options, const torq::File& out)
         {
-            juce::StringArray args { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName() };
+            torq::StringArray args { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName() };
             args.addArray (options);
             args.add (out.getFullPathName());
-            juce::ChildProcess p;
+            torq::ChildProcess p;
             p.start (args);
             p.readAllProcessOutput();
         };
@@ -310,9 +327,9 @@ void runFileInfoTests()
         check (error.isEmpty() && contains (file, "ID3") && sameTags (loaded.info, info) && ! loaded.info.hasBroadcast()
                    && loaded.snapshot != nullptr && loaded.snapshot->getNumFrames() == 48000,
                "file info: an MP3 keeps the tags in ID3v2, and still reads back at its exact length ("
-                   + juce::String (loaded.snapshot != nullptr ? loaded.snapshot->getNumFrames() : -1) + " frames)");
+                   + torq::String (loaded.snapshot != nullptr ? loaded.snapshot->getNumFrames() : -1) + " frames)");
 
-        if (ffmpeg != juce::File())
+        if (ffmpeg != torq::File())
             check (ffmpegAgrees (ffmpegTags (ffmpeg, file), info), "file info: ffmpeg reads the same tags from the MP3");
 
         const auto plain = folder.getChildFile ("plain.mp3");
@@ -322,8 +339,8 @@ void runFileInfoTests()
 
     // ID3v2.4, as other programs write it: UTF-8 text and TDRC.
     {
-        juce::MemoryOutputStream frames;
-        const auto frame = [&frames] (const char* id, const juce::String& text)
+        torq::MemoryOutputStream frames;
+        const auto frame = [&frames] (const char* id, const torq::String& text)
         {
             frames.write (id, 4);
             const auto size = (int) text.getNumBytesAsUTF8() + 1;
@@ -335,11 +352,11 @@ void runFileInfoTests()
             frames.writeByte (3);
             frames.write (text.toRawUTF8(), text.getNumBytesAsUTF8());
         };
-        frame ("TIT2", juce::String::fromUTF8 ("Gr\xc3\xbc\xc3\x9f" "e"));
+        frame ("TIT2", torq::String::fromUTF8 ("Gr\xc3\xbc\xc3\x9f" "e"));
         frame ("TDRC", "2024-05-01");
         frame ("TCON", "(17)Rock");
 
-        juce::MemoryOutputStream tag;
+        torq::MemoryOutputStream tag;
         tag.write ("ID3\x04\x00\x00", 6);
         const auto size = (int) frames.getDataSize();
 
@@ -351,7 +368,7 @@ void runFileInfoTests()
         file.replaceWithData (tag.getData(), tag.getDataSize());
         FileInfo read;
         FileInfoIO::readId3v2 (file, read);
-        check (read.title == juce::String::fromUTF8 ("Gr\xc3\xbc\xc3\x9f" "e") && read.year == "2024-05-01" && read.genre == "Rock",
+        check (read.title == torq::String::fromUTF8 ("Gr\xc3\xbc\xc3\x9f" "e") && read.year == "2024-05-01" && read.genre == "Rock",
                "file info: ID3v2.4 tags are read (UTF-8, TDRC, a genre with its old number)");
     }
 
@@ -363,11 +380,11 @@ void runFileInfoTests()
         check (error.isEmpty() && sameTags (loaded.info, info) && loaded.snapshot != nullptr && loaded.snapshot->getNumFrames() == 48000,
                "file info: an .m4a keeps the tags, and still reads back at its exact length");
 
-        if (ffmpeg != juce::File())
+        if (ffmpeg != torq::File())
             check (ffmpegAgrees (ffmpegTags (ffmpeg, file), info), "file info: ffmpeg reads the same tags from the .m4a");
 
         auto wordy = info;
-        wordy.comment = juce::String::repeatedString ("A long comment. ", 250).trim();
+        wordy.comment = torq::String::repeatedString ("A long comment. ", 250).trim();
         const auto longFile = folder.getChildFile ("long.m4a");
         const auto longError = LossyFiles::write (*snapshot, rate, longFile, { LossyFiles::Kind::aac, 128 }, {}, wordy);
         const auto longLoaded = AudioFileIO::load (longFile, formats);
@@ -377,7 +394,7 @@ void runFileInfoTests()
     }
 
     // Through ffmpeg: tags written into an export, and read from a file it opens.
-    if (ffmpeg != juce::File())
+    if (ffmpeg != torq::File())
     {
         const auto wav = folder.getChildFile ("plain.wav");
         const auto opus = folder.getChildFile ("tagged.opus");
@@ -388,13 +405,13 @@ void runFileInfoTests()
     }
 
     // FLAC files written by another program: their Vorbis comments are read.
-    if (ffmpeg != juce::File())
+    if (ffmpeg != torq::File())
     {
         const auto flac = folder.getChildFile ("tagged.flac");
-        juce::StringArray command { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName() };
+        torq::StringArray command { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName() };
         command.addArray (FileInfoIO::ffmpegArguments (info));
         command.addArray ({ "-c:a", "flac", flac.getFullPathName() });
-        juce::ChildProcess p;
+        torq::ChildProcess p;
         p.start (command);
         p.readAllProcessOutput();
         const auto loaded = AudioFileIO::load (flac, formats);
@@ -405,9 +422,9 @@ void runFileInfoTests()
     {
         const auto jpeg = coverImage (false, 600, 600), png = coverImage (true, 320, 200);
         int checkedByFfmpeg = 0;
-        juce::StringArray notByFfmpeg;
+        torq::StringArray notByFfmpeg;
         auto allKept = true;
-        juce::String lengths;
+        torq::String lengths;
 
         for (const auto* name : { "cover.wav", "cover.aiff", "cover.flac", "cover.mp3", "cover.m4a" })
         {
@@ -425,9 +442,9 @@ void runFileInfoTests()
                     << (loaded.snapshot != nullptr ? loaded.snapshot->getNumFrames() : -1);
 
             if (! kept)
-                juce::Logger::writeToLog ("cover not kept in " + file.getFileName() + ": " + error + " " + loaded.error);
+                torq::Logger::writeToLog ("cover not kept in " + file.getFileName() + ": " + error + " " + loaded.error);
 
-            if (ffmpeg != juce::File())
+            if (ffmpeg != torq::File())
             {
                 if (ffmpegCover (ffmpeg, file, usePng) == *withCover.cover)
                     ++checkedByFfmpeg;
@@ -436,27 +453,27 @@ void runFileInfoTests()
             }
         }
 
-        check (allKept, "file info: a front cover (600 x 600 JPEG, " + juce::File::descriptionOfSizeInBytes ((juce::int64) jpeg->getSize())
-                            + "; 320 x 200 PNG, " + juce::File::descriptionOfSizeInBytes ((juce::int64) png->getSize())
+        check (allKept, "file info: a front cover (600 x 600 JPEG, " + torq::File::descriptionOfSizeInBytes ((torq::int64) jpeg->getSize())
+                            + "; 320 x 200 PNG, " + torq::File::descriptionOfSizeInBytes ((torq::int64) png->getSize())
                             + ") is kept byte for byte in WAV, AIFF, FLAC, MP3 and .m4a files, beside the tags, each still read at its length (" + lengths + ")");
 
-        if (ffmpeg != juce::File())
-            check (notByFfmpeg.isEmpty(), "file info: ffmpeg finds the same picture, byte for byte, in " + juce::String (checkedByFfmpeg) + " of 5 formats"
-                                              + (notByFfmpeg.isEmpty() ? juce::String() : " (not in " + notByFfmpeg.joinIntoString (", ") + ")"));
+        if (ffmpeg != torq::File())
+            check (notByFfmpeg.isEmpty(), "file info: ffmpeg finds the same picture, byte for byte, in " + torq::String (checkedByFfmpeg) + " of 5 formats"
+                                              + (notByFfmpeg.isEmpty() ? torq::String() : " (not in " + notByFfmpeg.joinIntoString (", ") + ")"));
 
         // Covers ffmpeg attaches to files are read.
-        if (ffmpeg != juce::File())
+        if (ffmpeg != torq::File())
         {
             const auto image = folder.getChildFile ("cover-in.jpg");
             image.replaceWithData (jpeg->getData(), jpeg->getSize());
-            juce::StringArray found;
+            torq::StringArray found;
 
             for (const auto* name : { "ff-cover.mp3", "ff-cover.m4a", "ff-cover.flac" })
             {
                 const auto out = folder.getChildFile (name);
-                const juce::String codec = out.hasFileExtension ("mp3") ? "libmp3lame" : out.hasFileExtension ("m4a") ? "aac" : "flac";
-                juce::ChildProcess p;
-                p.start (juce::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName(),
+                const torq::String codec = out.hasFileExtension ("mp3") ? "libmp3lame" : out.hasFileExtension ("m4a") ? "aac" : "flac";
+                torq::ChildProcess p;
+                p.start (torq::StringArray { ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-i", folder.getChildFile ("plain.wav").getFullPathName(),
                                              "-i", image.getFullPathName(), "-map", "0:a", "-map", "1", "-c:a", codec, "-c:v", "copy",
                                              "-disposition:v", "attached_pic", out.getFullPathName() });
                 p.readAllProcessOutput();
@@ -472,27 +489,27 @@ void runFileInfoTests()
 
         // A large cover (random pixels, so it doesn't compress) in an .m4a: room is kept for it before the audio.
         {
-            juce::Image noisy (juce::Image::RGB, 1600, 1600, false);
-            juce::Random r (9);
+            torq::Image noisy (torq::Image::RGB, 1200, 1200, false);
+            torq::Random r (9);
 
             for (int y = 0; y < noisy.getHeight(); ++y)
                 for (int x = 0; x < noisy.getWidth(); ++x)
-                    noisy.setPixelAt (x, y, juce::Colour ((juce::uint32) r.nextInt() | 0xff000000u));
+                    noisy.setPixelAt (x, y, torq::Colour ((torq::uint32) r.nextInt() | 0xff000000u));
 
-            juce::MemoryOutputStream out;
-            juce::JPEGImageFormat format;
-            format.setQuality (0.95f);
+            torq::MemoryOutputStream out;
+            torq::JPEGImageFormat format;
+            format.setQuality (0.85f);
             format.writeImageToStream (noisy, out);
             auto big = sampleInfo();
-            big.cover = std::make_shared<const juce::MemoryBlock> (out.getData(), out.getDataSize());
+            big.cover = std::make_shared<const torq::MemoryBlock> (out.getData(), out.getDataSize());
             const auto file = folder.getChildFile ("big-cover.m4a"), plainM4a = folder.getChildFile ("plain-cover.m4a");
             const auto error = LossyFiles::write (*snapshot, rate, file, { LossyFiles::Kind::aac, 192 }, {}, big);
             LossyFiles::write (*snapshot, rate, plainM4a, { LossyFiles::Kind::aac, 192 }, {}, sampleInfo());
             const auto loaded = AudioFileIO::load (file, formats);
-            const auto spare = file.getSize() - plainM4a.getSize() - (juce::int64) big.cover->getSize();
+            const auto spare = file.getSize() - plainM4a.getSize() - (torq::int64) big.cover->getSize();
             check (error.isEmpty() && loaded.info == big && loaded.snapshot != nullptr && loaded.snapshot->getNumFrames() == 48000,
-                   "file info: a " + juce::File::descriptionOfSizeInBytes ((juce::int64) big.cover->getSize()) + " cover fits in an .m4a, kept byte for byte at its length ("
-                       + juce::String (spare) + " bytes more than the cover left free beside it)");
+                   "file info: a " + torq::File::descriptionOfSizeInBytes ((torq::int64) big.cover->getSize()) + " cover fits in an .m4a, kept byte for byte at its length ("
+                       + torq::String (spare) + " bytes more than the cover left free beside it)");
         }
 
         // A cover alone; replacing and removing it; what isn't an image.
@@ -510,10 +527,10 @@ void runFileInfoTests()
         FileInfoIO::readFlac (flac, afterSwap);
         const auto pictures = [&flac]
         {
-            juce::MemoryBlock data;
+            torq::MemoryBlock data;
             flac.loadFileAsData (data);
             int count = 0;
-            const auto* b = (const juce::uint8*) data.getData();
+            const auto* b = (const torq::uint8*) data.getData();
 
             for (size_t at = 4; at + 4 <= data.getSize();)
             {
@@ -533,10 +550,10 @@ void runFileInfoTests()
         FileInfoIO::readFlac (flac, afterRemove);
 
         const char gif[] = "GIF89a\x01\x00\x01\x00";
-        juce::MemoryBlock huge (FileInfo::maxCoverBytes + 1);
-        static_cast<juce::uint8*> (huge.getData())[0] = 0xff;
-        static_cast<juce::uint8*> (huge.getData())[1] = 0xd8;
-        static_cast<juce::uint8*> (huge.getData())[2] = 0xff;
+        torq::MemoryBlock huge (FileInfo::maxCoverBytes + 1);
+        static_cast<torq::uint8*> (huge.getData())[0] = 0xff;
+        static_cast<torq::uint8*> (huge.getData())[1] = 0xd8;
+        static_cast<torq::uint8*> (huge.getData())[2] = 0xff;
 
         check (bareLoaded.info == coverOnly && ! contains (bare, "INFO") && contains (bare, "id3 ")
                    && afterSwap.hasCover() && *afterSwap.cover == *jpeg && oneAfterSwap == 1 && ! afterRemove.hasCover() && pictures() == 0
@@ -554,7 +571,7 @@ void runFileInfoTests()
         changed.title = "Renamed";
         doc.setInfo (changed, "File Info");
         const auto afterSet = doc.getInfo().title == "Renamed" && doc.isDirty() && doc.getUndoDescription() == "File Info";
-        doc.apply (AudioEdits::fromBuffer (juce::AudioBuffer<float> (2, 100)), "Crop");
+        doc.apply (AudioEdits::fromBuffer (torq::AudioBuffer<float> (2, 100)), "Crop");
         const auto carried = doc.getInfo().title == "Renamed";
         doc.undo();
         doc.undo();

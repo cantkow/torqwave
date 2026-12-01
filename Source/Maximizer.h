@@ -29,7 +29,7 @@ namespace Maximizer
 {
     enum class Character { transparent, balanced, loud };
 
-    const juce::StringArray& characterNames();
+    const torq::StringArray& characterNames();
 
     struct Settings
     {
@@ -76,16 +76,16 @@ namespace Maximizer
         double fastUp = 0.0, fastDown = 0.0, slowUp = 0.0, slowDown = 0.0, envFast = 0.0, envSlow = 0.0;
         std::vector<Oversampler4> detectors;                 // a channel each
         Dynamics::LimiterCore slow, fast;
-        juce::AudioBuffer<float> delay;                      // the audio, the detector's delay plus the look-ahead
+        torq::AudioBuffer<float> delay;                      // the audio, the detector's delay plus the look-ahead
         std::vector<double> emphasisGains;                   // the attack lift for each delayed frame, applied with its frame
         int delayPos = 0;
         std::vector<SampleRateConverter::PeakDetector> trimDetectors;            // the second stage's, on the first's output
         Dynamics::LimiterCore trim;
-        juce::AudioBuffer<float> trimDelay;                  // the first stage's output, the detector's delay plus the trim's look-ahead
+        torq::AudioBuffer<float> trimDelay;                  // the first stage's output, the detector's delay plus the trim's look-ahead
         int trimPos = 0;
     };
 
     /** Runs the maximizer over [start, end): the result lands where the audio was, primed on up to
         a second of the audio before. Nullptr for settings that aren't valid or an empty range. */
-    AudioEdits::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Settings&);
+    AudioEdits::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Settings&);
 }

@@ -31,45 +31,45 @@ ParametricEq::ParametricEq (const Settings& initial, double rate)
     : settings (initial), sampleRate (rate)
 {
     // A band can go up to just under Nyquist at a low rate, and never past 20 kHz.
-    const auto topHz = juce::jmin (maxHz, sampleRate * 0.45);
+    const auto topHz = torq::jmin (maxHz, sampleRate * 0.45);
 
     for (int i = 0; i < numBands; ++i)
     {
         auto row = std::make_unique<Row>();
         auto& band = settings[(size_t) i].band;
-        band.frequency = juce::jlimit (minHz, topHz, band.frequency);
+        band.frequency = torq::jlimit (minHz, topHz, band.frequency);
 
-        row->on.setButtonText (juce::String (i + 1));
-        row->on.setColour (juce::ToggleButton::tickColourId, bandColour (i));
-        row->on.setToggleState (settings[(size_t) i].on, juce::dontSendNotification);
+        row->on.setButtonText (torq::String (i + 1));
+        row->on.setColour (torq::ToggleButton::tickColourId, bandColour (i));
+        row->on.setToggleState (settings[(size_t) i].on, torq::dontSendNotification);
 
         for (int t = 0; t < (int) std::size (typeNames); ++t)
             row->type.addItem (typeNames[t], t + 1);
 
-        row->type.setSelectedItemIndex ((int) band.type, juce::dontSendNotification);
+        row->type.setSelectedItemIndex ((int) band.type, torq::dontSendNotification);
         row->channel.addItemList (Equalizer::channelNames(), 1);
-        row->channel.setSelectedItemIndex ((int) band.channel, juce::dontSendNotification);
+        row->channel.setSelectedItemIndex ((int) band.channel, torq::dontSendNotification);
 
-        row->frequency.setSliderStyle (juce::Slider::LinearHorizontal);
-        row->frequency.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        row->frequency.setSliderStyle (torq::Slider::LinearHorizontal);
+        row->frequency.setTextBoxStyle (torq::Slider::TextBoxRight, false, 70, 20);
         row->frequency.setRange (minHz, topHz, 0.1);
         row->frequency.setSkewFactorFromMidPoint (std::sqrt (minHz * topHz));
         row->frequency.setTextValueSuffix (" Hz");
-        row->frequency.setValue (band.frequency, juce::dontSendNotification);
+        row->frequency.setValue (band.frequency, torq::dontSendNotification);
 
-        row->gain.setSliderStyle (juce::Slider::LinearHorizontal);
-        row->gain.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+        row->gain.setSliderStyle (torq::Slider::LinearHorizontal);
+        row->gain.setTextBoxStyle (torq::Slider::TextBoxRight, false, 60, 20);
         row->gain.setRange (-rangeDb, rangeDb, 0.1);
         row->gain.setTextValueSuffix (" dB");
-        row->gain.setValue (band.gainDb, juce::dontSendNotification);
+        row->gain.setValue (band.gainDb, torq::dontSendNotification);
         row->gain.setEnabled (! isPass (band));
 
-        row->q.setSliderStyle (juce::Slider::LinearHorizontal);
-        row->q.setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 20);
+        row->q.setSliderStyle (torq::Slider::LinearHorizontal);
+        row->q.setTextBoxStyle (torq::Slider::TextBoxRight, false, 50, 20);
         row->q.setRange (0.1, 20.0);  // no step, so a Q of 0.7071 stays as it is
         row->q.setNumDecimalPlacesToDisplay (2);
         row->q.setSkewFactorFromMidPoint (1.0);
-        row->q.setValue (band.q, juce::dontSendNotification);
+        row->q.setValue (band.q, torq::dontSendNotification);
 
         row->on.onClick = [this, i] { readRow (i); };
         row->type.onChange = [this, i] { readRow (i); };
@@ -78,15 +78,15 @@ ParametricEq::ParametricEq (const Settings& initial, double rate)
         row->gain.onValueChange = [this, i] { readRow (i); };
         row->q.onValueChange = [this, i] { readRow (i); };
 
-        for (juce::Component* c : { (juce::Component*) &row->on, (juce::Component*) &row->type, (juce::Component*) &row->channel,
-                                    (juce::Component*) &row->frequency, (juce::Component*) &row->gain, (juce::Component*) &row->q })
+        for (torq::Component* c : { (torq::Component*) &row->on, (torq::Component*) &row->type, (torq::Component*) &row->channel,
+                                    (torq::Component*) &row->frequency, (torq::Component*) &row->gain, (torq::Component*) &row->q })
             addAndMakeVisible (c);
 
         rows[(size_t) i] = std::move (row);
     }
 
-    linearPhase.setTooltip ("The bands as one symmetric impulse: the same curve with no phase turned, " + juce::String (Equalizer::LinearPhase::latency)
-                            + " frames late when played live (" + juce::String (1000.0 * Equalizer::LinearPhase::latency / sampleRate, 0) + " ms at this rate)");
+    linearPhase.setTooltip ("The bands as one symmetric impulse: the same curve with no phase turned, " + torq::String (Equalizer::LinearPhase::latency)
+                            + " frames late when played live (" + torq::String (1000.0 * Equalizer::LinearPhase::latency / sampleRate, 0) + " ms at this rate)");
     linearPhase.onClick = [this]
     {
         if (onChange)
@@ -97,7 +97,7 @@ ParametricEq::ParametricEq (const Settings& initial, double rate)
     startTimerHz (25);
 }
 
-juce::Colour ParametricEq::bandColour (int index)
+torq::Colour ParametricEq::bandColour (int index)
 {
     return EqDrawing::bandColour (index);
 }
@@ -115,7 +115,7 @@ void ParametricEq::timerCallback()
 
 void ParametricEq::setLinearPhase (bool on)
 {
-    linearPhase.setToggleState (on, juce::dontSendNotification);
+    linearPhase.setToggleState (on, torq::dontSendNotification);
 }
 
 void ParametricEq::setSettings (const Settings& s)
@@ -126,13 +126,13 @@ void ParametricEq::setSettings (const Settings& s)
     {
         auto& row = *rows[(size_t) i];
         const auto& setting = settings[(size_t) i];
-        row.on.setToggleState (setting.on, juce::dontSendNotification);
-        row.type.setSelectedItemIndex ((int) setting.band.type, juce::dontSendNotification);
-        row.channel.setSelectedItemIndex ((int) setting.band.channel, juce::dontSendNotification);
-        row.frequency.setValue (setting.band.frequency, juce::dontSendNotification);
-        row.gain.setValue (setting.band.gainDb, juce::dontSendNotification);
+        row.on.setToggleState (setting.on, torq::dontSendNotification);
+        row.type.setSelectedItemIndex ((int) setting.band.type, torq::dontSendNotification);
+        row.channel.setSelectedItemIndex ((int) setting.band.channel, torq::dontSendNotification);
+        row.frequency.setValue (setting.band.frequency, torq::dontSendNotification);
+        row.gain.setValue (setting.band.gainDb, torq::dontSendNotification);
         row.gain.setEnabled (! isPass (setting.band));
-        row.q.setValue (setting.band.q, juce::dontSendNotification);
+        row.q.setValue (setting.band.q, torq::dontSendNotification);
     }
 
     repaint();
@@ -143,8 +143,8 @@ void ParametricEq::readRow (int index)
     auto& row = *rows[(size_t) index];
     auto& setting = settings[(size_t) index];
     setting.on = row.on.getToggleState();
-    setting.band.type = (Equalizer::BandType) juce::jmax (0, row.type.getSelectedItemIndex());
-    setting.band.channel = (Equalizer::Channel) juce::jmax (0, row.channel.getSelectedItemIndex());
+    setting.band.type = (Equalizer::BandType) torq::jmax (0, row.type.getSelectedItemIndex());
+    setting.band.channel = (Equalizer::Channel) torq::jmax (0, row.channel.getSelectedItemIndex());
     setting.band.frequency = row.frequency.getValue();
     // The slider steps from its bottom end, so 0 dB comes back as about 1e-15; the step is 0.1 dB.
     setting.band.gainDb = std::round (row.gain.getValue() * 10.0) / 10.0;
@@ -180,7 +180,7 @@ double ParametricEq::responseDb (double frequency) const
     return total;
 }
 
-juce::Rectangle<float> ParametricEq::getCurveArea() const
+torq::Rectangle<float> ParametricEq::getCurveArea() const
 {
     return getLocalBounds().removeFromTop (getHeight() - numBands * rowHeight - 34).reduced (8).toFloat();
 }
@@ -198,7 +198,7 @@ double ParametricEq::frequencyForX (float x) const
 float ParametricEq::yForDb (double db) const
 {
     const auto area = getCurveArea();
-    return area.getCentreY() - (float) (juce::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f;
+    return area.getCentreY() - (float) (torq::jlimit (-rangeDb, rangeDb, db) / rangeDb) * area.getHeight() / 2.0f;
 }
 
 double ParametricEq::dbForY (float y) const
@@ -207,13 +207,13 @@ double ParametricEq::dbForY (float y) const
     return (double) ((area.getCentreY() - y) / (area.getHeight() / 2.0f)) * rangeDb;
 }
 
-juce::Point<float> ParametricEq::pointFor (int index) const
+torq::Point<float> ParametricEq::pointFor (int index) const
 {
     const auto frequency = settings[(size_t) index].band.frequency;
     return { xForFrequency (frequency), yForDb (responseDb (frequency)) };
 }
 
-int ParametricEq::bandAt (juce::Point<float> p) const
+int ParametricEq::bandAt (torq::Point<float> p) const
 {
     auto nearest = -1;
     auto best = grabRadius;
@@ -235,7 +235,7 @@ int ParametricEq::bandAt (juce::Point<float> p) const
     return nearest;
 }
 
-int ParametricEq::offBandAt (juce::Point<float> p) const
+int ParametricEq::offBandAt (torq::Point<float> p) const
 {
     auto nearest = -1;
     auto best = grabRadius;
@@ -245,7 +245,7 @@ int ParametricEq::offBandAt (juce::Point<float> p) const
         if (settings[(size_t) i].on)
             continue;
 
-        const auto d = juce::Point<float> (xForFrequency (settings[(size_t) i].band.frequency), yForDb (0.0)).getDistanceFrom (p);
+        const auto d = torq::Point<float> (xForFrequency (settings[(size_t) i].band.frequency), yForDb (0.0)).getDistanceFrom (p);
 
         if (d <= best)
         {
@@ -257,11 +257,11 @@ int ParametricEq::offBandAt (juce::Point<float> p) const
     return nearest;
 }
 
-void ParametricEq::mouseMove (const juce::MouseEvent& e)
+void ParametricEq::mouseMove (const torq::MouseEvent& e)
 {
     const auto on = bandAt (e.position);
     const auto now = on >= 0 ? on : offBandAt (e.position);
-    setMouseCursor (on >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (on >= 0 ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
 
     if (now != hovered)
     {
@@ -270,7 +270,7 @@ void ParametricEq::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void ParametricEq::mouseExit (const juce::MouseEvent&)
+void ParametricEq::mouseExit (const torq::MouseEvent&)
 {
     if (hovered >= 0)
     {
@@ -279,7 +279,7 @@ void ParametricEq::mouseExit (const juce::MouseEvent&)
     }
 }
 
-void ParametricEq::mouseDown (const juce::MouseEvent& e)
+void ParametricEq::mouseDown (const torq::MouseEvent& e)
 {
     dragging = bandAt (e.position);
 
@@ -290,14 +290,14 @@ void ParametricEq::mouseDown (const juce::MouseEvent& e)
     }
 }
 
-void ParametricEq::mouseDoubleClick (const juce::MouseEvent& e)
+void ParametricEq::mouseDoubleClick (const torq::MouseEvent& e)
 {
     dragging = -1;
 
     // A handle: that band off. A ring: that band on. Elsewhere on the drawing: the first band off, there.
     if (const auto on = bandAt (e.position); on >= 0)
     {
-        rows[(size_t) on]->on.setToggleState (false, juce::sendNotificationSync);
+        rows[(size_t) on]->on.setToggleState (false, torq::sendNotificationSync);
         return;
     }
 
@@ -318,7 +318,7 @@ void ParametricEq::mouseDoubleClick (const juce::MouseEvent& e)
     }
 
     auto& row = *rows[(size_t) index];
-    row.on.setToggleState (true, juce::sendNotificationSync);
+    row.on.setToggleState (true, torq::sendNotificationSync);
     selected = index;
 
     if (placing)
@@ -332,15 +332,15 @@ void ParametricEq::mouseDoubleClick (const juce::MouseEvent& e)
     repaint();
 }
 
-void ParametricEq::mouseDrag (const juce::MouseEvent& e)
+void ParametricEq::mouseDrag (const torq::MouseEvent& e)
 {
     if (dragging < 0)
         return;
 
     auto& row = *rows[(size_t) dragging];
     const auto& band = settings[(size_t) dragging].band;
-    const auto frequency = juce::jlimit (row.frequency.getMinimum(), row.frequency.getMaximum(), frequencyForX (e.position.x));
-    row.frequency.setValue (frequency, juce::sendNotificationSync);
+    const auto frequency = torq::jlimit (row.frequency.getMinimum(), row.frequency.getMaximum(), frequencyForX (e.position.x));
+    row.frequency.setValue (frequency, torq::sendNotificationSync);
 
     if (isPass (band))
         return;
@@ -354,19 +354,19 @@ void ParametricEq::mouseDrag (const juce::MouseEvent& e)
             others += Equalizer::responseDb (settings[(size_t) i].band, sampleRate, frequency);
 
     const auto share = band.type == Equalizer::BandType::peak ? 1.0 : 0.5;
-    row.gain.setValue (juce::jlimit (-rangeDb, rangeDb, (dbForY (e.position.y) - others) / share), juce::sendNotificationSync);
+    row.gain.setValue (torq::jlimit (-rangeDb, rangeDb, (dbForY (e.position.y) - others) / share), torq::sendNotificationSync);
 }
 
-void ParametricEq::mouseUp (const juce::MouseEvent&)
+void ParametricEq::mouseUp (const torq::MouseEvent&)
 {
     dragging = -1;
 }
 
-void ParametricEq::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void ParametricEq::mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel)
 {
     const auto index = bandAt (e.position);
 
-    if (index < 0 || juce::exactlyEqual (wheel.deltaY, 0.0f))
+    if (index < 0 || torq::exactlyEqual (wheel.deltaY, 0.0f))
     {
         Component::mouseWheelMove (e, wheel);
         return;
@@ -374,14 +374,14 @@ void ParametricEq::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
 
     // Up narrows the band (a higher Q), down widens it, by a tenth a step.
     auto& q = rows[(size_t) index]->q;
-    q.setValue (juce::jlimit (q.getMinimum(), q.getMaximum(), q.getValue() * (wheel.deltaY > 0.0f ? 1.1 : 1.0 / 1.1)), juce::sendNotificationSync);
+    q.setValue (torq::jlimit (q.getMinimum(), q.getMaximum(), q.getValue() * (wheel.deltaY > 0.0f ? 1.1 : 1.0 / 1.1)), torq::sendNotificationSync);
 }
 
-juce::Path ParametricEq::responsePath (int band) const
+torq::Path ParametricEq::responsePath (int band) const
 {
     const auto area = getCurveArea();
     const auto nyquist = sampleRate / 2.0;
-    juce::Path path;
+    torq::Path path;
     auto started = false;
 
     for (auto x = area.getX(); x <= area.getRight(); x += 1.0f)
@@ -401,16 +401,16 @@ juce::Path ParametricEq::responsePath (int band) const
     return path;
 }
 
-void ParametricEq::paintReadout (juce::Graphics& g, int band) const
+void ParametricEq::paintReadout (torq::Graphics& g, int band) const
 {
     const auto& b = settings[(size_t) band].band;
-    const auto hz = b.frequency >= 1000.0 ? juce::String (b.frequency / 1000.0, 2) + " kHz" : juce::String (b.frequency, 0) + " Hz";
-    auto text = juce::String (typeNames[(int) b.type]) + "  " + hz;
+    const auto hz = b.frequency >= 1000.0 ? torq::String (b.frequency / 1000.0, 2) + " kHz" : torq::String (b.frequency, 0) + " Hz";
+    auto text = torq::String (typeNames[(int) b.type]) + "  " + hz;
 
     if (! isPass (b))
-        text << "  " << (b.gainDb > 0.0 ? "+" : "") << juce::String (b.gainDb, 1) << " dB";
+        text << "  " << (b.gainDb > 0.0 ? "+" : "") << torq::String (b.gainDb, 1) << " dB";
 
-    text << "  Q " << juce::String (b.q, 2);
+    text << "  Q " << torq::String (b.q, 2);
 
     if (b.channel != Equalizer::Channel::all)
         text << "  " << Equalizer::channelNames()[(int) b.channel];
@@ -418,11 +418,11 @@ void ParametricEq::paintReadout (juce::Graphics& g, int band) const
     if (! settings[(size_t) band].on)
         text = "Off: double-click to switch on";
 
-    const auto at = settings[(size_t) band].on ? pointFor (band) : juce::Point<float> (xForFrequency (b.frequency), yForDb (0.0));
+    const auto at = settings[(size_t) band].on ? pointFor (band) : torq::Point<float> (xForFrequency (b.frequency), yForDb (0.0));
     EqDrawing::paintReadout (g, getCurveArea(), at, text, bandColour (band));
 }
 
-void ParametricEq::paint (juce::Graphics& g)
+void ParametricEq::paint (torq::Graphics& g)
 {
     const auto area = getCurveArea();
     g.fillAll (Theme::base);
@@ -445,14 +445,14 @@ void ParametricEq::paint (juce::Graphics& g)
     // The drawing: a well, darker at the bottom, with the spectrum behind everything else.
     EqDrawing::paintWell (g, area);
     {
-        juce::Graphics::ScopedSaveState clip (g);
+        torq::Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (area.toNearestInt());
         EqDrawing::paintSpectrum (g, area, spectrum);
     }
 
     EqDrawing::paintGrid (g, area, rangeDb);
 
-    juce::Graphics::ScopedSaveState clip (g);
+    torq::Graphics::ScopedSaveState clip (g);
     g.reduceClipRegion (area.toNearestInt());
     const auto zero = yForDb (0.0);
 
@@ -472,7 +472,7 @@ void ParametricEq::paint (juce::Graphics& g)
         g.setColour (bandColour (i).withAlpha (strong ? 0.30f : 0.14f));
         g.fillPath (shade);
         g.setColour (bandColour (i).withAlpha (strong ? 0.9f : 0.45f));
-        g.strokePath (line, juce::PathStrokeType (strong ? 1.5f : 1.0f));
+        g.strokePath (line, torq::PathStrokeType (strong ? 1.5f : 1.0f));
     }
 
     // All of them together, glowing, and the handles: numbered discs, rings for the bands switched off.

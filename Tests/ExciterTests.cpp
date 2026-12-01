@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Exciter.h"
 #include "../Source/BuiltInEffects.h"
 #include "TestUtils.h"
@@ -10,33 +10,33 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
 
-    juce::AudioBuffer<float> sine (double hz, double amplitude, int frames = 48000)
+    torq::AudioBuffer<float> sine (double hz, double amplitude, int frames = 48000)
     {
-        juce::AudioBuffer<float> b (2, frames);
+        torq::AudioBuffer<float> b (2, frames);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < frames; ++i)
-                b.setSample (ch, i, (float) (amplitude * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate)));
+                b.setSample (ch, i, (float) (amplitude * std::sin (torq::MathConstants<double>::twoPi * hz * i / rate)));
 
         return b;
     }
 
     /** A frequency's amplitude in channel 0 over the second half: a single-bin DFT. */
-    double amplitude (const juce::AudioBuffer<float>& b, double hz)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz)
     {
         double re = 0.0, im = 0.0;
         const auto from = b.getNumSamples() / 2, length = b.getNumSamples() - from;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -56,9 +56,9 @@ namespace
         return s;
     }
 
-    juce::AudioBuffer<float> applied (const juce::AudioBuffer<float>& in, const Exciter::Settings& s)
+    torq::AudioBuffer<float> applied (const torq::AudioBuffer<float>& in, const Exciter::Settings& s)
     {
-        return readAll (*Exciter::apply (*AudioEdits::fromBuffer (juce::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
+        return readAll (*Exciter::apply (*AudioEdits::fromBuffer (torq::AudioBuffer<float> (in)), 0, in.getNumSamples(), rate, s));
     }
 }
 
@@ -113,7 +113,7 @@ void runExciterTests()
         const auto tube = applied (in, everyBand (Exciter::Curve::tube, 30.0));
         const auto tape = applied (in, everyBand (Exciter::Curve::tape, 30.0));
         const auto transistor = applied (in, everyBand (Exciter::Curve::transistor, 30.0));
-        const auto h = [] (const juce::AudioBuffer<float>& b, int n) { return db (amplitude (b, 1000.0 * n) / amplitude (b, 1000.0)); };
+        const auto h = [] (const torq::AudioBuffer<float>& b, int n) { return db (amplitude (b, 1000.0 * n) / amplitude (b, 1000.0)); };
         std::cout << "      harmonics (dB below the fundamental): tube 2nd " << h (tube, 2) << ", 3rd " << h (tube, 3) << "; tape 2nd " << h (tape, 2) << ", 3rd " << h (tape, 3)
                   << ", 5th " << h (tape, 5) << "; transistor 2nd " << h (transistor, 2) << ", 3rd " << h (transistor, 3) << ", 5th " << h (transistor, 5) << std::endl;
         check (slopes && bounded && h (tube, 2) > -30.0 && h (tape, 2) < -80.0 && h (tape, 3) > -30.0 && h (transistor, 2) < -80.0
@@ -128,7 +128,7 @@ void runExciterTests()
     {
         const auto in = sine (15000.0, 0.5);
         const auto out = applied (in, everyBand (Exciter::Curve::tape, 24.0));
-        juce::AudioBuffer<float> naive (in);
+        torq::AudioBuffer<float> naive (in);
         const auto g = std::pow (10.0, 12.0 / 20.0);
 
         for (int ch = 0; ch < 2; ++ch)
@@ -151,7 +151,7 @@ void runExciterTests()
         {
             const auto in = sine (hz, 0.5);
             const auto out = applied (in, s);
-            worst = juce::jmax (worst, std::abs (db (amplitude (out, hz) / amplitude (in, hz))));
+            worst = torq::jmax (worst, std::abs (db (amplitude (out, hz) / amplitude (in, hz))));
         }
 
         std::cout << "      mix 0: the level changed at most " << worst << " dB" << std::endl;
@@ -161,8 +161,8 @@ void runExciterTests()
     // Live, in uneven blocks, late by the latency: the offline samples bit for bit; the latency
     // reported; state and presets; refused settings.
     {
-        juce::Random r (5);
-        juce::AudioBuffer<float> in (2, 48000);
+        torq::Random r (5);
+        torq::AudioBuffer<float> in (2, 48000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
@@ -180,19 +180,19 @@ void runExciterTests()
         live.setSettings (s);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (2, 48000 + Exciter::Core::latency);
+        torq::AudioBuffer<float> played (2, 48000 + Exciter::Core::latency);
         played.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             played.copyFrom (ch, 0, in, ch, 0, 48000);
 
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -202,9 +202,9 @@ void runExciterTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i + Exciter::Core::latency), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i + Exciter::Core::latency), offline.getSample (ch, i));
 
-        juce::MemoryBlock state;
+        torq::MemoryBlock state;
         live.getStateInformation (state);
         BuiltInEffects::ExciterProcessor copy, fromPreset;
         copy.setStateInformation (state.getData(), (int) state.getSize());
@@ -224,9 +224,9 @@ void runExciterTests()
         tooMuch.bands[1].driveDb = 40.0;
         auto close = s;
         close.highCrossover = 200.0;
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         const auto refused = Exciter::apply (*snap, 0, 48000, rate, tooMuch) == nullptr && Exciter::apply (*snap, 0, 48000, rate, close) == nullptr
-                             && Exciter::apply (*snap, 100, 100, rate, s) == nullptr && juce::exactlyEqual (Exciter::spaced (close, rate).highCrossover, 300.0);
+                             && Exciter::apply (*snap, 100, 100, rate, s) == nullptr && torq::exactlyEqual (Exciter::spaced (close, rate).highCrossover, 300.0);
 
         check (same && live.getLatencySamples() == Exciter::Core::latency && kept && refused,
                "built-in exciter: played in blocks of 1, 7, 512 and 3,000 frames it gives the offline samples bit for bit, late by its 40 frames of "
@@ -237,8 +237,8 @@ void runExciterTests()
     // In linear phase: live, in uneven blocks, the offline samples bit for bit, late by the oversampler's
     // latency plus the split's, which it reports.
     {
-        juce::Random r (9);
-        juce::AudioBuffer<float> in (2, 48000);
+        torq::Random r (9);
+        torq::AudioBuffer<float> in (2, 48000);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
@@ -255,19 +255,19 @@ void runExciterTests()
         live.setSettings (s);
         live.setPlayConfigDetails (2, 2, rate, 512);
         live.prepareToPlay (rate, 3000);
-        juce::AudioBuffer<float> played (2, 48000 + latency);
+        torq::AudioBuffer<float> played (2, 48000 + latency);
         played.clear();
 
         for (int ch = 0; ch < 2; ++ch)
             played.copyFrom (ch, 0, in, ch, 0, 48000);
 
-        juce::MidiBuffer midi;
+        torq::MidiBuffer midi;
         const int sizes[] = { 1, 7, 512, 3000 };
 
         for (int pos = 0, k = 0; pos < played.getNumSamples(); ++k)
         {
-            const auto n = juce::jmin (sizes[k % 4], played.getNumSamples() - pos);
-            juce::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
+            const auto n = torq::jmin (sizes[k % 4], played.getNumSamples() - pos);
+            torq::AudioBuffer<float> block (played.getArrayOfWritePointers(), 2, pos, n);
             live.processBlock (block, midi);
             pos += n;
         }
@@ -277,10 +277,10 @@ void runExciterTests()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 48000; ++i)
-                same = same && juce::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
+                same = same && torq::exactlyEqual (played.getSample (ch, i + latency), offline.getSample (ch, i));
 
         check (same && live.getLatencySamples() == latency && live.getSettings().linearPhase,
                "built-in exciter in linear phase: played in blocks of 1, 7, 512 and 3,000 frames it gives the offline samples bit for bit, late by the "
-               + juce::String (latency) + " frames (the oversampler's 40 and the split's) it reports");
+               + torq::String (latency) + " frames (the oversampler's 40 and the split's) it reports");
     }
 }

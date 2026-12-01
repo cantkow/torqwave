@@ -76,11 +76,11 @@ namespace Resume { class Keeper; struct Loaded; struct Waiting; }
 namespace Guide { class Window; }
 
 class ClipProperties;
-class MainComponent final : public juce::Component,
-                            public juce::ApplicationCommandTarget,
-                            public juce::MenuBarModel,
-                            private juce::ChangeListener,
-                            private juce::Timer,
+class MainComponent final : public torq::Component,
+                            public torq::ApplicationCommandTarget,
+                            public torq::MenuBarModel,
+                            private torq::ChangeListener,
+                            private torq::Timer,
                             private Dock::Host
 {
 public:
@@ -95,35 +95,35 @@ public:
 
     /** A file Finder, the Dock or the command line asked to open: a session in the multitrack, any
         other file in the editor, each after asking about unsaved changes. */
-    void openDocument (const juce::File&);
+    void openDocument (const torq::File&);
 
     /** Opens several files at once, each beside the others (the last shows); a session among them
         is opened instead of the audio files. A sequence opens in the Sequencer and a kit goes into
         the session at the cursor. */
-    void openDocuments (const juce::Array<juce::File>&);
+    void openDocuments (const torq::Array<torq::File>&);
 
-    std::function<void (const juce::String& title)> onTitleChanged;
+    std::function<void (const torq::String& title)> onTitleChanged;
 
     /** Shows the loading screen centred on where the main window will be; whenReady shows that
         window, once loading is done or Continue is pressed. */
-    void showLoadingScreen (juce::Rectangle<int> windowBounds, std::function<void()> whenReady);
+    void showLoadingScreen (torq::Rectangle<int> windowBounds, std::function<void()> whenReady);
 
     /** Puts a window where it was left last time (under this name) and remembers where it goes. */
-    void rememberPlace (juce::ResizableWindow& window, const juce::String& name)   { places->watch (window, name); }
+    void rememberPlace (torq::ResizableWindow& window, const torq::String& name)   { places->watch (window, name); }
 
-    void paint (juce::Graphics&) override;
+    void paint (torq::Graphics&) override;
     void resized() override;
 
     // ApplicationCommandTarget
     ApplicationCommandTarget* getNextCommandTarget() override  { return nullptr; }
-    void getAllCommands (juce::Array<juce::CommandID>&) override;
-    void getCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&) override;
-    void describeCommand (juce::CommandID, juce::ApplicationCommandInfo&);
+    void getAllCommands (torq::Array<torq::CommandID>&) override;
+    void getCommandInfo (torq::CommandID, torq::ApplicationCommandInfo&) override;
+    void describeCommand (torq::CommandID, torq::ApplicationCommandInfo&);
     bool perform (const InvocationInfo&) override;
 
     // MenuBarModel
-    juce::StringArray getMenuBarNames() override;
-    juce::PopupMenu getMenuForIndex (int index, const juce::String& name) override;
+    torq::StringArray getMenuBarNames() override;
+    torq::PopupMenu getMenuForIndex (int index, const torq::String& name) override;
     void menuItemSelected (int menuItemId, int) override;
 
 private:
@@ -139,15 +139,15 @@ private:
     struct BenchListener;
     class BackgroundJob;
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void changeListenerCallback (torq::ChangeBroadcaster*) override;
     void timerCallback() override;
     void updateInputs();
     bool isRecording();
 
     // File
-    void openFile (const juce::File&);
+    void openFile (const torq::File&);
     void chooseFile();
-    juce::String openWildcard();
+    torq::String openWildcard();
     void save();
     void saveAs (std::function<void (bool saved)> done = {});
     void saveSelectionAs();
@@ -160,35 +160,35 @@ private:
     /** A new instrument track with Torqwave Sampler playing the sound (sliced: cut at its markers or
         hits, with a note clip at `position` playing the slices and the clip it came from muted),
         and its window opened. One undo step. */
-    void addSamplerTrack (const SamplerTrack::Sound&, bool slices, juce::int64 position, juce::uint32 fromClip);
+    void addSamplerTrack (const SamplerTrack::Sound&, bool slices, torq::int64 position, torq::uint32 fromClip);
     void chooseFileRegionsFolder (bool betweenMarkers);
-    void saveFileRegions (const juce::File& folder, bool betweenMarkers);   // through the rack when an effect is on in it
+    void saveFileRegions (const torq::File& folder, bool betweenMarkers);   // through the rack when an effect is on in it
 
     /** Asks for a file to save audio to and its sample format, then calls chosen with them, or with
         no file when the person cancels or picks a type that can't be written. */
-    void askForAudioTarget (const juce::String& title, const juce::File& suggested, std::function<void (const juce::File&, int)> chosen);
+    void askForAudioTarget (const torq::String& title, const torq::File& suggested, std::function<void (const torq::File&, int)> chosen);
 
     /** The same with, when offerRack, a switch (on to start) to write the file through the effects
         rack as it plays; chosen's last argument is that switch. */
-    void askForAudioTarget (const juce::String& title, const juce::File& suggested,
-                            std::function<void (const juce::File&, int, bool throughRack)> chosen, bool offerRack);
-    void writeFile (const juce::File&, int bitDepth, std::function<void (bool saved)> done);
+    void askForAudioTarget (const torq::String& title, const torq::File& suggested,
+                            std::function<void (const torq::File&, int, bool throughRack)> chosen, bool offerRack);
+    void writeFile (const torq::File&, int bitDepth, std::function<void (bool saved)> done);
 
     /** Writes the whole file through the effects rack, as it plays, leaving the open audio and the
         rack as they are; done gets false when the render is cancelled or fails. */
-    void writeFileThroughRack (const juce::File&, int bitDepth, std::function<void (bool saved)> done);
-    void noteWhatFileKeeps (const juce::File&);
+    void writeFileThroughRack (const torq::File&, int bitDepth, std::function<void (bool saved)> done);
+    void noteWhatFileKeeps (const torq::File&);
 
     /** The audio to write out: the open audio, or, with throughRack and an effect on in the rack,
         the whole of it rendered through the rack as it plays (on a background thread, with a
         progress window); then gets null when that render is cancelled or fails. */
     void withSourceForWriting (bool throughRack, std::function<void (AudioDocument::Snapshot)> then);
-    void saveFileRegionsFrom (AudioDocument::Snapshot, const juce::File& folder, bool betweenMarkers);
+    void saveFileRegionsFrom (AudioDocument::Snapshot, const torq::File& folder, bool betweenMarkers);
 
     /** After the document changed: undone back across a step that applied the rack, that rack comes
         back; redone forward across one, the rack is emptied again, as the apply did. */
     void followRackThroughUndo();
-    void restoreRack (const juce::XmlElement&);
+    void restoreRack (const torq::XmlElement&);
     int docStepSeen = 0, docResetSeen = 0;
 
     /** Whether the rack holds an effect that is on, so what plays goes through it. */
@@ -196,12 +196,12 @@ private:
 
     /** Adds the "Through the effects rack, as it plays" switch (on to start) to a dialog when the
         rack is heard; null otherwise. The dialog's callback keeps the pointer. */
-    std::shared_ptr<juce::ToggleButton> rackSwitchFor (juce::AlertWindow&);
+    std::shared_ptr<torq::ToggleButton> rackSwitchFor (torq::AlertWindow&);
 
     // Edit
-    juce::Range<juce::int64> selectionOrAll() const;
-    void applyEdit (AudioDocument::Snapshot next, const juce::String& description, juce::Range<juce::int64> newSelection);
-    void applyEdit (AudioDocument::Snapshot next, const juce::String& description, juce::Range<juce::int64> newSelection,
+    torq::Range<torq::int64> selectionOrAll() const;
+    void applyEdit (AudioDocument::Snapshot next, const torq::String& description, torq::Range<torq::int64> newSelection);
+    void applyEdit (AudioDocument::Snapshot next, const torq::String& description, torq::Range<torq::int64> newSelection,
                     Markers);
     void cut();
     void copy();
@@ -211,11 +211,11 @@ private:
     void chooseSampleRate();
     /** File > Settings...: every setting of the app in one window, opened on a section by name
         (the one last shown when empty). The model lists each setting with how to read and set it. */
-    void showSettings (const juce::String& section = {});
+    void showSettings (const torq::String& section = {});
     void showAskTorqwave (bool onSequence = false);   // onSequence: on the Sequencer's sequence, until opened without it
     void showPluginCatalogue();
     std::optional<Ai::Workspace::Start> startAiPlan();
-    juce::String applyAiPlan (Ai::Workspace&, const juce::String& request);
+    torq::String applyAiPlan (Ai::Workspace&, const torq::String& request);
     Settings::Model makeSettingsModel();
     void askToNewFile();   // File > New File...: a file of silence at a chosen rate, channels, bit depth and length
     void newFile (double sampleRate, int channels, int bitDepth, double seconds);
@@ -246,17 +246,17 @@ private:
 
     // Effects
     void showInsertSilence();
-    void insertSilence (juce::int64 frames);
+    void insertSilence (torq::int64 frames);
     void trimSilence (float thresholdDb);
     void selectAudibleSpan();
     void findNextClipping();
     /** Asks for a silence level and shortest time (kept for next time), then calls found with the time in frames.
         With `rendered`, the dialog previews its request for the level (dB) and time (frames). */
-    void askForSilence (const juce::String& title, std::function<void (juce::int64)> found,
-                        std::function<std::optional<EffectPreview::Request> (float, juce::int64)> rendered = nullptr);
-    void addMarkersAtSilences (juce::int64 minFrames);
-    void shortenPauses (juce::int64 keepFrames);
-    void noiseGate (juce::int64 minFrames);
+    void askForSilence (const torq::String& title, std::function<void (torq::int64)> found,
+                        std::function<std::optional<EffectPreview::Request> (float, torq::int64)> rendered = nullptr);
+    void addMarkersAtSilences (torq::int64 minFrames);
+    void shortenPauses (torq::int64 keepFrames);
+    void noiseGate (torq::int64 minFrames);
     void repairSelection();
     void showFadeEdges (bool eachRegion);
     void showGainRamp();
@@ -272,13 +272,13 @@ private:
 
     /** The note clip dialog: notes for a track's instrument as a new clip at the cursor (clipId 0),
         or this clip's notes changed. */
-    void showNoteClipDialog (juce::uint32 trackId, juce::uint32 clipId);
+    void showNoteClipDialog (torq::uint32 trackId, torq::uint32 clipId);
     void exportLossy();
-    void askLossySettings (const juce::File&, juce::Range<juce::int64> selection);
+    void askLossySettings (const torq::File&, torq::Range<torq::int64> selection);
     void exportWithFfmpeg();
     void batchProcess();
-    void askForBatchSettings (const juce::Array<juce::File>&);
-    void runBatch (const juce::Array<juce::File>&, const Batch::Settings&);
+    void askForBatchSettings (const torq::Array<torq::File>&);
+    void runBatch (const torq::Array<torq::File>&, const Batch::Settings&);
     /** Shows the Sound Library window (making it the first time), or brings it to the front. */
     void showSoundLibrary();
     void toggleSoundLibrary();   // Window > Sound Library (F5): shown, or hidden when it is showing
@@ -287,12 +287,12 @@ private:
     /** The formats the Sound Library lists (names as SoundLibrary::formatChoices() gives them; WAV
         alone to start with) and the folders it leaves out, kept as settings; the window follows a
         change at once. */
-    juce::StringArray getLibraryShownFormats();
-    void setLibraryShownFormats (const juce::StringArray&);
-    juce::Array<juce::File> getLibraryFoldersLeftOut();
-    void setLibraryFoldersLeftOut (const juce::Array<juce::File>&);
+    torq::StringArray getLibraryShownFormats();
+    void setLibraryShownFormats (const torq::StringArray&);
+    torq::Array<torq::File> getLibraryFoldersLeftOut();
+    void setLibraryFoldersLeftOut (const torq::Array<torq::File>&);
 
-    void showBatchReport (const std::vector<Batch::Outcome>&, const juce::File& deliveryReport = {});
+    void showBatchReport (const std::vector<Batch::Outcome>&, const torq::File& deliveryReport = {});
 
     // Recorded command sequences
     Sequences::Result runStep (const Sequences::Step&);   // a command's edit, through the step that plays it back
@@ -300,7 +300,7 @@ private:
     /** A step that takes a while (Stretch, Shift Pitch) on the selection or the whole file, in
         the background with a progress window, applied as one undo step unless the file changed
         meanwhile; a selection is kept over the processed range. */
-    void runStepInBackground (const Sequences::Step&, const juce::String& busy);
+    void runStepInBackground (const Sequences::Step&, const torq::String& busy);
     void askToStretch();
     void askToShiftPitch();
     void askToExtremeStretch();
@@ -316,13 +316,13 @@ private:
     void moveClipNotesInBackground (const PitchEditor::Source&, const PitchCorrection::Track&, const std::vector<PitchCorrection::Note>&);
 
     /** Something that changes when the clip's audio, offset or length do (0 when it's gone). */
-    juce::uint32 clipPitchVersion (juce::uint32 clipId) const;
-    juce::uint32 pitchClipId = 0;   // the clip the Pitch Editor last analysed
+    torq::uint32 clipPitchVersion (torq::uint32 clipId) const;
+    torq::uint32 pitchClipId = 0;   // the clip the Pitch Editor last analysed
     void askToLevelSpeech();
     void askForVideoStart();
     void detachVideo();
     void saveMixIntoVideo();
-    static juce::StringArray stretchMethods();   // the Method menu of Stretch and Shift Pitch
+    static torq::StringArray stretchMethods();   // the Method menu of Stretch and Shift Pitch
     double stretchPercent = 100.0, pitchSemitones = 0.0, stretchMethod = 0.0;   // as last asked (method: 0 Signalsmith, 1 Torqwave)
     double extremeFactor = 8.0, extremeWindow = 0.25;                            // Extreme Stretch as last asked
     void recordStep (const Sequences::Step&);              // after the edit is applied
@@ -339,34 +339,34 @@ private:
     void saveIntoVideo();
     void showVideoPanel();
     void chooseProject();
-    void openProject (const juce::File&);
-    void restoreProject (const juce::File&);
+    void openProject (const torq::File&);
+    void restoreProject (const torq::File&);
     void saveProject (bool chooseFile);
-    void writeProject (const juce::File&);
+    void writeProject (const torq::File&);
 
     /** Continue where you left off (see Resume): what was open is noted in leftOffFolder() while
         the app runs and when it quits, and brought back at start when Settings > Start asks for
         it, or by the command. */
-    juce::File leftOffFolder();
+    torq::File leftOffFolder();
     bool canContinueWhereLeftOff() const;
     void continueWhereLeftOff();              // the command: asks about changes, then brings it back
     void beginContinuing (bool atStart);      // reads the note and its files off the message thread
     void finishContinuing();                  // opens what was read, once the device and plug-in list are ready
     void keepLeftOff (bool now);              // notes what is open: every so often, or now (at quit)
     void showStartNotice();
-    juce::String projectSuffix() const;
-    void combineLoaded (const juce::Array<juce::File>&, const std::vector<AudioFileIO::Loaded>&);
+    torq::String projectSuffix() const;
+    void combineLoaded (const torq::Array<torq::File>&, const std::vector<AudioFileIO::Loaded>&);
     int sequencePosition = 0, sequenceResetCount = 0;      // where the document was after the last recorded step
     void showFileInfo();
-    void insertGenerated (const juce::AudioBuffer<float>&, const juce::String& name);
+    void insertGenerated (const torq::AudioBuffer<float>&, const torq::String& name);
 
     /** A preview of generated audio as Generate would put it in (at the cursor, or the start of
         the selection): make runs on the preview's thread; the first EffectPreview::longestSeconds play. */
-    std::optional<EffectPreview::Request> generatedPreview (const juce::String& kind, const EffectPresets::Values&,
-                                                            std::function<juce::AudioBuffer<float>()> make);
+    std::optional<EffectPreview::Request> generatedPreview (const torq::String& kind, const EffectPresets::Values&,
+                                                            std::function<torq::AudioBuffer<float>()> make);
     int toneWave = 0;                // the generators' last settings
     double toneHz = 1000.0, toneEndHz = 1000.0, toneLevelDb = -12.0, toneSeconds = 1.0, toneFadeMs = 5.0;
-    juce::String instrumentNotes = "C4";   // Generate from Instrument's last settings
+    torq::String instrumentNotes = "C4";   // Generate from Instrument's last settings
     int instrumentPlay = 0;
     double instrumentVelocity = 100.0, instrumentHold = 1.0, instrumentSeconds = 2.0;
 
@@ -374,13 +374,13 @@ private:
         from one use to the next, with its own window opened from the dialog. Loaded when first
         wanted (asynchronously, as AUv3 needs), and replaced when another instrument's window is
         asked for. What is rendered is a fresh instance given its state, so its window stays. */
-    juce::PluginDescription benchDescription;
-    std::unique_ptr<juce::AudioPluginInstance> benchInstrument;
+    torq::PluginDescription benchDescription;
+    std::unique_ptr<torq::AudioPluginInstance> benchInstrument;
     std::unique_ptr<BenchListener> benchListener;
     bool benchLoading = false;
     std::function<void()> benchChanged;   // what a change in the bench's window does: nudges the open dialog's preview
-    void loadBench (const juce::PluginDescription&, std::function<void (const juce::String& error)> done);
-    juce::MemoryBlock benchStateFor (const juce::PluginDescription&) const;   // the bench's state when it holds this instrument, else empty
+    void loadBench (const torq::PluginDescription&, std::function<void (const torq::String& error)> done);
+    torq::MemoryBlock benchStateFor (const torq::PluginDescription&) const;   // the bench's state when it holds this instrument, else empty
     int noiseColour = 0;
     double noiseLevelDb = -20.0, noiseSeconds = 1.0, noiseFadeMs = 5.0;
     double declipThreshold = 0.99;   // Repair Clipping's last settings
@@ -462,7 +462,7 @@ private:
     RoomReverb::Settings reverbSettings;
     void showConvolutionReverb();
     void showConvolutionDialog (std::shared_ptr<const Convolver::Impulse>);
-    juce::File lastImpulseFile;
+    torq::File lastImpulseFile;
     double convolutionMix = 30.0;
     void showGraphicEq (int numBands);
     void showAbout();
@@ -488,13 +488,13 @@ private:
     double cropMarginSeconds = 0.5;
     double edgeFadeMs = 10.0;
     void addMarkersAtClipping();
-    void addRegionsOverSounds (juce::int64 minFrames);
+    void addRegionsOverSounds (torq::int64 minFrames);
     void selectNextSound();
     void selectPreviousSound();
-    void addMarkersAt (const std::vector<juce::int64>& frames, const juce::String& title, const juce::String& noneFound);
+    void addMarkersAt (const std::vector<torq::int64>& frames, const torq::String& title, const torq::String& noneFound);
     static constexpr double gateFadeSeconds = 0.01;
     void fitRegionsToSound();
-    void findNextSilence (juce::int64 minFrames);
+    void findNextSilence (torq::int64 minFrames);
 
     /** What Find Next Clipping counts: samples within about 0.01 dB of full scale, three in a row. */
     static constexpr float clipLevel = 0.999f;
@@ -508,18 +508,18 @@ private:
     void convertChannels (int numChannels);
     /** One level in the effect dialog, from min to max dB, with the presets under presetKey (empty: none)
         and, with `rendered`, a preview of its request for the level. */
-    void askForDecibels (const juce::String& title, const juce::String& label, float initial, double min, double max,
-                         const juce::String& presetKey, std::function<void (float)> onOk,
+    void askForDecibels (const torq::String& title, const torq::String& label, float initial, double min, double max,
+                         const torq::String& presetKey, std::function<void (float)> onOk,
                          std::function<std::optional<EffectPreview::Request> (float)> rendered = nullptr);
     void applyGain();
     void applyNormalize();
-    void applySimpleEffect (const juce::String& name,
-                            AudioDocument::Snapshot (*effect) (const AudioSnapshot&, juce::int64, juce::int64),
+    void applySimpleEffect (const torq::String& name,
+                            AudioDocument::Snapshot (*effect) (const AudioSnapshot&, torq::int64, torq::int64),
                             bool needsSelection);
     void applyRackToSelection();
 
     // Loudness
-    void measureLoudness (std::function<void (const Loudness::Result&, juce::Range<juce::int64>)> done);
+    void measureLoudness (std::function<void (const Loudness::Result&, torq::Range<torq::int64>)> done);
     void showLoudness();
     void askForLoudnessTarget();
 
@@ -527,7 +527,7 @@ private:
         one step to undo, then its report, which can be saved as a text file. */
     void askForDeliverySpec();
     void meetDeliverySpec (const Delivery::Spec&);
-    void showDeliveryReport (const juce::String& report, const juce::File& suggested = {});
+    void showDeliveryReport (const torq::String& report, const torq::File& suggested = {});
     void matchLoudness (double target, double ceiling, bool limitToTarget);
 
     // Noise reduction
@@ -546,7 +546,7 @@ private:
         unsaved one) and starts with changes to save: a recovered copy. A session from before
         master tracks gets one with the rack's effects (or those of `rack`, a project's), which
         played on its whole mix until then. */
-    void openSession (const juce::File&, std::optional<juce::File> as = std::nullopt, const juce::XmlElement* rack = nullptr);
+    void openSession (const torq::File&, std::optional<torq::File> as = std::nullopt, const torq::XmlElement* rack = nullptr);
 
     /** Writes a recovery copy of the session when it has changes made since the last copy, at
         most every SessionRecovery::intervalSeconds; removes it as soon as there is nothing
@@ -563,18 +563,18 @@ private:
     bool booting() const                          { return loading != nullptr && ! loading->hasFinished(); }
     void readPluginList();
     void startOpeningDevice();
-    void finishOpeningDevice (const juce::XmlElement* savedDevice);
+    void finishOpeningDevice (const torq::XmlElement* savedDevice);
     void bootFinished();
-    juce::File recoveryFolder();
+    torq::File recoveryFolder();
     void saveSession (std::function<void (bool saved)> done = {});
     void saveSessionAs (std::function<void (bool saved)> done = {});
     void saveSessionCopyWithAudio();
     void chooseFilesForSession();
     /** Adds the files as clips at the frame, the first on the track (or a new one) and the rest on
         new tracks, as one undo step; returns where the first one ends, or -1 when none could be read. */
-    juce::int64 addFilesToSession (const juce::StringArray& files, int track, juce::int64 frame);
+    torq::int64 addFilesToSession (const torq::StringArray& files, int track, torq::int64 frame);
     /** Adds an open file (a row of the Files panel) as a clip at the frame, on the track or a new one. */
-    void addOpenFileToSession (int index, int track, juce::int64 frame);
+    void addOpenFileToSession (int index, int track, torq::int64 frame);
 
     // Working to picture
     void askForSessionTimecode();
@@ -583,18 +583,18 @@ private:
     void showFitTempoToHits();
 
     /** Adds the files as Picture::spotFiles does, each sound's sync point on the marker, as one undo step. */
-    void spotFilesOnMarker (const juce::StringArray& files, int track, juce::int64 marker);
+    void spotFilesOnMarker (const torq::StringArray& files, int track, torq::int64 marker);
     void chooseMixDownFile();
-    void askForMixDownFormat (const juce::File&);
-    void mixDown (const juce::File&, int bitDepth, juce::Range<juce::int64>, std::optional<Delivery::Spec> spec = std::nullopt);
+    void askForMixDownFormat (const torq::File&);
+    void mixDown (const torq::File&, int bitDepth, torq::Range<torq::int64>, std::optional<Delivery::Spec> spec = std::nullopt);
     void bounceTrack();
     void freezeOrUnfreezeTrack();
 
     /** Bounce Track and Freeze Track on a track by its id: over range (empty for the whole
         track) for a bounce. then runs once the job is over and gone, the render in the session
         or its error shown; not if it is cancelled. */
-    void bounceTrackById (juce::uint32 trackId, juce::Range<juce::int64> range, std::function<void()> then = nullptr);
-    void freezeTrackById (juce::uint32 trackId, std::function<void()> then = nullptr);
+    void bounceTrackById (torq::uint32 trackId, torq::Range<torq::int64> range, std::function<void()> then = nullptr);
+    void freezeTrackById (torq::uint32 trackId, std::function<void()> then = nullptr);
 
     /** Ask Torq's plan's chain changes for a track (Ai::SessionTools::getChainChanges), made on
         the live chain; done runs when its effects are loaded and it is all set. */
@@ -607,42 +607,42 @@ private:
     void chooseTrackTemplateToSave();
     void chooseTrackTemplateToAdd();
     void reverseSelectedClip();
-    void flattenComp (juce::uint32 clipId);
+    void flattenComp (torq::uint32 clipId);
 
     // Sound design in the session.
-    void editClipInPlace (juce::uint32 clipId);   // opens it in the editor, linked to it
+    void editClipInPlace (torq::uint32 clipId);   // opens it in the editor, linked to it
     void saveClipEdit (std::function<void (bool saved)> done);   // the linked file in the editor, back into its clip
     void backToClip();                              // from a linked file to its clip in the session
-    void showClipEffects (juce::uint32 clipId);
+    void showClipEffects (torq::uint32 clipId);
     void showCrossfadeEditor (std::vector<SessionEdits::Crossfade>);   // a window of its own, replacing one open
-    void combineClips (const std::vector<juce::uint32>& clipIds);
-    void askToAddToLibrary (juce::uint32 clipId);
+    void combineClips (const std::vector<torq::uint32>& clipIds);
+    void askToAddToLibrary (torq::uint32 clipId);
 
     /** Add to Sequence Library...: asks for the sequence's name, folder, key and tags, then saves
         the note clip with its track's instrument and effects. */
-    void askToAddToSequenceLibrary (juce::uint32 noteClipId);
+    void askToAddToSequenceLibrary (torq::uint32 noteClipId);
 
     /** Puts a sequence in the session at the frame: on the track when onTrack and it is an
         instrument track, else on a new track from its voice, whose plug-ins then load. */
-    void editInSequencer (const juce::File&);   // shows the Sequencer with it open
+    void editInSequencer (const torq::File&);   // shows the Sequencer with it open
     void sendIdeaBoardToSession (const IdeaBoard&);
-    void addSequenceToSession (const juce::File&, int track, juce::int64 frame, bool onTrack);
+    void addSequenceToSession (const torq::File&, int track, torq::int64 frame, bool onTrack);
 
     /** New Sequence (the Sequence Library's New...): asks for a name, folder, instrument and length,
         then makes an instrument track with an empty note clip that long at the cursor's bar and
         opens it in the Piano Roll. Add to Sequence Library on that clip saves it back to its file. */
-    void askForNewSequence (const juce::String& folder);
+    void askForNewSequence (const torq::String& folder);
 
     /** The library file a note clip was made for or last saved to, with what the dialog was given,
         so saving it again updates that file. Kept while the app is open. */
     struct SequenceLink
     {
-        juce::File file;
-        juce::String name, folder;
+        torq::File file;
+        torq::String name, folder;
         SequenceLibrary::Properties properties;   // style, key, description and the rest, as given
     };
-    std::map<juce::uint32, SequenceLink> sequenceLinks;
-    juce::File libraryIndexFile() const;
+    std::map<torq::uint32, SequenceLink> sequenceLinks;
+    torq::File libraryIndexFile() const;
     bool isEditingClip() const;                     // the file in the editor is linked to a clip
 
     /** True when no clip waits to be stretched to the tempo or for its effects' render; otherwise
@@ -650,20 +650,20 @@ private:
     bool rendersReady (std::function<void()> again);
     void askToStretchSelectedClip();
     void askToShiftSelectedClip();
-    void processSelectedClip (const juce::String& action, const juce::String& suffix,
+    void processSelectedClip (const torq::String& action, const torq::String& suffix,
                               std::function<AudioDocument::Snapshot (const SessionClip&, const std::function<bool (float)>&)> process,
                               bool keepEnd = false);
     void chooseStemsFolder (bool folders);
-    void exportStems (const juce::File& folder, juce::Range<juce::int64>, bool folders, std::optional<Delivery::Spec> spec = std::nullopt);
+    void exportStems (const torq::File& folder, torq::Range<torq::int64>, bool folders, std::optional<Delivery::Spec> spec = std::nullopt);
 
     /** "As mixed", then each delivery spec's name: the choices for a mixdown's or stems' loudness. */
-    juce::StringArray loudnessChoices();
+    torq::StringArray loudnessChoices();
     std::optional<Delivery::Spec> loudnessChoice (int index);
 
     /** The delivery specs offered: Delivery::specs(), then the custom spec set in Meet Delivery
         Spec (kept in the settings; -20 LUFS +/- 1 LU at -1 dBTP until one is set). */
     std::vector<Delivery::Spec> deliverySpecs();
-    static juce::String describe (const Delivery::Spec&);
+    static torq::String describe (const Delivery::Spec&);
 
     // Transport and windows
     void togglePlay();
@@ -675,19 +675,19 @@ private:
     void finishRecordingNotes();
     void captureMidi();
     bool recordingNotes = false;
-    juce::uint32 auditionTrack = 0;   // the track a note from the piano roll is sounding on, or 0
+    torq::uint32 auditionTrack = 0;   // the track a note from the piano roll is sounding on, or 0
     void routeLiveMidi();
-    juce::int64 noteRecordStart = 0;
+    torq::int64 noteRecordStart = 0;
 
     /** Standard MIDI Files into the session: each file's tracks with notes as note clips on new
         tracks at the frame. */
     void chooseMidiFiles();
-    void importMidiFiles (const juce::StringArray& files, juce::int64 frame);
+    void importMidiFiles (const torq::StringArray& files, torq::int64 frame);
     void startRecording();
     void stopRecording();
     void startSessionRecording();
     void finishSessionRecording (const std::map<Recorder*, Recorder::Take>&);
-    juce::File recordingsFolder() const;
+    torq::File recordingsFolder() const;
     void showAudioSettings();
     /** Asks for the session's tempo and beats in a bar from the start, or with atCursor, for a
         tempo change at the bar the cursor is in (offering to remove one there). */
@@ -700,21 +700,21 @@ private:
     void showQuantizeNotesDialog();
     void showRecordingOptions();
     void showKeyShortcuts();
-    void showGuide (const juce::String& page);
+    void showGuide (const torq::String& page);
 
     /** Asks for a folder, then mixes each region of the session to a file of its own there. */
     void chooseRegionsFolder();
-    void exportRegions (const juce::File& folder);
+    void exportRegions (const torq::File& folder);
 
     /** Writes the markers of the session (in multitrack mode) or the open file as CSV. */
     void chooseMarkersCsv();
     void chooseMarkersToImport();
-    void importMarkers (const juce::String& csv, const juce::String& fileName);
+    void importMarkers (const torq::String& csv, const torq::String& fileName);
     void chooseClipsCsv();
     void showPluginList();
     void showEditor (int slotIndex);
-    void showEditor (juce::AudioProcessor&);
-    void closeEditorFor (juce::AudioProcessor*);
+    void showEditor (torq::AudioProcessor&);
+    void closeEditorFor (torq::AudioProcessor*);
     void saveRack();
     void loadRack();
     void refreshOutputChoices();
@@ -723,48 +723,48 @@ private:
     void refreshAskButton();
     void saveSettings();
 
-    juce::ApplicationProperties appProperties;
+    torq::ApplicationProperties appProperties;
     std::unique_ptr<WindowPlaces> places;   // where each window was left
-    juce::uint32 recoveredVersion = 0;         // the session version last copied for recovery
-    juce::uint32 lastRecoveryCheck = 0;        // when, in milliseconds since startup
+    torq::uint32 recoveredVersion = 0;         // the session version last copied for recovery
+    torq::uint32 lastRecoveryCheck = 0;        // when, in milliseconds since startup
     bool recoveryCopyKept = false;
     std::unique_ptr<Resume::Keeper> leftOffKeeper;
     std::shared_ptr<Resume::Loaded> leftOffLoaded;   // read, waiting to be opened
     std::unique_ptr<Resume::Waiting> leftOffWaiting; // what couldn't be reopened: kept in the note and tried again next start
     std::function<void()> placesAfterBoot;     // puts the views back where they were once the window has its size
-    juce::String startNotice;                  // what couldn't be reopened, said once the start's other question is answered
-    juce::uint32 lastLeftOffNote = 0;          // when, in milliseconds since startup
-    juce::uint32 leftOffSessionVersion = 0, leftOffEffectsEdits = 0;   // the session as its unsaved changes were last kept
+    torq::String startNotice;                  // what couldn't be reopened, said once the start's other question is answered
+    torq::uint32 lastLeftOffNote = 0;          // when, in milliseconds since startup
+    torq::uint32 leftOffSessionVersion = 0, leftOffEffectsEdits = 0;   // the session as its unsaved changes were last kept
     bool leftOffOnOffer = false;               // a note from an earlier run was there at start
     bool continuing = false, continuingAtStart = false;
     bool deviceAsked = false, pluginListRead = false;
     bool recoveryOfferWaiting = false;         // the start finished while what was open was still being read
-    juce::TooltipWindow tooltips { this, 700 };   // without one, no control's tooltip ever shows
+    torq::TooltipWindow tooltips { this, 700 };   // without one, no control's tooltip ever shows
     AudioEngine engine;
-    juce::ApplicationCommandManager commands;
+    torq::ApplicationCommandManager commands;
     AudioClip clipboard;
 
-    juce::TextButton editorButton { "Editor" }, multitrackButton { "Multitrack" };   // a two-part switch, lit on the side in use
-    juce::TextButton backToClipButton { "Back to Clip" };   // shown while the editor holds a clip opened in place
-    juce::TextButton pluginsButton { "Plug-ins..." }, settingsButton { "Settings..." };
-    juce::TextButton askButton;   // Ask Torq, shown while it is turned on in Settings > AI
+    torq::TextButton editorButton { "Editor" }, multitrackButton { "Multitrack" };   // a two-part switch, lit on the side in use
+    torq::TextButton backToClipButton { "Back to Clip" };   // shown while the editor holds a clip opened in place
+    torq::TextButton pluginsButton { "Plug-ins..." }, settingsButton { "Settings..." };
+    torq::TextButton askButton;   // Ask Torq, shown while it is turned on in Settings > AI
     std::unique_ptr<TransportBar::Bar> transportBar;   // made once the commands are registered
     TransportBar::SelectionPanel selectionPanel;
     void stopTransport();
-    juce::Label outputLabel { {}, "Output" };
-    juce::ComboBox outputPair;
-    juce::Label inputLabel { {}, "Input" };
-    juce::ComboBox inputChoice;
+    torq::Label outputLabel { {}, "Output" };
+    torq::ComboBox outputPair;
+    torq::Label inputLabel { {}, "Input" };
+    torq::ComboBox inputChoice;
     LevelMeter inputMeter, outputMeter;
     std::pair<float, float> outputPeaks;   // read for both channels at once, handed out one at a time
-    juce::Label fileLabel, deviceLabel, selectionLabel;   // selectionLabel: the selected clip, in the multitrack
+    torq::Label fileLabel, deviceLabel, selectionLabel;   // selectionLabel: the selected clip, in the multitrack
     TapTempo tapper;
-    juce::RecentlyOpenedFilesList recentFiles;
+    torq::RecentlyOpenedFilesList recentFiles;
     FileChecks fileChecks;   // whether the recent files are there, found out off the message thread
-    bool isThere (const juce::File& f)            { return fileChecks.check (f) == FileChecks::Known::exists; }
+    bool isThere (const torq::File& f)            { return fileChecks.check (f) == FileChecks::Known::exists; }
     static constexpr int recentBaseId = 0x7000;   // menu ids for File > Open Recent, clear of the command ids
     static constexpr int fadeShapeBaseId = 0x7100;   // menu ids for Effects > Fade Shape
-    void noteRecent (const juce::File&);
+    void noteRecent (const torq::File&);
     LoadReadout loadReadout { [this] { return LoadReadout::Reading { engine.deviceManager.getCpuUsage(), engine.deviceManager.getXRunCount(), (int) engine.getTrackEffects().getLockedOutBlocks() }; } };
 
     WaveformView waveform { engine };
@@ -790,9 +790,9 @@ private:
     RackView rackView { engine };
 
     std::unique_ptr<AuditionPreview> openPreview;   // before the chooser showing it, which outlives its callback
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<torq::FileChooser> chooser;
     AuditionPreview* makeOpenPreview();
-    juce::OwnedArray<PluginEditorWindow> editorWindows;
+    torq::OwnedArray<PluginEditorWindow> editorWindows;
     struct LiveKeys;                              // the on-screen keyboard's keys, heard from any window while it shows
     std::unique_ptr<LiveKeys> liveKeys;
     std::unique_ptr<PluginListWindow> pluginListWindow;
@@ -803,11 +803,11 @@ private:
     std::unique_ptr<PluginCatalogue> pluginCatalogue;           // what Ask Torq knows of the plug-ins
     std::unique_ptr<Ai::CatalogueLearner> catalogueLearner;     // fills it, in the background
     std::unique_ptr<CatalogueWindow> catalogueWindow;
-    juce::uint32 aiStartVersion = 0;        // the file as the latest Ask Torq request found it
+    torq::uint32 aiStartVersion = 0;        // the file as the latest Ask Torq request found it
     int aiStartReset = -1;
     Session::State aiStartSession;
     bool askOnSequence = false;             // Ask Torq works on the Sequencer's sequence (opened from its button)
-    juce::AudioPluginInstance* selectedInstrument() const;   // the instrument of the selected instrument track, or null
+    torq::AudioPluginInstance* selectedInstrument() const;   // the instrument of the selected instrument track, or null
     void showSaveInstrumentPreset();          // the session as the latest Ask Torq request on it found it
     std::unique_ptr<EqWindow> eqWindow;
     std::unique_ptr<RackRenderJob> renderJob;
@@ -816,18 +816,18 @@ private:
     std::function<void()> afterBackgroundJob;      // runs once the job is over and gone (a next job can start then)
     std::vector<Ai::SessionTools::Render> aiRenders;
     std::optional<NoiseReduction::Print> noisePrint;
-    juce::File deadMansPedalFile;
+    torq::File deadMansPedalFile;
 
     // The take in progress: where it goes in the document ([punchIn, punchOut), or open-ended when
     // punchOut < 0) and the round-trip latency measured when it started.
-    juce::int64 punchIn = 0, punchOut = -1;
+    torq::int64 punchIn = 0, punchOut = -1;
     int recordLatency = 0;
 
     // Takes going onto session tracks (the armed ones, or a new one) rather than into the document.
     bool recordingSession = false, recordChangedRate = false;
     bool loopRecording = false, recordingLoop = false;   // the option, and a take under way that loops
     bool loopPlayback = false;                 // the option: a selection or time range plays over and over (with none, the whole file or session)
-    juce::Range<juce::int64> playingLoop;      // the loop playing now (empty: none)
+    torq::Range<torq::int64> playingLoop;      // the loop playing now (empty: none)
 
     /** Play with a box, lasso or brush selection in the spectrogram plays only what is inside it:
         the audio with everything else over the selection taken out (SpectralEdit::changeOutsideBand
@@ -837,13 +837,13 @@ private:
         inside once that is processed, the old one's sound staying until then, and a plain selection
         the file as it is; the transport shows "Processing..." in place of the time meanwhile.
         Files only. */
-    void playInsideSpectral (juce::Range<juce::int64>);
+    void playInsideSpectral (torq::Range<torq::int64>);
     void stopPlayingInside();
     AudioDocument::Snapshot insideAudio;        // what plays in place of the document, while set
-    juce::Range<juce::int64> insideRange;       // the selection it was made for
-    juce::Range<double> insideBand;             // the box of frequencies it was made for (empty: a drawing)
+    torq::Range<torq::int64> insideRange;       // the selection it was made for
+    torq::Range<double> insideBand;             // the box of frequencies it was made for (empty: a drawing)
     SpectralEdit::Shape insideShape;            // the drawing it was made for (empty: a box)
-    juce::uint32 insideVersion = 0;             // the document's version it was made from
+    torq::uint32 insideVersion = 0;             // the document's version it was made from
     bool insidePending = false;                 // being processed: plays once it is done
 
     /** Nudging the selection: its start or its end, later or earlier, by a pixel's worth of time at
@@ -851,11 +851,11 @@ private:
         Zero Crossings on, which also lands the ends of a selection made with the mouse on the
         nearest crossing (waveform.snapSelectionFrame). */
     void nudgeSelection (bool start, bool later);
-    juce::int64 zeroCrossingReach() const;      // 5 ms, in the file's frames
+    torq::int64 zeroCrossingReach() const;      // 5 ms, in the file's frames
     bool selectZeroCrossings = false;           // the option, kept in the settings
 
     /** The selection (file) or time range (session) that plays when Play is pressed. */
-    juce::Range<juce::int64> playRange() const;
+    torq::Range<torq::int64> playRange() const;
 
     /** Loops the player over the play range while looping is on and something plays; else none. */
     void updatePlaybackLoop();
@@ -865,9 +865,9 @@ private:
         one's ended callback is called (so it can untick its Preview button); stopPreview calls
         it too. An owner already previewing just has its effect swapped. Files only. */
     enum class PreviewOwner { none, parametricEq, compressor, limiter, chorus, flanger, phaser, reverb, convolution, graphicEq, multiband, deEsser, rendered, dynamicEq, multibandWidth, exciter, maximizer, transientShaper };
-    void startPreview (PreviewOwner, std::unique_ptr<juce::AudioPluginInstance>, std::function<void()> ended);
+    void startPreview (PreviewOwner, std::unique_ptr<torq::AudioPluginInstance>, std::function<void()> ended);
     void stopPreview();
-    juce::AudioPluginInstance* previewEffectOf (PreviewOwner) const;
+    torq::AudioPluginInstance* previewEffectOf (PreviewOwner) const;
     PreviewOwner previewOwner = PreviewOwner::none;
     std::function<void()> previewEnded;
 
@@ -876,12 +876,12 @@ private:
         unless the request needs it all), and the result plays over and over in place of the audio.
         A new request replaces the one playing once it is processed; until then the last one plays.
         status gets what it is doing ("Processing...") and anything that stops it. */
-    void startRenderedPreview (const EffectPreview::Request&, std::function<void()> ended, std::function<void (const juce::String&)> status);
+    void startRenderedPreview (const EffectPreview::Request&, std::function<void()> ended, std::function<void (const torq::String&)> status);
     EffectPreview effectPreview;
     AudioDocument::Snapshot renderedAudio;      // the preview's audio, once processed
-    juce::Range<juce::int64> renderedLoop, renderedPart;   // where it plays processed, and the part as it was
-    juce::String renderedKey;                   // the settings processed or being processed
-    juce::uint32 renderedVersion = 0;           // the document's version it was processed from
+    torq::Range<torq::int64> renderedLoop, renderedPart;   // where it plays processed, and the part as it was
+    torq::String renderedKey;                   // the settings processed or being processed
+    torq::uint32 renderedVersion = 0;           // the document's version it was processed from
 
     /** Bypass in a preview: the selection plays as it is, to compare, until put back. */
     void setPreviewBypassed (bool);
@@ -895,23 +895,23 @@ private:
         once they settle (none: no preview). Apply applies the effect when the values are valid
         (else shows invalidText); the preview ends whenever the dialog closes. */
     using EffectField = EffectDialog::Field;
-    std::map<juce::String, juce::String> effectTexts;   // the text fields of the effect dialog being applied, while apply runs
+    std::map<torq::String, torq::String> effectTexts;   // the text fields of the effect dialog being applied, while apply runs
     using EffectValues = EffectPresets::Values;
     /** True when an effect dialog opened now should start with its Preview on: the file is playing
         (not a session, not recording) and nothing else is previewing. */
     bool previewsFromStart();
     /** Returns the dialog (null once it has closed), for what must reach it later (a nudge). With
         extraText, a button of that name at the left of Apply and Cancel calls onExtra with the values. */
-    juce::Component::SafePointer<EffectDialog>
-    showEffectDialog (const juce::String& title, const juce::String& message, const std::vector<EffectField>&,
-                      const juce::String& presetKey, PreviewOwner,
-                      std::function<bool (const EffectValues&)> valid, const juce::String& invalidText,
-                      std::function<std::unique_ptr<juce::AudioPluginInstance> (const EffectValues&)> make,
-                      std::function<bool (juce::AudioPluginInstance&, const EffectValues&)> setLive,
+    torq::Component::SafePointer<EffectDialog>
+    showEffectDialog (const torq::String& title, const torq::String& message, const std::vector<EffectField>&,
+                      const torq::String& presetKey, PreviewOwner,
+                      std::function<bool (const EffectValues&)> valid, const torq::String& invalidText,
+                      std::function<std::unique_ptr<torq::AudioPluginInstance> (const EffectValues&)> make,
+                      std::function<bool (torq::AudioPluginInstance&, const EffectValues&)> setLive,
                       std::function<void (const EffectValues&)> apply,
                       std::function<std::optional<EffectPreview::Request> (const EffectValues&)> rendered = nullptr,
-                      const juce::String& applyText = "Apply",
-                      const juce::String& extraText = {}, std::function<void (const EffectValues&)> onExtra = nullptr);
+                      const torq::String& applyText = "Apply",
+                      const torq::String& extraText = {}, std::function<void (const EffectValues&)> onExtra = nullptr);
 
     /** A step's request for the document's rate (nothing when the step can't run with these settings). */
     std::optional<EffectPreview::Request> previewOf (const Sequences::Step&, bool wholeRange = false) const;
@@ -919,20 +919,20 @@ private:
     bool inputMonitoring = false;                        // the armed tracks play their inputs
     bool countIn = false;                                // record after a bar of clicks
     SessionRecording::Rolls rolls;                       // pre-roll and post-roll, kept in the settings
-    std::vector<std::pair<juce::uint32, Recorder*>> recordTracks;   // the tracks recording (0: a new one), and from what
-    juce::String lastInputError;
+    std::vector<std::pair<torq::uint32, Recorder*>> recordTracks;   // the tracks recording (0: a new one), and from what
+    torq::String lastInputError;
 
     // The dock: the editor with the panels around it, laid out by the current workspace.
-    juce::Component* getPanel (const juce::String&) override;
-    void panelHidden (const juce::String&) override;
-    juce::String getTitle (const juce::String&) override;
-    bool isMovable (const juce::String&) override;
+    torq::Component* getPanel (const torq::String&) override;
+    void panelHidden (const torq::String&) override;
+    torq::String getTitle (const torq::String&) override;
+    bool isMovable (const torq::String&) override;
     void layoutChanged() override;
-    std::pair<juce::String, Dock::Side> defaultPlace (const juce::String&) override;
-    double defaultShare (const juce::String&) override;
-    void windowCreated (juce::DocumentWindow&) override;
+    std::pair<torq::String, Dock::Side> defaultPlace (const torq::String&) override;
+    double defaultShare (const torq::String&) override;
+    void windowCreated (torq::DocumentWindow&) override;
 
-    void selectWorkspace (const juce::String& name);
+    void selectWorkspace (const torq::String& name);
     void setTimeFormat (TimeFormat::Kind);
     void askToSaveWorkspace();
     void askToDeleteWorkspace();
@@ -945,35 +945,35 @@ private:
     static constexpr int workspaceAccentBaseId = 0x7280;   // menu ids for Window > Workspace > Accent (0: the app's own)
 
     /** The accent in use: the current workspace's own, or the one chosen in View > Theme. */
-    juce::String lookAccent();
+    torq::String lookAccent();
     void applyLook();
 
     /** Puts a theme, accent and waveform colour into use and keeps them for next time. */
-    void setTheme (const juce::String& theme, const juce::String& accentName, const juce::String& waveformName);
+    void setTheme (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName);
 
     int lastRepeatable = 0;   // the last command from the Effects menu, for Repeat
     std::unique_ptr<EditorBar> editorBar;   // made once the commands are registered
     std::unique_ptr<ClipProperties> infoLine;   // the selected clip's fields above the multitrack view, likewise
     std::unique_ptr<TrackTools> trackTools; // the toolbar under the multitrack view, likewise
     std::unique_ptr<EditorPanel> editorPanel;
-    juce::File projectFile;   // the project last opened or saved (Save Project writes it)
+    torq::File projectFile;   // the project last opened or saved (Save Project writes it)
     /** Plays sequences for the Sequence Library panel; made with the panel. After the engine it
         uses and before the panels that use it, so it goes after them and before the engine. */
     std::unique_ptr<SequencePreview> sequencePreview;
-    std::map<juce::String, std::unique_ptr<juce::Component>> madePanels;   // the panels made when shown
+    std::map<torq::String, std::unique_ptr<torq::Component>> madePanels;   // the panels made when shown
     std::unique_ptr<ControlSurface> surface;   // a Mackie Control surface, when one is set up
     std::unique_ptr<MidiLearn> midiLearn;
     std::unique_ptr<TempoFollow::Renderer> tempoRenderer;   // stretches clips that follow the tempo, in the background
     std::unique_ptr<ClipEffects::Renderer> clipEffectsRenderer;   // renders clips' effects, in the background
-    std::unique_ptr<juce::DocumentWindow> clipEffectsWindow;     // a clip's Clip Effects, when open
-    std::unique_ptr<juce::DocumentWindow> crossfadeWindow;       // the crossfade editor, when open
+    std::unique_ptr<torq::DocumentWindow> clipEffectsWindow;     // a clip's Clip Effects, when open
+    std::unique_ptr<torq::DocumentWindow> crossfadeWindow;       // the crossfade editor, when open
     void transportFromController (ControlSurface::Transport);
-    void addMidiLearnMenu (juce::PopupMenu&, juce::uint32 trackId);
-    void startMidiLearn (const MidiBinding::Target&, const juce::String& what);
+    void addMidiLearnMenu (torq::PopupMenu&, torq::uint32 trackId);
+    void startMidiLearn (const MidiBinding::Target&, const torq::String& what);
     void showControlSurfaceDialog();
     std::unique_ptr<Dock::Workspaces> workspaces;
     std::unique_ptr<Dock::Area> dock;   // last, so it lets go of the panels before they go
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
+    TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };
 

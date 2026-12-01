@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Breath.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,9 +10,9 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -20,10 +20,10 @@ namespace
     /** Six seconds: words (a 160 Hz buzz at -20 dB, 400 ms long) every second from 0.3 s, with a
         breath (bright noise at -38 dB, 250 ms) 100 ms before the words at 2.3 s and 4.3 s, and room
         noise at -62 dB throughout. */
-    juce::AudioBuffer<float> speech()
+    torq::AudioBuffer<float> speech()
     {
-        juce::Random r (13);
-        juce::AudioBuffer<float> b (1, 6 * 48000);
+        torq::Random r (13);
+        torq::AudioBuffer<float> b (1, 6 * 48000);
         auto lastNoise = 0.0;
 
         for (int i = 0; i < b.getNumSamples(); ++i)
@@ -34,7 +34,7 @@ namespace
 
             if (inWord)
                 for (int h = 1; h <= 10; ++h)
-                    v += 0.1 / h * std::sin (juce::MathConstants<double>::twoPi * 160.0 * h * t);
+                    v += 0.1 / h * std::sin (torq::MathConstants<double>::twoPi * 160.0 * h * t);
 
             for (auto at : { 1.95, 3.95 })
                 if (t >= at && t < at + 0.25)
@@ -51,14 +51,14 @@ namespace
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
         for (int i = from; i < to; ++i)
             sum += (double) b.getSample (0, i) * b.getSample (0, i);
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-20, sum / (to - from)));
+        return 10.0 * std::log10 (torq::jmax (1.0e-20, sum / (to - from)));
     }
 }
 
@@ -70,7 +70,7 @@ void runBreathTests()
     // reduction; the words and the room noise untouched; a range under a tenth of a second gives nothing.
     {
         const auto in = speech();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         Breath::Settings s;
         const auto found = Breath::find (*snap, 0, in.getNumSamples(), rate, s);
         auto placed = found.size() == 2;
@@ -84,7 +84,7 @@ void runBreathTests()
         auto room = true;
 
         for (int i = 40000; i < 60000; ++i)
-            room = room && juce::exactlyEqual (out.getSample (0, i), in.getSample (0, i));
+            room = room && torq::exactlyEqual (out.getSample (0, i), in.getSample (0, i));
 
         const auto tooShort = Breath::find (*snap, 0, 4000, rate, s).empty() && Breath::apply (*snap, 0, 4000, rate, s) == nullptr;
 

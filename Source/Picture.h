@@ -13,7 +13,7 @@ namespace Picture
         session show the video's own timecode on its first frame, where the video starts in the
         session; keepStart where the video has no timecode. Nothing when the frame rate isn't one
         that timecode counts. */
-    std::optional<TimeFormat::Timecode> timecodeOf (const Ffmpeg::Picture&, double videoStart, juce::int64 keepStart = 0);
+    std::optional<TimeFormat::Timecode> timecodeOf (const Ffmpeg::Picture&, double videoStart, torq::int64 keepStart = 0);
 
     /** How strongly the picture must change for Find Cuts to call it a cut (ffmpeg's scene score). */
     constexpr double cutThreshold = 0.3;
@@ -28,7 +28,7 @@ namespace Picture
         double tempo = 0.0;                            // from the start; 0 when nothing was fitted
         int beatsPerBar = 4;                           // from the start
         std::vector<Metronome::TempoChange> changes;   // barLines only
-        std::vector<juce::int64> misses;               // frames each hit lands after (+) or before (-) its beat or bar, in the hits' order
+        std::vector<torq::int64> misses;               // frames each hit lands after (+) or before (-) its beat or bar, in the hits' order
         int within = 0;                                // how many land within the tolerance
 
         bool isValid() const noexcept                  { return tempo > 0.0; }
@@ -44,25 +44,25 @@ namespace Picture
           such a pickup when the first hit comes before a whole bar).
         Tempos stay from 20 to 400; a hit closer to the one before than that allows is left where
         it lands. Nothing (tempo 0) without hits or a range in 20 to 400. */
-    Fit fitTempo (const std::vector<juce::int64>& hits, double sampleRate, int beatsPerBar, LandOn,
-                  double minTempo, double maxTempo, juce::int64 tolerance);
+    Fit fitTempo (const std::vector<torq::int64>& hits, double sampleRate, int beatsPerBar, LandOn,
+                  double minTempo, double maxTempo, torq::int64 tolerance);
 
     /** How far each hit lands from the nearest beat (or bar line) of a tempo map, signed. */
-    std::vector<juce::int64> missesOf (const Metronome::TempoMap&, const std::vector<juce::int64>& hits, LandOn);
+    std::vector<torq::int64> missesOf (const Metronome::TempoMap&, const std::vector<torq::int64>& hits, LandOn);
 
     /** The frame of a sound that is put on a marker when it is spotted there: its cue point named
         "Sync" (any case, or holding the word), else its first marker, else its loudest sample. */
-    juce::int64 syncPoint (const Markers& fileMarkers, const AudioSnapshot&);
+    torq::int64 syncPoint (const Markers& fileMarkers, const AudioSnapshot&);
 
     /** Spots sound files on a marker: each is read (and converted to the session's rate) and
         added with its sync point at the marker, the first on the track (or a new one for -1) and
         the rest on new tracks. Returns a line for each file that couldn't be read or placed;
         `added` counts the clips added. */
-    juce::StringArray spotFiles (SessionState&, const juce::StringArray& files, int track, juce::int64 marker,
-                                 juce::AudioFormatManager&, int& added);
+    torq::StringArray spotFiles (SessionState&, const torq::StringArray& files, int track, torq::int64 marker,
+                                 torq::AudioFormatManager&, int& added);
 
     /** A marker name not used yet in a numbered series: "Cut 01", "Hit 02"... */
-    juce::String nextName (const Markers&, const juce::String& base);
+    torq::String nextName (const Markers&, const torq::String& base);
 }
 
 namespace SessionEdits
@@ -74,7 +74,7 @@ namespace SessionEdits
     int addCutMarkers (SessionState&, const std::vector<double>& videoSeconds, double frameRate);
 
     /** Adds a point marker named "Hit 01" on, at a frame. */
-    void addHitMarker (SessionState&, juce::int64 frame);
+    void addHitMarker (SessionState&, torq::int64 frame);
 
     /** Sets the session's timecode (a rate that isn't SMPTE: none). False when it is so already. */
     bool setTimecode (SessionState&, TimeFormat::Timecode);
@@ -86,5 +86,5 @@ namespace SessionEdits
     /** Adds a clip of a sound (as addClip does: on the track, or a new one for -1) placed so that
         its frame `sync` plays at `marker`; when that would start it before the session's start, it
         starts there with its head left out. Returns its id, or 0 when nothing of it would be left. */
-    juce::uint32 spotClip (SessionState&, int track, const juce::File& source, AudioDocument::Snapshot, juce::int64 marker, juce::int64 sync);
+    torq::uint32 spotClip (SessionState&, int track, const torq::File& source, AudioDocument::Snapshot, torq::int64 marker, torq::int64 sync);
 }

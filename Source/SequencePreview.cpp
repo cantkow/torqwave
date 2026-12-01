@@ -1,58 +1,59 @@
 #include "SequencePreview.h"
 #include "AudioEngine.h"
 #include "OfflineRender.h"
+#include "SequenceLibrary.h"
 #include "TrackEffects.h"
 
 //==============================================================================
 /** The rendered pass, looped, after a wait of `delay` frames. Set and cleared on the message thread;
     the audio thread only reads, and plays silence for a block while it is being swapped. */
-class SequencePreview::Loop final : public juce::AudioSource
+class SequencePreview::Loop final : public torq::AudioSource
 {
 public:
     void prepareToPlay (int, double) override {}
     void releaseResources() override {}
 
-    void set (std::shared_ptr<const juce::AudioBuffer<float>> b, juce::int64 delay)
+    void set (std::shared_ptr<const torq::AudioBuffer<float>> b, torq::int64 delay)
     {
-        const juce::SpinLock::ScopedLockType sl (lock);
+        const torq::SpinLock::ScopedLockType sl (lock);
         buffer = std::move (b);
         position = -delay;
     }
 
     void clear()
     {
-        std::shared_ptr<const juce::AudioBuffer<float>> old;
+        std::shared_ptr<const torq::AudioBuffer<float>> old;
         {
-            const juce::SpinLock::ScopedLockType sl (lock);
+            const torq::SpinLock::ScopedLockType sl (lock);
             old = std::move (buffer);
         }
     }
 
-    void getNextAudioBlock (const juce::AudioSourceChannelInfo& info) override
+    void getNextAudioBlock (const torq::AudioSourceChannelInfo& info) override
     {
         info.clearActiveBufferRegion();
-        const juce::SpinLock::ScopedTryLockType sl (lock);
+        const torq::SpinLock::ScopedTryLockType sl (lock);
 
         if (! sl.isLocked() || buffer == nullptr || buffer->getNumSamples() == 0 || buffer->getNumChannels() == 0)
             return;
 
-        const auto length = (juce::int64) buffer->getNumSamples();
+        const auto length = (torq::int64) buffer->getNumSamples();
 
         for (int i = 0; i < info.numSamples;)
         {
             if (position < 0)
             {
-                const auto wait = (int) juce::jmin (-position, (juce::int64) (info.numSamples - i));
+                const auto wait = (int) torq::jmin (-position, (torq::int64) (info.numSamples - i));
                 position += wait;
                 i += wait;
                 continue;
             }
 
             const auto at = (int) (position % length);
-            const auto n = juce::jmin (info.numSamples - i, (int) length - at);
+            const auto n = torq::jmin (info.numSamples - i, (int) length - at);
 
-            for (int ch = 0; ch < juce::jmin (2, info.buffer->getNumChannels()); ++ch)
-                info.buffer->addFrom (ch, info.startSample + i, *buffer, juce::jmin (ch, buffer->getNumChannels() - 1), at, n);
+            for (int ch = 0; ch < torq::jmin (2, info.buffer->getNumChannels()); ++ch)
+                info.buffer->addFrom (ch, info.startSample + i, *buffer, torq::jmin (ch, buffer->getNumChannels() - 1), at, n);
 
             position += n;
             i += n;
@@ -60,9 +61,9 @@ public:
     }
 
 private:
-    juce::SpinLock lock;
-    std::shared_ptr<const juce::AudioBuffer<float>> buffer;
-    juce::int64 position = 0;
+    torq::SpinLock lock;
+    std::shared_ptr<const torq::AudioBuffer<float>> buffer;
+    torq::int64 position = 0;
 };
 
 //==============================================================================
@@ -74,32 +75,33 @@ SequencePreview::SequencePreview (AudioEngine& e) : engine (e), loop (std::make_
 
 SequencePreview::~SequencePreview()
 {
+    engine.getPreviewMidi().stop();
     renderer.removeAllJobs (true, 20000);
     cancelPendingUpdate();
     engine.deviceManager.removeAudioCallback (&player);
     player.setSource (nullptr);
 }
 
-juce::AudioSource& SequencePreview::getSource()
+torq::AudioSource& SequencePreview::getSource()
 {
     return *loop;
 }
 
-juce::int64 SequencePreview::framesToNextBar (const Metronome::TempoMap& map, juce::int64 frame)
+torq::int64 SequencePreview::framesToNextBar (const Metronome::TempoMap& map, torq::int64 frame)
 {
     const auto bar = map.barAt (frame);
     const auto start = map.barFrame (bar);
     return start == frame ? 0 : map.barFrame (bar + 1) - frame;
 }
 
-juce::String SequencePreview::render (const SequenceFile::Sequence& q, double tempo, int beatsPerBar, double sampleRate,
-                                      juce::AudioPluginFormatManager& formats, juce::AudioBuffer<float>& out)
+torq::String SequencePreview::render (const SequenceFile::Sequence& q, double tempo, int beatsPerBar, double sampleRate,
+                                      torq::AudioPluginFormatManager& formats, torq::AudioBuffer<float>& out)
 {
     return render (std::vector<SequenceFile::Sequence> { q }, tempo, beatsPerBar, sampleRate, formats, out);
 }
 
-juce::String SequencePreview::render (const std::vector<SequenceFile::Sequence>& all, double tempo, int beatsPerBar, double sampleRate,
-                                      juce::AudioPluginFormatManager& formats, juce::AudioBuffer<float>& out)
+torq::String SequencePreview::render (const std::vector<SequenceFile::Sequence>& all, double tempo, int beatsPerBar, double sampleRate,
+                                      torq::AudioPluginFormatManager& formats, torq::AudioBuffer<float>& out)
 {
     out.setSize (0, 0);
     std::vector<const SequenceFile::Sequence*> parts;
@@ -118,7 +120,7 @@ juce::String SequencePreview::render (const std::vector<SequenceFile::Sequence>&
     s.tempo = tempo;
     s.beatsPerBar = beatsPerBar;
     std::vector<SequenceFile::Placed> placed;
-    juce::int64 length = 0;
+    torq::int64 length = 0;
 
     for (auto* q : parts)
     {
@@ -128,28 +130,28 @@ juce::String SequencePreview::render (const std::vector<SequenceFile::Sequence>&
         if (p.clipId == 0 || track == nullptr || track->noteClips.empty() || p.effects == nullptr)
             return "It could not be placed.";
 
-        length = juce::jmax (length, track->noteClips.front().length);
+        length = torq::jmax (length, track->noteClips.front().length);
         placed.push_back (p);
     }
 
     for (size_t i = 0; i < parts.size(); ++i)
         SessionEdits::addNoteClip (s, placed[i].trackId, SequenceFile::toClip (*parts[i], s, length));
 
-    std::map<juce::uint32, std::unique_ptr<juce::XmlElement>> chains;
+    std::map<torq::uint32, std::unique_ptr<torq::XmlElement>> chains;
 
     for (auto& p : placed)
-        chains[p.trackId] = std::make_unique<juce::XmlElement> (*p.effects);
+        chains[p.trackId] = std::make_unique<torq::XmlElement> (*p.effects);
 
     // Some plug-ins must be deleted on the message thread, so they go there when done.
     auto inserts = std::make_shared<TrackEffects>();
-    const juce::ScopeGuard release { [&inserts] { juce::MessageManager::callAsync ([doomed = std::move (inserts)] {}); } };
+    const torq::ScopeGuard release { [&inserts] { torq::MessageManager::callAsync ([doomed = std::move (inserts)] {}); } };
     const auto warnings = OfflineRender::loadTrackEffects (chains, formats, sampleRate, *inserts);
 
     for (size_t i = 0; i < parts.size(); ++i)
         if (inserts->getInstrument (placed[i].trackId) == nullptr)
-            return SequenceFile::instrumentOf (*parts[i]) + " could not be loaded" + (warnings.isNotEmpty() ? ": " + warnings.trim() : juce::String ("."));
+            return SequenceFile::instrumentOf (*parts[i]) + " could not be loaded" + (warnings.isNotEmpty() ? ": " + warnings.trim() : torq::String ("."));
 
-    juce::AudioBuffer<float> mix;
+    torq::AudioBuffer<float> mix;
 
     if (! OfflineRender::mixSession (s, { 0, 2 * length }, mix, inserts.get(), {}))
         return "It could not be rendered.";
@@ -164,7 +166,7 @@ juce::String SequencePreview::render (const std::vector<SequenceFile::Sequence>&
     // the first pass did, and going round would jump there: a click. The pass's last few
     // milliseconds are faded into the end of the pass before it, which its start follows on from.
     // Where the two ends are the same (drums, anything struck afresh each round), nothing changes.
-    const auto fade = (int) juce::jmin ((juce::int64) std::llround (loopJoinMs / 1000.0 * sampleRate), length / 4);
+    const auto fade = (int) torq::jmin ((torq::int64) std::llround (loopJoinMs / 1000.0 * sampleRate), length / 4);
 
     for (int ch = 0; ch < out.getNumChannels(); ++ch)
     {
@@ -182,21 +184,21 @@ juce::String SequencePreview::render (const std::vector<SequenceFile::Sequence>&
     return {};
 }
 
-struct SequencePreview::Job final : public juce::ThreadPoolJob
+struct SequencePreview::Job final : public torq::ThreadPoolJob
 {
-    Job (SequencePreview& p, juce::File f, std::vector<SequenceFile::Sequence> s, juce::String k, double t, int b, double r)
-        : juce::ThreadPoolJob ("Sequence preview"), owner (&p), formats (p.engine.pluginFormatManager),
+    Job (SequencePreview& p, torq::File f, std::vector<SequenceFile::Sequence> s, torq::String k, double t, int b, double r)
+        : torq::ThreadPoolJob ("Sequence preview"), owner (&p), formats (p.engine.pluginFormatManager),
           file (std::move (f)), parts (std::move (s)), key (std::move (k)), tempo (t), beatsPerBar (b), rate (r) {}
 
     JobStatus runJob() override
     {
-        auto audio = std::make_shared<juce::AudioBuffer<float>>();
+        auto audio = std::make_shared<torq::AudioBuffer<float>>();
         const auto failed = render (parts, tempo, beatsPerBar, rate, formats, *audio);
 
         if (auto* p = owner.get())
         {
-            const juce::ScopedLock sl (p->pendingLock);
-            p->pending.push_back ([weak = owner, f = file, k = key, a = std::shared_ptr<const juce::AudioBuffer<float>> (audio), failed, t = tempo]
+            const torq::ScopedLock sl (p->pendingLock);
+            p->pending.push_back ([weak = owner, f = file, k = key, a = std::shared_ptr<const torq::AudioBuffer<float>> (audio), failed, t = tempo]
             {
                 if (auto* self = weak.get())
                     self->rendered (f, k, a, failed, t);
@@ -207,11 +209,11 @@ struct SequencePreview::Job final : public juce::ThreadPoolJob
         return jobHasFinished;
     }
 
-    juce::WeakReference<SequencePreview> owner;
-    juce::AudioPluginFormatManager& formats;
-    juce::File file;
+    torq::WeakReference<SequencePreview> owner;
+    torq::AudioPluginFormatManager& formats;
+    torq::File file;
     std::vector<SequenceFile::Sequence> parts;
-    juce::String key;
+    torq::String key;
     double tempo;
     int beatsPerBar;
     double rate;
@@ -221,7 +223,7 @@ void SequencePreview::handleAsyncUpdate()
 {
     std::vector<std::function<void()>> taken;
     {
-        const juce::ScopedLock sl (pendingLock);
+        const torq::ScopedLock sl (pendingLock);
         taken.swap (pending);
     }
 
@@ -229,16 +231,62 @@ void SequencePreview::handleAsyncUpdate()
         f();
 }
 
-void SequencePreview::play (const juce::File& file)
+SequencePreview::SelectedTarget SequencePreview::resolveSelectedTrack (const SessionState& session) const
 {
-    stop();
+    SelectedTarget target;
+
+    if (getSelectedTrackId == nullptr)
+        return target;
+
+    const auto trackId = getSelectedTrackId();
+
+    if (trackId == 0)
+        return target;
+
+    const auto* track = session.findTrack (trackId);
+    const auto* instrument = track != nullptr ? engine.getTrackEffects().getInstrument (trackId) : nullptr;
+
+    if (track == nullptr || instrument == nullptr)
+        return target;
+
+    target.trackId = trackId;
+    target.track = track;
+    target.instrument = instrument;
+    target.frozen = track->isFrozen();
+    target.muted = session.isMuted (*track);
+    target.notSoloed = ! target.muted && session.anySolo() && ! session.isSoloed (*track) && ! session.isSoloSafe (*track);
+    return target;
+}
+
+torq::String SequencePreview::describeLiveTarget (const SelectedTarget& target)
+{
+    if (target.track == nullptr || target.instrument == nullptr)
+        return {};
+
+    const auto instName = target.instrument->getName();
+    auto label = target.track->name.isNotEmpty() && target.track->name != instName
+                     ? target.track->name + " (" + instName + ")"
+                     : instName;
+
+    if (target.muted)
+        label << " (muted)";
+    else if (target.notSoloed)
+        label << " (not soloed)";
+
+    return label;
+}
+
+void SequencePreview::play (const torq::File& file)
+{
+    loop->clear();
     current = file;
     error.clear();
 
-    juce::String loadError;
+    const bool isKit = file.hasFileExtension (SequenceKit::extension);
+    torq::String loadError;
     std::vector<SequenceFile::Sequence> parts;
 
-    if (file.hasFileExtension (SequenceKit::extension))
+    if (isKit)
     {
         if (auto kit = SequenceKit::load (file, loadError))
             parts = std::move (kit->parts);
@@ -253,7 +301,13 @@ void SequencePreview::play (const juce::File& file)
 
     if (parts.empty())
     {
+        engine.getPreviewMidi().stop();
+        liveTrackId = 0;
+        liveInstrument = nullptr;
+        liveFrozen = false;
+        activeIsKit = false;
         error = loadError;
+        state = State::stopped;
 
         if (onChange != nullptr)
             onChange();
@@ -261,23 +315,98 @@ void SequencePreview::play (const juce::File& file)
         return;
     }
 
-    parts = voiced (std::move (parts), file.hasFileExtension (SequenceKit::extension), playOn,
-                    playOn.kind == PlayOn::Kind::selectedTrack && getSelectedTrackVoice != nullptr ? getSelectedTrackVoice() : nullptr, playsOn);
-    juce::String voices;
-
-    for (auto& part : parts)
-        voices << (part.voice != nullptr ? juce::String::toHexString (part.voice->toString().hashCode64()) : juce::String ("-")) << ",";
-
     const auto session = engine.session.getState();   // held: the map refers to its tempo changes
     const auto map = session->tempoMap();
     const auto rate = engine.getOutputSampleRate() > 0.0 ? engine.getOutputSampleRate() : session->sampleRate;
     const auto frame = engine.getPlayer().getPositionFrames();
     const auto tempo = map.tempoAt (frame);
     const auto beatsPerBar = map.beatsPerBarAt (frame);
-    const auto key = file.getFullPathName() + "|" + juce::String (file.getLastModificationTime().toMilliseconds()) + "|"
-                     + juce::String (tempo, 4) + "|" + juce::String (beatsPerBar) + "|" + juce::String (rate) + "|" + voices;
+    const auto transposedKey = SequenceLibrary::transposesDrops() ? session->musicalKey : torq::String();
 
-    playingAt = juce::String (tempo, juce::exactlyEqual (tempo, std::round (tempo)) ? 0 : 2) + " BPM";
+    if (transposedKey.isNotEmpty())
+        for (auto& part : parts)
+            part = SequenceFile::transposedTo (part, transposedKey);
+
+    playingAt = torq::String (tempo, torq::exactlyEqual (tempo, std::round (tempo)) ? 0 : 2) + " BPM";
+    activeTempo = tempo;
+    activeBeatsPerBar = beatsPerBar;
+    activeKey = transposedKey;
+    activeIsKit = isKit;
+
+    // Live selected-track audition: play the sequence's MIDI straight through the currently selected
+    // instrument track so the user hears their live instrument, patch, and track effects immediately.
+    // Falls back to the sequence's preset sound when no instrument track is selected, or offline
+    // rendering when the selected track is frozen.
+    std::unique_ptr<torq::XmlElement> selectedVoice;
+
+    if (playOn.kind == PlayOn::Kind::selectedTrack && ! isKit)
+    {
+        const auto target = resolveSelectedTrack (*session);
+
+        if (target.track != nullptr && target.instrument != nullptr && ! target.frozen)
+        {
+            SessionState previewSession;
+            previewSession.sampleRate = session->sampleRate > 0.0 ? session->sampleRate : 48000.0;
+            previewSession.tempo = tempo;
+            previewSession.beatsPerBar = beatsPerBar;
+
+            auto clip = SequenceFile::toClip (parts.front(), previewSession, 0);
+            torq::int64 delayFrames = 0;
+
+            if (auto& transport = engine.getPlayer(); transport.isPlaying())
+                delayFrames = framesToNextBar (map, transport.getPositionFrames());
+
+            engine.getPreviewMidi().start (target.trackId, std::move (clip), delayFrames);
+            liveTrackId = target.trackId;
+            liveInstrument = target.instrument;
+            liveFrozen = false;
+            playsOn = describeLiveTarget (target);
+            state = State::playing;
+
+            if (onChange != nullptr)
+                onChange();
+
+            return;
+        }
+
+        if (target.track != nullptr && target.instrument != nullptr && target.frozen)
+        {
+            liveTrackId = target.trackId;
+            liveInstrument = target.instrument;
+            liveFrozen = true;
+
+            if (getSelectedTrackVoice != nullptr)
+                selectedVoice = getSelectedTrackVoice();
+        }
+        else
+        {
+            liveTrackId = 0;
+            liveInstrument = nullptr;
+            liveFrozen = false;
+
+            // Backwards compatibility for callers/tests that only wire getSelectedTrackVoice.
+            if (getSelectedTrackId == nullptr && getSelectedTrackVoice != nullptr)
+                selectedVoice = getSelectedTrackVoice();
+        }
+    }
+    else
+    {
+        liveTrackId = 0;
+        liveInstrument = nullptr;
+        liveFrozen = false;
+    }
+
+    engine.getPreviewMidi().stop();
+
+    parts = voiced (std::move (parts), isKit, playOn, std::move (selectedVoice), playsOn);
+    torq::String voices;
+
+    for (auto& part : parts)
+        voices << (part.voice != nullptr ? torq::String::toHexString (part.voice->toString().hashCode64()) : torq::String ("-")) << ",";
+
+    const auto key = file.getFullPathName() + "|" + torq::String (file.getLastModificationTime().toMilliseconds()) + "|"
+                     + torq::String (tempo, 4) + "|" + torq::String (beatsPerBar) + "|" + torq::String (rate) + "|"
+                     + transposedKey + "|" + voices;
 
     for (auto& [k, audio] : cache)
         if (k == key)
@@ -293,7 +422,49 @@ void SequencePreview::play (const juce::File& file)
         onChange();
 }
 
-void SequencePreview::rendered (const juce::File& file, juce::String key, std::shared_ptr<const juce::AudioBuffer<float>> audio, juce::String failed, double)
+void SequencePreview::refreshTarget()
+{
+    if (state == State::stopped || current == torq::File())
+        return;
+
+    const auto session = engine.session.getState();
+    const auto map = session->tempoMap();
+    const auto frame = engine.getPlayer().getPositionFrames();
+    const auto tempo = map.tempoAt (frame);
+    const auto beatsPerBar = map.beatsPerBarAt (frame);
+    const auto transposedKey = SequenceLibrary::transposesDrops() ? session->musicalKey : torq::String();
+
+    if (playOn.kind == PlayOn::Kind::selectedTrack && ! activeIsKit)
+    {
+        const auto target = resolveSelectedTrack (*session);
+
+        if (target.trackId != liveTrackId || target.instrument != liveInstrument || target.frozen != liveFrozen
+            || ! torq::exactlyEqual (tempo, activeTempo) || beatsPerBar != activeBeatsPerBar || transposedKey != activeKey)
+        {
+            play (current);
+            return;
+        }
+
+        if (liveTrackId != 0 && ! liveFrozen)
+        {
+            const auto updatedLabel = describeLiveTarget (target);
+
+            if (updatedLabel != playsOn)
+            {
+                playsOn = updatedLabel;
+
+                if (onChange != nullptr)
+                    onChange();
+            }
+        }
+    }
+    else if (! torq::exactlyEqual (tempo, activeTempo) || beatsPerBar != activeBeatsPerBar || transposedKey != activeKey)
+    {
+        play (current);
+    }
+}
+
+void SequencePreview::rendered (const torq::File& file, torq::String key, std::shared_ptr<const torq::AudioBuffer<float>> audio, torq::String failed, double)
 {
     if (failed.isEmpty())
     {
@@ -321,10 +492,10 @@ void SequencePreview::rendered (const juce::File& file, juce::String key, std::s
     start (std::move (audio));
 }
 
-void SequencePreview::start (std::shared_ptr<const juce::AudioBuffer<float>> audio)
+void SequencePreview::start (std::shared_ptr<const torq::AudioBuffer<float>> audio)
 {
     // In time with the session: from its next bar while it plays.
-    juce::int64 delay = 0;
+    torq::int64 delay = 0;
     auto& transport = engine.getPlayer();
 
     if (transport.isPlaying())
@@ -332,7 +503,7 @@ void SequencePreview::start (std::shared_ptr<const juce::AudioBuffer<float>> aud
         const auto session = engine.session.getState();
         const auto rate = engine.getOutputSampleRate();
         const auto frames = framesToNextBar (session->tempoMap(), transport.getPositionFrames());
-        delay = rate > 0.0 && session->sampleRate > 0.0 ? (juce::int64) std::llround ((double) frames * rate / session->sampleRate) : frames;
+        delay = rate > 0.0 && session->sampleRate > 0.0 ? (torq::int64) std::llround ((double) frames * rate / session->sampleRate) : frames;
     }
 
     loop->set (std::move (audio), delay);
@@ -345,6 +516,10 @@ void SequencePreview::start (std::shared_ptr<const juce::AudioBuffer<float>> aud
 void SequencePreview::stop()
 {
     loop->clear();
+    engine.getPreviewMidi().stop();
+    liveTrackId = 0;
+    liveInstrument = nullptr;
+    liveFrozen = false;
     const auto changed = state != State::stopped;
     state = State::stopped;
 
@@ -364,9 +539,9 @@ bool SequencePreview::PlayOn::operator== (const PlayOn& o) const
     return true;
 }
 
-std::unique_ptr<juce::XmlElement> SequencePreview::PlayOn::toXml() const
+std::unique_ptr<torq::XmlElement> SequencePreview::PlayOn::toXml() const
 {
-    auto xml = std::make_unique<juce::XmlElement> ("PREVIEWON");
+    auto xml = std::make_unique<torq::XmlElement> ("PREVIEWON");
     xml->setAttribute ("kind", kind == Kind::selectedTrack ? "selectedTrack" : kind == Kind::perRole ? "perRole" : "own");
 
     for (auto& [role, d] : forRole)
@@ -379,7 +554,7 @@ std::unique_ptr<juce::XmlElement> SequencePreview::PlayOn::toXml() const
     return xml;
 }
 
-SequencePreview::PlayOn SequencePreview::PlayOn::fromXml (const juce::XmlElement* xml)
+SequencePreview::PlayOn SequencePreview::PlayOn::fromXml (const torq::XmlElement* xml)
 {
     PlayOn on;
 
@@ -387,22 +562,22 @@ SequencePreview::PlayOn SequencePreview::PlayOn::fromXml (const juce::XmlElement
         return on;
 
     const auto kind = xml->getStringAttribute ("kind");
-    on.kind = kind == "selectedTrack" ? Kind::selectedTrack : kind == "perRole" ? Kind::perRole : Kind::own;
+    on.kind = kind == "own" ? Kind::own : kind == "perRole" ? Kind::perRole : Kind::selectedTrack;
 
     for (auto* e : xml->getChildWithTagNameIterator ("ROLE"))
         if (auto* p = e->getChildElement (0); p != nullptr && e->getStringAttribute ("name").isNotEmpty())
-            if (juce::PluginDescription d; d.loadFromXml (*p))
+            if (torq::PluginDescription d; d.loadFromXml (*p))
                 on.forRole[e->getStringAttribute ("name")] = d;
 
     return on;
 }
 
-void SequencePreview::PlayOn::save (juce::PropertySet& settings) const
+void SequencePreview::PlayOn::save (torq::PropertySet& settings) const
 {
     settings.setValue (settingsKey, toXml().get());
 }
 
-SequencePreview::PlayOn SequencePreview::PlayOn::load (juce::PropertySet& settings)
+SequencePreview::PlayOn SequencePreview::PlayOn::load (torq::PropertySet& settings)
 {
     const auto xml = settings.getXmlValue (settingsKey);
     return fromXml (xml.get());
@@ -416,19 +591,19 @@ void SequencePreview::setPlayOn (const PlayOn& on)
     playOn = on;
 
     // What plays now plays on the new choice.
-    if (state != State::stopped && current != juce::File())
+    if (state != State::stopped && current != torq::File())
         play (current);
 }
 
 std::vector<SequenceFile::Sequence> SequencePreview::voiced (std::vector<SequenceFile::Sequence> parts, bool kit, const PlayOn& on,
-                                                            std::unique_ptr<juce::XmlElement> selectedTrackVoice, juce::String& playsOn)
+                                                            std::unique_ptr<torq::XmlElement> selectedTrackVoice, torq::String& playsOn)
 {
     playsOn.clear();
-    juce::StringArray names;
+    torq::StringArray names;
 
     if (on.kind == PlayOn::Kind::selectedTrack && ! kit && selectedTrackVoice != nullptr)
     {
-        std::shared_ptr<const juce::XmlElement> voice (std::move (selectedTrackVoice));
+        std::shared_ptr<const torq::XmlElement> voice (std::move (selectedTrackVoice));
 
         for (auto& part : parts)
             part.voice = voice;
@@ -441,7 +616,7 @@ std::vector<SequenceFile::Sequence> SequencePreview::voiced (std::vector<Sequenc
         for (auto& part : parts)
             if (const auto it = on.forRole.find (part.role); it != on.forRole.end())
             {
-                part.voice = std::shared_ptr<const juce::XmlElement> (SequenceFile::voiceFor (it->second));
+                part.voice = std::shared_ptr<const torq::XmlElement> (SequenceFile::voiceFor (it->second));
                 names.addIfNotAlreadyThere (it->second.name);
             }
 
@@ -449,14 +624,14 @@ std::vector<SequenceFile::Sequence> SequencePreview::voiced (std::vector<Sequenc
     return parts;
 }
 
-juce::String SequencePreview::describe() const
+torq::String SequencePreview::describe() const
 {
     const auto name = current.getFileNameWithoutExtension();
 
     switch (state)
     {
         case State::rendering: return "Rendering " + name + "...";
-        case State::playing:   return name + " at " + playingAt + (playsOn.isNotEmpty() ? " on " + playsOn : juce::String());
+        case State::playing:   return name + " at " + playingAt + (playsOn.isNotEmpty() ? " on " + playsOn : torq::String());
         case State::stopped:   break;
     }
 

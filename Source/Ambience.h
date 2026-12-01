@@ -23,7 +23,7 @@ namespace Ambience
     };
 
     /** The print of [start, end), or nothing for a range under a frame. */
-    std::optional<Print> capture (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate);
+    std::optional<Print> capture (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate);
 
     struct Settings
     {
@@ -36,5 +36,5 @@ namespace Ambience
     /** Lays the print's tone under [start, end). Nullptr for a print at another rate, settings that
         aren't valid or an empty range. The tone is the same for the same print and range (a fixed
         seed), so applying twice gives the same result. */
-    AudioDocument::Snapshot apply (const AudioSnapshot&, juce::int64 start, juce::int64 end, double sampleRate, const Print&, const Settings&);
+    AudioDocument::Snapshot apply (const AudioSnapshot&, torq::int64 start, torq::int64 end, double sampleRate, const Print&, const Settings&);
 }

@@ -1,4 +1,4 @@
-#include <JuceHeader.h>
+#include <torq/TorqHeader.h>
 #include "../Source/Spill.h"
 #include "../Source/AudioEdits.h"
 #include "TestUtils.h"
@@ -10,9 +10,9 @@ namespace
 
     constexpr double rate = 48000.0;
 
-    juce::AudioBuffer<float> readAll (const AudioSnapshot& s)
+    torq::AudioBuffer<float> readAll (const AudioSnapshot& s)
     {
-        juce::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
+        torq::AudioBuffer<float> b (s.getNumChannels(), (int) s.getNumFrames());
         s.read (b, 0, 0, b.getNumSamples());
         return b;
     }
@@ -21,28 +21,28 @@ namespace
         2.5, 3.5, 8.5, 9.5, 10.5 and 11.5 s; a gust of wind (low rumble at -26 dB, from 5 to 7 s); a
         rustle (bright noise at -30 dB, 150 ms at 4.6 s); bleed (a 700 Hz tone at -50 dB and noise
         at -56 dB, throughout). */
-    juce::AudioBuffer<float> scene()
+    torq::AudioBuffer<float> scene()
     {
-        juce::Random r (17);
-        juce::AudioBuffer<float> b (1, 12 * 48000);
+        torq::Random r (17);
+        torq::AudioBuffer<float> b (1, 12 * 48000);
         auto rumble = 0.0, rumbleFirst = 0.0, lastWhite = 0.0;
 
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
             const auto t = i / rate;
-            auto v = 0.0032 * std::sin (juce::MathConstants<double>::twoPi * 700.0 * t) + 0.0016 * (r.nextDouble() * 2.0 - 1.0);
+            auto v = 0.0032 * std::sin (torq::MathConstants<double>::twoPi * 700.0 * t) + 0.0016 * (r.nextDouble() * 2.0 - 1.0);
             const auto word = t >= 0.5 && (t < 4.0 || t >= 8.5) && std::fmod (t - 0.5, 1.0) < 0.4;
 
             if (word)
                 for (int h = 1; h <= 10; ++h)
-                    v += 0.1 / h * std::sin (juce::MathConstants<double>::twoPi * 160.0 * h * t);
+                    v += 0.1 / h * std::sin (torq::MathConstants<double>::twoPi * 160.0 * h * t);
 
             // Wind: white noise through two one-pole low-passes at 40 Hz (12 dB an octave), gusting up and down.
             rumbleFirst = 0.9948 * rumbleFirst + 0.0052 * (r.nextDouble() * 2.0 - 1.0);
             rumble = 0.9948 * rumble + 0.0052 * rumbleFirst;
 
             if (t >= 5.0 && t < 7.0)
-                v += 60.0 * rumble * (0.6 + 0.4 * std::sin (juce::MathConstants<double>::twoPi * 0.7 * t));
+                v += 60.0 * rumble * (0.6 + 0.4 * std::sin (torq::MathConstants<double>::twoPi * 0.7 * t));
 
             if (t >= 4.6 && t < 4.75)
             {
@@ -57,23 +57,23 @@ namespace
         return b;
     }
 
-    double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+    double rmsDb (const torq::AudioBuffer<float>& b, int from, int to)
     {
         double sum = 0.0;
 
         for (int i = from; i < to; ++i)
             sum += (double) b.getSample (0, i) * b.getSample (0, i);
 
-        return 10.0 * std::log10 (juce::jmax (1.0e-20, sum / (to - from)));
+        return 10.0 * std::log10 (torq::jmax (1.0e-20, sum / (to - from)));
     }
 
-    double amplitude (const juce::AudioBuffer<float>& b, double hz, int from, int length)
+    double amplitude (const torq::AudioBuffer<float>& b, double hz, int from, int length)
     {
         double re = 0.0, im = 0.0;
 
         for (int i = from; i < from + length; ++i)
         {
-            const auto phase = juce::MathConstants<double>::twoPi * hz * i / rate;
+            const auto phase = torq::MathConstants<double>::twoPi * hz * i / rate;
             re += b.getSample (0, i) * std::cos (phase);
             im += b.getSample (0, i) * std::sin (phase);
         }
@@ -90,7 +90,7 @@ void runSpillTests()
     // words lowered; the words' harmonics kept by all three; cancelling; refused settings.
     {
         const auto in = scene();
-        const auto snap = AudioEdits::fromBuffer (juce::AudioBuffer<float> (in));
+        const auto snap = AudioEdits::fromBuffer (torq::AudioBuffer<float> (in));
         Spill::Settings onlyWind, onlyRustle, onlyBleed;
         onlyWind.rustleReductionDb = onlyWind.bleedReductionDb = 0.0;
         onlyRustle.windReductionDb = onlyRustle.bleedReductionDb = 0.0;
@@ -107,7 +107,7 @@ void runSpillTests()
 
         for (const auto* out : { &wind, &rustle, &bleed })
             for (int h = 1; h <= 6; ++h)
-                worstWord = juce::jmax (worstWord, std::abs (20.0 * std::log10 (amplitude (*out, 160.0 * h, at (2.55), 14400) / amplitude (in, 160.0 * h, at (2.55), 14400))));
+                worstWord = torq::jmax (worstWord, std::abs (20.0 * std::log10 (amplitude (*out, 160.0 * h, at (2.55), 14400) / amplitude (in, 160.0 * h, at (2.55), 14400))));
 
         // What each job leaves alone: wind leaves the bleed between words, rustle leaves the gust,
         // bleed leaves the rustle (it sits within the threshold? no: it is far from voice and quiet,
