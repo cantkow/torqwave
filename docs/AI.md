@@ -130,3 +130,12 @@ These need models that run on audio, so they wait until the first step has been 
 - Keys live in the system keychain, never in settings, logs, sessions or crash reports.
 - Every feature is measured before it ships, like the rest of Torqwave: an evaluation set per job (sentences with the plans expected, sounds with known categories), and the results in the changelog.
 - Generated audio says so in its metadata (BWF/iXML): that it was generated, by which model, from which prompt.
+
+### Since 0.25.3: live menu, settings & context-menu lookup (`search_ui`)
+
+Ask Torq now receives a live snapshot of Torqwave's entire UI (`MainComponent::buildAiUiCatalog()`) whenever a request starts across File, Session, and Sequencer modes:
+
+- **All 9 top-level menus:** recursively walks `File`, `Edit`, `Effects`, `View`, `Multitrack`, `Transport`, `Markers`, `Window`, and `Help`, recording each item's full submenu path, keyboard shortcut, description, and live enabled/ticked state.
+- **All `File > Settings...` options:** walks every section and row of `Settings::Model` with its help text, choices, and current value.
+- **Context menus & panel controls:** merges Torqwave's non-menubar UI guidance (track header/lane right-click `Automation` and `3D Spatial` submenus, clip right-click menu, 3D Spatial Room orbit controls, Mixer strip Surround Pad, Track Inspector, and Control Surface).
+- **Tools:** `search_ui` lets the model answer "where is X in Torqwave?" accurately from live app state instead of guessing, and `open_panel` now also opens `spatial` (Spatial Renderer), `control_surface`, `audio_settings`, `plugins`, `shortcuts`, `settings`, and `user_guide`.

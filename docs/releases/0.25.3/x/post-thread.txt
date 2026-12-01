@@ -1,0 +1,29 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.25.3 is out: free, open-source audio editor + DAW (macOS, Win, Linux), zero JUCE, zero telemetry.
+
+New: 360-deg rotatable 3D Spatial Room, track right-click Automation & 3D Spatial menus, and live Ask Torq menu search.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.3
+
+--- POST 2 / 5 ---
+
+Orbit the 3D Spatial Room freely (Right/Alt/Middle-drag) or jump straight to 3D, Top, Front, and Side camera presets, with double-click reset and camera-aware XY object dragging from any viewing angle.
+
+Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+--- POST 3 / 5 ---
+
+Right-click any track header or lane in Multitrack view for instant Automation > (Mode, Volume/Pan/3D Surround/FX envelopes, Hide/Clear) and 3D Spatial > (one-click Route as 3D Object, 7.1.2 Bed, Binaural Room, Open Spatial Monitor).
+
+--- POST 4 / 5 ---
+
+Ask Torq (optional, off by default, local LLM) gets search_ui: live catalog of all 9 menus, shortcuts, File > Settings, and context menus, plus open_panel for Spatial, Control Surface & Settings.
+
+10.56B+ fuzz runs, 0 crashes: https://bobclawblaw.github.io/torqwave/fuzzing.html
+
+--- POST 5 / 5 ---
+
+Honest caveats: clean-room binaural + open ADM BWF (no Dolby SDK or AC-4/JOC), third-party DAW import not yet hand-tested, and 0.25.x TorqCore is still early & raw.
+
+Zero telemetry, zero tracking, no account, AGPL-3.0: https://bobclawblaw.github.io/torqwave/

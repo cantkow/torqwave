@@ -6,6 +6,22 @@ Each milestone as it was built, newest first, with what the tests measured on th
 
 ## Released
 
+**Release 0.25.3: Rotatable 3D Spatial Room, Track Right-Click Automation & Spatial Menus, and Full Ask Torq Menu/Options Pass**
+- **Heads up: Torqwave 0.25.x is still early and VERY, VERY RAW.** This polish release builds on `0.25.2`'s clean-room zero-JUCE `TorqCore` engine and 3D spatial mixing workflow with faster studio ergonomics and full UI introspection for Ask Torq. Please file [GitHub Issues](https://github.com/BobClawblaw/torqwave/issues) whenever you hit something rough (`v0.24.3` remains on Releases if you want the last JUCE-based build).
+- `Torqwave-0.25.3.dmg` (macOS 13+ Universal `arm64` + `x86_64`), `Torqwave-0.25.3-windows-x64.zip` + `Torqwave-0.25.3-windows-x64-setup.exe`, and `Torqwave-0.25.3-linux-x86_64.tar.gz` on the repository's Releases page, each with its SHA-256.
+- **Rotatable 3D Spatial Room Camera (`Source/SpatialMonitorView.h/.cpp`, `Tests/SpatialAdmTests.cpp`):**
+  - **Free 360-degree 3D orbit:** Right-drag, Option/Alt-drag, or Middle-drag anywhere inside the 3D Spatial Room box (or Option/Alt + scroll wheel) to rotate yaw and tilt pitch from eye-level elevation up to pure top-down view.
+  - **One-click camera presets & reset:** Added `3D`, `Top`, `Front`, and `Side` view buttons in the room corner plus double-click to reset the camera.
+  - **Camera-aware 3D dragging & depth sorting:** Left-dragging moves the selected track's XY position accurately under the cursor from any orbited angle (and Shift-drag or scroll wheel adjusts Height Z), with back-to-front depth sorting of objects and selected bed tracks.
+- **Track Right-Click Context Menus for Automation & 3D Spatial (`Source/MultitrackView.h/.cpp`, `Source/MainComponent.cpp`):**
+  - Right-clicking **either a track header or a track lane** now puts **Automation >** (Mode: Off/Read/Touch/Latch/Write, Show Volume / Pan / 3D Surround / Instrument & FX parameter envelopes, Hide, Clear) and **3D Spatial >** (toggle 3D Spatial Master, one-click `Route as 3D Object` or `Route to 7.1.2 Bed`, `Stereo Object Pair`, `Binaural Room` Off/Near/Mid/Far, `Open 3D Spatial Monitor`) directly in context.
+- **Full Menu, Settings & Options Pass for Ask Torq (`Source/AiWorkspace.h/.cpp`, `Source/MainComponent.h/.cpp`, `Tests/AiTests.cpp`, `docs/AI.md`):**
+  - Added `MainComponent::buildAiUiCatalog()` walking all 9 live top-level menus (with full submenu breadcrumbs, keyboard shortcuts, descriptions, and live enabled/ticked state) plus every section and live setting in `File > Settings...`, merged with right-click context-menu and panel control guidance.
+  - Added the read-only `search_ui` tool across File, Session, and Sequencer modes (with synonym expansion for queries like `"automation controllers"` or `"rotate 3d room"`) so Ask Torq answers UI/menu/settings questions from live app state instead of guessing.
+  - Expanded `open_panel` to open `spatial` (Spatial Renderer), `control_surface`, `audio_settings`, `plugins`, `shortcuts`, `settings`, and `user_guide`.
+- **10.56B+ Cumulative ASan+UBSan Parser Fuzzing:** Continuous fuzzing reached **10.56B+ cumulative executions** with **0 open crashes** across all 7 parser targets.
+- **Zero Telemetry & Zero Tracking:** Remains 100% offline-first, AGPL-3.0, no account, no subscription, and zero background network calls.
+
 **Release 0.25.2: Clean-Room 3D Spatial Mixing (7.1.2 Bed + 118 Objects) & Pro ADM BWF (`ITU-R BS.2076`) I/O + 10B+ Parser Fuzzing**
 - **Heads up: Torqwave 0.25.x is still early and VERY, VERY RAW.** This release builds on our clean-room, zero-JUCE `TorqCore` C++20 engine with full object-based 3D spatial mixing and pro ADM BWF studio handoff. Expect rough edges as we continue shaking down TorqCore in daily use; please file [GitHub Issues](https://github.com/BobClawblaw/torqwave/issues) (`v0.24.3` remains on Releases if you want the last JUCE-based build).
 - `Torqwave-0.25.2.dmg` (macOS 13+ Universal `arm64` + `x86_64`), `Torqwave-0.25.2-windows-x64.zip` + `Torqwave-0.25.2-windows-x64-setup.exe`, and `Torqwave-0.25.2-linux-x86_64.tar.gz` on the repository's Releases page, each with its SHA-256.

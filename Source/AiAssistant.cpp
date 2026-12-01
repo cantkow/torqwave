@@ -113,7 +113,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.25.2";
+    return "0.25.3";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -136,7 +136,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.25.2: Clean-room 3D object-based spatial mixing (7.1.2 bed + up to 118 dynamic mono/stereo 3D objects = 128 ADM channels) and pro ITU-R BS.2076 / BS.2088 ADM BWF (.wav) export, validation, and import for studio handoff to Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or DaVinci Resolve; "
+           "New in 0.25.3: Track right-click context menus in Multitrack view (both track headers and track lanes) now expose Automation (Mode: Off/Read/Touch/Latch/Write, Show Volume/Pan/3D Surround/Instrument & FX parameter envelopes, Hide, Clear) and 3D Spatial (toggle 3D Spatial Master, one-click Route as 3D Object or 7.1.2 Bed, Stereo Object Pair, Binaural Room Off/Near/Mid/Far, Open Spatial Monitor) directly in context; "
+           "rotatable 3D Spatial Room camera in Spatial Monitor (Right-drag, Option/Alt-drag, or Middle-drag to orbit 360 degrees in yaw and pitch, Alt+scroll orbit, 3D/Top/Front/Side camera presets, double-click reset, depth-sorted spheres, and camera-aware left-drag XY panning); "
+           "full live menu, keyboard shortcut, settings, and context-menu lookup pass for Ask Torq (new search_ui tool walking all 9 top-level menus, every section/option of File > Settings..., and right-click/panel controls, plus expanded open_panel support for Spatial Renderer, Control Surface, Audio Settings, Plug-ins, Shortcuts, Settings, and User Guide); "
+           "and 10.56B+ cumulative ASan+UBSan parser fuzzing executions with 0 open crashes (zero JUCE, zero telemetry). "
+           "0.25.2: Clean-room 3D object-based spatial mixing (7.1.2 bed + up to 118 dynamic mono/stereo 3D objects = 128 ADM channels) and pro ITU-R BS.2076 / BS.2088 ADM BWF (.wav) export, validation, and import for studio handoff to Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or DaVinci Resolve; "
            "extended surround layouts (7.1.2, 7.1.4, 9.1.6 up to 16 outputs), ITU-R BS.1770-4 multichannel loudness weighting, real-time 3D Delaunay VBAP + analytical clean-room binaural headphone renderer (Woodworth ITD, Brown-Duda head shadowing, Blauert pinna elevation cues, Off/Near/Mid/Far rooms), dockable interactive 3D Spatial Monitor (Window > Spatial Monitor), synced track/mixer/pad 3D panning, 7th coverage-guided ASan+UBSan fuzzer (fuzz_adm_bwf), and 10B+ cumulative parser fuzzing executions with 0 open crashes (zero proprietary SDKs, zero JUCE, zero telemetry). "
            "0.25.1: Fixed block-boundary looping MIDI stuck notes on instrument tracks (such as Lush 2, FM8, and StringSwarm) by preserving nextFrame across loop and arrangement wraps in SessionSource, eliminated stepped MIDI timing jitter under active automation/modulation in TrackEffects, and forwarded barPositionMusic, continousTimeSamples, cycle points, and per-event sample-offset PPQ in the clean-room VST3 and AU hosts (with regression tests in InstrumentTrackTests::testLoopEndsHeldNotes); "
            "added a 6-target coverage-guided ASan+UBSan parser fuzzing suite (5.1B+ executions) and fixed 8 real memory-safety, UB, and DoS bugs across WAV, FLAC, JPEG, PNG, XML, TrueType, and Marker parsers (FUZZ-001 through FUZZ-008); "

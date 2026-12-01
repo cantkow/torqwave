@@ -140,11 +140,11 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · 3D SPATIAL</div></div>
- <h1 style="top:154px;--hs:108px">3D Spatial.<br>Pro ADM BWF.<br><em>Zero JUCE.</em></h1>
- <div class="sub" style="top:514px">Clean-room <b>7.1.2 bed + 118 dynamic 3D objects</b>, streaming ADM BWF export/import, 10B+ fuzz runs, zero telemetry.</div>
+ <h1 style="top:154px;--hs:104px">360° 3D Room.<br>Right-Click Flow.<br><em>Zero JUCE.</em></h1>
+ <div class="sub" style="top:514px">Orbitable <b>3D Spatial Room</b>, track right-click Automation &amp; Spatial menus, Ask Torq live menu search, zero telemetry.</div>
  <div class="chips" style="top:654px">
-  <div class="chip"><b>128 ch</b> 7.1.2 + 118 objects</div>
-  <div class="chip"><b>ADM BWF</b> BS.2076 / RF64</div>
+  <div class="chip"><b>360° Orbit</b> + Top/Front/Side</div>
+  <div class="chip"><b>Right-Click</b> Auto &amp; 3D Spatial</div>
   <div class="chip warn"><b>0.25.x:</b> still early &amp; raw</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:824px;width:1420px;transform:perspective(2200px) rotateY(-12deg) rotateX(5deg)">
@@ -152,12 +152,12 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Clean-Room 3D Spatial Engine & ADM BWF -->
+<!-- Slide 2: Rotatable 3D Room & Track Context Menus -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ITU-R BS.2076 / BS.2088</div></div>
- <h1 style="top:150px;--hs:88px">Clean-room <em>3D objects</em>.<br>Open ADM BWF I/O.</h1>
- <div class="sub" style="top:364px">Delaunay 3D VBAP (7.1.2/7.1.4/9.1.6), clean-room binaural (~28 dB L/R), draggable 3D room &amp; 24-bit ADM BWF.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">3D SPATIAL &amp; ASK TORQ</div></div>
+ <h1 style="top:150px;--hs:86px">Orbit the <em>3D room</em>.<br>Right-click any track.</h1>
+ <div class="sub" style="top:364px">Right/Alt-drag to orbit 360°, instant Automation &amp; 3D Spatial track menus, and live Ask Torq menu/settings search.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
@@ -167,12 +167,12 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>NO DOLBY SDK · 100% CLEAN-ROOM</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: 10.05B+ ASan/UBSan Parser Fuzzing & 7 Targets -->
+<!-- Slide 3: 10.56B+ ASan/UBSan Parser Fuzzing & 7 Targets -->
 <section class="slide" style="--a:#34e8a8;--a2:#38d9f5;--g1:rgba(52,232,168,.26);--g2:rgba(56,217,245,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ASAN + UBSAN FUZZING</div></div>
- <h1 style="top:150px;--hs:88px"><em>10.05B+</em> fuzz runs,<br>7 parser targets.</h1>
- <div class="sub" style="top:372px">Coverage-guided sanitizing fuzzers hammered every clean-room codec, container, font, kit, marker, and new ADM BWF parser with 0 open crashes.</div>
+ <h1 style="top:150px;--hs:88px"><em>10.56B+</em> fuzz runs,<br>7 parser targets.</h1>
+ <div class="sub" style="top:372px">Coverage-guided sanitizing fuzzers hammered every clean-room codec, container, font, kit, marker, and ADM BWF parser with 0 open crashes.</div>
  <div class="chips" style="top:524px">
   <div class="chip"><b>ADM BWF</b> new fuzz_adm_bwf</div>
   <div class="chip"><b>WAV / FLAC</b> overflow &amp; UB fixed</div>

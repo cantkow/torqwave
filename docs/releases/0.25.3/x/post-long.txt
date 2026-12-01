@@ -1,0 +1,29 @@
+Torqwave 0.25.3 is out.
+
+Torqwave is a free, open-source audio editor and DAW in one app for macOS, Windows, and Linux on our zero-JUCE clean-room TorqCore C++20 engine. Zero telemetry, zero tracking, no account, no subscription, 100% offline-first (AGPL-3.0).
+
+0.25.3 upgrades the 3D spatial workflow and Ask Torq with three direct studio ergonomics improvements:
+
+ROTATABLE 3D SPATIAL ROOM CAMERA
+• Right-drag, Option/Alt-drag, or Middle-drag inside the 3D Spatial Monitor (or Option/Alt + scroll) to orbit the 3D room 360 degrees in yaw and pitch, from eye-level front/side elevation up to pure top-down view.
+• Click the 3D / Top / Front / Side camera preset buttons in the room corner, or double-click anywhere in the room to reset.
+• Left-dragging objects projects through the live rotated camera so XY movement always tracks your cursor cleanly from any angle (Shift-drag or scroll wheel adjusts Height Z), with depth-sorted objects and selected bed tracks.
+
+TRACK RIGHT-CLICK CONTEXT MENUS FOR AUTOMATION & 3D SPATIAL
+• Right-clicking either a track header or anywhere on a track lane now brings up Automation > (Mode Off/Read/Touch/Latch/Write, Show Volume/Pan/3D Surround/Instrument & FX parameter envelopes, Hide, Clear) right in context.
+• Also adds 3D Spatial > right in the track context menu: toggle 3D Spatial Master, one-click Route as 3D Object (activates 3D Spatial Master and opens the Spatial Monitor automatically) or Route to 7.1.2 Bed, Stereo Object Pair, Binaural Room (Off/Near/Mid/Far), and Open 3D Spatial Monitor.
+
+FULL MENU & OPTIONS PASS FOR ASK TORQ (OPTIONAL, OFF BY DEFAULT)
+• Added search_ui across File, Session, and Sequencer modes, backed by a live snapshot of all 9 top-level menus (paths, shortcuts, descriptions, live state), every section and option in File > Settings..., and right-click/panel controls.
+• Expanded open_panel to open Spatial Renderer, Control Surface, Audio Settings, Plug-ins, Shortcuts, Settings, and User Guide directly.
+
+BUILT ON 0.25.2'S CLEAN-ROOM 3D SPATIAL & 10.56B+ FUZZING
+• 7.1.2 bed + up to 118 dynamic 3D objects, streaming 24-bit RIFF/RF64/BW64 ADM BWF export & import, 10.56B+ cumulative ASan+UBSan fuzzing executions (0 open crashes, 7 targets), and 100% WaveSynth bit-identity across 3,627 fixture patches.
+
+HONEST CAVEATS
+• Clean-room analytical binaural + open ITU-R ADM BWF (no Dolby SDK or AC-4/JOC encoding); third-party DAW ADM BWF import has not yet been hand-tested.
+• 0.25.x TorqCore is still early and raw; report any rough edges on GitHub Issues.
+
+GET TORQWAVE 0.25.3 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & 1,243 built-in sound clips: https://bobclawblaw.github.io/torqwave/
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.3
