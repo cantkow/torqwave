@@ -205,7 +205,7 @@ private:
         std::map<int, std::pair<torq::AudioProcessorParameter*, torq::String>> byIndex;
     };
 
-    using Copies = std::array<std::unique_ptr<torq::AudioPluginInstance>, 3>;
+    using Copies = std::array<std::unique_ptr<torq::AudioPluginInstance>, Surround::maxPlayedChannels / 2 - 1>;
 
     /** MIDI a track's instrument put out, waiting for the track that plays it (audio thread). */
     struct Routed

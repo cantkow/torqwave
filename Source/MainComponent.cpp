@@ -2884,15 +2884,15 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress ('d', cmd); info.setActive (multitrackMode && multitrack.hasSelectedClip()); break;
         case cmdSurroundMaster: info.setInfo ("5.1 Master", "Mix the session to 5.1 (L R C LFE Ls Rs) instead of stereo, placing each track "
                                                     "and bus with the surround pad on its mixer strip", "Multitrack", 0);
-                                info.setTicked (engine.session.getState()->masterChannels() == 6); info.setActive (multitrackMode && ! isRecording()); break;
+                                info.setTicked (! engine.session.getState()->spatial && engine.session.getState()->masterChannels() == 6); info.setActive (multitrackMode && ! isRecording()); break;
         case cmdSevenOneMaster: info.setInfo ("7.1 Master", "Mix the session to 7.1 (L R C LFE Lrs Rrs Lss Rss) instead of stereo, placing each track "
                                                     "and bus with the surround pad on its mixer strip", "Multitrack", 0);
                                 info.setTicked (! engine.session.getState()->spatial && engine.session.getState()->masterChannels() == 8); info.setActive (multitrackMode && ! isRecording()); break;
-        case cmdSpatialMaster: info.setInfo ("3D Spatial / ADM Master (7.1.2 + Objects)", "Mix the session in 3D object-based spatial mode (7.1.2 Bed + up to 118 dynamic objects) with clean-room binaural or multichannel monitoring and pro ADM BWF export", "Multitrack", 0);
+        case cmdSpatialMaster: info.setInfo ("3D Spatial / ADM Master (7.1.2 + Objects)", "Mix the session in 3D object-based spatial mode (7.1.2 Bed + up to 118 dynamic objects) with clean-room headphone or multichannel monitoring and ADM BWF export", "Multitrack", 0);
                                 info.setTicked (engine.session.getState()->spatial); info.setActive (multitrackMode && ! isRecording()); break;
-        case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (.wav)...", "Export a 48 kHz / 24-bit ITU-R BS.2076 ADM BWF master (7.1.2 Bed + dynamic 3D objects) compatible with Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, and Apple Music", "Multitrack", 0);
+        case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (.wav)...", "Export a 24-bit ITU-R BS.2076 / BS.2088 ADM BWF master following the published Dolby Atmos Master ADM Profile v1.1 (independent clean-room writer; not affiliated with or certified by Dolby; no proprietary <dbmd> chunk)", "Multitrack", 0);
                                 info.setActive (multitrackMode && backgroundJob == nullptr && (engine.session.getState()->getLength() > 0 || ! multitrack.getTimeSelection().isEmpty())); break;
-        case cmdImportAdmBwf: info.setInfo ("Import ADM BWF (.wav)...", "Import an ITU-R BS.2076 ADM BWF master (.wav) into a 3D Spatial session with bed, objects, and 3D automation envelopes", "Multitrack", 0);
+        case cmdImportAdmBwf: info.setInfo ("Import ADM BWF (.wav / .bw64)...", "Import an ITU-R BS.2076 / BS.2088 ADM BWF master (.wav or .bw64) into a 3D Spatial session with bed, objects, and 3D automation envelopes", "Multitrack", 0);
                                 info.setActive (backgroundJob == nullptr && ! isRecording()); break;
         case cmdBarsAndBeats: info.setInfo ("Bars and Beats", "Count the ruler in bars and beats of the tempo, and snap to its beats", "Multitrack", 0);
                             info.addDefaultKeypress ('b', 0); info.setTicked (multitrack.isShowingBars()); info.setActive (multitrackMode); break;
@@ -3760,7 +3760,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             // Each turns its own on, or back to stereo when it is on already.
             auto next = *engine.session.getState();
             const auto wanted = info.commandID == cmdSevenOneMaster ? 8 : 6;
-            const auto channels = next.masterChannels() == wanted ? 2 : wanted;
+            const auto channels = (! next.spatial && next.masterChannels() == wanted) ? 2 : wanted;
 
             if (SessionEdits::setMasterChannels (next, channels))
                 engine.session.apply (std::move (next), channels == 8 ? "7.1 Master" : channels == 6 ? "5.1 Master" : "Stereo Master");
@@ -4871,6 +4871,21 @@ void MainComponent::chooseExportAdmBwfFile()
                                       AdmBwf::ExportOptions opts;
                                       opts.programmeName = file.getFileNameWithoutExtension();
                                       opts.targetSampleRate = (int) std::llround (rate) == 96000 ? 96000 : 48000;
+                                      if (state->timecode.isSet())
+                                      {
+                                          const auto realFrames = TimeFormat::isDropFrame (state->timecode.rate)
+                                              ? TimeFormat::fromDropFrameCount (state->timecode.start)
+                                              : state->timecode.start;
+                                          const double fps = TimeFormat::framesPerSecond (state->timecode.rate);
+                                          const double startSec = (fps > 0.0 ? (double) realFrames / fps : 0.0)
+                                                                + (rate > 0.0 ? (double) range.getStart() / rate : 0.0);
+                                          if (startSec > 0.0)
+                                              opts.timeReferenceSamples = (uint64_t) std::llround (startSec * (double) opts.targetSampleRate);
+                                      }
+                                      else if (range.getStart() > 0 && rate > 0.0)
+                                      {
+                                          opts.timeReferenceSamples = (uint64_t) std::llround (((double) range.getStart() / rate) * (double) opts.targetSampleRate);
+                                      }
                                       *res = AdmBwf::exportSession (*state, range, file, opts, inserts.get(), progress);
                                       return res->error != "Export cancelled.";
                                   },
@@ -4882,16 +4897,21 @@ void MainComponent::chooseExportAdmBwfFile()
                                           return;
                                       }
                                       const torq::String lufsStr = std::isfinite (res->integratedLoudness)
-                                          ? (torq::String (res->integratedLoudness, 1) + " LUFS") : "-inf LUFS";
+                                          ? (torq::String (res->integratedLoudness, 1) + " LKFS") : "-inf LKFS";
                                       const torq::String tpStr = std::isfinite (res->maxTruePeak)
-                                          ? (torq::String (res->maxTruePeak, 1) + " dBFS") : "-inf dBFS";
+                                          ? (torq::String (res->maxTruePeak, 1) + " dBTP") : "-inf dBTP";
+                                      const torq::String qcStr = res->meetsAtmosLoudnessSpec
+                                          ? "PASS (<= -18.0 LKFS and <= -1.0 dBTP)"
+                                          : "OVER TARGET (exceeds -18.0 LKFS or -1.0 dBTP)";
                                       torq::AlertWindow::showMessageBoxAsync (
-                                          torq::MessageBoxIconType::InfoIcon,
+                                          res->meetsAtmosLoudnessSpec ? torq::MessageBoxIconType::InfoIcon : torq::MessageBoxIconType::WarningIcon,
                                           "ADM BWF Export Complete",
                                           file.getFileName() + "\n"
-                                          + torq::String (res->numChannels) + " channels (7.1.2 bed + "
-                                          + torq::String (res->numObjectTracks) + " object tracks)\n"
-                                          + "Integrated loudness: " + lufsStr + " | Peak: " + tpStr);
+                                          + torq::String (res->numChannels) + " ch @ " + torq::String (res->sampleRate) + " Hz / 24-bit"
+                                          + " (7.1.2 bed + " + torq::String (res->numObjectTracks) + " object tracks)\n"
+                                          + "Loudness QC (BS.1770-5 re-render): " + lufsStr + " | True Peak: " + tpStr + "\n"
+                                          + "Delivery target: " + qcStr + "\n"
+                                          + "Note: Independent clean-room ADM BWF writer (not Dolby-certified; no proprietary <dbmd> chunk).");
                                   });
                               backgroundJob->launchThread();
                               commands.commandStatusChanged();
@@ -4904,7 +4924,7 @@ void MainComponent::chooseImportAdmBwfFile()
                            ? engine.session.getFile().getParentDirectory()
                            : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
 
-    chooser = std::make_unique<torq::FileChooser> ("Import ADM BWF (.wav) Master", start, "*.wav");
+    chooser = std::make_unique<torq::FileChooser> ("Import ADM BWF (.wav / .bw64) Master", start, "*.wav;*.bw64");
     chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
                           [this] (const torq::FileChooser& fc)
                           {

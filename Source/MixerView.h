@@ -134,6 +134,7 @@ private:
     std::unique_ptr<Strip> master;
     std::vector<std::pair<torq::uint32, bool>> shownTracks;   // id and bus-ness of each strip, to see when to rebuild
     int shownChannels = 2;                                    // the master's channels the strips are laid out for (wider past 2)
+    Surround::Layout shownLayout = Surround::Layout::stereo;
     MultitrackView* writer = nullptr;
     ChannelStrips::Store* channelStrips = &ChannelStrips::userStore();
 

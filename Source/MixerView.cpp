@@ -48,15 +48,18 @@ public:
         repaint();
     }
 
-    /** Two bars, or six or eight named ones (Surround::channelName) for a 5.1 or 7.1 master. */
-    void setChannels (int count)
+    /** Two bars, or named multichannel bars (up to 16 ch for 9.1.6) for a surround/spatial master. */
+    void setChannels (int count, Surround::Layout targetLayout = Surround::Layout::stereo)
     {
-        count = count == 6 || count == 8 ? count : 2;
+        const bool validMulti = (count == 6 || count == 8 || count == 10 || count == 12 || count == 16);
+        count = validMulti ? count : 2;
+        const auto nextLayout = validMulti ? targetLayout : Surround::Layout::stereo;
 
-        if (count == channels)
+        if (count == channels && nextLayout == layout)
             return;
 
         channels = count;
+        layout = nextLayout;
         std::fill (std::begin (shown), std::end (shown), 0.0f);
         repaint();
     }
@@ -70,7 +73,7 @@ public:
         const auto named = channels > 2;
         const auto labels = named ? 12 : 0;
         const auto height = getHeight() - labels;
-        const auto barWidth = (getWidth() - 1 - channels) / channels;
+        const auto barWidth = torq::jmax (2, (getWidth() - 1 - channels) / channels);
 
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -83,8 +86,11 @@ public:
             if (named)
             {
                 g.setColour (Theme::dimText);
-                g.setFont (9.0f);
-                g.drawText (Surround::channelName (channels, ch),
+                g.setFont (channels > 10 ? 7.5f : 9.0f);
+                const auto chLabel = Surround::layoutChannels (layout) == channels
+                                         ? Surround::channelName (layout, ch)
+                                         : Surround::channelName (channels, ch);
+                g.drawText (chLabel,
                             torq::Rectangle<float> (x - 2.0f, (float) height, (float) barWidth + 4.0f, (float) labels), torq::Justification::centred, false);
             }
         }
@@ -102,8 +108,9 @@ public:
     }
 
 private:
-    float shown[8] {};
+    float shown[Surround::maxPlayedChannels] {};
     int channels = 2;
+    Surround::Layout layout = Surround::Layout::stereo;
     bool clipped = false;
 };
 
@@ -201,7 +208,11 @@ public:
         // A 5.1, 7.1, or 3D spatial master's controls: the point, the width and the LFE's share.
         surroundPad.onChange = [this] (const SurroundPan& p, bool dragging)
         {
-            if (! record ({ AutomationParameter::surroundX, AutomationParameter::surroundY }, { p.x, p.y }))
+            const bool sp = view.engine.session.getState()->spatial;
+            const bool recorded = sp
+                ? record ({ AutomationParameter::surroundX, AutomationParameter::surroundY, AutomationParameter::surroundZ }, { p.x, p.y, p.z })
+                : record ({ AutomationParameter::surroundX, AutomationParameter::surroundY }, { p.x, p.y });
+            if (! recorded)
                 edit ("Surround Pan", dragging, [x = p.x, y = p.y, z = p.z] (SessionTrack& t)
                 {
                     t.surroundPan.x = x;
@@ -684,13 +695,17 @@ void MixerView::rebuild()
 
     rebuildScenes (*state);
 
-    // A 5.1 or 7.1 master's strips are wider, and its meter has six or eight channels.
-    if (std::exchange (shownChannels, state->masterChannels()) != state->masterChannels())
+    // A multichannel master's meter shows all active channels up to 16 ch (9.1.6).
+    const auto layout = state->masterLayout();
+    const auto masterCh = state->masterChannels();
+    if (std::exchange (shownChannels, masterCh) != masterCh || std::exchange (shownLayout, layout) != layout)
     {
-        master->meter.setChannels (state->masterChannels());
-        master->meter.setTooltip (state->sevenOne ? "The 7.1 master's eight channels, L R C LFE Lrs Rrs Lss Rss, as mixed: before the effects rack and any fold-down"
-                                  : state->surround ? "The 5.1 master's six channels, L R C LFE Ls Rs, as mixed: before the effects rack and any fold-down"
-                                                    : "What goes to the outputs, after the effects rack");
+        master->meter.setChannels (masterCh, layout);
+        if (masterCh > 2)
+            master->meter.setTooltip ("The " + Surround::layoutDisplayName (layout) + " master's " + torq::String (masterCh)
+                                      + " channels as mixed, before any stereo fold-down");
+        else
+            master->meter.setTooltip ("What goes to the outputs, after the effects rack");
         resized();
         master->resized();
     }
@@ -1026,7 +1041,11 @@ void MixerView::resized()
     for (size_t i = 0; i < sceneButtons.size(); ++i)
         sceneButtons[i].second->setBounds (0, (int) i * (sceneButtonHeight + 3), sceneList.getWidth(), sceneButtonHeight);
 
-    master->setBounds (r.removeFromRight ((shownChannels > 2 ? surroundStripWidth : stripWidth) + 12));
+    const int masterW = shownChannels >= 12 ? 210
+                      : shownChannels >= 10 ? 176
+                      : shownChannels > 2   ? surroundStripWidth
+                                            : stripWidth;
+    master->setBounds (r.removeFromRight (masterW + 12));
     viewport.setBounds (r);
     const auto each = shownChannels > 2 ? surroundStripWidth : stripWidth;
     content.setSize (torq::jmax (r.getWidth(), (int) strips.size() * each), torq::jmax (0, r.getHeight() - viewport.getScrollBarThickness()));
