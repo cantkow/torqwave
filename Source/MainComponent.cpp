@@ -221,7 +221,7 @@ namespace
         cmdCrossfadeSelected, cmdEditCrossfade,
         cmdNewFromClipboard, cmdHandTool,
         cmdSamplerFromSelection,
-        cmdSpatialMaster, cmdShowSpatialMonitor, cmdExportAdmBwf, cmdImportAdmBwf,
+        cmdSpatialMaster, cmdShowSpatialMonitor, cmdReverseSpatialOrbit, cmdExportAdmBwf, cmdImportAdmBwf,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -2890,6 +2890,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                                 info.setTicked (! engine.session.getState()->spatial && engine.session.getState()->masterChannels() == 8); info.setActive (multitrackMode && ! isRecording()); break;
         case cmdSpatialMaster: info.setInfo ("3D Spatial / ADM Master (7.1.2 + Objects)", "Mix the session in 3D object-based spatial mode (7.1.2 Bed + up to 118 dynamic objects) with clean-room binaural or multichannel monitoring and pro ADM BWF export", "Multitrack", 0);
                                 info.setTicked (engine.session.getState()->spatial); info.setActive (multitrackMode && ! isRecording()); break;
+        case cmdReverseSpatialOrbit: info.setInfo ("Reverse Left/Right 3D Room Rotation", "Reverse the horizontal mouse drag direction when rotating the 3D Spatial Room view", "Multitrack", 0);
+                                info.setTicked (appProperties.getUserSettings()->getBoolValue ("reverseSpatialOrbit", false)); break;
         case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (.wav)...", "Export a 48 kHz / 24-bit ITU-R BS.2076 ADM BWF master (7.1.2 Bed + dynamic 3D objects) compatible with Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, and Apple Music", "Multitrack", 0);
                                 info.setActive (multitrackMode && backgroundJob == nullptr && (engine.session.getState()->getLength() > 0 || ! multitrack.getTimeSelection().isEmpty())); break;
         case cmdImportAdmBwf: info.setInfo ("Import ADM BWF (.wav)...", "Import an ITU-R BS.2076 ADM BWF master (.wav) into a 3D Spatial session with bed, objects, and 3D automation envelopes", "Multitrack", 0);
@@ -3780,6 +3782,15 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdShowSpatialMonitor:
             dock->toggle (Panels::spatial);
             break;
+        case cmdReverseSpatialOrbit:
+        {
+            const bool rev = ! appProperties.getUserSettings()->getBoolValue ("reverseSpatialOrbit", false);
+            appProperties.getUserSettings()->setValue ("reverseSpatialOrbit", rev);
+            if (auto* sp = dynamic_cast<SpatialMonitorView*> (getPanel (Panels::spatial)))
+                sp->setReverseHorizontalOrbit (rev);
+            commands.commandStatusChanged();
+            break;
+        }
         case cmdExportAdmBwf:
             chooseExportAdmBwfFile();
             break;
@@ -4139,7 +4150,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
 
                 menu.addSubMenu ("MIDI Clock Out", clock);
             }
-            group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster });
+            group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster, 0, cmdReverseSpatialOrbit });
             group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
             break;
         case 5: add ({ cmdPlayPause, cmdStop, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
@@ -15754,7 +15765,16 @@ Settings::Model MainComponent::makeSettingsModel()
                         [this, settings, changed] (int i) { multitrack.setRipple ((SessionEdits::Ripple) i); settings->setValue (rippleKey, i); changed(); }),
           Item::toggle ("Write automation", "Moves on the mixer and in effect windows are written as automation while playing",
                         [this] { return multitrack.isWritingAutomation(); },
-                        [this, changed] (bool on) { multitrack.setWritingAutomation (on); changed(); }) } });
+                        [this, changed] (bool on) { multitrack.setWritingAutomation (on); changed(); }),
+          Item::toggle ("Reverse Left/Right 3D Room Rotation", "Reverse the horizontal mouse drag direction when rotating the 3D Spatial Room view",
+                        [settings] { return settings->getBoolValue ("reverseSpatialOrbit", false); },
+                        [this, settings, changed] (bool on)
+                        {
+                            settings->setValue ("reverseSpatialOrbit", on);
+                            if (auto* sp = dynamic_cast<SpatialMonitorView*> (getPanel (Panels::spatial)))
+                                sp->setReverseHorizontalOrbit (on);
+                            changed();
+                        }) } });
 
     model.push_back ({ "Recording", "How a take starts and ends in the session.",
         { Item::number ("Pre-roll", "Playback runs this long before a punch-in (a count-in replaces it)", 0.0, SessionRecording::Rolls::longest, 0.1, 1, "s",
@@ -16754,6 +16774,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         });
         panel->onExportAdmBwf = [this] { chooseExportAdmBwfFile(); };
         panel->onImportAdmBwf = [this] { chooseImportAdmBwfFile(); };
+        panel->setReverseHorizontalOrbit (appProperties.getUserSettings()->getBoolValue ("reverseSpatialOrbit", false));
         made = std::move (panel);
     }
     else if (id == Panels::pianoRoll || id == Panels::score)
