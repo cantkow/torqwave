@@ -1,0 +1,31 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.25.2 is out: free, open-source audio editor + DAW for macOS, Windows & Linux with zero JUCE and zero telemetry.
+
+New: clean-room 3D spatial mixing (7.1.2 bed + 118 dynamic objects) and pro ADM BWF (BS.2076/BS.2088) I/O.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.2
+
+--- POST 2 / 5 ---
+
+Mix with a 7.1.2 bed + up to 118 mono/stereo 3D objects, 3D Delaunay VBAP up to 9.1.6 (16 outputs), BS.1770-4 loudness, clean-room headphone binaural (~28 dB L/R separation), and a directly draggable 3D Spatial Monitor room.
+
+Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+--- POST 3 / 5 ---
+
+Stream 24-bit PCM RIFF / RF64 / BW64 ADM BWF masters with full ITU-R BS.2076-2 axml + 40-byte chna chunks so pro engineers can bring sessions into Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or Reaper.
+
+Plus full ADM BWF import back into editable 3D sessions.
+
+--- POST 4 / 5 ---
+
+Parser security: added fuzz_adm_bwf as our 7th coverage-guided ASan+UBSan fuzzer. Continuous fuzzing has passed 10.05B+ executions with 0 open crashes.
+
+WaveSynth remains 100% bit-identical across all 3,627 patches. Live report: https://bobclawblaw.github.io/torqwave/fuzzing.html
+
+--- POST 5 / 5 ---
+
+Honest caveats: clean-room analytical binaural + open ADM BWF (no Dolby SDK or AC-4/JOC encoding), third-party DAW import not yet hand-tested, and 0.25.x TorqCore is still early & raw.
+
+Zero telemetry, zero tracking, no account, AGPL-3.0: https://bobclawblaw.github.io/torqwave/

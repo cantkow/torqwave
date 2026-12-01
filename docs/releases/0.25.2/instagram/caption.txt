@@ -1,0 +1,15 @@
+Torqwave 0.25.2 is out: free, open-source audio editor and DAW in one app for macOS, Windows, and Linux on zero-JUCE TorqCore.
+
+New in 0.25.2:
+• Clean-room 3D spatial mixing: 7.1.2 bed + up to 118 dynamic mono/stereo 3D objects
+• 3D Delaunay VBAP speaker rendering across 5.1, 7.1, 7.1.2, 7.1.4, and 9.1.6 (up to 16 hardware outputs) + BS.1770-4 spatial loudness
+• Analytical clean-room headphone binaural monitoring (~28 dB hard L/R separation, Off/Near/Mid/Far virtual rooms)
+• Directly draggable 3D Spatial Monitor wireframe room + synced Track/Mixer pan sliders
+• Streaming 24-bit RIFF/RF64/BW64 ADM BWF (ITU-R BS.2076-2 / BS.2088) export and import
+• 7th ASan+UBSan fuzzer (fuzz_adm_bwf) and 10.05B+ cumulative fuzz executions with 0 open crashes
+
+Honest scope: clean-room binaural and open ADM BWF (no Dolby SDK or AC-4/JOC), third-party DAW import not yet hand-tested, and 0.25.x TorqCore is still early and raw.
+
+Zero telemetry. Zero tracking. No account. No subscription. AGPL-3.0. Link in bio: bobclawblaw.github.io/torqwave
+
+#torqwave #daw #audioeditor #spatialaudio #admbwf #immersiveaudio #3daudio #musicproduction #sounddesign #opensource #zerotelemetry #privacy #vst3 #clap #producer

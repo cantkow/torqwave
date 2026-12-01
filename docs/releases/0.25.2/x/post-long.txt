@@ -1,0 +1,32 @@
+Torqwave 0.25.2 is out.
+
+Torqwave is a free, open-source audio editor and DAW in one app for macOS, Windows, and Linux on our zero-JUCE clean-room TorqCore C++20 engine. Zero telemetry, zero tracking, no account, no subscription, 100% offline-first (AGPL-3.0).
+
+0.25.2 adds 100% clean-room 3D object-based spatial mixing (7.1.2 bed + up to 118 dynamic mono/stereo objects) and pro ADM BWF (ITU-R BS.2076-2 / BS.2088) export and import so pro engineers can continue mixes in Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or Reaper.
+
+WHAT IS NEW IN 0.25.2
+
+3D SPATIAL ENGINE (7.1.2 BED + 118 OBJECTS)
+• Up to 128 spatial channels: 10-channel 7.1.2 bed plus up to 118 dynamic 3D mono/stereo objects with smooth X/Y/Z (azimuth, depth, height), size, divergence, LFE send, and automation lanes.
+• Clean-room 3D Delaunay VBAP speaker rendering across 5.1, 7.1, 7.1.2, 7.1.4, and 9.1.6 (up to 16 hardware outputs) with ITU-R BS.1770-4 spatial loudness and true-peak metering.
+
+CLEAN-ROOM BINAURAL & INTERACTIVE 3D MONITOR
+• Analytical headphone binaural monitoring (Woodworth ITD, deep broadband head-shadow ILD with ~28 dB hard L/R separation, pinna elevation cues, and Off / Near / Mid / Far virtual rooms).
+• Interactive 3D Spatial Monitor (Cmd+Shift+S / Ctrl+Shift+S) with a directly draggable 3D room wireframe (drag XY, Shift-drag or scroll wheel for Z height), live object dots, and synced Track/Mixer pan sliders.
+
+PRO ADM BWF EXPORT & IMPORT
+• Streaming 24-bit PCM RIFF / RF64 / BW64 writer and parser with full ITU-R BS.2076-2 axml metadata, 40-byte chna track records, 48 kHz master timing, and deterministic bed-plus-object automation round-trip.
+• Export via File > Export ADM BWF Master (.wav)... and import via File > Import ADM BWF Master (.wav)...
+
+10.05B+ ASAN/UBSAN PARSER FUZZING
+• Added a 7th coverage-guided libFuzzer target (fuzz_adm_bwf) exercising ADM XML and RF64/BW64 chunk parsing.
+• Continuous fuzzing across all 7 targets has passed 10.05 billion executions with 0 open crashes.
+
+HONEST CAVEATS (0.25.x IS STILL EARLY & RAW)
+• 100% clean-room analytical binaural and open ITU-R ADM BWF: no proprietary Dolby SDK, no Dolby binaural renderer, and no AC-4 / E-AC-3 JOC encoding.
+• Exported ADM BWF files are verified by strict XML/chunk structural tests and round-trip tests, but third-party DAW import has not yet been hand-tested.
+• 0.25.x runs on our newly built zero-JUCE TorqCore engine, so expect rough edges and report bugs on GitHub.
+
+GET TORQWAVE 0.25.2 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & 1,243 built-in sound clips: https://bobclawblaw.github.io/torqwave/
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.2

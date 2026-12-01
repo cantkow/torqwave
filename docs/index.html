@@ -12,7 +12,7 @@ wide: true
   <p class="tag">An audio editor and a multitrack DAW in one free, offline native app.</p>
   <p class="sub">Waveform and spectral repair, mastering, multitrack sessions, four built-in instruments, a UCS Sound Library, and video tools for macOS, Windows, and Linux. No account, no subscription, and zero background network calls.</p>
   <div class="raw-notice">
-    <strong>Heads up: 0.25.1 is still early and VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. <strong>0.25.1</strong> ships our first round of TorqCore fixes (looping MIDI stuck notes, stepped timing, VST3/AU playhead sync, and 8 fuzzer-found parser fixes), and we will keep fixing issues as we come across them. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
+    <strong>Heads up: 0.25.2 is still early and VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. <strong>0.25.2</strong> adds clean-room <strong>3D spatial mixing (7.1.2 bed + 118 objects)</strong> and pro <strong>ADM BWF (ITU-R BS.2076)</strong> export/import on top of 10B+ ASan+UBSan parser fuzzing runs, and we will keep fixing TorqCore bugs as we hit them. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
   </div>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
@@ -24,7 +24,7 @@ wide: true
 </div>
 
 <figure>
-  <img src="screenshots/editor.png" alt="Torqwave 0.25.1 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
+  <img src="screenshots/editor.png" alt="Torqwave 0.25.2 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
   <figcaption>The Editing workspace on TorqCore (zero JUCE): waveform over spectrogram, live Effects Rack, and level meters.</figcaption>
 </figure>
 
@@ -37,7 +37,7 @@ wide: true
     <div class="card"><h3>Multitrack DAW &amp; MIDI</h3><p>Audio and instrument tracks, buses, VCAs, sidechain, full PDC, take comping, Piano Roll, Grand-Staff Score + MusicXML 3.1, and Audio-to-MIDI.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
     <div class="card"><h3>Four Built-in Instruments</h3><p>9-oscillator wavetable synth (with Decrypt audio-to-patch), 64-pad drum machine (Maschine/Battery 4/MPC import), SFZ/SF2 sampler, and StringSwarm.</p><p class="more"><a href="#instruments">See instruments</a></p></div>
     <div class="card"><h3>36 Built-in FX + Native Plug-ins</h3><p>Live Creative FX, 4 Live MIDI FX, and out-of-process <strong>VST3, Audio Unit, CLAP 1.2, and LV2</strong> hosting so a bad plug-in never crashes your session.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Effects &amp; plug-ins</a></p></div>
-    <div class="card"><h3>Video, Surround &amp; Sound Library</h3><p>5.1/7.1 surround editing and mixing, docked Video panel with cut detection, and a fast background-indexed <strong>UCS Sound Library</strong>.</p><p class="more"><a href="guide/10-sound-library.html">Sound Library guide</a></p></div>
+    <div class="card"><h3>Video, 3D Spatial &amp; Sound Library</h3><p>Clean-room <strong>3D object mixing (7.1.2 bed + 118 objects)</strong> with pro <strong>ADM BWF</strong> export/import, 5.1/7.1/7.1.4/9.1.6 monitoring, docked Video panel, and a fast <strong>UCS Sound Library</strong>.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial &amp; Video guide</a></p></div>
   </div>
 </section>
 
@@ -60,23 +60,23 @@ wide: true
 </section>
 
 <section id="new">
-  <h2>What is new in 0.25.1</h2>
-  <p class="lede">First patch release on our clean-room zero-JUCE <strong>TorqCore</strong> engine: looping MIDI &amp; VST3/AU playhead sync fixed, 8 parser bugs eliminated across 5.1B+ ASan+UBSan fuzzing runs, and zero telemetry.</p>
+  <h2>What is new in 0.25.2</h2>
+  <p class="lede">100% clean-room <strong>3D object-based spatial mixing (7.1.2 bed + 118 objects)</strong>, pro streaming <strong>ADM BWF (ITU-R BS.2076 / BS.2088)</strong> export &amp; import, <strong>10.05B+</strong> ASan+UBSan parser fuzzing runs, zero JUCE, and zero telemetry.</p>
   <div class="numbers">
-    <div><b>0</b><span>JUCE modules, telemetry calls, or open fuzz crashes</span></div>
-    <div><b>5.1B+</b><span>ASan+UBSan parser fuzzing runs (8 real bugs fixed)</span></div>
-    <div><b>954 / 991</b><span>Apple-Silicon plug-ins working (0 VST3/CLAP crashes in the library sweep)</span></div>
-    <div><b>100%</b><span>WaveSynth bit-identity across the 3,627 fixture patches (all patches through 0.22.0)</span></div>
+    <div><b>128 ch</b><span>7.1.2 bed + up to 118 dynamic 3D ADM objects</span></div>
+    <div><b>10.05B+</b><span>ASan+UBSan parser fuzz runs (0 open crashes, 7 targets)</span></div>
+    <div><b>0</b><span>JUCE modules, Dolby SDKs, or telemetry calls</span></div>
+    <div><b>100%</b><span>WaveSynth bit-identity across 3,627 fixture patches</span></div>
   </div>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.1 release overview: looping MIDI and VST3/AU playhead sync fix, 5.1B+ ASan+UBSan parser fuzzing and 8 hardening fixes, zero-JUCE TorqCore engine, 1,050-plug-in audit, zero telemetry, and early raw release notice" width="1600" height="900">
-    <figcaption>0.25.1 at a glance. Full numbers live in the <a href="TORQCORE_VERIFICATION.html">TorqCore Verification Report</a> and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.2 release overview: clean-room 3D spatial mixing with 7.1.2 bed and 118 objects, pro ADM BWF export and import, interactive 3D Spatial Monitor, 10.05B+ ASan+UBSan parser fuzzing, zero JUCE, and zero telemetry" width="1600" height="900">
+    <figcaption>0.25.2 at a glance. Full details live in the <a href="guide/09-video-and-surround.html">3D Spatial &amp; ADM Guide</a>, <a href="TORQCORE_VERIFICATION.html">TorqCore Audit</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Looping MIDI &amp; Playhead Sync Fix</h3><p>Fixed block-boundary looping stuck notes (Lush 2, FM8, StringSwarm), eliminated stepped MIDI timing under active modulation, and forwarded complete VST3/AU playhead &amp; sample-offset PPQ.</p><p class="more"><a href="DOGFOODING.html">Dogfooding fix log (#142)</a></p></div>
-    <div class="card"><h3>5.1B+ Fuzzing Runs &amp; 8 Parser Fixes</h3><p>6 coverage-guided ASan+UBSan fuzzers hammered our clean-room WAV, FLAC, JPEG, PNG, XML, TrueType, and Marker parsers, catching and fixing 8 memory-safety, UB, and DoS bugs.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
-    <div class="card"><h3>Zero-JUCE TorqCore &amp; 1,050-Plug-in Audit</h3><p>51,388 LOC of clean-room C++20 replacing all 13 JUCE modules, with 954 working Apple-Silicon plug-ins, 81/83 flagship native Cocoa UIs, 29/29 video checks, and live selected-track audition.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">Architecture &amp; audit</a></p></div>
-    <div class="card"><h3>Why 0.25.x Is Still Very Raw</h3><p>Replacing an entire framework underneath a DAW leaves rough edges. We are fixing TorqCore bugs as we hit them; Windows/Linux desktop UIs are not hand-tested yet.</p><p class="more"><a href="https://github.com/BobClawblaw/torqwave/issues">Report an issue</a></p></div>
+    <div class="card"><h3>Clean-Room 3D Spatial Mixing</h3><p>Mix a 7.1.2 bed plus up to 118 mono/stereo 3D objects with real-time 3D Delaunay VBAP, analytical binaural headphones (Near/Mid/Far rooms), 7.1.4 &amp; 9.1.6 speaker arrays, and BS.1770-4 loudness.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial guide</a></p></div>
+    <div class="card"><h3>Pro ADM BWF Export &amp; Import</h3><p>Streams 24-bit RIFF/RF64/BW64 ADM BWF masters (16-byte fmt, 602-byte bext, BS.2076-2 axml, 40-byte chna) for Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or Resolve (zero Dolby SDK; third-party DAW import not yet hand-tested).</p><p class="more"><a href="guide/09-video-and-surround.html">ADM BWF workflow</a></p></div>
+    <div class="card"><h3>Interactive 3D Spatial Monitor</h3><p>Dockable 3D isometric wireframe room with direct drag panning (XY + Shift/wheel Z elevation), elevated SurroundPad on Mixer strips, live -18 LUFS / -1 dBTP meter, and one-click ADM export/import.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">TorqCore engine audit</a></p></div>
+    <div class="card"><h3>10.05B+ Fuzz Runs &amp; Zero Telemetry</h3><p>Continuous ASan+UBSan fuzzing passed 10.05B+ executions with 0 open crashes (plus new fuzz_adm_bwf). Still 100% offline-first, AGPL-3.0, zero tracking, and very raw on TorqCore.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
   </div>
 </section>
 
